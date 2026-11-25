@@ -14,6 +14,16 @@ import {
 import { applyDevCsp, devServerUrl } from './csp';
 import { guardWidgetNavigation, setupWidgetProtocol } from './widgetScheme';
 import { applyGpuPreference, armGpuFallback, reportGpuState } from './gpuPreference';
+import {
+  type AppMode,
+  readRuntimeMarker,
+  removeRuntimeMarker,
+  writeRuntimeMarker,
+} from './runtimeMarker';
+
+if (process.env.BASALT_USER_DATA_DIR) {
+  app.setPath('userData', path.resolve(process.env.BASALT_USER_DATA_DIR));
+}
 
 // Register custom schemes as privileged before app.whenReady()
 registerPrivilegedSchemes();
@@ -34,11 +44,44 @@ console.log(
 );
 
 // 2. Single-Instance Lock
+const userDataDir = app.getPath('userData');
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) {
+  const existingMarker = readRuntimeMarker(userDataDir);
+  if (!app.isPackaged) {
+    console.error(
+      `[Electron:SingleInstanceLock] Failed to acquire single-instance lock for userData: ${userDataDir}. ` +
+        `Another instance (pid: ${existingMarker?.pid ?? 'unknown'}, mode: ${existingMarker?.mode ?? 'unknown'}) is currently running.`,
+    );
+    app.quit();
+    process.exit(1);
+  }
   app.quit();
   process.exit(0);
 }
+
+const appMode: AppMode = app.isPackaged
+  ? 'packaged'
+  : (process.env.BASALT_DEV_INSTANCE_ID || process.env.BASALT_AGENT_MODE === '1' ? 'agent' : 'dev');
+
+const cdpPortStr =
+  app.commandLine.getSwitchValue('remote-debugging-port') || process.env.BASALT_CDP_PORT;
+const cdpPort = cdpPortStr ? parseInt(cdpPortStr, 10) : undefined;
+let vitePort: number | undefined;
+if (!app.isPackaged) {
+  try {
+    vitePort = parseInt(new URL(devServerUrl()).port, 10);
+  } catch {
+    // Ignore URL parse error
+  }
+}
+
+writeRuntimeMarker({
+  mode: appMode,
+  cdpPort: Number.isFinite(cdpPort) ? cdpPort : undefined,
+  vitePort: Number.isFinite(vitePort) ? vitePort : undefined,
+  userData: userDataDir,
+});
 process.on('uncaughtException', (err) => {
   console.error('[Electron:UncaughtException]', err);
 });
@@ -57,6 +100,7 @@ let mainWindow: BrowserWindow | null = null;
 app.on('second-instance', () => {
   if (mainWindow) {
     if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
     mainWindow.focus();
   }
 });
@@ -259,4 +303,7 @@ app.on('activate', async () => {
   }
 });
 
-app.on('will-quit', () => coreHost.shutdown());
+app.on('will-quit', () => {
+  removeRuntimeMarker(userDataDir, process.pid);
+  coreHost.shutdown();
+});

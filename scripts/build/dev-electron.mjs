@@ -2,9 +2,20 @@ import { spawn } from "node:child_process";
 import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { findActiveRuntime } from "../lib/runtime-marker.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, "../..");
+
+// 0. Preflight: ensure no active Electron instance already owns this userData directory
+const activeInstance = findActiveRuntime(process.env.BASALT_USER_DATA_DIR);
+if (activeInstance) {
+  console.error(
+    `[dev:electron] Cannot start dev instance: an active instance (PID ${activeInstance.marker.pid}, mode ${activeInstance.marker.mode}) is already running with userData at ${activeInstance.userDataDir}.`,
+  );
+  process.exit(1);
+}
+
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 1425;
 // Another Basalt dev session may hold 9222; keep the port overridable.
 const CDP_PORT = process.env.BASALT_CDP_PORT ? parseInt(process.env.BASALT_CDP_PORT, 10) : 9222;
@@ -51,7 +62,17 @@ if (process.env.BASALT_SKIP_ADDON_BUILD !== "1") {
 // 3. Start Vite dev server if not already running
 let viteChild = null;
 const isOpen = await isPortOpen(PORT, HOST);
-if (!isOpen) {
+if (isOpen) {
+  if (process.env.BASALT_STRICT_NEW_VITE === "1") {
+    console.error(
+      `[dev:electron] Strict Vite mode: port ${PORT} is already in use by another process. Aborting.`,
+    );
+    process.exit(1);
+  }
+  console.log(
+    `[dev:electron] Reusing active Vite dev server on http://${HOST}:${PORT}`,
+  );
+} else {
   console.log(`[dev:electron] Starting Vite dev server on port ${PORT}...`);
   viteChild = spawn(
     "bun",
@@ -62,15 +83,30 @@ if (!isOpen) {
     },
   );
 
-  // Wait for port to become active
+  let viteExited = false;
+  let viteExitCode = null;
+  viteChild.on("exit", (code) => {
+    viteExited = true;
+    viteExitCode = code;
+  });
+
+  // Wait for port to become active, aborting immediately if child exits
   for (let i = 0; i < 30; i++) {
+    if (viteExited) {
+      console.error(
+        `[dev:electron] Vite dev server exited prematurely with code ${viteExitCode ?? "unknown"}. Aborting.`,
+      );
+      process.exit(viteExitCode ?? 1);
+    }
     await new Promise((r) => setTimeout(r, 200));
     if (await isPortOpen(PORT, HOST)) break;
   }
-} else {
-  console.log(
-    `[dev:electron] Reusing active Vite dev server on http://${HOST}:${PORT}`,
-  );
+
+  if (!(await isPortOpen(PORT, HOST))) {
+    console.error(`[dev:electron] Timed out waiting for Vite dev server on port ${PORT}.`);
+    cleanup();
+    process.exit(1);
+  }
 }
 
 // 4. Launch Electron

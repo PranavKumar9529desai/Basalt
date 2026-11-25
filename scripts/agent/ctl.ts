@@ -5,6 +5,7 @@
  */
 import { connect, type Cdp } from "./cdp";
 import { arg, flag, positionals } from "./args";
+import { findActiveRuntime } from "./runtime";
 import {
   AgentSessionError,
   openSession,
@@ -40,7 +41,20 @@ async function doctor(): Promise<number> {
     cdp = await connect({ port: cdpPort, waitMs: 1_500 });
     lines.push(`app           running (target ${cdp.target.id || "?"} ${cdp.target.url})`);
   } catch (error) {
-    red.push(`app           not reachable — run: bun run dev`);
+    const active = findActiveRuntime(process.env.BASALT_USER_DATA_DIR);
+    if (active) {
+      if (active.marker.mode === "packaged") {
+        red.push(`app           packaged instance running without CDP (PID ${active.marker.pid})`);
+        lines.push(`help          close the packaged app or launch a dev instance via: bun run agent:dev`);
+      } else {
+        red.push(
+          `app           instance running (PID ${active.marker.pid}, mode ${active.marker.mode}) but CDP port ${cdpPort} is not responding`,
+        );
+      }
+    } else {
+      red.push(`app           not reachable — run: bun run dev`);
+    }
+    lines.push(...red);
     lines.push(`verdict       unusable (${error instanceof Error ? error.message : String(error)})`);
     console.log(lines.join("\n"));
     return 2;

@@ -1,3 +1,4 @@
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import { TanStackRouterVite } from "@tanstack/router-plugin/vite";
@@ -23,6 +24,9 @@ const rendererRoot = fileURLToPath(new URL("./src/renderer", import.meta.url));
 const PROD_ESBUILD_DROP: ("console" | "debugger")[] = ["console", "debugger"];
 
 export default defineConfig(async () => ({
+  ...(process.env.BASALT_VITE_CACHE_DIR
+    ? { cacheDir: path.resolve(process.env.BASALT_VITE_CACHE_DIR) }
+    : {}),
   // The renderer lives in its own subtree so `src/main` and `src/preload`
   // (Node bundles) are never swept into the browser build.
   root: rendererRoot,
