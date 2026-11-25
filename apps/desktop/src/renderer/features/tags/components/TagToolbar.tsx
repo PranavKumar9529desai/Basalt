@@ -19,9 +19,12 @@ interface TagToolbarProps {
   onToggleExpand: () => void;
   onUndo: () => void;
   canUndo: boolean;
+  searchOpen: boolean;
+  hasFilter: boolean;
+  onToggleSearch: () => void;
 }
 
-/** Sort, nesting, expand, undo — the pane header's action cluster. */
+/** Sort, nesting, expand, undo, search — the pane header's action cluster. */
 export function TagToolbar({
   sortOrder,
   onSortChange,
@@ -31,6 +34,9 @@ export function TagToolbar({
   onToggleExpand,
   onUndo,
   canUndo,
+  searchOpen,
+  hasFilter,
+  onToggleSearch,
 }: TagToolbarProps) {
   return (
     <div className="flex items-center gap-0.5">
@@ -85,6 +91,14 @@ export function TagToolbar({
         icon={<Icon name="arrow-back-up" size={14} stroke={1.5} />}
         onClick={onUndo}
         disabled={!canUndo}
+      />
+      <ToolbarIconButton
+        label={searchOpen ? "Hide tag filter" : "Filter tags"}
+        size="icon"
+        className="size-6"
+        icon={<Icon name="search" size={14} stroke={1.5} />}
+        active={searchOpen || hasFilter}
+        onClick={onToggleSearch}
       />
     </div>
   );

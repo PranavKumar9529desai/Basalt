@@ -1,10 +1,12 @@
+import { Icon } from "@workspace/ui/components/icons";
+import { PaneFilterInput } from "@workspace/ui/components/pane-filter-input";
+import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useMemo, useRef, useState, type FC } from "react";
 import type { OutgoingLinkEntry, OutgoingUnlinkedMatch } from "../types";
 import {
   buildOutgoingRows,
   type OutgoingRow,
-  type OutgoingSectionRow,
 } from "../lib/outgoingRows";
 import {
   OutgoingLinkRowView,
@@ -48,6 +50,8 @@ export const OutgoingLinksView: FC<OutgoingLinksViewProps> = ({
   targetPath = null,
 }) => {
   const parentRef = useRef<HTMLDivElement>(null);
+  const [filter, setFilter] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
   const [linksCollapsed, setLinksCollapsed] = useState(false);
   const [fallbackUnlinkedExpanded, setFallbackUnlinkedExpanded] =
     useState(unlinkedExpanded);
@@ -71,11 +75,15 @@ export const OutgoingLinksView: FC<OutgoingLinksViewProps> = ({
       buildOutgoingRows({
         links,
         unlinked: unlinkedMentions,
+        filter,
         linksCollapsed,
         unlinkedCollapsed: !unlinkedOpen,
       }),
-    [links, unlinkedMentions, linksCollapsed, unlinkedOpen],
+    [links, unlinkedMentions, filter, linksCollapsed, unlinkedOpen],
   );
+
+  const hasAnyItems = links.length > 0 || unlinkedMentions.length > 0;
+  const filtering = filter.trim().length > 0;
 
   const rowVirtualizer = useVirtualizer({
     count: rows.length,
@@ -85,25 +93,6 @@ export const OutgoingLinksView: FC<OutgoingLinksViewProps> = ({
     paddingStart: 4,
     paddingEnd: 32,
   });
-
-  const linksSection = rows.find(
-    (row): row is OutgoingSectionRow =>
-      row.kind === "section" && row.id === "links",
-  );
-  const unlinkedSection = rows.find(
-    (row): row is OutgoingSectionRow =>
-      row.kind === "section" && row.id === "unlinked",
-  );
-  const linksCount = linksSection?.count ?? null;
-  const unlinkedCount = unlinkedSection?.count ?? null;
-  const summary = [
-    linksCount !== null
-      ? `${linksCount} ${linksCount === 1 ? "link" : "links"}`
-      : null,
-    unlinkedCount !== null ? `${unlinkedCount} unlinked` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
 
   async function handleLinkMatch(
     match: OutgoingUnlinkedMatch,
@@ -180,16 +169,42 @@ export const OutgoingLinksView: FC<OutgoingLinksViewProps> = ({
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-[var(--sat-surface-2)]">
-      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-[var(--sat-layout-border)] px-2">
-        <span className="sat-type-label font-medium uppercase tracking-wider text-[var(--sat-text-muted)]">
-          Outgoing links
-        </span>
-        {!loading && !loadError && summary !== "" && (
-          <span className="ml-auto sat-type-label tabular-nums text-[var(--sat-text-muted)]">
-            {summary}
-          </span>
-        )}
-      </div>
+      {hasAnyItems && (
+        <div className="flex h-8 shrink-0 items-center justify-center px-2">
+          <ToolbarIconButton
+            label={
+              searchOpen
+                ? "Hide outgoing links filter"
+                : "Filter outgoing links"
+            }
+            size="icon"
+            className="size-6"
+            icon={<Icon name="search" size={14} stroke={1.5} />}
+            active={searchOpen || filtering}
+            onClick={() => {
+              setSearchOpen((open) => {
+                if (open) setFilter("");
+                return !open;
+              });
+            }}
+          />
+        </div>
+      )}
+
+      {hasAnyItems && searchOpen && (
+        <div className="shrink-0 px-2 py-1.5">
+          <PaneFilterInput
+            value={filter}
+            onChange={setFilter}
+            onClose={() => {
+              setSearchOpen(false);
+              setFilter("");
+            }}
+            placeholder="Filter outgoing links…"
+            ariaLabel="Filter outgoing links"
+          />
+        </div>
+      )}
 
       {linkError && (
         <p

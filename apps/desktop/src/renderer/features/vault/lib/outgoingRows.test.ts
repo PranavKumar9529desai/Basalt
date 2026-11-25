@@ -68,4 +68,22 @@ describe("buildOutgoingRows", () => {
       "empty",
     ]);
   });
+
+  it("filters links and unlinked mentions case-insensitively", () => {
+    const rows = buildOutgoingRows({
+      links: [link("alpha"), link("beta")],
+      unlinked: [match],
+      filter: "ALP",
+      linksCollapsed: false,
+      unlinkedCollapsed: false,
+    });
+    expect(rows.map((row) => row.kind)).toEqual([
+      "section",
+      "link",
+      "section",
+      "match",
+    ]);
+    expect(rows[0]).toMatchObject({ id: "links", count: 1 });
+    expect(rows[2]).toMatchObject({ id: "unlinked", count: 1 });
+  });
 });
