@@ -108,7 +108,6 @@ Navigation is state-driven; exactly one route (`/`). 🚫 Never add a route for 
 
 ## 11. Git
 
-- Working branch: `feat/electron-napi` is the correct branch — do all work here while migrating the app to Electron/NAPI.
 - 🚫 No `Co-Authored-By` or any auto-generated trailer in commit messages.
 - Commit only the change you made. Reviews are on request, except `/implement`, which runs `code-review` as its final step. `ponytail-review` is available on request.
 - Message convention: `type(scope): description` with `feat|fix|refactor|chore|docs|style|perf`.
