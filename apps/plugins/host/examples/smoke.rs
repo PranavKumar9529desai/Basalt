@@ -152,7 +152,7 @@ fn parse_args() -> Args {
 }
 
 fn workspace_root() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..")
 }
 
 fn has_plugin(plugins_dir: &Path) -> bool {

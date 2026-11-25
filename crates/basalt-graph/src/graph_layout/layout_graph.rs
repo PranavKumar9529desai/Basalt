@@ -79,6 +79,9 @@ impl LayoutGraph {
             }
         }
 
+        // Sort edges so layout seeding and link impulses are deterministic regardless of HashMap order.
+        edges.sort_unstable();
+
         let node_types = ids
             .iter()
             .map(|id| if g.is_tag_node(*id) { 1 } else { 0 })

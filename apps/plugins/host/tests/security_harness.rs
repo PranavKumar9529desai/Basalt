@@ -119,7 +119,7 @@ impl NetPort for RecordingNet {
 
 fn workspace_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../..")
+        .join("../../..")
         .canonicalize()
         .expect("workspace root")
 }
@@ -153,14 +153,14 @@ fn source_stamp(crate_dir: &str) -> String {
     let root = workspace_root();
     let mut files = Vec::new();
     walk(
-        &root.join("plugins").join(crate_dir).join("src"),
+        &root.join("apps/plugins").join(crate_dir).join("src"),
         &mut files,
     );
-    walk(&root.join("plugins").join("sdk").join("src"), &mut files);
-    files.push(root.join("plugins").join(crate_dir).join("Cargo.toml"));
-    files.push(root.join("plugins").join(crate_dir).join("Cargo.lock"));
+    walk(&root.join("apps/plugins").join("sdk").join("src"), &mut files);
+    files.push(root.join("apps/plugins").join(crate_dir).join("Cargo.toml"));
+    files.push(root.join("apps/plugins").join(crate_dir).join("Cargo.lock"));
     files.push(
-        root.join("plugins")
+        root.join("apps/plugins")
             .join("sdk")
             .join("wit")
             .join("plugin.wit"),
@@ -208,7 +208,7 @@ fn build_guest(crate_dir: &str, pkg: &str, feature: Option<&str>) -> PathBuf {
         return cached;
     }
     let built = root
-        .join("plugins")
+        .join("apps/plugins")
         .join(crate_dir)
         .join("target")
         .join(out)
