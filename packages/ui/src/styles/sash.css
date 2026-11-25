@@ -104,3 +104,46 @@
   --sat-sash-hover: var(--sat-accent-fill);
   --sat-sash-active: var(--sat-accent-fill);
 }
+
+/* Static workspace seams share the same width, idle color, and translucent /
+   dense-display overrides as interactive sashes so every chrome boundary
+   updates from one source of truth. */
+.sat-seam-start,
+.sat-seam-end,
+.sat-seam-top,
+.sat-seam-bottom {
+  --seam-line-color: var(--sat-sash-idle);
+  --seam-line-size: var(--sat-sash-line-width);
+}
+
+@media (max-width: 600px) and (min-resolution: 2dppx) {
+  .sat-seam-start,
+  .sat-seam-end,
+  .sat-seam-top,
+  .sat-seam-bottom {
+    --seam-line-size: 0.5px;
+  }
+}
+
+.is-translucent .sat-seam-start,
+.is-translucent .sat-seam-end,
+.is-translucent .sat-seam-top,
+.is-translucent .sat-seam-bottom {
+  --seam-line-color: var(--sat-sash-translucent-idle);
+}
+
+.sat-seam-start {
+  border-inline-start: var(--seam-line-size) solid var(--seam-line-color);
+}
+
+.sat-seam-end {
+  border-inline-end: var(--seam-line-size) solid var(--seam-line-color);
+}
+
+.sat-seam-top {
+  border-block-start: var(--seam-line-size) solid var(--seam-line-color);
+}
+
+.sat-seam-bottom {
+  border-block-end: var(--seam-line-size) solid var(--seam-line-color);
+}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, type RefObject } from "react";
+import { Sash } from "@workspace/ui/components/sash";
 import type { SashOrientation } from "@workspace/ui/lib/sashInteraction";
-import "@workspace/ui/styles/sash.css";
 import { attachPaneSash } from "../lib/paneSash";
 
 export interface PaneSashProps {
@@ -21,7 +21,7 @@ export function PaneSash({
   label,
   onResize,
 }: PaneSashProps) {
-  const handleRef = useRef<HTMLButtonElement>(null);
+  const handleRef = useRef<HTMLDivElement>(null);
   const fractionsRef = useRef(fractions);
   const resizeRef = useRef(onResize);
   fractionsRef.current = fractions;
@@ -42,19 +42,12 @@ export function PaneSash({
     });
   }, [containerRef, orientation, sashIndex, label]);
 
-  const vertical = orientation === "vertical";
-
   return (
-    // eslint-disable-next-line basalt/no-raw-button-in-apps -- SplitPane sash (exempt: per-axis hit area + pointer handlers)
-    <button
+    <Sash
       ref={handleRef}
-      type="button"
-      aria-label={label}
-      className="sat-sash"
-      data-sash-orientation={orientation}
-      data-sash-edge={vertical ? "end" : undefined}
-    >
-      <span aria-hidden="true" className="sat-sash-line" />
-    </button>
+      orientation={orientation}
+      edge={orientation === "vertical" ? "end" : "bottom"}
+      label={label}
+    />
   );
 }

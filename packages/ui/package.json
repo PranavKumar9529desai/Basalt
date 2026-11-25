@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./components/dock": "./src/components/dock/index.ts",
+    "./components/sash": "./src/components/sash/index.ts",
     "./components/file-tree": "./src/components/file-tree/index.ts",
     "./components/ribbon": "./src/components/ribbon/index.ts",
     "./components/tabs": "./src/components/tabs/index.ts",

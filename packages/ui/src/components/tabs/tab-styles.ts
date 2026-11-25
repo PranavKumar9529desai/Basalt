@@ -1,3 +1,5 @@
+import { sashSeamClass } from "../sash";
+
 /**
  * Shared tab anatomy — the recovered Obsidian tab contract.
  *
@@ -15,7 +17,7 @@
  * have context menus + pin); only the visual grammar is shared.
  */
 export const TAB_STRIP_CLASS =
-  "flex h-[var(--sat-chrome-header-height)] shrink-0 items-end gap-0 border-b border-[var(--sat-layout-divider,var(--sat-layout-border))] bg-[var(--sat-surface-2)]";
+  `flex h-[var(--sat-chrome-header-height)] shrink-0 items-end gap-0 ${sashSeamClass("bottom")} bg-[var(--sat-surface-2)]`;
 
 export const TAB_SHELL_CLASS =
   "relative flex h-[var(--sat-chrome-tab-height)] min-w-0 items-center rounded-t-[10px]";

@@ -1,4 +1,5 @@
 import { Icon } from "@workspace/ui/components/icons";
+import { sashSeamClass } from "@workspace/ui/components/sash";
 import { commandService } from "@workspace/commands";
 import { basename } from "@workspace/ui";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -42,7 +43,7 @@ export function VaultProfile() {
     <div
       ref={footerRef}
       data-vault-profile=""
-      className="flex h-10 shrink-0 items-center justify-between gap-1 border-t border-[var(--sat-layout-divider,var(--sat-layout-border))] bg-[var(--sat-surface-2)] px-2"
+      className={`flex h-10 shrink-0 items-center justify-between gap-1 ${sashSeamClass("top")} bg-[var(--sat-surface-2)] px-2`}
     >
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <Tooltip>
