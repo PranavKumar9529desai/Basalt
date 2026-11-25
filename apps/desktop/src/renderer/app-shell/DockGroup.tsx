@@ -17,6 +17,7 @@ import { useTabsStore } from "../features/tabs";
 import type { DockGroupState, DockState, DockTabState } from "../features/tabs";
 import { CaptionInset, MacTrafficLightInset, RightDockControl } from "./DockControl";
 import { DockTab } from "./DockTab";
+import { isMacPlatform } from "./WindowControls";
 
 interface DockGroupProps {
   side: ViewSide;
@@ -117,13 +118,15 @@ export function DockGroup({
   });
 
   const isTopGroup = dock.groups.indexOf(group) === 0;
+  const isTopLeft = isTopGroup && side === "left";
+  const hasTrafficLightInset = isTopLeft && isMacPlatform();
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <DockGroupStrip
         tabs={items}
         leading={
-          isTopGroup && side === "left" ? (
+          hasTrafficLightInset ? (
             <MacTrafficLightInset owner="dock" />
           ) : undefined
         }
@@ -135,6 +138,7 @@ export function DockGroup({
             </>
           ) : undefined
         }
+        className={isTopLeft && !hasTrafficLightInset ? "pl-0" : undefined}
         onActivateTab={(id) => dockActivateTab(side, id)}
         groupId={group.id}
         caretIndex={caretIndex}

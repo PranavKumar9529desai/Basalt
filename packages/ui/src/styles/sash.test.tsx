@@ -100,7 +100,7 @@ describe("sash geometry and chrome ownership", () => {
     expect(css).not.toMatch(/ribbon|header/i);
     expect(component.chrome).toMatchObject({
       headerHeight: "40px",
-      ribbonWidth: "44px",
+      ribbonWidth: "48px",
       statusBarHeight: "18px",
     });
   });

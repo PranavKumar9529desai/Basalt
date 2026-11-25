@@ -3,7 +3,7 @@
     "headerHeight": "40px",
     "tabHeight": "35px",
     "tabFontSize": "13px",
-    "ribbonWidth": "44px",
+    "ribbonWidth": "48px",
     "captionButtonWidth": "42px",
     "captionGutter": "126px",
     "statusBarHeight": "18px",
@@ -16,7 +16,7 @@
     "bottom": 40
   },
   "ribbon": {
-    "width": 44,
+    "width": 48,
     "bandCellHeight": 40
   },
   "captions": {

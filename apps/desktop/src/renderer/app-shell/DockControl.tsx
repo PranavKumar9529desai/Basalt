@@ -23,7 +23,7 @@ export function RightDockControl({ owner }: { owner: DockControlOwner }) {
 }
 
 /**
- * macOS overhangs the 44px ribbon with its traffic lights, so the left toggle
+ * macOS overhangs the 48px ribbon with its traffic lights, so the left toggle
  * belongs to the left edge header; on Windows/Linux the ribbon's band cell
  * keeps it.
  */
@@ -133,7 +133,7 @@ export function CaptionInset({ owner }: { owner: DockControlOwner }) {
 }
 
 /**
- * macOS traffic lights overhang the 44px ribbon by 36px. The top-left header
+ * macOS traffic lights overhang the 48px ribbon by 32px. The top-left header
  * reserves that strip (Obsidian's `mod-top-left-space`), whether the left dock
  * or the top-left pane owns the corner.
  */

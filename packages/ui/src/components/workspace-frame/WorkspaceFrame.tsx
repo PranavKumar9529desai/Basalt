@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { cn } from "../../lib/utils";
 
 export interface WorkspaceFrameProps {
-  /** Far-left 44px rail; it paints its own 40px band cell. */
+  /** Far-left 48px rail; it paints its own 40px band cell. */
   ribbon: ReactNode;
   /** Left side dock column. */
   leftDock: ReactNode;

@@ -34,12 +34,12 @@ export const Ribbon: FC<RibbonProps> = ({
         ) : null}
       </div>
       <div className="flex min-h-0 w-full flex-1 flex-col border-r border-[var(--sat-layout-divider,var(--sat-layout-border))]">
-        <div className="flex flex-col items-center mt-2 px-1 gap-1">
+        <div className="flex flex-col items-center mt-2 px-1 gap-1.5">
           {topItems.map((item) => (
             <RibbonItem key={item.id} {...item} isActive={activeId === item.id} />
           ))}
         </div>
-        <div className="flex flex-col items-center mt-auto mb-3 px-1 gap-1">
+        <div className="flex flex-col items-center mt-auto mb-3 px-1 gap-1.5">
           {bottomItems.map((item) => (
             <RibbonItem key={item.id} {...item} isActive={activeId === item.id} />
           ))}
