@@ -6,6 +6,7 @@
  */
 import { arg } from "../args";
 import { check, report } from "../checks";
+import { resolveArtifactPath } from "../instance";
 import { captureElement } from "../screenshot";
 import { session } from "../session";
 
@@ -16,7 +17,7 @@ interface Chrome {
 
 const started = Date.now();
 const api = await session();
-const out = arg("out") || "/tmp/basalt-tab-header.png";
+const out = arg("out") || resolveArtifactPath("tab-header.png");
 const chrome = await api.call<Chrome>("workspace_chrome");
 const header = chrome.headers.find((entry) => entry.kind === "pane");
 check("pane header is a 40px band", header?.height === 40, JSON.stringify(header));

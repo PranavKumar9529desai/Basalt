@@ -15,6 +15,7 @@ import { join } from "node:path";
 
 import { arg } from "../args";
 import { check, report, waitFor } from "../checks";
+import { resolveArtifactPath } from "../instance";
 import { captureElement } from "../screenshot";
 import { session } from "../session";
 
@@ -48,7 +49,7 @@ const started = Date.now();
 const api = await session();
 await api.cdp.send("Page.bringToFront");
 
-const outDir = arg("out") || "/tmp/opencode";
+const outDir = arg("out") || resolveArtifactPath("file-picker-smoke");
 mkdirSync(outDir, { recursive: true });
 
 const searchPaths = async (query: string): Promise<string[]> => {

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { isPidAlive } from "./runtime";
 
 export interface DevInstanceMarker {
@@ -46,6 +46,17 @@ export function getInstancesDir(worktreeRoot: string): string {
 
 export function getArtifactsDir(worktreeRoot: string, id: string): string {
   return path.join(getBasaltDir(worktreeRoot), "artifacts", id);
+}
+
+export function resolveArtifactPath(filenameOrSubpath: string, worktreeRoot?: string): string {
+  const root = findWorktreeRoot(worktreeRoot);
+  const { marker } = resolveActiveInstance(root);
+  const cleanName = filenameOrSubpath.replace(/^\/+/, "");
+  if (marker && marker.artifactDir) {
+    return path.join(marker.artifactDir, cleanName);
+  }
+  const prefix = cleanName.startsWith("basalt-") ? "" : "basalt-";
+  return path.join("/tmp", `${prefix}${cleanName}`);
 }
 
 export function getDevInstanceMarkerPath(worktreeRoot: string, id: string): string {
@@ -258,7 +269,7 @@ export async function copyVaultReflink(
   fs.mkdirSync(targetVault, { recursive: true });
   if (process.platform === "linux") {
     try {
-      execSync(`cp -a --reflink=auto "${sourceVault}/." "${targetVault}"`, {
+      execFileSync("cp", ["-a", "--reflink=auto", `${sourceVault}/.`, targetVault], {
         stdio: "ignore",
       });
       return;
@@ -293,7 +304,7 @@ export function writePrivateConfig(dataDir: string, vaultPath: string): void {
 
 export function isWorktreeDirty(worktreePath: string): { dirty: boolean; output: string } {
   try {
-    const output = execSync("git status --porcelain", {
+    const output = execFileSync("git", ["status", "--porcelain"], {
       cwd: worktreePath,
       encoding: "utf-8",
       stdio: ["ignore", "pipe", "ignore"],
@@ -302,8 +313,11 @@ export function isWorktreeDirty(worktreePath: string): { dirty: boolean; output:
       dirty: output.length > 0,
       output,
     };
-  } catch {
-    return { dirty: false, output: "" };
+  } catch (err) {
+    return {
+      dirty: true,
+      output: `[warning] Failed to check git status: ${String(err)}`,
+    };
   }
 }
 
@@ -411,12 +425,12 @@ export async function pruneDevInstances(
 
   const { stale, active } = listActiveDevInstances(worktreeRoot);
   for (const s of stale) {
-    // Attempt kill if any pid survived
-    if (s.pgid && isPidAlive(Math.abs(s.pgid))) {
+    // Attempt kill if process group survived
+    if (s.pgid) {
       try {
         process.kill(-Math.abs(s.pgid), "SIGKILL");
       } catch {
-        // Ignore
+        // Ignore ESRCH / process group already gone
       }
     }
     removeDevInstanceMarker(s.worktree, s.id);

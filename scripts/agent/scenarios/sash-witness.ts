@@ -5,7 +5,9 @@
  */
 import { existsSync, statSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
+import { arg } from "../args";
 import { check, report } from "../checks";
+import { resolveArtifactPath } from "../instance";
 import { captureElement } from "../screenshot";
 import { session } from "../session";
 import { record } from "../witness";
@@ -13,7 +15,7 @@ import { record } from "../witness";
 const started = Date.now();
 const api = await session();
 await api.cdp.send("Page.bringToFront");
-const outDir = "/tmp/opencode/sash-witness";
+const outDir = arg("out") || resolveArtifactPath("sash-witness");
 
 await api.call("frame_probe", {
   surface: "sash",
@@ -55,7 +57,7 @@ check("video exists", existsSync(video.video) && statSync(video.video).size > 10
 check("poster is non-blank", existsSync(video.poster) && statSync(video.poster).size > 10_000, video.poster);
 check("report exists", existsSync(video.report));
 
-const shot = await captureElement(api.cdp, "body", "/tmp/opencode/sash-final.png", {
+const shot = await captureElement(api.cdp, "body", resolveArtifactPath("sash-final.png"), {
   margin: 0,
   scale: 1,
 });

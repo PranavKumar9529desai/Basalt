@@ -7,6 +7,7 @@
 import { writeFileSync } from "node:fs";
 import { arg } from "../args";
 import { check, report } from "../checks";
+import { resolveArtifactPath } from "../instance";
 import { session } from "../session";
 
 interface Box {
@@ -23,7 +24,7 @@ interface Chrome {
 
 const started = Date.now();
 const api = await session();
-const out = arg("out") || "/tmp/basalt-corner.png";
+const out = arg("out") || resolveArtifactPath("corner.png");
 const chrome = await api.call<Chrome>("workspace_chrome");
 const ribbon = chrome.ribbon;
 const dockHeader = chrome.headers.find((header) => header.kind === "dock")?.box;

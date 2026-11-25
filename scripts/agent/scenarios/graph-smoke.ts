@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { arg } from "../args";
 import { check, report } from "../checks";
+import { resolveArtifactPath } from "../instance";
 import { captureWindow } from "../screenshot";
 import { retryingCall, session } from "../session";
 
@@ -46,7 +47,7 @@ interface ScaleResult {
 const started = Date.now();
 const api = await session();
 await api.cdp.send("Page.bringToFront");
-const out = arg("out") || "/tmp/basalt-graph-smoke";
+const out = arg("out") || resolveArtifactPath("graph-smoke");
 mkdirSync(out, { recursive: true });
 
 const engine = (arg("engine") || "").toLowerCase();

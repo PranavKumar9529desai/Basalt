@@ -6,12 +6,13 @@
  */
 import { arg } from "../args";
 import { check, report } from "../checks";
+import { resolveArtifactPath } from "../instance";
 import { captureElement } from "../screenshot";
 import { session } from "../session";
 
 const started = Date.now();
 const api = await session();
-const out = arg("out") || "/tmp/basalt-tag-color.png";
+const out = arg("out") || resolveArtifactPath("tag-color.png");
 
 const sleep = (ms: number) => {
   const { promise, resolve } = Promise.withResolvers<void>();

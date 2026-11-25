@@ -8,6 +8,7 @@
  */
 import { arg } from "../args";
 import { check, report } from "../checks";
+import { resolveArtifactPath } from "../instance";
 import { captureElement } from "../screenshot";
 import { session } from "../session";
 
@@ -15,7 +16,7 @@ const started = Date.now();
 const api = await session();
 
 const query = arg("query") || "tag:mainframe";
-const out = arg("out") || "/tmp/basalt-tag-search.png";
+const out = arg("out") || resolveArtifactPath("tag-search.png");
 
 interface ProbeData {
   steps: Array<{ rowCount: number; valueLength: number }>;

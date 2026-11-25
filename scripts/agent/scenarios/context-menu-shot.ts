@@ -11,13 +11,14 @@
  */
 import { arg } from "../args";
 import { check, report } from "../checks";
+import { resolveArtifactPath } from "../instance";
 import { captureElement } from "../screenshot";
 import { session } from "../session";
 
 const started = Date.now();
 const api = await session();
 
-const out = arg("out") || "/tmp/basalt-context-menu.png";
+const out = arg("out") || resolveArtifactPath("context-menu.png");
 const note = arg("note") || undefined;
 
 const opened = await api.call<{

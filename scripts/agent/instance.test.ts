@@ -11,6 +11,7 @@ import {
   readDevInstanceMarker,
   removeDevInstanceMarker,
   resolveActiveInstance,
+  resolveArtifactPath,
   stopDevInstance,
   writeDevInstanceMarker,
   writePrivateConfig,
@@ -334,6 +335,39 @@ describe("dev instance management", () => {
       expect(res.success).toBe(true);
       expect(fs.existsSync(runtimeDir)).toBe(true);
       expect(readDevInstanceMarker(tempWorktree, "keep-test")).toBeNull();
+    });
+  });
+
+  describe("resolveArtifactPath", () => {
+    it("returns scoped path in artifactDir when an instance is active", () => {
+      const marker: DevInstanceMarker = {
+        id: "active-artifact-inst",
+        pgid: -process.pid,
+        wrapperPid: process.pid,
+        cdpPort: 9289,
+        vitePort: 1489,
+        worktree: tempWorktree,
+        sourceVault: null,
+        vaultCopy: null,
+        runtimeDir: path.join(tempWorktree, "runtime"),
+        artifactDir: path.join(tempWorktree, ".basalt", "artifacts", "active-artifact-inst"),
+        startedAt: new Date().toISOString(),
+      };
+      writeDevInstanceMarker(marker);
+
+      const resolved = resolveArtifactPath("corner.png", tempWorktree);
+      expect(resolved).toBe(path.join(tempWorktree, ".basalt", "artifacts", "active-artifact-inst", "corner.png"));
+
+      const resolvedSub = resolveArtifactPath("sub/dir/recording.mp4", tempWorktree);
+      expect(resolvedSub).toBe(path.join(tempWorktree, ".basalt", "artifacts", "active-artifact-inst", "sub/dir/recording.mp4"));
+    });
+
+    it("falls back to /tmp/basalt-* path when no instance is active", () => {
+      const resolved = resolveArtifactPath("corner.png", tempWorktree);
+      expect(resolved).toBe(path.join("/tmp", "basalt-corner.png"));
+
+      const resolvedPrefixed = resolveArtifactPath("basalt-corner.png", tempWorktree);
+      expect(resolvedPrefixed).toBe(path.join("/tmp", "basalt-corner.png"));
     });
   });
 });

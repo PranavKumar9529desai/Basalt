@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, statSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { arg } from "../args";
 import { check, report } from "../checks";
+import { resolveArtifactPath } from "../instance";
 import { session } from "../session";
 import { record } from "../witness";
 
@@ -16,7 +17,7 @@ const started = Date.now();
 const api = await session();
 await api.cdp.send("Page.bringToFront");
 
-const outDir = arg("out") || "/tmp/basalt-tab-strip-witness";
+const outDir = arg("out") || resolveArtifactPath("tab-strip-witness");
 mkdirSync(outDir, { recursive: true });
 const note = arg("note") || "best note added here.md";
 

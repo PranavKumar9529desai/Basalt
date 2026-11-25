@@ -9,12 +9,13 @@
  */
 import { arg } from "../args";
 import { check, report } from "../checks";
+import { resolveArtifactPath } from "../instance";
 import { captureElement } from "../screenshot";
 import { session } from "../session";
 
 const started = Date.now();
 const api = await session();
-const out = arg("out") || "/tmp/basalt-tags-pane.png";
+const out = arg("out") || resolveArtifactPath("tags-pane.png");
 const scopeOut = out.replace(/\.png$/, "-scope.png");
 
 const sleep = (ms: number) => {

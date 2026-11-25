@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { arg } from "../args";
 import { check, report } from "../checks";
+import { resolveArtifactPath } from "../instance";
 import { captureWindow } from "../screenshot";
 import { retryingCall, session } from "../session";
 
@@ -48,7 +49,7 @@ const POSITION_TOLERANCE_PX = 1;
 const started = Date.now();
 const api = await session();
 await api.cdp.send("Page.bringToFront");
-const out = arg("out") || "/tmp/basalt-graph-animation";
+const out = arg("out") || resolveArtifactPath("graph-animation");
 mkdirSync(out, { recursive: true });
 
 const vault = arg("vault") || process.env.BASALT_VAULT_1K;

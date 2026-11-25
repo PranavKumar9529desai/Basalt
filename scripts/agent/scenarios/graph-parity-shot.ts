@@ -21,6 +21,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { arg, flag } from "../args";
 import { check, report } from "../checks";
 import { openPage, type Cdp } from "../cdp";
+import { resolveArtifactPath } from "../instance";
 import { captureElement } from "../screenshot";
 import { session } from "../session";
 import { diffPngFiles } from "../../parity/diff";
@@ -47,7 +48,7 @@ interface CaptureRun {
 const started = Date.now();
 const api = await session();
 
-const out = arg("out") || "/tmp/basalt-graph-parity";
+const out = arg("out") || resolveArtifactPath("graph-parity");
 const vitePort = Number(process.env.PORT ?? 1425);
 const base = arg("url") || `http://127.0.0.1:${vitePort}/parity.html`;
 const url = `${base}${base.includes("?") ? "&" : "?"}parity=graph-v1`;

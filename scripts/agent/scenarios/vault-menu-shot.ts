@@ -6,6 +6,7 @@
  */
 import { arg } from "../args";
 import { check, report, waitFor } from "../checks";
+import { resolveArtifactPath } from "../instance";
 import { captureElement } from "../screenshot";
 import { session } from "../session";
 
@@ -22,7 +23,7 @@ interface Chrome {
 
 const started = Date.now();
 const api = await session();
-const out = arg("out") || "/tmp/basalt-vault-menu.png";
+const out = arg("out") || resolveArtifactPath("vault-menu.png");
 const chrome = await api.call<Chrome>("workspace_chrome");
 const switcher = chrome.vault?.switcher;
 check("vault footer has a switcher", Boolean(switcher), JSON.stringify(chrome.vault));

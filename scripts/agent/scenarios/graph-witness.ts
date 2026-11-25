@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, statSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 import { arg } from "../args";
 import { check, report } from "../checks";
+import { resolveArtifactPath } from "../instance";
 import { retryingCall, session } from "../session";
 import { findFfprobe, record } from "../witness";
 
@@ -37,7 +38,7 @@ const started = Date.now();
 const api = await session();
 await api.cdp.send("Page.bringToFront");
 
-const outDir = arg("out") || "/tmp/basalt-graph-witness";
+const outDir = arg("out") || resolveArtifactPath("graph-witness");
 mkdirSync(outDir, { recursive: true });
 const vault = arg("vault") || process.env.BASALT_VAULT_1K;
 
