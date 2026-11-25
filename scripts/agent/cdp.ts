@@ -3,7 +3,7 @@
  * sends with timeout cleanup, evaluation with exceptions surfaced. Bun runtime.
  */
 
-const DEFAULT_PORT = 9222;
+export const DEFAULT_PORT = 9222;
 
 /** How long to keep polling `/json` for a target before giving up. */
 const DEFAULT_WAIT_MS = 15_000;

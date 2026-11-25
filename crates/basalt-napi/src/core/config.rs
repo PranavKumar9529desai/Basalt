@@ -43,9 +43,8 @@ pub fn load_config(app: &crate::host::AppHandle) -> AppConfig {
 pub(crate) const APP_IDENTIFIER: &str = "com.basalt.desktop";
 
 /// Pre-handle app data directory, resolved exactly as `config_path()` resolves
-/// it: the pre-paint splash colour (`theme_from_disk`) and the single-instance
-/// slot (`single_instance`) both run before the host builder exists, so neither
-/// has an `AppHandle` to ask.
+/// it: the pre-paint splash colour (`theme_from_disk`) runs before the host
+/// builder exists, so it cannot ask an `AppHandle`.
 pub(crate) fn app_data_dir_from_disk() -> Option<PathBuf> {
     let base = if cfg!(target_os = "macos") {
         std::env::var_os("HOME")

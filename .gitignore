@@ -38,3 +38,4 @@ packages/theme/contrast-report.md
 
 # Bombadil traces, screenshots and per-run output
 runs/
+/.basalt/

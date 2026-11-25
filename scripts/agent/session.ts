@@ -5,9 +5,14 @@
  * `agent:run` (a script, many tools, one invocation). A tool evaluated two ways
  * is two contracts, and the second one drifts.
  */
-import { connect, resolvePort, type Cdp } from "./cdp";
+import { connect, DEFAULT_PORT, type Cdp } from "./cdp";
 import { runCdpTool } from "./probes";
 import { setTimeout as delay } from "node:timers/promises";
+import {
+  findWorktreeRoot,
+  resolveActiveInstance,
+  type DevInstanceMarker,
+} from "./instance";
 import {
   AGENT_REGISTRY_KEY,
   type AgentToolSpec,
@@ -48,6 +53,8 @@ export interface Session {
 export interface OpenSessionOptions {
   /** Devtools port; defaults to `BASALT_CDP_PORT`, then 9222. */
   port?: number;
+  /** Explicit instance id; defaults to sole active instance marker. */
+  instance?: string;
   /** Per-tool protocol timeout. */
   timeoutMs?: number;
   /** How long to wait for the app's CDP endpoint to appear. */
@@ -78,8 +85,34 @@ export class AgentSessionError extends Error {
  */
 const REGISTRY_TIMEOUT_MS = 20_000;
 
-export function resolveAgentPort(explicit?: number): number {
-  return resolvePort(Number(explicit ?? process.env.BASALT_CDP_PORT) || undefined);
+export function resolveAgentPort(
+  explicitPort?: number,
+  explicitInstance?: string,
+): number {
+  if (explicitPort) return explicitPort;
+  if (process.env.BASALT_CDP_PORT) {
+    const envPort = Number(process.env.BASALT_CDP_PORT);
+    if (Number.isFinite(envPort) && envPort > 0) return envPort;
+  }
+  const instanceId = explicitInstance || process.env.BASALT_INSTANCE_ID;
+  const worktree = findWorktreeRoot();
+  const resolution = resolveActiveInstance(worktree, instanceId);
+  if (resolution.error) {
+    throw new AgentSessionError(resolution.error, true);
+  }
+  if (resolution.marker) {
+    return resolution.marker.cdpPort;
+  }
+  return DEFAULT_PORT;
+}
+
+export function getActiveDevInstance(
+  explicitInstance?: string,
+): DevInstanceMarker | null {
+  const instanceId = explicitInstance || process.env.BASALT_INSTANCE_ID;
+  const worktree = findWorktreeRoot();
+  const resolution = resolveActiveInstance(worktree, instanceId);
+  return resolution.marker;
 }
 
 /**
@@ -146,7 +179,7 @@ export function registryUnavailableMessage(state: RegistryState): string {
 }
 
 export async function openSession(options: OpenSessionOptions = {}): Promise<Session> {
-  const port = resolveAgentPort(options.port);
+  const port = resolveAgentPort(options.port, options.instance);
   const timeoutMs = options.timeoutMs ?? 15_000;
 
   let cdp: Cdp;

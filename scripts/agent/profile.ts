@@ -8,7 +8,9 @@
  * Output is bounded: a debugging answer that costs 50 KB of context is worse
  * than no answer.
  */
-import { connect, resolvePort, type Cdp } from "./cdp";
+import { connect, type Cdp } from "./cdp";
+import { arg, flag } from "./args";
+import { resolveAgentPort } from "./session";
 
 const DEFAULT_MS = 2_000;
 const MAX_ROWS = 15;
@@ -28,17 +30,6 @@ interface Profile {
   timeDeltas?: number[];
   startTime: number;
   endTime: number;
-}
-
-function arg(name: string, fallback?: string): string | undefined {
-  const index = process.argv.indexOf(`--${name}`);
-  if (index === -1) return fallback;
-  const value = process.argv[index + 1];
-  return value && !value.startsWith("--") ? value : fallback;
-}
-
-function flag(name: string): boolean {
-  return process.argv.includes(`--${name}`);
 }
 
 function tool(): Tool {
@@ -178,8 +169,13 @@ async function main(): Promise<number> {
     return 1;
   }
 
-  const portNumber = Number(arg("port"));
-  const cdpPort = resolvePort(Number.isFinite(portNumber) ? portNumber : undefined);
+  let cdpPort: number;
+  try {
+    cdpPort = resolveAgentPort(Number(arg("port")) || undefined, arg("instance"));
+  } catch (err) {
+    console.error(`agent:profile: ${err instanceof Error ? err.message : String(err)}`);
+    return 2;
+  }
   const cdp = await connect({ port: cdpPort, waitMs: 1_500 }).catch(() => null);
   if (!cdp) {
     console.error(

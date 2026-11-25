@@ -40,6 +40,7 @@
     "package:deb": "bun run --cwd apps/desktop package:deb",
     "gen:ipc": "node scripts/build/gen-ipc.mjs",
     "check:ipc": "node scripts/build/gen-ipc.mjs --check",
+    "agent:dev": "bun scripts/agent/dev.ts",
     "agent:doctor": "bun scripts/agent/ctl.ts doctor",
     "agent:list": "bun scripts/agent/ctl.ts list",
     "agent:call": "bun scripts/agent/ctl.ts call",

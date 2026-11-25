@@ -22,6 +22,7 @@ replies never arrive. Freeze triage is a separate workflow (main-process
 ## Commands
 
 ```bash
+bun run agent:dev      # launch an isolated dev instance detached (or --stop, --status, --prune)
 bun run agent:doctor   # environment verdict; each red line names its fix
 bun run agent:list     # catalog + schemas (--json for machines)
 bun run agent:call <tool> '<json-args>'

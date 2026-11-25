@@ -34,6 +34,7 @@ lazy image, remote embed.
 ## 60-second start
 
 ```bash
+bun run agent:dev         # start isolated dev instance detached (auto-discovered)
 bun run agent:doctor      # can I use the tools? exits 2 with the fix when it cannot
 bun run agent:list        # what can I call, with schemas (`--json` for machines)
 bun run agent:call app_state '{}'

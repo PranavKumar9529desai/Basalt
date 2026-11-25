@@ -76,14 +76,7 @@ export class AppEventBridge {
     this.initialized = true;
     this.setSession(vaultPath);
 
-    // 1. Single Instance Focus Relay
-    this.disposables.add(
-      listen<void>("app://instance-focus", () => {
-        this.emit("app:focus", undefined);
-      }),
-    );
-
-    // 2. Boot Stage Readiness — a new generation starts every store over.
+    // 1. Boot Stage Readiness — a new generation starts every store over.
     this.disposables.add(
       listen<BootStageEvent>("vault::stage", (payload) => {
         this.resetVaultStores();

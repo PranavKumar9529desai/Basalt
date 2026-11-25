@@ -4,7 +4,19 @@
  */
 
 /** Flags that take a separate value argument. */
-const VALUE_FLAGS: Record<string, true> = { port: true, timeout: true, note: true };
+const VALUE_FLAGS: Record<string, true> = {
+  port: true,
+  timeout: true,
+  note: true,
+  instance: true,
+  worktree: true,
+  id: true,
+  "source-vault": true,
+  out: true,
+  seconds: true,
+  "max-width": true,
+  tool: true,
+};
 
 /** Value of `--name <value>`, or `fallback` when the flag is absent or valueless. */
 export function arg(name: string, fallback?: string): string | undefined {

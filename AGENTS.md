@@ -17,6 +17,7 @@
 | path or format helpers | [`docs/conventions/shared-utils.md`](./docs/conventions/shared-utils.md) |
 | tests | [`docs/conventions/testing.md`](./docs/conventions/testing.md) |
 | naming a concept, domain vocabulary | [`GLOSSARY.md`](./GLOSSARY.md) |
+| dev instances / agent runtime modes | [`docs/conventions/agent-runtime-modes.md`](./docs/conventions/agent-runtime-modes.md) |
 | orientation, quick start | [`README.md`](./README.md) |
 
 Never read a lazy doc "just in case" — a full read costs more than the task.
@@ -83,7 +84,7 @@ Full rules and examples: [`CONVENTIONS.md`](./CONVENTIONS.md) §5 and [`docs/con
 
 ## 7. Inspecting the running app
 
-Use the agent tool layer (`scripts/agent/README.md`), not CDP scripts or DOM dumps: `bun run agent:doctor`, then `agent:list` and `agent:call <tool> '<json>'`. Tools are dev/`VITE_BENCH=1` only. A verification only an eye or a throwaway script can answer is a missing probe: add the tool in the same change, and update `scripts/agent/README.md` plus the `basalt-agent-tools` skill — catalog, docs, and skill are one contract.
+Use the agent tool layer (`scripts/agent/README.md`), not CDP scripts or DOM dumps: `bun run agent:doctor`, then `agent:list` and `agent:call <tool> '<json>'`. Launch isolated dev instances with `bun run agent:dev` (see [`docs/conventions/agent-runtime-modes.md`](./docs/conventions/agent-runtime-modes.md)). Tools are dev/`VITE_BENCH=1` only. A verification only an eye or a throwaway script can answer is a missing probe: add the tool in the same change, and update `scripts/agent/README.md` plus the `basalt-agent-tools` skill — catalog, docs, and skill are one contract.
 
 ## 8. Packaging & Windows invariants
 
@@ -106,6 +107,7 @@ Navigation is state-driven; exactly one route (`/`). 🚫 Never add a route for 
 
 ## 11. Git
 
+- Working branch: `feat/electron-napi` is the correct branch — do all work here while migrating the app to Electron/NAPI.
 - 🚫 No `Co-Authored-By` or any auto-generated trailer in commit messages.
 - Commit only the change you made. Reviews are on request, except `/implement`, which runs `code-review` as its final step. `ponytail-review` is available on request.
 - Message convention: `type(scope): description` with `feat|fix|refactor|chore|docs|style|perf`.

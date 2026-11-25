@@ -33,7 +33,9 @@ const started = Date.now();
 try {
   // Connect before importing the script: a dead app must fail as an environment
   // problem, not as a stack trace from inside the script's first call.
-  await session({ port: resolveAgentPort(Number(arg("port")) || undefined) });
+  await session({
+    port: resolveAgentPort(Number(arg("port")) || undefined, arg("instance")),
+  });
   // The script path is chosen at run time, so it cannot be a static import;
   // this runner exists precisely to load a caller-supplied file.
   await import(path.resolve(target));

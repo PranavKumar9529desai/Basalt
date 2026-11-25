@@ -8,6 +8,7 @@ import { arg, flag, positionals } from "./args";
 import { findActiveRuntime } from "./runtime";
 import {
   AgentSessionError,
+  getActiveDevInstance,
   openSession,
   resolveAgentPort,
   waitForRegistry,
@@ -21,11 +22,17 @@ import {
 } from "./witness";
 
 function port(): number {
-  return resolveAgentPort(Number(arg("port")) || undefined);
+  return resolveAgentPort(Number(arg("port")) || undefined, arg("instance"));
 }
 
 async function doctor(): Promise<number> {
-  const cdpPort = port();
+  let cdpPort: number;
+  try {
+    cdpPort = port();
+  } catch (err) {
+    console.error(`agent:doctor: ${err instanceof Error ? err.message : String(err)}`);
+    return 2;
+  }
   const lines: string[] = [];
   const red: string[] = [];
 
@@ -174,7 +181,9 @@ async function call(): Promise<number> {
 }
 
 async function witness(): Promise<number> {
-  const out = arg("out") || "/tmp/basalt-witness";
+  const activeInstance = getActiveDevInstance(arg("instance"));
+  const defaultOut = activeInstance ? activeInstance.artifactDir : "/tmp/basalt-witness";
+  const out = arg("out") || defaultOut;
   const seconds = Number(arg("seconds", "5"));
   const maxWidth = Number(arg("max-width", "1280"));
   if (!Number.isFinite(seconds) || seconds <= 0) {
