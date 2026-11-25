@@ -64,7 +64,11 @@ export function SettingSpellcheckLanguages({
   };
 
   const summary =
-    selected.length > 0 ? selected.join(", ") : "System default";
+    selected.length > 0
+      ? value.length === 0
+        ? `System default (${selected.join(", ")})`
+        : selected.join(", ")
+      : "System default";
 
   return (
     <Popover>

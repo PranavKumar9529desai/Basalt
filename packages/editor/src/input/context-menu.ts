@@ -289,10 +289,16 @@ export function extractContextMenuState(
   const spellcheckEnabled = view.state.facet(spellcheckEnabledFacet);
   const spellcheckLookup = view.state.facet(spellcheckLookupFacet);
   if (!isReadOnly && spellcheckEnabled && spellcheckLookup) {
-    const wordRange =
+    let wordRange =
       hasSelection && !/\s/.test(selectedText)
         ? { from, to }
         : view.state.wordAt(activePos);
+    if (wordRange && hasSelection && !/\s/.test(selectedText)) {
+      const raw = view.state.sliceDoc(wordRange.from, wordRange.to);
+      const lead = raw.match(/^[^\p{L}\p{N}'’-]+/u)?.[0].length ?? 0;
+      const trail = raw.match(/[^\p{L}\p{N}'’-]+$/u)?.[0].length ?? 0;
+      wordRange = { from: wordRange.from + lead, to: wordRange.to - trail };
+    }
     if (wordRange && wordRange.from < wordRange.to) {
       const word = view.state.sliceDoc(wordRange.from, wordRange.to);
       if (

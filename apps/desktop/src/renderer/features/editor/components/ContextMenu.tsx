@@ -201,6 +201,7 @@ export function ContextMenu({
                 ))
               ) : (
                 <ContextMenuItem disabled className="gap-2">
+                  <span className={ICON_SLOT} aria-hidden="true" />
                   <span>No suggestion</span>
                 </ContextMenuItem>
               )}

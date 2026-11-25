@@ -310,7 +310,15 @@ const BUILTIN_SPELLCHECK_EXCLUDED_NODES = new Set([
  * the built-in CommonMark exclusion set or any `SyntaxManifest.policies`.
  */
 export function isSpellcheckExcludedNode(nodeName: string): boolean {
-  for (const manifest of syntaxManifests()) {
+  for (const manifest of basaltSyntaxManifests) {
+    if (
+      manifest.policies?.spellcheck !== undefined &&
+      manifest.nodeNames.includes(nodeName)
+    ) {
+      return !manifest.policies.spellcheck;
+    }
+  }
+  for (const manifest of registeredManifests) {
     if (
       manifest.policies?.spellcheck !== undefined &&
       manifest.nodeNames.includes(nodeName)
