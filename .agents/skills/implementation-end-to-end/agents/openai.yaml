@@ -1,0 +1,5 @@
+interface:
+  display_name: "Implementation End to End"
+  short_description: "Implement a spec with parallel subagents, a witness smoke test, two external review rounds, and a final screenshot."
+policy:
+  allow_implicit_invocation: false

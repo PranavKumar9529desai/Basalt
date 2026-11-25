@@ -102,8 +102,8 @@ useEffect(() => {
 }, [ws.controller]);
 ```
 
-Both `registerCommand` and `unregister` return `void` — the cleanup is a
-plain call, not a returned disposer.
+`registerCommand` returns an `IDisposable`; add it to a `DisposableStore` for
+cleanup. Its `dispose()` calls `unregister(id)`, which returns `void`.
 
 ## Integration
 

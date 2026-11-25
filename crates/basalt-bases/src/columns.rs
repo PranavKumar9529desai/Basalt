@@ -28,6 +28,25 @@ pub enum ColumnKind {
     Other,
 }
 
+/// Built-in `file.*` properties the expression engine resolves, with their
+/// stable kinds. They must be exposed as available columns: otherwise a view
+/// can never add a creation-date column, even though `file.ctime` evaluates
+/// fine, because column inference only sees frontmatter keys.
+pub const FILE_PROPERTIES: &[(&str, ColumnKind)] = &[
+    ("file.name", ColumnKind::Text),
+    ("file.path", ColumnKind::Text),
+    ("file.folder", ColumnKind::Text),
+    ("file.ext", ColumnKind::Text),
+    ("file.link", ColumnKind::Link),
+    ("file.size", ColumnKind::Number),
+    ("file.ctime", ColumnKind::Date),
+    ("file.mtime", ColumnKind::Date),
+    ("file.cday", ColumnKind::Date),
+    ("file.mday", ColumnKind::Date),
+    ("file.tags", ColumnKind::List),
+    ("file.backlinks", ColumnKind::List),
+];
+
 impl ColumnKind {
     pub fn of(value: &TypedValue) -> Self {
         match value {
@@ -98,6 +117,19 @@ pub fn infer_columns<'a>(
             id: spelling,
             name,
             kind: ColumnKind::Other,
+        });
+    }
+
+    // File properties are available to every row, including notes with no
+    // frontmatter. Skip `file.name`, which is already the anchor column.
+    for (id, kind) in FILE_PROPERTIES {
+        if *id == "file.name" {
+            continue;
+        }
+        columns.push(BaseColumn {
+            id: (*id).to_string(),
+            name: config.display_name(id).unwrap_or(id).to_string(),
+            kind: *kind,
         });
     }
 

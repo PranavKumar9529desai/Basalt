@@ -31,7 +31,7 @@ export function TableBody({
     <div className="h-full">
       <div
         className="sticky top-0 z-10 grid border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] sat-type-label text-[var(--sat-text-muted)]"
-        style={{ gridTemplateColumns }}
+        style={{ gridTemplateColumns, columnGap: 0 }}
       >
         {columns.map((column) => (
           <div key={column.id} className="truncate px-4 py-2">
@@ -66,7 +66,9 @@ export function TableBody({
               type="button"
               variant="ghost"
               className={`absolute left-0 top-0 grid h-auto w-full justify-start text-left rounded-none border-b border-[var(--sat-layout-border)]/50 p-0 sat-type-compact text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)] ${selectedIndex === virtualRow.index ? "bg-[var(--sat-accent-fill)]/10" : ""}`}
-              style={{ ...style, gridTemplateColumns }}
+              // Button's variant injects gap-1.5 and px-3; the header grid has
+              // neither, so cells would drift right of their own column label.
+              style={{ ...style, gridTemplateColumns, columnGap: 0, padding: 0 }}
               onClick={(event) => {
                 const cell = (event.target as HTMLElement).closest("[data-cell]");
                 const id = cell?.getAttribute("data-cell");

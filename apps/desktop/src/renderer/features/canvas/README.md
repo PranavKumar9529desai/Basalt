@@ -157,7 +157,7 @@ and are reached through `useCanvasScene` — canvas does not re-implement them.
 
 - **Rule A (`isLoadedRef`)**: NEVER save or flush state before `open_canvas` has resolved and loaded the existing nodes. Otherwise, initial empty arrays (`[]`) will overwrite and wipe the user's `.canvas` file!
 - **Rule B (`isDirtyRef`)**: NEVER flush on unmount/tab close unless `isDirtyRef.current === true`. Unconditionally flushing on unmount causes race conditions during tab transitions and destroys content.
-- **Rule C (`markTabDirty`)**: The hook owns this — dirty on edit, clean after a successful save. It renders the dirty dot in the tab bar and prevents accidental tab closing. Don't hand-roll it in canvas.
+- **Rule C (`markTabDirty`)**: The hook owns this — dirty on edit, clean after a successful save. It renders the dirty dot in the tab strip and prevents accidental tab closing. Don't hand-roll it in canvas.
 
 ### 2. The Four-Layer Architecture Rule
 

@@ -11,3 +11,4 @@
 | [0077](0077-entry-architecture.md) | Pure route loader, `bootstrapSession`, deferred tree seed, `WorkspaceShell`, declarative preloading and React 19 primitives |
 | [0084](0084-asset-formats.md) | One generated `ext → kind/mime/surface` table; `system` is first-class; `html` only via `widget://`, never `asset://` |
 | [0117](0117-file-picker-seam.md) | One shared file picker module; shell-installed candidate sources; caller-owned confirmation; no global picker or registry |
+| [0118](0118-tab-strip-motion.md) | One measured-FLIP path for open, close and reorder; 140 ms, rapid-close width freeze, strip-local module, no store intent |

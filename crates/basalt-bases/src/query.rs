@@ -313,7 +313,9 @@ pub fn run_base_with_search(
     // order once every available column exists.
     crate::columns::apply_order(&mut columns, view.order.as_ref());
     let mut property_kinds = std::collections::BTreeMap::new();
-    property_kinds.insert("file.name".to_string(), crate::columns::ColumnKind::Text);
+    for (id, kind) in crate::columns::FILE_PROPERTIES {
+        property_kinds.insert((*id).to_string(), *kind);
+    }
     for (_, row, _) in &matched {
         for property in &row.frontmatter {
             property_kinds
@@ -695,6 +697,43 @@ mod tests {
         .unwrap();
         assert_eq!(file_object.rows.len(), 1);
         assert_eq!(file_object.rows[0].path, "notes/target.md");
+    }
+
+    #[test]
+    fn file_properties_are_selectable_columns() {
+        let mut vault = Vault::new();
+        vault.add_note("notes/a.md", "---\nstatus: done\n---\n# A");
+        vault.set_ctime("notes/a.md", 1_700_000_000);
+        let source =
+            "views:\n  - name: Table\n    type: table\n    order: [file.name, file.ctime]\n";
+        let result = run_base(&vault, source, None, None, 0, 500).unwrap();
+        assert!(result.all_properties.iter().any(|id| id == "file.ctime"));
+        let column = result.columns.iter().find(|column| column.id == "file.ctime");
+        assert!(column.is_some(), "file.ctime must be addable as a column");
+        assert!(
+            result.rows[0]
+                .cells
+                .get("file.ctime")
+                .is_some_and(|value| !matches!(value, TypedValue::Null)),
+            "file.ctime must carry the file's creation time, got {:?}",
+            result.rows[0].cells
+        );
+    }
+
+    #[test]
+    fn space_separated_datetime_frontmatter_reaches_cells() {
+        let mut vault = Vault::new();
+        vault.add_note(
+            "notes/a.md",
+            "---\ntitle: A\ncreated_at: 2026-05-15 15:24\nlast_updated_at: 2026-05-15T03:24:34+05:30\n---\n# A",
+        );
+        let source = "views:\n  - name: Table\n    type: table\n    order: [file.name, created_at, last_updated_at]\n";
+        let result = run_base(&vault, source, None, None, 0, 500).unwrap();
+        let cells = &result.rows[0].cells;
+        assert!(
+            cells.get("created_at").is_some_and(|v| !matches!(v, TypedValue::Null)),
+            "created_at must not be empty, got {cells:?}"
+        );
     }
 
     #[test]

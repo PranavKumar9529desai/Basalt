@@ -81,4 +81,19 @@ describe("focusBodyAt", () => {
     expect(dispatch).not.toHaveBeenCalled();
     expect(focus).not.toHaveBeenCalled();
   });
+
+  it("transfers focus on an explicit title submit, even while the title input is active", () => {
+    const input = document.createElement("input");
+    input.setAttribute("data-basalt-inline-title", "true");
+    document.body.appendChild(input);
+    input.focus();
+
+    const { view, dispatch, focus } = viewFor(doc());
+    focusBodyAt(view, 5, true);
+
+    expect(dispatch).toHaveBeenCalledWith({
+      selection: { anchor: doc().line(5).from },
+    });
+    expect(focus).toHaveBeenCalledOnce();
+  });
 });

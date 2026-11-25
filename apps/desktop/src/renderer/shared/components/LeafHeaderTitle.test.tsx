@@ -66,9 +66,9 @@ describe("LeafHeaderTitle", () => {
   });
 
   it("commits and transfers focus on Tab key", async () => {
-    const focusBody = vi.fn();
+    const focusBodyFromTitle = vi.fn();
     vi.mocked(activeEditor.resolveActiveController).mockReturnValue({
-      focusBody,
+      focusBodyFromTitle,
       // The commit path reads the caret it is transferring to.
       getView: () => ({ state: { selection: { main: { head: 0 } } } }),
     } as never);
@@ -91,7 +91,34 @@ describe("LeafHeaderTitle", () => {
 
     expect(renameNote).toHaveBeenCalledWith({ id: tab.id, path: tab.path }, "Final");
     await screen.findByRole("button", { name: "Rename Report" });
-    expect(focusBody).toHaveBeenCalled();
+    expect(focusBodyFromTitle).toHaveBeenCalledWith(0);
+  });
+
+  it("transfers focus to the body on Enter after a creation rename", async () => {
+    const focusBodyFromTitle = vi.fn();
+    vi.mocked(activeEditor.resolveActiveController).mockReturnValue({
+      focusBodyFromTitle,
+      getView: () => ({ state: { selection: { main: { head: 12 } } } }),
+    } as never);
+
+    const renameNote = vi.fn().mockResolvedValue({ ok: true, path: "Work/Final.md" });
+    render(
+      <LeafHeaderTitle
+        tab={tab}
+        nameStem="Report"
+        displayTitle="Report"
+        canEdit={true}
+        renameNote={renameNote}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Rename Report" }));
+    const input = screen.getByRole("textbox", { name: "Note title" });
+    fireEvent.change(input, { target: { value: "Final" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    await screen.findByRole("button", { name: "Rename Report" });
+    expect(focusBodyFromTitle).toHaveBeenCalledWith(12);
   });
 
   it("shows an error when attempting to commit an empty name", () => {

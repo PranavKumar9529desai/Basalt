@@ -1,11 +1,11 @@
 # Theme & typography tuning — work queue
 
 State at tag `theme-working` + the two follow-ups (`1baf1552`, `c6d207e4`, and
-the settings/picker round after them). Gates: 38 themes × 42 pairs, 0 below
-floor; 0 near-duplicates; type roles enforced (arbitrary px, rem, raw numbers
-and Tailwind's named ramp all rejected). Lint + tsc green; suite 3 failures are
-inherited from the in-flight search migration (`search/store.test.ts`), not this
-work.
+the settings/picker round after them). Gates now cover 52 contrast pairs plus
+3 depth pairs per theme (55 total); 0 below floor; 0 near-duplicates; type
+roles enforced (arbitrary px, rem, raw numbers and Tailwind's named ramp all
+rejected). Lint + tsc green; suite 3 failures are inherited from the in-flight
+search migration (`search/store.test.ts`), not this work.
 
 ## Done
 

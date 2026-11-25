@@ -23,6 +23,10 @@
     "font": {
       "type": "object",
       "additionalProperties": { "type": "string" }
+    },
+    "type": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
     }
   }
 }

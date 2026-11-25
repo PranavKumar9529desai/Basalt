@@ -83,7 +83,7 @@ export function EditorView({ tab, paneId }: ViewProps) {
             services={services}
             autoEdit={autoEdit}
             renameEpoch={renameEpoch}
-            onSubmit={controller.focusBody}
+            onSubmit={controller.focusBodyFromTitle}
           />,
           titleSlot,
         )}

@@ -705,6 +705,12 @@ export class EditorController {
   /** Return focus to the note body after the title submits. */
   focusBody = (anchor?: number) => focusBodyAt(this.view, anchor);
 
+  /**
+   * Title-submit focus: the title input is still active here, so this bypasses
+   * the background guard in focusBodyAt to complete the transfer.
+   */
+  focusBodyFromTitle = (anchor?: number) => focusBodyAt(this.view, anchor, true);
+
   /** Current active tab (normally passed by the component on changes). */
   setCurrentTab(tab: ViewTabInfo | null) {
     // Fold persistence is debounced by 500ms. Flush it against the outgoing

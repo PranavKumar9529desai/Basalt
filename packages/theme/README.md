@@ -5,9 +5,9 @@ compiled by `build.ts` into `--sat-*` CSS custom properties
 (`packages/ui/src/styles/globals.css`) and a generated theme registry
 (`themes/manifest.ts`). Every color in the app must come from a `--sat-*`
 variable — no raw hex or Tailwind color classes ([ADR-001](../../docs/adr/ui-layout/0001-design-tokens.md)).
-Exported surface: the `./manifest` subpath (`themes/manifest.ts`) — `themes`
-(`ThemeMeta[]`), `ThemeMeta`, `defaultThemeId`. That is the package's only
-export.
+Exported surfaces: `./manifest` (`themes/manifest.ts`) — `themes`
+(`ThemeMeta[]`), `ThemeMeta`, `defaultThemeId`, `themeMode()` — and `./palette`
+(`palette/index.ts`), consumed by the runtime contrast-level code.
 
 ---
 
@@ -19,7 +19,7 @@ layers with `{dotted.path}` references:
 
 | Layer         | File             | Purpose                                                                                                        |
 | ------------- | ---------------- | -------------------------------------------------------------------------------------------------------------- |
-| **Base**      | `base.json`      | Raw values — hex colors, px sizes, font stacks. Doubles as the **default dark theme** emitted into `:root {}`. |
+| **Base**      | `base.json`      | Raw values — hex colors, px sizes, font stacks. Emitted into `:root {}` as the literal fallback; the applied dark theme is seed-derived. |
 | **Semantic**  | `semantic.json`  | Named roles — `surface.1 = {palette.surface1}`. Describes what a token is _for_.                               |
 | **Component** | `component.json` | Context-specific tokens — `editor.heading1`, `graph.node`, `syntax.keyword`.                                   |
 
@@ -38,16 +38,19 @@ layers with `{dotted.path}` references:
    that was the cause of headings invisible on light themes.
 3. `toCssVars()` kebabifies each key and emits `--sat-<name>`.
 4. `generateCss()` writes `packages/ui/src/styles/globals.css`: all emitted vars
-   under `:root {}`, plus a shadcn bridge alias block, plus one
-   `[data-theme="<id>"]` block per theme carrying only that theme's overrides
-   (themes with no overrides are skipped).
+   under `:root {}`, a shadcn bridge alias block, an `[data-theme]` alias block,
+   and one `[data-theme="<id>"]` block per theme carrying that theme's derived
+   overrides.
 5. `loadThemes()` discovers themes by **reading the `themes/*.json` directory**
    at build time (`readdirSync(...).filter(f => f.endsWith(".json"))`) and
-   resolves each theme's `overrides` against the resolved map.
+   derives each seed theme's overrides; legacy files with hand-authored
+   `overrides` are still resolved against the base map.
 6. `runGates()` (see below) validates every palette **before** anything is
    written, so a failing build leaves the checked-in CSS untouched.
 7. `generateManifest()` writes `themes/manifest.ts` from the loaded theme
    metadata; `defaultThemeId` is hardcoded to `"dark"` in `main()`.
+   `generateRustSurfaces()` also writes
+   `crates/basalt-napi/src/core/theme_surfaces_generated.rs` for the host.
 
 Regenerate after editing any token or theme file:
 
@@ -68,8 +71,8 @@ cd packages/theme && bun run build.ts --update-baseline
 
 | gate | metric | pairs | floors |
 | --- | --- | --- | --- |
-| Contrast | APCA Lc | 49 role pairs (body, secondary, muted, faint, headings 1–7, accent-as-text, popover, code, syntax, states, blockquote, table, frontmatter, tag, list, highlight, graph node/label/tag/edge/series 1–6) | hard `minimum` + `preferred` target, calibrated against Obsidian 1.14.4, VS Code Dark+ and GitHub Dark |
-| Depth | CIE \|ΔL*\| | `surface.2→.1`, `surface.3→.2`, `popoverBg→surface.2`, `graph.hoverRing→hoverFill` | ≥2.5 / 2.0 / 2.0 / 20 |
+| Contrast | APCA Lc | 52 role pairs (body, secondary, muted, faint, headings 1–7, accent-as-text, popover, code, syntax, states, blockquote, table, frontmatter, tag, list, highlight, graph node/label/tag/edge/series 1–6) | hard `minimum` + `preferred` target, calibrated against Obsidian 1.14.4, VS Code Dark+ and GitHub Dark |
+| Depth | CIE \|ΔL*\| | `surface.2→.1`, `surface.3→.2`, `popoverBg→surface.2` | ≥2.5 / 2.0 / 2.0 |
 
 APCA is used rather than WCAG 2.x because 2.x overstates contrast for dark
 colours — a "passing" 4.5:1 pair can be unreadable, which is how a dark-authored
@@ -80,13 +83,13 @@ Graph roles mirror Obsidian (ADR-001): node and label ink alias text tiers and
 keep their text floors; tag and attachment **fills** use APCA's 35 Lc graphic
 band; unresolved aliases `text.faint` and is drawn at 0.5 per-node alpha in the
 renderer; the hover ring aliases the focused ink and sits outside the fill on the
-canvas, so it is gated against the canvas (`graph.nodeFocused`);
+canvas, with `graph.nodeFocused` gated as a contrast pair against the canvas;
 the 1px edge is a low-floor regression ratchet; the categorical `series-1…6`
 fills are solved to the same 55 Lc floor as the node ink.
 
-`contrast-baseline.json` is a **shrink-only** ledger of pre-existing sub-floor
-pairs, recorded so the gates could land before the palettes were regenerated.
-The build fails when a pair is new or drops below its recorded value.
+The optional `contrast-baseline.json` is a **shrink-only** ledger of pre-existing
+sub-floor pairs; an absent file means no tolerated pairs. The build fails when a
+pair is new or drops below its recorded value.
 
 `apps/desktop/src/renderer/main.tsx` imports the generated
 `packages/ui/src/styles/globals.css`; the manifest is consumed by
@@ -95,7 +98,8 @@ section ([ADR-030](../../docs/adr/foundations/0030-settings-system.md)).
 
 ## Token families
 
-All 17 `--sat-*` families, with source layer (kebabified key paths become
+The `--sat-*` namespaces (18 in the table below; six are the colour families
+named in ADR-001), with source layer (kebabified key paths become
 dashes: `surface.1` → `--sat-surface-1`, `primaryDarker` →
 `--sat-excalidraw-primary-darker`; single-word runs such as `surface1` keep
 their casing):
@@ -123,7 +127,7 @@ their casing):
 
 `tokens/schema.json` is a JSON Schema of the token file shape, but it only
 enumerates the base-layer families (`palette`, `radius`, `spacing`, `shadow`,
-`font`) — it lags the semantic/component families.
+`font`, `type`) — it lags the semantic/component families.
 
 ### Code-block tokens
 
@@ -158,9 +162,10 @@ same roles, so a theme change lands in both surfaces.
 
 ## Themes
 
-A theme is a **seed**, not a palette. Hue identity is the only thing a theme
-author picks; the engine derives every colour from the lightness ladder in
-`palette/ladder.ts` (ADR-001):
+A theme is a **seed**, not a palette. The author picks hue and chroma (the
+engine's `Seed` also accepts a surface `tint`; generated theme metadata carries
+hue and chroma only); the engine derives every colour from the lightness ladder
+in `palette/ladder.ts` (ADR-001):
 
 ```json
 {
@@ -217,20 +222,21 @@ bun run build:tokens               # regenerate globals.css + manifest.ts
 ```
 
 `import-base16.ts` fetches curated schemes from tinted-theming/schemes
-(cached in `~/.cache/basalt/base16/`) and maps them to Basalt design tokens.
+(cached in `~/.cache/basalt/base16/`) and keeps only the scheme's `base0D`
+accent as hue and chroma — it does not map the 16 slots onto UI roles.
 The script rebuilds tokens automatically after importing. Hand-tuned themes
-(`catppuccin-latte`, `tokyo-night`, …) are never overwritten by re-imports.
+(`catppuccin-latte`, `catppuccin-mocha`, …) are never overwritten by re-imports.
 
 ## Manifest semantics
 
-`themes/manifest.ts` (header `// Auto-generated by tokens/build.ts`) is an
+`themes/manifest.ts` (header `// Auto-generated by packages/theme/build.ts`) is an
 **id → metadata registry**, not a name → file mapping — it carries no file
 paths at all (theme files are discovered by directory scan at build time).
 Exports:
 
 - `type ThemeId` — union of theme ids
-- `type ThemeMode = string`
-- `interface ThemeMeta { id: ThemeId; label: string; mode: ThemeMode; description?: string }`
+- `type ThemeMode = "dark" | "light"`
+- `interface ThemeMeta { id: ThemeId; label: string; mode: ThemeMode; description?: string; seed?: ThemeSeed }`
 - `const themes: ThemeMeta[]`
 - `const defaultThemeId: ThemeId` (`"dark"`)
 
@@ -247,13 +253,13 @@ tokens, so shadcn components resolve through the token system ([ADR-001](../../d
 --background: var(--sat-surface-1);
 --foreground: var(--sat-text-primary);
 --card: var(--sat-surface-2);
---primary: var(--sat-accent-primary);
+--primary: var(--sat-accent-fill);
 --muted: var(--sat-surface-3);
 --accent: var(--sat-editor-popover-active-bg);
 --destructive: var(--sat-state-danger);
 --border: var(--sat-layout-border);
 --input: var(--sat-layout-border);
---ring: var(--sat-control-focus-ring);
+--ring: var(--sat-accent-fill);
 --radius: var(--sat-radius-md); /* …plus popover/secondary overrides */
 ```
 
@@ -262,9 +268,10 @@ the var indirection, so themes never override the bridge names themselves.
 
 ## Package exports
 
-`package.json` exports exactly one entry: `"./manifest" → "./themes/manifest.ts"`.
-The package is `private` / `workspace:*`-consumed; the token/theme sources are
-not runtime exports.
+`package.json` exports two entries: `"./manifest" → "./themes/manifest.ts"` and
+`"./palette" → "./palette/index.ts"` (used by the runtime contrast-level code).
+The package is `private` / `workspace:*`-consumed; token and theme sources are
+not exported.
 
 [^palette]:
     Known limitation (ADR-001): `--sat-palette-*` exists as scaffolding

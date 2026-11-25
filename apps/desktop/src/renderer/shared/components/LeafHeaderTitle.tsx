@@ -108,7 +108,9 @@ export function LeafHeaderTitle({
       exitEdit();
       if (focusEditor && isMarkdownPath(tab.path) && isActive) {
         const controller = resolveActiveController();
-        controller?.focusBody(controller.getView()?.state.selection.main.head);
+        controller?.focusBodyFromTitle(
+          controller.getView()?.state.selection.main.head,
+        );
       }
       return;
     }
@@ -120,7 +122,9 @@ export function LeafHeaderTitle({
       exitEdit();
       if (focusEditor) {
         const controller = resolveActiveController();
-        controller?.focusBody(controller.getView()?.state.selection.main.head);
+        controller?.focusBodyFromTitle(
+          controller.getView()?.state.selection.main.head,
+        );
       }
     } else {
       setError(result.error);

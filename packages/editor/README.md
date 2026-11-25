@@ -166,7 +166,8 @@ Unattached cost is one boolean check per widget event. Driven by the
 `editor-lens.md` through `write_dev_report` — the report is a file, not a
 panel, so a dump works with devtools closed and in the `VITE_BENCH` build.
 
-The `registerBlockWidget`, `registerSyntaxManifest`, and facet seams
+The `defineBlockWidget` (`registerBlockWidget` is a deprecated alias),
+`registerSyntaxManifest`, and facet seams
 (`resolveAssetFacet`, …) live in **internal** modules
 (`block-widgets/registry.ts`, `syntax/registry.ts`, `facets.ts`) — they are
 not subpaths; the public surface is the barrel only.
@@ -211,7 +212,7 @@ behavior; every other tag falls through to the base parser untouched.
 **Adding a block language** (built-in or plugin) = one entry in
 `basaltFencedBlockTags` (source) — or, for plugins, a runtime
 `registerFencedBlockTag(tag, nodeName)` call — plus a `BlockWidgetSpec`
-registered via `registerBlockWidget` matching the typed node, plus a manifest
+defined via `defineBlockWidget` matching the typed node, plus a manifest
 entry (`registerSyntaxManifest` at runtime). The merged tag map builds the ONE
 tagged-fence parser inside `createBasaltGrammar()`, so no grammar row or new
 regex is needed. See the plugin seams section below.
@@ -223,9 +224,9 @@ barrel only:
 
 | Module (internal)               | Register / read                                              | What it opens                                                                                 |
 | ------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
-| `src/block-widgets/registry.ts` | `registerBlockWidget(spec)`                                  | render any node as an interactive/`dim` widget via the single live-preview walk               |
+| `src/block-widgets/registry.ts` | `defineBlockWidget(spec)`                                    | render any node as an interactive/`dim` widget via the single live-preview walk               |
 | `src/syntax/registry.ts`        | `registerSyntaxManifest(manifest)`                           | contribute grammar `MarkdownConfig`s, node declarations, and `hiddenMarks` to the ONE grammar |
-| `src/syntax/registry.ts`        | `registerFencedBlockTag(tag, nodeName)`                      | claim a fence info tag as a typed block node (e.g. ` ```kanban `, ADR-042)                    |
+| `src/syntax/fenced-blocks.ts`   | `registerFencedBlockTag(tag, nodeName)`                      | claim a fence info tag as a typed block node (e.g. ` ```kanban `, ADR-042)                    |
 | `src/facets.ts`                 | `resolveAssetFacet`, `openExternalLinkFacet`, `openTagFacet` | read the host-injected link/asset behaviour                                                   |
 
 The live-preview walk routes plugin contributions on every surface: unknown
@@ -293,7 +294,8 @@ The package itself owns no controller: the app's
 `EditorController.setMode("edit" | "reading")` swaps the compartment without
 recreating the view. In reading mode `handleEmbedNode`
 (`preview/embeds.ts:124`) returns early — the caret-reveal never applies and
-media rendering is deferred to `embedMediaPlugin` (ADR-084). Task checkboxes
+media rendering is owned by the `media`, `drawing` and HTML-card block-widget
+kinds (ADR-084). Task checkboxes
 stay clickable on readOnly states (they dispatch a doc change; Obsidian
 parity, ADR-040).
 
@@ -345,8 +347,8 @@ reveals raw text). Content stays cached per query text; the refresh functions
 re-render mounted, viewport-visible widgets in place (ADR-012
 widget-detachment rule: `toDOM` verifies attachment before painting).
 
-Widget roster (registered via `blockWidgetSpecsFacet` /
-`registerBlockWidget` in `block-widgets/registry.ts`, dispatched from the
+Widget roster (defined via `defineBlockWidget` in `block-widgets/kernel.ts`,
+arbitrated by `blockWidgetSpecsFacet` in `contract.ts`, dispatched from the
 live-preview walk):
 
 | Widget                 | Node              | Module                                                                |
@@ -448,22 +450,36 @@ for read-only panes.
 
 ## Embeds (ADR-084)
 
-`![[…]]` media embeds render through three cooperating pieces:
+`![[…]]` embeds render through the same block-widget kernel as every other
+syntax-node-matched block — there is no embed-specific `WidgetType` host:
 
 - **Facet seam** — `resolveAssetFacet` (`facets.ts`, not `types.ts`) injects
   the target→URL resolver from the feature layer; `packages/editor` stays
   pure.
-- **Shared widget** — `EmbedMediaWidget` / `buildEmbedWidget(url, target)`
-  (`input/embed-media.ts`), the `WidgetType` for resolved media, used by both
-  pathways.
-- **Two emitters** — live preview: `handleEmbedNode`
-  (`preview/embeds.ts`) walks `WikiLink`/`EmbedMark` nodes and emits a compact
-  embed chip (raw source under the caret); reading mode: `embedMediaPlugin`
-  (`input/embed-media.ts`) scans `![[…]]` via `scanEmbedWikiLinks` and
-  replaces with the full media widget. Rich table cells route embeds through
-  `renderInlineText` + `markdown/media.ts` (`input/embed-utils.ts`).
+- **Media block spec** — `mediaBlockSpec` (`block-widgets/media-widget.ts`,
+  id `media`) claims resolvable local `![[image|700]]`, `![[clip.mp4]]` and
+  `![alt](image.png)` targets in both live preview and reading mode, renders
+  `<img>`/`<video>`/`<audio>`/`<iframe>`, and adds source/zoom chrome plus a
+  drag-resize handle that writes the width back into Markdown.
+  `MEDIA_WIDGET_THEME` styles those elements and the fallback.
+- **Drawing block spec** — `drawingBlockSpec`
+  (`block-widgets/drawing-widget.ts`, id `drawing`) claims
+  `![[Drawing.excalidraw]]` through the injected `getDrawingSvg` facet and
+  opens the drawing leaf on click; it carries no hover chrome, since a `</>`
+  toggle would reveal Excalidraw JSON.
+- **HTML card** — `![[widget.html]]` is handled by `EmbedHtmlCardWidget` in
+  `preview/embeds.ts`: a cheap card off the caret line, handing "Open" to the
+  sandboxed `widget://` asset leaf.
+- **Chip fallback** — `handleEmbedNode` / `handleMarkdownImageNode`
+  (`preview/embeds.ts`) walk `WikiLink`/`EmbedMark` and `Image` nodes in the
+  single fused walk and emit a compact `EmbedChipWidget` for unresolved,
+  remote or otherwise unclaimed targets. The caret reveals raw source for
+  those; valid media has no WYSIWYM reveal. Rich table cells route embeds
+  through `renderInlineText` + `markdown/media.ts`, called from
+  `tables/render.ts`.
 
-`EMBED_MEDIA_THEME` styles `img`/`video`/`audio`/`iframe` and the fallback.
+`scanEmbedWikiLinks` remains exported from `input/embed-utils.ts` as a pure
+helper; it is not a reading-mode emitter.
 
 ---
 
@@ -566,7 +582,7 @@ src/
 ├── preview/        # Window-scoped live-preview engine: live-preview.ts, collector/
 ├── input/          # Interaction: fences.ts (Enter fence seal), table-*, suggestions,
 │                   #   task-list, task-signifiers, context-menu, paste-extension,
-│                   #   embed-media / embed-utils / embed-state
+│                   #   embed-utils / embed-state / embed-selection
 ├── block-widgets/  # Widget specs + kernel: registry.ts, table-widget.ts, dql/tasks/html/
 │                   #   mermaid/math widget specs (+ task-query-parser/, task-query-theme/)
 ├── markdown/       # the one static markdown→DOM renderer (inline-only: table cells)

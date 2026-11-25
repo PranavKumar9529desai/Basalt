@@ -29,7 +29,6 @@ packages/keybindings/
 ├── matcher.ts             # layout-aware matching, AltGraph & IME composition guards
 ├── scope.ts               # Scope + ScopeManager (hierarchical scope tree for modals)
 ├── formatter.ts           # formatHotkey ('⌘⇧P' on macOS vs 'Ctrl+Shift+P' on Win/Linux)
-├── persistence.ts         # hotkeys.json disk sync & localStorage migration
 ├── when-parser.ts         # when-clause compiler → evaluator closures
 ├── keybinding-service.ts  # KeybindingService class (singleton)
 ├── react.tsx              # KeybindingProvider + capture KeybindingListener
@@ -74,18 +73,13 @@ import {
 4. Protects input elements — when focused inside `<input>` or `<textarea>`, commands with `when: "editorFocused"` do not hijack native editing (`Cmd+A`, `Cmd+C`, `Cmd+V`, `Cmd+X`).
 5. Only calls `event.preventDefault()` if the command actually executed.
 6. Checks `commandService.isRepeatable(command)` before allowing auto-repeat (`event.repeat`).
-### Accelerator-swallow recovery (auto-repeat keydown + keyup)
+### Repeat and input protection
 
-When the **initial `keydown`** of a combo is consumed before the page sees it —
-by the host (`before-input-event`), the OS, or a browser-level shortcut — only
-key-auto-repeat events leak through.
-
-`handleKeydown` allows the first auto-repeat event to fire if the initial
-keydown was swallowed, so holding the shortcut triggers immediately rather
-than delaying until key release. `handleKeyup` serves as the fallback recovery
-path if auto-repeat did not fire. A per-combo latch (`firedCombos`) dedupes the
-sequence, ensuring a combo fires exactly once per press and never double-fires
-on keyup or repeat. This covers every accelerator-colliding combo generically.
+On `keydown` the service resolves the highest-priority binding whose when clause
+matches, protects text inputs from navigation shortcuts, and calls
+`preventDefault()` only when a command actually executed. Auto-repeat is gated:
+only commands marked repeatable fire while a key is held (`event.repeat`).
+There is no separate keyup recovery path or per-combo latch.
 
 ### Binding schema (`keybindings.json`)
 

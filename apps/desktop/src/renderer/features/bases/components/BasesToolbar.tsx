@@ -71,8 +71,14 @@ export function BasesToolbar({
   const toggleSort = (id: string) => {
     const current = sort.find((entry) => entry.property === id);
     const direction = current ? (current.direction === "asc" ? "desc" : null) : "asc";
-    const next = sort.filter((entry) => entry.property !== id);
-    if (direction) next.push({ property: id, direction });
+    // A newly chosen property becomes primary and is prepended; placing it
+    // behind `file.name` (unique) would leave the visible order unchanged.
+    // Existing keys keep their position when their direction changes.
+    const next = direction
+      ? current
+        ? sort.map((entry) => (entry.property === id ? { ...entry, direction } : entry))
+        : [{ property: id, direction }, ...sort]
+      : sort.filter((entry) => entry.property !== id);
     run({ sort: next.length ? next : null });
   };
   const toggleColumn = (id: string) => {
@@ -142,13 +148,13 @@ export function BasesToolbar({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start">
             {(result?.views ?? []).map((name) => (
-              <DropdownMenuItem key={name} onSelect={() => onView(name)}>
+              <DropdownMenuItem key={name} onClick={() => onView(name)}>
                 {name}
               </DropdownMenuItem>
             ))}
             <DropdownMenuSeparator />
             <DropdownMenuItem
-              onSelect={() => {
+              onClick={() => {
                 setViewName(`View ${(result?.views.length ?? 0) + 1}`);
                 setViewType(result?.viewType ?? "table");
                 setViewManager("new");
@@ -157,7 +163,7 @@ export function BasesToolbar({
               New view…
             </DropdownMenuItem>
             <DropdownMenuItem
-              onSelect={() => {
+              onClick={() => {
                 setViewName("");
                 setViewManager("rename");
               }}
@@ -166,7 +172,7 @@ export function BasesToolbar({
               Rename view…
             </DropdownMenuItem>
             <DropdownMenuItem
-              onSelect={deleteCurrentView}
+              onClick={deleteCurrentView}
               disabled={!currentView || (result?.views.length ?? 0) < 2}
             >
               Delete view
@@ -187,7 +193,7 @@ export function BasesToolbar({
                     </DropdownMenuSubTrigger>
                     <DropdownMenuSubContent>
                       {VIEW_TYPES.map((type) => (
-                        <DropdownMenuItem key={type} onSelect={() => setViewType(type)}>
+                        <DropdownMenuItem key={type} onClick={() => setViewType(type)}>
                           {type}
                         </DropdownMenuItem>
                       ))}
@@ -246,14 +252,14 @@ export function BasesToolbar({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {properties.map((id) => (
-                <DropdownMenuItem key={id} onSelect={() => toggleSort(id)}>
+                <DropdownMenuItem key={id} onClick={() => toggleSort(id)}>
                   {id}
                   {sort.some((entry) => entry.property === id && entry.direction === "asc") ? " ↑" : ""}
                   {sort.some((entry) => entry.property === id && entry.direction === "desc") ? " ↓" : ""}
                 </DropdownMenuItem>
               ))}
               <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => run({ sort: null })}>Clear sort</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => run({ sort: null })}>Clear sort</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
 
@@ -263,12 +269,12 @@ export function BasesToolbar({
               Group
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => run({ groupBy: null })}>No grouping</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => run({ groupBy: null })}>No grouping</DropdownMenuItem>
               <DropdownMenuSeparator />
               {properties.map((id) => (
                 <DropdownMenuItem
                   key={id}
-                  onSelect={() => run({ groupBy: { property: id, direction: group?.direction ?? "asc" } })}
+                  onClick={() => run({ groupBy: { property: id, direction: group?.direction ?? "asc" } })}
                 >
                   {id}
                   {group?.property === id ? " ✓" : ""}
@@ -283,7 +289,7 @@ export function BasesToolbar({
                       {(["asc", "desc"] as const).map((direction) => (
                         <DropdownMenuItem
                           key={direction}
-                          onSelect={() => run({ groupBy: { ...group, direction } })}
+                          onClick={() => run({ groupBy: { ...group, direction } })}
                         >
                           {direction}
                           {group.direction === direction ? " ✓" : ""}
@@ -300,7 +306,7 @@ export function BasesToolbar({
                           return index === 0 ? null : (
                             <DropdownMenuItem
                               key={bucket.id}
-                              onSelect={() => {
+                              onClick={() => {
                                 const next = [...keys];
                                 [next[index - 1], next[index]] = [next[index], next[index - 1]];
                                 run({ groupOrder: next });
@@ -311,7 +317,7 @@ export function BasesToolbar({
                           );
                         })}
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem onSelect={() => run({ groupOrder: null })}>
+                        <DropdownMenuItem onClick={() => run({ groupOrder: null })}>
                           Clear order
                         </DropdownMenuItem>
                       </DropdownMenuSubContent>
@@ -335,7 +341,7 @@ export function BasesToolbar({
                   </DropdownMenuSubTrigger>
                   <DropdownMenuSubContent>
                     {properties.map((id) => (
-                      <DropdownMenuItem key={id} onSelect={() => chooseProperty(id)}>
+                      <DropdownMenuItem key={id} onClick={() => chooseProperty(id)}>
                         {id}
                       </DropdownMenuItem>
                     ))}
@@ -347,7 +353,7 @@ export function BasesToolbar({
                   </DropdownMenuSubTrigger>
                   <DropdownMenuSubContent>
                     {operatorsFor(property || "file.name").map((item) => (
-                      <DropdownMenuItem key={item} onSelect={() => setOperator(item)}>
+                      <DropdownMenuItem key={item} onClick={() => setOperator(item)}>
                         {item}
                       </DropdownMenuItem>
                     ))}
@@ -365,7 +371,10 @@ export function BasesToolbar({
                 </Button>
               </div>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => setAdvanced((current) => !current)}>
+              <DropdownMenuItem
+                closeOnClick={false}
+                onClick={() => setAdvanced((current) => !current)}
+              >
                 {advanced ? "Hide expression" : "Advanced expression"}
               </DropdownMenuItem>
               {advanced && (
@@ -383,7 +392,7 @@ export function BasesToolbar({
                 </div>
               )}
               <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => run({ filters: null })}>Clear filter</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => run({ filters: null })}>Clear filter</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
 
@@ -394,7 +403,7 @@ export function BasesToolbar({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {properties.map((id) => (
-                <DropdownMenuItem key={id} onSelect={() => toggleColumn(id)}>
+                <DropdownMenuItem key={id} onClick={() => toggleColumn(id)}>
                   {order.includes(id) ? "✓ " : ""}{id}
                 </DropdownMenuItem>
               ))}
@@ -407,7 +416,7 @@ export function BasesToolbar({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {LIMITS.map((limit) => (
-                <DropdownMenuItem key={limit.label} onSelect={() => run({ limit: limit.value })}>
+                <DropdownMenuItem key={limit.label} onClick={() => run({ limit: limit.value })}>
                   {limit.label}
                   {state?.limit === limit.value ? " ✓" : ""}
                 </DropdownMenuItem>
