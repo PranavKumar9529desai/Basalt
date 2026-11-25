@@ -42,9 +42,10 @@ function printTail(filePath: string, lineCount = 30): void {
 
 async function startDevInstance(): Promise<void> {
   const worktree = findWorktreeRoot(arg("worktree"));
-  const slug = path.basename(worktree).toLowerCase().replace(/[^a-z0-9]/g, "-").replace(/-+/g, "-") || "basalt";
-  const shortId = Math.random().toString(36).substring(2, 6);
-  const instanceId = arg("id") ?? `${slug}-${shortId}`;
+  const slug =
+    path.basename(worktree).toLowerCase().replace(/[^a-z0-9]/g, "-").replace(/-+/g, "-") ||
+    "basalt";
+  const instanceId = arg("id") ?? slug;
 
   // Check collision
   const existing = readDevInstanceMarker(worktree, instanceId);
@@ -75,6 +76,7 @@ async function startDevInstance(): Promise<void> {
   const runtimeDir = getBaseDevRuntimeDir(instanceId);
   const userDataDir = path.join(runtimeDir, "user-data");
   const dataDir = path.join(runtimeDir, "data");
+  const configDir = path.join(runtimeDir, "config");
   const cacheDir = path.join(runtimeDir, "cache");
   const viteCacheDir = path.join(runtimeDir, "vite-cache");
   const vaultDir = path.join(runtimeDir, "vault");
@@ -82,6 +84,7 @@ async function startDevInstance(): Promise<void> {
 
   fs.mkdirSync(userDataDir, { recursive: true });
   fs.mkdirSync(dataDir, { recursive: true });
+  fs.mkdirSync(configDir, { recursive: true });
   fs.mkdirSync(cacheDir, { recursive: true });
   fs.mkdirSync(viteCacheDir, { recursive: true });
   fs.mkdirSync(artifactDir, { recursive: true });
@@ -115,10 +118,15 @@ async function startDevInstance(): Promise<void> {
     BASALT_DEV_INSTANCE_ID: instanceId,
     BASALT_DEV_MODE: "1",
     BASALT_AGENT_MODE: "1",
+    BASALT_LAUNCH_MODE: "agent",
     BASALT_USER_DATA_DIR: userDataDir,
     BASALT_VITE_CACHE_DIR: viteCacheDir,
+    XDG_CONFIG_HOME: configDir,
     XDG_DATA_HOME: dataDir,
     XDG_CACHE_HOME: cacheDir,
+    ...(process.env.WAYLAND_DISPLAY && !process.env.ELECTRON_OZONE_PLATFORM_HINT
+      ? { ELECTRON_OZONE_PLATFORM_HINT: "auto" }
+      : {}),
   };
   delete env.ELECTRON_RUN_AS_NODE;
 

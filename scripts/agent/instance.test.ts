@@ -206,6 +206,31 @@ describe("dev instance management", () => {
       expect(staleRes.marker).toBeNull();
       expect(staleRes.error).toContain("stale marker");
     });
+
+    it("reports an error when only stale markers exist and does not silently delete them", () => {
+      const deadMarker: DevInstanceMarker = {
+        id: "stale-inst-only",
+        pgid: -9999999,
+        wrapperPid: 9999999,
+        electronPid: 9999999,
+        cdpPort: 9265,
+        vitePort: 1465,
+        worktree: tempWorktree,
+        sourceVault: null,
+        vaultCopy: null,
+        runtimeDir: "/tmp/runtime",
+        artifactDir: "/tmp/artifacts",
+        startedAt: new Date().toISOString(),
+      };
+      writeDevInstanceMarker(deadMarker);
+
+      const res = resolveActiveInstance(tempWorktree);
+      expect(res.marker).toBeNull();
+      expect(res.error).toContain("Found stale dev instance marker(s)");
+      expect(res.error).toContain("bun run agent:dev --prune");
+      // Marker must still exist, not silently deleted!
+      expect(readDevInstanceMarker(tempWorktree, "stale-inst-only")).not.toBeNull();
+    });
   });
 
   describe("getAvailablePort", () => {

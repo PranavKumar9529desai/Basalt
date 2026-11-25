@@ -8,6 +8,25 @@ export function getRuntimeMarkerPath(userDataDir) {
   return path.join(userDataDir, RUNTIME_MARKER_FILE);
 }
 
+export function writeRuntimeMarker(params) {
+  const marker = {
+    pid: process.pid,
+    mode: params.mode,
+    cdpPort: params.cdpPort,
+    vitePort: params.vitePort,
+    startedAt: new Date().toISOString(),
+    userData: params.userData,
+  };
+  const markerPath = getRuntimeMarkerPath(params.userData);
+  try {
+    fs.mkdirSync(params.userData, { recursive: true });
+    fs.writeFileSync(markerPath, JSON.stringify(marker, null, 2), "utf-8");
+  } catch (err) {
+    console.warn(`[runtimeMarker] Failed to write ${markerPath}:`, err);
+  }
+  return marker;
+}
+
 export function resolveUserDataDirs(explicitDir) {
   if (explicitDir) {
     return [path.resolve(explicitDir)];

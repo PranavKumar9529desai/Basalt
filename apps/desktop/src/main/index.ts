@@ -62,7 +62,8 @@ if (!hasSingleInstanceLock) {
 
 const appMode: AppMode = app.isPackaged
   ? 'packaged'
-  : (process.env.BASALT_DEV_INSTANCE_ID || process.env.BASALT_AGENT_MODE === '1' ? 'agent' : 'dev');
+  : (process.env.BASALT_LAUNCH_MODE as AppMode) ||
+    (process.env.BASALT_DEV_INSTANCE_ID || process.env.BASALT_AGENT_MODE === '1' ? 'agent' : 'dev');
 
 const cdpPortStr =
   app.commandLine.getSwitchValue('remote-debugging-port') || process.env.BASALT_CDP_PORT;

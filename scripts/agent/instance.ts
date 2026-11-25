@@ -109,7 +109,7 @@ export function listAllDevInstanceMarkers(worktreeRoot: string): DevInstanceMark
   const markers: DevInstanceMarker[] = [];
   for (const entry of entries) {
     if (entry.endsWith(".json")) {
-      const id = entry.slice(0, -".json".length);
+      const id = path.parse(entry).name;
       const marker = readDevInstanceMarker(worktreeRoot, id);
       if (marker) {
         markers.push(marker);
@@ -168,10 +168,6 @@ export function resolveActiveInstance(
   }
 
   const { active, stale } = listActiveDevInstances(worktreeRoot);
-  // Clean up stale markers in background when scanning
-  for (const s of stale) {
-    removeDevInstanceMarker(worktreeRoot, s.id);
-  }
 
   if (active.length === 1) {
     return { marker: active[0] };
@@ -181,6 +177,13 @@ export function resolveActiveInstance(
     return {
       marker: null,
       error: `Multiple active dev instances found: ${ids}. Disambiguate with --instance <id> or BASALT_INSTANCE_ID.`,
+    };
+  }
+  if (stale.length > 0) {
+    const ids = stale.map((s) => `"${s.id}"`).join(", ");
+    return {
+      marker: null,
+      error: `Found stale dev instance marker(s) for ${ids}. Run "bun run agent:dev --prune" to clean them.`,
     };
   }
 
@@ -253,10 +256,17 @@ export async function copyVaultReflink(
   targetVault: string,
 ): Promise<void> {
   fs.mkdirSync(targetVault, { recursive: true });
-  // cp -a --reflink=auto <source>/. <target>
-  execSync(`cp -a --reflink=auto "${sourceVault}/." "${targetVault}"`, {
-    stdio: "inherit",
-  });
+  if (process.platform === "linux") {
+    try {
+      execSync(`cp -a --reflink=auto "${sourceVault}/." "${targetVault}"`, {
+        stdio: "ignore",
+      });
+      return;
+    } catch {
+      // Fallback on non-btrfs or copy failure
+    }
+  }
+  fs.cpSync(sourceVault, targetVault, { recursive: true });
 }
 
 export function writePrivateConfig(dataDir: string, vaultPath: string): void {
@@ -379,6 +389,15 @@ export async function stopDevInstance(
     } catch (err) {
       console.warn(`[instance] Failed to delete runtime dir ${marker.runtimeDir}:`, err);
     }
+  }
+
+  // Verify ports are released
+  const deadline = Date.now() + 2_000;
+  while (Date.now() < deadline) {
+    const cdpFree = await isPortAvailable(marker.cdpPort);
+    const viteFree = await isPortAvailable(marker.vitePort);
+    if (cdpFree && viteFree) break;
+    await new Promise((r) => setTimeout(r, 100));
   }
 
   return { success: true };

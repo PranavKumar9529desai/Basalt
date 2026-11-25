@@ -37,6 +37,14 @@ async function doctor(): Promise<number> {
   const red: string[] = [];
 
   lines.push(`port          ${cdpPort}`);
+  const activeInstance = getActiveDevInstance(arg("instance"));
+  if (activeInstance) {
+    lines.push(`instance      ${activeInstance.id}`);
+    lines.push(`mode          agent`);
+    lines.push(`worktree      ${activeInstance.worktree}`);
+  } else {
+    lines.push(`mode          dev`);
+  }
   // ffmpeg is optional, so this is a warning line and not part of `red`.
   const ffmpeg = findFfmpeg();
   lines.push(
