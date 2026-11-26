@@ -19,9 +19,9 @@
      draw the hairline Obsidian's active tab never shows. Uses the same sash
      token as the tab strip so the active tab outline never drifts. */
   box-shadow:
-    0 -1px 0 0 var(--sat-sash-idle, var(--sat-layout-divider)),
-    -1px 0 0 0 var(--sat-sash-idle, var(--sat-layout-divider)),
-    1px 0 0 0 var(--sat-sash-idle, var(--sat-layout-divider));
+    0 -1px 0 0 var(--sat-sash-idle),
+    -1px 0 0 0 var(--sat-sash-idle),
+    1px 0 0 0 var(--sat-sash-idle);
   position: relative;
   z-index: 20;
 }
@@ -36,7 +36,7 @@
   border-radius: 100%;
   pointer-events: none;
   box-shadow:
-    inset 0 0 0 1px var(--sat-sash-idle, var(--sat-layout-divider)),
+    inset 0 0 0 1px var(--sat-sash-idle),
     0 0 0 40px var(--sat-editor-background);
 }
 
@@ -61,7 +61,7 @@
   width: 1px;
   height: 1em;
   content: "";
-  background-color: var(--sat-layout-divider, var(--sat-layout-border));
+  background-color: color-mix(in srgb, var(--sat-sash-idle) 55%, transparent);
   pointer-events: none;
 }
 
