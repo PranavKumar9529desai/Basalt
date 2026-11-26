@@ -14,6 +14,7 @@ import type {
 } from "../types";
 import type { ViewSide } from "@workspace/views";
 import type { LayoutPresetId } from "../lib/presets";
+import type { ClosedTab } from "../lib/closedTabs";
 
 export type { LegacyFlatPaneId };
 export type { PaneId };
@@ -48,6 +49,12 @@ export interface TabsState {
   root: LayoutNode;
   activePaneId: PaneId;
 
+  /** Bounded session history of closed tabs. Never persisted: a reopen after
+   * restart would obscure the restored workspace layout. */
+  closedTabs: ClosedTab[];
+  /** Reopen the most recently closed tab, restoring its view state. */
+  reopenClosedTab: () => TabId | null;
+
   /** Durable tab. Reuses an empty placeholder tab in the target group and
    *  inserts after the group's active tab. */
   openTab: (note: OpenableTabInput, options?: OpenTabOptions) => TabId;
@@ -67,6 +74,9 @@ export interface TabsState {
     options?: { title?: string; path?: string; activate?: boolean },
   ) => TabId;
   activateTab: (tabId: TabId) => void;
+  /** Open an independent second view of a tab in the same pane, next to the
+   * source. Fresh id and clean buffer; the source is left untouched. */
+  duplicateTab: (tabId: TabId) => TabId | null;
   loadIfDeferred: (tabId: TabId) => void;
   markTabDirty: (tabId: TabId, isDirty: boolean) => void;
   setTabTitle: (tabId: TabId, title: string) => void;
@@ -75,6 +85,9 @@ export interface TabsState {
   unpinTab: (tabId: TabId) => void;
   togglePinTab: (tabId: TabId) => void;
   closeTab: (tabId: TabId, options?: CloseTabOptions) => void;
+  /** Close every unpinned tab of a pane (`paneId` defaults to the active one).
+   * Pinned tabs survive bulk closes, as with close-others. */
+  closeAllTabs: (paneId?: PaneId) => void;
   closeOtherTabs: (tabId: TabId) => void;
   closeTabsToRight: (tabId: TabId) => void;
   /** Reorder tabs within a pane's group (`paneId` defaults to the active pane). */

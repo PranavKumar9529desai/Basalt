@@ -74,6 +74,23 @@ export function registerWorkspaceCommands(): void {
     () => Boolean(useTabsStore.getState().root),
   );
 
+  commandService.registerCommand(
+    "tabs:duplicate",
+    () => {
+      const tab = resolveActiveTab();
+      if (tab) useTabsStore.getState().duplicateTab(tab.id);
+    },
+    () => resolveActiveTab() !== null,
+  );
+
+  commandService.registerCommand(
+    "tabs:reopen-closed",
+    () => {
+      useTabsStore.getState().reopenClosedTab();
+    },
+    () => useTabsStore.getState().closedTabs.length > 0,
+  );
+
   commandService.registerCommand("tabs:next", () => cycleActiveTab(1));
   commandService.registerCommand("tabs:previous", () => cycleActiveTab(-1));
   for (let index = 0; index < 8; index += 1) {
@@ -121,6 +138,23 @@ export function registerWorkspaceCommands(): void {
       }
     },
     () => resolveActiveTab() !== null,
+  );
+
+  commandService.registerCommand(
+    "tabs:close-all",
+    () => {
+      useTabsStore.getState().closeAllTabs();
+    },
+    () => {
+      const state = useTabsStore.getState();
+      const leaf = findLeaf(state.root, state.activePaneId);
+      return Boolean(
+        leaf?.tabGroup.tabIds.some((id) => {
+          const tab = state.tabs[id];
+          return tab && !tab.isPinned;
+        }),
+      );
+    },
   );
 
   commandService.registerCommand(

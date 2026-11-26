@@ -4,16 +4,23 @@ import { viewStateRegistry } from "@workspace/views";
 import type { TabsState } from "../types";
 import {
   collectLeaves,
+  findLeaf,
   findLeafByTab,
   mapLeaf,
   healLayoutTree,
   removeLeaf,
 } from "../../lib/layoutTree";
 import { newTabId } from "../../lib/ids";
-import { createEmptyTabModel } from "../../lib/emptyTab";
+import { createEmptyTabModel, isEmptyTab } from "../../lib/emptyTab";
+import {
+  appendClosedTabs,
+  closedTabFrom,
+  closedTabRecords,
+} from "../../lib/closedTabs";
 
 export interface CloseSlice {
   closeTab: TabsState["closeTab"];
+  closeAllTabs: TabsState["closeAllTabs"];
   closeOtherTabs: TabsState["closeOtherTabs"];
   closeTabsToRight: TabsState["closeTabsToRight"];
 }
@@ -25,8 +32,11 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
   closeTab: (tabId, options) => {
     const force = options?.force ?? true;
     const currentTab = get().tabs[tabId];
-    if (currentTab && (force || !currentTab.isDirty)) {
-      const vs = viewStateRegistry.harvest(tabId) ?? currentTab.viewState;
+    if (!currentTab) return;
+    const harvested = viewStateRegistry.harvest(tabId);
+    const vs = harvested ?? currentTab.viewState;
+    const record = closedTabFrom(currentTab, harvested);
+    if (force || !currentTab.isDirty) {
       if (vs && currentTab.path && !currentTab.path.startsWith("view://")) {
         void invoke("save_file_memento", { path: currentTab.path, memento: vs });
       }
@@ -38,9 +48,12 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
       if (!force && tab.isDirty) return state;
       const tabs = { ...state.tabs };
       delete tabs[tabId];
+      const closedTabs = record
+        ? appendClosedTabs(state.closedTabs, [record])
+        : state.closedTabs;
 
       const leaf = findLeafByTab(state.root, tabId);
-      if (!leaf) return { ...state, tabs };
+      if (!leaf) return { ...state, tabs, closedTabs };
 
       const group = leaf.tabGroup;
       const remaining = group.tabIds.filter((id) => id !== tabId);
@@ -55,6 +68,7 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
         tabs[emptyId] = createEmptyTabModel(emptyId);
         return {
           tabs,
+          closedTabs,
           root: mapLeaf(state.root, leaf.id, (l) => ({
             ...l,
             tabGroup: {
@@ -80,6 +94,7 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
             : state.activePaneId;
         return {
           tabs,
+          closedTabs,
           root: newRoot,
           activePaneId,
           persistVersion: state.persistVersion + 1,
@@ -94,6 +109,7 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
 
       return {
         tabs,
+        closedTabs,
         root: mapLeaf(state.root, leaf.id, (l) => ({
           ...l,
           tabGroup: {
@@ -105,6 +121,19 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
         persistVersion: state.persistVersion + 1,
       };
     });
+  },
+
+  closeAllTabs: (paneId) => {
+    const state = get();
+    const leaf = findLeaf(state.root, paneId ?? state.activePaneId);
+    if (!leaf) return;
+    // Reuse closeTab so each close records the tab, harvests its view state,
+    // and lets the last-tab path heal the layout tree.
+    for (const tabId of leaf.tabGroup.tabIds) {
+      const tab = get().tabs[tabId];
+      if (!tab || tab.isPinned || isEmptyTab(tab)) continue;
+      get().closeTab(tabId, { force: true });
+    }
   },
 
   closeOtherTabs: (tabId) => {
@@ -123,9 +152,17 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
       for (const candidateId of group.tabIds) {
         if (!keepSet.has(candidateId)) delete tabs[candidateId];
       }
+      const closedTabs = appendClosedTabs(
+        state.closedTabs,
+        closedTabRecords(
+          state.tabs,
+          group.tabIds.filter((id) => !keepSet.has(id)),
+        ),
+      );
 
       return {
         tabs,
+        closedTabs,
         root: mapLeaf(state.root, leaf.id, (l) => ({
           ...l,
           tabGroup: {
@@ -158,9 +195,17 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
       for (const candidateId of leaf.tabGroup.tabIds) {
         if (!keepSet.has(candidateId)) delete tabs[candidateId];
       }
+      const closedTabs = appendClosedTabs(
+        state.closedTabs,
+        closedTabRecords(
+          state.tabs,
+          leaf.tabGroup.tabIds.filter((id) => !keepSet.has(id)),
+        ),
+      );
 
       return {
         tabs,
+        closedTabs,
         root: mapLeaf(state.root, leaf.id, (l) => ({
           ...l,
           tabGroup: {

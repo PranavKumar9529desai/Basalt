@@ -198,6 +198,24 @@
     "icon": "plus"
   },
   {
+    "id": "tabs:duplicate",
+    "name": "Duplicate Current Tab",
+    "category": "Tabs",
+    "icon": "copy"
+  },
+  {
+    "id": "tabs:reopen-closed",
+    "name": "Reopen Closed Tab",
+    "category": "Tabs",
+    "icon": "history"
+  },
+  {
+    "id": "tabs:close-all",
+    "name": "Close All Tabs",
+    "category": "Tabs",
+    "icon": "close"
+  },
+  {
     "id": "tabs:next",
     "name": "Next Tab",
     "category": "Tabs",

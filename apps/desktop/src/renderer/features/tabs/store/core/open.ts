@@ -18,6 +18,7 @@ import {
 import { newTabId } from "../../lib/ids";
 import { createEmptyTabModel, isEmptyTab } from "../../lib/emptyTab";
 import {
+  cloneTabForSplit,
   historyEntryFor,
   newTabModel,
   repointedTab,
@@ -139,6 +140,7 @@ function reusableEmptyTab(
 
 export interface OpenSlice {
   openTab: TabsState["openTab"];
+  duplicateTab: TabsState["duplicateTab"];
   navigateActiveTab: TabsState["navigateActiveTab"];
   openInNewPane: TabsState["openInNewPane"];
   newEmptyTab: TabsState["newEmptyTab"];
@@ -211,6 +213,34 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
       };
     });
     return tabId;
+  },
+
+  duplicateTab: (tabId) => {
+    const state = get();
+    const source = state.tabs[tabId];
+    const leaf = source ? findLeafByTab(state.root, tabId) : null;
+    if (!source || !leaf) return null;
+    const clone = cloneTabForSplit(source);
+    const tabIds = leaf.tabGroup.tabIds;
+    const index = tabIds.indexOf(tabId) + 1;
+    set((current) => ({
+      tabs: { ...current.tabs, [clone.id]: clone },
+      root: mapLeaf(current.root, leaf.id, (target) => ({
+        ...target,
+        tabGroup: {
+          ...target.tabGroup,
+          tabIds: [
+            ...tabIds.slice(0, index),
+            clone.id,
+            ...tabIds.slice(index),
+          ],
+          activeTabId: clone.id,
+        },
+      })),
+      activePaneId: leaf.id,
+      persistVersion: current.persistVersion + 1,
+    }));
+    return clone.id;
   },
 
   navigateActiveTab: (note) => {
