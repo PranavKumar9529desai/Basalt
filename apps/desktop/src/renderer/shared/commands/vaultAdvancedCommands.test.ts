@@ -90,6 +90,23 @@ describe("vault advanced commands", () => {
     await vi.waitFor(() => expect(activePath()).toBe(DUPLICATE_PATH));
   });
 
+  it("file:duplicate numbers past copies that already exist", async () => {
+    openActiveNote();
+    useVaultTreeStore.getState().setTreeNodes([
+      ...NOTE_PATHS.map(note),
+      note(DUPLICATE_PATH),
+      note("projects/Alpha 2.md"),
+    ]);
+
+    expect(commandService.execute("file:duplicate")).toBe(true);
+    await vi.waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("save_note", {
+        path: "projects/Alpha 3.md",
+        content: SOURCE_BODY,
+      }),
+    );
+  });
+
   it("file:reveal-in-system reveals the active note in the OS file manager", async () => {
     openActiveNote();
 

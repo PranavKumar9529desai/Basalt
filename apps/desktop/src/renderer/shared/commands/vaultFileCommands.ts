@@ -53,15 +53,8 @@ async function createNote(mode: LeafMode): Promise<void> {
 async function createFolder(): Promise<void> {
   const parent = activeParent();
   const at = (name: string) => joinPath(parent, name);
-  const existing = new Set(
-    useVaultTreeStore
-      .getState()
-      .treeNodes.filter((node) => node.kind === "folder")
-      .map((node) => node.path),
-  );
-  const name = nextFreeName(
-    "New folder",
-    (candidate) => existing.has(at(candidate)),
+  const name = nextFreeName("New folder", (candidate) =>
+    useVaultTreeStore.getState().treeIndex.isKnownPath(at(candidate)),
   );
   try {
     await invoke("create_folder", { name, parent: parent || null });

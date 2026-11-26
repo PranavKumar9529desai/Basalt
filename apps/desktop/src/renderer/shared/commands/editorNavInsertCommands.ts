@@ -11,6 +11,7 @@ import {
 } from "../../features/templates";
 import {
   getActiveView,
+  onActiveView,
   registerEditorCommands,
   type EditorCommandDef,
 } from "./editorCommandContext";
@@ -34,14 +35,12 @@ function noteHeadings(view: EditorView): NoteHeading[] {
   return headings;
 }
 
-function insertAtCursor(view: EditorView, text: string): void {
-  const selection = view.state.selection.main;
-  view.dispatch({
-    changes: { from: selection.from, to: selection.to, insert: text },
-    selection: { anchor: selection.from + text.length },
-    scrollIntoView: true,
+function insertAtCursor(text: () => string): () => void {
+  return onActiveView((view) => {
+    const value = text();
+    view.dispatch({ ...view.state.replaceSelection(value), scrollIntoView: true });
+    view.focus();
   });
-  view.focus();
 }
 
 function createHeadingPaletteStep(): CommandPaletteStep {
@@ -94,19 +93,13 @@ const commands: EditorCommandDef[] = [
     id: "editor:insert-date",
     name: "Insert current date",
     category: "Insert",
-    callback: () => {
-      const view = getActiveView();
-      if (view) insertAtCursor(view, formatDate(new Date(), DEFAULT_DATE_FORMAT));
-    },
+    callback: insertAtCursor(() => formatDate(new Date(), DEFAULT_DATE_FORMAT)),
   },
   {
     id: "editor:insert-time",
     name: "Insert current time",
     category: "Insert",
-    callback: () => {
-      const view = getActiveView();
-      if (view) insertAtCursor(view, formatDate(new Date(), DEFAULT_TIME_FORMAT));
-    },
+    callback: insertAtCursor(() => formatDate(new Date(), DEFAULT_TIME_FORMAT)),
   },
   {
     id: "editor:toggle-readable-line-length",

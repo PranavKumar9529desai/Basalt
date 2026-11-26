@@ -3,6 +3,7 @@ import type { EditorView } from "@codemirror/view";
 import { foldLess, foldMore, toggleFoldTargets } from "@workspace/editor";
 import {
   getActiveView,
+  onActiveView,
   registerEditorCommands,
   type EditorCommandDef,
 } from "./editorCommandContext";
@@ -36,48 +37,33 @@ const foldAndLineCommands: EditorCommandDef[] = [
     name: "Toggle fold",
     category: "Editor",
     allowPreview: true,
-    callback: () => {
-      const view = getActiveView();
-      if (view) toggleFoldTargets(view);
-    },
+    callback: onActiveView(toggleFoldTargets),
   },
   {
     id: "editor:fold-more",
     name: "Fold more",
     category: "Editor",
     allowPreview: true,
-    callback: () => {
-      const view = getActiveView();
-      if (view) foldMore(view);
-    },
+    callback: onActiveView(foldMore),
   },
   {
     id: "editor:fold-less",
     name: "Fold less",
     category: "Editor",
     allowPreview: true,
-    callback: () => {
-      const view = getActiveView();
-      if (view) foldLess(view);
-    },
+    callback: onActiveView(foldLess),
   },
   {
     id: "editor:move-line-up",
     name: "Move line up",
     category: "Editor",
-    callback: () => {
-      const view = getActiveView();
-      if (view) moveLineUp(view);
-    },
+    callback: onActiveView(moveLineUp),
   },
   {
     id: "editor:move-line-down",
     name: "Move line down",
     category: "Editor",
-    callback: () => {
-      const view = getActiveView();
-      if (view) moveLineDown(view);
-    },
+    callback: onActiveView(moveLineDown),
   },
   {
     id: "editor:join-lines",
@@ -91,10 +77,7 @@ const foldAndLineCommands: EditorCommandDef[] = [
           view.state.doc.lines
       );
     },
-    callback: () => {
-      const view = getActiveView();
-      if (view) joinSelectedLines(view);
-    },
+    callback: onActiveView(joinSelectedLines),
   },
 ];
 
