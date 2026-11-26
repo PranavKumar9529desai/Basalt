@@ -16,7 +16,12 @@ import { commandService } from "@workspace/commands";
 import { isNotePath } from "@workspace/utils";
 import { useBookmarksStore } from "../../features/bookmarks";
 import { useGraphControlsStore } from "../../features/graph";
-import { findLeaf, useTabsStore } from "../../features/tabs";
+import {
+  adjacentPane,
+  findLeaf,
+  useTabsStore,
+  type PaneDirection,
+} from "../../features/tabs";
 import { useSearchStore } from "../../features/search";
 import { useVaultModalStore } from "../../features/vault";
 import { createVaultPaletteStep, pickAndSetVault } from "./vaultPaletteStep";
@@ -183,6 +188,53 @@ export function registerWorkspaceCommands(): void {
     const { activePaneId } = useTabsStore.getState();
     useTabsStore.getState().closePane(activePaneId);
   });
+
+  const focusDirections: Array<[PaneDirection, string]> = [
+    ["left", "pane:focus-left"],
+    ["right", "pane:focus-right"],
+    ["up", "pane:focus-up"],
+    ["down", "pane:focus-down"],
+  ];
+  for (const [direction, id] of focusDirections) {
+    commandService.registerCommand(
+      id,
+      () => {
+        const state = useTabsStore.getState();
+        const target = adjacentPane(state.root, state.activePaneId, direction);
+        if (target) state.activatePane(target);
+      },
+      () => {
+        const state = useTabsStore.getState();
+        return adjacentPane(state.root, state.activePaneId, direction) !== null;
+      },
+    );
+  }
+
+  const moveDirections: Array<[PaneDirection, string]> = [
+    ["left", "tabs:move-to-pane-left"],
+    ["right", "tabs:move-to-pane-right"],
+    ["up", "tabs:move-to-pane-up"],
+    ["down", "tabs:move-to-pane-down"],
+  ];
+  for (const [direction, id] of moveDirections) {
+    commandService.registerCommand(
+      id,
+      () => {
+        const state = useTabsStore.getState();
+        const tab = resolveActiveTab();
+        const target = adjacentPane(state.root, state.activePaneId, direction);
+        if (!tab || !target) return;
+        state.moveTabToPane(tab.id, target);
+      },
+      () => {
+        const state = useTabsStore.getState();
+        return Boolean(
+          resolveActiveTab() &&
+            adjacentPane(state.root, state.activePaneId, direction),
+        );
+      },
+    );
+  }
 
   commandService.registerCommand(
     "tabs:navigate-back",
