@@ -32,10 +32,15 @@ import {
   runDeleteBenchmark,
   runDeleteHoldBenchmark,
   runDeleteHoldIsolationBenchmark,
-  runIsolationBenchmark,
-  runTypingBenchmark,
   type BenchmarkReportRow,
 } from "@workspace/editor/editor-benchmark";
+import {
+  formatDeepBenchmarkReport,
+  runDeepIsolationBenchmark,
+  runDefaultDeepBenchmark,
+  type DeepBenchmarkOptions,
+} from "@workspace/editor/deep-benchmark";
+import { SIZE_TIERS } from "@workspace/editor/fixtures";
 import {
   formatLayoutReport,
   getMeasureCount,
@@ -75,18 +80,64 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
     }
   };
 
+  const buildIsolationVariants = async (
+    controller: NonNullable<ReturnType<typeof resolveActiveController>>,
+  ) => {
+    const { createEditorExtensionGroups } = await import("@workspace/editor");
+    const g = createEditorExtensionGroups({
+      onFetchLinks: controller.io.onFetchLinks,
+      onFetchTags: controller.io.onFetchTags,
+      onOpenLink: controller.handleOpenLink,
+      parseFrontmatter: controller.io.parseFrontmatter,
+      runQuery: controller.io.runQuery,
+    });
+    return [
+      { name: "base", extensions: g.base },
+      { name: "+syntax", extensions: [...g.base, ...g.syntax] },
+      { name: "+input", extensions: [...g.base, ...g.input] },
+      { name: "+live-preview", extensions: [...g.base, ...g.livePreview] },
+      { name: "+suggestions", extensions: [...g.base, ...g.suggestions] },
+      { name: "+links", extensions: [...g.base, ...g.links] },
+      { name: "+block-widgets", extensions: [...g.base, ...g.blockWidgets] },
+      {
+        name: "full",
+        extensions: [
+          ...g.base,
+          ...g.syntax,
+          ...g.input,
+          ...g.livePreview,
+          ...g.suggestions,
+          ...g.links,
+          ...g.blockWidgets,
+        ],
+      },
+    ];
+  };
+
   commandService.registerCommand("dev:editor-benchmark", () => {
     const view = getActiveView();
     if (!view) return;
-    try {
-      void report(
-        "editor-benchmark.md",
-        "Editor typing benchmark — full extension stack",
-        runTypingBenchmark(view),
-      );
-    } catch (err) {
-      console.error("[editorCommands] benchmark failed:", err);
-    }
+    void (async () => {
+      try {
+        resolveActiveController()?.io.setStatus(
+          "Deep benchmark starting — this takes a few minutes…",
+        );
+        const override = (
+          window as unknown as { __deepBenchOpts?: DeepBenchmarkOptions }
+        ).__deepBenchOpts;
+        const result = await runDefaultDeepBenchmark(view, override);
+        const md = formatDeepBenchmarkReport(
+          "Editor deep benchmark — full extension stack",
+          result,
+        );
+        const path = await writeReport("editor-benchmark.md", md);
+        resolveActiveController()?.io.setStatus(
+          `Deep benchmark written to ${path}`,
+        );
+      } catch (err) {
+        console.error("[editorCommands] deep benchmark failed:", err);
+      }
+    })();
   });
 
   commandService.registerCommand("dev:editor-benchmark-layout", () => {
@@ -119,46 +170,20 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
     if (!view) return;
     void (async () => {
       try {
-        const { createEditorExtensionGroups } =
-          await import("@workspace/editor");
         const controller = resolveActiveController();
         if (!controller) return;
-        // Fresh groups per run — never share plugin instances with states
-        // other than the ones they were built for.
-        const g = createEditorExtensionGroups({
-          onFetchLinks: controller.io.onFetchLinks,
-          onFetchTags: controller.io.onFetchTags,
-          onOpenLink: controller.handleOpenLink,
-          parseFrontmatter: controller.io.parseFrontmatter,
-          runQuery: controller.io.runQuery,
+        const variants = await buildIsolationVariants(controller);
+        const result = await runDeepIsolationBenchmark(view, variants, {
+          profiles: ["heavy-mixed"],
+          sizes: [100 * 1024, 1024 * 1024],
+          scenarios: ["prose-type"],
         });
-        const full = [
-          ...g.base,
-          ...g.syntax,
-          ...g.input,
-          ...g.livePreview,
-          ...g.suggestions,
-          ...g.links,
-          ...g.blockWidgets,
-        ];
-        const results = runIsolationBenchmark(view, [
-          { name: "base", extensions: g.base },
-          { name: "+syntax", extensions: [...g.base, ...g.syntax] },
-          { name: "+input", extensions: [...g.base, ...g.input] },
-          { name: "+live-preview", extensions: [...g.base, ...g.livePreview] },
-          { name: "+suggestions", extensions: [...g.base, ...g.suggestions] },
-          { name: "+links", extensions: [...g.base, ...g.links] },
-          {
-            name: "+block-widgets",
-            extensions: [...g.base, ...g.blockWidgets],
-          },
-          { name: "full", extensions: full },
-        ]);
-        void report(
-          "editor-benchmark-isolation.md",
-          "Editor typing benchmark — extension isolation",
-          results,
+        const md = formatDeepBenchmarkReport(
+          "Editor typing benchmark — extension isolation (heavy-mixed)",
+          result,
         );
+        const path = await writeReport("editor-benchmark-isolation.md", md);
+        controller.io.setStatus(`Isolation benchmark written to ${path}`);
       } catch (err) {
         console.error("[editorCommands] isolation benchmark failed:", err);
       }
@@ -189,7 +214,10 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
         );
       }
 
-      const rows: BenchmarkReportRow[] = runDeleteBenchmark(view).map((r) => ({
+      const rows: BenchmarkReportRow[] = runDeleteBenchmark(view, {
+        sizes: SIZE_TIERS,
+        profile: "heavy-mixed",
+      }).map((r) => ({
         sizeBytes: r.sizeBytes,
         samples: r.samples,
         meanMs: r.meanMs,
@@ -244,43 +272,8 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
         let rows: BenchmarkReportRow[];
         const controller = resolveActiveController();
         if (controller) {
-          const { createEditorExtensionGroups } =
-            await import("@workspace/editor");
-          const g = createEditorExtensionGroups({
-            onFetchLinks: controller.io.onFetchLinks,
-            onFetchTags: controller.io.onFetchTags,
-            onOpenLink: controller.handleOpenLink,
-            parseFrontmatter: controller.io.parseFrontmatter,
-            runQuery: controller.io.runQuery,
-          });
-          const full = [
-            ...g.base,
-            ...g.syntax,
-            ...g.input,
-            ...g.livePreview,
-            ...g.suggestions,
-            ...g.links,
-            ...g.blockWidgets,
-          ];
-          const iso = await runDeleteHoldIsolationBenchmark(view, [
-            { name: "base", extensions: g.base },
-            { name: "+syntax", extensions: [...g.base, ...g.syntax] },
-            { name: "+input", extensions: [...g.base, ...g.input] },
-            {
-              name: "+live-preview",
-              extensions: [...g.base, ...g.livePreview],
-            },
-            {
-              name: "+suggestions",
-              extensions: [...g.base, ...g.suggestions],
-            },
-            { name: "+links", extensions: [...g.base, ...g.links] },
-            {
-              name: "+block-widgets",
-              extensions: [...g.base, ...g.blockWidgets],
-            },
-            { name: "full", extensions: full },
-          ]);
+          const variants = await buildIsolationVariants(controller);
+          const iso = await runDeleteHoldIsolationBenchmark(view, variants);
           rows = iso.map((r) => ({
             variant: r.variant,
             error: r.error,
