@@ -648,6 +648,36 @@
     "icon": "hash"
   },
   {
+    "id": "editor:jump-to-heading",
+    "name": "Jump to heading",
+    "category": "Editor",
+    "icon": "heading-2"
+  },
+  {
+    "id": "editor:insert-date",
+    "name": "Insert current date",
+    "category": "Insert",
+    "icon": "calendar"
+  },
+  {
+    "id": "editor:insert-time",
+    "name": "Insert current time",
+    "category": "Insert",
+    "icon": "history"
+  },
+  {
+    "id": "editor:toggle-readable-line-length",
+    "name": "Toggle readable line length",
+    "category": "Editor",
+    "icon": "typography"
+  },
+  {
+    "id": "editor:toggle-spellcheck",
+    "name": "Toggle spellcheck",
+    "category": "Editor",
+    "icon": "checkbox"
+  },
+  {
     "id": "editor:fold-all",
     "name": "Fold all",
     "category": "Editor",
