@@ -42,6 +42,54 @@
     "icon": "new-file"
   },
   {
+    "id": "file:create-folder",
+    "name": "Create new folder",
+    "category": "File",
+    "icon": "folder-plus"
+  },
+  {
+    "id": "file:create-note-in-folder",
+    "name": "Create note in current folder",
+    "category": "File",
+    "icon": "file-plus"
+  },
+  {
+    "id": "file:create-note-in-new-tab",
+    "name": "Create note in new tab",
+    "category": "File",
+    "icon": "new-file"
+  },
+  {
+    "id": "file:create-note-in-split",
+    "name": "Create note in split pane",
+    "category": "File",
+    "icon": "split-view"
+  },
+  {
+    "id": "file:move-to-folder",
+    "name": "Move active note to folder...",
+    "category": "File",
+    "icon": "folder"
+  },
+  {
+    "id": "file:reveal-in-tree",
+    "name": "Reveal active note in vault tree",
+    "category": "File",
+    "icon": "folder-open"
+  },
+  {
+    "id": "file:copy-path",
+    "name": "Copy absolute path of active note",
+    "category": "File",
+    "icon": "copy"
+  },
+  {
+    "id": "file:copy-relative-path",
+    "name": "Copy vault-relative path of active note",
+    "category": "File",
+    "icon": "clipboard"
+  },
+  {
     "id": "app:new-canvas",
     "name": "Create New Canvas",
     "category": "File",
@@ -462,6 +510,12 @@
     "icon": "graph"
   },
   {
+    "id": "graph:open-local",
+    "name": "Open Local Graph for Active Note",
+    "category": "View",
+    "icon": "graph"
+  },
+  {
     "id": "graph:animate",
     "name": "Start graph timelapse animation",
     "category": "View",
@@ -658,6 +712,36 @@
     "name": "Insert block id",
     "category": "Editor",
     "icon": "hash"
+  },
+  {
+    "id": "editor:jump-to-heading",
+    "name": "Jump to heading",
+    "category": "Editor",
+    "icon": "heading-2"
+  },
+  {
+    "id": "editor:insert-date",
+    "name": "Insert current date",
+    "category": "Insert",
+    "icon": "calendar"
+  },
+  {
+    "id": "editor:insert-time",
+    "name": "Insert current time",
+    "category": "Insert",
+    "icon": "history"
+  },
+  {
+    "id": "editor:toggle-readable-line-length",
+    "name": "Toggle readable line length",
+    "category": "Editor",
+    "icon": "typography"
+  },
+  {
+    "id": "editor:toggle-spellcheck",
+    "name": "Toggle spellcheck",
+    "category": "Editor",
+    "icon": "checkbox"
   },
   {
     "id": "editor:fold-all",

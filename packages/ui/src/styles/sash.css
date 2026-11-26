@@ -105,45 +105,45 @@
   --sat-sash-active: var(--sat-accent-fill);
 }
 
-/* Static workspace seams share the same width, idle color, and translucent /
+/* Static sashes share the same width, idle color, and translucent /
    dense-display overrides as interactive sashes so every chrome boundary
    updates from one source of truth. */
-.sat-seam-start,
-.sat-seam-end,
-.sat-seam-top,
-.sat-seam-bottom {
-  --seam-line-color: var(--sat-sash-idle);
-  --seam-line-size: var(--sat-sash-line-width);
+.sat-sash-border-start,
+.sat-sash-border-end,
+.sat-sash-border-top,
+.sat-sash-border-bottom {
+  --sash-line-color: var(--sat-sash-idle);
+  --sash-line-size: var(--sat-sash-line-width);
 }
 
 @media (max-width: 600px) and (min-resolution: 2dppx) {
-  .sat-seam-start,
-  .sat-seam-end,
-  .sat-seam-top,
-  .sat-seam-bottom {
-    --seam-line-size: 0.5px;
+  .sat-sash-border-start,
+  .sat-sash-border-end,
+  .sat-sash-border-top,
+  .sat-sash-border-bottom {
+    --sash-line-size: 0.5px;
   }
 }
 
-.is-translucent .sat-seam-start,
-.is-translucent .sat-seam-end,
-.is-translucent .sat-seam-top,
-.is-translucent .sat-seam-bottom {
-  --seam-line-color: var(--sat-sash-translucent-idle);
+.is-translucent .sat-sash-border-start,
+.is-translucent .sat-sash-border-end,
+.is-translucent .sat-sash-border-top,
+.is-translucent .sat-sash-border-bottom {
+  --sash-line-color: var(--sat-sash-translucent-idle);
 }
 
-.sat-seam-start {
-  border-inline-start: var(--seam-line-size) solid var(--seam-line-color);
+.sat-sash-border-start {
+  border-inline-start: var(--sash-line-size) solid var(--sash-line-color);
 }
 
-.sat-seam-end {
-  border-inline-end: var(--seam-line-size) solid var(--seam-line-color);
+.sat-sash-border-end {
+  border-inline-end: var(--sash-line-size) solid var(--sash-line-color);
 }
 
-.sat-seam-top {
-  border-block-start: var(--seam-line-size) solid var(--seam-line-color);
+.sat-sash-border-top {
+  border-block-start: var(--sash-line-size) solid var(--sash-line-color);
 }
 
-.sat-seam-bottom {
-  border-block-end: var(--seam-line-size) solid var(--seam-line-color);
+.sat-sash-border-bottom {
+  border-block-end: var(--sash-line-size) solid var(--sash-line-color);
 }

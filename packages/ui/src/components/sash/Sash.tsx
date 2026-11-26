@@ -4,6 +4,23 @@ import { cn } from "../../lib/utils";
 import "../../styles/sash.css";
 
 export type SashEdge = "start" | "end" | "bottom";
+export type SashBorderEdge = "start" | "end" | "top" | "bottom";
+
+const BORDER_CLASS_MAP: Record<SashBorderEdge, string> = {
+  start: "sat-sash-border-start",
+  end: "sat-sash-border-end",
+  top: "sat-sash-border-top",
+  bottom: "sat-sash-border-bottom",
+};
+
+/**
+ * Returns `.sat-sash-border-*` class names for static workspace sashes so
+ * every fixed boundary reads `--sat-sash-idle` and `--sat-sash-line-width`
+ * without adding interactive drag/focus semantics.
+ */
+export function sashBorder(...edges: SashBorderEdge[]): string {
+  return edges.map((edge) => BORDER_CLASS_MAP[edge]).join(" ");
+}
 
 export interface SashProps
   extends Omit<HTMLAttributes<HTMLDivElement>, "children"> {
