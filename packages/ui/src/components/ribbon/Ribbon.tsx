@@ -1,5 +1,5 @@
 import type { FC } from "react";
-import { sashSeamClass } from "../sash";
+import { sashBorder } from "../sash";
 import type { RibbonItemData } from "./RibbonItem";
 import { RibbonItem } from "./RibbonItem";
 
@@ -25,7 +25,7 @@ export const Ribbon: FC<RibbonProps> = ({
     >
       {/* Corner cell: the toggle shares the header band with the dock's icon row.
           No vertical seam here — the ribbon/dock divider starts below it. */}
-      <div className={`basalt-drag-region flex h-[var(--sat-chrome-header-height)] w-full items-center justify-center shrink-0 ${sashSeamClass("bottom")}`}>
+      <div className={`basalt-drag-region flex h-[var(--sat-chrome-header-height)] w-full items-center justify-center shrink-0 ${sashBorder("bottom")}`}>
         {bandItem ? (
           <RibbonItem
             key={bandItem.id}
@@ -34,7 +34,7 @@ export const Ribbon: FC<RibbonProps> = ({
           />
         ) : null}
       </div>
-      <div className={`flex min-h-0 w-full flex-1 flex-col ${sashSeamClass("end")}`}>
+      <div className={`flex min-h-0 w-full flex-1 flex-col ${sashBorder("end")}`}>
         <div className="flex flex-col items-center mt-2 px-1 gap-1.5">
           {topItems.map((item) => (
             <RibbonItem key={item.id} {...item} isActive={activeId === item.id} />

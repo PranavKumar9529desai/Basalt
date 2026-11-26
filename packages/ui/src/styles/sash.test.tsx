@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { Sash, sashSeamClass } from "../components/sash";
+import { Sash, sashBorder } from "../components/sash";
 import { SASH_HIT_TARGET_PX } from "../lib/sashInteraction";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -116,11 +116,11 @@ describe("sash geometry and chrome ownership", () => {
     expect(sash?.getAttribute("data-sash-active")).toBe("true");
   });
 
-  it("provides centralized workspace seam classes backed by sash tokens", () => {
-    expect(sashSeamClass("bottom")).toBe("sat-seam-bottom");
-    expect(sashSeamClass("top", "start")).toBe("sat-seam-top sat-seam-start");
-    expect(css).toContain(".sat-seam-bottom");
-    expect(css).toContain("border-block-end: var(--seam-line-size) solid var(--seam-line-color)");
+  it("provides static sash border classes backed by sash tokens", () => {
+    expect(sashBorder("bottom")).toBe("sat-sash-border-bottom");
+    expect(sashBorder("top", "start")).toBe("sat-sash-border-top sat-sash-border-start");
+    expect(css).toContain(".sat-sash-border-bottom");
+    expect(css).toContain("border-block-end: var(--sash-line-size) solid var(--sash-line-color)");
   });
 
   it("leaves ribbon and header band seams to the chrome tokens", () => {
