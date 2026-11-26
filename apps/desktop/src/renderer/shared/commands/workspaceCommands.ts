@@ -13,7 +13,9 @@
  * resolve the active tab at execution time.
  */
 import { commandService } from "@workspace/commands";
+import { isNotePath } from "@workspace/utils";
 import { useBookmarksStore } from "../../features/bookmarks";
+import { useGraphControlsStore } from "../../features/graph";
 import { findLeaf, useTabsStore } from "../../features/tabs";
 import { useSearchStore } from "../../features/search";
 import { useVaultModalStore } from "../../features/vault";
@@ -48,6 +50,12 @@ function activateActiveGroupIndex(index: number | "last"): void {
       ? tabIds[tabIds.length - 1]
       : tabIds[Math.min(index, tabIds.length - 1)];
   if (tabId) state.activateTab(tabId);
+}
+
+function activeNotePath(): string | null {
+  const tab = resolveActiveTab();
+  if (!tab || tab.viewType !== "markdown" || !isNotePath(tab.path)) return null;
+  return tab.path;
 }
 
 let registered = false;
@@ -137,6 +145,18 @@ export function registerWorkspaceCommands(): void {
   commandService.registerCommand("graph:open", () => {
     useTabsStore.getState().openView("graph", { title: "Graph" });
   });
+
+  commandService.registerCommand(
+    "graph:open-local",
+    () => {
+      const path = activeNotePath();
+      if (!path) return;
+      useGraphControlsStore.getState().setLocalRoot(path);
+      useGraphControlsStore.getState().setLocal(true);
+      useTabsStore.getState().openView("graph", { title: "Graph" });
+    },
+    () => activeNotePath() !== null,
+  );
 
   commandService.registerCommand(
     "editor:toggle-view-mode",
