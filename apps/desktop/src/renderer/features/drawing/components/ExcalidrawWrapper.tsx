@@ -142,6 +142,12 @@ const UI_OPTIONS: ExcalidrawProps["UIOptions"] = {
   welcomeScreen: false,
 };
 
+function signalBenchReady(api: ExcalidrawImperativeAPI | null): void {
+  if ((import.meta.env.DEV || __VITE_BENCH__) && api) {
+    notifyDrawingBenchReady(api);
+  }
+}
+
 export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
   initialData,
   onChange,
@@ -181,9 +187,7 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
       apiRef.current = api;
       scheduleSeedDefaultLibraries(api);
       onApiReady?.(api);
-      if (import.meta.env.DEV || __VITE_BENCH__) {
-        notifyDrawingBenchReady(api);
-      }
+      signalBenchReady(api);
     },
     [onApiReady],
   );
@@ -244,14 +248,6 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
     };
   }, [initialData, theme]);
 
-  useEffect(() => {
-    if (!(import.meta.env.DEV || __VITE_BENCH__)) return;
-    if (!memoizedInitialData || !apiRef.current) return;
-    const api = apiRef.current;
-    const id = requestAnimationFrame(() => notifyDrawingBenchReady(api));
-    return () => cancelAnimationFrame(id);
-  }, [memoizedInitialData]);
-
   const handleChange = useCallback<NonNullable<ExcalidrawProps["onChange"]>>(
     (elements, appState, files) => {
       const stubs = elements as unknown as readonly ExcalidrawElementStub[];
@@ -301,6 +297,7 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
         appState as unknown as Partial<ExcalidrawAppStateStub>,
         files as unknown as Record<string, unknown>,
       );
+      signalBenchReady(apiRef.current);
     },
     [onChange],
   );
