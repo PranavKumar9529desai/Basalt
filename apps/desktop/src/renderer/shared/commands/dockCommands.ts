@@ -40,6 +40,17 @@ export function registerDockCommands(): void {
     },
   });
 
+  commandService.registerCommand("dock:toggle-both", () => {
+    const sides = ["left", "right"] as const;
+    for (const side of sides) store().dockBuildDefaults(side);
+    const docks = store().docks;
+    const anyOpen = sides.some((side) => {
+      const dock = docks[side];
+      return Boolean(dock && !dock.collapsed);
+    });
+    for (const side of sides) store().dockSetCollapsed(side, anyOpen);
+  });
+
   for (const view of viewRegistry.getAll()) {
     if (!view.side) continue;
     commandService.register({

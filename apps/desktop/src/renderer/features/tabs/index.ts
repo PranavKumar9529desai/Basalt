@@ -31,11 +31,13 @@ export type {
   KanbanTabViewState,
   DrawingTabViewState,
 } from "./types";
-export { 
+export {
   createLeaf,
   findLeaf,
   findLeafByTab,
   collectLeaves,
   bandEdgePaneIds,
+  adjacentPane,
 } from "./lib/layoutTree";
+export type { PaneDirection } from "./lib/layoutTree";
 

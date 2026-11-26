@@ -828,6 +828,54 @@
     "icon": "close-pane"
   },
   {
+    "id": "pane:focus-left",
+    "name": "Focus Pane to the Left",
+    "category": "Pane",
+    "icon": "arrow-left"
+  },
+  {
+    "id": "pane:focus-right",
+    "name": "Focus Pane to the Right",
+    "category": "Pane",
+    "icon": "arrow-right"
+  },
+  {
+    "id": "pane:focus-up",
+    "name": "Focus Pane Above",
+    "category": "Pane",
+    "icon": "arrow-up"
+  },
+  {
+    "id": "pane:focus-down",
+    "name": "Focus Pane Below",
+    "category": "Pane",
+    "icon": "arrow-down"
+  },
+  {
+    "id": "tabs:move-to-pane-left",
+    "name": "Move Tab to Pane on the Left",
+    "category": "Tabs",
+    "icon": "chevron-left"
+  },
+  {
+    "id": "tabs:move-to-pane-right",
+    "name": "Move Tab to Pane on the Right",
+    "category": "Tabs",
+    "icon": "chevron-right"
+  },
+  {
+    "id": "tabs:move-to-pane-up",
+    "name": "Move Tab to Pane Above",
+    "category": "Tabs",
+    "icon": "arrow-up"
+  },
+  {
+    "id": "tabs:move-to-pane-down",
+    "name": "Move Tab to Pane Below",
+    "category": "Tabs",
+    "icon": "arrow-down"
+  },
+  {
     "id": "dock:toggle-left",
     "name": "Toggle Left Dock",
     "category": "Workspace",
@@ -838,6 +886,12 @@
     "name": "Toggle Right Dock",
     "category": "Workspace",
     "icon": "panel-right"
+  },
+  {
+    "id": "dock:toggle-both",
+    "name": "Toggle Both Docks",
+    "category": "Workspace",
+    "icon": "columns"
   },
   {
     "id": "canvas:delete-selection",
