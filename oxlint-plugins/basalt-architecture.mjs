@@ -1032,7 +1032,6 @@ const FILE_BUDGET_LEDGER = new Map([
   // is part of the same per-document view-state restore path.
   ["/features/editor/lib/controller/controller.ts", 1647],
   ["/features/graph/lib/interactions.ts", 610],
-  ["/shared/commands/devBenchmarks.ts", 587],
 ]);
 
 const maxFileLines = {

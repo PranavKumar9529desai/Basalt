@@ -28,27 +28,12 @@ import {
   flushSurfaceTrace,
   writeReport,
 } from "../benchmarks/services";
+import {
+  runAndWriteIsolationReport,
+  runAndWriteLayoutReport,
+  runAndWriteTypingReport,
+} from "../benchmarks/editorBench";
 import { commandService } from "@workspace/commands";
-import {
-  formatBenchmarkReport as formatEditorBenchmarkReport,
-  runDeleteBenchmark,
-  runDeleteHoldBenchmark,
-  runDeleteHoldIsolationBenchmark,
-  type BenchmarkReportRow,
-} from "@workspace/editor/editor-benchmark";
-import {
-  formatDeepBenchmarkReport,
-  runDeepIsolationBenchmark,
-  runDefaultDeepBenchmark,
-  type DeepBenchmarkOptions,
-} from "@workspace/editor/deep-benchmark";
-import { SIZE_TIERS } from "@workspace/editor/fixtures";
-import {
-  formatLayoutReport,
-  getMeasureCount,
-  runLayoutProbe,
-  type LayoutProbeOptions,
-} from "@workspace/editor/layout-probe";
 import {
   formatWatchdogReport,
   getWatchdogStats,
@@ -64,58 +49,6 @@ let watchdogActive = false;
 // and race the report chain. Reject instead.
 let benchRunInProgress = false;
 if (import.meta.env.DEV || __VITE_BENCH__) {
-  const report = async (
-    fileName: string,
-    title: string,
-    rows: BenchmarkReportRow[],
-  ) => {
-    console.table(rows);
-    const md = formatEditorBenchmarkReport(title, rows);
-    try {
-      const path = await writeReport(fileName, md);
-      resolveActiveController()?.io.setStatus(`Benchmark written to ${path}`);
-    } catch (err) {
-      console.error("[editorCommands] report write failed:", err);
-      resolveActiveController()?.io.setStatus(
-        "Benchmark done; report write failed (see console)",
-      );
-    }
-  };
-
-  const buildIsolationVariants = async (
-    controller: NonNullable<ReturnType<typeof resolveActiveController>>,
-  ) => {
-    const { createEditorExtensionGroups } = await import("@workspace/editor");
-    const g = createEditorExtensionGroups({
-      onFetchLinks: controller.io.onFetchLinks,
-      onFetchTags: controller.io.onFetchTags,
-      onOpenLink: controller.handleOpenLink,
-      parseFrontmatter: controller.io.parseFrontmatter,
-      runQuery: controller.io.runQuery,
-    });
-    return [
-      { name: "base", extensions: g.base },
-      { name: "+syntax", extensions: [...g.base, ...g.syntax] },
-      { name: "+input", extensions: [...g.base, ...g.input] },
-      { name: "+live-preview", extensions: [...g.base, ...g.livePreview] },
-      { name: "+suggestions", extensions: [...g.base, ...g.suggestions] },
-      { name: "+links", extensions: [...g.base, ...g.links] },
-      { name: "+block-widgets", extensions: [...g.base, ...g.blockWidgets] },
-      {
-        name: "full",
-        extensions: [
-          ...g.base,
-          ...g.syntax,
-          ...g.input,
-          ...g.livePreview,
-          ...g.suggestions,
-          ...g.links,
-          ...g.blockWidgets,
-        ],
-      },
-    ];
-  };
-
   commandService.registerCommand("dev:editor-benchmark", () => {
     const view = getActiveView();
     if (!view) return;
@@ -124,15 +57,7 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
         resolveActiveController()?.io.setStatus(
           "Deep benchmark starting — this takes a few minutes…",
         );
-        const override = (
-          window as unknown as { __deepBenchOpts?: DeepBenchmarkOptions }
-        ).__deepBenchOpts;
-        const result = await runDefaultDeepBenchmark(view, override);
-        const md = formatDeepBenchmarkReport(
-          "Editor deep benchmark — full extension stack",
-          result,
-        );
-        const path = await writeReport("editor-benchmark.md", md);
+        const { path } = await runAndWriteTypingReport(view);
         resolveActiveController()?.io.setStatus(
           `Deep benchmark written to ${path}`,
         );
@@ -147,19 +72,9 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
     if (!view) return;
     void (async () => {
       try {
-        // Optional overrides so a scenario can be re-run from CDP without a
-        // rebuild: `window.__probeOpts = { sizes: [...], shapes: [...] }`.
-        const opts = (
-          window as unknown as { __probeOpts?: LayoutProbeOptions }
-        ).__probeOpts;
-        const rows = await runLayoutProbe(view, opts);
-        const md = formatLayoutReport(
-          "Editor layout probe — dispatch vs frame, by content shape",
-          rows,
-        );
-        const path = await writeReport("editor-benchmark-layout.md", md);
+        const { path, measures } = await runAndWriteLayoutReport(view);
         resolveActiveController()?.io.setStatus(
-          `Layout probe written to ${path} (measures=${getMeasureCount()})`,
+          `Layout probe written to ${path} (measures=${measures})`,
         );
       } catch (err) {
         console.error("[editorCommands] layout probe failed:", err);
@@ -174,153 +89,10 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
       try {
         const controller = resolveActiveController();
         if (!controller) return;
-        const variants = await buildIsolationVariants(controller);
-        const result = await runDeepIsolationBenchmark(view, variants, {
-          profiles: ["heavy-mixed"],
-          sizes: [100 * 1024, 1024 * 1024],
-          scenarios: ["prose-type"],
-        });
-        const md = formatDeepBenchmarkReport(
-          "Editor typing benchmark — extension isolation (heavy-mixed)",
-          result,
-        );
-        const path = await writeReport("editor-benchmark-isolation.md", md);
+        const { path } = await runAndWriteIsolationReport(view, controller);
         controller.io.setStatus(`Isolation benchmark written to ${path}`);
       } catch (err) {
         console.error("[editorCommands] isolation benchmark failed:", err);
-      }
-    })();
-  });
-
-  /**
-   * Delete (backspace) benchmark — measures per-delete dispatch cost with
-   * the full app listener active AND auto-starts the watchdog at 32ms
-   * threshold to capture sub-frame jank during the measurement.
-   *
-   * The 32ms threshold catches 2-frame drops that the default 100ms
-   * watchdog misses — important for detecting hold-backspace lag where
-   * per-keystroke cost exceeds one frame but not three.
-   */
-  commandService.registerCommand("dev:editor-delete-benchmark", () => {
-    const view = getActiveView();
-    if (!view) return;
-    try {
-      // Auto-start watchdog at 32ms to capture sub-frame jank during deletes.
-      // If watchdog is already on, leave it — don't steal user's threshold.
-      const watchdogWasActive = watchdogActive;
-      if (!watchdogWasActive) {
-        startWatchdog(32);
-        watchdogActive = true;
-        resolveActiveController()?.io.setStatus(
-          "Delete benchmark: watchdog started (32ms threshold)",
-        );
-      }
-
-      const rows: BenchmarkReportRow[] = runDeleteBenchmark(view, {
-        sizes: SIZE_TIERS,
-        profile: "heavy-mixed",
-      }).map((r) => ({
-        sizeBytes: r.sizeBytes,
-        samples: r.samples,
-        meanMs: r.meanMs,
-        p50Ms: r.p50Ms,
-        p95Ms: r.p95Ms,
-        maxMs: r.maxMs,
-        overrunMs: r.overrunMs,
-      }));
-
-      // Stop watchdog and write its report alongside the benchmark.
-      if (!watchdogWasActive) {
-        stopWatchdog();
-        watchdogActive = false;
-      }
-      const watchdogMd = formatWatchdogReport(getWatchdogStats());
-      void writeReport("watchdog-report.md", watchdogMd);
-
-      void report(
-        "editor-delete-benchmark.md",
-        "Editor delete benchmark — backspace with full app listener",
-        rows,
-      );
-    } catch (err) {
-      console.error("[editorCommands] delete benchmark failed:", err);
-    }
-  });
-
-  /**
-   * Delete-hold benchmark — async simulation of holding backspace: one
-   * single-char delete, then yield a frame so idle callbacks, rAF, and
-   * paint interleave (PreviewScheduler rebuildPreview, suggestions delay,
-   * selection-changed bus, cursor/scroll paint). The sync delete loop
-   * starves all of these by construction, so this is the loop that can go
-   * red on the hold-backspace report. Runs the 8-variant isolation on the
-   * hold path when extensions resolve (attributes cycle-p95 to a group).
-   * Auto-starts the watchdog at 32ms — rAF now fires between yields.
-   */
-  commandService.registerCommand("dev:editor-delete-hold-benchmark", () => {
-    const view = getActiveView();
-    if (!view) return;
-    void (async () => {
-      try {
-        const watchdogWasActive = watchdogActive;
-        if (!watchdogWasActive) {
-          startWatchdog(32);
-          watchdogActive = true;
-          resolveActiveController()?.io.setStatus(
-            "Delete-hold benchmark: watchdog started (32ms threshold)",
-          );
-        }
-
-        let rows: BenchmarkReportRow[];
-        const controller = resolveActiveController();
-        if (controller) {
-          const variants = await buildIsolationVariants(controller);
-          const iso = await runDeleteHoldIsolationBenchmark(view, variants);
-          rows = iso.map((r) => ({
-            variant: r.variant,
-            error: r.error,
-            sizeBytes: r.sizeBytes,
-            samples: r.samples,
-            meanMs: r.meanMs,
-            p50Ms: r.p50Ms,
-            p95Ms: r.p95Ms,
-            maxMs: r.maxMs,
-            cycleMeanMs: r.cycleMeanMs,
-            cycleP50Ms: r.cycleP50Ms,
-            cycleP95Ms: r.cycleP95Ms,
-            cycleMaxMs: r.cycleMaxMs,
-            suppressedRebuilds: r.suppressedRebuilds,
-          }));
-        } else {
-          rows = (await runDeleteHoldBenchmark(view)).map((r) => ({
-            sizeBytes: r.sizeBytes,
-            samples: r.samples,
-            meanMs: r.meanMs,
-            p50Ms: r.p50Ms,
-            p95Ms: r.p95Ms,
-            maxMs: r.maxMs,
-            cycleMeanMs: r.cycleMeanMs,
-            cycleP50Ms: r.cycleP50Ms,
-            cycleP95Ms: r.cycleP95Ms,
-            cycleMaxMs: r.cycleMaxMs,
-            suppressedRebuilds: r.suppressedRebuilds,
-          }));
-        }
-
-        if (!watchdogWasActive) {
-          stopWatchdog();
-          watchdogActive = false;
-        }
-        const watchdogMd = formatWatchdogReport(getWatchdogStats());
-        void writeReport("watchdog-report.md", watchdogMd);
-
-        void report(
-          "editor-delete-hold-benchmark.md",
-          "Editor delete-hold benchmark — backspace with frame yields + isolation",
-          rows,
-        );
-      } catch (err) {
-        console.error("[editorCommands] delete-hold benchmark failed:", err);
       }
     })();
   });

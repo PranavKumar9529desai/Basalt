@@ -1,4 +1,3 @@
-import { editorBenchmarkState } from "../perf/benchmarkState";
 
 let keyRepeating = false;
 let lastKey: string | null = null;
@@ -90,7 +89,7 @@ let lastKeyUpResult = false;
 
 export function handleKeyUpRepeat(e?: KeyboardEvent): boolean {
   if (e !== undefined && e === lastKeyUpEvent) return lastKeyUpResult;
-  const was = keyRepeating || editorBenchmarkState.holdActive;
+  const was = keyRepeating;
   if (!e || lastKey === e.key || keyRepeating) {
     setKeyRepeating(false);
   }
@@ -100,5 +99,5 @@ export function handleKeyUpRepeat(e?: KeyboardEvent): boolean {
 }
 
 export function isKeyRepeatActive(): boolean {
-  return keyRepeating || editorBenchmarkState.holdActive;
+  return keyRepeating;
 }
