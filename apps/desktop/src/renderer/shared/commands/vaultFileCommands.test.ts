@@ -6,6 +6,7 @@ import { collectLeaves, findLeaf, useTabsStore } from "../../features/tabs";
 import { useVaultTreeStore, type FlatTreeNode } from "../../features/vault";
 import { appEventBridge } from "../events";
 import { registerVaultFileCommands } from "./vaultFileCommands";
+import { note, openActiveNote } from "./testUtils";
 
 vi.mock("@workspace/platform", () => ({
   invoke: vi.fn(),
@@ -25,26 +26,6 @@ function folder(path: string): FlatTreeNode {
     depth: parts.length - 1,
     childCount: 0,
   };
-}
-
-function note(path: string): FlatTreeNode {
-  const parts = path.split("/");
-  return {
-    name: parts[parts.length - 1] ?? path,
-    path,
-    kind: "file",
-    depth: parts.length - 1,
-    childCount: 0,
-    leafKind: "markdown",
-  };
-}
-
-function openActiveNote(path = ACTIVE_NOTE): string {
-  return useTabsStore.getState().openTab({
-    path,
-    title: path,
-    viewType: "markdown",
-  });
 }
 
 const activeNoteCommands = [

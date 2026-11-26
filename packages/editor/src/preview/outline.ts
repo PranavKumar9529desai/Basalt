@@ -12,16 +12,23 @@ export interface NoteOutline {
   blocks: string[];
 }
 
+/** Heading text from one line; `setext` accepts an underline-less heading line. */
+export function headingText(line: string, setext = false): string | null {
+  const atx = /^\s{0,3}#{1,6}\s+(.*)$/.exec(line);
+  if (!atx && !setext) return null;
+  const text = (atx ? atx[1] : line).replace(/\s+#+\s*$/, "").trim();
+  return text || null;
+}
+
 export function collectNoteOutline(text: string): NoteOutline {
   const headings: string[] = [];
   const blocks: string[] = [];
   const lines = text.split(/\r?\n/);
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    const atx = /^\s{0,3}#{1,6}\s+(.*)$/.exec(line);
+    const atx = headingText(line);
     if (atx) {
-      const heading = atx[1].replace(/\s+#+\s*$/, "").trim();
-      if (heading) headings.push(heading);
+      headings.push(atx);
     } else if (
       line.trim() &&
       i + 1 < lines.length &&

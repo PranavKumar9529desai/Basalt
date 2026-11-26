@@ -71,6 +71,26 @@ function createTitleStep(input: BookmarkInput, groupId?: string): CommandPalette
   };
 }
 
+function createGroupNameStep(input: BookmarkInput): CommandPaletteStep {
+  return {
+    id: "bookmarks:new-group-name",
+    title: "New bookmark group",
+    placeholder: "Name the new group…",
+    inputMode: true,
+    loadItems: () => [
+      {
+        id: "bookmarks:confirm-new-group",
+        name: "Create group",
+        onSelect: async (query) => {
+          const title = (query ?? "").trim() || "New Group";
+          const groupId = await useBookmarksStore.getState().createGroup(title);
+          return createTitleStep(input, groupId);
+        },
+      },
+    ],
+  };
+}
+
 function createGroupPickerStep(input: BookmarkInput, kind: BookmarkKind): CommandPaletteStep {
   return {
     id: `bookmarks:pick-group:${kind}`,
@@ -91,6 +111,12 @@ function createGroupPickerStep(input: BookmarkInput, kind: BookmarkKind): Comman
           category: "Group",
           onSelect: () => createTitleStep(input, group.id),
         })),
+        {
+          id: "bookmarks:new-group",
+          name: "Create new group",
+          category: "Group",
+          onSelect: () => createGroupNameStep(input),
+        },
       ];
       return options;
     },
@@ -137,19 +163,15 @@ function createOpenBookmarkStep(): CommandPaletteStep {
 let registered = false;
 
 /** Registers cross-feature bookmark commands. Idempotent; called from the boot manifest. */
-export function registerBookmarkCommands(): void {
+export function registerBookmarksCommands(): void {
   if (registered) return;
   registered = true;
 
   const registerBookmarking = (id: string, kind: BookmarkKind): void => {
     commandService.registerCommand(
       id,
-      undefined,
-      (checking) => {
-        if (!bookmarkInputFor(kind)) return false;
-        if (!checking) openBookmarkPalette(id);
-        return true;
-      },
+      () => openBookmarkPalette(id),
+      () => bookmarkInputFor(kind) !== null,
     );
     commandService.registerStepProvider(id, () => {
       const input = bookmarkInputFor(kind);
@@ -161,24 +183,21 @@ export function registerBookmarkCommands(): void {
   registerBookmarking("bookmarks:bookmark-folder", "folder");
   registerBookmarking("bookmarks:bookmark-search", "search");
 
-  commandService.registerCommand(
-    "bookmarks:open",
-    undefined,
-    (checking) => {
-      if (!checking) openBookmarkPalette("bookmarks:open");
-      return true;
-    },
+  commandService.registerCommand("bookmarks:open", () =>
+    openBookmarkPalette("bookmarks:open"),
   );
   commandService.registerStepProvider("bookmarks:open", createOpenBookmarkStep);
 
   commandService.registerCommand(
     "bookmarks:remove-active",
-    undefined,
-    (checking) => {
+    () => {
       const path = resolveActiveTab()?.path;
-      if (!path || !useBookmarksStore.getState().isPathBookmarked(path)) return false;
-      if (!checking) void useBookmarksStore.getState().toggleBookmarkPath(path, "file");
-      return true;
+      if (!path) return;
+      void useBookmarksStore.getState().toggleBookmarkPath(path, "file");
+    },
+    () => {
+      const path = resolveActiveTab()?.path;
+      return Boolean(path && useBookmarksStore.getState().isPathBookmarked(path));
     },
   );
 }

@@ -2,10 +2,11 @@ import { commandService } from "@workspace/commands";
 import { clipboard, invoke } from "@workspace/platform";
 import { viewRegistry } from "@workspace/views";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { findLeaf, useTabsStore } from "../../features/tabs";
-import { useVaultTreeStore, type FlatTreeNode } from "../../features/vault";
+import { useTabsStore } from "../../features/tabs";
+import { useVaultTreeStore } from "../../features/vault";
 import { appEventBridge } from "../events";
 import { registerVaultAdvancedCommands } from "./vaultAdvancedCommands";
+import { activePath, note, openActiveNote } from "./testUtils";
 
 vi.mock("@workspace/platform", () => ({
   invoke: vi.fn(),
@@ -17,33 +18,6 @@ const ACTIVE_NOTE = "projects/Alpha.md";
 const DUPLICATE_PATH = "projects/Alpha 1.md";
 const SOURCE_BODY = "# Alpha\n\nbody";
 const NOTE_PATHS = [ACTIVE_NOTE, "projects/Beta.md", "archive/Old.md"];
-
-function note(path: string): FlatTreeNode {
-  const parts = path.split("/");
-  return {
-    name: parts[parts.length - 1] ?? path,
-    path,
-    kind: "file",
-    depth: parts.length - 1,
-    childCount: 0,
-    leafKind: "markdown",
-  };
-}
-
-function openActiveNote(path = ACTIVE_NOTE): string {
-  return useTabsStore.getState().openTab({
-    path,
-    title: path,
-    viewType: "markdown",
-  });
-}
-
-function activePath(): string | undefined {
-  const state = useTabsStore.getState();
-  const leaf = findLeaf(state.root, state.activePaneId);
-  const id = leaf?.tabGroup.activeTabId;
-  return id ? state.tabs[id]?.path : undefined;
-}
 
 const activeNoteCommands = [
   "file:duplicate",

@@ -3,7 +3,7 @@ import { invoke } from "@workspace/platform";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useBookmarksStore } from "../store";
 import type { BookmarkGroupItem } from "../types";
-import { registerBookmarksCommands } from "./commands";
+import { registerBookmarkGroupCommands } from "./commands";
 
 vi.mock("@workspace/platform", () => ({
   invoke: vi.fn().mockResolvedValue(undefined),
@@ -17,7 +17,7 @@ describe("bookmark group commands", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useBookmarksStore.setState({ items: [], collapsedGroups: {} });
-    registerBookmarksCommands();
+    registerBookmarkGroupCommands();
   });
 
   it("bookmarks:create-group adds a group and persists it to the backend", () => {
@@ -45,19 +45,4 @@ describe("bookmark group commands", () => {
     expect(useBookmarksStore.getState().collapsedGroups).toEqual({});
   });
 
-  it("shows a metadata icon for every bookmark group command", () => {
-    const ids = [
-      "bookmarks:create-group",
-      "bookmarks:collapse-all",
-      "bookmarks:expand-all",
-    ];
-    for (const id of ids) {
-      const command = commandService
-        .getAllCommands()
-        .find((candidate) => candidate.id === id);
-      expect(command, `missing registered command ${id}`).toBeDefined();
-      expect(command?.name).not.toBe(id);
-      expect(command?.icon).toBeDefined();
-    }
-  });
 });

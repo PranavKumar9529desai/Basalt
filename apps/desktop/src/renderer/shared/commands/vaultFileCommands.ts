@@ -4,7 +4,8 @@ import {
   type CommandPaletteStep,
 } from "@workspace/commands";
 import { invoke } from "@workspace/platform";
-import { basename, dirname, normalizePath, type LeafMode } from "@workspace/ui";
+import { basename, dirname, type LeafMode } from "@workspace/ui";
+import { joinPath } from "@workspace/utils";
 import { resolveIcon } from "@workspace/ui/components/icons";
 import { createElement } from "react";
 import {
@@ -18,19 +19,16 @@ import {
 import { useTabsStore } from "../../features/tabs";
 import { absoluteVaultPath } from "../actions/absoluteVaultPath";
 import { openNote, revealFolder } from "../actions/workspaceActions";
-import { appEventBridge } from "../events";
 import { getActiveNote } from "../hooks/useActiveNote";
 import { clipboardService } from "../services/clipboardService";
+import {
+  hasActiveNote,
+  hasActiveNoteAndVault,
+  hasVault,
+} from "./commandGuards";
+import { nextFreeName } from "./naming";
 
 const ROOT_FOLDER_ID = "__vault_root__";
-
-function hasActiveNote(): boolean {
-  return getActiveNote() !== null;
-}
-
-function hasVault(): boolean {
-  return Boolean(appEventBridge.sessionVaultPath);
-}
 
 function activeParent(): string {
   return dirname(getActiveNote()?.path ?? "");
@@ -54,23 +52,21 @@ async function createNote(mode: LeafMode): Promise<void> {
 
 async function createFolder(): Promise<void> {
   const parent = activeParent();
-  const pathOf = (name: string) => (parent ? `${parent}/${name}` : name);
+  const at = (name: string) => joinPath(parent, name);
   const existing = new Set(
     useVaultTreeStore
       .getState()
       .treeNodes.filter((node) => node.kind === "folder")
       .map((node) => node.path),
   );
-  let name = "New folder";
-  let suffix = 2;
-  while (existing.has(pathOf(name))) {
-    name = `New folder ${suffix}`;
-    suffix += 1;
-  }
+  const name = nextFreeName(
+    "New folder",
+    (candidate) => existing.has(at(candidate)),
+  );
   try {
     await invoke("create_folder", { name, parent: parent || null });
     await refreshVaultTree();
-    useVaultTreeStore.getState().openFolder(pathOf(name));
+    useVaultTreeStore.getState().openFolder(at(name));
   } catch (err) {
     console.error("[vaultFileCommands] create_folder failed:", err);
   }
@@ -81,7 +77,7 @@ async function moveActiveNote(destination: string): Promise<void> {
   if (!note) return;
   const source = note.path;
   const newPath = destination
-    ? normalizePath(`${destination}/${basename(source)}`)
+    ? joinPath(destination, basename(source))
     : basename(source);
   if (newPath === source) return;
   try {
@@ -94,14 +90,7 @@ async function moveActiveNote(destination: string): Promise<void> {
     const state = useTabsStore.getState();
     const moves: Array<{ from: string; to: string }> = [];
     for (const tab of Object.values(state.tabs)) {
-      if (tab.path === source || tab.path.startsWith(`${source}/`)) {
-        const suffix = tab.path.slice(source.length);
-        const movedTo = `${basename(source)}${suffix}`;
-        moves.push({
-          from: tab.path,
-          to: destination ? normalizePath(`${destination}/${movedTo}`) : movedTo,
-        });
-      }
+      if (tab.path === source) moves.push({ from: tab.path, to: newPath });
     }
     if (moves.length > 0) {
       editorControllerRegistry.rekeyPaths(moves);
@@ -146,7 +135,6 @@ function createMoveFolderStep(): CommandPaletteStep {
 function revealActiveNote(): void {
   const note = getActiveNote();
   if (!note) return;
-  useVaultTreeStore.getState().openFolder(dirname(note.path));
   revealFolder(note.path);
 }
 
@@ -197,7 +185,7 @@ export function registerVaultFileCommands(): void {
   commandService.registerCommand(
     "file:copy-path",
     () => void copyPath(true),
-    () => hasActiveNote() && hasVault(),
+    hasActiveNoteAndVault,
   );
   commandService.registerCommand(
     "file:copy-relative-path",
