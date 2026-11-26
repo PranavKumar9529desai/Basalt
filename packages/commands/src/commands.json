@@ -42,6 +42,84 @@
     "icon": "new-file"
   },
   {
+    "id": "file:create-folder",
+    "name": "Create new folder",
+    "category": "File",
+    "icon": "folder-plus"
+  },
+  {
+    "id": "file:create-note-in-folder",
+    "name": "Create note in current folder",
+    "category": "File",
+    "icon": "file-plus"
+  },
+  {
+    "id": "file:create-note-in-new-tab",
+    "name": "Create note in new tab",
+    "category": "File",
+    "icon": "new-file"
+  },
+  {
+    "id": "file:create-note-in-split",
+    "name": "Create note in split pane",
+    "category": "File",
+    "icon": "split-view"
+  },
+  {
+    "id": "file:move-to-folder",
+    "name": "Move active note to folder...",
+    "category": "File",
+    "icon": "folder"
+  },
+  {
+    "id": "file:reveal-in-tree",
+    "name": "Reveal active note in vault tree",
+    "category": "File",
+    "icon": "folder-open"
+  },
+  {
+    "id": "file:copy-path",
+    "name": "Copy absolute path of active note",
+    "category": "File",
+    "icon": "copy"
+  },
+  {
+    "id": "file:copy-relative-path",
+    "name": "Copy vault-relative path of active note",
+    "category": "File",
+    "icon": "clipboard"
+  },
+  {
+    "id": "file:duplicate",
+    "name": "Duplicate active note",
+    "category": "File",
+    "icon": "copy"
+  },
+  {
+    "id": "file:reveal-in-system",
+    "name": "Reveal active note in system file manager",
+    "category": "File",
+    "icon": "folder-open"
+  },
+  {
+    "id": "file:open-in-default-app",
+    "name": "Open active note with default app",
+    "category": "File",
+    "icon": "external-link"
+  },
+  {
+    "id": "file:open-random-note",
+    "name": "Open random note",
+    "category": "File",
+    "icon": "file-search"
+  },
+  {
+    "id": "file:copy-basalt-uri",
+    "name": "Copy Basalt URI of active note",
+    "category": "File",
+    "icon": "link"
+  },
+  {
     "id": "app:new-canvas",
     "name": "Create New Canvas",
     "category": "File",
@@ -168,6 +246,54 @@
     "icon": "bookmarks-refresh"
   },
   {
+    "id": "bookmarks:create-group",
+    "name": "New Bookmark Group",
+    "category": "Bookmarks",
+    "icon": "folder-plus"
+  },
+  {
+    "id": "bookmarks:collapse-all",
+    "name": "Collapse All Bookmark Groups",
+    "category": "Bookmarks",
+    "icon": "chevron-right"
+  },
+  {
+    "id": "bookmarks:expand-all",
+    "name": "Expand All Bookmark Groups",
+    "category": "Bookmarks",
+    "icon": "chevron-down"
+  },
+  {
+    "id": "bookmarks:bookmark-active",
+    "name": "Bookmark Active Note…",
+    "category": "Bookmarks",
+    "icon": "bookmark-file"
+  },
+  {
+    "id": "bookmarks:bookmark-folder",
+    "name": "Bookmark Active Note's Folder…",
+    "category": "Bookmarks",
+    "icon": "folder"
+  },
+  {
+    "id": "bookmarks:bookmark-search",
+    "name": "Bookmark Active Search…",
+    "category": "Bookmarks",
+    "icon": "search"
+  },
+  {
+    "id": "bookmarks:open",
+    "name": "Open Bookmarked Item…",
+    "category": "Bookmarks",
+    "icon": "external-link"
+  },
+  {
+    "id": "bookmarks:remove-active",
+    "name": "Remove Bookmark for Active Note",
+    "category": "Bookmarks",
+    "icon": "trash"
+  },
+  {
     "id": "tabs:close-active",
     "name": "Close Current Tab",
     "category": "Tabs",
@@ -196,6 +322,24 @@
     "name": "New Tab",
     "category": "Tabs",
     "icon": "plus"
+  },
+  {
+    "id": "tabs:duplicate",
+    "name": "Duplicate Current Tab",
+    "category": "Tabs",
+    "icon": "copy"
+  },
+  {
+    "id": "tabs:reopen-closed",
+    "name": "Reopen Closed Tab",
+    "category": "Tabs",
+    "icon": "history"
+  },
+  {
+    "id": "tabs:close-all",
+    "name": "Close All Tabs",
+    "category": "Tabs",
+    "icon": "close"
   },
   {
     "id": "tabs:next",
@@ -444,6 +588,12 @@
     "icon": "graph"
   },
   {
+    "id": "graph:open-local",
+    "name": "Open Local Graph for Active Note",
+    "category": "View",
+    "icon": "graph"
+  },
+  {
     "id": "graph:animate",
     "name": "Start graph timelapse animation",
     "category": "View",
@@ -642,6 +792,36 @@
     "icon": "hash"
   },
   {
+    "id": "editor:jump-to-heading",
+    "name": "Jump to heading",
+    "category": "Editor",
+    "icon": "heading-2"
+  },
+  {
+    "id": "editor:insert-date",
+    "name": "Insert current date",
+    "category": "Insert",
+    "icon": "calendar"
+  },
+  {
+    "id": "editor:insert-time",
+    "name": "Insert current time",
+    "category": "Insert",
+    "icon": "history"
+  },
+  {
+    "id": "editor:toggle-readable-line-length",
+    "name": "Toggle readable line length",
+    "category": "Editor",
+    "icon": "typography"
+  },
+  {
+    "id": "editor:toggle-spellcheck",
+    "name": "Toggle spellcheck",
+    "category": "Editor",
+    "icon": "checkbox"
+  },
+  {
     "id": "editor:fold-all",
     "name": "Fold all",
     "category": "Editor",
@@ -652,6 +832,48 @@
     "name": "Unfold all",
     "category": "Editor",
     "icon": "chevrons-up"
+  },
+  {
+    "id": "editor:toggle-fold",
+    "name": "Toggle fold",
+    "category": "Editor",
+    "icon": "fold"
+  },
+  {
+    "id": "editor:fold-more",
+    "name": "Fold more",
+    "category": "Editor",
+    "icon": "fold-down"
+  },
+  {
+    "id": "editor:fold-less",
+    "name": "Fold less",
+    "category": "Editor",
+    "icon": "chevrons-up"
+  },
+  {
+    "id": "editor:move-line-up",
+    "name": "Move line up",
+    "category": "Editor",
+    "icon": "arrow-up"
+  },
+  {
+    "id": "editor:move-line-down",
+    "name": "Move line down",
+    "category": "Editor",
+    "icon": "arrow-down"
+  },
+  {
+    "id": "editor:join-lines",
+    "name": "Join lines",
+    "category": "Editor",
+    "icon": "pilcrow"
+  },
+  {
+    "id": "editor:toggle-task",
+    "name": "Toggle task status",
+    "category": "Editor",
+    "icon": "list-todo"
   },
   {
     "id": "editor:toggle-source-mode",
@@ -828,6 +1050,54 @@
     "icon": "close-pane"
   },
   {
+    "id": "pane:focus-left",
+    "name": "Focus Pane to the Left",
+    "category": "Pane",
+    "icon": "arrow-left"
+  },
+  {
+    "id": "pane:focus-right",
+    "name": "Focus Pane to the Right",
+    "category": "Pane",
+    "icon": "arrow-right"
+  },
+  {
+    "id": "pane:focus-up",
+    "name": "Focus Pane Above",
+    "category": "Pane",
+    "icon": "arrow-up"
+  },
+  {
+    "id": "pane:focus-down",
+    "name": "Focus Pane Below",
+    "category": "Pane",
+    "icon": "arrow-down"
+  },
+  {
+    "id": "tabs:move-to-pane-left",
+    "name": "Move Tab to Pane on the Left",
+    "category": "Tabs",
+    "icon": "chevron-left"
+  },
+  {
+    "id": "tabs:move-to-pane-right",
+    "name": "Move Tab to Pane on the Right",
+    "category": "Tabs",
+    "icon": "chevron-right"
+  },
+  {
+    "id": "tabs:move-to-pane-up",
+    "name": "Move Tab to Pane Above",
+    "category": "Tabs",
+    "icon": "arrow-up"
+  },
+  {
+    "id": "tabs:move-to-pane-down",
+    "name": "Move Tab to Pane Below",
+    "category": "Tabs",
+    "icon": "arrow-down"
+  },
+  {
     "id": "dock:toggle-left",
     "name": "Toggle Left Dock",
     "category": "Workspace",
@@ -838,6 +1108,12 @@
     "name": "Toggle Right Dock",
     "category": "Workspace",
     "icon": "panel-right"
+  },
+  {
+    "id": "dock:toggle-both",
+    "name": "Toggle Both Docks",
+    "category": "Workspace",
+    "icon": "columns"
   },
   {
     "id": "canvas:delete-selection",

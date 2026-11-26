@@ -10,7 +10,7 @@ export const MINI_GEOMETRY = {
   width: 1180,
   height: 700,
   /** `chrome.ribbonWidth` */
-  ribbon: 44,
+  ribbon: 48,
   /** `chrome.headerHeight` */
   band: 40,
   /** `chrome.tabHeight` */

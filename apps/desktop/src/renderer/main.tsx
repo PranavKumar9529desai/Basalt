@@ -12,6 +12,7 @@ import "@workspace/ui/styles/globals.css";
 import "@workspace/ui/styles/typography.css";
 import "@workspace/ui/styles/editor.css";
 import "@workspace/ui/styles/obsidian-bridge.css";
+import "@workspace/ui/styles/sash.css";
 import { ThemeProvider } from "./app-shell/ThemeProvider";
 import { AppearanceEffects } from "./features/settings";
 import { ttiMark } from "./app-shell/tti";

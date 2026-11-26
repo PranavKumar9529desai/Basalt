@@ -7,3 +7,4 @@
 pub mod bulk;
 pub mod handlers;
 pub mod manifest;
+pub mod trace;

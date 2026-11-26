@@ -33,8 +33,27 @@ export type OutgoingRow =
 interface BuildOutgoingRowsArgs {
   links: OutgoingLinkEntry[];
   unlinked: OutgoingUnlinkedMatch[];
+  filter?: string;
   linksCollapsed: boolean;
   unlinkedCollapsed: boolean;
+}
+
+function linkMatches(entry: OutgoingLinkEntry, query: string): boolean {
+  return (
+    entry.display.toLowerCase().includes(query) ||
+    entry.rawTarget.toLowerCase().includes(query) ||
+    entry.subpath.toLowerCase().includes(query) ||
+    (entry.subtext?.toLowerCase().includes(query) ?? false) ||
+    (entry.resolvedPath?.toLowerCase().includes(query) ?? false)
+  );
+}
+
+function unlinkedMatches(match: OutgoingUnlinkedMatch, query: string): boolean {
+  return (
+    match.excerpt.toLowerCase().includes(query) ||
+    match.matchText.toLowerCase().includes(query) ||
+    match.files.some((file) => file.toLowerCase().includes(query))
+  );
 }
 
 /**
@@ -45,23 +64,35 @@ interface BuildOutgoingRowsArgs {
 export function buildOutgoingRows({
   links,
   unlinked,
+  filter = "",
   linksCollapsed,
   unlinkedCollapsed,
 }: BuildOutgoingRowsArgs): OutgoingRow[] {
+  const query = filter.trim().toLowerCase();
+  const visibleLinks = query
+    ? links.filter((entry) => linkMatches(entry, query))
+    : links;
+  const visibleUnlinked = query
+    ? unlinked.filter((match) => unlinkedMatches(match, query))
+    : unlinked;
   const rows: OutgoingRow[] = [];
 
   rows.push({
     kind: "section",
     id: "links",
     label: "Links",
-    count: linksCollapsed ? null : links.length,
+    count: linksCollapsed ? null : visibleLinks.length,
     collapsed: linksCollapsed,
   });
   if (!linksCollapsed) {
-    if (links.length === 0) {
-      rows.push({ kind: "empty", id: "links", message: "No outgoing links." });
+    if (visibleLinks.length === 0) {
+      rows.push({
+        kind: "empty",
+        id: "links",
+        message: query ? "No matching links." : "No outgoing links.",
+      });
     } else {
-      for (const entry of links) rows.push({ kind: "link", entry });
+      for (const entry of visibleLinks) rows.push({ kind: "link", entry });
     }
   }
 
@@ -69,18 +100,20 @@ export function buildOutgoingRows({
     kind: "section",
     id: "unlinked",
     label: "Unlinked mentions",
-    count: unlinkedCollapsed ? null : unlinked.length,
+    count: unlinkedCollapsed ? null : visibleUnlinked.length,
     collapsed: unlinkedCollapsed,
   });
   if (!unlinkedCollapsed) {
-    if (unlinked.length === 0) {
+    if (visibleUnlinked.length === 0) {
       rows.push({
         kind: "empty",
         id: "unlinked",
-        message: "No unlinked mentions.",
+        message: query
+          ? "No matching unlinked mentions."
+          : "No unlinked mentions.",
       });
     } else {
-      for (const match of unlinked) rows.push({ kind: "match", match });
+      for (const match of visibleUnlinked) rows.push({ kind: "match", match });
     }
   }
 

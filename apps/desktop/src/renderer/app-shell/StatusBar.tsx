@@ -1,4 +1,5 @@
 import { commandService } from "@workspace/commands";
+import { sashBorder } from "@workspace/ui/components/sash";
 import { Button } from "@workspace/ui/components/ui/button";
 import { usePluginsStore } from "../features/plugins";
 import { useEditorStatusStore } from "../features/editor";
@@ -25,7 +26,7 @@ export function StatusBar() {
   return (
     <footer
       data-basalt-status-bar=""
-      className="fixed bottom-0 right-0 z-40 flex min-h-[var(--sat-chrome-status-bar-height)] w-auto items-center justify-end gap-1 rounded-tl-[var(--sat-radius-md)] border-l border-t border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-1 py-1 sat-type-compact tabular-nums text-[var(--sat-text-muted)] select-none"
+      className={`fixed bottom-0 right-0 z-40 flex min-h-[var(--sat-chrome-status-bar-height)] w-auto items-center justify-end gap-1 rounded-tl-[var(--sat-radius-md)] ${sashBorder("top", "start")} bg-[var(--sat-surface-2)] px-1 py-1 sat-type-compact tabular-nums text-[var(--sat-text-muted)] select-none`}
     >
       <div className="flex items-center gap-3">
         <span className="opacity-70">Ready</span>

@@ -9,6 +9,8 @@
  */
 
 export {
+  basaltNoteUri,
+  notePathFromUri,
   basename,
   basenameWithoutMd,
   dirname,
@@ -23,6 +25,7 @@ export {
   isDrawingPath,
   isKanbanPath,
   isMarkdownPath,
+  joinPath,
   label,
   normalizePath,
   pathWithoutExt,

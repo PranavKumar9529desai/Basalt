@@ -16,11 +16,12 @@
   background-color: var(--sat-editor-background);
   border-radius: 10px 10px 0 0;
   /* Top and sides only: the tab opens into the pane, so a bottom ring would
-     draw the hairline Obsidian's active tab never shows. */
+     draw the hairline Obsidian's active tab never shows. Uses the same sash
+     token as the tab strip so the active tab outline never drifts. */
   box-shadow:
-    0 -1px 0 0 var(--sat-layout-divider, var(--sat-layout-border)),
-    -1px 0 0 0 var(--sat-layout-divider, var(--sat-layout-border)),
-    1px 0 0 0 var(--sat-layout-divider, var(--sat-layout-border));
+    0 -1px 0 0 var(--sat-sash-idle),
+    -1px 0 0 0 var(--sat-sash-idle),
+    1px 0 0 0 var(--sat-sash-idle);
   position: relative;
   z-index: 20;
 }
@@ -35,7 +36,7 @@
   border-radius: 100%;
   pointer-events: none;
   box-shadow:
-    inset 0 0 0 1px var(--sat-layout-divider, var(--sat-layout-border)),
+    inset 0 0 0 1px var(--sat-sash-idle),
     0 0 0 40px var(--sat-editor-background);
 }
 
@@ -49,23 +50,24 @@
   clip-path: inset(50% 50% 0 -10px);
 }
 
-/* Idle-tab divider, drawn by the tab itself instead of measured in JS.
-   The active tab's inner paints over its own edge, so the divider disappears
-   where the tab meets the pane. */
-.sat-tab-inner {
-  position: relative;
-}
-
-.sat-tab-inner::after {
+/* Idle-tab divider at the shell's trailing edge, hidden next to the active
+   tab and around hovered tabs so no vertical bar collides with the active
+   outline or hover pill. */
+.sat-tab-shell:not(.sat-tab-active)::after {
   position: absolute;
   inset-inline-end: -0.5px;
+  top: 50%;
+  transform: translateY(-50%);
   width: 1px;
   height: 1em;
   content: "";
-  background-color: var(--sat-layout-divider, var(--sat-layout-border));
+  background-color: color-mix(in srgb, var(--sat-sash-idle) 55%, transparent);
+  pointer-events: none;
 }
 
-.sat-tab-active .sat-tab-inner::after {
+.sat-tab-shell:has(+ .sat-tab-active)::after,
+.sat-tab-shell:not(.sat-tab-active):hover::after,
+.sat-tab-shell:has(+ .sat-tab-shell:not(.sat-tab-active):hover)::after {
   opacity: 0;
 }
 

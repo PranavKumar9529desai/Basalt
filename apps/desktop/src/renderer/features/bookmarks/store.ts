@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { loadBookmarksFromBackend, saveBookmarksToBackend } from "./lib/persistence";
-import type { BookmarkGroupItem, BookmarkItem } from "./types";
+import type { BookmarkGroupItem, BookmarkInput, BookmarkItem } from "./types";
 
 interface BookmarksState {
   items: BookmarkItem[];
@@ -9,15 +9,8 @@ interface BookmarksState {
   collapsedGroups: Record<string, boolean>;
 
   loadBookmarks: () => Promise<void>;
-  addBookmark: (
-    item:
-      | { type: "file"; path: string; title?: string }
-      | { type: "folder"; path: string; title?: string }
-      | { type: "search"; query: string; title?: string }
-      | { type: "heading"; path: string; subpath: string; title?: string },
-    targetGroupId?: string,
-  ) => Promise<void>;
-  createGroup: (title?: string, parentGroupId?: string) => Promise<void>;
+  addBookmark: (item: BookmarkInput, targetGroupId?: string) => Promise<void>;
+  createGroup: (title?: string, parentGroupId?: string) => Promise<string>;
   removeBookmark: (id: string) => Promise<void>;
   renameBookmark: (id: string, title: string) => Promise<void>;
   toggleGroupCollapse: (groupId: string) => void;
@@ -146,6 +139,7 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => ({
     const nextItems = addItemToTree(get().items, newGroup, parentGroupId);
     set({ items: nextItems });
     await saveBookmarksToBackend(nextItems);
+    return newGroup.id;
   },
 
   removeBookmark: async (id) => {

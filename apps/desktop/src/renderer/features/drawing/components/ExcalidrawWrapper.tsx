@@ -9,6 +9,7 @@ import "./drawing-chrome.css";
 // (setDarkCanvasMapping) tells it when a dark surface is mounted so the
 // detached per-element cache canvases map too.
 import { setDarkCanvasMapping } from "../lib/darkCanvasColors";
+import { notifyDrawingBenchReady } from "../lib/benchHook";
 import type {
   AppState,
   BinaryFiles,
@@ -25,8 +26,9 @@ import { CANVAS_BG } from "../lib/scene";
 import { detectTheme } from "../lib/export";
 import { loadDefaultLibraries } from "../lib/defaultLibraries";
 import { useViewServices } from "@workspace/views";
+import { basaltNoteUri, notePathFromUri } from "@workspace/utils";
 import { handleDrawingPaste } from "../lib/pasteImage";
-import { DRAWING_NOTE_LINK_PREFIX, DRAWING_WIKI_LINK_RE } from "../constants";
+import { DRAWING_WIKI_LINK_RE } from "../constants";
 
 import type { FrameCamera } from "../transclusion/FrameNode";
 import { TransclusionLayer } from "../transclusion/FrameNode";
@@ -36,7 +38,6 @@ import {
   formatTransclusionLink,
   parseTransclusionRef,
 } from "../transclusion/types";
-export { DRAWING_NOTE_LINK_PREFIX, DRAWING_WIKI_LINK_RE };
 
 /**
  * Once per session: the first wrapper mount merges vendored shape packs
@@ -112,7 +113,7 @@ export function decorateWikiLinks(
     changed = true;
     return {
       ...el,
-      link: `${DRAWING_NOTE_LINK_PREFIX}${match[1].trim()}`,
+      link: basaltNoteUri(match[1].trim()),
     };
   });
   return changed ? next : elements;
@@ -180,6 +181,9 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
       apiRef.current = api;
       scheduleSeedDefaultLibraries(api);
       onApiReady?.(api);
+      if (import.meta.env.DEV || __VITE_BENCH__) {
+        notifyDrawingBenchReady(api);
+      }
     },
     [onApiReady],
   );
@@ -195,10 +199,8 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
         else openNote(found?.path ?? transclusion.notePath);
         return;
       }
-      if (!link.startsWith(DRAWING_NOTE_LINK_PREFIX)) {
-        return;
-      }
-      const target = link.slice(DRAWING_NOTE_LINK_PREFIX.length);
+      const target = notePathFromUri(link);
+      if (target === null) return;
       const found = findLinkTarget(target);
       if (found?.type === "folder") revealFolder(found.path);
       else openNote(found?.path ?? target);

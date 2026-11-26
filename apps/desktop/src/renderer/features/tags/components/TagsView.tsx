@@ -10,10 +10,10 @@ import {
   type TagTreeSortOrder,
 } from "../lib/tagTree";
 import { useVaultTagsStore } from "../vaultTagsStore";
-import { Button } from "@workspace/ui/components/ui/button";
+import { PaneFilterInput } from "@workspace/ui/components/pane-filter-input";
 import { TagBrowseView } from "./TagBrowseView";
 import { TagDialogs } from "./TagDialogs";
-import { TagFilterInput } from "./TagFilterInput";
+import { TagHygieneFooter } from "./TagHygieneFooter";
 import { TagToolbar } from "./TagToolbar";
 import {
   TagTreeView,
@@ -64,6 +64,7 @@ export const TagsView: FC = () => {
     singletons: number;
   } | null>(null);
   const [filter, setFilter] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
   const [singletonOnly, setSingletonOnly] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -376,10 +377,7 @@ export const TagsView: FC = () => {
       className="flex flex-col h-full bg-[var(--sat-surface-2)] overflow-hidden"
       aria-busy={loading || stale}
     >
-      <div className="flex h-8 shrink-0 items-center justify-between border-b border-[var(--sat-layout-border)] px-2">
-        <span className="sat-type-label font-medium uppercase tracking-wider text-[var(--sat-text-muted)]">
-          Tags
-        </span>
+      <div className="flex h-8 shrink-0 items-center justify-center px-2">
         <TagToolbar
           sortOrder={sortOrder}
           onSortChange={setSortOrder}
@@ -392,16 +390,28 @@ export const TagsView: FC = () => {
           }}
           onUndo={() => void handleUndoRename()}
           canUndo={canUndo}
-
+          searchOpen={searchOpen}
+          hasFilter={filter.length > 0}
+          onToggleSearch={() => {
+            setSearchOpen((open) => {
+              if (open) setFilter("");
+              return !open;
+            });
+          }}
         />
       </div>
 
-      {tags && tags.length > 0 && (
+      {searchOpen && Boolean(tags && tags.length > 0) && (
         <div className="shrink-0 px-2 pt-2">
-          <TagFilterInput
+          <PaneFilterInput
             value={filter}
             onChange={setFilter}
-            onClear={() => setFilter("")}
+            onClose={() => {
+              setSearchOpen(false);
+              setFilter("");
+            }}
+            placeholder="Filter tags…"
+            ariaLabel="Filter tags"
           />
         </div>
       )}
@@ -433,45 +443,14 @@ export const TagsView: FC = () => {
         }}
       />
 
-      <div className="flex shrink-0 items-center gap-2 px-2.5 pb-1 pt-1 mb-[calc(var(--sat-chrome-status-bar-height)+4px)] sat-type-label text-[var(--sat-text-faint)]">
-        {untaggedCount > 0 && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => void openScope(null)}
-            className="h-5 gap-1 rounded-[var(--sat-radius-sm)] px-0.5 sat-type-label font-normal text-[var(--sat-text-faint)] hover:bg-transparent hover:text-[var(--sat-text-primary)]"
-          >
-            Untagged
-            <span className="tabular-nums text-[var(--sat-text-muted)]">
-              {untaggedCount}
-            </span>
-          </Button>
-        )}
-        {untaggedCount > 0 && Boolean(hygiene?.singletons) && (
-          <span aria-hidden="true">·</span>
-        )}
-        {Boolean(hygiene?.singletons) && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-pressed={singletonOnly}
-            onClick={() => setSingletonOnly((value) => !value)}
-            className={
-              singletonOnly
-                ? "h-5 gap-1 rounded-[var(--sat-radius-sm)] px-0.5 sat-type-label font-normal text-[var(--sat-accent-primary)] hover:bg-transparent hover:text-[var(--sat-accent-primary)]"
-                : "h-5 gap-1 rounded-[var(--sat-radius-sm)] px-0.5 sat-type-label font-normal text-[var(--sat-text-faint)] hover:bg-transparent hover:text-[var(--sat-text-primary)]"
-            }
-          >
-            Used once
-            <span className="tabular-nums text-[var(--sat-text-muted)]">
-              {hygiene?.singletons}
-            </span>
-          </Button>
-        )}
-        <span className="ml-auto tabular-nums text-[var(--sat-text-muted)]">{hygiene?.tags ?? tags?.length ?? 0} tags</span>
-      </div>
+      <TagHygieneFooter
+        untaggedCount={untaggedCount}
+        singletonsCount={hygiene?.singletons ?? 0}
+        totalTagsCount={hygiene?.tags ?? tags?.length ?? 0}
+        singletonOnly={singletonOnly}
+        onOpenUntagged={() => void openScope(null)}
+        onToggleSingletonOnly={() => setSingletonOnly((value) => !value)}
+      />
 
       <TagDialogs
         clash={clashModal}

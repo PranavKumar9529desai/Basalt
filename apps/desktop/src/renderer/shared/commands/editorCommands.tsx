@@ -54,10 +54,12 @@ import {
   registerEditorCommands,
   type EditorCommandDef,
 } from "./editorCommandContext";
+import { registerEditorFoldLineCommands } from "./editorFoldLineCommands";
 import { registerEditorFormatCommands } from "./editorFormatCommands";
 import { registerEditorInsertCommands } from "./editorInsertCommands";
 import { registerEditorLinkCommands } from "./editorLinkCommands";
 import { registerEditorMenuLayout } from "./editorMenuLayout";
+import { registerEditorNavInsertCommands } from "./editorNavInsertCommands";
 
 /** Route the OS clipboard through the CM6 paste pipeline (pasteExtension).
  *  Builds a DataTransfer from the clipboard and dispatches a synthetic paste
@@ -419,5 +421,7 @@ const editorCommands: EditorCommandDef[] = [
 registerEditorMenuLayout();
 registerEditorLinkCommands();
 registerEditorCommands(editorCommands);
+registerEditorFoldLineCommands();
 registerEditorFormatCommands();
 registerEditorInsertCommands();
+registerEditorNavInsertCommands();

@@ -15,6 +15,7 @@ import { mintWidget, widgetUrl } from '../widgetScheme';
 const HOST_COMMANDS: Record<string, true> = {
   host_open_url: true,
   host_open_path: true,
+  host_reveal_in_folder: true,
   host_clipboard_read_text: true,
   host_clipboard_write_text: true,
   host_clipboard_write_html: true,
@@ -29,6 +30,7 @@ const HOST_COMMANDS: Record<string, true> = {
   open_vault_dialog: true,
   open_in_system: true,
   flush_and_close: true,
+  get_process_metrics: true,
 };
 
 export function isHostCommand(command: string): boolean {
@@ -134,6 +136,12 @@ export async function handleHostCommand(
     case 'host_open_path': {
       const target = args.path as string;
       if (target) return shell.openPath(target);
+      return;
+    }
+
+    case 'host_reveal_in_folder': {
+      const target = args.path as string;
+      if (target) shell.showItemInFolder(target);
       return;
     }
 
@@ -288,6 +296,26 @@ export async function handleHostCommand(
       const word = typeof args.word === 'string' ? args.word.trim() : '';
       if (!word) return false;
       return session.defaultSession.addWordToSpellCheckerDictionary(word);
+    }
+
+    case 'get_process_metrics': {
+      const nodeMem = process.memoryUsage();
+      return [
+        ...app.getAppMetrics().map((m) => ({
+          type: m.type,
+          pid: m.pid,
+          rssKb: m.memory.workingSetSize,
+          privateKb: m.memory.privateBytes,
+          cpuPercent: m.cpu.percentCPUUsage,
+        })),
+        {
+          type: 'MainHeap',
+          pid: process.pid,
+          rssKb: Math.round(nodeMem.rss / 1024),
+          privateKb: Math.round(nodeMem.heapUsed / 1024),
+          cpuPercent: 0,
+        },
+      ];
     }
 
     default:

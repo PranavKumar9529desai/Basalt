@@ -199,6 +199,7 @@ export const DockGroupStrip = memo(function DockGroupStrip({
     const el = rootRef.current;
     if (!el) return;
     let padding: number | null = null;
+    let gap: number | null = null;
     let frame = 0;
     const apply = () => {
       frame = 0;
@@ -208,18 +209,19 @@ export const DockGroupStrip = memo(function DockGroupStrip({
         setFitCount((current) => (current === maxVisible ? current : maxVisible));
         return;
       }
-      if (padding === null) {
+      if (padding === null || gap === null) {
         const style = getComputedStyle(el);
         padding =
           parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+        gap = parseFloat(style.columnGap) || 0;
       }
       const reserved =
         (leadingRef.current?.offsetWidth ?? 0) +
         (trailingRef.current?.offsetWidth ?? 0);
       const available = el.clientWidth - padding - reserved;
-      // 28px box + 2px inter-tab gap; counting the box alone under-reports the
+      // 28px box + inter-tab gap; counting the box alone under-reports the
       // row width and lets the last icon slide under the trailing controls.
-      const perTab = 30;
+      const perTab = 28 + gap;
       const fits = Math.max(1, Math.floor(available / perTab));
       const next = Math.min(maxVisible, Math.max(1, fits));
       setFitCount((current) => (current === next ? current : next));

@@ -14,6 +14,7 @@
  * — no copy, and every binary decoder in the app already accepts views.
  */
 import type { BulkEndpoint } from "./generated/endpoints";
+import { emitIpcTiming, hasIpcTimingListener } from "./ipcTiming";
 import { FrameKind, decodeFrame, encodeCommandRequest } from "./wire/frame";
 
 interface PendingRequest {
@@ -105,11 +106,14 @@ function getPort(): Promise<MessagePort> {
 
 /** Fetch a binary snapshot from the core. Resolves with a view, not a copy. */
 export async function coreBulk(command: BulkEndpoint): Promise<Uint8Array> {
+  const dispatchMs = hasIpcTimingListener() ? performance.now() : 0;
   const port = await getPort();
   const requestId = nextRequestId++;
   const { promise, resolve, reject } = Promise.withResolvers<Uint8Array>();
   pending.set(requestId, { resolve, reject });
   port.postMessage(encodeCommandRequest(requestId, command));
-  return promise;
+  const payload = await promise;
+  if (dispatchMs > 0) emitIpcTiming(command, dispatchMs);
+  return payload;
 }
 

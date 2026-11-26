@@ -364,6 +364,72 @@ export function foldAllTargets(view: EditorView): boolean {
   return true;
 }
 
+interface FoldTarget {
+  from: number;
+  to: number;
+  depth: number;
+}
+
+/** Outline targets with nesting depth in one pass over the sorted ranges. */
+function outlineWithDepth(state: EditorState): FoldTarget[] {
+  const targets = collectFoldTargets(state, 0, state.doc.length);
+  const enclosing: FoldTarget[] = [];
+  const withDepth: FoldTarget[] = [];
+  for (const range of targets) {
+    while (
+      enclosing.length > 0 &&
+      enclosing[enclosing.length - 1]!.to < range.from
+    ) {
+      enclosing.pop();
+    }
+    const target = { ...range, depth: enclosing.length };
+    withDepth.push(target);
+    enclosing.push(target);
+  }
+  return withDepth;
+}
+
+/** One outline level of fold more/less: the shallowest unfolded or the
+ *  deepest folded targets, keeping already-folded sections as they are. */
+function foldByDepth(view: EditorView, deeper: boolean): boolean {
+  forceParsing(view, view.state.doc.length, 5000);
+  const state = view.state;
+  const folded = new Set<string>();
+  foldedRanges(state).between(0, state.doc.length, (from, to) => {
+    folded.add(`${from}:${to}`);
+  });
+  const candidates = outlineWithDepth(state).filter((range) => {
+    const isFolded = folded.has(`${range.from}:${range.to}`);
+    return deeper ? !isFolded : isFolded;
+  });
+  if (candidates.length === 0) return false;
+
+  const depths = candidates.map((range) => range.depth);
+  const depth = deeper ? Math.min(...depths) : Math.max(...depths);
+  const effects: StateEffect<unknown>[] = candidates
+    .filter((range) => range.depth === depth)
+    .map((range) =>
+      deeper
+        ? foldEffect.of({ from: range.from, to: range.to })
+        : unfoldEffect.of({ from: range.from, to: range.to }),
+    );
+  if (deeper && !state.field(foldState, false)) {
+    effects.push(StateEffect.appendConfig.of(codeFolding()));
+  }
+  view.dispatch({ effects });
+  return true;
+}
+
+/** Fold the shallowest unfolded targets, one outline level per call. */
+export function foldMore(view: EditorView): boolean {
+  return foldByDepth(view, true);
+}
+
+/** Unfold the deepest folded targets, one outline level per call. */
+export function foldLess(view: EditorView): boolean {
+  return foldByDepth(view, false);
+}
+
 /** Unfold ranges whose provider was just turned off. Run beside the settings
  *  reconfigure so a disabled feature cannot keep hiding text. */
 export function unfoldDisabledFolds(

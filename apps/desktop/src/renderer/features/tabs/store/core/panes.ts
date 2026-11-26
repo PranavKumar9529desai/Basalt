@@ -13,6 +13,10 @@ import {
   splitLeaf,
 } from "../../lib/layoutTree";
 import { cloneTabForSplit } from "../../lib/tabEntry";
+import {
+  appendClosedTabs,
+  closedTabRecords,
+} from "../../lib/closedTabs";
 
 function nowMs() {
   return Date.now();
@@ -237,6 +241,12 @@ export const createPanesSlice: StateCreator<TabsState, [], [], PanesSlice> = (
 
       // The pane's tabs close with it.
       const tabs = { ...state.tabs };
+      const closedTabs = appendClosedTabs(
+        state.closedTabs,
+        targetLeaf
+          ? closedTabRecords(state.tabs, targetLeaf.tabGroup.tabIds)
+          : [],
+      );
       if (targetLeaf) {
         for (const tabId of targetLeaf.tabGroup.tabIds) delete tabs[tabId];
       }
@@ -250,6 +260,7 @@ export const createPanesSlice: StateCreator<TabsState, [], [], PanesSlice> = (
 
       return {
         tabs,
+        closedTabs,
         root: newRoot,
         activePaneId,
         persistVersion: state.persistVersion + 1,

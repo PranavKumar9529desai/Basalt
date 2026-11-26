@@ -1,0 +1,134 @@
+import { EditorView } from "@codemirror/view";
+import { commandService } from "@workspace/commands";
+import { invoke } from "@workspace/platform";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { editorControllerRegistry } from "../../features/editor";
+import { getSetting } from "../../features/settings";
+import { useTabsStore } from "../../features/tabs";
+import { registerEditorNavInsertCommands } from "./editorNavInsertCommands";
+import { mountActiveEditor } from "./testUtils";
+
+vi.mock("@workspace/platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@workspace/platform")>()),
+  invoke: vi.fn().mockResolvedValue(undefined),
+}));
+
+if (typeof Range !== "undefined" && !Range.prototype.getClientRects) {
+  Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+}
+
+const PANE_ID = "editor-nav-test-pane";
+
+describe("editor navigation and insertion commands", () => {
+  let view: EditorView;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    registerEditorNavInsertCommands();
+    view = mountActiveEditor("# Alpha\n\ntext\n## Beta section\nmore", PANE_ID);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    editorControllerRegistry.unregister(PANE_ID);
+    view.destroy();
+    document.body.innerHTML = "";
+    useTabsStore.setState({ tabs: {}, root: undefined, activePaneId: undefined });
+  });
+
+  it("editor:jump-to-heading offers the active note's headings and jumps to the chosen one", async () => {
+    const step = commandService.getPaletteStep("editor:jump-to-heading");
+    expect(step?.title).toBe("Jump to heading");
+    const options = await step!.loadItems();
+    expect(options.map((option) => option.name)).toEqual([
+      "Alpha",
+      "Beta section",
+    ]);
+
+    options[1].onSelect();
+    expect(view.state.doc.lineAt(view.state.selection.main.head).text).toBe(
+      "## Beta section",
+    );
+  });
+
+  it("editor:jump-to-heading lists headings far below the initial viewport", async () => {
+    editorControllerRegistry.unregister(PANE_ID);
+    view.destroy();
+    const filler = Array.from({ length: 2000 }, (_, i) => `line ${i}`).join("\n");
+    view = mountActiveEditor(`# Alpha\n${filler}\n## Deep heading`, PANE_ID);
+
+    const options = await commandService
+      .getPaletteStep("editor:jump-to-heading")!
+      .loadItems();
+    expect(options.map((option) => option.name)).toContain("Deep heading");
+  });
+
+  it("editor:jump-to-heading is unavailable when the active note has no headings", () => {
+    editorControllerRegistry.unregister(PANE_ID);
+    view.destroy();
+    view = mountActiveEditor("just a paragraph", PANE_ID);
+
+    expect(commandService.isAvailable("editor:jump-to-heading")).toBe(false);
+    expect(commandService.getPaletteStep("editor:jump-to-heading")).toBeUndefined();
+  });
+
+  it("editor:insert-date inserts the local date at the cursor", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 5, 7, 15, 5));
+    editorControllerRegistry.unregister(PANE_ID);
+    view.destroy();
+    view = mountActiveEditor("# Alpha\n\n", PANE_ID);
+    view.dispatch({ selection: { anchor: 9 } });
+
+    expect(commandService.execute("editor:insert-date")).toBe(true);
+    expect(view.state.doc.toString()).toBe("# Alpha\n\n2026-06-07");
+  });
+
+  it("editor:insert-time inserts the local time at the cursor", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 5, 7, 15, 5));
+    editorControllerRegistry.unregister(PANE_ID);
+    view.destroy();
+    view = mountActiveEditor("# Alpha\n\n", PANE_ID);
+    view.dispatch({ selection: { anchor: 9 } });
+
+    expect(commandService.execute("editor:insert-time")).toBe(true);
+    expect(view.state.doc.toString()).toBe("# Alpha\n\n15:05");
+  });
+
+  it("insert commands are unavailable without an active editor", () => {
+    editorControllerRegistry.unregister(PANE_ID);
+
+    expect(commandService.isAvailable("editor:insert-date")).toBe(false);
+    expect(commandService.execute("editor:insert-date")).toBe(false);
+    expect(view.state.doc.toString()).toBe("# Alpha\n\ntext\n## Beta section\nmore");
+  });
+
+  it("editor:toggle-readable-line-length toggles the canonical setting and persists it", () => {
+    const before = getSetting("readableLineLength");
+
+    expect(commandService.execute("editor:toggle-readable-line-length")).toBe(true);
+    expect(getSetting("readableLineLength")).toBe(!before);
+    expect(invoke).toHaveBeenCalledWith("set_setting", {
+      key: "readableLineLength",
+      value: !before,
+    });
+
+    commandService.execute("editor:toggle-readable-line-length");
+    expect(getSetting("readableLineLength")).toBe(before);
+  });
+
+  it("editor:toggle-spellcheck toggles the canonical setting and persists it", () => {
+    const before = getSetting("spellcheck");
+
+    expect(commandService.execute("editor:toggle-spellcheck")).toBe(true);
+    expect(getSetting("spellcheck")).toBe(!before);
+    expect(invoke).toHaveBeenCalledWith("set_setting", {
+      key: "spellcheck",
+      value: !before,
+    });
+
+    commandService.execute("editor:toggle-spellcheck");
+    expect(getSetting("spellcheck")).toBe(before);
+  });
+});

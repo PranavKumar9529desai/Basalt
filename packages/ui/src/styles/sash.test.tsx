@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { ResizeHandle } from "../components/dock/ResizeHandle";
+import { Sash, sashBorder } from "../components/sash";
 import { SASH_HIT_TARGET_PX } from "../lib/sashInteraction";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -30,6 +30,12 @@ function themeBlock(name: string): string {
   return globals.split(`[data-theme="${name}"]`, 2)[1]?.split("}", 1)[0] ?? "";
 }
 
+function contrast(a: string, b: string): number {
+  const la = luminance(a);
+  const lb = luminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
 describe("sash thickness tokens", () => {
   it("keeps the painted line and the grab area as separate tokens inside the hit target", () => {
     expect(rootBlock).toContain("--sat-sash-line-width: 1px;");
@@ -45,11 +51,13 @@ describe("sash thickness tokens", () => {
 describe("sash state contrast", () => {
   it("resolves idle, hover and active from distinct roles, with a lighter light-theme hover", () => {
     expect(component.sash).toMatchObject({
-      idle: "{layout.divider}",
+      idle: "{layout.sashDivider}",
       hover: "{accent.primary}",
       active: "{accent.strong}",
     });
-    expect(rootBlock).toContain("--sat-sash-idle: var(--sat-layout-divider);");
+    expect(rootBlock).toContain(
+      "--sat-sash-idle: var(--sat-layout-sash-divider);",
+    );
     expect(rootBlock).toContain("--sat-sash-hover: var(--sat-accent-primary);");
     expect(rootBlock).toContain("--sat-sash-active: var(--sat-accent-strong);");
 
@@ -61,6 +69,16 @@ describe("sash state contrast", () => {
     expect(luminance(hover ?? "")).toBeGreaterThan(luminance(active ?? ""));
     expect(css).toContain("--sash-line-color: var(--sat-sash-hover)");
     expect(css).toContain("--sash-line-color: var(--sat-sash-active)");
+  });
+
+  it("keeps the idle line subtle against the dock in the reproduced theme", () => {
+    const theme = themeBlock("wallhaven-gwmg23");
+    const idle = /--sat-layout-sash-divider: (#[0-9a-f]{6})/i.exec(theme)?.[1];
+    const chrome = /--sat-surface-2: (#[0-9a-f]{6})/i.exec(theme)?.[1];
+    if (!idle || !chrome) throw new Error("wallhaven sash tokens missing");
+    const ratio = contrast(idle, chrome);
+    expect(ratio).toBeGreaterThan(1.3);
+    expect(ratio).toBeLessThan(2.2);
   });
 
   it("resolves dark hover and active to the base accent, not the inverted ladder", () => {
@@ -87,20 +105,29 @@ describe("sash geometry and chrome ownership", () => {
     expect(css).toContain("inset-block-end: 0");
     expect(css).not.toMatch(/\b(?:left|right):\s*0\b/);
 
-    const { container, rerender } = render(<ResizeHandle side="left" />);
+    const { container, rerender } = render(
+      <Sash orientation="vertical" edge="end" />,
+    );
     const sash = container.querySelector<HTMLElement>(".sat-sash");
     expect(sash?.getAttribute("data-sash-orientation")).toBe("vertical");
     expect(sash?.getAttribute("data-sash-edge")).toBe("end");
-    rerender(<ResizeHandle side="right" active />);
+    rerender(<Sash orientation="vertical" edge="start" active />);
     expect(sash?.getAttribute("data-sash-edge")).toBe("start");
     expect(sash?.getAttribute("data-sash-active")).toBe("true");
   });
 
-  it("leaves ribbon and header band seams to the chrome tokens", () => {
+  it("provides static sash border classes backed by sash tokens", () => {
+    expect(sashBorder("bottom")).toBe("sat-sash-border-bottom");
+    expect(sashBorder("top", "start")).toBe("sat-sash-border-top sat-sash-border-start");
+    expect(css).toContain(".sat-sash-border-bottom");
+    expect(css).toContain("border-block-end: var(--sash-line-size) solid var(--sash-line-color)");
+  });
+
+  it("leaves ribbon and header band sizing to the chrome tokens", () => {
     expect(css).not.toMatch(/ribbon|header/i);
     expect(component.chrome).toMatchObject({
       headerHeight: "40px",
-      ribbonWidth: "44px",
+      ribbonWidth: "48px",
       statusBarHeight: "18px",
     });
   });

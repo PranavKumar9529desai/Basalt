@@ -15,7 +15,7 @@ import {
   type PointerEvent,
 } from "react";
 import { DropIndicator } from "./DropIndicator";
-import { TAB_IDLE_CLASS, TAB_SHELL_CLASS } from "./tab-styles";
+import { TAB_SHELL_CLASS } from "./tab-styles";
 import type { TabData } from "./types";
 
 export interface TabProps {
@@ -61,10 +61,10 @@ export const Tab = memo(function Tab({
   const canClose = presentational ? false : (tab.canClose ?? true);
   const shellClassName = cn(
     TAB_SHELL_CLASS,
-    "sat-tab-shell basalt-no-drag-region group/item w-[200px] min-w-0 max-w-[320px] flex-[1_1_0] gap-1 px-1 transition-colors select-none",
+    "sat-tab-shell basalt-no-drag-region group/item w-[200px] min-w-0 max-w-[320px] flex-[1_1_0] px-1 transition-colors select-none",
     tab.isActive
       ? "sat-tab-active z-20 text-[var(--sat-text-primary)]"
-      : cn("z-10 border-transparent bg-transparent", TAB_IDLE_CLASS),
+      : "z-10 border-transparent bg-transparent pt-[2px] pb-[4px]",
     className,
   );
 
@@ -78,7 +78,7 @@ export const Tab = memo(function Tab({
           "sat-tab-inner flex h-full min-w-0 flex-1 items-center justify-start gap-0.5 px-1.5 transition-colors",
           tab.isActive
             ? "text-[var(--sat-text-primary)]"
-            : "text-[var(--sat-text-muted)]",
+            : "rounded-[var(--sat-radius-sm)] text-[var(--sat-text-muted)] group-hover/item:bg-[var(--sat-surface-3)] group-hover/item:text-[var(--sat-text-primary)]",
           tab.disabled && "cursor-not-allowed opacity-50",
         )}
       >
@@ -114,29 +114,28 @@ export const Tab = memo(function Tab({
             className="ml-1 inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--sat-accent-primary)]"
           />
         ) : null}
+        {canClose && !tab.isPinned ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            draggable={false}
+            className={cn(
+              "sat-tab-close relative z-10 shrink-0 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-4)] hover:text-[var(--sat-text-primary)]",
+              !tab.isActive && "hidden group-hover/item:flex",
+            )}
+            onClick={(event) => {
+              event.stopPropagation();
+              onClose?.(tab.id);
+            }}
+            onPointerDown={(event) => event.stopPropagation()}
+            onMouseDown={(event) => event.stopPropagation()}
+            aria-label="Close tab"
+          >
+            <Icon name="x" size={14} />
+          </Button>
+        ) : null}
       </div>
-
-      {canClose && !tab.isPinned ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-xs"
-          draggable={false}
-          className={cn(
-            "sat-tab-close relative z-10 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]",
-            !tab.isActive && "hidden group-hover/item:flex",
-          )}
-          onClick={(event) => {
-            event.stopPropagation();
-            onClose?.(tab.id);
-          }}
-          onPointerDown={(event) => event.stopPropagation()}
-          onMouseDown={(event) => event.stopPropagation()}
-          aria-label="Close tab"
-        >
-          <Icon name="x" size={14} />
-        </Button>
-      ) : null}
     </>
   );
 

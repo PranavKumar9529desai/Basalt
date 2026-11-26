@@ -2,6 +2,7 @@ import { EditorState, type Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 
 import { editorBenchmarkState } from "./benchmarkState";
+import { type ContentProfile, generateProfileDoc } from "./fixtures";
 export { editorBenchmarkState };
 
 function mulberry32(seed: number): () => number {
@@ -384,6 +385,8 @@ export interface DeleteBenchmarkOptions {
   /** Untimed deletes before measuring. Default 10. */
   warmup?: number;
   seed?: number;
+  /** Optional realistic content profile (defaults to `generateMarkdownDoc`). */
+  profile?: ContentProfile;
   /**
    * Extension-isolation mode: swap the view to a fresh state with exactly
    * these extensions (original restored afterwards).
@@ -438,7 +441,9 @@ export function runDeleteBenchmark(
     }
 
     for (const size of sizes) {
-      const doc = generateMarkdownDoc(size, seed);
+      const doc = opts.profile
+        ? generateProfileDoc(opts.profile, size, seed)
+        : generateMarkdownDoc(size, seed);
       view.dispatch({
         changes: { from: 0, to: view.state.doc.length, insert: doc },
       });

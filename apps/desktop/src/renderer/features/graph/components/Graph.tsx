@@ -144,6 +144,21 @@ export function Graph({ tab }: ViewProps) {
     services.getGraphState,
   );
 
+  // A restored snapshot deliberately clears local mode. Reapply the one-shot
+  // `graph:open-local` intent after the restore effect has run, so the leaf
+  // opens scoped to the note that was active when the command fired.
+  useEffect(() => {
+    const pending = useGraphControlsStore
+      .getState()
+      .consumePendingLocalRoot();
+    if (pending !== null) {
+      useGraphControlsStore.getState().setControls({
+        local: true,
+        localRoot: pending,
+      });
+    }
+  }, []);
+
   useEffect(() => {
     const registration = commandService.registerCommand(
       "graph:animate",

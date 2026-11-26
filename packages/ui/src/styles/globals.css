@@ -100,10 +100,11 @@
   --sat-overlay-scrim: var(--sat-palette-overlay-scrim);
   --sat-layout-border: var(--sat-palette-border);
   --sat-layout-divider: color-mix(in srgb, var(--sat-text-muted) 48%, var(--sat-layout-border));
+  --sat-layout-sash-divider: color-mix(in srgb, var(--sat-layout-border) 50%, var(--sat-text-faint));
   --sat-layout-border-light: color-mix(in srgb, var(--sat-layout-border) 60%, transparent);
   --sat-sash-line-width: 1px;
   --sat-sash-grab-width: 3px;
-  --sat-sash-idle: var(--sat-layout-divider);
+  --sat-sash-idle: var(--sat-layout-sash-divider);
   --sat-sash-hover: var(--sat-accent-primary);
   --sat-sash-active: var(--sat-accent-strong);
   --sat-sash-translucent-idle: color-mix(in srgb, #000000 15%, transparent);
@@ -237,7 +238,7 @@
   --sat-chrome-header-height: 40px;
   --sat-chrome-tab-height: 35px;
   --sat-chrome-tab-font-size: var(--sat-type-body);
-  --sat-chrome-ribbon-width: 44px;
+  --sat-chrome-ribbon-width: 48px;
   --sat-chrome-caption-button-width: 42px;
   --sat-chrome-caption-gutter: 126px;
   --sat-chrome-status-bar-height: 18px;
@@ -366,7 +367,7 @@
   --sat-state-info: var(--sat-palette-info);
   --sat-overlay-scrim: var(--sat-palette-overlay-scrim);
   --sat-layout-border: var(--sat-palette-border);
-  --sat-sash-idle: var(--sat-layout-divider);
+  --sat-sash-idle: var(--sat-layout-sash-divider);
   --sat-sash-hover: var(--sat-accent-primary);
   --sat-sash-active: var(--sat-accent-strong);
   --sat-editor-background: var(--sat-surface-1);
@@ -508,6 +509,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #353f45;
   --sat-layout-divider: #2a2e31;
+  --sat-layout-sash-divider: #3d4245;
   --sat-graph-edge: #5b6267;
   --sat-graph-series-1: #8da9ef;
   --sat-graph-series-2: #d295d0;
@@ -576,6 +578,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #393d46;
   --sat-layout-divider: #2c2e32;
+  --sat-layout-sash-divider: #3f4146;
   --sat-graph-edge: #5d6168;
   --sat-graph-series-1: #b39fea;
   --sat-graph-series-2: #e593b2;
@@ -644,6 +647,7 @@
   --sat-state-info: #006491;
   --sat-layout-border: #d6d1e5;
   --sat-layout-divider: #e5e2ef;
+  --sat-layout-sash-divider: #d2cfd9;
   --sat-graph-edge: #ceccd5;
   --sat-graph-series-1: #804e80;
   --sat-graph-series-2: #934b44;
@@ -712,6 +716,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #3f3b44;
   --sat-layout-divider: #2f2d31;
+  --sat-layout-sash-divider: #424045;
   --sat-graph-edge: #625f66;
   --sat-graph-series-1: #d996ca;
   --sat-graph-series-2: #e8947f;
@@ -780,6 +785,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #453a36;
   --sat-layout-divider: #322d2a;
+  --sat-layout-sash-divider: #45403d;
   --sat-graph-edge: #675f5b;
   --sat-graph-series-1: #d3a158;
   --sat-graph-series-2: #8dba74;
@@ -848,6 +854,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #3b3c46;
   --sat-layout-divider: #2d2d32;
+  --sat-layout-sash-divider: #404146;
   --sat-graph-edge: #5f6068;
   --sat-graph-series-1: #c29ae0;
   --sat-graph-series-2: #e8909e;
@@ -916,6 +923,7 @@
   --sat-state-info: #006491;
   --sat-layout-border: #c3d8e5;
   --sat-layout-divider: #dbe7ee;
+  --sat-layout-sash-divider: #c9d3d9;
   --sat-graph-edge: #c6cfd4;
   --sat-graph-series-1: #49619b;
   --sat-graph-series-2: #804e81;
@@ -984,6 +992,7 @@
   --sat-state-info: #006491;
   --sat-layout-border: #c8d6e8;
   --sat-layout-divider: #dde5f0;
+  --sat-layout-sash-divider: #cbd2da;
   --sat-graph-edge: #c8ced5;
   --sat-graph-series-1: #5e5a98;
   --sat-graph-series-2: #8a4b70;
@@ -1052,6 +1061,7 @@
   --sat-state-info: #006491;
   --sat-layout-border: #bfdadb;
   --sat-layout-divider: #d9e8e9;
+  --sat-layout-sash-divider: #c7d4d4;
   --sat-graph-edge: #c5d0d0;
   --sat-graph-series-1: #076d8f;
   --sat-graph-series-2: #625997;
@@ -1120,6 +1130,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #34403d;
   --sat-layout-divider: #2a2f2e;
+  --sat-layout-sash-divider: #3c4341;
   --sat-graph-edge: #5a6361;
   --sat-graph-series-1: #45bdcf;
   --sat-graph-series-2: #8fa8ef;
@@ -1188,6 +1199,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #374038;
   --sat-layout-divider: #2b2f2c;
+  --sat-layout-sash-divider: #3e423f;
   --sat-graph-edge: #5c635d;
   --sat-graph-series-1: #4fc1ac;
   --sat-graph-series-2: #65b4e7;
@@ -1256,6 +1268,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #463a3b;
   --sat-layout-divider: #322c2d;
+  --sat-layout-sash-divider: #453f40;
   --sat-graph-edge: #675e5f;
   --sat-graph-series-1: #e7957a;
   --sat-graph-series-2: #bbac57;
@@ -1324,6 +1337,7 @@
   --sat-state-info: #006491;
   --sat-layout-border: #e7cdcd;
   --sat-layout-divider: #f0e0e0;
+  --sat-layout-sash-divider: #dacecd;
   --sat-graph-edge: #d5caca;
   --sat-graph-series-1: #8f512d;
   --sat-graph-series-2: #686719;
@@ -1392,6 +1406,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #343f44;
   --sat-layout-divider: #2a2f31;
+  --sat-layout-sash-divider: #3d4245;
   --sat-graph-edge: #5a6266;
   --sat-graph-series-1: #80acef;
   --sat-graph-series-2: #ca97d9;
@@ -1460,6 +1475,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #3f3d33;
   --sat-layout-divider: #2f2e29;
+  --sat-layout-sash-divider: #42413c;
   --sat-graph-edge: #626159;
   --sat-graph-series-1: #96b86e;
   --sat-graph-series-2: #46c1b9;
@@ -1528,6 +1544,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #463a37;
   --sat-layout-divider: #322c2b;
+  --sat-layout-sash-divider: #453f3e;
   --sat-graph-edge: #675e5c;
   --sat-graph-series-1: #dd9e63;
   --sat-graph-series-2: #9eb668;
@@ -1596,6 +1613,7 @@
   --sat-state-info: #006491;
   --sat-layout-border: #cad5e8;
   --sat-layout-divider: #dfe5f0;
+  --sat-layout-sash-divider: #ccd1da;
   --sat-graph-edge: #c9ced6;
   --sat-graph-series-1: #665895;
   --sat-graph-series-2: #8d4a68;
@@ -1664,6 +1682,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #353f45;
   --sat-layout-divider: #2a2f31;
+  --sat-layout-sash-divider: #3d4245;
   --sat-graph-edge: #5a6266;
   --sat-graph-series-1: #87aaef;
   --sat-graph-series-2: #ce96d4;
@@ -1732,6 +1751,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #433c34;
   --sat-layout-divider: #312d2a;
+  --sat-layout-sash-divider: #44403c;
   --sat-graph-edge: #665f5a;
   --sat-graph-series-1: #beab56;
   --sat-graph-series-2: #6dbf8f;
@@ -1800,6 +1820,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #3c3e34;
   --sat-layout-divider: #2d2e2a;
+  --sat-layout-sash-divider: #41423d;
   --sat-graph-edge: #60625a;
   --sat-graph-series-1: #7bbe83;
   --sat-graph-series-2: #44becd;
@@ -1868,6 +1889,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #334042;
   --sat-layout-divider: #292f30;
+  --sat-layout-sash-divider: #3c4244;
   --sat-graph-edge: #596365;
   --sat-graph-series-1: #69b3e9;
   --sat-graph-series-2: #ba9de6;
@@ -1936,6 +1958,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #363e46;
   --sat-layout-divider: #2b2e32;
+  --sat-layout-sash-divider: #3e4145;
   --sat-graph-edge: #5c6167;
   --sat-graph-series-1: #9ca4ee;
   --sat-graph-series-2: #dc95c6;
@@ -2004,6 +2027,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #373e46;
   --sat-layout-divider: #2b2e32;
+  --sat-layout-sash-divider: #3e4146;
   --sat-graph-edge: #5c6168;
   --sat-graph-series-1: #a4a4ef;
   --sat-graph-series-2: #dd92bf;
@@ -2072,6 +2096,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #334041;
   --sat-layout-divider: #292f30;
+  --sat-layout-sash-divider: #3c4243;
   --sat-graph-edge: #596364;
   --sat-graph-series-1: #5eb6e4;
   --sat-graph-series-2: #b0a0eb;
@@ -2140,6 +2165,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #3c3e34;
   --sat-layout-divider: #2d2e2a;
+  --sat-layout-sash-divider: #41423d;
   --sat-graph-edge: #60625a;
   --sat-graph-series-1: #7cbd82;
   --sat-graph-series-2: #43becd;
@@ -2208,6 +2234,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #3e3e34;
   --sat-layout-divider: #2e2e2a;
+  --sat-layout-sash-divider: #41413c;
   --sat-graph-edge: #61615a;
   --sat-graph-series-1: #8abb76;
   --sat-graph-series-2: #42c0c2;
@@ -2276,6 +2303,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #463a39;
   --sat-layout-divider: #322c2c;
+  --sat-layout-sash-divider: #453f3f;
   --sat-graph-edge: #675e5d;
   --sat-graph-series-1: #e39a6c;
   --sat-graph-series-2: #acb25e;
@@ -2344,6 +2372,7 @@
   --sat-state-info: #006491;
   --sat-layout-border: #e7cdcb;
   --sat-layout-divider: #f0e1df;
+  --sat-layout-sash-divider: #dacecc;
   --sat-graph-edge: #d5cbca;
   --sat-graph-series-1: #8d5228;
   --sat-graph-series-2: #63691e;
@@ -2412,6 +2441,7 @@
   --sat-state-info: #006491;
   --sat-layout-border: #e6cec6;
   --sat-layout-divider: #efe1dc;
+  --sat-layout-sash-divider: #daceca;
   --sat-graph-edge: #d5cbc8;
   --sat-graph-series-1: #865819;
   --sat-graph-series-2: #526e2e;
@@ -2480,6 +2510,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #383e46;
   --sat-layout-divider: #2b2e32;
+  --sat-layout-sash-divider: #3e4146;
   --sat-graph-edge: #5c6168;
   --sat-graph-series-1: #a9a2ed;
   --sat-graph-series-2: #e194bc;
@@ -2548,6 +2579,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #35403a;
   --sat-layout-divider: #2a2f2d;
+  --sat-layout-sash-divider: #3d4240;
   --sat-graph-edge: #5b635f;
   --sat-graph-series-1: #44c0bd;
   --sat-graph-series-2: #78afed;
@@ -2616,6 +2648,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #443b34;
   --sat-layout-divider: #312d2a;
+  --sat-layout-sash-divider: #45403d;
   --sat-graph-edge: #665f5a;
   --sat-graph-series-1: #c7a755;
   --sat-graph-series-2: #79be84;
@@ -2684,6 +2717,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #453a37;
   --sat-layout-divider: #322c2b;
+  --sat-layout-sash-divider: #45403e;
   --sat-graph-edge: #675e5c;
   --sat-graph-series-1: #d99d5d;
   --sat-graph-series-2: #99b76b;
@@ -2752,6 +2786,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #413d33;
   --sat-layout-divider: #302e29;
+  --sat-layout-sash-divider: #43413c;
   --sat-graph-edge: #646059;
   --sat-graph-series-1: #a8b361;
   --sat-graph-series-2: #53c1a8;
@@ -2820,6 +2855,7 @@
   --sat-state-info: #006491;
   --sat-layout-border: #c9d5e8;
   --sat-layout-divider: #dee5f0;
+  --sat-layout-sash-divider: #ccd1da;
   --sat-graph-edge: #c9ced5;
   --sat-graph-series-1: #635996;
   --sat-graph-series-2: #8c4a6b;
@@ -2888,6 +2924,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #393d46;
   --sat-layout-divider: #2c2e32;
+  --sat-layout-sash-divider: #3f4146;
   --sat-graph-edge: #5e6168;
   --sat-graph-series-1: #b79ee7;
   --sat-graph-series-2: #e590ab;
@@ -2956,6 +2993,7 @@
   --sat-state-info: #4cbdff;
   --sat-layout-border: #393f36;
   --sat-layout-divider: #2c2f2b;
+  --sat-layout-sash-divider: #3f423e;
   --sat-graph-edge: #5e625b;
   --sat-graph-series-1: #61c099;
   --sat-graph-series-2: #53b9de;
@@ -3024,6 +3062,7 @@
   --sat-state-info: #006491;
   --sat-layout-border: #dcd4bf;
   --sat-layout-divider: #e9e4d8;
+  --sat-layout-sash-divider: #d4d1c7;
   --sat-graph-edge: #d0cdc5;
   --sat-graph-series-1: #5c6b24;
   --sat-graph-series-2: #007465;

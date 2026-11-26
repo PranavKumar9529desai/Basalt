@@ -63,7 +63,7 @@ import {
   useEditorStatusStore,
   useLightboxStore,
 } from "../../store/editorStatus";
-import { noteOpenTrace } from "@workspace/editor/note-open-trace";
+import { benchTrace } from "@workspace/benchmarks";
 import { editorControllerRegistry } from "../registry";
 import { HoverPopoverManager } from "../popover/manager";
 import {
@@ -959,7 +959,7 @@ export class EditorController {
     if (t.path.startsWith("view://")) return;
     this.foldPersistScheduler?.cancel();
     this.hoverPopoverManager.dismiss();
-    noteOpenTrace.mark("showTab-start");
+    benchTrace.mark("showTab-start");
     const token = ++this.loadToken;
     const view = this.view;
     if (!view) return;
@@ -1024,7 +1024,7 @@ export class EditorController {
       this.appliedDoc = { tabId: t.id, docKey };
       this.applyTabViewState(t);
       this.docs.set(docKey, view.state);
-      noteOpenTrace.mark("view.setState done");
+      benchTrace.mark("view.setState done");
       queueDocStats(this.services, this.paneId, cached.doc.toString());
       this.applySelectionStats(cached);
       this.io.setSaveStatus(this.dirtyDocs.has(docKey) ? "unsaved" : "saved");
@@ -1057,7 +1057,7 @@ export class EditorController {
         initFrontmatterWasm(),
       ]);
       const text = liveText ?? diskText;
-      noteOpenTrace.mark("readFile+wasm done");
+      benchTrace.mark("readFile+wasm done");
       // The user may have switched tabs (or navigated this tab to another
       // document) while loading — only apply if this tab still names THIS
       // document. Comparing the epoch, not the id: a history repoint keeps the
@@ -1088,16 +1088,16 @@ export class EditorController {
         extensions: this.extensions,
       });
       state = EditorViewStateAdapter.preapplyFolds(state, validated.folds);
-      noteOpenTrace.mark("EditorState.create done");
+      benchTrace.mark("EditorState.create done");
       this.docs.set(docKey, state);
       if (isLiveDirty) this.dirtyDocs.add(docKey);
       view.setState(state);
       this.appliedDoc = { tabId: t.id, docKey };
       this.applyTabViewState(t);
-      noteOpenTrace.mark("view.setState done");
+      benchTrace.mark("view.setState done");
       queueDocStats(this.services, this.paneId, text);
       this.applySelectionStats(state);
-      noteOpenTrace.mark("showTab ready");
+      benchTrace.mark("showTab ready");
       this.onDocumentReady?.();
       // Notify active note changed after the note is loaded and ready
       this.services.emitLifecycleEvent?.("workspace:active-note-changed", {

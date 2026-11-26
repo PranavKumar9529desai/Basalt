@@ -1,14 +1,13 @@
 import { Icon } from "@workspace/ui/components/icons";
+import { PaneFilterInput } from "@workspace/ui/components/pane-filter-input";
+import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useMemo, useRef, useState, type FC } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
-import { Input } from "@workspace/ui/components/ui/input";
 import type { BacklinkEntry, BacklinkMention } from "../types";
 import {
   buildBacklinksRows,
-  unlinkedMentionCount,
   type BacklinksRow,
-  type BacklinksSectionRow,
 } from "../lib/backlinkRows";
 import {
   BacklinkHintRow,
@@ -49,6 +48,7 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
 }) => {
   const parentRef = useRef<HTMLDivElement>(null);
   const [filter, setFilter] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
   const [linkedCollapsed, setLinkedCollapsed] = useState(false);
   const [fallbackUnlinkedExpanded, setFallbackUnlinkedExpanded] = useState(
     unlinkedExpanded,
@@ -87,26 +87,7 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
 
   const hasAnyMentions =
     backlinks.length > 0 || unlinkedMentions.length > 0;
-  const unlinkedTotal = unlinkedMentionCount(unlinkedMentions);
   const filtering = filter.trim().length > 0;
-  const linkedSection = rows.find(
-    (row): row is BacklinksSectionRow =>
-      row.kind === "section" && row.id === "linked",
-  );
-  const unlinkedSection = rows.find(
-    (row): row is BacklinksSectionRow =>
-      row.kind === "section" && row.id === "unlinked",
-  );
-  // The header mirrors what the sections show; while filtering, section counts
-  // are the filtered counts, so the header uses those instead of dataset totals.
-  const linkedCount = filtering
-    ? (linkedSection?.count ?? 0)
-    : backlinks.length;
-  const unlinkedCount = filtering
-    ? (unlinkedSection?.count ?? null)
-    : unlinkedOpen || unlinkedTotal > 0
-      ? unlinkedTotal
-      : null;
 
   async function handleLinkMention(
     entry: BacklinkEntry,
@@ -180,38 +161,36 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-[var(--sat-surface-2)]">
-      <div className="flex h-8 shrink-0 items-center gap-2 border-b border-[var(--sat-layout-border)] px-2">
-        <span className="sat-type-label font-medium uppercase tracking-wider text-[var(--sat-text-muted)]">
-          Backlinks
-        </span>
-        {hasAnyMentions && (
-          <span className="ml-auto sat-type-label tabular-nums text-[var(--sat-text-muted)]">
-            {linkedCount} linked
-            {unlinkedCount !== null && (
-              <>
-                <span className="px-1 text-[var(--sat-text-faint)]">·</span>
-                {unlinkedCount} unlinked
-              </>
-            )}
-          </span>
-        )}
-      </div>
-
       {hasAnyMentions && (
+        <div className="flex h-8 shrink-0 items-center justify-center px-2">
+          <ToolbarIconButton
+            label={searchOpen ? "Hide backlinks filter" : "Filter backlinks"}
+            size="icon"
+            className="size-6"
+            icon={<Icon name="search" size={14} stroke={1.5} />}
+            active={searchOpen || filtering}
+            onClick={() => {
+              setSearchOpen((open) => {
+                if (open) setFilter("");
+                return !open;
+              });
+            }}
+          />
+        </div>
+      )}
+
+      {hasAnyMentions && searchOpen && (
         <div className="shrink-0 px-2 py-1.5">
-          <div className="relative flex items-center">
-            <Icon name="search"
-              size={12}
-              className="pointer-events-none absolute left-2 text-[var(--sat-text-muted)]"
-            />
-            <Input
-              value={filter}
-              onChange={(event) => setFilter(event.target.value)}
-              placeholder="Filter mentions…"
-              aria-label="Filter backlinks"
-              className="h-7 w-full rounded-[var(--sat-radius-sm)] border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] py-0 pl-6 pr-2 sat-type-compact text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] focus:border-[var(--sat-accent-primary)] focus:outline-hidden"
-            />
-          </div>
+          <PaneFilterInput
+            value={filter}
+            onChange={setFilter}
+            onClose={() => {
+              setSearchOpen(false);
+              setFilter("");
+            }}
+            placeholder="Filter mentions…"
+            ariaLabel="Filter backlinks"
+          />
         </div>
       )}
 

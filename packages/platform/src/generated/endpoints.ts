@@ -7,6 +7,8 @@
 export type QueryEndpoint =
   | "apply_obsidian_import"
   | "autocomplete_tags"
+  | "bench_trace_drain"
+  | "bench_trace_enable"
   | "boot"
   | "calendar_activity"
   | "canvas_anchor"
@@ -132,6 +134,7 @@ export type BulkEndpoint =
 export type HostEndpoint =
   | "host_open_url"
   | "host_open_path"
+  | "host_reveal_in_folder"
   | "open_vault_dialog"
   | "open_in_system"
   | "flush_and_close"
@@ -145,7 +148,8 @@ export type HostEndpoint =
   | "host_window"
   | "host_spellcheck_get_languages"
   | "host_spellcheck_set_languages"
-  | "host_spellcheck_add_word";
+  | "host_spellcheck_add_word"
+  | "get_process_metrics";
 
 export type TransportEndpoint = QueryEndpoint | BulkEndpoint | HostEndpoint;
 
@@ -153,6 +157,8 @@ export type TransportEndpoint = QueryEndpoint | BulkEndpoint | HostEndpoint;
 export const ENDPOINT_IDS = {
   apply_obsidian_import: 1,
   autocomplete_tags: 3,
+  bench_trace_drain: 1019,
+  bench_trace_enable: 1020,
   boot: 4,
   calendar_activity: 5,
   canvas_anchor: 6,

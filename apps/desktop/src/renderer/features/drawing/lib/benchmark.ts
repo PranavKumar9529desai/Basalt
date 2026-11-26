@@ -1,25 +1,24 @@
 /**
- * Drawing benchmark spec (ADR-045) — drives the live Excalidraw canvas via
- * its imperative API on a tier-scaled `.excalidraw` scene fixture (the
- * exact load path a user opening a drawing feels: read_drawing IPC →
- * JSON.parse → Excalidraw bootstrap):
- *   - open-cold: fixture open + parse + Excalidraw bootstrap + api ready +
- *     first painted frame (per rep the kernel remounts → real cold open);
- *   - install: updateScene element commit → debounced save serialize;
- *   - pan / zoom: updateScene appState camera change → full canvas re-raster.
+ * Drawing benchmark spec (ADR-045) — drives the live Excalidraw view on a
+ * tier-scaled `.excalidraw.md` fixture (`read_drawing` IPC -> JSON.parse ->
+ * Excalidraw bootstrap -> first paint).
  *
- * One typical tier: 200 elements (real drawings rarely exceed low hundreds;
- * a 2000-element tier was pathological to bootstrap — see
- * docs/performance-baseline.md — so 25k-element tiers would be noise).
+ * Uses `benchTrace` for end-to-end Rust/IPC/Browser/OS attribution and writes
+ * `drawing-trace.md` after the run finishes.
  */
-import { frame, type SurfaceSpec } from "@workspace/benchmarks";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import { getActiveDrawing } from "./activeDrawing";
-import { CANVAS_BG } from "./scene";
+import { benchTrace, frame, type SurfaceSpec } from "@workspace/benchmarks";
+import { setDrawingSpanRecorder, waitForDrawingReady } from "./benchHook";
+
+type ExcalidrawElement = ReturnType<
+  ExcalidrawImperativeAPI["getSceneElements"]
+>[number];
 
 export interface DrawingFixture {
+  id: string;
   size: number;
+  name: string;
+  path?: string;
 }
 
 export interface DrawingBenchLeaf {
@@ -27,14 +26,25 @@ export interface DrawingBenchLeaf {
   size: number;
 }
 
-const sleep = (ms: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, ms));
+let repCounter = 0;
+let activeTierId: string | null = null;
+const sampledTiers = new Set<string>();
 
-/** Rectangle element (cheap to construct, renders everywhere in Excalidraw). */
-function rect(i: number, x: number, y: number): ExcalidrawElement {
+function makeMixedElement(i: number, x: number, y: number) {
+  const kind = i % 5;
+  const type =
+    kind === 0
+      ? "rectangle"
+      : kind === 1
+        ? "ellipse"
+        : kind === 2
+          ? "diamond"
+          : kind === 3
+            ? "text"
+            : "arrow";
   return {
-    id: `e${i}`,
-    type: "rectangle",
+    id: `el-${i}`,
+    type,
     x,
     y,
     width: 100,
@@ -42,8 +52,8 @@ function rect(i: number, x: number, y: number): ExcalidrawElement {
     angle: 0,
     strokeColor: "#1e1e1e",
     backgroundColor: "transparent",
-    fillStyle: "hachure",
-    strokeWidth: 1,
+    fillStyle: "solid",
+    strokeWidth: 2,
     strokeStyle: "solid",
     roughness: 1,
     opacity: 100,
@@ -52,87 +62,172 @@ function rect(i: number, x: number, y: number): ExcalidrawElement {
     roundness: null,
     seed: i + 1,
     version: 1,
-    versionNonce: 0,
+    versionNonce: i + 1,
     isDeleted: false,
     boundElements: null,
-    updated: 0,
+    updated: 1,
     link: null,
     locked: false,
-  } as unknown as ExcalidrawElement;
+    ...(type === "arrow"
+      ? {
+          points: [
+            [0, 0],
+            [80, 40],
+          ],
+          startBinding: null,
+          endBinding: null,
+          startArrowhead: null,
+          endArrowhead: "arrow",
+        }
+      : {}),
+    ...(type === "text"
+      ? {
+          text: `Label ${i}`,
+          fontSize: 16,
+          fontFamily: 1,
+          textAlign: "left",
+          verticalAlign: "top",
+          baseline: 14,
+          containerId: null,
+          originalText: `Label ${i}`,
+          lineHeight: 1.25,
+        }
+      : {}),
+  };
 }
 
-/** Excalidraw scene JSON on a 40×~ grid — matches makeEmptySceneJson's shape. */
+/** Excalidraw scene wrapped in obsidian-excalidraw markdown (`## Drawing`). */
 function makeDrawingScene(size: number): string {
   const elements = Array.from({ length: size }, (_, i) =>
-    rect(i, (i % 40) * 130, Math.floor(i / 40) * 110),
+    makeMixedElement(i, (i % 40) * 130, Math.floor(i / 40) * 110),
   );
-  return JSON.stringify({
+  const json = JSON.stringify({
     type: "excalidraw",
     version: 2,
-    source: "basalt",
+    source: "https://excalidraw.com",
     elements,
-    appState: {
-      viewBackgroundColor: CANVAS_BG,
-      gridSize: 20,
-    },
+    appState: { viewBackgroundColor: "#ffffff" },
     files: {},
   });
+  return `---
+excalidraw-plugin: parsed
+tags: [excalidraw]
+---
+
+# Drawing
+
+## Drawing
+\`\`\`json
+${json}
+\`\`\`
+%%`;
 }
 
 export const drawingBenchSpec: SurfaceSpec<DrawingBenchLeaf, DrawingFixture> = {
   mount: async (h, fixture) => {
-    await h.openFixtureTab(
-      `bench-drawing-${fixture.size}.excalidraw.md`,
-      makeDrawingScene(fixture.size),
-    );
-    // Excalidraw cold-mount is the heaviest mount in the suite — keep the
-    // deadline comfortably above it.
-    const deadline = performance.now() + 15_000;
-    while (performance.now() < deadline) {
-      const api = getActiveDrawing();
-      if (api && api.getSceneElements().length >= fixture.size) {
-        await frame();
-        return { api, size: fixture.size };
-      }
-      await sleep(50);
+    if (!benchTrace.isEnabled()) {
+      sampledTiers.clear();
+      repCounter = 0;
+      await benchTrace.setEnabled(true);
     }
-    throw new Error("drawing api did not come up in time");
+    if (!sampledTiers.has(fixture.id)) {
+      if (activeTierId) {
+        await benchTrace.snapshotOsMetrics(`${activeTierId}:end`).catch(() => {});
+      }
+      activeTierId = fixture.id;
+      sampledTiers.add(fixture.id);
+      await benchTrace.snapshotOsMetrics(`${fixture.id}:start`).catch(() => {});
+    }
+    if (!fixture.path) {
+      fixture.path = await h.writeFixtureFile(
+        fixture.name,
+        makeDrawingScene(fixture.size),
+      );
+    }
+
+    const rep = repCounter++;
+    const timeoutMs = Math.max(15_000, fixture.size * 20);
+    const readyPromise = waitForDrawingReady(fixture.size, timeoutMs);
+
+    setDrawingSpanRecorder((label, fn) => benchTrace.span(label, fn));
+    benchTrace.beginWindow({
+      tier: fixture.id,
+      phase: "open-cold",
+      rep,
+    });
+
+    try {
+      await h.openStored(fixture.path, {
+        viewType: "drawing",
+        title: fixture.name,
+      });
+      const api = await readyPromise;
+      await frame();
+      benchTrace.mark("first-paint");
+      return { api, size: fixture.size };
+    } finally {
+      setDrawingSpanRecorder(null);
+      await benchTrace.endWindow({
+        elements: fixture.size,
+        moduleState: rep === 0 ? "cold" : "warm",
+      });
+    }
   },
 
   unmount: async () => {
-    // Kernel closes the fixture tab and deletes the file; drawings persist
-    // camera state in the scene file itself, which is deleted with it.
+    if (activeTierId) {
+      await benchTrace.snapshotOsMetrics(`${activeTierId}:end`).catch(() => {});
+    }
   },
 
-  tiers: [{ id: "small-200", build: async () => ({ size: 200 }) }],
+  tiers: [
+    {
+      id: "50-elements",
+      build: async () => ({
+        id: "50-elements",
+        size: 50,
+        name: "bench-drawing-50.excalidraw.md",
+      }),
+    },
+    {
+      id: "200-elements",
+      build: async () => ({
+        id: "200-elements",
+        size: 200,
+        name: "bench-drawing-200.excalidraw.md",
+      }),
+    },
+    {
+      id: "1000-elements",
+      build: async () => ({
+        id: "1000-elements",
+        size: 1000,
+        name: "bench-drawing-1000.excalidraw.md",
+      }),
+    },
+  ],
 
   phases: [
     {
       kind: "mount",
       id: "open-cold",
-      note: "read_drawing parse + Excalidraw bootstrap + first paint",
+      note: "read_drawing IPC + JSON.parse + Excalidraw bootstrap + first paint",
     },
     {
       id: "install",
-      // Every rep must add to the same baseline: restore the fixture
-      // elements so rep N+1 measures the same updateScene work as rep 0
-      // (without this the scene grows 200 → 4200 elements across reps and
-      // one row folds wildly heterogeneous samples).
       reset: (ctx) => {
         const leaf = ctx.leaf!;
         leaf.api.updateScene({
           elements: Array.from({ length: leaf.size }, (_, i) =>
-            rect(i, (i % 40) * 130, Math.floor(i / 40) * 110),
+            makeMixedElement(i, (i % 40) * 130, Math.floor(i / 40) * 110),
           ) as unknown as readonly ExcalidrawElement[],
         });
       },
       run: (ctx) => {
         const leaf = ctx.leaf!;
-        // updateScene REPLACES the element list — merge existing + batch so
-        // install measures "add to the loaded scene", not a full swap.
         const existing = leaf.api.getSceneElements();
         const additional = Array.from({ length: leaf.size }, (_, i) =>
-          rect(
+          makeMixedElement(
             existing.length + i,
             (i % 40) * 130 + 6000,
             Math.floor(i / 40) * 110 + 3000,
@@ -166,8 +261,6 @@ export const drawingBenchSpec: SurfaceSpec<DrawingBenchLeaf, DrawingFixture> = {
       run: (ctx) => {
         const leaf = ctx.leaf!;
         const app = leaf.api.getAppState();
-        // zoom.value is a branded type — scale, then re-brand the whole
-        // zoom object (casting only the number would lose the structure).
         leaf.api.updateScene({
           appState: {
             zoom: {

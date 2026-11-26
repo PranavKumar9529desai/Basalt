@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { BacklinkEntry } from "../types";
@@ -99,7 +99,7 @@ describe("BacklinksView", () => {
     expect(onOpenNote).toHaveBeenCalledWith("notes/a.md");
   });
 
-  it("filters entries by note name", async () => {
+  it("filters entries by note name after opening the search bar", async () => {
     render(
       <BacklinksView
         backlinks={[entry("alpha"), entry("beta")]}
@@ -109,14 +109,22 @@ describe("BacklinksView", () => {
       />,
     );
 
-    fireEvent.change(await screen.findByRole("textbox"), {
+    expect(screen.queryByRole("textbox", { name: "Filter backlinks" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Filter backlinks" }));
+    const filterInput = await screen.findByRole("textbox", { name: "Filter backlinks" });
+    expect(filterInput).toHaveFocus();
+    fireEvent.change(filterInput, {
       target: { value: "alp" },
     });
     expect(screen.getByText("alpha")).toBeInTheDocument();
     expect(screen.queryByText("beta")).not.toBeInTheDocument();
+
+    fireEvent.keyDown(filterInput, { key: "Escape" });
+    expect(screen.queryByRole("textbox", { name: "Filter backlinks" })).not.toBeInTheDocument();
+    expect(screen.getByText("beta")).toBeInTheDocument();
   });
 
-  it("reports linked notes and unlinked mention lines in the header", () => {
+  it("reports linked notes and unlinked mention lines in the section headers", () => {
     render(
       <BacklinksView
         backlinks={[entry("a"), entry("b")]}
@@ -125,11 +133,11 @@ describe("BacklinksView", () => {
         onLinkMention={noLink}
       />,
     );
-    expect(screen.getByText(/2 linked/)).toBeInTheDocument();
-    expect(screen.getByText(/1 unlinked/)).toBeInTheDocument();
+    expect(screen.getByText("2")).toBeInTheDocument();
+    expect(screen.getByText("1")).toBeInTheDocument();
   });
 
-  it("keeps the header counts equal to the filtered section counts", async () => {
+  it("keeps the section counts equal to the filtered counts", async () => {
     render(
       <BacklinksView
         backlinks={[
@@ -142,11 +150,15 @@ describe("BacklinksView", () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole("button", { name: "Filter backlinks" }));
     fireEvent.change(await screen.findByLabelText("Filter backlinks"), {
       target: { value: "keep" },
     });
-    expect(screen.getByText(/1 linked/)).toBeInTheDocument();
-    expect(screen.queryByText(/2 linked/)).not.toBeInTheDocument();
+    const linkedSection = screen.getByRole("button", {
+      name: /Collapse linked mentions/i,
+    });
+    expect(within(linkedSection).getByText("1")).toBeInTheDocument();
+    expect(within(linkedSection).queryByText("2")).not.toBeInTheDocument();
   });
 
   it("folds each section from its header", async () => {
@@ -228,6 +240,7 @@ describe("BacklinksView", () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole("button", { name: "Filter backlinks" }));
     fireEvent.change(await screen.findByLabelText("Filter backlinks"), {
       target: { value: "keep" },
     });

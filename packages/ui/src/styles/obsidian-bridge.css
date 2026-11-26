@@ -40,7 +40,8 @@
   --caret-color: var(--sat-editor-caret, var(--sat-accent-primary));
   --checkbox-color: var(--sat-accent-primary);
   --table-border-color: var(--sat-layout-border);
-  --divider-color: var(--sat-layout-border);
+  --divider-color: var(--sat-sash-idle);
+  --tab-outline-color: var(--sat-sash-idle);
   --modal-background: var(--sat-surface-1);
   --prompt-background: var(--sat-surface-1);
 }

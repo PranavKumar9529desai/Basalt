@@ -65,7 +65,7 @@ The rows, columns, groups, summaries, and honest counts produced for one base vi
 A typed, explicit description of a change to one base view. An omitted field leaves the setting unchanged; an explicit null clears it.
 
 **sash**:
-The adjustable divider inside a split that separates its children.
+The divider between workspace regions — either an interactive resize handle on a split or side dock, or a static chrome boundary (ribbon edge, tab strip rule, active-tab outline, status bar).
 
 **self-healing normalizer**:
 The invariant process that prunes dead branches, unwraps single-child splits and keeps partition fractions summing to one.

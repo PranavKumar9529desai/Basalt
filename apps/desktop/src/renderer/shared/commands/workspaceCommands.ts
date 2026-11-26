@@ -13,8 +13,10 @@
  * resolve the active tab at execution time.
  */
 import { commandService } from "@workspace/commands";
+import { isNotePath } from "@workspace/utils";
 import { useBookmarksStore } from "../../features/bookmarks";
-import { findLeaf, useTabsStore } from "../../features/tabs";
+import { useGraphControlsStore } from "../../features/graph";
+import { adjacentPane, findLeaf, useTabsStore } from "../../features/tabs";
 import { useSearchStore } from "../../features/search";
 import { useVaultModalStore } from "../../features/vault";
 import { createVaultPaletteStep, pickAndSetVault } from "./vaultPaletteStep";
@@ -50,6 +52,12 @@ function activateActiveGroupIndex(index: number | "last"): void {
   if (tabId) state.activateTab(tabId);
 }
 
+function activeNotePath(): string | null {
+  const tab = resolveActiveTab();
+  if (!tab || tab.viewType !== "markdown" || !isNotePath(tab.path)) return null;
+  return tab.path;
+}
+
 let registered = false;
 
 /**
@@ -72,6 +80,23 @@ export function registerWorkspaceCommands(): void {
       useTabsStore.getState().newEmptyTab();
     },
     () => Boolean(useTabsStore.getState().root),
+  );
+
+  commandService.registerCommand(
+    "tabs:duplicate",
+    () => {
+      const tab = resolveActiveTab();
+      if (tab) useTabsStore.getState().duplicateTab(tab.id);
+    },
+    () => resolveActiveTab() !== null,
+  );
+
+  commandService.registerCommand(
+    "tabs:reopen-closed",
+    () => {
+      useTabsStore.getState().reopenClosedTab();
+    },
+    () => useTabsStore.getState().closedTabs.length > 0,
   );
 
   commandService.registerCommand("tabs:next", () => cycleActiveTab(1));
@@ -124,6 +149,23 @@ export function registerWorkspaceCommands(): void {
   );
 
   commandService.registerCommand(
+    "tabs:close-all",
+    () => {
+      useTabsStore.getState().closeAllTabs();
+    },
+    () => {
+      const state = useTabsStore.getState();
+      const leaf = findLeaf(state.root, state.activePaneId);
+      return Boolean(
+        leaf?.tabGroup.tabIds.some((id) => {
+          const tab = state.tabs[id];
+          return tab && !tab.isPinned;
+        }),
+      );
+    },
+  );
+
+  commandService.registerCommand(
     "tabs:toggle-pin",
     () => {
       const tab = resolveActiveTab();
@@ -137,6 +179,21 @@ export function registerWorkspaceCommands(): void {
   commandService.registerCommand("graph:open", () => {
     useTabsStore.getState().openView("graph", { title: "Graph" });
   });
+
+  commandService.registerCommand(
+    "graph:open-local",
+    () => {
+      const path = activeNotePath();
+      if (!path) return;
+      useGraphControlsStore.getState().setLocalRoot(path);
+      useGraphControlsStore.getState().setLocal(true);
+      // The leaf's persisted-state restore resets local mode, so carry the
+      // intent across mount too (one shot, consumed by Graph).
+      useGraphControlsStore.getState().setPendingLocalRoot(path);
+      useTabsStore.getState().openView("graph", { title: "Graph" });
+    },
+    () => activeNotePath() !== null,
+  );
 
   commandService.registerCommand(
     "editor:toggle-view-mode",
@@ -163,6 +220,39 @@ export function registerWorkspaceCommands(): void {
     const { activePaneId } = useTabsStore.getState();
     useTabsStore.getState().closePane(activePaneId);
   });
+
+  for (const direction of ["left", "right", "up", "down"] as const) {
+    commandService.registerCommand(
+      `pane:focus-${direction}`,
+      () => {
+        const state = useTabsStore.getState();
+        const target = adjacentPane(state.root, state.activePaneId, direction);
+        if (target) state.activatePane(target);
+      },
+      () => {
+        const state = useTabsStore.getState();
+        return adjacentPane(state.root, state.activePaneId, direction) !== null;
+      },
+    );
+
+    commandService.registerCommand(
+      `tabs:move-to-pane-${direction}`,
+      () => {
+        const state = useTabsStore.getState();
+        const tab = resolveActiveTab();
+        const target = adjacentPane(state.root, state.activePaneId, direction);
+        if (!tab || !target) return;
+        state.moveTabToPane(tab.id, target);
+      },
+      () => {
+        const state = useTabsStore.getState();
+        return Boolean(
+          resolveActiveTab() &&
+            adjacentPane(state.root, state.activePaneId, direction),
+        );
+      },
+    );
+  }
 
   commandService.registerCommand(
     "tabs:navigate-back",

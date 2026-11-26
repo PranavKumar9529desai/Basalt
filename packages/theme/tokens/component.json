@@ -155,7 +155,7 @@
     "headerHeight": "40px",
     "tabHeight": "35px",
     "tabFontSize": "{type.body}",
-    "ribbonWidth": "44px",
+    "ribbonWidth": "48px",
     "captionButtonWidth": "42px",
     "captionGutter": "126px",
     "statusBarHeight": "18px"

@@ -9,6 +9,7 @@
  */
 import { invoke } from "@workspace/platform";
 import { isMarkdownPath, label } from "@workspace/ui";
+import { dirname } from "@workspace/utils";
 import type { OpenNoteOptions } from "@workspace/views";
 import { refreshVaultTree, useVaultTreeStore } from "../../features/vault";
 import type { CreateNoteResult } from "../../features/vault";
@@ -111,6 +112,10 @@ export function findLinkTarget(name: string, sourcePath?: string) {
 
 /** Reveal a path in the file explorer: select it and expand the left dock. */
 export function revealFolder(relPath: string): void {
+  // Expansion lives in the store so revealing works before the shell publishes
+  // its controller; selectNode repeats it for the mounted case.
+  const parent = dirname(relPath);
+  if (parent) useVaultTreeStore.getState().openFolder(parent);
   getVaultWorkspace()?.controller.selectNode(relPath);
   useTabsStore.getState().dockOpenView("left", "file-explorer", { expand: true });
 }

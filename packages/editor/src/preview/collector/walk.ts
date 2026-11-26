@@ -19,7 +19,6 @@ import type { EditorState } from "@codemirror/state";
 import { Decoration } from "@codemirror/view";
 import { editorBenchmarkState } from "../../perf/benchmarkState";
 import { logWalkBenchmark } from "./walk-benchmark";
-import { noteOpenTrace } from "../../perf/note-open-trace";
 import { renderModeFacet } from "../render-mode";
 import { makeDecorationContext } from "./context";
 import { pointerHoldField } from "../pointer-hold";
@@ -76,7 +75,7 @@ export function buildPreviewWindow(
 ): PreviewBuild {
   rebuildStats.builds += 1;
   const t0 = performance.now();
-  noteOpenTrace.mark("preview-walk start");
+  editorBenchmarkState.onTraceMark?.("preview-walk start");
   const doc = state.doc;
   const w = clampWindow(doc.length, window);
   const documentMode = opts.mode === "document";
@@ -304,7 +303,7 @@ export function buildPreviewWindow(
   // contract of isInCodeBlock deserves a cheap defensive sort.
   sortCodeBlockRanges(ctx.codeBlockRanges);
   logWalkBenchmark(state, doc, t0);
-  noteOpenTrace.mark("preview-walk end");
+  editorBenchmarkState.onTraceMark?.("preview-walk end");
   return {
     decorations: finish(),
     atomicRanges: finishAtomic(),

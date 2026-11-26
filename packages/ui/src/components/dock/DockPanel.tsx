@@ -1,6 +1,6 @@
 import { cn } from "@workspace/ui/lib/utils";
 import React, { useEffect, useState } from "react";
-import { ResizeHandle } from "./ResizeHandle";
+import { Sash } from "../sash";
 import {
   clampDockWidth,
   currentFrameWidth,
@@ -78,9 +78,6 @@ export const DockPanel: React.FC<DockPanelProps> = ({
       }}
       className={cn(
         "relative flex shrink-0 flex-col h-full min-h-0 bg-[var(--sat-surface-2)]",
-        side === "right"
-          ? "border-l border-[var(--sat-layout-divider,var(--sat-layout-border))]"
-          : "border-r border-[var(--sat-layout-divider,var(--sat-layout-border))]",
         className,
       )}
     >
@@ -90,7 +87,15 @@ export const DockPanel: React.FC<DockPanelProps> = ({
       >
         {children}
       </div>
-      {!collapsed && <ResizeHandle ref={sashRef} side={side} active={isResizing} />}
+      {!collapsed && (
+        <Sash
+          ref={sashRef}
+          orientation="vertical"
+          edge={side === "right" ? "start" : "end"}
+          active={isResizing}
+          data-dock-sash={side}
+        />
+      )}
     </div>
   );
 };

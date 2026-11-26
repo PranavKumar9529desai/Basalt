@@ -45,18 +45,36 @@ pub async fn route_invoke_binary(cmd: &str, payload: Value) -> napi::Result<std:
 /// `Arc<[u8]>` (zero copies) instead of cloning it into a fresh `Buffer`.
 /// `None` means "miss — call `invoke_binary`", which is allowed to copy.
 pub fn cached_binary(cmd: &str) -> napi::Result<Option<std::sync::Arc<[u8]>>> {
+    let tracing = crate::ipc::trace::is_enabled();
+    let t0 = tracing.then(std::time::Instant::now);
     let state = crate::get_state();
     let session = state
         .session()
         .map_err(|e| napi::Error::from_reason(e.to_string()))?;
-    match cmd {
+    let (static_cmd, out) = match cmd {
         "get_vault_tree" => {
             let vault = session.vault.read();
-            Ok(session
-                .cached_tree(&state.cached_tree, &vault)
-                .map(|(_, bytes)| bytes))
+            (
+                "get_vault_tree",
+                session
+                    .cached_tree(&state.cached_tree, &vault)
+                    .map(|(_, bytes)| bytes),
+            )
         }
-        "get_graph" => Ok(session.current_cached_graph_snapshot()),
-        _ => Ok(None),
+        "get_graph" => ("get_graph", session.current_cached_graph_snapshot()),
+        _ => ("", None),
+    };
+    if let (Some(start), Some(bytes)) = (t0, out.as_ref()) {
+        crate::ipc::trace::push(crate::ipc::trace::RustIpcSpan {
+            cmd: static_cmd,
+            payload_format: "cached-binary",
+            payload_bytes: bytes.len(),
+            lock_wait_us: 0,
+            disk_io_us: 0,
+            parse_us: 0,
+            serialize_us: 0,
+            rust_total_us: start.elapsed().as_micros() as u64,
+        });
     }
+    Ok(out)
 }

@@ -86,4 +86,17 @@ describe("tasks:toggle with full real extension group", () => {
     expect(names).toContain("TaskMarker");
     parent.remove();
   });
+
+  it("editor:toggle-task toggles the task status on the cursor's line", () => {
+    const doc = "- [ ] Buy milk";
+    const { view, parent } = buildView(doc, doc.length);
+    view.focus();
+
+    expect(commandService.execute("editor:toggle-task")).toBe(true);
+    expect(view.state.doc.toString()).toBe("- [x] Buy milk");
+    expect(commandService.execute("editor:toggle-task")).toBe(true);
+    expect(view.state.doc.toString()).toBe("- [ ] Buy milk");
+
+    parent.remove();
+  });
 });

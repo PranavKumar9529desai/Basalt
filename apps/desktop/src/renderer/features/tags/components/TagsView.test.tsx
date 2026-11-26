@@ -135,11 +135,19 @@ describe("TagsView", () => {
     expect(screen.getByText("dsa/array")).toBeInTheDocument();
     expect(screen.queryByText("array", { selector: "span.truncate" })).not.toBeInTheDocument();
 
-    fireEvent.change(screen.getByRole("textbox", { name: "Filter tags" }), {
+    expect(screen.queryByRole("textbox", { name: "Filter tags" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Filter tags" }));
+    const filterInput = screen.getByRole("textbox", { name: "Filter tags" });
+    expect(filterInput).toHaveFocus();
+    fireEvent.change(filterInput, {
       target: { value: "array" },
     });
     expect(screen.getByText("dsa/array")).toBeInTheDocument();
     expect(screen.queryByText("alpha")).not.toBeInTheDocument();
+
+    fireEvent.keyDown(filterInput, { key: "Escape" });
+    expect(screen.queryByRole("textbox", { name: "Filter tags" })).not.toBeInTheDocument();
+    expect(screen.getByText("alpha")).toBeInTheDocument();
   });
 
   it("nests slash-tags under collapsible parents with aggregated counts", async () => {
