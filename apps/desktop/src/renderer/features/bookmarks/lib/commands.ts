@@ -14,4 +14,16 @@ export function registerBookmarksCommands(): void {
   commandService.registerCommand("bookmarks:reload", () => {
     void useBookmarksStore.getState().loadBookmarks();
   });
+
+  commandService.registerCommand("bookmarks:create-group", () => {
+    void useBookmarksStore.getState().createGroup();
+  });
+
+  commandService.registerCommand("bookmarks:collapse-all", () => {
+    useBookmarksStore.getState().collapseAllGroups();
+  });
+
+  commandService.registerCommand("bookmarks:expand-all", () => {
+    useBookmarksStore.getState().expandAllGroups();
+  });
 }

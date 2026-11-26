@@ -65,7 +65,10 @@ export function useCommandPaletteSteps(
 
   const items: CommandItemProps[] = useMemo(() => {
     if (current) {
-      return fuzzyMatch(stepItems, deferredQuery, (item) => item.name).map(({ item, indices }) => ({
+      const visible = current.step.inputMode
+        ? stepItems.map((item) => ({ item, indices: [] as number[] }))
+        : fuzzyMatch(stepItems, deferredQuery, (item) => item.name);
+      return visible.map(({ item, indices }) => ({
         id: item.id,
         name: item.name,
         icon: item.icon,
@@ -102,13 +105,13 @@ export function useCommandPaletteSteps(
     const option = stepItems.find((item) => item.id === selected.id);
     if (!option) return;
     try {
-      const nextStep = await option.onSelect();
+      const nextStep = await option.onSelect(query);
       if (nextStep) pushStep(nextStep, current.commandId);
       else onComplete(current.commandId);
     } catch (error) {
       setLoaded({ activeStep: current, items: [], error: String(error), isLoading: false });
     }
-  }, [current, onComplete, onRootSelect, pushStep, stepItems]);
+  }, [current, onComplete, onRootSelect, pushStep, query, stepItems]);
 
   const onKeyDown = useCallback((event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {

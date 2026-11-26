@@ -321,6 +321,72 @@ export function collectLeaves(root: LayoutNode): LeafNode[] {
   return root.children.flatMap(collectLeaves);
 }
 
+export type PaneDirection = "left" | "right" | "up" | "down";
+
+interface AncestorStep {
+  split: SplitNode;
+  childIndex: number;
+}
+
+function pathToPane(
+  node: LayoutNode,
+  paneId: PaneId,
+  ancestors: AncestorStep[],
+): AncestorStep[] | null {
+  if (node.type === "leaf") return node.id === paneId ? ancestors : null;
+  for (let childIndex = 0; childIndex < node.children.length; childIndex += 1) {
+    const child = node.children[childIndex];
+    if (!child) continue;
+    const found = pathToPane(child, paneId, [
+      ...ancestors,
+      { split: node, childIndex },
+    ]);
+    if (found) return found;
+  }
+  return null;
+}
+
+function alignedWith(
+  orientation: SplitNode["orientation"],
+  direction: PaneDirection,
+): boolean {
+  return (
+    (orientation === "horizontal" &&
+      (direction === "left" || direction === "right")) ||
+    (orientation === "vertical" && (direction === "up" || direction === "down"))
+  );
+}
+
+/**
+ * Nearest pane in `direction`, walking out through nested splits. Split
+ * orientation decides which axis a direction follows: horizontal children are
+ * side by side, vertical children stacked. `collectLeaves` is pre-order, so a
+ * subtree's first leaf sits on its left/top edge and its last on right/bottom.
+ */
+export function adjacentPane(
+  root: LayoutNode,
+  paneId: PaneId,
+  direction: PaneDirection,
+): PaneId | null {
+  const ancestors = pathToPane(root, paneId, []);
+  if (!ancestors) return null;
+  const forward = direction === "right" || direction === "down";
+
+  for (let depth = ancestors.length - 1; depth >= 0; depth -= 1) {
+    const step = ancestors[depth];
+    if (!step || !alignedWith(step.split.orientation, direction)) continue;
+    const siblings = forward
+      ? step.split.children.slice(step.childIndex + 1)
+      : step.split.children.slice(0, step.childIndex).reverse();
+    for (const sibling of siblings) {
+      const leaves = collectLeaves(sibling);
+      const facing = forward ? leaves[0] : leaves[leaves.length - 1];
+      if (facing) return facing.id;
+    }
+  }
+  return null;
+}
+
 /**
  * Leaves that touch the top of the pane column, ordered left → right.
  *

@@ -42,12 +42,5 @@ export function PaneSash({
     });
   }, [containerRef, orientation, sashIndex, label]);
 
-  return (
-    <Sash
-      ref={handleRef}
-      orientation={orientation}
-      edge={orientation === "vertical" ? "end" : "bottom"}
-      label={label}
-    />
-  );
+  return <Sash ref={handleRef} orientation={orientation} label={label} />;
 }

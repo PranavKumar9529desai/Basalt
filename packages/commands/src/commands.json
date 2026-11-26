@@ -246,6 +246,54 @@
     "icon": "bookmarks-refresh"
   },
   {
+    "id": "bookmarks:create-group",
+    "name": "New Bookmark Group",
+    "category": "Bookmarks",
+    "icon": "folder-plus"
+  },
+  {
+    "id": "bookmarks:collapse-all",
+    "name": "Collapse All Bookmark Groups",
+    "category": "Bookmarks",
+    "icon": "chevron-right"
+  },
+  {
+    "id": "bookmarks:expand-all",
+    "name": "Expand All Bookmark Groups",
+    "category": "Bookmarks",
+    "icon": "chevron-down"
+  },
+  {
+    "id": "bookmarks:bookmark-active",
+    "name": "Bookmark Active Note…",
+    "category": "Bookmarks",
+    "icon": "bookmark-file"
+  },
+  {
+    "id": "bookmarks:bookmark-folder",
+    "name": "Bookmark Active Note's Folder…",
+    "category": "Bookmarks",
+    "icon": "folder"
+  },
+  {
+    "id": "bookmarks:bookmark-search",
+    "name": "Bookmark Active Search…",
+    "category": "Bookmarks",
+    "icon": "search"
+  },
+  {
+    "id": "bookmarks:open",
+    "name": "Open Bookmarked Item…",
+    "category": "Bookmarks",
+    "icon": "external-link"
+  },
+  {
+    "id": "bookmarks:remove-active",
+    "name": "Remove Bookmark for Active Note",
+    "category": "Bookmarks",
+    "icon": "trash"
+  },
+  {
     "id": "tabs:close-active",
     "name": "Close Current Tab",
     "category": "Tabs",
@@ -274,6 +322,24 @@
     "name": "New Tab",
     "category": "Tabs",
     "icon": "plus"
+  },
+  {
+    "id": "tabs:duplicate",
+    "name": "Duplicate Current Tab",
+    "category": "Tabs",
+    "icon": "copy"
+  },
+  {
+    "id": "tabs:reopen-closed",
+    "name": "Reopen Closed Tab",
+    "category": "Tabs",
+    "icon": "history"
+  },
+  {
+    "id": "tabs:close-all",
+    "name": "Close All Tabs",
+    "category": "Tabs",
+    "icon": "close"
   },
   {
     "id": "tabs:next",
@@ -768,6 +834,48 @@
     "icon": "chevrons-up"
   },
   {
+    "id": "editor:toggle-fold",
+    "name": "Toggle fold",
+    "category": "Editor",
+    "icon": "fold"
+  },
+  {
+    "id": "editor:fold-more",
+    "name": "Fold more",
+    "category": "Editor",
+    "icon": "fold-down"
+  },
+  {
+    "id": "editor:fold-less",
+    "name": "Fold less",
+    "category": "Editor",
+    "icon": "chevrons-up"
+  },
+  {
+    "id": "editor:move-line-up",
+    "name": "Move line up",
+    "category": "Editor",
+    "icon": "arrow-up"
+  },
+  {
+    "id": "editor:move-line-down",
+    "name": "Move line down",
+    "category": "Editor",
+    "icon": "arrow-down"
+  },
+  {
+    "id": "editor:join-lines",
+    "name": "Join lines",
+    "category": "Editor",
+    "icon": "pilcrow"
+  },
+  {
+    "id": "editor:toggle-task",
+    "name": "Toggle task status",
+    "category": "Editor",
+    "icon": "list-todo"
+  },
+  {
     "id": "editor:toggle-source-mode",
     "name": "Toggle source mode",
     "category": "Editor",
@@ -942,6 +1050,54 @@
     "icon": "close-pane"
   },
   {
+    "id": "pane:focus-left",
+    "name": "Focus Pane to the Left",
+    "category": "Pane",
+    "icon": "arrow-left"
+  },
+  {
+    "id": "pane:focus-right",
+    "name": "Focus Pane to the Right",
+    "category": "Pane",
+    "icon": "arrow-right"
+  },
+  {
+    "id": "pane:focus-up",
+    "name": "Focus Pane Above",
+    "category": "Pane",
+    "icon": "arrow-up"
+  },
+  {
+    "id": "pane:focus-down",
+    "name": "Focus Pane Below",
+    "category": "Pane",
+    "icon": "arrow-down"
+  },
+  {
+    "id": "tabs:move-to-pane-left",
+    "name": "Move Tab to Pane on the Left",
+    "category": "Tabs",
+    "icon": "chevron-left"
+  },
+  {
+    "id": "tabs:move-to-pane-right",
+    "name": "Move Tab to Pane on the Right",
+    "category": "Tabs",
+    "icon": "chevron-right"
+  },
+  {
+    "id": "tabs:move-to-pane-up",
+    "name": "Move Tab to Pane Above",
+    "category": "Tabs",
+    "icon": "arrow-up"
+  },
+  {
+    "id": "tabs:move-to-pane-down",
+    "name": "Move Tab to Pane Below",
+    "category": "Tabs",
+    "icon": "arrow-down"
+  },
+  {
     "id": "dock:toggle-left",
     "name": "Toggle Left Dock",
     "category": "Workspace",
@@ -952,6 +1108,12 @@
     "name": "Toggle Right Dock",
     "category": "Workspace",
     "icon": "panel-right"
+  },
+  {
+    "id": "dock:toggle-both",
+    "name": "Toggle Both Docks",
+    "category": "Workspace",
+    "icon": "columns"
   },
   {
     "id": "canvas:delete-selection",

@@ -15,6 +15,7 @@ const initial: Pick<
   | "tabs"
   | "root"
   | "activePaneId"
+  | "closedTabs"
   | "persistVersion"
   | "dockPersistVersion"
   | "docks"
@@ -24,6 +25,7 @@ const initial: Pick<
   } as Record<TabId, TabModel>,
   root: initialLeaf as LayoutNode,
   activePaneId: initialLeaf.id,
+  closedTabs: [],
   persistVersion: 0,
   dockPersistVersion: 0,
   docks: {},

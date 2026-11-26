@@ -364,6 +364,69 @@ export function foldAllTargets(view: EditorView): boolean {
   return true;
 }
 
+function foldedTargetKeys(state: EditorState): Set<string> {
+  const keys = new Set<string>();
+  foldedRanges(state).between(0, state.doc.length, (from, to) => {
+    keys.add(`${from}:${to}`);
+  });
+  return keys;
+}
+
+/** Fold targets with their nesting depth in the outline, so fold more/less
+ *  can move one level at a time instead of snapping to fold/unfold all. */
+function outlineWithDepth(
+  state: EditorState,
+): { from: number; to: number; depth: number }[] {
+  const targets = collectFoldTargets(state, 0, state.doc.length);
+  return targets.map((range) => ({
+    ...range,
+    depth: targets.filter(
+      (other) => other.from < range.from && other.to >= range.to,
+    ).length,
+  }));
+}
+
+/** Fold the shallowest unfolded targets. Repeated calls walk deeper into the
+ *  outline; targets already folded keep their state. */
+export function foldMore(view: EditorView): boolean {
+  forceParsing(view, view.state.doc.length, 5000);
+  const state = view.state;
+  const folded = foldedTargetKeys(state);
+  const candidates = outlineWithDepth(state).filter(
+    (range) => !folded.has(`${range.from}:${range.to}`),
+  );
+  if (candidates.length === 0) return false;
+
+  const depth = Math.min(...candidates.map((range) => range.depth));
+  const effects: StateEffect<unknown>[] = candidates
+    .filter((range) => range.depth === depth)
+    .map((range) => foldEffect.of({ from: range.from, to: range.to }));
+  if (!state.field(foldState, false)) {
+    effects.push(StateEffect.appendConfig.of(codeFolding()));
+  }
+  view.dispatch({ effects });
+  return true;
+}
+
+/** Unfold the deepest folded targets. Repeated calls walk back out of the
+ *  outline, one level at a time. */
+export function foldLess(view: EditorView): boolean {
+  forceParsing(view, view.state.doc.length, 5000);
+  const state = view.state;
+  const folded = foldedTargetKeys(state);
+  const candidates = outlineWithDepth(state).filter((range) =>
+    folded.has(`${range.from}:${range.to}`),
+  );
+  if (candidates.length === 0) return false;
+
+  const depth = Math.max(...candidates.map((range) => range.depth));
+  const effects = candidates
+    .filter((range) => range.depth === depth)
+    .map((range) => unfoldEffect.of({ from: range.from, to: range.to }));
+  view.dispatch({ effects });
+  return true;
+}
+
 /** Unfold ranges whose provider was just turned off. Run beside the settings
  *  reconfigure so a disabled feature cannot keep hiding text. */
 export function unfoldDisabledFolds(

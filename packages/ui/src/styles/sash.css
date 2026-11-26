@@ -17,7 +17,11 @@
 /* Phones with dense displays paint a half-pixel line at rest. Hover and active
    sizes are set below and win at higher specificity. */
 @media (max-width: 600px) and (min-resolution: 2dppx) {
-  .sat-sash {
+  .sat-sash,
+  .sat-sash-border-start,
+  .sat-sash-border-end,
+  .sat-sash-border-top,
+  .sat-sash-border-bottom {
     --sash-line-size: 0.5px;
   }
 }
@@ -74,7 +78,11 @@
 
 /* Translucent windows use a dimmed idle line, mirroring the reference's fixed
    scrim rather than a theme surface color. */
-.is-translucent .sat-sash {
+.is-translucent .sat-sash,
+.is-translucent .sat-sash-border-start,
+.is-translucent .sat-sash-border-end,
+.is-translucent .sat-sash-border-top,
+.is-translucent .sat-sash-border-bottom {
   --sash-line-color: var(--sat-sash-translucent-idle);
 }
 
@@ -106,30 +114,14 @@
 }
 
 /* Static sashes share the same width, idle color, and translucent /
-   dense-display overrides as interactive sashes so every chrome boundary
-   updates from one source of truth. */
+   dense-display overrides above so every chrome boundary updates from one
+   source of truth. */
 .sat-sash-border-start,
 .sat-sash-border-end,
 .sat-sash-border-top,
 .sat-sash-border-bottom {
   --sash-line-color: var(--sat-sash-idle);
   --sash-line-size: var(--sat-sash-line-width);
-}
-
-@media (max-width: 600px) and (min-resolution: 2dppx) {
-  .sat-sash-border-start,
-  .sat-sash-border-end,
-  .sat-sash-border-top,
-  .sat-sash-border-bottom {
-    --sash-line-size: 0.5px;
-  }
-}
-
-.is-translucent .sat-sash-border-start,
-.is-translucent .sat-sash-border-end,
-.is-translucent .sat-sash-border-top,
-.is-translucent .sat-sash-border-bottom {
-  --sash-line-color: var(--sat-sash-translucent-idle);
 }
 
 .sat-sash-border-start {
