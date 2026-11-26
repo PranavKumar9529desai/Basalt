@@ -10,7 +10,7 @@
 // by pre-load ReactFlow events.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { notifyCanvasBenchReady, runCanvasSpan } from "../lib/benchHook";
+import { markCanvasStage, notifyCanvasBenchReady, runCanvasSpan } from "../lib/benchHook";
 import {
   applyEdgeChanges,
   applyNodeChanges,
@@ -46,7 +46,6 @@ export interface UseCanvasSceneOptions {
   reactFlowInstance: ReactFlowInstance;
   debounceMs?: number;
 }
-
 
 export function useCanvasScene({
   tab,
@@ -122,7 +121,9 @@ export function useCanvasScene({
       try {
         const json: string = await invoke("open_canvas", { path: tab.path });
         const doc = runCanvasSpan("JSON.parse", () => JSON.parse(json));
+        markCanvasStage("JSON.parse");
         const mapped = runCanvasSpan("mapToXYFlow", () => mapToXYFlow(doc));
+        markCanvasStage("mapToXYFlow");
         if (cancelled) return;
         nodesRef.current = mapped.nodes;
         edgesRef.current = mapped.edges;
@@ -131,8 +132,10 @@ export function useCanvasScene({
         loadedRef.current = true;
         markLoaded(tab.path);
         requestAnimationFrame(() => {
+          markCanvasStage("initial mount");
           if (mapped.nodes.length > 0) {
             reactFlowInstance.fitView({ padding: 0.2, duration: 200 });
+            markCanvasStage("fitView");
           }
           if (import.meta.env.DEV || __VITE_BENCH__) {
             notifyCanvasBenchReady(tab.path, mapped.nodes.length);
