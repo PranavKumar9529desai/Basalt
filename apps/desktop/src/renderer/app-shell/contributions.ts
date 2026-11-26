@@ -20,6 +20,7 @@
 import { registerBenchmarkEntries } from "../shared";
 import { registerOnboardingCommands } from "../shared";
 import {
+  registerVaultAdvancedCommands,
   registerVaultFileCommands,
   registerWorkspaceCommands,
 } from "../shared";
@@ -39,6 +40,7 @@ export function runBootContributions(): void {
   // Tabs / panes / editor / graph / workspace commands.
   registerWorkspaceCommands();
   registerVaultFileCommands();
+  registerVaultAdvancedCommands();
 
   // Feature-local palette entries.
   registerBookmarksCommands();

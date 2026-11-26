@@ -90,6 +90,36 @@
     "icon": "clipboard"
   },
   {
+    "id": "file:duplicate",
+    "name": "Duplicate active note",
+    "category": "File",
+    "icon": "copy"
+  },
+  {
+    "id": "file:reveal-in-system",
+    "name": "Reveal active note in system file manager",
+    "category": "File",
+    "icon": "folder-open"
+  },
+  {
+    "id": "file:open-in-default-app",
+    "name": "Open active note with default app",
+    "category": "File",
+    "icon": "external-link"
+  },
+  {
+    "id": "file:open-random-note",
+    "name": "Open random note",
+    "category": "File",
+    "icon": "file-search"
+  },
+  {
+    "id": "file:copy-basalt-uri",
+    "name": "Copy Basalt URI of active note",
+    "category": "File",
+    "icon": "link"
+  },
+  {
     "id": "app:new-canvas",
     "name": "Create New Canvas",
     "category": "File",

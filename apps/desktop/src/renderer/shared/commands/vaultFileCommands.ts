@@ -16,6 +16,7 @@ import {
   type CreateNoteResult,
 } from "../../features/vault";
 import { useTabsStore } from "../../features/tabs";
+import { absoluteVaultPath } from "../actions/absoluteVaultPath";
 import { openNote, revealFolder } from "../actions/workspaceActions";
 import { appEventBridge } from "../events";
 import { getActiveNote } from "../hooks/useActiveNote";
@@ -152,14 +153,7 @@ function revealActiveNote(): void {
 async function copyPath(absolute: boolean): Promise<void> {
   const note = getActiveNote();
   if (!note) return;
-  const root = appEventBridge.sessionVaultPath;
-  // normalizePath trims leading separators, which would turn an absolute
-  // POSIX path into a relative one — join directly onto the canonical root.
-  const normalizedRoot = root ? root.replace(/\\/g, "/").replace(/\/+$/, "") : "";
-  const value =
-    absolute && normalizedRoot
-      ? `${normalizedRoot}/${normalizePath(note.path)}`
-      : note.path;
+  const value = absolute ? absoluteVaultPath(note.path) : note.path;
   await clipboardService.writeText(value);
 }
 

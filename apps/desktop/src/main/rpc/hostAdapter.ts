@@ -15,6 +15,7 @@ import { mintWidget, widgetUrl } from '../widgetScheme';
 const HOST_COMMANDS: Record<string, true> = {
   host_open_url: true,
   host_open_path: true,
+  host_reveal_in_folder: true,
   host_clipboard_read_text: true,
   host_clipboard_write_text: true,
   host_clipboard_write_html: true,
@@ -134,6 +135,12 @@ export async function handleHostCommand(
     case 'host_open_path': {
       const target = args.path as string;
       if (target) return shell.openPath(target);
+      return;
+    }
+
+    case 'host_reveal_in_folder': {
+      const target = args.path as string;
+      if (target) shell.showItemInFolder(target);
       return;
     }
 
