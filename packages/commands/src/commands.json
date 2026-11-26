@@ -708,6 +708,24 @@
     "icon": "external-link"
   },
   {
+    "id": "editor:follow-link",
+    "name": "Follow link under cursor",
+    "category": "Editor",
+    "icon": "follow-link"
+  },
+  {
+    "id": "editor:open-link-in-new-tab",
+    "name": "Open link under cursor in new tab",
+    "category": "Editor",
+    "icon": "link-new-tab"
+  },
+  {
+    "id": "editor:open-link-in-new-split",
+    "name": "Open link under cursor in new split",
+    "category": "Editor",
+    "icon": "link-new-split"
+  },
+  {
     "id": "editor:h1",
     "name": "Heading 1",
     "category": "Format",
