@@ -10,6 +10,7 @@
 // by pre-load ReactFlow events.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { notifyCanvasBenchReady, runCanvasSpan } from "../lib/benchHook";
 import {
   applyEdgeChanges,
   applyNodeChanges,
@@ -120,8 +121,8 @@ export function useCanvasScene({
     (async () => {
       try {
         const json: string = await invoke("open_canvas", { path: tab.path });
-        const doc = JSON.parse(json);
-        const mapped = mapToXYFlow(doc);
+        const doc = runCanvasSpan("JSON.parse", () => JSON.parse(json));
+        const mapped = runCanvasSpan("mapToXYFlow", () => mapToXYFlow(doc));
         if (cancelled) return;
         nodesRef.current = mapped.nodes;
         edgesRef.current = mapped.edges;
@@ -129,11 +130,14 @@ export function useCanvasScene({
         setEdges(mapped.edges);
         loadedRef.current = true;
         markLoaded(tab.path);
-        if (mapped.nodes.length > 0) {
-          requestAnimationFrame(() =>
-            reactFlowInstance.fitView({ padding: 0.2, duration: 200 }),
-          );
-        }
+        requestAnimationFrame(() => {
+          if (mapped.nodes.length > 0) {
+            reactFlowInstance.fitView({ padding: 0.2, duration: 200 });
+          }
+          if (import.meta.env.DEV || __VITE_BENCH__) {
+            notifyCanvasBenchReady(tab.path, mapped.nodes.length);
+          }
+        });
         // A search hit addresses a card by its flattened body line, not by id
         // (`canvas_anchor` shares the index's extractor). Fly to it after the
         // board is on screen, so opening never waits on the extra IPC.

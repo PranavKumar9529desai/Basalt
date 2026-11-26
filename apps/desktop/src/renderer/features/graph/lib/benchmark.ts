@@ -20,8 +20,7 @@
  */
 import type { WorkspaceSnapshot } from "../../vault/types";
 import { invoke } from "@workspace/platform";
-import { frame, type SurfaceSpec } from "@workspace/benchmarks";
-import type { GraphRenderStats } from "@workspace/graph";
+import { benchTrace, frame, type SurfaceSpec } from "@workspace/benchmarks";
 import { toScreen } from "./geometry";
 import {
   getGraphFrameSeq,
@@ -30,25 +29,10 @@ import {
   resetGraphBenchState,
   type GraphBenchHandle,
 } from "./benchState";
-import { graphTrace } from "./trace";
 
 const SETTLE_ALPHA = 0.03;
 
 let mountRepCounter = 0;
-let panRepCounter = 0;
-let zoomRepCounter = 0;
-let dragRepCounter = 0;
-
-function formatRenderRow(
-  rep: number,
-  totalMs: string,
-  stats: GraphRenderStats | null,
-): string {
-  if (stats) {
-    return `| rep ${rep} | ${totalMs}ms | ${stats.edgeMs.toFixed(2)}ms | ${stats.nodeMs.toFixed(2)}ms | ${stats.arrowMs.toFixed(2)}ms | ${stats.nodeCount} | ${stats.edgeCount} | - |`;
-  }
-  return `| rep ${rep} | ${totalMs}ms | - | - | - | - | - | no stats |`;
-}
 
 function dispatchMouse(
   canvas: HTMLCanvasElement,
@@ -136,37 +120,35 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
    */
   mount: async (h) => {
     resetGraphBenchState();
-    mountRepCounter = 0;
-    panRepCounter = 0;
-    zoomRepCounter = 0;
-    dragRepCounter = 0;
-    graphTrace.enable();
-    graphTrace.reset();
-    graphTrace.mark("mount-start");
-    const seq = getGraphFrameSeq();
-    await h.openViewTab("graph", "Graph");
-    graphTrace.mark("openViewTab done");
-    await nextGraphFrame(30_000, seq);
-    graphTrace.mark("first sim frame rx");
-    const handle = graphBenchHandle();
-    if (!handle) {
-      throw new Error("graph engine handle not registered after open");
+    if (!benchTrace.isEnabled()) {
+      mountRepCounter = 0;
+      await benchTrace.setEnabled(true);
+      await benchTrace.snapshotOsMetrics("vault:start").catch(() => {});
     }
-    graphTrace.mark("handle registered");
-    await frame();
-    graphTrace.mark("first paint frame");
-    const marks = graphTrace.drain();
-    if (marks.length > 0) {
-      const base = marks[0].t;
-      const formatted = marks
-        .map((m) => `${m.label} +${(m.t - base).toFixed(1)}`)
-        .join(" — ");
-      graphTrace.recordColdOpen(`| rep ${mountRepCounter++} | ${formatted} |`);
+    const rep = mountRepCounter++;
+    benchTrace.beginWindow({ tier: "vault", phase: "open-cold", rep });
+    try {
+      benchTrace.mark("mount-start");
+      const seq = getGraphFrameSeq();
+      await h.openViewTab("graph", "Graph");
+      benchTrace.mark("openViewTab done");
+      await nextGraphFrame(30_000, seq);
+      benchTrace.mark("first sim frame rx");
+      const handle = graphBenchHandle();
+      if (!handle) {
+        throw new Error("graph engine handle not registered after open");
+      }
+      benchTrace.mark("handle registered");
+      await frame();
+      benchTrace.mark("first paint frame");
+      return handle;
+    } finally {
+      await benchTrace.endWindow();
     }
-    return handle;
   },
 
   unmount: async () => {
+    await benchTrace.snapshotOsMetrics("vault:end").catch(() => {});
     resetGraphBenchState();
     // Deliberate exception to the single-owner rule for workspace persistence
     // (`shared/workspacePersistence`): a benchmark teardown must leave a
@@ -210,18 +192,9 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
         const y0 = rect.top + leaf.canvas.clientHeight / 2;
         const x1 = rect.left + leaf.canvas.clientWidth / 2;
         const y1 = rect.top + leaf.canvas.clientHeight / 2;
-        const t0 = performance.now();
         dispatchMouse(leaf.canvas, "mousedown", x0, y0);
         dispatchMouse(leaf.canvas, "mousemove", x1, y1);
         dispatchMouse(leaf.canvas, "mouseup", x1, y1);
-        const dispatchMs = (performance.now() - t0).toFixed(2);
-        graphTrace.recordPan(
-          formatRenderRow(
-            panRepCounter++,
-            dispatchMs,
-            leaf.renderStats?.() ?? null,
-          ),
-        );
       },
       note: "camera pan + vault-wide re-raster",
     },
@@ -237,7 +210,6 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
         const rect = leaf.canvas.getBoundingClientRect();
         const cx = rect.left + leaf.canvas.clientWidth / 2;
         const cy = rect.top + leaf.canvas.clientHeight / 2;
-        const t0 = performance.now();
         leaf.canvas.dispatchEvent(
           new WheelEvent("wheel", {
             deltaY: -120,
@@ -247,14 +219,6 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
             bubbles: true,
             cancelable: true,
           }),
-        );
-        const dispatchMs = (performance.now() - t0).toFixed(2);
-        graphTrace.recordZoom(
-          formatRenderRow(
-            zoomRepCounter++,
-            dispatchMs,
-            leaf.renderStats?.() ?? null,
-          ),
         );
       },
       note: "wheel zoom + vault-wide re-raster",
@@ -276,7 +240,7 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
         const W = leaf.canvas.clientWidth || 800;
         const H = leaf.canvas.clientHeight || 600;
 
-        const { targetSx, targetSy, targetNodeIdx } = findTargetNode(
+        const { targetSx, targetSy } = findTargetNode(
           f.positions,
           f.nodeCount,
           v,
@@ -287,25 +251,14 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
         const cx = rect.left + targetSx;
         const cy = rect.top + targetSy;
 
-        const pickT0 = performance.now();
-        const picked = leaf.pickNode?.(targetSx, targetSy) ?? -1;
-        const pickMs = (performance.now() - pickT0).toFixed(2);
+        leaf.pickNode?.(targetSx, targetSy);
 
         const seq = getGraphFrameSeq();
-        const dispatchT0 = performance.now();
         dispatchMouse(leaf.canvas, "mousedown", cx, cy);
         dispatchMouse(leaf.canvas, "mousemove", cx + 60, cy + 10);
         dispatchMouse(leaf.canvas, "mouseup", cx + 60, cy + 10);
-        const pinDispatchMs = (performance.now() - dispatchT0).toFixed(2);
 
-        const rxT0 = performance.now();
         await nextGraphFrame(30_000, seq);
-        const roundTripMs = (performance.now() - rxT0).toFixed(2);
-        const totalMs = (performance.now() - pickT0).toFixed(2);
-
-        graphTrace.recordDrag(
-          `| rep ${dragRepCounter++} | ${pickMs}ms | node ${picked >= 0 ? picked : targetNodeIdx} | ${pinDispatchMs}ms | ${roundTripMs}ms | ${totalMs}ms |`,
-        );
       },
       note: "GPU pick + worker pin round-trip",
     },

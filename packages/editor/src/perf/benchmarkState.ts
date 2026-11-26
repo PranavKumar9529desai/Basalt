@@ -16,4 +16,5 @@ export const editorBenchmarkState = {
   debug: false,
   holdActive: false,
   suppressedRebuilds: 0,
+  onTraceMark: null as ((label: string) => void) | null,
 };

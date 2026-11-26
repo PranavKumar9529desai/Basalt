@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@workspace/platform";
+import { runDrawingSpan } from "../lib/benchHook";
 import { useDebouncedDocument, type ViewTabInfo } from "@workspace/views";
 import type {
   DrawingPayload,
@@ -106,7 +107,9 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
 
         let scene: Partial<ExcalidrawSceneData>;
         try {
-          scene = JSON.parse(payload.data_json);
+          scene = runDrawingSpan("JSON.parse", () =>
+            JSON.parse(payload.data_json),
+          );
         } catch {
           scene = fallback();
         }

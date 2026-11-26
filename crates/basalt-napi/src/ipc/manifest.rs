@@ -41,6 +41,20 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         handler: handlers::h_autocomplete_tags,
     },
     EndpointSpec {
+        name: "bench_trace_drain",
+        id: 1019,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_bench_trace_drain,
+    },
+    EndpointSpec {
+        name: "bench_trace_enable",
+        id: 1020,
+        kind: EndpointKind::Query,
+        args: "Value",
+        handler: handlers::h_bench_trace_enable,
+    },
+    EndpointSpec {
         name: "boot",
         id: 4,
         kind: EndpointKind::Query,

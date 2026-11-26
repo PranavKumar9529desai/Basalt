@@ -9,6 +9,7 @@ import "./drawing-chrome.css";
 // (setDarkCanvasMapping) tells it when a dark surface is mounted so the
 // detached per-element cache canvases map too.
 import { setDarkCanvasMapping } from "../lib/darkCanvasColors";
+import { notifyDrawingBenchReady } from "../lib/benchHook";
 import type {
   AppState,
   BinaryFiles,
@@ -180,6 +181,9 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
       apiRef.current = api;
       scheduleSeedDefaultLibraries(api);
       onApiReady?.(api);
+      if (import.meta.env.DEV || __VITE_BENCH__) {
+        notifyDrawingBenchReady(api);
+      }
     },
     [onApiReady],
   );

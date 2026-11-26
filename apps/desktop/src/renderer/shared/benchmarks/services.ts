@@ -7,9 +7,14 @@
  * (packages/benchmarks) stays pure and is unit-tested against fakes of
  * this interface.
  */
-import { invoke } from "@workspace/platform";
+import { invoke, setIpcTimingListener } from "@workspace/platform";
 import { isCanvasPath, isMarkdownPath } from "@workspace/ui";
-import type { BenchServices } from "@workspace/benchmarks";
+import {
+  benchTrace,
+  type BenchServices,
+  type ProcessMetricSample,
+  type RustIpcSpan,
+} from "@workspace/benchmarks";
 import { collectLeaves, useTabsStore } from "../../features/tabs";
 import { routeEntry } from "../actions/openEntry";
 
@@ -178,4 +183,56 @@ export async function writeReport(
   contents: string,
 ): Promise<string> {
   return invoke<string>("write_dev_report", { fileName, contents });
+}
+
+let traceConfigured = false;
+
+/** Wire desktop IPC/Rust/OS adapters into the shared `benchTrace` singleton. */
+export function ensureBenchTraceConfigured(): void {
+  if (traceConfigured) return;
+  traceConfigured = true;
+  benchTrace.configureAdapters({
+    enableRustTrace: async (enabled) => {
+      await invoke("bench_trace_enable", { enabled });
+    },
+    drainRustSpans: () => invoke<RustIpcSpan[]>("bench_trace_drain"),
+    sampleProcessMetrics: () =>
+      invoke<ProcessMetricSample[]>("get_process_metrics"),
+    setIpcTimingListener,
+  });
+}
+
+const SURFACE_TRACE_META: Record<
+  string,
+  { fileName: string; title: string }
+> = {
+  "note-open": {
+    fileName: "note-open-trace.md",
+    title: "Note Open — End-to-End Trace",
+  },
+  canvas: {
+    fileName: "canvas-trace.md",
+    title: "Canvas — End-to-End Trace",
+  },
+  drawing: {
+    fileName: "drawing-trace.md",
+    title: "Drawing — End-to-End Trace",
+  },
+  graph: {
+    fileName: "graph-trace.md",
+    title: "Graph — End-to-End Trace",
+  },
+};
+
+/** Flush any surface-specific companion trace report after a benchmark run. */
+export async function flushSurfaceTrace(surfaceId: string): Promise<void> {
+  const meta = SURFACE_TRACE_META[surfaceId];
+  if (!meta || benchTrace.getWindows().length === 0) return;
+  await benchTrace.snapshotOsMetrics("run-end").catch(() => {});
+  const md = benchTrace.formatReport(meta.title, {
+    Surface: surfaceId,
+    UserAgent: typeof navigator !== "undefined" ? navigator.userAgent : "node",
+  });
+  await benchTrace.setEnabled(false).catch(() => {});
+  await writeReport(meta.fileName, md).catch(() => {});
 }

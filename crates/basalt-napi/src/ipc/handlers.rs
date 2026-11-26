@@ -96,6 +96,30 @@ pub fn h_get_default_vault_parent<'a>(
     })
 }
 
+pub fn h_bench_trace_enable<'a>(
+    _st: State<'a, crate::AppState>,
+    payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let enabled = payload
+            .get("enabled")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        crate::ipc::trace::set_enabled(enabled);
+        Ok(Value::Bool(enabled))
+    })
+}
+
+pub fn h_bench_trace_drain<'a>(
+    _st: State<'a, crate::AppState>,
+    _payload: Value,
+) -> BoxFuture<'a, napi::Result<Value>> {
+    Box::pin(async move {
+        let spans = crate::ipc::trace::drain();
+        Ok(serde_json::to_value(spans)?)
+    })
+}
+
 pub fn h_open_note<'a>(
     st: State<'a, crate::AppState>,
     payload: Value,
@@ -105,8 +129,15 @@ pub fn h_open_note<'a>(
             .get("path")
             .and_then(|v| v.as_str())
             .ok_or_else(|| napi::Error::from_reason("Missing 'path'"))?;
+        let t0 = crate::ipc::trace::is_enabled().then(std::time::Instant::now);
         let res = open_note(path.to_string(), st)?;
-        Ok(Value::String(res))
+        let t1 = t0.map(|_| std::time::Instant::now());
+        let payload_bytes = res.len();
+        let val = Value::String(res);
+        if let (Some(start), Some(mid)) = (t0, t1) {
+            crate::ipc::trace::push_text_span("read_file", payload_bytes, start, mid);
+        }
+        Ok(val)
     })
 }
 
@@ -769,8 +800,15 @@ pub fn h_open_canvas<'a>(
 ) -> BoxFuture<'a, napi::Result<Value>> {
     Box::pin(async move {
         let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
+        let t0 = crate::ipc::trace::is_enabled().then(std::time::Instant::now);
         let res = open_canvas(path.to_string(), st)?;
-        Ok(Value::String(res))
+        let t1 = t0.map(|_| std::time::Instant::now());
+        let payload_bytes = res.len();
+        let val = Value::String(res);
+        if let (Some(start), Some(mid)) = (t0, t1) {
+            crate::ipc::trace::push_text_span("open_canvas", payload_bytes, start, mid);
+        }
+        Ok(val)
     })
 }
 
@@ -914,8 +952,26 @@ pub fn h_read_drawing<'a>(
 ) -> BoxFuture<'a, napi::Result<Value>> {
     Box::pin(async move {
         let path = payload.get("path").and_then(|v| v.as_str()).unwrap_or("");
-        let res = read_drawing(path.to_string(), st)?;
-        Ok(serde_json::to_value(res)?)
+        if !crate::ipc::trace::is_enabled() {
+            let res = read_drawing(path.to_string(), st)?;
+            return Ok(serde_json::to_value(res)?);
+        }
+        let (res, disk_io_us, parse_us) = crate::commands::drawing::read_drawing_timed(path.to_string(), st)?;
+        let payload_bytes = res.data_json.len() + res.raw_markdown.len();
+        let t_ser = std::time::Instant::now();
+        let val = serde_json::to_value(res)?;
+        let serialize_us = t_ser.elapsed().as_micros() as u64;
+        crate::ipc::trace::push(crate::ipc::trace::RustIpcSpan {
+            cmd: "read_drawing",
+            payload_format: "json",
+            payload_bytes,
+            lock_wait_us: 0,
+            disk_io_us,
+            parse_us,
+            serialize_us,
+            rust_total_us: disk_io_us + parse_us + serialize_us,
+        });
+        Ok(val)
     })
 }
 

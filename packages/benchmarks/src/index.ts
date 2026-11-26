@@ -35,6 +35,21 @@ export {
   type RegionTotal,
   type RenderWindow,
 } from "./renderMeasure";
+export {
+  BenchTrace,
+  benchTrace,
+  type PayloadFormat,
+  type RustIpcSpan,
+  type BrowserIpcTiming,
+  type CorrelatedIpcSpan,
+  type ProcessMetricSample,
+  type ProcessMetricSnapshot,
+  type TraceSpanEntry,
+  type TraceMarkEntry,
+  type TraceWindowOptions,
+  type TraceWindowResult,
+  type BenchTraceAdapters,
+} from "./openTrace";
 export type {
   SurfaceSpec,
   TierDef,

@@ -58,15 +58,27 @@ pub fn serialize_drawing(data_json: String, existing_markdown: Option<String>) -
 /// (`carfleet.md`) opens here, while a plain note is rejected even when it
 /// wears a drawing-looking extension.
 pub fn read_drawing(path: String, state: State<AppState>) -> AppResult<DrawingPayload> {
+    read_drawing_timed(path, state).map(|(payload, _, _)| payload)
+}
+
+pub fn read_drawing_timed(
+    path: String,
+    state: State<AppState>,
+) -> AppResult<(DrawingPayload, u64, u64)> {
     let abs = resolve_vault_path(&path, &state)?;
+    let t_io = std::time::Instant::now();
     let content = std::fs::read_to_string(&abs)
         .map_err(|e| AppError::Io(format!("failed to read drawing: {e}")))?;
+    let disk_io_us = t_io.elapsed().as_micros() as u64;
+    let t_parse = std::time::Instant::now();
     if !is_drawing_content(&content) {
         return Err(AppError::Validation(
             "not a drawing file (missing the Excalidraw plugin marker)".to_string(),
         ));
     }
-    Ok(parse_drawing_content(&content))
+    let payload = parse_drawing_content(&content);
+    let parse_us = t_parse.elapsed().as_micros() as u64;
+    Ok((payload, disk_io_us, parse_us))
 }
 
 /// Write drawing content atomically to disk and synchronize vault cache and search index.

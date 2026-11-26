@@ -24,6 +24,8 @@ import {
 import {
   benchServices,
   disposeBenchPane,
+  ensureBenchTraceConfigured,
+  flushSurfaceTrace,
   writeReport,
 } from "../benchmarks/services";
 import { commandService } from "@workspace/commands";
@@ -491,21 +493,12 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
       }
     };
     const flushTraces = async () => {
-      if (e.id === "note-open") {
-        const { writeNoteOpenTraceReport } =
-          await import("../benchmarks/noteOpen");
-        await Promise.resolve(writeNoteOpenTraceReport()).catch((err) =>
-          console.error("[benchmarks] note-open trace write failed:", err),
-        );
-      }
-      if (e.id === "graph") {
-        const { writeGraphTraceReport } = await import("../../features/graph");
-        await Promise.resolve(writeGraphTraceReport()).catch((err) =>
-          console.error("[benchmarks] graph trace write failed:", err),
-        );
-      }
+      await flushSurfaceTrace(e.id).catch((err) =>
+        console.error(`[benchmarks] ${e.id} trace write failed:`, err),
+      );
     };
     try {
+      ensureBenchTraceConfigured();
       // Dev smoke: 2 measured reps keeps iteration fast (prod bench keeps
       // the kernel default 8) — centralized here, not per surface spec.
       const run = await runSurface(e, benchServices, {

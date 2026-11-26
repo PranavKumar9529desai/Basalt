@@ -24,8 +24,15 @@ import type { ToggleTaskArgs } from "./generated/types/ToggleTaskArgs";
 import type { TagRenameArgs } from "./generated/types/TagRenameArgs";
 import type { TagDeleteArgs } from "./generated/types/TagDeleteArgs";
 import type { TransportEndpoint } from "./generated/endpoints";
+import {
+  emitIpcTiming,
+  hasIpcTimingListener,
+  setIpcTimingListener,
+  type PlatformIpcTiming,
+} from "./ipcTiming";
 
 export type UnlistenFn = () => void;
+export { setIpcTimingListener, type PlatformIpcTiming };
 
 /** Wire type of one `suggest` row (generated from the Rust struct). */
 export type { Suggestion };
@@ -158,7 +165,14 @@ export function invoke<T = unknown>(
   cmd: TransportEndpoint,
   args?: Record<string, unknown>,
 ): Promise<T> {
-  return bridge.invoke<T>(cmd, args);
+  if (!hasIpcTimingListener()) {
+    return bridge.invoke<T>(cmd, args);
+  }
+  const dispatchMs = performance.now();
+  return bridge.invoke<T>(cmd, args).then((result) => {
+    emitIpcTiming(cmd, dispatchMs);
+    return result;
+  });
 }
 
 /**
