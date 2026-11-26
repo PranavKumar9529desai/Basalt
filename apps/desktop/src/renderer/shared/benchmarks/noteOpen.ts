@@ -37,11 +37,15 @@ async function openAndAwaitReady(
   minLength: number,
   openFn: () => Promise<string>,
 ): Promise<string> {
-  const controller = resolveActiveController();
+  const tabId = await openFn();
+  let controller = resolveActiveController();
+  if (!controller) {
+    await frame();
+    controller = resolveActiveController();
+  }
   const prevOnReady = controller?.onDocumentReady;
 
   return new Promise<string>((resolve, reject) => {
-    let tabId = "";
     let settled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -54,7 +58,6 @@ async function openAndAwaitReady(
     };
 
     const check = () => {
-      if (!tabId) return false;
       const cached = resolveActiveController()?.getCachedDocText(tabId) ?? "";
       if (cached.length >= minLength) {
         finish();
@@ -62,6 +65,8 @@ async function openAndAwaitReady(
       }
       return false;
     };
+
+    if (check()) return;
 
     const timeoutMs = Math.max(10_000, minLength / 256);
     timer = setTimeout(() => {
@@ -77,19 +82,6 @@ async function openAndAwaitReady(
         check();
       };
     }
-
-    openFn()
-      .then((id) => {
-        tabId = id;
-        check();
-      })
-      .catch((err) => {
-        if (settled) return;
-        settled = true;
-        if (timer) clearTimeout(timer);
-        if (controller) controller.onDocumentReady = prevOnReady;
-        reject(err);
-      });
   });
 }
 
@@ -110,10 +102,13 @@ export const noteOpenBenchSpec: SurfaceSpec<unknown, NoteOpenFixture> = {
       await benchTrace.snapshotOsMetrics(`${fixture.id}:start`).catch(() => {});
     }
     if (!fixture.path) {
-      fixture.path = await h.writeFixtureFile(
-        fixture.name,
-        generateProfileDoc(fixture.profile, fixture.size),
-      );
+      const content = generateProfileDoc(fixture.profile, fixture.size);
+      if (content.length < fixture.size) {
+        throw new Error(
+          `generated fixture ${fixture.name} shorter than ${fixture.size}B (${content.length}B)`,
+        );
+      }
+      fixture.path = await h.writeFixtureFile(fixture.name, content);
     }
 
     const controller = resolveActiveController();
@@ -154,9 +149,7 @@ export const noteOpenBenchSpec: SurfaceSpec<unknown, NoteOpenFixture> = {
   },
 
   unmount: async () => {
-    if (activeTierId) {
-      await benchTrace.snapshotOsMetrics(`${activeTierId}:end`).catch(() => {});
-    }
+    // Tier-end OS metrics are captured on next tier start or run-end.
   },
 
   tiers: [

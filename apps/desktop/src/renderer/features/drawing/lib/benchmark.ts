@@ -164,7 +164,7 @@ export const drawingBenchSpec: SurfaceSpec<DrawingBenchLeaf, DrawingFixture> = {
       const api = await readyPromise;
       await frame();
       benchTrace.mark("first-paint");
-      return { api, size: fixture.size };
+      return { api: api as ExcalidrawImperativeAPI, size: fixture.size };
     } finally {
       setDrawingSpanRecorder(null);
       await benchTrace.endWindow({
@@ -175,9 +175,7 @@ export const drawingBenchSpec: SurfaceSpec<DrawingBenchLeaf, DrawingFixture> = {
   },
 
   unmount: async () => {
-    if (activeTierId) {
-      await benchTrace.snapshotOsMetrics(`${activeTierId}:end`).catch(() => {});
-    }
+    // Tier-end OS metrics are captured on next tier start or run-end.
   },
 
   tiers: [

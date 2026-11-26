@@ -148,7 +148,6 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
   },
 
   unmount: async () => {
-    await benchTrace.snapshotOsMetrics("vault:end").catch(() => {});
     resetGraphBenchState();
     // Deliberate exception to the single-owner rule for workspace persistence
     // (`shared/workspacePersistence`): a benchmark teardown must leave a

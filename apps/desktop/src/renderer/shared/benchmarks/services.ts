@@ -92,53 +92,47 @@ async function removeStaleFixture(name: string): Promise<void> {
     }
   }
 }
+async function createFixtureOnDisk(
+  name: string,
+  content: string,
+): Promise<string> {
+  await removeStaleFixture(name);
+  // Canvas files are NOT notes: create_note forces the `.md` shell and
+  // canonical_md_path whitelists only `.md`/`.excalidraw`. Instant-create
+  // an untitled `.canvas` (returns the absolute path) and save_canvas writes
+  // the fixture payload (validated as JSON Canvas).
+  if (isCanvasPath(name)) {
+    const created = await invoke<{ path: string; name: string }>(
+      "create_untitled_canvas",
+      { parent: null },
+    );
+    await invoke("save_canvas", { path: created.path, content });
+    return created.path;
+  }
+  const created = await invoke<{ path: string; name: string }>(
+    "create_note",
+    { name, parent: null },
+  );
+  await invoke("save_note", { path: created.path, content });
+  return created.path;
+}
+
 export const benchServices: BenchServices = {
   async openFixtureTab(name, content) {
     await ensureBenchPane();
-    await removeStaleFixture(name);
-    // Canvas files are NOT notes: create_note forces the `.md` shell and
-    // canonical_md_path whitelists only `.md`/`.excalidraw`. Instant-create
-    // an untitled `.canvas` (returns the absolute path) and save_canvas writes
-    // the fixture payload (validated as JSON Canvas).
-    if (isCanvasPath(name)) {
-      const created = await invoke<{ path: string; name: string }>(
-        "create_untitled_canvas",
-        { parent: null },
-      );
-      await invoke("save_canvas", { path: created.path, content });
-      const viewType = await viewTypeFor(created.path);
-      useTabsStore.getState().openTab({
-        path: created.path,
-        title: name, // fixture name in the tab strip, not "Untitled-N"
-        viewType,
-      });
-      return created.path;
-    }
-    // Notes (incl. `.excalidraw.md` drawing shells): create_note returns the
-    // ABSOLUTE path; save_note canonicalizes markdown/drawing paths only.
-    const created = await invoke<{ path: string; name: string }>(
-      "create_note",
-      { name, parent: null },
-    );
-    await invoke("save_note", { path: created.path, content });
-    const viewType = await viewTypeFor(created.path);
+    const path = await createFixtureOnDisk(name, content);
+    const viewType = await viewTypeFor(path);
     useTabsStore.getState().openTab({
-      path: created.path,
+      path,
       title: name,
       viewType,
     });
-    return created.path;
+    return path;
   },
 
   /** Tier-lifetime fixture file (no tab — search-preview backing store). */
   async writeFixtureFile(name, content) {
-    await removeStaleFixture(name);
-    const created = await invoke<{ path: string; name: string }>(
-      "create_note",
-      { name, parent: null },
-    );
-    await invoke("save_note", { path: created.path, content });
-    return created.path;
+    return createFixtureOnDisk(name, content);
   },
 
   async deleteFixtureTab(path) {

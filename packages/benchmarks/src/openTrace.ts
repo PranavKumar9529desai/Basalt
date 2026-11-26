@@ -493,13 +493,15 @@ export class BenchTrace {
           byTier.set(tier, entry);
         }
       }
+      const runEnd = this.osSnapshots.find((s) => s.label === "run-end")?.samples;
       const deltaRows: string[] = [];
       for (const [tier, pair] of byTier) {
-        if (!pair.start || !pair.end) continue;
+        const endSamples = pair.end ?? runEnd;
+        if (!pair.start || !endSamples) continue;
         const startByKey = new Map(
           pair.start.map((s) => [`${s.type}:${s.pid}`, s]),
         );
-        for (const endSample of pair.end) {
+        for (const endSample of endSamples) {
           const startSample = startByKey.get(`${endSample.type}:${endSample.pid}`);
           if (!startSample) continue;
           const rssDeltaMb = ((endSample.rssKb - startSample.rssKb) / 1024).toFixed(1);

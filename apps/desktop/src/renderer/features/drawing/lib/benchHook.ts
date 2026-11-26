@@ -5,9 +5,11 @@
  * `@workspace/benchmarks` and `benchmark.ts` while eliminating `sleep(50)`
  * polling during `open-cold`.
  */
-import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+export interface DrawingReadyHandle {
+  getSceneElements(): readonly unknown[];
+}
 
-type ReadyListener = (api: ExcalidrawImperativeAPI) => void;
+type ReadyListener = (api: DrawingReadyHandle) => void;
 type SpanRunner = <T>(label: string, fn: () => T) => T;
 
 const listeners = new Set<ReadyListener>();
@@ -21,7 +23,7 @@ export function runDrawingSpan<T>(label: string, fn: () => T): T {
   return spanRunner ? spanRunner(label, fn) : fn();
 }
 
-export function notifyDrawingBenchReady(api: ExcalidrawImperativeAPI): void {
+export function notifyDrawingBenchReady(api: DrawingReadyHandle): void {
   for (const listener of listeners) {
     listener(api);
   }
@@ -30,9 +32,9 @@ export function notifyDrawingBenchReady(api: ExcalidrawImperativeAPI): void {
 export function waitForDrawingReady(
   minElements: number,
   timeoutMs: number,
-): Promise<ExcalidrawImperativeAPI> {
+): Promise<DrawingReadyHandle> {
   const { promise, resolve, reject } =
-    Promise.withResolvers<ExcalidrawImperativeAPI>();
+    Promise.withResolvers<DrawingReadyHandle>();
   const cleanup = () => {
     clearTimeout(timer);
     listeners.delete(onReady);

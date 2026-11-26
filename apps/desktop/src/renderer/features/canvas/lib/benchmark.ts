@@ -102,9 +102,7 @@ export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
   },
 
   unmount: async () => {
-    if (activeTierId) {
-      await benchTrace.snapshotOsMetrics(`${activeTierId}:end`).catch(() => {});
-    }
+    // Tier-end OS metrics are captured on next tier start or run-end.
   },
 
   tiers: [

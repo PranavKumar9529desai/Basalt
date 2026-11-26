@@ -244,6 +244,14 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
     };
   }, [initialData, theme]);
 
+  useEffect(() => {
+    if (!(import.meta.env.DEV || __VITE_BENCH__)) return;
+    if (!memoizedInitialData || !apiRef.current) return;
+    const api = apiRef.current;
+    const id = requestAnimationFrame(() => notifyDrawingBenchReady(api));
+    return () => cancelAnimationFrame(id);
+  }, [memoizedInitialData]);
+
   const handleChange = useCallback<NonNullable<ExcalidrawProps["onChange"]>>(
     (elements, appState, files) => {
       const stubs = elements as unknown as readonly ExcalidrawElementStub[];
