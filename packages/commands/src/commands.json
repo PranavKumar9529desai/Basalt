@@ -444,6 +444,12 @@
     "icon": "graph"
   },
   {
+    "id": "graph:open-local",
+    "name": "Open Local Graph for Active Note",
+    "category": "View",
+    "icon": "graph"
+  },
+  {
     "id": "graph:animate",
     "name": "Start graph timelapse animation",
     "category": "View",
