@@ -132,6 +132,7 @@ export type BulkEndpoint =
 export type HostEndpoint =
   | "host_open_url"
   | "host_open_path"
+  | "host_reveal_in_folder"
   | "open_vault_dialog"
   | "open_in_system"
   | "flush_and_close"

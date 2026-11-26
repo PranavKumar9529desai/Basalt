@@ -10,6 +10,7 @@
 export { registerWorkspaceCommands } from "./commands/workspaceCommands";
 export { registerBookmarkCommands } from "./commands/bookmarkCommands";
 export { registerVaultFileCommands } from "./commands/vaultFileCommands";
+export { registerVaultAdvancedCommands } from "./commands/vaultAdvancedCommands";
 export { registerOnboardingCommands } from "./commands/onboardingCommands";
 export { registerBenchmarkEntries } from "./benchmarks/registrations";
 
