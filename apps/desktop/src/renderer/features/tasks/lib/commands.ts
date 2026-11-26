@@ -78,23 +78,31 @@ function replaceMarkerAtCursor(
   view.focus();
 }
 
+function toggleDoneAtCursor(): void {
+  const view = findActiveMarkdownEditor();
+  if (!view) return;
+  const marker = taskMarkerAtCursor(view);
+  if (!marker) return;
+  const status = statusFromCheckboxChar(marker.text[1] ?? " ");
+  const next = status === "done" || status === "cancelled" ? "todo" : "done";
+  replaceMarkerAtCursor(view, marker, next);
+}
+
+function hasTaskAtCursor(): boolean {
+  const view = findActiveMarkdownEditor();
+  return view !== null && taskMarkerAtCursor(view) !== null;
+}
+
 export function registerTaskCommands() {
   commandService.registerCommand(
     "tasks:toggle",
-    () => {
-      const view = findActiveMarkdownEditor();
-      if (!view) return;
-      const marker = taskMarkerAtCursor(view);
-      if (!marker) return;
-      const status = statusFromCheckboxChar(marker.text[1] ?? " ");
-      const next = status === "done" || status === "cancelled" ? "todo" : "done";
-      replaceMarkerAtCursor(view, marker, next);
-    },
-    () => {
-      const view = findActiveMarkdownEditor();
-      if (!view) return false;
-      return Boolean(taskMarkerAtCursor(view));
-    },
+    toggleDoneAtCursor,
+    hasTaskAtCursor,
+  );
+  commandService.registerCommand(
+    "editor:toggle-task",
+    toggleDoneAtCursor,
+    hasTaskAtCursor,
   );
 
   commandService.registerCommand("tasks:cycle-status", () => {
