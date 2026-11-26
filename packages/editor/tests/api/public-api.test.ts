@@ -49,6 +49,7 @@ const EXPECTED_VALUE_EXPORTS = [
   "foldSettingsExtensions",
   "foldSettingsFacet",
   "handleTagsInLine",
+  "headingText",
   "invalidateBlockWidgets",
   "openComposerSession",
   "isPointInsideSelection",

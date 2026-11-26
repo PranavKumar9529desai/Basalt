@@ -4,6 +4,7 @@
 // TemplatePicker is lazy-imported by Overlays from the component path directly.
 export { 
   DEFAULT_DATE_FORMAT,
+  DEFAULT_TIME_FORMAT,
   DEFAULT_WEEKLY_FORMAT,
   DEFAULT_MONTHLY_FORMAT,
   DEFAULT_QUARTERLY_FORMAT,

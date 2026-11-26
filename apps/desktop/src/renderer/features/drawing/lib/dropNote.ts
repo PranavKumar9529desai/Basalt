@@ -6,8 +6,8 @@
  */
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { stemOf } from "@workspace/ui";
+import { basaltNoteUri } from "@workspace/utils";
 import { getActiveDrawing } from "./activeDrawing";
-import { DRAWING_NOTE_LINK_PREFIX } from "../constants";
 
 /** Create a linked note card in the active drawing. False when no leaf is live. */
 export function drawingFileDrop(notePath: string): boolean {
@@ -23,7 +23,7 @@ export function drawingFileDrop(notePath: string): boolean {
   const title = stemOf(notePath) || notePath;
   const rectId = crypto.randomUUID();
   const textId = crypto.randomUUID();
-  const link = `${DRAWING_NOTE_LINK_PREFIX}${notePath}`;
+  const link = basaltNoteUri(notePath);
   const card = [
     {
       id: rectId,

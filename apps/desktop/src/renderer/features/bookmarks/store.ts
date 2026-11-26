@@ -10,7 +10,7 @@ interface BookmarksState {
 
   loadBookmarks: () => Promise<void>;
   addBookmark: (item: BookmarkInput, targetGroupId?: string) => Promise<void>;
-  createGroup: (title?: string, parentGroupId?: string) => Promise<void>;
+  createGroup: (title?: string, parentGroupId?: string) => Promise<string>;
   removeBookmark: (id: string) => Promise<void>;
   renameBookmark: (id: string, title: string) => Promise<void>;
   toggleGroupCollapse: (groupId: string) => void;
@@ -139,6 +139,7 @@ export const useBookmarksStore = create<BookmarksState>((set, get) => ({
     const nextItems = addItemToTree(get().items, newGroup, parentGroupId);
     set({ items: nextItems });
     await saveBookmarksToBackend(nextItems);
+    return newGroup.id;
   },
 
   removeBookmark: async (id) => {

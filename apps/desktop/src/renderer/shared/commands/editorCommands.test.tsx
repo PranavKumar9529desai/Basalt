@@ -5,9 +5,8 @@
  * adds Cmd+Shift+F as the global-search entry + Cmd+H for replace.
  */
 import { foldedRanges } from "@codemirror/language";
-import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { createEditorExtensions, extractContextMenuState } from "@workspace/editor";
+import { extractContextMenuState } from "@workspace/editor";
 import { buildContextMenuTree, commandService, type MenuItemNode } from "@workspace/commands";
 import { keybindingService } from "@workspace/keybindings";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,6 +14,7 @@ import { useTabsStore } from "../../features/tabs";
 import { getSetting } from "../../features/settings";
 import { editorControllerRegistry } from "../../features/editor";
 import { resolveActiveController } from "../actions/activeEditor";
+import { mountActiveEditor } from "./testUtils";
 import "./editorCommands"; // side-effect: registers commands + key actions
 
 // jsdom lacks Range layout; CodeMirror's coordinate scans call getClientRects.
@@ -22,29 +22,11 @@ if (typeof Range !== "undefined" && !Range.prototype.getClientRects) {
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
 }
 
-function mountActiveEditor(doc: string): EditorView {
-  const parent = document.createElement("div");
-  document.body.appendChild(parent);
-  const view = new EditorView({
-    state: EditorState.create({
-      doc,
-      extensions: createEditorExtensions({}),
-    }),
-    parent,
-  });
-  const fakeController = { getView: () => view } as unknown as Parameters<
-    typeof editorControllerRegistry.register
-  >[1];
-  useTabsStore.setState({ activePaneId: "search-test-pane" });
-  editorControllerRegistry.register("search-test-pane", fakeController);
-  return view;
-}
-
 describe("editor:find / editor:replace", () => {
   let view: EditorView;
 
   beforeEach(() => {
-    view = mountActiveEditor("alpha beta\nsecond alpha");
+    view = mountActiveEditor("alpha beta\nsecond alpha", "search-test-pane");
   });
 
   afterEach(() => {
@@ -211,7 +193,7 @@ describe("editor:find / editor:replace", () => {
     editorControllerRegistry.unregister("search-test-pane");
     view.destroy();
 
-    view = mountActiveEditor("check [[MyTargetNote]] here");
+    view = mountActiveEditor("check [[MyTargetNote]] here", "search-test-pane");
     const fakeController = {
       getView: () => view,
       handleOpenLink,
@@ -231,7 +213,7 @@ describe("editor:find / editor:replace", () => {
     editorControllerRegistry.unregister("search-test-pane");
     view.destroy();
 
-    view = mountActiveEditor("check [[MyTargetNote]] here");
+    view = mountActiveEditor("check [[MyTargetNote]] here", "search-test-pane");
     const fakeController = {
       getView: () => view,
       handleOpenLink,
@@ -262,7 +244,7 @@ describe("editor context menu", () => {
   let view: EditorView;
 
   beforeEach(() => {
-    view = mountActiveEditor("some selected text");
+    view = mountActiveEditor("some selected text", "search-test-pane");
   });
 
   afterEach(() => {
@@ -334,7 +316,7 @@ describe("editor fold and line commands", () => {
   let view: EditorView;
 
   beforeEach(() => {
-    view = mountActiveEditor("# Top\nintro\n## Child\nbody");
+    view = mountActiveEditor("# Top\nintro\n## Child\nbody", "search-test-pane");
   });
 
   afterEach(() => {

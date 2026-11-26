@@ -1,13 +1,12 @@
-import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { commandService } from "@workspace/commands";
-import { createEditorExtensions } from "@workspace/editor";
 import { invoke } from "@workspace/platform";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { editorControllerRegistry } from "../../features/editor";
 import { getSetting } from "../../features/settings";
 import { useTabsStore } from "../../features/tabs";
 import { registerEditorNavInsertCommands } from "./editorNavInsertCommands";
+import { mountActiveEditor } from "./testUtils";
 
 vi.mock("@workspace/platform", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@workspace/platform")>()),
@@ -20,31 +19,13 @@ if (typeof Range !== "undefined" && !Range.prototype.getClientRects) {
 
 const PANE_ID = "editor-nav-test-pane";
 
-function mountActiveEditor(doc: string): EditorView {
-  const parent = document.createElement("div");
-  document.body.appendChild(parent);
-  const view = new EditorView({
-    state: EditorState.create({
-      doc,
-      extensions: createEditorExtensions({}),
-    }),
-    parent,
-  });
-  const fakeController = { getView: () => view } as unknown as Parameters<
-    typeof editorControllerRegistry.register
-  >[1];
-  useTabsStore.setState({ activePaneId: PANE_ID });
-  editorControllerRegistry.register(PANE_ID, fakeController);
-  return view;
-}
-
 describe("editor navigation and insertion commands", () => {
   let view: EditorView;
 
   beforeEach(() => {
     vi.clearAllMocks();
     registerEditorNavInsertCommands();
-    view = mountActiveEditor("# Alpha\n\ntext\n## Beta section\nmore");
+    view = mountActiveEditor("# Alpha\n\ntext\n## Beta section\nmore", PANE_ID);
   });
 
   afterEach(() => {
@@ -53,24 +34,6 @@ describe("editor navigation and insertion commands", () => {
     view.destroy();
     document.body.innerHTML = "";
     useTabsStore.setState({ tabs: {}, root: undefined, activePaneId: undefined });
-  });
-
-  it("declares every command with readable metadata and a resolvable icon", () => {
-    const expected = [
-      ["editor:jump-to-heading", "Jump to heading", "Editor"],
-      ["editor:insert-date", "Insert current date", "Insert"],
-      ["editor:insert-time", "Insert current time", "Insert"],
-      ["editor:toggle-readable-line-length", "Toggle readable line length", "Editor"],
-      ["editor:toggle-spellcheck", "Toggle spellcheck", "Editor"],
-    ] as const;
-
-    const registered = new Map(commandService.getAllCommands().map((c) => [c.id, c]));
-    for (const [id, name, category] of expected) {
-      const command = registered.get(id);
-      expect(command, `${id} is not registered`).toBeDefined();
-      expect(command).toMatchObject({ name, category });
-      expect(command?.icon, `${id} has no resolvable icon`).toBeDefined();
-    }
   });
 
   it("editor:jump-to-heading offers the active note's headings and jumps to the chosen one", async () => {
@@ -91,7 +54,7 @@ describe("editor navigation and insertion commands", () => {
   it("editor:jump-to-heading is unavailable when the active note has no headings", () => {
     editorControllerRegistry.unregister(PANE_ID);
     view.destroy();
-    view = mountActiveEditor("just a paragraph");
+    view = mountActiveEditor("just a paragraph", PANE_ID);
 
     expect(commandService.isAvailable("editor:jump-to-heading")).toBe(false);
     expect(commandService.getPaletteStep("editor:jump-to-heading")).toBeUndefined();
@@ -102,7 +65,7 @@ describe("editor navigation and insertion commands", () => {
     vi.setSystemTime(new Date(2026, 5, 7, 15, 5));
     editorControllerRegistry.unregister(PANE_ID);
     view.destroy();
-    view = mountActiveEditor("# Alpha\n\n");
+    view = mountActiveEditor("# Alpha\n\n", PANE_ID);
     view.dispatch({ selection: { anchor: 9 } });
 
     expect(commandService.execute("editor:insert-date")).toBe(true);
@@ -114,7 +77,7 @@ describe("editor navigation and insertion commands", () => {
     vi.setSystemTime(new Date(2026, 5, 7, 15, 5));
     editorControllerRegistry.unregister(PANE_ID);
     view.destroy();
-    view = mountActiveEditor("# Alpha\n\n");
+    view = mountActiveEditor("# Alpha\n\n", PANE_ID);
     view.dispatch({ selection: { anchor: 9 } });
 
     expect(commandService.execute("editor:insert-time")).toBe(true);

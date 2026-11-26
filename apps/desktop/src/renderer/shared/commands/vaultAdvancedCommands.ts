@@ -5,24 +5,20 @@ import {
   dirname,
   extensionOf,
   isMarkdownPath,
-  normalizePath,
   pathWithoutExt,
 } from "@workspace/ui";
+import { basaltNoteUri, joinPath } from "@workspace/utils";
 import { refreshVaultTree, useVaultTreeStore } from "../../features/vault";
 import { absoluteVaultPath } from "../actions/absoluteVaultPath";
-import { basaltUri } from "../actions/basaltUri";
 import { openNote } from "../actions/workspaceActions";
-import { appEventBridge } from "../events";
 import { getActiveNote } from "../hooks/useActiveNote";
 import { clipboardService } from "../services/clipboardService";
-
-function hasActiveNote(): boolean {
-  return getActiveNote() !== null;
-}
-
-function hasVault(): boolean {
-  return Boolean(appEventBridge.sessionVaultPath);
-}
+import {
+  hasActiveNote,
+  hasActiveNoteAndVault,
+  hasVault,
+} from "./commandGuards";
+import { nextFreeName } from "./naming";
 
 function notePaths(): string[] {
   return useVaultTreeStore
@@ -46,14 +42,8 @@ function duplicatePathOf(source: string): string {
   const existing = new Set(
     useVaultTreeStore.getState().treeNodes.map((node) => node.path),
   );
-  const at = (name: string) =>
-    parent ? normalizePath(`${parent}/${name}`) : name;
-  let candidate = copyName(1);
-  let suffix = 2;
-  while (existing.has(at(candidate))) {
-    candidate = copyName(suffix);
-    suffix += 1;
-  }
+  const at = (name: string) => joinPath(parent, name);
+  const candidate = nextFreeName(copyName(1), (name) => existing.has(at(name)));
   return at(candidate);
 }
 
@@ -106,7 +96,7 @@ async function openRandomNote(): Promise<void> {
 async function copyBasaltUri(): Promise<void> {
   const note = getActiveNote();
   if (!note) return;
-  await clipboardService.writeText(basaltUri(note.path));
+  await clipboardService.writeText(basaltNoteUri(note.path));
 }
 
 let registered = false;
@@ -124,12 +114,12 @@ export function registerVaultAdvancedCommands(): void {
   commandService.registerCommand(
     "file:reveal-in-system",
     () => void revealActiveNoteInSystem(),
-    () => hasActiveNote() && hasVault(),
+    hasActiveNoteAndVault,
   );
   commandService.registerCommand(
     "file:open-in-default-app",
     () => void openActiveNoteInSystem(),
-    () => hasActiveNote() && hasVault(),
+    hasActiveNoteAndVault,
   );
   commandService.registerCommand(
     "file:open-random-note",

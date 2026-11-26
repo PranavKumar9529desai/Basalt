@@ -1,14 +1,14 @@
-/**
- * Editor navigation, insertion and ergonomics commands. Registered once at
- * app boot through editorCommands; every command resolves the active view at
- * execution time and goes through the editor focus guard.
- */
 import { syntaxTree } from "@codemirror/language";
 import type { EditorView } from "@codemirror/view";
 import { commandService, type CommandPaletteOption, type CommandPaletteStep } from "@workspace/commands";
+import { headingText } from "@workspace/editor";
 import { resolveActiveController } from "../actions/activeEditor";
 import { getSetting, setSetting } from "../../features/settings";
-import { DEFAULT_DATE_FORMAT, formatDate } from "../../features/templates";
+import {
+  DEFAULT_DATE_FORMAT,
+  DEFAULT_TIME_FORMAT,
+  formatDate,
+} from "../../features/templates";
 import {
   getActiveView,
   registerEditorCommands,
@@ -26,11 +26,8 @@ function noteHeadings(view: EditorView): NoteHeading[] {
   syntaxTree(view.state).iterate({
     enter: (node) => {
       if (!/^(ATXHeading[1-7]|SetextHeading[12])$/.test(node.name)) return;
-      const raw = view.state.doc.sliceString(node.from, node.to).split(/\r?\n/)[0];
-      const name = raw
-        .replace(/^\s{0,3}#{1,6}\s+/, "")
-        .replace(/\s+#+\s*$/, "")
-        .trim();
+      const raw = view.state.doc.sliceString(node.from, node.to).split(/\r?\n/)[0] ?? "";
+      const name = headingText(raw, true);
       if (name) headings.push({ name, from: node.from });
     },
   });
@@ -108,7 +105,7 @@ const commands: EditorCommandDef[] = [
     category: "Insert",
     callback: () => {
       const view = getActiveView();
-      if (view) insertAtCursor(view, formatDate(new Date(), "HH:mm"));
+      if (view) insertAtCursor(view, formatDate(new Date(), DEFAULT_TIME_FORMAT));
     },
   },
   {
@@ -125,6 +122,7 @@ const commands: EditorCommandDef[] = [
   },
 ];
 
+/** Registers navigation, insertion and ergonomics commands for the active editor. */
 export function registerEditorNavInsertCommands(): void {
   registerEditorCommands(commands);
   commandService.registerStepProvider("editor:jump-to-heading", createHeadingPaletteStep);

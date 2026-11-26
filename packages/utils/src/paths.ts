@@ -198,6 +198,30 @@ export function isNotePath(path: string): boolean {
     || isKanbanPath(path) || isCalendarPath(path);
 }
 
+const BASALT_NOTE_URI_PREFIX = "basalt://note/";
+
+/** Canonical Basalt URI for a vault-relative note path, with encoded segments. */
+export function basaltNoteUri(path: string): string {
+  return `${BASALT_NOTE_URI_PREFIX}${segmentsOf(path)
+    .map((segment) => encodeURIComponent(segment))
+    .join("/")}`;
+}
+
+/** Vault-relative path from a Basalt note URI, or `null` for other links. */
+export function notePathFromUri(uri: string): string | null {
+  if (!uri.startsWith(BASALT_NOTE_URI_PREFIX)) return null;
+  try {
+    const decoded = uri
+      .slice(BASALT_NOTE_URI_PREFIX.length)
+      .split("/")
+      .map((segment) => decodeURIComponent(segment))
+      .join("/");
+    return segmentsOf(decoded).join("/");
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Normalizes a path to forward slashes and strips leading/trailing slashes.
  */
@@ -207,6 +231,15 @@ export function normalizePath(path: string): string {
     .replace(/\\/g, "/")
     .replace(/\/+/g, "/")
     .replace(/^\/+|\/+$/g, "");
+}
+
+/** Join a vault-relative child onto a parent directory (root kept absolute). */
+export function joinPath(parent: string, child: string): string {
+  const tail = normalizePath(child);
+  const normalized = parent.replace(/\\/g, "/");
+  const head = normalized.replace(/\/+$/, "");
+  if (!head) return normalized.startsWith("/") && tail ? `/${tail}` : tail;
+  return tail ? `${head}/${tail}` : head;
 }
 
 /**

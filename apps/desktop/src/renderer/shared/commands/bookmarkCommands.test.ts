@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useBookmarksStore, type BookmarkGroupItem } from "../../features/bookmarks";
 import { useSearchStore } from "../../features/search";
 import { useTabsStore } from "../../features/tabs";
-import { registerBookmarkCommands } from "./bookmarkCommands";
+import { registerBookmarksCommands } from "./bookmarkCommands";
 
 vi.mock("@workspace/platform", () => ({
   invoke: vi.fn().mockResolvedValue(undefined),
@@ -63,7 +63,7 @@ describe("bookmark grouping commands", () => {
     useTabsStore.getState().reset();
     useBookmarksStore.setState({ items: [], collapsedGroups: {} });
     useSearchStore.setState({ searchQuery: "", dockSearchQuery: "", isSearchOpen: false });
-    registerBookmarkCommands();
+    registerBookmarksCommands();
   });
 
   it("hides context-dependent commands until their context exists", () => {
@@ -112,6 +112,41 @@ describe("bookmark grouping commands", () => {
         }),
       }),
     );
+  });
+
+  it("creates a target group in place and files the active note into it with a custom title", async () => {
+    useTabsStore.getState().openTab({
+      path: "Projects/Roadmap.md",
+      title: "Roadmap",
+      viewType: "markdown",
+    });
+
+    const step = commandService.getPaletteStep("bookmarks:bookmark-active");
+    const options = await step!.loadItems();
+    const create = options.find((option) => option.name === "Create new group");
+    expect(create).toBeDefined();
+
+    const nameStep = await create!.onSelect("");
+    expect(nameStep?.inputMode).toBe(true);
+    const createGroup = (await nameStep!.loadItems())[0]!;
+    const titleStep = await createGroup.onSelect("Work");
+    expect(titleStep?.inputMode).toBe(true);
+
+    const confirm = (await titleStep!.loadItems())[0]!;
+    await confirm.onSelect("Roadmap note");
+
+    const work = useBookmarksStore
+      .getState()
+      .items.find((item) => item.type === "group" && item.title === "Work");
+    expect(work?.type).toBe("group");
+    if (work?.type === "group") {
+      expect(work.items).toHaveLength(1);
+      expect(work.items[0]).toMatchObject({
+        type: "file",
+        path: "Projects/Roadmap.md",
+        title: "Roadmap note",
+      });
+    }
   });
 
   it("bookmarks the active note's folder and active search at the root with default titles", async () => {

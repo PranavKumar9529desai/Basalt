@@ -7,7 +7,7 @@ let registered = false;
  * Registers this module's palette commands. Idempotent; called once from
  * `app-shell/contributions.ts` so importing a barrel never has side effects.
  */
-export function registerBookmarksCommands(): void {
+export function registerBookmarkGroupCommands(): void {
   if (registered) return;
   registered = true;
 

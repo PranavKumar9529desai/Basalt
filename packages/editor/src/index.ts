@@ -76,7 +76,7 @@ export {
 } from "./editor-settings";
 export type { EditorSettings } from "./editor-settings";
 export { findSubpathOffset } from "./preview/subpath";
-export { collectNoteOutline } from "./preview/outline";
+export { collectNoteOutline, headingText } from "./preview/outline";
 export type { NoteOutline } from "./preview/outline";
 export { captureFoldInfo, foldEffectsFor } from "./preview/fold-state";
 export { bodyStart } from "./frontmatter/body-start";

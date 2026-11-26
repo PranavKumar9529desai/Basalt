@@ -364,67 +364,84 @@ export function foldAllTargets(view: EditorView): boolean {
   return true;
 }
 
-function foldedTargetKeys(state: EditorState): Set<string> {
-  const keys = new Set<string>();
+interface FoldTarget {
+  from: number;
+  to: number;
+  depth: number;
+}
+
+/** Folded ranges keyed by start position, without string serialization. */
+function foldedTargetKeys(state: EditorState): Map<number, Set<number>> {
+  const keys = new Map<number, Set<number>>();
   foldedRanges(state).between(0, state.doc.length, (from, to) => {
-    keys.add(`${from}:${to}`);
+    const ends = keys.get(from);
+    if (ends) ends.add(to);
+    else keys.set(from, new Set([to]));
   });
   return keys;
 }
 
-/** Fold targets with their nesting depth in the outline, so fold more/less
- *  can move one level at a time instead of snapping to fold/unfold all. */
-function outlineWithDepth(
-  state: EditorState,
-): { from: number; to: number; depth: number }[] {
-  const targets = collectFoldTargets(state, 0, state.doc.length);
-  return targets.map((range) => ({
-    ...range,
-    depth: targets.filter(
-      (other) => other.from < range.from && other.to >= range.to,
-    ).length,
-  }));
+function isFolded(
+  keys: Map<number, Set<number>>,
+  range: { from: number; to: number },
+): boolean {
+  return keys.get(range.from)?.has(range.to) ?? false;
 }
 
-/** Fold the shallowest unfolded targets. Repeated calls walk deeper into the
- *  outline; targets already folded keep their state. */
-export function foldMore(view: EditorView): boolean {
+/** Outline targets with nesting depth in one pass over the sorted ranges. */
+function outlineWithDepth(state: EditorState): FoldTarget[] {
+  const targets = collectFoldTargets(state, 0, state.doc.length);
+  const enclosing: FoldTarget[] = [];
+  const withDepth: FoldTarget[] = [];
+  for (const range of targets) {
+    while (
+      enclosing.length > 0 &&
+      enclosing[enclosing.length - 1]!.to < range.from
+    ) {
+      enclosing.pop();
+    }
+    const target = { ...range, depth: enclosing.length };
+    withDepth.push(target);
+    enclosing.push(target);
+  }
+  return withDepth;
+}
+
+/** One outline level of fold more/less: the shallowest unfolded or the
+ *  deepest folded targets, keeping already-folded sections as they are. */
+function foldByDepth(view: EditorView, deeper: boolean): boolean {
   forceParsing(view, view.state.doc.length, 5000);
   const state = view.state;
   const folded = foldedTargetKeys(state);
-  const candidates = outlineWithDepth(state).filter(
-    (range) => !folded.has(`${range.from}:${range.to}`),
+  const candidates = outlineWithDepth(state).filter((range) =>
+    deeper ? !isFolded(folded, range) : isFolded(folded, range),
   );
   if (candidates.length === 0) return false;
 
-  const depth = Math.min(...candidates.map((range) => range.depth));
+  const depths = candidates.map((range) => range.depth);
+  const depth = deeper ? Math.min(...depths) : Math.max(...depths);
   const effects: StateEffect<unknown>[] = candidates
     .filter((range) => range.depth === depth)
-    .map((range) => foldEffect.of({ from: range.from, to: range.to }));
-  if (!state.field(foldState, false)) {
+    .map((range) =>
+      deeper
+        ? foldEffect.of({ from: range.from, to: range.to })
+        : unfoldEffect.of({ from: range.from, to: range.to }),
+    );
+  if (deeper && !state.field(foldState, false)) {
     effects.push(StateEffect.appendConfig.of(codeFolding()));
   }
   view.dispatch({ effects });
   return true;
 }
 
-/** Unfold the deepest folded targets. Repeated calls walk back out of the
- *  outline, one level at a time. */
-export function foldLess(view: EditorView): boolean {
-  forceParsing(view, view.state.doc.length, 5000);
-  const state = view.state;
-  const folded = foldedTargetKeys(state);
-  const candidates = outlineWithDepth(state).filter((range) =>
-    folded.has(`${range.from}:${range.to}`),
-  );
-  if (candidates.length === 0) return false;
+/** Fold the shallowest unfolded targets, one outline level per call. */
+export function foldMore(view: EditorView): boolean {
+  return foldByDepth(view, true);
+}
 
-  const depth = Math.max(...candidates.map((range) => range.depth));
-  const effects = candidates
-    .filter((range) => range.depth === depth)
-    .map((range) => unfoldEffect.of({ from: range.from, to: range.to }));
-  view.dispatch({ effects });
-  return true;
+/** Unfold the deepest folded targets, one outline level per call. */
+export function foldLess(view: EditorView): boolean {
+  return foldByDepth(view, false);
 }
 
 /** Unfold ranges whose provider was just turned off. Run beside the settings

@@ -20,12 +20,12 @@
 import { registerBenchmarkEntries } from "../shared";
 import { registerOnboardingCommands } from "../shared";
 import {
-  registerBookmarkCommands,
+  registerBookmarksCommands,
   registerVaultAdvancedCommands,
   registerVaultFileCommands,
   registerWorkspaceCommands,
 } from "../shared";
-import { registerBookmarksCommands } from "../features/bookmarks";
+import { registerBookmarkGroupCommands } from "../features/bookmarks";
 import { registerBasesCommands, setBaseOpener } from "../features/bases";
 import { openNote } from "../shared/actions/workspaceActions";
 import { registerSearchCommands } from "../features/search";
@@ -41,11 +41,11 @@ export function runBootContributions(): void {
   // Tabs / panes / editor / graph / workspace commands.
   registerWorkspaceCommands();
   registerVaultFileCommands();
-  registerBookmarkCommands();
+  registerBookmarksCommands();
   registerVaultAdvancedCommands();
 
   // Feature-local palette entries.
-  registerBookmarksCommands();
+  registerBookmarkGroupCommands();
   setBaseOpener((path) => openNote(path));
   registerBasesCommands();
   registerSearchCommands();
