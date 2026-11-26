@@ -2,7 +2,14 @@ import { EditorState, type Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 
 import { editorBenchmarkState } from "./benchmarkState";
+import { editorPerfDriver } from "./editor-perf-driver";
+
 export { editorBenchmarkState };
+export {
+  nextFrame,
+  scrollAnchorIntoView,
+  scrollAnchorIntoViewSync,
+} from "./editor-perf-driver";
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -142,52 +149,6 @@ export interface TypingBenchmarkOptions {
   extensions?: Extension[];
 }
 
-function percentile(sorted: number[], p: number): number {
-  const idx = Math.min(
-    sorted.length - 1,
-    Math.max(0, Math.ceil(p * sorted.length) - 1),
-  );
-  return sorted[idx];
-}
-
-/**
- * Put `pos` on screen and return it.
- *
- * CodeMirror only materializes DOM for the viewport, so a keystroke at an
- * off-screen position dispatches without touching a rendered node: no
- * decoration pass, no live-preview widget, no style write. Measuring there
- * prices an UNRENDERED document — and prices the largest documents cheapest,
- * because the further the anchor sits past the fold the less of the pipeline
- * runs. Every loop below types 40% into the doc, which is off screen for
- * anything past a few KB, so this is not optional.
- *
- * `scrollIntoView` on the selection spec is the CM-sanctioned path, but the
- * scroll lands in the measure phase, so scrollTop is set directly too, and
- * the viewport is re-read afterwards: a stale read here would silently
- * restore the off-screen measurement this helper exists to prevent.
- */
-function scrollAnchorIntoView(view: EditorView, pos: number): number {
-  view.dispatch({ selection: { anchor: pos }, scrollIntoView: true });
-  const target = view.lineBlockAt(pos).top;
-  if (Math.abs(view.scrollDOM.scrollTop - target) > 1) {
-    view.scrollDOM.scrollTop = target;
-  }
-  const vp = view.viewport;
-  if (pos < vp.from || pos > vp.to) {
-    // Landing a line outside the viewport is normal (the anchor sits on the
-    // boundary line); a whole document away means the scroll did not take.
-    const slack =
-      view.state.doc.lineAt(vp.from).length +
-      view.state.doc.lineAt(vp.to).length;
-    if (pos < vp.from - slack || pos > vp.to + slack) {
-      throw new Error(
-        `benchmark anchor ${pos} is outside the viewport [${vp.from}, ${vp.to}] — the measurement would price unrendered text`,
-      );
-    }
-  }
-  return pos;
-}
-
 /**
  * Run the typing benchmark against the live view — measures the real
  * per-keystroke cost of the full extension stack (live preview, wikilinks,
@@ -244,7 +205,7 @@ export function runTypingBenchmark(
       // against the field's own path log: changes-only → lazy-map, changes
       // + selection → full-rebuild. A real typist pays the walk later, on the
       // idle tick, not here.
-      let pos = scrollAnchorIntoView(
+      let pos = editorPerfDriver.scrollAnchorIntoViewSync(
         view,
         Math.floor(view.state.doc.length * 0.4),
       );
@@ -274,8 +235,8 @@ export function runTypingBenchmark(
         setDocMs,
         samples: samples.length,
         meanMs: mean,
-        p50Ms: percentile(samples, 0.5),
-        p95Ms: percentile(samples, 0.95),
+        p50Ms: editorPerfDriver.percentile(samples, 0.5),
+        p95Ms: editorPerfDriver.percentile(samples, 0.95),
         maxMs: samples[samples.length - 1],
       });
     }

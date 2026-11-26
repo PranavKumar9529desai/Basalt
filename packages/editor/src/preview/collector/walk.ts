@@ -44,7 +44,7 @@ import {
 } from "./constants";
 import { makeCollector } from "./range-collector";
 import { iterateWindow, clampWindow, type PreviewWindow } from "./window";
-import { rebuildStats } from "../../perf/rebuild-stats";
+import { noteDocBytes, rebuildStats } from "../../perf/rebuild-stats";
 import type { PreviewBuild } from "./preview-state";
 import { dispatchNodeCategory } from "./dispatch";
 import { unparsedPlaceholder } from "../unparsed-placeholder";
@@ -181,6 +181,7 @@ export function buildPreviewWindow(
           node.from,
           Math.min(node.to, node.from + 9),
         );
+        noteDocBytes(sample.length);
         if (sample.startsWith("#######") || sample.startsWith(" #######")) {
           (heading7Candidates ??= []).push(doc.lineAt(node.from).number);
         }
@@ -188,6 +189,7 @@ export function buildPreviewWindow(
       // Footnote definitions share the Paragraph node; the line class is the
       // whole presentation (no auto-numbered list yet).
       const firstLine = doc.lineAt(node.from);
+      noteDocBytes(firstLine.text.length);
       if (/^\[\^[^\]]+\]:/.test(firstLine.text)) {
         for (
           let ln = firstLine.number;
@@ -291,8 +293,10 @@ export function buildPreviewWindow(
     const endLine = doc.lineAt(w.to);
     let line = startLine;
     while (line.number <= endLine.number) {
-      if (line.text.includes("#")) {
-        handleTagsInLine(line.from, line.text, ctx.codeBlockRanges, collector);
+      const lineText = line.text;
+      noteDocBytes(lineText.length);
+      if (lineText.includes("#")) {
+        handleTagsInLine(line.from, lineText, ctx.codeBlockRanges, collector);
       }
       if (line.number >= endLine.number || line.to >= doc.length) break;
       line = doc.lineAt(line.to + 1);

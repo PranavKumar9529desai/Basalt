@@ -9,6 +9,14 @@ import {
 } from "./rebuild-stats";
 import { editorBenchmarkState } from "./benchmarkState";
 import { Transaction } from "@codemirror/state";
+import { editorPerfDriver } from "./editor-perf-driver";
+
+export { nextFrame, scrollAnchorIntoView } from "./editor-perf-driver";
+export {
+  getFrameTimeouts,
+  getMeasureCount,
+  resetMeasureCount,
+} from "./editor-perf-driver";
 
 /**
  * Layout probe — the half of keystroke cost that `runTypingBenchmark` cannot
@@ -69,15 +77,6 @@ export interface LayoutProbeRow {
    * backgrounded and the frame column is not trustworthy. */
   frameTimeouts: number;
   setDocMs: number;
-}
-
-function percentile(sorted: number[], p: number): number {
-  if (sorted.length === 0) return 0;
-  const idx = Math.min(
-    sorted.length - 1,
-    Math.max(0, Math.floor(sorted.length * p)),
-  );
-  return sorted[idx];
 }
 
 function mulberry32(seed: number): () => number {
@@ -168,44 +167,6 @@ export function generateShapedDoc(
   return parts.join("\n\n");
 }
 
-/** `requestMeasure` calls made through this view instance. */
-let measureCount = 0;
-export function resetMeasureCount(): void {
-  measureCount = 0;
-}
-export function getMeasureCount(): number {
-  return measureCount;
-}
-
-/**
- * Resolve on the next animation frame, but never hang: a backgrounded or
- * occluded window has its rAF callbacks throttled to zero, which would park
- * the probe forever waiting for a frame that never arrives. The timeout keeps
- * the run finite and lets the caller record that the frame number is not
- * trustworthy (run the probe with the window foregrounded).
- */
-let frameTimeouts = 0;
-export function getFrameTimeouts(): number {
-  return frameTimeouts;
-}
-
-const nextFrame = (): Promise<void> =>
-  new Promise<void>((resolve) => {
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      resolve();
-    };
-    if (typeof requestAnimationFrame === "function") {
-      requestAnimationFrame(finish);
-    }
-    setTimeout(() => {
-      if (!done) frameTimeouts += 1;
-      finish();
-    }, 250);
-  });
-
 /**
  * Async: each sample spans a frame so measure/layout land inside it.
  * The live document is restored afterwards (benchmark docs are never saved).
@@ -228,11 +189,7 @@ export async function runLayoutProbe(
   const originalAnchor = originalState.selection.main.anchor;
 
   // Count measure requests issued by CM or by block widgets on this view.
-  const originalRequestMeasure = view.requestMeasure.bind(view);
-  view.requestMeasure = (...args: Parameters<EditorView["requestMeasure"]>) => {
-    measureCount += 1;
-    return originalRequestMeasure(...args);
-  };
+  const restoreMeasure = editorPerfDriver.instrumentRequestMeasure(view);
 
   const rows: LayoutProbeRow[] = [];
   try {
@@ -244,14 +201,21 @@ export async function runLayoutProbe(
           changes: { from: 0, to: view.state.doc.length, insert: doc },
         });
         const setDocMs = performance.now() - t0;
-        await nextFrame();
+        await editorPerfDriver.nextFrame();
 
-        // Anchor in the middle so keystroke edits hit rendered lines.
-        let pos = Math.floor(view.state.doc.length * 0.4);
+        // Scroll the anchor into the visible viewport before measuring:
+        // CodeMirror only materializes DOM there, and the layout probe is the
+        // half of keystroke cost the synchronous benchmark cannot see. Typing
+        // offscreen would price unrendered text and skip live-preview and
+        // block-widget rebuilds entirely on the large tiers.
+        let pos = await editorPerfDriver.scrollAnchorIntoView(
+          view,
+          Math.floor(view.state.doc.length * 0.4),
+        );
         const dispatchSamples: number[] = [];
         const frameSamples: number[] = [];
-        const timeoutsBefore = getFrameTimeouts();
-        resetMeasureCount();
+        const timeoutsBefore = editorPerfDriver.getFrameTimeouts();
+        editorPerfDriver.resetMeasureCount();
         resetRebuildStats();
         const wasBenchmarking = editorBenchmarkState.active;
         editorBenchmarkState.active = true;
@@ -260,7 +224,7 @@ export async function runLayoutProbe(
           // Warmup edits prime the parse and the height map; counting them
           // would inflate every per-keystroke metric.
           if (i === warmup) {
-            resetMeasureCount();
+            editorPerfDriver.resetMeasureCount();
             resetRebuildStats();
           }
           const s = performance.now();
@@ -273,7 +237,7 @@ export async function runLayoutProbe(
           });
           const d = performance.now() - s;
           pos += 1;
-          await nextFrame();
+          await editorPerfDriver.nextFrame();
           if (i < warmup) continue;
           dispatchSamples.push(d);
           frameSamples.push(performance.now() - s);
@@ -282,16 +246,18 @@ export async function runLayoutProbe(
         editorBenchmarkState.active = wasBenchmarking;
         dispatchSamples.sort((a, b) => a - b);
         frameSamples.sort((a, b) => a - b);
-        const timeoutsThisRun = getFrameTimeouts() - timeoutsBefore;
+        const timeoutsThisRun =
+          editorPerfDriver.getFrameTimeouts() - timeoutsBefore;
         rows.push({
           shape,
           sizeBytes: size,
           samples: dispatchSamples.length,
-          dispatchP50Ms: percentile(dispatchSamples, 0.5),
-          dispatchP95Ms: percentile(dispatchSamples, 0.95),
-          frameP50Ms: percentile(frameSamples, 0.5),
-          frameP95Ms: percentile(frameSamples, 0.95),
-          measuresPerKeystroke: measureCount / Math.max(1, keystrokes),
+          dispatchP50Ms: editorPerfDriver.percentile(dispatchSamples, 0.5),
+          dispatchP95Ms: editorPerfDriver.percentile(dispatchSamples, 0.95),
+          frameP50Ms: editorPerfDriver.percentile(frameSamples, 0.5),
+          frameP95Ms: editorPerfDriver.percentile(frameSamples, 0.95),
+          measuresPerKeystroke:
+            editorPerfDriver.getMeasureCount() / Math.max(1, keystrokes),
           buildsPerKeystroke: rebuildStats.builds / Math.max(1, keystrokes),
           widgetsPerKeystroke: rebuildStats.widgets / Math.max(1, keystrokes),
           toDomPerKeystroke: rebuildStats.toDom / Math.max(1, keystrokes),
@@ -315,7 +281,7 @@ export async function runLayoutProbe(
       }
     }
   } finally {
-    view.requestMeasure = originalRequestMeasure;
+    restoreMeasure();
     view.dispatch({
       changes: { from: 0, to: view.state.doc.length, insert: original },
       selection: { anchor: Math.min(originalAnchor, original.length) },

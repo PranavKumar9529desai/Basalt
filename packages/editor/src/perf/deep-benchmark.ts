@@ -10,6 +10,10 @@ import { EditorState, type Extension, Transaction } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 
 import { editorBenchmarkState } from "./benchmarkState";
+import { editorPerfDriver } from "./editor-perf-driver";
+
+export { nextFrame, scrollAnchorIntoView } from "./editor-perf-driver";
+
 import {
   type ContentProfile,
   SIZE_TIERS,
@@ -95,53 +99,8 @@ export interface DeepIsolationVariant {
 }
 
 // ---------------------------------------------------------------------------
-// nextFrame
-// ---------------------------------------------------------------------------
-
-let frameTimeouts = 0;
-
-export function nextFrame(): Promise<void> {
-  return new Promise<void>((resolve) => {
-    let done = false;
-    const finish = () => {
-      if (done) return;
-      done = true;
-      resolve();
-    };
-    if (typeof requestAnimationFrame === "function") {
-      requestAnimationFrame(finish);
-    }
-    setTimeout(() => {
-      if (!done) frameTimeouts += 1;
-      finish();
-    }, 250);
-  });
-}
-
-// ---------------------------------------------------------------------------
 // Viewport + syntax-tree anchor resolution
 // ---------------------------------------------------------------------------
-
-function scrollAnchorIntoView(view: EditorView, pos: number): number {
-  const clamped = Math.max(0, Math.min(pos, view.state.doc.length));
-  view.dispatch({ selection: { anchor: clamped }, scrollIntoView: true });
-  const target = view.lineBlockAt(clamped).top;
-  if (Math.abs(view.scrollDOM.scrollTop - target) > 1) {
-    view.scrollDOM.scrollTop = target;
-  }
-  const vp = view.viewport;
-  if (clamped < vp.from || clamped > vp.to) {
-    const slack =
-      view.state.doc.lineAt(vp.from).length +
-      view.state.doc.lineAt(vp.to).length;
-    if (clamped < vp.from - slack || clamped > vp.to + slack) {
-      throw new Error(
-        `benchmark anchor ${clamped} is outside the viewport [${vp.from}, ${vp.to}]`,
-      );
-    }
-  }
-  return clamped;
-}
 
 const WIDGET_NODE_NAMES = new Set([
   "BlockMath",
@@ -152,12 +111,15 @@ const WIDGET_NODE_NAMES = new Set([
   "EmbedMark",
 ]);
 
-function findSyntaxAnchor(
+async function findSyntaxAnchor(
   view: EditorView,
   targetNames: Set<string>,
   fallbackPos: number,
-): number {
-  const scrolled = scrollAnchorIntoView(view, fallbackPos);
+): Promise<number> {
+  const scrolled = await editorPerfDriver.scrollAnchorIntoView(
+    view,
+    fallbackPos,
+  );
   const vp = view.viewport;
   const tree = syntaxTree(view.state);
   let found: number | null = null;
@@ -176,17 +138,17 @@ function findSyntaxAnchor(
   });
 
   if (found !== null) {
-    return scrollAnchorIntoView(view, found);
+    return editorPerfDriver.scrollAnchorIntoView(view, found);
   }
   return scrolled;
 }
 
-function resolveScenarioAnchor(
+async function resolveScenarioAnchor(
   view: EditorView,
   scenario: InteractionScenario,
-): number {
+): Promise<number> {
   if (scenario === "scroll-then-type") {
-    return scrollAnchorIntoView(
+    return editorPerfDriver.scrollAnchorIntoView(
       view,
       Math.floor(view.state.doc.length * 0.75),
     );
@@ -201,19 +163,6 @@ function resolveScenarioAnchor(
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-function captureResources(view: EditorView): {
-  heapKB: number | null;
-  domNodes: number;
-} {
-  const mem = (
-    performance as unknown as { memory?: { usedJSHeapSize: number } }
-  ).memory;
-  return {
-    heapKB: mem ? mem.usedJSHeapSize / 1024 : null,
-    domNodes: view.dom.querySelectorAll("*").length,
-  };
-}
 
 function stepEdit(
   view: EditorView,
@@ -238,13 +187,49 @@ function stepEdit(
   return pos + 1;
 }
 
-function percentile(sorted: number[], p: number): number {
-  if (sorted.length === 0) return 0;
-  const idx = Math.min(
-    sorted.length - 1,
-    Math.max(0, Math.ceil(p * sorted.length) - 1),
-  );
-  return sorted[idx];
+/** A failed scenario still produces a row so the run has an auditable gap. */
+function errorRow(
+  opts: DeepBenchmarkOptions,
+  profile: ContentProfile,
+  scenario: InteractionScenario,
+  sizeBytes: number,
+  err: unknown,
+): DeepBenchmarkRow {
+  return {
+    variant: opts.variant,
+    error: err instanceof Error ? `${err.name}: ${err.message}` : String(err),
+    profile,
+    scenario,
+    sizeBytes,
+    setDocMs: 0,
+    samples: 0,
+    dispatchP50Ms: 0,
+    dispatchP95Ms: 0,
+    dispatchMaxMs: 0,
+    frameP50Ms: 0,
+    frameP95Ms: 0,
+    frameMaxMs: 0,
+    frameTimeouts: 0,
+    buildsPerKey: 0,
+    rangesPerKey: 0,
+    widgetRangesPerKey: 0,
+    nodesPerKey: 0,
+    docBytesPerKey: 0,
+    widgetsPerKey: 0,
+    toDomPerKey: 0,
+    eqHitsPerKey: 0,
+    eqMissesPerKey: 0,
+    widgetDomReuse: null,
+    widgetEqHitRate: null,
+    measuresPerKey: 0,
+    measureSites: {
+      "block-controller": 0,
+      "embed-media": 0,
+      capabilities: 0,
+    },
+    heapDeltaKB: null,
+    domNodeDelta: null,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -279,12 +264,7 @@ export async function runDeepBenchmark(
     lens.attach(view);
   }
 
-  let measureCount = 0;
-  const originalRequestMeasure = view.requestMeasure.bind(view);
-  view.requestMeasure = (...args: Parameters<EditorView["requestMeasure"]>) => {
-    measureCount += 1;
-    return originalRequestMeasure(...args);
-  };
+  const restoreMeasure = editorPerfDriver.instrumentRequestMeasure(view);
 
   const prevActive = editorBenchmarkState.active;
   editorBenchmarkState.active = true;
@@ -307,107 +287,120 @@ export async function runDeepBenchmark(
         for (const scenario of scenarios) {
           if (scenario === "scroll-then-type" && size < 1024 * 1024) continue;
 
-          const t0 = performance.now();
-          view.dispatch({
-            changes: { from: 0, to: view.state.doc.length, insert: doc },
-          });
-          const setDocMs = performance.now() - t0;
-          await nextFrame();
+          try {
+            const t0 = performance.now();
+            view.dispatch({
+              changes: { from: 0, to: view.state.doc.length, insert: doc },
+            });
+            const setDocMs = performance.now() - t0;
+            await editorPerfDriver.nextFrame();
 
-          let pos = resolveScenarioAnchor(view, scenario);
-          if (scenario === "scroll-then-type") {
-            await nextFrame();
+            let pos = await resolveScenarioAnchor(view, scenario);
+            if (scenario === "scroll-then-type") {
+              await editorPerfDriver.nextFrame();
+            }
+
+            const resBefore = editorPerfDriver.captureResources(view);
+
+            for (let i = 0; i < warmup; i++) {
+              pos = stepEdit(view, scenario, pos);
+              await editorPerfDriver.nextFrame();
+            }
+
+            const timeoutsBefore = editorPerfDriver.getFrameTimeouts();
+            editorPerfDriver.resetMeasureCount();
+            resetRebuildStats();
+            lens.reset();
+
+            const dispatchSamples: number[] = [];
+            const frameSamples: number[] = [];
+
+            for (let i = 0; i < keystrokes; i++) {
+              if (scenario === "delete-burst" && pos < 1) break;
+              const s = performance.now();
+              pos = stepEdit(view, scenario, pos);
+              const dispatchMs = performance.now() - s;
+              await editorPerfDriver.nextFrame();
+              const frameMs = performance.now() - s;
+
+              dispatchSamples.push(dispatchMs);
+              frameSamples.push(frameMs);
+            }
+
+            const resAfter = editorPerfDriver.captureResources(view);
+            const lensSnap = lens.snapshot();
+
+            dispatchSamples.sort((a, b) => a - b);
+            frameSamples.sort((a, b) => a - b);
+
+            const n = Math.max(1, dispatchSamples.length);
+
+            rows.push({
+              variant: opts.variant,
+              profile,
+              scenario,
+              sizeBytes: size,
+              setDocMs,
+              samples: dispatchSamples.length,
+
+              dispatchP50Ms: editorPerfDriver.percentile(dispatchSamples, 0.5),
+              dispatchP95Ms: editorPerfDriver.percentile(dispatchSamples, 0.95),
+              dispatchMaxMs: dispatchSamples[dispatchSamples.length - 1] ?? 0,
+              frameP50Ms: editorPerfDriver.percentile(frameSamples, 0.5),
+              frameP95Ms: editorPerfDriver.percentile(frameSamples, 0.95),
+              frameMaxMs: frameSamples[frameSamples.length - 1] ?? 0,
+              frameTimeouts:
+                editorPerfDriver.getFrameTimeouts() - timeoutsBefore,
+
+              buildsPerKey: rebuildStats.builds / n,
+              rangesPerKey: rebuildStats.ranges / n,
+              widgetRangesPerKey: rebuildStats.widgetRanges / n,
+              nodesPerKey: rebuildStats.nodesVisited / n,
+              docBytesPerKey: rebuildStats.docBytesVisited / n,
+              widgetsPerKey: rebuildStats.widgets / n,
+              toDomPerKey: rebuildStats.toDom / n,
+              eqHitsPerKey: rebuildStats.eqHits / n,
+              eqMissesPerKey: rebuildStats.eqMisses / n,
+              widgetDomReuse: widgetDomReuse(),
+              widgetEqHitRate: widgetEqHitRate(),
+
+              measuresPerKey: editorPerfDriver.getMeasureCount() / n,
+              measureSites: { ...lensSnap.measures },
+
+              heapDeltaKB:
+                resBefore.heapKB != null && resAfter.heapKB != null
+                  ? resAfter.heapKB - resBefore.heapKB
+                  : null,
+              domNodeDelta: resAfter.domNodes - resBefore.domNodes,
+            });
+          } catch (err) {
+            rows.push(errorRow(opts, profile, scenario, size, err));
+          } finally {
+            try {
+              view.dispatch({
+                changes: {
+                  from: 0,
+                  to: view.state.doc.length,
+                  insert: originalDoc,
+                },
+                selection: {
+                  anchor: Math.min(originalAnchor, originalDoc.length),
+                },
+              });
+            } catch {
+              editorPerfDriver.restoreEditorState(view, originalState);
+            }
           }
-
-          const resBefore = captureResources(view);
-
-          for (let i = 0; i < warmup; i++) {
-            pos = stepEdit(view, scenario, pos);
-            await nextFrame();
-          }
-
-          const timeoutsBefore = frameTimeouts;
-          measureCount = 0;
-          resetRebuildStats();
-          lens.reset();
-
-          const dispatchSamples: number[] = [];
-          const frameSamples: number[] = [];
-
-          for (let i = 0; i < keystrokes; i++) {
-            if (scenario === "delete-burst" && pos < 1) break;
-            const s = performance.now();
-            pos = stepEdit(view, scenario, pos);
-            const dispatchMs = performance.now() - s;
-            await nextFrame();
-            const frameMs = performance.now() - s;
-
-            dispatchSamples.push(dispatchMs);
-            frameSamples.push(frameMs);
-          }
-
-          const resAfter = captureResources(view);
-          const lensSnap = lens.snapshot();
-
-          dispatchSamples.sort((a, b) => a - b);
-          frameSamples.sort((a, b) => a - b);
-
-          const n = Math.max(1, dispatchSamples.length);
-
-          rows.push({
-            variant: opts.variant,
-            profile,
-            scenario,
-            sizeBytes: size,
-            setDocMs,
-            samples: dispatchSamples.length,
-
-            dispatchP50Ms: percentile(dispatchSamples, 0.5),
-            dispatchP95Ms: percentile(dispatchSamples, 0.95),
-            dispatchMaxMs: dispatchSamples[dispatchSamples.length - 1] ?? 0,
-            frameP50Ms: percentile(frameSamples, 0.5),
-            frameP95Ms: percentile(frameSamples, 0.95),
-            frameMaxMs: frameSamples[frameSamples.length - 1] ?? 0,
-            frameTimeouts: frameTimeouts - timeoutsBefore,
-
-            buildsPerKey: rebuildStats.builds / n,
-            rangesPerKey: rebuildStats.ranges / n,
-            widgetRangesPerKey: rebuildStats.widgetRanges / n,
-            nodesPerKey: rebuildStats.nodesVisited / n,
-            docBytesPerKey: rebuildStats.docBytesVisited / n,
-            widgetsPerKey: rebuildStats.widgets / n,
-            toDomPerKey: rebuildStats.toDom / n,
-            eqHitsPerKey: rebuildStats.eqHits / n,
-            eqMissesPerKey: rebuildStats.eqMisses / n,
-            widgetDomReuse: widgetDomReuse(),
-            widgetEqHitRate: widgetEqHitRate(),
-
-            measuresPerKey: measureCount / n,
-            measureSites: { ...lensSnap.measures },
-
-            heapDeltaKB:
-              resBefore.heapKB != null && resAfter.heapKB != null
-                ? resAfter.heapKB - resBefore.heapKB
-                : null,
-            domNodeDelta: resAfter.domNodes - resBefore.domNodes,
-          });
         }
       }
     }
     specSummary = lens.specSummary();
   } finally {
-    view.requestMeasure = originalRequestMeasure;
+    restoreMeasure();
     if (!wasLensAttached) {
       lens.detach();
     }
-    if (opts.extensions) {
-      view.setState(originalState);
-    } else {
-      view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert: originalDoc },
-        selection: { anchor: Math.min(originalAnchor, originalDoc.length) },
-      });
-    }
+    editorPerfDriver.restoreEditorState(view, originalState);
     editorBenchmarkState.active = prevActive;
   }
 
@@ -481,53 +474,19 @@ export async function runDeepIsolationBenchmark(
       }
     } catch (err) {
       rows.push({
-        variant: variant.name,
-        error: err instanceof Error ? `${err.name}: ${err.message}` : String(err),
-        profile: "heavy-mixed",
-        scenario: "prose-type",
-        sizeBytes: 0,
-        setDocMs: 0,
-        samples: 0,
-        dispatchP50Ms: 0,
-        dispatchP95Ms: 0,
-        dispatchMaxMs: 0,
-        frameP50Ms: 0,
-        frameP95Ms: 0,
-        frameMaxMs: 0,
-        frameTimeouts: 0,
-        buildsPerKey: 0,
-        rangesPerKey: 0,
-        widgetRangesPerKey: 0,
-        nodesPerKey: 0,
-        docBytesPerKey: 0,
-        widgetsPerKey: 0,
-        toDomPerKey: 0,
-        eqHitsPerKey: 0,
-        eqMissesPerKey: 0,
-        widgetDomReuse: null,
-        widgetEqHitRate: null,
-        measuresPerKey: 0,
-        measureSites: {
-          "block-controller": 0,
-          "embed-media": 0,
-          capabilities: 0,
-        },
-        heapDeltaKB: null,
-        domNodeDelta: null,
+        ...errorRow(
+          { ...opts, variant: variant.name },
+          "heavy-mixed",
+          "prose-type",
+          0,
+          err,
+        ),
       });
-      try {
-        view.setState(originalState);
-      } catch {
-        // Best-effort state restoration.
-      }
+      editorPerfDriver.restoreEditorState(view, originalState);
     }
   }
 
-  try {
-    view.setState(originalState);
-  } catch {
-    // Best-effort final restoration.
-  }
+  editorPerfDriver.restoreEditorState(view, originalState);
 
   return {
     rows,
