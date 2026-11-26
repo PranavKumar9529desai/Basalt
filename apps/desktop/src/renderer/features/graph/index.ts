@@ -5,4 +5,3 @@ export { Graph } from "./components/Graph";
 export { useGraphControlsStore } from "./store";
 export { graphBenchHandle } from "./lib/benchState";
 export type { GraphBenchHandle } from "./lib/benchState";
-export { writeGraphTraceReport } from "./lib/trace";
