@@ -216,6 +216,54 @@
     "icon": "bookmarks-refresh"
   },
   {
+    "id": "bookmarks:create-group",
+    "name": "New Bookmark Group",
+    "category": "Bookmarks",
+    "icon": "folder-plus"
+  },
+  {
+    "id": "bookmarks:collapse-all",
+    "name": "Collapse All Bookmark Groups",
+    "category": "Bookmarks",
+    "icon": "chevron-right"
+  },
+  {
+    "id": "bookmarks:expand-all",
+    "name": "Expand All Bookmark Groups",
+    "category": "Bookmarks",
+    "icon": "chevron-down"
+  },
+  {
+    "id": "bookmarks:bookmark-active",
+    "name": "Bookmark Active Note…",
+    "category": "Bookmarks",
+    "icon": "bookmark-file"
+  },
+  {
+    "id": "bookmarks:bookmark-folder",
+    "name": "Bookmark Active Note's Folder…",
+    "category": "Bookmarks",
+    "icon": "folder"
+  },
+  {
+    "id": "bookmarks:bookmark-search",
+    "name": "Bookmark Active Search…",
+    "category": "Bookmarks",
+    "icon": "search"
+  },
+  {
+    "id": "bookmarks:open",
+    "name": "Open Bookmarked Item…",
+    "category": "Bookmarks",
+    "icon": "external-link"
+  },
+  {
+    "id": "bookmarks:remove-active",
+    "name": "Remove Bookmark for Active Note",
+    "category": "Bookmarks",
+    "icon": "trash"
+  },
+  {
     "id": "tabs:close-active",
     "name": "Close Current Tab",
     "category": "Tabs",

@@ -38,3 +38,10 @@ export type BookmarkItem =
   | BookmarkHeadingItem
   | BookmarkGroupItem;
 
+/** Payload accepted by `addBookmark`, shared with command step providers. */
+export type BookmarkInput =
+  | { type: "file"; path: string; title?: string }
+  | { type: "folder"; path: string; title?: string }
+  | { type: "search"; query: string; title?: string }
+  | { type: "heading"; path: string; subpath: string; title?: string };
+
