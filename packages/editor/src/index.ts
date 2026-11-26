@@ -83,6 +83,8 @@ export { bodyStart } from "./frontmatter/body-start";
 export type { FoldInfo } from "./preview/fold-state";
 export {
   foldAllTargets,
+  foldLess,
+  foldMore,
   foldSettingsFacet,
   toggleFoldTargets,
 } from "./preview/folds";

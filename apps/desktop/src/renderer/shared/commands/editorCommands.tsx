@@ -54,6 +54,7 @@ import {
   registerEditorCommands,
   type EditorCommandDef,
 } from "./editorCommandContext";
+import { registerEditorFoldLineCommands } from "./editorFoldLineCommands";
 import { registerEditorFormatCommands } from "./editorFormatCommands";
 import { registerEditorInsertCommands } from "./editorInsertCommands";
 import { registerEditorLinkCommands } from "./editorLinkCommands";
@@ -420,6 +421,7 @@ const editorCommands: EditorCommandDef[] = [
 registerEditorMenuLayout();
 registerEditorLinkCommands();
 registerEditorCommands(editorCommands);
+registerEditorFoldLineCommands();
 registerEditorFormatCommands();
 registerEditorInsertCommands();
 registerEditorNavInsertCommands();

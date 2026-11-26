@@ -738,6 +738,48 @@
     "icon": "chevrons-up"
   },
   {
+    "id": "editor:toggle-fold",
+    "name": "Toggle fold",
+    "category": "Editor",
+    "icon": "fold"
+  },
+  {
+    "id": "editor:fold-more",
+    "name": "Fold more",
+    "category": "Editor",
+    "icon": "fold-down"
+  },
+  {
+    "id": "editor:fold-less",
+    "name": "Fold less",
+    "category": "Editor",
+    "icon": "chevrons-up"
+  },
+  {
+    "id": "editor:move-line-up",
+    "name": "Move line up",
+    "category": "Editor",
+    "icon": "arrow-up"
+  },
+  {
+    "id": "editor:move-line-down",
+    "name": "Move line down",
+    "category": "Editor",
+    "icon": "arrow-down"
+  },
+  {
+    "id": "editor:join-lines",
+    "name": "Join lines",
+    "category": "Editor",
+    "icon": "pilcrow"
+  },
+  {
+    "id": "editor:toggle-task",
+    "name": "Toggle task status",
+    "category": "Editor",
+    "icon": "list-todo"
+  },
+  {
     "id": "editor:toggle-source-mode",
     "name": "Toggle source mode",
     "category": "Editor",
