@@ -19,7 +19,11 @@
  */
 import { registerBenchmarkEntries } from "../shared";
 import { registerOnboardingCommands } from "../shared";
-import { registerBookmarkCommands, registerWorkspaceCommands } from "../shared";
+import {
+  registerBookmarkCommands,
+  registerVaultFileCommands,
+  registerWorkspaceCommands,
+} from "../shared";
 import { registerBookmarksCommands } from "../features/bookmarks";
 import { registerBasesCommands, setBaseOpener } from "../features/bases";
 import { openNote } from "../shared/actions/workspaceActions";
@@ -35,6 +39,7 @@ export function runBootContributions(): void {
 
   // Tabs / panes / editor / graph / workspace commands.
   registerWorkspaceCommands();
+  registerVaultFileCommands();
   registerBookmarkCommands();
 
   // Feature-local palette entries.

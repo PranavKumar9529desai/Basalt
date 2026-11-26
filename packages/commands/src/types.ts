@@ -27,7 +27,7 @@ export interface CommandPaletteOption {
   isRecent?: boolean;
   /** Optional inline badge rendered after the name (e.g. the active vault). */
   badge?: string;
-  onSelect: (query: string) => void | CommandPaletteStep | Promise<void | CommandPaletteStep>;
+  onSelect: (query?: string) => void | CommandPaletteStep | Promise<void | CommandPaletteStep>;
 }
 
 export interface CommandPaletteStep {

@@ -61,7 +61,7 @@ function createTitleStep(input: BookmarkInput, groupId?: string): CommandPalette
         id: "bookmarks:confirm-title",
         name: "Bookmark here",
         onSelect: (query) => {
-          const title = query.trim();
+          const title = (query ?? "").trim();
           void useBookmarksStore
             .getState()
             .addBookmark(title ? { ...input, title } : input, groupId);

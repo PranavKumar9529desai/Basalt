@@ -1,7 +1,6 @@
 import type { FC, HTMLAttributes, Ref } from "react";
 import type { SashOrientation } from "../../lib/sashInteraction";
 import { cn } from "../../lib/utils";
-import "../../styles/sash.css";
 
 export type SashEdge = "start" | "end" | "bottom";
 

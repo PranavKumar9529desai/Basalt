@@ -9,6 +9,7 @@
 // right after the first painted frame (idle prefetch).
 export { registerWorkspaceCommands } from "./commands/workspaceCommands";
 export { registerBookmarkCommands } from "./commands/bookmarkCommands";
+export { registerVaultFileCommands } from "./commands/vaultFileCommands";
 export { registerOnboardingCommands } from "./commands/onboardingCommands";
 export { registerBenchmarkEntries } from "./benchmarks/registrations";
 

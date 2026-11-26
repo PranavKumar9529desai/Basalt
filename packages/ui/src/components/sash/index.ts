@@ -1,2 +1,2 @@
 export * from "./Sash";
-export * from "./seam";
+export * from "./sashBorder";
