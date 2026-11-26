@@ -34,10 +34,12 @@ export interface CanvasFixture {
 export const CANVAS_DEFAULT_TIER_SIZES = [50, 200, 500, 1000];
 export const CANVAS_STRESS_TIER_SIZE = 2000;
 const HEAVY_TIER_MIN = 500;
+const HEAVY_TIER_COLD_WARMUP = 1;
 const HEAVY_TIER_COLD_REPS = 3;
 
 let repCounter = 0;
 let activeTierId: string | null = null;
+let activeColdOpenWarmup: number | undefined;
 let activeColdOpenReps: number | undefined;
 const sampledTiers = new Set<string>();
 
@@ -54,6 +56,10 @@ export function canvasTierSizes(
   return stress
     ? [...CANVAS_DEFAULT_TIER_SIZES, CANVAS_STRESS_TIER_SIZE]
     : [...CANVAS_DEFAULT_TIER_SIZES];
+}
+
+export function coldOpenWarmupForSize(size: number): number | undefined {
+  return size >= HEAVY_TIER_MIN ? HEAVY_TIER_COLD_WARMUP : undefined;
 }
 
 export function coldOpenRepsForSize(size: number): number | undefined {
@@ -92,6 +98,7 @@ function canvasTier(size: number): TierDef<CanvasFixture> {
   return {
     id,
     build: () => {
+      activeColdOpenWarmup = coldOpenWarmupForSize(size);
       activeColdOpenReps = coldOpenRepsForSize(size);
       return { id, size, name: `bench-canvas-${size}.canvas` };
     },
@@ -112,8 +119,11 @@ const openCold: MountPhase = {
   kind: "mount",
   id: "open-cold",
   note: "open_canvas IPC + JSON.parse + mapToXYFlow + fitView + first paint",
-  // The kernel reads a phase's reps once per tier, after build() has run, so
-  // this cap is per fixture instead of shared across every tier.
+  // The kernel reads a phase's warmup and reps once per tier, after build()
+  // has run, so both caps are per fixture instead of shared across tiers.
+  get warmup() {
+    return activeColdOpenWarmup;
+  },
   get reps() {
     return activeColdOpenReps;
   },
@@ -121,10 +131,11 @@ const openCold: MountPhase = {
 
 export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
   mount: async (h, fixture) => {
-    if (!benchTrace.isEnabled()) {
+    if (!benchTrace.isEnabled() || benchTrace.getWindows().length === 0) {
       sampledTiers.clear();
       repCounter = 0;
-      await benchTrace.setEnabled(true);
+      activeTierId = null;
+      if (!benchTrace.isEnabled()) await benchTrace.setEnabled(true);
     }
     if (!sampledTiers.has(fixture.id)) {
       if (activeTierId) {

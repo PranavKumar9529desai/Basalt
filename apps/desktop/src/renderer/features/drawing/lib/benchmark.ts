@@ -39,6 +39,7 @@ export interface DrawingBenchLeaf {
 
 let repCounter = 0;
 let activeTierId: string | null = null;
+let activeColdOpenWarmup: number | undefined;
 const sampledTiers = new Set<string>();
 
 /**
@@ -69,11 +70,14 @@ export function makeDrawingTiers(
   const sizes = stress ? [50, 200, 500, 1000, 2000] : [50, 200, 500];
   return sizes.map((size) => ({
     id: `${size}-elements`,
-    build: async () => ({
-      id: `${size}-elements`,
-      size,
-      name: `bench-drawing-${size}.excalidraw.md`,
-    }),
+    build: async () => {
+      activeColdOpenWarmup = size >= 500 ? 1 : undefined;
+      return {
+        id: `${size}-elements`,
+        size,
+        name: `bench-drawing-${size}.excalidraw.md`,
+      };
+    },
   }));
 }
 
@@ -172,11 +176,12 @@ ${json}
 
 export const drawingBenchSpec: SurfaceSpec<DrawingBenchLeaf, DrawingFixture> = {
   mount: async (h, fixture) => {
-    if (!benchTrace.isEnabled()) {
+    drawingRunActive = true;
+    if (!benchTrace.isEnabled() || benchTrace.getWindows().length === 0) {
       sampledTiers.clear();
       repCounter = 0;
-      drawingRunActive = true;
-      await benchTrace.setEnabled(true);
+      activeTierId = null;
+      if (!benchTrace.isEnabled()) await benchTrace.setEnabled(true);
     }
     if (!sampledTiers.has(fixture.id)) {
       if (activeTierId) {
@@ -214,6 +219,9 @@ export const drawingBenchSpec: SurfaceSpec<DrawingBenchLeaf, DrawingFixture> = {
       await frame();
       benchTrace.mark("first-paint");
       return { api: api as ExcalidrawImperativeAPI, size: fixture.size };
+    } catch (err) {
+      endDrawingMountScope();
+      throw err;
     } finally {
       setDrawingSpanRecorder(null);
       await benchTrace.endWindow({
@@ -239,8 +247,11 @@ export const drawingBenchSpec: SurfaceSpec<DrawingBenchLeaf, DrawingFixture> = {
     {
       kind: "mount",
       id: "open-cold",
-      // Warmup comes from the suite runner; measured reps are capped here so
-      // the 500-element cold open cannot dominate a combined bench:all run.
+      // 1 warmup + 3 measured on 500+ keeps combined runs fast while still
+      // exercising cold bootstrap separately from warm hydration.
+      get warmup() {
+        return activeColdOpenWarmup;
+      },
       reps: 3,
       note: "read_drawing IPC + JSON.parse + Excalidraw bootstrap + first paint",
     },

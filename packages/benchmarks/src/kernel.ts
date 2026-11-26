@@ -297,6 +297,7 @@ async function runSurfaceSpec(
       for (const phase of spec.phases) {
         emit({ event: "phase-start", tier: tier.id, phase: phase.id });
         try {
+          const phaseWarmup = phase.warmup ?? warmup;
           const phaseReps = phase.reps ?? reps;
           // Cadence right before the phase: a transient delay clears inside the
           // stabilization gate; a persistent stall marks the row contaminated.
@@ -311,7 +312,7 @@ async function runSurfaceSpec(
               hook,
               opened,
               services,
-              warmup,
+              phaseWarmup,
               phaseReps,
               notes,
               emit,
@@ -324,7 +325,7 @@ async function runSurfaceSpec(
               phase,
               tier,
               ctx,
-              warmup,
+              phaseWarmup,
               phaseReps,
               emit,
               timeoutMs,
@@ -423,7 +424,13 @@ interface MountOutcome {
 
 async function runMountPhase(
   spec: SurfaceSpec<unknown, unknown>,
-  phase: { id: string; note?: string; reps?: number; budgetMs?: number },
+  phase: {
+    id: string;
+    note?: string;
+    warmup?: number;
+    reps?: number;
+    budgetMs?: number;
+  },
   tier: { id: string },
   ctx: PhaseCtx<unknown, unknown>,
   hook: MountHook,
@@ -473,9 +480,22 @@ async function runMountPhase(
     await frame();
     const paint = performance.now() - t0;
     if (i >= warmup) paints.push(paint);
-    // Restore cold state for the next rep (keep the LAST rep's leaf open —
-    // interaction phases run against it, and the tier finally cleans it).
+    // Restore cold state BEFORE deleting the fixture or closing the tab so
+    // views release heavy child trees (card editors, scenes) while mounted;
+    // keep the LAST rep's leaf open for interaction phases and tier finally.
     if (i < warmup + reps - 1) {
+      if (leaf !== undefined) {
+        try {
+          await withTimeout(
+            Promise.resolve(spec.unmount(leaf)),
+            timeoutMs,
+            `unmount rep ${i} (mount phase "${phase.id}")`,
+          );
+        } catch (err) {
+          notes.push(`unmount (mount phase rep ${i}): ${message(err)}`);
+        }
+        leaf = undefined;
+      }
       const openedPaths = opened.paths.splice(pathsBefore);
       const openedTabs = opened.tabIds.splice(tabsBefore);
       for (const path of openedPaths) {

@@ -66,9 +66,11 @@ describe("canvas bench tiers", () => {
 
     await tier("500-cards").build();
     expect(mount.reps).toBe(3);
+    expect(mount.warmup).toBe(1);
 
     await tier("200-cards").build();
     expect(mount.reps).toBeUndefined();
+    expect(mount.warmup).toBeUndefined();
   });
 });
 

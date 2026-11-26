@@ -120,9 +120,9 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
    */
   mount: async (h) => {
     resetGraphBenchState();
-    if (!benchTrace.isEnabled()) {
+    if (!benchTrace.isEnabled() || benchTrace.getWindows().length === 0) {
       mountRepCounter = 0;
-      await benchTrace.setEnabled(true);
+      if (!benchTrace.isEnabled()) await benchTrace.setEnabled(true);
       await benchTrace.snapshotOsMetrics("vault:start").catch(() => {});
     }
     const rep = mountRepCounter++;

@@ -78,6 +78,8 @@ export interface InteractionPhase<Leaf, Fixture> {
   run(ctx: PhaseCtx<Leaf, Fixture>): void | Promise<void>;
   /** Row annotation. */
   note?: string;
+  /** Per-phase warmup override. */
+  warmup?: number;
   /** Per-phase measured reps override. */
   reps?: number;
   /** Restore the leaf to its post-mount baseline before each measured rep
@@ -105,6 +107,8 @@ export interface MountPhase {
   id: string;
   kind: "mount";
   note?: string;
+  /** Per-phase warmup override. */
+  warmup?: number;
   reps?: number;
   /** Cold-open target in ms. Mounts are never flagged as "over budget"; the
    *  figure documents the phase's own target in the row. */

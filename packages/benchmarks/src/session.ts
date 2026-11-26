@@ -105,6 +105,7 @@ export class BenchmarkSession {
       (this.options.manageTrace === false ? undefined : benchTrace);
     const notes: string[] = [];
     const runs: SurfaceRun[] = [];
+    const entryWindows: LoafWindowLike[] = [];
 
     try {
       await environment?.onSessionStart?.();
@@ -112,6 +113,7 @@ export class BenchmarkSession {
         const run = await this.runEntry(entry, services);
         runs.push(run);
         notes.push(...run.notes.map((note) => `${entry.id}: ${note}`));
+        entryWindows.push(...(trace?.getWindows?.() ?? []));
       }
     } catch (err) {
       notes.push(`session: ${message(err)}`);
@@ -140,7 +142,8 @@ export class BenchmarkSession {
       rows: run.rows,
       ...(run.notes.length > 0 ? { notes: run.notes } : {}),
     }));
-    const windows: readonly LoafWindowLike[] = trace?.getWindows?.() ?? [];
+    const windows: readonly LoafWindowLike[] =
+      entryWindows.length > 0 ? entryWindows : (trace?.getWindows?.() ?? []);
     const snapshot = buildSummarySnapshot(
       sections,
       this.options.previous ? { previous: this.options.previous } : {},

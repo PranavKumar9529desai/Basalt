@@ -167,6 +167,79 @@ describe("runBenchmarkSuite", () => {
     expect(trace.setEnabled).toHaveBeenLastCalledWith(false);
     expect(suite.summary).toContain("suite boom");
   });
+
+  it("accumulates LoAF windows across every entry even when trace resets per entry", async () => {
+    let windows: Array<{
+      tier: string;
+      phase: string;
+      browser: {
+        loafFrames: Array<{
+          startTimeMs: number;
+          durationMs: number;
+          scriptMs: number;
+          styleAndLayoutMs: number;
+          paintMs: number;
+          source: "long-animation-frame";
+          culprits: [];
+        }>;
+      };
+    }> = [];
+    let currentEntry = 0;
+    const perEntryTrace = {
+      setEnabled: vi.fn(async (enabled: boolean) => {
+        if (enabled) windows = [];
+      }),
+      getWindows: vi.fn(() => windows),
+    };
+    const makeEntry = (id: string, durationMs: number): BenchmarkEntry => ({
+      id,
+      name: id,
+      load: async () => ({
+        run: async () => {
+          currentEntry += 1;
+          windows.push({
+            tier: `t${currentEntry}`,
+            phase: "keystroke",
+            browser: {
+              loafFrames: [
+                {
+                  startTimeMs: 0,
+                  durationMs,
+                  scriptMs: durationMs,
+                  styleAndLayoutMs: 0,
+                  paintMs: 0,
+                  source: "long-animation-frame",
+                  culprits: [],
+                },
+              ],
+            },
+          });
+          return {
+            rows: [
+              {
+                tier: `t${currentEntry}`,
+                phase: "keystroke",
+                n: 5,
+                meanMs: 5,
+                p50Ms: 5,
+                p95Ms: 8,
+                maxMs: 9,
+              },
+            ],
+          };
+        },
+      }),
+    });
+
+    const suite = await runBenchmarkSuite(
+      [makeEntry("first", 60), makeEntry("second", 90)],
+      services,
+      { trace: perEntryTrace },
+    );
+
+    expect(suite.loafSummary.frameCount).toBe(2);
+    expect(suite.loafSummary.totalMs).toBe(150);
+  });
 });
 
 describe("point rows in the combined summary", () => {
