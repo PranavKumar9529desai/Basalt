@@ -13,6 +13,7 @@ function buildInitialState() {
     tabs: { [tabId]: createEmptyTabModel(tabId) } as Record<TabId, TabModel>,
     root: leaf as LayoutNode,
     activePaneId: leaf.id,
+    closedTabs: [],
     persistVersion: 0,
     dockPersistVersion: 0,
     docks: {},
