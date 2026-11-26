@@ -1,6 +1,7 @@
 import { handleFlushAndClose } from '../lifecycle';
 import { app, BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, session, shell } from 'electron';
 import { coreHost } from '../coreHost';
+import { benchSession } from './benchSession';
 import { applySessionSpellcheckLanguages } from '../spellcheck';
 import { mintWidget, widgetUrl } from '../widgetScheme';
 
@@ -31,6 +32,7 @@ const HOST_COMMANDS: Record<string, true> = {
   open_in_system: true,
   flush_and_close: true,
   get_process_metrics: true,
+  host_bench_session: true,
 };
 
 export function isHostCommand(command: string): boolean {
@@ -297,6 +299,9 @@ export async function handleHostCommand(
       if (!word) return false;
       return session.defaultSession.addWordToSpellCheckerDictionary(word);
     }
+
+    case 'host_bench_session':
+      return benchSession.handle(args, window);
 
     case 'get_process_metrics': {
       const nodeMem = process.memoryUsage();

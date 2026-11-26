@@ -32,6 +32,10 @@ import {
 } from "node:fs";
 import { basename, join, resolve } from "node:path";
 
+/** V8 flag passed at Electron startup so renderer `global.gc()` is available
+ *  to the suite's quiescence step. Added only for GC-enabled bench launches. */
+const BENCH_GC_FLAG = "--js-flags=--expose-gc";
+
 type Cli = {
   vault: string;
   label: string;
@@ -452,10 +456,12 @@ async function main() {
     XDG_CACHE_HOME: cacheDir,
     XDG_CONFIG_HOME: configDir,
     BASALT_CDP: "1",
+    ...(cli.gc ? { BASALT_V8_FLAGS: BENCH_GC_FLAG } : {}),
   };
   const appLog = join(outDir, "app.log");
   const appLogFd = openSync(appLog, "w");
-  const proc = Bun.spawn([cli.binary, ...cli.args], {
+  const gcArgs = cli.gc ? [BENCH_GC_FLAG] : [];
+  const proc = Bun.spawn([cli.binary, ...gcArgs, ...cli.args], {
     env,
     cwd: resolve("."),
     detached: true,

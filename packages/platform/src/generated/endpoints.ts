@@ -149,6 +149,7 @@ export type HostEndpoint =
   | "host_spellcheck_get_languages"
   | "host_spellcheck_set_languages"
   | "host_spellcheck_add_word"
+  | "host_bench_session"
   | "get_process_metrics";
 
 export type TransportEndpoint = QueryEndpoint | BulkEndpoint | HostEndpoint;

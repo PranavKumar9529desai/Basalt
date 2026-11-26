@@ -16,6 +16,9 @@ export interface WorkingCopy {
   isDirty(): boolean;
   /** Immediately persists unsaved in-memory edits to disk. */
   flush(): Promise<void>;
+  /** Drops unsaved edits without writing them. Implemented by debounced
+   *  working copies so a deleted benchmark fixture cannot take a phantom save. */
+  discard?(): void;
 }
 
 /**
@@ -98,6 +101,31 @@ export class WorkingCopyRegistry {
     if (matching.length === 0) return;
 
     await Promise.allSettled(matching.map((c) => c.flush()));
+  }
+
+  /**
+   * Discards one working copy by id without writing it. Returns false when the
+   * id is unknown. Copies without a discard seam keep their edits.
+   */
+  discard(id: string): boolean {
+    const copy = this._copies.get(id);
+    if (!copy) return false;
+    copy.discard?.();
+    return true;
+  }
+
+  /**
+   * Discards every working copy naming a path, used when a benchmark fixture
+   * is deleted. Returns the number of copies addressed.
+   */
+  discardPath(path: string): number {
+    let count = 0;
+    for (const copy of this._copies.values()) {
+      if (copy.path !== path) continue;
+      copy.discard?.();
+      count += 1;
+    }
+    return count;
   }
 
   /**
