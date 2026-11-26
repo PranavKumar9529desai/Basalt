@@ -8,6 +8,7 @@
 // and cannot fire before first paint. They load from `app-shell/deferred.ts`
 // right after the first painted frame (idle prefetch).
 export { registerWorkspaceCommands } from "./commands/workspaceCommands";
+export { registerBookmarkCommands } from "./commands/bookmarkCommands";
 export { registerOnboardingCommands } from "./commands/onboardingCommands";
 export { registerBenchmarkEntries } from "./benchmarks/registrations";
 

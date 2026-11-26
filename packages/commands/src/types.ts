@@ -27,7 +27,7 @@ export interface CommandPaletteOption {
   isRecent?: boolean;
   /** Optional inline badge rendered after the name (e.g. the active vault). */
   badge?: string;
-  onSelect: () => void | CommandPaletteStep | Promise<void | CommandPaletteStep>;
+  onSelect: (query: string) => void | CommandPaletteStep | Promise<void | CommandPaletteStep>;
 }
 
 export interface CommandPaletteStep {
@@ -35,6 +35,8 @@ export interface CommandPaletteStep {
   title: string;
   placeholder?: string;
   emptyText?: string;
+  /** Pass the typed query to `onSelect` as a value instead of filtering items. */
+  inputMode?: boolean;
   loadItems: () => CommandPaletteOption[] | Promise<CommandPaletteOption[]>;
 }
 
