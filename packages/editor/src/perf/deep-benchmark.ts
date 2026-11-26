@@ -169,22 +169,27 @@ function stepEdit(
   scenario: InteractionScenario,
   pos: number,
 ): number {
+  // A syntax-tree anchor resolved against a document that has since been
+  // replaced (the tree parses asynchronously) can point past the current doc.
+  // Clamp to the live document before dispatching instead of throwing away the
+  // remaining keystrokes with an invalid-change RangeError.
+  const at = Math.max(0, Math.min(pos, view.state.doc.length));
   if (scenario === "delete-burst") {
-    if (pos < 1) return pos;
+    if (at < 1) return at;
     view.dispatch({
-      changes: { from: pos - 1, to: pos },
-      selection: { anchor: pos - 1 },
+      changes: { from: at - 1, to: at },
+      selection: { anchor: at - 1 },
       annotations: Transaction.userEvent.of("delete.backward"),
     });
-    return pos - 1;
+    return at - 1;
   }
   const insert = scenario === "newline-enter" ? "\n" : "x";
   view.dispatch({
-    changes: { from: pos, insert },
-    selection: { anchor: pos + 1 },
+    changes: { from: at, insert },
+    selection: { anchor: at + 1 },
     annotations: Transaction.userEvent.of("input.type"),
   });
-  return pos + 1;
+  return at + 1;
 }
 
 /** A failed scenario still produces a row so the run has an auditable gap. */

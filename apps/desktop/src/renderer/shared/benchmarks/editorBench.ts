@@ -190,9 +190,11 @@ export async function runAndWriteTypingReport(
 export async function runAndWriteLayoutReport(
   view: EditorView,
   notes: string[] = [],
+  override?: LayoutProbeOptions,
 ): Promise<{ rows: LayoutProbeRow[]; path: string; measures: number }> {
-  const opts = (window as unknown as { __probeOpts?: LayoutProbeOptions })
-    .__probeOpts;
+  const opts =
+    override ??
+    (window as unknown as { __probeOpts?: LayoutProbeOptions }).__probeOpts;
   const rows = await runLayoutProbe(view, opts);
   const measures = getMeasureCount();
   const md = formatEditorReport(
@@ -346,7 +348,20 @@ export const editorTypingBenchSpec: DirectSpec = {
 export const editorLayoutBenchSpec: DirectSpec = {
   run: () =>
     withBenchEditor(async (view) => {
-      const { rows, measures } = await runAndWriteLayoutReport(view);
+      // Bound the sweep so the DirectSpec fits the suite watchdog; the full
+      // 4×4×40 matrix stays on the standalone dev:editor-benchmark-layout.
+      const opts: LayoutProbeOptions = {
+        sizes: [10 * 1024, 100 * 1024, 1024 * 1024],
+        shapes: ["prose", "mixed", "blocks"],
+        keystrokes: 25,
+      };
+      const { rows, measures } = await runAndWriteLayoutReport(
+        view,
+        [
+          "Preset: prose/mixed/blocks @ 10KB/100KB/1MB, 25 keys; full matrix via dev:editor-benchmark-layout",
+        ],
+        opts,
+      );
       return {
         rows: layoutRowsToStatRows(rows),
         notes: [`Total requestMeasure count: ${measures}`],
