@@ -42,6 +42,8 @@ const EXPECTED_VALUE_EXPORTS = [
   "findSubpathOffset",
   "foldAllTargets",
   "foldEffectsFor",
+  "foldLess",
+  "foldMore",
   "foldSettingsCompartment",
   "foldSettingsConfig",
   "foldSettingsExtensions",

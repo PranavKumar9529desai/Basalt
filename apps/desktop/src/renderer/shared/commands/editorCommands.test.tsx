@@ -4,6 +4,7 @@
  * keybinding manifest rebinds Cmd+F (editor-scoped now, Obsidian parity) and
  * adds Cmd+Shift+F as the global-search entry + Cmd+H for replace.
  */
+import { foldedRanges } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { createEditorExtensions, extractContextMenuState } from "@workspace/editor";
@@ -326,5 +327,99 @@ describe("editor context menu", () => {
     expect(row("editor:cut")).toMatchObject({ disabled: true });
     expect(row("editor:copy")).toMatchObject({ disabled: true });
     expect(row("editor:paste")).not.toMatchObject({ disabled: true });
+  });
+});
+
+describe("editor fold and line commands", () => {
+  let view: EditorView;
+
+  beforeEach(() => {
+    view = mountActiveEditor("# Top\nintro\n## Child\nbody");
+  });
+
+  afterEach(() => {
+    editorControllerRegistry.unregister("search-test-pane");
+    view.destroy();
+    document.body.innerHTML = "";
+    (document.activeElement as HTMLElement | null)?.blur?.();
+    useTabsStore.setState({
+      tabs: {},
+      root: undefined,
+      activePaneId: undefined,
+    });
+  });
+
+  const folds = () => foldedRanges(view.state).size;
+
+  const setDoc = (doc: string, anchor = 0) => {
+    view.dispatch({
+      changes: { from: 0, to: view.state.doc.length, insert: doc },
+      selection: { anchor },
+    });
+  };
+
+  it("editor:toggle-fold folds and unfolds the section at the cursor", () => {
+    expect(folds()).toBe(0);
+    expect(commandService.execute("editor:toggle-fold")).toBe(true);
+    expect(folds()).toBe(1);
+    expect(commandService.execute("editor:toggle-fold")).toBe(true);
+    expect(folds()).toBe(0);
+  });
+
+  it("editor:fold-more folds one outline level deeper per execution", () => {
+    expect(commandService.execute("editor:fold-more")).toBe(true);
+    expect(folds()).toBe(1);
+    expect(commandService.execute("editor:fold-more")).toBe(true);
+    expect(folds()).toBe(2);
+  });
+
+  it("editor:fold-less unfolds one outline level per execution", () => {
+    commandService.execute("editor:fold-more");
+    commandService.execute("editor:fold-more");
+    expect(folds()).toBe(2);
+
+    expect(commandService.execute("editor:fold-less")).toBe(true);
+    expect(folds()).toBe(1);
+    expect(commandService.execute("editor:fold-less")).toBe(true);
+    expect(folds()).toBe(0);
+  });
+
+  it("editor:move-line-up moves the cursor line above its neighbour", () => {
+    setDoc("first\nsecond\nthird", 6);
+    expect(commandService.execute("editor:move-line-up")).toBe(true);
+    expect(view.state.doc.toString()).toBe("second\nfirst\nthird");
+  });
+
+  it("editor:move-line-down moves the cursor line below its neighbour", () => {
+    setDoc("first\nsecond\nthird", 6);
+    expect(commandService.execute("editor:move-line-down")).toBe(true);
+    expect(view.state.doc.toString()).toBe("first\nthird\nsecond");
+  });
+
+  it("editor:join-lines merges the cursor line with the next", () => {
+    setDoc("alpha\nbeta\ngamma", 0);
+    expect(commandService.execute("editor:join-lines")).toBe(true);
+    expect(view.state.doc.toString()).toBe("alpha beta\ngamma");
+  });
+
+  it("editor:join-lines leaves the last line unchanged", () => {
+    setDoc("alpha\nbeta", 6);
+    expect(commandService.execute("editor:join-lines")).toBe(false);
+    expect(view.state.doc.toString()).toBe("alpha\nbeta");
+  });
+
+  it("hides fold and line commands from the palette without an active editor", () => {
+    editorControllerRegistry.unregister("search-test-pane");
+    const ids = commandService.getCommands().map((command) => command.id);
+    for (const id of [
+      "editor:toggle-fold",
+      "editor:fold-more",
+      "editor:fold-less",
+      "editor:move-line-up",
+      "editor:move-line-down",
+      "editor:join-lines",
+    ]) {
+      expect(ids).not.toContain(id);
+    }
   });
 });
