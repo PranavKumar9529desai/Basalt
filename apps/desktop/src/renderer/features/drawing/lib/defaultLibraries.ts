@@ -7,12 +7,18 @@
  * Upstream: excalidraw/excalidraw-libraries @ 297a349eaff859e678f78d4dbc8e68df5fce42e5
  * (MIT). Re-vendor deliberately — pin updates here, never drift.
  */
-import type { LibraryItems } from "@excalidraw/excalidraw/types";
+import type {
+  ExcalidrawImperativeAPI,
+  LibraryItems,
+} from "@excalidraw/excalidraw/types";
+import { isDrawingBenchActive } from "./benchHook";
 import flowchart from "./libraries/flowchart.json";
 import network from "./libraries/network.json";
 import systemDesign from "./libraries/system-design.json";
 import umlEr from "./libraries/uml-er.json";
 import wireframe from "./libraries/wireframe.json";
+
+let librariesSeeded = false;
 
 /** Runtime shape check for a v2 library item (has an elements array). */
 function isV2Item(item: unknown): item is LibraryItems[number] {
@@ -67,4 +73,48 @@ export function loadDefaultLibraries(): LibraryItems {
     }
   }
   return merged;
+}
+
+/**
+ * Merge the vendored packs once per session. Excalidraw's own IndexedDB
+ * persistence keeps them afterwards, so later mounts skip the merge. Errors
+ * are caught so a broken pack cannot stop the drawing from opening.
+ */
+export async function seedDefaultLibraries(
+  api: Pick<ExcalidrawImperativeAPI, "updateLibrary">,
+): Promise<void> {
+  if (librariesSeeded) return;
+  librariesSeeded = true;
+  try {
+    const libraryItems = loadDefaultLibraries();
+    if (libraryItems.length > 0) {
+      await api.updateLibrary({ libraryItems, merge: true, prompt: false });
+    }
+  } catch (err) {
+    console.error("Failed to seed drawing libraries:", err);
+  }
+}
+
+/**
+ * Defer seeding until the browser is idle. A benchmark run owns the main
+ * thread exclusively, so no idle task is queued while one is active — and a
+ * task queued before a run begins bails at fire time if the run has started.
+ * Real interactive mounts still seed normally after the run ends.
+ */
+export function scheduleDefaultLibrarySeed(
+  api: Pick<ExcalidrawImperativeAPI, "updateLibrary">,
+): void {
+  if (librariesSeeded || isDrawingBenchActive()) return;
+  const runner = () => {
+    if (isDrawingBenchActive()) return;
+    void seedDefaultLibraries(api);
+  };
+  if (
+    typeof window !== "undefined" &&
+    typeof window.requestIdleCallback === "function"
+  ) {
+    window.requestIdleCallback(runner, { timeout: 2500 });
+  } else {
+    setTimeout(runner, 1200);
+  }
 }

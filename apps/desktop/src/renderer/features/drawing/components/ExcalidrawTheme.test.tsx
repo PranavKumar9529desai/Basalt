@@ -35,7 +35,7 @@ vi.mock("../lib/darkCanvasColors", () => ({
   setDarkCanvasMapping: vi.fn(),
 }));
 vi.mock("../lib/defaultLibraries", () => ({
-  loadDefaultLibraries: () => [],
+  scheduleDefaultLibrarySeed: vi.fn(),
 }));
 vi.mock("../lib/scene", () => ({
   CANVAS_BG: "transparent",
@@ -87,6 +87,18 @@ describe("<ExcalidrawWrapper /> theme signal", () => {
     holder.excalidrawAPI?.(fakeApi);
     hydrated = initialElements;
     holder.onChange?.(initialElements, {}, {});
+
+    await expect(pending).resolves.toBe(fakeApi);
+  });
+
+  it("resolves waitForDrawingReady when the API arrives already hydrated", async () => {
+    const elements = Array.from({ length: 50 }, (_, i) => ({ id: `el-${i}` }));
+    const fakeApi = { getSceneElements: () => elements };
+    const pending = waitForDrawingReady(50, 1000);
+
+    render(<ExcalidrawWrapper initialData={null} onChange={vi.fn()} />);
+    // No onChange follows this call — readiness must come from the API check.
+    holder.excalidrawAPI?.(fakeApi);
 
     await expect(pending).resolves.toBe(fakeApi);
   });

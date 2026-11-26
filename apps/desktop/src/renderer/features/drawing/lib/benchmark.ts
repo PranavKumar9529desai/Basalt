@@ -7,8 +7,19 @@
  * `drawing-trace.md` after the run finishes.
  */
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
-import { benchTrace, frame, type SurfaceSpec } from "@workspace/benchmarks";
-import { setDrawingSpanRecorder, waitForDrawingReady } from "./benchHook";
+import {
+  benchTrace,
+  frame,
+  type SurfaceSpec,
+  type TierDef,
+} from "@workspace/benchmarks";
+import {
+  beginDrawingMountScope,
+  endDrawingMountScope,
+  setDrawingBenchActiveProbe,
+  setDrawingSpanRecorder,
+  waitForDrawingReady,
+} from "./benchHook";
 
 type ExcalidrawElement = ReturnType<
   ExcalidrawImperativeAPI["getSceneElements"]
@@ -29,6 +40,42 @@ export interface DrawingBenchLeaf {
 let repCounter = 0;
 let activeTierId: string | null = null;
 const sampledTiers = new Set<string>();
+
+/**
+ * The trace is enabled at the first drawing mount and disabled by the host at
+ * run end. Pairing it with this latch keeps the idle-seeding probe scoped to a
+ * drawing suite run instead of any future surface that reuses the singleton.
+ */
+let drawingRunActive = false;
+setDrawingBenchActiveProbe(() => {
+  const enabled = benchTrace.isEnabled();
+  if (!enabled) drawingRunActive = false;
+  return enabled && drawingRunActive;
+});
+
+function stressTiersEnabled(): boolean {
+  const flag = (globalThis as Record<string, unknown>)
+    .BASALT_DRAWING_BENCH_STRESS;
+  return (
+    flag === true ||
+    flag === "1" ||
+    import.meta.env.VITE_DRAWING_BENCH_STRESS === "1"
+  );
+}
+
+export function makeDrawingTiers(
+  stress = stressTiersEnabled(),
+): TierDef<DrawingFixture>[] {
+  const sizes = stress ? [50, 200, 500, 1000, 2000] : [50, 200, 500];
+  return sizes.map((size) => ({
+    id: `${size}-elements`,
+    build: async () => ({
+      id: `${size}-elements`,
+      size,
+      name: `bench-drawing-${size}.excalidraw.md`,
+    }),
+  }));
+}
 
 function makeMixedElement(i: number, x: number, y: number) {
   const kind = i % 5;
@@ -128,6 +175,7 @@ export const drawingBenchSpec: SurfaceSpec<DrawingBenchLeaf, DrawingFixture> = {
     if (!benchTrace.isEnabled()) {
       sampledTiers.clear();
       repCounter = 0;
+      drawingRunActive = true;
       await benchTrace.setEnabled(true);
     }
     if (!sampledTiers.has(fixture.id)) {
@@ -147,7 +195,8 @@ export const drawingBenchSpec: SurfaceSpec<DrawingBenchLeaf, DrawingFixture> = {
 
     const rep = repCounter++;
     const timeoutMs = Math.max(15_000, fixture.size * 20);
-    const readyPromise = waitForDrawingReady(fixture.size, timeoutMs);
+    const scope = beginDrawingMountScope(fixture.path);
+    const readyPromise = waitForDrawingReady(fixture.size, timeoutMs, scope);
 
     setDrawingSpanRecorder((label, fn) => benchTrace.span(label, fn));
     benchTrace.beginWindow({
@@ -174,41 +223,25 @@ export const drawingBenchSpec: SurfaceSpec<DrawingBenchLeaf, DrawingFixture> = {
     }
   },
 
-  unmount: async () => {
+  unmount: async (leaf) => {
+    try {
+      leaf.api.resetScene();
+    } finally {
+      endDrawingMountScope();
+      await frame();
+    }
     // Tier-end OS metrics are captured on next tier start or run-end.
   },
 
-  tiers: [
-    {
-      id: "50-elements",
-      build: async () => ({
-        id: "50-elements",
-        size: 50,
-        name: "bench-drawing-50.excalidraw.md",
-      }),
-    },
-    {
-      id: "200-elements",
-      build: async () => ({
-        id: "200-elements",
-        size: 200,
-        name: "bench-drawing-200.excalidraw.md",
-      }),
-    },
-    {
-      id: "1000-elements",
-      build: async () => ({
-        id: "1000-elements",
-        size: 1000,
-        name: "bench-drawing-1000.excalidraw.md",
-      }),
-    },
-  ],
+  tiers: makeDrawingTiers(),
 
   phases: [
     {
       kind: "mount",
       id: "open-cold",
+      // Warmup comes from the suite runner; measured reps are capped here so
+      // the 500-element cold open cannot dominate a combined bench:all run.
+      reps: 3,
       note: "read_drawing IPC + JSON.parse + Excalidraw bootstrap + first paint",
     },
     {

@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@workspace/platform";
-import { runDrawingSpan } from "../lib/benchHook";
+import {
+  currentDrawingMountScope,
+  markDrawingReadyStage,
+  runDrawingSpan,
+} from "../lib/benchHook";
 import { useDebouncedDocument, type ViewTabInfo } from "@workspace/views";
 import type {
   DrawingPayload,
@@ -125,6 +129,7 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
         setInitialData(sceneDataRef.current);
         setRawMarkdownState(payload.raw_markdown);
         markLoaded(tab.path);
+        markDrawingReadyStage("ipcRead", currentDrawingMountScope());
       } catch (err) {
         console.error("Failed to load drawing:", err);
         if (isCancelled) return;
@@ -132,6 +137,7 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
         setInitialData(sceneDataRef.current);
         setRawMarkdownState("");
         markLoaded(tab.path);
+        markDrawingReadyStage("ipcRead", currentDrawingMountScope());
       }
     }
 
