@@ -3,6 +3,7 @@
  * markdown shape so reports are comparable and `dev:bench:all` can fold them
  * into one summary. Pure, no host I/O (writing happens in the app layer).
  */
+import { formatLoafSummary, type LoafSummary } from "./loaf";
 import type { StatRow } from "./harness";
 
 /** One surface's run, for the combined summary. */
@@ -18,12 +19,28 @@ export interface BenchmarkSection {
  *  Such a run measures the host, not the app, and the summary must say so. */
 export const CONTAMINATED_PREFIX = "CONTAMINATED: frame cadence ";
 
+/** Machine-readable sibling written as `benchmarks-latest.json`. */
+export const BENCHMARK_SNAPSHOT_FILE = "benchmarks-latest.json";
+
 /** One 60 Hz frame in ms. */
 const FRAME_BUDGET_MS = 16.67;
 
+/** Cold-open target used when a mount declares no explicit budget. */
+const MOUNT_REFERENCE_BUDGET_MS = 150;
+
 /** Rows under this sample count cannot support a p95 — the percentile IS the
- *  max. They are reported, never used for a verdict. */
+ *  max. Intentional point rows are judged on their own instead. */
 const MIN_PERCENTILE_N = 3;
+
+function isPoint(row: StatRow): boolean {
+  return row.kind === "point" || (row.n === 1 && row.kind === undefined);
+}
+
+function isVerdictRow(row: StatRow): boolean {
+  return (
+    !row.failed && !row.contaminated && (isPoint(row) || row.n >= MIN_PERCENTILE_N)
+  );
+}
 
 /** One row's cells, in the table's column shape.
  *
@@ -94,13 +111,214 @@ export function formatBenchmarkReport(
   rows: StatRow[],
   notes: string[] = [],
 ): string {
-  return [...reportHead(`${name} — benchmark`, notes), table(rows), ""].join(
-    "\n",
+  const failed = rows.filter((r) => r.failed);
+  const head = reportHead(`${name} — benchmark`, notes);
+  if (failed.length === 0) {
+    return [...head, table(rows), ""].join("\n");
+  }
+  return [
+    ...head,
+    "## ⛔ FAILED — no measurement for these phases",
+    "",
+    "| phase | error |",
+    "|---|---|",
+    ...failed.map((r) => `| ${r.phase} | ${r.note ?? "failed"} |`),
+    "",
+    table(rows),
+    "",
+  ].join("\n");
+}
+
+/** A ranked finding in the Top Bottlenecks section and JSON snapshot. */
+export interface BottleneckFinding {
+  surface: string;
+  tier?: string;
+  phase: string;
+  kind: "interaction" | "mount";
+  /** Raw p95 — never rounded, clamped, or filtered in the data model. */
+  p95Ms: number;
+  budgetMs: number;
+  /** p95 / budget; higher is worse. */
+  severity: number;
+  commitP50Ms?: number;
+  loafSummary?: LoafSummary;
+  /** Signed change against the previous snapshot; absent for new phases. */
+  deltaMs?: number;
+}
+
+/** Machine-readable summary snapshot for delta tracking across runs. */
+export interface BenchmarkSummarySnapshot {
+  version: 1;
+  generatedAt: string;
+  bottlenecks: BottleneckFinding[];
+  sections: BenchmarkSection[];
+}
+
+export interface SnapshotOptions {
+  previous?: BenchmarkSummarySnapshot;
+  generatedAt?: string;
+}
+
+function budgetFor(row: StatRow): number {
+  if (row.kind === "mount") return row.budgetMs ?? MOUNT_REFERENCE_BUDGET_MS;
+  return row.budgetMs ?? FRAME_BUDGET_MS * 2;
+}
+
+function findingKey(finding: {
+  surface: string;
+  tier?: string;
+  phase: string;
+}): string {
+  return [finding.surface, finding.tier, finding.phase]
+    .filter((part): part is string => Boolean(part))
+    .join("::");
+}
+
+/** Rank over-budget interactions and slow mounts by severity. Point rows,
+ *  failures, and contaminated rows are reported elsewhere, not ranked here. */
+export function buildBottlenecks(
+  sections: BenchmarkSection[],
+  previous?: BenchmarkSummarySnapshot,
+): BottleneckFinding[] {
+  const before = new Map(
+    (previous?.bottlenecks ?? []).map((f) => [findingKey(f), f]),
+  );
+  const findings: BottleneckFinding[] = [];
+  for (const section of sections) {
+    for (const row of section.rows) {
+      if (row.failed || row.contaminated || isPoint(row)) continue;
+      if (row.kind !== "mount" && row.kind !== "interaction") continue;
+      const budgetMs = budgetFor(row);
+      if (row.p95Ms <= budgetMs) continue;
+      const key = findingKey({
+        surface: section.id,
+        tier: row.tier,
+        phase: row.phase,
+      });
+      // Older snapshots had no tier on a finding; fall back to surface+phase
+      // so a delta survives a schema addition.
+      const prior = before.get(key) ?? before.get(`${section.id}::${row.phase}`);
+      findings.push({
+        surface: section.id,
+        ...(row.tier !== undefined ? { tier: row.tier } : {}),
+        phase: row.phase,
+        kind: row.kind,
+        p95Ms: row.p95Ms,
+        budgetMs,
+        severity: row.p95Ms / budgetMs,
+        ...(row.commitP50Ms !== undefined
+          ? { commitP50Ms: row.commitP50Ms }
+          : {}),
+        ...(row.loafSummary ? { loafSummary: row.loafSummary } : {}),
+        ...(prior ? { deltaMs: row.p95Ms - prior.p95Ms } : {}),
+      });
+    }
+  }
+  return findings.sort(
+    (a, b) => b.severity - a.severity || b.p95Ms - a.p95Ms,
   );
 }
 
+/** Build the JSON payload written as `benchmarks-latest.json`. Raw rows are
+ *  copied by value; the caller's sections are left untouched. */
+export function buildSummarySnapshot(
+  sections: BenchmarkSection[],
+  options: SnapshotOptions = {},
+): BenchmarkSummarySnapshot {
+  return {
+    version: 1,
+    generatedAt: options.generatedAt ?? new Date().toISOString(),
+    bottlenecks: buildBottlenecks(sections, options.previous),
+    sections: sections.map((section) => ({
+      id: section.id,
+      name: section.name,
+      rows: section.rows.map((row) => ({ ...row })),
+      ...(section.notes ? { notes: [...section.notes] } : {}),
+    })),
+  };
+}
+
+/** Serialize a snapshot with stable key order and a trailing newline. */
+export function formatSummarySnapshot(
+  snapshot: BenchmarkSummarySnapshot,
+): string {
+  return `${JSON.stringify(snapshot, null, 2)}\n`;
+}
+
+/** Aliases named after the emitted artifact. */
+export const buildBenchmarkSnapshot = buildSummarySnapshot;
+export const formatBenchmarkSnapshot = formatSummarySnapshot;
+
+function deltaCell(finding: BottleneckFinding): string {
+  if (finding.deltaMs === undefined) return "new";
+  const sign = finding.deltaMs > 0 ? "+" : "";
+  return `${sign}${finding.deltaMs.toFixed(2)}ms`;
+}
+
+/** The ranked section prepended to the combined summary. */
+export function formatTopBottlenecks(
+  findings: BottleneckFinding[],
+): string {
+  if (findings.length === 0) {
+    return [
+      "## 🔥 Top Bottlenecks",
+      "",
+      "No over-budget interactions or slow mounts in this run.",
+    ].join("\n");
+  }
+  return [
+    "## 🔥 Top Bottlenecks",
+    "",
+    "Ranked by severity (p95 / budget); delta compares with the previous snapshot.",
+    "",
+    "| # | surface | phase | p95 | budget | severity | commit | LoAF attribution | Δ prev |",
+    "| ---: | --- | --- | ---: | ---: | ---: | ---: | --- | ---: |",
+    ...findings.map((f, index) =>
+      [
+        "",
+        index + 1,
+        f.surface,
+        f.phase,
+        `${f.p95Ms.toFixed(2)}ms`,
+        `${f.budgetMs.toFixed(0)}ms`,
+        `${f.severity.toFixed(2)}×`,
+        f.commitP50Ms === undefined ? "-" : f.commitP50Ms.toFixed(2),
+        formatLoafSummary(f.loafSummary),
+        deltaCell(f),
+        "",
+      ].join(" | "),
+    ),
+  ].join("\n");
+}
+
+export interface BenchmarkSummaryOptions extends SnapshotOptions {
+  /** Precomputed snapshot; one is built from `sections` when absent. */
+  snapshot?: BenchmarkSummarySnapshot;
+}
+
+/** A previous snapshot may be passed directly or as `options.previous`. */
+export type BenchmarkSummaryInput =
+  | BenchmarkSummaryOptions
+  | BenchmarkSummarySnapshot;
+
+function isSnapshot(value: BenchmarkSummaryInput): value is BenchmarkSummarySnapshot {
+  return "version" in value && "bottlenecks" in value;
+}
+
 /** Combined report for `dev:bench:all` (benchmarks-summary.md). */
-export function formatBenchmarkSummary(sections: BenchmarkSection[]): string {
+export function formatBenchmarkSummary(
+  sections: BenchmarkSection[],
+  input: BenchmarkSummaryInput = {},
+): string {
+  const options: BenchmarkSummaryOptions = isSnapshot(input)
+    ? { previous: input }
+    : input;
+  const snapshot =
+    options.snapshot ??
+    buildSummarySnapshot(sections, {
+      ...(options.previous ? { previous: options.previous } : {}),
+      ...(options.generatedAt ? { generatedAt: options.generatedAt } : {}),
+    });
   const body: string[] = [];
   for (const s of sections) {
     body.push(`## ${s.name} (\`${s.id}\`)`, "", table(s.rows), "");
@@ -117,7 +335,7 @@ export function formatBenchmarkSummary(sections: BenchmarkSection[]): string {
   );
   const lowConfidence = sections.flatMap((s) =>
     s.rows
-      .filter((r) => !r.failed && !r.contaminated && r.n < MIN_PERCENTILE_N)
+      .filter((r) => !r.failed && !r.contaminated && !isPoint(r) && r.n < MIN_PERCENTILE_N)
       .map(
         (r) =>
           `| ${s.id} | ${r.phase} | ${r.n} | ${r.p95Ms.toFixed(2)}ms is a single sample |`,
@@ -130,20 +348,21 @@ export function formatBenchmarkSummary(sections: BenchmarkSection[]): string {
     // Verdicts judge INTERACTION phases against their budget (default 16.67ms
     // frame budget; phases may declare their own, e.g. a 10-tap storm).
     // Cold-open mounts have their own targets (e.g. note-open <150ms) and
-    // would flag every surface as over budget. Surfaces with only mounts
-    // fall back to their worst row, unflagged.
-    const measured = s.rows.filter(
-      (r) => !r.failed && !r.contaminated && r.n >= MIN_PERCENTILE_N,
-    );
-    const interactions = measured.filter((r) => r.kind === "interaction");
-    const worst = [...(interactions.length > 0 ? interactions : measured)].sort(
-      (a, b) => b.p95Ms - a.p95Ms,
-    )[0];
+    // would flag every surface as over budget. Intentional point rows (boot
+    // TTI, convergence settle) are judged directly at n = 1.
+    const measured = s.rows.filter(isVerdictRow);
+    const interactions = measured.filter((r) => (r.kind ?? "interaction") === "interaction");
+    const points = measured.filter(isPoint);
+    const pool = interactions.length > 0 ? interactions : points.length > 0 ? points : measured;
+    const worst = [...pool].sort((a, b) => b.p95Ms - a.p95Ms)[0];
     // A failed row is never a pass, and never silently absent: it outranks the
-    // worst-latency verdict for that surface.
+    // worst-latency verdict for that surface, with its exact error message.
     const failed = s.rows.filter((r) => r.failed);
     if (failed.length > 0) {
-      return `| ${s.id} | ⛔ FAILED: ${failed.map((r) => r.phase).join(", ")} |`;
+      const detail = failed.map((r) => r.note ?? "failed").join("; ");
+      return `| ${s.id} | ⛔ FAILED: ${failed
+        .map((r) => r.phase)
+        .join(", ")} — ${detail} |`;
     }
     if (!worst) return `| ${s.id} | no rows |`;
     // Paint metrics have a one-frame floor (dispatch → next painted frame), so
@@ -180,6 +399,8 @@ export function formatBenchmarkSummary(sections: BenchmarkSection[]): string {
     "",
     `- timestamp: ${new Date().toISOString()}`,
     `- ua: ${navigator.userAgent}`,
+    "",
+    formatTopBottlenecks(snapshot.bottlenecks),
     "",
     "## Worst p95 per surface",
     "",

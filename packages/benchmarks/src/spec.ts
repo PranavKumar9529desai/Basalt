@@ -8,6 +8,7 @@
  * write a non-conformant report, and never touches a clock.
  */
 import type { StatRow } from "./harness";
+import type { BenchEnvironment, BenchTraceHandle } from "./lifecycle";
 
 /** Platform verbs a mount may need. Implemented once in the app layer
  *  (host IPC + useTabsStore), faked in headless tests. The kernel wraps
@@ -172,6 +173,14 @@ export interface RunOptions {
   /** Per-rep progress callback — makes long bench runs visible in the
    *  live app and lets the app layer write partial reports. */
   onProgress?: (update: ProgressUpdate) => void;
+  /** Optional host adapter for inter-tier/inter-entry quiescence, cadence
+   *  probing, and session lifecycle hooks. */
+  environment?: BenchEnvironment;
+  /** Trace handle whose enable/reset and teardown the runner owns. Defaults
+   *  to the shared `benchTrace`. */
+  trace?: BenchTraceHandle;
+  /** Set false to leave trace lifecycle to the caller. Defaults to true. */
+  manageTrace?: boolean;
 }
 
 export interface SurfaceRun {

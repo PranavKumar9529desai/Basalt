@@ -1,0 +1,116 @@
+/**
+ * Top Bottlenecks + machine-readable snapshot — ranking, deltas, and raw-value
+ * integrity against a previous summary payload.
+ */
+import { describe, expect, it } from "vitest";
+import {
+  buildBottlenecks,
+  buildSummarySnapshot,
+  formatBenchmarkSummary,
+  formatSummarySnapshot,
+  type BenchmarkSection,
+  type BenchmarkSummarySnapshot,
+} from "../src";
+
+function row(overrides: Partial<import("../src").StatRow> = {}) {
+  return {
+    tier: "25k",
+    phase: "keystroke",
+    n: 20,
+    meanMs: 1.5,
+    p50Ms: 1.2,
+    p95Ms: 3.1,
+    maxMs: 8.4,
+    ...overrides,
+  };
+}
+
+const sections: BenchmarkSection[] = [
+  {
+    id: "graph",
+    name: "Graph",
+    rows: [
+      row({ phase: "pan", kind: "interaction", p95Ms: 40, commitP50Ms: 2.5 }),
+      row({ phase: "in-budget", kind: "interaction", p95Ms: 20 }),
+      row({
+        phase: "crash",
+        kind: "interaction",
+        failed: true,
+        n: 0,
+        p95Ms: 0,
+        note: "ERROR: crash",
+      }),
+    ],
+  },
+  {
+    id: "note-open",
+    name: "Note open",
+    rows: [
+      row({
+        phase: "open-cold",
+        kind: "mount",
+        p95Ms: 242,
+        budgetMs: 120,
+      }),
+      row({ phase: "boot", kind: "point", n: 1, p95Ms: 900 }),
+    ],
+  },
+];
+
+describe("Top Bottlenecks", () => {
+  it("ranks over-budget interactions and slow mounts by severity", () => {
+    const findings = buildBottlenecks(sections);
+    expect(findings.map((f) => f.phase)).toEqual(["open-cold", "pan"]);
+    expect(findings[0]?.severity).toBeCloseTo(242 / 120, 5);
+    expect(findings[1]?.severity).toBeCloseTo(40 / 33.34, 1);
+  });
+
+  it("prepends the ranked section to the combined summary", () => {
+    const md = formatBenchmarkSummary(sections, { generatedAt: "fixed" });
+    expect(md.indexOf("Top Bottlenecks")).toBeLessThan(
+      md.indexOf("Worst p95 per surface"),
+    );
+    expect(md).toContain("| 1 | note-open | open-cold | 242.00ms | 120ms |");
+    expect(md).toContain("| 2 | graph | pan | 40.00ms |");
+    expect(md).not.toMatch(/\|\s*[12]\s*\|\s*(?:graph \| crash|note-open \| boot)/);
+  });
+
+  it("shows a delta against the previous snapshot without changing raw values", () => {
+    const previous: BenchmarkSummarySnapshot = {
+      version: 1,
+      generatedAt: "earlier",
+      bottlenecks: [
+        {
+          surface: "graph",
+          phase: "pan",
+          kind: "interaction",
+          p95Ms: 30,
+          budgetMs: 33.34,
+          severity: 0.9,
+        },
+      ],
+      sections: [],
+    };
+    const snapshot = buildSummarySnapshot(sections, { previous });
+    const pan = snapshot.bottlenecks.find((f) => f.phase === "pan");
+    expect(pan?.deltaMs).toBeCloseTo(10, 5);
+    const md = formatBenchmarkSummary(sections, { snapshot });
+    expect(md).toContain("+10.00ms");
+    const original = sections[0]?.rows[0];
+    expect(original).toMatchObject({ p50Ms: 1.2, p95Ms: 40, maxMs: 8.4 });
+    expect(snapshot.sections[0]?.rows[0]).toEqual(original);
+  });
+});
+
+describe("benchmarks-latest.json model", () => {
+  it("serializes a stable, parseable snapshot payload", () => {
+    const snapshot = buildSummarySnapshot(sections, {
+      generatedAt: "2026-01-01T00:00:00.000Z",
+    });
+    const json = formatSummarySnapshot(snapshot);
+    expect(json.endsWith("\n")).toBe(true);
+    expect(JSON.parse(json)).toEqual(snapshot);
+    expect(snapshot.version).toBe(1);
+    expect(snapshot.generatedAt).toBe("2026-01-01T00:00:00.000Z");
+  });
+});

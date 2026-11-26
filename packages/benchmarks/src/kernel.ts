@@ -13,17 +13,34 @@
  *     interaction phases: warmup reps then TIMED reps (sync `step` commit
  *       + paint; async `stepAsync` paint-only)
  *     ─ TIER finally: unmount(leaf) → deleteFixtureTab(each opened path)
- *       → closeTab(each opened tab) — guarded, errors accumulate to notes,
- *       never mask the measurement
+ *       → closeTab(each opened tab) → quiesce — guarded, errors accumulate
+ *       to notes, without masking the measurement
  * Every resource a mount opens is tracked by the wrapped MountHook, so a
  * throwing phase cannot strand a fixture tab or a vault file.
  */
-import { collectStats, frame, settle, step, type StatRow } from "./harness";
+import {
+  collectStats,
+  frame,
+  measureFrameCadence,
+  settle,
+  step,
+  type StatRow,
+} from "./harness";
+import { attachLoafTelemetry } from "./loaf";
+import {
+  quiesceSafely,
+  waitForHealthyCadence,
+  withEntryLifecycle,
+  withTimeout,
+  type CadenceProbe,
+} from "./lifecycle";
+import { benchTrace } from "./openTrace";
 import { CONTAMINATED_PREFIX } from "./format";
 import {
   isMountPhase,
   type BenchServices,
   type BenchmarkEntry,
+  type DirectSpec,
   type MountHook,
   type PhaseCtx,
   type ProgressUpdate,
@@ -32,38 +49,14 @@ import {
   type SurfaceSpec,
 } from "./spec";
 
-const sleep = (ms: number) =>
-  new Promise<void>((resolve) => setTimeout(resolve, ms));
+export { measureFrameCadence };
+
 // Fast defaults: 26 iterations/phase (6 warmup + 20) made dev:bench:all grind
 // for minutes on the heavy surfaces (graph cold-open ~3.3s × 26). 10 (2+8)
 // keeps p95 indicative while cutting wall time ~2.6×.
 const DEFAULT_WARMUP = 2;
 const DEFAULT_REPS = 8;
 const DEFAULT_TIMEOUT_MS = 120_000;
-
-/** Outer watchdog: any surface await (build/mount/unmount/reset/async step)
- *  that outlives `ms` rejects — the per-phase catch turns it into a TIMEOUT
- *  ERROR row, so a hung surface can never stall dev:bench:all indefinitely
- *  with no report and no summary. Far above any legitimate phase cost. */
-function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
-  if (ms <= 0) return p;
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new Error(`[benchmarks] ${label} timed out after ${ms}ms`)),
-      ms,
-    );
-    p.then(
-      (v) => {
-        clearTimeout(timer);
-        resolve(v);
-      },
-      (e) => {
-        clearTimeout(timer);
-        reject(e);
-      },
-    );
-  });
-}
 
 /** Validate the spec once, before any side effect. */
 export function validateSpec(spec: SurfaceSpec<unknown, unknown>): void {
@@ -111,49 +104,100 @@ export function validateSpec(spec: SurfaceSpec<unknown, unknown>): void {
   }
 }
 
-/** Run one entry through the kernel — the app-layer command's sole handoff. */
+/** Run one entry through the kernel — the app-layer command's sole handoff.
+ *
+ *  Direct and declarative specs share the same lifecycle wrapper: watchdog,
+ *  entry hooks, host quiescence, and trace teardown in finally. */
 export async function runSurface(
   entry: BenchmarkEntry,
   services: BenchServices,
   opts: RunOptions = {},
 ): Promise<SurfaceRun> {
-  const loaded = await entry.load();
+  const trace = opts.trace ?? (opts.manageTrace === false ? undefined : benchTrace);
+  const lifecycleOptions = { ...opts, trace };
+  try {
+    const { value, notes } = await withEntryLifecycle(
+      entry,
+      lifecycleOptions,
+      () => executeEntry(entry, services, opts, trace),
+    );
+    if (!value) {
+      return failedRun(entry, "entry produced no result", notes);
+    }
+    return { ...value, notes: [...value.notes, ...notes] };
+  } catch (err) {
+    return failedRun(entry, message(err));
+  }
+}
+
+async function executeEntry(
+  entry: BenchmarkEntry,
+  services: BenchServices,
+  opts: RunOptions,
+  trace: RunOptions["trace"],
+): Promise<SurfaceRun> {
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  let loaded: DirectSpec | SurfaceSpec<unknown, unknown>;
+  try {
+    loaded = await withTimeout(
+      Promise.resolve(entry.load()),
+      timeoutMs,
+      `entry "${entry.id}" load`,
+    );
+  } catch (err) {
+    return failedRun(entry, message(err));
+  }
+
+  // Read windows after execution: LoAF attribution belongs to the frames that
+  // just ran, not to a previous entry's trace.
+  const currentWindows = () => trace?.getWindows?.() ?? [];
   if ("run" in loaded) {
     try {
-      const { rows, notes } = await loaded.run();
+      const { rows, notes } = await withTimeout(
+        Promise.resolve(loaded.run()),
+        timeoutMs,
+        `direct "${entry.id}"`,
+      );
       return {
         id: entry.id,
         name: entry.name,
-        rows,
+        rows: attachLoafTelemetry(rows, currentWindows()),
         notes: notes ?? [],
-        failed: false,
+        failed: rows.some((r) => r.failed),
       };
     } catch (err) {
-      return {
-        id: entry.id,
-        name: entry.name,
-        rows: [],
-        notes: [],
-        failed: true,
-        error: message(err),
-      };
+      return failedRun(entry, message(err), [], "direct", currentWindows());
     }
   }
+
   try {
     validateSpec(loaded);
   } catch (err) {
-    // A malformed spec must surface as a failed run, not a throw through
-    // the app-layer command (which would leave no report behind).
-    return {
-      id: entry.id,
-      name: entry.name,
-      rows: [],
-      notes: [],
-      failed: true,
-      error: message(err),
-    };
+    return failedRun(entry, message(err));
   }
-  return runSurfaceSpec(entry, loaded, opts, services);
+  return runSurfaceSpec(entry, loaded, opts, services, currentWindows);
+}
+
+function failedRun(
+  entry: BenchEntryView,
+  error: string,
+  notes: string[] = [],
+  phase = "run",
+  windows: readonly import("./loaf").LoafWindowLike[] = [],
+): SurfaceRun {
+  return {
+    id: entry.id,
+    name: entry.name,
+    rows: attachLoafTelemetry([errorRow(entry.id, phase, error)], windows),
+    notes,
+    failed: true,
+    error,
+  };
+}
+
+interface BenchEntryView {
+  id: string;
+  name: string;
 }
 
 async function runSurfaceSpec(
@@ -161,12 +205,24 @@ async function runSurfaceSpec(
   spec: SurfaceSpec<unknown, unknown>,
   opts: RunOptions,
   services: BenchServices,
+  currentWindows: () => readonly import("./loaf").LoafWindowLike[],
 ): Promise<SurfaceRun> {
   const emit = opts.onProgress ?? (() => {});
   const warmup = opts.warmup ?? DEFAULT_WARMUP;
   // Precedence: per-phase reps → run option → spec.reps → default.
   const reps = opts.reps ?? spec.reps ?? DEFAULT_REPS;
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const environment = opts.environment;
+  const probe: CadenceProbe | undefined = environment?.probeCadence
+    ? (samples) => environment.probeCadence?.(samples) ?? null
+    : undefined;
+  const gate = async () =>
+    waitForHealthyCadence(3, {
+      ...(probe ? { probe } : {}),
+      ...(environment?.settleCadence
+        ? { settle: () => environment.settleCadence?.() }
+        : {}),
+    });
   const rows: StatRow[] = [];
   const notes: string[] = [];
   let failed = false;
@@ -176,25 +232,27 @@ async function runSurfaceSpec(
   // Precondition is checked per PHASE, not once per surface: Chromium clamps a
   // window that loses foreground to ~1 fps mid-run, so a healthy start says
   // nothing about the phases after it.
-  const cadenceOf = async (): Promise<number | null> => {
-    try {
-      return await measureFrameCadence(3);
-    } catch {
-      return null;
-    }
-  };
-  const surfaceCadence = await cadenceOf();
-  if (surfaceCadence === null) {
+  const surfaceCadence = await gate();
+  if (surfaceCadence.probeFailed) {
     notes.push("frame cadence probe failed; contamination checks skipped");
-  } else if (surfaceCadence > UNHEALTHY_FRAME_MS) {
+  } else if (!surfaceCadence.healthy && surfaceCadence.cadenceMs !== null) {
     notes.push(
-      `${CONTAMINATED_PREFIX}${surfaceCadence.toFixed(0)}ms (> ${UNHEALTHY_FRAME_MS}ms) — ` +
+      `${CONTAMINATED_PREFIX}${surfaceCadence.cadenceMs.toFixed(0)}ms — ` +
         "numbers measure the host, not the app; keep the window focused and on top",
+    );
+  } else if (surfaceCadence.stabilized) {
+    notes.push(
+      `frame cadence stabilized after ${surfaceCadence.attempts} probes`,
     );
   }
 
   for (const tier of spec.tiers) {
     emit({ event: "tier-start", tier: tier.id });
+    const opened: OpenedResources = {
+      paths: [],
+      tabIds: [],
+      files: [],
+    };
     let fixture: unknown;
     try {
       fixture = await withTimeout(
@@ -202,55 +260,47 @@ async function runSurfaceSpec(
         timeoutMs,
         `tier "${tier.id}" build`,
       );
-    } catch (err) {
-      failed = true;
-      failure = message(err);
-      rows.push(errorRow(tier.id, "build", message(err)));
-      break;
-    }
 
-    const opened = {
-      paths: [] as string[],
-      tabIds: [] as string[],
-      files: [] as string[],
-    };
-    const hook: MountHook = {
-      openFixtureTab: async (name, content) => {
-        const path = await services.openFixtureTab(name, content);
-        opened.paths.push(path);
-        return path;
-      },
-      openViewTab: async (leafType, title) => {
-        const tabId = await services.openViewTab(leafType, title);
-        opened.tabIds.push(tabId);
-        return tabId;
-      },
-      // Open an EXISTING fixture file (creation was the fixture stanza's, so
-      // its cost stays out of the timed window). Tab is closed between mount
-      // reps + at tier end; the file (a writeFixtureFile resource, tracked in
-      // opened.files) is deleted once per tier, not per rep.
-      openStored: async (path, opts) => {
-        const tabId = await services.openStored(path, opts);
-        opened.tabIds.push(tabId);
-        return tabId;
-      },
-      closeTab: (tabId) => services.closeTab(tabId),
-      writeFixtureFile: async (name, content) => {
-        const path = await services.writeFixtureFile(name, content);
-        opened.files.push(path);
-        return path;
-      },
-    };
-    const ctx: PhaseCtx<unknown, unknown> = { leaf: undefined, fixture, i: 0 };
+      const hook: MountHook = {
+        openFixtureTab: async (name, content) => {
+          const path = await services.openFixtureTab(name, content);
+          opened.paths.push(path);
+          return path;
+        },
+        openViewTab: async (leafType, title) => {
+          const tabId = await services.openViewTab(leafType, title);
+          opened.tabIds.push(tabId);
+          return tabId;
+        },
+        // Open an EXISTING fixture file (creation was the fixture stanza's, so
+        // its cost stays out of the timed window). Tab is closed between mount
+        // reps + at tier end; the file (a writeFixtureFile resource, tracked in
+        // opened.files) is deleted once per tier, not per rep.
+        openStored: async (path, hookOpts) => {
+          const tabId = await services.openStored(path, hookOpts);
+          opened.tabIds.push(tabId);
+          return tabId;
+        },
+        closeTab: (tabId) => services.closeTab(tabId),
+        writeFixtureFile: async (name, content) => {
+          const path = await services.writeFixtureFile(name, content);
+          opened.files.push(path);
+          return path;
+        },
+      };
+      const ctx: PhaseCtx<unknown, unknown> = {
+        leaf: undefined,
+        fixture,
+        i: 0,
+      };
 
-    try {
       for (const phase of spec.phases) {
         emit({ event: "phase-start", tier: tier.id, phase: phase.id });
         try {
           const phaseReps = phase.reps ?? reps;
-          // Cadence right before the phase: the row it produces is only a
-          // measurement if frames were flowing while it ran.
-          const phaseCadence = await cadenceOf();
+          // Cadence right before the phase: a transient delay clears inside the
+          // stabilization gate; a persistent stall marks the row contaminated.
+          const phaseCadence = await gate();
           let row: StatRow;
           if (isMountPhase(phase)) {
             const outcome = await runMountPhase(
@@ -280,11 +330,15 @@ async function runSurfaceSpec(
               timeoutMs,
             );
           }
-          if (phaseCadence !== null && phaseCadence > UNHEALTHY_FRAME_MS) {
+          if (
+            !phaseCadence.probeFailed &&
+            !phaseCadence.healthy &&
+            phaseCadence.cadenceMs !== null
+          ) {
             row.contaminated = true;
             row.note = `${
               row.note ? `${row.note} — ` : ""
-            }CONTAMINATED: frame cadence ${phaseCadence.toFixed(0)}ms`;
+            }CONTAMINATED: frame cadence ${phaseCadence.cadenceMs.toFixed(0)}ms`;
           }
           rows.push(row);
         } catch (err) {
@@ -294,40 +348,49 @@ async function runSurfaceSpec(
           break; // fail-fast: remaining phases AND tiers skipped
         }
       }
+      ctx.leaf = leaf;
+    } catch (err) {
+      failed = true;
+      failure = message(err);
+      rows.push(errorRow(tier.id, "build", message(err)));
     } finally {
       // Tier restoration staircase — guarded; errors accumulate, never mask.
-      if (leaf !== undefined) {
-        try {
-          await withTimeout(
-            Promise.resolve(spec.unmount(leaf)),
-            timeoutMs,
-            `unmount (tier "${tier.id}")`,
-          );
-        } catch (err) {
-          notes.push(`unmount (tier "${tier.id}"): ${message(err)}`);
+      try {
+        if (leaf !== undefined) {
+          try {
+            await withTimeout(
+              Promise.resolve(spec.unmount(leaf)),
+              timeoutMs,
+              `unmount (tier "${tier.id}")`,
+            );
+          } catch (err) {
+            notes.push(`unmount (tier "${tier.id}"): ${message(err)}`);
+          }
+          leaf = undefined;
         }
-        leaf = undefined;
-      }
-      for (const path of opened.paths) {
-        try {
-          await services.deleteFixtureTab(path);
-        } catch (err) {
-          notes.push(`deleteFixtureTab "${path}": ${message(err)}`);
+        for (const path of opened.paths) {
+          try {
+            await services.deleteFixtureTab(path);
+          } catch (err) {
+            notes.push(`deleteFixtureTab "${path}": ${message(err)}`);
+          }
         }
-      }
-      for (const path of opened.files) {
-        try {
-          await services.deleteFixtureTab(path);
-        } catch (err) {
-          notes.push(`deleteFixtureTab "${path}": ${message(err)}`);
+        for (const path of opened.files) {
+          try {
+            await services.deleteFixtureTab(path);
+          } catch (err) {
+            notes.push(`deleteFixtureTab "${path}": ${message(err)}`);
+          }
         }
-      }
-      for (const tabId of opened.tabIds) {
-        try {
-          await services.closeTab(tabId);
-        } catch (err) {
-          notes.push(`closeTab "${tabId}": ${message(err)}`);
+        for (const tabId of opened.tabIds) {
+          try {
+            await services.closeTab(tabId);
+          } catch (err) {
+            notes.push(`closeTab "${tabId}": ${message(err)}`);
+          }
         }
+      } finally {
+        await quiesceSafely(environment, "tier", notes);
       }
     }
     emit({ event: "tier-end", tier: tier.id });
@@ -340,11 +403,17 @@ async function runSurfaceSpec(
   return {
     id: entry.id,
     name: entry.name,
-    rows,
+    rows: attachLoafTelemetry(rows, currentWindows()),
     notes,
     failed,
-    error: failure,
+    ...(failure ? { error: failure } : {}),
   };
+}
+
+interface OpenedResources {
+  paths: string[];
+  tabIds: string[];
+  files: string[];
 }
 
 interface MountOutcome {
@@ -358,7 +427,7 @@ async function runMountPhase(
   tier: { id: string },
   ctx: PhaseCtx<unknown, unknown>,
   hook: MountHook,
-  opened: { paths: string[]; tabIds: string[]; files: string[] },
+  opened: OpenedResources,
   services: BenchServices,
   warmup: number,
   reps: number,
@@ -397,11 +466,11 @@ async function runMountPhase(
     });
     const t0 = performance.now();
     leaf = await withTimeout(
-      spec.mount(hook, ctx.fixture), // resolves when interactive
+      spec.mount(hook, ctx.fixture),
       timeoutMs,
       `mount rep ${i} (mount phase: ${phase.id})`,
     );
-    await frame(); // first visible frame lands inside the measured window
+    await frame();
     const paint = performance.now() - t0;
     if (i >= warmup) paints.push(paint);
     // Restore cold state for the next rep (keep the LAST rep's leaf open —
@@ -438,6 +507,7 @@ async function runMountPhase(
     p50Ms: stats.p50Ms,
     p95Ms: stats.p95Ms,
     maxMs: stats.maxMs,
+    madMs: stats.madMs,
     kind: "mount",
     note: phase.note,
     ...(phase.budgetMs !== undefined ? { budgetMs: phase.budgetMs } : {}),
@@ -473,12 +543,7 @@ async function runInteractionPhase(
   let asyncMode: boolean | undefined;
   for (let i = 0; i < warmup + reps; i += 1) {
     ctx.i = i;
-    // Real-world gap between reps (typing cadence, debounce windows, async
-    // preview loads) — NOT timed.
     if (phase.settleMs) await sleep(phase.settleMs);
-    // Restore the leaf to its post-mount baseline before every rep so each
-    // measured sample does the SAME work (mutating the same leaf cumulatively
-    // folds heterogeneous samples into one row). NOT timed.
     if (phase.reset) {
       await settle();
       await withTimeout(
@@ -497,8 +562,6 @@ async function runInteractionPhase(
     });
     const measured = i >= warmup;
     if (asyncMode === undefined) {
-      // Classification rep: dispatch and time from before it. The promise
-      // (if any) is awaited so its work lands in the sample.
       const t0 = performance.now();
       const r = phase.run(ctx);
       asyncMode = r instanceof Promise;
@@ -546,6 +609,7 @@ async function runInteractionPhase(
     p50Ms: stats.p50Ms,
     p95Ms: stats.p95Ms,
     maxMs: stats.maxMs,
+    madMs: stats.madMs,
     note: phase.note,
     kind: "interaction",
     ...(phase.budgetMs !== undefined ? { budgetMs: phase.budgetMs } : {}),
@@ -562,8 +626,8 @@ export async function stepAsync(
   fn: () => Promise<void>,
 ): Promise<{ commit: number; paint: number }> {
   const t0 = performance.now();
-  await fn(); // contract: resolves after the effect's visible frame
-  await frame(); // guard against late paints
+  await fn();
+  await frame();
   return { commit: 0, paint: performance.now() - t0 };
 }
 
@@ -591,25 +655,8 @@ function errorRow(
   };
 }
 
-/** Median frame interval over a few rAF hops — the run's own precondition.
- *
- *  Chromium throttles a backgrounded/occluded window to ~1 frame per second,
- *  and a contended host stretches frames far past 16.7ms. Either way the numbers
- *  that follow measure the environment, so a surface records the fact instead
- *  of publishing fiction as latency. */
-export async function measureFrameCadence(samples = 5): Promise<number> {
-  const gaps: number[] = [];
-  for (let i = 0; i < samples; i += 1) {
-    const t0 = performance.now();
-    await frame();
-    gaps.push(performance.now() - t0);
-  }
-  gaps.sort((a, b) => a - b);
-  return gaps[Math.floor(gaps.length / 2)];
-}
-
-/** Above this, the frame cadence itself invalidates a paint measurement. */
-const UNHEALTHY_FRAME_MS = 40;
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);

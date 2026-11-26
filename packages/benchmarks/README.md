@@ -62,16 +62,34 @@ Spec anatomy, bottom-up:
   function, no leaf).
 
 `DirectSpec` is the procedural escape hatch for benches that don't drive a
-leaf (the editor typing bench): `{ kind: "direct", run(): Promise<{ rows;
-notes? }> }` — the driver owns timing; the framework owns folding/reporting.
+leaf (the editor typing bench): `{ run(): Promise<{ rows; notes? }> }` — the
+driver owns timing; the framework owns folding/reporting. Both shapes now run
+under the same lifecycle (watchdog, host hooks, trace teardown, failure rows).
+
+A `StatRow` carries `kind: "mount" | "interaction" | "point"`. Most rows are
+multi-rep percentiles; `point` is intentional single-sample telemetry (boot
+TTI, convergence settle) and is judged directly at `n = 1` instead of landing
+in the low-confidence bucket. Optional `madMs` (dispersion) and `loafSummary`
+(frame attribution) travel beside the raw `p50`/`p95`/`max`, which are never
+rounded, clamped, or filtered in the data model.
 
 ## Exports (from `src/index.ts`)
 
 **kernel** — `runSurface(entry: BenchmarkEntry, services: BenchServices,
-opts?: RunOptions): Promise<SurfaceRun>` is the sole handoff; also
-`validateSpec(spec)` (full spec validation before any side effect) and
+opts?: RunOptions): Promise<SurfaceRun>` is the sole single-entry handoff; also
+`validateSpec(spec)` (full spec validation before any side effect),
 `stepAsync(fn)` (async-interaction timing: dispatch → await effect promise →
-painted frame).
+painted frame), and `measureFrameCadence(samples?)`.
+
+**session** — `BenchmarkSession` and `runBenchmarkSuite(entries, services,
+opts?)` run declarative and direct entries under one suite contract. They add
+optional `BenchEnvironment` hooks (`quiesce`, `probeCadence`,
+`settleCadence`, session/entry lifecycle callbacks), `waitForHealthyCadence`
+(the untimed stabilization gate before a phase is flagged `CONTAMINATED`), and
+guaranteed `BenchTrace` reset/teardown in `finally`. A suite returns per-entry
+`runs`, summary `sections`, a `summary` markdown string, and the JSON payload
+for `benchmarks-latest.json` (`snapshot` / `snapshotJson`). Every new option is
+optional: existing `runSurface` callers keep working unchanged.
 
 **harness** — timing + stats primitives: `step(fn)` (flushSync commit +
 painted frame), `frame()`, `settle()`, `collectStats(commits, paints)`;
@@ -79,9 +97,20 @@ types `StatRow`, `StepResult`.
 
 **format** — uniform markdown reports so `dev:bench:all` can fold them into
 one summary: `formatBenchmarkReport(name, rows, notes?)` (one driver's
-`bench-<id>.md`) and `formatBenchmarkSummary(sections)` (combined report with
-a worst-p95 verdict per surface, flagging `⚠ over budget` past 16.67 ms);
-type `BenchmarkSection`.
+`bench-<id>.md`, with a visible `FAILED` block carrying the exact error) and
+`formatBenchmarkSummary(sections, options?)` (combined report with a
+severity-ranked **Top Bottlenecks** section, a worst-p95 verdict per surface,
+`⚠ over budget` flags, and clean point rows); types `BenchmarkSection`,
+`BenchmarkSummarySnapshot`, `BottleneckFinding`. `buildSummarySnapshot` and
+`formatSummarySnapshot` produce the machine-readable sibling
+`benchmarks-latest.json`; passing it back as `options.previous` adds
+`Δ prev` deltas to the ranking.
+
+**loaf** — `BenchTrace` observes Chromium `long-animation-frame` entries and
+falls back to `longtask` where unsupported. Each trace window carries a
+`browser.loaf` summary (`scriptMs` / `styleAndLayoutMs` / `paintMs`, ranked
+`culprits` with invoker and source). `attachLoafTelemetry` folds that into
+`StatRow.loafSummary` by tier+phase; `formatLoafSummary` renders it in reports.
 
 **registry** — lazy **benchmark entry** registration (ADR-011 pattern):
 `registerBenchmark(entry)` (throws on duplicate ids), `getBenchmarks()`.
@@ -89,7 +118,9 @@ type `BenchmarkSection`.
 **spec types** — `SurfaceSpec`, `SurfaceKind`, `TierDef`, `PhaseDef`,
 `InteractionPhase`, `MountPhase`, `MountHook`, `BenchServices`, `PhaseCtx`,
 `DirectSpec`, `BenchmarkEntry`, `RunOptions`, `SurfaceRun`, and the
-`isMountPhase()` guard.
+`isMountPhase()` guard. Lifecycle/telemetry types: `BenchEnvironment`,
+`CadenceProbe`, `CadenceGateResult`, `BenchTraceHandle`, `LoafSummary`,
+`LoafCulprit`, `BottleneckFinding`.
 
 `MountHook` is the platform-verb seam (`openFixtureTab`, `openViewTab`,
 `closeTab`, tier-lifetime `writeFixtureFile`); `BenchServices` adds
@@ -116,10 +147,12 @@ skip → load → validate → run (latch: exactly one run at a time)
 ```
 
 Every resource a mount opens is tracked by the wrapped `MountHook`, so a
-throwing phase cannot strand a fixture tab or a vault file. Error
-containment: a throwing phase or tier produces an ERROR row (zero stats) and
-fail-fasts the remaining phases AND tiers — one bad rep never poisons
-`dev:bench:all`. Mount-phase reps are truly cold: each rep's fixture is
+throwing phase cannot strand a fixture tab or a vault file. `quiesce("tier")`
+runs in the tier's `finally`, after restoration, even on failure; the session
+adds `quiesce("entry")` and `quiesce("session")` in their own `finally` paths.
+Error containment: a throwing phase or tier produces a `failed: true` ERROR
+row (zero stats) with the exact message and fail-fasts the remaining phases
+AND tiers — one bad rep never poisons `dev:bench:all`. Mount-phase reps are truly cold: each rep's fixture is
 deleted before the next mount (only the last rep's leaf survives for the
 interaction phases). Validate-once: duplicate/empty tier or phase ids, an
 interaction before the mount phase, or `reps < 1` all throw before any side

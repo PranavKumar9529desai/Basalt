@@ -564,7 +564,11 @@ describe("runSurface — spec validation is wired in", () => {
     );
     expect(run.failed).toBe(true);
     expect(run.error).toContain("tier ids must be unique");
-    expect(run.rows).toEqual([]);
+    expect(run.rows[0]).toMatchObject({
+      failed: true,
+      tier: "bad",
+      note: expect.stringContaining("tier ids must be unique"),
+    });
   });
 });
 
