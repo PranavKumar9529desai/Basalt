@@ -6,7 +6,12 @@
  * execution covers editor keystroke/layout performance alongside UI surfaces
  * and rolls every result into `benchmarks-summary.md`.
  */
-import type { DirectSpec, StatRow } from "@workspace/benchmarks";
+import {
+  formatBenchmarkReport,
+  settle,
+  type DirectSpec,
+  type StatRow,
+} from "@workspace/benchmarks";
 import type { EditorView } from "@codemirror/view";
 import {
   formatDeepBenchmarkReport,
@@ -30,6 +35,37 @@ import { benchServices, writeReport } from "./services";
 type ActiveController = NonNullable<ReturnType<typeof resolveActiveController>>;
 
 const EDITOR_FRAME_BUDGET_MS = 16.67;
+
+/**
+ * Surface ids whose DirectSpec writes its own unified report. The suite runner
+ * leaves these untouched instead of writing a summary-only `bench-<id>.md`.
+ */
+export const EDITOR_BENCH_REPORTS: ReadonlySet<string> = new Set([
+  "editor-typing",
+  "editor-layout",
+  "editor-isolation",
+]);
+
+/**
+ * Keep the deep structural/probe detail and the summary rows in one file: the
+ * companion `editor-benchmark*.md` reports used to drift from the numbers
+ * folded into `benchmarks-summary.md`.
+ */
+export function formatEditorReport(
+  detail: string,
+  title: string,
+  rows: StatRow[],
+  notes: string[] = [],
+): string {
+  return [
+    detail.trimEnd(),
+    "",
+    "---",
+    "",
+    formatBenchmarkReport(`${title} — summary rows`, rows, notes).trimEnd(),
+    "",
+  ].join("\n");
+}
 
 /**
  * Build progressive CodeMirror extension groups for extension-isolation
@@ -126,43 +162,57 @@ export function layoutRowsToStatRows(rows: LayoutProbeRow[]): StatRow[] {
   }));
 }
 
-/** Run the deep typing benchmark, format its report, and write `editor-benchmark.md`. */
+/** Run the deep typing benchmark and write the unified `bench-editor-typing.md`. */
 export async function runAndWriteTypingReport(
   view: EditorView,
   opts?: DeepBenchmarkOptions,
+  notes: string[] = [],
 ): Promise<{ result: DeepBenchmarkResult; path: string }> {
   const override =
     opts ??
     (window as unknown as { __deepBenchOpts?: DeepBenchmarkOptions })
       .__deepBenchOpts;
   const result = await runDefaultDeepBenchmark(view, override);
-  const md = formatDeepBenchmarkReport(
-    "Editor deep benchmark — full extension stack",
-    result,
+  const md = formatEditorReport(
+    formatDeepBenchmarkReport(
+      "Editor deep benchmark — full extension stack",
+      result,
+    ),
+    "Editor typing",
+    deepRowsToStatRows(result.rows),
+    notes,
   );
-  const path = await writeReport("editor-benchmark.md", md);
+  const path = await writeReport("bench-editor-typing.md", md);
   return { result, path };
 }
 
-/** Run the layout probe, format its report, and write `editor-benchmark-layout.md`. */
+/** Run the layout probe and write the unified `bench-editor-layout.md`. */
 export async function runAndWriteLayoutReport(
   view: EditorView,
+  notes: string[] = [],
 ): Promise<{ rows: LayoutProbeRow[]; path: string; measures: number }> {
   const opts = (window as unknown as { __probeOpts?: LayoutProbeOptions })
     .__probeOpts;
   const rows = await runLayoutProbe(view, opts);
-  const md = formatLayoutReport(
-    "Editor layout probe — dispatch vs frame, by content shape",
-    rows,
+  const measures = getMeasureCount();
+  const md = formatEditorReport(
+    formatLayoutReport(
+      "Editor layout probe — dispatch vs frame, by content shape",
+      rows,
+    ),
+    "Editor layout",
+    layoutRowsToStatRows(rows),
+    [...notes, `Total requestMeasure count: ${measures}`],
   );
-  const path = await writeReport("editor-benchmark-layout.md", md);
-  return { rows, path, measures: getMeasureCount() };
+  const path = await writeReport("bench-editor-layout.md", md);
+  return { rows, path, measures };
 }
 
-/** Run the extension-isolation benchmark and write `editor-benchmark-isolation.md`. */
+/** Run the extension-isolation benchmark and write `bench-editor-isolation.md`. */
 export async function runAndWriteIsolationReport(
   view: EditorView,
   controller: ActiveController,
+  notes: string[] = [],
 ): Promise<{ result: DeepBenchmarkResult; path: string }> {
   const variants = await buildIsolationVariants(controller);
   const result = await runDeepIsolationBenchmark(view, variants, {
@@ -170,26 +220,88 @@ export async function runAndWriteIsolationReport(
     sizes: [100 * 1024, 1024 * 1024],
     scenarios: ["prose-type"],
   });
-  const md = formatDeepBenchmarkReport(
-    "Editor typing benchmark — extension isolation (heavy-mixed)",
-    result,
+  const md = formatEditorReport(
+    formatDeepBenchmarkReport(
+      "Editor typing benchmark — extension isolation (heavy-mixed)",
+      result,
+    ),
+    "Editor isolation",
+    deepRowsToStatRows(result.rows),
+    notes,
   );
-  const path = await writeReport("editor-benchmark-isolation.md", md);
+  const path = await writeReport("bench-editor-isolation.md", md);
   return { result, path };
 }
 
-async function waitForEditorReady(timeoutMs = 5000): Promise<{
-  view: EditorView;
-  controller: ActiveController;
-}> {
+/**
+ * Resolve only once the active controller has actually applied the fixture
+ * document to a laid-out view. `showTab` reads and frontmatter parsing are
+ * async and its load token can cancel a stale read, so a mounted view alone is
+ * not a readiness signal.
+ */
+export async function waitForBenchEditorReady(
+  path: string,
+  timeoutMs = 10_000,
+): Promise<{ view: EditorView; controller: ActiveController }> {
   const deadline = performance.now() + timeoutMs;
-  while (performance.now() <= deadline) {
-    const view = getActiveView();
-    const controller = resolveActiveController();
-    if (view && controller) return { view, controller };
-    await new Promise((r) => setTimeout(r, 25));
+  const patched = new Map<ActiveController, (() => void) | undefined>();
+  let wake: (() => void) | undefined;
+  const signalReady = () => {
+    const resolve = wake;
+    wake = undefined;
+    resolve?.();
+  };
+  const waitForSignal = () =>
+    new Promise<void>((resolve) => {
+      wake = resolve;
+      setTimeout(() => {
+        if (wake === resolve) {
+          wake = undefined;
+          resolve();
+        }
+      }, 25);
+    });
+
+  try {
+    while (performance.now() <= deadline) {
+      const view = getActiveView();
+      const controller = resolveActiveController();
+      if (view && controller) {
+        if (!patched.has(controller)) {
+          const previous = controller.onDocumentReady;
+          patched.set(controller, previous);
+          controller.onDocumentReady = () => {
+            previous?.();
+            signalReady();
+          };
+        }
+        if (
+          controller.getAppliedDocPath() === path &&
+          view.scrollDOM.clientHeight > 0
+        ) {
+          // A settled frame after the geometry check closes the race where a
+          // newer showTab swaps the document mid-probe setup.
+          await settle();
+          const stableView = getActiveView();
+          const stableController = resolveActiveController();
+          if (
+            stableView === view &&
+            stableController === controller &&
+            controller.getAppliedDocPath() === path &&
+            view.scrollDOM.clientHeight > 0
+          ) {
+            return { view, controller };
+          }
+        }
+      }
+      await waitForSignal();
+    }
+  } finally {
+    for (const [controller, previous] of patched) {
+      controller.onDocumentReady = previous;
+    }
   }
-  throw new Error("Editor view did not mount in time for benchmark");
+  throw new Error(`Bench editor ${path} did not become ready in time`);
 }
 
 async function withBenchEditor<T>(
@@ -200,7 +312,7 @@ async function withBenchEditor<T>(
     "# Editor Benchmark\n",
   );
   try {
-    const { view, controller } = await waitForEditorReady();
+    const { view, controller } = await waitForBenchEditorReady(path);
     return await fn(view, controller);
   } finally {
     await benchServices.deleteFixtureTab(path).catch(() => {});
@@ -215,16 +327,19 @@ export const editorTypingBenchSpec: DirectSpec = {
       ).__deepBenchOpts;
       const opts: DeepBenchmarkOptions = override ?? {
         profiles: ["heavy-mixed"],
-        sizes: [10 * 1024, 100 * 1024],
-        scenarios: ["prose-type", "delete-burst"],
+        sizes: [10 * 1024, 100 * 1024, 1024 * 1024],
+        scenarios: ["prose-type", "widget-adjacent", "delete-burst"],
+        // The 1MB tier is the slow one; bound keystrokes everywhere so
+        // dev:bench:all finishes while the full sweep stays on the standalone
+        // dev:editor-benchmark command.
+        keystrokes: 25,
+        warmup: 5,
       };
-      const { result } = await runAndWriteTypingReport(view, opts);
-      return {
-        rows: deepRowsToStatRows(result.rows),
-        notes: [
-          "Preset: heavy-mixed @ 10KB/100KB (prose-type, delete-burst); full matrix via dev:editor-benchmark",
-        ],
-      };
+      const notes = [
+        "Preset: heavy-mixed @ 10KB/100KB/1MB (prose-type, widget-adjacent, delete-burst), 25 keys; full matrix via dev:editor-benchmark",
+      ];
+      const { result } = await runAndWriteTypingReport(view, opts, notes);
+      return { rows: deepRowsToStatRows(result.rows), notes };
     }),
 };
 
@@ -243,8 +358,6 @@ export const editorIsolationBenchSpec: DirectSpec = {
   run: () =>
     withBenchEditor(async (view, controller) => {
       const { result } = await runAndWriteIsolationReport(view, controller);
-      return {
-        rows: deepRowsToStatRows(result.rows),
-      };
+      return { rows: deepRowsToStatRows(result.rows) };
     }),
 };

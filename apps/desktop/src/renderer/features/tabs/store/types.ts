@@ -104,6 +104,11 @@ export interface TabsState {
     targetPaneId: PaneId,
     insertIndex?: number,
   ) => void;
+  /** Split the active pane in `direction` with a fresh empty anchor tab in the
+   * new pane. Unlike `splitActivePane` nothing from the source is cloned: the
+   * anchor keeps benchmark fixtures isolated from the user's open documents.
+   * Returns the new pane id, or null when there is no active pane to split. */
+  splitEmptyPane: (direction: "horizontal" | "vertical") => PaneId | null;
   /** Split `paneId` in `direction` and move an existing tab into the new
    * pane (drag-to-edge / move-to-new-pane). `placement` controls whether the
    * fresh pane lands after (right/below) or before (left/above) the target.

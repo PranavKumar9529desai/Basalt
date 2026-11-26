@@ -88,7 +88,9 @@ async function openAndAwaitReady(
 export const noteOpenBenchSpec: SurfaceSpec<unknown, NoteOpenFixture> = {
   mount: async (h, fixture) => {
     ensureBenchTraceConfigured();
-    if (!benchTrace.isEnabled()) {
+    // A caller may have pre-enabled the session trace before this surface
+    // mounted; that still needs fresh tier/rep counters for this run.
+    if (!benchTrace.isEnabled() || benchTrace.getWindows().length === 0) {
       sampledTiers.clear();
       repCounter = 0;
       await benchTrace.setEnabled(true);

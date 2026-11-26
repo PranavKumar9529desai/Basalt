@@ -61,6 +61,43 @@ describe("panes slice", () => {
     });
   });
 
+  it("splitEmptyPane anchors the new pane with an empty tab and never clones the source tab", () => {
+    const userTab = store.getState().openTab({ path: "projects/Notes.md" });
+    const sourcePane = store.getState().activePaneId;
+    const userTabBefore = store.getState().tabs[userTab];
+
+    const benchPane = store.getState().splitEmptyPane("vertical");
+
+    expect(benchPane).not.toBeNull();
+    expect(benchPane).not.toBe(sourcePane);
+    expect(store.getState().activePaneId).toBe(benchPane);
+    const leaves = collectLeaves(store.getState().root);
+    expect(leaves).toHaveLength(2);
+    const source = leaves.find((leaf) => leaf.id === sourcePane);
+    const bench = leaves.find((leaf) => leaf.id === benchPane);
+    expect(source?.tabGroup.tabIds).toEqual([userTab]);
+    expect(bench?.tabGroup.tabIds).toHaveLength(1);
+    const anchorId = bench?.tabGroup.activeTabId as TabId;
+    expect(anchorId).not.toBe(userTab);
+    expect(store.getState().tabs[anchorId]).toMatchObject({
+      path: "view://empty",
+      viewType: "empty",
+      isPinned: true,
+    });
+    expect(store.getState().tabs[userTab]).toEqual(userTabBefore);
+    expect(Object.keys(store.getState().tabs)).toHaveLength(2);
+
+    // A fixture open in the new pane adds a sibling instead of repointing the
+    // pinned anchor; closing it leaves the pane's identity intact.
+    const fixture = store.getState().openTab({ path: "bench.md" });
+    expect(fixture).not.toBe(anchorId);
+    store.getState().closeTab(fixture);
+    const benchAfter = collectLeaves(store.getState().root).find(
+      (leaf) => leaf.id === benchPane,
+    );
+    expect(benchAfter?.tabGroup.tabIds).toEqual([anchorId]);
+  });
+
   it("splitActivePane is a no-op when there is no active tab (Obsidian parity)", () => {
     const before = store.getState().root;
     store.getState().splitActivePane("vertical");

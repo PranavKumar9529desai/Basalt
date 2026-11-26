@@ -336,7 +336,9 @@ export const ttiBenchSpec: DirectSpec = {
       p50Ms: r.ms,
       p95Ms: r.ms,
       maxMs: r.ms,
-      kind: "mount",
+      // One cold-start measurement, not a percentile: point rows appear in
+      // verdicts and summary without a low-confidence warning.
+      kind: "point",
     }));
     return { rows: statRows, notes };
   },

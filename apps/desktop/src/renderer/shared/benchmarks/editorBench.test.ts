@@ -1,9 +1,32 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getBenchmarks } from "@workspace/benchmarks";
 import type { DeepBenchmarkRow } from "@workspace/editor/deep-benchmark";
 import type { LayoutProbeRow } from "@workspace/editor/layout-probe";
-import { deepRowsToStatRows, layoutRowsToStatRows } from "./editorBench";
+import {
+  deepRowsToStatRows,
+  formatEditorReport,
+  layoutRowsToStatRows,
+  waitForBenchEditorReady,
+} from "./editorBench";
 import { registerBenchmarkEntries } from "./registrations";
+
+const { getActiveViewMock, resolveControllerMock, settleMock } = vi.hoisted(
+  () => ({
+    getActiveViewMock: vi.fn(),
+    resolveControllerMock: vi.fn(),
+    settleMock: vi.fn(),
+  }),
+);
+vi.mock("../actions/activeEditor", () => ({
+  resolveActiveController: resolveControllerMock,
+}));
+vi.mock("../commands/editorCommandContext", () => ({
+  getActiveView: getActiveViewMock,
+}));
+vi.mock("@workspace/benchmarks", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@workspace/benchmarks")>()),
+  settle: settleMock,
+}));
 
 function makeDeepRow(
   overrides: Partial<DeepBenchmarkRow> = {},
@@ -135,5 +158,100 @@ describe("benchmark registrations include editor surfaces", () => {
     expect(ids).toContain("editor-typing");
     expect(ids).toContain("editor-layout");
     expect(ids).toContain("editor-isolation");
+  });
+});
+
+describe("formatEditorReport", () => {
+  it("keeps the deep detail and the summary rows in one report", () => {
+    const rows = deepRowsToStatRows([makeDeepRow()]);
+    const md = formatEditorReport(
+      "## Structural Telemetry (per-keystroke)",
+      "Editor typing",
+      rows,
+      ["preset: heavy-mixed"],
+    );
+
+    expect(md).toContain("## Structural Telemetry (per-keystroke)");
+    expect(md).toContain("Editor typing — summary rows");
+    expect(md).toContain("| heavy-mixed:100KB | prose-type |");
+    expect(md).toContain("preset: heavy-mixed");
+  });
+});
+
+describe("waitForBenchEditorReady", () => {
+  beforeEach(() => {
+    getActiveViewMock.mockReset();
+    resolveControllerMock.mockReset();
+    settleMock.mockReset();
+    settleMock.mockResolvedValue(undefined);
+  });
+
+  it("waits for the applied document and non-zero geometry, then settles before returning", async () => {
+    const fixturePath = "bench-editor-scratch.md";
+    let applied = "projects/Other.md";
+    let height = 0;
+    const originalReady = vi.fn();
+    const controller = {
+      getAppliedDocPath: () => applied,
+      onDocumentReady: originalReady,
+    };
+    const view = {
+      scrollDOM: { clientHeight: 0 },
+    };
+    Object.defineProperty(view.scrollDOM, "clientHeight", {
+      get: () => height,
+      configurable: true,
+    });
+    getActiveViewMock.mockReturnValue(view);
+    resolveControllerMock.mockReturnValue(controller);
+    settleMock.mockResolvedValue(undefined);
+
+    const timer = setTimeout(() => {
+      applied = fixturePath;
+      height = 240;
+      controller.onDocumentReady?.();
+    }, 30);
+
+    const ready = await waitForBenchEditorReady(fixturePath);
+    clearTimeout(timer);
+
+    expect(ready.view).toBe(view);
+    expect(ready.controller).toBe(controller);
+    expect(settleMock).toHaveBeenCalled();
+    expect(controller.onDocumentReady).toBe(originalReady);
+  });
+
+  it("survives a stale showTab overwrite during the settle frame", async () => {
+    const fixturePath = "bench-editor-scratch.md";
+    const originalReady = vi.fn();
+    let applied = fixturePath;
+    let height = 320;
+    let settleCount = 0;
+    const controller = {
+      getAppliedDocPath: () => applied,
+      onDocumentReady: originalReady,
+    };
+    const view = { scrollDOM: { clientHeight: height } };
+    Object.defineProperty(view.scrollDOM, "clientHeight", {
+      get: () => height,
+      configurable: true,
+    });
+    getActiveViewMock.mockReturnValue(view);
+    resolveControllerMock.mockReturnValue(controller);
+    settleMock.mockImplementation(async () => {
+      settleCount += 1;
+      if (settleCount === 1) {
+        applied = "stale.md";
+        setTimeout(() => {
+          applied = fixturePath;
+          controller.onDocumentReady?.();
+        }, 5);
+      }
+    });
+
+    const ready = await waitForBenchEditorReady(fixturePath);
+    expect(settleCount).toBeGreaterThanOrEqual(2);
+    expect(ready.controller).toBe(controller);
+    expect(controller.onDocumentReady).toBe(originalReady);
   });
 });

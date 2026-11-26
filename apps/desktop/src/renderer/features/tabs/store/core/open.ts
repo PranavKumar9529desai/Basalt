@@ -135,7 +135,7 @@ function reusableEmptyTab(
   const activeId = leaf?.tabGroup.activeTabId;
   if (!activeId) return null;
   const tab = state.tabs[activeId];
-  return tab && isEmptyTab(tab) ? tab : null;
+  return tab && isEmptyTab(tab) && !tab.isPinned ? tab : null;
 }
 
 export interface OpenSlice {

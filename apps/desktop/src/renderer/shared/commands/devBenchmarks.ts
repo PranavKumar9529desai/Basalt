@@ -7,18 +7,19 @@
  * shared/editorCommands.
  */
 import {
-  formatRenderWindow,
-  renderMeasure,
-  type RenderWindow,
-} from "@workspace/benchmarks";
-import {
+  BENCHMARK_SNAPSHOT_FILE,
+  BenchmarkSession,
+  buildSummarySnapshot,
   formatBenchmarkReport as formatBenchDriverReport,
   formatBenchmarkSummary,
+  formatRenderWindow,
+  formatSummarySnapshot,
   getBenchmarks,
-  runSurface,
+  renderMeasure,
   type BenchmarkEntry,
   type BenchmarkSection,
   type ProgressUpdate,
+  type RenderWindow,
   type StatRow,
 } from "@workspace/benchmarks";
 import {
@@ -29,10 +30,12 @@ import {
   writeReport,
 } from "../benchmarks/services";
 import {
+  EDITOR_BENCH_REPORTS,
   runAndWriteIsolationReport,
   runAndWriteLayoutReport,
   runAndWriteTypingReport,
 } from "../benchmarks/editorBench";
+import { DesktopBenchHost } from "../benchmarks/host";
 import { commandService } from "@workspace/commands";
 import {
   formatWatchdogReport,
@@ -45,9 +48,168 @@ import { getActiveView } from "./editorCommandContext";
 
 let watchdogActive = false;
 // Re-entrancy latch: the surface suite runs through ONE bench pane and ONE
-// status line — a second command mid-run would hijack the run's pane clone
+// status line — a second command mid-run would hijack the shared anchor pane
 // and race the report chain. Reject instead.
 let benchRunInProgress = false;
+
+function message(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+function errorRow(id: string, error: string): StatRow {
+  return {
+    tier: id,
+    phase: "ERROR",
+    n: 0,
+    meanMs: 0,
+    p50Ms: 0,
+    p95Ms: 0,
+    maxMs: 0,
+    failed: true,
+    note: error,
+  };
+}
+
+export interface BenchSuiteOptions {
+  /** Persist each surface's `bench-<id>.md`. */
+  writeFile?: boolean;
+  /** Persist `benchmarks-summary.md` and `benchmarks-latest.json`. */
+  writeSummary?: boolean;
+}
+
+export interface BenchSuiteOutcome {
+  sections: BenchmarkSection[];
+  failed: boolean;
+  notes: string[];
+  summary: string;
+  snapshotJson: string;
+}
+
+/**
+ * One session for a single surface or the whole suite. The shared kernel owns
+ * iteration and error containment; this function owns the app-layer side
+ * effects that survive a throwing spec: partial/final disk reports,
+ * per-entry trace flushes, and a single suite summary + JSON snapshot.
+ */
+export async function runBenchSuite(
+  entries: readonly BenchmarkEntry[],
+  options: BenchSuiteOptions = {},
+): Promise<BenchSuiteOutcome> {
+  const writeFile = options.writeFile ?? true;
+  const writeSummary = options.writeSummary ?? false;
+  ensureBenchTraceConfigured();
+
+  const partials = new Map<string, StatRow[]>();
+  const writeErrors: string[] = [];
+  let reportChain: Promise<void> = Promise.resolve();
+  const enqueueReport = (fileName: string, md: string) => {
+    reportChain = reportChain
+      .then(() => writeReport(fileName, md))
+      .then(() => undefined)
+      .catch((err: unknown) => {
+        writeErrors.push(`${fileName}: ${message(err)}`);
+      });
+  };
+
+  let currentEntryId: string | null = null;
+  const host = new DesktopBenchHost({
+    onEntryBegin: (entry) => {
+      currentEntryId = entry.id;
+      resolveActiveController()?.io.setStatus(`Bench ${entry.name} running…`);
+    },
+    onEntryFinish: (id) => flushSurfaceTrace(id),
+  });
+  const onProgress = (update: ProgressUpdate) => {
+    if (update.event !== "phase-end" || !update.row || !currentEntryId) return;
+    const id = currentEntryId;
+    const rows = partials.get(id) ?? [];
+    rows.push(update.row);
+    partials.set(id, rows);
+    if (!writeFile || EDITOR_BENCH_REPORTS.has(id)) return;
+    const entry = entries.find((candidate) => candidate.id === id);
+    enqueueReport(
+      `bench-${id}.md`,
+      formatBenchDriverReport(entry?.name ?? id, [...rows], []),
+    );
+  };
+
+  const session = new BenchmarkSession(benchServices, {
+    environment: host,
+    onProgress,
+    reps: import.meta.env.DEV ? 2 : undefined,
+    manageTrace: true,
+  });
+
+  let sections: BenchmarkSection[] = [];
+  let notes: string[] = [];
+  let failed = true;
+  try {
+    const suite = await session.run(entries, benchServices);
+    sections = suite.sections;
+    notes = [...suite.notes];
+    failed = suite.failed;
+  } catch (err) {
+    notes.push(`session: ${message(err)}`);
+  } finally {
+    // One pane lifecycle for the whole suite: split on first fixture, close
+    // once every surface (or the failing one) has finished.
+    disposeBenchPane();
+  }
+
+  for (const entry of entries) {
+    if (sections.some((section) => section.id === entry.id)) continue;
+    const error =
+      notes.find((note) => note.startsWith("session:")) ?? "entry did not run";
+    sections.push({
+      id: entry.id,
+      name: entry.name,
+      rows: [errorRow(entry.id, error)],
+    });
+  }
+  failed = failed || sections.some((s) => s.rows.some((r) => r.failed));
+
+  if (writeFile) {
+    for (const section of sections) {
+      // Editor DirectSpecs write their own unified detail + summary rows. A
+      // failing one did not reach that writer, so persist its FAILED
+      // diagnostic here instead.
+      if (
+        EDITOR_BENCH_REPORTS.has(section.id) &&
+        !section.rows.some((row) => row.failed)
+      ) {
+        continue;
+      }
+      const entry = entries.find((candidate) => candidate.id === section.id);
+      enqueueReport(
+        `bench-${section.id}.md`,
+        formatBenchDriverReport(
+          entry?.name ?? section.id,
+          section.rows,
+          section.notes ?? [],
+        ),
+      );
+    }
+  }
+
+  // No IPC reads the temp reports dir (`read_file` is vault-scoped), so
+  // bottleneck deltas start fresh rather than inventing a core endpoint.
+  const snapshot = buildSummarySnapshot(sections);
+  const summary = formatBenchmarkSummary(sections, { snapshot });
+  const snapshotJson = formatSummarySnapshot(snapshot);
+  notes.push(...writeErrors.map((err) => `report write: ${err}`));
+
+  if (writeFile && writeSummary) {
+    enqueueReport("benchmarks-summary.md", summary);
+    enqueueReport(BENCHMARK_SNAPSHOT_FILE, snapshotJson);
+  }
+  await reportChain;
+
+  resolveActiveController()?.io.setStatus(
+    failed ? "Benchmark run finished with failures" : "Benchmark run complete",
+  );
+  return { sections, failed, notes, summary, snapshotJson };
+}
+
 if (import.meta.env.DEV || __VITE_BENCH__) {
   commandService.registerCommand("dev:editor-benchmark", () => {
     const view = getActiveView();
@@ -201,7 +363,6 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
   // restoration staircase and error containment.
   const guard = (fn: () => void | Promise<unknown>) => {
     if (benchRunInProgress) {
-      console.warn("[benchmarks] run already in progress — ignored");
       resolveActiveController()?.io.setStatus(
         "Benchmark already running — wait for it to finish",
       );
@@ -210,109 +371,29 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
     benchRunInProgress = true;
     Promise.resolve()
       .then(fn)
-      .catch((err) => console.error("[benchmarks] run failed:", err))
+      .catch((err: unknown) => {
+        // VITE_BENCH=1 strips console.*, so a last-resort failure is written
+        // to disk instead of disappearing with the console.
+        void writeReport(
+          "benchmarks-summary.md",
+          [
+            "# Basalt Benchmarks — run failed",
+            "",
+            `- timestamp: ${new Date().toISOString()}`,
+            "",
+            `FAILED: ${message(err)}`,
+            "",
+          ].join("\n"),
+        ).catch(() => {});
+      })
       .finally(() => {
         benchRunInProgress = false;
       });
   };
 
-  const writeBenchReport = async (fileName: string, md: string) => {
-    const path = await writeReport(fileName, md);
-    resolveActiveController()?.io.setStatus(`Benchmark written to ${path}`);
-  };
-
-  const runEntry = async (
-    e: BenchmarkEntry,
-    writeFile: boolean,
-    // true for `dev:bench:all`: the bench pane persists across entries (one
-    // split/close instead of one per surface) and is disposed by the caller.
-    persistPane = false,
-  ): Promise<BenchmarkSection> => {
-    // Partial reports: each completed phase's rows land on disk immediately
-    // (serialized through one chain so a late partial can never overwrite a
-    // newer final write). A hung or crashed run still leaves the phases it
-    // finished; a REJECTING run writes an ERROR report in the catch below.
-    const partialRows: StatRow[] = [];
-    let reportChain: Promise<void> = Promise.resolve();
-    const enqueueReport = (rows: StatRow[], notes: string[]) => {
-      reportChain = reportChain
-        .then(() =>
-          writeBenchReport(
-            `bench-${e.id}.md`,
-            formatBenchDriverReport(e.name, rows, notes),
-          ),
-        )
-        .catch((err) =>
-          console.error(`[benchmarks] ${e.id} report write failed:`, err),
-        );
-    };
-    const emit = (u: ProgressUpdate) => {
-      if (u.event === "tier-start") {
-        console.log(`[bench:${e.id}] tier ${u.tier} starting`);
-        resolveActiveController()?.io.setStatus(
-          `Bench ${e.name}: tier ${u.tier}…`,
-        );
-      } else if (u.event === "rep") {
-        console.log(
-          `[bench:${e.id}] ${u.tier} · ${u.phase} · rep ${u.rep}/${u.reps}`,
-        );
-      } else if (u.event === "phase-end" && u.row) {
-        partialRows.push(u.row);
-        console.log(
-          `[bench:${e.id}] ${u.tier} · ${u.phase} done — p95 ${u.row.p95Ms.toFixed(1)}ms`,
-        );
-        if (writeFile) enqueueReport(partialRows, []);
-      }
-    };
-    const flushTraces = async () => {
-      await flushSurfaceTrace(e.id).catch((err) =>
-        console.error(`[benchmarks] ${e.id} trace write failed:`, err),
-      );
-    };
-    try {
-      ensureBenchTraceConfigured();
-      // Dev smoke: 2 measured reps keeps iteration fast (prod bench keeps
-      // the kernel default 8) — centralized here, not per surface spec.
-      const run = await runSurface(e, benchServices, {
-        onProgress: emit,
-        reps: import.meta.env.DEV ? 2 : undefined,
-      });
-      if (writeFile) {
-        enqueueReport(run.rows, run.notes);
-        await reportChain;
-      }
-      await flushTraces();
-      return { id: e.id, name: e.name, rows: run.rows, notes: run.notes };
-    } catch (err) {
-      // runSurface catches phase/tier failures; this is the top-level
-      // escape hatch (load/validate/catastrophic). ALWAYS leave a report
-      // behind so a failed run is never silent.
-      console.error(`[benchmarks] ${e.id} run failed:`, err);
-      const rows: StatRow[] = [
-        {
-          phase: "ERROR",
-          n: 0,
-          meanMs: 0,
-          p50Ms: 0,
-          p95Ms: 0,
-          maxMs: 0,
-          note: err instanceof Error ? err.message : String(err),
-        },
-      ];
-      if (writeFile) {
-        enqueueReport(rows, []);
-        await reportChain;
-      }
-      await flushTraces();
-      return { id: e.id, name: e.name, rows, notes: [] };
-    } finally {
-      if (!persistPane) disposeBenchPane();
-    }
-  };
-
   for (const e of getBenchmarks()) {
     commandService.registerCommand(`dev:bench:${e.id}`, () => {
-      guard(() => runEntry(e, true));
+      guard(() => runBenchSuite([e], { writeSummary: false }));
     });
   }
 
@@ -324,21 +405,6 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
   };
 
   commandService.registerCommand("dev:bench:all", () => {
-    guard(async () => {
-      const sections: BenchmarkSection[] = [];
-      try {
-        for (const e of getBenchmarks()) {
-          sections.push(await runEntry(e, true, true));
-        }
-        await writeBenchReport(
-          "benchmarks-summary.md",
-          formatBenchmarkSummary(sections),
-        );
-      } finally {
-        // ONE pane lifecycle for the whole all-run (split at start, single
-        // close when every surface finished or failed).
-        disposeBenchPane();
-      }
-    });
+    guard(() => runBenchSuite(getBenchmarks(), { writeSummary: true }));
   });
 }

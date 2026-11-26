@@ -16,6 +16,7 @@ import {
   type RustIpcSpan,
 } from "@workspace/benchmarks";
 import { collectLeaves, useTabsStore } from "../../features/tabs";
+import { workingCopyRegistry } from "@workspace/views";
 import { routeEntry } from "../actions/openEntry";
 
 /** View type a bench fixture opens as; bench targets must have an in-app view. */
@@ -51,11 +52,11 @@ async function ensureBenchPane(): Promise<void> {
   }
   const before = store.activePaneId;
   originalPane = before;
-  // Every workspace owns at least one tab (the empty placeholder), so the
-  // split has a real leaf to clone into a dedicated bench pane.
-  store.splitActivePane("vertical");
-  const after = useTabsStore.getState().activePaneId;
-  if (after === before) {
+  // Split with an explicit empty anchor. Cloning the active tab would reopen
+  // a user note/canvas/graph whenever a fixture tab closes; the anchor keeps
+  // every bench mount isolated from the workspace's own documents.
+  const after = store.splitEmptyPane("vertical");
+  if (after === null || after === before) {
     // Without this guard benchPaneId would alias the user's own pane and
     // disposeBenchPane would close it.
     originalPane = null;
@@ -136,6 +137,9 @@ export const benchServices: BenchServices = {
   },
 
   async deleteFixtureTab(path) {
+    // Drop dirty debounce timers BEFORE closing the tab or unlinking the file:
+    // a pending save firing after deletion would resurrect the fixture.
+    workingCopyRegistry.discardPath(path);
     const tab = Object.values(useTabsStore.getState().tabs).find(
       (t) => t.path === path,
     );

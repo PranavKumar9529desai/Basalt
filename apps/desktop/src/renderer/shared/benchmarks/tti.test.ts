@@ -17,7 +17,7 @@ const NAV_TIMING = {
 vi.spyOn(performance, "getEntriesByType").mockImplementation((type: string) =>
   type === "navigation" ? [NAV_TIMING] : [],
 );
-const { buildTtiReportData, ttiMark } = await import("./tti");
+const { buildTtiReportData, ttiBenchSpec, ttiMark } = await import("./tti");
 
 /**
  * Regression cover for the three defects the 2026-10-20 prod report exposed:
@@ -92,5 +92,13 @@ describe("buildTtiReportData", () => {
 
     // Clock noise never reaches the report as a negative duration.
     expect(md).not.toContain("| -");
+  });
+
+  it("emits boot rows as point metrics so they appear in verdicts and summaries", async () => {
+    invokeMock.mockImplementation(async () => "/tmp/tti-report.md");
+    const { rows, notes } = await ttiBenchSpec.run();
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((row) => row.kind === "point" && row.n === 1)).toBe(true);
+    expect((notes ?? []).join("\n")).toContain("report written to");
   });
 });
