@@ -187,6 +187,9 @@ export function registerWorkspaceCommands(): void {
       if (!path) return;
       useGraphControlsStore.getState().setLocalRoot(path);
       useGraphControlsStore.getState().setLocal(true);
+      // The leaf's persisted-state restore resets local mode, so carry the
+      // intent across mount too (one shot, consumed by Graph).
+      useGraphControlsStore.getState().setPendingLocalRoot(path);
       useTabsStore.getState().openView("graph", { title: "Graph" });
     },
     () => activeNotePath() !== null,

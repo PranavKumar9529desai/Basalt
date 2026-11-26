@@ -1,4 +1,4 @@
-import { syntaxTree } from "@codemirror/language";
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import type { EditorView } from "@codemirror/view";
 import { commandService, type CommandPaletteOption, type CommandPaletteStep } from "@workspace/commands";
 import { headingText } from "@workspace/editor";
@@ -24,9 +24,15 @@ interface NoteHeading {
 /** Headings come from the one Markdown syntax tree, so ATX and setext agree. */
 function noteHeadings(view: EditorView): NoteHeading[] {
   const headings: NoteHeading[] = [];
-  syntaxTree(view.state).iterate({
+  // Parse the whole note, not just the viewport: the palette lists headings
+  // the user has not scrolled to yet. Fall back to the (partial)
+  // tree when the full parse exceeds the budget.
+  const tree =
+    ensureSyntaxTree(view.state, view.state.doc.length, 1000) ??
+    syntaxTree(view.state);
+  tree.iterate({
     enter: (node) => {
-      if (!/^(ATXHeading[1-7]|SetextHeading[12])$/.test(node.name)) return;
+      if (!/^(ATXHeading[1-6]|SetextHeading[12])$/.test(node.name)) return;
       const raw = view.state.doc.sliceString(node.from, node.to).split(/\r?\n/)[0] ?? "";
       const name = headingText(raw, true);
       if (name) headings.push({ name, from: node.from });
@@ -81,6 +87,7 @@ const commands: EditorCommandDef[] = [
     id: "editor:jump-to-heading",
     name: "Jump to heading",
     category: "Editor",
+    allowPreview: true,
     available: () => {
       const view = getActiveView();
       return !!view && noteHeadings(view).length > 0;
@@ -105,12 +112,14 @@ const commands: EditorCommandDef[] = [
     id: "editor:toggle-readable-line-length",
     name: "Toggle readable line length",
     category: "Editor",
+    allowPreview: true,
     callback: () => toggleEditorSetting("readableLineLength"),
   },
   {
     id: "editor:toggle-spellcheck",
     name: "Toggle spellcheck",
     category: "Editor",
+    allowPreview: true,
     callback: () => toggleEditorSetting("spellcheck"),
   },
 ];
