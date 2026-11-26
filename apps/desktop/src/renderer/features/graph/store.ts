@@ -53,7 +53,16 @@ interface GraphControlsActions {
   resetControls: () => void;
 }
 
-export type GraphControlsState = GraphControlsData & GraphControlsActions;
+interface GraphControlsSession {
+  /** One-shot local root set by `graph:open-local` before the leaf mounts. */
+  pendingLocalRoot: string | null;
+  setPendingLocalRoot: (path: string) => void;
+  consumePendingLocalRoot: () => string | null;
+}
+
+export type GraphControlsState = GraphControlsData &
+  GraphControlsActions &
+  GraphControlsSession;
 
 const DEFAULT_GRAPH_CONTROLS: GraphControlsData = {
   query: "",
@@ -82,8 +91,15 @@ const DEFAULT_GRAPH_CONTROLS: GraphControlsData = {
   textFadeMult: 0,
 };
 
-export const useGraphControlsStore = create<GraphControlsState>((set) => ({
+export const useGraphControlsStore = create<GraphControlsState>((set, get) => ({
   ...DEFAULT_GRAPH_CONTROLS,
+  pendingLocalRoot: null,
+  setPendingLocalRoot: (pendingLocalRoot) => set({ pendingLocalRoot }),
+  consumePendingLocalRoot: () => {
+    const pending = get().pendingLocalRoot;
+    if (pending !== null) set({ pendingLocalRoot: null });
+    return pending;
+  },
   setQuery: (query) => set({ query }),
   setLocal: (local) => set({ local }),
   setShowOrphans: (showOrphans) => set({ showOrphans }),

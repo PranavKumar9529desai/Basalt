@@ -18,6 +18,15 @@ import {
   closedTabRecords,
 } from "../../lib/closedTabs";
 
+/** Records the tabs a bulk close removes, then appends them to the history. */
+function recordClosedTabIds(
+  closedTabs: TabsState["closedTabs"],
+  tabs: TabsState["tabs"],
+  ids: readonly string[],
+): TabsState["closedTabs"] {
+  return appendClosedTabs(closedTabs, closedTabRecords(tabs, ids));
+}
+
 export interface CloseSlice {
   closeTab: TabsState["closeTab"];
   closeAllTabs: TabsState["closeAllTabs"];
@@ -152,12 +161,10 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
       for (const candidateId of group.tabIds) {
         if (!keepSet.has(candidateId)) delete tabs[candidateId];
       }
-      const closedTabs = appendClosedTabs(
+      const closedTabs = recordClosedTabIds(
         state.closedTabs,
-        closedTabRecords(
-          state.tabs,
-          group.tabIds.filter((id) => !keepSet.has(id)),
-        ),
+        state.tabs,
+        group.tabIds.filter((id) => !keepSet.has(id)),
       );
 
       return {
@@ -195,12 +202,10 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
       for (const candidateId of leaf.tabGroup.tabIds) {
         if (!keepSet.has(candidateId)) delete tabs[candidateId];
       }
-      const closedTabs = appendClosedTabs(
+      const closedTabs = recordClosedTabIds(
         state.closedTabs,
-        closedTabRecords(
-          state.tabs,
-          leaf.tabGroup.tabIds.filter((id) => !keepSet.has(id)),
-        ),
+        state.tabs,
+        leaf.tabGroup.tabIds.filter((id) => !keepSet.has(id)),
       );
 
       return {

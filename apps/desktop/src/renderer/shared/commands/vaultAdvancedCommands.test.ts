@@ -107,6 +107,20 @@ describe("vault advanced commands", () => {
     );
   });
 
+  it("file:duplicate does not duplicate a non-note active tab", async () => {
+    useTabsStore.getState().openTab({
+      path: "assets/photo.png",
+      title: "photo.png",
+      viewType: "image",
+    });
+
+    expect(commandService.execute("file:duplicate")).toBe(true);
+    await Promise.resolve();
+
+    expect(invoke).not.toHaveBeenCalled();
+    expect(activePath()).toBe("assets/photo.png");
+  });
+
   it("file:reveal-in-system reveals the active note in the OS file manager", async () => {
     openActiveNote();
 

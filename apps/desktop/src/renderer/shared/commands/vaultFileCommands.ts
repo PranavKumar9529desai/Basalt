@@ -25,29 +25,33 @@ import {
   hasActiveNote,
   hasActiveNoteAndVault,
   hasVault,
+  withActiveNote,
 } from "./commandGuards";
 import { nextFreeName } from "./naming";
 
-const ROOT_FOLDER_ID = "__vault_root__";
+const ROOT_FOLDER_ID = "__vault_root__" as const;
+
+/** Canonical check for the synthetic vault-root folder id. */
+function isVaultRootFolder(id: string): boolean {
+  return id === ROOT_FOLDER_ID;
+}
 
 function activeParent(): string {
   return dirname(getActiveNote()?.path ?? "");
 }
 
 async function createNote(mode: LeafMode): Promise<void> {
-  const note = getActiveNote();
-  if (!note) return;
-  const parent = dirname(note.path);
-  try {
-    const result = await invoke<CreateNoteResult>("create_untitled_note", {
-      parent: parent || null,
-    });
-    if (!result) return;
-    await refreshVaultTree();
-    await openNote(result.path, { mode, renameOnOpen: true });
-  } catch (err) {
-    console.error("[vaultFileCommands] create_untitled_note failed:", err);
-  }
+  await withActiveNote(
+    "[vaultFileCommands] create_untitled_note failed:",
+    async (note) => {
+      const result = await invoke<CreateNoteResult>("create_untitled_note", {
+        parent: dirname(note.path) || null,
+      });
+      if (!result) return;
+      await refreshVaultTree();
+      await openNote(result.path, { mode, renameOnOpen: true });
+    },
+  );
 }
 
 async function createFolder(): Promise<void> {
@@ -66,14 +70,12 @@ async function createFolder(): Promise<void> {
 }
 
 async function moveActiveNote(destination: string): Promise<void> {
-  const note = getActiveNote();
-  if (!note) return;
-  const source = note.path;
-  const newPath = destination
-    ? joinPath(destination, basename(source))
-    : basename(source);
-  if (newPath === source) return;
-  try {
+  await withActiveNote("[vaultFileCommands] move_paths failed:", async (note) => {
+    const source = note.path;
+    const newPath = destination
+      ? joinPath(destination, basename(source))
+      : basename(source);
+    if (newPath === source) return;
     await invoke("move_paths", {
       sourcePaths: [source],
       destinationPath: destination,
@@ -89,9 +91,7 @@ async function moveActiveNote(destination: string): Promise<void> {
       editorControllerRegistry.rekeyPaths(moves);
       useTabsStore.getState().updateTabPaths(moves);
     }
-  } catch (err) {
-    console.error("[vaultFileCommands] move_paths failed:", err);
-  }
+  });
 }
 
 function folderOption(id: string, name: string): CommandPaletteOption {
@@ -101,7 +101,7 @@ function folderOption(id: string, name: string): CommandPaletteOption {
     name,
     category: "Folder",
     icon: Icon ? createElement(Icon, { size: 16 }) : undefined,
-    onSelect: () => void moveActiveNote(id === ROOT_FOLDER_ID ? "" : id),
+    onSelect: () => void moveActiveNote(isVaultRootFolder(id) ? "" : id),
   };
 }
 

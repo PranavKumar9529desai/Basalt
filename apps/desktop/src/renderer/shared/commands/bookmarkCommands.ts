@@ -9,6 +9,7 @@ import {
 import { useSearchStore } from "../../features/search";
 import { resolveActiveTab } from "../actions/activeEditor";
 import { openNote, revealFolder } from "../actions/workspaceActions";
+import { getActiveNote } from "../hooks/useActiveNote";
 
 type BookmarkKind = "note" | "folder" | "search";
 
@@ -18,7 +19,7 @@ function activeSearchQuery(): string | null {
 }
 
 function activeFilePath(): string | null {
-  return resolveActiveTab()?.path ?? null;
+  return getActiveNote()?.path ?? null;
 }
 
 function bookmarkInputFor(kind: BookmarkKind): BookmarkInput | null {

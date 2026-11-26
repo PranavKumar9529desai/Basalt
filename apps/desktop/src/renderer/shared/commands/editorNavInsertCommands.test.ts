@@ -51,6 +51,18 @@ describe("editor navigation and insertion commands", () => {
     );
   });
 
+  it("editor:jump-to-heading lists headings far below the initial viewport", async () => {
+    editorControllerRegistry.unregister(PANE_ID);
+    view.destroy();
+    const filler = Array.from({ length: 2000 }, (_, i) => `line ${i}`).join("\n");
+    view = mountActiveEditor(`# Alpha\n${filler}\n## Deep heading`, PANE_ID);
+
+    const options = await commandService
+      .getPaletteStep("editor:jump-to-heading")!
+      .loadItems();
+    expect(options.map((option) => option.name)).toContain("Deep heading");
+  });
+
   it("editor:jump-to-heading is unavailable when the active note has no headings", () => {
     editorControllerRegistry.unregister(PANE_ID);
     view.destroy();

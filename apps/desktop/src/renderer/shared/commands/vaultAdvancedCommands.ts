@@ -18,6 +18,7 @@ import {
   hasActiveNote,
   hasActiveNoteAndVault,
   hasVault,
+  withActiveNote,
 } from "./commandGuards";
 import { nextFreeName } from "./naming";
 
@@ -50,31 +51,32 @@ function duplicatePathOf(source: string): string {
 }
 
 async function duplicateActiveNote(): Promise<void> {
-  const note = getActiveNote();
-  if (!note) return;
-  try {
-    const content = await invoke<string>("read_file", { path: note.path });
-    const path = duplicatePathOf(note.path);
-    // `save_note` is the write choke point: self-write marker, atomic disk
-    // write, vault index and search update, then rollback on failure.
-    await invoke("save_note", { path, content });
-    await refreshVaultTree();
-    await openNote(path, { mode: "tab" });
-  } catch (err) {
-    console.error("[vaultAdvancedCommands] duplicate failed:", err);
-  }
+  await withActiveNote(
+    "[vaultAdvancedCommands] duplicate failed:",
+    async (note) => {
+      // `read_file`/`save_note` are text-only: a binary/non-note tab is not a
+      // safe source for a note copy.
+      if (!isMarkdownPath(note.path)) return;
+      const content = await invoke<string>("read_file", { path: note.path });
+      const path = duplicatePathOf(note.path);
+      // `save_note` is the write choke point: self-write marker, atomic disk
+      // write, vault index and search update, then rollback on failure.
+      await invoke("save_note", { path, content });
+      await refreshVaultTree();
+      await openNote(path, { mode: "tab" });
+    },
+  );
 }
 
 async function invokeActiveNoteHost(
   endpoint: "host_reveal_in_folder" | "host_open_path",
 ): Promise<void> {
-  const note = getActiveNote();
-  if (!note) return;
-  try {
-    await invoke(endpoint, { path: absoluteVaultPath(note.path) });
-  } catch (err) {
-    console.error(`[vaultAdvancedCommands] ${endpoint} failed:`, err);
-  }
+  await withActiveNote(
+    `[vaultAdvancedCommands] ${endpoint} failed:`,
+    async (note) => {
+      await invoke(endpoint, { path: absoluteVaultPath(note.path) });
+    },
+  );
 }
 
 async function openRandomNote(): Promise<void> {
