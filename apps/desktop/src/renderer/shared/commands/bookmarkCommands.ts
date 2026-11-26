@@ -17,6 +17,10 @@ function activeSearchQuery(): string | null {
   return searchQuery.trim() || dockSearchQuery.trim() || null;
 }
 
+function activeFilePath(): string | null {
+  return resolveActiveTab()?.path ?? null;
+}
+
 function bookmarkInputFor(kind: BookmarkKind): BookmarkInput | null {
   if (kind === "search") {
     const query = activeSearchQuery();
@@ -191,12 +195,12 @@ export function registerBookmarksCommands(): void {
   commandService.registerCommand(
     "bookmarks:remove-active",
     () => {
-      const path = resolveActiveTab()?.path;
+      const path = activeFilePath();
       if (!path) return;
       void useBookmarksStore.getState().toggleBookmarkPath(path, "file");
     },
     () => {
-      const path = resolveActiveTab()?.path;
+      const path = activeFilePath();
       return Boolean(path && useBookmarksStore.getState().isPathBookmarked(path));
     },
   );

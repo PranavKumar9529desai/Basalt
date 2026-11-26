@@ -1,5 +1,6 @@
 import type { LeafViewState, NoteViewMode, TabModel } from "../types";
 import { isEmptyTab } from "./emptyTab";
+import { asViewState } from "./tabEntry";
 
 /** Session-scoped cap: reopening walks back through the most recent closes. */
 export const CLOSED_TAB_LIMIT = 20;
@@ -14,18 +15,6 @@ export interface ClosedTab {
   isPinned: boolean;
   line?: number;
   subpath?: string;
-}
-
-function asViewState(value: unknown): LeafViewState | undefined {
-  if (
-    value &&
-    typeof value === "object" &&
-    "type" in value &&
-    typeof value.type === "string"
-  ) {
-    return value as LeafViewState;
-  }
-  return undefined;
 }
 
 export function closedTabFrom(

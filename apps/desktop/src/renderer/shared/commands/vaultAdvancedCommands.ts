@@ -2,12 +2,13 @@ import { commandService } from "@workspace/commands";
 import { invoke } from "@workspace/platform";
 import {
   basename,
+  basaltNoteUri,
   dirname,
   extensionOf,
   isMarkdownPath,
+  joinPath,
   pathWithoutExt,
-} from "@workspace/ui";
-import { basaltNoteUri, joinPath } from "@workspace/utils";
+} from "@workspace/utils";
 import { refreshVaultTree, useVaultTreeStore } from "../../features/vault";
 import { absoluteVaultPath } from "../actions/absoluteVaultPath";
 import { openNote } from "../actions/workspaceActions";
@@ -37,14 +38,15 @@ function duplicatePathOf(source: string): string {
   const fileName = basename(source);
   const extension = extensionOf(fileName);
   const stem = pathWithoutExt(fileName);
-  const copyName = (n: number) =>
-    `${stem} ${n}${extension ? `.${extension}` : ""}`;
-  const existing = new Set(
-    useVaultTreeStore.getState().treeNodes.map((node) => node.path),
-  );
+  const suffix = extension ? `.${extension}` : "";
   const at = (name: string) => joinPath(parent, name);
-  const candidate = nextFreeName(copyName(1), (name) => existing.has(at(name)));
-  return at(candidate);
+  const { treeIndex } = useVaultTreeStore.getState();
+  const candidate = nextFreeName(
+    stem,
+    (name) => treeIndex.isKnownPath(at(`${name}${suffix}`)),
+    1,
+  );
+  return at(`${candidate}${suffix}`);
 }
 
 async function duplicateActiveNote(): Promise<void> {
@@ -63,25 +65,15 @@ async function duplicateActiveNote(): Promise<void> {
   }
 }
 
-async function revealActiveNoteInSystem(): Promise<void> {
+async function invokeActiveNoteHost(
+  endpoint: "host_reveal_in_folder" | "host_open_path",
+): Promise<void> {
   const note = getActiveNote();
   if (!note) return;
   try {
-    await invoke("host_reveal_in_folder", {
-      path: absoluteVaultPath(note.path),
-    });
+    await invoke(endpoint, { path: absoluteVaultPath(note.path) });
   } catch (err) {
-    console.error("[vaultAdvancedCommands] host_reveal_in_folder failed:", err);
-  }
-}
-
-async function openActiveNoteInSystem(): Promise<void> {
-  const note = getActiveNote();
-  if (!note) return;
-  try {
-    await invoke("host_open_path", { path: absoluteVaultPath(note.path) });
-  } catch (err) {
-    console.error("[vaultAdvancedCommands] host_open_path failed:", err);
+    console.error(`[vaultAdvancedCommands] ${endpoint} failed:`, err);
   }
 }
 
@@ -113,12 +105,12 @@ export function registerVaultAdvancedCommands(): void {
   );
   commandService.registerCommand(
     "file:reveal-in-system",
-    () => void revealActiveNoteInSystem(),
+    () => void invokeActiveNoteHost("host_reveal_in_folder"),
     hasActiveNoteAndVault,
   );
   commandService.registerCommand(
     "file:open-in-default-app",
-    () => void openActiveNoteInSystem(),
+    () => void invokeActiveNoteHost("host_open_path"),
     hasActiveNoteAndVault,
   );
   commandService.registerCommand(

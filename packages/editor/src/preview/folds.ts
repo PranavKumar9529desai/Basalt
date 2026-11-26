@@ -370,24 +370,6 @@ interface FoldTarget {
   depth: number;
 }
 
-/** Folded ranges keyed by start position, without string serialization. */
-function foldedTargetKeys(state: EditorState): Map<number, Set<number>> {
-  const keys = new Map<number, Set<number>>();
-  foldedRanges(state).between(0, state.doc.length, (from, to) => {
-    const ends = keys.get(from);
-    if (ends) ends.add(to);
-    else keys.set(from, new Set([to]));
-  });
-  return keys;
-}
-
-function isFolded(
-  keys: Map<number, Set<number>>,
-  range: { from: number; to: number },
-): boolean {
-  return keys.get(range.from)?.has(range.to) ?? false;
-}
-
 /** Outline targets with nesting depth in one pass over the sorted ranges. */
 function outlineWithDepth(state: EditorState): FoldTarget[] {
   const targets = collectFoldTargets(state, 0, state.doc.length);
@@ -412,10 +394,14 @@ function outlineWithDepth(state: EditorState): FoldTarget[] {
 function foldByDepth(view: EditorView, deeper: boolean): boolean {
   forceParsing(view, view.state.doc.length, 5000);
   const state = view.state;
-  const folded = foldedTargetKeys(state);
-  const candidates = outlineWithDepth(state).filter((range) =>
-    deeper ? !isFolded(folded, range) : isFolded(folded, range),
-  );
+  const folded = new Set<string>();
+  foldedRanges(state).between(0, state.doc.length, (from, to) => {
+    folded.add(`${from}:${to}`);
+  });
+  const candidates = outlineWithDepth(state).filter((range) => {
+    const isFolded = folded.has(`${range.from}:${range.to}`);
+    return deeper ? !isFolded : isFolded;
+  });
   if (candidates.length === 0) return false;
 
   const depths = candidates.map((range) => range.depth);

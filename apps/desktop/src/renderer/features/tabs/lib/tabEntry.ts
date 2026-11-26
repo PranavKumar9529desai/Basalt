@@ -81,17 +81,21 @@ function docEpochFor(tab: TabModel, nextPath: string): number {
   return nextPath === tab.path ? current : current + 1;
 }
 
-function harvestViewState(tabId: TabId): LeafViewState | undefined {
-  const state = viewStateRegistry.harvest(tabId);
+/** Narrow a harvested value to a typed leaf view state. */
+export function asViewState(value: unknown): LeafViewState | undefined {
   if (
-    state &&
-    typeof state === "object" &&
-    "type" in state &&
-    typeof state.type === "string"
+    value &&
+    typeof value === "object" &&
+    "type" in value &&
+    typeof value.type === "string"
   ) {
-    return state as LeafViewState;
+    return value as LeafViewState;
   }
   return undefined;
+}
+
+function harvestViewState(tabId: TabId): LeafViewState | undefined {
+  return asViewState(viewStateRegistry.harvest(tabId));
 }
 
 /**

@@ -16,12 +16,7 @@ import { commandService } from "@workspace/commands";
 import { isNotePath } from "@workspace/utils";
 import { useBookmarksStore } from "../../features/bookmarks";
 import { useGraphControlsStore } from "../../features/graph";
-import {
-  adjacentPane,
-  findLeaf,
-  useTabsStore,
-  type PaneDirection,
-} from "../../features/tabs";
+import { adjacentPane, findLeaf, useTabsStore } from "../../features/tabs";
 import { useSearchStore } from "../../features/search";
 import { useVaultModalStore } from "../../features/vault";
 import { createVaultPaletteStep, pickAndSetVault } from "./vaultPaletteStep";
@@ -223,15 +218,9 @@ export function registerWorkspaceCommands(): void {
     useTabsStore.getState().closePane(activePaneId);
   });
 
-  const focusDirections: Array<[PaneDirection, string]> = [
-    ["left", "pane:focus-left"],
-    ["right", "pane:focus-right"],
-    ["up", "pane:focus-up"],
-    ["down", "pane:focus-down"],
-  ];
-  for (const [direction, id] of focusDirections) {
+  for (const direction of ["left", "right", "up", "down"] as const) {
     commandService.registerCommand(
-      id,
+      `pane:focus-${direction}`,
       () => {
         const state = useTabsStore.getState();
         const target = adjacentPane(state.root, state.activePaneId, direction);
@@ -242,17 +231,9 @@ export function registerWorkspaceCommands(): void {
         return adjacentPane(state.root, state.activePaneId, direction) !== null;
       },
     );
-  }
 
-  const moveDirections: Array<[PaneDirection, string]> = [
-    ["left", "tabs:move-to-pane-left"],
-    ["right", "tabs:move-to-pane-right"],
-    ["up", "tabs:move-to-pane-up"],
-    ["down", "tabs:move-to-pane-down"],
-  ];
-  for (const [direction, id] of moveDirections) {
     commandService.registerCommand(
-      id,
+      `tabs:move-to-pane-${direction}`,
       () => {
         const state = useTabsStore.getState();
         const tab = resolveActiveTab();
