@@ -123,7 +123,7 @@ describe("sash geometry and chrome ownership", () => {
     expect(css).toContain("border-block-end: var(--sash-line-size) solid var(--sash-line-color)");
   });
 
-  it("leaves ribbon and header band seams to the chrome tokens", () => {
+  it("leaves ribbon and header band sizing to the chrome tokens", () => {
     expect(css).not.toMatch(/ribbon|header/i);
     expect(component.chrome).toMatchObject({
       headerHeight: "40px",
