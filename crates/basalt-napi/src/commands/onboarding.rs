@@ -99,7 +99,9 @@ pub async fn apply_obsidian_import(
     let db = session
         .current_workspace_db()
         .ok_or_else(|| AppError::Workspace("workspace database is unavailable".into()))?;
-    apply_plan_impl(state, &db, &plan, crate::config::save_config_checked)
+    apply_plan_impl(state, &db, &plan, |config| {
+        crate::config::persist_config(state, config)
+    })
 }
 
 pub fn revert_obsidian_import(
@@ -110,7 +112,9 @@ pub fn revert_obsidian_import(
     let db = session
         .current_workspace_db()
         .ok_or_else(|| AppError::Workspace("workspace database is unavailable".into()))?;
-    revert_import_impl(state, &db, crate::config::save_config_checked)
+    revert_import_impl(state, &db, |config| {
+        crate::config::persist_config(state, config)
+    })
 }
 
 pub fn dismiss_obsidian_import(

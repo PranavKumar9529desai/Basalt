@@ -161,7 +161,7 @@ async fn perform_set_vault(
     ) {
         return Err(AppError::Other("vault switch superseded".to_string()));
     }
-    update_last_vault(&vault_path);
+    update_last_vault(&vault_path, state);
 
     // One-time read of the Obsidian attachment plugin's config. Runs before
     // either boot branch snapshots settings into `BootResult`, and is a no-op
