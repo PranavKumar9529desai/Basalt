@@ -132,11 +132,15 @@ export function parseTextFilter(rest: string, state: ParserState): boolean {
   }
   const tag = TAG_RE.exec(rest);
   if (tag) {
-    state.filters.push({
-      field: "tags",
-      op: "includes",
-      value: unquote(tag[1].trim()).replace(/^#/, ""),
-    });
+    // A tag name cannot contain whitespace, so a greedy `tags include #a #b`
+    // is several filters, not one operand. ANDing them is the intent.
+    for (const value of unquote(tag[1].trim()).split(/\s+/).filter(Boolean)) {
+      state.filters.push({
+        field: "tags",
+        op: "includes",
+        value: value.replace(/^#/, ""),
+      });
+    }
     return true;
   }
   const path = PATH_RE.exec(rest);

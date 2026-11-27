@@ -251,3 +251,27 @@ fn tags_filter_matches_with_or_without_hash() {
     assert!(matches_filter("n.md", &t, &f("project"))); // nested
     assert!(!matches_filter("n.md", &t, &f("urgent")));
 }
+
+#[test]
+fn tags_filter_uses_canonical_tag_identity() {
+    let mut t = task(TaskStatus::Todo, TaskPriority::None);
+    t.tags = vec!["a/bc".into(), "Café".into()].into();
+    let f = |value: &str| TaskFilter {
+        field: "tags".into(),
+        op: "includes".into(),
+        value: value.into(),
+    };
+
+    // Whole segments only: `a/b` must not reach into `a/bc`.
+    assert!(!matches_filter("n.md", &t, &f("a/b")));
+    assert!(matches_filter("n.md", &t, &f("*/bc")));
+
+    // The same NFC identity the index and tag records use.
+    assert!(matches_filter("n.md", &t, &f("cafe\u{301}")));
+    assert!(matches_filter("n.md", &t, &f("CAFÉ")));
+
+    // A hex-colour token cannot name a tag, so the operand is rejected at
+    // the query seam instead of silently matching nothing.
+    let invalid = f("fff");
+    assert!(super::from_wire::from_filters(std::slice::from_ref(&invalid)).is_err());
+}

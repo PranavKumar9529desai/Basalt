@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use basalt_parser::query::SourceFilter;
 use basalt_types::{
     inline_str_to_typed, CompactString, DecodedFrontmatterProperty, FrontmatterDecodeError,
-    FrontmatterPool, InlineFields, TypedValue,
+    FrontmatterPool, InlineFields, TagKey, TagPattern, TypedValue,
 };
 use basalt_vault::Vault;
 #[derive(Debug, thiserror::Error)]
@@ -334,13 +334,10 @@ pub(crate) fn matches_source_with(
     outgoing: Option<&OutgoingMap>,
 ) -> bool {
     match source {
-        SourceFilter::Tag(tag) => {
-            let p = tag.strip_prefix('#').unwrap_or(tag);
-            tags.iter().any(|t| {
-                let t_clean = t.strip_prefix('#').unwrap_or(t);
-                t_clean == p || (t_clean.starts_with(p) && t_clean[p.len()..].starts_with('/'))
-            })
-        }
+        SourceFilter::Tag(tag) => TagPattern::parse(tag).is_ok_and(|pattern| {
+            tags.iter()
+                .any(|t| TagKey::parse(t.as_str()).is_ok_and(|key| pattern.matches(&key)))
+        }),
         SourceFilter::Folder(pattern) => folder_matches(folder, pattern),
         // `outgoing([[X]])` needs the vault-wide link index; the per-page
         // filter only knows this page's outlinks. Resolved in the engine.
