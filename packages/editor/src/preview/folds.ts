@@ -314,6 +314,31 @@ export function foldRangeForLine(
   return range;
 }
 
+/** Constant-work indicator probe. Exact ranges remain the responsibility of foldRangeForLine. */
+export function isFoldableLine(state: EditorState, lineStart: number): boolean {
+  const line = state.doc.lineAt(lineStart);
+  const settings = state.facet(foldSettingsFacet);
+  if (!settings.foldHeading && !settings.foldIndent) return false;
+  if (isFoldOwned(state, line.from, line.to)) return false;
+  if (line.text === "---" && line.number === 1) return true;
+  if (settings.foldHeading && ATX_HEADING.test(line.text)) return true;
+  if (settings.foldHeading && line.number < state.doc.lines) {
+    const next = state.doc.line(line.number + 1);
+    if (SETEXT_UNDERLINE.test(next.text)) return true;
+    if (/^> [^ !\-+\d]/.test(line.text) && next.text.startsWith("> ")) return true;
+    const quoteList = /^\s*>\s*([-*+] |\d+\. )/.exec(line.text);
+    const nextQuoteIndent = /^\s*>\s(\s*)/.exec(next.text)?.[1].length;
+    const quoteIndent = /^\s*>\s(\s*)/.exec(line.text)?.[1].length;
+    if (quoteList && nextQuoteIndent !== undefined && nextQuoteIndent > (quoteIndent ?? 0)) return true;
+  }
+  if (settings.foldIndent && line.number < state.doc.lines) {
+    const base = firstNonWhitespaceColumn(state, line.text);
+    const next = state.doc.line(line.number + 1);
+    return base >= 0 && firstNonWhitespaceColumn(state, next.text) > base;
+  }
+  return false;
+}
+
 /**
  * Fold targets for every line in `[from, to]`: provider-aware, ownership-aware
  * (the composite service runs before the tree fallback), sorted and

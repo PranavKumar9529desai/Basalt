@@ -76,8 +76,8 @@ describe("Editor keymaps & authoring extensions (Consolidated)", () => {
     expect(parent.querySelector(".cm-selectionLayer")).not.toBeNull();
   });
 
-  it("renders special character placeholder for invisible characters", () => {
+  it("leaves invisible characters to native rendering in the base stack", () => {
     const { parent } = buildEditor("Text with \u0000 special");
-    expect(parent.querySelector(".cm-specialChar")).not.toBeNull();
+    expect(parent.querySelector(".cm-specialChar")).toBeNull();
   });
 });

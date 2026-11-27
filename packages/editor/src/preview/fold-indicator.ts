@@ -14,12 +14,12 @@ import {
 } from "@codemirror/view";
 import { foldedRanges, language, unfoldEffect } from "@codemirror/language";
 import {
-  collectFoldTargets,
   foldOwnedFacet,
   foldProviderFacet,
   foldSettingsFacet,
   foldsExtension,
   isFoldOwned,
+  isFoldableLine,
   toggleFoldAtLine,
 } from "./folds";
 
@@ -115,17 +115,6 @@ function buildIndicators(view: EditorView): DecorationSet {
   }
   const builder = new RangeSetBuilder<Decoration>();
   const seen = new Set<number>();
-  const targets = collectFoldTargets(
-    state,
-    view.viewport.from,
-    view.viewport.to,
-  );
-  const targetByLine = new Map<number, { from: number; to: number }>();
-  for (const target of targets) {
-    const lineFrom = state.doc.lineAt(target.from).from;
-    if (!targetByLine.has(lineFrom)) targetByLine.set(lineFrom, target);
-  }
-
   for (const block of view.viewportLineBlocks) {
     const line = state.doc.lineAt(block.from);
     if (seen.has(line.from)) continue;
@@ -136,8 +125,7 @@ function buildIndicators(view: EditorView): DecorationSet {
     if (isFoldOwned(state, line.from, line.to)) continue;
 
     const foldedRange = firstFoldedRange(state, line.from, line.to);
-    const range = foldedRange ?? targetByLine.get(line.from) ?? null;
-    if (!range) continue;
+    if (!foldedRange && !isFoldableLine(state, line.from)) continue;
 
     const indent = /^\s*/.exec(line.text)?.[0].length ?? 0;
     const pos = Math.min(line.from + indent, line.to);
