@@ -1029,10 +1029,10 @@ export class EditorController {
       this.applySelectionStats(cached);
       this.io.setSaveStatus(this.dirtyDocs.has(docKey) ? "unsaved" : "saved");
       this.onDocumentReady?.();
-      this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
+      setTimeout(() => this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
         path: t.path,
         title: t.title,
-      });
+      }), 0);
       if (t.line) this.revealLine(t.line);
       this.revealSubpathOnce(t);
       if (t.focusOnOpen) this.focusBody(view.state.selection.main.head);
@@ -1100,10 +1100,10 @@ export class EditorController {
       benchTrace.mark("showTab ready");
       this.onDocumentReady?.();
       // Notify active note changed after the note is loaded and ready
-      this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
+      setTimeout(() => this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
         path: t.path,
         title: t.title,
-      });
+      }), 0);
       if (t.line) this.revealLine(t.line);
       this.revealSubpathOnce(t);
     } catch (err) {

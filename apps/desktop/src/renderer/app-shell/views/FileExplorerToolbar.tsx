@@ -22,6 +22,7 @@ import {
 import { SORT_OPTIONS } from "../../features/vault";
 import { useVaultTree, useVaultWorkspace } from "../../shared";
 import { useActiveNote } from "../../shared/hooks/useActiveNote";
+import { useTabsStore } from "../../features/tabs";
 
 export function FileExplorerToolbar() {
   const controller = useVaultWorkspace((s) => s?.controller);
@@ -31,6 +32,9 @@ export function FileExplorerToolbar() {
   const currentSortOrder = (useSetting("fileSortOrder") ??
     "name-asc") as FileSortOrder;
   const autoReveal = useSetting("autoRevealActiveFile") ?? false;
+  const leftDockCollapsed = useTabsStore(
+    (s) => s.docks.left?.collapsed ?? false,
+  );
 
   const revealActiveFile = useCallback(() => {
     if (!activeNotePath) return;
@@ -45,10 +49,10 @@ export function FileExplorerToolbar() {
     revealRef.current = revealActiveFile;
   }, [revealActiveFile]);
   useEffect(() => {
-    if (autoReveal && activeNotePath) {
-      revealRef.current();
-    }
-  }, [autoReveal, activeNotePath]);
+    if (!autoReveal || !activeNotePath || leftDockCollapsed) return;
+    const reveal = setTimeout(() => revealRef.current(), 0);
+    return () => clearTimeout(reveal);
+  }, [autoReveal, activeNotePath, leftDockCollapsed]);
 
   // The toolbar is inert until the shell has published the controller.
   if (!controller) return null;
