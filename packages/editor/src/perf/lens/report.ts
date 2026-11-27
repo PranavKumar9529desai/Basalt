@@ -1,9 +1,9 @@
 /**
  * Lens report — a dump a developer can grep, not a dashboard.
  *
- * Deliberately no numbers that depend on hardware (ms per update): the lens
- * observes structure, and structural numbers are what stay comparable across
- * machines and dev/prod builds. Timing lives in the layout probe.
+ * Structural numbers stay comparable across machines and dev/prod builds.
+ * Phase spans below are labelled diagnostics with wall-time readings; they
+ * are not benchmark statistics or verdicts. Benchmark timing lives elsewhere.
  */
 import type { LensSnapshot, WidgetEvent } from "./types";
 import type { DocViewNode } from "./docview";
@@ -95,6 +95,16 @@ export function formatLensReport(
   lines.push("| site | count |", "| --- | --- |");
   for (const [site, count] of Object.entries(snapshot.measures)) {
     lines.push(`| ${site} | ${count} |`);
+  }
+  lines.push("");
+
+  lines.push("## Diagnostic phase spans", "");
+  lines.push("Diagnostics only — never benchmark samples.", "");
+  lines.push("| label | frame | ms | count |\n| --- | --- | --- | --- |");
+  for (const span of snapshot.phaseSpans.slice(-20)) {
+    lines.push(
+      `| ${span.label} | ${span.frame} | ${span.ms.toFixed(3)} | ${span.count ?? ""} |`,
+    );
   }
   lines.push("");
 

@@ -29,6 +29,7 @@ import {
   resetMeasureSites,
   setMeasuresEnabled,
 } from "./measures";
+import { phaseSpans, resetSpans, setSpansEnabled } from "./spans";
 import { inspectInternals, resetInternals } from "./internals";
 import { summarizeSpecs } from "./specs";
 import { evaluate, LOOP_WARNING } from "./sentinel";
@@ -138,6 +139,7 @@ function snapshot(view?: EditorView): LensSnapshot {
     measures: measureSites(),
     specSummary: summarizeSpecs(widgetEvents()),
     rebuild,
+    phaseSpans: phaseSpans(),
     internals: internals?.internals ?? null,
     flags: [
       ...evaluate({
@@ -186,6 +188,7 @@ function attach(view: EditorView): void {
   startFrames();
   setLedgerEnabled(true);
   setMeasuresEnabled(true);
+  setSpansEnabled(true);
   resetMeasureSites();
   resetInternals();
   resetRebuildStats();
@@ -207,6 +210,7 @@ function detach(): void {
   stopFrames();
   setLedgerEnabled(false);
   setMeasuresEnabled(false);
+  setSpansEnabled(false);
   current.restoreWarn();
   try {
     current.view.dispatch({
@@ -230,6 +234,7 @@ function toggle(view: EditorView): boolean {
 function reset(): void {
   clearWidgetEvents();
   resetMeasureSites();
+  resetSpans();
   resetInternals();
   resetRebuildStats();
   if (session) {
@@ -298,6 +303,8 @@ export type {
   WidgetEvent,
   SpecSummary,
   LensRebuild,
+  LensPhase,
+  LensPhaseSpan,
 } from "./types";
 export type { DocViewNode, OverlayRect } from "./docview";
 export type { ReplayStep } from "./replay";

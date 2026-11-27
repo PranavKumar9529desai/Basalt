@@ -29,6 +29,8 @@ import { mathBlockSpec } from "../../src/block-widgets/math-widget";
 import { drawingBlockSpec } from "../../src/block-widgets/drawing-widget";
 import { frontmatterBlockWidget } from "../../src/block-widgets/frontmatter-block";
 import type { BlockSource } from "../../src/block-widgets/registry";
+import { lens } from "../../src/perf/lens";
+import { phaseSpans } from "../../src/perf/lens/spans";
 
 interface ProbeLike {
   node: string;
@@ -681,5 +683,42 @@ describe("lazy body materialisation", () => {
     expect(probeSeen).toEqual({ info: "x-card", bodyLength: 4 });
     expect(sourceSeen.body).toBe("body");
     expect(sourceSeen.text).toBe("```X-Card\nbody\n```");
+  });
+});
+
+describe("diagnostic phase spans", () => {
+  const doc = "| A |\n|---|\n| x |";
+
+  it("attributes widget DOM work to a labelled span while attached", () => {
+    const state = stateWith(doc, "live", tableSpec);
+    const widget = widgetsIn(buildPreviewState(state, false).decorations)[0];
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({ state, parent });
+    try {
+      lens.attach(view);
+      widget.toDOM(view);
+
+      const span = phaseSpans().find((s) => s.phase === "widget-dom");
+      expect(span).toBeDefined();
+      expect(span?.label).toContain("diagnostic");
+    } finally {
+      lens.detach();
+      view.destroy();
+      parent.remove();
+    }
+  });
+
+  it("records no widget DOM span while unattached", () => {
+    lens.detach();
+    const state = stateWith(doc, "live", tableSpec);
+    const widget = widgetsIn(buildPreviewState(state, false).decorations)[0];
+    const view = new EditorView({ state });
+    try {
+      widget.toDOM(view);
+      expect(phaseSpans().filter((s) => s.phase === "widget-dom")).toEqual([]);
+    } finally {
+      view.destroy();
+    }
   });
 });

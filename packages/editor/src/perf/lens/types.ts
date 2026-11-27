@@ -84,6 +84,25 @@ export interface SpecSummary {
 
 export type MeasureSite = "block-controller" | "embed-media" | "capabilities";
 
+export type LensPhase =
+  | "preview-build"
+  | "preview-window"
+  | "widget-dom"
+  | "measure";
+
+/** Wall time at one owned seam. Labelled a diagnostic because it is neither a
+ *  benchmark sample nor comparable across machines. */
+export interface LensPhaseSpan {
+  phase: LensPhase;
+  label: string;
+  /** Sampled frame, so spans from one reproduced keystroke stay together. */
+  frame: number;
+  ms: number;
+  /** The measure phase is counted by site and carries no clock reading. */
+  site?: MeasureSite;
+  count?: number;
+}
+
 /** Private-state readings that have no public CM surface (see internals.ts);
  *  absent when the snapshot was taken without a view. */
 export interface LensInternals {
@@ -113,6 +132,7 @@ export interface LensSnapshot {
   /** Per-spec ledger rollup, so consumers never re-derive it. */
   specSummary: readonly SpecSummary[];
   rebuild: LensRebuild;
+  phaseSpans: readonly LensPhaseSpan[];
   internals: LensInternals | null;
   flags: readonly string[];
 }

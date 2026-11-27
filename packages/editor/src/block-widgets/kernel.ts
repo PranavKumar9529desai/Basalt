@@ -39,6 +39,7 @@ import {
 } from "../capabilities";
 import { rebuildStats } from "../perf/rebuild-stats";
 import { ledgerEnabled, recordWidget } from "../perf/lens/ledger";
+import { notePhaseSpan } from "../perf/lens/spans";
 import {
   blockWidgetSpecsFacet,
   type AnyBlockWidgetSpec,
@@ -239,13 +240,15 @@ export class BlockWidget extends WidgetType {
         this.descriptor.specId,
       );
     }
+    const ms = startedAt ? performance.now() - startedAt : 0;
+    notePhaseSpan("widget-dom", ms);
     recordWidget(
       "toDom",
       this.descriptor.specId,
       this.descriptor.key,
       this.descriptor.mode,
       this.descriptor.source.from,
-      startedAt ? performance.now() - startedAt : 0,
+      ms,
     );
     return el;
   }

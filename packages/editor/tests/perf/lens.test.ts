@@ -21,6 +21,12 @@ import { generateShapedDoc } from "../../src/perf/layout-probe";
 import { setPreviewWindow } from "../../src/preview/live-preview";
 import { flushFrame } from "../../src/perf/lens/frame";
 import {
+  endSpan,
+  notePhaseSpan,
+  spansAllowed,
+  startSpan,
+} from "../../src/perf/lens/spans";
+import {
   rebuildStats,
   resetRebuildStats,
   widgetDomReuse,
@@ -100,6 +106,7 @@ describe("recorder", () => {
 
       expect(lens.isAttached()).toBe(false);
       expect(lens.snapshot().totals.docChanges).toBe(before);
+      expect(lens.snapshot().phaseSpans).toEqual([]);
     } finally {
       view.destroy();
       host.remove();
@@ -135,12 +142,14 @@ describe("recorder", () => {
       expect(before.totals.docChanges).toBeGreaterThan(0);
       expect(before.rebuild.builds).toBeGreaterThan(0);
       expect(before.widgetEvents.length).toBeGreaterThan(0);
+      expect(before.phaseSpans.length).toBeGreaterThan(0);
 
       lens.reset();
       const after = lens.snapshot();
       expect(lens.isAttached()).toBe(true);
       expect(after.totals.docChanges).toBe(0);
       expect(after.widgetEvents).toHaveLength(0);
+      expect(after.phaseSpans).toEqual([]);
       expect(Object.values(measureSites()).every((n) => n === 0)).toBe(true);
       expect(after.rebuild).toEqual({
         builds: 0,
@@ -151,6 +160,66 @@ describe("recorder", () => {
         domReuse: null,
         eqHitRate: null,
       });
+    } finally {
+      view.destroy();
+      host.remove();
+    }
+  });
+
+  it("attributes a keystroke to labelled diagnostic phase spans while attached", () => {
+    const { view, host } = mountLensView();
+    try {
+      lens.attach(view);
+      const cell = LENS_TABLE_DOC.indexOf("| 1 | 2 |") + 3;
+      view.dispatch({ changes: { from: cell, to: cell + 1, insert: "9" } });
+      lens.flush();
+
+      const spans = lens.snapshot().phaseSpans;
+      const phases = new Set(spans.map((span) => span.phase));
+      expect(phases.has("preview-build")).toBe(true);
+      expect(phases.has("preview-window")).toBe(true);
+      expect(phases.has("widget-dom")).toBe(true);
+      expect(spans.every((span) => span.label.includes("diagnostic"))).toBe(true);
+      expect(spans.every((span) => typeof span.frame === "number")).toBe(true);
+
+      const report = lens.formatReport(view);
+      expect(report).toContain("## Diagnostic phase spans");
+      expect(report).toContain("preview build (diagnostic)");
+    } finally {
+      view.destroy();
+      host.remove();
+    }
+  });
+
+  it("records no phase spans and reads no clock while unattached", () => {
+    const { view, host } = mountLensView();
+    try {
+      lens.detach();
+      notePhaseSpan("preview-build", 1);
+      const startedAt = startSpan();
+      expect(startedAt).toBeNull();
+      endSpan("preview-window", startedAt);
+      view.dispatch({ changes: { from: LENS_TABLE_DOC.length, insert: "y" } });
+      lens.flush();
+
+      expect(lens.snapshot().phaseSpans).toEqual([]);
+    } finally {
+      view.destroy();
+      host.remove();
+    }
+  });
+
+  it("counts the measure phase by site instead of timing a fourth seam", () => {
+    const { view, host } = mountLensView();
+    try {
+      lens.attach(view);
+      noteMeasure("embed-media");
+      const spans = lens.snapshot().phaseSpans.filter((s) => s.phase === "measure");
+      expect(spans.length).toBeGreaterThan(0);
+      expect(spans[0]?.label).toContain("diagnostic");
+      expect(spans[0]?.site).toBe("embed-media");
+      expect(spans[0]?.count).toBe(1);
+      expect(spans[0]?.ms).toBe(0);
     } finally {
       view.destroy();
       host.remove();
@@ -482,5 +551,13 @@ describe("measure sites", () => {
     setMeasuresEnabled(false);
     noteMeasure("embed-media");
     expect(measureSites()["embed-media"]).toBe(0);
+  });
+});
+
+describe("phase span gate", () => {
+  it("records spans only in dev or bench builds", () => {
+    expect(spansAllowed({ DEV: true })).toBe(true);
+    expect(spansAllowed({ VITE_BENCH: "1" })).toBe(true);
+    expect(spansAllowed({ DEV: false, VITE_BENCH: undefined })).toBe(false);
   });
 });

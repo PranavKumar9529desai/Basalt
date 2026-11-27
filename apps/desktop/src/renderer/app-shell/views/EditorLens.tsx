@@ -149,6 +149,28 @@ export function EditorLensView() {
         </>
       )}
 
+      {snapshot && snapshot.phaseSpans.length > 0 && (
+        <>
+          <h3 className="sat-type-body">Diagnostic phase spans</h3>
+          <p className="sat-type-compact text-[var(--sat-text-muted)]">
+            Diagnostics only — not benchmark numbers.
+          </p>
+          <dl className="grid grid-cols-3 gap-x-4 gap-y-1 sat-type-compact text-[var(--sat-text-secondary)]">
+            {snapshot.phaseSpans.slice(-12).map((span, i) => (
+              <Stat
+                key={`${span.frame}-${span.phase}-${i}`}
+                label={`${span.label} · ${span.frame}`}
+                value={
+                  span.count !== undefined
+                    ? `${span.count}×`
+                    : `${span.ms.toFixed(3)} ms`
+                }
+              />
+            ))}
+          </dl>
+        </>
+      )}
+
       {snapshot && snapshot.flags.length > 0 && (
         <ul className="rounded border border-[var(--sat-state-warning)] p-2 sat-type-compact text-[var(--sat-state-warning)]">
           {snapshot.flags.map((flag) => (

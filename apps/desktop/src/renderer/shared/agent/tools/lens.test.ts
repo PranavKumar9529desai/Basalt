@@ -40,6 +40,14 @@ interface ToolPayload {
   specs?: { total: number; truncated: boolean; items: unknown[] };
   recentEvents?: { total: number; truncated: boolean };
   flags?: string[];
+  phaseSpans?: readonly {
+    phase: string;
+    label: string;
+    frame: number;
+    ms: number;
+    site?: string;
+    count?: number;
+  }[];
 }
 
 const teardown: (() => void)[] = [];
@@ -112,6 +120,33 @@ describe("lens agent tools", () => {
       eqHitRate: 0.9,
     });
     expect(Object.keys(payload.rebuild ?? {})).toHaveLength(7);
+  });
+
+  it("both tools read diagnostic phase spans from the shared snapshot", () => {
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const doc = "intro text";
+    const view = new EditorView({
+      state: EditorState.create({ doc, extensions: [livePreviewPlugin] }),
+      parent,
+    });
+    teardown.push(() => {
+      view.destroy();
+      parent.remove();
+    });
+    lens.attach(view);
+    view.dispatch({ changes: { from: doc.length, insert: "x" } });
+    lens.flush();
+
+    const statePayload = lensState() as ToolPayload;
+    const widgetsPayload = lensWidgets({}) as ToolPayload;
+    expect(statePayload.phaseSpans?.length).toBeGreaterThan(0);
+    expect(
+      statePayload.phaseSpans?.every((span) =>
+        span.label.includes("diagnostic"),
+      ),
+    ).toBe(true);
+    expect(widgetsPayload.phaseSpans).toEqual(statePayload.phaseSpans);
   });
 
   it("lens_state names a whole-note walk with the observed counters", () => {
