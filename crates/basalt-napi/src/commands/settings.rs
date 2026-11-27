@@ -1,6 +1,6 @@
 
 use crate::app_state::AppState;
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 
 /// Which persistence tier owns a setting (ADR-030 §6, ADR-083 §2.1).
 ///
@@ -60,23 +60,22 @@ pub(super) fn set_setting_impl(
 ) -> AppResult<()> {
     match SettingScope::of_key(key) {
         SettingScope::App => {
-            let config_to_persist = {
-                let mut guard = state.config.write();
+            let is_gpu = key == crate::core::gpu_preference::SETTING_KEY;
+            let persisted = crate::config::update_config(state, |config| {
                 if key == "theme" {
                     if let Some(theme_id) = value.as_str() {
                         let (r, g, b) = crate::core::theme_surface::surface_rgb(theme_id);
-                        guard.cached_splash_rgb = Some([r, g, b]);
+                        config.cached_splash_rgb = Some([r, g, b]);
                     }
                 }
-                guard.settings.insert(key.to_owned(), value);
-                guard.clone()
-            };
-            // Flush to disk OUTSIDE the write lock so readers are never blocked by filesystem I/O
-            crate::config::save_config(&config_to_persist);
+                config.settings.insert(key.to_owned(), value.clone());
+                config.settings.get(key).cloned()
+            });
+            let mirrored = persisted.map_err(|error| AppError::Io(format!("failed to save setting: {error}")))?;
             // The Electron host cannot read `config.json` before it spawns us, so
             // the one value it needs at boot is mirrored for the next launch.
-            if key == crate::core::gpu_preference::SETTING_KEY {
-                crate::core::gpu_preference::write_mirror(config_to_persist.settings.get(key));
+            if is_gpu {
+                crate::core::gpu_preference::write_mirror(mirrored.as_ref());
             }
             Ok(())
         }

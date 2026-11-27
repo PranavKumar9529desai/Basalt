@@ -1,6 +1,8 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+
+use crate::app_state::AppState;
 
 /// Three-tier storage:
 ///   Tier 1 – app_data_dir()/config.json    → global prefs, vault list (NOT portable)
@@ -33,8 +35,10 @@ fn config_path() -> PathBuf {
 }
 
 pub fn load_config() -> AppConfig {
-    let path = config_path();
-    read_config_at(&path)
+    read_config_at(&config_path()).unwrap_or_else(|error| {
+        eprintln!("[config] {error}; starting with defaults");
+        AppConfig::default()
+    })
 }
 
 /// Must stay in sync with `appId` in `apps/desktop/electron-builder.yml`.
@@ -65,7 +69,7 @@ pub fn splash_rgb_from_disk() -> (u8, u8, u8) {
     let Some(data_dir) = app_data_dir_from_disk() else {
         return crate::core::theme_surface::ROOT_SURFACE_RGB;
     };
-    let config = read_config_at(&data_dir.join("config.json"));
+    let config = read_config_at(&data_dir.join("config.json")).unwrap_or_default();
     if let Some([r, g, b]) = config.cached_splash_rgb {
         return (r, g, b);
     }
@@ -87,6 +91,7 @@ pub fn theme_from_disk() -> String {
         return "dark".to_owned();
     };
     read_config_at(&data_dir.join("config.json"))
+        .unwrap_or_default()
         .settings
         .get("theme")
         .and_then(|value| value.as_str())
@@ -94,18 +99,28 @@ pub fn theme_from_disk() -> String {
         .unwrap_or_else(|| "dark".to_owned())
 }
 
-fn read_config_at(path: &std::path::Path) -> AppConfig {
-    std::fs::read_to_string(path)
-        .ok()
-        .and_then(|s| serde_json::from_str(&s).ok())
-        .unwrap_or_default()
+fn read_config_at(path: &Path) -> Result<AppConfig, String> {
+    if !path.exists() {
+        return Ok(AppConfig::default());
+    }
+    let bytes = std::fs::read(path).map_err(|error| error.to_string())?;
+    let config = serde_json::from_slice(&bytes).map_err(|error| {
+        let quarantine = path.with_extension(format!(
+            "corrupt-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        if let Err(rename_error) = std::fs::rename(path, &quarantine) {
+            eprintln!("[config] could not quarantine {}: {rename_error}", path.display());
+        }
+        format!("{} is unreadable: {error}", path.display())
+    })?;
+    Ok(config)
 }
 
-pub fn save_config_checked(config: &AppConfig) -> Result<(), String> {
-    save_config_at(&config_path(), config)
-}
-
-fn save_config_at(path: &std::path::Path, config: &AppConfig) -> Result<(), String> {
+fn save_config_at(path: &Path, config: &AppConfig) -> Result<(), String> {
     use std::io::Write;
 
     let parent = path
@@ -123,13 +138,36 @@ fn save_config_at(path: &std::path::Path, config: &AppConfig) -> Result<(), Stri
     Ok(())
 }
 
-pub fn save_config(config: &AppConfig) {
-    if let Err(error) = save_config_checked(config) {
-        eprintln!("[config] failed to save config: {error}");
+/// Mutate and persist config as one operation. The write lock covers disk I/O
+/// so two writers cannot persist stale copies of the same config, and a failed
+/// write restores the in-memory value instead of leaving it ahead of disk.
+pub fn update_config_at<R>(
+    state: &AppState,
+    path: &Path,
+    update: impl FnOnce(&mut AppConfig) -> R,
+) -> Result<R, String> {
+    let mut config = state.config.write();
+    let previous = config.clone();
+    let result = update(&mut config);
+    if let Err(error) = save_config_at(path, &config) {
+        *config = previous;
+        return Err(error);
     }
+    Ok(result)
 }
-pub fn register_vault_entry(path: &str) {
-    let mut config = load_config();
+
+pub fn update_config<R>(
+    state: &AppState,
+    update: impl FnOnce(&mut AppConfig) -> R,
+) -> Result<R, String> {
+    update_config_at(state, &config_path(), update)
+}
+
+pub fn persist_config(state: &AppState, config: &AppConfig) -> Result<(), String> {
+    update_config(state, |current| *current = config.clone())
+}
+
+pub(crate) fn register_vault_entry_in(config: &mut AppConfig, path: &str) {
     let name = std::path::Path::new(path)
         .file_name()
         .and_then(|n| n.to_str())
@@ -162,16 +200,73 @@ pub fn register_vault_entry(path: &str) {
     config
         .vaults
         .sort_by_key(|a| std::cmp::Reverse(a.last_opened));
-    save_config(&config);
 }
 
-pub fn remove_vault_entry(id: &str) -> bool {
-    let mut config = load_config();
-    let len_before = config.vaults.len();
-    config.vaults.retain(|v| v.id != id);
-    let removed = config.vaults.len() < len_before;
-    if removed {
-        save_config(&config);
+pub fn remove_vault_entry(id: &str, state: &AppState) -> bool {
+    update_config(state, |config| {
+        let before = config.vaults.len();
+        config.vaults.retain(|v| v.id != id);
+        before > config.vaults.len()
+    })
+    .unwrap_or_else(|error| {
+        eprintln!("[config] failed to remove vault entry: {error}");
+        false
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn temp_config_path(label: &str) -> PathBuf {
+        let n = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        std::env::temp_dir().join(format!("basalt-config-{label}-{n}.json"))
     }
-    removed
+
+    #[test]
+    fn corrupt_config_is_quarantined_instead_of_becoming_defaults() {
+        let path = temp_config_path("corrupt");
+        std::fs::write(&path, b"{ this is not json").unwrap();
+
+        let result = read_config_at(&path);
+        assert!(result.is_err());
+        assert!(!path.exists());
+        let quarantined = std::fs::read_dir(path.parent().unwrap())
+            .unwrap()
+            .filter_map(Result::ok)
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .any(|name| name.starts_with("basalt-config-corrupt-") && name.contains("corrupt-"));
+        assert!(quarantined, "the corrupt file must be preserved for recovery");
+    }
+
+    #[test]
+    fn concurrent_updates_are_serialized_under_one_lock() {
+        let path = temp_config_path("concurrent");
+        let state = Arc::new(AppState::default());
+        let mut threads = Vec::new();
+        for index in 0..8u32 {
+            let state = Arc::clone(&state);
+            let path = path.clone();
+            threads.push(std::thread::spawn(move || {
+                update_config_at(&state, &path, |config| {
+                    config
+                        .settings
+                        .insert(format!("key-{index}"), serde_json::json!(index));
+                })
+                .unwrap();
+            }));
+        }
+        for thread in threads {
+            thread.join().unwrap();
+        }
+
+        let persisted = read_config_at(&path).unwrap();
+        assert_eq!(persisted.settings.len(), 8);
+        assert_eq!(state.config.read().settings.len(), 8);
+    }
 }
