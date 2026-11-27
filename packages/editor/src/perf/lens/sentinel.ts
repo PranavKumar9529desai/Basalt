@@ -7,19 +7,76 @@
  * be legitimate is repeated DOM construction of the same widget identity across
  * consecutive frames, or CM's own measure loop spinning under a real update.
  */
-import type { FrameRecord, WidgetEvent } from "./types";
+import type { FrameRecord, LensRebuild, WidgetEvent } from "./types";
 
 export interface SentinelInput {
   frames: readonly FrameRecord[];
   events: readonly WidgetEvent[];
   /** CM's own warnings, captured while attached (dev builds only). */
   warnings: readonly string[];
+  /** Canonical rebuild counters for this measurement window. */
+  rebuild?: LensRebuild;
+  /** Span of the window the preview decorated, in characters. */
+  windowBytes?: number;
+  /** Whole note length, in characters. */
+  docBytes?: number;
+  /** Block widgets actually rendered in the decorated window. */
+  renderedWidgets?: number;
 }
 
 export const LOOP_WARNING = /Measure loop restarted|Viewport failed to stabilize/;
+const WINDOW_WORK_FACTOR = 4;
+const RANGE_CHURN_FACTOR = 12;
+const DOM_CHURN_FACTOR = 4;
 
 export function evaluate(input: SentinelInput): string[] {
   const flags: string[] = [];
+
+  const work = input.rebuild;
+  const window = input.windowBytes ?? 0;
+  const doc = input.docBytes ?? 0;
+  // Per-build work against the decorated window: accumulated window-scoped
+  // rebuilds would otherwise read as a whole-note walk.
+  if (
+    work &&
+    window > 0 &&
+    doc > window * WINDOW_WORK_FACTOR &&
+    work.docBytesVisited / Math.max(1, work.builds) >
+      window * WINDOW_WORK_FACTOR
+  ) {
+    flags.push(
+      `full-document-walk: ${work.docBytesVisited} bytes materialised, ${work.nodesVisited} nodes visited for a ${window}-byte decorated window in a ${doc}-byte note`,
+    );
+  }
+
+  const rendered = input.renderedWidgets ?? 0;
+  if (
+    work &&
+    rendered > 0 &&
+    work.ranges / Math.max(1, work.builds) > rendered * RANGE_CHURN_FACTOR
+  ) {
+    flags.push(
+      `range-churn: ${work.ranges} ranges emitted for ${rendered} widgets rendered in the decorated window`,
+    );
+  }
+
+  const domByFrame = new Map<number, number>();
+  for (const event of input.events) {
+    if (event.kind === "toDom") {
+      domByFrame.set(event.frame, (domByFrame.get(event.frame) ?? 0) + 1);
+    }
+  }
+  if (rendered > 0) {
+    for (const record of input.frames) {
+      const built = domByFrame.get(record.frame) ?? 0;
+      if (record.docChanges > 0 && built > rendered * DOM_CHURN_FACTOR) {
+        flags.push(
+          `dom-churn: ${built} widget DOM roots built for ${rendered} widgets rendered in the decorated window on frame ${record.frame}`,
+        );
+        break;
+      }
+    }
+  }
 
   // 1. Same widget identity rendered to DOM in 3+ consecutive frames.
   const streaks = new Map<string, { frame: number; count: number }>();

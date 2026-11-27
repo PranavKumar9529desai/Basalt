@@ -48,7 +48,8 @@ import {
   widgetDomReuse,
   widgetEqHitRate,
 } from "../rebuild-stats";
-import type { LensSnapshot } from "./types";
+import { livePreviewField } from "../../preview/live-preview";
+import type { LensRebuild, LensSnapshot } from "./types";
 
 interface Session {
   view: EditorView;
@@ -93,8 +94,42 @@ function totals() {
   return out;
 }
 
+/** The window the preview actually decorated, and the widgets in it. Read from
+ *  the live field: a stale or document-wide field cannot give a fair baseline
+ *  for the work counters. */
+function decoratedWindow(view: EditorView) {
+  const field = view.state.field(livePreviewField, false);
+  let renderedWidgets = 0;
+  if (field) {
+    field.decorations.between(
+      field.window.from,
+      field.window.to,
+      (_from, _to, deco) => {
+        if ((deco.spec as { widget?: unknown }).widget) renderedWidgets += 1;
+      },
+    );
+  }
+  return {
+    windowBytes: Math.max(
+      1,
+      (field?.window.to ?? view.state.doc.length) - (field?.window.from ?? 0),
+    ),
+    docBytes: view.state.doc.length,
+    renderedWidgets,
+  };
+}
+
 function snapshot(view?: EditorView): LensSnapshot {
   const internals = view ? inspectInternals(view) : null;
+  const rebuild: LensRebuild = {
+    builds: rebuildStats.builds,
+    nodesVisited: rebuildStats.nodesVisited,
+    docBytesVisited: rebuildStats.docBytesVisited,
+    ranges: rebuildStats.ranges,
+    widgetRanges: rebuildStats.widgetRanges,
+    domReuse: widgetDomReuse(),
+    eqHitRate: widgetEqHitRate(),
+  };
   return {
     attached: session !== null,
     totals: totals(),
@@ -102,21 +137,15 @@ function snapshot(view?: EditorView): LensSnapshot {
     widgetEvents: widgetEvents(),
     measures: measureSites(),
     specSummary: summarizeSpecs(widgetEvents()),
-    rebuild: {
-      builds: rebuildStats.builds,
-      nodesVisited: rebuildStats.nodesVisited,
-      docBytesVisited: rebuildStats.docBytesVisited,
-      ranges: rebuildStats.ranges,
-      widgetRanges: rebuildStats.widgetRanges,
-      domReuse: widgetDomReuse(),
-      eqHitRate: widgetEqHitRate(),
-    },
+    rebuild,
     internals: internals?.internals ?? null,
     flags: [
       ...evaluate({
         frames: frames(),
         events: widgetEvents(),
         warnings: session?.warnings ?? [],
+        rebuild,
+        ...(view ? decoratedWindow(view) : {}),
       }),
       ...(internals?.flags ?? []),
     ],
@@ -225,7 +254,10 @@ function attachedView(): EditorView | null {
 }
 
 function formatReport(view?: EditorView): string {
-  return formatLensReport(snapshot(), view ? docViewSnapshot(view).nodes : undefined);
+  return formatLensReport(
+    snapshot(view),
+    view ? docViewSnapshot(view).nodes : undefined,
+  );
 }
 
 const replay = {

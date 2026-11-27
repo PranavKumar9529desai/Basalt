@@ -10,6 +10,11 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { lensWidgets, lensState } from "./lens";
 import { lens } from "@workspace/editor/lens";
+import { generateShapedDoc } from "@workspace/editor/layout-probe";
+import {
+  livePreviewPlugin,
+  setPreviewWindow,
+} from "@workspace/editor/live-preview";
 import {
   rebuildStats,
   resetRebuildStats,
@@ -34,6 +39,7 @@ interface ToolPayload {
   };
   specs?: { total: number; truncated: boolean; items: unknown[] };
   recentEvents?: { total: number; truncated: boolean };
+  flags?: string[];
 }
 
 const teardown: (() => void)[] = [];
@@ -106,5 +112,37 @@ describe("lens agent tools", () => {
       eqHitRate: 0.9,
     });
     expect(Object.keys(payload.rebuild ?? {})).toHaveLength(7);
+  });
+
+  it("lens_state names a whole-note walk with the observed counters", () => {
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const doc = generateShapedDoc(100 * 1024, "blocks");
+    const view = new EditorView({
+      state: EditorState.create({ doc, extensions: [livePreviewPlugin] }),
+      parent,
+    });
+    teardown.push(() => {
+      view.destroy();
+      parent.remove();
+    });
+    lens.attach(view);
+    view.dispatch({
+      effects: setPreviewWindow.of({
+        window: { from: 0, to: 4096 },
+        coverage: { from: 0, to: 4000 },
+        mode: "window",
+      }),
+    });
+    rebuildStats.builds = 1;
+    rebuildStats.docBytesVisited = 1450000;
+    rebuildStats.nodesVisited = 12690;
+
+    const flag = (lensState() as ToolPayload).flags?.find((f) =>
+      f.startsWith("full-document-walk:"),
+    );
+    expect(flag).toContain("1450000 bytes materialised");
+    expect(flag).toContain("12690 nodes visited");
+    expect(flag).toContain("4096-byte decorated window");
   });
 });
