@@ -314,6 +314,26 @@ export function foldRangeForLine(
   return range;
 }
 
+/** Constant-work indicator probe. Exact ranges remain the responsibility of foldRangeForLine. */
+export function isFoldableLine(state: EditorState, lineStart: number): boolean {
+  const line = state.doc.lineAt(lineStart);
+  const settings = state.facet(foldSettingsFacet);
+  if (!settings.foldHeading && !settings.foldIndent) return false;
+  if (isFoldOwned(state, line.from, line.to)) return false;
+  if (line.text === "---" && line.number === 1) return true;
+  if (settings.foldHeading && ATX_HEADING.test(line.text)) return true;
+  if (settings.foldHeading && line.number < state.doc.lines) {
+    const next = state.doc.line(line.number + 1);
+    if (SETEXT_UNDERLINE.test(next.text)) return true;
+  }
+  if (settings.foldIndent && line.number < state.doc.lines) {
+    const base = firstNonWhitespaceColumn(state, line.text);
+    const next = state.doc.line(line.number + 1);
+    return base >= 0 && firstNonWhitespaceColumn(state, next.text) > base;
+  }
+  return false;
+}
+
 /**
  * Fold targets for every line in `[from, to]`: provider-aware, ownership-aware
  * (the composite service runs before the tree fallback), sorted and
