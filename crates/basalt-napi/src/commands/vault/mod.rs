@@ -142,7 +142,9 @@ pub fn get_vault_tree(state: &AppState) -> AppResult<Arc<[u8]>> {
 #[derive(serde::Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct VaultRevision {
+    #[ts(type = "number")]
     pub generation: u64,
+    #[ts(type = "number")]
     pub revision: u64,
 }
 

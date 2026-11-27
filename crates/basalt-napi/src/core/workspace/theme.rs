@@ -12,6 +12,7 @@ pub struct SnippetMeta {
     pub id: String,
     pub name: String,
     pub enabled: bool,
+    #[ts(type = "number")]
     pub mtime: u64,
 }
 
@@ -22,6 +23,7 @@ pub struct ThemeBundle {
     pub enabled_snippets: Vec<String>,
     pub custom_theme: Option<String>,
     #[serde(default)]
+    #[ts(type = "Record<string, number>")]
     pub mtimes: HashMap<String, u64>,
 }
 

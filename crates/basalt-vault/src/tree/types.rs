@@ -39,10 +39,12 @@ pub struct FlatTreeNode {
     /// Seconds since UNIX epoch of last modification time, if available.
     #[serde(default)]
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(type = "number | null")]
     pub mtime: Option<u64>,
 
     /// Seconds since UNIX epoch of creation time, if available.
     #[serde(default)]
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(type = "number | null")]
     pub ctime: Option<u64>,
 }

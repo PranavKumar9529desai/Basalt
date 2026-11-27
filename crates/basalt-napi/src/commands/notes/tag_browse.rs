@@ -9,8 +9,10 @@ use crate::error::AppResult;
 #[derive(Serialize, ts_rs::TS)]
 pub struct TagHygiene {
     /// Distinct canonical tags.
+    #[ts(type = "number")]
     pub tags: u64,
     /// Tags used by exactly one note — the churn signal a taxonomy should see.
+    #[ts(type = "number")]
     pub singletons: u64,
 }
 

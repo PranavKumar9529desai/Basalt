@@ -3,4 +3,4 @@
 /**
  * What a rename would touch, without writing anything.
  */
-export type TagRenamePlan = { old_tag: string, new_tag: string, notes: bigint, subtags: bigint, files: Array<string>, };
+export type TagRenamePlan = { old_tag: string, new_tag: string, notes: number, subtags: number, files: Array<string>, };

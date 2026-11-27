@@ -13,6 +13,7 @@ pub struct VaultRegistryEntry {
     pub id: String,
     pub path: String,
     pub name: String,
+    #[ts(type = "number")]
     pub last_opened: u64,
 }
 

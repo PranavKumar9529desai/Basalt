@@ -6,4 +6,4 @@
  * visibility pull compares this value against the last applied batch and
  * re-derives every owner when a batch was lost.
  */
-export type VaultRevision = { generation: bigint, revision: bigint, };
+export type VaultRevision = { generation: number, revision: number, };

@@ -24,8 +24,10 @@ pub struct TagCount {
     /// Canonical tag key (no leading `#`).
     pub tag: String,
     /// Notes carrying exactly this tag.
+    #[ts(type = "number")]
     pub count: u64,
     /// Notes carrying this tag or any child — what the pane tree shows.
+    #[ts(type = "number")]
     pub recursive: u64,
 }
 
@@ -156,7 +158,9 @@ fn tag_rename_impl(old_tag: &str, new_tag: &str, state: &AppState) -> AppResult<
 pub struct TagRenamePlan {
     pub old_tag: String,
     pub new_tag: String,
+    #[ts(type = "number")]
     pub notes: u64,
+    #[ts(type = "number")]
     pub subtags: u64,
     pub files: Vec<String>,
 }

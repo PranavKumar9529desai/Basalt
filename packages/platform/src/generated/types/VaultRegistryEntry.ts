@@ -6,4 +6,4 @@
  *   Tier 2 – app_cache_dir()/<hash>.json   → vault index/metadata cache (regeneratable)
  *   Tier 3 – vault_path/.basalt/           → per-vault workspace & appearance (portable)
  */
-export type VaultRegistryEntry = { id: string, path: string, name: string, last_opened: bigint, };
+export type VaultRegistryEntry = { id: string, path: string, name: string, last_opened: number, };

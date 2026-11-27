@@ -4,8 +4,8 @@ export type TagHygiene = {
 /**
  * Distinct canonical tags.
  */
-tags: bigint, 
+tags: number, 
 /**
  * Tags used by exactly one note — the churn signal a taxonomy should see.
  */
-singletons: bigint, };
+singletons: number, };

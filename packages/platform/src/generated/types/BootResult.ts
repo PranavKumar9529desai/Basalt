@@ -37,7 +37,7 @@ vault_settings: Record<string, unknown>,
  * Boot phase durations in µs (TTI instrumentation, ADR-009). Frontend
  * merges these with its own performance marks into the TTI report.
  */
-timings: { [key in string]?: bigint }, 
+timings: Record<string, number>, 
 /**
  * ADR-046: `true` when Tier 2 background indexing is in progress.
  * The frontend uses this to show the search banner and graph progress
