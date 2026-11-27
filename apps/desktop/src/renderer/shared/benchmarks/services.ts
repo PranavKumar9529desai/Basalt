@@ -185,7 +185,7 @@ export async function writeReport(
   fileName: string,
   contents: string,
 ): Promise<string> {
-  return invoke<string>("write_dev_report", { fileName, contents });
+  return invoke<string>("write_dev_report", { file_name: fileName, contents });
 }
 
 let traceConfigured = false;

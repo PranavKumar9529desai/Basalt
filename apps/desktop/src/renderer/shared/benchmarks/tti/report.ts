@@ -301,7 +301,7 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
   try {
     const { md } = await buildTtiReportData(meta);
     const path = await invoke<string>("write_dev_report", {
-      fileName: "tti-report.md",
+      file_name: "tti-report.md",
       contents: md,
     });
     console.info(`[tti] report written to ${path}`);
@@ -321,7 +321,7 @@ export const ttiBenchSpec: DirectSpec = {
     const { rows: ttiRows, md } = await buildTtiReportData(meta);
     try {
       const path = await invoke<string>("write_dev_report", {
-        fileName: "tti-report.md",
+        file_name: "tti-report.md",
         contents: md,
       });
       notes.push(`report written to ${path}`);

@@ -100,6 +100,10 @@ describe("buildTtiReportData", () => {
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.every((row) => row.kind === "point" && row.n === 1)).toBe(true);
     expect((notes ?? []).join("\n")).toContain("report written to");
+    expect(invokeMock).toHaveBeenCalledWith("write_dev_report", {
+      file_name: "tti-report.md",
+      contents: expect.any(String),
+    });
   });
 
   it("ignores post-boot editor_committed marks once the boot TTI window closes", async () => {
