@@ -74,6 +74,7 @@ export function lensWidgets(args: { limit?: number }): unknown {
   const events = clampList([...snapshot.widgetEvents].reverse(), args.limit);
   return {
     attached: snapshot.attached,
+    rebuild: snapshot.rebuild,
     specs: clampList(snapshot.specSummary, args.limit),
     recentEvents: {
       items: events.items.map((event) => ({

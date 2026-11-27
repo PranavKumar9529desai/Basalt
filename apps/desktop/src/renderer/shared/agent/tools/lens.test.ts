@@ -122,6 +122,42 @@ describe("lens agent tools", () => {
     expect(Object.keys(payload.rebuild ?? {})).toHaveLength(7);
   });
 
+  it("lens_widgets carries nodes visited and bytes in the same rebuild block", () => {
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const view = new EditorView({
+      state: EditorState.create({ doc: "intro text" }),
+      parent,
+    });
+    teardown.push(() => {
+      view.destroy();
+      parent.remove();
+    });
+    lens.attach(view);
+
+    rebuildStats.builds = 4;
+    rebuildStats.nodesVisited = 120;
+    rebuildStats.docBytesVisited = 4096;
+    rebuildStats.ranges = 30;
+    rebuildStats.widgetRanges = 6;
+    rebuildStats.widgets = 8;
+    rebuildStats.toDom = 2;
+    rebuildStats.eqHits = 9;
+    rebuildStats.eqMisses = 1;
+
+    const payload = lensWidgets({}) as ToolPayload;
+    expect(payload.rebuild).toEqual({
+      builds: 4,
+      nodesVisited: 120,
+      docBytesVisited: 4096,
+      ranges: 30,
+      widgetRanges: 6,
+      domReuse: 0.75,
+      eqHitRate: 0.9,
+    });
+    expect(Object.keys(payload.rebuild ?? {})).toHaveLength(7);
+  });
+
   it("both tools read diagnostic phase spans from the shared snapshot", () => {
     const parent = document.createElement("div");
     document.body.appendChild(parent);

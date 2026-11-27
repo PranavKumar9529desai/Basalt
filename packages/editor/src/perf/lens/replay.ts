@@ -6,7 +6,12 @@
  * against `@workspace/editor` only. If the bug survives the replay, it lives in
  * the pipeline; if it vanishes, it lives in app wiring.
  */
-import { ChangeSet, Transaction, type EditorState } from "@codemirror/state";
+import {
+  ChangeSet,
+  Text,
+  Transaction,
+  type EditorState,
+} from "@codemirror/state";
 import type { ViewUpdate } from "@codemirror/view";
 import { generateProfileDoc, type ContentProfile } from "../fixtures";
 import { livePreviewField } from "../../preview/live-preview";
@@ -145,9 +150,13 @@ export function replayStepFromRow(row: ReplayRowSource): ReplayStep {
   };
 }
 
-function stepDocument(step: ReplayStep): string | null {
+function stepDocument(
+  step: ReplayStep,
+  before: string | null = null,
+): string | null {
   if (step.doc !== undefined) return step.doc;
   if (!step.seed) return null;
+  if (before !== null) return before;
   return generateProfileDoc(
     step.seed.profile,
     step.seed.sizeBytes,
@@ -162,8 +171,9 @@ export function applyReplay(
   recorded: readonly ReplayStep[],
 ): EditorState {
   let current = state;
+  let before: string | null = null;
   for (const step of recorded) {
-    const expected = stepDocument(step);
+    const expected = stepDocument(step, before);
     if (expected === null || current.doc.toString() !== expected) break;
     const changes = ChangeSet.fromJSON(JSON.parse(step.changes) as unknown);
     current = current.update({
@@ -172,6 +182,7 @@ export function applyReplay(
         anchor: Math.min(step.caret, expected.length, changes.newLength),
       },
     }).state;
+    before = changes.apply(Text.of([expected])).toString();
   }
   return current;
 }
@@ -188,7 +199,7 @@ export function formatReplayFixture(
  * survives here → pipeline; disappears here → app layer.
  */
 import { describe, expect, it } from "vitest";
-import { ChangeSet, Transaction } from "@codemirror/state";
+import { ChangeSet, Text, Transaction } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { commonBlockWidgetExtensions } from "../../src/editor-groups";
 import { generateProfileDoc } from "../../src/perf/fixtures";
@@ -203,9 +214,10 @@ import { createEditorState } from "../_helpers/parse-markdown";
 
 const STEPS = ${payload} as const;
 
-function stepDocument(step: (typeof STEPS)[number]): string | null {
+function stepDocument(step: (typeof STEPS)[number], before: string | null = null): string | null {
   if (step.doc !== undefined) return step.doc;
   if (!step.seed) return null;
+  if (before !== null) return before;
   return generateProfileDoc(step.seed.profile, step.seed.sizeBytes, step.seed.seed);
 }
 
@@ -245,25 +257,35 @@ describe(${JSON.stringify(name)}, () => {
       expect(view.state.facet(renderModeFacet)).toBe(first.renderMode);
 
       resetRebuildStats();
+      let before = doc;
+      let appliedSteps = 0;
       for (const step of STEPS) {
-        const expected = stepDocument(step);
+        const expected = stepDocument(step, before);
         if (expected === null || view.state.doc.toString() !== expected) break;
+        const changes = ChangeSet.fromJSON(JSON.parse(step.changes) as unknown);
         view.dispatch({
-          changes: ChangeSet.fromJSON(JSON.parse(step.changes) as unknown),
+          changes,
           selection: { anchor: Math.min(step.caret, view.state.doc.length) },
           annotations: step.userEvent
             ? Transaction.userEvent.of(step.userEvent)
             : [],
         });
+        before = changes.apply(Text.of([expected])).toString();
+        appliedSteps += 1;
       }
 
       const last = STEPS[STEPS.length - 1]!;
       expect(view.state.doc.length).toBe(last.docAfterLength);
       const windowBytes = Math.max(1, first.window.to - first.window.from);
-      // Window-scope check: work is bounded by the decorated window, not
-      // by the note. A full-document walk fails here regardless of machine speed.
-      expect(rebuildStats.nodesVisited).toBeLessThanOrEqual(windowBytes * 2 + 400);
-      expect(rebuildStats.docBytesVisited).toBeLessThanOrEqual(windowBytes * 4 + 4000);
+      const bound = Math.max(1, appliedSteps);
+      // Work is bounded by the decorated window per replayed keystroke, not by
+      // the note: cumulative counters grow with the steps, so must the bound.
+      expect(rebuildStats.nodesVisited).toBeLessThanOrEqual(
+        (windowBytes * 2 + 400) * bound,
+      );
+      expect(rebuildStats.docBytesVisited).toBeLessThanOrEqual(
+        (windowBytes * 4 + 4000) * bound,
+      );
     } finally {
       view.destroy();
       host.remove();

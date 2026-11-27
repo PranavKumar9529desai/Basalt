@@ -239,7 +239,7 @@ paste frame bytes or base64 into context.
 | `editor_move` | renderer | yes | one real keypress (arrows/Home/End, Enter, Tab, Escape, Space, + = - 0, Backspace/Delete); caret before/after in text and pixels |
 | `editor_select` | renderer | yes | place the caret by line, focus/blur the editor (debug) |
 | `lens_state` | renderer | no | editor recorder: update/measure counts, window rebuild signature (nodes, bytes, ranges, reuse), named whole-note-walk flags with numbers, diagnostic phase spans |
-| `lens_widgets` | renderer | no | per-spec widget lifecycle: rebuild vs reuse, DOM balance, same flags and spans, bounded recent events |
+| `lens_widgets` | renderer | no | per-spec widget lifecycle: rebuild vs reuse, DOM balance, the same rebuild block (nodes visited, bytes materialised, ranges, reuse) and flags/spans, bounded recent events |
 | `lens_arm` | renderer | yes | attach/detach the recorder (`on:true/false`); arm, reproduce, read |
 | `context_menu_open` | renderer | yes | open the editor context menu through the editor's own handler (debug) |
 | `vault_switch` | renderer | yes | switch the active vault through the orchestrated path; returns `{path, switched}` |

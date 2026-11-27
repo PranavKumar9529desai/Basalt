@@ -177,4 +177,11 @@ check(
 const disarmed = await api.call<{ attached: boolean }>("lens_arm", { on: false });
 check("Lens detached", disarmed.attached === false, JSON.stringify(disarmed));
 
-process.exitCode = report("editor.lens", Date.now() - started);
+const structuralNames = [
+  ...new Set(flagged.map((flag) => flag.split(":")[0]?.trim()).filter(Boolean)),
+];
+const verdict =
+  structuralNames.length > 0
+    ? `editor.lens (${structuralNames.join(", ")})`
+    : "editor.lens";
+process.exitCode = report(verdict, Date.now() - started);

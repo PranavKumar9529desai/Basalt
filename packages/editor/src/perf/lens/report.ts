@@ -5,8 +5,13 @@
  * Phase spans below are labelled diagnostics with wall-time readings; they
  * are not benchmark statistics or verdicts. Benchmark timing lives elsewhere.
  */
-import type { LensSnapshot, WidgetEvent } from "./types";
+import type { LensPhaseSpan, LensSnapshot, WidgetEvent } from "./types";
 import type { DocViewNode } from "./docview";
+
+export function phaseSpanLabel(span: LensPhaseSpan): string {
+  if (!span.site) return span.label;
+  return `${span.label.replace(" (diagnostic)", "")} @ ${span.site} (diagnostic)`;
+}
 
 export function formatLensReport(
   snapshot: LensSnapshot,
@@ -103,7 +108,7 @@ export function formatLensReport(
   lines.push("| label | frame | ms | count |\n| --- | --- | --- | --- |");
   for (const span of snapshot.phaseSpans.slice(-20)) {
     lines.push(
-      `| ${span.label} | ${span.frame} | ${span.ms.toFixed(3)} | ${span.count ?? ""} |`,
+      `| ${phaseSpanLabel(span)} | ${span.frame} | ${span.ms.toFixed(3)} | ${span.count ?? ""} |`,
     );
   }
   lines.push("");

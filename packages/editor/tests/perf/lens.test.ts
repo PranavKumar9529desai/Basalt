@@ -9,6 +9,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { lens } from "../../src/perf/lens";
 import { evaluate, type SentinelInput } from "../../src/perf/lens/sentinel";
+import { phaseSpanLabel } from "../../src/perf/lens/report";
 import type { LensRebuild } from "../../src/perf/lens/types";
 import {
   measureSites,
@@ -256,6 +257,59 @@ describe("recorder", () => {
       expect(flag).toContain("1450000 bytes materialised");
       expect(flag).toContain("12690 nodes visited");
       expect(lens.formatReport(view)).toContain("full-document-walk:");
+    } finally {
+      view.destroy();
+      host.remove();
+    }
+  });
+
+  it("snapshot and report fall back to the attached view when none is passed", () => {
+    const { view, host } = mountLensView(generateShapedDoc(100 * 1024, "blocks"));
+    try {
+      lens.attach(view);
+      view.dispatch({
+        effects: setPreviewWindow.of({
+          window: { from: 0, to: 4096 },
+          coverage: { from: 0, to: 4000 },
+          mode: "window",
+        }),
+      });
+      const pos = view.state.doc.length;
+      view.dispatch({
+        changes: { from: pos, insert: "x" },
+        selection: { anchor: pos + 1 },
+      });
+      rebuildStats.builds = 1;
+      rebuildStats.docBytesVisited = 1450000;
+      rebuildStats.nodesVisited = 12690;
+      rebuildStats.ranges = 13458;
+      rebuildStats.widgetRanges = 2328;
+      lens.flush();
+
+      const implicit = lens.snapshot();
+      const explicit = lens.snapshot(view);
+      expect(implicit.flags).toEqual(explicit.flags);
+      expect(implicit.flags.some((f) => f.startsWith("full-document-walk:"))).toBe(
+        true,
+      );
+      expect(implicit.internals).toEqual(explicit.internals);
+      expect(lens.formatReport()).toContain("full-document-walk:");
+    } finally {
+      view.destroy();
+      host.remove();
+    }
+  });
+
+  it("names the measure site inside diagnostic phase spans", () => {
+    const { view, host } = mountLensView();
+    try {
+      lens.attach(view);
+      noteMeasure("embed-media");
+      const span = lens.snapshot().phaseSpans.find((s) => s.phase === "measure");
+      if (!span) throw new Error("no measure span recorded");
+      expect(span.site).toBe("embed-media");
+      expect(phaseSpanLabel(span)).toBe("measure @ embed-media (diagnostic)");
+      expect(lens.formatReport()).toContain("| measure @ embed-media (diagnostic) |");
     } finally {
       view.destroy();
       host.remove();

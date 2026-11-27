@@ -123,7 +123,8 @@ function decoratedWindow(view: EditorView) {
 }
 
 function snapshot(view?: EditorView): LensSnapshot {
-  const internals = view ? inspectInternals(view) : null;
+  const activeView = view ?? session?.view ?? null;
+  const internals = activeView ? inspectInternals(activeView) : null;
   const rebuild: LensRebuild = {
     builds: rebuildStats.builds,
     nodesVisited: rebuildStats.nodesVisited,
@@ -149,7 +150,7 @@ function snapshot(view?: EditorView): LensSnapshot {
         events: widgetEvents(),
         warnings: session?.warnings ?? [],
         rebuild,
-        ...(view ? decoratedWindow(view) : {}),
+        ...(activeView ? decoratedWindow(activeView) : {}),
       }),
       ...(internals?.flags ?? []),
     ],
@@ -261,9 +262,10 @@ function attachedView(): EditorView | null {
 }
 
 function formatReport(view?: EditorView): string {
+  const activeView = view ?? session?.view ?? null;
   return formatLensReport(
-    snapshot(view),
-    view ? docViewSnapshot(view).nodes : undefined,
+    snapshot(activeView ?? undefined),
+    activeView ? docViewSnapshot(activeView).nodes : undefined,
   );
 }
 
@@ -300,6 +302,7 @@ function docView(view: EditorView) {
   return docViewSnapshot(view);
 }
 
+export { phaseSpanLabel } from "./report";
 
 export type {
   LensSnapshot,

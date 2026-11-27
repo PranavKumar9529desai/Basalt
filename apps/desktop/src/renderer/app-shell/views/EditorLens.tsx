@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   lens,
+  phaseSpanLabel,
   type DocViewNode,
   type LensSnapshot,
   type OverlayRect,
@@ -159,7 +160,7 @@ export function EditorLensView() {
             {snapshot.phaseSpans.slice(-12).map((span, i) => (
               <Stat
                 key={`${span.frame}-${span.phase}-${i}`}
-                label={`${span.label} · ${span.frame}`}
+                label={`${phaseSpanLabel(span)} · ${span.frame}`}
                 value={
                   span.count !== undefined
                     ? `${span.count}×`

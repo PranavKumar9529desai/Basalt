@@ -5,6 +5,7 @@
  * replay: recorded transactions replayed into a bare state, which is how a
  * "can't reproduce" bug gets bisected into pipeline vs app wiring.
  */
+import { ChangeSet } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 import { lens } from "../../src/perf/lens";
 import {
@@ -15,6 +16,40 @@ import { generateProfileDoc } from "../../src/perf/fixtures";
 import { createEditorState } from "../_helpers/parse-markdown";
 import { LENS_TABLE_DOC, mountLensView } from "../_helpers/lens-view";
 import { setPreviewWindow } from "../../src/preview/live-preview";
+
+/** A two-keystroke seeded recording: the second step's before-document is the
+ *  first step's after-document, not a fresh regeneration of the seed. */
+function seededPair() {
+  const seed = {
+    profile: "heavy-mixed" as const,
+    sizeBytes: 20 * 1024,
+    seed: 0x1234abcd,
+  };
+  const window = { from: 0, to: 1200 };
+  const caret = 320;
+  const initial = generateProfileDoc(seed.profile, seed.sizeBytes, seed.seed);
+  const first = replayStepFromRow({
+    ...seed,
+    scenario: "widget-adjacent",
+    caret,
+    window,
+    renderMode: "live",
+  });
+  const afterFirst = ChangeSet.fromJSON(JSON.parse(first.changes) as unknown)
+    .apply(createEditorState(initial).doc)
+    .toString();
+  const secondChanges = ChangeSet.of({ from: caret, insert: "y" }, afterFirst.length);
+  const second: ReplayStep = {
+    changes: JSON.stringify(secondChanges.toJSON()),
+    seed: { ...seed },
+    caret,
+    window,
+    renderMode: "live",
+    docAfterLength: afterFirst.length + 1,
+    userEvent: "input.type",
+  };
+  return { initial, first, second, afterFirst, secondChanges };
+}
 
 describe("docView snapshot", () => {
   it("reads the rendered tile tree without mutating it", () => {
@@ -188,6 +223,28 @@ describe("replay", () => {
       view.destroy();
       host.remove();
     }
+  });
+
+  it("replays two seeded steps against the accumulated document", () => {
+    const { initial, first, second, afterFirst, secondChanges } = seededPair();
+    const replayed = lens.replay.apply(createEditorState(initial), [first, second]);
+    expect(replayed.doc.toString()).toBe(
+      secondChanges.apply(createEditorState(afterFirst).doc).toString(),
+    );
+  });
+
+  it("scales the generated window-work bound to the replayed keystrokes", () => {
+    const { first, second } = seededPair();
+    const one = lens.replay.fixture("one", [first]);
+    const two = lens.replay.fixture("two", [first, second]);
+    for (const source of [one, two]) {
+      expect(source).toContain("let appliedSteps = 0");
+      expect(source).toContain("appliedSteps += 1");
+      expect(source).toContain("const bound = Math.max(1, appliedSteps)");
+      expect(source).toContain("(windowBytes * 2 + 400) * bound");
+      expect(source).toContain("(windowBytes * 4 + 4000) * bound");
+    }
+    expect((two.match(/"changes":/g) ?? []).length).toBe(2);
   });
 
   it("starts empty each time recording restarts", () => {
