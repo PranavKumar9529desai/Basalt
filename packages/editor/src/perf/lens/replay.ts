@@ -265,7 +265,9 @@ describe(${JSON.stringify(name)}, () => {
         const changes = ChangeSet.fromJSON(JSON.parse(step.changes) as unknown);
         view.dispatch({
           changes,
-          selection: { anchor: Math.min(step.caret, view.state.doc.length) },
+          selection: {
+            anchor: Math.min(step.caret, expected.length, changes.newLength),
+          },
           annotations: step.userEvent
             ? Transaction.userEvent.of(step.userEvent)
             : [],

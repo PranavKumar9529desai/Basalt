@@ -5,7 +5,14 @@
  * replay: recorded transactions replayed into a bare state, which is how a
  * "can't reproduce" bug gets bisected into pipeline vs app wiring.
  */
-import { ChangeSet } from "@codemirror/state";
+import { rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  ChangeSet,
+  type TransactionSpec,
+} from "@codemirror/state";
+import { EditorView } from "@codemirror/view";
 import { describe, expect, it } from "vitest";
 import { lens } from "../../src/perf/lens";
 import {
@@ -16,6 +23,61 @@ import { generateProfileDoc } from "../../src/perf/fixtures";
 import { createEditorState } from "../_helpers/parse-markdown";
 import { LENS_TABLE_DOC, mountLensView } from "../_helpers/lens-view";
 import { setPreviewWindow } from "../../src/preview/live-preview";
+
+// Generated fixtures import relative to tests/perf; running them from that
+// directory keeps those imports resolvable.
+const generatedFixtureDir = dirname(fileURLToPath(import.meta.url));
+
+/** Execute a generated fixture as a real module. Only the test registration
+ *  wrappers are swapped for immediate calls: every dispatch and assertion in
+ *  the generated body runs unchanged against the real editor pipeline. */
+async function runGeneratedFixture(
+  name: string,
+  source: string,
+): Promise<readonly number[]> {
+  const header = 'import { describe, expect, it } from "vitest";';
+  if (!source.includes(header)) throw new Error("generated fixture header changed");
+  const runnable = source.replace(
+    header,
+    [
+      'import { expect } from "vitest";',
+      "const describe = (_name: string, fn: () => void) => fn();",
+      "const it = (_name: string, fn: () => void) => fn();",
+    ].join("\n"),
+  );
+  const file = join(
+    generatedFixtureDir,
+    `replay-${name}-${process.pid}.fixture.ts`,
+  );
+  writeFileSync(file, runnable);
+
+  const dispatchedAnchors: number[] = [];
+  const originalDispatch = EditorView.prototype.dispatch;
+  EditorView.prototype.dispatch = function captureDispatch(
+    this: EditorView,
+    ...specs: TransactionSpec[]
+  ) {
+    for (const spec of specs) {
+      const selection = spec.selection;
+      if (
+        selection &&
+        !Array.isArray(selection) &&
+        typeof selection === "object" &&
+        "anchor" in selection
+      ) {
+        dispatchedAnchors.push(selection.anchor as number);
+      }
+    }
+    return originalDispatch.apply(this, specs);
+  };
+  try {
+    await import(`${file}?run=${Date.now()}`);
+  } finally {
+    EditorView.prototype.dispatch = originalDispatch;
+    rmSync(file, { force: true });
+  }
+  return dispatchedAnchors;
+}
 
 /** A two-keystroke seeded recording: the second step's before-document is the
  *  first step's after-document, not a fresh regeneration of the seed. */
@@ -231,6 +293,30 @@ describe("replay", () => {
     expect(replayed.doc.toString()).toBe(
       secondChanges.apply(createEditorState(afterFirst).doc).toString(),
     );
+  });
+
+  it("runs a generated deletion fixture with the caret inside the shrunk document", async () => {
+    const doc = "# heading\n\nbody tail";
+    const caret = doc.length;
+    const step: ReplayStep = {
+      changes: JSON.stringify(
+        ChangeSet.of({ from: caret - 5, to: caret }, doc.length).toJSON(),
+      ),
+      doc,
+      caret,
+      window: { from: 0, to: doc.length },
+      renderMode: "live",
+      docAfterLength: caret - 5,
+      userEvent: "delete.backward",
+    };
+
+    const source = lens.replay.fixture("generated deletion", [step]);
+    const anchors = await runGeneratedFixture("deletion", source);
+    expect(anchors).toEqual([step.docAfterLength]);
+
+    const replayed = lens.replay.apply(createEditorState(doc), [step]);
+    expect(replayed.doc.length).toBe(step.docAfterLength);
+    expect(replayed.selection.main.anchor).toBe(step.docAfterLength);
   });
 
   it("scales the generated window-work bound to the replayed keystrokes", () => {
