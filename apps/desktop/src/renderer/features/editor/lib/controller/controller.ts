@@ -41,7 +41,13 @@ import {
 } from "@workspace/views";
 import type { LeafMode } from "@workspace/utils";
 import type { FoldInfo } from "@workspace/editor";
-import { evictLruDocs } from "../pruneCache";
+import {
+  cacheDoc as cacheDocIn,
+  dehydrateDoc,
+  evictLruDocs,
+  HOT_STATE_LIMIT,
+  type DehydratedCaches,
+} from "../pruneCache";
 import { editFrontmatter, initFrontmatterWasm } from "../frontmatter";
 import { AUTOSAVE_DEBOUNCE_MS } from "../saveManager";
 import {
@@ -136,6 +142,8 @@ export class EditorController {
    * EditorStates for the same document by design (CM6 states are not shareable).
    */
   private docs = new Map<string, EditorState>();
+  private historyRing = new Map<string, EditorState>();
+  private bodyCache = new Map<string, string>();
   /** tabId -> the document it currently names + its epoch. Display metadata
    *  lives in the store; this only maps id → docKey. */
   private tabMetaRef = new Map<string, { docKey: string; docEpoch?: number }>();
@@ -143,6 +151,30 @@ export class EditorController {
   /** Unsaved edits, keyed by DOCUMENT: a doc is dirty regardless of which tab
    *  is showing it. */
   private dirtyDocs = new Set<string>();
+
+  private caches(): DehydratedCaches {
+    return {
+      docs: this.docs,
+      dirty: this.dirtyDocs,
+      ring: this.historyRing,
+      bodies: this.bodyCache,
+    };
+  }
+
+  private cacheDoc(docKey: string, state: EditorState): void {
+    cacheDocIn(
+      this.caches(),
+      docKey,
+      state,
+      this.appliedDoc?.docKey ?? null,
+      (s) => s.doc.toString(),
+    );
+  }
+
+  private dehydrate(docKey: string, state: EditorState): void {
+    dehydrateDoc(this.caches(), docKey, state, (s) => s.doc.toString());
+  }
+
   /** Edit counter per document. The save coordinator retries only when this
    *  moved during a write — "still dirty" also describes a FAILED write, and
    *  retrying on that spins. */
@@ -257,7 +289,7 @@ export class EditorController {
         // cache — without this they'd persist the pre-edit document.
         const docKey = this.docKeyForTab(tabId);
         if (docKey) {
-          this.docs.set(docKey, state);
+          this.cacheDoc(docKey, state);
           this.docRev.set(docKey, (this.docRev.get(docKey) ?? 0) + 1);
         }
         const wasDirty = docKey ? this.dirtyDocs.has(docKey) : false;
@@ -605,7 +637,7 @@ export class EditorController {
       // must follow the live one; the flag itself stays per tab and is
       // re-applied on activation by `applyTabViewState`.
       if (this.appliedDoc) {
-        this.docs.set(this.appliedDoc.docKey, this.view.state);
+        this.cacheDoc(this.appliedDoc.docKey, this.view.state);
       }
     }
   }
@@ -736,7 +768,7 @@ export class EditorController {
       this.scrollRef.set(this.currentTab.id, vs.scroll.top);
       this.foldRef.set(this.currentTab.path, captureFoldInfo(this.view.state));
       if (this.appliedDoc) {
-        this.docs.set(this.appliedDoc.docKey, this.view.state);
+        this.cacheDoc(this.appliedDoc.docKey, this.view.state);
       }
       this.services.setTabViewState?.(this.currentTab.id, vs);
     }
@@ -913,7 +945,7 @@ export class EditorController {
                 Transaction.addToHistory.of(false),
               ],
             });
-            this.docs.set(path, view.state);
+            this.cacheDoc(path, view.state);
           }
           this.dirtyDocs.delete(path);
           this.projectDirty(path);
@@ -999,7 +1031,7 @@ export class EditorController {
       status.setSelectionStats(null);
     }
     if (outgoing && outgoing !== docKey && this.dirtyDocs.has(outgoing)) {
-      if (this.view) this.docs.set(outgoing, this.view.state);
+      if (this.view) this.cacheDoc(outgoing, this.view.state);
       void this.executeSave(outgoing);
     }
 
@@ -1015,15 +1047,16 @@ export class EditorController {
       this.rekeyDoc(prev.docKey, docKey);
     }
 
-    const cached = this.docs.get(docKey);
+    const cached = this.docs.get(docKey) ?? this.historyRing.get(docKey);
     if (cached) {
+      this.historyRing.delete(docKey);
       // LRU: keep the active document newest.
       this.docs.delete(docKey);
-      this.docs.set(docKey, cached);
+      this.cacheDoc(docKey, cached);
       view.setState(cached);
       this.appliedDoc = { tabId: t.id, docKey };
       this.applyTabViewState(t);
-      this.docs.set(docKey, view.state);
+      this.cacheDoc(docKey, view.state);
       benchTrace.mark("view.setState done");
       queueDocStats(this.services, this.paneId, cached.doc.toString());
       this.applySelectionStats(cached);
@@ -1089,7 +1122,7 @@ export class EditorController {
       });
       state = EditorViewStateAdapter.preapplyFolds(state, validated.folds);
       benchTrace.mark("EditorState.create done");
-      this.docs.set(docKey, state);
+      this.cacheDoc(docKey, state);
       if (isLiveDirty) this.dirtyDocs.add(docKey);
       view.setState(state);
       this.appliedDoc = { tabId: t.id, docKey };
@@ -1123,7 +1156,7 @@ export class EditorController {
     const state = this.docs.get(from);
     if (state) {
       this.docs.delete(from);
-      this.docs.set(to, state);
+      this.cacheDoc(to, state);
     }
     if (this.dirtyDocs.delete(from)) this.dirtyDocs.add(to);
     const rev = this.docRev.get(from);
@@ -1284,7 +1317,7 @@ export class EditorController {
 
     // Capture the live state NOW: a subsequent transaction must not let this
     // save persist a newer doc than the one being written.
-    if (showing && this.view) this.docs.set(path, this.view.state);
+    if (showing && this.view) this.cacheDoc(path, this.view.state);
 
     const sent = state.doc.toString();
     if (isActive) this.io.setSaveStatus("saving");
@@ -1304,7 +1337,7 @@ export class EditorController {
               insert: written,
             },
           });
-          this.docs.set(path, this.view.state);
+          this.cacheDoc(path, this.view.state);
           this.cancelScheduledSave(path);
         } else {
           // Background document: the backend rewrote the bytes. Mirror that
@@ -1312,7 +1345,7 @@ export class EditorController {
           // would overwrite the corrected file with the pre-lint text.
           const cached = this.docs.get(path);
           if (cached && cached.doc.toString() === sent) {
-            this.docs.set(
+            this.cacheDoc(
               path,
               cached.update({
                 changes: { from: 0, to: cached.doc.length, insert: written },
@@ -1405,7 +1438,7 @@ export class EditorController {
               Transaction.addToHistory.of(false),
             ],
           });
-          this.docs.set(path, tr.state);
+          this.cacheDoc(path, tr.state);
         } catch {
           // Version drift or length mismatch: evict so activation reloads cleanly
           this.docs.delete(path);
@@ -1482,7 +1515,7 @@ export class EditorController {
     if (this.appliedDoc?.docKey === path && this.view) {
       return this.view.state.doc.toString();
     }
-    return this.docs.get(path)?.doc.toString();
+    return this.docs.get(path)?.doc.toString() ?? this.bodyCache.get(path);
   }
 
   /**
@@ -1501,7 +1534,7 @@ export class EditorController {
         doc: text,
         extensions: this.extensions,
       });
-      this.docs.set(t.path, state);
+      this.cacheDoc(t.path, state);
       view.setState(state);
       this.appliedDoc = { tabId: t.id, docKey: t.path };
       this.applyPendingMentionLinks(t.path);
@@ -1545,7 +1578,8 @@ export class EditorController {
     evictLruDocs(
       { docs: this.docs, dirty: this.dirtyDocs },
       this.appliedDoc?.docKey ?? null,
-      10,
+      HOT_STATE_LIMIT,
+      (key, state) => this.dehydrate(key, state),
     );
     this.pruneTabScopedState();
   }
@@ -1624,6 +1658,12 @@ export class EditorController {
         this.docs.set(docKey, state.update({ effects }).state);
       }
     }
+    evictLruDocs(
+      this.caches(),
+      this.appliedDoc?.docKey ?? null,
+      HOT_STATE_LIMIT,
+      (key, state) => this.dehydrate(key, state),
+    );
   }
 
   /** Release the view and timers (unmount). */
