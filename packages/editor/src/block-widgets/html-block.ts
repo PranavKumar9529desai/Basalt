@@ -26,7 +26,7 @@ export const htmlBlockSpec: BlockWidgetSpec = {
   id: "html-block",
   claim: (probe) => probe.node === "HTMLBlock",
   span: (source) => ({ from: source.from, to: source.to }),
-  height: () => -1,
+  height: () => 120,
   events: "editor",
   mount: (source, ui) => {
     ensureTypographyStyle();

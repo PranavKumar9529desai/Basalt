@@ -47,7 +47,7 @@ export const drawingBlockSpec: BlockWidgetSpec<string> = {
       },
     };
   },
-  height: () => -1,
+  height: () => 240,
   events: "own",
   reveal: "never",
   mount: (source, ui) => {

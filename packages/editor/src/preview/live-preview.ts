@@ -27,12 +27,16 @@
  */
 
 import {
-  Facet,
   StateEffect,
   StateField,
   type EditorState,
   type Text,
 } from "@codemirror/state";
+import {
+  previewBuildModeFacet,
+  type PreviewBuildMode,
+} from "./render-mode";
+export { previewBuildModeFacet } from "./render-mode";
 import { EditorView, ViewPlugin } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import { BLOCKQUOTES_THEME } from "./blockquotes";
@@ -70,17 +74,6 @@ export const LIVE_PREVIEW_THEME = [
   REMOTE_IMAGE_THEME,
   HR_THEME,
 ];
-
-export type PreviewBuildMode = "window" | "document";
-
-/** "window" (default) scopes an editing surface; "document" is used only by
- *  the PDF/print snapshot, which legitimately renders every block. */
-export const previewBuildModeFacet = Facet.define<
-  PreviewBuildMode,
-  PreviewBuildMode
->({
-  combine: (values) => values[0] ?? "window",
-});
 
 /** Force the next field update to rebuild the window (boot WASM race, leaf
  *  mode switches, pointer hold, focus). */

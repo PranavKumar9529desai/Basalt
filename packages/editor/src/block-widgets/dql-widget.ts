@@ -16,16 +16,21 @@ function isDqlFence(probe: BlockProbe): boolean {
   );
 }
 
-function dqlHtml(state: DataState<QueryResult>): string {
+function dqlHtml(
+  state: DataState<QueryResult>,
+  interactive: boolean,
+  rowLimit: number,
+): string {
+  const options = { interactive, rowLimit };
   switch (state.status) {
     case "ready":
-      return renderDqlResult(state.value);
+      return renderDqlResult(state.value, options);
     case "error":
       return `<div class="cm-dql-error">Query error: ${escapeHtml(String(state.error))}</div>`;
     case "loading":
       // Keep the previous result visible while a refresh is in flight.
       return state.previous
-        ? renderDqlResult(state.previous)
+        ? renderDqlResult(state.previous, options)
         : '<div class="cm-dql-loading">Loading query…</div>';
     default:
       return '<div class="cm-dql-error">Query engine not available</div>';
@@ -60,15 +65,31 @@ export const dqlBlockSpec: BlockWidgetSpec<QueryResult> = {
     el.appendChild(content);
 
     let liveUi = ui;
+    const interactive = source.mode === "live";
+    let rowLimit = source.mode === "document" ? Infinity : 100;
     const paint = () => {
       const scrollTop = content.scrollTop;
-      content.innerHTML = dqlHtml(liveUi.state);
+      content.innerHTML = dqlHtml(liveUi.state, interactive, rowLimit);
       content.scrollTop = scrollTop;
     };
+    const expand = (event: Event) => {
+      if (
+        !(event.target instanceof Element) ||
+        !event.target.closest(".cm-dql-show-more")
+      ) {
+        return;
+      }
+      rowLimit += 100;
+      paint();
+    };
+    el.addEventListener("click", expand);
     paint();
 
     const unbindLinks = bindLinkClicks(el, ui.host.openLink);
-    ui.onDispose(unbindLinks);
+    ui.onDispose(() => {
+      unbindLinks();
+      el.removeEventListener("click", expand);
+    });
 
     return {
       el,
