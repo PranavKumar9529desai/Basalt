@@ -31,6 +31,29 @@ one explicit `Save` action that materializes the bytes through the host's media
 allowlist and rewrites the Markdown to `![[path|alt]]`. _Avoid_: broken image,
 lazy image, remote embed.
 
+## Named instruments
+
+`Lens`, `Watchdog` and `Witness` are proper nouns under `GLOSSARY.md`, not domain
+terms. This section is their authoritative coverage contract; the skill mirrors
+it and the catalog table below stays checked against the tool descriptions.
+
+- `Lens` (editor recorder) observes one attached editor view: widget lifecycle,
+  frame and measure counts, and the window rebuild signature returned by
+  `lens_state` — preview builds, syntax nodes visited, document bytes
+  materialised, ranges emitted, widget-bearing ranges, DOM reuse and identity
+  hit rate. Its named structural flags (`full-document-walk`, `range-churn`,
+  `dom-churn`) carry the observed numbers; diagnostic phase spans are labelled
+  at the seams Basalt owns and are never quoted as benchmark numbers. Outside
+  its reach: CPU attribution, other views and cross-machine cost — use
+  `agent:profile` or a bench build, and `preview_state` for the current build's
+  concealed ranges.
+- `Watchdog` (performance guard) observes main-thread blocks over the threshold
+  and frame gaps, reported in `watchdog-report.md`. Outside its reach: which
+  keystroke or widget did the work — `Lens` holds that structure.
+- `Witness` (video recorder) observes the viewport as frames for human review.
+  Outside its reach: facts and comparable numbers — probe first, record second,
+  and bench for cost, since capture perturbs timing.
+
 ## 60-second start
 
 ```bash
@@ -83,6 +106,18 @@ DOM reports it.
 
 `scenarios/editor-reveal.ts` is the worked example: the editor verification loop from
 the `basalt-agent-tools` skill, as one command.
+
+`scenarios/editor-lens-probe.ts` is the permanent Lens coverage probe. It arms
+Lens on the live view, types one real keystroke and asserts the shared snapshot
+is readable through both `lens_state` and `lens_widgets`: rebuild counters, the
+named structural flags with observed numbers, and diagnostic phase spans at
+owned seams. A note with no editor or a recorder that cannot arm fails instead
+of passing vacuously; there are no elapsed-time assertions, because the cost
+gate lives in the benchmark harness.
+
+```bash
+bun run agent:run scripts/agent/scenarios/editor-lens-probe.ts [--note path.md]
+```
 
 ### Screenshots
 
@@ -203,8 +238,8 @@ paste frame bytes or base64 into context.
 | `preview_reflow` | renderer | yes | blurred-vs-focused geometry: does the reveal change any height (debug) |
 | `editor_move` | renderer | yes | one real keypress (arrows/Home/End, Enter, Tab, Escape, Space, + = - 0, Backspace/Delete); caret before/after in text and pixels |
 | `editor_select` | renderer | yes | place the caret by line, focus/blur the editor (debug) |
-| `lens_state` | renderer | no | editor recorder: update/measure counts, widget totals, window rebuild signature, signals |
-| `lens_widgets` | renderer | no | per-spec widget lifecycle: rebuild vs reuse, DOM balance |
+| `lens_state` | renderer | no | editor recorder: update/measure counts, window rebuild signature (nodes, bytes, ranges, reuse), named whole-note-walk flags with numbers, diagnostic phase spans |
+| `lens_widgets` | renderer | no | per-spec widget lifecycle: rebuild vs reuse, DOM balance, same flags and spans, bounded recent events |
 | `lens_arm` | renderer | yes | attach/detach the recorder (`on:true/false`); arm, reproduce, read |
 | `context_menu_open` | renderer | yes | open the editor context menu through the editor's own handler (debug) |
 | `vault_switch` | renderer | yes | switch the active vault through the orchestrated path; returns `{path, switched}` |

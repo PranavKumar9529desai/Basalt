@@ -72,7 +72,10 @@ or reorder: survivor displacement, settle times and closing-overlay lifetime),
 `palette_search` (command ids), `recovery_state` (open File recovery for a
 path and read each pane's settled status, rendered rows, and preview
 status/chars/first line), `lens_state` and `lens_widgets` (editor
-recorder: update/measure counts, per-spec widget rebuild-vs-reuse),
+recorder: update/measure counts, the window rebuild signature — builds, nodes
+visited, bytes materialised, ranges, widget-bearing ranges, reuse rates —
+named structural flags with observed numbers, diagnostic phase spans, and
+per-spec widget rebuild-vs-reuse),
 `preview_state` (the live-preview build: focus, counts, concealed ranges with
 text + atomicity, overlapping replaces), `preview_reflow` (blurred-vs-focused
 layout geometry), `editor_select` (caret by line/column, focus/blur),
@@ -94,6 +97,38 @@ long paint slices, layer count) and `react_probe` (commits per named React
 subtree, mounts, input identity).
 `agent:list` is authoritative; the README table is checked against the catalog
 by `bun run check:agent-docs`.
+
+### Named instruments, and their reach
+
+`Lens`, `Watchdog` and `Witness` are proper nouns under `GLOSSARY.md`, not domain
+terms. `scripts/agent/README.md` is their authoritative coverage contract; the
+pointer in the glossary and this summary agree with it and with the catalog.
+
+- `Lens` (editor recorder) observes one attached editor view: widget lifecycle,
+  frame and measure counts, and the window rebuild signature returned by
+  `lens_state` — preview builds, syntax nodes visited, document bytes
+  materialised, ranges emitted, widget-bearing ranges, DOM reuse and identity
+  hit rate. Its named structural flags (`full-document-walk`, `range-churn`,
+  `dom-churn`) carry observed numbers; diagnostic phase spans are labelled at
+  owned seams and are never quoted as benchmark numbers. Outside its reach:
+  CPU attribution, other views and cross-machine cost — use `agent:profile` or
+  a bench build, and `preview_state` for the current build's concealed ranges.
+- `Watchdog` (performance guard) observes main-thread blocks over the threshold
+  and frame gaps (`watchdog-report.md`). Outside its reach: which keystroke or
+  widget did the work — `Lens` holds that structure.
+- `Witness` (video recorder) observes the viewport as frames for human review.
+  Outside its reach: facts and comparable numbers — probe first, record second,
+  and bench for cost, since capture perturbs timing.
+
+`scripts/agent/scenarios/editor-lens-probe.ts` is the permanent Lens coverage
+probe: it arms Lens on the live view, types one real keystroke and asserts that
+both `lens_state` and `lens_widgets` expose the shared rebuild block, the named
+flags and the diagnostic spans, then detaches. A missing editor or a recorder
+that cannot arm fails the probe; it makes no elapsed-time assertions.
+
+```bash
+bun run agent:run scripts/agent/scenarios/editor-lens-probe.ts [--note path.md]
+```
 
 ### Layout parity, in one call
 
