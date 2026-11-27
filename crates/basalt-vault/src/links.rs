@@ -16,6 +16,7 @@ use basalt_graph::NodeId;
 use basalt_parser::metadata::fence_ranges;
 use basalt_parser::task_scan::atx_heading;
 use basalt_parser::{markdown_note_target, scan_markdown_link, scan_wikilinks};
+use basalt_types::frontmatter_bounds;
 use basalt_types::link_key::{link_keys, normalize_link_target};
 use basalt_types::path_utils::{is_md_path, stem_of};
 use basalt_types::{CompactString, VaultPath};
@@ -1054,25 +1055,16 @@ fn unlinked_mention_lines(content: &str, terms: &[String]) -> Vec<BacklinkMentio
     out
 }
 
-/// 1-based line number where the markdown body begins. Returns 1 when the
-/// document has no leading `---` frontmatter block.
+/// 1-based line number where the markdown body begins. Returns 1 when there
+/// is no well-formed frontmatter block per `frontmatter_bounds`.
 fn body_start_line(content: &str) -> usize {
-    let mut lines = content.lines();
-    let Some(first) = lines.next() else {
-        return 1;
-    };
-    if first != "---" && first != "---\r" {
-        return 1;
-    }
-    for (n, line) in lines.enumerate() {
-        let l = line.trim_end_matches('\r');
-        if l == "---" || l == "..." {
-            // `n` is 0-based within `lines` (which starts at line 2); the
-            // closing delimiter is line n+2, so the body begins at n+3.
-            return n + 3;
-        }
-    }
-    1
+    frontmatter_bounds(content).map_or(1, |bounds| {
+        content[..bounds.body_start]
+            .bytes()
+            .filter(|&byte| byte == b'\n')
+            .count()
+            + 1
+    })
 }
 fn prev_char_boundary(s: &str, mut i: usize) -> usize {
     while i > 0 && !s.is_char_boundary(i) {
@@ -1254,6 +1246,47 @@ mod tests {
         assert_eq!(contexts.len(), 1);
         assert!(contexts[0].mentions.is_empty());
     }
+
+    #[test]
+    fn bom_frontmatter_link_is_a_backlink_without_a_body_mention() {
+        let (_dir, vault) = fixture(&[
+            ("a.md", "\u{feff}---\nrelated: \"[[b]]\"\n---\nBody."),
+            ("b.md", "hi"),
+        ]);
+        let target = _dir.join("b.md").to_str().unwrap().to_string();
+        assert_eq!(
+            vault.backlink_sources(&target),
+            vec![_dir.join("a.md").to_str().unwrap().to_string()]
+        );
+        let contexts = vault.backlink_contexts(&target);
+        assert_eq!(contexts.len(), 1);
+        assert!(contexts[0].mentions.is_empty());
+    }
+
+    #[test]
+    fn bom_frontmatter_text_yields_no_unlinked_mention() {
+        let (dir, vault) = fixture(&[
+            (
+                "s.md",
+                "\u{feff}---\nsummary: Target\n---\nno mention here\n",
+            ),
+            ("target.md", "hi"),
+        ]);
+        let matches = vault
+            .outgoing_unlinked_mentions_with_root(dir.join("s.md").to_str().unwrap(), Some(&dir));
+        assert!(matches.is_empty());
+    }
+
+    #[test]
+    fn eof_closer_yaml_is_scanned_as_body() {
+        let (dir, vault) = fixture(&[("s.md", "---\nsummary: Target\n---"), ("target.md", "hi")]);
+        let matches = vault
+            .outgoing_unlinked_mentions_with_root(dir.join("s.md").to_str().unwrap(), Some(&dir));
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].line, 2);
+        assert_eq!(matches[0].match_text, "Target");
+    }
+
     #[test]
     fn test_unresolved_links_detects_dangling_targets() {
         let (_dir, vault) = fixture(&[
