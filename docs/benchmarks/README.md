@@ -9,6 +9,7 @@ summary, so an archived snapshot is the durable record of a perf gate.
 
 | Date | Label | Vault | Result | Folder |
 | --- | --- | --- | --- | --- |
+| 2026-11-28 | `stage1-isolation` | 25k generated notes | Stage 1 dispatch floor moved; 2 ms dispatch and 16.67 ms frame gates still unmet (r2 contaminated, r4 failed, both reported) | [`2026-11-28-stage1-isolation/`](./2026-11-28-stage1-isolation/) |
 | 2026-11-27 | `lens-verify-25k` | 25k generated notes | 10/10 surfaces passed, 0 failed, 0 contaminated, 69/73 real deltas | [`2026-11-27-lens-verify-25k/`](./2026-11-27-lens-verify-25k/) |
 | 2026-11-27 | `editor-perf-after` | 25k generated notes | catastrophic editor bottlenecks removed; 2 ms dispatch and warm-switch gates still missed | [`2026-11-27-editor-perf-after/`](./2026-11-27-editor-perf-after/) |
 | 2026-11-27 | `pkg-bench-25k-v4` | 25k synthetic notes | 10/10 surfaces passed, 0 failed, 0 contaminated | [`2026-11-27-25k/`](./2026-11-27-25k/) |
