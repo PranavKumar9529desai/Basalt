@@ -107,6 +107,10 @@ DOM reports it.
 `scenarios/editor-reveal.ts` is the worked example: the editor verification loop from
 the `basalt-agent-tools` skill, as one command.
 
+`scenarios/editor-perf-verify.ts` asserts the editor/note-open invariants on a live
+instance: the opened note is mounted, the preview build is readable with no
+overlapping replaces, and a real keystroke keeps it consistent.
+`scenarios/editor-perf-shot.ts` captures the final editor still (`--out <path>`).
 `scenarios/editor-lens-probe.ts` is the permanent Lens coverage probe. It arms
 Lens on the live view, types one real keystroke and asserts the shared snapshot
 is readable through both `lens_state` and `lens_widgets`: rebuild counters, the

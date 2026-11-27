@@ -120,7 +120,9 @@ pointer in the glossary and this summary agree with it and with the catalog.
   Outside its reach: facts and comparable numbers — probe first, record second,
   and bench for cost, since capture perturbs timing.
 
-`scripts/agent/scenarios/editor-lens-probe.ts` is the permanent Lens coverage
+`scripts/agent/scenarios/editor-perf-verify.ts` is the editor/note-open invariant
+probe; `scripts/agent/scenarios/editor-perf-shot.ts` captures the final editor
+still. `scripts/agent/scenarios/editor-lens-probe.ts` is the permanent Lens coverage
 probe: it arms Lens on the live view, types one real keystroke and asserts that
 both `lens_state` and `lens_widgets` expose the shared rebuild block, the named
 flags and the diagnostic spans, then detaches. A missing editor or a recorder
