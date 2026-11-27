@@ -92,8 +92,8 @@ export function BasesView({ tab }: ViewProps) {
     }
   };
 
-  const viewType = result?.viewType ?? "table";
-  const viewData = result?.viewData ?? {};
+  const viewType = result?.view_type ?? "table";
+  const viewData = result?.view_data ?? {};
   const imageProperty = typeof viewData.image === "string" ? viewData.image : undefined;
 
   // Table renders a flat row list; flatten groups into headers + rows.

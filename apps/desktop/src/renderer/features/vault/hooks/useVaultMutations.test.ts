@@ -318,7 +318,7 @@ describe("useVaultMutations", () => {
       });
 
       expect(vi.mocked(invoke)).toHaveBeenCalledWith("create_new_vault", {
-        parentPath: "/home/user/docs",
+        parent_path: "/home/user/docs",
         name: "My Vault",
       });
       expect(invalidate).toHaveBeenCalledTimes(1);

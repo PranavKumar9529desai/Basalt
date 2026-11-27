@@ -1,50 +1,16 @@
-/** Runtime status of a plugin (mirrors Rust `PluginStatus` serde). */
-export type PluginStatus =
-  | { kind: "disabled" }
-  | { kind: "loaded" }
-  | { kind: "failed"; reason: string };
+import type {
+  PluginCommandInfo as GeneratedPluginCommandInfo,
+  PluginInfo as GeneratedPluginInfo,
+  PluginLeafInfo as GeneratedPluginLeafInfo,
+  PluginStatus as GeneratedPluginStatus,
+  PluginViewInfo as GeneratedPluginViewInfo,
+} from "@workspace/platform";
 
-/** A dock view a plugin registered via `ui::register-view`. */
-interface PluginViewInfo {
-  viewId: string;
-  title: string;
-  icon: string;
-}
-
-/** A palette command a plugin registered (mirrors Rust `PluginCommandInfo`).
- * `icon` is a Tabler name; empty = text-only row. */
-interface PluginCommandInfo {
-  commandId: string;
-  title: string;
-  icon: string;
-}
-
-/** Snapshot of a plugin's identity + lifecycle status (mirrors Rust `PluginInfo`). */
-export interface PluginInfo {
-  id: string;
-  name: string;
-  version: string;
-  capabilities: string[];
-  status: PluginStatus;
-  /** Absolute path to the plugin directory. */
-  dir: string;
-  /** Commands this plugin registered at init. */
-  commands: PluginCommandInfo[];
-  /** Dock views this plugin registered at init. */
-  views: PluginViewInfo[];
-  /** Custom workspace leaves this plugin registered at init (ADR-049). */
-  leaves: PluginLeafInfo[];
-}
-
-/** A custom workspace leaf a plugin registered via `ui::register-leaf` (ADR-049). */
-interface PluginLeafInfo {
-  leafType: string;
-  name: string;
-  extensions: string[];
-  icon: string;
-  /** Bundled web UI dir (`<plugin_dir>/ui`) — iframe renderer when present. */
-  uiDir?: string | null;
-}
+export type PluginStatus = GeneratedPluginStatus;
+export type PluginViewInfo = GeneratedPluginViewInfo;
+export type PluginCommandInfo = GeneratedPluginCommandInfo;
+export type PluginInfo = GeneratedPluginInfo;
+export type PluginLeafInfo = GeneratedPluginLeafInfo;
 
 export interface PluginEventMessage {
   pluginId: string;

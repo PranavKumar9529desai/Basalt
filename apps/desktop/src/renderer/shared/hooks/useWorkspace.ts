@@ -222,11 +222,11 @@ export function useWorkspace({
         isNote
           ? invoke<RenameNodeResult>("rename_note", {
               path: target.path,
-              newName,
+              new_name: newName,
             })
           : invoke<RenameNodeResult>("rename_path", {
               path: target.path,
-              newName,
+              new_name: newName,
             }),
       );
       if (result.ok && target.isFolder) openFolder(result.path);
@@ -278,7 +278,7 @@ export function useWorkspace({
       return renameAndRepoint(tab.path, () =>
         invoke<RenameNodeResult>("rename_note", {
           path: tab.path,
-          newName,
+          new_name: newName,
         }),
       );
     },

@@ -19,7 +19,7 @@ describe("TableBody column alignment", () => {
     };
     const { container } = render(
       <TableBody
-        items={[{ kind: "row", key: "row-0", row: { path: "a.md", cells: {} } }]}
+        items={[{ kind: "row", key: "row-0", row: { path: "a.md", cells: {}, group: null } }]}
         virtualizer={virtualizer as never}
         columns={columns}
         gridTemplateColumns="minmax(180px, 1fr) minmax(120px, 1fr)"

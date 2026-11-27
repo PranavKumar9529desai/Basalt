@@ -182,8 +182,8 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
       // Canvas → raw: ask Rust to serialize the scene into the hybrid format.
       try {
         const generated = await invoke<string>("serialize_drawing", {
-          dataJson: buildSceneJson(),
-          existingMarkdown: rawMarkdown,
+          data_json: buildSceneJson(),
+          existing_markdown: rawMarkdown,
         });
         setRawMarkdownState(generated);
         setViewMode("raw");

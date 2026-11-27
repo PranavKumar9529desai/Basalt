@@ -76,8 +76,8 @@ export function useRecoveryPreview(
     setDiff({ status: "loading" });
     void invoke<RecoveryDiff>("diff_recovery_versions", {
       path: selectedPath,
-      olderTimestamp: previousVersion?.timestamp ?? null,
-      newerTimestamp: selectedTimestamp,
+      older_timestamp: previousVersion?.timestamp ?? null,
+      newer_timestamp: selectedTimestamp,
     })
       .then((result) => {
         if (!cancelled) setDiff({ status: "ready", diff: result });

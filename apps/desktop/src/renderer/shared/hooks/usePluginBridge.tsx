@@ -159,12 +159,12 @@ export function usePluginBridge(): void {
 
     for (const plugin of loaded) {
       for (const cmd of plugin.commands) {
-        activeCommandIds.add(cmd.commandId);
+        activeCommandIds.add(cmd.command_id);
         registerCommandOnce(
-          cmd.commandId,
-          `${plugin.name}: ${cmd.title || (cmd.commandId.split(":").pop() ?? cmd.commandId)}`,
+          cmd.command_id,
+          `${plugin.name}: ${cmd.title || (cmd.command_id.split(":").pop() ?? cmd.command_id)}`,
           plugin.name,
-          () => runCommand(cmd.commandId),
+          () => runCommand(cmd.command_id),
           cmd.icon,
         );
       }
@@ -178,11 +178,11 @@ export function usePluginBridge(): void {
         }
         const reg: PluginViewRegistration = {
           pluginId: plugin.id,
-          viewId: view.viewId,
+          viewId: view.view_id,
           title: view.title,
           icon: view.icon,
         };
-        map.set(view.viewId, reg);
+        map.set(view.view_id, reg);
         registerViewOnce(reg);
       }
 
@@ -195,13 +195,13 @@ export function usePluginBridge(): void {
         }
         const reg: PluginLeafRegistration = {
           pluginId: plugin.id,
-          leafType: leaf.leafType,
+          leafType: leaf.leaf_type,
           name: leaf.name,
           extensions: leaf.extensions,
           icon: leaf.icon,
-          uiDir: leaf.uiDir,
+          uiDir: leaf.ui_dir,
         };
-        map.set(leaf.leafType, reg);
+        map.set(leaf.leaf_type, reg);
         registerLeafOnce(reg);
       }
     }

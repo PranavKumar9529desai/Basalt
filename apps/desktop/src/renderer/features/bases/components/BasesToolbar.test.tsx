@@ -13,20 +13,20 @@ import { BasesToolbar } from "./BasesToolbar";
 function fixture(overrides: Partial<BaseResult> = {}): BaseResult {
   return {
     view: "Default view",
-    viewState: {
+    view_state: {
       sort: [],
-      groupBy: null,
+      group_by: null,
       order: ["file.name"],
       limit: 0,
       filters: null,
     },
-    viewType: "table",
-    viewData: {},
+    view_type: "table",
+    view_data: {},
     views: ["Default view"],
     columns: [{ id: "file.name", name: "File name", kind: "text" }],
-    allProperties: ["file.name", "status"],
-    propertyKinds: { "file.name": "text", status: "text" },
-    baseBacklinks: 0,
+    all_properties: ["file.name", "status"],
+    property_kinds: { "file.name": "text", status: "text" },
+    base_backlinks: 0,
     rows: [],
     summaries: {},
     groups: [],
@@ -35,8 +35,8 @@ function fixture(overrides: Partial<BaseResult> = {}): BaseResult {
     available: 978,
     shown: 200,
     page: 0,
-    pageSize: 200,
-    hasMore: true,
+    page_size: 200,
+    has_more: true,
     truncated: false,
     ...overrides,
   };
@@ -99,9 +99,9 @@ describe("BasesToolbar menu actions", () => {
   it("makes a newly chosen sort property primary, not a no-op after file.name", async () => {
     const patch = vi.fn(async () => {});
     renderToolbar(patch, {
-      viewState: {
+      view_state: {
         sort: [{ property: "file.name", direction: "asc" }],
-        groupBy: null,
+        group_by: null,
         order: ["file.name"],
         limit: 0,
         filters: null,
@@ -122,12 +122,12 @@ describe("BasesToolbar menu actions", () => {
   it("toggles an existing sort direction in place", async () => {
     const patch = vi.fn(async () => {});
     renderToolbar(patch, {
-      viewState: {
+      view_state: {
         sort: [
           { property: "status", direction: "asc" },
           { property: "file.name", direction: "asc" },
         ],
-        groupBy: null,
+        group_by: null,
         order: ["file.name"],
         limit: 0,
         filters: null,
