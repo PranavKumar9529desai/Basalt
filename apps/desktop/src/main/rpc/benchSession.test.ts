@@ -56,6 +56,7 @@ describe("benchSession host RPC", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     if (originalBench === undefined) delete process.env.VITE_BENCH;
     else process.env.VITE_BENCH = originalBench;
   });
@@ -145,5 +146,16 @@ describe("benchSession host RPC", () => {
       shouldExposeBenchGc({ ...requested, VITE_BENCH: "1" }, true),
     ).toBe(true);
     expect(shouldExposeBenchGc({ VITE_BENCH: "1" }, true)).toBe(false);
+  });
+
+  it("honors build-time VITE_BENCH in packaged builds without runtime env", async () => {
+    const requested = { BASALT_V8_FLAGS: "--js-flags=--expose-gc" };
+    process.env.VITE_BENCH = "1";
+    vi.resetModules();
+    const benchModule = await import("./benchSession");
+    delete process.env.VITE_BENCH;
+
+    expect(benchModule.isBenchSessionAllowed()).toBe(true);
+    expect(benchModule.shouldExposeBenchGc(requested, true)).toBe(true);
   });
 });

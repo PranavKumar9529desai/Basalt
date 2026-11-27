@@ -167,6 +167,11 @@ export const benchServices: BenchServices = {
   },
 
   async closeTab(tabId) {
+    const tab = useTabsStore.getState().tabs[tabId];
+    if (tab?.path) {
+      // Drop pending unmount flushes before closing so stored fixtures stay untouched.
+      workingCopyRegistry.discardPath(tab.path);
+    }
     useTabsStore.getState().closeTab(tabId, { force: true });
   },
 

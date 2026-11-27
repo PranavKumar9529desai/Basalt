@@ -353,12 +353,13 @@ export const editorLayoutBenchSpec: DirectSpec = {
       const opts: LayoutProbeOptions = {
         sizes: [10 * 1024, 100 * 1024, 1024 * 1024],
         shapes: ["prose", "mixed", "blocks"],
-        keystrokes: 25,
+        keystrokes: 8,
+        warmup: 2,
       };
       const { rows, measures } = await runAndWriteLayoutReport(
         view,
         [
-          "Preset: prose/mixed/blocks @ 10KB/100KB/1MB, 25 keys; full matrix via dev:editor-benchmark-layout",
+          "Preset: prose/mixed/blocks @ 10KB/100KB/1MB, 8 keys; full matrix via dev:editor-benchmark-layout",
         ],
         opts,
       );

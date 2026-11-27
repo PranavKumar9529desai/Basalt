@@ -1,9 +1,13 @@
 import { app, type BrowserWindow, type WebContents } from 'electron';
 import { coreHost } from '../coreHost';
 
+// Captured at bundle time when build:prod:main / build:bench:main inline
+// process.env.VITE_BENCH via `--env='VITE_BENCH*'`.
+const BUILD_BENCH = process.env.VITE_BENCH === '1';
+
 /** The suite is a dev/VITE_BENCH instrument; a release build has no such command. */
 export function isBenchSessionAllowed(): boolean {
-  return process.env.VITE_BENCH === '1' || !app.isPackaged;
+  return BUILD_BENCH || process.env.VITE_BENCH === '1' || !app.isPackaged;
 }
 
 export type BenchSessionAction = 'start' | 'end' | 'trim';
@@ -15,7 +19,7 @@ export function shouldExposeBenchGc(
   packaged = app.isPackaged,
 ): boolean {
   return (
-    (env.VITE_BENCH === '1' || !packaged) &&
+    (BUILD_BENCH || env.VITE_BENCH === '1' || !packaged) &&
     env.BASALT_V8_FLAGS?.includes('--expose-gc') === true
   );
 }

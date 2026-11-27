@@ -112,6 +112,23 @@ describe("bench pane isolation", () => {
     }
   });
 
+  it("discards working copies when closing a stored benchmark tab", async () => {
+    const { useTabsStore } = await import("../../features/tabs");
+    const { benchServices, disposeBenchPane } = await import("./services");
+    useTabsStore.getState().reset();
+
+    try {
+      const tabId = await benchServices.openStored("bench-drawing-50.excalidraw.md", {
+        viewType: "drawing",
+      });
+      discardPathMock.mockClear();
+      await benchServices.closeTab(tabId);
+      expect(discardPathMock).toHaveBeenCalledWith("bench-drawing-50.excalidraw.md");
+    } finally {
+      disposeBenchPane();
+    }
+  });
+
   it("discards dirty fixture working copies before closing the tab or deleting the file", async () => {
     const { useTabsStore } = await import("../../features/tabs");
     const { benchServices, disposeBenchPane } = await import("./services");

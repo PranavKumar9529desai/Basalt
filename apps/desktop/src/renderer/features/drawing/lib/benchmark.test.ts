@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { drawingBenchSpec, makeDrawingTiers } from "./benchmark";
+import {
+  drawingBenchSpec,
+  makeDrawingScene,
+  makeDrawingTiers,
+} from "./benchmark";
 
 describe("drawing benchmark tiers", () => {
   it("defaults to 50, 200 and 500 elements", async () => {
@@ -26,6 +30,18 @@ describe("drawing benchmark tiers", () => {
   it("caps cold-open measured reps at three", () => {
     const mount = drawingBenchSpec.phases.find((phase) => !("run" in phase));
     expect(mount?.reps).toBe(3);
+  });
+
+  it("wraps fixtures in the canonical # Excalidraw Data / ## Drawing shell", () => {
+    const md = makeDrawingScene(5);
+    expect(md).toContain("excalidraw-plugin: parsed");
+    expect(md).toContain("# Excalidraw Data");
+    expect(md).not.toMatch(/^# Drawing$/m);
+    expect(md).toContain("## Drawing\n```json\n");
+    const match = /```json\n([\s\S]*?)\n```/.exec(md);
+    expect(match).not.toBeNull();
+    const parsed = JSON.parse(match![1]) as { elements: unknown[] };
+    expect(parsed.elements).toHaveLength(5);
   });
 });
 

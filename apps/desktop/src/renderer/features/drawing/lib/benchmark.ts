@@ -148,7 +148,7 @@ function makeMixedElement(i: number, x: number, y: number) {
 }
 
 /** Excalidraw scene wrapped in obsidian-excalidraw markdown (`## Drawing`). */
-function makeDrawingScene(size: number): string {
+export function makeDrawingScene(size: number): string {
   const elements = Array.from({ length: size }, (_, i) =>
     makeMixedElement(i, (i % 40) * 130, Math.floor(i / 40) * 110),
   );
@@ -165,7 +165,7 @@ excalidraw-plugin: parsed
 tags: [excalidraw]
 ---
 
-# Drawing
+# Excalidraw Data
 
 ## Drawing
 \`\`\`json
