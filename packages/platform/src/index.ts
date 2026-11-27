@@ -29,6 +29,7 @@ export { setIpcTimingListener, type PlatformIpcTiming };
 /** Wire type of one `suggest` row (generated from the Rust struct). */
 export type { Suggestion };
 export type { BaseConfigPatch } from "./generated/types/BaseConfigPatch";
+export type { BaseResult } from "./generated/types/BaseResult";
 export type { TagRenamePlan } from "./generated/types/TagRenamePlan";
 export type { ToggleTaskArgs } from "./generated/types/ToggleTaskArgs";
 

@@ -1,3 +1,4 @@
+import type { HostEndpoint } from '../../../../../packages/platform/src/hostEndpoints';
 import { handleFlushAndClose } from '../lifecycle';
 import { app, BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, session, shell } from 'electron';
 import { coreHost } from '../coreHost';
@@ -13,7 +14,7 @@ import { mintWidget, widgetUrl } from '../widgetScheme';
  * renderer cannot do itself: native dialogs, shell escapes, the OS clipboard and
  * window chrome.
  */
-const HOST_COMMANDS: Record<string, true> = {
+const HOST_COMMANDS: Record<HostEndpoint, true> = {
   host_open_url: true,
   host_open_path: true,
   host_reveal_in_folder: true,
@@ -36,7 +37,7 @@ const HOST_COMMANDS: Record<string, true> = {
 };
 
 export function isHostCommand(command: string): boolean {
-  return HOST_COMMANDS[command] === true;
+  return Object.hasOwn(HOST_COMMANDS, command);
 }
 
 function toBase64(buffer: Buffer): string {

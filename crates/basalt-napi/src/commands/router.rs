@@ -83,12 +83,16 @@ pub fn cached_binary(cmd: &str) -> napi::Result<Option<std::sync::Arc<[u8]>>> {
 mod seam_tests {
     use super::*;
 
-    #[test]
-    fn route_invoke_rejects_unknown_fields_on_strict_endpoints() {
-        let rt = tokio::runtime::Builder::new_current_thread()
+    fn runtime() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
-            .unwrap();
+            .unwrap()
+    }
+
+    #[test]
+    fn route_invoke_rejects_unknown_fields_on_strict_endpoints() {
+        let rt = runtime();
         let err = rt
             .block_on(route_invoke(
                 "boot",
@@ -100,10 +104,7 @@ mod seam_tests {
 
     #[test]
     fn route_invoke_rejects_snake_vs_camel_drift_on_create_new_vault() {
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
+        let rt = runtime();
         let err = rt
             .block_on(route_invoke(
                 "create_new_vault",
@@ -115,10 +116,7 @@ mod seam_tests {
 
     #[test]
     fn route_invoke_diff_recovery_uses_wire_u64_strictly() {
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
+        let rt = runtime();
         let err = rt
             .block_on(route_invoke(
                 "diff_recovery_versions",
@@ -130,10 +128,7 @@ mod seam_tests {
 
     #[test]
     fn route_invoke_save_note_requires_content() {
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .unwrap();
+        let rt = runtime();
         let err = rt
             .block_on(route_invoke(
                 "save_note",

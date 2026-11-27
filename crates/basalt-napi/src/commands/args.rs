@@ -168,37 +168,28 @@ impl<'de> Deserialize<'de> for WireU64 {
     where
         D: serde::Deserializer<'de>,
     {
-        struct Visitor;
-        impl<'de> serde::de::Visitor<'de> for Visitor {
-            type Value = WireU64;
-
-            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-                f.write_str("a non-negative integer or decimal string")
-            }
-
-            fn visit_u64<E: serde::de::Error>(self, v: u64) -> Result<Self::Value, E> {
-                Ok(WireU64(v))
-            }
-
-            fn visit_i64<E: serde::de::Error>(self, v: i64) -> Result<Self::Value, E> {
-                u64::try_from(v).map(WireU64).map_err(|_| E::custom("negative u64"))
-            }
-
-            fn visit_f64<E: serde::de::Error>(self, v: f64) -> Result<Self::Value, E> {
-                if v >= 0.0 && v.fract() == 0.0 && (v as u64) as f64 == v {
-                    Ok(WireU64(v as u64))
-                } else {
-                    Err(E::custom("non-integral float for WireU64"))
+        let value = Value::deserialize(deserializer)?;
+        let number = match &value {
+            Value::Number(n) => {
+                if let Some(v) = n.as_u64() {
+                    return Ok(WireU64(v));
                 }
+                n.as_f64()
+                    .ok_or_else(|| serde::de::Error::custom("invalid u64 number"))?
             }
-
-            fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<Self::Value, E> {
-                v.parse::<u64>()
+            Value::String(s) => {
+                return s
+                    .parse::<u64>()
                     .map(WireU64)
-                    .map_err(|_| E::custom("invalid decimal u64 string"))
+                    .map_err(|_| serde::de::Error::custom("invalid decimal u64 string"));
             }
+            _ => return Err(serde::de::Error::custom("expected u64 number or decimal string")),
+        };
+        if number >= 0.0 && number.fract() == 0.0 && (number as u64) as f64 == number {
+            Ok(WireU64(number as u64))
+        } else {
+            Err(serde::de::Error::custom("non-integral float for u64"))
         }
-        deserializer.deserialize_any(Visitor)
     }
 }
 

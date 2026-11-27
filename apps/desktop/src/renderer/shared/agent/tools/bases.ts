@@ -1,7 +1,5 @@
 import { commandService } from "@workspace/commands";
-import { invoke } from "@workspace/platform";
-import type { BaseConfigPatch } from "@workspace/platform";
-import type { BaseResult } from "../../../features/bases/types";
+import { invoke, type BaseConfigPatch, type BaseResult } from "@workspace/platform";
 
 /** Agent probe for Bases: one page of a `.base` query, or a config patch. */
 export function basesState(args: {
@@ -17,7 +15,7 @@ export function basesState(args: {
     page: args.page ?? 0,
     page_size: args.pageSize ?? 50,
     search: args.search ?? null,
-  }) as unknown as Promise<BaseResult>;
+  });
 }
 
 /** Execute the registered `bases:create` command exactly as the palette does. */
