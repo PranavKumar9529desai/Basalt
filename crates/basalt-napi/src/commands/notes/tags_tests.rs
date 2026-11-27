@@ -230,3 +230,144 @@ fn rename_matches_the_written_casing_of_the_same_tag() {
         "casing in the note does not block the rename, child suffix keeps its spelling"
     );
 }
+
+struct FenceCase {
+    name: &'static str,
+    shape: FrontmatterShape,
+    input: &'static str,
+    renamed: &'static str,
+    deleted: &'static str,
+}
+
+fn fence_cases() -> Vec<FenceCase> {
+    vec![
+        FenceCase {
+            name: "canonical-lf",
+            shape: FrontmatterShape::Canonical {
+                yaml_end: 2,
+                body_start: 3,
+            },
+            input: "---\ntags: [old]\n---\n#old\n#other\n",
+            renamed: "---\ntags:\n  - new\n---\n#new\n#other\n",
+            deleted: "---\ntags: []\n---\n\n#other\n",
+        },
+        FenceCase {
+            name: "canonical-crlf",
+            shape: FrontmatterShape::Canonical {
+                yaml_end: 2,
+                body_start: 3,
+            },
+            input: "---\r\ntags: [old]\r\n---\r\n#old\r\n#other\r\n",
+            renamed: "---\ntags:\n  - new\n---\n#new\n#other\n",
+            deleted: "---\ntags: []\n---\n\n#other\n",
+        },
+        FenceCase {
+            name: "bom",
+            shape: FrontmatterShape::LegacyInline,
+            input: "\u{feff}---\ntags: [old]\n---\n#old\n#other\n",
+            renamed: "\u{feff}---\ntags: [old]\n---\n#new\n#other\n",
+            deleted: "\u{feff}---\ntags: [old]\n---\n\n#other\n",
+        },
+        FenceCase {
+            name: "dots-closer",
+            shape: FrontmatterShape::LegacyInline,
+            input: "---\ntags: [old]\n...\n#old\n#other\n",
+            renamed: "---\ntags: [old]\n...\n#new\n#other\n",
+            deleted: "---\ntags: [old]\n...\n\n#other\n",
+        },
+        FenceCase {
+            name: "padded-fences",
+            shape: FrontmatterShape::LegacyBlock {
+                yaml_end: 2,
+                body_start: 3,
+            },
+            input: "--- \ntags: [old]\n--- \n#old\n#other\n",
+            renamed: "--- \ntags:\n  - new\n--- \n#new\n#other\n",
+            deleted: "--- \ntags: []\n--- \n\n#other\n",
+        },
+        FenceCase {
+            name: "leading-whitespace",
+            shape: FrontmatterShape::LegacyBlock {
+                yaml_end: 2,
+                body_start: 3,
+            },
+            input: " ---\ntags: [old]\n ---\n#old\n#other\n",
+            renamed: " ---\ntags:\n  - new\n ---\n#new\n#other\n",
+            deleted: " ---\ntags: []\n ---\n\n#other\n",
+        },
+        FenceCase {
+            name: "four-dashes",
+            shape: FrontmatterShape::LegacyInline,
+            input: "----\ntags: [old]\n----\n#old\n#other\n",
+            renamed: "----\ntags: [old]\n----\n#new\n#other\n",
+            deleted: "----\ntags: [old]\n----\n\n#other\n",
+        },
+        FenceCase {
+            name: "eof-closer",
+            shape: FrontmatterShape::LegacyBlock {
+                yaml_end: 2,
+                body_start: 3,
+            },
+            input: "---\ntags: [old]\n---",
+            renamed: "---\ntags:\n  - new\n---",
+            deleted: "---\ntags: []\n---",
+        },
+        FenceCase {
+            name: "unclosed",
+            shape: FrontmatterShape::LegacyInline,
+            input: "---\ntags: [old]\n#old\n#other\n",
+            renamed: "---\ntags: [old]\n#new\n#other\n",
+            deleted: "---\ntags: [old]\n\n#other\n",
+        },
+    ]
+}
+
+#[test]
+fn fence_shape_matrix_rewrites_exact_bytes() {
+    for case in fence_cases() {
+        assert_eq!(
+            classify_frontmatter(case.input),
+            case.shape,
+            "fence classification for {}",
+            case.name
+        );
+        assert_eq!(
+            transform_note_content(case.input, "old", "new"),
+            case.renamed,
+            "rename for {}",
+            case.name
+        );
+        assert_eq!(
+            transform_note_content(case.input, "old", ""),
+            case.deleted,
+            "delete for {}",
+            case.name
+        );
+    }
+}
+
+#[test]
+fn fence_shape_matrix_undo_restores_original_bytes() {
+    for case in fence_cases() {
+        let tmp = tempfile::tempdir().unwrap();
+        let state = state_with_notes(tmp.path(), &[("a.md", case.input)]);
+
+        let n = tag_rename_impl("old", "new", &state).unwrap();
+        assert_eq!(n, 1, "one rewritten note for {}", case.name);
+        assert_eq!(
+            fs::read(tmp.path().join("a.md")).unwrap(),
+            case.renamed.as_bytes(),
+            "disk bytes after rename for {}",
+            case.name
+        );
+
+        let restored = undo_tag_rename_impl(&state).unwrap();
+        assert_eq!(restored, 1, "one restored note for {}", case.name);
+        assert_eq!(
+            fs::read(tmp.path().join("a.md")).unwrap(),
+            case.input.as_bytes(),
+            "disk bytes after undo for {}",
+            case.name
+        );
+    }
+}
