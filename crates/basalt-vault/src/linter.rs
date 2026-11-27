@@ -3,6 +3,8 @@
 //! Pure string operations with no disk I/O.
 use std::borrow::Cow;
 
+use basalt_types::frontmatter_bounds;
+
 /// Per-rule toggles for save-time linting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LintOptions {
@@ -89,7 +91,7 @@ fn run_line_rules(text: &str, opts: &LintOptions) -> String {
 /// Pass A: per-line trim/marker normalization with fence and frontmatter tracking.
 fn normalize_lines(text: &str, opts: &LintOptions) -> Vec<Line> {
     let all_lines: Vec<&str> = text.split('\n').collect();
-    let fm_close = frontmatter_close(&all_lines);
+    let fm_close = frontmatter_close_line(text);
     let mut out = Vec::with_capacity(all_lines.len());
     let mut fence: Option<(u8, usize)> = None;
     for (idx, &raw) in all_lines.iter().enumerate() {
@@ -281,14 +283,14 @@ fn collapse_blanks(lines: Vec<Line>, opts: &LintOptions, ends_with_newline: bool
 fn is_blank(line: &str) -> bool {
     line.trim().is_empty()
 }
-/// Sort top-level keys of a leading `---` frontmatter block. Each key's
+/// Sort top-level keys of a leading strict frontmatter block. Each key's
 /// continuation lines and any blank separator directly above it travel with
 /// the key, so multi-line values and spacing style survive intact. Returns
 /// `content` unchanged when there is no closed frontmatter or fewer than two
 /// keys.
 fn sort_frontmatter(content: &str) -> String {
     let lines: Vec<&str> = content.split('\n').collect();
-    let Some(close) = frontmatter_close(&lines) else {
+    let Some(close) = frontmatter_close_line(content) else {
         return content.to_string();
     };
     let inner = &lines[1..close];
@@ -309,16 +311,15 @@ fn sort_frontmatter(content: &str) -> String {
     out.join("\n")
 }
 
-fn frontmatter_close(lines: &[&str]) -> Option<usize> {
-    let first = lines.first()?.strip_suffix('\r').unwrap_or(lines.first()?);
-    if first != "---" {
-        return None;
-    }
-    (1..lines.len()).find(|&i| {
-        let l = lines[i];
-        let l = l.strip_suffix('\r').unwrap_or(l);
-        l == "---"
-    })
+/// Index of the strict closing-fence line in `text.split('\n')`. The body
+/// boundary is `close + 1`, so lines `0..=close` are frontmatter.
+fn frontmatter_close_line(text: &str) -> Option<usize> {
+    let bounds = frontmatter_bounds(text)?;
+    let body_line = text[..bounds.body_start]
+        .bytes()
+        .filter(|&b| b == b'\n')
+        .count();
+    Some(body_line - 1)
 }
 
 struct FmBlock<'a> {
@@ -498,6 +499,115 @@ mod tests {
         // Not frontmatter at all (thematic break pair) stays untouched.
         let src = "---\nparagraph\ntext\n---\n";
         assert_eq!(lint_note(src, &o).into_owned(), src);
+    }
+
+    #[test]
+    fn dot_closed_frontmatter_is_frozen_and_sortable() {
+        let full = LintOptions {
+            yaml_sort: true,
+            ..LintOptions::default()
+        };
+        let src = "---\ntitle: X \ncount: 1\n...\nbody\n";
+        assert_eq!(lint(src), src);
+        assert_eq!(
+            lint_note(src, &full).into_owned(),
+            "---\ncount: 1\ntitle: X \n...\nbody\n"
+        );
+
+        let crlf = "---\r\ntitle: X \r\ncount: 1\r\n...\r\nbody\r\n";
+        assert_eq!(lint(crlf), crlf);
+        assert_eq!(
+            lint_note(crlf, &full).into_owned(),
+            "---\r\ncount: 1\r\ntitle: X \r\n...\r\nbody\r\n"
+        );
+    }
+
+    #[test]
+    fn bom_opened_strict_block_is_frozen_and_sortable() {
+        let full = LintOptions {
+            yaml_sort: true,
+            ..LintOptions::default()
+        };
+        let src = "\u{feff}---\ntitle: X \ncount: 1\n---\nbody\n";
+        assert_eq!(lint(src), src);
+        assert_eq!(
+            lint_note(src, &full).into_owned(),
+            "\u{feff}---\ncount: 1\ntitle: X \n---\nbody\n"
+        );
+    }
+
+    #[test]
+    fn eof_closer_is_not_frontmatter() {
+        let full = LintOptions {
+            yaml_sort: true,
+            ..LintOptions::default()
+        };
+        let src = "---\ntitle: X \ncount: 1\n---";
+        assert_eq!(lint(src), "---\ntitle: X\ncount: 1\n---");
+        assert_eq!(
+            lint_note(src, &full).into_owned(),
+            "---\ntitle: X\ncount: 1\n---"
+        );
+        let dot = "---\ntitle: X \ncount: 1\n...";
+        assert_eq!(lint(dot), "---\ntitle: X\ncount: 1\n...");
+        assert_eq!(
+            lint_note(dot, &full).into_owned(),
+            "---\ntitle: X\ncount: 1\n..."
+        );
+    }
+
+    #[test]
+    fn padded_fences_stay_non_frontmatter() {
+        let full = LintOptions {
+            yaml_sort: true,
+            ..LintOptions::default()
+        };
+        assert_eq!(
+            lint_note(" ---\ntitle: X \ncount: 1\n---\nbody\n", &full).into_owned(),
+            " ---\ntitle: X\ncount: 1\n---\nbody\n"
+        );
+        assert_eq!(
+            lint_note("----\ntitle: X \ncount: 1\n----\nbody\n", &full).into_owned(),
+            "----\ntitle: X\ncount: 1\n----\nbody\n"
+        );
+        assert_eq!(
+            lint_note("---\ntitle: X \ncount: 1\n--- \nbody\n", &full).into_owned(),
+            "---\ntitle: X\ncount: 1\n---\nbody\n"
+        );
+    }
+
+    #[test]
+    fn lint_is_idempotent_for_dot_closed_frontmatter() {
+        let full = LintOptions {
+            list_markers: true,
+            yaml_sort: true,
+            ..LintOptions::default()
+        };
+        let case = "---\ntitle: X \ncount: 1\n\n\n...\n\n\n# H\ntext \n* item\n";
+        let once = lint_note(case, &full).into_owned();
+        let twice = lint_note(&once, &full).into_owned();
+        assert_eq!(once, twice, "not idempotent for {case:?}");
+    }
+
+    #[test]
+    fn canonical_note_output_bytes_unchanged() {
+        let src = "---\ncreated: 2024-01-01\ntitle: Note\n---\n\n# Heading\ntext \n+ item\n";
+        let full = LintOptions {
+            list_markers: true,
+            yaml_sort: true,
+            ..LintOptions::default()
+        };
+        assert_eq!(
+            lint_note(src, &full).into_owned(),
+            "---\ncreated: 2024-01-01\ntitle: Note\n---\n\n# Heading\n\ntext\n- item\n"
+        );
+        assert_eq!(
+            lint_note(src, &opts()).into_owned(),
+            "---\ncreated: 2024-01-01\ntitle: Note\n---\n\n# Heading\n\ntext\n+ item\n"
+        );
+
+        let clean = "---\ncreated: 2024-01-01\ntitle: Note\n---\n\n# Heading\n\nBody text.\n";
+        assert!(matches!(lint_note(clean, &full), Cow::Borrowed(_)));
     }
 
     #[test]
