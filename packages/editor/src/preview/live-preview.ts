@@ -30,6 +30,7 @@ import {
   StateEffect,
   StateField,
   type EditorState,
+  type Range,
   type Text,
 } from "@codemirror/state";
 import {
@@ -37,7 +38,13 @@ import {
   type PreviewBuildMode,
 } from "./render-mode";
 export { previewBuildModeFacet } from "./render-mode";
-import { EditorView, ViewPlugin } from "@codemirror/view";
+import {
+  Decoration,
+  DecorationSet,
+  EditorView,
+  ViewPlugin,
+  type ViewUpdate,
+} from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import { BLOCKQUOTES_THEME } from "./blockquotes";
 import { CALLOUTS_THEME } from "./callout-theme";
@@ -281,7 +288,7 @@ export const livePreviewField = StateField.define<PreviewBuild>({
   },
 
   provide: (field) => [
-    EditorView.decorations.from(field, (value) => value.decorations),
+    EditorView.decorations.from(field, (value) => value.blockDecorations),
     // Replaced spans are atoms for cursor motion: ArrowUp/Down skip a block
     // widget in one step rather than sneaking through hidden positions, and a
     // concealed syntax run has no geometry to land in. Empty while a block is
@@ -298,6 +305,8 @@ function mapPreviewBuild(
   return {
     ...value,
     decorations: value.decorations.map(changes),
+    inlineDecorations: value.inlineDecorations.map(changes),
+    blockDecorations: value.blockDecorations.map(changes),
     atomicRanges: value.atomicRanges.map(changes),
     codeBlockRanges: value.codeBlockRanges.map((range) => ({
       from: changes.mapPos(range.from, -1),
@@ -407,6 +416,67 @@ class WindowSyncPlugin {
 
 const windowSync = ViewPlugin.fromClass(WindowSyncPlugin);
 
+class InlineDecorationsPlugin {
+  decorations: DecorationSet = Decoration.none;
+  private lastBuild: PreviewBuild | undefined;
+
+  constructor(readonly view: EditorView) {
+    this.rebuild();
+  }
+
+  update(update: ViewUpdate): void {
+    const build = update.state.field(livePreviewField, false);
+    if (!build) return;
+    const composing = update.state.field(compositionField, false) ?? false;
+    const pointerHeld = update.state.field(pointerHoldField, false) ?? false;
+    const incomplete =
+      syntaxTree(update.state).length < update.view.viewport.to;
+    if (composing || pointerHeld || incomplete) {
+      this.decorations = this.decorations.map(update.changes);
+      this.lastBuild = build;
+      return;
+    }
+    if (
+      update.selectionSet &&
+      !update.docChanged &&
+      !update.viewportChanged &&
+      update.transactions.every((tr) => tr.effects.length === 0)
+    ) {
+      this.lastBuild = build;
+      return;
+    }
+    if (build === this.lastBuild && !update.changes.length) return;
+    this.rebuild(build, update.view);
+    this.lastBuild = build;
+  }
+
+  private rebuild(
+    build: PreviewBuild | undefined = this.view.state.field(
+      livePreviewField,
+      false,
+    ),
+    view: EditorView = this.view,
+  ): void {
+    if (!build) return;
+    const ranges: Range<Decoration>[] = [];
+    const segments = view.visibleRanges.length
+      ? view.visibleRanges
+      : [{ from: build.window.from, to: build.window.to }];
+    for (const segment of segments) {
+      build.inlineDecorations.between(segment.from, segment.to, (from, to, deco) => {
+        ranges.push(deco.range(from, to));
+      });
+    }
+    this.decorations = ranges.length
+      ? Decoration.set(ranges, true)
+      : Decoration.none;
+  }
+}
+
+export const inlineDecorations = ViewPlugin.fromClass(InlineDecorationsPlugin, {
+  decorations: (plugin) => plugin.decorations,
+});
+
 const focusTracking = EditorView.focusChangeEffect.of((_state, focusing) =>
   focusing ? setPreviewFocus.of(true) : setPreviewFocus.of(false),
 );
@@ -414,6 +484,7 @@ const focusTracking = EditorView.focusChangeEffect.of((_state, focusing) =>
 export const livePreviewPlugin = [
   livePreviewField,
   windowSync,
+  inlineDecorations,
   focusTracking,
   ...pointerHoldExtension,
   ...compositionExtension,

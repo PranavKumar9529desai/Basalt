@@ -92,6 +92,8 @@ export function buildPreviewWindow(
   if (renderMode === "source") {
     return finishSpanned({
       decorations: Decoration.none,
+      inlineDecorations: Decoration.none,
+      blockDecorations: Decoration.none,
       atomicRanges: Decoration.none,
       codeBlockRanges: [],
       window: w,
@@ -123,6 +125,8 @@ export function buildPreviewWindow(
     }
     return finishSpanned({
       decorations: Decoration.none,
+      inlineDecorations: Decoration.none,
+      blockDecorations: Decoration.none,
       atomicRanges: Decoration.none,
       codeBlockRanges: [],
       window: w,
@@ -134,7 +138,8 @@ export function buildPreviewWindow(
 
   /** End of parsed input; ranges at/after it may be truncated. */
   const frontier = complete ? Number.POSITIVE_INFINITY : tree.length;
-  const { collector, finish, finishAtomic } = makeCollector(frontier);
+  const { collector, finish, finishAtomic, finishInline, finishBlock } =
+    makeCollector(frontier);
 
   // Reading mode never reveals raw syntax, regardless of caret/focus — force
   // activeLine to null so mark-hiding, heading-7, and other reveal logic always
@@ -315,6 +320,8 @@ export function buildPreviewWindow(
   editorBenchmarkState.onTraceMark?.("preview-walk end");
   return finishSpanned({
     decorations: finish(),
+    inlineDecorations: finishInline(),
+    blockDecorations: finishBlock(),
     atomicRanges: finishAtomic(),
     codeBlockRanges: ctx.codeBlockRanges,
     window: w,
