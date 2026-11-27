@@ -169,6 +169,7 @@ dependencies = [
 name = "basalt-calendar"
 version = "0.1.0"
 dependencies = [
+ "basalt-types",
  "serde",
  "serde_json",
  "ts-rs",
@@ -219,6 +220,7 @@ dependencies = [
 name = "basalt-kanban"
 version = "0.1.0"
 dependencies = [
+ "basalt-types",
  "serde",
  "ts-rs",
 ]

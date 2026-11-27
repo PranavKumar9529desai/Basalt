@@ -497,26 +497,14 @@ pub fn resolve_creation_path(
 }
 
 /// Parse YAML frontmatter for `created:`/`updated:` timestamps.
-/// Returns `(created, updated, body_start)` where `body_start` is the byte offset
-/// just past the closing frontmatter fence (0 when no frontmatter is present).
+/// Returns `(created, updated, body_start)` where `body_start` is the absolute
+/// byte offset where the body starts (0 when there is no well-formed
+/// frontmatter block per [`crate::frontmatter_bounds()`]).
 pub fn parse_frontmatter_timestamps(content: &str) -> (Option<String>, Option<String>, usize) {
-    let content = content.trim_start();
-    if !content.starts_with("---") {
+    let Some(bounds) = crate::frontmatter_bounds(content) else {
         return (None, None, 0);
-    }
-    let after_fence = &content[3..];
-    let end = after_fence.find("---");
-    let (frontmatter, body_start) = match end {
-        Some(pos) => {
-            let fm = &after_fence[..pos];
-            (Some(fm.trim()), pos + 6)
-        }
-        None => (Some(after_fence.trim()), after_fence.len() + 3),
     };
-    let fm = match frontmatter {
-        Some(fm) => fm,
-        None => return (None, None, 0),
-    };
+    let fm = &content[bounds.open_end..bounds.close_start];
     let mut created = None;
     let mut updated = None;
     for line in fm.lines() {
@@ -527,7 +515,7 @@ pub fn parse_frontmatter_timestamps(content: &str) -> (Option<String>, Option<St
             updated = Some(val.trim().to_string());
         }
     }
-    (created, updated, body_start)
+    (created, updated, bounds.body_start)
 }
 
 #[cfg(test)]
@@ -743,7 +731,8 @@ mod tests {
         let (c, u, start) = parse_frontmatter_timestamps(content);
         assert_eq!(c, Some("2024-01-01".to_string()));
         assert_eq!(u, Some("2024-01-02".to_string()));
-        assert!(start > 0);
+        assert_eq!(start, 48);
+        assert_eq!(&content[start..], "\nBody");
     }
 
     #[test]
@@ -759,9 +748,60 @@ mod tests {
     fn parse_frontmatter_timestamps_unclosed() {
         let content = "---\ncreated: 2024-01-01\nNo closing fence";
         let (c, u, start) = parse_frontmatter_timestamps(content);
-        assert_eq!(c, Some("2024-01-01".to_string()));
+        assert_eq!(c, None);
         assert_eq!(u, None);
-        assert!(start > 0);
+        assert_eq!(start, 0);
+    }
+
+    #[test]
+    fn parse_frontmatter_timestamps_strict_table() {
+        type Case<'a> = (&'a str, Option<&'a str>, Option<&'a str>, usize, &'a str);
+        let cases: &[Case<'_>] = &[
+            (
+                "\u{feff}---\ncreated: 2024-01-01\nupdated: 2024-01-02\n---\nBody",
+                Some("2024-01-01"),
+                Some("2024-01-02"),
+                51,
+                "Body",
+            ),
+            (
+                "---\ncreated: 2024-01-01\n...\nBody",
+                Some("2024-01-01"),
+                None,
+                28,
+                "Body",
+            ),
+            (
+                "---\r\ncreated: 2024-01-01\r\nupdated: 2024-01-02\r\n---\r\nBody",
+                Some("2024-01-01"),
+                Some("2024-01-02"),
+                52,
+                "Body",
+            ),
+            (
+                "---\ntitle: a---b\ncreated: 2024-01-01\n---\nBody",
+                Some("2024-01-01"),
+                None,
+                41,
+                "Body",
+            ),
+            ("--- \ncreated: 2024-01-01\n---\nBody", None, None, 0, ""),
+            (" ---\ncreated: 2024-01-01\n---\nBody", None, None, 0, ""),
+            ("---\ncreated: 2024-01-01\n--- \nBody", None, None, 0, ""),
+            ("\n---\ncreated: 2024-01-01\n---\nBody", None, None, 0, ""),
+            ("----\ncreated: 2024-01-01\n---\nBody", None, None, 0, ""),
+            ("---\ncreated: 2024-01-01\n----\nBody", None, None, 0, ""),
+            ("---\ncreated: 2024-01-01\n---", None, None, 0, ""),
+        ];
+        for (input, created, updated, body_start, body) in cases {
+            let (c, u, start) = parse_frontmatter_timestamps(input);
+            assert_eq!(c.as_deref(), *created, "input: {input:?}");
+            assert_eq!(u.as_deref(), *updated, "input: {input:?}");
+            assert_eq!(start, *body_start, "input: {input:?}");
+            if *body_start > 0 {
+                assert_eq!(&input[*body_start..], *body, "input: {input:?}");
+            }
+        }
     }
 
     #[test]

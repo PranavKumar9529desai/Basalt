@@ -11,6 +11,8 @@
 
 use std::collections::HashMap;
 
+use basalt_types::{frontmatter_bounds, has_frontmatter_opener};
+
 use crate::types::{frontmatter_has_calendar_marker, CalendarEvent, CalendarModel};
 
 /// A structural-parse failure. Callers decide soft-fail policy: the routing
@@ -18,9 +20,9 @@ use crate::types::{frontmatter_has_calendar_marker, CalendarEvent, CalendarModel
 /// markdown (kanban §2.7 precedent).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CalendarError {
-    /// File does not start with a `---` frontmatter fence.
+    /// File does not start with a strict frontmatter opener.
     MissingFrontmatter,
-    /// File starts with `---` but never closes it.
+    /// File starts with a strict opener but never closes it.
     UnterminatedFrontmatter,
     /// Frontmatter lacks the `calendar-plugin: calendar` marker.
     MissingMarker,
@@ -50,37 +52,23 @@ pub type CalendarResult<T> = Result<T, CalendarError>;
 /// *content* — unknown lines ride along verbatim — only on structure that
 /// would make a confident classification impossible.
 pub fn parse_calendar(content: &str) -> CalendarResult<CalendarModel> {
-    // Frontmatter must be the very first thing.
-    let first_end = content.find('\n').map(|i| i + 1).unwrap_or(content.len());
-    if content[..first_end].trim_end() != "---" {
-        return Err(CalendarError::MissingFrontmatter);
-    }
-    let mut close_end = None;
-    let mut pos = first_end;
-    while pos <= content.len() {
-        let next = content[pos..]
-            .find('\n')
-            .map(|i| pos + i + 1)
-            .unwrap_or(content.len());
-        if content[pos..next].trim_end() == "---" {
-            close_end = Some(next);
-            break;
-        }
-        if next == content.len() {
-            break;
-        }
-        pos = next;
-    }
-    let Some(fm_end) = close_end else {
-        return Err(CalendarError::UnterminatedFrontmatter);
+    // Strict byte bounds keep the frontmatter block verbatim and put the
+    // prefix exactly at the body start. A strict opener with no close is an
+    // unterminated block; anything else has no frontmatter at all.
+    let Some(bounds) = frontmatter_bounds(content) else {
+        return Err(if has_frontmatter_opener(content) {
+            CalendarError::UnterminatedFrontmatter
+        } else {
+            CalendarError::MissingFrontmatter
+        });
     };
-    let frontmatter = content[..fm_end].to_string();
+    let frontmatter = content[..bounds.body_start].to_string();
     if !frontmatter_has_calendar_marker(&frontmatter) {
         return Err(CalendarError::MissingMarker);
     }
 
     // Single fenced ```ics block after the frontmatter.
-    let remainder = &content[fm_end..];
+    let remainder = &content[bounds.body_start..];
     let mut line_pos = 0;
     let mut fence_start = None;
     let mut inner_start = None;
@@ -353,5 +341,62 @@ mod tests {
         let raw = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:u\nDTSTART:20260926T100000\nSUMMARY:Long\\, title cont\n inued\\; here\nEND:VEVENT\nEND:VCALENDAR\n";
         let events = parse_vevents(raw);
         assert_eq!(events[0].title, "Long, title continued; here");
+    }
+
+    const ICS: &str = "\n```ics\nBEGIN:VCALENDAR\nVERSION:2.0\nEND:VCALENDAR\n```\n";
+
+    #[test]
+    fn dot_closer_frontmatter_classifies_as_calendar() {
+        let content = format!("---\ncalendar-plugin: calendar\n...{ICS}");
+        assert!(crate::is_calendar_content(&content));
+        let model = parse_calendar(&content).unwrap();
+        assert_eq!(
+            model.frontmatter.as_deref(),
+            Some("---\ncalendar-plugin: calendar\n...\n")
+        );
+        assert_eq!(serialize_calendar(&model), content);
+    }
+
+    #[test]
+    fn bom_frontmatter_classifies_as_calendar() {
+        let content = format!("\u{feff}---\ncalendar-plugin: calendar\n---{ICS}");
+        assert!(crate::is_calendar_content(&content));
+        let model = parse_calendar(&content).unwrap();
+        assert!(model.frontmatter.as_ref().unwrap().starts_with('\u{feff}'));
+        assert_eq!(serialize_calendar(&model), content);
+    }
+
+    #[test]
+    fn crlf_frontmatter_classifies_as_calendar() {
+        let content = "---\r\ncalendar-plugin: calendar\r\n---\r\n\r\n```ics\r\nBEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n```\r\n";
+        assert!(crate::is_calendar_content(content));
+        let model = parse_calendar(content).unwrap();
+        assert_eq!(
+            model.frontmatter.as_deref(),
+            Some("---\r\ncalendar-plugin: calendar\r\n---\r\n")
+        );
+    }
+
+    #[test]
+    fn non_strict_frontmatter_fails_soft_to_markdown() {
+        let cases: Vec<String> = vec![
+            format!("--- \ncalendar-plugin: calendar\n---{ICS}"), // padded opener
+            format!("---\ncalendar-plugin: calendar\n--- \n{ICS}"), // padded closer
+            format!(" ---\ncalendar-plugin: calendar\n---{ICS}"), // leading whitespace
+            format!("----\ncalendar-plugin: calendar\n---{ICS}"), // four dashes
+            format!("\n---\ncalendar-plugin: calendar\n---{ICS}"), // leading blank line
+            "---\ncalendar-plugin: calendar\n---".to_string(),    // closer at EOF
+        ];
+        for content in &cases {
+            assert!(!crate::is_calendar_content(content), "input: {content:?}");
+        }
+        assert_eq!(
+            parse_calendar(&cases[0]),
+            Err(CalendarError::MissingFrontmatter)
+        );
+        assert_eq!(
+            parse_calendar(&cases[1]),
+            Err(CalendarError::UnterminatedFrontmatter)
+        );
     }
 }
