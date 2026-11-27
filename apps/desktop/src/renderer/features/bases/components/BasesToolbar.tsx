@@ -59,11 +59,11 @@ export function BasesToolbar({
   const [viewManager, setViewManager] = useState<"new" | "rename" | null>(null);
   const [viewName, setViewName] = useState("");
   const [viewType, setViewType] = useState("table");
-  const state = result?.viewState;
+  const state = result?.view_state;
   const sort = state?.sort ?? [];
-  const properties = result?.allProperties ?? ["file.name"];
+  const properties = result?.all_properties ?? ["file.name"];
   const order = state?.order ?? ["file.name"];
-  const group = state?.groupBy;
+  const group = state?.group_by;
 
   const run = (change: BaseConfigPatch) => {
     void patch(change).catch((error: unknown) => onNotice(String(error)));
@@ -87,7 +87,7 @@ export function BasesToolbar({
   };
   const operatorsFor = (id: string): readonly string[] => {
     if (id.startsWith("file.")) return FILE_OPERATORS;
-    const kind = result?.propertyKinds[id] ?? result?.columns.find((column) => column.id === id)?.kind;
+    const kind = result?.property_kinds[id] ?? result?.columns.find((column) => column.id === id)?.kind;
     if (kind === "number" || kind === "date") return NUMBER_OPERATORS;
     if (kind === "bool") return BOOL_OPERATORS;
     return TEXT_OPERATORS;
@@ -156,7 +156,7 @@ export function BasesToolbar({
             <DropdownMenuItem
               onClick={() => {
                 setViewName(`View ${(result?.views.length ?? 0) + 1}`);
-                setViewType(result?.viewType ?? "table");
+                setViewType(result?.view_type ?? "table");
                 setViewManager("new");
               }}
             >

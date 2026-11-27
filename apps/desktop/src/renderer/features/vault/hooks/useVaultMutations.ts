@@ -173,7 +173,7 @@ export function useVaultMutations({
         setStatus("Creating and initializing vault…");
 
         await invoke<BootResult>("create_new_vault", {
-          parentPath,
+          parent_path: parentPath,
           name,
         });
 

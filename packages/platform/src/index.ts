@@ -28,8 +28,13 @@ export { setIpcTimingListener, type PlatformIpcTiming };
 
 /** Wire type of one `suggest` row (generated from the Rust struct). */
 export type { Suggestion };
+export type { BaseColumn } from "./generated/types/BaseColumn";
 export type { BaseConfigPatch } from "./generated/types/BaseConfigPatch";
+export type { BaseGroup } from "./generated/types/BaseGroup";
 export type { BaseResult } from "./generated/types/BaseResult";
+export type { BaseRow } from "./generated/types/BaseRow";
+export type { BaseRowError } from "./generated/types/BaseRowError";
+export type { TypedValue } from "./generated/types/TypedValue";
 export type { TagRenamePlan } from "./generated/types/TagRenamePlan";
 export type { ToggleTaskArgs } from "./generated/types/ToggleTaskArgs";
 
@@ -191,7 +196,7 @@ export function materializePasteArtifact(
   artifact: PasteArtifact,
 ): Promise<{ path: string; name: string }> {
   return bridge.invoke("materialize_paste_artifact", {
-    notePath,
+    note_path: notePath,
     extension: artifact.extension,
     content: artifact.content,
   });
@@ -202,7 +207,7 @@ export function materializePasteAssets(
   assets: PasteAsset[],
 ): Promise<MaterializedPasteAsset[]> {
   return invoke<MaterializedPasteAsset[]>("materialize_paste_assets", {
-    notePath: notePath ?? null,
+    note_path: notePath ?? null,
     assets,
   });
 }
@@ -520,6 +525,11 @@ export const spellcheck = {
   },
 };
 
+export type { PluginCommandInfo } from "./generated/types/PluginCommandInfo";
+export type { PluginInfo } from "./generated/types/PluginInfo";
+export type { PluginLeafInfo } from "./generated/types/PluginLeafInfo";
+export type { PluginStatus } from "./generated/types/PluginStatus";
+export type { PluginViewInfo } from "./generated/types/PluginViewInfo";
 export type { VaultChange } from "./generated/types/VaultChange";
 export type { VaultChangeBatch } from "./generated/types/VaultChangeBatch";
 export type { VaultChangeKind } from "./generated/types/VaultChangeKind";

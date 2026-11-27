@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { invoke } from "@workspace/platform";
+import { invoke, type BaseResult } from "@workspace/platform";
 import { useVaultRevision, viewStateRegistry, type ViewProps } from "@workspace/views";
-import type { BaseResult, BaseViewState } from "../types";
+import type { BaseViewState } from "../types";
 
 /** Rows requested per page; the engine caps this at 500. */
 export const BASE_PAGE_SIZE = 200;
@@ -35,13 +35,13 @@ export function useBaseTable(tab: ViewProps["tab"], search: string) {
         path: tab.path,
         view,
         page,
-        pageSize: BASE_PAGE_SIZE,
+        page_size: BASE_PAGE_SIZE,
         search: search.trim() || null,
       });
       setResult(next);
       setError(null);
-      if (page > 0 && page * next.pageSize >= next.available) {
-        setPage(Math.max(0, Math.ceil(next.available / next.pageSize) - 1));
+      if (page > 0 && page * next.page_size >= next.available) {
+        setPage(Math.max(0, Math.ceil(next.available / next.page_size) - 1));
       }
     } catch (cause) {
       setError(String(cause));

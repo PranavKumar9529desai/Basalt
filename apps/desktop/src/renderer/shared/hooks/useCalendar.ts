@@ -29,7 +29,7 @@ export function useCalendar(openNote: (path: string, line?: number) => void) {
     let cancelled = false;
     invoke<Record<string, DayActivity>>("calendar_activity", {
       parent: folder,
-      dateFormat,
+      date_format: dateFormat,
       year,
       month,
     })

@@ -439,7 +439,7 @@ async function saveImage(
     const res = await invoke<SaveAttachmentResult>("save_attachment", {
       name,
       data: Array.from(bytes),
-      notePath,
+      note_path: notePath,
       // Raw RGBA pixels (native clipboard path) — Rust re-encodes to PNG.
       ...(size ? { rgba: size } : {}),
     });
@@ -456,8 +456,8 @@ async function copyUri(
 ): Promise<SaveAttachmentResult | null> {
   try {
     return await invoke<SaveAttachmentResult>("copy_attachment_from_path", {
-      sourcePath: fileUriToPath(uri),
-      notePath,
+      source_path: fileUriToPath(uri),
+      note_path: notePath,
     });
   } catch (err) {
     console.error("Canvas paste: failed to copy file", err);
