@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use basalt_types::frontmatter_bounds;
 use serde::Serialize;
 
 use crate::app_state::AppState;
@@ -269,6 +270,64 @@ fn tag_delete_impl(tag: &str, state: &AppState) -> AppResult<u64> {
     tag_rename_impl(tag, "", state)
 }
 
+/// The one fence decision for the vault-wide rewrite. Line offsets index the
+/// same `content.lines()` view the rewrite helper has always used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FrontmatterShape {
+    /// Strict leaf-crate block, BOM-free with a bare `---` closer.
+    Canonical { yaml_end: usize, body_start: usize },
+    /// Fence the strict rule rejects (padding, leading whitespace, closer at
+    /// EOF) but which the command has always rewritten as YAML.
+    LegacyBlock { yaml_end: usize, body_start: usize },
+    /// Fence-shaped note whose YAML the command has only ever walked as body
+    /// text (BOM, `...` closer, four dashes, unclosed block). EXPAND keeps that
+    /// byte-for-byte; CONTRACT decides whether these become canonical or no-ops.
+    LegacyInline,
+    /// No fence at all.
+    None,
+}
+
+fn classify_frontmatter(content: &str) -> FrontmatterShape {
+    if let Some(bounds) = frontmatter_bounds(content) {
+        let closer = content[bounds.close_start..].lines().next().unwrap_or("");
+        if !content.starts_with('\u{feff}') && closer == "---" {
+            let yaml_end = line_at_byte(content, bounds.close_start);
+            return FrontmatterShape::Canonical {
+                yaml_end,
+                body_start: yaml_end + 1,
+            };
+        }
+        return FrontmatterShape::LegacyInline;
+    }
+    if content.starts_with('\u{feff}') {
+        return FrontmatterShape::LegacyInline;
+    }
+
+    let lines: Vec<&str> = content.lines().collect();
+    if lines.first().is_some_and(|first| first.trim() == "---") {
+        if let Some(yaml_end) = (1..lines.len()).find(|&i| lines[i].trim() == "---") {
+            return FrontmatterShape::LegacyBlock {
+                yaml_end,
+                body_start: yaml_end + 1,
+            };
+        }
+    }
+    if lines
+        .first()
+        .is_some_and(|first| first.trim().starts_with("---"))
+    {
+        return FrontmatterShape::LegacyInline;
+    }
+    FrontmatterShape::None
+}
+
+fn line_at_byte(content: &str, byte: usize) -> usize {
+    content.as_bytes()[..byte]
+        .iter()
+        .filter(|&&b| b == b'\n')
+        .count()
+}
+
 /// Rewrite a single note's content so that `tag` no longer appears: inline
 /// `#tag` hashtags in the body (plus nested `#tag/child` hashtags, which
 /// follow the parent) and the frontmatter `tags:` YAML list. `replacement` is
@@ -279,40 +338,38 @@ fn transform_note_content(content: &str, tag: &str, replacement: &str) -> String
     let Some(operand) = TagOperand::new(tag, replacement) else {
         return content.to_string();
     };
+    let shape = classify_frontmatter(content);
     let lines: Vec<String> = content.lines().map(String::from).collect();
-    let mut frontmatter_end = None;
+    let mut out = String::new();
 
-    if lines.first().map(|l| l.trim()) == Some("---") {
-        for (idx, line) in lines.iter().enumerate().skip(1) {
-            if line.trim() == "---" {
-                frontmatter_end = Some(idx);
-                break;
+    match shape {
+        FrontmatterShape::Canonical {
+            yaml_end,
+            body_start,
+        }
+        | FrontmatterShape::LegacyBlock {
+            yaml_end,
+            body_start,
+        } => {
+            let fm_lines = rewrite_frontmatter_tags(&lines[1..yaml_end], &operand);
+            out.push_str(&lines[0]);
+            for l in fm_lines {
+                out.push('\n');
+                out.push_str(&l);
+            }
+            out.push('\n');
+            out.push_str(&lines[yaml_end]);
+
+            if body_start < lines.len() {
+                let body_text = lines[body_start..].join("\n");
+                out.push('\n');
+                out.push_str(&rewrite_inline_tags(&body_text, &operand));
             }
         }
-    }
-
-    let mut out = String::new();
-    if let Some(fm_end) = frontmatter_end {
-        let fm_lines = rewrite_frontmatter_tags(&lines[1..fm_end], &operand);
-        out.push_str(&lines[0]);
-        for l in fm_lines {
-            out.push('\n');
-            out.push_str(&l);
+        FrontmatterShape::LegacyInline | FrontmatterShape::None => {
+            let body_text = lines.join("\n");
+            out.push_str(&rewrite_inline_tags(&body_text, &operand));
         }
-        out.push('\n');
-        out.push_str(&lines[fm_end]);
-
-        if lines.len() > fm_end + 1 {
-            let body_lines = &lines[fm_end + 1..];
-            let body_text = body_lines.join("\n");
-            let new_body = rewrite_inline_tags(&body_text, &operand);
-            out.push('\n');
-            out.push_str(&new_body);
-        }
-    } else {
-        let body_text = lines.join("\n");
-        let new_body = rewrite_inline_tags(&body_text, &operand);
-        out.push_str(&new_body);
     }
 
     if content.ends_with('\n') {
