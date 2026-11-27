@@ -4,7 +4,8 @@ Recorded run: `2026-10-23T13:44:37.289Z`
 Binary: `bun run build:debug:quick:bench` (debug + `VITE_BENCH=1`)
 Environment: Linux x86_64, Chromium 154 (pre-Electron host)
 Vault: 900 notes, warm index
-Reports: `/tmp/basalt-reports/` (`benchmarks-summary.md` + one file per surface)
+Reports: `/tmp/basalt-reports/` (`benchmarks-summary.md` + one file per surface).
+Archived snapshots: [`docs/benchmarks/`](./benchmarks/README.md).
 
 ## How to read this file
 

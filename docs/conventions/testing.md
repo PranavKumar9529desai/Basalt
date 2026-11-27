@@ -141,7 +141,10 @@ desktop wiring:
    only when every surface has rows, none are `FAILED` or `CONTAMINATED`, and
    the post-bench RSS/JS-heap curve returns toward the idle baseline with no
    leaked fixture tabs or mounted editors (`page.tabs`/`page.editors` in
-   `result.json`).
+   `result.json`). Archived baselines live in
+   [`docs/benchmarks/`](../benchmarks/README.md); set
+   `TMPDIR="$PWD/target/bench-reports"` for a repo-local live directory
+   instead of `/tmp`.
 
 ### Failure taxonomy
 

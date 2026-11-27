@@ -1,0 +1,4347 @@
+{
+  "label": "pkg-bench-25k-v4",
+  "startedAt": "2026-11-27T06:32:25.656Z",
+  "binary": "/home/pranav/Projects/Basalt/apps/desktop/dist-packages/linux-unpacked/desktop",
+  "vault": "/tmp/basalt-bench-vault-25k",
+  "args": [
+    "--no-sandbox",
+    "--remote-debugging-port=9230"
+  ],
+  "env": {
+    "TMPDIR": "/tmp/basalt-bench-reports-25k"
+  },
+  "bench": "all",
+  "gc": true,
+  "page": {
+    "tabs": 8,
+    "editors": 1,
+    "heap": {
+      "used": 116482628,
+      "total": 117836180
+    },
+    "title": "Basalt"
+  },
+  "dom": {
+    "documents": 8,
+    "nodes": 3753,
+    "jsEventListeners": 1171
+  },
+  "resource": {
+    "processes": 7,
+    "pss": 909068288,
+    "rss": 1460527104,
+    "uss": 744755200,
+    "cpu": 2,
+    "byType": {
+      "browser": {
+        "n": 1,
+        "pss": 101890048,
+        "rss": 223870976,
+        "cpu": 0
+      },
+      "zygote": {
+        "n": 2,
+        "pss": 27816960,
+        "rss": 129753088,
+        "cpu": 0
+      },
+      "gpu": {
+        "n": 1,
+        "pss": 142561280,
+        "rss": 262565888,
+        "cpu": 0
+      },
+      "network.mojom.NetworkService": {
+        "n": 1,
+        "pss": 28426240,
+        "rss": 91987968,
+        "cpu": 0
+      },
+      "renderer": {
+        "n": 1,
+        "pss": 390791168,
+        "rss": 459137024,
+        "cpu": 0
+      },
+      "node.mojom.NodeService": {
+        "n": 1,
+        "pss": 217582592,
+        "rss": 293212160,
+        "cpu": 2
+      }
+    },
+    "procs": [
+      {
+        "pid": 82678,
+        "ppid": 82636,
+        "type": "renderer",
+        "pss": 390791168,
+        "rss": 459137024,
+        "uss": 359018496,
+        "cpu": 76341
+      },
+      {
+        "pid": 82686,
+        "ppid": 82624,
+        "type": "node.mojom.NodeService",
+        "pss": 217582592,
+        "rss": 293212160,
+        "uss": 196440064,
+        "cpu": 22473
+      },
+      {
+        "pid": 82670,
+        "ppid": 82635,
+        "type": "gpu",
+        "pss": 142561280,
+        "rss": 262565888,
+        "uss": 110039040,
+        "cpu": 9946
+      },
+      {
+        "pid": 82624,
+        "ppid": 82619,
+        "type": "browser",
+        "pss": 101890048,
+        "rss": 223870976,
+        "uss": 62857216,
+        "cpu": 3217
+      },
+      {
+        "pid": 82672,
+        "ppid": 82624,
+        "type": "network.mojom.NetworkService",
+        "pss": 28426240,
+        "rss": 91987968,
+        "uss": 14671872,
+        "cpu": 16
+      },
+      {
+        "pid": 82636,
+        "ppid": 82624,
+        "type": "zygote",
+        "pss": 14121984,
+        "rss": 65957888,
+        "uss": 864256,
+        "cpu": 2
+      },
+      {
+        "pid": 82635,
+        "ppid": 82624,
+        "type": "zygote",
+        "pss": 13694976,
+        "rss": 63795200,
+        "uss": 864256,
+        "cpu": 3
+      }
+    ]
+  },
+  "curve": {
+    "interval": 2,
+    "settle": 5,
+    "idleWindow": 5,
+    "postSettle": 5,
+    "idle": {
+      "samples": 2,
+      "processes": 7,
+      "pssMean": 665323520,
+      "pssPeak": 665655296,
+      "pssPeakAt": 12148,
+      "rssMean": 1204262912,
+      "rssPeak": 1204658176,
+      "ussMean": 508499968,
+      "cpuMs": 4650,
+      "byType": {
+        "browser": 107828224,
+        "zygote": 27987968,
+        "gpu-process": 107208704,
+        "utility": 204849152,
+        "renderer": 217449472
+      }
+    },
+    "bench": {
+      "samples": 243,
+      "processes": 7,
+      "pssMean": 1737581959.9012346,
+      "pssPeak": 5348643840,
+      "pssPeakAt": 446483,
+      "rssMean": 2286659238.452675,
+      "rssPeak": 5899931648,
+      "ussMean": 1574611896.36214,
+      "cpuMs": 1082830,
+      "byType": {
+        "browser": 119925705.21810703,
+        "zygote": 27875808.395061746,
+        "gpu-process": 125348889.28395063,
+        "utility": 304994223.9341565,
+        "renderer": 1159437333.0699587
+      }
+    },
+    "peak": {
+      "samples": 245,
+      "processes": 7,
+      "pssMean": 1730829111.379592,
+      "pssPeak": 5348643840,
+      "pssPeakAt": 446483,
+      "rssMean": 2279924280.42449,
+      "rssPeak": 5899931648,
+      "ussMean": 1567848941.1918368,
+      "cpuMs": 1086390,
+      "byType": {
+        "browser": 119775817.14285712,
+        "zygote": 27875319.640816305,
+        "gpu-process": 125489340.08163276,
+        "utility": 304514867.2000001,
+        "renderer": 1153173767.314286
+      }
+    },
+    "post": {
+      "samples": 3,
+      "processes": 7,
+      "pssMean": 909804885.3333334,
+      "pssPeak": 909871104,
+      "pssPeakAt": 512461,
+      "rssMean": 1461071872,
+      "rssPeak": 1461141504,
+      "ussMean": 745594880,
+      "cpuMs": 1450,
+      "byType": {
+        "browser": 101552810.66666666,
+        "zygote": 27815936,
+        "gpu-process": 142335658.66666666,
+        "utility": 246022143.99999997,
+        "renderer": 392078336
+      }
+    },
+    "samples": [
+      {
+        "t": 76,
+        "phase": "boot",
+        "processes": 7,
+        "pss": 740043776,
+        "rss": 1277870080,
+        "uss": 584069120,
+        "cpu": 0,
+        "byType": {
+          "browser": 107508736,
+          "zygote": 27988992,
+          "gpu-process": 106232832,
+          "utility": 224753664,
+          "renderer": 273559552
+        }
+      },
+      {
+        "t": 2154,
+        "phase": "boot",
+        "processes": 7,
+        "pss": 750275584,
+        "rss": 1288286208,
+        "uss": 594182144,
+        "cpu": 3130,
+        "byType": {
+          "browser": 107685888,
+          "zygote": 27991040,
+          "gpu-process": 106888192,
+          "utility": 211423232,
+          "renderer": 296287232
+        }
+      },
+      {
+        "t": 4148,
+        "phase": "boot",
+        "processes": 7,
+        "pss": 753482752,
+        "rss": 1291612160,
+        "uss": 597270528,
+        "cpu": 2610,
+        "byType": {
+          "browser": 107689984,
+          "zygote": 27991040,
+          "gpu-process": 106976256,
+          "utility": 211423232,
+          "renderer": 299402240
+        }
+      },
+      {
+        "t": 6141,
+        "phase": "boot",
+        "processes": 7,
+        "pss": 672159744,
+        "rss": 1210806272,
+        "uss": 515629056,
+        "cpu": 3260,
+        "byType": {
+          "browser": 107828224,
+          "zygote": 27987968,
+          "gpu-process": 107060224,
+          "utility": 211431424,
+          "renderer": 217851904
+        }
+      },
+      {
+        "t": 8164,
+        "phase": "boot",
+        "processes": 7,
+        "pss": 670189568,
+        "rss": 1208958976,
+        "uss": 513536000,
+        "cpu": 3160,
+        "byType": {
+          "browser": 107828224,
+          "zygote": 27987968,
+          "gpu-process": 107121664,
+          "utility": 211431424,
+          "renderer": 215820288
+        }
+      },
+      {
+        "t": 10144,
+        "phase": "idle",
+        "processes": 7,
+        "pss": 664991744,
+        "rss": 1203867648,
+        "uss": 508231680,
+        "cpu": 2310,
+        "byType": {
+          "browser": 107828224,
+          "zygote": 27987968,
+          "gpu-process": 107174912,
+          "utility": 204849152,
+          "renderer": 217151488
+        }
+      },
+      {
+        "t": 12148,
+        "phase": "idle",
+        "processes": 7,
+        "pss": 665655296,
+        "rss": 1204658176,
+        "uss": 508768256,
+        "cpu": 2340,
+        "byType": {
+          "browser": 107828224,
+          "zygote": 27987968,
+          "gpu-process": 107242496,
+          "utility": 204849152,
+          "renderer": 217747456
+        }
+      },
+      {
+        "t": 14154,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 664390656,
+        "rss": 1204330496,
+        "uss": 507244544,
+        "cpu": 2920,
+        "byType": {
+          "browser": 107850752,
+          "zygote": 27983872,
+          "gpu-process": 107268096,
+          "utility": 201778176,
+          "renderer": 219509760
+        }
+      },
+      {
+        "t": 16175,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 820472832,
+        "rss": 1362632704,
+        "uss": 661753856,
+        "cpu": 7400,
+        "byType": {
+          "browser": 107944960,
+          "zygote": 27980800,
+          "gpu-process": 111696896,
+          "utility": 226521088,
+          "renderer": 346329088
+        }
+      },
+      {
+        "t": 18163,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 860989440,
+        "rss": 1403531264,
+        "uss": 701956096,
+        "cpu": 4330,
+        "byType": {
+          "browser": 107978752,
+          "zygote": 27980800,
+          "gpu-process": 112691200,
+          "utility": 226537472,
+          "renderer": 385801216
+        }
+      },
+      {
+        "t": 20167,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 869079040,
+        "rss": 1411747840,
+        "uss": 709918720,
+        "cpu": 3340,
+        "byType": {
+          "browser": 107999232,
+          "zygote": 27980800,
+          "gpu-process": 112836608,
+          "utility": 226541568,
+          "renderer": 393720832
+        }
+      },
+      {
+        "t": 22161,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 872331264,
+        "rss": 1415147520,
+        "uss": 713023488,
+        "cpu": 3130,
+        "byType": {
+          "browser": 108015616,
+          "zygote": 27980800,
+          "gpu-process": 113123328,
+          "utility": 225697792,
+          "renderer": 397513728
+        }
+      },
+      {
+        "t": 24171,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 843376640,
+        "rss": 1385992192,
+        "uss": 684269568,
+        "cpu": 4480,
+        "byType": {
+          "browser": 108097536,
+          "zygote": 27980800,
+          "gpu-process": 112990208,
+          "utility": 258318336,
+          "renderer": 335989760
+        }
+      },
+      {
+        "t": 26176,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 929134592,
+        "rss": 1471963136,
+        "uss": 769896448,
+        "cpu": 7090,
+        "byType": {
+          "browser": 108396544,
+          "zygote": 27980800,
+          "gpu-process": 112961536,
+          "utility": 294614016,
+          "renderer": 385181696
+        }
+      },
+      {
+        "t": 28187,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 998857728,
+        "rss": 1543213056,
+        "uss": 839327744,
+        "cpu": 6270,
+        "byType": {
+          "browser": 104303616,
+          "zygote": 27979776,
+          "gpu-process": 112984064,
+          "utility": 265488384,
+          "renderer": 488101888
+        }
+      },
+      {
+        "t": 30194,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1113206784,
+        "rss": 1657688064,
+        "uss": 953647104,
+        "cpu": 6760,
+        "byType": {
+          "browser": 104463360,
+          "zygote": 27977728,
+          "gpu-process": 113044480,
+          "utility": 297631744,
+          "renderer": 570089472
+        }
+      },
+      {
+        "t": 32199,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1018494976,
+        "rss": 1563430912,
+        "uss": 858513408,
+        "cpu": 7330,
+        "byType": {
+          "browser": 104477696,
+          "zygote": 27977728,
+          "gpu-process": 113263616,
+          "utility": 243358720,
+          "renderer": 529417216
+        }
+      },
+      {
+        "t": 34198,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1069318144,
+        "rss": 1614266368,
+        "uss": 909324288,
+        "cpu": 7340,
+        "byType": {
+          "browser": 104662016,
+          "zygote": 27977728,
+          "gpu-process": 113298432,
+          "utility": 302705664,
+          "renderer": 520674304
+        }
+      },
+      {
+        "t": 36177,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1127227392,
+        "rss": 1672200192,
+        "uss": 967208960,
+        "cpu": 5800,
+        "byType": {
+          "browser": 104743936,
+          "zygote": 27977728,
+          "gpu-process": 113282048,
+          "utility": 312720384,
+          "renderer": 568503296
+        }
+      },
+      {
+        "t": 38268,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1038548992,
+        "rss": 1583591424,
+        "uss": 878460928,
+        "cpu": 7290,
+        "byType": {
+          "browser": 104930304,
+          "zygote": 27977728,
+          "gpu-process": 113368064,
+          "utility": 271072256,
+          "renderer": 521200640
+        }
+      },
+      {
+        "t": 40194,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1096208384,
+        "rss": 1641271296,
+        "uss": 936099840,
+        "cpu": 5520,
+        "byType": {
+          "browser": 105032704,
+          "zygote": 27977728,
+          "gpu-process": 113300480,
+          "utility": 284183552,
+          "renderer": 565713920
+        }
+      },
+      {
+        "t": 42185,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1147469824,
+        "rss": 1692553216,
+        "uss": 987340800,
+        "cpu": 6030,
+        "byType": {
+          "browser": 105036800,
+          "zygote": 27977728,
+          "gpu-process": 113310720,
+          "utility": 289553408,
+          "renderer": 611591168
+        }
+      },
+      {
+        "t": 44185,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1083047936,
+        "rss": 1628155904,
+        "uss": 922894336,
+        "cpu": 6470,
+        "byType": {
+          "browser": 105040896,
+          "zygote": 27977728,
+          "gpu-process": 113331200,
+          "utility": 309869568,
+          "renderer": 526828544
+        }
+      },
+      {
+        "t": 46192,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1046142976,
+        "rss": 1591267328,
+        "uss": 885972992,
+        "cpu": 6450,
+        "byType": {
+          "browser": 105049088,
+          "zygote": 27977728,
+          "gpu-process": 113347584,
+          "utility": 289434624,
+          "renderer": 510333952
+        }
+      },
+      {
+        "t": 48188,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1088712704,
+        "rss": 1633861632,
+        "uss": 928518144,
+        "cpu": 5730,
+        "byType": {
+          "browser": 105151488,
+          "zygote": 27977728,
+          "gpu-process": 113368064,
+          "utility": 301743104,
+          "renderer": 540472320
+        }
+      },
+      {
+        "t": 50206,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1124858880,
+        "rss": 1669636096,
+        "uss": 965038080,
+        "cpu": 6540,
+        "byType": {
+          "browser": 105155584,
+          "zygote": 27977728,
+          "gpu-process": 113214464,
+          "utility": 358484992,
+          "renderer": 520026112
+        }
+      },
+      {
+        "t": 52202,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1106299904,
+        "rss": 1651089408,
+        "uss": 946466816,
+        "cpu": 5910,
+        "byType": {
+          "browser": 105163776,
+          "zygote": 27977728,
+          "gpu-process": 113200128,
+          "utility": 310651904,
+          "renderer": 549306368
+        }
+      },
+      {
+        "t": 54178,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1048087552,
+        "rss": 1592909824,
+        "uss": 888221696,
+        "cpu": 6670,
+        "byType": {
+          "browser": 105163776,
+          "zygote": 27977728,
+          "gpu-process": 113224704,
+          "utility": 313752576,
+          "renderer": 487968768
+        }
+      },
+      {
+        "t": 56196,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1131752448,
+        "rss": 1677058048,
+        "uss": 971403264,
+        "cpu": 6660,
+        "byType": {
+          "browser": 104479744,
+          "zygote": 27979776,
+          "gpu-process": 113411072,
+          "utility": 351308800,
+          "renderer": 534573056
+        }
+      },
+      {
+        "t": 58287,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1181743104,
+        "rss": 1727332352,
+        "uss": 1021407232,
+        "cpu": 6880,
+        "byType": {
+          "browser": 104619008,
+          "zygote": 27979776,
+          "gpu-process": 113215488,
+          "utility": 357600256,
+          "renderer": 578328576
+        }
+      },
+      {
+        "t": 60206,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1145706496,
+        "rss": 1691316224,
+        "uss": 985350144,
+        "cpu": 6200,
+        "byType": {
+          "browser": 104299520,
+          "zygote": 27979776,
+          "gpu-process": 113192960,
+          "utility": 379141120,
+          "renderer": 521093120
+        }
+      },
+      {
+        "t": 62200,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1166655488,
+        "rss": 1712279552,
+        "uss": 1006284800,
+        "cpu": 6100,
+        "byType": {
+          "browser": 104111104,
+          "zygote": 27981824,
+          "gpu-process": 113223680,
+          "utility": 359808000,
+          "renderer": 561530880
+        }
+      },
+      {
+        "t": 64202,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1216804864,
+        "rss": 1762451456,
+        "uss": 1056411648,
+        "cpu": 5920,
+        "byType": {
+          "browser": 104242176,
+          "zygote": 27981824,
+          "gpu-process": 113223680,
+          "utility": 382065664,
+          "renderer": 589291520
+        }
+      },
+      {
+        "t": 66194,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1153124352,
+        "rss": 1698795520,
+        "uss": 992706560,
+        "cpu": 7260,
+        "byType": {
+          "browser": 104352768,
+          "zygote": 27981824,
+          "gpu-process": 113264640,
+          "utility": 384330752,
+          "renderer": 523194368
+        }
+      },
+      {
+        "t": 68239,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1221916672,
+        "rss": 1767604224,
+        "uss": 1061482496,
+        "cpu": 7000,
+        "byType": {
+          "browser": 104127488,
+          "zygote": 27981824,
+          "gpu-process": 113276928,
+          "utility": 395205632,
+          "renderer": 581324800
+        }
+      },
+      {
+        "t": 70235,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1205635072,
+        "rss": 1751347200,
+        "uss": 1045176320,
+        "cpu": 6170,
+        "byType": {
+          "browser": 104303616,
+          "zygote": 27981824,
+          "gpu-process": 113276928,
+          "utility": 366173184,
+          "renderer": 593899520
+        }
+      },
+      {
+        "t": 72214,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1162754048,
+        "rss": 1708396544,
+        "uss": 1002266624,
+        "cpu": 8570,
+        "byType": {
+          "browser": 104100864,
+          "zygote": 27968512,
+          "gpu-process": 113520640,
+          "utility": 374233088,
+          "renderer": 542930944
+        }
+      },
+      {
+        "t": 74207,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1367108608,
+        "rss": 1912012800,
+        "uss": 1206595584,
+        "cpu": 6430,
+        "byType": {
+          "browser": 104171520,
+          "zygote": 27936768,
+          "gpu-process": 114176000,
+          "utility": 460063744,
+          "renderer": 660760576
+        }
+      },
+      {
+        "t": 76212,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1401351168,
+        "rss": 1947144192,
+        "uss": 1240637440,
+        "cpu": 5260,
+        "byType": {
+          "browser": 103902208,
+          "zygote": 27934720,
+          "gpu-process": 114374656,
+          "utility": 460320768,
+          "renderer": 694818816
+        }
+      },
+      {
+        "t": 78244,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1350014976,
+        "rss": 1895956480,
+        "uss": 1189285888,
+        "cpu": 4570,
+        "byType": {
+          "browser": 103913472,
+          "zygote": 27934720,
+          "gpu-process": 114322432,
+          "utility": 460545024,
+          "renderer": 643299328
+        }
+      },
+      {
+        "t": 80201,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1349529600,
+        "rss": 1895452672,
+        "uss": 1188818944,
+        "cpu": 3470,
+        "byType": {
+          "browser": 103925760,
+          "zygote": 27934720,
+          "gpu-process": 114242560,
+          "utility": 460549120,
+          "renderer": 642877440
+        }
+      },
+      {
+        "t": 82201,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1231116288,
+        "rss": 1777102848,
+        "uss": 1070342144,
+        "cpu": 3170,
+        "byType": {
+          "browser": 103946240,
+          "zygote": 27934720,
+          "gpu-process": 114217984,
+          "utility": 344312832,
+          "renderer": 640704512
+        }
+      },
+      {
+        "t": 84197,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1058121728,
+        "rss": 1604124672,
+        "uss": 897331200,
+        "cpu": 3170,
+        "byType": {
+          "browser": 104093696,
+          "zygote": 27934720,
+          "gpu-process": 114226176,
+          "utility": 205974528,
+          "renderer": 605892608
+        }
+      },
+      {
+        "t": 86216,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1004790784,
+        "rss": 1551175680,
+        "uss": 843948032,
+        "cpu": 6610,
+        "byType": {
+          "browser": 104881152,
+          "zygote": 27932672,
+          "gpu-process": 114174976,
+          "utility": 258365440,
+          "renderer": 499436544
+        }
+      },
+      {
+        "t": 88224,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1085455360,
+        "rss": 1631817728,
+        "uss": 924635136,
+        "cpu": 5720,
+        "byType": {
+          "browser": 104778752,
+          "zygote": 27932672,
+          "gpu-process": 114113536,
+          "utility": 295995392,
+          "renderer": 542635008
+        }
+      },
+      {
+        "t": 90213,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1139133440,
+        "rss": 1685516288,
+        "uss": 978292736,
+        "cpu": 6290,
+        "byType": {
+          "browser": 104840192,
+          "zygote": 27932672,
+          "gpu-process": 114095104,
+          "utility": 298477568,
+          "renderer": 593787904
+        }
+      },
+      {
+        "t": 92227,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1085125632,
+        "rss": 1631531008,
+        "uss": 924262400,
+        "cpu": 7030,
+        "byType": {
+          "browser": 104352768,
+          "zygote": 27932672,
+          "gpu-process": 114119680,
+          "utility": 328644608,
+          "renderer": 510075904
+        }
+      },
+      {
+        "t": 94206,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1120031744,
+        "rss": 1666453504,
+        "uss": 959152128,
+        "cpu": 6900,
+        "byType": {
+          "browser": 105208832,
+          "zygote": 27932672,
+          "gpu-process": 114103296,
+          "utility": 306423808,
+          "renderer": 566363136
+        }
+      },
+      {
+        "t": 96227,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1143149568,
+        "rss": 1689595904,
+        "uss": 982245376,
+        "cpu": 6240,
+        "byType": {
+          "browser": 105434112,
+          "zygote": 27932672,
+          "gpu-process": 114131968,
+          "utility": 320776192,
+          "renderer": 574874624
+        }
+      },
+      {
+        "t": 98215,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1126470656,
+        "rss": 1672921088,
+        "uss": 965562368,
+        "cpu": 6960,
+        "byType": {
+          "browser": 104926208,
+          "zygote": 27932672,
+          "gpu-process": 114203648,
+          "utility": 362276864,
+          "renderer": 517131264
+        }
+      },
+      {
+        "t": 100217,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1105118208,
+        "rss": 1651568640,
+        "uss": 944209920,
+        "cpu": 5770,
+        "byType": {
+          "browser": 104872960,
+          "zygote": 27932672,
+          "gpu-process": 114166784,
+          "utility": 309626880,
+          "renderer": 548518912
+        }
+      },
+      {
+        "t": 102237,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1214645248,
+        "rss": 1761095680,
+        "uss": 1053736960,
+        "cpu": 6380,
+        "byType": {
+          "browser": 104877056,
+          "zygote": 27932672,
+          "gpu-process": 114129920,
+          "utility": 359557120,
+          "renderer": 608148480
+        }
+      },
+      {
+        "t": 104211,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1166046208,
+        "rss": 1712496640,
+        "uss": 1005137920,
+        "cpu": 6610,
+        "byType": {
+          "browser": 104451072,
+          "zygote": 27932672,
+          "gpu-process": 114146304,
+          "utility": 390293504,
+          "renderer": 529222656
+        }
+      },
+      {
+        "t": 106243,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1164715008,
+        "rss": 1711165440,
+        "uss": 1003806720,
+        "cpu": 6180,
+        "byType": {
+          "browser": 104881152,
+          "zygote": 27932672,
+          "gpu-process": 114129920,
+          "utility": 350238720,
+          "renderer": 567532544
+        }
+      },
+      {
+        "t": 108225,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1131648000,
+        "rss": 1678106624,
+        "uss": 970731520,
+        "cpu": 5980,
+        "byType": {
+          "browser": 104680448,
+          "zygote": 27932672,
+          "gpu-process": 114207744,
+          "utility": 328026112,
+          "renderer": 556801024
+        }
+      },
+      {
+        "t": 110224,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1119474688,
+        "rss": 1665933312,
+        "uss": 958558208,
+        "cpu": 6690,
+        "byType": {
+          "browser": 105262080,
+          "zygote": 27932672,
+          "gpu-process": 114158592,
+          "utility": 344389632,
+          "renderer": 527731712
+        }
+      },
+      {
+        "t": 112216,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1202717696,
+        "rss": 1749180416,
+        "uss": 1041797120,
+        "cpu": 5960,
+        "byType": {
+          "browser": 104692736,
+          "zygote": 27932672,
+          "gpu-process": 114197504,
+          "utility": 395577344,
+          "renderer": 560317440
+        }
+      },
+      {
+        "t": 114249,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1203964928,
+        "rss": 1750458368,
+        "uss": 1043042304,
+        "cpu": 6030,
+        "byType": {
+          "browser": 105372672,
+          "zygote": 27932672,
+          "gpu-process": 114240512,
+          "utility": 353116160,
+          "renderer": 603302912
+        }
+      },
+      {
+        "t": 116214,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1164075008,
+        "rss": 1710964736,
+        "uss": 1003048960,
+        "cpu": 6810,
+        "byType": {
+          "browser": 104659968,
+          "zygote": 27928576,
+          "gpu-process": 114434048,
+          "utility": 397077504,
+          "renderer": 519974912
+        }
+      },
+      {
+        "t": 118233,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1194987520,
+        "rss": 1741881344,
+        "uss": 1033957376,
+        "cpu": 7000,
+        "byType": {
+          "browser": 105081856,
+          "zygote": 27928576,
+          "gpu-process": 114403328,
+          "utility": 369269760,
+          "renderer": 578304000
+        }
+      },
+      {
+        "t": 120214,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1221287936,
+        "rss": 1768181760,
+        "uss": 1060257792,
+        "cpu": 5780,
+        "byType": {
+          "browser": 105339904,
+          "zygote": 27928576,
+          "gpu-process": 114415616,
+          "utility": 398875648,
+          "renderer": 574728192
+        }
+      },
+      {
+        "t": 122216,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1174454272,
+        "rss": 1721348096,
+        "uss": 1013424128,
+        "cpu": 6800,
+        "byType": {
+          "browser": 105339904,
+          "zygote": 27928576,
+          "gpu-process": 114366464,
+          "utility": 387054592,
+          "renderer": 539764736
+        }
+      },
+      {
+        "t": 124312,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1226104832,
+        "rss": 1772986368,
+        "uss": 1065086976,
+        "cpu": 6240,
+        "byType": {
+          "browser": 104872960,
+          "zygote": 27928576,
+          "gpu-process": 114360320,
+          "utility": 409377792,
+          "renderer": 569565184
+        }
+      },
+      {
+        "t": 126256,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1227967488,
+        "rss": 1774866432,
+        "uss": 1066942464,
+        "cpu": 6120,
+        "byType": {
+          "browser": 105347072,
+          "zygote": 27927552,
+          "gpu-process": 114344960,
+          "utility": 367555584,
+          "renderer": 612792320
+        }
+      },
+      {
+        "t": 128243,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1154650112,
+        "rss": 1701408768,
+        "uss": 993673216,
+        "cpu": 7240,
+        "byType": {
+          "browser": 105081856,
+          "zygote": 27913216,
+          "gpu-process": 114366464,
+          "utility": 387399680,
+          "renderer": 519888896
+        }
+      },
+      {
+        "t": 130277,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1249378304,
+        "rss": 1796116480,
+        "uss": 1088421888,
+        "cpu": 6670,
+        "byType": {
+          "browser": 105602048,
+          "zygote": 27913216,
+          "gpu-process": 114388992,
+          "utility": 436183040,
+          "renderer": 565291008
+        }
+      },
+      {
+        "t": 132408,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1284994048,
+        "rss": 1831358464,
+        "uss": 1123962880,
+        "cpu": 8630,
+        "byType": {
+          "browser": 105155584,
+          "zygote": 27889664,
+          "gpu-process": 114835456,
+          "utility": 465806336,
+          "renderer": 571307008
+        }
+      },
+      {
+        "t": 134419,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1293095936,
+        "rss": 1839468544,
+        "uss": 1132056576,
+        "cpu": 6940,
+        "byType": {
+          "browser": 105147392,
+          "zygote": 27889664,
+          "gpu-process": 114743296,
+          "utility": 424545280,
+          "renderer": 620770304
+        }
+      },
+      {
+        "t": 136361,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1355546624,
+        "rss": 1901953024,
+        "uss": 1194508288,
+        "cpu": 4220,
+        "byType": {
+          "browser": 105010176,
+          "zygote": 27889664,
+          "gpu-process": 114790400,
+          "utility": 424549376,
+          "renderer": 683307008
+        }
+      },
+      {
+        "t": 138239,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1378462720,
+        "rss": 1924861952,
+        "uss": 1217417216,
+        "cpu": 5060,
+        "byType": {
+          "browser": 104810496,
+          "zygote": 27891712,
+          "gpu-process": 114906112,
+          "utility": 424552448,
+          "renderer": 706301952
+        }
+      },
+      {
+        "t": 140222,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1260862464,
+        "rss": 1807159296,
+        "uss": 1099919360,
+        "cpu": 4920,
+        "byType": {
+          "browser": 104810496,
+          "zygote": 27891712,
+          "gpu-process": 114670592,
+          "utility": 424560640,
+          "renderer": 588929024
+        }
+      },
+      {
+        "t": 142255,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1174170624,
+        "rss": 1720655872,
+        "uss": 1013039104,
+        "cpu": 4110,
+        "byType": {
+          "browser": 104835072,
+          "zygote": 27891712,
+          "gpu-process": 114748416,
+          "utility": 338192384,
+          "renderer": 588503040
+        }
+      },
+      {
+        "t": 144237,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 989559808,
+        "rss": 1535946752,
+        "uss": 828526592,
+        "cpu": 3180,
+        "byType": {
+          "browser": 104826880,
+          "zygote": 27891712,
+          "gpu-process": 114715648,
+          "utility": 225380352,
+          "renderer": 516745216
+        }
+      },
+      {
+        "t": 146228,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 991206400,
+        "rss": 1537679360,
+        "uss": 830087168,
+        "cpu": 3140,
+        "byType": {
+          "browser": 104896512,
+          "zygote": 27891712,
+          "gpu-process": 114750464,
+          "utility": 225314816,
+          "renderer": 518352896
+        }
+      },
+      {
+        "t": 148258,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1026468864,
+        "rss": 1572827136,
+        "uss": 865464320,
+        "cpu": 5630,
+        "byType": {
+          "browser": 104847360,
+          "zygote": 27891712,
+          "gpu-process": 114725888,
+          "utility": 257406976,
+          "renderer": 521596928
+        }
+      },
+      {
+        "t": 150314,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1118080000,
+        "rss": 1664393216,
+        "uss": 957120512,
+        "cpu": 7740,
+        "byType": {
+          "browser": 104859648,
+          "zygote": 27891712,
+          "gpu-process": 114633728,
+          "utility": 292714496,
+          "renderer": 577980416
+        }
+      },
+      {
+        "t": 152296,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1209637888,
+        "rss": 1755951104,
+        "uss": 1048678400,
+        "cpu": 7430,
+        "byType": {
+          "browser": 104884224,
+          "zygote": 27891712,
+          "gpu-process": 114572288,
+          "utility": 283940864,
+          "renderer": 678348800
+        }
+      },
+      {
+        "t": 154260,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1133672448,
+        "rss": 1680117760,
+        "uss": 972713984,
+        "cpu": 7890,
+        "byType": {
+          "browser": 104895488,
+          "zygote": 27891712,
+          "gpu-process": 114543616,
+          "utility": 288840704,
+          "renderer": 597500928
+        }
+      },
+      {
+        "t": 156232,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1175906304,
+        "rss": 1722351616,
+        "uss": 1014947840,
+        "cpu": 7470,
+        "byType": {
+          "browser": 104920064,
+          "zygote": 27891712,
+          "gpu-process": 114543616,
+          "utility": 285604864,
+          "renderer": 642946048
+        }
+      },
+      {
+        "t": 158261,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1208276992,
+        "rss": 1754722304,
+        "uss": 1047318528,
+        "cpu": 7640,
+        "byType": {
+          "browser": 104948736,
+          "zygote": 27891712,
+          "gpu-process": 114547712,
+          "utility": 324733952,
+          "renderer": 636154880
+        }
+      },
+      {
+        "t": 160242,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1158125568,
+        "rss": 1704570880,
+        "uss": 997167104,
+        "cpu": 7510,
+        "byType": {
+          "browser": 104956928,
+          "zygote": 27891712,
+          "gpu-process": 114547712,
+          "utility": 346397696,
+          "renderer": 564331520
+        }
+      },
+      {
+        "t": 162286,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1155780608,
+        "rss": 1702256640,
+        "uss": 994816000,
+        "cpu": 7820,
+        "byType": {
+          "browser": 105165824,
+          "zygote": 27891712,
+          "gpu-process": 114551808,
+          "utility": 303707136,
+          "renderer": 604464128
+        }
+      },
+      {
+        "t": 164262,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1223860224,
+        "rss": 1770336256,
+        "uss": 1062895616,
+        "cpu": 6710,
+        "byType": {
+          "browser": 105030656,
+          "zygote": 27891712,
+          "gpu-process": 114568192,
+          "utility": 334406656,
+          "renderer": 641963008
+        }
+      },
+      {
+        "t": 166258,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1116606464,
+        "rss": 1663082496,
+        "uss": 955641856,
+        "cpu": 8110,
+        "byType": {
+          "browser": 105051136,
+          "zygote": 27891712,
+          "gpu-process": 114564096,
+          "utility": 296088576,
+          "renderer": 573010944
+        }
+      },
+      {
+        "t": 168267,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1118830592,
+        "rss": 1665306624,
+        "uss": 957865984,
+        "cpu": 7050,
+        "byType": {
+          "browser": 105067520,
+          "zygote": 27891712,
+          "gpu-process": 114584576,
+          "utility": 261649408,
+          "renderer": 609637376
+        }
+      },
+      {
+        "t": 170358,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 979269632,
+        "rss": 1525751808,
+        "uss": 818311168,
+        "cpu": 9370,
+        "byType": {
+          "browser": 105127936,
+          "zygote": 27889664,
+          "gpu-process": 114567168,
+          "utility": 283233280,
+          "renderer": 448451584
+        }
+      },
+      {
+        "t": 172230,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 998024192,
+        "rss": 1544736768,
+        "uss": 836915200,
+        "cpu": 5500,
+        "byType": {
+          "browser": 105430016,
+          "zygote": 27891712,
+          "gpu-process": 116288512,
+          "utility": 263146496,
+          "renderer": 485267456
+        }
+      },
+      {
+        "t": 174262,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1118958592,
+        "rss": 1666838528,
+        "uss": 957018112,
+        "cpu": 6750,
+        "byType": {
+          "browser": 106341376,
+          "zygote": 27880448,
+          "gpu-process": 116885504,
+          "utility": 306318336,
+          "renderer": 561532928
+        }
+      },
+      {
+        "t": 176248,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1080890368,
+        "rss": 1630466048,
+        "uss": 917254144,
+        "cpu": 5570,
+        "byType": {
+          "browser": 105968640,
+          "zygote": 27880448,
+          "gpu-process": 116942848,
+          "utility": 299084800,
+          "renderer": 531013632
+        }
+      },
+      {
+        "t": 178276,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1066517504,
+        "rss": 1616175104,
+        "uss": 902799360,
+        "cpu": 6260,
+        "byType": {
+          "browser": 106750976,
+          "zygote": 27880448,
+          "gpu-process": 116836352,
+          "utility": 321252352,
+          "renderer": 493797376
+        }
+      },
+      {
+        "t": 180263,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1115444224,
+        "rss": 1665171456,
+        "uss": 951656448,
+        "cpu": 7110,
+        "byType": {
+          "browser": 105391104,
+          "zygote": 27880448,
+          "gpu-process": 116977664,
+          "utility": 292465664,
+          "renderer": 572729344
+        }
+      },
+      {
+        "t": 182264,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1148642304,
+        "rss": 1698435072,
+        "uss": 984788992,
+        "cpu": 5110,
+        "byType": {
+          "browser": 105559040,
+          "zygote": 27880448,
+          "gpu-process": 116985856,
+          "utility": 292920320,
+          "renderer": 605296640
+        }
+      },
+      {
+        "t": 184257,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1081332736,
+        "rss": 1631215616,
+        "uss": 917389312,
+        "cpu": 6660,
+        "byType": {
+          "browser": 105300992,
+          "zygote": 27880448,
+          "gpu-process": 117018624,
+          "utility": 317537280,
+          "renderer": 513595392
+        }
+      },
+      {
+        "t": 186261,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1114838016,
+        "rss": 1664720896,
+        "uss": 950894592,
+        "cpu": 6750,
+        "byType": {
+          "browser": 106804224,
+          "zygote": 27880448,
+          "gpu-process": 116977664,
+          "utility": 296848384,
+          "renderer": 566327296
+        }
+      },
+      {
+        "t": 188267,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1155566592,
+        "rss": 1705553920,
+        "uss": 991522816,
+        "cpu": 5830,
+        "byType": {
+          "browser": 106365952,
+          "zygote": 27878400,
+          "gpu-process": 117004288,
+          "utility": 280730624,
+          "renderer": 623587328
+        }
+      },
+      {
+        "t": 190413,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1198838784,
+        "rss": 1748885504,
+        "uss": 1034743808,
+        "cpu": 5360,
+        "byType": {
+          "browser": 106450944,
+          "zygote": 27878400,
+          "gpu-process": 117013504,
+          "utility": 279331840,
+          "renderer": 668164096
+        }
+      },
+      {
+        "t": 192314,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1097964544,
+        "rss": 1648115712,
+        "uss": 933765120,
+        "cpu": 7340,
+        "byType": {
+          "browser": 107343872,
+          "zygote": 27878400,
+          "gpu-process": 117093376,
+          "utility": 277382144,
+          "renderer": 568266752
+        }
+      },
+      {
+        "t": 194272,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1169497088,
+        "rss": 1720270848,
+        "uss": 1004871680,
+        "cpu": 7520,
+        "byType": {
+          "browser": 107702272,
+          "zygote": 27876352,
+          "gpu-process": 117215232,
+          "utility": 281661440,
+          "renderer": 635041792
+        }
+      },
+      {
+        "t": 196275,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1193511936,
+        "rss": 1744330752,
+        "uss": 1028841472,
+        "cpu": 5120,
+        "byType": {
+          "browser": 106665984,
+          "zygote": 27876352,
+          "gpu-process": 117241856,
+          "utility": 281497600,
+          "renderer": 660230144
+        }
+      },
+      {
+        "t": 198307,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1290513408,
+        "rss": 1841364992,
+        "uss": 1125810176,
+        "cpu": 5570,
+        "byType": {
+          "browser": 106731520,
+          "zygote": 27876352,
+          "gpu-process": 117217280,
+          "utility": 281497600,
+          "renderer": 757190656
+        }
+      },
+      {
+        "t": 200268,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1095143424,
+        "rss": 1645932544,
+        "uss": 930394112,
+        "cpu": 6930,
+        "byType": {
+          "browser": 106654720,
+          "zygote": 27878400,
+          "gpu-process": 117317632,
+          "utility": 307640320,
+          "renderer": 535652352
+        }
+      },
+      {
+        "t": 202338,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1153533952,
+        "rss": 1704439808,
+        "uss": 988663808,
+        "cpu": 7820,
+        "byType": {
+          "browser": 107226112,
+          "zygote": 27878400,
+          "gpu-process": 117422080,
+          "utility": 286476288,
+          "renderer": 614531072
+        }
+      },
+      {
+        "t": 204268,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1169618944,
+        "rss": 1720602624,
+        "uss": 1004670976,
+        "cpu": 4980,
+        "byType": {
+          "browser": 105911296,
+          "zygote": 27878400,
+          "gpu-process": 117424128,
+          "utility": 286246912,
+          "renderer": 632158208
+        }
+      },
+      {
+        "t": 206292,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1079859200,
+        "rss": 1630892032,
+        "uss": 914862080,
+        "cpu": 5810,
+        "byType": {
+          "browser": 106562560,
+          "zygote": 27878400,
+          "gpu-process": 117424128,
+          "utility": 305756160,
+          "renderer": 522237952
+        }
+      },
+      {
+        "t": 208276,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1151242240,
+        "rss": 1702789120,
+        "uss": 985731072,
+        "cpu": 6680,
+        "byType": {
+          "browser": 106058752,
+          "zygote": 27878400,
+          "gpu-process": 117622784,
+          "utility": 316852224,
+          "renderer": 582830080
+        }
+      },
+      {
+        "t": 210274,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1192292352,
+        "rss": 1743888384,
+        "uss": 1026732032,
+        "cpu": 5400,
+        "byType": {
+          "browser": 106177536,
+          "zygote": 27878400,
+          "gpu-process": 117573632,
+          "utility": 285607936,
+          "renderer": 655054848
+        }
+      },
+      {
+        "t": 212281,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1284345856,
+        "rss": 1835995136,
+        "uss": 1118740480,
+        "cpu": 4900,
+        "byType": {
+          "browser": 105996288,
+          "zygote": 27876352,
+          "gpu-process": 117577728,
+          "utility": 285512704,
+          "renderer": 747382784
+        }
+      },
+      {
+        "t": 214286,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1253683200,
+        "rss": 1805348864,
+        "uss": 1088053248,
+        "cpu": 5610,
+        "byType": {
+          "browser": 106054656,
+          "zygote": 27878400,
+          "gpu-process": 117575680,
+          "utility": 285513728,
+          "renderer": 716660736
+        }
+      },
+      {
+        "t": 216267,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1099128832,
+        "rss": 1650847744,
+        "uss": 933445632,
+        "cpu": 6180,
+        "byType": {
+          "browser": 106001408,
+          "zygote": 27878400,
+          "gpu-process": 117614592,
+          "utility": 314198016,
+          "renderer": 533436416
+        }
+      },
+      {
+        "t": 218269,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1161682944,
+        "rss": 1713455104,
+        "uss": 995946496,
+        "cpu": 7350,
+        "byType": {
+          "browser": 108336128,
+          "zygote": 27878400,
+          "gpu-process": 117698560,
+          "utility": 284010496,
+          "renderer": 623759360
+        }
+      },
+      {
+        "t": 220287,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1192185856,
+        "rss": 1744056320,
+        "uss": 1026351104,
+        "cpu": 5030,
+        "byType": {
+          "browser": 108135424,
+          "zygote": 27878400,
+          "gpu-process": 117792768,
+          "utility": 283756544,
+          "renderer": 654622720
+        }
+      },
+      {
+        "t": 222364,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1119961088,
+        "rss": 1671831552,
+        "uss": 954126336,
+        "cpu": 6160,
+        "byType": {
+          "browser": 108286976,
+          "zygote": 27878400,
+          "gpu-process": 117776384,
+          "utility": 282404864,
+          "renderer": 583614464
+        }
+      },
+      {
+        "t": 224303,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1168121856,
+        "rss": 1719894016,
+        "uss": 1002385408,
+        "cpu": 6720,
+        "byType": {
+          "browser": 112415744,
+          "zygote": 27878400,
+          "gpu-process": 117686272,
+          "utility": 301217792,
+          "renderer": 608923648
+        }
+      },
+      {
+        "t": 226301,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1211518976,
+        "rss": 1763319808,
+        "uss": 1045753856,
+        "cpu": 6720,
+        "byType": {
+          "browser": 112497664,
+          "zygote": 27878400,
+          "gpu-process": 117639168,
+          "utility": 289949696,
+          "renderer": 663554048
+        }
+      },
+      {
+        "t": 228303,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1259722752,
+        "rss": 1811558400,
+        "uss": 1093926912,
+        "cpu": 5270,
+        "byType": {
+          "browser": 111733760,
+          "zygote": 27878400,
+          "gpu-process": 117741568,
+          "utility": 289802240,
+          "renderer": 712566784
+        }
+      },
+      {
+        "t": 230283,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1251620864,
+        "rss": 1803460608,
+        "uss": 1085820928,
+        "cpu": 5390,
+        "byType": {
+          "browser": 111750144,
+          "zygote": 27878400,
+          "gpu-process": 117641216,
+          "utility": 289802240,
+          "renderer": 704548864
+        }
+      },
+      {
+        "t": 232294,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1074917376,
+        "rss": 1626824704,
+        "uss": 909049856,
+        "cpu": 7700,
+        "byType": {
+          "browser": 112266240,
+          "zygote": 27878400,
+          "gpu-process": 118382592,
+          "utility": 298899456,
+          "renderer": 517490688
+        }
+      },
+      {
+        "t": 234274,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1136961536,
+        "rss": 1689972736,
+        "uss": 970043392,
+        "cpu": 2970,
+        "byType": {
+          "browser": 112911360,
+          "zygote": 27876352,
+          "gpu-process": 121077760,
+          "utility": 286739456,
+          "renderer": 588356608
+        }
+      },
+      {
+        "t": 236283,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1267324928,
+        "rss": 1822466048,
+        "uss": 1098276864,
+        "cpu": 3300,
+        "byType": {
+          "browser": 113427456,
+          "zygote": 27876352,
+          "gpu-process": 128180224,
+          "utility": 304839680,
+          "renderer": 693001216
+        }
+      },
+      {
+        "t": 238289,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1189890048,
+        "rss": 1740873728,
+        "uss": 1024999424,
+        "cpu": 3740,
+        "byType": {
+          "browser": 114332672,
+          "zygote": 27876352,
+          "gpu-process": 121673728,
+          "utility": 329124864,
+          "renderer": 596882432
+        }
+      },
+      {
+        "t": 240294,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1180733440,
+        "rss": 1731710976,
+        "uss": 1015861248,
+        "cpu": 2700,
+        "byType": {
+          "browser": 114094080,
+          "zygote": 27874304,
+          "gpu-process": 121588736,
+          "utility": 325506048,
+          "renderer": 591670272
+        }
+      },
+      {
+        "t": 242296,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1180831744,
+        "rss": 1731833856,
+        "uss": 1015934976,
+        "cpu": 2060,
+        "byType": {
+          "browser": 114118656,
+          "zygote": 27874304,
+          "gpu-process": 121441280,
+          "utility": 325506048,
+          "renderer": 591891456
+        }
+      },
+      {
+        "t": 244305,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1072807936,
+        "rss": 1623834624,
+        "uss": 907886592,
+        "cpu": 1970,
+        "byType": {
+          "browser": 112005120,
+          "zygote": 27874304,
+          "gpu-process": 121453568,
+          "utility": 300270592,
+          "renderer": 511204352
+        }
+      },
+      {
+        "t": 246310,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1073266688,
+        "rss": 1624317952,
+        "uss": 908320768,
+        "cpu": 1950,
+        "byType": {
+          "browser": 112005120,
+          "zygote": 27874304,
+          "gpu-process": 121441280,
+          "utility": 300270592,
+          "renderer": 511675392
+        }
+      },
+      {
+        "t": 248308,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1073147904,
+        "rss": 1624219648,
+        "uss": 908181504,
+        "cpu": 1950,
+        "byType": {
+          "browser": 112005120,
+          "zygote": 27874304,
+          "gpu-process": 121451520,
+          "utility": 300258304,
+          "renderer": 511558656
+        }
+      },
+      {
+        "t": 250303,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1073127424,
+        "rss": 1624223744,
+        "uss": 908136448,
+        "cpu": 1990,
+        "byType": {
+          "browser": 112005120,
+          "zygote": 27874304,
+          "gpu-process": 121181184,
+          "utility": 300258304,
+          "renderer": 511808512
+        }
+      },
+      {
+        "t": 252432,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1018363904,
+        "rss": 1569484800,
+        "uss": 853348352,
+        "cpu": 2140,
+        "byType": {
+          "browser": 111927296,
+          "zygote": 27874304,
+          "gpu-process": 121201664,
+          "utility": 245421056,
+          "renderer": 511939584
+        }
+      },
+      {
+        "t": 254433,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 961374208,
+        "rss": 1510514688,
+        "uss": 798474240,
+        "cpu": 4440,
+        "byType": {
+          "browser": 112748544,
+          "zygote": 27862016,
+          "gpu-process": 117833728,
+          "utility": 264441856,
+          "renderer": 438488064
+        }
+      },
+      {
+        "t": 256332,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 956033024,
+        "rss": 1505181696,
+        "uss": 793124864,
+        "cpu": 3950,
+        "byType": {
+          "browser": 109565952,
+          "zygote": 27862016,
+          "gpu-process": 117936128,
+          "utility": 265469952,
+          "renderer": 435198976
+        }
+      },
+      {
+        "t": 258328,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1011464192,
+        "rss": 1560637440,
+        "uss": 848547840,
+        "cpu": 2860,
+        "byType": {
+          "browser": 109638656,
+          "zygote": 27858944,
+          "gpu-process": 117443584,
+          "utility": 265626624,
+          "renderer": 490896384
+        }
+      },
+      {
+        "t": 260313,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1047599104,
+        "rss": 1596805120,
+        "uss": 884662272,
+        "cpu": 2580,
+        "byType": {
+          "browser": 109613056,
+          "zygote": 27857920,
+          "gpu-process": 117540864,
+          "utility": 265580544,
+          "renderer": 527006720
+        }
+      },
+      {
+        "t": 262287,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1076453376,
+        "rss": 1625677824,
+        "uss": 913457152,
+        "cpu": 2400,
+        "byType": {
+          "browser": 109710336,
+          "zygote": 27864064,
+          "gpu-process": 118092800,
+          "utility": 264747008,
+          "renderer": 556039168
+        }
+      },
+      {
+        "t": 264283,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1037950976,
+        "rss": 1587200000,
+        "uss": 874930176,
+        "cpu": 3040,
+        "byType": {
+          "browser": 109734912,
+          "zygote": 27864064,
+          "gpu-process": 118227968,
+          "utility": 269875200,
+          "renderer": 512248832
+        }
+      },
+      {
+        "t": 266296,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1180209152,
+        "rss": 1729511424,
+        "uss": 1017135104,
+        "cpu": 2490,
+        "byType": {
+          "browser": 109915136,
+          "zygote": 27864064,
+          "gpu-process": 118090752,
+          "utility": 270043136,
+          "renderer": 654296064
+        }
+      },
+      {
+        "t": 268287,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1165705216,
+        "rss": 1715011584,
+        "uss": 1002627072,
+        "cpu": 2920,
+        "byType": {
+          "browser": 109804544,
+          "zygote": 27864064,
+          "gpu-process": 117982208,
+          "utility": 269973504,
+          "renderer": 640080896
+        }
+      },
+      {
+        "t": 270295,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1201766400,
+        "rss": 1751076864,
+        "uss": 1038684160,
+        "cpu": 2380,
+        "byType": {
+          "browser": 109988864,
+          "zygote": 27864064,
+          "gpu-process": 118004736,
+          "utility": 270198784,
+          "renderer": 675709952
+        }
+      },
+      {
+        "t": 272299,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1204355072,
+        "rss": 1753681920,
+        "uss": 1041256448,
+        "cpu": 3060,
+        "byType": {
+          "browser": 109804544,
+          "zygote": 27864064,
+          "gpu-process": 118148096,
+          "utility": 270149632,
+          "renderer": 678388736
+        }
+      },
+      {
+        "t": 274307,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1213194240,
+        "rss": 1762385920,
+        "uss": 1050230784,
+        "cpu": 2300,
+        "byType": {
+          "browser": 109833216,
+          "zygote": 27864064,
+          "gpu-process": 118367232,
+          "utility": 270174208,
+          "renderer": 686955520
+        }
+      },
+      {
+        "t": 276307,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1007108096,
+        "rss": 1556496384,
+        "uss": 843948032,
+        "cpu": 2980,
+        "byType": {
+          "browser": 109722624,
+          "zygote": 27864064,
+          "gpu-process": 122655744,
+          "utility": 269375488,
+          "renderer": 477490176
+        }
+      },
+      {
+        "t": 278309,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1092321280,
+        "rss": 1641512960,
+        "uss": 929357824,
+        "cpu": 2570,
+        "byType": {
+          "browser": 109972480,
+          "zygote": 27864064,
+          "gpu-process": 122508288,
+          "utility": 280516608,
+          "renderer": 551459840
+        }
+      },
+      {
+        "t": 280294,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1206247424,
+        "rss": 1755594752,
+        "uss": 1043128320,
+        "cpu": 2300,
+        "byType": {
+          "browser": 109992960,
+          "zygote": 27864064,
+          "gpu-process": 122520576,
+          "utility": 276953088,
+          "renderer": 668916736
+        }
+      },
+      {
+        "t": 282322,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1226493952,
+        "rss": 1775931392,
+        "uss": 1063284736,
+        "cpu": 2990,
+        "byType": {
+          "browser": 110070784,
+          "zygote": 27864064,
+          "gpu-process": 123036672,
+          "utility": 276948992,
+          "renderer": 688573440
+        }
+      },
+      {
+        "t": 284291,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1228951552,
+        "rss": 1778388992,
+        "uss": 1065742336,
+        "cpu": 2220,
+        "byType": {
+          "browser": 109231104,
+          "zygote": 27864064,
+          "gpu-process": 122913792,
+          "utility": 262404096,
+          "renderer": 706538496
+        }
+      },
+      {
+        "t": 286333,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1313861632,
+        "rss": 1863454720,
+        "uss": 1150554112,
+        "cpu": 2570,
+        "byType": {
+          "browser": 109729792,
+          "zygote": 27854848,
+          "gpu-process": 123255808,
+          "utility": 265678848,
+          "renderer": 787342336
+        }
+      },
+      {
+        "t": 288378,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1429106688,
+        "rss": 1978699776,
+        "uss": 1265799168,
+        "cpu": 3890,
+        "byType": {
+          "browser": 109492224,
+          "zygote": 27854848,
+          "gpu-process": 123280384,
+          "utility": 270110720,
+          "renderer": 898368512
+        }
+      },
+      {
+        "t": 290373,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1395994624,
+        "rss": 1945587712,
+        "uss": 1232687104,
+        "cpu": 2590,
+        "byType": {
+          "browser": 110270464,
+          "zygote": 27854848,
+          "gpu-process": 123272192,
+          "utility": 270450688,
+          "renderer": 864146432
+        }
+      },
+      {
+        "t": 292350,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1403867136,
+        "rss": 1953460224,
+        "uss": 1240559616,
+        "cpu": 2690,
+        "byType": {
+          "browser": 109844480,
+          "zygote": 27854848,
+          "gpu-process": 123001856,
+          "utility": 270221312,
+          "renderer": 872944640
+        }
+      },
+      {
+        "t": 294329,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1412681728,
+        "rss": 1962274816,
+        "uss": 1249374208,
+        "cpu": 2170,
+        "byType": {
+          "browser": 110094336,
+          "zygote": 27854848,
+          "gpu-process": 122768384,
+          "utility": 272805888,
+          "renderer": 879158272
+        }
+      },
+      {
+        "t": 296334,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1447804928,
+        "rss": 1997398016,
+        "uss": 1284497408,
+        "cpu": 2100,
+        "byType": {
+          "browser": 110094336,
+          "zygote": 27854848,
+          "gpu-process": 123051008,
+          "utility": 272879616,
+          "renderer": 913925120
+        }
+      },
+      {
+        "t": 298347,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1361543168,
+        "rss": 1911136256,
+        "uss": 1198235648,
+        "cpu": 3060,
+        "byType": {
+          "browser": 109717504,
+          "zygote": 27854848,
+          "gpu-process": 123411456,
+          "utility": 277962752,
+          "renderer": 822596608
+        }
+      },
+      {
+        "t": 300331,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1187786752,
+        "rss": 1737379840,
+        "uss": 1024479232,
+        "cpu": 2610,
+        "byType": {
+          "browser": 109725696,
+          "zygote": 27854848,
+          "gpu-process": 123735040,
+          "utility": 280571904,
+          "renderer": 645899264
+        }
+      },
+      {
+        "t": 302372,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1255702528,
+        "rss": 1805295616,
+        "uss": 1092395008,
+        "cpu": 2990,
+        "byType": {
+          "browser": 110143488,
+          "zygote": 27854848,
+          "gpu-process": 123423744,
+          "utility": 280920064,
+          "renderer": 713360384
+        }
+      },
+      {
+        "t": 304350,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1252147200,
+        "rss": 1801740288,
+        "uss": 1088839680,
+        "cpu": 2540,
+        "byType": {
+          "browser": 109873152,
+          "zygote": 27854848,
+          "gpu-process": 123702272,
+          "utility": 264355840,
+          "renderer": 726361088
+        }
+      },
+      {
+        "t": 306358,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1320304640,
+        "rss": 1869897728,
+        "uss": 1156997120,
+        "cpu": 2320,
+        "byType": {
+          "browser": 110516224,
+          "zygote": 27854848,
+          "gpu-process": 122960896,
+          "utility": 264720384,
+          "renderer": 794252288
+        }
+      },
+      {
+        "t": 308373,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1389932544,
+        "rss": 1939525632,
+        "uss": 1226625024,
+        "cpu": 3330,
+        "byType": {
+          "browser": 110069760,
+          "zygote": 27854848,
+          "gpu-process": 123165696,
+          "utility": 264556544,
+          "renderer": 864285696
+        }
+      },
+      {
+        "t": 310376,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1353289728,
+        "rss": 1902882816,
+        "uss": 1189982208,
+        "cpu": 2360,
+        "byType": {
+          "browser": 109963264,
+          "zygote": 27854848,
+          "gpu-process": 122964992,
+          "utility": 249827328,
+          "renderer": 842679296
+        }
+      },
+      {
+        "t": 312348,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1295605760,
+        "rss": 1845198848,
+        "uss": 1132298240,
+        "cpu": 2230,
+        "byType": {
+          "browser": 109660160,
+          "zygote": 27854848,
+          "gpu-process": 123284480,
+          "utility": 249643008,
+          "renderer": 785163264
+        }
+      },
+      {
+        "t": 314353,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1375674368,
+        "rss": 1925267456,
+        "uss": 1212366848,
+        "cpu": 2260,
+        "byType": {
+          "browser": 109791232,
+          "zygote": 27854848,
+          "gpu-process": 123259904,
+          "utility": 249700352,
+          "renderer": 865068032
+        }
+      },
+      {
+        "t": 316326,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1525317632,
+        "rss": 2074882048,
+        "uss": 1361981440,
+        "cpu": 2470,
+        "byType": {
+          "browser": 110058496,
+          "zygote": 27864064,
+          "gpu-process": 123857920,
+          "utility": 268273664,
+          "renderer": 995263488
+        }
+      },
+      {
+        "t": 318325,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1643720704,
+        "rss": 2193285120,
+        "uss": 1480384512,
+        "cpu": 3610,
+        "byType": {
+          "browser": 109956096,
+          "zygote": 27864064,
+          "gpu-process": 123837440,
+          "utility": 271230976,
+          "renderer": 1110832128
+        }
+      },
+      {
+        "t": 320329,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1613737984,
+        "rss": 2163302400,
+        "uss": 1450401792,
+        "cpu": 2430,
+        "byType": {
+          "browser": 109960192,
+          "zygote": 27864064,
+          "gpu-process": 123931648,
+          "utility": 272742400,
+          "renderer": 1079239680
+        }
+      },
+      {
+        "t": 322324,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1620688896,
+        "rss": 2170253312,
+        "uss": 1457352704,
+        "cpu": 2280,
+        "byType": {
+          "browser": 109964288,
+          "zygote": 27864064,
+          "gpu-process": 123755520,
+          "utility": 273229824,
+          "renderer": 1085875200
+        }
+      },
+      {
+        "t": 324341,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1701490688,
+        "rss": 2251055104,
+        "uss": 1538154496,
+        "cpu": 2440,
+        "byType": {
+          "browser": 109411328,
+          "zygote": 27864064,
+          "gpu-process": 123796480,
+          "utility": 273037312,
+          "renderer": 1167381504
+        }
+      },
+      {
+        "t": 326335,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1823920128,
+        "rss": 2373484544,
+        "uss": 1660583936,
+        "cpu": 2440,
+        "byType": {
+          "browser": 109652992,
+          "zygote": 27864064,
+          "gpu-process": 123751424,
+          "utility": 273303552,
+          "renderer": 1289348096
+        }
+      },
+      {
+        "t": 328336,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1944866816,
+        "rss": 2494431232,
+        "uss": 1781530624,
+        "cpu": 2210,
+        "byType": {
+          "browser": 110070784,
+          "zygote": 27864064,
+          "gpu-process": 123403264,
+          "utility": 273246208,
+          "renderer": 1410282496
+        }
+      },
+      {
+        "t": 330342,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 2007236608,
+        "rss": 2556801024,
+        "uss": 1843900416,
+        "cpu": 2190,
+        "byType": {
+          "browser": 110119936,
+          "zygote": 27864064,
+          "gpu-process": 123329536,
+          "utility": 273283072,
+          "renderer": 1472640000
+        }
+      },
+      {
+        "t": 332342,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 2074808320,
+        "rss": 2624372736,
+        "uss": 1911472128,
+        "cpu": 2200,
+        "byType": {
+          "browser": 110128128,
+          "zygote": 27864064,
+          "gpu-process": 123362304,
+          "utility": 273287168,
+          "renderer": 1540166656
+        }
+      },
+      {
+        "t": 334343,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 2056081408,
+        "rss": 2605645824,
+        "uss": 1892745216,
+        "cpu": 3650,
+        "byType": {
+          "browser": 110128128,
+          "zygote": 27864064,
+          "gpu-process": 123214848,
+          "utility": 273291264,
+          "renderer": 1521583104
+        }
+      },
+      {
+        "t": 336341,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 2029715456,
+        "rss": 2579279872,
+        "uss": 1866379264,
+        "cpu": 2120,
+        "byType": {
+          "browser": 109599744,
+          "zygote": 27864064,
+          "gpu-process": 124054528,
+          "utility": 273004544,
+          "renderer": 1495192576
+        }
+      },
+      {
+        "t": 338372,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 2037719040,
+        "rss": 2587283456,
+        "uss": 1874382848,
+        "cpu": 2810,
+        "byType": {
+          "browser": 109702144,
+          "zygote": 27864064,
+          "gpu-process": 123833344,
+          "utility": 272926720,
+          "renderer": 1503392768
+        }
+      },
+      {
+        "t": 340323,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1052152832,
+        "rss": 1602727936,
+        "uss": 888213504,
+        "cpu": 2830,
+        "byType": {
+          "browser": 119922688,
+          "zygote": 27857920,
+          "gpu-process": 125629440,
+          "utility": 272881664,
+          "renderer": 505861120
+        }
+      },
+      {
+        "t": 342333,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1028060160,
+        "rss": 1578680320,
+        "uss": 864075776,
+        "cpu": 1400,
+        "byType": {
+          "browser": 120446976,
+          "zygote": 27857920,
+          "gpu-process": 126045184,
+          "utility": 273629184,
+          "renderer": 480080896
+        }
+      },
+      {
+        "t": 344325,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1080640512,
+        "rss": 1631260672,
+        "uss": 916656128,
+        "cpu": 2080,
+        "byType": {
+          "browser": 119775232,
+          "zygote": 27857920,
+          "gpu-process": 126299136,
+          "utility": 285696000,
+          "renderer": 521012224
+        }
+      },
+      {
+        "t": 346329,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1099191296,
+        "rss": 1649811456,
+        "uss": 935206912,
+        "cpu": 2580,
+        "byType": {
+          "browser": 121901056,
+          "zygote": 27857920,
+          "gpu-process": 125987840,
+          "utility": 302641152,
+          "renderer": 520803328
+        }
+      },
+      {
+        "t": 348350,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1036252160,
+        "rss": 1586872320,
+        "uss": 872267776,
+        "cpu": 2180,
+        "byType": {
+          "browser": 104325120,
+          "zygote": 27857920,
+          "gpu-process": 125897728,
+          "utility": 294567936,
+          "renderer": 483603456
+        }
+      },
+      {
+        "t": 350355,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1116233728,
+        "rss": 1667153920,
+        "uss": 951984128,
+        "cpu": 2360,
+        "byType": {
+          "browser": 104407040,
+          "zygote": 27857920,
+          "gpu-process": 136186880,
+          "utility": 298702848,
+          "renderer": 549079040
+        }
+      },
+      {
+        "t": 352350,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1223204864,
+        "rss": 1774190592,
+        "uss": 1058889728,
+        "cpu": 3090,
+        "byType": {
+          "browser": 103653376,
+          "zygote": 27857920,
+          "gpu-process": 141650944,
+          "utility": 298162176,
+          "renderer": 651880448
+        }
+      },
+      {
+        "t": 354365,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1359166464,
+        "rss": 1910190080,
+        "uss": 1194889216,
+        "cpu": 4120,
+        "byType": {
+          "browser": 103662592,
+          "zygote": 27845632,
+          "gpu-process": 144567296,
+          "utility": 280687616,
+          "renderer": 802403328
+        }
+      },
+      {
+        "t": 356467,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1359870976,
+        "rss": 1911087104,
+        "uss": 1195515904,
+        "cpu": 5260,
+        "byType": {
+          "browser": 103526400,
+          "zygote": 27833344,
+          "gpu-process": 145003520,
+          "utility": 280508416,
+          "renderer": 802999296
+        }
+      },
+      {
+        "t": 358558,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1362142208,
+        "rss": 1913360384,
+        "uss": 1197789184,
+        "cpu": 4940,
+        "byType": {
+          "browser": 103545856,
+          "zygote": 27833344,
+          "gpu-process": 145257472,
+          "utility": 277234688,
+          "renderer": 808270848
+        }
+      },
+      {
+        "t": 360478,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1344338944,
+        "rss": 1895497728,
+        "uss": 1180008448,
+        "cpu": 6290,
+        "byType": {
+          "browser": 103661568,
+          "zygote": 27815936,
+          "gpu-process": 145052672,
+          "utility": 472691712,
+          "renderer": 595117056
+        }
+      },
+      {
+        "t": 362386,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1272253440,
+        "rss": 1823408128,
+        "uss": 1107918848,
+        "cpu": 4400,
+        "byType": {
+          "browser": 159375360,
+          "zygote": 27816960,
+          "gpu-process": 144615424,
+          "utility": 306604032,
+          "renderer": 633841664
+        }
+      },
+      {
+        "t": 364404,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1483843584,
+        "rss": 2035007488,
+        "uss": 1319510016,
+        "cpu": 4370,
+        "byType": {
+          "browser": 158744576,
+          "zygote": 27815936,
+          "gpu-process": 144673792,
+          "utility": 517440512,
+          "renderer": 635168768
+        }
+      },
+      {
+        "t": 366470,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1379472384,
+        "rss": 1930792960,
+        "uss": 1215033344,
+        "cpu": 5720,
+        "byType": {
+          "browser": 198691840,
+          "zygote": 27815936,
+          "gpu-process": 144667648,
+          "utility": 379580416,
+          "renderer": 628716544
+        }
+      },
+      {
+        "t": 368399,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1565111296,
+        "rss": 2116431872,
+        "uss": 1400672256,
+        "cpu": 3590,
+        "byType": {
+          "browser": 244317184,
+          "zygote": 27815936,
+          "gpu-process": 144917504,
+          "utility": 448225280,
+          "renderer": 699835392
+        }
+      },
+      {
+        "t": 370475,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1817655296,
+        "rss": 2368974848,
+        "uss": 1653215232,
+        "cpu": 5250,
+        "byType": {
+          "browser": 273161216,
+          "zygote": 27815936,
+          "gpu-process": 144651264,
+          "utility": 598786048,
+          "renderer": 773240832
+        }
+      },
+      {
+        "t": 372448,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1645598720,
+        "rss": 2196918272,
+        "uss": 1481158656,
+        "cpu": 3800,
+        "byType": {
+          "browser": 274504704,
+          "zygote": 27815936,
+          "gpu-process": 144659456,
+          "utility": 356200448,
+          "renderer": 842418176
+        }
+      },
+      {
+        "t": 374474,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1868654592,
+        "rss": 2420072448,
+        "uss": 1704116224,
+        "cpu": 4810,
+        "byType": {
+          "browser": 274455552,
+          "zygote": 27815936,
+          "gpu-process": 144471040,
+          "utility": 356200448,
+          "renderer": 1065711616
+        }
+      },
+      {
+        "t": 376428,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 2072470528,
+        "rss": 2624053248,
+        "uss": 1907802112,
+        "cpu": 2000,
+        "byType": {
+          "browser": 274289664,
+          "zygote": 27814912,
+          "gpu-process": 144468992,
+          "utility": 355137536,
+          "renderer": 1270759424
+        }
+      },
+      {
+        "t": 378432,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 2166254592,
+        "rss": 2717839360,
+        "uss": 2001588224,
+        "cpu": 2030,
+        "byType": {
+          "browser": 274293760,
+          "zygote": 27814912,
+          "gpu-process": 144071680,
+          "utility": 352846848,
+          "renderer": 1367227392
+        }
+      },
+      {
+        "t": 380489,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 2094595072,
+        "rss": 2646179840,
+        "uss": 1929928704,
+        "cpu": 2250,
+        "byType": {
+          "browser": 105051136,
+          "zygote": 27814912,
+          "gpu-process": 144071680,
+          "utility": 351577088,
+          "renderer": 1466080256
+        }
+      },
+      {
+        "t": 382462,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 2331591680,
+        "rss": 2883174400,
+        "uss": 2166923264,
+        "cpu": 2060,
+        "byType": {
+          "browser": 104068096,
+          "zygote": 27815936,
+          "gpu-process": 144071680,
+          "utility": 351578112,
+          "renderer": 1704057856
+        }
+      },
+      {
+        "t": 384417,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 2643677184,
+        "rss": 3195379712,
+        "uss": 2478997504,
+        "cpu": 5230,
+        "byType": {
+          "browser": 103561216,
+          "zygote": 27816960,
+          "gpu-process": 144072704,
+          "utility": 351578112,
+          "renderer": 2016648192
+        }
+      },
+      {
+        "t": 386546,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 2961623040,
+        "rss": 3513327616,
+        "uss": 2796945408,
+        "cpu": 3000,
+        "byType": {
+          "browser": 103561216,
+          "zygote": 27815936,
+          "gpu-process": 143928320,
+          "utility": 258222080,
+          "renderer": 2428095488
+        }
+      },
+      {
+        "t": 388427,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 2917574656,
+        "rss": 3469275136,
+        "uss": 2752892928,
+        "cpu": 2020,
+        "byType": {
+          "browser": 103562240,
+          "zygote": 27816960,
+          "gpu-process": 143929344,
+          "utility": 258112512,
+          "renderer": 2384153600
+        }
+      },
+      {
+        "t": 390476,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 2937971712,
+        "rss": 3489124352,
+        "uss": 2773848064,
+        "cpu": 2460,
+        "byType": {
+          "browser": 103561216,
+          "zygote": 27814912,
+          "gpu-process": 142930944,
+          "utility": 258111488,
+          "renderer": 2405553152
+        }
+      },
+      {
+        "t": 392453,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 2937069568,
+        "rss": 3488223232,
+        "uss": 2772946944,
+        "cpu": 2220,
+        "byType": {
+          "browser": 103561216,
+          "zygote": 27814912,
+          "gpu-process": 142918656,
+          "utility": 258111488,
+          "renderer": 2404663296
+        }
+      },
+      {
+        "t": 394460,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 2669274112,
+        "rss": 3220484096,
+        "uss": 2505125888,
+        "cpu": 3810,
+        "byType": {
+          "browser": 103556096,
+          "zygote": 27814912,
+          "gpu-process": 142836736,
+          "utility": 258106368,
+          "renderer": 2136960000
+        }
+      },
+      {
+        "t": 396482,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 2742796288,
+        "rss": 3294015488,
+        "uss": 2578640896,
+        "cpu": 4920,
+        "byType": {
+          "browser": 103563264,
+          "zygote": 27814912,
+          "gpu-process": 142869504,
+          "utility": 327115776,
+          "renderer": 2141432832
+        }
+      },
+      {
+        "t": 398611,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 2717452288,
+        "rss": 3268698112,
+        "uss": 2553266176,
+        "cpu": 3930,
+        "byType": {
+          "browser": 158782464,
+          "zygote": 27815936,
+          "gpu-process": 142883840,
+          "utility": 292873216,
+          "renderer": 2095096832
+        }
+      },
+      {
+        "t": 400424,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1494354944,
+        "rss": 2045628416,
+        "uss": 1330130944,
+        "cpu": 5330,
+        "byType": {
+          "browser": 157620224,
+          "zygote": 27816960,
+          "gpu-process": 142970880,
+          "utility": 325298176,
+          "renderer": 840648704
+        }
+      },
+      {
+        "t": 402471,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1581073408,
+        "rss": 2132353024,
+        "uss": 1416847360,
+        "cpu": 4360,
+        "byType": {
+          "browser": 158611456,
+          "zygote": 27815936,
+          "gpu-process": 142877696,
+          "utility": 338262016,
+          "renderer": 913506304
+        }
+      },
+      {
+        "t": 404431,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1865914368,
+        "rss": 2417192960,
+        "uss": 1701687296,
+        "cpu": 2880,
+        "byType": {
+          "browser": 196392960,
+          "zygote": 27815936,
+          "gpu-process": 142878720,
+          "utility": 338262016,
+          "renderer": 1160564736
+        }
+      },
+      {
+        "t": 406511,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 2104279040,
+        "rss": 2655559680,
+        "uss": 1940054016,
+        "cpu": 2800,
+        "byType": {
+          "browser": 196391936,
+          "zygote": 27815936,
+          "gpu-process": 142840832,
+          "utility": 338188288,
+          "renderer": 1399042048
+        }
+      },
+      {
+        "t": 408454,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 2402202624,
+        "rss": 2953482240,
+        "uss": 2237976576,
+        "cpu": 2010,
+        "byType": {
+          "browser": 196391936,
+          "zygote": 27816960,
+          "gpu-process": 142841856,
+          "utility": 338187264,
+          "renderer": 1696964608
+        }
+      },
+      {
+        "t": 410508,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 2506635264,
+        "rss": 3057917952,
+        "uss": 2342412288,
+        "cpu": 2070,
+        "byType": {
+          "browser": 196391936,
+          "zygote": 27815936,
+          "gpu-process": 142578688,
+          "utility": 338187264,
+          "renderer": 1801661440
+        }
+      },
+      {
+        "t": 412432,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 2586626048,
+        "rss": 3137908736,
+        "uss": 2422403072,
+        "cpu": 4510,
+        "byType": {
+          "browser": 196391936,
+          "zygote": 27815936,
+          "gpu-process": 142578688,
+          "utility": 322511872,
+          "renderer": 1897327616
+        }
+      },
+      {
+        "t": 414470,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 2525102080,
+        "rss": 3076386816,
+        "uss": 2360881152,
+        "cpu": 2270,
+        "byType": {
+          "browser": 104112128,
+          "zygote": 27814912,
+          "gpu-process": 142562304,
+          "utility": 256087040,
+          "renderer": 1994525696
+        }
+      },
+      {
+        "t": 416513,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 2839111680,
+        "rss": 3390394368,
+        "uss": 2674888704,
+        "cpu": 2340,
+        "byType": {
+          "browser": 103592960,
+          "zygote": 27815936,
+          "gpu-process": 142562304,
+          "utility": 256087040,
+          "renderer": 2309053440
+        }
+      },
+      {
+        "t": 418535,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 3105694720,
+        "rss": 3656978432,
+        "uss": 2941472768,
+        "cpu": 3040,
+        "byType": {
+          "browser": 103591936,
+          "zygote": 27814912,
+          "gpu-process": 142562304,
+          "utility": 255407104,
+          "renderer": 2576318464
+        }
+      },
+      {
+        "t": 420520,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 3234617344,
+        "rss": 3785900032,
+        "uss": 3070394368,
+        "cpu": 2170,
+        "byType": {
+          "browser": 103445504,
+          "zygote": 27815936,
+          "gpu-process": 142562304,
+          "utility": 255407104,
+          "renderer": 2705386496
+        }
+      },
+      {
+        "t": 422504,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 3463409664,
+        "rss": 4014694400,
+        "uss": 3299188736,
+        "cpu": 2360,
+        "byType": {
+          "browser": 103444480,
+          "zygote": 27814912,
+          "gpu-process": 142562304,
+          "utility": 255406080,
+          "renderer": 2934181888
+        }
+      },
+      {
+        "t": 424492,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 3683740672,
+        "rss": 4235022336,
+        "uss": 3519516672,
+        "cpu": 2040,
+        "byType": {
+          "browser": 103429120,
+          "zygote": 27815936,
+          "gpu-process": 142562304,
+          "utility": 255407104,
+          "renderer": 3154526208
+        }
+      },
+      {
+        "t": 426463,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 3754571776,
+        "rss": 4305854464,
+        "uss": 3590348800,
+        "cpu": 1990,
+        "byType": {
+          "browser": 103429120,
+          "zygote": 27815936,
+          "gpu-process": 142562304,
+          "utility": 255407104,
+          "renderer": 3225357312
+        }
+      },
+      {
+        "t": 428471,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 3858017280,
+        "rss": 4409303040,
+        "uss": 3693797376,
+        "cpu": 2060,
+        "byType": {
+          "browser": 103428096,
+          "zygote": 27814912,
+          "gpu-process": 142562304,
+          "utility": 255406080,
+          "renderer": 3328805888
+        }
+      },
+      {
+        "t": 430475,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 3951381504,
+        "rss": 4502667264,
+        "uss": 3787161600,
+        "cpu": 2030,
+        "byType": {
+          "browser": 103428096,
+          "zygote": 27814912,
+          "gpu-process": 142562304,
+          "utility": 255406080,
+          "renderer": 3422170112
+        }
+      },
+      {
+        "t": 432475,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 4257752064,
+        "rss": 4809035776,
+        "uss": 4093530112,
+        "cpu": 2010,
+        "byType": {
+          "browser": 101097472,
+          "zygote": 27815936,
+          "gpu-process": 142529536,
+          "utility": 233268224,
+          "renderer": 3753040896
+        }
+      },
+      {
+        "t": 434469,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 4911164416,
+        "rss": 5462446080,
+        "uss": 4746940416,
+        "cpu": 2000,
+        "byType": {
+          "browser": 101090304,
+          "zygote": 27815936,
+          "gpu-process": 142529536,
+          "utility": 233207808,
+          "renderer": 4406520832
+        }
+      },
+      {
+        "t": 436508,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 5100503040,
+        "rss": 5651787776,
+        "uss": 4936282112,
+        "cpu": 2010,
+        "byType": {
+          "browser": 101089280,
+          "zygote": 27814912,
+          "gpu-process": 142529536,
+          "utility": 233206784,
+          "renderer": 4595862528
+        }
+      },
+      {
+        "t": 438555,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 5163278336,
+        "rss": 5714563072,
+        "uss": 4999057408,
+        "cpu": 2310,
+        "byType": {
+          "browser": 101232640,
+          "zygote": 27814912,
+          "gpu-process": 143115264,
+          "utility": 247874560,
+          "renderer": 4643240960
+        }
+      },
+      {
+        "t": 440520,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 5088923648,
+        "rss": 5640208384,
+        "uss": 4924694528,
+        "cpu": 7470,
+        "byType": {
+          "browser": 108360704,
+          "zygote": 27815936,
+          "gpu-process": 143494144,
+          "utility": 306878464,
+          "renderer": 4502374400
+        }
+      },
+      {
+        "t": 442491,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 5145708544,
+        "rss": 5696991232,
+        "uss": 4981477376,
+        "cpu": 4770,
+        "byType": {
+          "browser": 161064960,
+          "zygote": 27815936,
+          "gpu-process": 143048704,
+          "utility": 281847808,
+          "renderer": 4531931136
+        }
+      },
+      {
+        "t": 444514,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 5183597568,
+        "rss": 5734883328,
+        "uss": 5019369472,
+        "cpu": 2420,
+        "byType": {
+          "browser": 160187392,
+          "zygote": 27815936,
+          "gpu-process": 143223808,
+          "utility": 281846784,
+          "renderer": 4570523648
+        }
+      },
+      {
+        "t": 446483,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 5348643840,
+        "rss": 5899931648,
+        "uss": 5184417792,
+        "cpu": 2280,
+        "byType": {
+          "browser": 160186368,
+          "zygote": 27814912,
+          "gpu-process": 142916608,
+          "utility": 281474048,
+          "renderer": 4736251904
+        }
+      },
+      {
+        "t": 448613,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 5344068608,
+        "rss": 5895356416,
+        "uss": 5179842560,
+        "cpu": 2120,
+        "byType": {
+          "browser": 160186368,
+          "zygote": 27814912,
+          "gpu-process": 142916608,
+          "utility": 281474048,
+          "renderer": 4731676672
+        }
+      },
+      {
+        "t": 450498,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 5322973184,
+        "rss": 5874262016,
+        "uss": 5158748160,
+        "cpu": 2030,
+        "byType": {
+          "browser": 160186368,
+          "zygote": 27814912,
+          "gpu-process": 142482432,
+          "utility": 266195968,
+          "renderer": 4726293504
+        }
+      },
+      {
+        "t": 452504,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 5310072832,
+        "rss": 5861359616,
+        "uss": 5145845760,
+        "cpu": 2070,
+        "byType": {
+          "browser": 160018432,
+          "zygote": 27816960,
+          "gpu-process": 142482432,
+          "utility": 265761792,
+          "renderer": 4713993216
+        }
+      },
+      {
+        "t": 454477,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 5124033536,
+        "rss": 5675319296,
+        "uss": 4959805440,
+        "cpu": 5010,
+        "byType": {
+          "browser": 160022528,
+          "zygote": 27816960,
+          "gpu-process": 142482432,
+          "utility": 265769984,
+          "renderer": 4527941632
+        }
+      },
+      {
+        "t": 456566,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 5132344320,
+        "rss": 5683634176,
+        "uss": 4968120320,
+        "cpu": 2500,
+        "byType": {
+          "browser": 160018432,
+          "zygote": 27814912,
+          "gpu-process": 142482432,
+          "utility": 264982528,
+          "renderer": 4537046016
+        }
+      },
+      {
+        "t": 458543,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 5078712320,
+        "rss": 5630001152,
+        "uss": 4914487296,
+        "cpu": 3580,
+        "byType": {
+          "browser": 103292928,
+          "zygote": 27814912,
+          "gpu-process": 142482432,
+          "utility": 231306240,
+          "renderer": 4573815808
+        }
+      },
+      {
+        "t": 460548,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 5322996736,
+        "rss": 5874282496,
+        "uss": 5158768640,
+        "cpu": 3000,
+        "byType": {
+          "browser": 109212672,
+          "zygote": 27816960,
+          "gpu-process": 142482432,
+          "utility": 484234240,
+          "renderer": 4559250432
+        }
+      },
+      {
+        "t": 462557,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 5050882048,
+        "rss": 5602168832,
+        "uss": 4886654976,
+        "cpu": 5220,
+        "byType": {
+          "browser": 184643584,
+          "zygote": 27816960,
+          "gpu-process": 142707712,
+          "utility": 265950208,
+          "renderer": 4429763584
+        }
+      },
+      {
+        "t": 464514,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 5057445888,
+        "rss": 5608767488,
+        "uss": 4893253632,
+        "cpu": 4860,
+        "byType": {
+          "browser": 159937536,
+          "zygote": 27814912,
+          "gpu-process": 142715904,
+          "utility": 268791808,
+          "renderer": 4458185728
+        }
+      },
+      {
+        "t": 466764,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 5263208448,
+        "rss": 5814534144,
+        "uss": 5099012096,
+        "cpu": 8370,
+        "byType": {
+          "browser": 161182720,
+          "zygote": 27815936,
+          "gpu-process": 142722048,
+          "utility": 541560832,
+          "renderer": 4389926912
+        }
+      },
+      {
+        "t": 468868,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 5155941376,
+        "rss": 5707259904,
+        "uss": 4991737856,
+        "cpu": 5000,
+        "byType": {
+          "browser": 268405760,
+          "zygote": 27816960,
+          "gpu-process": 142735360,
+          "utility": 326105088,
+          "renderer": 4390878208
+        }
+      },
+      {
+        "t": 470736,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 5161059328,
+        "rss": 5712314368,
+        "uss": 4996923392,
+        "cpu": 4240,
+        "byType": {
+          "browser": 239020032,
+          "zygote": 27815936,
+          "gpu-process": 142968832,
+          "utility": 348390400,
+          "renderer": 4402864128
+        }
+      },
+      {
+        "t": 472530,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1714919424,
+        "rss": 2266177536,
+        "uss": 1550786560,
+        "cpu": 2440,
+        "byType": {
+          "browser": 239055872,
+          "zygote": 27815936,
+          "gpu-process": 143082496,
+          "utility": 348984320,
+          "renderer": 955980800
+        }
+      },
+      {
+        "t": 474571,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1747523584,
+        "rss": 2298847232,
+        "uss": 1583325184,
+        "cpu": 4130,
+        "byType": {
+          "browser": 239089664,
+          "zygote": 27814912,
+          "gpu-process": 142988288,
+          "utility": 355394560,
+          "renderer": 982236160
+        }
+      },
+      {
+        "t": 476587,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1756555264,
+        "rss": 2307842048,
+        "uss": 1592393728,
+        "cpu": 3470,
+        "byType": {
+          "browser": 239089664,
+          "zygote": 27815936,
+          "gpu-process": 142969856,
+          "utility": 352231424,
+          "renderer": 994448384
+        }
+      },
+      {
+        "t": 478461,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1667601408,
+        "rss": 2218893312,
+        "uss": 1503436800,
+        "cpu": 3500,
+        "byType": {
+          "browser": 239006720,
+          "zygote": 27814912,
+          "gpu-process": 142973952,
+          "utility": 250725376,
+          "renderer": 1007080448
+        }
+      },
+      {
+        "t": 480515,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1539693568,
+        "rss": 2090995712,
+        "uss": 1375514624,
+        "cpu": 3010,
+        "byType": {
+          "browser": 101562368,
+          "zygote": 27815936,
+          "gpu-process": 142978048,
+          "utility": 248865792,
+          "renderer": 1018471424
+        }
+      },
+      {
+        "t": 482472,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1542055936,
+        "rss": 2093436928,
+        "uss": 1377804288,
+        "cpu": 2620,
+        "byType": {
+          "browser": 101073920,
+          "zygote": 27815936,
+          "gpu-process": 142980096,
+          "utility": 248863744,
+          "renderer": 1021322240
+        }
+      },
+      {
+        "t": 484445,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1562229760,
+        "rss": 2113589248,
+        "uss": 1397956608,
+        "cpu": 3240,
+        "byType": {
+          "browser": 101080064,
+          "zygote": 27815936,
+          "gpu-process": 142988288,
+          "utility": 232543232,
+          "renderer": 1057802240
+        }
+      },
+      {
+        "t": 486470,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1599134720,
+        "rss": 2150490112,
+        "uss": 1434857472,
+        "cpu": 2760,
+        "byType": {
+          "browser": 101068800,
+          "zygote": 27816960,
+          "gpu-process": 142989312,
+          "utility": 232544256,
+          "renderer": 1094715392
+        }
+      },
+      {
+        "t": 488616,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1633107968,
+        "rss": 2184466432,
+        "uss": 1468833792,
+        "cpu": 2810,
+        "byType": {
+          "browser": 101072896,
+          "zygote": 27815936,
+          "gpu-process": 142988288,
+          "utility": 232543232,
+          "renderer": 1128687616
+        }
+      },
+      {
+        "t": 490532,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1666422784,
+        "rss": 2217783296,
+        "uss": 1502158848,
+        "cpu": 2370,
+        "byType": {
+          "browser": 101080064,
+          "zygote": 27814912,
+          "gpu-process": 142984192,
+          "utility": 232541184,
+          "renderer": 1162002432
+        }
+      },
+      {
+        "t": 492504,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1694931968,
+        "rss": 2246287360,
+        "uss": 1530646528,
+        "cpu": 2830,
+        "byType": {
+          "browser": 101099520,
+          "zygote": 27816960,
+          "gpu-process": 142991360,
+          "utility": 232545280,
+          "renderer": 1190478848
+        }
+      },
+      {
+        "t": 494611,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1743865856,
+        "rss": 2295234560,
+        "uss": 1579552768,
+        "cpu": 3800,
+        "byType": {
+          "browser": 101774336,
+          "zygote": 27815936,
+          "gpu-process": 143042560,
+          "utility": 240034816,
+          "renderer": 1231198208
+        }
+      },
+      {
+        "t": 496479,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1602711552,
+        "rss": 2154082304,
+        "uss": 1438400512,
+        "cpu": 3170,
+        "byType": {
+          "browser": 102171648,
+          "zygote": 27816960,
+          "gpu-process": 143041536,
+          "utility": 246575104,
+          "renderer": 1083106304
+        }
+      },
+      {
+        "t": 498476,
+        "phase": "bench",
+        "processes": 7,
+        "pss": 1600617472,
+        "rss": 2151886848,
+        "uss": 1436409856,
+        "cpu": 30,
+        "byType": {
+          "browser": 101576704,
+          "zygote": 27814912,
+          "gpu-process": 142765056,
+          "utility": 246592512,
+          "renderer": 1081868288
+        }
+      },
+      {
+        "t": 500519,
+        "phase": "post-bench",
+        "processes": 7,
+        "pss": 910871552,
+        "rss": 1462140928,
+        "uss": 746663936,
+        "cpu": 3560,
+        "byType": {
+          "browser": 101576704,
+          "zygote": 27814912,
+          "gpu-process": 142765056,
+          "utility": 246273024,
+          "renderer": 392441856
+        }
+      },
+      {
+        "t": 502444,
+        "phase": "post-bench",
+        "processes": 7,
+        "pss": 909844480,
+        "rss": 1461112832,
+        "uss": 745635840,
+        "cpu": 0,
+        "byType": {
+          "browser": 101552128,
+          "zygote": 27816960,
+          "gpu-process": 142343168,
+          "utility": 246273024,
+          "renderer": 391859200
+        }
+      },
+      {
+        "t": 504468,
+        "phase": "post",
+        "processes": 7,
+        "pss": 909856768,
+        "rss": 1461129216,
+        "uss": 745652224,
+        "cpu": 1490,
+        "byType": {
+          "browser": 101551104,
+          "zygote": 27814912,
+          "gpu-process": 142343168,
+          "utility": 246190080,
+          "renderer": 391957504
+        }
+      },
+      {
+        "t": 506451,
+        "phase": "post",
+        "processes": 7,
+        "pss": 909719552,
+        "rss": 1460989952,
+        "uss": 745512960,
+        "cpu": 20,
+        "byType": {
+          "browser": 101552128,
+          "zygote": 27814912,
+          "gpu-process": 142343168,
+          "utility": 246051840,
+          "renderer": 391957504
+        }
+      },
+      {
+        "t": 508462,
+        "phase": "post",
+        "processes": 7,
+        "pss": 909686784,
+        "rss": 1460957184,
+        "uss": 745480192,
+        "cpu": 0,
+        "byType": {
+          "browser": 101552128,
+          "zygote": 27814912,
+          "gpu-process": 142343168,
+          "utility": 246051840,
+          "renderer": 391924736
+        }
+      },
+      {
+        "t": 510500,
+        "phase": "post-window",
+        "processes": 7,
+        "pss": 909687808,
+        "rss": 1460957184,
+        "uss": 745480192,
+        "cpu": 10,
+        "byType": {
+          "browser": 101552128,
+          "zygote": 27815936,
+          "gpu-process": 142343168,
+          "utility": 246051840,
+          "renderer": 391924736
+        }
+      },
+      {
+        "t": 512461,
+        "phase": "post-window",
+        "processes": 7,
+        "pss": 909871104,
+        "rss": 1461141504,
+        "uss": 745664512,
+        "cpu": 1440,
+        "byType": {
+          "browser": 101552128,
+          "zygote": 27814912,
+          "gpu-process": 142343168,
+          "utility": 246006784,
+          "renderer": 392154112
+        }
+      },
+      {
+        "t": 513902,
+        "phase": "post-window",
+        "processes": 7,
+        "pss": 909855744,
+        "rss": 1461116928,
+        "uss": 745639936,
+        "cpu": 0,
+        "byType": {
+          "browser": 101554176,
+          "zygote": 27816960,
+          "gpu-process": 142320640,
+          "utility": 246007808,
+          "renderer": 392156160
+        }
+      }
+    ]
+  }
+}

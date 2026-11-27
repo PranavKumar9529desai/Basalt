@@ -174,8 +174,9 @@ effect — covered by the package's unit tests against pure fakes.
 - **Commands** — `dev:bench:<id>` per entry + `dev:bench:all` palette
   commands (`packages/commands`), registered under
   `if (import.meta.env.DEV || __VITE_BENCH__)`. Reports land in
-  `/tmp/basalt-reports/bench-<id>.md` and `benchmarks-summary.md` (written
-  via the `write_dev_report` Rust command).
+  `$TMPDIR/basalt-reports/bench-<id>.md` and `benchmarks-summary.md` (written
+  via the `write_dev_report` Rust command; archived baselines live in
+  `docs/benchmarks/`).
 - **`VITE_BENCH=1`** — a prod-minified bin with benchmark code tree-shaken
   IN. Dev numbers are inflated (Vite HMR, unminified React, StrictMode
   double-mounts re-booting workers on cold-open), so this bin is the
