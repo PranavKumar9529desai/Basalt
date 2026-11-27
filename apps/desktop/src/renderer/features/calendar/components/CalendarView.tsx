@@ -92,7 +92,7 @@ export interface CalendarViewProps {
   year: number;
   month: number; // 1-12
   /** Activity per `YYYY-MM-DD`, from the Rust calendar_activity scan. */
-  activityMap: Record<string, DayActivity>;
+  activityMap: Record<string, DayActivity | undefined>;
   weekStartsOn: WeekStartsOn;
   showWeekNumbers: boolean;
   /** Month navigated internally (DayPicker chevrons/keyboard) → sync state. */

@@ -25,7 +25,7 @@ export function useEventCalendar({ tab }: UseEventCalendarOptions) {
       tab,
       debounceMs: SAVE_DEBOUNCE_MS,
       label: "calendar",
-      read: () => invoke<CalendarModel>("read_calendar", { path: tab.path }),
+      read: () => invoke("read_calendar", { path: tab.path }),
       persist: (m) => invoke("save_calendar", { path: tab.path, model: m }),
     });
 

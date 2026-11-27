@@ -1,10 +1,7 @@
 import { commandService } from "@workspace/commands";
 import { invoke } from "@workspace/platform";
 import { resetSettings } from "../../features/settings";
-import {
-  requestObsidianImport,
-  type ObsidianImportStatus,
-} from "../../features/onboarding";
+import { requestObsidianImport } from "../../features/onboarding";
 
 let registered = false;
 
@@ -22,11 +19,11 @@ export function registerOnboardingCommands(): void {
 
   commandService.registerCommand("onboarding:revert-obsidian-import", async () => {
     try {
-      const status = await invoke<ObsidianImportStatus>("plan_obsidian_import", {
+      const status = await invoke("plan_obsidian_import", {
         force: false,
       });
       if (status.state !== "applied") return;
-      const report = await invoke<{ removed: string[]; preserved: string[] }>(
+      const report = await invoke(
         "revert_obsidian_import",
         { expected_generation: status.generation },
       );

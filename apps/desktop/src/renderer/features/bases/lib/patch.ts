@@ -22,5 +22,5 @@ export function patchBase(path: string, view: string | undefined, patch: BaseCon
 }
 
 export function createItem(path: string, view: string | undefined) {
-  return invoke<CreatedBaseItem>("create_base_item", { path, view });
+  return invoke("create_base_item", { path, view });
 }

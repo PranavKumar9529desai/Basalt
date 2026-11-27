@@ -37,6 +37,8 @@ export type { BaseRowError } from "./generated/types/BaseRowError";
 export type { TypedValue } from "./generated/types/TypedValue";
 export type { TagRenamePlan } from "./generated/types/TagRenamePlan";
 export type { ToggleTaskArgs } from "./generated/types/ToggleTaskArgs";
+export type { WorkspaceSnapshot } from "./generated/types/WorkspaceSnapshot";
+export type { BootResult } from "./generated/types/BootResult";
 
 export interface PlatformBridge {
   readonly runtime: "electron" | "web";
@@ -124,12 +126,6 @@ export function invoke<K extends TransportEndpoint>(
     ? [args?: AllEndpoints[K]["args"]]
     : [args: AllEndpoints[K]["args"]]
 ): Promise<AllEndpoints[K]["result"]>;
-export function invoke<T, K extends TransportEndpoint = TransportEndpoint>(
-  cmd: K,
-  ...args: Record<string, never> extends AllEndpoints[K]["args"]
-    ? [args?: AllEndpoints[K]["args"]]
-    : [args: AllEndpoints[K]["args"]]
-): Promise<T>;
 export function invoke(
   cmd: TransportEndpoint,
   args?: Record<string, unknown>,
@@ -157,7 +153,7 @@ export function suggestFiles({
   mode: "open" | "link";
   limit: number;
 }): Promise<Suggestion[]> {
-  return invoke<Suggestion[]>("suggest", { query, mode, limit });
+  return invoke("suggest", { query, mode, limit });
 }
 
 /** One image the paste plan references, before materialization. */
@@ -206,7 +202,7 @@ export function materializePasteAssets(
   notePath: string | null | undefined,
   assets: PasteAsset[],
 ): Promise<MaterializedPasteAsset[]> {
-  return invoke<MaterializedPasteAsset[]>("materialize_paste_assets", {
+  return invoke("materialize_paste_assets", {
     note_path: notePath ?? null,
     assets,
   });

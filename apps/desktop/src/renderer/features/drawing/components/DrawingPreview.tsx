@@ -47,7 +47,7 @@ export function DrawingPreview({ path, matchText, query = "" }: DrawingPreviewPr
     emptyMessage: "Empty drawing or no visible elements.",
     load: () =>
       getDrawingSvgPreview(
-        (p) => invoke<{ data_json: string }>("read_drawing", { path: p }),
+        (p) => invoke("read_drawing", { path: p }),
         path,
       ),
   });

@@ -32,12 +32,12 @@ childCount: number,
  * Leaf kind: extension-first deterministic classification from fast scan.
  * `None` for files with no document surface (images, PDFs, binaries).
  */
-leafKind: DocumentKind | null, 
+leafKind?: DocumentKind, 
 /**
  * Seconds since UNIX epoch of last modification time, if available.
  */
-mtime: number | null, 
+mtime?: number, 
 /**
  * Seconds since UNIX epoch of creation time, if available.
  */
-ctime: number | null, };
+ctime?: number, };

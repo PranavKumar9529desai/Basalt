@@ -1,5 +1,8 @@
 import { Throttler, RunOnceScheduler } from "@workspace/ui";
-import { invoke } from "@workspace/platform";
+import {
+  invoke,
+  type WorkspaceSnapshot as PersistedWorkspaceSnapshot,
+} from "@workspace/platform";
 import { useEffect, useRef } from "react";
 import { getPinnedCommands } from "@workspace/commands";
 import { useRecentsStore, useTabsStore, type LeafViewState } from "../../features/tabs";
@@ -10,7 +13,7 @@ import type { WorkspaceSnapshot } from "../../features/vault/types";
 import type { PersistedGraphState } from "../../features/graph/types";
 
 let currentTreeExpandedFolders: string[] = [];
-let currentGraphStates: Record<string, PersistedGraphState> = {};
+let currentGraphStates: Record<string, PersistedGraphState | undefined> = {};
 const saveThrottler = new Throttler();
 export const DEFAULT_WORKSPACE_SAVE_DEBOUNCE_MS = 1000;
 const saveScheduler = new RunOnceScheduler(() => {
@@ -99,7 +102,7 @@ export async function flushWorkspaceSaveNow(options?: { immediate?: boolean }): 
     }
   }
 
-  const snapshot: WorkspaceSnapshot = {
+  const snapshot: PersistedWorkspaceSnapshot = {
     version: 1,
     tabs: useTabsStore.getState().toWorkspaceSnapshot(),
     pinnedCommands: getPinnedCommands(),
@@ -111,7 +114,7 @@ export async function flushWorkspaceSaveNow(options?: { immediate?: boolean }): 
 
   try {
     await saveThrottler.queue(() =>
-      invoke<void>("save_workspace_snapshot", {
+      invoke("save_workspace_snapshot", {
         snapshot,
         immediate: options?.immediate ?? false,
       }),

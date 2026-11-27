@@ -1,3 +1,11 @@
+export interface ProcessMetricSample {
+  type: string;
+  pid: number;
+  rssKb: number;
+  privateKb?: number;
+  cpuPercent: number;
+}
+
 export interface HostEndpoints {
   host_open_url: { args: { url: string }; result: void };
   host_open_path: { args: { path: string }; result: void };
@@ -22,7 +30,10 @@ export interface HostEndpoints {
   open_vault_dialog: { args: { title?: string }; result: string | null };
   open_in_system: { args: { path: string }; result: string | void };
   flush_and_close: { args: Record<string, never>; result: void };
-  get_process_metrics: { args: Record<string, never>; result: unknown };
+  get_process_metrics: {
+    args: Record<string, never>;
+    result: ProcessMetricSample[];
+  };
   host_bench_session: { args: Record<string, unknown>; result: unknown };
 }
 

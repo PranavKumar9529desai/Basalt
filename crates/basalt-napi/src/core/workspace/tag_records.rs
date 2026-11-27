@@ -37,12 +37,16 @@ where
 #[serde(deny_unknown_fields)]
 pub struct TagRecordPatch {
     pub key: String,
+    #[ts(optional)]
     #[serde(default, deserialize_with = "deserialize_some")]
     pub color: Option<Option<String>>,
+    #[ts(optional)]
     #[serde(default, deserialize_with = "deserialize_some")]
     pub display: Option<Option<String>>,
+    #[ts(optional)]
     #[serde(default, deserialize_with = "deserialize_some")]
     pub description: Option<Option<String>>,
+    #[ts(optional)]
     #[serde(default)]
     pub pinned: Option<bool>,
 }

@@ -6,5 +6,5 @@ import type { KanbanBoard } from "../types";
  * (the shell loaded it for the preview), so this crosses IPC for the parse only.
  */
 export function parseKanbanPreview(content: string): Promise<KanbanBoard> {
-  return invoke<KanbanBoard>("parse_kanban_content", { content });
+  return invoke("parse_kanban_content", { content });
 }

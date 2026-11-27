@@ -37,7 +37,7 @@ export function useRecoveryTimeline(
   const load = useCallback(
     async (path: string): Promise<RecoveryVersion[]> => {
       const current = ++epoch.current;
-      const list = await invoke<RecoveryVersion[]>("list_recovery_versions", {
+      const list = await invoke("list_recovery_versions", {
         path,
       });
       if (current !== epoch.current) return list;

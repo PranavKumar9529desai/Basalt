@@ -1,9 +1,10 @@
 import { invoke } from "@workspace/platform";
+import { joinPath } from "@workspace/utils";
 import { useRouter } from "@tanstack/react-router";
 import type { FileNode } from "@workspace/ui/components/file-tree";
 import { useCallback, useMemo, useState } from "react";
 import { useDeleteFlow } from "../lib/deleteFlow";
-import type { BootResult, CreateNoteResult } from "../types";
+import type { CreateNoteResult } from "../types";
 
 type UntitledEndpoint =
   | "create_untitled_note"
@@ -106,7 +107,7 @@ export function useVaultMutations({
   const pickAndSetVault = useCallback(async () => {
     try {
       // Use the native Rust dialog command so we don't need the JS dialog plugin.
-      const chosen = await invoke<string | null>("open_vault_dialog");
+      const chosen = await invoke("open_vault_dialog");
       if (!chosen) return;
 
       setIsIndexing(true);
@@ -150,7 +151,7 @@ export function useVaultMutations({
 
   const getDefaultVaultParent = useCallback(async () => {
     try {
-      return await invoke<string | null>("get_default_vault_parent");
+      return await invoke("get_default_vault_parent");
     } catch {
       return null;
     }
@@ -158,7 +159,7 @@ export function useVaultMutations({
 
   const pickVaultParent = useCallback(async () => {
     try {
-      return await invoke<string | null>("open_vault_dialog", {
+      return await invoke("open_vault_dialog", {
         title: "Choose location for new vault",
       });
     } catch {
@@ -172,7 +173,7 @@ export function useVaultMutations({
         setIsIndexing(true);
         setStatus("Creating and initializing vault…");
 
-        await invoke<BootResult>("create_new_vault", {
+        await invoke("create_new_vault", {
           parent_path: parentPath,
           name,
         });
@@ -239,7 +240,7 @@ export function useVaultMutations({
       setError(null);
       setIsLoading(true);
       try {
-        return await invoke<CreateNoteResult>("create_note", {
+        return await invoke("create_note", {
           name,
           parent: parent ?? null,
         });
@@ -259,7 +260,7 @@ export function useVaultMutations({
         setError(null);
         setIsLoading(true);
         try {
-          return await invoke<CreateNoteResult>(command, {
+          return await invoke(command, {
             parent: parent ?? null,
           });
         } catch (err) {
@@ -281,10 +282,11 @@ export function useVaultMutations({
       setError(null);
       setIsLoading(true);
       try {
-        return await invoke<string>("create_folder", {
+        const result = await invoke("create_folder", {
           name,
           parent: parent ?? null,
         });
+        return result.success ? joinPath(parent ?? "", name) : null;
       } catch (err) {
         setError(String(err));
         return null;

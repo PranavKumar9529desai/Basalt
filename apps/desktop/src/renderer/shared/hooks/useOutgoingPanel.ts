@@ -116,7 +116,7 @@ export function useOutgoingPanel(): OutgoingPanel {
       return;
     }
     let current = true;
-    invoke<OutgoingUnlinkedMatch[]>("get_outgoing_unlinked_mentions", {
+    invoke("get_outgoing_unlinked_mentions", {
       path: targetPath,
     })
       .then((matches) => {

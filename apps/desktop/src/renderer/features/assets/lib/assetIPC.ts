@@ -8,16 +8,16 @@ import type {
 
 /** Fetch every non-markdown asset tracked in the vault. */
 export const fetchAssets = (): Promise<AssetInfo[]> =>
-  invoke<AssetInfo[]>("get_assets");
+  invoke("get_assets");
 
 /** Fetch the asset audit report (duplicates, orphans, sizes). */
 export const fetchAssetAudit = (): Promise<AuditReport> =>
-  invoke<AuditReport>("get_asset_audit");
+  invoke("get_asset_audit");
 
 /** Delete orphaned assets + consolidate duplicates. Returns counts. */
 export const cleanupAssets = (): Promise<CleanupResult> =>
-  invoke<CleanupResult>("cleanup_assets");
+  invoke("cleanup_assets");
 
 /** Bulk-reorganize all attachments per current org/naming rules. */
 export const reorganizeAssets = (): Promise<ReorganizeResult> =>
-  invoke<ReorganizeResult>("reorganize_assets");
+  invoke("reorganize_assets");

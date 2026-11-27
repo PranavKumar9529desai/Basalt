@@ -18,7 +18,7 @@ export function useNoteActions() {
   );
 
   const readNote = useCallback((path: string) => {
-    return invoke<string>("open_note", { path });
+    return invoke("open_note", { path });
   }, []);
 
   const saveNote = useCallback((path: string, content: string) => {

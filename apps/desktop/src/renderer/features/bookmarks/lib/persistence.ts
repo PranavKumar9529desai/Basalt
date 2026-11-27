@@ -119,8 +119,15 @@ function stripRuntimeIds(items: BookmarkItem[]): unknown[] {
 
 export async function loadBookmarksFromBackend(): Promise<BookmarkItem[]> {
   try {
-    const raw = await invoke<{ items?: unknown[] }>("load_bookmarks");
-    return ensureIds(raw?.items || []);
+    const raw: unknown = await invoke("load_bookmarks");
+    return ensureIds(
+      typeof raw === "object" &&
+        raw !== null &&
+        "items" in raw &&
+        Array.isArray(raw.items)
+        ? raw.items
+        : [],
+    );
   } catch (err) {
     console.error("[bookmarks] failed to load bookmarks:", err);
     return [];

@@ -33,7 +33,7 @@ export function useBacklinkMentions({
       return;
     }
     let current = true;
-    invoke<BacklinkEntry[]>("get_unlinked_mentions", { path: targetPath })
+    invoke("get_unlinked_mentions", { path: targetPath })
       .then((mentions) => {
         if (current) setUnlinkedMentions(mentions);
       })

@@ -51,7 +51,7 @@ export const searchContent = (
   limit: number,
   options?: SearchOptions,
 ): Promise<SearchContentResult> =>
-  invoke<SearchContentResult>("search_content", { query, limit, options });
+  invoke("search_content", { query, limit, options });
 
 /**
  * Quick switcher results, from the same suggester the `[[…]]` popup uses.
@@ -75,4 +75,4 @@ export const searchFiles = async (
 
 /** Read a file's text for the search preview pane. */
 export const openFileForPreview = (path: string): Promise<string> =>
-  invoke<string>("open_note", { path });
+  invoke("open_note", { path });

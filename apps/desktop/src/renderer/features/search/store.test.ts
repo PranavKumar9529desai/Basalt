@@ -27,6 +27,7 @@ vi.mock("@workspace/platform", () => {
 const content = (path: string, title: string): FileMatch => ({
   path,
   title,
+  leafKind: null,
   score: 1,
   matches: [
     {

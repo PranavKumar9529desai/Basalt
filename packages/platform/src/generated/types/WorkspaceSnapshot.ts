@@ -6,4 +6,4 @@ import type { TabsWorkspaceSnapshot } from "./TabsWorkspaceSnapshot";
  * A consolidated, typed snapshot of the vault's workspace.
  * Stored in `.basalt/workspace.redb` as an atomic ACID record.
  */
-export type WorkspaceSnapshot = { version: number, tabs?: TabsWorkspaceSnapshot, pinnedCommands: Array<string>, treeExpandedFolders: Array<string>, graphStates: { [key in string]?: PersistedGraphState }, recentTemplates: Array<string>, recentFiles: Array<string>, };
+export type WorkspaceSnapshot = { version: number, tabs?: TabsWorkspaceSnapshot, pinnedCommands?: Array<string>, treeExpandedFolders?: Array<string>, graphStates?: { [key in string]?: PersistedGraphState }, recentTemplates?: Array<string>, recentFiles?: Array<string>, };

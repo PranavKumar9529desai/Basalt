@@ -41,7 +41,7 @@ export async function readNote(args: {
     );
   }
 
-  const full = await invoke<string>("read_file", { path: args.path });
+  const full = await invoke("read_file", { path: args.path });
   const text = typeof full === "string" ? full : String(full ?? "");
   const range = sliceLines(text, args.startLine, args.endLine);
   const clamped = clampText(range.text);
@@ -68,7 +68,7 @@ async function fetchFileRows(
   query: string,
   limit: number,
 ): Promise<Array<{ path: string; title: string; score: number }>> {
-  const rows = await invoke<Array<{ path: string; title: string; score: number }>>("search_files", {
+  const rows = await invoke("search_files", {
     query,
     limit,
   });

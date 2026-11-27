@@ -22,7 +22,7 @@ export async function insertTemplate(name: string): Promise<void> {
   const view = findActiveMarkdownEditor();
   if (!view) return; // nothing to insert into — command stays silent
 
-  const raw = await invoke<string>("read_template", { name });
+  const raw = await invoke("read_template", { name });
   const expanded = expandTemplate(raw, {
     title: activeNoteTitle(findActiveMarkdownEditor()),
     now: new Date(),

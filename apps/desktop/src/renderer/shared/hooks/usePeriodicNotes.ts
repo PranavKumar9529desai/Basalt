@@ -80,7 +80,7 @@ export async function openPeriodicNoteAt(
   let content = "";
   if (config.template) {
     try {
-      const raw = await invoke<string>("read_template", {
+      const raw = await invoke("read_template", {
         name: config.template,
       });
       const weekStartSetting = getSetting("calendarWeekStart");
@@ -102,7 +102,7 @@ export async function openPeriodicNoteAt(
     }
   }
 
-  const result = await invoke<{ path: string; name: string }>(
+  const result = await invoke(
     "open_daily_note",
     { parent: config.folder, name: fileName, content },
   );

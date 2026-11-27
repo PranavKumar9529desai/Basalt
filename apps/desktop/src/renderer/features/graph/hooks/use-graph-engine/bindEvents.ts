@@ -56,7 +56,7 @@ export function bindInteractions(ctx: EngineContext): Interactions {
     setHover: ctx.setHover,
     setPreview: ctx.setPreview,
     setQuery: ctx.setQuery,
-    openFile: (path) => invoke<string>("open_note", { path }),
+    openFile: (path) => invoke("open_note", { path }),
     toScreen: (wx, wy) => toScreen(wx, wy, ctx.viewRef.current),
     toWorld: (sx, sy) => toWorld(sx, sy, ctx.viewRef.current),
   });

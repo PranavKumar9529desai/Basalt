@@ -1,4 +1,4 @@
-import { invoke, type TagRenamePlan } from "@workspace/platform";
+import { invoke } from "@workspace/platform";
 import { useViewServices, type ViewServices } from "@workspace/views";
 import { useEffect, useMemo, useState, type FC } from "react";
 import {
@@ -92,12 +92,12 @@ export const TagsView: FC = () => {
 
   useEffect(() => {
     let cancelled = false;
-    void invoke<string[]>("get_untagged_notes")
+    void invoke("get_untagged_notes")
       .then((notes) => {
         if (!cancelled) setUntaggedCount(notes.length);
       })
       .catch(() => undefined);
-    void invoke<{ tags: number; singletons: number }>("get_tag_hygiene")
+    void invoke("get_tag_hygiene")
       .then((value) => {
         if (!cancelled) setHygiene(value);
       })
@@ -134,7 +134,7 @@ export const TagsView: FC = () => {
 
     setIsOperating(true);
     try {
-      const plan = await invoke<TagRenamePlan>("plan_tag_rename", {
+      const plan = await invoke("plan_tag_rename", {
         old_tag: renamingTag,
         new_tag: clean,
       });
@@ -228,8 +228,8 @@ export const TagsView: FC = () => {
     try {
       const notes =
         tag === null
-          ? await invoke<string[]>("get_untagged_notes")
-          : await invoke<string[]>("get_tag_notes", { tag, include_descendants: includeDescendants });
+          ? await invoke("get_untagged_notes")
+          : await invoke("get_tag_notes", { tag, include_descendants: includeDescendants });
       setBrowse({ tag, notes });
     } catch (err) {
       setError(String(err));

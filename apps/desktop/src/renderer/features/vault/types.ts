@@ -3,7 +3,6 @@
  * "camelCase") is applied on the Rust side — keep both sides in sync.
  */
 import type { DocumentKind } from "@workspace/views";
-import type { TabsWorkspaceSnapshot } from "../tabs/types";
 import type { PersistedGraphState } from "../graph/types";
 
 /**
@@ -12,10 +11,10 @@ import type { PersistedGraphState } from "../graph/types";
  */
 export interface WorkspaceSnapshot {
   version: number;
-  tabs?: TabsWorkspaceSnapshot;
+  tabs?: unknown;
   pinnedCommands?: string[];
   treeExpandedFolders?: string[];
-  graphStates?: Record<string, PersistedGraphState>;
+  graphStates?: Record<string, PersistedGraphState | undefined>;
   recentTemplates?: string[];
   recentFiles?: string[];
 }
@@ -66,7 +65,7 @@ export interface FlatTreeNode {
   childCount: number;
 
   /** Indexed leaf kind, if available. */
-  leafKind?: DocumentKind | null;
+  leafKind?: DocumentKind;
 
   /** Seconds since UNIX epoch of last modification time, if available. */
   mtime?: number;

@@ -11,11 +11,7 @@ import { createElement } from "react";
 import {
   editorControllerRegistry,
 } from "../../features/editor";
-import {
-  refreshVaultTree,
-  useVaultTreeStore,
-  type CreateNoteResult,
-} from "../../features/vault";
+import { refreshVaultTree, useVaultTreeStore } from "../../features/vault";
 import { useTabsStore } from "../../features/tabs";
 import { absoluteVaultPath } from "../actions/absoluteVaultPath";
 import { openNote, revealFolder } from "../actions/workspaceActions";
@@ -44,7 +40,7 @@ async function createNote(mode: LeafMode): Promise<void> {
   await withActiveNote(
     "[vaultFileCommands] create_untitled_note failed:",
     async (note) => {
-      const result = await invoke<CreateNoteResult>("create_untitled_note", {
+      const result = await invoke("create_untitled_note", {
         parent: dirname(note.path) || null,
       });
       if (!result) return;

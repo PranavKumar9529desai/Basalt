@@ -12,7 +12,7 @@ export function useVaultSwitcher(
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    invoke<VaultRegistryEntry[]>("list_vaults")
+    invoke("list_vaults")
       .then((list) => {
         if (!cancelled) setVaults(list);
       })

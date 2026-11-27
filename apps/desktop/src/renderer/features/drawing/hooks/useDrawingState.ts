@@ -7,7 +7,6 @@ import {
 } from "../lib/benchHook";
 import { useDebouncedDocument, type ViewTabInfo } from "@workspace/views";
 import type {
-  DrawingPayload,
   DrawingViewMode,
   ExcalidrawAppStateStub,
   ExcalidrawElementStub,
@@ -104,7 +103,7 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
       };
 
       try {
-        const payload = await invoke<DrawingPayload>("read_drawing", {
+        const payload = await invoke("read_drawing", {
           path: tab.path,
         });
         if (isCancelled) return;
@@ -181,7 +180,7 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
     if (viewMode === "canvas") {
       // Canvas → raw: ask Rust to serialize the scene into the hybrid format.
       try {
-        const generated = await invoke<string>("serialize_drawing", {
+        const generated = await invoke("serialize_drawing", {
           data_json: buildSceneJson(),
           existing_markdown: rawMarkdown,
         });
@@ -193,7 +192,7 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
     } else {
       // Raw → canvas: ask Rust to parse the markdown back into a scene.
       try {
-        const parsed = await invoke<DrawingPayload>("parse_drawing", {
+        const parsed = await invoke("parse_drawing", {
           content: rawMarkdown,
         });
         const scene = JSON.parse(

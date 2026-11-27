@@ -1,4 +1,5 @@
 import type { LeafMode } from "@workspace/utils";
+import type { DocumentKind } from "@workspace/views";
 import type { FrontmatterModel } from "@workspace/editor/types";
 import type { LinkTargetKind, QueryResult, TaskQuery } from "@workspace/editor";
 
@@ -35,7 +36,7 @@ export interface LineMatch {
 export interface FileMatch {
   path: string;
   title: string;
-  leafKind?: string;
+  leafKind: DocumentKind | null;
   score: number;
   matches: LineMatch[];
 }

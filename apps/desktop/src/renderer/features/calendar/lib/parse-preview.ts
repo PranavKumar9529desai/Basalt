@@ -6,5 +6,5 @@ import type { CalendarModel } from "../types";
  * (the shell loaded it for the preview), so this crosses IPC for the parse only.
  */
 export function parseCalendarPreview(content: string): Promise<CalendarModel> {
-  return invoke<CalendarModel>("parse_calendar_content", { content });
+  return invoke("parse_calendar_content", { content });
 }
