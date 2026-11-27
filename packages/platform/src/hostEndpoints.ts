@@ -10,7 +10,7 @@ export interface HostEndpoints {
     result: { rgba: string; width: number; height: number } | null;
   };
   host_clipboard_read_payload: { args: Record<string, never>; result: unknown };
-  host_clipboard_write_image: { args: { base64: string }; result: void };
+  host_clipboard_write_image: { args: { data: string }; result: void };
   host_widget_mint: { args: Record<string, unknown>; result: unknown };
   host_window: { args: { action: string }; result: unknown };
   host_spellcheck_get_languages: {

@@ -15,7 +15,7 @@
 import { invoke } from "@workspace/platform";
 import { openUrl } from "@workspace/platform";
 import { useMemo } from "react";
-import type { QueryResult, TaskQuery } from "@workspace/editor";
+import type { QueryResult } from "@workspace/editor";
 import type { ViewServices } from "@workspace/views";
 import { parseFrontmatter } from "../../features/editor";
 import type { PreviewDeps } from "../../features/search";
@@ -28,15 +28,8 @@ export function usePreviewDeps(
   return useMemo<PreviewDeps>(
     () => ({
       parseFrontmatter,
-      runQuery: (dql: string) =>
-        invoke<QueryResult>("run_query", {
-          dql,
-          path: "",
-        }),
-      runTasksQuery: (query: TaskQuery) =>
-        invoke<QueryResult>("get_tasks", {
-          query,
-        }),
+      runQuery: (dql: string) => invoke<QueryResult>("run_query", { dql }),
+      runTasksQuery: () => invoke<QueryResult>("get_tasks"),
       resolveAsset: viewServices.resolveAsset ?? (() => null),
       resolveLinkTargetKind: (target) =>
         findLinkTarget(target)?.type ?? "unresolved",

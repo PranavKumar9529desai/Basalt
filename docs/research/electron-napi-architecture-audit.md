@@ -159,7 +159,7 @@ Concretely:
 > **Status: superseded by [ADR-0119](../adr/foundations/0119-single-source-core-seam.md)** —
 > the string router remains, but Rust is now the single source for the endpoint
 > table and its typed TS contract (`packages/platform/src/generated/core-contract.ts`),
-> with snake_case wire fields and `deny_unknown_fields`. The earlier `handlers.rs`
+> with typed args and `deny_unknown_fields`. The earlier `handlers.rs`
 > and `gen-ipc.mjs` stages described below no longer exist.
 
 ### Theory

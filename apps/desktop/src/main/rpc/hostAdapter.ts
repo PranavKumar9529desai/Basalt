@@ -36,7 +36,7 @@ const HOST_COMMANDS: Record<HostEndpoint, true> = {
   host_bench_session: true,
 };
 
-export function isHostCommand(command: string): boolean {
+export function isHostCommand(command: string): command is HostEndpoint {
   return Object.hasOwn(HOST_COMMANDS, command);
 }
 
@@ -123,7 +123,7 @@ async function readClipboardPayload(): Promise<ClipboardPayload> {
 }
 
 export async function handleHostCommand(
-  command: string,
+  command: HostEndpoint,
   payload: unknown,
   window: BrowserWindow | null,
 ): Promise<unknown> {
@@ -326,6 +326,6 @@ export async function handleHostCommand(
     }
 
     default:
-      return null;
+      throw new Error(`unhandled host command: ${command}`);
   }
 }

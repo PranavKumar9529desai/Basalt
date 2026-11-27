@@ -303,7 +303,7 @@ export function createNoteIO({
         }>("save_attachment", {
           name: filename,
           data: Array.from(data),
-          notePath,
+          note_path: notePath,
           rgba,
         });
         void refreshTree?.();
@@ -335,7 +335,7 @@ export function createNoteIO({
         const result = await invoke<NormalizePasteResult>("normalize_paste", {
           html,
           plain: plain ?? "",
-          sourceUrl: sourceUrl ?? null,
+          source_url: sourceUrl ?? null,
         });
         const warning = result.warnings[0];
         if (warning) setStatus(warning);
@@ -432,8 +432,8 @@ export function createNoteIO({
           path: string;
           name: string;
         }>("copy_attachment_from_path", {
-          sourcePath: uri,
-          notePath,
+          source_path: uri,
+          note_path: notePath,
         });
         void refreshTree?.();
         // The paste pipeline inserts this string verbatim — emit the embed.
