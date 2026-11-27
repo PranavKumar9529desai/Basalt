@@ -39,8 +39,10 @@ why these bugs take hours.
      (`widget-churn`, `measure-loop`, `update-storm`, `plugin-crash`,
      `height-samples`, `decoration-churn`), measure requests by site.
    - `lens_widgets` — per-spec `constructs / toDOM / updateDOM / destroys /
-     eqHits / eqMisses / domBalance`. A `toDOM` count that tracks keystrokes is
-     wasted DOM work; a positive `domBalance` is a leak.
+     eqHits / eqMisses / domBalance`, plus the same rebuild block as
+     `lens_state` (nodes visited, bytes materialised, ranges, reuse). A `toDOM`
+     count that tracks keystrokes is wasted DOM work; a positive `domBalance`
+     is a leak.
 2. **Only then measure cost.** `bun run agent:profile --tool cpu --ms 2000`
    while reproducing. A CPU profile is aggregate: V8 reports the shared
    `BlockWidget` function for every spec, so per-spec cost comes from

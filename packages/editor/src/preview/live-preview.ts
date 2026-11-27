@@ -55,6 +55,7 @@ import type { PreviewWindow } from "./collector";
 import { pointerHoldExtension, pointerHoldField } from "./pointer-hold";
 import { compositionExtension, compositionField } from "./composition";
 import { calloutFoldField } from "./callout-fold";
+import { endSpan, startSpan } from "../perf/lens/spans";
 
 export const LIVE_PREVIEW_THEME = [
   CODE_BLOCKS_THEME,
@@ -192,6 +193,11 @@ export const livePreviewField = StateField.define<PreviewBuild>({
   },
 
   update(value, tr) {
+    const startedAt = startSpan();
+    const finishSpan = (result: PreviewBuild): PreviewBuild => {
+      endSpan("preview-window", startedAt);
+      return result;
+    };
     let window = value.window;
     let mode = value.mode;
     let hasFocus = value.hasFocus;
@@ -239,9 +245,9 @@ export const livePreviewField = StateField.define<PreviewBuild>({
         mapped.hasFocus === hasFocus &&
         mapped.mode === mode
       ) {
-        return mapped;
+        return finishSpan(mapped);
       }
-      return { ...mapped, window, hasFocus, mode };
+      return finishSpan({ ...mapped, window, hasFocus, mode });
     }
 
     if (
@@ -253,7 +259,7 @@ export const livePreviewField = StateField.define<PreviewBuild>({
       !pointerHoldChanged &&
       !forced
     ) {
-      return value;
+      return finishSpan(value);
     }
 
     const next = buildPreviewWindow(tr.state, window, {
@@ -270,15 +276,15 @@ export const livePreviewField = StateField.define<PreviewBuild>({
     if (
       shouldKeepPreviousBuild(value, next, coverage ?? window, tr.docChanged)
     ) {
-      return {
+      return finishSpan({
         ...value,
         hasFocus,
         mode,
         complete: false,
-      };
+      });
     }
 
-    return next;
+    return finishSpan(next);
   },
 
   provide: (field) => [

@@ -921,9 +921,23 @@ _Avoid_: bench sweep, benchmark batch
 
 ## Agent tooling
 
-Named dev instruments are proper nouns, not domain terms: `Lens` (editor
-recorder), `Watchdog` (performance guard) and `Witness` (video recorder) are
-documented in `scripts/agent/README.md`.
+Named dev instruments are proper nouns, not domain terms. Each has one reach
+and a stated edge; the authoritative contract lives in `scripts/agent/README.md`
+and `.agents/skills/basalt-agent-tools/SKILL.md`, which agree with the catalog.
+
+- `Lens` — editor recorder for one attached view: widget lifecycle, frame and
+  measure counts, the window rebuild signature (builds, nodes visited, bytes
+  materialised, ranges emitted, widget-bearing ranges, DOM reuse, identity hit
+  rate), named structural flags for a whole-note walk with observed numbers,
+  and diagnostic phase spans at the seams Basalt owns. Outside its reach: CPU
+  attribution, other views and cross-machine cost — use `agent:profile` or the
+  benchmark harness, and `preview_state` for a build's concealed ranges.
+- `Watchdog` — main-thread performance guard: blocked tasks over the threshold
+  and frame gaps in `watchdog-report.md`. Outside its reach: which keystroke or
+  widget did the work — `Lens` holds that structure.
+- `Witness` — video recorder: viewport frames for human review. Outside its
+  reach: facts and comparable numbers — probe first, record second, and bench
+  for cost, since capture perturbs timing.
 
 **agent tool**:
 A named, schema-described capability the running app exposes to a coding agent; it reads or drives the app's own stores, commands and IPC endpoints, never the DOM.

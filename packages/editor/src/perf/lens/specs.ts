@@ -7,6 +7,18 @@
  */
 import type { SpecSummary, WidgetEvent } from "./types";
 
+/** Finalize every row's mean once, so every owner of a reduction agrees. */
+function finish(rows: Map<string, SpecSummary>): SpecSummary[] {
+  for (const row of rows.values()) {
+    if (row.toDom > 0) {
+      row.avgToDomMs = Math.round((row.toDomMs / row.toDom) * 1000) / 1000;
+    }
+  }
+  return [...rows.values()].sort(
+    (a, b) => b.constructs + b.toDom - (a.constructs + a.toDom),
+  );
+}
+
 export function summarizeSpecs(events: readonly WidgetEvent[]): SpecSummary[] {
   const rows = new Map<string, SpecSummary>();
   for (const event of events) {
@@ -43,12 +55,37 @@ export function summarizeSpecs(events: readonly WidgetEvent[]): SpecSummary[] {
     } else if (event.kind === "eqHit") row.eqHits += 1;
     else row.eqMisses += 1;
   }
-  for (const row of rows.values()) {
-    if (row.toDom > 0) {
-      row.avgToDomMs = Math.round((row.toDomMs / row.toDom) * 1000) / 1000;
+  return finish(rows);
+}
+
+/**
+ * Combine independent per-row reductions into one rollup. The benchmark harness
+ * owns this rather than the interactive ledger: summing here cannot overwrite
+ * an earlier measurement row when a later scenario clears the ledger.
+ */
+export function mergeSpecSummaries(
+  groups: readonly (readonly SpecSummary[])[],
+): SpecSummary[] {
+  const rows = new Map<string, SpecSummary>();
+  for (const group of groups) {
+    for (const spec of group) {
+      let row = rows.get(spec.specId);
+      if (!row) {
+        row = { ...spec };
+        rows.set(spec.specId, row);
+        continue;
+      }
+      row.constructs += spec.constructs;
+      row.toDom += spec.toDom;
+      row.domUpdates += spec.domUpdates;
+      row.destroys += spec.destroys;
+      row.eqHits += spec.eqHits;
+      row.eqMisses += spec.eqMisses;
+      row.domBalance += spec.domBalance;
+      row.toDomMs += spec.toDomMs;
+      row.updateDomMs += spec.updateDomMs;
+      row.destroyMs += spec.destroyMs;
     }
   }
-  return [...rows.values()].sort(
-    (a, b) => b.constructs + b.toDom - (a.constructs + a.toDom),
-  );
+  return finish(rows);
 }

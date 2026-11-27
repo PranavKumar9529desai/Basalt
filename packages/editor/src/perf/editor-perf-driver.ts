@@ -130,6 +130,12 @@ export function percentile(sorted: number[], p: number): number {
   return sorted[idx];
 }
 
+/** Nearest rank selects the last sample at this n, so the percentile is the
+ *  raw maximum rather than a tail estimate. */
+export function nearestRankReachesMax(n: number, p: number): boolean {
+  return n > 0 && Math.ceil(p * n) >= n;
+}
+
 let measureCount = 0;
 const instrumented = new WeakSet<EditorView>();
 
@@ -183,6 +189,7 @@ export const editorPerfDriver = {
   scrollAnchorIntoViewSync,
   captureResources,
   percentile,
+  nearestRankReachesMax,
   resetMeasureCount,
   getMeasureCount,
   instrumentRequestMeasure,

@@ -29,6 +29,7 @@ import {
   resetMeasureSites,
   setMeasuresEnabled,
 } from "./measures";
+import { phaseSpans, resetSpans, setSpansEnabled } from "./spans";
 import { inspectInternals, resetInternals } from "./internals";
 import { summarizeSpecs } from "./specs";
 import { evaluate, LOOP_WARNING } from "./sentinel";
@@ -36,13 +37,22 @@ import { docViewSnapshot, overlayRects } from "./docview";
 import {
   applyReplay,
   formatReplayFixture,
+  formatReplayFixtureFromRow,
   noteTransaction,
   replaySteps,
+  setReplaySeed,
   startReplay,
   stopReplay,
 } from "./replay";
 import { formatLensReport } from "./report";
-import type { LensSnapshot } from "./types";
+import {
+  rebuildStats,
+  resetRebuildStats,
+  widgetDomReuse,
+  widgetEqHitRate,
+} from "../rebuild-stats";
+import { livePreviewField } from "../../preview/live-preview";
+import type { LensRebuild, LensSnapshot } from "./types";
 
 interface Session {
   view: EditorView;
@@ -87,8 +97,43 @@ function totals() {
   return out;
 }
 
+/** The window the preview actually decorated, and the widgets in it. Read from
+ *  the live field: a stale or document-wide field cannot give a fair baseline
+ *  for the work counters. */
+function decoratedWindow(view: EditorView) {
+  const field = view.state.field(livePreviewField, false);
+  let renderedWidgets = 0;
+  if (field) {
+    field.decorations.between(
+      field.window.from,
+      field.window.to,
+      (_from, _to, deco) => {
+        if ((deco.spec as { widget?: unknown }).widget) renderedWidgets += 1;
+      },
+    );
+  }
+  return {
+    windowBytes: Math.max(
+      1,
+      field ? field.window.to - field.window.from : view.state.doc.length,
+    ),
+    docBytes: view.state.doc.length,
+    renderedWidgets,
+  };
+}
+
 function snapshot(view?: EditorView): LensSnapshot {
-  const internals = view ? inspectInternals(view) : null;
+  const activeView = view ?? session?.view ?? null;
+  const internals = activeView ? inspectInternals(activeView) : null;
+  const rebuild: LensRebuild = {
+    builds: rebuildStats.builds,
+    nodesVisited: rebuildStats.nodesVisited,
+    docBytesVisited: rebuildStats.docBytesVisited,
+    ranges: rebuildStats.ranges,
+    widgetRanges: rebuildStats.widgetRanges,
+    domReuse: widgetDomReuse(),
+    eqHitRate: widgetEqHitRate(),
+  };
   return {
     attached: session !== null,
     totals: totals(),
@@ -96,12 +141,16 @@ function snapshot(view?: EditorView): LensSnapshot {
     widgetEvents: widgetEvents(),
     measures: measureSites(),
     specSummary: summarizeSpecs(widgetEvents()),
+    rebuild,
+    phaseSpans: phaseSpans(),
     internals: internals?.internals ?? null,
     flags: [
       ...evaluate({
         frames: frames(),
         events: widgetEvents(),
         warnings: session?.warnings ?? [],
+        rebuild,
+        ...(activeView ? decoratedWindow(activeView) : {}),
       }),
       ...(internals?.flags ?? []),
     ],
@@ -142,8 +191,10 @@ function attach(view: EditorView): void {
   startFrames();
   setLedgerEnabled(true);
   setMeasuresEnabled(true);
+  setSpansEnabled(true);
   resetMeasureSites();
   resetInternals();
+  resetRebuildStats();
   clearWidgetEvents();
   session = {
     view,
@@ -162,6 +213,7 @@ function detach(): void {
   stopFrames();
   setLedgerEnabled(false);
   setMeasuresEnabled(false);
+  setSpansEnabled(false);
   current.restoreWarn();
   try {
     current.view.dispatch({
@@ -185,6 +237,9 @@ function toggle(view: EditorView): boolean {
 function reset(): void {
   clearWidgetEvents();
   resetMeasureSites();
+  resetSpans();
+  resetInternals();
+  resetRebuildStats();
   if (session) {
     stopFrames();
     startFrames();
@@ -207,7 +262,11 @@ function attachedView(): EditorView | null {
 }
 
 function formatReport(view?: EditorView): string {
-  return formatLensReport(snapshot(), view ? docViewSnapshot(view).nodes : undefined);
+  const activeView = view ?? session?.view ?? null;
+  return formatLensReport(
+    snapshot(activeView ?? undefined),
+    activeView ? docViewSnapshot(activeView).nodes : undefined,
+  );
 }
 
 const replay = {
@@ -216,6 +275,8 @@ const replay = {
   steps: replaySteps,
   apply: applyReplay,
   fixture: formatReplayFixture,
+  fixtureFromRow: formatReplayFixtureFromRow,
+  setSeed: setReplaySeed,
 };
 
 /** One surface: the whole tool is `lens.*`, so a caller never reaches into a
@@ -241,12 +302,22 @@ function docView(view: EditorView) {
   return docViewSnapshot(view);
 }
 
+export { phaseSpanLabel } from "./report";
 
 export type {
   LensSnapshot,
   FrameRecord,
   WidgetEvent,
   SpecSummary,
+  LensRebuild,
+  LensPhase,
+  LensPhaseSpan,
 } from "./types";
 export type { DocViewNode, OverlayRect } from "./docview";
-export type { ReplayStep } from "./replay";
+export type {
+  ReplayStep,
+  ReplayContext,
+  ReplayRowSource,
+  ReplayWindow,
+  ReplayDocSeed,
+} from "./replay";

@@ -76,11 +76,7 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
     void (async () => {
       try {
         const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-        const source = lens.replay.fixture(
-          `lens replay ${stamp}`,
-          steps,
-          "extensions: [livePreviewPlugin]",
-        );
+        const source = lens.replay.fixture(`lens replay ${stamp}`, steps);
         const path = await writeReport(
           `editor-lens-replay-${stamp}.test.ts`,
           source,

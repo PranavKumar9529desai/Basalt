@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { EditorState } from "@codemirror/state";
-import { EditorState as State } from "@codemirror/state";
+import { EditorState as State, Transaction } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import { createEditorState } from "../_helpers/parse-markdown";
@@ -15,6 +15,7 @@ import { iterateWindow } from "../../src/preview/collector/window";
 import {
   buildPreviewState,
   buildPreviewWindow,
+  type PreviewWindow,
 } from "../../src/preview/collector";
 import {
   livePreviewField,
@@ -78,6 +79,56 @@ function windowLines(state: EditorState, first: number, last: number) {
     from: state.doc.line(first).from,
     to: state.doc.line(Math.min(last, state.doc.lines)).to,
   };
+}
+
+/** `blocks` fixtures share their head at every size, so one caret and one
+ *  window address the same table in both notes. */
+function typeBesideWidget(sizeBytes: number) {
+  const doc = generateShapedDoc(sizeBytes, "blocks");
+  const window: PreviewWindow = { from: 0, to: 4000 };
+
+  let caret = -1;
+  syntaxTree(stateFor(doc)).iterate({
+    enter(node) {
+      if (caret === -1 && node.type.name === "Table") caret = node.to;
+    },
+  });
+  if (caret < 0 || caret >= window.to) {
+    throw new Error("fixture has no table inside the preview window");
+  }
+
+  const state = createEditorState(doc, {
+    selection: caret,
+    extensions: [livePreviewPlugin, ...widgets],
+  });
+  const host = document.createElement("div");
+  document.body.appendChild(host);
+  const view = new EditorView({ state, parent: host });
+  try {
+    view.dispatch({
+      effects: setPreviewWindow.of({
+        window,
+        coverage: window,
+        mode: "window",
+      }),
+    });
+    resetRebuildStats();
+    view.dispatch({
+      changes: { from: caret, insert: "x" },
+      selection: { anchor: caret + 1 },
+      annotations: Transaction.userEvent.of("input.type"),
+    });
+    return {
+      window: view.state.field(livePreviewField).window,
+      nodes: rebuildStats.nodesVisited,
+      bytes: rebuildStats.docBytesVisited,
+      builds: rebuildStats.builds,
+      widgetRanges: rebuildStats.widgetRanges,
+    };
+  } finally {
+    view.destroy();
+    host.remove();
+  }
 }
 
 describe("iterateWindow", () => {
@@ -152,6 +203,19 @@ describe("buildPreviewWindow", () => {
 });
 
 describe("livePreviewField window bridge", () => {
+  it("keeps work flat across note lengths at the wired keystroke path (ADR-012: preview build cost is a function of the preview window, not the note)", () => {
+    const small = typeBesideWidget(20 * 1024);
+    const large = typeBesideWidget(100 * 1024);
+
+    expect(small.window).toEqual(large.window);
+    expect(small.builds).toBe(1);
+    expect(large.builds).toBe(1);
+    expect(small.widgetRanges).toBeGreaterThan(0);
+    expect(large.widgetRanges).toBeGreaterThan(0);
+    expect(large.nodes).toBe(small.nodes);
+    expect(large.bytes).toBe(small.bytes);
+  });
+
   it("decorates exactly the window handed to it", () => {
     const doc = generateShapedDoc(100 * 1024, "blocks");
     const state = stateFor(doc);

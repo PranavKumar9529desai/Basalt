@@ -45,6 +45,7 @@ import {
 import { makeCollector } from "./range-collector";
 import { iterateWindow, clampWindow, type PreviewWindow } from "./window";
 import { noteDocBytes, rebuildStats } from "../../perf/rebuild-stats";
+import { endSpan } from "../../perf/lens/spans";
 import type { PreviewBuild } from "./preview-state";
 import { dispatchNodeCategory } from "./dispatch";
 import { unparsedPlaceholder } from "../unparsed-placeholder";
@@ -75,6 +76,10 @@ export function buildPreviewWindow(
 ): PreviewBuild {
   rebuildStats.builds += 1;
   const t0 = performance.now();
+  const finishSpanned = (build: PreviewBuild): PreviewBuild => {
+    endSpan("preview-build", t0);
+    return build;
+  };
   editorBenchmarkState.onTraceMark?.("preview-walk start");
   const doc = state.doc;
   const w = clampWindow(doc.length, window);
@@ -85,7 +90,7 @@ export function buildPreviewWindow(
   // Source mode: raw markdown, syntax highlighting only. The preview engine
   // contributes no decorations at all; CM's highlighter keeps the colors.
   if (renderMode === "source") {
-    return {
+    return finishSpanned({
       decorations: Decoration.none,
       atomicRanges: Decoration.none,
       codeBlockRanges: [],
@@ -93,7 +98,7 @@ export function buildPreviewWindow(
       hasFocus: opts.hasFocus ?? false,
       mode: documentMode ? "document" : "window",
       complete: true,
-    };
+    });
   }
 
   // Parse only as far as the window needs. Large notes are budgeted to ~1
@@ -116,7 +121,7 @@ export function buildPreviewWindow(
         `[live-preview] no parse for window ${w.from}-${w.to} treeLen=${tree.length}`,
       );
     }
-    return {
+    return finishSpanned({
       decorations: Decoration.none,
       atomicRanges: Decoration.none,
       codeBlockRanges: [],
@@ -124,7 +129,7 @@ export function buildPreviewWindow(
       hasFocus: opts.hasFocus ?? false,
       mode: documentMode ? "document" : "window",
       complete: false,
-    };
+    });
   }
 
   /** End of parsed input; ranges at/after it may be truncated. */
@@ -308,7 +313,7 @@ export function buildPreviewWindow(
   sortCodeBlockRanges(ctx.codeBlockRanges);
   logWalkBenchmark(state, doc, t0);
   editorBenchmarkState.onTraceMark?.("preview-walk end");
-  return {
+  return finishSpanned({
     decorations: finish(),
     atomicRanges: finishAtomic(),
     codeBlockRanges: ctx.codeBlockRanges,
@@ -316,7 +321,7 @@ export function buildPreviewWindow(
     hasFocus: opts.hasFocus ?? false,
     mode: documentMode ? "document" : "window",
     complete,
-  };
+  });
 }
 
 /**
