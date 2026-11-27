@@ -31,7 +31,7 @@ pub fn write_dev_report(file_name: String, contents: String) -> Result<String, A
 /// the residuals measures clock skew + IPC latency, so the report can say
 /// how much to trust a cross-domain subtraction instead of silently mixing
 /// two clocks (which produced a 46-minute "TTI" and a bogus 127 ms gap).
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, ts_rs::TS)]
 pub struct ClockAnchor {
     process_epoch_ms: u64,
     uptime_ms: u64,

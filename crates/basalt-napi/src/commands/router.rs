@@ -5,7 +5,7 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
     crate::ipc_stats::record_call(&payload, false);
     let spec = crate::ipc::manifest::find(cmd)
         .ok_or_else(|| napi::Error::from_reason(format!("Unknown command: {cmd}")))?;
-    let st = crate::State(crate::get_state());
+    let st = crate::get_state();
     let outcome = std::panic::AssertUnwindSafe((spec.handler)(st, payload))
         .catch_unwind()
         .await;
@@ -29,7 +29,7 @@ pub async fn route_invoke_binary(cmd: &str, payload: Value) -> napi::Result<std:
     crate::ipc_stats::record_call(&payload, true);
     let spec = crate::ipc::manifest::find_bulk(cmd)
         .ok_or_else(|| napi::Error::from_reason(format!("Unknown binary command: {cmd}")))?;
-    let st = crate::State(crate::get_state());
+    let st = crate::get_state();
     let outcome = std::panic::AssertUnwindSafe((spec.handler)(st, payload))
         .catch_unwind()
         .await;
@@ -77,4 +77,64 @@ pub fn cached_binary(cmd: &str) -> napi::Result<Option<std::sync::Arc<[u8]>>> {
         });
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod seam_tests {
+    use super::*;
+
+    fn runtime() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap()
+    }
+
+    #[test]
+    fn route_invoke_rejects_unknown_fields_on_strict_endpoints() {
+        let rt = runtime();
+        let err = rt
+            .block_on(route_invoke(
+                "boot",
+                serde_json::json!({ "unexpected": true }),
+            ))
+            .unwrap_err();
+        assert!(err.to_string().contains("unexpected"), "{err}");
+    }
+
+    #[test]
+    fn route_invoke_rejects_snake_vs_camel_drift_on_create_new_vault() {
+        let rt = runtime();
+        let err = rt
+            .block_on(route_invoke(
+                "create_new_vault",
+                serde_json::json!({ "parentPath": "/tmp", "name": "v" }),
+            ))
+            .unwrap_err();
+        assert!(err.to_string().contains("parentPath"), "{err}");
+    }
+
+    #[test]
+    fn route_invoke_diff_recovery_uses_wire_u64_strictly() {
+        let rt = runtime();
+        let err = rt
+            .block_on(route_invoke(
+                "diff_recovery_versions",
+                serde_json::json!({ "path": "a.md", "newer_timestamp": "not-a-number" }),
+            ))
+            .unwrap_err();
+        assert!(err.to_string().contains("u64"), "{err}");
+    }
+
+    #[test]
+    fn route_invoke_save_note_requires_content() {
+        let rt = runtime();
+        let err = rt
+            .block_on(route_invoke(
+                "save_note",
+                serde_json::json!({ "path": "a.md" }),
+            ))
+            .unwrap_err();
+        assert!(err.to_string().contains("content"), "{err}");
+    }
 }

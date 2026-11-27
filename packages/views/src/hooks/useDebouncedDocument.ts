@@ -99,6 +99,23 @@ export function useDebouncedDocument<T>({
     }, debounceMs);
   }, [saveNow, tab.id, debounceMs]);
 
+  /** Fixture teardown: drop the pending write and dirty state in one step. The
+   *  unmount flush guard reads the same refs, so it sees a clean document and
+   *  leaves a deleted path untouched while real documents keep their flush. */
+  const discard = useCallback(() => {
+    if (saveTimeoutRef.current !== null) {
+      clearTimeout(saveTimeoutRef.current);
+      saveTimeoutRef.current = null;
+    }
+    const docPath = getDocPath();
+    if (docPath) forgetFlusher(docPath);
+    docPathRef.current = null;
+    isLoadedRef.current = false;
+    isDirtyRef.current = false;
+    setIsLoaded(false);
+    servicesRef.current?.markTabDirty(tab.id, false);
+  }, [tab.id, getDocPath, forgetFlusher]);
+
   /** `loadedPath` is the document the payload was read from — never the path
    *  the view names now (a read can outlive the repoint that superseded it). */
   const markLoaded = useCallback(
@@ -145,11 +162,12 @@ export function useDebouncedDocument<T>({
       path: tab.path,
       isDirty: () => isLoadedRef.current && isDirtyRef.current,
       flush: saveNow,
+      discard,
     });
     return () => registration.dispose();
-  }, [tab.id, tab.path, saveNow]);
+  }, [tab.id, tab.path, saveNow, discard]);
 
-  return { isLoaded, markLoaded, saveNow, triggerSave };
+  return { isLoaded, markLoaded, saveNow, triggerSave, discard };
 }
 
 export interface UseDocumentModelOptions<T> {
@@ -173,12 +191,13 @@ export function useDocumentModel<T>({
   const readRef = useRef(read);
   readRef.current = read;
 
-  const { isLoaded, markLoaded, saveNow, triggerSave } = useDebouncedDocument<T>({
-    tab,
-    debounceMs,
-    serialize: () => docRef.current as T,
-    persist,
-  });
+  const { isLoaded, markLoaded, saveNow, triggerSave, discard } =
+    useDebouncedDocument<T>({
+      tab,
+      debounceMs,
+      serialize: () => docRef.current as T,
+      persist,
+    });
 
   const applyMutation = useCallback(
     (mutate: (doc: T) => T) => {
@@ -205,5 +224,5 @@ export function useDocumentModel<T>({
     })();
   }, [tab.path, markLoaded, label]);
 
-  return { doc, isLoaded, applyMutation, saveNow };
+  return { doc, isLoaded, applyMutation, saveNow, discard };
 }

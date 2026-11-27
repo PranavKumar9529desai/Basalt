@@ -3,7 +3,6 @@
 
 use std::path::PathBuf;
 
-use crate::host::State;
 use serde::Serialize;
 
 use crate::app_state::AppState;
@@ -25,7 +24,7 @@ pub use rename::rename_path;
 /// Result of renaming a folder or attachment. The `.moved` pairs cover every
 /// document that relocated, so the frontend can repoint any open tab tracking
 /// a moved note (tabs are keyed by path for this purpose).
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ts_rs::TS)]
 pub struct RenamePathResult {
     /// Vault-relative path of the renamed file/folder.
     pub path: String,
@@ -40,7 +39,7 @@ pub struct RenamePathResult {
 pub fn create_folder(
     name: String,
     parent: Option<String>, // relative folder path inside vault
-    state: State<AppState>,
+    state: &AppState,
 ) -> AppResult<String> {
     let vault_root = canonical_vault_path(&state)?;
     let parent_dir = resolve_parent_dir(&vault_root, parent.as_deref())?;
@@ -83,7 +82,7 @@ fn is_target_dir(abs: &std::path::Path, rel: &str, vault: &basalt_vault::Vault) 
             .any(|a| a.path.starts_with(&prefix))
 }
 
-pub fn delete_file(path: String, state: State<AppState>) -> AppResult<()> {
+pub fn delete_file(path: String, state: &AppState) -> AppResult<()> {
     apply_delete_paths(vec![path], &state)
 }
 
@@ -225,7 +224,7 @@ fn apply_delete_paths(raw_paths: Vec<String>, state: &AppState) -> AppResult<()>
     Ok(())
 }
 
-pub fn delete_paths(paths: Vec<String>, state: State<AppState>) -> AppResult<()> {
+pub fn delete_paths(paths: Vec<String>, state: &AppState) -> AppResult<()> {
     apply_delete_paths(paths, &state)
 }
 

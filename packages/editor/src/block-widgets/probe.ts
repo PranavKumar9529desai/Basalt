@@ -12,7 +12,7 @@ import {
   projectText,
   writeText,
 } from "../preview/container-prefix";
-import { rebuildStats } from "../perf/rebuild-stats";
+import { noteDocBytes, rebuildStats } from "../perf/rebuild-stats";
 import { isTableInRawMode } from "./table-state";
 import { parseWikiLinkTarget } from "../syntax/wiki-target";
 import { MARKDOWN_IMAGE_RE } from "../input/embed-utils";
@@ -54,6 +54,7 @@ function infoFor(
 ): string {
   if (name === "WikiLink") {
     const text = doc.sliceString(node.from, node.to);
+    noteDocBytes(text.length);
     const inner = text.replace(/^!?\[\[/, "").replace(/\]\]$/, "");
     // Same target extraction as the editor's link handling: drop the alias,
     // then the subpath. Empty when the target is a bare `[[#Heading]]`.
@@ -63,7 +64,9 @@ function infoFor(
   if (name === "Image") {
     // `![alt](url "title")` — the one markdown-image grammar, shared with
     // every other consumer (renderer, fields, size rewrite).
-    return doc.sliceString(node.from, node.to).match(MARKDOWN_IMAGE_RE)?.[2] ?? "";
+    const text = doc.sliceString(node.from, node.to);
+    noteDocBytes(text.length);
+    return text.match(MARKDOWN_IMAGE_RE)?.[2] ?? "";
   }
   if (name === "Blockquote") return firstLineText;
   return fenceTag(firstLineText);
@@ -147,6 +150,7 @@ function previewPlacement(
 ): { pos: number; block: boolean } | null {
   const first = doc.lineAt(span.from);
   const last = doc.lineAt(span.to);
+  noteDocBytes(first.text.length + last.text.length);
   const anchored =
     // `prefix` is the first line's container marker (`"> ".repeat(depth)` plus
     // indentation); a block that starts after real content projects to "".
@@ -173,6 +177,7 @@ export function handleBlockWidgetsNode(
   const doc = ctx.state.doc;
   const name = node.type.name;
   const firstLine = doc.lineAt(node.from);
+  noteDocBytes(firstLine.text.length);
   const embed =
     name === "WikiLink" &&
     node.from > 0 &&
@@ -198,6 +203,7 @@ export function handleBlockWidgetsNode(
     if (!claims) continue;
 
     const text = doc.sliceString(node.from, node.to);
+    noteDocBytes(text.length);
     const prefix = containerPrefixAt(doc, node.from);
     const content = projectText(prefix.text, text);
     const source: BlockSource = {

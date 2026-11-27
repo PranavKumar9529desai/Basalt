@@ -167,7 +167,6 @@ mod tests {
             vault: Arc::new(RwLock::new(Vault::new())),
             self_writes: Arc::new(Mutex::new(HashSet::new())),
             search: Arc::new(RwLock::new(None)),
-            app_handle: Arc::new(RwLock::new(None)),
             vault_path: root.to_path_buf(),
             vault_db: Arc::new(RwLock::new(None)),
             workspace_db: Arc::new(RwLock::new(None)),

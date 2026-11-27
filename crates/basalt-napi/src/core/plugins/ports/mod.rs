@@ -40,7 +40,6 @@ pub struct PluginPorts {
     pub vault: Arc<RwLock<Vault>>,
     pub self_writes: Arc<Mutex<HashSet<PathBuf>>>,
     pub search: Arc<RwLock<Option<SearchState>>>,
-    pub app_handle: Arc<RwLock<Option<crate::host::AppHandle>>>,
     pub vault_path: PathBuf,
     pub vault_db: Arc<RwLock<Option<basalt_vault::VaultDb>>>,
     /// Recovery timeline store, so plugin writes take versions like app writes.
@@ -79,7 +78,6 @@ impl PluginPorts {
             vault,
             self_writes,
             search,
-            app_handle: state.app_handle.clone(),
             vault_path,
             vault_db,
             workspace_db: state
@@ -100,17 +98,11 @@ impl PluginPorts {
         let vault = self.vault.read();
         crate::core::write_choke::sync_note_to_vault_db(
             &self.vault_db,
-            &self.app_handle,
             &self.vault_path,
             path_str,
             abs,
             meta,
             vault.frontmatter_pool(),
         );
-    }
-    /// Run `f` with the app handle if a window is available; `None` otherwise.
-    /// Guards are dropped before `f` returns, so no lock is held across work.
-    pub fn with_handle<T>(&self, f: impl FnOnce(&crate::host::AppHandle) -> T) -> Option<T> {
-        self.app_handle.read().as_ref().map(f)
     }
 }

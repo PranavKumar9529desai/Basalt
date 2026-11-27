@@ -58,7 +58,8 @@ const INLINE_IMAGE_TYPES: [(&str, &str); 5] = [
 ];
 
 /// One asset from the paste plan (`basalt_paste::AssetRequest`).
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, ts_rs::TS)]
+#[serde(deny_unknown_fields)]
 pub struct MaterializeAsset {
     pub url: String,
     #[serde(default)]
@@ -67,7 +68,7 @@ pub struct MaterializeAsset {
 
 /// One materialized asset. `path` is the vault-relative file when the bytes
 /// were written; `warning` is present only for an eligible asset that failed.
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq, ts_rs::TS)]
 pub struct MaterializedAsset {
     pub url: String,
     #[serde(skip_serializing_if = "Option::is_none")]

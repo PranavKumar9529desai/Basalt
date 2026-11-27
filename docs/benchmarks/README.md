@@ -1,0 +1,29 @@
+# Archived benchmark runs
+
+Dated snapshots of `dev:bench:all` runs. Live harness output still goes to a
+temp directory; a run becomes a baseline only when its report folder is copied
+here and committed. `/tmp` is volatile and every run overwrites the previous
+summary, so an archived snapshot is the durable record of a perf gate.
+
+## Snapshots
+
+| Date | Label | Vault | Result | Folder |
+| --- | --- | --- | --- | --- |
+| 2026-11-27 | `pkg-bench-25k-v4` | 25k synthetic notes | 10/10 surfaces passed, 0 failed, 0 contaminated | [`2026-11-27-25k/`](./2026-11-27-25k/) |
+| 2026-11-27 | TTI, warm 954-note vault | 954 notes | single-launch boot report | [`2026-11-27-tti-954/`](./2026-11-27-tti-954/) |
+
+## Running with a persistent report directory
+
+The harness honours `TMPDIR`: `write_dev_report` uses the process temp dir and
+`memory-attribution.ts` looks in `$TMPDIR/basalt-reports`. Point it at a
+repo-local directory instead of `/tmp`:
+
+```bash
+TMPDIR="$PWD/target/bench-reports" bun scripts/bench/memory-attribution.ts \
+  --vault <vault> --label <label> --bench all ...
+# reports: target/bench-reports/basalt-reports/
+```
+
+`target/` survives normal use but is not committed. Archive a run by copying
+that folder to `docs/benchmarks/<YYYY-MM-DD>-<label>/` and updating the table
+above. Never edit archived numbers in place; add a new snapshot and compare.

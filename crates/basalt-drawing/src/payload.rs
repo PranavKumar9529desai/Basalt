@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 /// Structured payload returned by [`parse_drawing_content`].
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS)]
 pub struct DrawingPayload {
     /// Raw JSON scene string — either the hybrid file's embedded scene or the
     /// direct `.excalidraw` JSON (decompressed when the source was compressed).

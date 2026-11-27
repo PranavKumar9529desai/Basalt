@@ -262,7 +262,7 @@ describe("CreateTaskModal", () => {
     expect(invoke).toHaveBeenCalledTimes(1);
     expect(invoke).toHaveBeenCalledWith("get_task_line", {
       path: "notes/tasks.md",
-      lineNumber: 3,
+      line_number: 3,
     });
     expect(useTaskModalStore.getState().isOpen).toBe(false);
   });

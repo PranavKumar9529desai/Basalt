@@ -67,19 +67,12 @@ fn init_worker_pool() {
     });
 }
 
-pub mod host_compat;
-pub mod host {
-    pub use crate::host_compat::*;
-}
-pub use host_compat::*;
-
 pub mod commands;
 pub mod core;
 pub mod error;
 pub mod events;
 pub mod ipc;
 pub mod ipc_stats;
-pub mod runtime_adapter;
 
 pub use core::app_state;
 pub use core::cache;
@@ -87,7 +80,6 @@ pub use core::config;
 pub use core::vault_dirs;
 pub use core::watcher;
 pub use core::workspace;
-pub use host_compat::State;
 
 pub use app_state::AppState;
 pub use error::{AppError, AppResult};
@@ -116,8 +108,7 @@ pub fn init_app() -> napi::Result<String> {
     // The persisted vault list lives in `config.json` under the app data dir.
     // Without this load `AppState::default()` keeps an empty vault list and
     // `boot` reports `no_vault` even when a vault was opened in a prior run.
-    let app = host_compat::AppHandle::default();
-    let initial_config = core::config::load_config(&app);
+    let initial_config = core::config::load_config();
     // Seed the host-readable mirror so a preference set in an earlier session is
     // in place even when nothing writes it this run.
     core::gpu_preference::write_mirror(
@@ -175,7 +166,7 @@ pub fn event_queue_stats() -> napi::Result<String> {
 pub fn set_event_emitter(
     callback: napi::threadsafe_function::ThreadsafeFunction<serde_json::Value>,
 ) -> napi::Result<()> {
-    host_compat::set_event_emitter(callback);
+    crate::events::install(callback);
     Ok(())
 }
 

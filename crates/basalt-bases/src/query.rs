@@ -43,7 +43,7 @@ pub enum BaseError {
 }
 
 /// One row of a Base table. Cells are keyed by [`BaseColumn::id`].
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 pub struct BaseRow {
     pub path: String,
     pub cells: BTreeMap<String, TypedValue>,
@@ -52,7 +52,7 @@ pub struct BaseRow {
 }
 
 /// A per-row failure. One malformed row never aborts the query.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 pub struct BaseRowError {
     pub path: String,
     pub message: String,
@@ -60,19 +60,18 @@ pub struct BaseRowError {
 
 /// The editable settings of the selected view, returned so the toolbar can
 /// show current sort/group/filter state without a second IPC round trip.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 pub struct BaseViewState {
     pub sort: Vec<crate::config::BaseSort>,
     pub group_by: Option<crate::config::BaseGroupBy>,
     pub order: Option<Vec<String>>,
     pub limit: usize,
+    #[ts(type = "unknown")]
     pub filters: Option<YamlValue>,
 }
 
 /// One page of a Base query.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 pub struct BaseResult {
     pub view: String,
     /// The selected view's editable settings, mirrored back to the toolbar.
@@ -80,6 +79,7 @@ pub struct BaseResult {
     /// The selected view's type (`table` | `cards` | `list` | `kanban`).
     pub view_type: String,
     /// The selected view's data-bag (card/row/image options).
+    #[ts(type = "Record<string, unknown>")]
     pub view_data: std::collections::BTreeMap<String, YamlValue>,
     /// All views in the base, in document order; the first is the default.
     pub views: Vec<String>,

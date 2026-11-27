@@ -5,7 +5,6 @@ use std::sync::Arc;
 
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
-use crate::host::State;
 use basalt_vault::fast_scan_flat_tree;
 
 /// Full rebuild: walk the vault, then hand the paths to the fused indexer
@@ -25,7 +24,7 @@ use basalt_vault::fast_scan_flat_tree;
 /// must never block the main thread to push UI progress, and the frontend
 /// reads the same generation counter to know which run's progress it is
 /// looking at. This is what makes a mid-reindex vault switch safe.
-pub fn reindex_vault(state: State<AppState>, app: crate::host::AppHandle) -> AppResult<()> {
+pub fn reindex_vault(state: &AppState) -> AppResult<()> {
     let session = state.session()?;
     let vault_path = session.path.to_string_lossy().to_string();
     let token = session.indexing_source.bump();
@@ -85,7 +84,7 @@ pub fn reindex_vault(state: State<AppState>, app: crate::host::AppHandle) -> App
                     vault_guard.remove_asset(path);
                 }
             }
-            crate::core::indexing::start_fused_indexing(&session, &app, vault_path, paths, token);
+            crate::core::indexing::start_fused_indexing(&session, vault_path, paths, token);
         })
         .map_err(|e| AppError::Other(format!("reindex thread spawn failed: {e}")))?;
 
@@ -101,13 +100,13 @@ pub fn reindex_vault(state: State<AppState>, app: crate::host::AppHandle) -> App
 /// index (repeat calls, structural changes) and walks disk only while the
 /// index is still empty (cold vault indexing in flight); every fallback
 /// republishes so the next call is served from the cache.
-pub fn get_vault_tree(state: State<AppState>) -> AppResult<crate::host::ipc::Response> {
+pub fn get_vault_tree(state: &AppState) -> AppResult<Arc<[u8]>> {
     let session = state.session()?;
     let vault_path = session.path.to_string_lossy().to_string();
 
     let vault = session.vault.read();
     if let Some((_, bytes)) = session.cached_tree(&state.cached_tree, &vault) {
-        return Ok(crate::host::ipc::Response::new(bytes));
+        return Ok(bytes);
     }
     let tree = if vault.note_count() > 0 {
         basalt_vault::build_flat_tree(&vault, Path::new(&vault_path))
@@ -133,21 +132,21 @@ pub fn get_vault_tree(state: State<AppState>) -> AppResult<crate::host::ipc::Res
         Arc::clone(&bytes),
         source_graph_revision,
     );
-    Ok(crate::host::ipc::Response::new(bytes))
+    Ok(bytes)
 }
 
 /// Current vault data revision for the renderer's pull path (ADR-107
 /// invariant 3). `vault://batch-file-changed` is coalesced, so a focus or
 /// visibility pull compares this value against the last applied batch and
 /// re-derives every owner when a batch was lost.
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct VaultRevision {
     pub generation: u64,
     pub revision: u64,
 }
 
-pub fn get_vault_revision_impl(state: &AppState) -> AppResult<VaultRevision> {
+pub fn get_vault_revision(state: &AppState) -> AppResult<VaultRevision> {
     let session = state.session()?;
     Ok(VaultRevision {
         generation: session.token.id(),
@@ -157,28 +156,11 @@ pub fn get_vault_revision_impl(state: &AppState) -> AppResult<VaultRevision> {
     })
 }
 
-pub fn get_vault_revision(state: State<AppState>) -> AppResult<VaultRevision> {
-    get_vault_revision_impl(&state)
-}
-
-/// Open the native folder-picker dialog and return the chosen path (or null).
-pub async fn open_vault_dialog(
-    app: crate::host::AppHandle,
-    title: Option<String>,
-) -> Option<String> {
-    let dialog_title = title.unwrap_or_else(|| "Choose your Basalt vault folder".to_string());
-    app.dialog()
-        .file()
-        .set_title(&dialog_title)
-        .blocking_pick_folder()
-        .map(|p| p.to_string_lossy().to_string())
-}
-
-pub async fn get_graph(state: State<'_, AppState>) -> AppResult<crate::host::ipc::Response> {
+pub async fn get_graph(state: &AppState) -> AppResult<std::sync::Arc<[u8]>> {
     let session = state.session()?;
     let tree_cache = Arc::clone(&state.cached_tree);
     let bytes = graph::get_graph_impl(session, tree_cache).await?;
-    Ok(crate::host::ipc::Response::new(bytes))
+    Ok(bytes)
 }
 
 #[cfg(test)]
@@ -198,19 +180,19 @@ mod revision_tests {
 
         session.vault.write().add_note("a.md", "#topic");
         let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
-        while get_vault_revision_impl(&state).unwrap().revision == 0
+        while get_vault_revision(&state).unwrap().revision == 0
             && std::time::Instant::now() < deadline
         {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
 
-        let first = get_vault_revision_impl(&state).unwrap();
+        let first = get_vault_revision(&state).unwrap();
         assert_eq!(first.generation, session.token.id());
         assert_eq!(first.revision, 1);
 
         session.vault.write().add_note("b.md", "#other");
         assert_eq!(
-            get_vault_revision_impl(&state).unwrap().revision,
+            get_vault_revision(&state).unwrap().revision,
             1,
             "the revision moves when a batch is drained, not when a mutation lands"
         );

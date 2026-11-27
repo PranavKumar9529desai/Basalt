@@ -1,6 +1,8 @@
+import type { HostEndpoint } from '../../../../../packages/platform/src/hostEndpoints';
 import { handleFlushAndClose } from '../lifecycle';
 import { app, BrowserWindow, clipboard, ClipboardItem, dialog, nativeImage, session, shell } from 'electron';
 import { coreHost } from '../coreHost';
+import { benchSession } from './benchSession';
 import { applySessionSpellcheckLanguages } from '../spellcheck';
 import { mintWidget, widgetUrl } from '../widgetScheme';
 
@@ -12,7 +14,7 @@ import { mintWidget, widgetUrl } from '../widgetScheme';
  * renderer cannot do itself: native dialogs, shell escapes, the OS clipboard and
  * window chrome.
  */
-const HOST_COMMANDS: Record<string, true> = {
+const HOST_COMMANDS: Record<HostEndpoint, true> = {
   host_open_url: true,
   host_open_path: true,
   host_reveal_in_folder: true,
@@ -31,10 +33,11 @@ const HOST_COMMANDS: Record<string, true> = {
   open_in_system: true,
   flush_and_close: true,
   get_process_metrics: true,
+  host_bench_session: true,
 };
 
-export function isHostCommand(command: string): boolean {
-  return HOST_COMMANDS[command] === true;
+export function isHostCommand(command: string): command is HostEndpoint {
+  return Object.hasOwn(HOST_COMMANDS, command);
 }
 
 function toBase64(buffer: Buffer): string {
@@ -120,7 +123,7 @@ async function readClipboardPayload(): Promise<ClipboardPayload> {
 }
 
 export async function handleHostCommand(
-  command: string,
+  command: HostEndpoint,
   payload: unknown,
   window: BrowserWindow | null,
 ): Promise<unknown> {
@@ -156,8 +159,9 @@ export async function handleHostCommand(
 
     case 'open_in_system': {
       const target = args.path as string;
-      if (target) return shell.openPath(target);
-      return;
+      if (!target) return;
+      const safePath = (await coreHost.call('resolve_system_open_path', { path: target })) as string;
+      return shell.openPath(safePath);
     }
 
     case 'flush_and_close': {
@@ -298,6 +302,9 @@ export async function handleHostCommand(
       return session.defaultSession.addWordToSpellCheckerDictionary(word);
     }
 
+    case 'host_bench_session':
+      return benchSession.handle(args, window);
+
     case 'get_process_metrics': {
       const nodeMem = process.memoryUsage();
       return [
@@ -319,6 +326,6 @@ export async function handleHostCommand(
     }
 
     default:
-      return null;
+      throw new Error(`unhandled host command: ${command}`);
   }
 }

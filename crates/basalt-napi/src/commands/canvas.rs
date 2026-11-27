@@ -1,6 +1,5 @@
 use std::path::{Path, PathBuf};
 
-use crate::host::State;
 use serde::Serialize;
 
 use super::common::{
@@ -11,7 +10,7 @@ use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 use basalt_canvas::CanvasDocument;
 
-#[derive(Serialize)]
+#[derive(Serialize, ts_rs::TS)]
 pub struct CreateCanvasResult {
     /// Vault-relative path of the newly created file.
     pub path: String,
@@ -33,7 +32,7 @@ fn resolve_canvas_path(path: &str, state: &AppState) -> AppResult<PathBuf> {
 }
 
 /// Read a .canvas file from disk.
-pub fn open_canvas(path: String, state: State<AppState>) -> AppResult<String> {
+pub fn open_canvas(path: String, state: &AppState) -> AppResult<String> {
     let abs = resolve_canvas_path(&path, &state)?;
     std::fs::read_to_string(abs).map_err(|e| AppError::Io(format!("failed to read file: {e}")))
 }
@@ -53,7 +52,7 @@ pub fn canvas_anchor(content: String, line: usize) -> Option<String> {
 }
 
 /// Write validated canvas JSON to disk.
-pub fn save_canvas(path: String, content: String, state: State<AppState>) -> AppResult<()> {
+pub fn save_canvas(path: String, content: String, state: &AppState) -> AppResult<()> {
     let doc: CanvasDocument =
         serde_json::from_str(&content).map_err(|e| AppError::Validation(e.to_string()))?;
     basalt_canvas::validate(&doc).map_err(|e| AppError::Validation(e.to_string()))?;
@@ -86,7 +85,7 @@ pub fn save_canvas(path: String, content: String, state: State<AppState>) -> App
 /// Create a new untitled .canvas file under the given parent directory.
 pub fn create_untitled_canvas(
     parent: Option<String>,
-    state: State<AppState>,
+    state: &AppState,
 ) -> AppResult<CreateCanvasResult> {
     let vault_root = canonical_vault_path(&state)?;
     let parent_dir = resolve_parent_dir(&vault_root, parent.as_deref())?;

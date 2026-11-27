@@ -3,7 +3,6 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { createEditorExtensionGroups } from "../../src/editor-groups";
 import {
-  runDeleteBenchmark,
   runTypingBenchmark,
 } from "../../src/perf/benchmark";
 
@@ -93,21 +92,6 @@ describe("benchmark anchors its keystrokes on rendered text", () => {
     const scrollAtKeystroke = recordScrollAtKeystroke(view);
 
     runTypingBenchmark(view, {
-      sizes: [100 * 1024],
-      keystrokes: 20,
-      warmup: 5,
-    });
-
-    expect(scrollAtKeystroke.length).toBeGreaterThan(0);
-    expect(scrollAtKeystroke[0]).toBeGreaterThan(1000);
-    view.destroy();
-  }, 60_000);
-
-  it("scrolls the delete anchor into the document before measuring", () => {
-    const view = makeView();
-    const scrollAtKeystroke = recordScrollAtKeystroke(view);
-
-    runDeleteBenchmark(view, {
       sizes: [100 * 1024],
       keystrokes: 20,
       warmup: 5,

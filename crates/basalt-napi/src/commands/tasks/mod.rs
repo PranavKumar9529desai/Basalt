@@ -7,7 +7,6 @@
 //! (`task_query`). Both surfaces share the wire shapes defined here.
 
 use crate::core::write_choke::WriteState;
-use crate::host::State;
 use basalt_tables::QueryResult;
 use basalt_tables::{collect_matching_tasks, execute_collected_tasks, TaskPlan, TaskQuery};
 use basalt_task::{
@@ -30,7 +29,7 @@ use super::common::{canonical_md_path, index_upsert_on, register_self_writes_on}
 // ---------------------------------------------------------------------------
 
 /// Result of reading a task line.
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, ts_rs::TS)]
 pub struct TaskLineResult {
     /// The full raw line text.
     pub raw: String,
@@ -43,7 +42,8 @@ pub struct TaskLineResult {
 }
 
 /// Input for updating a task.
-#[derive(Deserialize)]
+#[derive(Deserialize, ts_rs::TS)]
+#[serde(deny_unknown_fields)]
 pub struct UpdateTaskInput {
     /// Path of the file containing the task.
     pub path: String,
@@ -85,7 +85,7 @@ pub struct UpdateTaskInput {
 /// WebView renderer). The vault read lock is scoped to [`collect_matching_tasks`].
 pub async fn get_tasks(
     query: Option<TaskQuery>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> AppResult<QueryResult> {
     let session = state.session()?;
     let vault = Arc::clone(&session.vault);
@@ -121,7 +121,7 @@ pub async fn toggle_task(
     line_number: usize,
     expected_line: Option<String>,
     status_sequence: Option<Vec<String>>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> AppResult<String> {
     let st = WriteState::from_state(&state)?;
     tokio::task::spawn_blocking(move || {
@@ -219,7 +219,7 @@ fn toggle_task_blocking(
 /// existing checkbox character/status unless `status` is explicitly
 /// provided, and preserving the signifiers the modal does not edit
 /// (created/done/cancelled dates, id, dependencies, on-completion).
-pub async fn update_task(input: UpdateTaskInput, state: State<'_, AppState>) -> AppResult<()> {
+pub async fn update_task(input: UpdateTaskInput, state: &AppState) -> AppResult<()> {
     let st = WriteState::from_state(&state)?;
     tokio::task::spawn_blocking(move || update_task_blocking(input, st))
         .await

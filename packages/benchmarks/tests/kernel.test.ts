@@ -60,17 +60,41 @@ describe("runSurface — mount phase", () => {
     expect(row.meanMs).toBeGreaterThanOrEqual(0);
   });
 
-  it("unmounts between reps and leaves the leaf mounted after the last rep", async () => {
+  it("unmounts between reps before closing tabs and leaves the leaf mounted after the last rep", async () => {
+    const order: string[] = [];
+    const customServices: BenchServices = {
+      ...services,
+      closeTab: vi.fn(async () => {
+        order.push("closeTab");
+      }),
+    };
     const s = spec({
+      mount: vi.fn(async (h: MountHook) => {
+        await h.openStored("doc.md");
+        await frame();
+        return { mounted: true };
+      }),
+      unmount: vi.fn(async () => {
+        order.push("unmount");
+      }),
       phases: [
-        { kind: "mount", id: "open-cold" },
+        { kind: "mount", id: "open-cold", warmup: 1, reps: 2 },
         { id: "poke", run: () => {} },
       ],
     });
-    const run = await runSurface(entry(s), services, { warmup: 1, reps: 2 });
+    const run = await runSurface(entry(s), customServices, { warmup: 5, reps: 5 });
     expect(run.failed).toBe(false);
-    // 3 mounts (1 warmup + 2 reps); unmount between = 2, +1 final restore
+    // per-phase warmup: 1 + reps: 2 = 3 mounts total, overriding global 5+5
+    expect(vi.mocked(s.mount).mock.calls).toHaveLength(3);
     expect(vi.mocked(s.unmount).mock.calls).toHaveLength(3);
+    expect(order).toEqual([
+      "unmount",
+      "closeTab",
+      "unmount",
+      "closeTab",
+      "unmount",
+      "closeTab",
+    ]);
     expect(run.rows.map((r) => r.phase)).toEqual(["open-cold", "poke"]);
   });
 });
@@ -564,7 +588,11 @@ describe("runSurface — spec validation is wired in", () => {
     );
     expect(run.failed).toBe(true);
     expect(run.error).toContain("tier ids must be unique");
-    expect(run.rows).toEqual([]);
+    expect(run.rows[0]).toMatchObject({
+      failed: true,
+      tier: "bad",
+      note: expect.stringContaining("tier ids must be unique"),
+    });
   });
 });
 

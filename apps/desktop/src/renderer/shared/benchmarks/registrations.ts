@@ -99,4 +99,31 @@ export function registerBenchmarkEntries(): void {
       return ttiBenchSpec;
     },
   });
+
+  registerBenchmark({
+    id: "editor-typing",
+    name: "Editor typing",
+    load: async () => {
+      const { editorTypingBenchSpec } = await import("./editorBench");
+      return editorTypingBenchSpec;
+    },
+  });
+
+  registerBenchmark({
+    id: "editor-layout",
+    name: "Editor layout probe",
+    load: async () => {
+      const { editorLayoutBenchSpec } = await import("./editorBench");
+      return editorLayoutBenchSpec;
+    },
+  });
+
+  registerBenchmark({
+    id: "editor-isolation",
+    name: "Editor extension isolation",
+    load: async () => {
+      const { editorIsolationBenchSpec } = await import("./editorBench");
+      return editorIsolationBenchSpec;
+    },
+  });
 }

@@ -12,7 +12,7 @@ export const setPluginEnabled = (
   invoke<PluginInfo[]>("set_plugin_enabled", { id, enabled });
 
 export const runPluginCommand = (commandId: string): Promise<void> =>
-  invoke<void>("run_plugin_command", { commandId });
+  invoke<void>("run_plugin_command", { command_id: commandId });
 
 export const dispatchPluginEvent = (
   event: string,
@@ -23,4 +23,4 @@ export const pluginPromptResult = (
   promptId: number,
   value: string | null,
 ): Promise<void> =>
-  invoke<void>("plugin_ui_prompt_result", { promptId, value });
+  invoke<void>("plugin_ui_prompt_result", { prompt_id: promptId, value });

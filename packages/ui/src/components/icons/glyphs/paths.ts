@@ -568,6 +568,27 @@ export const COMMAND_GLYPHS = {
     ["path", {"d":"M20 5v14"}],
     ["path", {"d":"m17 16 3 3 3-3"}],
   ],
+  "follow-link": [
+    ["path", {"d":"M9 15H7a4 4 0 0 1 0-8h2"}],
+    ["path", {"d":"M14 7h2a4 4 0 0 1 4 4"}],
+    ["path", {"d":"M8 11h6"}],
+    ["path", {"d":"M14 17h7"}],
+    ["path", {"d":"m18 14 3 3-3 3"}],
+  ],
+  "link-new-tab": [
+    ["rect", {"x":"3","y":"4","width":"18","height":"16","rx":"2"}],
+    ["path", {"d":"M9 4v4"}],
+    ["path", {"d":"M15 4v4"}],
+    ["path", {"d":"M3 8h18"}],
+    ["path", {"d":"M9 17 15 11"}],
+    ["path", {"d":"M11 11h4v4"}],
+  ],
+  "link-new-split": [
+    ["rect", {"x":"3","y":"3","width":"18","height":"18","rx":"2"}],
+    ["path", {"d":"M11 3v18"}],
+    ["path", {"d":"M16 10v4"}],
+    ["path", {"d":"M14 12h4"}],
+  ],
 } as const satisfies Record<string, readonly CommandGlyphElement[]>;
 
 export type CommandGlyphName = keyof typeof COMMAND_GLYPHS;

@@ -10,7 +10,6 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use crate::host::State;
 use serde::Serialize;
 
 use crate::app_state::AppState;
@@ -20,7 +19,7 @@ use basalt_task::signifiers::status_from_symbol;
 use basalt_types::TaskStatus;
 
 /// Per-day activity summary returned to the calendar grid.
-#[derive(Debug, Clone, Serialize, Default)]
+#[derive(Debug, Clone, Serialize, Default, ts_rs::TS)]
 pub struct DayActivity {
     pub exists: bool,
     pub word_count: u32,
@@ -280,7 +279,7 @@ pub fn calendar_activity(
     date_format: String,
     year: i32,
     month: u32,
-    state: State<AppState>,
+    state: &AppState,
 ) -> AppResult<HashMap<String, DayActivity>> {
     let vault_root = canonical_vault_path(&state)?;
     let parent_dir = resolve_parent_dir(&vault_root, parent.as_deref())?;

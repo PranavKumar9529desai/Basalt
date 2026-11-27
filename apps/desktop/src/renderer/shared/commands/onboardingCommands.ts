@@ -28,7 +28,7 @@ export function registerOnboardingCommands(): void {
       if (status.state !== "applied") return;
       const report = await invoke<{ removed: string[]; preserved: string[] }>(
         "revert_obsidian_import",
-        { expectedGeneration: status.generation },
+        { expected_generation: status.generation },
       );
       resetSettings(report.removed);
     } catch (error) {

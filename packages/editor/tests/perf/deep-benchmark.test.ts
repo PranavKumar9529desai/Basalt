@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { EditorState } from "@codemirror/state";
+import { EditorState, type Transaction, type TransactionSpec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { createEditorExtensionGroups } from "../../src";
 import {
@@ -98,6 +98,50 @@ describe("runDeepBenchmark", () => {
     expect(md).toContain("## Resource Deltas");
     expect(md).toContain("## Verdict");
     expect(md).not.toContain("NaN");
+  }, 30_000);
+
+  it("records a failing scenario as an error row and keeps the remaining tiers", async () => {
+    const view = createMountedView();
+    // A scenario that cannot resolve its anchor is contained: an explicit
+    // error row, the document restored, and the next tier still measured.
+    let failOnce = true;
+    const origDispatch = view.dispatch.bind(view);
+    type DispatchArgs = [Transaction | readonly Transaction[] | TransactionSpec];
+    (view as unknown as { dispatch: EditorView["dispatch"] }).dispatch = (
+      ...args: DispatchArgs
+    ) => {
+      const spec = args[0];
+      const changes =
+        spec && typeof spec === "object" && !Array.isArray(spec)
+          ? (spec as TransactionSpec).changes
+          : undefined;
+      const insert =
+        changes && typeof changes === "object" && !Array.isArray(changes)
+          ? (changes as { insert?: unknown }).insert
+          : undefined;
+      if (failOnce && typeof insert === "string" && insert.length > 100) {
+        failOnce = false;
+        throw new Error("injected scenario failure");
+      }
+      return origDispatch(args[0] as TransactionSpec);
+    };
+
+    const res = await runDeepBenchmark(view, {
+      profiles: ["heavy-mixed"],
+      sizes: [2048, 4096],
+      scenarios: ["prose-type"],
+      keystrokes: 1,
+      warmup: 0,
+    });
+
+    // The first tier failed before any keystroke; the second still ran.
+    expect(res.rows).toHaveLength(2);
+    expect(res.rows[0].error).toContain("injected scenario failure");
+    expect(res.rows[0].sizeBytes).toBe(2048);
+    expect(res.rows[1].error).toBeUndefined();
+    expect(res.rows[1].sizeBytes).toBe(4096);
+    expect(res.rows[1].samples).toBe(1);
+    expect(view.state.doc.toString()).toBe("# Initial\n\nSome initial text.");
   }, 30_000);
 
   it("resets rebuildStats cleanly between scenarios", async () => {

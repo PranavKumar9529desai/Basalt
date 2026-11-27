@@ -7,9 +7,11 @@
 
 type ReadyListener = (path: string, nodeCount: number) => void;
 type SpanRunner = <T>(label: string, fn: () => T) => T;
+type StageMarker = (label: string) => void;
 
 const listeners = new Set<ReadyListener>();
 let spanRunner: SpanRunner | null = null;
+let stageMarker: StageMarker | null = null;
 
 export function setCanvasSpanRecorder(runner: SpanRunner | null): void {
   spanRunner = runner;
@@ -17,6 +19,27 @@ export function setCanvasSpanRecorder(runner: SpanRunner | null): void {
 
 export function runCanvasSpan<T>(label: string, fn: () => T): T {
   return spanRunner ? spanRunner(label, fn) : fn();
+}
+
+export function setCanvasStageMarker(marker: StageMarker | null): void {
+  stageMarker = marker;
+}
+
+export function markCanvasStage(label: string): void {
+  stageMarker?.(label);
+}
+
+/**
+ * Yield long enough for React to commit an emptied scene and destroy its card
+ * editors before the kernel closes the fixture tab. A macrotask lets the
+ * scheduler flush the state update; two frames cover the release pass.
+ */
+export function drainCanvasFrames(): Promise<void> {
+  return new Promise<void>((resolve) => {
+    setTimeout(() => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+    }, 0);
+  });
 }
 
 export function notifyCanvasBenchReady(path: string, nodeCount: number): void {

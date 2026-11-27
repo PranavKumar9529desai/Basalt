@@ -205,9 +205,8 @@ pub fn plugins_dir(vault_path: &str) -> PathBuf {
 /// Wasmtime compilation-cache config (ADR-038 §6): one shared cache under the
 /// app cache dir, not per vault. Returns the config-file path when the file is
 /// in place; callers fall back to `PluginConfig::default()` when it is not.
-fn wasm_cache_config(app: &crate::host::AppHandle) -> Option<PathBuf> {
-    use crate::host::Manager;
-    let cache_dir = app.path().app_cache_dir().ok()?.join("wasm_cache");
+fn wasm_cache_config() -> Option<PathBuf> {
+    let cache_dir = crate::core::paths::app_cache_dir().ok()?.join("wasm_cache");
     std::fs::create_dir_all(&cache_dir).ok()?;
     let config_path = cache_dir.join("wasmtime.toml");
     if !config_path.exists() {
@@ -360,7 +359,7 @@ pub fn dispatch_boot(state: &AppState, vault_path: &str) {
     let plugins = state.plugins.clone();
     let vault_path = vault_path.to_string();
     let ports = PluginPorts::from_state(state);
-    let cache_config_path = state.app_handle.read().as_ref().and_then(wasm_cache_config);
+    let cache_config_path = wasm_cache_config();
     let _ = std::thread::Builder::new()
         .name("plugins-boot".into())
         .spawn(move || {
@@ -388,7 +387,7 @@ pub async fn ensure_booted(state: &AppState) -> AppResult<()> {
         }
     };
     let ports = PluginPorts::from_state(state);
-    let cache_config_path = state.app_handle.read().as_ref().and_then(wasm_cache_config);
+    let cache_config_path = wasm_cache_config();
     tokio::task::spawn_blocking(move || {
         boot_blocking(slots, &vault_path, ports, cache_config_path)
     })

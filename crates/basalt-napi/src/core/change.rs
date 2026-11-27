@@ -9,7 +9,6 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
-use crate::host::{AppHandle, Emitter};
 use basalt_types::{GenerationToken, VaultChange, VaultChangeBatch, VaultChangeOrigin};
 
 const COALESCE_MS: u64 = 16;
@@ -33,7 +32,7 @@ impl ChangePublisher {
             token,
             revision,
             Arc::new(|batch| {
-                let _ = AppHandle::default().emit("vault://batch-file-changed", batch);
+                crate::events::emit("vault://batch-file-changed", batch);
             }),
         )
     }

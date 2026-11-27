@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 /// plugin directory name and the `id` in manifest.json. Newtype (ADR-023
 /// §12.3) so ids are never mixed up with free strings; serializes as its
 /// inner string, keeping the IPC wire shape a plain JSON string.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
 #[serde(transparent)]
 pub struct PluginId(String);
 
@@ -104,7 +104,7 @@ pub const MANIFEST_FILE: &str = "manifest.json";
 /// Per-plugin runtime status (ADR-046: a failing plugin is logged and
 /// skipped; boot continues with the rest). Tagged serde shape serializes as
 /// `{kind}`/`{kind,reason}` on the IPC wire so the frontend gets a clean union.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "snake_case", tag = "kind")]
 pub enum PluginStatus {
     /// Installed, discovered, but not yet booted / currently disabled.
@@ -118,8 +118,7 @@ pub enum PluginStatus {
 /// A dock view a plugin registered via `ui::register-view`, surfaced through
 /// `PluginInfo` so the frontend can register it from the boot snapshot even
 /// when the live `plugin://registry/view` event raced webview mounting (T16).
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 pub struct PluginViewInfo {
     pub view_id: String,
     pub title: String,
@@ -129,8 +128,7 @@ pub struct PluginViewInfo {
 /// surfaced through `PluginInfo` so the frontend can register it from the boot
 /// snapshot even when the live `plugin://registry/command` event raced webview
 /// mounting (T16). `icon` is a Tabler name; empty = text-only row.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 pub struct PluginCommandInfo {
     pub command_id: String,
     pub title: String,
@@ -139,8 +137,7 @@ pub struct PluginCommandInfo {
 }
 
 /// A custom main-workspace leaf a plugin registered via `ui::register-leaf` (ADR-049).
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS)]
 pub struct PluginLeafInfo {
     pub leaf_type: String,
     pub name: String,
@@ -154,7 +151,7 @@ pub struct PluginLeafInfo {
 }
 
 /// Snapshot of a plugin's identity + lifecycle status.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 pub struct PluginInfo {
     pub id: PluginId,
     pub name: String,

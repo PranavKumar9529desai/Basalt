@@ -302,8 +302,8 @@ export function useVaultMutations({
       setError(null);
       try {
         await invoke("move_paths", {
-          sourcePaths,
-          destinationPath: destinationPath ?? "",
+          source_paths: sourcePaths,
+          destination_rel_path: destinationPath ?? null,
         });
         return true;
       } catch (err) {

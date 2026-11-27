@@ -7,8 +7,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-use crate::host::{AppHandle, Manager};
-
 use super::{
     cache_loader::{spawn_background_cache_load, CacheLoadMode},
     phase, phase_duration, superseded_boot, BootResult,
@@ -19,7 +17,7 @@ use crate::watcher::{start_search_flusher, start_watcher_for_session};
 
 /// The full boot pipeline. Shared by the `boot` command and the speculative
 /// preboot thread (ADR-020).
-pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootResult> {
+pub(super) fn perform_boot(state: &AppState) -> AppResult<BootResult> {
     let boot_start = Instant::now();
     let mut timings = HashMap::new();
     // How long after process spawn the webview's first invoke arrived —
@@ -144,12 +142,6 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
         return Ok(superseded_boot(timings));
     }
 
-    let mut app_handle_guard = state.app_handle.write();
-    if app_handle_guard.is_none() {
-        *app_handle_guard = Some(app.clone());
-    }
-    drop(app_handle_guard);
-
     // Kick the plugin host boot onto its own thread so wasm compile overlaps
     // the webview instead of adding to TTI. Commands lazy-boot if it is still
     // running when first invoked.
@@ -164,19 +156,18 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
     // recovered by the background mtime sync started with the cache load.
     let t = Instant::now();
     {
-        let app = app.clone();
         let watcher_session = Arc::clone(&session);
         let vault_path = vault_path.clone();
         std::thread::Builder::new()
             .name("watcher".into())
             .spawn(move || {
-                let state = app.state::<AppState>();
+                let state = crate::get_state();
                 if let Err(e) =
-                    start_watcher_for_session(&watcher_session, &state, &vault_path, &app)
+                    start_watcher_for_session(&watcher_session, state, &vault_path)
                 {
                     eprintln!("[watcher] deferred start failed: {e}");
                 }
-                start_search_flusher(&state);
+                start_search_flusher(state);
             })?;
     }
     phase_duration(&mut timings, "rust:watcher_setup", t.elapsed());
@@ -194,7 +185,7 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
     // and the loader lane publishes `Ready` once the tree bytes land.
     let cached_count = {
         let t = Instant::now();
-        let count = crate::cache::cached_note_count(app, &vault_path);
+        let count = crate::cache::cached_note_count(&vault_path);
         phase(&mut timings, "rust:cache_header_check", t);
         count
     };
@@ -245,7 +236,6 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
         // The loader settles the stage when the redb-derived tree bytes are
         // published — the result rides along for that publish.
         spawn_background_cache_load(
-            app.clone(),
             vault_path,
             token,
             Arc::new(result.clone()),
@@ -278,7 +268,6 @@ pub(super) fn perform_boot(state: &AppState, app: &AppHandle) -> AppResult<BootR
         // Tier 2: fused background indexer (parse once → NoteGraph + Tantivy).
         // It walks the vault itself, so nothing here touches the filesystem.
         spawn_background_cache_load(
-            app.clone(),
             vault_path,
             token,
             Arc::new(result.clone()),

@@ -1,6 +1,5 @@
 use std::path::Path;
 
-use crate::host::State;
 
 use crate::app_state::AppState;
 use crate::commands::assets::{SaveAttachmentResult, Settings};
@@ -12,8 +11,8 @@ use super::pipeline::{read_external, save_attachment_impl};
 /// (host clipboard bridge). When present, `data` is re-encoded to PNG before
 /// saving so the written file is always a decodable image — the Linux plugin
 /// normalizes clipboard images to RGBA, never to file-encoded bytes.
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, serde::Deserialize, ts_rs::TS)]
+#[serde(deny_unknown_fields)]
 pub struct RgbaSize {
     pub width: u32,
     pub height: u32,
@@ -34,7 +33,7 @@ pub fn save_attachment(
     data: Vec<u8>,
     note_path: Option<String>,
     rgba: Option<RgbaSize>,
-    state: State<AppState>,
+    state: &AppState,
 ) -> AppResult<SaveAttachmentResult> {
     let session = state.session()?;
     let vault_root = session.path.to_string_lossy().to_string();
@@ -82,7 +81,7 @@ pub(crate) fn encode_rgba_png(rgba: &[u8], width: u32, height: u32) -> AppResult
 pub fn copy_attachment_from_path(
     source_path: String,
     note_path: Option<String>,
-    state: State<AppState>,
+    state: &AppState,
 ) -> AppResult<SaveAttachmentResult> {
     let session = state.session()?;
     let vault_root = session.path.to_string_lossy().to_string();

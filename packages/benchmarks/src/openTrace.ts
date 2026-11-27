@@ -9,6 +9,14 @@
  * Host seams (Rust span ring buffer, platform `invoke()` timing, Electron
  * `get_process_metrics`) are injected via `configureAdapters()`.
  */
+import {
+  aggregateLoaf,
+  formatLoafSummary,
+  normalizeLoafEntry,
+  normalizeLongTaskEntry,
+  type LoafFrame,
+  type LoafSummary,
+} from "./loaf";
 import { formatRenderWindow, renderMeasure } from "./renderMeasure";
 
 export type PayloadFormat = "text" | "json" | "binary" | "cached-binary";
@@ -81,6 +89,9 @@ export interface TraceWindowResult {
     longTaskCount: number;
     longTaskMaxMs: number;
     reactCommitSummary: string | null;
+    /** Script/style-layout/paint attribution for this window's slow frames. */
+    loaf: LoafSummary;
+    loafFrames: LoafFrame[];
   };
   extras?: Record<string, number | string>;
 }
@@ -112,6 +123,8 @@ interface ActiveWindow {
   longTaskCount: number;
   longTaskMaxMs: number;
   observer: PerformanceObserver | null;
+  loafObserver: PerformanceObserver | null;
+  loafFrames: LoafFrame[];
   starveToIdleMs: number | null;
   starveTimer: ReturnType<typeof setTimeout> | null;
 }
@@ -150,6 +163,20 @@ function fmtMs(v: number): string {
   return Number.isFinite(v) ? v.toFixed(2) : "0.00";
 }
 
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function readNumber(
+  record: Record<string, unknown>,
+  key: string,
+): number | null {
+  const value = record[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
 export class BenchTrace {
   private adapters: BenchTraceAdapters = {};
   private enabled = false;
@@ -163,6 +190,10 @@ export class BenchTrace {
 
   isEnabled(): boolean {
     return this.enabled;
+  }
+
+  hasActiveWindow(): boolean {
+    return this.active !== null;
   }
 
   async setEnabled(enabled: boolean): Promise<void> {
@@ -198,22 +229,27 @@ export class BenchTrace {
       longTaskCount: 0,
       longTaskMaxMs: 0,
       observer: null,
+      loafObserver: null,
+      loafFrames: [],
       starveToIdleMs: null,
       starveTimer: null,
     };
 
     if (typeof PerformanceObserver !== "undefined") {
+      const onEntries = (list: PerformanceObserverEntryList) => {
+        for (const entry of list.getEntries()) this.recordFrameEntry(entry);
+      };
       try {
-        const obs = new PerformanceObserver((list) => {
-          for (const entry of list.getEntries()) {
-            active.longTaskCount += 1;
-            if (entry.duration > active.longTaskMaxMs) {
-              active.longTaskMaxMs = entry.duration;
-            }
-          }
-        });
-        obs.observe({ entryTypes: ["longtask"] });
-        active.observer = obs;
+        const loaf = new PerformanceObserver(onEntries);
+        loaf.observe({ entryTypes: ["long-animation-frame"] });
+        active.loafObserver = loaf;
+      } catch {
+        // LoAF is Chromium-only; longtask below carries the fallback.
+      }
+      try {
+        const longTasks = new PerformanceObserver(onEntries);
+        longTasks.observe({ entryTypes: ["longtask"] });
+        active.observer = longTasks;
       } catch {
         // longtask entryType unsupported in headless/non-browser runtimes
       }
@@ -229,6 +265,35 @@ export class BenchTrace {
 
     renderMeasure.begin();
     this.active = active;
+  }
+
+  /** Ingest one native or synthetic frame entry. Public so headless tests can
+   *  drive attribution without installing a PerformanceObserver. Long-task
+   *  entries feed the fallback only where no LoAF frame was observed. */
+  recordFrameEntry(value: unknown): void {
+    const active = this.active;
+    if (!active) return;
+    const record = asRecord(value);
+    if (!record) return;
+    const entryType = record.entryType;
+    const looksLikeLoaf =
+      entryType === "long-animation-frame" ||
+      (entryType === undefined && Array.isArray(record.scripts));
+    if (looksLikeLoaf) {
+      const frame = normalizeLoafEntry(value);
+      if (frame) active.loafFrames.push(frame);
+      return;
+    }
+    if (entryType === "longtask" || entryType === undefined) {
+      const duration = readNumber(record, "duration") ?? 0;
+      active.longTaskCount += 1;
+      active.longTaskMaxMs = Math.max(active.longTaskMaxMs, duration);
+      if (active.loafFrames.some((f) => f.source === "long-animation-frame")) {
+        return;
+      }
+      const frame = normalizeLongTaskEntry(value);
+      if (frame) active.loafFrames.push(frame);
+    }
   }
 
   mark(label: string): void {
@@ -294,6 +359,8 @@ export class BenchTrace {
           longTaskCount: 0,
           longTaskMaxMs: 0,
           reactCommitSummary: null,
+          loaf: aggregateLoaf([]),
+          loafFrames: [],
         },
         ...(extras ? { extras } : {}),
       };
@@ -357,6 +424,8 @@ export class BenchTrace {
         longTaskCount: active.longTaskCount,
         longTaskMaxMs: active.longTaskMaxMs,
         reactCommitSummary,
+        loaf: aggregateLoaf(active.loafFrames),
+        loafFrames: [...active.loafFrames],
       },
       ...(extras ? { extras } : {}),
     };
@@ -475,6 +544,34 @@ export class BenchTrace {
       );
     }
 
+    const loafGroups = new Map<string, LoafFrame[]>();
+    for (const window of this.windows) {
+      if (window.browser.loafFrames.length === 0) continue;
+      const key = `${window.tier}::${window.phase}`;
+      const list = loafGroups.get(key);
+      if (list) list.push(...window.browser.loafFrames);
+      else loafGroups.set(key, [...window.browser.loafFrames]);
+    }
+    if (loafGroups.size > 0) {
+      lines.push("", "## Long Animation Frames (script / layout / paint)", "");
+      lines.push(
+        "| Tier | Phase | Slow frames | Total (ms) | Script (ms) | Style+layout (ms) | Paint (ms) |",
+      );
+      lines.push("| --- | --- | ---: | ---: | ---: | ---: | ---: |");
+      for (const [key, frames] of loafGroups) {
+        const [tier, phase] = key.split("::");
+        const summary = aggregateLoaf(frames);
+        lines.push(
+          `| ${tier} | ${phase} | ${summary.slowFrameCount} | ${fmtMs(summary.totalMs)} | ${fmtMs(summary.scriptMs)} | ${fmtMs(summary.styleAndLayoutMs)} | ${fmtMs(summary.paintMs)} |`,
+        );
+        if (summary.topCulprit) {
+          lines.push(
+            `| | culprit | | \`${summary.topCulprit.invoker} @ ${summary.topCulprit.source}\` | | |`,
+          );
+        }
+      }
+    }
+
     if (this.osSnapshots.length > 0) {
       const byTier = new Map<
         string,
@@ -493,13 +590,15 @@ export class BenchTrace {
           byTier.set(tier, entry);
         }
       }
+      const runEnd = this.osSnapshots.find((s) => s.label === "run-end")?.samples;
       const deltaRows: string[] = [];
       for (const [tier, pair] of byTier) {
-        if (!pair.start || !pair.end) continue;
+        const endSamples = pair.end ?? runEnd;
+        if (!pair.start || !endSamples) continue;
         const startByKey = new Map(
           pair.start.map((s) => [`${s.type}:${s.pid}`, s]),
         );
-        for (const endSample of pair.end) {
+        for (const endSample of endSamples) {
           const startSample = startByKey.get(`${endSample.type}:${endSample.pid}`);
           if (!startSample) continue;
           const rssDeltaMb = ((endSample.rssKb - startSample.rssKb) / 1024).toFixed(1);
@@ -533,9 +632,9 @@ export class BenchTrace {
 
     lines.push("", "## Raw Per-Rep Trace", "");
     lines.push(
-      "| Tier | Phase | Rep | Total (ms) | Spans | React | Extras |",
+      "| Tier | Phase | Rep | Total (ms) | Spans | React | LoAF | Extras |",
     );
-    lines.push("| --- | --- | ---: | ---: | --- | --- | --- |");
+    lines.push("| --- | --- | ---: | ---: | --- | --- | --- | --- |");
     for (const w of this.windows) {
       const spanStr =
         w.spans.length > 0
@@ -548,7 +647,7 @@ export class BenchTrace {
             .join(", ")
         : "-";
       lines.push(
-        `| ${w.tier} | ${w.phase} | ${w.rep} | ${fmtMs(w.totalMs)} | ${spanStr} | ${reactStr} | ${extraStr} |`,
+        `| ${w.tier} | ${w.phase} | ${w.rep} | ${fmtMs(w.totalMs)} | ${spanStr} | ${reactStr} | ${formatLoafSummary(w.browser.loaf)} | ${extraStr} |`,
       );
     }
 
@@ -559,6 +658,10 @@ export class BenchTrace {
     if (this.active?.observer) {
       this.active.observer.disconnect();
       this.active.observer = null;
+    }
+    if (this.active?.loafObserver) {
+      this.active.loafObserver.disconnect();
+      this.active.loafObserver = null;
     }
     if (this.active?.starveTimer !== null && this.active?.starveTimer !== undefined) {
       clearTimeout(this.active.starveTimer);

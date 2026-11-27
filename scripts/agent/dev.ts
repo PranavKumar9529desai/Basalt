@@ -27,6 +27,11 @@ import {
 } from "./instance";
 import { isPidAlive } from "./runtime";
 
+/** Chromium V8 switch applied by Electron main before `app.whenReady()`.
+ *  Agent dev instances are automated tooling, so GC stays available to the
+ *  suite's quiescence step without touching packaged builds. */
+const BENCH_V8_FLAGS = "--js-flags=--expose-gc";
+
 function printTail(filePath: string, lineCount = 30): void {
   try {
     if (!fs.existsSync(filePath)) return;
@@ -121,6 +126,7 @@ async function startDevInstance(): Promise<void> {
     BASALT_LAUNCH_MODE: "agent",
     BASALT_USER_DATA_DIR: userDataDir,
     BASALT_VITE_CACHE_DIR: viteCacheDir,
+    BASALT_V8_FLAGS: BENCH_V8_FLAGS,
     XDG_CONFIG_HOME: configDir,
     XDG_DATA_HOME: dataDir,
     XDG_CACHE_HOME: cacheDir,

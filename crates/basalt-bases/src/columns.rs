@@ -7,7 +7,7 @@ use basalt_types::TypedValue;
 use crate::config::BaseConfig;
 
 /// A rendered table column.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
 pub struct BaseColumn {
     /// Stable property id used as the cell key (`file.name`, `status`, …).
     pub id: String,
@@ -16,7 +16,7 @@ pub struct BaseColumn {
     pub kind: ColumnKind,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
 pub enum ColumnKind {
     Text,

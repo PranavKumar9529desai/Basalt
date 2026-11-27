@@ -52,9 +52,10 @@ const FLAG_STATS: u8 = 1;
 /// napi turns JS numbers above `u32::MAX` into floats (`as_u64()` → `None`)
 /// and emits the same magnitude back as BigInt, so a string is the only form
 /// that survives both directions unchanged.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS)]
 pub struct RecoveryVersion {
     #[serde(with = "timestamp_string")]
+    #[ts(type = "string")]
     pub timestamp: u64,
     pub size_bytes: usize,
     pub reason: String,

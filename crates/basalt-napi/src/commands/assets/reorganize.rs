@@ -3,7 +3,6 @@
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
-use crate::host::State;
 use chrono::{DateTime, Local, TimeZone};
 
 use super::save::file_mtime_date;
@@ -20,9 +19,9 @@ use basalt_vault::attachment::{resolve_at, Placement, Request, Settings};
 /// templates. Files already in the correct location are skipped. Moves update
 /// the asset index, and all `![[...]]` embed targets across every note are
 /// rewritten to match.
-pub fn reorganize_assets(state: State<AppState>) -> AppResult<ReorganizeResult> {
+pub fn reorganize_assets(state: &AppState) -> AppResult<ReorganizeResult> {
     let settings = state.effective_settings();
-    reorganize_assets_impl(state.inner(), &settings)
+    reorganize_assets_impl(state, &settings)
 }
 
 /// Testable core of `reorganize_assets`. `settings` mirrors `config.settings`

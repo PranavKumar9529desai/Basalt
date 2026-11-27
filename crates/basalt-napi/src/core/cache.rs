@@ -1,7 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use crate::host::Manager;
 use basalt_vault::VaultDb;
 
 use crate::app_state::AppState;
@@ -26,9 +25,8 @@ fn db_filename(vault_path: &str) -> String {
     format!("{}_{:08x}.redb", folder_name, djb2_hash(vault_path))
 }
 
-pub(crate) fn db_path(app: &crate::host::AppHandle, vault_path: &str) -> PathBuf {
-    app.path()
-        .app_cache_dir()
+pub(crate) fn db_path(vault_path: &str) -> PathBuf {
+    crate::core::paths::app_cache_dir()
         .expect("app cache dir unavailable")
         .join(db_filename(vault_path))
 }
@@ -62,8 +60,8 @@ impl std::fmt::Display for CacheLoadError {
 /// read without the lock); `load_cached_vault` reports that case as
 /// [`CacheLoadError::Busy`] so its callers never cold-rebuild over a live
 /// database.
-pub fn cached_note_count(app: &crate::host::AppHandle, vault_path: &str) -> Option<u64> {
-    VaultDb::cached_note_count(&db_path(app, vault_path))
+pub fn cached_note_count(vault_path: &str) -> Option<u64> {
+    VaultDb::cached_note_count(&db_path(vault_path))
 }
 
 /// Fast cache load (redb). Populates `state.vault` directly from the redb
@@ -73,10 +71,9 @@ pub fn cached_note_count(app: &crate::host::AppHandle, vault_path: &str) -> Opti
 pub fn load_cached_vault(
     vault_path: &str,
     state: &AppState,
-    app: &crate::host::AppHandle,
     token: &basalt_types::GenerationToken,
 ) -> Result<(usize, std::collections::HashMap<String, u64>), CacheLoadError> {
-    let redb_file = db_path(app, vault_path);
+    let redb_file = db_path(vault_path);
     match VaultDb::probe(&redb_file) {
         basalt_vault::VaultDbProbe::Busy => return Err(CacheLoadError::Busy),
         basalt_vault::VaultDbProbe::Invalid => {
@@ -171,14 +168,13 @@ pub(crate) fn install_cached_vault(
 /// path unlinked the winner's live database.
 pub(crate) fn open_vault_db_if_missing(
     vault_db: &parking_lot::RwLock<Option<VaultDb>>,
-    app: &crate::host::AppHandle,
     vault_path: &Path,
 ) -> Option<VaultDb> {
     let mut slot = vault_db.write();
     if let Some(db) = slot.as_ref() {
         return Some(db.clone());
     }
-    let redb_file = db_path(app, &vault_path.to_string_lossy());
+    let redb_file = db_path(&vault_path.to_string_lossy());
     match VaultDb::open_or_create(&redb_file) {
         Ok(db) => {
             *slot = Some(db.clone());
@@ -191,20 +187,16 @@ pub(crate) fn open_vault_db_if_missing(
     }
 }
 
-pub fn update_last_vault(app: &crate::host::AppHandle, vault_path: &str) {
-    let mut config = load_config(app);
+pub fn update_last_vault(vault_path: &str) {
+    let mut config = load_config();
     config.last_vault = Some(vault_path.to_string());
-    save_config(app, &config);
-    crate::config::register_vault_entry(app, vault_path);
+    save_config(&config);
+    crate::config::register_vault_entry(vault_path);
 }
 /// Returns the directory where the tantivy search index for `vault_path` is stored.
 /// Uses the same djb2 hash as `db_filename` so the index lives alongside the redb cache.
-pub(crate) fn search_index_dir(
-    app: &crate::host::AppHandle,
-    vault_path: &str,
-) -> std::path::PathBuf {
-    app.path()
-        .app_cache_dir()
+pub(crate) fn search_index_dir(vault_path: &str) -> std::path::PathBuf {
+    crate::core::paths::app_cache_dir()
         .expect("app cache dir unavailable")
         .join(format!("search_{:08x}", djb2_hash(vault_path)))
 }

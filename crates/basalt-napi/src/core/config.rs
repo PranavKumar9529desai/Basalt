@@ -1,13 +1,12 @@
 use std::path::PathBuf;
 
-use crate::host::Manager;
 use serde::{Deserialize, Serialize};
 
 /// Three-tier storage:
 ///   Tier 1 – app_data_dir()/config.json    → global prefs, vault list (NOT portable)
 ///   Tier 2 – app_cache_dir()/<hash>.json   → vault index/metadata cache (regeneratable)
 ///   Tier 3 – vault_path/.basalt/           → per-vault workspace & appearance (portable)
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, ts_rs::TS)]
 pub struct VaultRegistryEntry {
     pub id: String,
     pub path: String,
@@ -27,24 +26,23 @@ pub struct AppConfig {
     pub settings: std::collections::HashMap<String, serde_json::Value>,
 }
 
-fn config_path(app: &crate::host::AppHandle) -> PathBuf {
-    app.path()
-        .app_data_dir()
+fn config_path() -> PathBuf {
+    crate::core::paths::app_data_dir()
         .expect("app data dir unavailable")
         .join("config.json")
 }
 
-pub fn load_config(app: &crate::host::AppHandle) -> AppConfig {
-    let path = config_path(app);
+pub fn load_config() -> AppConfig {
+    let path = config_path();
     read_config_at(&path)
 }
 
 /// Must stay in sync with `appId` in `apps/desktop/electron-builder.yml`.
 pub(crate) const APP_IDENTIFIER: &str = "com.basalt.desktop";
 
-/// Pre-handle app data directory, resolved exactly as `config_path()` resolves
+/// Pre-host app data directory, resolved exactly as `config_path()` resolves
 /// it: the pre-paint splash colour (`theme_from_disk`) runs before the host
-/// builder exists, so it cannot ask an `AppHandle`.
+/// window exists, so it cannot ask the Electron runtime for paths.
 pub(crate) fn app_data_dir_from_disk() -> Option<PathBuf> {
     let base = if cfg!(target_os = "macos") {
         std::env::var_os("HOME")
@@ -103,8 +101,8 @@ fn read_config_at(path: &std::path::Path) -> AppConfig {
         .unwrap_or_default()
 }
 
-pub fn save_config_checked(app: &crate::host::AppHandle, config: &AppConfig) -> Result<(), String> {
-    save_config_at(&config_path(app), config)
+pub fn save_config_checked(config: &AppConfig) -> Result<(), String> {
+    save_config_at(&config_path(), config)
 }
 
 fn save_config_at(path: &std::path::Path, config: &AppConfig) -> Result<(), String> {
@@ -125,13 +123,13 @@ fn save_config_at(path: &std::path::Path, config: &AppConfig) -> Result<(), Stri
     Ok(())
 }
 
-pub fn save_config(app: &crate::host::AppHandle, config: &AppConfig) {
-    if let Err(error) = save_config_checked(app, config) {
+pub fn save_config(config: &AppConfig) {
+    if let Err(error) = save_config_checked(config) {
         eprintln!("[config] failed to save config: {error}");
     }
 }
-pub fn register_vault_entry(app: &crate::host::AppHandle, path: &str) {
-    let mut config = load_config(app);
+pub fn register_vault_entry(path: &str) {
+    let mut config = load_config();
     let name = std::path::Path::new(path)
         .file_name()
         .and_then(|n| n.to_str())
@@ -164,16 +162,16 @@ pub fn register_vault_entry(app: &crate::host::AppHandle, path: &str) {
     config
         .vaults
         .sort_by_key(|a| std::cmp::Reverse(a.last_opened));
-    save_config(app, &config);
+    save_config(&config);
 }
 
-pub fn remove_vault_entry(app: &crate::host::AppHandle, id: &str) -> bool {
-    let mut config = load_config(app);
+pub fn remove_vault_entry(id: &str) -> bool {
+    let mut config = load_config();
     let len_before = config.vaults.len();
     config.vaults.retain(|v| v.id != id);
     let removed = config.vaults.len() < len_before;
     if removed {
-        save_config(app, &config);
+        save_config(&config);
     }
     removed
 }

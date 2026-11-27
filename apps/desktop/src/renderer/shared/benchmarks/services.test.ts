@@ -1,0 +1,151 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const files = new Map<string, string>();
+const { invokeMock, discardPathMock } = vi.hoisted(() => ({
+  invokeMock: vi.fn(),
+  discardPathMock: vi.fn(),
+}));
+
+vi.mock("@workspace/platform", () => ({
+  invoke: invokeMock,
+  setIpcTimingListener: vi.fn(),
+}));
+
+vi.mock("@workspace/views", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@workspace/views")>()),
+  workingCopyRegistry: { discardPath: discardPathMock },
+}));
+
+vi.mock("../actions/openEntry", () => ({
+  routeEntry: async () => ({ kind: "view", type: "markdown" }),
+}));
+
+const order: string[] = [];
+
+beforeEach(() => {
+  files.clear();
+  order.length = 0;
+  discardPathMock.mockReset();
+  discardPathMock.mockImplementation(() => {
+    order.push("discard");
+    return 1;
+  });
+  invokeMock.mockReset();
+  invokeMock.mockImplementation(
+    async (cmd: string, args: Record<string, unknown> = {}) => {
+      if (cmd === "delete_paths") {
+        order.push("delete");
+        for (const p of (args.paths as string[]) ?? []) files.delete(p);
+        return true;
+      }
+      if (cmd === "host_bench_session") return null;
+      if (cmd === "create_untitled_canvas") {
+        const path = "Untitled.canvas";
+        files.set(path, "");
+        return { path, name: path };
+      }
+      if (cmd === "save_canvas") {
+        files.set(String(args.path), String(args.content));
+        return null;
+      }
+      if (cmd === "create_note") {
+        const raw = String(args.name);
+        const path = raw.endsWith(".md") ? raw : `${raw}.md`;
+        files.set(path, "");
+        return { path, name: path };
+      }
+      if (cmd === "save_note") {
+        files.set(String(args.path), String(args.content));
+        return null;
+      }
+      return null;
+    },
+  );
+});
+
+describe("benchServices.writeFixtureFile", () => {
+  it("writes .canvas fixtures with a .canvas path and persists JSON payload", async () => {
+    const { benchServices } = await import("./services");
+    const payload = '{"nodes":[{"id":"n0"}],"edges":[]}';
+    const path = await benchServices.writeFixtureFile(
+      "bench-canvas-50.canvas",
+      payload,
+    );
+
+    expect(path.endsWith(".canvas")).toBe(true);
+    expect(path.endsWith(".canvas.md")).toBe(false);
+    expect(files.get(path)).toBe(payload);
+  });
+});
+
+describe("bench pane isolation", () => {
+  it("opens fixtures beside an empty anchor, never cloning or reopening a user tab", async () => {
+    const { useTabsStore } = await import("../../features/tabs");
+    const { benchServices, disposeBenchPane } = await import("./services");
+    useTabsStore.getState().reset();
+    const userTab = useTabsStore.getState().openTab({
+      path: "projects/Real.md",
+      title: "Real",
+      viewType: "markdown",
+    });
+    const userBefore = useTabsStore.getState().tabs[userTab];
+
+    try {
+      const path = await benchServices.openFixtureTab(
+        "bench-scratch.md",
+        "# Editor Benchmark\n",
+      );
+      let state = useTabsStore.getState();
+      const fixture = Object.values(state.tabs).find((t) => t.path === path);
+      expect(fixture).toBeDefined();
+      expect(fixture?.id).not.toBe(userTab);
+      expect(Object.values(state.tabs).filter((t) => t.path === "projects/Real.md")).toHaveLength(1);
+      expect(Object.values(state.tabs).some((t) => t.viewType === "empty")).toBe(true);
+
+      const fixtureId = fixture?.id;
+      if (fixtureId) await benchServices.closeTab(fixtureId);
+      state = useTabsStore.getState();
+      expect(state.tabs[userTab]).toEqual(userBefore);
+      expect(Object.values(state.tabs).filter((t) => t.path === "projects/Real.md")).toHaveLength(1);
+    } finally {
+      disposeBenchPane();
+    }
+  });
+
+  it("discards working copies when closing a stored benchmark tab", async () => {
+    const { useTabsStore } = await import("../../features/tabs");
+    const { benchServices, disposeBenchPane } = await import("./services");
+    useTabsStore.getState().reset();
+
+    try {
+      const tabId = await benchServices.openStored("bench-drawing-50.excalidraw.md", {
+        viewType: "drawing",
+      });
+      discardPathMock.mockClear();
+      await benchServices.closeTab(tabId);
+      expect(discardPathMock).toHaveBeenCalledWith("bench-drawing-50.excalidraw.md");
+    } finally {
+      disposeBenchPane();
+    }
+  });
+
+  it("discards dirty fixture working copies before closing the tab or deleting the file", async () => {
+    const { useTabsStore } = await import("../../features/tabs");
+    const { benchServices, disposeBenchPane } = await import("./services");
+    useTabsStore.getState().reset();
+
+    try {
+      const path = await benchServices.openFixtureTab(
+        "bench-dirty.md",
+        "# dirty\n",
+      );
+      order.length = 0;
+      await benchServices.deleteFixtureTab(path);
+      expect(order).toEqual(["discard", "delete"]);
+      expect(discardPathMock).toHaveBeenCalledWith(path);
+      expect(files.has(path)).toBe(false);
+    } finally {
+      disposeBenchPane();
+    }
+  });
+});

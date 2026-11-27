@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 
 /// A parsed kanban board. All fields are emitted on serialize in declaration
 /// order, so any body text not captured by a typed element survives.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct KanbanBoard {
     /// Verbatim YAML frontmatter block, open and close fences included
     /// (`"---\nkanban-plugin: board\n---\n"`). `None` when the file has no
@@ -68,7 +68,7 @@ impl KanbanBoard {
 }
 
 /// One lane: a `## ` heading (verbatim) plus its ordered card/raw entries.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct Lane {
     /// Verbatim heading line, e.g. `"## To Do (5)\n"`.
     pub heading: String,
@@ -94,7 +94,7 @@ pub struct Lane {
 /// that must survive the round-trip in position. Serialized untagged —
 /// cards are objects, raw lines are plain strings — keeping the IPC payload
 /// small and unambiguous.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(untagged)]
 pub enum LaneEntry {
     Card(Card),
@@ -102,7 +102,7 @@ pub enum LaneEntry {
 }
 
 /// The `***` + `## Archive` tail section of a board.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct Archive {
     /// Verbatim thematic-break line, e.g. `"***\n"`.
     pub marker: String,
@@ -115,7 +115,7 @@ pub struct Archive {
 }
 
 /// One card: a checkbox list item, verbatim.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct Card {
     /// Verbatim prefix through the checkbox and one optional separator
     /// space — `"- [ ] "`, `"* [x] "`, `"- [ ]"` (bare empty card). The
@@ -143,7 +143,7 @@ pub struct Card {
 
 /// Display-only card metadata (dates/tags render in the card footer). Never
 /// written back — `title_raw` carries the authoritative text.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct CardMetadata {
     /// `"2026-01-07"` from a classic `@YYYY-MM-DD` trigger.
     pub date: Option<String>,

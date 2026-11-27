@@ -5,7 +5,7 @@ fn default_version() -> u32 {
     1
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct PersistedGraphState {
     pub query: String,
@@ -15,41 +15,57 @@ pub struct PersistedGraphState {
     pub show_orphans: bool,
     pub show_folders: bool,
     pub show_attach: bool,
+    #[serde(default)]
     pub color_mode: GraphColorMode,
     pub controls_open: bool,
+    #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_forelinks: Option<bool>,
+    #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_backlinks: Option<bool>,
+    #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub local_interlinks: Option<bool>,
+    #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub show_tags: Option<bool>,
+    #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hide_unresolved: Option<bool>,
+    #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub show_arrows: Option<bool>,
+    #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color_groups: Option<Vec<GraphColorGroup>>,
+    #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub node_size_mult: Option<f64>,
+    #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line_size_mult: Option<f64>,
+    #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text_fade_mult: Option<f64>,
+    #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repel_strength: Option<f64>,
+    #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link_distance: Option<f64>,
+    #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link_strength: Option<f64>,
+    #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub center_strength: Option<f64>,
+    #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub camera: Option<GraphCamera>,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphColorGroup {
     pub id: String,
@@ -57,7 +73,7 @@ pub struct GraphColorGroup {
     pub color: String,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct GraphCamera {
     pub scale: f64,
@@ -65,7 +81,7 @@ pub struct GraphCamera {
     pub oy: f64,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
 pub enum GraphColorMode {
     #[default]
@@ -76,47 +92,62 @@ pub enum GraphColorMode {
 }
 
 /// Serialized tabs, split layout, and docks in the shape shared with TypeScript.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct TabsWorkspaceSnapshot {
     #[serde(default = "default_version")]
     pub version: u32,
+    #[ts(type = "Array<unknown>")]
     #[serde(default)]
     pub tabs: Vec<serde_json::Value>,
+    #[ts(optional, type = "unknown")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub root: Option<serde_json::Value>,
+    #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_pane_id: Option<String>,
+    #[ts(optional, type = "Array<unknown>")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub panes: Option<Vec<serde_json::Value>>,
+    #[ts(optional, type = "Array<unknown>")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub groups: Option<Vec<serde_json::Value>>,
+    #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub focused_group_id: Option<String>,
+    #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group_order: Option<Vec<String>>,
+    #[ts(optional, type = "unknown")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub docks: Option<serde_json::Value>,
 }
 
 /// A consolidated, typed snapshot of the vault's workspace.
 /// Stored in `.basalt/workspace.redb` as an atomic ACID record.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceSnapshot {
     #[serde(default = "default_version")]
     pub version: u32,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub tabs: Option<TabsWorkspaceSnapshot>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub pinned_commands: Vec<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tree_expanded_folders: Vec<String>,
-    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    #[serde(default)]
+    #[serde(skip_serializing_if = "HashMap::is_empty")]
     pub graph_states: HashMap<String, PersistedGraphState>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub recent_templates: Vec<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub recent_files: Vec<String>,
 }
 

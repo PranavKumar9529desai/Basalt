@@ -3,12 +3,31 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { ExcalidrawWrapper } from "./ExcalidrawWrapper";
+import { waitForDrawingReady } from "../lib/benchHook";
 
-const holder = vi.hoisted(() => ({ theme: "" }));
+const holder = vi.hoisted(() => ({
+  theme: "",
+  excalidrawAPI: undefined as
+    | ((api: { getSceneElements: () => readonly unknown[] }) => void)
+    | undefined,
+  onChange: undefined as
+    | ((
+        elements: readonly unknown[],
+        appState: Record<string, unknown>,
+        files: Record<string, unknown>,
+      ) => void)
+    | undefined,
+}));
 
 vi.mock("@excalidraw/excalidraw", () => ({
-  Excalidraw: (props: { theme: string }) => {
+  Excalidraw: (props: {
+    theme: string;
+    excalidrawAPI?: typeof holder.excalidrawAPI;
+    onChange?: typeof holder.onChange;
+  }) => {
     holder.theme = props.theme;
+    holder.excalidrawAPI = props.excalidrawAPI;
+    holder.onChange = props.onChange;
     return null;
   },
 }));
@@ -16,7 +35,7 @@ vi.mock("../lib/darkCanvasColors", () => ({
   setDarkCanvasMapping: vi.fn(),
 }));
 vi.mock("../lib/defaultLibraries", () => ({
-  loadDefaultLibraries: () => [],
+  scheduleDefaultLibrarySeed: vi.fn(),
 }));
 vi.mock("../lib/scene", () => ({
   CANVAS_BG: "transparent",
@@ -49,6 +68,39 @@ describe("<ExcalidrawWrapper /> theme signal", () => {
   it("falls back to dark when the mode signal is absent", () => {
     render(<ExcalidrawWrapper initialData={null} onChange={vi.fn()} />);
     expect(holder.theme).toBe("dark");
+  });
+
+  it("resolves waitForDrawingReady when initialData hydrates via onChange after excalidrawAPI", async () => {
+    const initialElements = Array.from({ length: 50 }, (_, i) => ({ id: `el-${i}` }));
+    let hydrated: readonly unknown[] = [];
+    const fakeApi = { getSceneElements: () => hydrated };
+
+    const pending = waitForDrawingReady(50, 1000);
+    render(
+      <ExcalidrawWrapper
+        initialData={{ elements: initialElements as never[], appState: {}, files: {} }}
+        onChange={vi.fn()}
+      />,
+    );
+
+    // Excalidraw calls excalidrawAPI in its constructor before initializeScene populates elements.
+    holder.excalidrawAPI?.(fakeApi);
+    hydrated = initialElements;
+    holder.onChange?.(initialElements, {}, {});
+
+    await expect(pending).resolves.toBe(fakeApi);
+  });
+
+  it("resolves waitForDrawingReady when the API arrives already hydrated", async () => {
+    const elements = Array.from({ length: 50 }, (_, i) => ({ id: `el-${i}` }));
+    const fakeApi = { getSceneElements: () => elements };
+    const pending = waitForDrawingReady(50, 1000);
+
+    render(<ExcalidrawWrapper initialData={null} onChange={vi.fn()} />);
+    // No onChange follows this call — readiness must come from the API check.
+    holder.excalidrawAPI?.(fakeApi);
+
+    await expect(pending).resolves.toBe(fakeApi);
   });
 });
 

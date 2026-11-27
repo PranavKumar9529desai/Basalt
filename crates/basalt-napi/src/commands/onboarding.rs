@@ -3,7 +3,6 @@ use std::io::Read;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use crate::host::State;
 use basalt_onboarding::{
     files::{insert_file, FileError, MAX_FILE_BYTES, OBSIDIAN_FILES},
     plan_import, EntryStatus, ObsidianFiles, Plan, PlanCounts, PlanEntry, SettingScope,
@@ -17,16 +16,19 @@ use crate::workspace::WorkspaceDb;
 
 const RECORD_KEY: &str = "obsidian_import";
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum ObsidianImportStatus {
     Pending {
+        #[ts(type = "number")]
         generation: u64,
         vault_path: String,
         plan: Plan,
     },
     Applied {
+        #[ts(type = "number")]
         generation: u64,
+        #[ts(type = "number")]
         applied_at: u64,
         keys: usize,
     },
@@ -34,13 +36,14 @@ pub enum ObsidianImportStatus {
     NothingToImport,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 pub struct AppliedReport {
+    #[ts(type = "Record<string, unknown>")]
     pub applied: HashMap<String, Value>,
     pub counts: PlanCounts,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 pub struct RevertReport {
     pub removed: Vec<String>,
     pub preserved: Vec<String>,
@@ -62,7 +65,7 @@ struct AppliedKey {
 }
 
 pub async fn plan_obsidian_import(
-    state: State<'_, AppState>,
+    state: &AppState,
     force: bool,
 ) -> AppResult<ObsidianImportStatus> {
     let fonts = crate::commands::fonts::get_system_fonts()
@@ -71,20 +74,19 @@ pub async fn plan_obsidian_import(
             eprintln!("[onboarding] system-font lookup failed: {error}");
             Vec::new()
         });
-    plan_obsidian_import_impl(state.inner(), force, &fonts)
+    plan_obsidian_import_impl(state, force, &fonts)
 }
 
 pub async fn apply_obsidian_import(
-    state: State<'_, AppState>,
-    app: crate::host::AppHandle,
+    state: &AppState,
     expected_generation: u64,
     force: bool,
 ) -> AppResult<AppliedReport> {
-    let session = session_for_generation(state.inner(), expected_generation)?;
+    let session = session_for_generation(state, expected_generation)?;
     let fonts = crate::commands::fonts::get_system_fonts()
         .await
         .unwrap_or_default();
-    let status = plan_obsidian_import_impl(state.inner(), force, &fonts)?;
+    let status = plan_obsidian_import_impl(state, force, &fonts)?;
     let ObsidianImportStatus::Pending {
         generation, plan, ..
     } = status
@@ -93,34 +95,29 @@ pub async fn apply_obsidian_import(
             "no pending Obsidian settings to apply".into(),
         ));
     };
-    ensure_generation(state.inner(), generation)?;
+    ensure_generation(state, generation)?;
     let db = session
         .current_workspace_db()
         .ok_or_else(|| AppError::Workspace("workspace database is unavailable".into()))?;
-    apply_plan_impl(state.inner(), &db, &plan, |config| {
-        crate::config::save_config_checked(&app, config)
-    })
+    apply_plan_impl(state, &db, &plan, crate::config::save_config_checked)
 }
 
 pub fn revert_obsidian_import(
-    state: State<'_, AppState>,
-    app: crate::host::AppHandle,
+    state: &AppState,
     expected_generation: u64,
 ) -> AppResult<RevertReport> {
-    let session = session_for_generation(state.inner(), expected_generation)?;
+    let session = session_for_generation(state, expected_generation)?;
     let db = session
         .current_workspace_db()
         .ok_or_else(|| AppError::Workspace("workspace database is unavailable".into()))?;
-    revert_import_impl(state.inner(), &db, |config| {
-        crate::config::save_config_checked(&app, config)
-    })
+    revert_import_impl(state, &db, crate::config::save_config_checked)
 }
 
 pub fn dismiss_obsidian_import(
-    state: State<'_, AppState>,
+    state: &AppState,
     expected_generation: u64,
 ) -> AppResult<()> {
-    let session = session_for_generation(state.inner(), expected_generation)?;
+    let session = session_for_generation(state, expected_generation)?;
     let db = session
         .current_workspace_db()
         .ok_or_else(|| AppError::Workspace("workspace database is unavailable".into()))?;

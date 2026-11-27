@@ -127,7 +127,9 @@ describe("formatBenchmarkSummary", () => {
         ],
       },
     ]);
-    expect(md).toContain("| graph | ⛔ FAILED: drag |");
+    expect(md).toContain(
+      "| graph | ⛔ FAILED: drag — ERROR: frame timeout after 30000ms |",
+    );
     expect(md).toContain("## ⛔ Failed phases");
     expect(md).toContain("frame timeout after 30000ms");
   });

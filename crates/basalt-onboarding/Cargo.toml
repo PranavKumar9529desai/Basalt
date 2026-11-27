@@ -7,3 +7,4 @@ description = "Pure configuration translation for Basalt onboarding imports"
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+ts-rs = { version = "10", features = ["serde-compat"] }

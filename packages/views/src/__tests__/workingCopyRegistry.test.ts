@@ -111,4 +111,59 @@ describe("WorkingCopyRegistry", () => {
 
     consoleError.mockRestore();
   });
+
+  it("discard clears dirty state through the working copy seam", async () => {
+    let dirty = true;
+    const discard = vi.fn(() => {
+      dirty = false;
+    });
+    const flush = vi.fn().mockResolvedValue(undefined);
+    registry.register({
+      id: "tab-1",
+      path: "tmp/fixture.canvas",
+      isDirty: () => dirty,
+      flush,
+      discard,
+    });
+
+    expect(registry.discard("tab-1")).toBe(true);
+    expect(discard).toHaveBeenCalledOnce();
+    expect(registry.isDirty()).toBe(false);
+    expect(registry.discard("missing")).toBe(false);
+
+    await registry.flushAllDirty();
+    expect(flush).not.toHaveBeenCalled();
+  });
+
+  it("discardPath addresses every copy on a deleted fixture path", () => {
+    const firstDiscard = vi.fn();
+    const secondDiscard = vi.fn();
+    const untouched = vi.fn();
+    registry.register({
+      id: "tab-1",
+      path: "tmp/fixture.canvas",
+      isDirty: () => true,
+      flush: vi.fn().mockResolvedValue(undefined),
+      discard: firstDiscard,
+    });
+    registry.register({
+      id: "tab-2",
+      path: "tmp/fixture.canvas",
+      isDirty: () => true,
+      flush: vi.fn().mockResolvedValue(undefined),
+      discard: secondDiscard,
+    });
+    registry.register({
+      id: "tab-3",
+      path: "notes/real.md",
+      isDirty: () => true,
+      flush: vi.fn().mockResolvedValue(undefined),
+      discard: untouched,
+    });
+
+    expect(registry.discardPath("tmp/fixture.canvas")).toBe(2);
+    expect(firstDiscard).toHaveBeenCalledOnce();
+    expect(secondDiscard).toHaveBeenCalledOnce();
+    expect(untouched).not.toHaveBeenCalled();
+  });
 });

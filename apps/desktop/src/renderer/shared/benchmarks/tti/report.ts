@@ -4,6 +4,7 @@ import type { DirectSpec, StatRow } from "@workspace/benchmarks";
 
 import {
   bootLongTasks,
+  closeBootTtiWindow,
   marks,
   RUST_PREFIX,
   rustKeyName,
@@ -59,6 +60,7 @@ export async function buildTtiReportData(
   }
 
   const d = await deriveTti(meta);
+  closeBootTtiWindow();
   const painted = d.painted;
 
   const nav = performance.getEntriesByType("navigation")[0] as
@@ -336,7 +338,9 @@ export const ttiBenchSpec: DirectSpec = {
       p50Ms: r.ms,
       p95Ms: r.ms,
       maxMs: r.ms,
-      kind: "mount",
+      // One cold-start measurement, not a percentile: point rows appear in
+      // verdicts and summary without a low-confidence warning.
+      kind: "point",
     }));
     return { rows: statRows, notes };
   },

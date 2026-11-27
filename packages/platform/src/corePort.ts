@@ -13,7 +13,7 @@
  * Bulk responses resolve with a `Uint8Array` **view** into the received buffer
  * — no copy, and every binary decoder in the app already accepts views.
  */
-import type { BulkEndpoint } from "./generated/endpoints";
+import type { BulkEndpoint } from "./generated/core-contract";
 import { emitIpcTiming, hasIpcTimingListener } from "./ipcTiming";
 import { FrameKind, decodeFrame, encodeCommandRequest } from "./wire/frame";
 

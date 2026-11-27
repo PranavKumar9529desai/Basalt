@@ -5,9 +5,8 @@ use serde::Serialize;
 
 use crate::app_state::AppState;
 use crate::error::AppResult;
-use crate::host::State;
 
-#[derive(Serialize)]
+#[derive(Serialize, ts_rs::TS)]
 pub struct TagHygiene {
     /// Distinct canonical tags.
     pub tags: u64,
@@ -18,7 +17,7 @@ pub struct TagHygiene {
 pub fn get_tag_notes(
     tag: String,
     include_descendants: bool,
-    state: State<AppState>,
+    state: &AppState,
 ) -> AppResult<Vec<String>> {
     let session = state.session()?;
     let vault = session.vault.read();
@@ -29,13 +28,13 @@ pub fn get_tag_notes(
     })
 }
 
-pub fn get_untagged_notes(state: State<AppState>) -> AppResult<Vec<String>> {
+pub fn get_untagged_notes(state: &AppState) -> AppResult<Vec<String>> {
     let session = state.session()?;
     let vault = session.vault.read();
     Ok(vault.untagged_notes())
 }
 
-pub fn get_tag_hygiene(state: State<AppState>) -> AppResult<TagHygiene> {
+pub fn get_tag_hygiene(state: &AppState) -> AppResult<TagHygiene> {
     let session = state.session()?;
     let vault = session.vault.read();
     let (tags, singletons) = vault.tag_hygiene();

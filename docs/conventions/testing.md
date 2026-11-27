@@ -105,3 +105,82 @@ the summary verdict flags `⚠ over budget` when worst p95 > 16.67 ms.
 
 **benchServices**: The only host-touching seam in the framework
 (`shared/benchmarks/services.ts`); kernel + specs stay pure.
+
+**point row**: A `StatRow` with `kind: "point"` — one deliberate single sample
+(boot TTI, convergence settle) judged directly at `n = 1`. It is not a
+low-confidence percentile and is excluded from verdict pooling and bottleneck
+ranking; see the glossary.
+
+### Benchmark verification workflow
+
+Behavioral proof for benchmark work is a live run, never a green typecheck.
+Run the gates in this order after a change to the framework, a spec, or the
+desktop wiring:
+
+1. `bun run lint`, `cd apps/desktop && bun run typecheck`, `bun run test`,
+   `bun run lint:rust` — static, unit and Rust checks. Timing assertions stay
+   out of unit tests (§14.3); these gates prove structure, not speed.
+2. `bun run build:debug:quick:bench` — debug addon + `VITE_BENCH=1` renderer
+   bundle + Electron host. Plain dev builds are inflated by Vite HMR,
+   unminified React and StrictMode double-mounts; the bench-enabled bundle is
+   the representative one. `bun run lint` also runs `scripts/agent/check-docs.ts`
+   (`check:agent-docs`), so a new agent probe must be documented there too.
+3. Launch an isolated app instance against a **populated** vault (linked notes,
+   tags, callouts, enough documents for search/graph/note-open) with CDP and a
+   V8 GC flag, then run `dev:bench:all`. The reproducible driver is
+   `scripts/bench/memory-attribution.ts`, e.g.
+   `bun scripts/bench/memory-attribution.ts --vault <vault> --label <label> --binary node_modules/.bin/electron --arg apps/desktop --arg --no-sandbox --arg --remote-debugging-port=9222 --curve --bench all --gc --wait-log '<index marker>'`.
+   It gives each run its own XDG data/cache/config roots and calls
+   `window.runBench("all")`, which executes `dev:bench:all` and waits for a
+   fresh `benchmarks-summary.md`; without `VITE_BENCH=1` it fails loudly.
+   `--curve` samples the whole process tree before, during and after the run;
+   `--gc` adds `--js-flags=--expose-gc` so renderer quiescence can reclaim heap.
+4. Read the reports in `/tmp/basalt-reports/`: `benchmarks-summary.md`,
+   `benchmarks-latest.json`, one `bench-<id>.md` per surface, unified
+   `bench-editor-*.md` reports and the `*-trace.md` companions. A run is clean
+   only when every surface has rows, none are `FAILED` or `CONTAMINATED`, and
+   the post-bench RSS/JS-heap curve returns toward the idle baseline with no
+   leaked fixture tabs or mounted editors (`page.tabs`/`page.editors` in
+   `result.json`). Archived baselines live in
+   [`docs/benchmarks/`](../benchmarks/README.md); set
+   `TMPDIR="$PWD/target/bench-reports"` for a repo-local live directory
+   instead of `/tmp`.
+
+### Failure taxonomy
+
+- **`FAILED` row** — a phase threw, a `withTimeout` watchdog fired, a spec
+  failed validation, or an entry produced no result. The row carries zero
+  stats and the exact error message; remaining phases and tiers fail-fast for
+  that run, but `dev:bench:all` continues to the next entry. A missing entry
+  is added as a synthetic FAILED section, never reported as a pass. Fix the
+  surface or harness before recording any numbers.
+- **`CONTAMINATED`** — frame cadence stayed above 40 ms through the untimed
+  stabilization gate. The row/section says the numbers measure the host, not
+  the app; such rows are excluded from verdicts and bottleneck ranking. A
+  transient stall that clears during the gate is a *stabilization* note, not
+  contamination. Back-to-back transitions must not cascade contamination into
+  later surfaces — isolate the window and re-run if they do.
+- **Missing telemetry** — a diagnostic note, not a silent blank. A failed
+  cadence probe reports "contamination checks skipped"; teardown errors
+  (`quiesce`, entry hooks, trace reset) collect into notes; an entry that never
+  wrote its report gets a FAILED diagnostic. A trace window with no LoAF
+  samples reports the absence explicitly instead of inventing attribution.
+- **Low confidence (`n < 3`)** — p95 is just the max; the summary lists these
+  rows separately and excludes them from verdicts. Intentional `point` rows are
+  exempt.
+
+### Diagnosing real regressions
+
+`benchmarks-summary.md` leads with **Top Bottlenecks**, ranked by severity
+(`p95 / budget`) with the raw p95, commitP50, a signed Δ against the previous
+`benchmarks-latest.json`, and a **LoAF attribution** column (script / style +
+layout / paint, plus the ranked culprit). Long Animation Frame entries (with
+a `longtask` fallback) are folded into the measured row's tier and phase, so a
+slow interaction can be attributed to a specific script or layout burst rather
+than guessed from a p95 alone. `*-trace.md` companions add the Rust/IPC/OS
+timeline for cold opens; `bench-editor-*.md` carry the deep editor detail
+(`docBytesPerKey`, widget reuse, requestMeasure counts). Cross-check the
+ranking against a fresh snapshot before calling a number a regression: the Δ
+column isolates a real change from a noisy absolute value, and a contaminated
+or point row is never a bottleneck finding.
+

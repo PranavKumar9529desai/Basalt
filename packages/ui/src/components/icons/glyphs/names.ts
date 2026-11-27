@@ -113,6 +113,9 @@ export const COMMAND_ICON_GLYPHS = {
   "bookmark-file": "bookmark-file",
   "bookmarks-refresh": "bookmarks-refresh",
   "sort-descending": "sort-descending",
+  "follow-link": "follow-link",
+  "link-new-tab": "link-new-tab",
+  "link-new-split": "link-new-split",
 } as const satisfies Record<string, CommandGlyphName>;
 
 export type GlyphCommandIconName = keyof typeof COMMAND_ICON_GLYPHS;

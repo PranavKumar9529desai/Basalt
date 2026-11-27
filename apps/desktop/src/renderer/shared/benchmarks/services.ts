@@ -16,6 +16,7 @@ import {
   type RustIpcSpan,
 } from "@workspace/benchmarks";
 import { collectLeaves, useTabsStore } from "../../features/tabs";
+import { workingCopyRegistry } from "@workspace/views";
 import { routeEntry } from "../actions/openEntry";
 
 /** View type a bench fixture opens as; bench targets must have an in-app view. */
@@ -51,11 +52,11 @@ async function ensureBenchPane(): Promise<void> {
   }
   const before = store.activePaneId;
   originalPane = before;
-  // Every workspace owns at least one tab (the empty placeholder), so the
-  // split has a real leaf to clone into a dedicated bench pane.
-  store.splitActivePane("vertical");
-  const after = useTabsStore.getState().activePaneId;
-  if (after === before) {
+  // Split with an explicit empty anchor. Cloning the active tab would reopen
+  // a user note/canvas/graph whenever a fixture tab closes; the anchor keeps
+  // every bench mount isolated from the workspace's own documents.
+  const after = store.splitEmptyPane("vertical");
+  if (after === null || after === before) {
     // Without this guard benchPaneId would alias the user's own pane and
     // disposeBenchPane would close it.
     originalPane = null;
@@ -92,56 +93,53 @@ async function removeStaleFixture(name: string): Promise<void> {
     }
   }
 }
+async function createFixtureOnDisk(
+  name: string,
+  content: string,
+): Promise<string> {
+  await removeStaleFixture(name);
+  // Canvas files are NOT notes: create_note forces the `.md` shell and
+  // canonical_md_path whitelists only `.md`/`.excalidraw`. Instant-create
+  // an untitled `.canvas` (returns the absolute path) and save_canvas writes
+  // the fixture payload (validated as JSON Canvas).
+  if (isCanvasPath(name)) {
+    const created = await invoke<{ path: string; name: string }>(
+      "create_untitled_canvas",
+      { parent: null },
+    );
+    await invoke("save_canvas", { path: created.path, content });
+    return created.path;
+  }
+  const created = await invoke<{ path: string; name: string }>(
+    "create_note",
+    { name, parent: null },
+  );
+  await invoke("save_note", { path: created.path, content });
+  return created.path;
+}
+
 export const benchServices: BenchServices = {
   async openFixtureTab(name, content) {
     await ensureBenchPane();
-    await removeStaleFixture(name);
-    // Canvas files are NOT notes: create_note forces the `.md` shell and
-    // canonical_md_path whitelists only `.md`/`.excalidraw`. Instant-create
-    // an untitled `.canvas` (returns the absolute path) and save_canvas writes
-    // the fixture payload (validated as JSON Canvas).
-    if (isCanvasPath(name)) {
-      const created = await invoke<{ path: string; name: string }>(
-        "create_untitled_canvas",
-        { parent: null },
-      );
-      await invoke("save_canvas", { path: created.path, content });
-      const viewType = await viewTypeFor(created.path);
-      useTabsStore.getState().openTab({
-        path: created.path,
-        title: name, // fixture name in the tab strip, not "Untitled-N"
-        viewType,
-      });
-      return created.path;
-    }
-    // Notes (incl. `.excalidraw.md` drawing shells): create_note returns the
-    // ABSOLUTE path; save_note canonicalizes markdown/drawing paths only.
-    const created = await invoke<{ path: string; name: string }>(
-      "create_note",
-      { name, parent: null },
-    );
-    await invoke("save_note", { path: created.path, content });
-    const viewType = await viewTypeFor(created.path);
+    const path = await createFixtureOnDisk(name, content);
+    const viewType = await viewTypeFor(path);
     useTabsStore.getState().openTab({
-      path: created.path,
+      path,
       title: name,
       viewType,
     });
-    return created.path;
+    return path;
   },
 
   /** Tier-lifetime fixture file (no tab — search-preview backing store). */
   async writeFixtureFile(name, content) {
-    await removeStaleFixture(name);
-    const created = await invoke<{ path: string; name: string }>(
-      "create_note",
-      { name, parent: null },
-    );
-    await invoke("save_note", { path: created.path, content });
-    return created.path;
+    return createFixtureOnDisk(name, content);
   },
 
   async deleteFixtureTab(path) {
+    // Drop dirty debounce timers BEFORE closing the tab or unlinking the file:
+    // a pending save firing after deletion would resurrect the fixture.
+    workingCopyRegistry.discardPath(path);
     const tab = Object.values(useTabsStore.getState().tabs).find(
       (t) => t.path === path,
     );
@@ -169,6 +167,11 @@ export const benchServices: BenchServices = {
   },
 
   async closeTab(tabId) {
+    const tab = useTabsStore.getState().tabs[tabId];
+    if (tab?.path) {
+      // Drop pending unmount flushes before closing so stored fixtures stay untouched.
+      workingCopyRegistry.discardPath(tab.path);
+    }
     useTabsStore.getState().closeTab(tabId, { force: true });
   },
 

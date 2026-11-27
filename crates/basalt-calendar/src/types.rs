@@ -14,7 +14,7 @@
 use serde::{Deserialize, Serialize};
 
 /// A parsed calendar note: the marker frontmatter block plus its events.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 pub struct CalendarModel {
     /// Verbatim YAML frontmatter block, open and close fences included
     /// (`"---\ncalendar-plugin: calendar\n---\n"`). `None` when the file has
@@ -37,24 +37,28 @@ pub struct CalendarModel {
     #[serde(default)]
     pub suffix: String,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 pub struct CalendarEvent {
     pub uid: String,
     pub title: String,
     pub start: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub end: Option<String>,
     #[serde(rename = "allDay")]
     pub all_day: bool,
     #[serde(default, skip_serializing_if = "String::is_empty")]
+    #[ts(as = "Option<String>", optional)]
     pub description: String,
     /// ICS `STATUS` (`CONFIRMED`/`TENTATIVE`/`CANCELLED`); `COMPLETED` is
     /// the "done" checkbox the calendar leaf toggles.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub status: Option<String>,
     /// `X-BASALT-COLOR` token the leaf paints the event chip with.
     /// Non-standard on purpose: other ICS readers ignore it, we round-trip it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub color: Option<String>,
     #[serde(skip)]
     pub raw_lines: Vec<String>,

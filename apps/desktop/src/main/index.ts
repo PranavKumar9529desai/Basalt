@@ -5,6 +5,7 @@ import { createApplicationWindow } from './window';
 import { wireWindowLifecycle } from './lifecycle';
 import { setupRpcRouter } from './rpc';
 import { coreHost } from './coreHost';
+import { benchSession, shouldExposeBenchGc } from './rpc/benchSession';
 import {
   registerPrivilegedSchemes,
   setupAppProtocol,
@@ -35,6 +36,13 @@ registerPrivilegedSchemes();
 // behaviour that the runtime decides better per device. What is left here is
 // load-bearing: `SharedArrayBuffer` is required by the wasm workers.
 app.commandLine.appendSwitch('enable-features', 'SharedArrayBuffer,NetworkServiceInProcess');
+// Automated benchmark launchers (scripts/agent/dev.ts and
+// scripts/bench/memory-attribution.ts) set BASALT_V8_FLAGS so Chromium exposes
+// `global.gc()` to the renderer. Chromium reads js-flags at startup; the gate
+// keeps this instrument out of packaged release builds.
+if (shouldExposeBenchGc()) {
+  app.commandLine.appendSwitch('js-flags', '--expose-gc');
+}
 // Discrete-GPU opt-in (`BASALT_GPU=discrete`, or userData/gpu-preference.json),
 // plus the raw `BASALT_RENDER_NODE` pin used when measuring one GPU. Both are
 // no-ops unless asked for: the platform owns the default choice.
@@ -313,5 +321,6 @@ app.on('activate', async () => {
 
 app.on('will-quit', () => {
   removeRuntimeMarker(userDataDir, process.pid);
+  benchSession.end();
   coreHost.shutdown();
 });

@@ -12,7 +12,6 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use crate::host::State;
 
 use crate::app_state::AppState;
 use crate::commands::common::{canonical_vault_path, ensure_inside_vault};
@@ -100,13 +99,13 @@ pub fn read_template_impl(
         .map_err(|e| AppError::Io(format!("failed to read template '{name}': {e}")))
 }
 
-pub fn list_templates(state: State<AppState>) -> AppResult<Vec<String>> {
+pub fn list_templates(state: &AppState) -> AppResult<Vec<String>> {
     let settings = state.effective_settings();
     let vault_root = canonical_vault_path(&state)?;
     list_templates_impl(&settings, &vault_root)
 }
 
-pub fn read_template(name: String, state: State<AppState>) -> AppResult<String> {
+pub fn read_template(name: String, state: &AppState) -> AppResult<String> {
     let settings = state.effective_settings();
     read_template_impl(&state, &settings, &name)
 }

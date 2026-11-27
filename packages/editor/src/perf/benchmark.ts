@@ -2,8 +2,14 @@ import { EditorState, type Extension } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 
 import { editorBenchmarkState } from "./benchmarkState";
-import { type ContentProfile, generateProfileDoc } from "./fixtures";
+import { editorPerfDriver } from "./editor-perf-driver";
+
 export { editorBenchmarkState };
+export {
+  nextFrame,
+  scrollAnchorIntoView,
+  scrollAnchorIntoViewSync,
+} from "./editor-perf-driver";
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -143,52 +149,6 @@ export interface TypingBenchmarkOptions {
   extensions?: Extension[];
 }
 
-function percentile(sorted: number[], p: number): number {
-  const idx = Math.min(
-    sorted.length - 1,
-    Math.max(0, Math.ceil(p * sorted.length) - 1),
-  );
-  return sorted[idx];
-}
-
-/**
- * Put `pos` on screen and return it.
- *
- * CodeMirror only materializes DOM for the viewport, so a keystroke at an
- * off-screen position dispatches without touching a rendered node: no
- * decoration pass, no live-preview widget, no style write. Measuring there
- * prices an UNRENDERED document — and prices the largest documents cheapest,
- * because the further the anchor sits past the fold the less of the pipeline
- * runs. Every loop below types 40% into the doc, which is off screen for
- * anything past a few KB, so this is not optional.
- *
- * `scrollIntoView` on the selection spec is the CM-sanctioned path, but the
- * scroll lands in the measure phase, so scrollTop is set directly too, and
- * the viewport is re-read afterwards: a stale read here would silently
- * restore the off-screen measurement this helper exists to prevent.
- */
-function scrollAnchorIntoView(view: EditorView, pos: number): number {
-  view.dispatch({ selection: { anchor: pos }, scrollIntoView: true });
-  const target = view.lineBlockAt(pos).top;
-  if (Math.abs(view.scrollDOM.scrollTop - target) > 1) {
-    view.scrollDOM.scrollTop = target;
-  }
-  const vp = view.viewport;
-  if (pos < vp.from || pos > vp.to) {
-    // Landing a line outside the viewport is normal (the anchor sits on the
-    // boundary line); a whole document away means the scroll did not take.
-    const slack =
-      view.state.doc.lineAt(vp.from).length +
-      view.state.doc.lineAt(vp.to).length;
-    if (pos < vp.from - slack || pos > vp.to + slack) {
-      throw new Error(
-        `benchmark anchor ${pos} is outside the viewport [${vp.from}, ${vp.to}] — the measurement would price unrendered text`,
-      );
-    }
-  }
-  return pos;
-}
-
 /**
  * Run the typing benchmark against the live view — measures the real
  * per-keystroke cost of the full extension stack (live preview, wikilinks,
@@ -245,7 +205,7 @@ export function runTypingBenchmark(
       // against the field's own path log: changes-only → lazy-map, changes
       // + selection → full-rebuild. A real typist pays the walk later, on the
       // idle tick, not here.
-      let pos = scrollAnchorIntoView(
+      let pos = editorPerfDriver.scrollAnchorIntoViewSync(
         view,
         Math.floor(view.state.doc.length * 0.4),
       );
@@ -275,8 +235,8 @@ export function runTypingBenchmark(
         setDocMs,
         samples: samples.length,
         meanMs: mean,
-        p50Ms: percentile(samples, 0.5),
-        p95Ms: percentile(samples, 0.95),
+        p50Ms: editorPerfDriver.percentile(samples, 0.5),
+        p95Ms: editorPerfDriver.percentile(samples, 0.95),
         maxMs: samples[samples.length - 1],
       });
     }
@@ -354,367 +314,11 @@ export function runIsolationBenchmark(
   return results;
 }
 
-// ---------------------------------------------------------------------------
-// Delete benchmark — measures per-delete-backspace dispatch cost
-// ---------------------------------------------------------------------------
-
-export interface DeleteBenchmarkSample {
-  /** Target document size in bytes. */
-  sizeBytes: number;
-  samples: number;
-  meanMs: number;
-  p50Ms: number;
-  p95Ms: number;
-  maxMs: number;
-  /**
-   * Queue overrun: total wall time minus sum of per-dispatch samples.
-   * Positive means the event queue backed up — dispatches took longer
-   * than wall time because each blocked the next. This is the metric
-   * that detects hold-backspace lag: OS key-repeat fires at ~33ms
-   * intervals; if overrunMs > 0, deletes are piling up behind the
-   * main thread and keyup (release) waits in the queue.
-   */
-  overrunMs: number;
-}
-
-export interface DeleteBenchmarkOptions {
-  /** Document sizes in bytes. Default: 1KB, 10KB, 100KB. */
-  sizes?: number[];
-  /** Measured deletes per size. Default 100. */
-  keystrokes?: number;
-  /** Untimed deletes before measuring. Default 10. */
-  warmup?: number;
-  seed?: number;
-  /** Optional realistic content profile (defaults to `generateMarkdownDoc`). */
-  profile?: ContentProfile;
-  /**
-   * Extension-isolation mode: swap the view to a fresh state with exactly
-   * these extensions (original restored afterwards).
-   */
-  extensions?: Extension[];
-}
-
-/**
- * Delete (backspace) benchmark — measures the per-character delete cost
- * with the app update listener ACTIVE (unlike the insert benchmark which
- * silences it via `editorBenchmarkState.active`).
- *
- * Why this matters: the insert benchmark silences the app's per-keystroke
- * handler (markTabDirty, setSaveStatus, stats debounce, lifecycle events)
- * so those costs are invisible. The delete benchmark measures the FULL
- * pipeline cost including app overhead — the cost the user actually feels
- * when holding backspace.
- *
- * The `overrunMs` metric captures queue backlog: if per-delete dispatches
- * take 8ms each but the OS fires key-repeat at 33ms intervals, there's no
- * backlog (overrunMs ≈ 0). If they take 40ms each, the backlog grows by
- * 7ms per repeat and keyup (release) waits behind queued deletes — the
- * "keeps deleting after release" symptom.
- *
- * Synchronous: dispatches block the UI. Restores original doc + state after.
- */
-export function runDeleteBenchmark(
-  view: EditorView,
-  opts: DeleteBenchmarkOptions = {},
-): DeleteBenchmarkSample[] {
-  const sizes = opts.sizes ?? [1024, 10 * 1024, 100 * 1024];
-  const keystrokes = opts.keystrokes ?? 100;
-  const warmup = opts.warmup ?? 10;
-  const seed = opts.seed ?? 0x9e3779b9;
-
-  const originalState = view.state;
-  const original = originalState.doc.toString();
-  const originalAnchor = originalState.selection.main.anchor;
-  const results: DeleteBenchmarkSample[] = [];
-
-  // Intentionally do NOT set editorBenchmarkState.active = true.
-  // The whole point is to measure real per-keystroke cost with the app's
-  // update listener running (dirty marking, save scheduling, stats, lifecycle
-  // events). The insert benchmark silences these for pure CM6 measurement;
-  // this benchmark measures what the user actually feels.
-
-  try {
-    if (opts.extensions) {
-      view.setState(
-        EditorState.create({ doc: original, extensions: opts.extensions }),
-      );
-    }
-
-    for (const size of sizes) {
-      const doc = opts.profile
-        ? generateProfileDoc(opts.profile, size, seed)
-        : generateMarkdownDoc(size, seed);
-      view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert: doc },
-      });
-
-      // Position the cursor 40% in — enough text before AND after — and
-      // scroll it into the viewport. Deleting off-screen measures an
-      // unrendered document (see scrollAnchorIntoView).
-      const deleteFrom = scrollAnchorIntoView(
-        view,
-        Math.floor(view.state.doc.length * 0.4),
-      );
-      const deleteTo = deleteFrom + 1;
-
-      // Warmup: delete chars at a fixed position. Each delete removes the
-      // char at [deleteFrom, deleteTo) and the cursor shifts left, but we
-      // always delete from the same absolute position in the shrinking doc.
-      for (let i = 0; i < warmup; i++) {
-        if (deleteTo > view.state.doc.length) break;
-        view.dispatch({ changes: { from: deleteFrom, to: deleteTo } });
-      }
-
-      const samples: number[] = [];
-      const wallStart = performance.now();
-      for (let i = 0; i < keystrokes; i++) {
-        if (deleteTo > view.state.doc.length) break;
-        const start = performance.now();
-        view.dispatch({ changes: { from: deleteFrom, to: deleteTo } });
-        samples.push(performance.now() - start);
-      }
-      const wallTime = performance.now() - wallStart;
-      samples.sort((a, b) => a - b);
-
-      const sumSamples = samples.reduce((acc, v) => acc + v, 0);
-      const overrunMs = wallTime - sumSamples;
-
-      const mean =
-        samples.reduce((acc, v) => acc + v, 0) / Math.max(1, samples.length);
-
-      results.push({
-        sizeBytes: size,
-        samples: samples.length,
-        meanMs: mean,
-        p50Ms: percentile(samples, 0.5),
-        p95Ms: percentile(samples, 0.95),
-        maxMs: samples[samples.length - 1],
-        overrunMs,
-      });
-    }
-  } finally {
-    if (opts.extensions) {
-      view.setState(originalState);
-    } else {
-      view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert: original },
-        selection: { anchor: Math.min(originalAnchor, original.length) },
-      });
-    }
-  }
-
-  return results;
-}
-
-// ---------------------------------------------------------------------------
-// Delete-hold benchmark — async: delete, yield one frame, repeat
-// ---------------------------------------------------------------------------
-
-/** One frame of the browser paint cadence — lets rAF, idle callbacks, and
- * paint run between deletes, unlike the sync delete loop which starves them
- * by construction. Idle-scheduled work (PreviewScheduler rebuildPreview),
- * autocomplete delays, and cursor/scroll paint all participate. */
-function nextFrame(): Promise<void> {
-  return new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-}
-
-export interface DeleteHoldBenchmarkSample {
-  /** Target document size in bytes. */
-  sizeBytes: number;
-  samples: number;
-  /** Sync dispatch cost stats (the CodeMirror transaction itself). */
-  meanMs: number;
-  p50Ms: number;
-  p95Ms: number;
-  maxMs: number;
-  /**
-   * Full-cycle cost stats: dispatch + one yielded frame. The gap between
-   * cycle-p95 and dispatch-p95 is the async work the sync delete loop
-   * excludes (idle rebuilds, suggestions, paint). cycle-p95 >> dispatch-p95
-   * reproduces the hold-backspace symptom in-loop.
-   */
-  cycleMeanMs: number;
-  cycleP50Ms: number;
-  cycleP95Ms: number;
-  cycleMaxMs: number;
-  /** Idle preview rebuilds suppressed by the hold fence in this tier. */
-  suppressedRebuilds: number;
-}
-
-export interface DeleteHoldBenchmarkOptions {
-  /** Document sizes in bytes. Default: 1KB, 10KB, 100KB. */
-  sizes?: number[];
-  /** Measured deletes per size. Default 60 (async cycles are slower). */
-  keystrokes?: number;
-  /** Untimed sync deletes before measuring. Default 5. */
-  warmup?: number;
-  seed?: number;
-  /**
-   * Extension-isolation mode: swap the view to a fresh state with exactly
-   * these extensions (original restored afterwards).
-   */
-  extensions?: Extension[];
-}
-
-/**
- * Delete-hold benchmark — simulates holding backspace: one single-char
- * delete, then yield a frame so idle callbacks, rAF, and paint interleave.
- * App update listener stays ACTIVE (same as the sync delete bench).
- * Async: the UI stays responsive through the run but it takes ~seconds.
- * Restores original doc + state after.
- */
-export async function runDeleteHoldBenchmark(
-  view: EditorView,
-  opts: DeleteHoldBenchmarkOptions = {},
-): Promise<DeleteHoldBenchmarkSample[]> {
-  const sizes = opts.sizes ?? [1024, 10 * 1024, 100 * 1024];
-  const keystrokes = opts.keystrokes ?? 60;
-  const warmup = opts.warmup ?? 5;
-  const seed = opts.seed ?? 0x9e3779b9;
-
-  const originalState = view.state;
-  const original = originalState.doc.toString();
-  const originalAnchor = originalState.selection.main.anchor;
-  const results: DeleteHoldBenchmarkSample[] = [];
-
-  const prevHold = editorBenchmarkState.holdActive;
-  editorBenchmarkState.holdActive = true;
-  try {
-    if (opts.extensions) {
-      view.setState(
-        EditorState.create({ doc: original, extensions: opts.extensions }),
-      );
-    }
-
-    for (const size of sizes) {
-      editorBenchmarkState.suppressedRebuilds = 0;
-      const doc = generateMarkdownDoc(size, seed);
-      view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert: doc },
-      });
-
-      // Scrolled into the viewport: the frame yield below measures the
-      // paint/idle cost of RENDERED lines (see scrollAnchorIntoView).
-      const deleteFrom = scrollAnchorIntoView(
-        view,
-        Math.floor(view.state.doc.length * 0.4),
-      );
-      const deleteTo = deleteFrom + 1;
-
-      for (let i = 0; i < warmup; i++) {
-        if (deleteTo > view.state.doc.length) break;
-        view.dispatch({ changes: { from: deleteFrom, to: deleteTo } });
-      }
-      await nextFrame();
-
-      const dispatches: number[] = [];
-      const cycles: number[] = [];
-      for (let i = 0; i < keystrokes; i++) {
-        if (deleteTo > view.state.doc.length) break;
-        const t0 = performance.now();
-        view.dispatch({ changes: { from: deleteFrom, to: deleteTo } });
-        dispatches.push(performance.now() - t0);
-        await nextFrame();
-        cycles.push(performance.now() - t0);
-      }
-      dispatches.sort((a, b) => a - b);
-      cycles.sort((a, b) => a - b);
-
-      const mean = (a: number[]) =>
-        a.reduce((acc, v) => acc + v, 0) / Math.max(1, a.length);
-
-      results.push({
-        sizeBytes: size,
-        samples: cycles.length,
-        meanMs: mean(dispatches),
-        p50Ms: percentile(dispatches, 0.5),
-        p95Ms: percentile(dispatches, 0.95),
-        maxMs: dispatches[dispatches.length - 1],
-        cycleMeanMs: mean(cycles),
-        cycleP50Ms: percentile(cycles, 0.5),
-        cycleP95Ms: percentile(cycles, 0.95),
-        cycleMaxMs: cycles[cycles.length - 1],
-        suppressedRebuilds: editorBenchmarkState.suppressedRebuilds,
-      });
-    }
-  } finally {
-    editorBenchmarkState.holdActive = prevHold;
-    if (opts.extensions) {
-      view.setState(originalState);
-    } else {
-      view.dispatch({
-        changes: { from: 0, to: view.state.doc.length, insert: original },
-        selection: { anchor: Math.min(originalAnchor, original.length) },
-      });
-    }
-  }
-
-  return results;
-}
-
-export interface DeleteHoldIsolationSample extends Partial<DeleteHoldBenchmarkSample> {
-  variant: string;
-  /** Set when this variant's run threw — timing fields are absent. */
-  error?: string;
-}
-
-/**
- * Hold-path extension isolation — one async hold run per extension subset.
- * Compare each variant's cycle-p95 against `full` to name the group whose
- * idle/paint work dominates a held delete. Failures record as error rows.
- */
-export async function runDeleteHoldIsolationBenchmark(
-  view: EditorView,
-  variants: IsolationVariant[],
-  opts: DeleteHoldBenchmarkOptions = {},
-): Promise<DeleteHoldIsolationSample[]> {
-  const originalState = view.state;
-  const results: DeleteHoldIsolationSample[] = [];
-  for (const variant of variants) {
-    try {
-      for (const r of await runDeleteHoldBenchmark(view, {
-        ...opts,
-        extensions: variant.extensions,
-      })) {
-        results.push({ ...r, variant: variant.name });
-      }
-    } catch (err) {
-      results.push({
-        variant: variant.name,
-        error:
-          err instanceof Error ? `${err.name}: ${err.message}` : String(err),
-      });
-      try {
-        view.setState(originalState);
-      } catch {
-        // View may be unusable; later variants surface their own errors.
-      }
-    }
-  }
-  try {
-    view.setState(originalState); // no-op safety net
-  } catch {
-    // Best-effort final restoration.
-  }
-  return results;
-}
-
-// ---------------------------------------------------------------------------
-// Report formatting
-// ---------------------------------------------------------------------------
+/* Report formatting */
 
 export type BenchmarkReportRow = Partial<TypingBenchmarkSample> & {
   variant?: string;
   error?: string;
-  /** Delete-benchmark extra: wall time minus sum of per-dispatch samples. Positive = queue backlog. */
-  overrunMs?: number;
-  /** Hold-benchmark extras: full-cycle (dispatch + frame) stats. */
-  cycleMeanMs?: number;
-  cycleP50Ms?: number;
-  cycleP95Ms?: number;
-  cycleMaxMs?: number;
-  /** Hold fence: idle preview rebuilds suppressed in this tier. */
-  suppressedRebuilds?: number;
 };
 
 /**
@@ -727,25 +331,12 @@ export function formatBenchmarkReport(
   rows: BenchmarkReportRow[],
 ): string {
   const hasVariants = rows.some((r) => r.variant !== undefined);
-  const hasOverrun = rows.some((r) => r.overrunMs !== undefined);
-  const hasCycle = rows.some((r) => r.cycleP95Ms !== undefined);
-  const header = (() => {
-    const h = hasVariants
-      ? ["variant", "sizeKB", "mean", "p50", "p95", "max"]
-      : ["sizeKB", "mean", "p50", "p95", "max"];
-    if (hasCycle) h.push("cycle-p95", "suppressed");
-    if (hasOverrun) h.push("overrun");
-    h.push("samples");
-    return "| " + h.join(" | ") + " |";
-  })();
-  const rule =
-    "| " +
-    header
-      .slice(2, -2)
-      .split(" | ")
-      .map(() => "---")
-      .join(" | ") +
-    " |";
+  const header = hasVariants
+    ? "| variant | sizeKB | mean | p50 | p95 | max | samples |"
+    : "| sizeKB | mean | p50 | p95 | max | samples |";
+  const rule = hasVariants
+    ? "| --- | --- | --- | --- | --- | --- | --- |"
+    : "| --- | --- | --- | --- | --- | --- |";
   const lines = rows.map((r) => {
     if (r.error) return `| ${r.variant ?? "?"} | **ERROR: ${r.error}** |`;
     const cells = hasVariants
@@ -759,21 +350,8 @@ export function formatBenchmarkReport(
       r.p50Ms!.toFixed(2),
       r.p95Ms!.toFixed(2),
       r.maxMs!.toFixed(2),
+      String(r.samples ?? "?"),
     );
-    if (hasCycle) {
-      cells.push(r.cycleP95Ms !== undefined ? r.cycleP95Ms!.toFixed(2) : "?");
-      cells.push(
-        r.suppressedRebuilds !== undefined ? String(r.suppressedRebuilds) : "?",
-      );
-    }
-    if (hasOverrun) {
-      cells.push(
-        r.overrunMs !== undefined
-          ? `${r.overrunMs > 0 ? "+" : ""}${r.overrunMs.toFixed(1)}`
-          : "?",
-      );
-    }
-    cells.push(String(r.samples ?? "?"));
     return "| " + cells.join(" | ") + " |";
   });
   return [

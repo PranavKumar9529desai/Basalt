@@ -1,11 +1,10 @@
-use crate::host::State;
 use std::collections::HashMap;
 
 use crate::app_state::AppState;
 use crate::error::AppResult;
 
 pub fn get_unresolved_links(
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> AppResult<HashMap<String, HashMap<String, usize>>> {
     let session = state.session()?;
     let links = session.vault.read().unresolved_links();
@@ -14,7 +13,7 @@ pub fn get_unresolved_links(
 
 pub fn get_unlinked_mentions(
     path: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> AppResult<Vec<basalt_vault::BacklinkContext>> {
     let session = state.session()?;
     let seq = session.unlinked_search.next();
@@ -59,7 +58,7 @@ pub fn get_unlinked_mentions(
 
 /// Vault-relative form of a renderer path, accepting already-relative paths
 /// and absolute ones alike (the dock passes whatever the tab stores).
-fn normalize_vault_path(path: &str, state: &State<'_, AppState>) -> AppResult<String> {
+fn normalize_vault_path(path: &str, state: &AppState) -> AppResult<String> {
     let session = state.session()?;
     let vault_root = session.path.clone();
     match basalt_types::VaultPath::new(path) {
@@ -77,7 +76,7 @@ fn normalize_vault_path(path: &str, state: &State<'_, AppState>) -> AppResult<St
 /// the outgoing-links dock panel's "Links" section.
 pub fn get_outgoing_links(
     path: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> AppResult<Vec<basalt_vault::OutgoingLink>> {
     if path.starts_with("view://") {
         return Ok(Vec::new());
@@ -93,7 +92,7 @@ pub fn get_outgoing_links(
 /// outgoing panel's "Unlinked mentions" section.
 pub fn get_outgoing_unlinked_mentions(
     path: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> AppResult<Vec<basalt_vault::OutgoingUnlinkedMatch>> {
     if path.starts_with("view://") {
         return Ok(Vec::new());

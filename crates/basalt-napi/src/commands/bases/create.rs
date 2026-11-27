@@ -3,7 +3,6 @@ use std::path::PathBuf;
 use crate::{
     app_state::AppState,
     error::{AppError, AppResult},
-    host::State,
 };
 use serde::Serialize;
 
@@ -13,7 +12,7 @@ use crate::commands::common::{
     relative_vault_path, resolve_parent_dir, rollback_self_write,
 };
 
-#[derive(Serialize)]
+#[derive(Serialize, ts_rs::TS)]
 pub struct CreateBaseResult {
     /// Vault-relative path of the newly created file.
     pub path: String,
@@ -21,7 +20,7 @@ pub struct CreateBaseResult {
 }
 
 /// Create a new untitled `.base` with a single default table view.
-pub fn create_base(parent: Option<String>, state: State<AppState>) -> AppResult<CreateBaseResult> {
+pub fn create_base(parent: Option<String>, state: &AppState) -> AppResult<CreateBaseResult> {
     let vault_root = canonical_vault_path(&state)?;
     let parent_dir = resolve_parent_dir(&vault_root, parent.as_deref())?;
     let name = first_available_untitled_name(&parent_dir, |dir, name| {

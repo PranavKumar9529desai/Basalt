@@ -1,7 +1,6 @@
 use crate::{
     app_state::AppState,
     error::{AppError, AppResult},
-    host::State,
 };
 use serde::Serialize;
 
@@ -9,7 +8,7 @@ use super::resolve_base_path;
 use crate::commands::files::save_note;
 use crate::commands::notes::create_untitled_note;
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ts_rs::TS)]
 pub struct CreateBaseItemResult {
     pub path: String,
     pub name: String,
@@ -23,7 +22,7 @@ pub struct CreateBaseItemResult {
 pub fn create_base_item(
     path: String,
     view: Option<String>,
-    state: State<AppState>,
+    state: &AppState,
 ) -> AppResult<CreateBaseItemResult> {
     let abs = resolve_base_path(&path, &state)?;
     let source = std::fs::read_to_string(&abs)
@@ -41,7 +40,7 @@ pub fn create_base_item(
         .map(str::to_string);
     let folder = configured_folder.or(plan.folder.clone());
 
-    let created = create_untitled_note(folder, crate::State(state.inner()))?;
+    let created = create_untitled_note(folder, state)?;
     if !plan.properties.is_empty() {
         let yaml = basalt_bases::frontmatter_yaml(&plan.properties)
             .map_err(|error| AppError::Validation(error.to_string()))?;
@@ -51,7 +50,7 @@ pub fn create_base_item(
         )?)
         .unwrap_or_default();
         let content = format!("---\n{yaml}---\n{current}");
-        save_note(created.path.clone(), content, crate::State(state.inner()))?;
+        save_note(created.path.clone(), content, state)?;
     }
 
     let matched = basalt_bases::plan_matches(&config, view.as_deref(), &created.path, &plan.properties)

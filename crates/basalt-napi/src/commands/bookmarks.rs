@@ -1,4 +1,3 @@
-use crate::host::State;
 use std::path::Path;
 
 use crate::app_state::AppState;
@@ -6,7 +5,7 @@ use crate::error::{AppError, AppResult};
 
 /// Load bookmarks for the active vault.
 /// Checks `.obsidian/bookmarks.json` first (Obsidian compatibility), then `.basalt/bookmarks.json`.
-pub fn load_bookmarks(state: State<AppState>) -> AppResult<serde_json::Value> {
+pub fn load_bookmarks(state: &AppState) -> AppResult<serde_json::Value> {
     let vault_path = match state.vault_path() {
         Some(vp) => vp,
         None => return Ok(serde_json::json!({ "items": [] })),
@@ -106,7 +105,7 @@ fn normalize_bookmark_item(
 
 /// Save bookmarks for the active vault.
 /// Writes to `.obsidian/bookmarks.json` if `.obsidian` exists, and always writes to `.basalt/bookmarks.json`.
-pub fn save_bookmarks(state: State<AppState>, mut data: serde_json::Value) -> AppResult<()> {
+pub fn save_bookmarks(state: &AppState, mut data: serde_json::Value) -> AppResult<()> {
     let vault_path = match state.vault_path() {
         Some(vp) => vp,
         None => return Ok(()),

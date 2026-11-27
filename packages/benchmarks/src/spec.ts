@@ -8,6 +8,7 @@
  * write a non-conformant report, and never touches a clock.
  */
 import type { StatRow } from "./harness";
+import type { BenchEnvironment, BenchTraceHandle } from "./lifecycle";
 
 /** Platform verbs a mount may need. Implemented once in the app layer
  *  (host IPC + useTabsStore), faked in headless tests. The kernel wraps
@@ -77,8 +78,12 @@ export interface InteractionPhase<Leaf, Fixture> {
   run(ctx: PhaseCtx<Leaf, Fixture>): void | Promise<void>;
   /** Row annotation. */
   note?: string;
+  /** Per-phase warmup override. */
+  warmup?: number;
   /** Per-phase measured reps override. */
   reps?: number;
+  /** Row classification; defaults to "interaction". Use "point" for single-rep convergence rows. */
+  kind?: "interaction" | "point";
   /** Restore the leaf to its post-mount baseline before each measured rep
    *  (NOT timed — the kernel settles before AND after). Interaction reps
    *  otherwise mutate the same leaf cumulatively, which folds heterogeneous
@@ -104,6 +109,8 @@ export interface MountPhase {
   id: string;
   kind: "mount";
   note?: string;
+  /** Per-phase warmup override. */
+  warmup?: number;
   reps?: number;
   /** Cold-open target in ms. Mounts are never flagged as "over budget"; the
    *  figure documents the phase's own target in the row. */
@@ -134,6 +141,7 @@ export interface SurfaceSpec<Leaf = unknown, Fixture = unknown> {
  *  typing bench. The driver owns timing; the framework owns folding/
  *  reporting. */
 export interface DirectSpec {
+  timeoutMs?: number;
   run(): Promise<{ rows: StatRow[]; notes?: string[] }>;
 }
 
@@ -172,6 +180,14 @@ export interface RunOptions {
   /** Per-rep progress callback — makes long bench runs visible in the
    *  live app and lets the app layer write partial reports. */
   onProgress?: (update: ProgressUpdate) => void;
+  /** Optional host adapter for inter-tier/inter-entry quiescence, cadence
+   *  probing, and session lifecycle hooks. */
+  environment?: BenchEnvironment;
+  /** Trace handle whose enable/reset and teardown the runner owns. Defaults
+   *  to the shared `benchTrace`. */
+  trace?: BenchTraceHandle;
+  /** Set false to leave trace lifecycle to the caller. Defaults to true. */
+  manageTrace?: boolean;
 }
 
 export interface SurfaceRun {

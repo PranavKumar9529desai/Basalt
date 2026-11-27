@@ -32,6 +32,11 @@ import {
 } from "node:fs";
 import { basename, join, resolve } from "node:path";
 
+/** V8 flag requested through `BASALT_V8_FLAGS`; main applies it as the
+ *  `js-flags` switch before `ready` so renderer `global.gc()` is available to
+ *  the suite's quiescence step. Only the env handoff is needed — no CLI arg. */
+const BENCH_GC_FLAG = "--js-flags=--expose-gc";
+
 type Cli = {
   vault: string;
   label: string;
@@ -445,14 +450,19 @@ async function main() {
     ),
   );
 
-  const env = {
+  const env: NodeJS.ProcessEnv = {
     ...process.env,
     ...cli.env,
     XDG_DATA_HOME: dataDir,
     XDG_CACHE_HOME: cacheDir,
     XDG_CONFIG_HOME: configDir,
     BASALT_CDP: "1",
+    ...(cli.gc ? { BASALT_V8_FLAGS: BENCH_GC_FLAG } : {}),
   };
+  // Coding-agent harnesses often set ELECTRON_RUN_AS_NODE=1 for their own Node
+  // children. Inherited here it boots Electron as plain Node, where `app` is
+  // undefined and the renderer never starts. agent:dev sanitizes it too.
+  delete env.ELECTRON_RUN_AS_NODE;
   const appLog = join(outDir, "app.log");
   const appLogFd = openSync(appLog, "w");
   const proc = Bun.spawn([cli.binary, ...cli.args], {

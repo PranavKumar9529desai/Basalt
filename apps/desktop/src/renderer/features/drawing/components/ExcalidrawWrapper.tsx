@@ -9,7 +9,11 @@ import "./drawing-chrome.css";
 // (setDarkCanvasMapping) tells it when a dark surface is mounted so the
 // detached per-element cache canvases map too.
 import { setDarkCanvasMapping } from "../lib/darkCanvasColors";
-import { notifyDrawingBenchReady } from "../lib/benchHook";
+import {
+  currentDrawingMountScope,
+  markDrawingReadyStage,
+  notifyDrawingBenchReady,
+} from "../lib/benchHook";
 import type {
   AppState,
   BinaryFiles,
@@ -24,7 +28,7 @@ import type {
 } from "../types";
 import { CANVAS_BG } from "../lib/scene";
 import { detectTheme } from "../lib/export";
-import { loadDefaultLibraries } from "../lib/defaultLibraries";
+import { scheduleDefaultLibrarySeed } from "../lib/defaultLibraries";
 import { useViewServices } from "@workspace/views";
 import { basaltNoteUri, notePathFromUri } from "@workspace/utils";
 import { handleDrawingPaste } from "../lib/pasteImage";
@@ -38,46 +42,6 @@ import {
   formatTransclusionLink,
   parseTransclusionRef,
 } from "../transclusion/types";
-
-/**
- * Once per session: the first wrapper mount merges vendored shape packs
- * into Excalidraw's library; Excalidraw's own IndexedDB persistence keeps
- * them afterwards, so later mounts skip the merge.
- */
-let librariesSeeded = false;
-
-/**
- * Seed the library panel with the vendored shape packs. Never throws —
- * a broken pack must not stop the drawing from opening.
- */
-export async function seedDefaultLibraries(
-  api: Pick<ExcalidrawImperativeAPI, "updateLibrary">,
-): Promise<void> {
-  if (librariesSeeded) return;
-  librariesSeeded = true;
-  try {
-    const libraryItems = loadDefaultLibraries();
-    if (libraryItems.length > 0) {
-      await api.updateLibrary({ libraryItems, merge: true, prompt: false });
-    }
-  } catch (err) {
-    console.error("Failed to seed drawing libraries:", err);
-  }
-}
-
-function scheduleSeedDefaultLibraries(
-  api: Pick<ExcalidrawImperativeAPI, "updateLibrary">,
-): void {
-  if (librariesSeeded) return;
-  const runner = () => {
-    void seedDefaultLibraries(api);
-  };
-  if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
-    window.requestIdleCallback(runner, { timeout: 2500 });
-  } else {
-    setTimeout(runner, 1200);
-  }
-}
 
 /**
  * Decorate text elements whose content parses as a `[[wiki]]` link with a
@@ -162,6 +126,36 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
   }));
   const loaderDeps = useMemo(() => ({ findLinkTarget }), [findLinkTarget]);
 
+  // Captured on first render: a wrapper from a previous cold-open rep keeps
+  // its own scope, so a late onChange cannot satisfy the current mount's wait.
+  const scopeRef = useRef<string | null | undefined>(undefined);
+  if (scopeRef.current === undefined) {
+    scopeRef.current = currentDrawingMountScope();
+  }
+  const scope = scopeRef.current;
+  const chunkSignaledRef = useRef(false);
+  const firstPaintRef = useRef(false);
+  if (!chunkSignaledRef.current) {
+    chunkSignaledRef.current = true;
+    markDrawingReadyStage("wrapperChunkLoad", scope);
+  }
+
+  const signalBenchReady = useCallback(
+    (api: ExcalidrawImperativeAPI | null, elements: readonly unknown[]) => {
+      if (!(import.meta.env.DEV || __VITE_BENCH__) || !api) return;
+      notifyDrawingBenchReady(api, scope);
+      if (elements.length === 0 || firstPaintRef.current) return;
+      firstPaintRef.current = true;
+      const markPaint = () => markDrawingReadyStage("firstPaint", scope);
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(markPaint);
+      } else {
+        markPaint();
+      }
+    },
+    [scope],
+  );
+
   /**
    * Paste fallback: Excalidraw's own clipboard paths run first and only call
    * `onPaste` when the event yielded no image. Pastes from sources that hand
@@ -179,13 +173,13 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
   const handleApiReady = useCallback(
     (api: ExcalidrawImperativeAPI) => {
       apiRef.current = api;
-      scheduleSeedDefaultLibraries(api);
+      scheduleDefaultLibrarySeed(api);
       onApiReady?.(api);
-      if (import.meta.env.DEV || __VITE_BENCH__) {
-        notifyDrawingBenchReady(api);
-      }
+      // Excalidraw can hand over an already-hydrated scene in its constructor;
+      // check immediately instead of waiting for the next onChange.
+      signalBenchReady(api, api.getSceneElements());
     },
-    [onApiReady],
+    [onApiReady, signalBenchReady],
   );
 
   const handleLinkOpen = useCallback(
@@ -293,8 +287,9 @@ export const ExcalidrawWrapper = memo(function ExcalidrawWrapper({
         appState as unknown as Partial<ExcalidrawAppStateStub>,
         files as unknown as Record<string, unknown>,
       );
+      signalBenchReady(apiRef.current, stubs);
     },
-    [onChange],
+    [onChange, signalBenchReady],
   );
 
   // Render-phase sync — MUST run before Excalidraw's subtree paints: its

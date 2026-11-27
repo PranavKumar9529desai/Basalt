@@ -76,9 +76,6 @@ The transparent full-viewport veil used during pointer drags to stop sandboxed i
 **canonical document authority**:
 The principle that dirty state, title and disk synchronization are keyed by canonical path, keeping cloned tabs consistent.
 
-**bench pane**:
-The dedicated pane where benchmark runs mount their fixture leaves, isolated from the user's panes.
-
 **ribbon**:
 The far-left quick-access bar.
 
@@ -893,6 +890,34 @@ The single table of glyph geometry and semantic names.
 **icon**:
 A semantic name in the glyph registry.
 _Avoid_: third-party icon component, icon library
+
+## Benchmark model
+
+Terms in this section qualify "surface" against the asset `surface` in the Asset model; a bare "surface" never means a benchmark target.
+
+**bench anchor**:
+The empty, pinned tab that holds the bench pane open while fixture tabs mount and close around it. It gives a suite one stable pane to re-activate between surfaces and keeps every fixture isolated from the user's documents.
+_Avoid_: anchor pane, scratch tab
+
+**bench pane**:
+The dedicated pane where benchmark runs mount their fixture leaves, isolated from the user's panes. Created on first fixture open and closed once at suite teardown, restoring the pane that was focused before the run.
+_Avoid_: test pane, scratch pane
+
+**benchmark surface**:
+One measurable leaf driven by a single spec under the benchmark kernel — a modal, a view, a note, a scene, or a direct procedural measurement such as editor typing. Every surface runs its own tiers and phases and folds its rows into the suite's reports.
+_Avoid_: benchmark target, bench subject
+
+**point row**:
+A single-sample stat row reserved for telemetry measured once by design, such as boot TTI or a convergence settle. It is judged directly at `n = 1` rather than treated as a low-confidence percentile.
+_Avoid_: single sample, one-shot measurement
+
+**quiescence**:
+The untimed teardown between tiers, entries and sessions that settles paint frames, drains pending saves and timers, trims the backend cache and reclaims the JS heap, so the next measurement starts from a steady host.
+_Avoid_: cooldown, cleanup pass
+
+**suite run**:
+One sequential execution of every registered benchmark surface under a single host session, sharing one bench anchor, per-entry lifecycle and trace teardown, and folded into one summary report with a machine-readable snapshot.
+_Avoid_: bench sweep, benchmark batch
 
 ## Agent tooling
 

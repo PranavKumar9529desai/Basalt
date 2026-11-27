@@ -12,8 +12,8 @@ import {
   DropdownMenuTrigger,
 } from "@workspace/ui/components/ui/dropdown-menu";
 import { Input } from "@workspace/ui/components/ui/input";
+import type { BaseConfigPatch } from "@workspace/platform";
 import type { BaseResult } from "../types";
-import type { BasePatch } from "../lib/patch";
 import { compileFilterRule, groupKeyScalar } from "../lib/table";
 
 const LIMITS: Array<{ label: string; value: number | null }> = [
@@ -37,7 +37,7 @@ interface ToolbarProps {
   onSearch: (value: string) => void;
   onView: (name: string) => void;
   onNotice: (message: string) => void;
-  patch: (change: BasePatch) => Promise<void>;
+  patch: (change: BaseConfigPatch) => Promise<void>;
   newItem: () => Promise<{ matched: boolean; partial: boolean }>;
 }
 
@@ -65,7 +65,7 @@ export function BasesToolbar({
   const order = state?.order ?? ["file.name"];
   const group = state?.groupBy;
 
-  const run = (change: BasePatch) => {
+  const run = (change: BaseConfigPatch) => {
     void patch(change).catch((error: unknown) => onNotice(String(error)));
   };
   const toggleSort = (id: string) => {
@@ -108,7 +108,7 @@ export function BasesToolbar({
   const currentView = result?.view;
   const applyNewView = () => {
     if (!viewName.trim()) return;
-    run({ addView: { name: viewName.trim(), type: viewType }, view: viewName.trim() });
+    run({ add_view: { name: viewName.trim(), type: viewType }, view: viewName.trim() });
     onView(viewName.trim());
     setViewName("");
     setViewManager(null);
@@ -116,7 +116,7 @@ export function BasesToolbar({
   const applyRename = () => {
     if (!currentView || !viewName.trim()) return;
     const to = viewName.trim();
-    run({ renameView: { from: currentView, to }, view: to });
+    run({ rename_view: { from: currentView, to }, view: to });
     onView(to);
     setViewName("");
     setViewManager(null);
@@ -124,7 +124,7 @@ export function BasesToolbar({
   const deleteCurrentView = () => {
     if (!currentView || (result?.views.length ?? 0) < 2) return;
     const remaining = (result?.views ?? []).filter((name) => name !== currentView);
-    run({ deleteView: currentView });
+    run({ delete_view: currentView });
     onView(remaining[0]);
   };
   const create = () => {
@@ -269,12 +269,12 @@ export function BasesToolbar({
               Group
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => run({ groupBy: null })}>No grouping</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => run({ group_by: null })}>No grouping</DropdownMenuItem>
               <DropdownMenuSeparator />
               {properties.map((id) => (
                 <DropdownMenuItem
                   key={id}
-                  onClick={() => run({ groupBy: { property: id, direction: group?.direction ?? "asc" } })}
+                  onClick={() => run({ group_by: { property: id, direction: group?.direction ?? "asc" } })}
                 >
                   {id}
                   {group?.property === id ? " ✓" : ""}
@@ -289,7 +289,7 @@ export function BasesToolbar({
                       {(["asc", "desc"] as const).map((direction) => (
                         <DropdownMenuItem
                           key={direction}
-                          onClick={() => run({ groupBy: { ...group, direction } })}
+                          onClick={() => run({ group_by: { ...group, direction } })}
                         >
                           {direction}
                           {group.direction === direction ? " ✓" : ""}
@@ -309,7 +309,7 @@ export function BasesToolbar({
                               onClick={() => {
                                 const next = [...keys];
                                 [next[index - 1], next[index]] = [next[index], next[index - 1]];
-                                run({ groupOrder: next });
+                                run({ group_order: next });
                               }}
                             >
                               Move {bucket.label || "(Empty)"} up
@@ -317,7 +317,7 @@ export function BasesToolbar({
                           );
                         })}
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem onClick={() => run({ groupOrder: null })}>
+                        <DropdownMenuItem onClick={() => run({ group_order: null })}>
                           Clear order
                         </DropdownMenuItem>
                       </DropdownMenuSubContent>

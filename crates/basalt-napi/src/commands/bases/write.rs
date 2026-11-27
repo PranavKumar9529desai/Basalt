@@ -1,7 +1,6 @@
 use crate::{
     app_state::AppState,
     error::{AppError, AppResult},
-    host::State,
 };
 use serde::Serialize;
 
@@ -11,7 +10,7 @@ use crate::commands::common::{
     rollback_self_write,
 };
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ts_rs::TS)]
 pub struct SaveBaseResult {
     pub path: String,
     pub saved: bool,
@@ -24,7 +23,7 @@ pub struct SaveBaseResult {
 /// The write follows the ADR-063 choke point: self-write marker, atomic disk
 /// write with rollback on failure, then asset-index refresh. No search-index
 /// write: `.base` files are not searchable.
-pub fn save_base(path: String, content: String, state: State<AppState>) -> AppResult<SaveBaseResult> {
+pub fn save_base(path: String, content: String, state: &AppState) -> AppResult<SaveBaseResult> {
     basalt_bases::BaseConfig::parse(&content)
         .map_err(|error| AppError::Validation(error.to_string()))?;
 

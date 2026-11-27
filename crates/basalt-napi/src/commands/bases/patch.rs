@@ -1,7 +1,6 @@
 use crate::{
     app_state::AppState,
     error::{AppError, AppResult},
-    host::State,
 };
 
 use super::{resolve_base_path, save_base, SaveBaseResult};
@@ -13,7 +12,7 @@ use super::{resolve_base_path, save_base, SaveBaseResult};
 pub fn patch_base(
     path: String,
     patch: basalt_bases::BaseConfigPatch,
-    state: State<AppState>,
+    state: &AppState,
 ) -> AppResult<SaveBaseResult> {
     let abs = resolve_base_path(&path, &state)?;
     let source = std::fs::read_to_string(&abs)
@@ -23,5 +22,5 @@ pub fn patch_base(
     let written = config
         .patch(&patch)
         .map_err(|error| AppError::Validation(error.to_string()))?;
-    save_base(path, written, crate::State(state.inner()))
+    save_base(path, written, state)
 }

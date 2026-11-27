@@ -83,21 +83,19 @@ pub struct BaseViewConfig {
     pub data: Mapping,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
 pub struct BaseSort {
     pub property: String,
     pub direction: SortDirection,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
 pub struct BaseGroupBy {
     pub property: String,
     pub direction: SortDirection,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
 pub enum SortDirection {
     Asc,
@@ -108,32 +106,43 @@ pub enum SortDirection {
 ///
 /// Each field is a raw YAML value so the JSON transport can distinguish an
 /// omitted field (no change) from an explicit `null` (clear the setting).
-#[derive(Debug, Clone, Default, serde::Deserialize)]
-#[serde(rename_all = "camelCase", default)]
+#[derive(Debug, Clone, Default, serde::Deserialize, ts_rs::TS)]
+#[serde(default, deny_unknown_fields)]
 pub struct BaseConfigPatch {
     /// View name to edit; the first view when omitted.
+    #[ts(optional)]
     pub view: Option<String>,
+    #[ts(as = "Option<PatchValue>", optional)]
     pub filters: PatchValue,
+    #[ts(as = "Option<PatchValue>", optional)]
     pub sort: PatchValue,
+    #[ts(as = "Option<PatchValue>", optional)]
     pub group_by: PatchValue,
+    #[ts(as = "Option<PatchValue>", optional)]
     pub group_order: PatchValue,
+    #[ts(as = "Option<PatchValue>", optional)]
     pub order: PatchValue,
+    #[ts(as = "Option<PatchValue>", optional)]
     pub limit: PatchValue,
+    #[ts(as = "Option<PatchValue>", optional)]
     pub summaries: PatchValue,
     /// Add a view when set. `name`/`type` are required.
+    #[ts(optional, type = "unknown")]
     pub add_view: Option<Value>,
     /// Rename a view. `{ "from": name, "to": name }`.
+    #[ts(optional, type = "unknown")]
     pub rename_view: Option<Value>,
     /// Delete a named view. The last view cannot be deleted.
+    #[ts(optional)]
     pub delete_view: Option<String>,
 }
 
 /// Distinguishes an omitted field from an explicit JSON/YAML `null`, which
 /// means "clear this setting". `Option<T>` cannot: serde maps null to `None`.
-#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[derive(Debug, Clone, Default, serde::Deserialize, ts_rs::TS)]
 #[serde(untagged)]
 pub enum PatchValue {
-    Set(Value),
+    Set(#[ts(type = "unknown")] Value),
     #[default]
     Missing,
 }
@@ -264,11 +273,11 @@ fn duplicate_view(name: &str) -> BaseConfigError {
 /// separately so each function stays within the Rust size budget.
 fn apply_view_lifecycle(config: &mut BaseConfig, patch: &BaseConfigPatch) -> Result<(), BaseConfigError> {
     if let Some(new_view) = &patch.add_view {
-        let mapping = new_view.as_mapping().ok_or_else(|| shape("addView must be an object"))?;
+        let mapping = new_view.as_mapping().ok_or_else(|| shape("add_view must be an object"))?;
         let name = get(mapping, "name").and_then(Value::as_str)
-            .ok_or_else(|| shape("addView.name must be a string"))?;
+            .ok_or_else(|| shape("add_view.name must be a string"))?;
         let view_type = get(mapping, "type").and_then(Value::as_str)
-            .ok_or_else(|| shape("addView.type must be a string"))?;
+            .ok_or_else(|| shape("add_view.type must be a string"))?;
         if !matches!(view_type.to_ascii_lowercase().as_str(), "table" | "cards" | "list" | "kanban") {
             return Err(shape(format!("unsupported view type: {view_type}")));
         }
@@ -283,11 +292,11 @@ fn apply_view_lifecycle(config: &mut BaseConfig, patch: &BaseConfigPatch) -> Res
     }
 
     if let Some(rename) = &patch.rename_view {
-        let mapping = rename.as_mapping().ok_or_else(|| shape("renameView must be an object"))?;
+        let mapping = rename.as_mapping().ok_or_else(|| shape("rename_view must be an object"))?;
         let from = get(mapping, "from").and_then(Value::as_str)
-            .ok_or_else(|| shape("renameView.from must be a string"))?;
+            .ok_or_else(|| shape("rename_view.from must be a string"))?;
         let to = get(mapping, "to").and_then(Value::as_str)
-            .ok_or_else(|| shape("renameView.to must be a string"))?;
+            .ok_or_else(|| shape("rename_view.to must be a string"))?;
         if !config.views.iter().any(|view| view.name == from) {
             return Err(missing_view(from));
         }
@@ -994,7 +1003,7 @@ properties:
     fn patch_renames_and_deletes_views() {
         let source = "views:\n  - name: One\n    type: table\n  - name: Two\n    type: cards\n";
         let rename: BaseConfigPatch =
-            serde_json::from_str(r#"{"renameView":{"from":"One","to":"First"}}"#).unwrap();
+            serde_json::from_str(r#"{"rename_view":{"from":"One","to":"First"}}"#).unwrap();
         let renamed = BaseConfig::parse(source).unwrap().patch(&rename).unwrap();
         let names: Vec<_> = BaseConfig::parse(&renamed)
             .unwrap()
@@ -1005,18 +1014,18 @@ properties:
         assert_eq!(names, ["First", "Two"]);
 
         let delete: BaseConfigPatch =
-            serde_json::from_str(r#"{"deleteView":"Two","view":"Two"}"#).unwrap();
+            serde_json::from_str(r#"{"delete_view":"Two","view":"Two"}"#).unwrap();
         let deleted = BaseConfig::parse(&renamed).unwrap().patch(&delete).unwrap();
         assert_eq!(BaseConfig::parse(&deleted).unwrap().views().len(), 1);
 
-        let last: BaseConfigPatch = serde_json::from_str(r#"{"deleteView":"First"}"#).unwrap();
+        let last: BaseConfigPatch = serde_json::from_str(r#"{"delete_view":"First"}"#).unwrap();
         assert!(BaseConfig::parse(&deleted).unwrap().patch(&last).is_err());
     }
 
     #[test]
     fn patch_can_add_a_view() {
         let patch: BaseConfigPatch =
-            serde_json::from_str(r#"{"addView":{"name":"Gallery","type":"cards"}}"#).unwrap();
+            serde_json::from_str(r#"{"add_view":{"name":"Gallery","type":"cards"}}"#).unwrap();
         let written = BaseConfig::parse(SOURCE).unwrap().patch(&patch).unwrap();
         let reparsed = BaseConfig::parse(&written).unwrap();
         assert_eq!(reparsed.views().len(), 2);

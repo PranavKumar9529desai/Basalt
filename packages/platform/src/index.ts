@@ -13,17 +13,9 @@
  * - `clipboard` — text, HTML and image read/write.
  * - `getCurrentWindow` — window chrome (caption buttons, focus).
  */
-import type { SearchContentArgs } from "./generated/types/SearchContentArgs";
-import type { SearchFilesArgs } from "./generated/types/SearchFilesArgs";
-import type { SuggestArgs } from "./generated/types/SuggestArgs";
 import type { Suggestion } from "./generated/types/Suggestion";
-import type { PathArgs } from "./generated/types/PathArgs";
-import type { PrefixArgs } from "./generated/types/PrefixArgs";
-import type { LineArgs } from "./generated/types/LineArgs";
-import type { ToggleTaskArgs } from "./generated/types/ToggleTaskArgs";
-import type { TagRenameArgs } from "./generated/types/TagRenameArgs";
-import type { TagDeleteArgs } from "./generated/types/TagDeleteArgs";
-import type { TransportEndpoint } from "./generated/endpoints";
+import type { BulkEndpoints, CoreEndpoints } from "./generated/core-contract";
+import type { HostEndpoints } from "./hostEndpoints";
 import {
   emitIpcTiming,
   hasIpcTimingListener,
@@ -36,6 +28,9 @@ export { setIpcTimingListener, type PlatformIpcTiming };
 
 /** Wire type of one `suggest` row (generated from the Rust struct). */
 export type { Suggestion };
+export type { BaseConfigPatch } from "./generated/types/BaseConfigPatch";
+export type { BaseResult } from "./generated/types/BaseResult";
+export type { TagRenamePlan } from "./generated/types/TagRenamePlan";
 export type { ToggleTaskArgs } from "./generated/types/ToggleTaskArgs";
 
 export interface PlatformBridge {
@@ -113,63 +108,32 @@ export function getPlatform(): PlatformBridge {
   return bridge;
 }
 
-// Typed argument overloads generated from `commands/args.rs` (ts-rs). The
-// catch-all below keeps host commands and untyped endpoints working.
-export function invoke<T = unknown>(
-  cmd: "search_content",
-  args: SearchContentArgs,
+export type AllEndpoints = CoreEndpoints & BulkEndpoints & HostEndpoints;
+export type TransportEndpoint = keyof AllEndpoints;
+
+/** Invoke a domain or host command. Types are generated from the Rust endpoint
+ *  table (`CoreEndpoints` / `BulkEndpoints`) and `HostEndpoints`. */
+export function invoke<K extends TransportEndpoint>(
+  cmd: K,
+  ...args: Record<string, never> extends AllEndpoints[K]["args"]
+    ? [args?: AllEndpoints[K]["args"]]
+    : [args: AllEndpoints[K]["args"]]
+): Promise<AllEndpoints[K]["result"]>;
+export function invoke<T, K extends TransportEndpoint = TransportEndpoint>(
+  cmd: K,
+  ...args: Record<string, never> extends AllEndpoints[K]["args"]
+    ? [args?: AllEndpoints[K]["args"]]
+    : [args: AllEndpoints[K]["args"]]
 ): Promise<T>;
-export function invoke<T = unknown>(
-  cmd: "search_files",
-  args: SearchFilesArgs,
-): Promise<T>;
-export function invoke<T = unknown>(
-  cmd: "suggest",
-  args: SuggestArgs,
-): Promise<T>;
-export function invoke<T = unknown>(
-  cmd: "get_backlinks",
-  args: PathArgs,
-): Promise<T>;
-export function invoke<T = unknown>(
-  cmd: "get_unlinked_mentions",
-  args: PathArgs,
-): Promise<T>;
-export function invoke<T = unknown>(
-  cmd: "autocomplete_tags",
-  args: PrefixArgs,
-): Promise<T>;
-export function invoke<T = unknown>(
-  cmd: "get_task_line",
-  args: LineArgs,
-): Promise<T>;
-export function invoke<T = unknown>(
-  cmd: "toggle_task",
-  args: ToggleTaskArgs,
-): Promise<T>;
-export function invoke<T = unknown>(
-  cmd: "tag_rename",
-  args: TagRenameArgs,
-): Promise<T>;
-export function invoke<T = unknown>(
-  cmd: "tag_delete",
-  args: TagDeleteArgs,
-): Promise<T>;
-export function invoke<T = unknown>(
+export function invoke(
   cmd: TransportEndpoint,
   args?: Record<string, unknown>,
-): Promise<T>;
-/** Invoke a domain or host command. The union is generated from the Rust
- *  endpoint manifest and the host adapter, so a typo is a `tsc` error. */
-export function invoke<T = unknown>(
-  cmd: TransportEndpoint,
-  args?: Record<string, unknown>,
-): Promise<T> {
+): Promise<unknown> {
   if (!hasIpcTimingListener()) {
-    return bridge.invoke<T>(cmd, args);
+    return bridge.invoke(cmd, args);
   }
   const dispatchMs = performance.now();
-  return bridge.invoke<T>(cmd, args).then((result) => {
+  return bridge.invoke(cmd, args).then((result) => {
     emitIpcTiming(cmd, dispatchMs);
     return result;
   });

@@ -7,7 +7,6 @@ use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
-use crate::host::{AppHandle, State};
 
 use basalt_types::{is_md_path, sniff_content, ContentKind, EntryFacts, SNIFF_BYTES};
 use basalt_vault::classify_document;
@@ -26,7 +25,7 @@ const EXECUTABLE_EXTENSIONS: &[&str] = &[
 /// Note paths are read whole because their content markers decide the
 /// document kind; a binary or non-UTF-8 note has no document surface, so it
 /// never reaches the markdown leaf.
-pub fn classify_entry(path: String, state: State<AppState>) -> AppResult<EntryFacts> {
+pub fn classify_entry(path: String, state: &AppState) -> AppResult<EntryFacts> {
     let abs = resolve_vault_path(&path, &state)?;
     if is_md_path(&abs) {
         let bytes = std::fs::read(&abs)?;
@@ -50,18 +49,20 @@ fn facts_for_note_bytes(abs: &Path, bytes: &[u8]) -> EntryFacts {
     EntryFacts { document, content }
 }
 
-/// Open a vault file with the OS default handler. Executable-capable types
-/// are refused: the vault may be synced or shared, and launching its files
-/// runs code.
-pub fn open_in_system(path: String, _app: AppHandle, state: State<AppState>) -> AppResult<()> {
-    let abs = resolve_vault_path(&path, &state)?;
+/// Validate a vault file before handing it to the OS default handler.
+/// Executable-capable types and paths outside the active vault are refused.
+pub fn resolve_system_open_path(
+    state: &AppState,
+    args: crate::commands::args::PathArgs,
+) -> AppResult<String> {
+    let abs = resolve_vault_path(&args.path, state)?;
     if is_executable_capable(&abs) {
         return Err(AppError::Validation(format!(
-            "refusing to open executable-capable file: {path}"
+            "refusing to open executable-capable file: {}",
+            args.path
         )));
     }
-    // Electron handles actual OS file opening via shell.openPath in hostAdapter.ts
-    Ok(())
+    Ok(abs.to_string_lossy().to_string())
 }
 
 fn read_prefix(path: &Path) -> std::io::Result<Vec<u8>> {

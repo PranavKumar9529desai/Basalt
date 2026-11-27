@@ -34,6 +34,11 @@ export const rebuildStats = {
   eqMisses: 0,
 };
 
+/** Account for document or line text materialized by a decoration walk. */
+export function noteDocBytes(bytes: number): void {
+  if (bytes > 0) rebuildStats.docBytesVisited += bytes;
+}
+
 /** DOM reuse ratio over a measurement window: `1 − toDom/widgets`.
  *  1.0 = every constructed widget reused its DOM; 0 = every widget rebuilt.
  *  Returns null when no widget was constructed (0/0 is not a result). */

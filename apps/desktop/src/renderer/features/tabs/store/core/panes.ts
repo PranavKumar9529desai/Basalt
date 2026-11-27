@@ -13,6 +13,8 @@ import {
   splitLeaf,
 } from "../../lib/layoutTree";
 import { cloneTabForSplit } from "../../lib/tabEntry";
+import { createEmptyTabModel } from "../../lib/emptyTab";
+import { newTabId } from "../../lib/ids";
 import {
   appendClosedTabs,
   closedTabRecords,
@@ -28,6 +30,7 @@ export interface PanesSlice {
   moveTabToNewPane: TabsState["moveTabToNewPane"];
   setStackedTabs: TabsState["setStackedTabs"];
   toggleStackedTabs: TabsState["toggleStackedTabs"];
+  splitEmptyPane: TabsState["splitEmptyPane"];
   splitActivePane: TabsState["splitActivePane"];
   closePane: TabsState["closePane"];
   activatePane: TabsState["activatePane"];
@@ -191,6 +194,24 @@ export const createPanesSlice: StateCreator<TabsState, [], [], PanesSlice> = (
         persistVersion: state.persistVersion + 1,
       };
     });
+  },
+
+  splitEmptyPane: (direction) => {
+    const state = get();
+    if (!findLeaf(state.root, state.activePaneId)) return null;
+    const anchorId = newTabId();
+    // Pinned so a fixture open cannot repoint the anchor: it is the pane's
+    // identity, and closing the last fixture keeps the bench pane alive.
+    const anchor = { ...createEmptyTabModel(anchorId), isPinned: true };
+    const split = splitLeaf(state.root, state.activePaneId, direction, [anchorId]);
+    if (split.newLeafId === state.activePaneId) return null;
+    set((current) => ({
+      tabs: { ...current.tabs, [anchorId]: anchor },
+      root: split.root,
+      activePaneId: split.newLeafId,
+      persistVersion: current.persistVersion + 1,
+    }));
+    return split.newLeafId;
   },
 
   splitActivePane: (direction) => {

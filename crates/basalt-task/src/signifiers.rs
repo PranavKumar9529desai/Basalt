@@ -361,7 +361,7 @@ fn is_iso_date(s: &str) -> bool {
 /// the host task command layer (single definition: field names and value
 /// forms live here, not mirrored in the app crate). All date/id/text fields
 /// are plain strings; priority serializes as its canonical name.
-#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq, ts_rs::TS)]
 pub struct OwnedSignifiers {
     pub priority: Option<String>,
     pub created: Option<String>,

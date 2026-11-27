@@ -1,7 +1,6 @@
 //! Plugin manager IPC (ADR-046). The frontend's plugin-manager settings
 //! section lists plugins, toggles them, and routes palette commands back.
 
-use crate::host::State;
 use basalt_plugin_host::PluginId;
 
 use crate::app_state::AppState;
@@ -17,7 +16,7 @@ use crate::error::{AppError, AppResult};
 /// defers host construction and there is nothing to report, so return an empty
 /// list rather than failing the manager UI's boot request.
 pub async fn list_plugins(
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> AppResult<Vec<basalt_plugin_host::PluginInfo>> {
     ensure_booted(&state).await?;
     if !vault_has_plugins(&current_vault(&state)?) {
@@ -31,7 +30,7 @@ pub async fn list_plugins(
 pub async fn set_plugin_enabled(
     id: String,
     enabled: bool,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> AppResult<Vec<basalt_plugin_host::PluginInfo>> {
     ensure_booted(&state).await?;
     let plugin_id = PluginId::from(id);
@@ -49,7 +48,7 @@ pub async fn set_plugin_enabled(
 /// Route a plugin command id to its owning plugin's `handle-command` export.
 /// The guest runs on a loaned store with the host lock released, so a
 /// blocking port call (e.g. `ui::prompt`) cannot stall other plugins.
-pub async fn run_plugin_command(command_id: String, state: State<'_, AppState>) -> AppResult<()> {
+pub async fn run_plugin_command(command_id: String, state: &AppState) -> AppResult<()> {
     ensure_booted(&state).await?;
     let plugins = state.plugins.clone();
     tokio::task::spawn_blocking(move || execute_command_unlocked(&plugins, &command_id))
@@ -61,7 +60,7 @@ pub async fn run_plugin_command(command_id: String, state: State<'_, AppState>) 
 pub async fn dispatch_plugin_event(
     event: String,
     payload: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> AppResult<()> {
     ensure_booted(&state).await?;
     let plugins = state.plugins.clone();
@@ -78,7 +77,7 @@ pub async fn dispatch_plugin_event(
 pub fn plugin_ui_prompt_result(
     prompt_id: u64,
     value: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> AppResult<()> {
     state.plugin_prompts.resolve(prompt_id, value);
     Ok(())

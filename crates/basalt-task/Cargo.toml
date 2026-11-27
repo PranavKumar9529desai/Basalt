@@ -8,6 +8,7 @@ basalt-types = { path = "../basalt-types" }
 chrono = { version = "0.4", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 thiserror = "2"
+ts-rs = { version = "10", features = ["serde-compat"] }
 
 [dev-dependencies]
 # Corpus parity harness only — asserts the two task grammars

@@ -53,7 +53,7 @@ fn alias_matches(aliases: &[CompactString], key: &str) -> bool {
 
 /// One line in a backlinking note containing a link that resolves to the
 /// active note.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct BacklinkMention {
     /// 1-based line number, matching the editor's line convention.
@@ -68,7 +68,7 @@ pub struct BacklinkMention {
 }
 
 /// A backlinking note plus the concrete mentions of the active note inside it.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 pub struct BacklinkContext {
     /// Absolute path of the backlinking note.
     pub path: String,
@@ -82,7 +82,7 @@ pub struct BacklinkContext {
 /// Kind of the `#anchor` on an outgoing link, mirroring the Obsidian pane's
 /// row glyph: plain link, resolved heading, resolved block reference, or an
 /// anchor the target no longer carries.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
 pub enum OutgoingSubpathKind {
     None,
@@ -93,7 +93,7 @@ pub enum OutgoingSubpathKind {
 
 /// One row of the outgoing-links panel: a unique (target, subpath) link of
 /// one note, in first-occurrence order.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct OutgoingLink {
     /// Target as written inside `[[...]]` / markdown parens, before any
@@ -118,7 +118,7 @@ pub struct OutgoingLink {
 
 /// One plain-text occurrence in the source note that names another note —
 /// the outgoing panel's "Unlinked mentions" row.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct OutgoingUnlinkedMatch {
     pub line: u32,

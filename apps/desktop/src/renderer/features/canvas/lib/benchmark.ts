@@ -6,8 +6,20 @@
  * Uses `benchTrace` for end-to-end Rust/IPC/Browser/OS attribution and writes
  * `canvas-trace.md` after the run finishes.
  */
-import { benchTrace, frame, type SurfaceSpec } from "@workspace/benchmarks";
-import { setCanvasSpanRecorder, waitForCanvasReady } from "./benchHook";
+import type { NodeChange } from "@xyflow/react";
+import {
+  benchTrace,
+  frame,
+  type MountPhase,
+  type SurfaceSpec,
+  type TierDef,
+} from "@workspace/benchmarks";
+import {
+  drainCanvasFrames,
+  setCanvasSpanRecorder,
+  setCanvasStageMarker,
+  waitForCanvasReady,
+} from "./benchHook";
 import { mapToXYFlow, type CanvasXYNode } from "./mapper";
 import type { CanvasScene } from "./scene";
 import { getActiveCanvas } from "./commands";
@@ -19,17 +31,51 @@ export interface CanvasFixture {
   path?: string;
 }
 
+export const CANVAS_DEFAULT_TIER_SIZES = [50, 200, 500, 1000];
+export const CANVAS_STRESS_TIER_SIZE = 2000;
+const HEAVY_TIER_MIN = 500;
+const HEAVY_TIER_COLD_WARMUP = 1;
+const HEAVY_TIER_COLD_REPS = 3;
+
 let repCounter = 0;
 let activeTierId: string | null = null;
+let activeColdOpenWarmup: number | undefined;
+let activeColdOpenReps: number | undefined;
 const sampledTiers = new Set<string>();
+
+/** Opt-in extreme fixture: env flag at build time or a URL query in dev. */
+export function isCanvasStressTierEnabled(): boolean {
+  if (import.meta.env.VITE_BENCH_CANVAS_STRESS === "1") return true;
+  if (typeof window === "undefined") return false;
+  return new URLSearchParams(window.location.search).has("benchCanvasStress");
+}
+
+export function canvasTierSizes(
+  stress = isCanvasStressTierEnabled(),
+): number[] {
+  return stress
+    ? [...CANVAS_DEFAULT_TIER_SIZES, CANVAS_STRESS_TIER_SIZE]
+    : [...CANVAS_DEFAULT_TIER_SIZES];
+}
+
+export function coldOpenWarmupForSize(size: number): number | undefined {
+  return size >= HEAVY_TIER_MIN ? HEAVY_TIER_COLD_WARMUP : undefined;
+}
+
+export function coldOpenRepsForSize(size: number): number | undefined {
+  return size >= HEAVY_TIER_MIN ? HEAVY_TIER_COLD_REPS : undefined;
+}
+
+function cardPosition(i: number) {
+  return { x: (i % 50) * 300, y: Math.floor(i / 50) * 180 };
+}
 
 /** JSON Canvas doc (markdown cards + edges on a 50-col grid) sized to the tier. */
 function makeCanvasDoc(size: number) {
   const nodes = Array.from({ length: size }, (_, i) => ({
     id: `n${i}`,
     type: "text" as const,
-    x: (i % 50) * 300,
-    y: Math.floor(i / 50) * 180,
+    ...cardPosition(i),
     width: 250,
     height: 140,
     text:
@@ -47,12 +93,49 @@ function makeCanvasDoc(size: number) {
   return { nodes, edges };
 }
 
+function canvasTier(size: number): TierDef<CanvasFixture> {
+  const id = `${size}-cards`;
+  return {
+    id,
+    build: () => {
+      activeColdOpenWarmup = coldOpenWarmupForSize(size);
+      activeColdOpenReps = coldOpenRepsForSize(size);
+      return { id, size, name: `bench-canvas-${size}.canvas` };
+    },
+  };
+}
+
+/** Return the dragged card to its deterministic slot and end the gesture. */
+export function dragResetChange(nodeId: string): NodeChange {
+  return {
+    type: "position",
+    id: nodeId,
+    position: cardPosition(0),
+    dragging: false,
+  };
+}
+
+const openCold: MountPhase = {
+  kind: "mount",
+  id: "open-cold",
+  note: "open_canvas IPC + JSON.parse + mapToXYFlow + fitView + first paint",
+  // The kernel reads a phase's warmup and reps once per tier, after build()
+  // has run, so both caps are per fixture instead of shared across tiers.
+  get warmup() {
+    return activeColdOpenWarmup;
+  },
+  get reps() {
+    return activeColdOpenReps;
+  },
+};
+
 export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
   mount: async (h, fixture) => {
-    if (!benchTrace.isEnabled()) {
+    if (!benchTrace.isEnabled() || benchTrace.getWindows().length === 0) {
       sampledTiers.clear();
       repCounter = 0;
-      await benchTrace.setEnabled(true);
+      activeTierId = null;
+      if (!benchTrace.isEnabled()) await benchTrace.setEnabled(true);
     }
     if (!sampledTiers.has(fixture.id)) {
       if (activeTierId) {
@@ -76,6 +159,7 @@ export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
     );
 
     setCanvasSpanRecorder((label, fn) => benchTrace.span(label, fn));
+    setCanvasStageMarker((label) => benchTrace.mark(label));
     benchTrace.beginWindow({
       tier: fixture.id,
       phase: "open-cold",
@@ -97,57 +181,24 @@ export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
       return c.scene;
     } finally {
       setCanvasSpanRecorder(null);
+      setCanvasStageMarker(null);
       await benchTrace.endWindow({ nodes: fixture.size });
     }
   },
 
-  unmount: async () => {
-    if (activeTierId) {
-      await benchTrace.snapshotOsMetrics(`${activeTierId}:end`).catch(() => {});
-    }
+  unmount: async (leaf) => {
+    // Tier-end OS metrics are captured on next tier start or run-end.
+    // Clearing the live scene commits the empty node/edge arrays, which
+    // destroys every card editor. Drain frames so the kernel closes the tab
+    // only after that release, not while its DOM is still alive.
+    leaf.resetNodes([], []);
+    await drainCanvasFrames();
   },
 
-  tiers: [
-    {
-      id: "50-cards",
-      build: async () => ({
-        id: "50-cards",
-        size: 50,
-        name: "bench-canvas-50.canvas",
-      }),
-    },
-    {
-      id: "200-cards",
-      build: async () => ({
-        id: "200-cards",
-        size: 200,
-        name: "bench-canvas-200.canvas",
-      }),
-    },
-    {
-      id: "1000-cards",
-      build: async () => ({
-        id: "1000-cards",
-        size: 1000,
-        name: "bench-canvas-1000.canvas",
-      }),
-    },
-    {
-      id: "2000-cards",
-      build: async () => ({
-        id: "2000-cards",
-        size: 2000,
-        name: "bench-canvas-2000.canvas",
-      }),
-    },
-  ],
+  tiers: canvasTierSizes().map(canvasTier),
 
   phases: [
-    {
-      kind: "mount",
-      id: "open-cold",
-      note: "open_canvas IPC + JSON.parse + mapToXYFlow + fitView + first paint",
-    },
+    openCold,
     {
       id: "install",
       reset: (ctx) => {
@@ -176,6 +227,10 @@ export const canvasBenchSpec: SurfaceSpec<CanvasScene, CanvasFixture> = {
     },
     {
       id: "drag",
+      reset: (ctx) => {
+        const n = ctx.leaf!.nodes[0];
+        if (n) ctx.leaf!.onNodesChange([dragResetChange(n.id)]);
+      },
       run: (ctx) => {
         const scene = ctx.leaf!;
         const n = scene.nodes[0];

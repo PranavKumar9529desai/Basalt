@@ -1,7 +1,6 @@
 //! `PromptPort` adapter — forwards the guest's `ui::prompt` to a webview
 //! modal and resolves the WIT call when the frontend replies.
 
-use crate::host::Emitter;
 use basalt_plugin_host::PromptPort;
 
 use super::PluginPorts;
@@ -46,33 +45,22 @@ impl PromptPort for AppPromptPort {
         let (tx, rx) = std::sync::mpsc::channel::<Option<String>>();
         let id = self.ports.prompt_bridge.register(tx);
 
-        let result = (|| {
-            let handle_guard = self.ports.app_handle.read();
-            let app = handle_guard
-                .as_ref()
-                .ok_or_else(|| "no app window for prompt".to_string())?;
-            // Forward to the webview. If the emit fails (webview not listening
-            // yet, no listener) fail fast instead of burning the full 120 s;
-            // the trailing remove() drops the parked entry either way.
-            app.emit(
-                "plugin://ui/prompt",
-                PluginPromptPayload {
-                    id,
-                    title: title.to_string(),
-                    placeholder: placeholder.map(str::to_string),
-                },
-            )
-            .map_err(|e| format!("prompt UI unavailable: {e}"))?;
-            // Guard dropped above; the WIT call blocks on the plugin's own thread.
-            match rx.recv_timeout(PROMPT_TIMEOUT) {
-                Ok(Some(value)) => Ok(value),
-                Ok(None) => Err("cancelled by user".to_string()),
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout)
-                | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-                    Err("timed out waiting for the user".to_string())
-                }
+        crate::events::emit(
+            "plugin://ui/prompt",
+            PluginPromptPayload {
+                id,
+                title: title.to_string(),
+                placeholder: placeholder.map(str::to_string),
+            },
+        );
+        let result = match rx.recv_timeout(PROMPT_TIMEOUT) {
+            Ok(Some(value)) => Ok(value),
+            Ok(None) => Err("cancelled by user".to_string()),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+            | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                Err("timed out waiting for the user".to_string())
             }
-        })();
+        };
 
         // Every path (answer, cancel, timeout, emit failure) drops the parked
         // entry so a guest looping prompts cannot grow the bridge unboundedly.

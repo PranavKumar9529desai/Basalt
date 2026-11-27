@@ -170,8 +170,8 @@ describe("vault file commands", () => {
     await options[1].onSelect();
     await vi.waitFor(() =>
       expect(invoke).toHaveBeenCalledWith("move_paths", {
-        sourcePaths: [ACTIVE_NOTE],
-        destinationPath: "archive",
+        source_paths: [ACTIVE_NOTE],
+        destination_rel_path: "archive",
       }),
     );
   });

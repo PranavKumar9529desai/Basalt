@@ -474,18 +474,6 @@
     "icon": "gauge"
   },
   {
-    "id": "dev:editor-delete-benchmark",
-    "name": "Run Editor Delete Benchmark (Backspace)",
-    "category": "App",
-    "icon": "gauge"
-  },
-  {
-    "id": "dev:editor-delete-hold-benchmark",
-    "name": "Run Editor Delete-Hold Benchmark (Backspace + Isolation)",
-    "category": "App",
-    "icon": "gauge"
-  },
-  {
     "id": "dev:lens",
     "name": "Toggle EditorLens (editor pipeline recorder)",
     "category": "App",
@@ -566,6 +554,24 @@
   {
     "id": "dev:bench:tti",
     "name": "Run Boot / TTI Benchmark",
+    "category": "App",
+    "icon": "gauge"
+  },
+  {
+    "id": "dev:bench:editor-typing",
+    "name": "Run Editor Typing Surface Benchmark",
+    "category": "App",
+    "icon": "gauge"
+  },
+  {
+    "id": "dev:bench:editor-layout",
+    "name": "Run Editor Layout Probe Surface Benchmark",
+    "category": "App",
+    "icon": "gauge"
+  },
+  {
+    "id": "dev:bench:editor-isolation",
+    "name": "Run Editor Extension Isolation Surface Benchmark",
     "category": "App",
     "icon": "gauge"
   },
@@ -700,6 +706,24 @@
     "name": "Add external link",
     "category": "Editor",
     "icon": "external-link"
+  },
+  {
+    "id": "editor:follow-link",
+    "name": "Follow link under cursor",
+    "category": "Editor",
+    "icon": "follow-link"
+  },
+  {
+    "id": "editor:open-link-in-new-tab",
+    "name": "Open link under cursor in new tab",
+    "category": "Editor",
+    "icon": "link-new-tab"
+  },
+  {
+    "id": "editor:open-link-in-new-split",
+    "name": "Open link under cursor in new split",
+    "category": "Editor",
+    "icon": "link-new-split"
   },
   {
     "id": "editor:h1",

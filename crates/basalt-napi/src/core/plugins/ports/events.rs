@@ -1,7 +1,6 @@
 //! `EventsPort` adapter (T1): forwards outbound plugin events to the webview
 //! and dispatches to other subscribed WASM plugins on a blocking task.
 
-use crate::host::Emitter;
 use basalt_plugin_host::{EventsPort, PluginId};
 
 use super::PluginPorts;
@@ -29,16 +28,14 @@ impl AppEventsPort {
 impl EventsPort for AppEventsPort {
     fn emit(&self, plugin_id: &PluginId, name: &str, payload: &str) {
         // (a) Forward to webview via host event
-        self.ports.with_handle(|app| {
-            let _ = app.emit(
-                "plugin://event",
-                PluginEventMessage {
-                    plugin_id: plugin_id.to_string(),
-                    name: name.to_string(),
-                    payload: payload.to_string(),
-                },
-            );
-        });
+        crate::events::emit(
+            "plugin://event",
+            PluginEventMessage {
+                plugin_id: plugin_id.to_string(),
+                name: name.to_string(),
+                payload: payload.to_string(),
+            },
+        );
 
         // (b) Deliver to other WASM subscribers via host dispatch_event on a blocking task
         let plugins = self.ports.plugins.clone();

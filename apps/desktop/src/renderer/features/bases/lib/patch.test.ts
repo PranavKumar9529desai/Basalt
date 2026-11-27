@@ -3,11 +3,11 @@ import { patchViewField } from "./patch";
 
 describe("patchViewField", () => {
   it("uses the caller's explicit view for renames", () => {
-    expect(patchViewField({ renameView: { from: "One", to: "Two" }, view: "Two" }, "One")).toBe("Two");
+    expect(patchViewField({ rename_view: { from: "One", to: "Two" }, view: "Two" }, "One")).toBe("Two");
   });
 
   it("targets no view when deleting", () => {
-    expect(patchViewField({ deleteView: "One" }, "One")).toBeUndefined();
+    expect(patchViewField({ delete_view: "One" }, "One")).toBeUndefined();
   });
 
   it("falls back to the current view for ordinary edits", () => {

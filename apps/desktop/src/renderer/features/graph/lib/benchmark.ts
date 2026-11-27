@@ -18,7 +18,6 @@
  * (two worker boots). Run the VITE_BENCH=1 prod bin for representative
  * cold-open numbers.
  */
-import type { WorkspaceSnapshot } from "../../vault/types";
 import { invoke } from "@workspace/platform";
 import { benchTrace, frame, type SurfaceSpec } from "@workspace/benchmarks";
 import { toScreen } from "./geometry";
@@ -120,9 +119,9 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
    */
   mount: async (h) => {
     resetGraphBenchState();
-    if (!benchTrace.isEnabled()) {
+    if (!benchTrace.isEnabled() || benchTrace.getWindows().length === 0) {
       mountRepCounter = 0;
-      await benchTrace.setEnabled(true);
+      if (!benchTrace.isEnabled()) await benchTrace.setEnabled(true);
       await benchTrace.snapshotOsMetrics("vault:start").catch(() => {});
     }
     const rep = mountRepCounter++;
@@ -148,13 +147,12 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
   },
 
   unmount: async () => {
-    await benchTrace.snapshotOsMetrics("vault:end").catch(() => {});
     resetGraphBenchState();
     // Deliberate exception to the single-owner rule for workspace persistence
     // (`shared/workspacePersistence`): a benchmark teardown must leave a
     // deterministic snapshot immediately, not one queued 1000 ms behind a
     // debounce that the next tier would race. Bench-only code path.
-    const snapshot = await invoke<WorkspaceSnapshot>("get_workspace_snapshot");
+    const snapshot = await invoke("get_workspace_snapshot");
     const graphStates = { ...snapshot.graphStates };
     delete graphStates["view://graph"];
     await invoke("save_workspace_snapshot", {
@@ -267,6 +265,7 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
     // graph takes to stop "boiling" at 25k.
     {
       id: "layout-settle",
+      kind: "point",
       reps: 1,
       run: async (ctx) => {
         await waitForAlpha(ctx.leaf!, SETTLE_ALPHA, 60_000);

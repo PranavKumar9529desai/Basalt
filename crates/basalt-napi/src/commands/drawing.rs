@@ -1,7 +1,6 @@
 use std::path::{Path, PathBuf};
 
 use crate::core::write_choke::WriteState;
-use crate::host::State;
 use serde::Serialize;
 
 use super::common::{
@@ -23,7 +22,7 @@ fn atomic_write_file(path: &Path, content: &str) -> std::io::Result<()> {
     super::common::atomic_write_file(path, content)
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ts_rs::TS)]
 pub struct CreateDrawingResult {
     /// Vault-relative path of the newly created file.
     pub path: String,
@@ -57,13 +56,13 @@ pub fn serialize_drawing(data_json: String, existing_markdown: Option<String>) -
 /// Classification is marker-authoritative: an `.md` renamed drawing
 /// (`carfleet.md`) opens here, while a plain note is rejected even when it
 /// wears a drawing-looking extension.
-pub fn read_drawing(path: String, state: State<AppState>) -> AppResult<DrawingPayload> {
+pub fn read_drawing(path: String, state: &AppState) -> AppResult<DrawingPayload> {
     read_drawing_timed(path, state).map(|(payload, _, _)| payload)
 }
 
 pub fn read_drawing_timed(
     path: String,
-    state: State<AppState>,
+    state: &AppState,
 ) -> AppResult<(DrawingPayload, u64, u64)> {
     let abs = resolve_vault_path(&path, &state)?;
     let t_io = std::time::Instant::now();
@@ -90,7 +89,7 @@ pub async fn save_drawing(
     path: String,
     data_json: String,
     raw_markdown: Option<String>,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> AppResult<()> {
     let abs = resolve_vault_path(&path, &state)?;
     let relative_path = relative_vault_path(&abs, &canonical_vault_path(&state)?)?;
@@ -154,7 +153,7 @@ fn save_drawing_blocking(
 /// Create a new untitled `.excalidraw.md` file under the given parent directory.
 pub fn create_untitled_drawing(
     parent: Option<String>,
-    state: State<AppState>,
+    state: &AppState,
 ) -> AppResult<CreateDrawingResult> {
     let vault_root = canonical_vault_path(&state)?;
     let parent_dir = resolve_parent_dir(&vault_root, parent.as_deref())?;

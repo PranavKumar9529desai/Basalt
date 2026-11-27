@@ -1,7 +1,6 @@
 //! Kanban board commands (ADR-042 Phase 2): marker-authoritative read/write
 //! of obsidian-kanban-format `.md` notes through the `basalt-kanban` crate.
 
-use crate::host::State;
 use serde::Serialize;
 
 use basalt_kanban::{
@@ -26,7 +25,7 @@ pub fn parse_kanban_content(content: String) -> AppResult<KanbanBoard> {
     parse_kanban(&content).map_err(|e| AppError::Validation(e.to_string()))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ts_rs::TS)]
 pub struct CreateKanbanResult {
     /// Vault-relative path of the newly created file.
     pub path: String,
@@ -37,7 +36,7 @@ pub struct CreateKanbanResult {
 /// Read a board file from disk as the structured model. Classification is
 /// marker-authoritative: a renamed `.md` board opens here, a plain note is
 /// rejected even at a board-looking path.
-pub fn read_kanban(path: String, state: State<AppState>) -> AppResult<KanbanBoard> {
+pub fn read_kanban(path: String, state: &AppState) -> AppResult<KanbanBoard> {
     let abs = resolve_vault_path(&path, &state)?;
     let content = std::fs::read_to_string(&abs)
         .map_err(|e| AppError::Io(format!("failed to read kanban board: {e}")))?;
@@ -53,7 +52,7 @@ pub fn read_kanban(path: String, state: State<AppState>) -> AppResult<KanbanBoar
 
 /// Serialize the board model and write it atomically to disk, synchronizing
 /// vault cache and search index. Never lets a board overwrite a plain note.
-pub fn save_kanban(path: String, board: KanbanBoard, state: State<AppState>) -> AppResult<()> {
+pub fn save_kanban(path: String, board: KanbanBoard, state: &AppState) -> AppResult<()> {
     let abs = resolve_vault_path(&path, &state)?;
     let relative_path = relative_vault_path(&abs, &canonical_vault_path(&state)?)?;
 
@@ -101,7 +100,7 @@ pub fn save_kanban(path: String, board: KanbanBoard, state: State<AppState>) -> 
 /// under the given parent directory, with the canonical three-lane shell.
 pub fn create_untitled_kanban(
     parent: Option<String>,
-    state: State<AppState>,
+    state: &AppState,
 ) -> AppResult<CreateKanbanResult> {
     let vault_root = canonical_vault_path(&state)?;
 

@@ -11,6 +11,7 @@ basalt-types = { path = "../basalt-types" }
 basalt-vault = { path = "../basalt-vault" }
 serde = { version = "1", features = ["derive"] }
 serde_yaml_ng = "0.9"
+ts-rs = { version = "10", features = ["serde-compat"] }
 thiserror = "2"
 
 [dev-dependencies]

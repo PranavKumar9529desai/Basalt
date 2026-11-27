@@ -6,11 +6,9 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
-use crate::host::{AppHandle, Emitter, Manager};
 use basalt_vault::fast_scan_flat_tree;
 
 use super::BootResult;
-use crate::app_state::AppState;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum CacheLoadMode {
@@ -28,7 +26,6 @@ pub(super) enum CacheLoadMode {
 /// `vault::stage{ready}` into a `get_vault_tree` whose only source is a 25k
 /// disk walk on the IPC thread.
 pub(super) fn spawn_background_cache_load(
-    app: AppHandle,
     vault_path: String,
     token: basalt_types::GenerationToken,
     boot: Arc<BootResult>,
@@ -37,13 +34,13 @@ pub(super) fn spawn_background_cache_load(
     let _ = std::thread::Builder::new()
         .name("cache-loader".into())
         .spawn(move || {
-            let state = app.state::<AppState>();
+            let state = crate::get_state();
             if token.is_stale() {
                 return;
             }
             let t = Instant::now();
             let warm_loaded = if mode == CacheLoadMode::Warm {
-                match crate::cache::load_cached_vault(&vault_path, &state, &app, &token) {
+                match crate::cache::load_cached_vault(&vault_path, state, &token) {
                     Ok(data) => Some(data),
                     Err(crate::cache::CacheLoadError::Busy) => {
                         // A live handle owns this cache (another lane or
@@ -67,7 +64,7 @@ pub(super) fn spawn_background_cache_load(
                     t.elapsed().as_secs_f64() * 1000.0,
                     note_count
                 );
-                let index_dir = crate::cache::search_index_dir(&app, &vault_path);
+                let index_dir = crate::cache::search_index_dir(&vault_path);
                 let session = match state.session() {
                     Ok(s) => s,
                     Err(_) => return,
@@ -86,7 +83,6 @@ pub(super) fn spawn_background_cache_load(
                 }
                 crate::core::indexing::start_background_mtime_sync(
                     &session,
-                    &app,
                     vault_path.clone(),
                     known_mtimes,
                     session.indexing_source.token(),
@@ -142,13 +138,12 @@ pub(super) fn spawn_background_cache_load(
                     if !paths.is_empty() {
                         crate::core::indexing::start_fused_indexing(
                             &session,
-                            &app,
                             vault_path,
                             paths,
                             session.indexing_source.token(),
                         );
                     } else {
-                        let _ = app.emit(
+                        crate::events::emit(
                             "vault://indexing-complete",
                             crate::core::indexing::IndexingCompletePayload {
                                 total: 0,

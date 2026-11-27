@@ -2,7 +2,6 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::host::{AppHandle, Manager, State};
 use serde::Serialize;
 
 use crate::app_state::AppState;
@@ -23,13 +22,13 @@ use perform::perform_boot;
 /// when the result and the tree bytes are both in place. A pipeline
 /// superseded by a vault switch simply never publishes — the generation
 /// guard inside `publish_ready` drops it.
-pub fn run_preboot(app: AppHandle) {
-    let state = app.state::<AppState>();
+pub fn run_preboot() {
+    let state = crate::get_state();
     let generation = state.current_generation();
     // No-op when setup() already claimed this generation; false only when a
     // newer lane claimed first, in which case perform_boot's guards bail.
     state.claim_booting(generation);
-    let result = match perform_boot(&state, &app) {
+    let result = match perform_boot(state) {
         Ok(r) => {
             log_boot_timeline(&r.status, &r.timings);
             r
@@ -89,7 +88,7 @@ fn log_boot_timeline(status: &str, timings: &HashMap<String, u64>) {
     eprintln!("[boot] status={status} {}", phases.join(" "));
 }
 
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Clone, ts_rs::TS)]
 pub struct BootResult {
     /// Absolute path of the vault that was loaded, if any.
     pub vault_path: Option<String>,
@@ -101,11 +100,13 @@ pub struct BootResult {
     /// Empty when `status == "no_vault"`.
     pub tree: Vec<basalt_vault::FlatTreeNode>,
     /// Persisted settings from config.json (Tier 1: global)
+    #[ts(type = "Record<string, unknown>")]
     pub settings: std::collections::HashMap<String, serde_json::Value>,
     /// Per-vault workspace state from .basalt/workspace.redb (Tier 3: vault-local)
     pub workspace: basalt_types::WorkspaceSnapshot,
     /// Vault-scoped settings, Tier 2 per ADR-030 §6 (ADR-083 §2.1); empty for
     /// no-vault boots. The frontend merges this over the global tier.
+    #[ts(type = "Record<string, unknown>")]
     pub vault_settings: std::collections::HashMap<String, serde_json::Value>,
     /// Boot phase durations in µs (TTI instrumentation, ADR-009). Frontend
     /// merges these with its own performance marks into the TTI report.
@@ -117,7 +118,7 @@ pub struct BootResult {
     pub theme_bundle: Option<String>,
 }
 
-pub fn boot(state: State<'_, AppState>, app: AppHandle) -> AppResult<BootResult> {
+pub fn boot(state: &AppState) -> AppResult<BootResult> {
     // ADR-038: the boot stage is state, not an event. Wait (bounded) for the
     // lane that owns this generation to publish `Ready` — this replaces the
     // PREBOOT mutex block. A generation that moved on (vault switch /
@@ -126,13 +127,13 @@ pub fn boot(state: State<'_, AppState>, app: AppHandle) -> AppResult<BootResult>
     let arrival_ms = crate::process_uptime_ms().unwrap_or(0);
     let wait_start = Instant::now();
     let entry_generation = state.current_generation();
-    if let Some(ready) = wait_for_ready(state.inner(), entry_generation) {
+    if let Some(ready) = wait_for_ready(state, entry_generation) {
         return Ok(serve_ready(ready, arrival_ms, wait_start.elapsed()));
     }
 
     // No lane owns this generation (preboot spawn failed / superseded):
     // compute inline. `perform_boot` settles the stage itself.
-    let mut result = perform_boot(state.inner(), &app)?;
+    let mut result = perform_boot(state)?;
     result
         .timings
         .insert("process_to_invoke".into(), arrival_ms * 1000);
@@ -204,8 +205,8 @@ pub(crate) fn slim(mut r: BootResult) -> BootResult {
 }
 
 /// Returns the default parent directory for a new vault (e.g. ~/Documents or ~).
-pub fn get_default_vault_parent(app: AppHandle) -> Option<String> {
-    crate::vault_dirs::get_default_vault_parent(&app)
+pub fn get_default_vault_parent() -> Option<String> {
+    crate::vault_dirs::get_default_vault_parent()
 }
 
 #[cfg(test)]
@@ -264,11 +265,9 @@ pub(super) fn install_session_for_token(
 
 /// Create a new vault folder with an initial note and immediately set it as the active vault.
 pub async fn create_new_vault(
-    parent_path: String,
-    name: String,
-    state: State<'_, AppState>,
-    app: AppHandle,
+    state: &AppState,
+    args: crate::commands::args::CreateNewVaultArgs,
 ) -> AppResult<BootResult> {
-    let vault_dir = crate::vault_dirs::create_vault_folder(&parent_path, &name, &app)?;
-    set_vault::set_vault(vault_dir.to_string_lossy().to_string(), state, app).await
+    let vault_dir = crate::vault_dirs::create_vault_folder(&args.parent_path, &args.name)?;
+    set_vault::set_vault(vault_dir.to_string_lossy().to_string(), state).await
 }

@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 pub use basalt_types::AssetInfo;
 
 /// Result of a vault asset consistency audit.
-#[derive(Serialize, Deserialize, Debug, Clone)]
+#[derive(Serialize, Deserialize, Debug, Clone, ts_rs::TS)]
 pub struct AssetAuditReport {
     /// Assets with zero embeds and zero backlinks.
     pub orphan_count: usize,

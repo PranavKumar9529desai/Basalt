@@ -1,7 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use crate::host::Emitter;
 use parking_lot::{Mutex, RwLock};
 use serde::Serialize;
 
@@ -93,8 +92,6 @@ pub struct AppState {
     pub generation_source: basalt_types::GenerationSource,
     /// Booted plugin host + the vault path it was booted for (ADR-046).
     pub plugins: Arc<Mutex<Option<(String, basalt_plugin_host::PluginHost)>>>,
-    /// host app handle for emitting events from background tasks or ports.
-    pub app_handle: Arc<RwLock<Option<crate::host::AppHandle>>>,
     /// In-flight `ui::prompt` requests.
     pub plugin_prompts: Arc<crate::core::plugins::PromptBridge>,
     /// Vault-scoped settings cache (Tier 2 per ADR-030 §6, added by ADR-083).
@@ -298,15 +295,13 @@ impl AppState {
             boot: Arc::clone(&boot),
         };
         drop(stage);
-        if let Some(app) = self.app_handle.read().as_ref() {
-            let _ = app.emit(
-                "vault::stage",
-                BootStageEvent {
-                    generation,
-                    stage: STAGE_READY,
-                },
-            );
-        }
+        crate::events::emit(
+            "vault::stage",
+            BootStageEvent {
+                generation,
+                stage: STAGE_READY,
+            },
+        );
         true
     }
 
@@ -402,7 +397,6 @@ impl Default for AppState {
             session: RwLock::new(None),
             generation_source,
             plugins: Arc::new(Mutex::new(None)),
-            app_handle: Arc::new(RwLock::new(None)),
             plugin_prompts: Arc::new(crate::core::plugins::PromptBridge::default()),
             link_suggest: RwLock::new(None),
             cached_tree: Arc::new(Mutex::new(None)),
