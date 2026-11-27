@@ -119,7 +119,7 @@ check("lens_state is attached", state.attached === true, JSON.stringify({ attach
 check("real keystroke produced a document change", state.totals.docChanges > 0, JSON.stringify(state.totals));
 
 const rebuild = state.rebuild;
-const numeric = (value: unknown) => typeof value === "number" && Number.isFinite(value);
+const numeric = (value: number) => Number.isFinite(value);
 check(
   "rebuild block reports window-scoped work",
   !!rebuild &&

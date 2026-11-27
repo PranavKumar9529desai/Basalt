@@ -60,13 +60,13 @@ export function evaluate(input: SentinelInput): string[] {
     );
   }
 
-  const domByFrame = new Map<number, number>();
-  for (const event of input.events) {
-    if (event.kind === "toDom") {
-      domByFrame.set(event.frame, (domByFrame.get(event.frame) ?? 0) + 1);
-    }
-  }
   if (rendered > 0) {
+    const domByFrame = new Map<number, number>();
+    for (const event of input.events) {
+      if (event.kind === "toDom") {
+        domByFrame.set(event.frame, (domByFrame.get(event.frame) ?? 0) + 1);
+      }
+    }
     for (const record of input.frames) {
       const built = domByFrame.get(record.frame) ?? 0;
       if (record.docChanges > 0 && built > rendered * DOM_CHURN_FACTOR) {

@@ -12,7 +12,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { EditorView } from "@codemirror/view";
 import { lens } from "../../src/perf/lens";
 import { mergeSpecSummaries } from "../../src/perf/lens/specs";
-import type { SpecSummary } from "../../src/perf/lens/types";
 import {
   recordWidget,
   setLedgerEnabled,
@@ -26,6 +25,7 @@ import { renderModeFacet } from "../../src/preview/render-mode";
 import { livePreviewPlugin } from "../../src/preview/live-preview";
 import { createEditorState } from "../_helpers/parse-markdown";
 import { LENS_TABLE_DOC, mountLensView } from "../_helpers/lens-view";
+import { specRow } from "../_helpers/spec-summary";
 
 interface ProbeLike {
   node: string;
@@ -51,28 +51,11 @@ afterEach(() => {
   lens.detach();
 });
 
-function summary(specId: string, toDomMs: number): SpecSummary {
-  return {
-    specId,
-    constructs: 1,
-    toDom: 1,
-    domUpdates: 0,
-    destroys: 0,
-    eqHits: 0,
-    eqMisses: 0,
-    domBalance: 1,
-    toDomMs,
-    updateDomMs: 0,
-    destroyMs: 0,
-    avgToDomMs: toDomMs,
-  };
-}
-
 describe("per-spec wall time", () => {
   it("accumulates separate rows without a later row overwriting an earlier one", () => {
     const merged = mergeSpecSummaries([
-      [summary("lens-table", 4)],
-      [summary("media", 9), summary("lens-table", 2)],
+      [specRow("lens-table", 4)],
+      [specRow("media", 9), specRow("lens-table", 2)],
     ]);
 
     expect(merged).toHaveLength(2);

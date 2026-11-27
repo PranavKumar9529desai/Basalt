@@ -115,7 +115,7 @@ function decoratedWindow(view: EditorView) {
   return {
     windowBytes: Math.max(
       1,
-      (field?.window.to ?? view.state.doc.length) - (field?.window.from ?? 0),
+      field ? field.window.to - field.window.from : view.state.doc.length,
     ),
     docBytes: view.state.doc.length,
     renderedWidgets,

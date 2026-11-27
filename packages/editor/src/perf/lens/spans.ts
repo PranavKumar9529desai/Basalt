@@ -20,10 +20,10 @@ export function spansAllowed(env: PhaseBuildEnv = import.meta.env): boolean {
 }
 
 const LABELS: Record<LensPhase, string> = {
-  "preview-build": "preview build",
-  "preview-window": "preview-window field update",
-  "widget-dom": "widget DOM",
-  measure: "measure",
+  "preview-build": "preview build (diagnostic)",
+  "preview-window": "preview-window field update (diagnostic)",
+  "widget-dom": "widget DOM (diagnostic)",
+  measure: "measure (diagnostic)",
 };
 
 const spans: LensPhaseSpan[] = [];
@@ -32,7 +32,7 @@ let enabled = false;
 function add(phase: LensPhase, ms: number): void {
   spans.push({
     phase,
-    label: `${LABELS[phase]} (diagnostic)`,
+    label: LABELS[phase],
     frame: frameNow(),
     ms,
   });
@@ -68,7 +68,7 @@ export function phaseSpans(): readonly LensPhaseSpan[] {
       if (count > 0) {
         out.push({
           phase: "measure",
-          label: `${LABELS.measure} (diagnostic)`,
+          label: LABELS.measure,
           frame: frameNow(),
           ms: 0,
           site: site as MeasureSite,

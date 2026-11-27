@@ -55,7 +55,7 @@ export function lensState(): unknown {
     phaseSpans: clampList(snapshot.phaseSpans, 10).items,
     internals: snapshot.internals,
     flags: clampList(snapshot.flags, 10).items,
-    specs: clampList(lens.specSummary()),
+    specs: clampList(snapshot.specSummary),
     hint: snapshot.attached ? undefined : NOT_ATTACHED,
   };
 }
@@ -74,7 +74,7 @@ export function lensWidgets(args: { limit?: number }): unknown {
   const events = clampList([...snapshot.widgetEvents].reverse(), args.limit);
   return {
     attached: snapshot.attached,
-    specs: clampList(lens.specSummary(), args.limit),
+    specs: clampList(snapshot.specSummary, args.limit),
     recentEvents: {
       items: events.items.map((event) => ({
         frame: event.frame,

@@ -81,6 +81,7 @@ describe("replay", () => {
       expect(steps[0].docAfterLength).toBe(view.state.doc.length);
       const replayed = lens.replay.apply(createEditorState(steps[0].doc), steps);
       expect(replayed.doc.length).toBe(view.state.doc.length);
+      expect(replayed.selection.main.anchor).toBe(view.state.doc.length);
     } finally {
       lens.replay.stop();
       lens.detach();
@@ -107,6 +108,28 @@ describe("replay", () => {
       expect(step.renderMode).toBe("live");
       // The metadata survives the JSON envelope written into a generated test.
       expect(JSON.parse(JSON.stringify(step)) as ReplayStep).toEqual(step);
+    } finally {
+      lens.replay.stop();
+      lens.detach();
+      view.destroy();
+      host.remove();
+    }
+  });
+
+  it("keeps the recorded caret when the edit lands before it", () => {
+    const { view, host } = mountLensView();
+    try {
+      lens.attach(view);
+      lens.replay.start();
+      const caret = LENS_TABLE_DOC.indexOf("tail");
+      view.dispatch({ selection: { anchor: caret } });
+      view.dispatch({ changes: { from: 0, insert: "# " } });
+
+      const [step] = lens.replay.steps();
+      expect(step.caret).toBe(caret);
+      const replayed = lens.replay.apply(createEditorState(step.doc), [step]);
+      expect(replayed.doc.toString()).toBe(view.state.doc.toString());
+      expect(replayed.selection.main.anchor).toBe(caret);
     } finally {
       lens.replay.stop();
       lens.detach();

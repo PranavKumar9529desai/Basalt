@@ -9,9 +9,9 @@ import {
   type DeepBenchmarkResult,
   type DeepBenchmarkRow,
 } from "../../src/perf/deep-benchmark";
-import type { SpecSummary } from "../../src/perf/lens/types";
 import { rebuildStats } from "../../src/perf/rebuild-stats";
 import { formatReplayFixtureFromRow } from "../../src/perf/lens/replay";
+import { specRow } from "../_helpers/spec-summary";
 
 if (typeof Range !== "undefined" && !Range.prototype.getClientRects) {
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
@@ -222,23 +222,6 @@ describe("runDeepBenchmark", () => {
     expect(res.rows[0].specSummary).not.toBe(res.rows[1].specSummary);
   }, 30_000);
 });
-
-function specRow(specId: string, toDomMs: number): SpecSummary {
-  return {
-    specId,
-    constructs: 1,
-    toDom: 1,
-    domUpdates: 0,
-    destroys: 0,
-    eqHits: 0,
-    eqMisses: 0,
-    domBalance: 1,
-    toDomMs,
-    updateDomMs: 0,
-    destroyMs: 0,
-    avgToDomMs: toDomMs,
-  };
-}
 
 /** Two rows whose spec timings differ, with no end-of-suite ledger read. */
 function rowsWithDistinctSpecs(): DeepBenchmarkResult {

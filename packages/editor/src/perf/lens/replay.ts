@@ -166,9 +166,11 @@ export function applyReplay(
     const expected = stepDocument(step);
     if (expected === null || current.doc.toString() !== expected) break;
     const changes = ChangeSet.fromJSON(JSON.parse(step.changes) as unknown);
-    current = current.update({ changes }).state;
     current = current.update({
-      selection: { anchor: Math.min(step.caret, current.doc.length) },
+      changes,
+      selection: {
+        anchor: Math.min(step.caret, expected.length, changes.newLength),
+      },
     }).state;
   }
   return current;
