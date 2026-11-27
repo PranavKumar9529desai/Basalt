@@ -144,6 +144,7 @@ export function setupAppProtocol(rendererRoot: string): void {
       const headers: Record<string, string> = {
         'Content-Type': MIME_BY_EXT[ext] ?? 'application/octet-stream',
         'Content-Security-Policy': prodCsp(isHtml ? inlineScriptHashes(body.toString('utf8')) : []),
+        'Timing-Allow-Origin': '*',
       };
       return new Response(body, { headers });
     } catch (err) {

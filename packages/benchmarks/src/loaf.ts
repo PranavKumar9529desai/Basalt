@@ -18,6 +18,7 @@ export interface LoafCulprit {
   functionName?: string;
   sourceLine?: number;
   columnNumber?: number;
+  sourceCharPosition?: number;
   /** Script execution cost inside the frame, in ms. */
   durationMs: number;
 }
@@ -85,19 +86,20 @@ function normalizeScript(value: unknown): LoafCulprit | null {
   if (!record) return null;
   const durationMs = num(record.duration);
   if (durationMs === null || durationMs <= 0) return null;
+  const source = str(record.sourceURL) ?? str(record.source) ?? "unknown";
+  const functionName =
+    str(record.sourceFunctionName) ?? str(record.functionName);
+  const sourceLine = num(record.sourceLine);
+  const columnNumber = num(record.columnNumber);
+  const sourceCharPosition = num(record.sourceCharPosition);
   return {
     invoker: str(record.invoker) ?? "script",
-    source: str(record.source) ?? "unknown",
+    source,
     durationMs,
-    ...(str(record.functionName)
-      ? { functionName: str(record.functionName) }
-      : {}),
-    ...(num(record.sourceLine) !== null
-      ? { sourceLine: num(record.sourceLine) ?? undefined }
-      : {}),
-    ...(num(record.columnNumber) !== null
-      ? { columnNumber: num(record.columnNumber) ?? undefined }
-      : {}),
+    ...(functionName ? { functionName } : {}),
+    ...(sourceLine !== null ? { sourceLine } : {}),
+    ...(columnNumber !== null ? { columnNumber } : {}),
+    ...(sourceCharPosition !== null ? { sourceCharPosition } : {}),
   };
 }
 
@@ -253,7 +255,9 @@ export function formatLoafSummary(summary: LoafSummary | undefined): string {
     ? ` · ${summary.topCulprit.invoker} @ ${summary.topCulprit.source}${
         summary.topCulprit.sourceLine !== undefined
           ? `:${summary.topCulprit.sourceLine}`
-          : ""
+          : summary.topCulprit.sourceCharPosition !== undefined
+            ? `@${summary.topCulprit.sourceCharPosition}`
+            : ""
       }`
     : "";
   return `${decomposition}${culprit}`;

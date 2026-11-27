@@ -82,6 +82,8 @@ export interface InteractionPhase<Leaf, Fixture> {
   warmup?: number;
   /** Per-phase measured reps override. */
   reps?: number;
+  /** Row classification; defaults to "interaction". Use "point" for single-rep convergence rows. */
+  kind?: "interaction" | "point";
   /** Restore the leaf to its post-mount baseline before each measured rep
    *  (NOT timed — the kernel settles before AND after). Interaction reps
    *  otherwise mutate the same leaf cumulatively, which folds heterogeneous
@@ -139,6 +141,7 @@ export interface SurfaceSpec<Leaf = unknown, Fixture = unknown> {
  *  typing bench. The driver owns timing; the framework owns folding/
  *  reporting. */
 export interface DirectSpec {
+  timeoutMs?: number;
   run(): Promise<{ rows: StatRow[]; notes?: string[] }>;
 }
 

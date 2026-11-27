@@ -101,4 +101,14 @@ describe("buildTtiReportData", () => {
     expect(rows.every((row) => row.kind === "point" && row.n === 1)).toBe(true);
     expect((notes ?? []).join("\n")).toContain("report written to");
   });
+
+  it("ignores post-boot editor_committed marks once the boot TTI window closes", async () => {
+    now = 18_500;
+    ttiMark("editor_committed");
+    const { md } = await buildTtiReportData({
+      status: "cold_boot",
+      note_count: 0,
+    });
+    expect(md).not.toContain("editor committed");
+  });
 });

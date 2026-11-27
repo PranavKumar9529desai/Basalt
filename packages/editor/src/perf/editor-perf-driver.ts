@@ -79,9 +79,16 @@ export async function scrollAnchorIntoView(
     return clamped;
   }
 
-  const target = view.lineBlockAt(clamped).top;
-  if (Math.abs(scroll.scrollTop - target) > 1) {
-    scroll.scrollTop = target;
+  for (let pass = 0; pass < 3; pass += 1) {
+    const target = view.lineBlockAt(clamped).top;
+    if (Math.abs(scroll.scrollTop - target) > 1) {
+      scroll.scrollTop = target;
+      view.requestMeasure();
+      await nextFrame();
+    }
+    const vp = view.viewport;
+    if (clamped >= vp.from && clamped <= vp.to) break;
+    view.dispatch({ selection: { anchor: clamped }, scrollIntoView: true });
     view.requestMeasure();
     await nextFrame();
   }

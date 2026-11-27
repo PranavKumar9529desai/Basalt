@@ -121,6 +121,7 @@ export function deepRowsToStatRows(rows: DeepBenchmarkRow[]): StatRow[] {
       return {
         tier,
         phase: r.scenario,
+        kind: "interaction",
         n: 0,
         meanMs: 0,
         p50Ms: 0,
@@ -134,6 +135,7 @@ export function deepRowsToStatRows(rows: DeepBenchmarkRow[]): StatRow[] {
     return {
       tier,
       phase: r.scenario,
+      kind: "interaction",
       n: r.samples,
       meanMs: r.frameP50Ms,
       p50Ms: r.frameP50Ms,
@@ -152,6 +154,7 @@ export function layoutRowsToStatRows(rows: LayoutProbeRow[]): StatRow[] {
   return rows.map((r) => ({
     tier: formatSizeTier(r.sizeBytes),
     phase: `layout:${r.shape}`,
+    kind: "interaction",
     n: r.samples,
     meanMs: r.frameP50Ms,
     p50Ms: r.frameP50Ms,
@@ -322,6 +325,7 @@ async function withBenchEditor<T>(
 }
 
 export const editorTypingBenchSpec: DirectSpec = {
+  timeoutMs: 240_000,
   run: () =>
     withBenchEditor(async (view) => {
       const override = (
@@ -334,11 +338,11 @@ export const editorTypingBenchSpec: DirectSpec = {
         // The 1MB tier is the slow one; bound keystrokes everywhere so
         // dev:bench:all finishes while the full sweep stays on the standalone
         // dev:editor-benchmark command.
-        keystrokes: 25,
-        warmup: 5,
+        keystrokes: 15,
+        warmup: 3,
       };
       const notes = [
-        "Preset: heavy-mixed @ 10KB/100KB/1MB (prose-type, widget-adjacent, delete-burst), 25 keys; full matrix via dev:editor-benchmark",
+        "Preset: heavy-mixed @ 10KB/100KB/1MB (prose-type, widget-adjacent, delete-burst), 15 keys; full matrix via dev:editor-benchmark",
       ];
       const { result } = await runAndWriteTypingReport(view, opts, notes);
       return { rows: deepRowsToStatRows(result.rows), notes };
@@ -346,6 +350,7 @@ export const editorTypingBenchSpec: DirectSpec = {
 };
 
 export const editorLayoutBenchSpec: DirectSpec = {
+  timeoutMs: 240_000,
   run: () =>
     withBenchEditor(async (view) => {
       // Bound the sweep so the DirectSpec fits the suite watchdog; the full
@@ -353,13 +358,13 @@ export const editorLayoutBenchSpec: DirectSpec = {
       const opts: LayoutProbeOptions = {
         sizes: [10 * 1024, 100 * 1024, 1024 * 1024],
         shapes: ["prose", "mixed", "blocks"],
-        keystrokes: 8,
+        keystrokes: 6,
         warmup: 2,
       };
       const { rows, measures } = await runAndWriteLayoutReport(
         view,
         [
-          "Preset: prose/mixed/blocks @ 10KB/100KB/1MB, 8 keys; full matrix via dev:editor-benchmark-layout",
+          "Preset: prose/mixed/blocks @ 10KB/100KB/1MB, 6 keys; full matrix via dev:editor-benchmark-layout",
         ],
         opts,
       );

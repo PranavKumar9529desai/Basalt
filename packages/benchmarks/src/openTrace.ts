@@ -192,6 +192,10 @@ export class BenchTrace {
     return this.enabled;
   }
 
+  hasActiveWindow(): boolean {
+    return this.active !== null;
+  }
+
   async setEnabled(enabled: boolean): Promise<void> {
     this.enabled = enabled;
     if (enabled) {

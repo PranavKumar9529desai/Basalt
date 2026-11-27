@@ -4,6 +4,7 @@ import type { DirectSpec, StatRow } from "@workspace/benchmarks";
 
 import {
   bootLongTasks,
+  closeBootTtiWindow,
   marks,
   RUST_PREFIX,
   rustKeyName,
@@ -59,6 +60,7 @@ export async function buildTtiReportData(
   }
 
   const d = await deriveTti(meta);
+  closeBootTtiWindow();
   const painted = d.painted;
 
   const nav = performance.getEntriesByType("navigation")[0] as

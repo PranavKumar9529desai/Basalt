@@ -266,6 +266,7 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
     // graph takes to stop "boiling" at 25k.
     {
       id: "layout-settle",
+      kind: "point",
       reps: 1,
       run: async (ctx) => {
         await waitForAlpha(ctx.leaf!, SETTLE_ALPHA, 60_000);

@@ -155,7 +155,7 @@ async function executeEntry(
     try {
       const { rows, notes } = await withTimeout(
         Promise.resolve(loaded.run()),
-        timeoutMs,
+        loaded.timeoutMs ?? timeoutMs,
         `direct "${entry.id}"`,
       );
       return {
@@ -544,6 +544,7 @@ async function runInteractionPhase(
     run(ctx: PhaseCtx<unknown, unknown>): void | Promise<void>;
     note?: string;
     reps?: number;
+    kind?: "interaction" | "point";
     budgetMs?: number;
   },
   tier: { id: string },
@@ -595,12 +596,23 @@ async function runInteractionPhase(
       if (measured) paints.push(performance.now() - t0);
     } else if (asyncMode) {
       if (measured) {
-        const t = await withTimeout(
-          stepAsync(() => Promise.resolve(phase.run(ctx))),
-          timeoutMs,
-          `"${phase.id}" rep ${i}`,
-        );
-        paints.push(t.paint);
+        const openedWindow =
+          benchTrace.isEnabled() && !benchTrace.hasActiveWindow();
+        if (openedWindow) {
+          benchTrace.beginWindow({ tier: tier.id, phase: phase.id, rep: i });
+        }
+        try {
+          const t = await withTimeout(
+            stepAsync(() => Promise.resolve(phase.run(ctx))),
+            timeoutMs,
+            `"${phase.id}" rep ${i}`,
+          );
+          paints.push(t.paint);
+        } finally {
+          if (openedWindow && benchTrace.hasActiveWindow()) {
+            await benchTrace.endWindow();
+          }
+        }
       } else {
         await withTimeout(
           Promise.resolve(phase.run(ctx)),
@@ -609,10 +621,21 @@ async function runInteractionPhase(
         );
       }
     } else {
-      const t = await step(() => void phase.run(ctx));
-      if (measured) {
-        commits.push(t.commit);
-        paints.push(t.paint);
+      const openedWindow =
+        measured && benchTrace.isEnabled() && !benchTrace.hasActiveWindow();
+      if (openedWindow) {
+        benchTrace.beginWindow({ tier: tier.id, phase: phase.id, rep: i });
+      }
+      try {
+        const t = await step(() => void phase.run(ctx));
+        if (measured) {
+          commits.push(t.commit);
+          paints.push(t.paint);
+        }
+      } finally {
+        if (openedWindow && benchTrace.hasActiveWindow()) {
+          await benchTrace.endWindow();
+        }
       }
     }
   }
@@ -631,7 +654,7 @@ async function runInteractionPhase(
     maxMs: stats.maxMs,
     madMs: stats.madMs,
     note: phase.note,
-    kind: "interaction",
+    kind: phase.kind ?? "interaction",
     ...(phase.budgetMs !== undefined ? { budgetMs: phase.budgetMs } : {}),
   };
   progress?.({ event: "phase-end", tier: tier.id, phase: phase.id, reps, row });

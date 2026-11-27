@@ -100,6 +100,74 @@ describe("Top Bottlenecks", () => {
     expect(original).toMatchObject({ p50Ms: 1.2, p95Ms: 40, maxMs: 8.4 });
     expect(snapshot.sections[0]?.rows[0]).toEqual(original);
   });
+
+  it("includes over-budget editor-* interaction rows and excludes point rows", () => {
+    const editorAndGraph: BenchmarkSection[] = [
+      {
+        id: "editor-typing",
+        name: "Editor typing",
+        rows: [
+          row({
+            tier: "heavy-mixed:1MB",
+            phase: "prose-type",
+            kind: "interaction",
+            p95Ms: 274.7,
+            budgetMs: 16.67,
+          }),
+        ],
+      },
+      {
+        id: "editor-layout",
+        name: "Editor layout",
+        rows: [
+          row({
+            tier: "100KB",
+            phase: "layout:blocks",
+            kind: "interaction",
+            p95Ms: 336.3,
+            budgetMs: 16.67,
+          }),
+        ],
+      },
+      {
+        id: "editor-isolation",
+        name: "Editor isolation",
+        rows: [
+          row({
+            tier: "cold:100KB",
+            phase: "cold-edit",
+            kind: "interaction",
+            p95Ms: 80.5,
+            budgetMs: 16.67,
+          }),
+        ],
+      },
+      {
+        id: "graph",
+        name: "Graph",
+        rows: [
+          row({
+            tier: "vault",
+            phase: "layout-settle",
+            kind: "point",
+            n: 1,
+            p95Ms: 5000,
+          }),
+        ],
+      },
+    ];
+    const snapshot = buildSummarySnapshot(editorAndGraph, {
+      generatedAt: "fixed",
+    });
+    expect(snapshot.bottlenecks.map((b) => b.surface)).toEqual([
+      "editor-layout",
+      "editor-typing",
+      "editor-isolation",
+    ]);
+    expect(
+      snapshot.bottlenecks.find((b) => b.surface === "graph"),
+    ).toBeUndefined();
+  });
 });
 
 describe("benchmarks-latest.json model", () => {

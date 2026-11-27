@@ -41,6 +41,8 @@ if (typeof window !== "undefined" && window.__basaltStart !== undefined) {
 }
 
 export const bootLongTasks: BootLongTask[] = [];
+let longTaskObserver: PerformanceObserver | null = null;
+let bootWindowClosed = false;
 
 /** `longtask` entries carry attribution in Chromium; the base lib type omits
  *  it, hence the cast. */
@@ -72,21 +74,31 @@ if (typeof PerformanceObserver !== "undefined") {
   try {
     // `buffered` is only valid with `type`; pairing it with `entryTypes` makes
     // the observer reject the options (Chromium warns and ignores the flag).
-    new PerformanceObserver(record).observe({
+    longTaskObserver = new PerformanceObserver(record);
+    longTaskObserver.observe({
       type: "longtask",
       buffered: true,
     });
   } catch {
     // buffered or longtask observation not supported in this runtime
     try {
-      new PerformanceObserver(record).observe({ entryTypes: ["longtask"] });
+      longTaskObserver = new PerformanceObserver(record);
+      longTaskObserver.observe({ entryTypes: ["longtask"] });
     } catch {
+      longTaskObserver = null;
       // observation not supported
     }
   }
 }
 
+export function closeBootTtiWindow(): void {
+  bootWindowClosed = true;
+  longTaskObserver?.disconnect();
+  longTaskObserver = null;
+}
+
 export function ttiMark(name: string): void {
+  if (bootWindowClosed) return;
   if (marks[name] === undefined) marks[name] = performance.now();
 }
 

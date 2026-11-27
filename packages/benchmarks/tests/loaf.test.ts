@@ -70,6 +70,32 @@ describe("LoAF normalization", () => {
     expect(summary.culprits[0]?.durationMs).toBe(60);
     expect(summary.topCulprit?.invoker).toBe("Event dispatch");
   });
+
+  it("maps Chromium PerformanceScriptTiming fields (sourceURL, sourceFunctionName, sourceCharPosition)", () => {
+    const frame = normalizeLoafEntry({
+      entryType: "long-animation-frame",
+      startTime: 100,
+      duration: 95,
+      renderStart: 160,
+      styleAndLayoutStart: 185,
+      scripts: [
+        {
+          invoker: "TimerHandler:setTimeout",
+          sourceURL: "app://app/assets/index-abc.js",
+          sourceFunctionName: "recomputeTable",
+          sourceCharPosition: 4219,
+          duration: 55,
+        },
+      ],
+    });
+    expect(frame?.culprits[0]).toMatchObject({
+      invoker: "TimerHandler:setTimeout",
+      source: "app://app/assets/index-abc.js",
+      functionName: "recomputeTable",
+      sourceCharPosition: 4219,
+      durationMs: 55,
+    });
+  });
 });
 
 describe("BenchTrace LoAF capture", () => {
