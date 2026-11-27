@@ -16,13 +16,16 @@ use basalt_task::{
 };
 use basalt_types::TaskStatus;
 use serde::Deserialize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
-use super::common::{canonical_md_path, index_upsert_on, register_self_writes_on};
+use super::common::{
+    canonical_vault_path, index_upsert_on, register_self_writes_on, relative_vault_path,
+    resolve_md_path,
+};
 
 // ---------------------------------------------------------------------------
 // Wire shapes (IPC contract — stays byte-identical for the frontend)
@@ -123,22 +126,24 @@ pub async fn toggle_task(
     status_sequence: Option<Vec<String>>,
     state: &AppState,
 ) -> AppResult<String> {
+    let abs = resolve_md_path(&path, state)?;
+    let note_path = relative_vault_path(&abs, &canonical_vault_path(state)?)?;
     let st = WriteState::from_state(&state)?;
     tokio::task::spawn_blocking(move || {
-        toggle_task_blocking(path, line_number, expected_line, status_sequence, st)
+        toggle_task_blocking(abs, note_path, line_number, expected_line, status_sequence, st)
     })
     .await
     .map_err(|e| AppError::Io(format!("task toggle task failed: {e}")))?
 }
 
 fn toggle_task_blocking(
-    path: String,
+    abs: PathBuf,
+    note_path: String,
     line_number: usize,
     expected_line: Option<String>,
     status_sequence: Option<Vec<String>>,
     st: WriteState,
 ) -> AppResult<String> {
-    let abs = canonical_md_path(&path)?;
     let content = std::fs::read_to_string(&abs)
         .map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
 
@@ -205,7 +210,7 @@ fn toggle_task_blocking(
         }
     }
 
-    write_and_reindex(&abs, &new_content, &path, &st)?;
+    write_and_reindex(&abs, &new_content, &note_path, &st)?;
 
     Ok(next.name().to_string())
 }
@@ -220,14 +225,20 @@ fn toggle_task_blocking(
 /// provided, and preserving the signifiers the modal does not edit
 /// (created/done/cancelled dates, id, dependencies, on-completion).
 pub async fn update_task(input: UpdateTaskInput, state: &AppState) -> AppResult<()> {
+    let abs = resolve_md_path(&input.path, state)?;
+    let note_path = relative_vault_path(&abs, &canonical_vault_path(state)?)?;
     let st = WriteState::from_state(&state)?;
-    tokio::task::spawn_blocking(move || update_task_blocking(input, st))
+    tokio::task::spawn_blocking(move || update_task_blocking(input, abs, note_path, st))
         .await
         .map_err(|e| AppError::Io(format!("task update task failed: {e}")))?
 }
 
-fn update_task_blocking(input: UpdateTaskInput, st: WriteState) -> AppResult<()> {
-    let abs = canonical_md_path(&input.path)?;
+fn update_task_blocking(
+    input: UpdateTaskInput,
+    abs: PathBuf,
+    note_path: String,
+    st: WriteState,
+) -> AppResult<()> {
     let content = std::fs::read_to_string(&abs)
         .map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
 
@@ -276,7 +287,7 @@ fn update_task_blocking(input: UpdateTaskInput, st: WriteState) -> AppResult<()>
 
     let new_content = replace_line(&content, input.line_number, &new_line);
 
-    write_and_reindex(&abs, &new_content, &input.path, &st)?;
+    write_and_reindex(&abs, &new_content, &note_path, &st)?;
 
     Ok(())
 }
@@ -286,14 +297,18 @@ fn update_task_blocking(input: UpdateTaskInput, st: WriteState) -> AppResult<()>
 // ---------------------------------------------------------------------------
 
 /// Read a task line and return its parsed components.
-pub async fn get_task_line(path: String, line_number: usize) -> AppResult<TaskLineResult> {
-    tokio::task::spawn_blocking(move || get_task_line_blocking(path, line_number))
+pub async fn get_task_line(
+    path: String,
+    line_number: usize,
+    state: &AppState,
+) -> AppResult<TaskLineResult> {
+    let abs = resolve_md_path(&path, state)?;
+    tokio::task::spawn_blocking(move || get_task_line_blocking(abs, line_number))
         .await
         .map_err(|e| AppError::Io(format!("task line read task failed: {e}")))?
 }
 
-fn get_task_line_blocking(path: String, line_number: usize) -> AppResult<TaskLineResult> {
-    let abs = canonical_md_path(&path)?;
+fn get_task_line_blocking(abs: PathBuf, line_number: usize) -> AppResult<TaskLineResult> {
     let content = std::fs::read_to_string(&abs)
         .map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
 
@@ -395,7 +410,12 @@ fn clearable(input: Option<&str>) -> Option<Option<&str>> {
 }
 
 /// Write content to disk, update vault cache, and re-index.
-fn write_and_reindex(abs: &Path, content: &str, path: &str, st: &WriteState) -> AppResult<()> {
+fn write_and_reindex(
+    abs: &Path,
+    content: &str,
+    note_path: &str,
+    st: &WriteState,
+) -> AppResult<()> {
     // 1. Register self-write before touching disk (ADR-063).
     register_self_writes_on(&st.self_writes, std::slice::from_ref(&abs.to_path_buf()));
 
@@ -409,30 +429,100 @@ fn write_and_reindex(abs: &Path, content: &str, path: &str, st: &WriteState) -> 
     // 3. Update vault cache; retain metadata for the VaultDb sync.
     let saved_meta = {
         let mut vault = st.vault.write();
-        vault.add_note(path, content);
-        vault.metadata(path).cloned()
+        vault.add_note(note_path, content);
+        vault.metadata(note_path).cloned()
     };
 
     // 4. Update search index.
-    index_upsert_on(&st.search, path, content);
+    index_upsert_on(&st.search, note_path, content);
 
     // 5. Sync to VaultDb.
     if let Some(meta) = saved_meta {
-        st.sync_note_to_db(path, abs, &meta);
+        st.sync_note_to_db(note_path, abs, &meta);
     }
 
     // 6. Take a recovery version, like the canonical note writer does.
     if let Some(db) = st.workspace_db.read().clone() {
         if let Err(error) = db.capture_version(
-            path,
+            note_path,
             content,
             crate::commands::recovery::REASON_EDITED,
             crate::commands::recovery::now_ms(),
             false,
         ) {
-            eprintln!("[recovery] failed to capture {path}: {error}");
+            eprintln!("[recovery] failed to capture {note_path}: {error}");
         }
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod path_confinement_tests {
+    use super::*;
+    use crate::commands::common::tests::temp_vault;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn outside_note() -> std::path::PathBuf {
+        let n = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!("basalt-task-outside-{n}.md"));
+        std::fs::write(&path, "- [ ] outside\n").unwrap();
+        path
+    }
+
+    fn update_input(path: String) -> UpdateTaskInput {
+        UpdateTaskInput {
+            path,
+            line_number: 1,
+            description: None,
+            status: None,
+            priority: None,
+            due: None,
+            scheduled: None,
+            start: None,
+            recurrence: None,
+            tags: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn task_commands_reject_paths_outside_the_vault() {
+        let (_root, state) = temp_vault();
+        let outside = outside_note();
+        let outside_str = outside.to_string_lossy().to_string();
+        let before = std::fs::read_to_string(&outside).unwrap();
+
+        assert!(toggle_task(outside_str.clone(), 1, None, None, &state)
+            .await
+            .is_err());
+        assert!(update_task(update_input(outside_str.clone()), &state)
+            .await
+            .is_err());
+        assert!(get_task_line(outside_str.clone(), 1, &state)
+            .await
+            .is_err());
+
+        assert_eq!(std::fs::read_to_string(&outside).unwrap(), before);
+        let session = state.session().unwrap();
+        assert!(!session.vault.read().note_paths().contains(&outside_str));
+    }
+
+    #[tokio::test]
+    async fn vault_relative_task_path_is_indexed_under_its_vault_key() {
+        let (root, state) = temp_vault();
+        std::fs::write(root.join("a.md"), "- [ ] task\n").unwrap();
+
+        toggle_task("a.md".to_string(), 1, None, None, &state)
+            .await
+            .expect("toggle a vault-relative task");
+
+        assert!(!std::fs::read_to_string(root.join("a.md"))
+            .unwrap()
+            .contains("- [ ]"));
+        let session = state.session().unwrap();
+        assert!(session.vault.read().note_paths().contains(&"a.md".to_string()));
+    }
 }
