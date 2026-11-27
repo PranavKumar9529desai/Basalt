@@ -5,6 +5,7 @@ edition = "2021"
 description = "Calendar event format — frontmatter marker plus fenced VCALENDAR, byte-identical round-trip parse/serialize"
 
 [dependencies]
+basalt-types = { path = "../basalt-types" }
 serde = { version = "1", features = ["derive"] }
 ts-rs = { version = "10", features = ["serde-compat"] }
 
