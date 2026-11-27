@@ -32,6 +32,11 @@ const stores = vi.hoisted(() => ({
   invalidateOutgoing: vi.fn(),
   refreshVaultTree: vi.fn(async () => {}),
   refreshAssets: vi.fn(async () => {}),
+  bumpVaultRevision: vi.fn(),
+}));
+
+vi.mock("@workspace/views", () => ({
+  bumpVaultRevision: stores.bumpVaultRevision,
 }));
 
 vi.mock("../../features/vault", () => ({
@@ -349,6 +354,43 @@ describe("AppEventBridge", () => {
 
     expect(stores.loadTags).not.toHaveBeenCalled();
     expect(stores.invalidateLinks).not.toHaveBeenCalled();
+  });
+
+  it("emits a truncating flag-only batch on a dropped-event pull", async () => {
+    await bridge.init("/my-vault");
+    capturedListeners["vault://batch-file-changed"](
+      makeBatch({ generation: 1, revision: 1 }),
+    );
+    const batches: BatchedFileChangeEvent[] = [];
+    bridge.subscribe("vault:files-changed", (batch) => batches.push(batch));
+
+    platform.invoke.mockResolvedValue({ generation: 1, revision: 2 });
+    bridge.emit("app:focus", undefined);
+    await vi.advanceTimersByTimeAsync(0);
+
+    const flagBatch = batches.find((batch) => batch.changes.length === 0);
+    expect(flagBatch?.truncated).toBe(true);
+    expect(flagBatch?.needsLinkRefresh).toBe(true);
+    expect(stores.bumpVaultRevision).toHaveBeenCalled();
+  });
+
+  it("emits a truncating flag-only batch when an external batch has no paths", async () => {
+    await bridge.init("/my-vault");
+    const batches: BatchedFileChangeEvent[] = [];
+    bridge.subscribe("vault:files-changed", (batch) => batches.push(batch));
+
+    capturedListeners["vault://batch-file-changed"](
+      makeBatch({
+        changes: [],
+        truncated: true,
+        needsLinkRefresh: true,
+        needsAssetsRefresh: true,
+      }),
+    );
+
+    const flagBatch = batches.find((batch) => batch.changes.length === 0);
+    expect(flagBatch?.truncated).toBe(true);
+    expect(flagBatch?.needsLinkRefresh).toBe(true);
   });
 
   it("pulls the host revision from the single visibility listener", async () => {

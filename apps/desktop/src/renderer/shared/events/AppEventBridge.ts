@@ -337,7 +337,8 @@ export class AppEventBridge {
     this.pendingTruncated ||= batch.truncated;
     const paths = batch.changes.filter((change) => change.path.length > 0);
     if (paths.length === 0) {
-      // Nothing for the coalesced sink to emit; the store fan-out already ran.
+      // The flags still apply vault-wide; a path-less event cannot carry them.
+      this.emitFlagOnlyBatch();
       this.resetPendingFlags();
       return;
     }
@@ -370,21 +371,25 @@ export class AppEventBridge {
     useIndexingStore.getState().reset();
   }
 
-  private revalidateVaultStores(): void {
-    void useVaultTagsStore.getState().load();
-    useBacklinksStore.getState().invalidateAll();
-    useOutgoingLinksStore.getState().invalidateAll();
-    void refreshVaultTree();
-    void refreshAssets();
-    // Graph components subscribe to the external files topic for link moves;
-    // a pull/reindex has no per-path event, so emit a flag-only batch.
+  private emitFlagOnlyBatch(): void {
     this.emit("vault:files-changed", {
       changes: [],
       paths: new Set(),
       needsTreeRefresh: false,
       needsLinkRefresh: true,
-      truncated: false,
+      truncated: true,
     });
+  }
+
+  private revalidateVaultStores(): void {
+    void useVaultTagsStore.getState().load();
+    useBacklinksStore.getState().invalidateAll();
+    void useOutgoingLinksStore.getState().invalidateAll();
+    void refreshVaultTree();
+    void refreshAssets();
+    // A pull/reindex has no per-path event; every open buffer is suspect.
+    this.emitFlagOnlyBatch();
+    bumpVaultRevision();
   }
 
   /**
