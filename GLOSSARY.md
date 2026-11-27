@@ -718,6 +718,18 @@ _Avoid_: callout collapse, fold state
 The single composite service answering whether a line is foldable and to where, used by the indicator, keymap and commands; a construct can claim a line's fold affordance through fold ownership.
 _Avoid_: fold service, fold manager
 
+**foldability probe**:
+The O(1) per-line check that determines whether a visible line displays a fold chevron without scanning to the end of the section or document; the full fold range is resolved lazily on fold action.
+_Avoid_: eager fold scan, fold cache
+
+**query row window**:
+The bounded slice of matching rows rendered by an interactive `tasks` or `DQL query` block widget in live or reading mode while retaining the full match count; full unwindowed output is reserved for document export.
+_Avoid_: query truncation, hard query limit
+
+**edit history ring**:
+The bounded per-pane ring of serialized undo history, selection, scroll, and fold mementos retained for recently visited notes after their live editor state leaves the hot LRU cache.
+_Avoid_: full state cache, tab snapshot
+
 ## Theme model
 
 ### Token graph
