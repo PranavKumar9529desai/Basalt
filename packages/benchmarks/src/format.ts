@@ -32,6 +32,11 @@ const MOUNT_REFERENCE_BUDGET_MS = 150;
  *  max. Intentional point rows are judged on their own instead. */
 const MIN_PERCENTILE_N = 3;
 
+/** Nearest rank selects the last sample: p95 is the raw max, not a tail. */
+function nearestRankReachesMax(n: number, p: number): boolean {
+  return n > 0 && Math.ceil(p * n) >= n;
+}
+
 function isPoint(row: StatRow): boolean {
   return row.kind === "point" || (row.n === 1 && row.kind === undefined);
 }
@@ -144,6 +149,14 @@ export interface BottleneckFinding {
   loafSummary?: LoafSummary;
   /** Signed change against the previous snapshot; absent for new phases. */
   deltaMs?: number;
+  /** Sample count behind the row, so a collapsed percentile stays visible. */
+  n?: number;
+  /** Raw maximum sample; unchanged even when the basis is the median. */
+  maxMs?: number;
+  /** What severity was computed from. `median` marks a collapsed p95. */
+  basis?: "p95" | "median";
+  /** The statistic behind `severity` — kept visible beside the raw p95. */
+  basisMs?: number;
 }
 
 /** Machine-readable summary snapshot for delta tracking across runs. */
@@ -190,6 +203,12 @@ export function buildBottlenecks(
       if (row.kind !== "mount" && row.kind !== "interaction") continue;
       const budgetMs = budgetFor(row);
       if (row.p95Ms <= budgetMs) continue;
+      // At small n, nearest rank makes p95 the single worst sample. Ranking on
+      // that number promotes one pathological stroke to a statistical tail;
+      // rank on the repeatable median instead and keep p95 + max visible.
+      const collapsed =
+        nearestRankReachesMax(row.n, 0.95) && row.p95Ms === row.maxMs;
+      const basisMs = collapsed ? row.p50Ms : row.p95Ms;
       const key = findingKey({
         surface: section.id,
         tier: row.tier,
@@ -205,7 +224,11 @@ export function buildBottlenecks(
         kind: row.kind,
         p95Ms: row.p95Ms,
         budgetMs,
-        severity: row.p95Ms / budgetMs,
+        severity: basisMs / budgetMs,
+        n: row.n,
+        maxMs: row.maxMs,
+        basis: collapsed ? "median" : "p95",
+        basisMs,
         ...(row.commitP50Ms !== undefined
           ? { commitP50Ms: row.commitP50Ms }
           : {}),
@@ -269,10 +292,10 @@ export function formatTopBottlenecks(
   return [
     "## 🔥 Top Bottlenecks",
     "",
-    "Ranked by severity (p95 / budget); delta compares with the previous snapshot.",
+    "Ranked by severity (median / budget where p95 is the max sample, else p95 / budget); delta compares with the previous snapshot.",
     "",
-    "| # | surface | phase | p95 | budget | severity | commit | LoAF attribution | Δ prev |",
-    "| ---: | --- | --- | ---: | ---: | ---: | ---: | --- | ---: |",
+    "| # | surface | phase | p95 | budget | severity | commit | LoAF attribution | Δ prev | n | raw max | severity basis | note |",
+    "| ---: | --- | --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | --- | --- |",
     ...findings.map((f, index) =>
       [
         "",
@@ -285,6 +308,14 @@ export function formatTopBottlenecks(
         f.commitP50Ms === undefined ? "-" : f.commitP50Ms.toFixed(2),
         formatLoafSummary(f.loafSummary),
         deltaCell(f),
+        f.n ?? "?",
+        f.maxMs?.toFixed(2) ?? "?",
+        f.basis === "median"
+          ? `median ${f.basisMs?.toFixed(2) ?? "?"}ms`
+          : "p95",
+        f.basis === "median"
+          ? `p95 = max (nearest-rank at n=${f.n}); raw max = ${f.maxMs?.toFixed(2) ?? "?"}ms`
+          : "",
         "",
       ].join(" | "),
     ),

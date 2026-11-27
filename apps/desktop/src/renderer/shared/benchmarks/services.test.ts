@@ -78,6 +78,21 @@ describe("benchServices.writeFixtureFile", () => {
   });
 });
 
+describe("benchServices.writeReport", () => {
+  it("sends the generated write_dev_report contract payload", async () => {
+    const { writeReport } = await import("./services");
+    invokeMock.mockResolvedValue("/tmp/basalt-reports/bench-x.md");
+
+    const path = await writeReport("bench-x.md", "# report");
+
+    expect(path).toBe("/tmp/basalt-reports/bench-x.md");
+    expect(invokeMock).toHaveBeenCalledWith("write_dev_report", {
+      file_name: "bench-x.md",
+      contents: "# report",
+    });
+  });
+});
+
 describe("bench pane isolation", () => {
   it("opens fixtures beside an empty anchor, never cloning or reopening a user tab", async () => {
     const { useTabsStore } = await import("../../features/tabs");

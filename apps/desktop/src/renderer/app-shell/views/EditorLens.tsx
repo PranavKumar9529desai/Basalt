@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   lens,
+  phaseSpanLabel,
   type DocViewNode,
   type LensSnapshot,
   type OverlayRect,
@@ -95,6 +96,7 @@ export function EditorLensView() {
   };
 
   const totals = snapshot?.totals;
+  const rebuild = snapshot?.rebuild;
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 overflow-auto bg-[var(--sat-surface-1)] p-3 text-[var(--sat-text-primary)]">
@@ -133,6 +135,43 @@ export function EditorLensView() {
         </dl>
       )}
 
+      {rebuild && (
+        <>
+          <h3 className="sat-type-body">Rebuild signature</h3>
+          <dl className="grid grid-cols-3 gap-x-4 gap-y-1 sat-type-compact text-[var(--sat-text-secondary)]">
+            <Stat label="preview builds" value={rebuild.builds} />
+            <Stat label="nodes visited" value={rebuild.nodesVisited} />
+            <Stat label="document bytes" value={rebuild.docBytesVisited} />
+            <Stat label="ranges emitted" value={rebuild.ranges} />
+            <Stat label="widget ranges" value={rebuild.widgetRanges} />
+            <Stat label="DOM reuse" value={ratio(rebuild.domReuse)} />
+            <Stat label="identity hit rate" value={ratio(rebuild.eqHitRate)} />
+          </dl>
+        </>
+      )}
+
+      {snapshot && snapshot.phaseSpans.length > 0 && (
+        <>
+          <h3 className="sat-type-body">Diagnostic phase spans</h3>
+          <p className="sat-type-compact text-[var(--sat-text-muted)]">
+            Diagnostics only — not benchmark numbers.
+          </p>
+          <dl className="grid grid-cols-3 gap-x-4 gap-y-1 sat-type-compact text-[var(--sat-text-secondary)]">
+            {snapshot.phaseSpans.slice(-12).map((span, i) => (
+              <Stat
+                key={`${span.frame}-${span.phase}-${i}`}
+                label={`${phaseSpanLabel(span)} · ${span.frame}`}
+                value={
+                  span.count !== undefined
+                    ? `${span.count}×`
+                    : `${span.ms.toFixed(3)} ms`
+                }
+              />
+            ))}
+          </dl>
+        </>
+      )}
+
       {snapshot && snapshot.flags.length > 0 && (
         <ul className="rounded border border-[var(--sat-state-warning)] p-2 sat-type-compact text-[var(--sat-state-warning)]">
           {snapshot.flags.map((flag) => (
@@ -151,7 +190,11 @@ export function EditorLensView() {
   );
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
+function ratio(value: number | null): string {
+  return value === null ? "n/a" : value.toFixed(3);
+}
+
+function Stat({ label, value }: { label: string; value: number | string }) {
   return (
     <>
       <dt className="text-[var(--sat-text-muted)]">{label}</dt>

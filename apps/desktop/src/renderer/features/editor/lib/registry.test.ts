@@ -274,6 +274,19 @@ describe("editorControllerRegistry", () => {
     expect(saveA).toHaveBeenCalledWith("a.md");
     expect(saveB).toHaveBeenCalledWith("b.md");
   });
+  it("reports documents still dirty after flush so quit can stay open", async () => {
+    const saveA = vi.fn().mockResolvedValue(undefined);
+    const a = {
+      activeTab: () => ({ path: "a.md" }),
+      getDirtyDocPaths: () => ["a.md"],
+      executeSave: saveA,
+    } as unknown as EditorController;
+    editorControllerRegistry.register("pane-c", a);
+
+    const failed = await editorControllerRegistry.flushAllDirty();
+
+    expect(failed).toContain("a.md");
+  });
   it("edits made after a mid-flight rename are still saved (alias resolution)", async () => {
     const { promise, resolve } = Promise.withResolvers<void>();
     const saved: string[] = [];

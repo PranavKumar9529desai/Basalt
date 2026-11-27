@@ -72,23 +72,30 @@ export class WorkingCopyRegistry {
   }
 
   /**
-   * Flushes all currently dirty working copies concurrently.
-   * Safe against individual rejection: uses Promise.allSettled so one failed write
-   * never prevents other dirty documents from flushing.
+   * Flushes all currently dirty working copies concurrently and returns paths
+   * still dirty afterwards. Promise.allSettled keeps one failed write from
+   * preventing the others; the caller decides whether it is safe to close.
    */
-  async flushAllDirty(): Promise<void> {
+  async flushAllDirty(): Promise<string[]> {
     const dirty = Array.from(this._copies.values()).filter((c) => c.isDirty());
-    if (dirty.length === 0) return;
+    if (dirty.length === 0) return [];
 
     const results = await Promise.allSettled(dirty.map((c) => c.flush()));
-    for (const res of results) {
+    const failed = new Set<string>();
+    results.forEach((res, index) => {
       if (res.status === "rejected") {
+        const copy = dirty[index];
+        if (copy) failed.add(copy.path);
         console.error(
           "[WorkingCopyRegistry] Failed to flush working copy:",
           res.reason,
         );
       }
+    });
+    for (const copy of dirty) {
+      if (copy.isDirty()) failed.add(copy.path);
     }
+    return [...failed];
   }
 
   /**
