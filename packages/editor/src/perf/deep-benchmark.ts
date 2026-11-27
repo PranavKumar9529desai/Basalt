@@ -6,6 +6,7 @@
  * the visible viewport.
  */
 import { syntaxTree } from "@codemirror/language";
+import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { EditorState, type Extension, Transaction } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 
@@ -23,6 +24,13 @@ import {
 import { lens } from "./lens/index";
 import { mergeSpecSummaries } from "./lens/specs";
 import type { MeasureSite, SpecSummary } from "./lens/types";
+import {
+  captureReplayContext,
+  setReplaySeed,
+  type ReplayContext,
+  type ReplayRowSource,
+} from "./lens/replay";
+import { createBasaltGrammar } from "../syntax/registry";
 import {
   rebuildStats,
   resetRebuildStats,
@@ -74,6 +82,10 @@ export interface DeepBenchmarkRow {
   measureSites: Record<MeasureSite, number>;
   /** Spec timings captured before this row's measurement window was cleared. */
   specSummary: SpecSummary[];
+  /** Fixture seed and the caret/window/mode that produced this row, so a slow
+   *  row can be replayed as a structural test. */
+  seed: number;
+  replay: ReplayContext;
 
   heapDeltaKB: number | null;
   domNodeDelta: number | null;
@@ -202,6 +214,8 @@ function errorRow(
   scenario: InteractionScenario,
   sizeBytes: number,
   err: unknown,
+  seed: number,
+  replay: ReplayContext,
 ): DeepBenchmarkRow {
   return {
     variant: opts.variant,
@@ -236,9 +250,55 @@ function errorRow(
       capabilities: 0,
     },
     specSummary: [],
+    seed,
+    replay,
     heapDeltaKB: null,
     domNodeDelta: null,
   };
+}
+
+/** A row from an archived report predates replay metadata; derive the head
+ *  window it would have decorated and put the caret on the same node class the
+ *  benchmark scenario resolves against. */
+export function replayCaseForRow(
+  row: Pick<DeepBenchmarkRow, "profile" | "sizeBytes" | "scenario" | "seed"> & {
+    replay?: ReplayContext;
+  },
+): ReplayRowSource {
+  const shared = {
+    profile: row.profile,
+    sizeBytes: row.sizeBytes,
+    seed: row.seed,
+    scenario: row.scenario,
+  };
+  if (row.replay) return { ...shared, ...row.replay };
+
+  const doc = generateProfileDoc(row.profile, row.sizeBytes, row.seed);
+  const window = { from: 0, to: Math.min(doc.length, 6000) };
+  const state = EditorState.create({
+    doc,
+    extensions: [
+      markdown({
+        base: markdownLanguage,
+        extensions: createBasaltGrammar(),
+      }),
+    ],
+  });
+  let caret = Math.min(200, doc.length);
+  syntaxTree(state).iterate({
+    from: window.from,
+    to: window.to,
+    enter: (node) => {
+      const wanted =
+        row.scenario === "widget-adjacent"
+          ? WIDGET_NODE_NAMES.has(node.name)
+          : node.name === "Paragraph";
+      if (!wanted) return true;
+      caret = Math.min(node.from + 1, doc.length);
+      return false;
+    },
+  });
+  return { ...shared, caret, window, renderMode: "live" };
 }
 
 // ---------------------------------------------------------------------------
@@ -288,12 +348,17 @@ export async function runDeepBenchmark(
     for (const profile of profiles) {
       for (const size of sizes) {
         const doc = generateProfileDoc(profile, size, seed);
+        setReplaySeed({ profile, sizeBytes: size, seed });
         const defaults = keystrokesForSize(size);
         const keystrokes = opts.keystrokes ?? defaults.keystrokes;
         const warmup = opts.warmup ?? defaults.warmup;
 
         for (const scenario of scenarios) {
           if (scenario === "scroll-then-type" && size < 1024 * 1024) continue;
+          let replay = captureReplayContext(
+            view.state,
+            view.state.selection.main.anchor,
+          );
 
           try {
             const t0 = performance.now();
@@ -315,6 +380,10 @@ export async function runDeepBenchmark(
               await editorPerfDriver.nextFrame();
             }
 
+            replay = captureReplayContext(
+              view.state,
+              view.state.selection.main.anchor,
+            );
             const timeoutsBefore = editorPerfDriver.getFrameTimeouts();
             editorPerfDriver.resetMeasureCount();
             resetRebuildStats();
@@ -378,6 +447,8 @@ export async function runDeepBenchmark(
               measuresPerKey: editorPerfDriver.getMeasureCount() / n,
               measureSites: { ...lensSnap.measures },
               specSummary,
+              seed,
+              replay,
 
               heapDeltaKB:
                 resBefore.heapKB != null && resAfter.heapKB != null
@@ -386,7 +457,7 @@ export async function runDeepBenchmark(
               domNodeDelta: resAfter.domNodes - resBefore.domNodes,
             });
           } catch (err) {
-            rows.push(errorRow(opts, profile, scenario, size, err));
+            rows.push(errorRow(opts, profile, scenario, size, err, seed, replay));
           } finally {
             try {
               view.dispatch({
@@ -408,6 +479,7 @@ export async function runDeepBenchmark(
     }
   } finally {
     restoreMeasure();
+    setReplaySeed(null);
     if (!wasLensAttached) {
       lens.detach();
     }
@@ -494,6 +566,8 @@ export async function runDeepIsolationBenchmark(
           "prose-type",
           0,
           err,
+          opts.seed ?? 0x9e3779b9,
+          captureReplayContext(view.state, view.state.selection.main.anchor),
         ),
       });
       editorPerfDriver.restoreEditorState(view, originalState);

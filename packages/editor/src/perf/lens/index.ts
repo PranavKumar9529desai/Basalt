@@ -37,8 +37,10 @@ import { docViewSnapshot, overlayRects } from "./docview";
 import {
   applyReplay,
   formatReplayFixture,
+  formatReplayFixtureFromRow,
   noteTransaction,
   replaySteps,
+  setReplaySeed,
   startReplay,
   stopReplay,
 } from "./replay";
@@ -271,6 +273,8 @@ const replay = {
   steps: replaySteps,
   apply: applyReplay,
   fixture: formatReplayFixture,
+  fixtureFromRow: formatReplayFixtureFromRow,
+  setSeed: setReplaySeed,
 };
 
 /** One surface: the whole tool is `lens.*`, so a caller never reaches into a
@@ -307,4 +311,10 @@ export type {
   LensPhaseSpan,
 } from "./types";
 export type { DocViewNode, OverlayRect } from "./docview";
-export type { ReplayStep } from "./replay";
+export type {
+  ReplayStep,
+  ReplayContext,
+  ReplayRowSource,
+  ReplayWindow,
+  ReplayDocSeed,
+} from "./replay";

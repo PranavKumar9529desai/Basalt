@@ -4,12 +4,14 @@ import { EditorView } from "@codemirror/view";
 import { createEditorExtensionGroups } from "../../src";
 import {
   formatDeepBenchmarkReport,
+  replayCaseForRow,
   runDeepBenchmark,
   type DeepBenchmarkResult,
   type DeepBenchmarkRow,
 } from "../../src/perf/deep-benchmark";
 import type { SpecSummary } from "../../src/perf/lens/types";
 import { rebuildStats } from "../../src/perf/rebuild-stats";
+import { formatReplayFixtureFromRow } from "../../src/perf/lens/replay";
 
 if (typeof Range !== "undefined" && !Range.prototype.getClientRects) {
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
@@ -164,6 +166,45 @@ describe("runDeepBenchmark", () => {
     expect(res.rows[0].eqHitsPerKey).toBeLessThan(100);
   }, 30_000);
 
+  it("carries the replay case on every measured row", async () => {
+    const view = createMountedView();
+    const res = await runDeepBenchmark(view, {
+      profiles: ["heavy-mixed"],
+      sizes: [4 * 1024],
+      scenarios: ["widget-adjacent"],
+      seed: 0x1234,
+      keystrokes: 1,
+      warmup: 0,
+    });
+
+    const [row] = res.rows;
+    expect(row.seed).toBe(0x1234);
+    expect(row.replay.renderMode).toBe("live");
+    expect(row.replay.caret).toBeGreaterThan(0);
+    expect(row.replay.window.to).toBeGreaterThan(row.replay.window.from);
+    expect(row.replay.caret).toBeLessThanOrEqual(row.replay.window.to);
+    expect(row.replay.window.to - row.replay.window.from).toBeLessThanOrEqual(6000);
+  }, 30_000);
+
+  it("generates a structural replay fixture from a benchmark row", () => {
+    const row = rowsWithDistinctSpecs().rows[1];
+    const replayCase = replayCaseForRow(row);
+    expect(replayCase).toEqual({
+      profile: row.profile,
+      sizeBytes: row.sizeBytes,
+      seed: row.seed,
+      scenario: row.scenario,
+      ...row.replay,
+    });
+
+    const source = formatReplayFixtureFromRow("slow row", replayCase);
+    expect(source).toContain('"seed"');
+    expect(source).toContain('"caret": 80');
+    expect(source).toContain('"window"');
+    expect(source).toContain('"renderMode": "live"');
+    expect(source).toContain("rebuildStats.nodesVisited");
+  });
+
   it("keeps a distinct spec summary on every measured row", async () => {
     const view = createMountedView();
     const res = await runDeepBenchmark(view, {
@@ -229,6 +270,12 @@ function rowsWithDistinctSpecs(): DeepBenchmarkResult {
       "block-controller": 0,
       "embed-media": 0,
       capabilities: 0,
+    },
+    seed: 0x9e3779b9,
+    replay: {
+      caret: 80,
+      window: { from: 0, to: 1200 },
+      renderMode: "live",
     },
     heapDeltaKB: null,
     domNodeDelta: 0,

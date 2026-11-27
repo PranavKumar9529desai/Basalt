@@ -62,6 +62,12 @@ function makeDeepRow(
       capabilities: 0,
     },
     specSummary: [],
+    seed: 0x9e3779b9,
+    replay: {
+      caret: 80,
+      window: { from: 0, to: 1200 },
+      renderMode: "live",
+    },
     heapDeltaKB: null,
     domNodeDelta: null,
     ...overrides,

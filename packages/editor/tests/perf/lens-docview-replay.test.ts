@@ -7,8 +7,14 @@
  */
 import { describe, expect, it } from "vitest";
 import { lens } from "../../src/perf/lens";
+import {
+  replayStepFromRow,
+  type ReplayStep,
+} from "../../src/perf/lens/replay";
+import { generateProfileDoc } from "../../src/perf/fixtures";
 import { createEditorState } from "../_helpers/parse-markdown";
 import { LENS_TABLE_DOC, mountLensView } from "../_helpers/lens-view";
+import { setPreviewWindow } from "../../src/preview/live-preview";
 
 describe("docView snapshot", () => {
   it("reads the rendered tile tree without mutating it", () => {
@@ -83,16 +89,76 @@ describe("replay", () => {
     }
   });
 
-  it("emits a runnable fixture referencing ChangeSet.fromJSON", () => {
+  it("records caret, preview window and render mode with each change", () => {
+    const { view, host } = mountLensView();
+    try {
+      lens.attach(view);
+      lens.replay.start();
+      const window = { from: 0, to: 12 };
+      view.dispatch({
+        effects: setPreviewWindow.of({ window, coverage: window, mode: "window" }),
+      });
+      view.dispatch({ selection: { anchor: 5 } });
+      view.dispatch({ changes: { from: 5, insert: "!" } });
+
+      const [step] = lens.replay.steps();
+      expect(step.caret).toBe(5);
+      expect(step.window).toEqual(window);
+      expect(step.renderMode).toBe("live");
+      // The metadata survives the JSON envelope written into a generated test.
+      expect(JSON.parse(JSON.stringify(step)) as ReplayStep).toEqual(step);
+    } finally {
+      lens.replay.stop();
+      lens.detach();
+      view.destroy();
+      host.remove();
+    }
+  });
+
+  it("replays a seeded large-note row without carrying its document", () => {
+    const row = {
+      profile: "heavy-mixed" as const,
+      sizeBytes: 20 * 1024,
+      seed: 0x1234abcd,
+      scenario: "widget-adjacent",
+      caret: 320,
+      window: { from: 0, to: 1200 },
+      renderMode: "live" as const,
+    };
+    const step = replayStepFromRow(row);
+    expect(step.doc).toBeUndefined();
+    expect(step.seed).toEqual({
+      profile: row.profile,
+      sizeBytes: row.sizeBytes,
+      seed: row.seed,
+    });
+    expect(step.caret).toBe(row.caret);
+    expect(step.window).toEqual(row.window);
+    expect(step.renderMode).toBe(row.renderMode);
+
+    const roundTripped = JSON.parse(JSON.stringify(step)) as ReplayStep;
+    expect(roundTripped).toEqual(step);
+    const replayed = lens.replay.apply(
+      createEditorState(generateProfileDoc(row.profile, row.sizeBytes, row.seed)),
+      [roundTripped],
+    );
+    expect(replayed.doc.length).toBe(step.docAfterLength);
+    expect(replayed.selection.main.anchor).toBeGreaterThanOrEqual(row.caret);
+  });
+
+  it("emits a runnable fixture that asserts the structural window invariant", () => {
     const { view, host } = mountLensView();
     try {
       lens.attach(view);
       lens.replay.start();
       view.dispatch({ changes: { from: LENS_TABLE_DOC.length, insert: "!" } });
-      const source = lens.replay.fixture("synthetic", lens.replay.steps(), "extensions: []");
+      const source = lens.replay.fixture("synthetic", lens.replay.steps());
       expect(source).toContain("ChangeSet.fromJSON");
       expect(source).toContain('describe("synthetic"');
-      expect(source).toContain("replays without changing the document history");
+      expect(source).toContain("rebuildStats.nodesVisited");
+      expect(source).toContain("rebuildStats.docBytesVisited");
+      expect(source).toContain("setPreviewWindow");
+      expect(source).toContain("renderModeFacet");
     } finally {
       lens.replay.stop();
       lens.detach();
