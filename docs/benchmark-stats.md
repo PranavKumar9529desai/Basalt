@@ -436,3 +436,28 @@ Baseline captured from [`2026-11-27-lens-verify-25k/`](./benchmarks/2026-11-27-l
   - Interactive `tasks` and `dql` block widgets render a bounded row window (`≤ 100` initial rows); full expansion applies only to `document` (PDF export) mode.
   - Per-pane hot `EditorState` cache holds at most 3 recent documents with stripped/viewport-bounded decoration state on sleep; older documents dehydrate to a 20-entry serialized undo history ring plus `≤ 64 KB` raw text cache.
   - Tab activation commits `≤ 2` pane React updates before paint; dock views (`Outline`, `Backlinks`, `FileExplorer` reveal) and document word counts execute strictly post-paint / off the renderer main thread.
+
+### 13.3 Measured after the editor/note-open work (`1132aa14`)
+
+Full snapshot: [`2026-11-27-editor-perf-after/`](./benchmarks/2026-11-27-editor-perf-after/). Same 25k vault and `VITE_BENCH=1` packaged binary as §13.1.
+
+| Surface / Tier / Phase | Baseline p95 | After p95 | Change | Gate |
+| --- | ---: | ---: | ---: | --- |
+| `editor-isolation` `base:1MB` frame (dispatch) | 72.20 ms (34.10) | 31.10 ms (23.10) | −56.9% (−32.3%) | missed |
+| `editor-isolation` `+live-preview:1MB` frame (dispatch) | 113.50 ms (41.30) | 65.10 ms (31.00) | −42.6% (−24.9%) | missed |
+| `editor-isolation` `full:1MB` frame (dispatch) | 104.60 ms (48.20) | 51.50 ms (45.00) | −50.8% (−6.6%) | missed |
+| `editor-typing` `heavy-mixed:1MB` prose frame (dispatch) | 1,417.20 ms (386.00) | 1,044.30 ms (72.10) | −26.3% (−81.3%) | missed |
+| `editor-typing` `100KB` delete-burst frame (dispatch) | 31,806.40 ms (63.30) | 22.40 ms (12.50) | −99.9% (−80.3%) | near |
+| `editor-typing` `1MB` delete-burst frame | 13,185.20 ms | 1,023.90 ms | −92.2% | missed |
+| `editor-layout` `100KB` blocks frame (dispatch) | 49,298.70 ms (17,764.20) | 20.00 ms (4.40) | −100.0% | near |
+| `editor-layout` `1MB` blocks frame (dispatch) | 166.50 ms (72.90) | 39.50 ms (11.10) | −76.3% (−84.8%) | missed |
+| `note-open` `1KB` warm-switch | 192.60 ms | 59.10 ms | −69.3% | missed |
+| `note-open` `1MB` warm-switch | 197.70 ms | 67.00 ms | −66.1% | missed |
+| `note-open` `1MB` open-cold | 76.70 ms | 63.10 ms | −17.7% | **passed** |
+| `note-open` `10KB` open-cold | 352.60 ms | 46.20 ms | −86.9% | **passed** |
+
+Process footprint after the run rose to 841.9 MB PSS / 1,290.9 MB RSS
+(baseline 711.5 / 1,103.2); renderer PSS 319.0 MB vs 313.3 MB. The 2 ms dispatch
+and 33.34 ms warm-switch gates remain unmet; the remaining cost is live-preview
+rebuilds (≈1.04 builds/key at 1 MB), parse and mount rather than unbounded DOM
+or fold scans.
