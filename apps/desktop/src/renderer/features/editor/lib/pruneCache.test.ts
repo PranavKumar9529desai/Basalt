@@ -44,7 +44,7 @@ describe("evictLruDocs", () => {
   });
 });
 
-function makeDehydrated(): DehydratedCaches<{ doc: string }> {
+function makeDehydrated(): DehydratedCaches<{ doc: string }, { doc: string }> {
   return {
     docs: new Map(),
     dirty: new Set(),
@@ -57,18 +57,17 @@ describe("lean state cache", () => {
   it("keeps at most three hot documents and dehydrates the rest into the ring", () => {
     const caches = makeDehydrated();
     for (const key of ["a.md", "b.md", "c.md", "d.md"]) {
-      cacheDoc(caches, key, { doc: key }, "d.md", (s) => s.doc);
+      cacheDoc(caches, key, { doc: key }, "d.md", (s) => ({ doc: s.doc }));
     }
     expect(caches.docs.size).toBe(HOT_STATE_LIMIT);
-    expect(caches.ring.has("a.md")).toBe(true);
-    expect(caches.bodies.get("a.md")).toBe("a.md");
+    expect(caches.ring.get("a.md")).toEqual({ doc: "a.md" });
   });
 
   it("never dehydrates dirty documents while unsaved", () => {
     const caches = makeDehydrated();
     caches.dirty.add("a.md");
     for (const key of ["a.md", "b.md", "c.md", "d.md"]) {
-      cacheDoc(caches, key, { doc: key }, "d.md", (s) => s.doc);
+      cacheDoc(caches, key, { doc: key }, "d.md", (s) => ({ doc: s.doc }));
     }
     expect(caches.docs.has("a.md")).toBe(true);
     expect(caches.ring.has("a.md")).toBe(false);
@@ -79,9 +78,11 @@ describe("lean state cache", () => {
     for (let i = 0; i < HISTORY_RING_LIMIT + 5; i += 1) {
       const key = `${i}.md`;
       const body = i === 0 ? "x".repeat(BODY_CACHE_LIMIT + 1) : key;
-      cacheDoc(caches, key, { doc: body }, "active.md", (s) => s.doc);
+      cacheDoc(caches, key, { doc: body }, "active.md", (s) =>
+        s.doc.length <= BODY_CACHE_LIMIT ? { doc: s.doc } : null,
+      );
     }
-    expect(caches.bodies.has("0.md")).toBe(false);
+    expect(caches.ring.has("0.md")).toBe(false);
     expect(caches.ring.size).toBe(HISTORY_RING_LIMIT);
   });
 });

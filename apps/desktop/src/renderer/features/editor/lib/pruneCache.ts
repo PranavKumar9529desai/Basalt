@@ -18,38 +18,37 @@ export const HOT_STATE_LIMIT = 3;
 export const HISTORY_RING_LIMIT = 20;
 export const BODY_CACHE_LIMIT = 64 * 1024;
 
-export interface DehydratedCaches<T = EditorState> extends DocCaches<T> {
-  ring: Map<string, T>;
+export interface DehydratedCaches<T = EditorState, R = T> extends DocCaches<T> {
+  ring: Map<string, R>;
   bodies: Map<string, string>;
 }
 
-export function dehydrateDoc<T>(
-  caches: DehydratedCaches<T>,
+export function dehydrateDoc<T, R>(
+  caches: DehydratedCaches<T, R>,
   key: string,
   state: T,
-  bodyOf: (state: T) => string,
+  toMemento: (state: T) => R | null,
 ): void {
-  const body = bodyOf(state);
-  if (body.length <= BODY_CACHE_LIMIT) caches.bodies.set(key, body);
-  else caches.bodies.delete(key);
+  const memento = toMemento(state);
+  if (!memento) return;
   caches.ring.delete(key);
-  caches.ring.set(key, state);
+  caches.ring.set(key, memento);
   while (caches.ring.size > HISTORY_RING_LIMIT) {
     caches.ring.delete(caches.ring.keys().next().value!);
   }
 }
 
-export function cacheDoc<T>(
-  caches: DehydratedCaches<T>,
+export function cacheDoc<T, R>(
+  caches: DehydratedCaches<T, R>,
   docKey: string,
   state: T,
   activeKey: string | null,
-  bodyOf: (state: T) => string,
+  toMemento: (state: T) => R | null,
 ): void {
   caches.docs.delete(docKey);
   caches.docs.set(docKey, state);
   evictLruDocs(caches, activeKey, HOT_STATE_LIMIT, (key, evicted) =>
-    dehydrateDoc(caches, key, evicted, bodyOf),
+    dehydrateDoc(caches, key, evicted, toMemento),
   );
 }
 

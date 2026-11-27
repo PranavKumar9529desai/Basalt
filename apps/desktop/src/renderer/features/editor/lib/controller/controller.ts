@@ -11,6 +11,7 @@ import {
 } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { foldEffect, unfoldEffect } from "@codemirror/language";
+import { historyField } from "@codemirror/commands";
 import {
   DEFAULT_EDITOR_SETTINGS,
   editorSettingsCompartment,
@@ -42,6 +43,7 @@ import {
 import type { LeafMode } from "@workspace/utils";
 import type { FoldInfo } from "@workspace/editor";
 import {
+  BODY_CACHE_LIMIT,
   cacheDoc as cacheDocIn,
   dehydrateDoc,
   evictLruDocs,
@@ -117,6 +119,14 @@ installPluginRuntime({ parsePluginExtension, buildPluginExtensions });
  * created with a different extension set, so this is an invariant, not a
  * preference.
  */
+interface EditHistoryMemento {
+  body?: string;
+  history: unknown;
+  selection: unknown;
+  folds: unknown;
+  scroll?: number;
+}
+
 export class EditorController {
   /** Empty-doc state for Host's one-time mount. */
   readonly initialState: EditorState;
@@ -142,7 +152,7 @@ export class EditorController {
    * EditorStates for the same document by design (CM6 states are not shareable).
    */
   private docs = new Map<string, EditorState>();
-  private historyRing = new Map<string, EditorState>();
+  private historyRing = new Map<string, EditHistoryMemento>();
   private bodyCache = new Map<string, string>();
   /** tabId -> the document it currently names + its epoch. Display metadata
    *  lives in the store; this only maps id → docKey. */
@@ -152,12 +162,29 @@ export class EditorController {
    *  is showing it. */
   private dirtyDocs = new Set<string>();
 
-  private caches(): DehydratedCaches {
+  private caches(): DehydratedCaches<EditorState, EditHistoryMemento> {
     return {
       docs: this.docs,
       dirty: this.dirtyDocs,
       ring: this.historyRing,
       bodies: this.bodyCache,
+    };
+  }
+
+  private toMemento(docKey: string, state: EditorState): EditHistoryMemento {
+    const body = state.doc.toString();
+    const stored = body.length <= BODY_CACHE_LIMIT ? body : undefined;
+    if (stored) this.bodyCache.set(docKey, stored);
+    else this.bodyCache.delete(docKey);
+    const spec = (historyField as unknown as {
+      spec: { toJSON?: (value: unknown) => unknown };
+    }).spec;
+    return {
+      body: stored,
+      history: spec.toJSON?.(state.field(historyField, false)) ?? null,
+      selection: state.selection.toJSON(),
+      folds: this.foldRef.get(docKey) ?? null,
+      scroll: this.scrollRef.get(this.tabsForDoc(docKey)[0] ?? "") ,
     };
   }
 
@@ -167,12 +194,25 @@ export class EditorController {
       docKey,
       state,
       this.appliedDoc?.docKey ?? null,
-      (s) => s.doc.toString(),
+      (s) => this.toMemento(docKey, s),
     );
   }
 
   private dehydrate(docKey: string, state: EditorState): void {
-    dehydrateDoc(this.caches(), docKey, state, (s) => s.doc.toString());
+    dehydrateDoc(this.caches(), docKey, state, (s) => this.toMemento(docKey, s));
+  }
+
+  private restoreMemento(docKey: string, m: EditHistoryMemento): EditorState | null {
+    if (m.body === undefined) return null;
+    if (m.folds !== null) this.foldRef.set(docKey, m.folds as FoldInfo);
+    if (m.scroll !== undefined && this.currentTab) {
+      this.scrollRef.set(this.currentTab.id, m.scroll);
+    }
+    return EditorState.fromJSON(
+      { doc: m.body, selection: m.selection, history: m.history },
+      { extensions: this.extensions },
+      m.history !== null ? { history: historyField } : undefined,
+    );
   }
 
   /** Edit counter per document. The save coordinator retries only when this
@@ -1047,9 +1087,10 @@ export class EditorController {
       this.rekeyDoc(prev.docKey, docKey);
     }
 
-    const cached = this.docs.get(docKey) ?? this.historyRing.get(docKey);
+    const memento = this.historyRing.get(docKey);
+    const cached = this.docs.get(docKey) ?? (memento ? this.restoreMemento(docKey, memento) : null);
     if (cached) {
-      this.historyRing.delete(docKey);
+      if (memento) this.historyRing.delete(docKey);
       // LRU: keep the active document newest.
       this.docs.delete(docKey);
       this.cacheDoc(docKey, cached);
