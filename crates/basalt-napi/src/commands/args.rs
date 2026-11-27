@@ -22,12 +22,14 @@ pub struct JsonValue(pub Value);
 #[serde(deny_unknown_fields)]
 pub struct EmptyArgs {}
 
-#[derive(Debug, serde::Serialize, ts_rs::TS)]
+#[derive(Debug, serde::Serialize, serde::Deserialize, ts_rs::TS)]
+#[serde(deny_unknown_fields)]
 pub struct SuccessResult {
     pub success: bool,
 }
 
-#[derive(Debug, serde::Serialize, ts_rs::TS)]
+#[derive(Debug, serde::Serialize, serde::Deserialize, ts_rs::TS)]
+#[serde(deny_unknown_fields)]
 pub struct CountResult {
     pub count: u64,
 }
@@ -575,22 +577,11 @@ pub struct TagNotesArgs {
 
 #[cfg(test)]
 mod export_bindings {
-    use super::*;
     use ts_rs::TS;
 
     /// `cargo test -p basalt-napi export_bindings` refreshes the generated TS.
     #[test]
     fn export_ts_bindings() {
-        SearchContentArgs::export().unwrap();
-        SearchFilesArgs::export().unwrap();
-        PathArgs::export().unwrap();
-        PrefixArgs::export().unwrap();
-        SuggestArgs::export().unwrap();
-        LineArgs::export().unwrap();
-        ToggleTaskArgs::export().unwrap();
-        TagRenameArgs::export().unwrap();
-        TagDeleteArgs::export().unwrap();
-        TagNotesArgs::export().unwrap();
         let out = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../packages/platform/src/generated/types");
         std::fs::create_dir_all(&out).unwrap();

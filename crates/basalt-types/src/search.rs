@@ -81,7 +81,7 @@ pub struct SearchOptions {
 /// tantivy's `Count` collector (independent of vault size). `files` is the subset
 /// returned for display (top `limit`).
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SearchContentResult {
     /// Total number of matching documents (instant, from the `Count` collector).
     pub total_hits: u32,

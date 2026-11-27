@@ -38,7 +38,7 @@ const taskQueryFlight = new SingleFlight<QueryResult>();
 
 function runTasksQueryOnce(query: TaskQuery): Promise<QueryResult> {
   return taskQueryFlight.do(JSON.stringify(query), () =>
-    invoke<QueryResult>("get_tasks", { query }),
+    invoke<QueryResult>("get_tasks"),
   );
 }
 

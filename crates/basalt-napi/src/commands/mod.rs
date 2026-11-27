@@ -87,7 +87,7 @@ pub use settings::{list_snippets, set_setting, set_snippet_enabled};
 pub use tasks::{get_task_line, get_tasks, toggle_task, update_task};
 pub use templates::{list_templates, read_template};
 pub use vault::{
-    get_graph, get_vault_revision, get_vault_revision_impl, get_vault_tree, reindex_vault,
+    get_graph, get_vault_revision, get_vault_tree, reindex_vault,
     VaultRevision,
 };
 pub use vault_registry::{list_vaults, remove_vault};

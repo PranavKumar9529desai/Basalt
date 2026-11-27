@@ -5,12 +5,18 @@ export interface HostEndpoints {
   host_clipboard_read_text: { args: Record<string, never>; result: string };
   host_clipboard_write_text: { args: { text: string }; result: void };
   host_clipboard_write_html: { args: { html: string; fallback?: string }; result: void };
-  host_clipboard_read_image: { args: Record<string, never>; result: unknown };
+  host_clipboard_read_image: {
+    args: Record<string, never>;
+    result: { rgba: string; width: number; height: number } | null;
+  };
   host_clipboard_read_payload: { args: Record<string, never>; result: unknown };
   host_clipboard_write_image: { args: { base64: string }; result: void };
   host_widget_mint: { args: Record<string, unknown>; result: unknown };
   host_window: { args: { action: string }; result: unknown };
-  host_spellcheck_get_languages: { args: Record<string, never>; result: string[] };
+  host_spellcheck_get_languages: {
+    args: Record<string, never>;
+    result: { available: string[]; active: string[]; platform: string };
+  };
   host_spellcheck_set_languages: { args: { languages: string[] }; result: void };
   host_spellcheck_add_word: { args: { word: string }; result: void };
   open_vault_dialog: { args: { title?: string }; result: string | null };

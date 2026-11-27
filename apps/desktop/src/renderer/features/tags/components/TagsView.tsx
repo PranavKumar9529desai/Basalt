@@ -229,7 +229,7 @@ export const TagsView: FC = () => {
       const notes =
         tag === null
           ? await invoke<string[]>("get_untagged_notes")
-          : await invoke<string[]>("get_tag_notes", { tag, includeDescendants });
+          : await invoke<string[]>("get_tag_notes", { tag, include_descendants: includeDescendants });
       setBrowse({ tag, notes });
     } catch (err) {
       setError(String(err));

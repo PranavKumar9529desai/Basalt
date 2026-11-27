@@ -156,12 +156,11 @@ Concretely:
 
 ## 2. RPC contract — a 460-line stringly-typed `match`
 
-> **Status: fixed 2026-11-02 (steps 1–2)** — the string router is gone:
-> `crates/basalt-napi/src/ipc/manifest.rs` is the endpoint table, `handlers.rs`
-> holds one function per endpoint, typed args use `deny_unknown_fields` +
-> camelCase, `ts-rs` emits the TS shapes, and `scripts/build/gen-ipc.mjs` emits the
-> endpoint union checked by `bun run lint`. Method ids are assigned but not yet
-> on the wire.
+> **Status: superseded by [ADR-0119](../adr/foundations/0119-single-source-core-seam.md)** —
+> the string router remains, but Rust is now the single source for the endpoint
+> table and its typed TS contract (`packages/platform/src/generated/core-contract.ts`),
+> with snake_case wire fields and `deny_unknown_fields`. The earlier `handlers.rs`
+> and `gen-ipc.mjs` stages described below no longer exist.
 
 ### Theory
 

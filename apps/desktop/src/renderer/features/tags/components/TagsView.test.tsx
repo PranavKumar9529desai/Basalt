@@ -336,7 +336,7 @@ describe("TagsView", () => {
     expect(await screen.findByText("a")).toBeInTheDocument();
     expect(invoke).toHaveBeenCalledWith("get_tag_notes", {
       tag: "dsa",
-      includeDescendants: true,
+      include_descendants: true,
     });
   });
 

@@ -15,7 +15,7 @@ export async function getTaskLine(
   path: string,
   line: number,
 ): Promise<TaskLineResult> {
-  return invoke<TaskLineResult>("get_task_line", { path, lineNumber: line });
+  return invoke<TaskLineResult>("get_task_line", { path, line_number: line });
 }
 
 /** Toggle a task's checkbox at (path, line) — 1-indexed line number.
@@ -35,9 +35,9 @@ export async function toggleTaskRow(
   try {
     return await invoke<string>("toggle_task", {
       path,
-      lineNumber: line,
-      expectedLine,
-      statusSequence,
+      line_number: line,
+      expected_line: expectedLine,
+      status_sequence: statusSequence,
     });
   } catch (err) {
     console.error("[tasks] toggle_task failed:", err);

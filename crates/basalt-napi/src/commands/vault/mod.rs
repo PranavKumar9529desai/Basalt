@@ -146,7 +146,7 @@ pub struct VaultRevision {
     pub revision: u64,
 }
 
-pub fn get_vault_revision_impl(state: &AppState) -> AppResult<VaultRevision> {
+pub fn get_vault_revision(state: &AppState) -> AppResult<VaultRevision> {
     let session = state.session()?;
     Ok(VaultRevision {
         generation: session.token.id(),
@@ -154,10 +154,6 @@ pub fn get_vault_revision_impl(state: &AppState) -> AppResult<VaultRevision> {
             .data_revision
             .load(std::sync::atomic::Ordering::SeqCst),
     })
-}
-
-pub fn get_vault_revision(state: &AppState) -> AppResult<VaultRevision> {
-    get_vault_revision_impl(state)
 }
 
 pub async fn get_graph(state: &AppState) -> AppResult<std::sync::Arc<[u8]>> {
@@ -184,19 +180,19 @@ mod revision_tests {
 
         session.vault.write().add_note("a.md", "#topic");
         let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
-        while get_vault_revision_impl(&state).unwrap().revision == 0
+        while get_vault_revision(&state).unwrap().revision == 0
             && std::time::Instant::now() < deadline
         {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
 
-        let first = get_vault_revision_impl(&state).unwrap();
+        let first = get_vault_revision(&state).unwrap();
         assert_eq!(first.generation, session.token.id());
         assert_eq!(first.revision, 1);
 
         session.vault.write().add_note("b.md", "#other");
         assert_eq!(
-            get_vault_revision_impl(&state).unwrap().revision,
+            get_vault_revision(&state).unwrap().revision,
             1,
             "the revision moves when a batch is drained, not when a mutation lands"
         );
