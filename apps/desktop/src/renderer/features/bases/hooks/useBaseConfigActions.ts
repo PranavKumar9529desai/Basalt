@@ -1,6 +1,7 @@
 import { useCallback } from "react";
+import type { BaseConfigPatch } from "@workspace/platform";
 import { openBasePath } from "../lib/commands";
-import { createItem, patchBase, type BasePatch } from "../lib/patch";
+import { createItem, patchBase } from "../lib/patch";
 
 /** Toolbar mutations: every edit goes through the Rust config patcher. */
 export function useBaseConfigActions(
@@ -9,7 +10,7 @@ export function useBaseConfigActions(
   refresh: () => Promise<void>,
 ) {
   const patch = useCallback(
-    async (change: BasePatch) => {
+    async (change: BaseConfigPatch) => {
       await patchBase(path, view, change);
       await refresh();
     },

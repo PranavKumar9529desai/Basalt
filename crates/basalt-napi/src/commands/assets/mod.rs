@@ -1,6 +1,5 @@
 //! Asset management: list, audit, cleanup, reorganize, and save attachments.
 
-use crate::host::State;
 use serde::Serialize;
 
 use crate::app_state::AppState;
@@ -19,7 +18,7 @@ pub(crate) use basalt_vault::attachment::{
     extension_of, resolve_at, vault_relative_path, Request, Settings,
 };
 
-#[derive(Serialize)]
+#[derive(Serialize, ts_rs::TS)]
 /// Result of a bulk asset reorganization.
 pub struct ReorganizeResult {
     /// Number of attachment files moved to their correct location.
@@ -29,7 +28,7 @@ pub struct ReorganizeResult {
     pub embeds_rewritten: u32,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ts_rs::TS)]
 /// Result of saving a binary attachment to the vault.
 pub struct SaveAttachmentResult {
     /// Canonical vault-relative path, e.g. `"_attachments/image.png"`.
@@ -39,20 +38,20 @@ pub struct SaveAttachmentResult {
 }
 
 /// Return all non-markdown assets tracked in the vault.
-pub fn get_assets(state: State<AppState>) -> AppResult<Vec<basalt_types::AssetInfo>> {
+pub fn get_assets(state: &AppState) -> AppResult<Vec<basalt_types::AssetInfo>> {
     let session = state.session()?;
     let all = session.vault.read().asset_index.all();
     Ok(all)
 }
 
 /// Run a consistency audit: count orphans and duplicates.
-pub fn get_asset_audit(state: State<AppState>) -> AppResult<basalt_vault::AssetAuditReport> {
+pub fn get_asset_audit(state: &AppState) -> AppResult<basalt_vault::AssetAuditReport> {
     let session = state.session()?;
     let audit = session.vault.read().asset_index.audit();
     Ok(audit)
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ts_rs::TS)]
 pub struct CleanupResult {
     pub orphans_deleted: u32,
     pub duplicates_deleted: u32,
@@ -67,8 +66,8 @@ pub struct CleanupResult {
 ///   one copy (shortest path) is kept so cleanup never destroys the last copy.
 ///
 /// Front-end must refresh the asset list after calling this.
-pub fn cleanup_assets(state: State<AppState>) -> AppResult<CleanupResult> {
-    cleanup_assets_impl(state.inner())
+pub fn cleanup_assets(state: &AppState) -> AppResult<CleanupResult> {
+    cleanup_assets_impl(state)
 }
 
 /// Testable core of `cleanup_assets` (no `crate::host::State`).

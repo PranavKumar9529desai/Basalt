@@ -77,8 +77,8 @@ async function moveActiveNote(destination: string): Promise<void> {
       : basename(source);
     if (newPath === source) return;
     await invoke("move_paths", {
-      sourcePaths: [source],
-      destinationPath: destination,
+      source_paths: [source],
+      destination_rel_path: destination || null,
     });
     await refreshVaultTree();
 

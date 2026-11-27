@@ -78,8 +78,8 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
       persist: ({ dataJson, rawMarkdown: raw }) =>
         invoke("save_drawing", {
           path: tab.path,
-          dataJson,
-          rawMarkdown: raw,
+          data_json: dataJson,
+          raw_markdown: raw,
         }),
     });
 

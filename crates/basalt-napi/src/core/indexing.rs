@@ -6,10 +6,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::app_state::AppState;
 use crate::cache::search_index_dir;
 use crate::core::session::VaultSession;
-use crate::host::{AppHandle, Emitter, Manager};
 use basalt_types::{is_searchable_path, mtime_secs, VaultPath};
 use basalt_vault::{
     assets_in_sync, prepare_note_batch, reconcile_assets, sync_incremental_updates_to_db,
@@ -79,7 +77,6 @@ pub(crate) fn feed_tantivy<F>(
     token: &GenerationToken,
     session_token: &GenerationToken,
     is_cancelled: &Arc<AtomicBool>,
-    app_handle: &AppHandle,
     vault_root: &Path,
     mut on_batch: F,
 ) where
@@ -138,7 +135,7 @@ pub(crate) fn feed_tantivy<F>(
         pending = next_parsed;
 
         indexed += prepared_batch.len();
-        emit_indexing_progress_throttled(app_handle, &mut last_emit, total, indexed, "indexing");
+        emit_indexing_progress_throttled(&mut last_emit, total, indexed, "indexing");
 
         // Adaptive yield: keep batch iterations bounded at ~1 per 5ms so
         // concurrent IPC/UI reads always get a slot, but never sleep longer
@@ -180,7 +177,6 @@ const PROGRESS_THROTTLE_MS: u64 = 100;
 /// Throttles `vault://indexing-progress` events to at most once per 100ms (or on completion)
 /// to keep the core→renderer event channel from saturating during 25k vault indexing.
 pub(crate) fn emit_indexing_progress_throttled(
-    app_handle: &AppHandle,
     last_emit: &mut Instant,
     total: usize,
     indexed: usize,
@@ -188,7 +184,7 @@ pub(crate) fn emit_indexing_progress_throttled(
 ) {
     if last_emit.elapsed() >= Duration::from_millis(PROGRESS_THROTTLE_MS) || indexed >= total {
         let percentage = ((indexed as f64 / total as f64) * 100.0).min(100.0);
-        let _ = app_handle.emit(
+        crate::events::emit(
             "vault://indexing-progress",
             IndexingProgressPayload {
                 total,
@@ -212,7 +208,6 @@ pub(crate) fn emit_indexing_progress_throttled(
 /// 5. Generation-counted: cancels cleanly if user switches vaults.
 pub fn start_fused_indexing(
     session: &Arc<VaultSession>,
-    app: &AppHandle,
     vault_path: String,
     paths: Vec<String>,
     token: GenerationToken,
@@ -232,7 +227,6 @@ pub fn start_fused_indexing(
     let is_cancelled = Arc::clone(&session.is_cancelled);
     let session_token = session.token.clone();
     let change_publisher = Arc::clone(&session.change_publisher);
-    let app_handle = app.clone();
     std::thread::Builder::new()
         .name("fused-indexer".to_string())
         .spawn(move || {
@@ -268,7 +262,7 @@ pub fn start_fused_indexing(
             // feed below is `if let Some(..)`-guarded, so the batch feed is a
             // silent no-op and both `search_files` and `search_content` fail
             // with "search index not ready" for the whole session.
-            let index_dir = search_index_dir(&app_handle, &vault_path);
+            let index_dir = search_index_dir(&vault_path);
             if !ensure_search_installed(
                 &search_arc,
                 &index_dir,
@@ -284,9 +278,9 @@ pub fn start_fused_indexing(
                     if session_token.is_stale() {
                         return;
                     }
-                    let state = app_handle.state::<AppState>();
-                    crate::app_state::republish_tree_cache(&state, &vault_path);
-                    let _ = app_handle.emit(
+                    let state = crate::get_state();
+                    crate::app_state::republish_tree_cache(state, &vault_path);
+                    crate::events::emit(
                         "vault://indexing-complete",
                         IndexingCompletePayload {
                             total,
@@ -338,7 +332,7 @@ pub fn start_fused_indexing(
                 return;
             }
 
-            let _ = app_handle.emit(
+            crate::events::emit(
                 "vault://indexing-progress",
                 IndexingProgressPayload {
                     total,
@@ -355,7 +349,6 @@ pub fn start_fused_indexing(
                 &token,
                 &session_token,
                 &is_cancelled,
-                &app_handle,
                 Path::new(&vault_path),
                 |batch: &mut [PreparedNote]| {
                     let mut vault_guard = vault_arc.write();
@@ -401,7 +394,6 @@ pub fn start_fused_indexing(
             // across the open so a concurrent lane cannot open twice.
             let db_opt = crate::core::cache::open_vault_db_if_missing(
                 &vault_db_arc,
-                &app_handle,
                 Path::new(&vault_path),
             );
             if let Some(db) = db_opt {
@@ -413,7 +405,7 @@ pub fn start_fused_indexing(
             if session_token.is_stale() {
                 return;
             }
-            let _ = app_handle.emit(
+            crate::events::emit(
                 "vault://indexing-complete",
                 IndexingCompletePayload {
                     total,
@@ -431,7 +423,6 @@ pub fn start_fused_indexing(
 /// If no files were modified, it exits in milliseconds with zero disk writes.
 pub fn start_background_mtime_sync(
     session: &Arc<VaultSession>,
-    app: &AppHandle,
     vault_path: String,
     cached_mtimes: HashMap<String, u64>,
     token: GenerationToken,
@@ -446,7 +437,6 @@ pub fn start_background_mtime_sync(
     let vault_db_arc = Arc::clone(&session.vault_db);
     let is_cancelled = Arc::clone(&session.is_cancelled);
     let session_token = session.token.clone();
-    let app_handle = app.clone();
 
     std::thread::Builder::new()
         .name("mtime-sync".to_string())
@@ -591,7 +581,7 @@ pub fn start_background_mtime_sync(
                 .cloned()
                 .collect();
             note_files.sort_unstable();
-            let index_dir = search_index_dir(&app_handle, &vault_path);
+            let index_dir = search_index_dir(&vault_path);
             if cancelled.load(Ordering::Relaxed)
                 || is_cancelled.load(Ordering::Relaxed)
                 || token.is_stale()
@@ -705,7 +695,6 @@ pub fn start_background_mtime_sync(
                     &token,
                     &session_token,
                     &is_cancelled,
-                    &app_handle,
                     Path::new(&vault_path),
                     |_batch| {},
                 );
@@ -719,7 +708,6 @@ pub fn start_background_mtime_sync(
             {
                 let db_opt = crate::core::cache::open_vault_db_if_missing(
                     &vault_db_arc,
-                    &app_handle,
                     Path::new(&vault_path),
                 );
                 if let Some(db) = db_opt {
@@ -740,8 +728,8 @@ pub fn start_background_mtime_sync(
                 && token.is_current()
                 && session_token.is_current()
             {
-                let state = app_handle.state::<AppState>();
-                crate::app_state::republish_tree_cache(&state, &vault_path);
+                let state = crate::get_state();
+                crate::app_state::republish_tree_cache(state, &vault_path);
             }
 
             if (!tantivy_paths.is_empty() || has_deletions)
@@ -749,7 +737,7 @@ pub fn start_background_mtime_sync(
                 && token.is_current()
                 && session_token.is_current()
             {
-                let _ = app_handle.emit(
+                crate::events::emit(
                     "vault://indexing-complete",
                     IndexingCompletePayload {
                         total: tantivy_paths.len(),

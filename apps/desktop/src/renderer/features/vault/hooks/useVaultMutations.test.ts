@@ -236,18 +236,18 @@ describe("useVaultMutations", () => {
       );
       expect(ok).toBe(true);
       expect(vi.mocked(invoke)).toHaveBeenCalledWith("move_paths", {
-        sourcePaths: ["a.md", "b.md"],
-        destinationPath: "dest",
+        source_paths: ["a.md", "b.md"],
+        destination_rel_path: "dest",
       });
     });
 
-    it("defaults an empty destination to an empty string", async () => {
+    it("sends a null destination when none is given", async () => {
       const { result } = setup();
       vi.mocked(invoke).mockResolvedValue(undefined);
       await act(async () => result.current.movePaths(["a.md"]));
       expect(vi.mocked(invoke)).toHaveBeenCalledWith("move_paths", {
-        sourcePaths: ["a.md"],
-        destinationPath: "",
+        source_paths: ["a.md"],
+        destination_rel_path: null,
       });
     });
   });

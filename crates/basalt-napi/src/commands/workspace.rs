@@ -1,4 +1,3 @@
-use crate::host::State;
 use basalt_types::WorkspaceSnapshot;
 use std::path::Path;
 
@@ -6,7 +5,7 @@ use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 use crate::workspace::open_workspace_db;
 
-pub fn get_workspace_snapshot(state: State<'_, AppState>) -> AppResult<WorkspaceSnapshot> {
+pub fn get_workspace_snapshot(state: &AppState) -> AppResult<WorkspaceSnapshot> {
     let vault_path = state.vault_path_str().ok_or(AppError::NoVault)?;
 
     let db = match state.current_workspace_db() {
@@ -17,16 +16,17 @@ pub fn get_workspace_snapshot(state: State<'_, AppState>) -> AppResult<Workspace
 }
 
 pub fn save_workspace_snapshot(
-    snapshot: WorkspaceSnapshot,
-    state: State<'_, AppState>,
-) -> AppResult<()> {
-    save_workspace_snapshot_with_durability(snapshot, false, state)
+    state: &AppState,
+    args: crate::commands::args::SaveWorkspaceSnapshotArgs,
+) -> AppResult<crate::commands::args::SuccessResult> {
+    save_workspace_snapshot_with_durability(args.snapshot, args.immediate, state)?;
+    Ok(crate::commands::args::SuccessResult { success: true })
 }
 
 pub fn save_workspace_snapshot_with_durability(
     mut snapshot: WorkspaceSnapshot,
     immediate: bool,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> AppResult<()> {
     let vault_path = state.vault_path_str().ok_or(AppError::NoVault)?;
 
@@ -72,7 +72,7 @@ pub fn save_workspace_snapshot_with_durability(
 pub fn save_file_memento(
     path: String,
     memento: serde_json::Value,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> AppResult<()> {
     let vault_path = state.vault_path_str().ok_or(AppError::NoVault)?;
     let mut normalized_path = path;
@@ -95,7 +95,7 @@ pub fn save_file_memento(
 
 pub fn get_file_memento(
     path: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> AppResult<Option<serde_json::Value>> {
     let vault_path = state.vault_path_str().ok_or(AppError::NoVault)?;
     let mut normalized_path = path;
@@ -119,7 +119,7 @@ pub fn get_file_memento(
 pub fn save_named_workspace(
     name: String,
     mut value: serde_json::Value,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> AppResult<()> {
     let vault_path = state.vault_path_str().ok_or(AppError::NoVault)?;
     crate::workspace::normalize_workspace_paths(Path::new(&vault_path), &mut value);
@@ -132,7 +132,7 @@ pub fn save_named_workspace(
 
 pub fn load_named_workspace(
     name: String,
-    state: State<'_, AppState>,
+    state: &AppState,
 ) -> AppResult<Option<serde_json::Value>> {
     let db = state
         .current_workspace_db()
@@ -141,7 +141,7 @@ pub fn load_named_workspace(
         .map_err(|e| AppError::Other(e.to_string()))
 }
 
-pub fn list_named_workspaces(state: State<'_, AppState>) -> AppResult<Vec<String>> {
+pub fn list_named_workspaces(state: &AppState) -> AppResult<Vec<String>> {
     let db = state
         .current_workspace_db()
         .ok_or_else(|| AppError::Other("no workspace database installed".to_string()))?;
@@ -149,22 +149,10 @@ pub fn list_named_workspaces(state: State<'_, AppState>) -> AppResult<Vec<String
         .map_err(|e| AppError::Other(e.to_string()))
 }
 
-pub fn delete_named_workspace(name: String, state: State<'_, AppState>) -> AppResult<bool> {
+pub fn delete_named_workspace(name: String, state: &AppState) -> AppResult<bool> {
     let db = state
         .current_workspace_db()
         .ok_or_else(|| AppError::Other("no workspace database installed".to_string()))?;
     db.delete_named_workspace(&name)
         .map_err(|e| AppError::Other(e.to_string()))
-}
-
-/// Close the window after the renderer flushed unsaved documents.
-///
-/// The host's close handler (`main/lifecycle.ts`) prevents the first close
-/// request and asks the renderer to flush via `app://request-close`; the UI
-/// writes its dirty documents, then calls this, and the host lets the closure
-/// through.
-pub fn flush_and_close(window: crate::host::Window) -> AppResult<()> {
-    window
-        .close()
-        .map_err(|e| AppError::Io(format!("failed to close window: {e}")))
 }

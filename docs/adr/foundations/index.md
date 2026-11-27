@@ -12,3 +12,4 @@
 | [0091](0091-electron-migration.md) | Electron + napi-rs core, addon outside ASAR, bounded event queue, isolated Rayon pool |
 | [0092](0092-agent-tool-layer.md) | Dev-only descriptor tool registry over CDP; tools delegate to domain objects |
 | [0115](0115-glyph-registry.md) | One in-repo glyph registry, semantic names in command metadata, no vendor icon imports |
+| [0119](0119-single-source-core-seam.md) | Rust `export_bindings` owns `CoreEndpoints` (`snake_case`, `deny_unknown_fields`); no `host_compat` or split core/host commands |

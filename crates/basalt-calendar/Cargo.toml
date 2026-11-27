@@ -6,6 +6,7 @@ description = "Calendar event format — frontmatter marker plus fenced VCALENDA
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
+ts-rs = { version = "10", features = ["serde-compat"] }
 
 [dev-dependencies]
 serde_json = "1"

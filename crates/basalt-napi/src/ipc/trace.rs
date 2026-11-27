@@ -14,7 +14,7 @@ use serde::Serialize;
 
 const RING_CAPACITY: usize = 256;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct RustIpcSpan {
     pub cmd: &'static str,

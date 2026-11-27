@@ -1,7 +1,6 @@
 //! `RegistryAdapter` adapter (T9): routes WIT ui calls to the webview via
 //! host events.
 
-use crate::host::Emitter;
 use basalt_plugin_host::{PluginId, RegistryAdapter};
 use std::path::PathBuf;
 
@@ -87,17 +86,15 @@ impl AppRegistryAdapter {
 
 impl RegistryAdapter for AppRegistryAdapter {
     fn register_command(&self, plugin_id: &PluginId, command_id: &str, title: &str, icon: &str) {
-        self.ports.with_handle(|app| {
-            let _ = app.emit(
-                "plugin://registry/command",
-                PluginCommandRegistration {
-                    plugin_id: plugin_id.to_string(),
-                    command_id: command_id.to_string(),
-                    title: title.to_string(),
-                    icon: icon.to_string(),
-                },
-            );
-        });
+        crate::events::emit(
+            "plugin://registry/command",
+            PluginCommandRegistration {
+                plugin_id: plugin_id.to_string(),
+                command_id: command_id.to_string(),
+                title: title.to_string(),
+                icon: icon.to_string(),
+            },
+        );
     }
 
     fn execute_command(&self, command_id: &str) {
@@ -113,17 +110,15 @@ impl RegistryAdapter for AppRegistryAdapter {
     }
 
     fn register_view(&self, plugin_id: &PluginId, view_id: &str, title: &str, icon: &str) {
-        self.ports.with_handle(|app| {
-            let _ = app.emit(
-                "plugin://registry/view",
-                PluginViewRegistration {
-                    plugin_id: plugin_id.to_string(),
-                    view_id: view_id.to_string(),
-                    title: title.to_string(),
-                    icon: icon.to_string(),
-                },
-            );
-        });
+        crate::events::emit(
+            "plugin://registry/view",
+            PluginViewRegistration {
+                plugin_id: plugin_id.to_string(),
+                view_id: view_id.to_string(),
+                title: title.to_string(),
+                icon: icon.to_string(),
+            },
+        );
     }
 
     fn register_leaf(
@@ -146,81 +141,68 @@ impl RegistryAdapter for AppRegistryAdapter {
                 .join("ui"),
         )
         .filter(|dir| dir.join("index.html").is_file());
-        self.ports.with_handle(|app| {
-            let _ = app.emit(
-                "plugin://registry/leaf",
-                PluginLeafRegistration {
-                    plugin_id: plugin_id.to_string(),
-                    leaf_type: leaf_type.to_string(),
-                    name: name.to_string(),
-                    extensions: extensions.to_vec(),
-                    icon: icon.to_string(),
-                    ui_dir,
-                },
-            );
-        });
+        crate::events::emit(
+            "plugin://registry/leaf",
+            PluginLeafRegistration {
+                plugin_id: plugin_id.to_string(),
+                leaf_type: leaf_type.to_string(),
+                name: name.to_string(),
+                extensions: extensions.to_vec(),
+                icon: icon.to_string(),
+                ui_dir,
+            },
+        );
     }
     fn open_leaf(&self, _plugin_id: &PluginId, leaf_type: &str) -> Result<(), String> {
-        let sent = self.ports.with_handle(|app| {
-            app.emit(
-                "plugin://ui/open-leaf",
-                PluginOpenLeafPayload {
-                    leaf_type: leaf_type.to_string(),
-                },
-            )
-        });
-        sent.map(|_| ())
-            .ok_or_else(|| "no app window to route the open-leaf request through".to_string())
+        crate::events::emit(
+            "plugin://ui/open-leaf",
+            PluginOpenLeafPayload {
+                leaf_type: leaf_type.to_string(),
+            },
+        );
+        Ok(())
     }
 
     fn add_ribbon_icon(&self, plugin_id: &PluginId, icon: &str, tooltip: &str, command_id: &str) {
-        self.ports.with_handle(|app| {
-            let _ = app.emit(
-                "plugin://registry/ribbon",
-                PluginRibbonRegistration {
-                    plugin_id: plugin_id.to_string(),
-                    icon: icon.to_string(),
-                    tooltip: tooltip.to_string(),
-                    command_id: command_id.to_string(),
-                },
-            );
-        });
+        crate::events::emit(
+            "plugin://registry/ribbon",
+            PluginRibbonRegistration {
+                plugin_id: plugin_id.to_string(),
+                icon: icon.to_string(),
+                tooltip: tooltip.to_string(),
+                command_id: command_id.to_string(),
+            },
+        );
     }
 
     fn add_status_bar(&self, plugin_id: &PluginId, text: &str, tooltip: &str) {
-        self.ports.with_handle(|app| {
-            let _ = app.emit(
-                "plugin://registry/status-bar",
-                PluginStatusBarRegistration {
-                    plugin_id: plugin_id.to_string(),
-                    text: text.to_string(),
-                    tooltip: tooltip.to_string(),
-                },
-            );
-        });
+        crate::events::emit(
+            "plugin://registry/status-bar",
+            PluginStatusBarRegistration {
+                plugin_id: plugin_id.to_string(),
+                text: text.to_string(),
+                tooltip: tooltip.to_string(),
+            },
+        );
     }
 
     fn show_notice(&self, message: &str, timeout_ms: Option<u32>) {
-        self.ports.with_handle(|app| {
-            let _ = app.emit(
-                "plugin://notice",
-                PluginNoticePayload {
-                    message: message.to_string(),
-                    timeout_ms,
-                },
-            );
-        });
+        crate::events::emit(
+            "plugin://notice",
+            PluginNoticePayload {
+                message: message.to_string(),
+                timeout_ms,
+            },
+        );
     }
 
     fn show_modal(&self, title: &str, body: &str) {
-        self.ports.with_handle(|app| {
-            let _ = app.emit(
-                "plugin://modal",
-                PluginModalPayload {
-                    title: title.to_string(),
-                    body: body.to_string(),
-                },
-            );
-        });
+        crate::events::emit(
+            "plugin://modal",
+            PluginModalPayload {
+                title: title.to_string(),
+                body: body.to_string(),
+            },
+        );
     }
 }

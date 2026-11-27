@@ -58,7 +58,7 @@ export async function applyObsidianImport(
   store.setError(null);
   try {
     const report = await invoke<AppliedSettingsReport>("apply_obsidian_import", {
-      expectedGeneration: store.status.generation,
+      expected_generation: store.status.generation,
       force: store.force,
     });
     onApplied(report);
@@ -78,7 +78,7 @@ export async function dismissObsidianImport(): Promise<void> {
     store.setBusy(true);
     try {
       await invoke("dismiss_obsidian_import", {
-        expectedGeneration: store.status.generation,
+        expected_generation: store.status.generation,
       });
     } catch (error) {
       store.setError(String(error));

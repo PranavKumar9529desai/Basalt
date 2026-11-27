@@ -16,6 +16,7 @@ pub mod change;
 pub mod config;
 pub mod gpu_preference;
 pub mod indexing;
+pub mod paths;
 pub mod plugins;
 pub mod session;
 pub mod theme_surface;

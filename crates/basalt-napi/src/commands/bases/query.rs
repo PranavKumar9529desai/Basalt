@@ -1,7 +1,6 @@
 use crate::{
     app_state::AppState,
     error::{AppError, AppResult},
-    host::State,
 };
 
 use super::{resolve_base_path, to_app_error};
@@ -13,7 +12,7 @@ pub fn run_base(
     page: Option<usize>,
     page_size: Option<usize>,
     search: Option<String>,
-    state: State<AppState>,
+    state: &AppState,
 ) -> AppResult<basalt_bases::BaseResult> {
     let abs = resolve_base_path(&path, &state)?;
     let content = std::fs::read_to_string(&abs)

@@ -2,7 +2,6 @@
 //! `calendar-plugin: calendar` `.md` notes through the `basalt-calendar`
 //! crate (kanban `commands/kanban.rs` shape).
 
-use crate::host::State;
 use serde::Serialize;
 
 use super::common::atomic_write_file;
@@ -24,7 +23,7 @@ pub fn parse_calendar_content(content: String) -> AppResult<CalendarModel> {
     parse_calendar(&content).map_err(|e| AppError::Validation(e.to_string()))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ts_rs::TS)]
 pub struct CreateCalendarResult {
     pub path: String,
     /// Display name (filename without extension).
@@ -34,8 +33,8 @@ pub struct CreateCalendarResult {
 /// Read a calendar note from disk as the structured model. Classification is
 /// marker-authoritative: a renamed `.md` calendar opens here, a plain note is
 /// rejected even at a calendar-looking path.
-pub fn read_calendar(path: String, state: State<AppState>) -> AppResult<CalendarModel> {
-    read_calendar_impl(&path, state.inner())
+pub fn read_calendar(path: String, state: &AppState) -> AppResult<CalendarModel> {
+    read_calendar_impl(&path, state)
 }
 
 fn read_calendar_impl(path: &str, state: &AppState) -> AppResult<CalendarModel> {
@@ -54,8 +53,8 @@ fn read_calendar_impl(path: &str, state: &AppState) -> AppResult<CalendarModel> 
 /// Serialize the calendar model and write it atomically to disk,
 /// synchronizing vault cache and search index. Never lets a calendar
 /// overwrite a plain note.
-pub fn save_calendar(path: String, model: CalendarModel, state: State<AppState>) -> AppResult<()> {
-    save_calendar_impl(&path, model, state.inner())
+pub fn save_calendar(path: String, model: CalendarModel, state: &AppState) -> AppResult<()> {
+    save_calendar_impl(&path, model, state)
 }
 
 fn save_calendar_impl(path: &str, mut model: CalendarModel, state: &AppState) -> AppResult<()> {
@@ -122,9 +121,9 @@ fn save_calendar_impl(path: &str, mut model: CalendarModel, state: &AppState) ->
 /// marker + empty `VCALENDAR` shell.
 pub fn create_untitled_calendar(
     parent: Option<String>,
-    state: State<AppState>,
+    state: &AppState,
 ) -> AppResult<CreateCalendarResult> {
-    create_untitled_calendar_impl(parent.as_deref(), state.inner())
+    create_untitled_calendar_impl(parent.as_deref(), state)
 }
 
 fn create_untitled_calendar_impl(

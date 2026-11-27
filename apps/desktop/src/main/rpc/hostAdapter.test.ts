@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { BrowserWindow } from "electron";
 
-const mocks = vi.hoisted(() => ({ handle: vi.fn() }));
+const mocks = vi.hoisted(() => ({ handle: vi.fn(), call: vi.fn(), openPath: vi.fn() }));
 
 vi.mock("electron", () => ({
   app: { isPackaged: true, getLocale: () => "en" },
@@ -11,10 +11,10 @@ vi.mock("electron", () => ({
   dialog: {},
   nativeImage: {},
   session: { defaultSession: {} },
-  shell: {},
+  shell: { openPath: mocks.openPath },
 }));
 vi.mock("../lifecycle", () => ({ handleFlushAndClose: vi.fn() }));
-vi.mock("../coreHost", () => ({ coreHost: { activeVaultPath: null } }));
+vi.mock("../coreHost", () => ({ coreHost: { activeVaultPath: null, call: mocks.call } }));
 vi.mock("../spellcheck", () => ({ applySessionSpellcheckLanguages: vi.fn() }));
 vi.mock("../widgetScheme", () => ({
   mintWidget: vi.fn(),
@@ -51,5 +51,30 @@ describe("host_bench_session dispatch", () => {
     await expect(
       handleHostCommand("host_bench_session", { action: "start" }, null),
     ).rejects.toThrow(/dev and VITE_BENCH builds only/);
+  });
+});
+
+describe("open_in_system dispatch", () => {
+  it("validates via resolve_system_open_path in core before shell.openPath", async () => {
+    mocks.call.mockResolvedValue("/vault/diagram.png");
+    mocks.openPath.mockResolvedValue("");
+
+    await expect(
+      handleHostCommand("open_in_system", { path: "diagram.png" }, null),
+    ).resolves.toBe("");
+    expect(mocks.call).toHaveBeenCalledWith("resolve_system_open_path", {
+      path: "diagram.png",
+    });
+    expect(mocks.openPath).toHaveBeenCalledWith("/vault/diagram.png");
+  });
+
+  it("propagates core validation errors without calling shell.openPath", async () => {
+    mocks.openPath.mockClear();
+    mocks.call.mockRejectedValue(new Error("refusing to open executable-capable file"));
+
+    await expect(
+      handleHostCommand("open_in_system", { path: "run.sh" }, null),
+    ).rejects.toThrow("refusing to open executable-capable file");
+    expect(mocks.openPath).not.toHaveBeenCalled();
   });
 });

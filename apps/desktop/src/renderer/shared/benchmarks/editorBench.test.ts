@@ -139,6 +139,7 @@ describe("editorBench stat row mappers", () => {
       {
         tier: "100KB",
         phase: "layout:blocks",
+        kind: "interaction",
         n: 20,
         meanMs: 10.2,
         p50Ms: 10.2,

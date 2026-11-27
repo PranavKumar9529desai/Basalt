@@ -68,7 +68,7 @@ pub use dailies::open_daily_note;
 pub use drawing::{
     create_untitled_drawing, parse_drawing, read_drawing, save_drawing, serialize_drawing,
 };
-pub use entry::{classify_entry, open_in_system};
+pub use entry::{classify_entry, resolve_system_open_path};
 pub use event_calendar::{
     create_untitled_calendar, parse_calendar_content, read_calendar, save_calendar,
 };
@@ -82,17 +82,17 @@ pub use recovery::{
     list_recovery_versions, purge_expired_versions, restore_recovery_version,
 };
 pub use router::{cached_binary, route_invoke, route_invoke_binary};
-pub use search::{search_content, search_files};
+pub use search::{search_content, search_files, suggest};
 pub use settings::{list_snippets, set_setting, set_snippet_enabled};
 pub use tasks::{get_task_line, get_tasks, toggle_task, update_task};
 pub use templates::{list_templates, read_template};
 pub use vault::{
-    get_graph, get_vault_revision, get_vault_revision_impl, get_vault_tree, open_vault_dialog,
-    reindex_vault, VaultRevision,
+    get_graph, get_vault_revision, get_vault_revision_impl, get_vault_tree, reindex_vault,
+    VaultRevision,
 };
 pub use vault_registry::{list_vaults, remove_vault};
 pub use workspace::{
-    delete_named_workspace, flush_and_close, get_file_memento, get_workspace_snapshot,
-    list_named_workspaces, load_named_workspace, save_file_memento, save_named_workspace,
-    save_workspace_snapshot, save_workspace_snapshot_with_durability,
+    delete_named_workspace, get_file_memento, get_workspace_snapshot, list_named_workspaces,
+    load_named_workspace, save_file_memento, save_named_workspace, save_workspace_snapshot,
+    save_workspace_snapshot_with_durability,
 };

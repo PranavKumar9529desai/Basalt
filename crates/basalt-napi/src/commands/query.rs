@@ -1,4 +1,3 @@
-use crate::host::State;
 use basalt_tables::QueryResult;
 use std::sync::Arc;
 
@@ -10,7 +9,7 @@ use crate::error::AppError;
 /// Runs on a blocking worker: a synchronous query would stall the core's
 /// command thread and freeze the renderer for its duration — the freeze mode
 /// DQL blocks shared with task blocks before the async migration.
-pub async fn run_query(dql: String, state: State<'_, AppState>) -> Result<QueryResult, AppError> {
+pub async fn run_query(dql: String, state: &AppState) -> Result<QueryResult, AppError> {
     let session = state.session()?;
     let vault = Arc::clone(&session.vault);
     tokio::task::spawn_blocking(move || {

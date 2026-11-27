@@ -7,7 +7,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use super::{WorkspaceDb, WorkspaceDbError, TAG_RECORDS_TABLE};
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 pub struct TagRecord {
     /// Canonical tag key (ADR-108).
     pub key: String,
@@ -33,8 +33,8 @@ where
 
 /// Field-level patch: a missing field is unchanged, JSON `null` clears an
 /// optional field. `pinned` has no null state.
-#[derive(Clone, Debug, Default, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[derive(Clone, Debug, Default, Deserialize, ts_rs::TS)]
+#[serde(deny_unknown_fields)]
 pub struct TagRecordPatch {
     pub key: String,
     #[serde(default, deserialize_with = "deserialize_some")]

@@ -17,8 +17,7 @@ use crate::filter::{lower_expression, FilterError};
 use crate::query::compare_values;
 
 /// A group header in a table view.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Serialize, ts_rs::TS)]
 pub struct BaseGroup {
     /// Stable identity: value class plus display text.
     pub id: String,

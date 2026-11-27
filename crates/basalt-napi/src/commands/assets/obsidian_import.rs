@@ -11,11 +11,7 @@ use crate::app_state::AppState;
 /// Import the plugin config for `vault_root` into the global settings map.
 /// Silently does nothing when the plugin is absent, its config is unreadable,
 /// or it carries nothing translatable.
-pub(crate) fn import_attachment_management(
-    state: &AppState,
-    vault_root: &Path,
-    app: &crate::host::AppHandle,
-) {
+pub(crate) fn import_attachment_management(state: &AppState, vault_root: &Path) {
     let path = vault_root.join(PLUGIN_DATA_PATH);
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
@@ -55,5 +51,5 @@ pub(crate) fn import_attachment_management(
         }
         config.clone()
     };
-    crate::config::save_config(app, &config_to_persist);
+    crate::config::save_config(&config_to_persist);
 }

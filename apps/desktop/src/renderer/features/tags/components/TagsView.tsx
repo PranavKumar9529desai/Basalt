@@ -1,4 +1,4 @@
-import { invoke } from "@workspace/platform";
+import { invoke, type TagRenamePlan } from "@workspace/platform";
 import { useViewServices, type ViewServices } from "@workspace/views";
 import { useEffect, useMemo, useState, type FC } from "react";
 import {
@@ -134,17 +134,15 @@ export const TagsView: FC = () => {
 
     setIsOperating(true);
     try {
-      const plan = await invoke<{
-        oldTag: string;
-        newTag: string;
-        notes: number;
-        subtags: number;
-      }>("plan_tag_rename", { oldTag: renamingTag, newTag: clean });
+      const plan = await invoke<TagRenamePlan>("plan_tag_rename", {
+        old_tag: renamingTag,
+        new_tag: clean,
+      });
       setRenamePlan({
-        source: renamingTag,
-        target: plan.newTag,
-        notes: plan.notes,
-        subtags: plan.subtags,
+        source: plan.old_tag,
+        target: plan.new_tag,
+        notes: Number(plan.notes),
+        subtags: Number(plan.subtags),
       });
       setRenamingTag(null);
     } catch (err) {
@@ -159,8 +157,8 @@ export const TagsView: FC = () => {
     setIsOperating(true);
     try {
       await invoke("tag_rename", {
-        oldTag: renamePlan.source,
-        newTag: renamePlan.target,
+        old_tag: renamePlan.source,
+        new_tag: renamePlan.target,
       });
       setCanUndo(true);
       refreshTags();
@@ -198,8 +196,8 @@ export const TagsView: FC = () => {
     setIsOperating(true);
     try {
       await invoke("tag_rename", {
-        oldTag: clashModal.source,
-        newTag: clashModal.target,
+        old_tag: clashModal.source,
+        new_tag: clashModal.target,
       });
       setCanUndo(true);
       refreshTags();

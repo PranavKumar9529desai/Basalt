@@ -29,22 +29,17 @@ pub(crate) struct WriteState {
     /// Recovery store, so off-main-thread writers capture versions too.
     pub(crate) workspace_db: Arc<RwLock<Option<crate::workspace::WorkspaceDb>>>,
     pub(crate) body_cache: moka::sync::Cache<String, std::sync::Arc<str>>,
-    pub(crate) app_handle: Arc<RwLock<Option<crate::host::AppHandle>>>,
     pub(crate) vault_path: PathBuf,
 }
 
 impl WriteState {
-    pub(crate) fn from_session(
-        session: &VaultSession,
-        app_handle: Arc<RwLock<Option<crate::host::AppHandle>>>,
-    ) -> Self {
+    pub(crate) fn from_session(session: &VaultSession) -> Self {
         Self {
             vault: Arc::clone(&session.vault),
             search: Arc::clone(&session.search),
             self_writes: Arc::clone(&session.self_writes),
             vault_db: Arc::clone(&session.vault_db),
             workspace_db: Arc::clone(&session.workspace_db),
-            app_handle,
             body_cache: session.body_cache.clone(),
             vault_path: session.path.clone(),
         }
@@ -52,7 +47,7 @@ impl WriteState {
 
     pub(crate) fn from_state(state: &AppState) -> Result<Self, crate::error::AppError> {
         let session = state.session()?;
-        Ok(Self::from_session(&session, Arc::clone(&state.app_handle)))
+        Ok(Self::from_session(&session))
     }
 
     pub(crate) fn sync_note_to_db(
@@ -64,7 +59,6 @@ impl WriteState {
         let vault = self.vault.read();
         sync_note_to_vault_db(
             &self.vault_db,
-            &self.app_handle,
             &self.vault_path,
             path_str,
             abs,
@@ -73,29 +67,26 @@ impl WriteState {
         );
     }
     pub(crate) fn remove_note_from_db(&self, path_str: &str) {
-        remove_note_from_vault_db(&self.vault_db, &self.app_handle, &self.vault_path, path_str);
+        remove_note_from_vault_db(&self.vault_db, &self.vault_path, path_str);
     }
 }
 
 pub(crate) fn resolve_or_open_vault_db(
     vault_db: &RwLock<Option<basalt_vault::VaultDb>>,
-    app_handle: &RwLock<Option<crate::host::AppHandle>>,
     vault_path: &Path,
 ) -> Option<basalt_vault::VaultDb> {
-    let app = app_handle.read().clone()?;
-    crate::core::cache::open_vault_db_if_missing(vault_db, &app, vault_path)
+    crate::core::cache::open_vault_db_if_missing(vault_db, vault_path)
 }
 
 pub(crate) fn sync_note_to_vault_db(
     vault_db: &RwLock<Option<basalt_vault::VaultDb>>,
-    app_handle: &RwLock<Option<crate::host::AppHandle>>,
     vault_path: &Path,
     path_str: &str,
     abs: &Path,
     meta: &basalt_types::FileMetadata,
     pool: &basalt_types::FrontmatterPool,
 ) {
-    if let Some(db) = resolve_or_open_vault_db(vault_db, app_handle, vault_path) {
+    if let Some(db) = resolve_or_open_vault_db(vault_db, vault_path) {
         let mtime = basalt_types::mtime_secs(abs).unwrap_or(0);
         let key = basalt_types::VaultPath::from_fs_path(vault_path, abs)
             .map(|v| v.into_inner())
@@ -108,11 +99,10 @@ pub(crate) fn sync_note_to_vault_db(
 
 pub(crate) fn remove_note_from_vault_db(
     vault_db: &RwLock<Option<basalt_vault::VaultDb>>,
-    app_handle: &RwLock<Option<crate::host::AppHandle>>,
     vault_path: &Path,
     path_str: &str,
 ) {
-    if let Some(db) = resolve_or_open_vault_db(vault_db, app_handle, vault_path) {
+    if let Some(db) = resolve_or_open_vault_db(vault_db, vault_path) {
         let key = basalt_types::VaultPath::from_fs_path(vault_path, Path::new(path_str))
             .map(|v| v.into_inner())
             .unwrap_or_else(|_| path_str.to_string());

@@ -5,7 +5,6 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::host::{Manager, State};
 use basalt_vault::fast_scan_flat_tree;
 
 use super::{slim, BootResult};
@@ -30,12 +29,11 @@ type WarmCacheSeed = (
 
 fn warm_switch_from_cache(
     state: &AppState,
-    app: &crate::host::AppHandle,
     token: &basalt_types::GenerationToken,
     vault_path: &str,
 ) -> AppResult<Option<WarmCacheSeed>> {
     let (note_count, known_mtimes) =
-        match crate::cache::load_cached_vault(vault_path, state, app, token) {
+        match crate::cache::load_cached_vault(vault_path, state, token) {
             Ok(data) => data,
             // A live handle owns this cache. Cold-indexing over it would fight
             // that owner, so fail the switch instead of degrading.
@@ -71,7 +69,7 @@ fn warm_switch_from_cache(
 
     // Search install: nucleo seeds from the vault just loaded; the mtime sync
     // (started by the caller) reconciles tantivy for files changed while away.
-    let index_dir = crate::cache::search_index_dir(app, vault_path);
+    let index_dir = crate::cache::search_index_dir(vault_path);
     let paths = session.vault.read().note_paths();
     if let Ok(search_state) =
         basalt_search::SearchState::open_fast(&index_dir, Path::new(vault_path), paths)
@@ -89,11 +87,7 @@ fn warm_switch_from_cache(
 /// Two-tier (ADR-046): warm cache → sync full index (Mode 1); no cache → fast
 /// scan + background indexing (Mode 2). Saves the path to config and starts the
 /// watcher in both modes.
-pub async fn set_vault(
-    path: String,
-    state: State<'_, AppState>,
-    app: crate::host::AppHandle,
-) -> AppResult<BootResult> {
+pub async fn set_vault(path: String, state: &AppState) -> AppResult<BootResult> {
     let clean_path = basalt_types::path_utils::sanitize_path_for_fs(&path);
     let root =
         basalt_types::path_utils::canonicalize(&clean_path).map_err(AppError::InvalidVaultPath)?;
@@ -109,7 +103,7 @@ pub async fn set_vault(
     let generation = token.id();
     state.claim_booting(generation);
 
-    let res = perform_set_vault(root, state.inner(), &app, &token, generation).await;
+    let res = perform_set_vault(root, state, &token, generation).await;
     if res.is_err() {
         state.fail_boot_stage(generation);
     }
@@ -119,7 +113,6 @@ pub async fn set_vault(
 async fn perform_set_vault(
     root: std::path::PathBuf,
     state: &AppState,
-    app: &crate::host::AppHandle,
     token: &basalt_types::GenerationToken,
     generation: u64,
 ) -> AppResult<BootResult> {
@@ -168,7 +161,7 @@ async fn perform_set_vault(
     ) {
         return Err(AppError::Other("vault switch superseded".to_string()));
     }
-    update_last_vault(app, &vault_path);
+    update_last_vault(&vault_path);
 
     // One-time read of the Obsidian attachment plugin's config. Runs before
     // either boot branch snapshots settings into `BootResult`, and is a no-op
@@ -176,25 +169,23 @@ async fn perform_set_vault(
     crate::commands::assets::obsidian_import::import_attachment_management(
         state,
         root.as_path(),
-        app,
     );
 
     // (Re-)start the watcher off the command thread so the recursive inotify
     // walk does not block the core process's command thread.
     {
-        let app = app.clone();
         let watcher_session = Arc::clone(&new_session);
         let vault_path = vault_path.clone();
         std::thread::Builder::new()
             .name("watcher".into())
             .spawn(move || {
-                let state = app.state::<AppState>();
+                let state = crate::get_state();
                 if let Err(e) =
-                    start_watcher_for_session(&watcher_session, &state, &vault_path, &app)
+                    start_watcher_for_session(&watcher_session, state, &vault_path)
                 {
                     eprintln!("[watcher] deferred start failed: {e}");
                 }
-                start_search_flusher(&state);
+                start_search_flusher(state);
             })
             .map_err(|e| AppError::Other(format!("failed to spawn watcher: {e}")))?;
     }
@@ -213,7 +204,7 @@ async fn perform_set_vault(
     // rebuilt the identical tree from redb in the background.
     // A cache locked by a live handle is healthy, not missing. Cold-indexing
     // over it would fight that owner, so refuse the switch instead.
-    let has_cache = match basalt_vault::VaultDb::probe(&crate::cache::db_path(app, &vault_path)) {
+    let has_cache = match basalt_vault::VaultDb::probe(&crate::cache::db_path(&vault_path)) {
         basalt_vault::VaultDbProbe::Busy => {
             return Err(AppError::Other(
                 "vault database is in use by another session".to_string(),
@@ -223,7 +214,7 @@ async fn perform_set_vault(
         basalt_vault::VaultDbProbe::Invalid => false,
     };
     let warm = if has_cache {
-        Some(warm_switch_from_cache(state, app, token, &vault_path)?)
+        Some(warm_switch_from_cache(state, token, &vault_path)?)
     } else {
         None
     };
@@ -271,7 +262,6 @@ async fn perform_set_vault(
             // tail directly now that it no longer spawns that lane.
             crate::core::indexing::start_background_mtime_sync(
                 &new_session,
-                app,
                 vault_path,
                 known_mtimes,
                 new_session.indexing_source.token(),
@@ -334,7 +324,6 @@ async fn perform_set_vault(
             if !paths.is_empty() {
                 crate::core::indexing::start_fused_indexing(
                     &new_session,
-                    app,
                     vault_path.clone(),
                     paths,
                     new_session.indexing_source.token(),

@@ -1,7 +1,6 @@
 //! Note lifecycle commands: create, rename (with wikilink rewriting), backlinks,
 //! and autocomplete.
 
-use crate::host::State;
 use serde::Serialize;
 
 use crate::app_state::AppState;
@@ -13,11 +12,11 @@ use super::common::{
 };
 use basalt_types::path_utils::resolve_creation_path;
 use basalt_vault::BacklinkContext;
-mod rename;
+pub mod rename;
 mod rename_attachments;
-mod tag_browse;
-mod tag_records;
-mod tags;
+pub mod tag_browse;
+pub mod tag_records;
+pub mod tags;
 pub use rename::rename_note;
 pub use tag_browse::{get_tag_hygiene, get_tag_notes, get_untagged_notes};
 pub use tag_records::{get_tag_records, set_tag_record};
@@ -26,7 +25,7 @@ pub use tags::{
 };
 
 /// Result of renaming a note.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ts_rs::TS)]
 pub struct RenameNoteResult {
     /// Absolute path of the renamed file.
     pub path: String,
@@ -40,7 +39,7 @@ pub struct RenameNoteResult {
 /// (line number + excerpt) inside each one. Resolution matches Obsidian: bare
 /// name, vault-relative path, `.md` variants, arbitrary casing, and declared
 /// aliases all count.
-pub fn get_backlinks(path: String, state: State<AppState>) -> AppResult<Vec<BacklinkContext>> {
+pub fn get_backlinks(path: String, state: &AppState) -> AppResult<Vec<BacklinkContext>> {
     if path.starts_with("view://") {
         return Ok(Vec::new());
     }
@@ -78,7 +77,7 @@ pub struct LinkSuggestion {
     pub target_type: LinkSuggestionType,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ts_rs::TS)]
 pub struct CreateNoteResult {
     /// Absolute path of the newly created file.
     pub path: String,
@@ -89,7 +88,7 @@ pub struct CreateNoteResult {
 pub fn create_note(
     name: String,
     parent: Option<String>, // relative folder path inside vault, e.g. "Daily Journal"
-    state: State<AppState>,
+    state: &AppState,
 ) -> AppResult<CreateNoteResult> {
     let session = state.session()?;
     let vault_root = session.path.clone();
@@ -105,7 +104,7 @@ pub fn create_note(
 
 pub fn create_untitled_note(
     parent: Option<String>,
-    state: State<AppState>,
+    state: &AppState,
 ) -> AppResult<CreateNoteResult> {
     let session = state.session()?;
     let vault_root = session.path.clone();

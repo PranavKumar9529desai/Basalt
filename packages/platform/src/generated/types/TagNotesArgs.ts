@@ -4,4 +4,4 @@ export type TagNotesArgs = { tag: string,
 /**
  * Group rows browse the tag and its children; leaf rows browse exactly.
  */
-includeDescendants: boolean, };
+include_descendants: boolean, };

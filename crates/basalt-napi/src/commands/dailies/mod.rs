@@ -7,7 +7,6 @@
 //! command only resolves the path safely and creates-if-missing — it never
 //! formats dates itself (single template/date implementation lives in TS).
 
-use crate::host::State;
 
 use crate::app_state::AppState;
 use crate::commands::common::{resolve_parent_dir, write_markdown_note};
@@ -55,7 +54,7 @@ pub fn open_daily_note(
     parent: Option<String>,
     name: String,
     content: String,
-    state: State<AppState>,
+    state: &AppState,
 ) -> AppResult<CreateNoteResult> {
     open_or_create_note_impl(&state, parent, name, content)
 }

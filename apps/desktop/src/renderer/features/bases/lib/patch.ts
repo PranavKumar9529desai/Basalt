@@ -1,19 +1,4 @@
-import { invoke } from "@workspace/platform";
-
-/** Wire shape of `basalt_bases::BaseConfigPatch`. Omitted means unchanged; null clears. */
-export interface BasePatch {
-  view?: string;
-  filters?: unknown;
-  sort?: unknown;
-  groupBy?: unknown;
-  groupOrder?: unknown;
-  order?: unknown;
-  limit?: unknown;
-  summaries?: unknown;
-  addView?: { name: string; type: string };
-  renameView?: { from: string; to: string };
-  deleteView?: string;
-}
+import { invoke, type BaseConfigPatch } from "@workspace/platform";
 
 export interface CreatedBaseItem {
   path: string;
@@ -23,13 +8,13 @@ export interface CreatedBaseItem {
 }
 
 /** The view a patch targets: caller-supplied wins; deletes target none. */
-export function patchViewField(patch: BasePatch, view: string | undefined): string | undefined {
+export function patchViewField(patch: BaseConfigPatch, view: string | undefined): string | undefined {
   if (patch.view !== undefined) return patch.view;
-  if (patch.deleteView !== undefined) return undefined;
+  if (patch.delete_view !== undefined) return undefined;
   return view;
 }
 
-export function patchBase(path: string, view: string | undefined, patch: BasePatch) {
+export function patchBase(path: string, view: string | undefined, patch: BaseConfigPatch) {
   return invoke("patch_base", {
     path,
     patch: { ...patch, view: patchViewField(patch, view) },

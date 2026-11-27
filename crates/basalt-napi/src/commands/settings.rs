@@ -1,4 +1,3 @@
-use crate::host::State;
 
 use crate::app_state::AppState;
 use crate::error::AppResult;
@@ -47,10 +46,9 @@ pub(super) const APP_SCOPED_KEYS: &[&str] = &[
 pub fn set_setting(
     key: String,
     value: serde_json::Value,
-    state: State<AppState>,
-    app: crate::host::AppHandle,
+    state: &AppState,
 ) -> AppResult<()> {
-    set_setting_impl(&key, value, &state, &app)?;
+    set_setting_impl(&key, value, state)?;
     Ok(())
 }
 
@@ -59,7 +57,6 @@ pub(super) fn set_setting_impl(
     key: &str,
     value: serde_json::Value,
     state: &AppState,
-    app: &crate::host::AppHandle,
 ) -> AppResult<()> {
     match SettingScope::of_key(key) {
         SettingScope::App => {
@@ -75,7 +72,7 @@ pub(super) fn set_setting_impl(
                 guard.clone()
             };
             // Flush to disk OUTSIDE the write lock so readers are never blocked by filesystem I/O
-            crate::config::save_config(app, &config_to_persist);
+            crate::config::save_config(&config_to_persist);
             // The Electron host cannot read `config.json` before it spawns us, so
             // the one value it needs at boot is mirrored for the next launch.
             if key == crate::core::gpu_preference::SETTING_KEY {
@@ -95,7 +92,7 @@ pub(super) fn set_setting_impl(
 }
 
 pub fn list_snippets(
-    state: State<AppState>,
+    state: &AppState,
 ) -> AppResult<Vec<crate::core::workspace::SnippetMeta>> {
     list_snippets_impl(&state)
 }
@@ -117,13 +114,10 @@ pub(super) fn list_snippets_impl(
 pub fn set_snippet_enabled(
     id: String,
     enabled: bool,
-    state: State<AppState>,
-    app: crate::host::AppHandle,
+    state: &AppState,
 ) -> AppResult<crate::core::workspace::ThemeBundle> {
-    use crate::host::Emitter;
-
-    let bundle = set_snippet_enabled_impl(&id, enabled, &state)?;
-    let _ = app.emit("theme:bundle-updated", &bundle);
+    let bundle = set_snippet_enabled_impl(&id, enabled, state)?;
+    crate::events::emit("theme:bundle-updated", &bundle);
     Ok(bundle)
 }
 

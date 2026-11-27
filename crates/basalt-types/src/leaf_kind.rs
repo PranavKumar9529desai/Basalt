@@ -11,7 +11,8 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 ///
 /// Serde is hand-written as a plain lowercase string so the wire shape stays
 /// `"markdown"` / `"kanban"` / ... and works with bincode (no `deserialize_any`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, ts_rs::TS)]
+#[ts(rename_all = "lowercase")]
 pub enum DocumentKind {
     Markdown,
     Drawing,

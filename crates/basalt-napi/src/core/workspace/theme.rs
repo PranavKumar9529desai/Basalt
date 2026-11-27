@@ -7,8 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{WorkspaceDb, WorkspaceDbError, THEME_BUNDLE_TABLE, VAULT_SETTINGS_TABLE};
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, ts_rs::TS)]
 pub struct SnippetMeta {
     pub id: String,
     pub name: String,
@@ -16,7 +15,7 @@ pub struct SnippetMeta {
     pub mtime: u64,
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, Eq, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ThemeBundle {
     pub compiled_css: String,

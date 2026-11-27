@@ -4,16 +4,15 @@
 
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
-use crate::host::State;
 use crate::workspace::{TagRecord, TagRecordPatch};
 
-fn workspace_db(state: &State<AppState>) -> AppResult<crate::workspace::WorkspaceDb> {
+fn workspace_db(state: &&AppState) -> AppResult<crate::workspace::WorkspaceDb> {
     state
         .current_workspace_db()
         .ok_or_else(|| AppError::Other("workspace database unavailable".to_string()))
 }
 
-pub fn get_tag_records(state: State<AppState>) -> AppResult<Vec<TagRecord>> {
+pub fn get_tag_records(state: &AppState) -> AppResult<Vec<TagRecord>> {
     let _session = state.session()?;
     let db = workspace_db(&state)?;
     let mut records = db
@@ -47,7 +46,7 @@ fn validate_color(color: &str) -> AppResult<()> {
     }
 }
 
-pub fn set_tag_record(patch: TagRecordPatch, state: State<AppState>) -> AppResult<TagRecord> {
+pub fn set_tag_record(patch: TagRecordPatch, state: &AppState) -> AppResult<TagRecord> {
     let _session = state.session()?;
     if let Some(Some(color)) = &patch.color {
         validate_color(color)?;

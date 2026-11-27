@@ -6,14 +6,14 @@ use crate::DocumentKind;
 /// `start`/`end` are CHARACTER offsets (Unicode scalar values) into
 /// `LineMatch::text`, so the TS frontend can slice with `String.prototype.slice`
 /// correctly for all BMP text (byte offsets would corrupt multi-byte content).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 pub struct Highlight {
     pub start: usize,
     pub end: usize,
 }
 
 /// One line of context shown around a match in the preview pane.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct ContextLine {
     /// 1-based line number within the source file.
@@ -23,7 +23,7 @@ pub struct ContextLine {
 }
 
 /// A single line that contains one or more query-term matches.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct LineMatch {
     /// 1-based line number within the source file.
@@ -37,12 +37,13 @@ pub struct LineMatch {
     /// Up to N lines following the match, closest first.
     pub context_after: Vec<ContextLine>,
     /// Enclosing markdown section heading if any (e.g. "The Restaurant Analogy").
+    #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heading: Option<String>,
 }
 
 /// One file with at least one matching line (LazyVim-style grep grouping).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct FileMatch {
     /// Canonical vault-relative path using forward slashes.
@@ -60,7 +61,7 @@ pub struct FileMatch {
 }
 /// Query-time search flags from the search bar toggles (`Aa`, whole-word,
 /// regex). All default off: prefix + typo-tolerant + case-insensitive.
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchOptions {
     /// Exact-term match instead of prefix + typo-tolerant fuzzy.
@@ -79,7 +80,7 @@ pub struct SearchOptions {
 /// `total_hits` is the total number of matching documents, returned instantly by
 /// tantivy's `Count` collector (independent of vault size). `files` is the subset
 /// returned for display (top `limit`).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct SearchContentResult {
     /// Total number of matching documents (instant, from the `Count` collector).
@@ -89,7 +90,7 @@ pub struct SearchContentResult {
 }
 
 /// One result from `search_files` (nucleo fuzzy file switcher).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct FileResult {
     /// Canonical vault-relative path using forward slashes.

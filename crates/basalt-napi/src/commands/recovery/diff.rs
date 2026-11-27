@@ -8,13 +8,13 @@ use crate::core::workspace::RECOVERY_DIFF_LIMIT;
 /// Diff rows returned to the renderer; longer diffs are cut, not streamed.
 const DIFF_LINE_LIMIT: usize = 4_000;
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize, ts_rs::TS)]
 pub struct RecoveryDiff {
     pub lines: Vec<DiffLine>,
     pub truncated: bool,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize, ts_rs::TS)]
 pub struct DiffLine {
     /// `equal` | `insert` | `delete`.
     pub kind: &'static str,
@@ -23,7 +23,7 @@ pub struct DiffLine {
     pub segments: Option<Vec<DiffSegment>>,
 }
 
-#[derive(Debug, PartialEq, Serialize)]
+#[derive(Debug, PartialEq, Serialize, ts_rs::TS)]
 pub struct DiffSegment {
     /// `equal` | `insert` | `delete`.
     pub kind: &'static str,

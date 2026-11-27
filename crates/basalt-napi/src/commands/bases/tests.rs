@@ -25,17 +25,17 @@ fn temp_vault() -> (std::path::PathBuf, AppState) {
 fn temp_vault_create_open_save_query_flow() {
     let (root, state) = temp_vault();
 
-    let created = create_base(None, crate::host::State(&state)).expect("create");
+    let created = create_base(None, &state).expect("create");
     assert_eq!(created.name, "Untitled");
     assert_eq!(created.path, "Untitled.base");
     assert!(root.join("Untitled.base").exists());
 
-    let source = open_base(created.path.clone(), crate::host::State(&state)).expect("open");
+    let source = open_base(created.path.clone(), &state).expect("open");
     assert_eq!(source, DEFAULT_BASE);
 
     // Unknown keys and comments survive a save untouched.
     let edited = "# keep me\nfutureKey: yes\nviews:\n  - name: Table\n    type: table\n";
-    save_base(created.path.clone(), edited.to_string(), crate::host::State(&state)).expect("save");
+    save_base(created.path.clone(), edited.to_string(), &state).expect("save");
     assert_eq!(std::fs::read_to_string(root.join("Untitled.base")).unwrap(), edited);
 
     // The asset index knows about the .base file, and it is never a note.
@@ -45,7 +45,7 @@ fn temp_vault_create_open_save_query_flow() {
     assert!(vault.metadata("Untitled.base").is_none());
     drop(vault);
 
-    let result = run_base(created.path.clone(), None, Some(0), Some(10), None, crate::host::State(&state)).expect("query");
+    let result = run_base(created.path.clone(), None, Some(0), Some(10), None, &state).expect("query");
     assert_eq!(result.total, 3, "two notes plus the .base asset are all rows");
     assert_eq!(result.view, "Table");
     assert_eq!(result.shown, 3);
@@ -57,7 +57,7 @@ fn save_base_rejects_invalid_yaml_without_writing() {
     let err = save_base(
         "bad.base".to_string(),
         "views: [oops".to_string(),
-        crate::host::State(&state),
+        &state,
     )
     .unwrap_err();
     assert!(matches!(err, AppError::Validation(_)));
@@ -66,12 +66,12 @@ fn save_base_rejects_invalid_yaml_without_writing() {
 #[test]
 fn renaming_a_base_keeps_its_suffix_and_stays_an_asset() {
     let (root, state) = temp_vault();
-    create_base(None, crate::host::State(&state)).expect("create");
+    create_base(None, &state).expect("create");
 
     let renamed = crate::commands::notes::rename_note(
         "Untitled.base".to_string(),
         "Projects".to_string(),
-        crate::host::State(&state),
+        &state,
     )
     .expect("rename base");
 
@@ -90,13 +90,13 @@ fn renaming_a_base_keeps_its_suffix_and_stays_an_asset() {
 #[test]
 fn moving_a_base_updates_the_asset_index_and_stays_out_of_the_note_cache() {
     let (root, state) = temp_vault();
-    create_base(None, crate::host::State(&state)).expect("create");
+    create_base(None, &state).expect("create");
     std::fs::create_dir_all(root.join("archive")).unwrap();
 
     crate::commands::folders::move_paths(
         vec!["Untitled.base".to_string()],
         Some("archive".to_string()),
-        crate::host::State(&state),
+        &state,
     )
     .expect("move base");
 
@@ -122,7 +122,7 @@ fn moving_a_base_updates_the_asset_index_and_stays_out_of_the_note_cache() {
 #[test]
 fn patch_base_writes_through_the_asset_choke_point() {
     let (root, state) = temp_vault();
-    let created = create_base(None, crate::host::State(&state)).unwrap();
+    let created = create_base(None, &state).unwrap();
     let patch: basalt_bases::BaseConfigPatch = serde_json::from_str(
         r#"{"limit":1,"sort":[{"property":"file.name","direction":"DESC"}],"order":["status"]}"#,
     )
@@ -130,7 +130,7 @@ fn patch_base_writes_through_the_asset_choke_point() {
     let saved = patch_base(
         created.path.clone(),
         patch,
-        crate::host::State(&state),
+        &state,
     )
     .unwrap();
     assert!(saved.saved);
@@ -143,14 +143,14 @@ fn patch_base_writes_through_the_asset_choke_point() {
 #[test]
 fn create_base_item_applies_filter_derived_frontmatter() {
     let (root, state) = temp_vault();
-    let created = create_base(None, crate::host::State(&state)).unwrap();
+    let created = create_base(None, &state).unwrap();
     let source = "views:\n  - name: Table\n    type: table\n    filters:\n      and:\n        - 'status == \"done\"'\n        - 'file.hasProperty(\"priority\")'\n";
-    save_base(created.path.clone(), source.to_string(), crate::host::State(&state)).unwrap();
+    save_base(created.path.clone(), source.to_string(), &state).unwrap();
 
     let item = create_base_item(
         created.path.clone(),
         None,
-        crate::host::State(&state),
+        &state,
     )
     .unwrap();
     assert!(item.matched, "derived frontmatter should satisfy the view filter");

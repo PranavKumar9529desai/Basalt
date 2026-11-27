@@ -2,7 +2,7 @@ use basalt_types::DocumentKind;
 use serde::{Deserialize, Serialize};
 
 /// Discriminates between a file and a directory in the vault tree.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
 pub enum NodeKind {
     File,
@@ -12,7 +12,7 @@ pub enum NodeKind {
 /// A single row in the pre-order DFS flat tree that Rust builds and the
 /// frontend renders directly.  The frontend never needs to construct or sort
 /// the tree — it only tracks which folders the user has opened.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct FlatTreeNode {
     /// Display name (the last path segment, e.g. `"api.md"` or `"docs"`).
@@ -32,14 +32,17 @@ pub struct FlatTreeNode {
 
     /// Leaf kind: extension-first deterministic classification from fast scan.
     /// `None` for files with no document surface (images, PDFs, binaries).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub leaf_kind: Option<DocumentKind>,
 
     /// Seconds since UNIX epoch of last modification time, if available.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub mtime: Option<u64>,
 
     /// Seconds since UNIX epoch of creation time, if available.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub ctime: Option<u64>,
 }

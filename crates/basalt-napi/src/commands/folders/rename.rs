@@ -3,7 +3,6 @@
 
 use std::path::PathBuf;
 
-use crate::host::State;
 
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
@@ -35,7 +34,7 @@ mod tests;
 pub fn rename_path(
     path: String,
     new_name: String,
-    state: State<AppState>,
+    state: &AppState,
 ) -> AppResult<RenamePathResult> {
     rename_path_impl(&path, &new_name, &state)
 }

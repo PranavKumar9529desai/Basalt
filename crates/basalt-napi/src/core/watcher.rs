@@ -2,7 +2,6 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use crate::host::Manager;
 use basalt_types::{is_searchable_path, FileMetadata, VaultPath};
 use basalt_vault::watcher::VaultWatcher;
 
@@ -20,28 +19,22 @@ use crate::core::session::VaultSession;
 ///
 /// One process-wide loop: every tick re-reads the active `session.search`
 /// slot, so a single flusher covers every vault install and switch.
-pub fn start_search_flusher(state: &AppState) {
+pub fn start_search_flusher(_state: &AppState) {
     static FLUSHER: std::sync::OnceLock<()> = std::sync::OnceLock::new();
-    let state_session = Arc::clone(&state.app_handle);
-    let _ = state_session;
-    // We clone the state pointer or read through app_handle
     FLUSHER.get_or_init(|| {
-        let app_handle_slot = Arc::clone(&state.app_handle);
         std::thread::spawn(move || loop {
             std::thread::sleep(std::time::Duration::from_secs(2));
             // A panic here used to end the flusher thread for the rest of the
             // session with no signal. Keep the loop alive and report it.
             let tick = std::panic::AssertUnwindSafe(|| {
-                if let Some(app) = app_handle_slot.read().as_ref() {
-                    let state = app.state::<AppState>();
-                    if let Ok(session) = state.session() {
-                        if !session.is_cancelled.load(Ordering::Relaxed)
-                            && session.token.is_current()
-                        {
-                            let mut guard = session.search.write();
-                            if let Some(search) = &mut *guard {
-                                let _ = search.flush_if_due();
-                            }
+                let state = crate::get_state();
+                if let Ok(session) = state.session() {
+                    if !session.is_cancelled.load(Ordering::Relaxed)
+                        && session.token.is_current()
+                    {
+                        let mut guard = session.search.write();
+                        if let Some(search) = &mut *guard {
+                            let _ = search.flush_if_due();
                         }
                     }
                 }
@@ -55,7 +48,6 @@ pub fn start_search_flusher(state: &AppState) {
 
 struct WatcherContext {
     write_state: crate::core::write_choke::WriteState,
-    app_handle: crate::host::AppHandle,
     plugins_slot: Arc<parking_lot::Mutex<Option<(String, basalt_plugin_host::PluginHost)>>>,
     change_publisher: Arc<crate::core::change::ChangePublisher>,
 }
@@ -232,7 +224,6 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
     if has_notes {
         let db_opt = crate::core::write_choke::resolve_or_open_vault_db(
             &ctx.write_state.vault_db,
-            &ctx.write_state.app_handle,
             &ctx.write_state.vault_path,
         );
         if let Some(db) = &db_opt {
@@ -338,7 +329,6 @@ pub fn start_watcher_for_session(
     session: &Arc<VaultSession>,
     state: &AppState,
     vault_path: &str,
-    app: &crate::host::AppHandle,
 ) -> Result<(), String> {
     // The caller spawns this onto its own thread, so by the time it runs the
     // vault may already have switched. Pin to the session that requested the
@@ -355,11 +345,7 @@ pub fn start_watcher_for_session(
     let folder_refresh_active = Arc::new(std::sync::atomic::AtomicBool::new(false));
 
     let ctx = WatcherContext {
-        write_state: crate::core::write_choke::WriteState::from_session(
-            session,
-            Arc::clone(&state.app_handle),
-        ),
-        app_handle: app.clone(),
+        write_state: crate::core::write_choke::WriteState::from_session(session),
         plugins_slot: Arc::clone(&state.plugins),
         change_publisher: Arc::clone(&session.change_publisher),
     };
@@ -385,13 +371,12 @@ pub fn start_watcher_for_session(
             if batch.iter().any(|(_, needs_refresh)| *needs_refresh)
                 && !folder_refresh_active.swap(true, Ordering::SeqCst)
             {
-                let app_for_refresh = ctx.app_handle.clone();
                 let vault_path_for_refresh = vault_path_owned.clone();
                 let done = Arc::clone(&folder_refresh_active);
                 std::thread::spawn(move || {
                     let refresh = std::panic::AssertUnwindSafe(|| {
-                        let state = app_for_refresh.state::<AppState>();
-                        crate::app_state::republish_tree_cache(&state, &vault_path_for_refresh);
+                        let state = crate::get_state();
+                        crate::app_state::republish_tree_cache(state, &vault_path_for_refresh);
                     });
                     let refreshed = std::panic::catch_unwind(refresh);
                     // Reset even on panic: a stuck `true` would disable folder
@@ -467,16 +452,15 @@ mod tests {
             source.token(),
         ));
         let state = crate::app_state::AppState::default();
-        let app = crate::host::AppHandle::default();
 
-        let result = start_watcher_for_session(&session, &state, path_b, &app);
+        let result = start_watcher_for_session(&session, &state, path_b);
         assert!(result.is_err(), "a mismatched vault path must be rejected");
         assert!(
             session.watcher.read().is_none(),
             "no watcher may be installed for the wrong vault"
         );
 
-        start_watcher_for_session(&session, &state, path_a, &app)
+        start_watcher_for_session(&session, &state, path_a)
             .expect("matching session and path start the watcher");
         assert!(
             session.watcher.read().is_some(),
@@ -495,11 +479,7 @@ mod tests {
 
         let session = state.session().unwrap();
         let ctx = WatcherContext {
-            write_state: crate::core::write_choke::WriteState::from_session(
-                &session,
-                Arc::clone(&state.app_handle),
-            ),
-            app_handle: crate::host::AppHandle::default(),
+            write_state: crate::core::write_choke::WriteState::from_session(&session),
             plugins_slot: Arc::clone(&state.plugins),
             change_publisher: Arc::clone(&session.change_publisher),
         };
@@ -559,11 +539,7 @@ mod tests {
 
         let session = state.session().unwrap();
         let ctx = WatcherContext {
-            write_state: crate::core::write_choke::WriteState::from_session(
-                &session,
-                Arc::clone(&state.app_handle),
-            ),
-            app_handle: crate::host::AppHandle::default(),
+            write_state: crate::core::write_choke::WriteState::from_session(&session),
             plugins_slot: Arc::clone(&state.plugins),
             change_publisher: Arc::clone(&session.change_publisher),
         };

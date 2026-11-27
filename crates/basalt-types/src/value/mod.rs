@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 
 /// A typed value. Internally-tagged with a `type` discriminant, matching the
 /// frontend `query.ts` / `dql-widget.ts` mirrors.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum TypedValue {
     Text {
@@ -55,7 +55,7 @@ pub enum TypedValue {
 }
 
 /// A calendar duration, mirroring the units DataView's `dur()` exposes.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 pub struct DurationValue {
     pub years: f64,
     pub months: f64,

@@ -6,3 +6,4 @@ description = "Obsidian Kanban plugin board format — byte-identical round-trip
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
+ts-rs = { version = "10", features = ["serde-compat"] }

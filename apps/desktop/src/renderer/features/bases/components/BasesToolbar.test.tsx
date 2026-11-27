@@ -78,7 +78,7 @@ describe("BasesToolbar menu actions", () => {
     fireEvent.click(await screen.findByText("file.name"));
 
     expect(patch).toHaveBeenCalledWith({
-      groupBy: { property: "file.name", direction: "asc" },
+      group_by: { property: "file.name", direction: "asc" },
     });
   });
 

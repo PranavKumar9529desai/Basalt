@@ -4,7 +4,6 @@
 //! Heavy mutations (create, rename, delete, move, assets) live in sibling
 //! modules: `notes`, `folders`, `assets`.
 
-use crate::host::State;
 use std::path::Path;
 
 use crate::app_state::AppState;
@@ -19,7 +18,8 @@ use basalt_vault::linter::{lint_note, LintOptions};
 /// Read a markdown file from disk synchronously. Fast-path: canonicalizing and
 /// reading a markdown file takes <40µs on disk, so avoiding Tokio's spawn_blocking
 /// eliminates threadpool queueing and context-switch latency under background load.
-pub fn open_note(path: String, state: State<AppState>) -> AppResult<String> {
+pub fn open_note(state: &AppState, args: crate::commands::args::PathArgs) -> AppResult<String> {
+    let path = args.path;
     if path.starts_with("view://") {
         return Ok(String::new());
     }
@@ -58,7 +58,7 @@ pub fn open_note(path: String, state: State<AppState>) -> AppResult<String> {
 ///   - Emits NOTHING: the frontend initiated this write and already knows.
 ///     `vault://file-changed` therefore means "changed by something OTHER
 ///     than the app" — the contract graph view and plugins will rely on.
-pub fn save_note(path: String, content: String, state: State<AppState>) -> AppResult<String> {
+pub fn save_note(path: String, content: String, state: &AppState) -> AppResult<String> {
     write_note(&path, &content, &state)
 }
 

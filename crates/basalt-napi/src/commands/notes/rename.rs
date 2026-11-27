@@ -2,7 +2,6 @@
 
 use std::path::PathBuf;
 
-use crate::host::State;
 
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
@@ -44,7 +43,7 @@ fn sanitize_name(raw: &str) -> AppResult<String> {
 pub fn rename_note(
     path: String,
     new_name: String,
-    state: State<AppState>,
+    state: &AppState,
 ) -> AppResult<RenameNoteResult> {
     let settings = state.effective_settings();
     rename_note_impl(&path, &new_name, &state, Some(&settings))

@@ -6,18 +6,14 @@
 //! the app core, not behind the platform seam.
 use std::path::PathBuf;
 
-use crate::host::{AppHandle, Manager};
-
 use crate::error::AppError;
 
 /// Returns the system default parent directory for new vaults.
 /// Uses dunce/basalt_types path simplification so Windows paths do not get unexpected `\\?\` verbatim prefixes.
-pub fn get_default_vault_parent(app: &AppHandle) -> Option<String> {
-    let raw = app
-        .path()
-        .document_dir()
+pub fn get_default_vault_parent() -> Option<String> {
+    let raw = crate::core::paths::document_dir()
         .ok()
-        .or_else(|| app.path().home_dir().ok())?;
+        .or_else(|| crate::core::paths::home_dir().ok())?;
     let simplified = basalt_types::path_utils::simplified(&raw);
     Some(simplified.to_string_lossy().to_string())
 }
@@ -72,7 +68,7 @@ pub fn validate_vault_name(name: &str) -> Result<(), &'static str> {
 /// Resolves a user-provided parent directory across platforms.
 /// Handles shell tilde expansion (`~` or `~/...` on Unix/macOS/Windows) and canonicalizes
 /// while avoiding Windows UNC verbatim prefix issues.
-pub fn resolve_parent_path(parent_path: &str, app: &AppHandle) -> Result<PathBuf, AppError> {
+pub fn resolve_parent_path(parent_path: &str) -> Result<PathBuf, AppError> {
     let trimmed = parent_path.trim();
     if trimmed.is_empty() {
         return Err(AppError::Validation(
@@ -82,16 +78,13 @@ pub fn resolve_parent_path(parent_path: &str, app: &AppHandle) -> Result<PathBuf
 
     // Expand ~ / ~/ on Unix and Windows if entered by user
     let expanded: PathBuf = if trimmed == "~" {
-        app.path()
-            .home_dir()
+        crate::core::paths::home_dir()
             .map_err(|e| AppError::Io(format!("Failed to resolve home directory: {e}")))?
     } else if let Some(sub) = trimmed
         .strip_prefix("~/")
         .or_else(|| trimmed.strip_prefix("~\\"))
     {
-        let home = app
-            .path()
-            .home_dir()
+        let home = crate::core::paths::home_dir()
             .map_err(|e| AppError::Io(format!("Failed to resolve home directory: {e}")))?;
         home.join(sub)
     } else {
@@ -112,15 +105,11 @@ pub fn resolve_parent_path(parent_path: &str, app: &AppHandle) -> Result<PathBuf
 }
 
 /// Creates a new vault folder on disk with an initial starter note, returning the canonical vault path.
-pub fn create_vault_folder(
-    parent_path: &str,
-    name: &str,
-    app: &AppHandle,
-) -> Result<PathBuf, AppError> {
+pub fn create_vault_folder(parent_path: &str, name: &str) -> Result<PathBuf, AppError> {
     validate_vault_name(name).map_err(|msg| AppError::Validation(msg.to_string()))?;
     let clean_name = name.trim();
 
-    let parent_root = resolve_parent_path(parent_path, app)?;
+    let parent_root = resolve_parent_path(parent_path)?;
     let vault_dir = parent_root.join(clean_name);
 
     if vault_dir.exists() {

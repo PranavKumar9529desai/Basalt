@@ -2,7 +2,6 @@
 
 use std::path::PathBuf;
 
-use crate::host::State;
 
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
@@ -14,7 +13,7 @@ use basalt_types::VaultPath;
 pub fn move_paths(
     source_paths: Vec<String>,
     destination_rel_path: Option<String>,
-    state: State<AppState>,
+    state: &AppState,
 ) -> AppResult<()> {
     if source_paths.is_empty() {
         return Err(AppError::Validation("no source paths provided".to_string()));

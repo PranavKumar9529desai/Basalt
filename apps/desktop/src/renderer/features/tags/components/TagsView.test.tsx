@@ -199,7 +199,7 @@ describe("TagsView", () => {
     tagsState.counts = [tag("ideas", 3)];
     vi.mocked(invoke).mockImplementation((async (channel: string) => {
       if (channel === "plan_tag_rename") {
-        return { oldTag: "ideas", newTag: "thoughts", notes: 3, subtags: 1 };
+        return { old_tag: "ideas", new_tag: "thoughts", notes: 3, subtags: 1 };
       }
       if (channel === "tag_rename") return { count: 3 };
       return [];
@@ -219,14 +219,14 @@ describe("TagsView", () => {
     expect(screen.getByText(/3 notes will be rewritten/i)).toBeInTheDocument();
     expect(screen.getByText(/including 1 subtag/i)).toBeInTheDocument();
     expect(invoke).toHaveBeenCalledWith("plan_tag_rename", {
-      oldTag: "ideas",
-      newTag: "thoughts",
+      old_tag: "ideas",
+      new_tag: "thoughts",
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Rename" }));
     expect(invoke).toHaveBeenCalledWith("tag_rename", {
-      oldTag: "ideas",
-      newTag: "thoughts",
+      old_tag: "ideas",
+      new_tag: "thoughts",
     });
   });
 
@@ -234,7 +234,7 @@ describe("TagsView", () => {
     tagsState.counts = [tag("ideas", 3)];
     vi.mocked(invoke).mockImplementation((async (channel: string) => {
       if (channel === "plan_tag_rename") {
-        return { oldTag: "ideas", newTag: "thoughts", notes: 3, subtags: 0 };
+        return { old_tag: "ideas", new_tag: "thoughts", notes: 3, subtags: 0 };
       }
       if (channel === "tag_rename") return { count: 3 };
       if (channel === "undo_tag_rename") return { count: 3 };
@@ -295,8 +295,8 @@ describe("TagsView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Merge" }));
 
     expect(invoke).toHaveBeenCalledWith("tag_rename", {
-      oldTag: "ideas",
-      newTag: "thoughts",
+      old_tag: "ideas",
+      new_tag: "thoughts",
     });
   });
 

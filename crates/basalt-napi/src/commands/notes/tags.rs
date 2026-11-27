@@ -1,6 +1,5 @@
 use std::path::PathBuf;
 
-use crate::host::State;
 use serde::Serialize;
 
 use crate::app_state::AppState;
@@ -14,13 +13,13 @@ const UNDO_MAX_BYTES: usize = 64 * 1024 * 1024;
 /// Tags starting with `prefix`, most-used first — feeds editor and property
 /// autocomplete. Keys are canonical (lowercase); display casing is a tag
 /// record concern (ADR-108).
-pub fn autocomplete_tags(prefix: String, state: State<AppState>) -> AppResult<Vec<String>> {
+pub fn autocomplete_tags(prefix: String, state: &AppState) -> AppResult<Vec<String>> {
     let session = state.session()?;
     let vault = session.vault.read();
     Ok(vault.tag_suggestions(&prefix, 100))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, ts_rs::TS)]
 pub struct TagCount {
     /// Canonical tag key (no leading `#`).
     pub tag: String,
@@ -32,7 +31,7 @@ pub struct TagCount {
 
 /// Every tag in the vault with its direct and subtree note counts, sorted by
 /// subtree count descending then name — feeds the Tags pane.
-pub fn get_tag_counts(state: State<AppState>) -> AppResult<Vec<TagCount>> {
+pub fn get_tag_counts(state: &AppState) -> AppResult<Vec<TagCount>> {
     let session = state.session()?;
     let vault = session.vault.read();
 
@@ -68,7 +67,7 @@ fn validate_tag_name(raw: &str) -> AppResult<String> {
 /// stays silent.
 ///
 /// Returns the number of notes rewritten.
-pub fn tag_rename(old_tag: String, new_tag: String, state: State<AppState>) -> AppResult<u64> {
+pub fn tag_rename(old_tag: String, new_tag: String, state: &AppState) -> AppResult<u64> {
     let new_tag = validate_tag_name(&new_tag)?;
     tag_rename_impl(&old_tag, &new_tag, &state)
 }
@@ -153,7 +152,7 @@ fn tag_rename_impl(old_tag: &str, new_tag: &str, state: &AppState) -> AppResult<
 }
 
 /// What a rename would touch, without writing anything.
-#[derive(Serialize)]
+#[derive(Serialize, ts_rs::TS)]
 pub struct TagRenamePlan {
     pub old_tag: String,
     pub new_tag: String,
@@ -168,7 +167,7 @@ pub struct TagRenamePlan {
 pub fn plan_tag_rename(
     old_tag: String,
     new_tag: String,
-    state: State<AppState>,
+    state: &AppState,
 ) -> AppResult<TagRenamePlan> {
     let new_tag = if new_tag.trim().is_empty() {
         String::new()
@@ -209,7 +208,7 @@ fn plan_tag_rename_impl(
 }
 
 /// Undo the last tag rename/delete from the in-memory snapshot.
-pub fn undo_tag_rename(state: State<AppState>) -> AppResult<u64> {
+pub fn undo_tag_rename(state: &AppState) -> AppResult<u64> {
     undo_tag_rename_impl(&state)
 }
 
@@ -256,7 +255,7 @@ fn undo_tag_rename_impl(state: &AppState) -> AppResult<u64> {
 }
 
 /// Delete `tag` from every note in the vault (inline + frontmatter).
-pub fn tag_delete(tag: String, state: State<AppState>) -> AppResult<u64> {
+pub fn tag_delete(tag: String, state: &AppState) -> AppResult<u64> {
     let tag = validate_tag_name(&tag)?;
     tag_delete_impl(&tag, &state)
 }

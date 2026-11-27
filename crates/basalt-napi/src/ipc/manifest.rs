@@ -1,882 +1,391 @@
-// The IPC endpoint table: the single source of truth for what the core
-// exposes over the transport. Ids are frozen and must not be reused.
-
-use crate::State;
-use futures::future::BoxFuture;
-use serde_json::Value;
-
-use super::handlers;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EndpointKind {
-    Query,
-    Bulk,
-}
-
-pub type Handler =
-    for<'a> fn(State<'a, crate::AppState>, Value) -> BoxFuture<'a, napi::Result<Value>>;
-
-pub struct EndpointSpec {
-    pub name: &'static str,
-    pub id: u16,
-    pub kind: EndpointKind,
-    pub args: &'static str,
-    pub handler: Handler,
-}
+use super::contract::{BulkEndpointSpec, EndpointSpec};
+use crate::commands;
+use crate::commands::args::{
+    ApplyObsidianImportArgs, BookmarksArgs, CalendarActivityArgs, CanvasAnchorArgs, ContentArgs,
+    CopyAttachmentFromPathArgs, CountResult, CreateBaseItemArgs, CreateEntryArgs,
+    CreateNewVaultArgs, DevConsoleArgs, DiffRecoveryArgs, DispatchPluginEventArgs, EmptyArgs,
+    EnabledArgs, ExpectedGenerationArgs, IdArgs, JsonValue, LineArgs,
+    MaterializePasteArtifactArgs, MaterializePasteAssetsArgs, MovePathsArgs, NameArgs,
+    NormalizePasteArgs, NormalizePasteResult, OpenDailyNoteArgs, ParentArgs, PasteArtifact,
+    PasteArtifactResult,
+    PasteAsset, PasteIsland, PasteLane, PatchBaseArgs, PathArgs, PathsArgs, PlanObsidianImportArgs,
+    PluginUiPromptResultArgs, PrefixArgs, QueryArgs, RecoveryVersionArgs, RenamePathArgs,
+    RunBaseArgs, RunPluginCommandArgs, SaveAttachmentArgs, SaveCalendarArgs, SaveDrawingArgs,
+    SaveFileMementoArgs, SaveKanbanArgs, SaveNamedWorkspaceArgs, SaveNoteArgs,
+    SaveWorkspaceSnapshotArgs, SearchContentArgs, SearchFilesArgs, SerializeDrawingArgs,
+    SetSettingArgs, SetSnippetEnabledArgs, SuccessResult, SuggestArgs, TagDeleteArgs, TagNotesArgs,
+    TagRenameArgs, ToggleTaskArgs, WriteDevReportArgs,
+};
+use crate::{async_ep, bulk_async_ep, bulk_sync_ep, sync_ep, sync_unit_ep, traced_text_ep};
 
 /// Sorted by name; lookup is a binary search.
 pub static ENDPOINTS: &[EndpointSpec] = &[
-    EndpointSpec {
-        name: "apply_obsidian_import",
-        id: 1,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_apply_obsidian_import,
-    },
-    EndpointSpec {
-        name: "autocomplete_tags",
-        id: 3,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_autocomplete_tags,
-    },
-    EndpointSpec {
-        name: "bench_trace_drain",
-        id: 1019,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_bench_trace_drain,
-    },
-    EndpointSpec {
-        name: "bench_trace_enable",
-        id: 1020,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_bench_trace_enable,
-    },
-    EndpointSpec {
-        name: "boot",
-        id: 4,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_boot,
-    },
-    EndpointSpec {
-        name: "calendar_activity",
-        id: 5,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_calendar_activity,
-    },
-    EndpointSpec {
-        name: "canvas_anchor",
-        id: 6,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_canvas_anchor,
-    },
-    EndpointSpec {
-        name: "classify_entry",
-        id: 7,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_classify_entry,
-    },
-    EndpointSpec {
-        name: "cleanup_assets",
-        id: 8,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_cleanup_assets,
-    },
-    EndpointSpec {
-        name: "copy_attachment_from_path",
-        id: 9,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_copy_attachment_from_path,
-    },
-    EndpointSpec {
-        name: "create_base",
-        id: 99,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_create_base,
-    },
-    EndpointSpec {
-        name: "create_base_item",
-        id: 104,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_create_base_item,
-    },
-    EndpointSpec {
-        name: "create_folder",
-        id: 10,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_create_folder,
-    },
-    EndpointSpec {
-        name: "create_new_vault",
-        id: 11,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_create_new_vault,
-    },
-    EndpointSpec {
-        name: "create_note",
-        id: 12,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_create_note,
-    },
-    EndpointSpec {
-        name: "create_untitled_calendar",
-        id: 13,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_create_untitled_calendar,
-    },
-    EndpointSpec {
-        name: "create_untitled_canvas",
-        id: 14,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_create_untitled_canvas,
-    },
-    EndpointSpec {
-        name: "create_untitled_drawing",
-        id: 15,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_create_untitled_drawing,
-    },
-    EndpointSpec {
-        name: "create_untitled_kanban",
-        id: 16,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_create_untitled_kanban,
-    },
-    EndpointSpec {
-        name: "create_untitled_note",
-        id: 17,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_create_untitled_note,
-    },
-    EndpointSpec {
-        name: "delete_file",
-        id: 18,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_delete_file,
-    },
-    EndpointSpec {
-        name: "delete_named_workspace",
-        id: 19,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_delete_named_workspace,
-    },
-    EndpointSpec {
-        name: "delete_paths",
-        id: 20,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_delete_paths,
-    },
-    EndpointSpec {
-        name: "dev_console",
-        id: 21,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_dev_console,
-    },
-    EndpointSpec {
-        name: "diff_recovery_versions",
-        id: 1015,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_diff_recovery_versions,
-    },
-    EndpointSpec {
-        name: "dismiss_obsidian_import",
-        id: 22,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_dismiss_obsidian_import,
-    },
-    EndpointSpec {
-        name: "dispatch_plugin_event",
-        id: 23,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_dispatch_plugin_event,
-    },
-    EndpointSpec {
-        name: "flush_recovery_snapshots",
-        id: 1016,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_flush_recovery_snapshots,
-    },
-    EndpointSpec {
-        name: "get_asset_audit",
-        id: 24,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_get_asset_audit,
-    },
-    EndpointSpec {
-        name: "get_assets",
-        id: 25,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_get_assets,
-    },
-    EndpointSpec {
-        name: "get_backlinks",
-        id: 26,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_get_backlinks,
-    },
-    EndpointSpec {
-        name: "get_clock_anchor",
-        id: 27,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_get_clock_anchor,
-    },
-    EndpointSpec {
-        name: "get_default_vault_parent",
-        id: 28,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_get_default_vault_parent,
-    },
-    EndpointSpec {
-        name: "get_file_memento",
-        id: 97,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_get_file_memento,
-    },
-    EndpointSpec {
-        name: "get_outgoing_links",
-        id: 1017,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_get_outgoing_links,
-    },
-    EndpointSpec {
-        name: "get_outgoing_unlinked_mentions",
-        id: 1018,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_get_outgoing_unlinked_mentions,
-    },
-    EndpointSpec {
-        name: "get_recovery_version",
-        id: 29,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_get_recovery_version,
-    },
-    EndpointSpec {
-        name: "get_system_fonts",
-        id: 31,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_get_system_fonts,
-    },
-    EndpointSpec {
-        name: "get_tag_counts",
-        id: 32,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_get_tag_counts,
-    },
-    EndpointSpec {
-        name: "get_tag_hygiene",
-        id: 1012,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_get_tag_hygiene,
-    },
-    EndpointSpec {
-        name: "get_tag_notes",
-        id: 1013,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_get_tag_notes,
-    },
-    EndpointSpec {
-        name: "get_tag_records",
-        id: 1008,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_get_tag_records,
-    },
-    EndpointSpec {
-        name: "get_task_line",
-        id: 33,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_get_task_line,
-    },
-    EndpointSpec {
-        name: "get_tasks",
-        id: 34,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_get_tasks,
-    },
-    EndpointSpec {
-        name: "get_unlinked_mentions",
-        id: 36,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_get_unlinked_mentions,
-    },
-    EndpointSpec {
-        name: "get_unresolved_links",
-        id: 37,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_get_unresolved_links,
-    },
-    EndpointSpec {
-        name: "get_untagged_notes",
-        id: 1014,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_get_untagged_notes,
-    },
-    EndpointSpec {
-        name: "get_vault_revision",
-        id: 1007,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_get_vault_revision,
-    },
-    EndpointSpec {
-        name: "get_workspace_snapshot",
-        id: 38,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_get_workspace_snapshot,
-    },
-    EndpointSpec {
-        name: "list_named_workspaces",
-        id: 41,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_list_named_workspaces,
-    },
-    EndpointSpec {
-        name: "list_plugins",
-        id: 42,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_list_plugins,
-    },
-    EndpointSpec {
-        name: "list_recovery_files",
-        id: 39,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_list_recovery_files,
-    },
-    EndpointSpec {
-        name: "list_recovery_versions",
-        id: 40,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_list_recovery_versions,
-    },
-    EndpointSpec {
-        name: "list_snippets",
-        id: 43,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_list_snippets,
-    },
-    EndpointSpec {
-        name: "list_templates",
-        id: 44,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_list_templates,
-    },
-    EndpointSpec {
-        name: "list_vaults",
-        id: 45,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_list_vaults,
-    },
-    EndpointSpec {
-        name: "load_bookmarks",
-        id: 46,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_load_bookmarks,
-    },
-    EndpointSpec {
-        name: "load_named_workspace",
-        id: 47,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_load_named_workspace,
-    },
-    EndpointSpec {
-        name: "materialize_paste_artifact",
-        id: 1006,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_materialize_paste_artifact,
-    },
-    EndpointSpec {
-        name: "materialize_paste_assets",
-        id: 1005,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_materialize_paste_assets,
-    },
-    EndpointSpec {
-        name: "move_paths",
-        id: 48,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_move_paths,
-    },
-    EndpointSpec {
-        name: "normalize_paste",
-        id: 1004,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_normalize_paste,
-    },
-    EndpointSpec {
-        name: "open_base",
-        id: 100,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_open_base,
-    },
-    EndpointSpec {
-        name: "open_canvas",
-        id: 49,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_open_canvas,
-    },
-    EndpointSpec {
-        name: "open_daily_note",
-        id: 50,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_open_daily_note,
-    },
-    EndpointSpec {
-        name: "open_in_system",
-        id: 51,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_open_in_system,
-    },
-    EndpointSpec {
-        name: "open_note",
-        id: 52,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_open_note,
-    },
-    EndpointSpec {
-        name: "open_vault",
-        id: 53,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_open_vault,
-    },
-    EndpointSpec {
-        name: "parse_calendar_content",
-        id: 54,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_parse_calendar_content,
-    },
-    EndpointSpec {
-        name: "parse_drawing",
-        id: 55,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_parse_drawing,
-    },
-    EndpointSpec {
-        name: "parse_kanban_content",
-        id: 56,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_parse_kanban_content,
-    },
-    EndpointSpec {
-        name: "patch_base",
-        id: 103,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_patch_base,
-    },
-    EndpointSpec {
-        name: "plan_obsidian_import",
-        id: 57,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_plan_obsidian_import,
-    },
-    EndpointSpec {
-        name: "plan_tag_rename",
-        id: 1010,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_plan_tag_rename,
-    },
-    EndpointSpec {
-        name: "plugin_ui_prompt_result",
-        id: 58,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_plugin_ui_prompt_result,
-    },
-    EndpointSpec {
-        name: "purge_expired_versions",
-        id: 59,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_purge_expired_versions,
-    },
-    EndpointSpec {
-        name: "read_calendar",
-        id: 60,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_read_calendar,
-    },
-    EndpointSpec {
-        name: "read_drawing",
-        id: 61,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_read_drawing,
-    },
-    EndpointSpec {
-        name: "read_file",
-        id: 62,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_open_note,
-    },
-    EndpointSpec {
-        name: "read_kanban",
-        id: 63,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_read_kanban,
-    },
-    EndpointSpec {
-        name: "read_template",
-        id: 64,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_read_template,
-    },
-    EndpointSpec {
-        name: "reindex_vault",
-        id: 65,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_reindex_vault,
-    },
-    EndpointSpec {
-        name: "remove_vault",
-        id: 66,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_remove_vault,
-    },
-    EndpointSpec {
-        name: "rename_file",
-        id: 67,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_rename_path,
-    },
-    EndpointSpec {
-        name: "rename_note",
-        id: 68,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_rename_note,
-    },
-    EndpointSpec {
-        name: "rename_path",
-        id: 69,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_rename_path,
-    },
-    EndpointSpec {
-        name: "reorganize_assets",
-        id: 70,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_reorganize_assets,
-    },
-    EndpointSpec {
-        name: "restore_recovery_version",
-        id: 71,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_restore_recovery_version,
-    },
-    EndpointSpec {
-        name: "revert_obsidian_import",
-        id: 72,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_revert_obsidian_import,
-    },
-    EndpointSpec {
-        name: "run_base",
-        id: 101,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_run_base,
-    },
-    EndpointSpec {
-        name: "run_plugin_command",
-        id: 73,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_run_plugin_command,
-    },
-    EndpointSpec {
-        name: "run_query",
-        id: 74,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_run_query,
-    },
-    EndpointSpec {
-        name: "save_attachment",
-        id: 75,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_save_attachment,
-    },
-    EndpointSpec {
-        name: "save_base",
-        id: 102,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_save_base,
-    },
-    EndpointSpec {
-        name: "save_bookmarks",
-        id: 76,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_save_bookmarks,
-    },
-    EndpointSpec {
-        name: "save_calendar",
-        id: 77,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_save_calendar,
-    },
-    EndpointSpec {
-        name: "save_canvas",
-        id: 78,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_save_canvas,
-    },
-    EndpointSpec {
-        name: "save_drawing",
-        id: 79,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_save_drawing,
-    },
-    EndpointSpec {
-        name: "save_file_memento",
-        id: 98,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_save_file_memento,
-    },
-    EndpointSpec {
-        name: "save_kanban",
-        id: 80,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_save_kanban,
-    },
-    EndpointSpec {
-        name: "save_named_workspace",
-        id: 81,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_save_named_workspace,
-    },
-    EndpointSpec {
-        name: "save_note",
-        id: 82,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_save_note,
-    },
-    EndpointSpec {
-        name: "save_workspace_snapshot",
-        id: 83,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_save_workspace_snapshot,
-    },
-    EndpointSpec {
-        name: "search_content",
-        id: 84,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_search_content,
-    },
-    EndpointSpec {
-        name: "search_files",
-        id: 85,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_search_files,
-    },
-    EndpointSpec {
-        name: "serialize_drawing",
-        id: 86,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_serialize_drawing,
-    },
-    EndpointSpec {
-        name: "set_plugin_enabled",
-        id: 87,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_set_plugin_enabled,
-    },
-    EndpointSpec {
-        name: "set_setting",
-        id: 88,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_set_setting,
-    },
-    EndpointSpec {
-        name: "set_snippet_enabled",
-        id: 89,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_set_snippet_enabled,
-    },
-    EndpointSpec {
-        name: "set_tag_record",
-        id: 1009,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_set_tag_record,
-    },
-    EndpointSpec {
-        name: "set_vault",
-        id: 90,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_open_vault,
-    },
-    EndpointSpec {
-        name: "suggest",
-        id: 1003,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_suggest,
-    },
-    EndpointSpec {
-        name: "tag_delete",
-        id: 91,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_tag_delete,
-    },
-    EndpointSpec {
-        name: "tag_rename",
-        id: 92,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_tag_rename,
-    },
-    EndpointSpec {
-        name: "toggle_task",
-        id: 93,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_toggle_task,
-    },
-    EndpointSpec {
-        name: "undo_tag_rename",
-        id: 1011,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_undo_tag_rename,
-    },
-    EndpointSpec {
-        name: "update_task",
-        id: 94,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_update_task,
-    },
-    EndpointSpec {
-        name: "write_dev_report",
-        id: 95,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_write_dev_report,
-    },
-    EndpointSpec {
-        name: "write_file",
-        id: 96,
-        kind: EndpointKind::Query,
-        args: "Value",
-        handler: handlers::h_save_note,
-    },
+    async_ep!("apply_obsidian_import", ApplyObsidianImportArgs, commands::onboarding::AppliedReport, |st, a| {
+        commands::apply_obsidian_import(st, a.expected_generation, a.force)
+    }),
+    sync_ep!("autocomplete_tags", PrefixArgs, Vec<String>, |st, a| commands::autocomplete_tags(a.prefix, st)),
+    sync_unit_ep!("bench_trace_drain", Vec<crate::ipc::trace::RustIpcSpan>, |_st| Ok::<_, crate::error::AppError>(crate::ipc::trace::drain())),
+    sync_ep!("bench_trace_enable", EnabledArgs, bool, |_st, a| {
+        crate::ipc::trace::set_enabled(a.enabled);
+        Ok::<_, crate::error::AppError>(a.enabled)
+    }),
+    sync_unit_ep!("boot", commands::boot::BootResult, commands::boot),
+    sync_ep!("calendar_activity", CalendarActivityArgs, std::collections::HashMap<String, commands::calendar::DayActivity>, |st, a| {
+        commands::calendar_activity(a.parent, a.date_format, a.year, a.month, st)
+    }),
+    sync_ep!("canvas_anchor", CanvasAnchorArgs, Option<String>, |_st, a| {
+        Ok::<_, crate::error::AppError>(commands::canvas_anchor(a.content, a.line))
+    }),
+    sync_ep!("classify_entry", PathArgs, basalt_types::EntryFacts, |st, a| {
+        commands::classify_entry(a.path, st)
+    }),
+    sync_unit_ep!("cleanup_assets", commands::assets::CleanupResult, commands::cleanup_assets),
+    sync_ep!("copy_attachment_from_path", CopyAttachmentFromPathArgs, commands::assets::SaveAttachmentResult, |st, a| {
+        commands::copy_attachment_from_path(a.source_path, a.note_path, st)
+    }),
+    sync_ep!("create_base", ParentArgs, commands::bases::CreateBaseResult, |st, a| {
+        commands::create_base(a.parent, st)
+    }),
+    sync_ep!("create_base_item", CreateBaseItemArgs, commands::bases::CreateBaseItemResult, |st, a| {
+        commands::create_base_item(a.path, a.view, st)
+    }),
+    sync_ep!("create_folder", CreateEntryArgs, SuccessResult, |st, a| {
+        commands::create_folder(a.name, a.parent, st)?;
+        Ok(SuccessResult { success: true })
+    }),
+    async_ep!("create_new_vault", CreateNewVaultArgs, commands::boot::BootResult, commands::create_new_vault),
+    sync_ep!("create_note", CreateEntryArgs, commands::notes::CreateNoteResult, |st, a| {
+        commands::create_note(a.name, a.parent, st)
+    }),
+    sync_ep!("create_untitled_calendar", ParentArgs, commands::event_calendar::CreateCalendarResult, |st, a| {
+        commands::create_untitled_calendar(a.parent, st)
+    }),
+    sync_ep!("create_untitled_canvas", ParentArgs, commands::canvas::CreateCanvasResult, |st, a| {
+        commands::create_untitled_canvas(a.parent, st)
+    }),
+    sync_ep!("create_untitled_drawing", ParentArgs, commands::drawing::CreateDrawingResult, |st, a| {
+        commands::create_untitled_drawing(a.parent, st)
+    }),
+    sync_ep!("create_untitled_kanban", ParentArgs, commands::kanban::CreateKanbanResult, |st, a| {
+        commands::create_untitled_kanban(a.parent, st)
+    }),
+    sync_ep!("create_untitled_note", ParentArgs, commands::notes::CreateNoteResult, |st, a| {
+        commands::create_untitled_note(a.parent, st)
+    }),
+    sync_ep!("delete_file", PathArgs, SuccessResult, |st, a| {
+        commands::delete_file(a.path, st)?;
+        Ok(SuccessResult { success: true })
+    }),
+    sync_ep!("delete_named_workspace", NameArgs, bool, |st, a| {
+        commands::delete_named_workspace(a.name, st)
+    }),
+    sync_ep!("delete_paths", PathsArgs, SuccessResult, |st, a| {
+        commands::delete_paths(a.paths, st)?;
+        Ok(SuccessResult { success: true })
+    }),
+    sync_ep!("dev_console", DevConsoleArgs, (), |_st, a| {
+        commands::dev_console(a.msg);
+        Ok::<_, crate::error::AppError>(())
+    }),
+    sync_ep!("diff_recovery_versions", DiffRecoveryArgs, commands::recovery::RecoveryDiff, commands::diff_recovery_versions),
+    sync_ep!("dismiss_obsidian_import", ExpectedGenerationArgs, (), |st, a| {
+        commands::dismiss_obsidian_import(st, a.expected_generation)
+    }),
+    async_ep!("dispatch_plugin_event", DispatchPluginEventArgs, (), |st, a| {
+        commands::dispatch_plugin_event(a.event, a.payload, st)
+    }),
+    sync_unit_ep!("flush_recovery_snapshots", usize, commands::flush_recovery_snapshots),
+    sync_unit_ep!("get_asset_audit", basalt_vault::AssetAuditReport, commands::get_asset_audit),
+    sync_unit_ep!("get_assets", Vec<basalt_types::AssetInfo>, commands::get_assets),
+    sync_ep!("get_backlinks", PathArgs, Vec<basalt_vault::BacklinkContext>, |st, a| commands::get_backlinks(a.path, st)),
+    sync_unit_ep!("get_clock_anchor", commands::dev::ClockAnchor, |_st| {
+        Ok::<_, crate::error::AppError>(commands::get_clock_anchor())
+    }),
+    sync_unit_ep!("get_default_vault_parent", Option<String>, |_st| Ok::<_, crate::error::AppError>(commands::get_default_vault_parent())),
+    sync_ep!("get_file_memento", PathArgs, Option<JsonValue>, |st, a| {
+        commands::get_file_memento(a.path, st).map(|opt| opt.map(JsonValue))
+    }),
+    sync_ep!("get_outgoing_links", PathArgs, Vec<basalt_vault::OutgoingLink>, |st, a| commands::get_outgoing_links(a.path, st)),
+    sync_ep!("get_outgoing_unlinked_mentions", PathArgs, Vec<basalt_vault::OutgoingUnlinkedMatch>, |st, a| commands::get_outgoing_unlinked_mentions(a.path, st)),
+    sync_ep!("get_recovery_version", RecoveryVersionArgs, Option<String>, |st, a| {
+        commands::get_recovery_version(a.path, a.timestamp.0, st)
+    }),
+    async_ep!("get_system_fonts", EmptyArgs, Vec<String>, |_st, _a| async move {
+        commands::get_system_fonts()
+            .await
+            .map_err(crate::error::AppError::Other)
+    }),
+    sync_unit_ep!("get_tag_counts", Vec<commands::notes::tags::TagCount>, commands::get_tag_counts),
+    sync_unit_ep!("get_tag_hygiene", commands::notes::tag_browse::TagHygiene, commands::get_tag_hygiene),
+    sync_ep!("get_tag_notes", TagNotesArgs, Vec<String>, |st, a| commands::get_tag_notes(a.tag, a.include_descendants, st)),
+    sync_unit_ep!("get_tag_records", Vec<crate::workspace::TagRecord>, commands::get_tag_records),
+    async_ep!("get_task_line", LineArgs, commands::tasks::TaskLineResult, |_st, a| {
+        commands::get_task_line(a.path, a.line_number)
+    }),
+    async_ep!("get_tasks", EmptyArgs, basalt_tables::QueryResult, |st, _a| {
+        commands::get_tasks(None, st)
+    }),
+    sync_ep!("get_unlinked_mentions", PathArgs, Vec<basalt_vault::BacklinkContext>, |st, a| commands::get_unlinked_mentions(a.path, st)),
+    sync_unit_ep!("get_unresolved_links", std::collections::HashMap<String, std::collections::HashMap<String, usize>>, commands::get_unresolved_links),
+    sync_unit_ep!("get_untagged_notes", Vec<String>, commands::get_untagged_notes),
+    sync_unit_ep!("get_vault_revision", commands::VaultRevision, commands::get_vault_revision),
+    sync_unit_ep!("get_workspace_snapshot", basalt_types::WorkspaceSnapshot, commands::get_workspace_snapshot),
+    sync_unit_ep!("list_named_workspaces", Vec<String>, commands::list_named_workspaces),
+    async_ep!("list_plugins", EmptyArgs, Vec<basalt_plugin_host::PluginInfo>, |st, _a| {
+        commands::list_plugins(st)
+    }),
+    sync_unit_ep!("list_recovery_files", Vec<String>, commands::list_recovery_files),
+    sync_ep!("list_recovery_versions", PathArgs, Vec<crate::core::workspace::RecoveryVersion>, |st, a| {
+        commands::list_recovery_versions(a.path, st)
+    }),
+    sync_unit_ep!("list_snippets", Vec<crate::core::workspace::SnippetMeta>, commands::list_snippets),
+    sync_unit_ep!("list_templates", Vec<String>, commands::list_templates),
+    sync_unit_ep!("list_vaults", Vec<crate::config::VaultRegistryEntry>, |st| Ok::<_, crate::error::AppError>(commands::list_vaults(st))),
+    sync_unit_ep!("load_bookmarks", JsonValue, |st| {
+        commands::load_bookmarks(st).map(JsonValue)
+    }),
+    sync_ep!("load_named_workspace", NameArgs, Option<JsonValue>, |st, a| {
+        commands::load_named_workspace(a.name, st).map(|opt| opt.map(JsonValue))
+    }),
+    sync_ep!("materialize_paste_artifact", MaterializePasteArtifactArgs, PasteArtifactResult, |st, a| {
+        if !matches!(a.extension.as_str(), "svg" | "html") {
+            Err(crate::error::AppError::Validation(
+                "paste artifact must be svg or html".to_string(),
+            ))
+        } else {
+            let name = format!(
+                "pasted-{}.{}",
+                if a.extension == "svg" { "chart" } else { "widget" },
+                a.extension
+            );
+            let result = commands::paste::materialize_artifact(
+                &name,
+                a.content.as_bytes(),
+                a.note_path.as_deref(),
+                st,
+            )
+            .map_err(crate::error::AppError::Other)?;
+            Ok(PasteArtifactResult {
+                path: result.path,
+                name: result.name,
+            })
+        }
+    }),
+    async_ep!("materialize_paste_assets", MaterializePasteAssetsArgs, Vec<commands::paste::MaterializedAsset>, |_st, a| async move {
+        Ok::<_, crate::error::AppError>(commands::materialize_paste_assets(a.note_path, a.assets).await)
+    }),
+    sync_ep!("move_paths", MovePathsArgs, SuccessResult, |st, a| {
+        commands::move_paths(a.source_paths, a.destination_rel_path, st)?;
+        Ok(SuccessResult { success: true })
+    }),
+    sync_ep!("normalize_paste", NormalizePasteArgs, NormalizePasteResult, |_st, a| {
+        let input = basalt_paste::PasteInput {
+            html: a.html,
+            plain: a.plain,
+            source_url: a.source_url,
+            options: basalt_paste::PasteOptions::default(),
+        };
+        let pasting = basalt_paste::normalize(&input);
+        let lane = match pasting.lane {
+            basalt_paste::Lane::Markdown => PasteLane::Markdown,
+            basalt_paste::Lane::InlineHtml => PasteLane::InlineHtml,
+            basalt_paste::Lane::SvgAsset => PasteLane::SvgAsset,
+            basalt_paste::Lane::WidgetAsset => PasteLane::WidgetAsset,
+        };
+        Ok::<_, crate::error::AppError>(NormalizePasteResult {
+            markdown: pasting.markdown,
+            lane,
+            artifact: pasting.artifact.map(|artifact| PasteArtifact {
+                extension: artifact.extension.to_string(),
+                content: artifact.content,
+            }),
+            assets: pasting
+                .assets
+                .into_iter()
+                .map(|asset| PasteAsset {
+                    url: asset.url,
+                    alt: asset.alt,
+                })
+                .collect(),
+            islands: pasting
+                .islands
+                .into_iter()
+                .map(|island| PasteIsland {
+                    extension: island.extension.to_string(),
+                    content: island.content,
+                })
+                .collect(),
+            warnings: pasting.warnings.into_iter().map(|w| w.message).collect(),
+        })
+    }),
+    sync_ep!("open_base", PathArgs, String, |st, a| commands::open_base(a.path, st)),
+    traced_text_ep!("open_canvas", "open_canvas", PathArgs, |st, a| {
+        commands::open_canvas(a.path, st)
+    }),
+    sync_ep!("open_daily_note", OpenDailyNoteArgs, commands::notes::CreateNoteResult, |st, a| {
+        commands::open_daily_note(a.parent, a.name, a.content, st)
+    }),
+    traced_text_ep!("open_note", "read_file", PathArgs, commands::open_note),
+    async_ep!("open_vault", PathArgs, commands::boot::BootResult, |st, a| commands::set_vault(a.path, st)),
+    sync_ep!("parse_calendar_content", ContentArgs, basalt_calendar::CalendarModel, |_st, a| {
+        commands::parse_calendar_content(a.content)
+    }),
+    sync_ep!("parse_drawing", ContentArgs, basalt_drawing::DrawingPayload, |_st, a| {
+        Ok::<_, crate::error::AppError>(commands::parse_drawing(a.content))
+    }),
+    sync_ep!("parse_kanban_content", ContentArgs, basalt_kanban::KanbanBoard, |_st, a| {
+        commands::parse_kanban_content(a.content)
+    }),
+    sync_ep!("patch_base", PatchBaseArgs, commands::bases::SaveBaseResult, |st, a| {
+        commands::patch_base(a.path, a.patch, st)
+    }),
+    async_ep!("plan_obsidian_import", PlanObsidianImportArgs, commands::onboarding::ObsidianImportStatus, |st, a| {
+        commands::plan_obsidian_import(st, a.force)
+    }),
+    sync_ep!("plan_tag_rename", TagRenameArgs, commands::notes::tags::TagRenamePlan, |st, a| {
+        commands::plan_tag_rename(a.old_tag, a.new_tag, st)
+    }),
+    sync_ep!("plugin_ui_prompt_result", PluginUiPromptResultArgs, (), |st, a| {
+        commands::plugin_ui_prompt_result(a.prompt_id.0, a.value, st)
+    }),
+    sync_unit_ep!("purge_expired_versions", usize, commands::purge_expired_versions),
+    sync_ep!("read_calendar", PathArgs, basalt_calendar::CalendarModel, |st, a| {
+        commands::read_calendar(a.path, st)
+    }),
+    sync_ep!("read_drawing", PathArgs, basalt_drawing::DrawingPayload, |st, a| {
+        if !crate::ipc::trace::is_enabled() {
+            commands::read_drawing(a.path, st)
+        } else {
+            let (res, disk_io_us, parse_us) = commands::drawing::read_drawing_timed(a.path, st)?;
+            let payload_bytes = res.data_json.len() + res.raw_markdown.len();
+            crate::ipc::trace::push(crate::ipc::trace::RustIpcSpan {
+                cmd: "read_drawing",
+                payload_format: "json",
+                payload_bytes,
+                lock_wait_us: 0,
+                disk_io_us,
+                parse_us,
+                serialize_us: 0,
+                rust_total_us: disk_io_us + parse_us,
+            });
+            Ok(res)
+        }
+    }),
+    traced_text_ep!("read_file", "read_file", PathArgs, commands::open_note),
+    sync_ep!("read_kanban", PathArgs, basalt_kanban::KanbanBoard, |st, a| {
+        commands::read_kanban(a.path, st)
+    }),
+    sync_ep!("read_template", NameArgs, String, |st, a| {
+        commands::read_template(a.name, st)
+    }),
+    sync_unit_ep!("reindex_vault", SuccessResult, |st| {
+        commands::reindex_vault(st)?;
+        Ok::<_, crate::error::AppError>(SuccessResult { success: true })
+    }),
+    sync_ep!("remove_vault", IdArgs, bool, |st, a| Ok::<_, crate::error::AppError>(commands::remove_vault(a.id, st))),
+    sync_ep!("rename_file", RenamePathArgs, commands::folders::RenamePathResult, |st, a| {
+        commands::rename_path(a.path, a.new_name, st)
+    }),
+    sync_ep!("rename_note", RenamePathArgs, commands::notes::RenameNoteResult, |st, a| {
+        commands::rename_note(a.path, a.new_name, st)
+    }),
+    sync_ep!("rename_path", RenamePathArgs, commands::folders::RenamePathResult, |st, a| {
+        commands::rename_path(a.path, a.new_name, st)
+    }),
+    sync_unit_ep!("reorganize_assets", commands::assets::ReorganizeResult, commands::reorganize_assets),
+    sync_ep!("resolve_system_open_path", PathArgs, String, commands::resolve_system_open_path),
+    sync_ep!("restore_recovery_version", RecoveryVersionArgs, (), |st, a| {
+        commands::restore_recovery_version(a.path, a.timestamp.0, st)
+    }),
+    sync_ep!("revert_obsidian_import", ExpectedGenerationArgs, commands::onboarding::RevertReport, |st, a| {
+        commands::revert_obsidian_import(st, a.expected_generation)
+    }),
+    sync_ep!("run_base", RunBaseArgs, basalt_bases::BaseResult, |st, a| {
+        commands::run_base(a.path, a.view, a.page, a.page_size, a.search, st)
+    }),
+    async_ep!("run_plugin_command", RunPluginCommandArgs, (), |st, a| {
+        commands::run_plugin_command(a.command_id, st)
+    }),
+    async_ep!("run_query", QueryArgs, basalt_tables::QueryResult, |st, a| commands::run_query(a.dql, st)),
+    sync_ep!("save_attachment", SaveAttachmentArgs, commands::assets::SaveAttachmentResult, |st, a| {
+        commands::save_attachment(a.name, a.data, a.note_path, a.rgba, st)
+    }),
+    sync_ep!("save_base", SaveNoteArgs, commands::bases::SaveBaseResult, |st, a| {
+        commands::save_base(a.path, a.content, st)
+    }),
+    sync_ep!("save_bookmarks", BookmarksArgs, (), |st, a| commands::save_bookmarks(st, a.data)),
+    sync_ep!("save_calendar", SaveCalendarArgs, (), |st, a| {
+        commands::save_calendar(a.path, a.model, st)
+    }),
+    sync_ep!("save_canvas", SaveNoteArgs, (), |st, a| {
+        commands::save_canvas(a.path, a.content, st)
+    }),
+    async_ep!("save_drawing", SaveDrawingArgs, (), |st, a| {
+        commands::save_drawing(a.path, a.data_json, a.raw_markdown, st)
+    }),
+    sync_ep!("save_file_memento", SaveFileMementoArgs, (), |st, a| {
+        commands::save_file_memento(a.path, a.memento, st)
+    }),
+    sync_ep!("save_kanban", SaveKanbanArgs, (), |st, a| {
+        commands::save_kanban(a.path, a.board, st)
+    }),
+    sync_ep!("save_named_workspace", SaveNamedWorkspaceArgs, (), |st, a| {
+        commands::save_named_workspace(a.name, a.value, st)
+    }),
+    sync_ep!("save_note", SaveNoteArgs, String, |st, a| commands::save_note(a.path, a.content, st)),
+    sync_ep!("save_workspace_snapshot", SaveWorkspaceSnapshotArgs, SuccessResult, commands::save_workspace_snapshot),
+    async_ep!("search_content", SearchContentArgs, basalt_types::SearchContentResult, |st, a| async move {
+        let options = a.options.and_then(|v| serde_json::from_value(v).ok());
+        commands::search_content(st, a.query, a.limit, options).await
+    }),
+    async_ep!("search_files", SearchFilesArgs, Vec<basalt_types::FileResult>, |st, a| {
+        commands::search_files(st, a.query, a.limit)
+    }),
+    sync_ep!("serialize_drawing", SerializeDrawingArgs, String, |_st, a| {
+        Ok::<_, crate::error::AppError>(commands::serialize_drawing(a.data_json, a.existing_markdown))
+    }),
+    async_ep!("set_plugin_enabled", SetSnippetEnabledArgs, Vec<basalt_plugin_host::PluginInfo>, |st, a| {
+        commands::set_plugin_enabled(a.id, a.enabled, st)
+    }),
+    sync_ep!("set_setting", SetSettingArgs, (), |st, a| {
+        commands::set_setting(a.key, a.value, st)
+    }),
+    sync_ep!("set_snippet_enabled", SetSnippetEnabledArgs, crate::core::workspace::ThemeBundle, |st, a| {
+        commands::set_snippet_enabled(a.id, a.enabled, st)
+    }),
+    sync_ep!("set_tag_record", crate::workspace::TagRecordPatch, crate::workspace::TagRecord, |st, patch| {
+        commands::set_tag_record(patch, st)
+    }),
+    async_ep!("set_vault", PathArgs, commands::boot::BootResult, |st, a| commands::set_vault(a.path, st)),
+    sync_ep!("suggest", SuggestArgs, Vec<basalt_search::Suggestion>, commands::suggest),
+    sync_ep!("tag_delete", TagDeleteArgs, CountResult, |st, a| {
+        let count = commands::tag_delete(a.tag, st)?;
+        Ok(CountResult { count })
+    }),
+    sync_ep!("tag_rename", TagRenameArgs, CountResult, |st, a| {
+        let count = commands::tag_rename(a.old_tag, a.new_tag, st)?;
+        Ok(CountResult { count })
+    }),
+    async_ep!("toggle_task", ToggleTaskArgs, String, |st, a| {
+        commands::toggle_task(a.path, a.line_number, a.expected_line, a.status_sequence, st)
+    }),
+    sync_unit_ep!("undo_tag_rename", CountResult, |st| {
+        let count = commands::undo_tag_rename(st)?;
+        Ok::<_, crate::error::AppError>(CountResult { count })
+    }),
+    async_ep!("update_task", commands::tasks::UpdateTaskInput, (), |st, a| {
+        commands::update_task(a, st)
+    }),
+    sync_ep!("write_dev_report", WriteDevReportArgs, String, |_st, a| {
+        commands::write_dev_report(a.file_name, a.contents)
+    }),
+    sync_ep!("write_file", SaveNoteArgs, String, |st, a| commands::save_note(a.path, a.content, st)),
 ];
-
-pub type BulkHandler = for<'a> fn(
-    State<'a, crate::AppState>,
-    Value,
-) -> BoxFuture<'a, napi::Result<std::sync::Arc<[u8]>>>;
-
-pub struct BulkEndpointSpec {
-    pub name: &'static str,
-    pub id: u16,
-    pub args: &'static str,
-    pub handler: BulkHandler,
-}
 
 #[rustfmt::skip]
 pub static BULK_ENDPOINTS: &[BulkEndpointSpec] = &[
-    BulkEndpointSpec { name: "get_graph", id: 1001, args: "Value", handler: super::bulk::h_graph },
-    BulkEndpointSpec { name: "get_vault_tree", id: 1002, args: "Value", handler: super::bulk::h_tree },
+    bulk_async_ep!("get_graph", crate::commands::get_graph),
+    bulk_sync_ep!("get_vault_tree", crate::commands::get_vault_tree),
 ];
 
 pub fn find_bulk(name: &str) -> Option<&'static BulkEndpointSpec> {
@@ -895,15 +404,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn names_are_sorted_unique_and_ids_are_frozen() {
+    fn names_are_sorted_and_unique() {
         let mut names = ENDPOINTS.iter().map(|spec| spec.name).collect::<Vec<_>>();
-        names.sort_unstable();
+        let mut sorted = names.clone();
+        sorted.sort_unstable();
+        assert_eq!(names, sorted, "ENDPOINTS must stay sorted by name");
         names.dedup();
         assert_eq!(names.len(), ENDPOINTS.len(), "duplicate endpoint name");
-        let mut ids = ENDPOINTS.iter().map(|spec| spec.id).collect::<Vec<_>>();
-        ids.sort_unstable();
-        ids.dedup();
-        assert_eq!(ids.len(), ENDPOINTS.len(), "duplicate endpoint id");
     }
 
     #[test]

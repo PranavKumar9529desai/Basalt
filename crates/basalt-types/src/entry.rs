@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 /// Bytes read to decide text vs binary. One open + one read, never a full read.
 pub const SNIFF_BYTES: usize = 8192;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
 pub enum ContentKind {
     Text,
@@ -12,7 +12,7 @@ pub enum ContentKind {
 }
 
 /// What the backend knows about one vault path.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct EntryFacts {
     /// Content-derived document surface. `None` means "no document surface".

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 ///
 /// Serializes as `snake_case` (`"image"`, `"video"`, …) — that derive is the
 /// single source of the wire spelling, so there is no hand-written `as_str`.
-#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash, ts_rs::TS)]
 #[serde(rename_all = "snake_case")]
 pub enum FileType {
     Image,
@@ -21,7 +21,7 @@ pub enum FileType {
 }
 
 /// Metadata for a single non-markdown file in the vault.
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, ts_rs::TS)]
 pub struct AssetInfo {
     /// Canonical vault-relative path, e.g. `"assets/image.png"`.
     pub path: String,

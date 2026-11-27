@@ -158,8 +158,9 @@ export async function handleHostCommand(
 
     case 'open_in_system': {
       const target = args.path as string;
-      if (target) return shell.openPath(target);
-      return;
+      if (!target) return;
+      const safePath = (await coreHost.call('resolve_system_open_path', { path: target })) as string;
+      return shell.openPath(safePath);
     }
 
     case 'flush_and_close': {
