@@ -5,6 +5,8 @@
 //! evaluator treats as `Null` — DataView raises, but a single bad column must
 //! not abort a whole workspace query.
 
+use basalt_types::{TagKey, TagPattern};
+
 use super::scope::Scope;
 use super::value::{LinkValue, Value};
 use super::{apply_function, EvalCtx};
@@ -190,16 +192,13 @@ fn current_page<'a>(ctx: &'a EvalCtx) -> Option<&'a super::PageRow> {
     ctx.page().map(|(page, _)| page)
 }
 
+/// Tag comparisons go through the canonical identity and pattern types so a
+/// spelling that cannot be a tag cannot match one (ADR-108/109).
 fn tag_matches(pattern: &str, tag: &str) -> bool {
-    let pattern = pattern.trim_start_matches('#').to_lowercase();
-    if pattern.is_empty() {
+    let (Ok(pattern), Ok(tag)) = (TagPattern::parse(pattern), TagKey::parse(tag)) else {
         return false;
-    }
-    let tag = tag.trim_start_matches('#').to_lowercase();
-    tag == pattern
-        || tag
-            .strip_prefix(&pattern)
-            .is_some_and(|rest| rest.starts_with('/'))
+    };
+    pattern.matches(&tag)
 }
 
 fn has_tag(args: &[Value], ctx: &EvalCtx) -> bool {
@@ -313,9 +312,14 @@ fn base_contains(haystack: &Value, needle: &Value) -> bool {
 
 fn base_element_matches(item: &Value, needle: &Value) -> bool {
     if let (Value::Text(item), Value::Text(needle)) = (item, needle) {
-        let item = item.trim_start_matches('#').to_lowercase();
-        let needle = needle.trim_start_matches('#').to_lowercase();
-        return item == needle || item.starts_with(&format!("{needle}/"));
+        let item = item.strip_prefix('#').unwrap_or(item);
+        let needle = needle.strip_prefix('#').unwrap_or(needle);
+        // A list of tags compares through canonical identity; a list of
+        // arbitrary text is not a tag and keeps plain equality.
+        return match (TagPattern::parse(needle), TagKey::parse(item)) {
+            (Ok(pattern), Ok(key)) => pattern.matches(&key),
+            _ => item.to_lowercase() == needle.to_lowercase(),
+        };
     }
     item.compare(needle) == std::cmp::Ordering::Equal
 }

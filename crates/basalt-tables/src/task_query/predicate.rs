@@ -1,4 +1,4 @@
-use basalt_types::TaskData;
+use basalt_types::{TagKey, TagPattern, TaskData};
 use chrono::NaiveDate;
 
 use super::deps::TaskDepIndex;
@@ -58,7 +58,7 @@ pub(crate) enum Leaf {
         needle: String,
     },
     Tag {
-        needle: String,
+        pattern: TagPattern,
     },
     DependsOn {
         present: bool,
@@ -173,10 +173,10 @@ impl TaskPredicate {
                         TextOp::Equals => equals_ignore_case(value, needle),
                     }
                 }
-                Leaf::Tag { needle } => task.tags.iter().any(|t| {
-                    let t = t.trim_start_matches('#');
-                    t == needle || (t.starts_with(needle) && t[needle.len()..].starts_with('/'))
-                }),
+                Leaf::Tag { pattern } => task
+                    .tags
+                    .iter()
+                    .any(|t| TagKey::parse(t.as_str()).is_ok_and(|key| pattern.matches(&key))),
                 Leaf::DependsOn { present } => task.depends_on.is_empty() != *present,
                 Leaf::Recurrence { op, needle } => match op {
                     RecurrenceOp::Exists => task.recurrence.is_some(),
