@@ -325,6 +325,11 @@ export function isFoldableLine(state: EditorState, lineStart: number): boolean {
   if (settings.foldHeading && line.number < state.doc.lines) {
     const next = state.doc.line(line.number + 1);
     if (SETEXT_UNDERLINE.test(next.text)) return true;
+    if (/^> [^ !\-+\d]/.test(line.text) && next.text.startsWith("> ")) return true;
+    const quoteList = /^\s*>\s*([-*+] |\d+\. )/.exec(line.text);
+    const nextQuoteIndent = /^\s*>\s(\s*)/.exec(next.text)?.[1].length;
+    const quoteIndent = /^\s*>\s(\s*)/.exec(line.text)?.[1].length;
+    if (quoteList && nextQuoteIndent !== undefined && nextQuoteIndent > (quoteIndent ?? 0)) return true;
   }
   if (settings.foldIndent && line.number < state.doc.lines) {
     const base = firstNonWhitespaceColumn(state, line.text);
