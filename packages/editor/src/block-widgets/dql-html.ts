@@ -131,7 +131,10 @@ function renderTaskHtml(result: QueryResult): string {
   return `<ul class="cm-dql-task-list">${itemsHtml}</ul>${footer}`;
 }
 
-export function renderDqlResult(result: QueryResult): string {
+export function renderDqlResult(result: QueryResult, options: { rowLimit?: number; interactive?: boolean } = {}): string {
+  const limit = options.rowLimit ?? 100;
+  const truncated = result.rows.length > limit;
+  const visible = { ...result, rows: result.rows.slice(0, limit) };
   // LIST: 1 column "File" with type "link"
   const isList =
     result.columns.length === 1 &&
@@ -143,7 +146,8 @@ export function renderDqlResult(result: QueryResult): string {
     result.columns[0].type === "link" &&
     result.columns[1].name === "Task";
 
-  if (isList) return renderListHtml(result);
-  if (isTask) return renderTaskHtml(result);
-  return renderTableHtml(result);
+  const html = isList ? renderListHtml(visible) : isTask ? renderTaskHtml(visible) : renderTableHtml(visible);
+  return truncated
+    ? html.replace(/(<div class="cm-dql-footer">|$)/, '<button type="button" class="cm-dql-show-more">Show more</button>$1')
+    : html;
 }

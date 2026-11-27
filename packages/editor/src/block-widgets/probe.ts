@@ -6,7 +6,7 @@
 import type { EditorState } from "@codemirror/state";
 import type { SyntaxNodeRef } from "@lezer/common";
 import type { DecorationCollector, DecorationContext } from "../preview/types";
-import { renderModeFacet } from "../preview/render-mode";
+import { previewBuildModeFacet, renderModeFacet } from "../preview/render-mode";
 import {
   containerPrefixAt,
   projectText,
@@ -215,7 +215,11 @@ export function handleBlockWidgetsNode(
       from: node.from,
       to: node.to,
       mode:
-        ctx.state.facet(renderModeFacet) === "reading" ? "reading" : "live",
+        ctx.state.facet(previewBuildModeFacet) === "document"
+          ? "document"
+          : ctx.state.facet(renderModeFacet) === "reading"
+            ? "reading"
+            : "live",
       raw: probe.raw,
       revealed: false,
       write: (next) => writeText(prefix.text, next),

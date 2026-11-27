@@ -30,6 +30,7 @@ import { renderTaskRowMenu } from "./task-query-row-menu";
 export interface TaskQueryRenderOptions {
   /** Interactive surface (live preview): toolbar, row menus, buttons. */
   interactive?: boolean;
+  rowLimit?: number;
 }
 
 export function renderTaskQueryResult(
@@ -41,7 +42,10 @@ export function renderTaskQueryResult(
     return '<div class="cm-task-empty">No tasks found</div>';
   }
   const interactive = options.interactive === true;
-  const groups = buildTaskRowGroups(result, parsed);
+  const rowLimit = options.rowLimit ?? 100;
+  const windowed = result.rows.length > rowLimit;
+  const visibleResult = { ...result, rows: result.rows.slice(0, rowLimit) };
+  const groups = buildTaskRowGroups(visibleResult, parsed);
 
   let body: string;
   const render = parsed.display.view === "table" ? renderTable : renderRow;
@@ -67,15 +71,18 @@ export function renderTaskQueryResult(
   let footer = "";
   if (!parsed.display.hideTaskCount) {
     const shown =
-      result.total > result.rows.length
-        ? `${result.rows.length} of ${result.total} tasks`
+      result.total > visibleResult.rows.length
+        ? `${visibleResult.rows.length} of ${result.total} tasks`
         : `${result.total} task${result.total === 1 ? "" : "s"}`;
     footer = `<div class="cm-task-footer">${shown}</div>`;
   }
   if (parsed.unsupported.length > 0) {
     footer += `<div class="cm-task-unsupported">Unsupported: ${parsed.unsupported.map(escapeHtml).join(" · ")}</div>`;
   }
-  return `${toolbar}${body}${footer}`;
+  const more = windowed
+    ? `<button type="button" class="cm-task-show-more" data-tq-show-more>Show more</button>`
+    : "";
+  return `${toolbar}${body}${more}${footer}`;
 }
 
 function renderRow(row: TaskRowView, interactive: boolean): string {

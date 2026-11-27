@@ -106,7 +106,7 @@ export function pluginBlockWidgetSpec(
       probe.info === tag &&
       probe.bodyLength > 0,
     span: (source) => ({ from: source.from, to: source.to }),
-    height: () => -1,
+    height: () => 120,
     // The editor owns the caret: a click on the rendered block reveals the raw
     // source through `ui.reveal()`, and typing must reach the document.
     events: "editor",

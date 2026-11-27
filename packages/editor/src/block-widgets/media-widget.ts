@@ -113,7 +113,7 @@ function parseSource(source: BlockSource): ParsedMedia | null {
 
 function estimatedHeight(source: BlockSource): number {
   const parsed = parseSource(source);
-  if (!parsed) return -1;
+  if (!parsed) return 120;
   switch (parsed.kind) {
     case "audio":
       return 44;

@@ -134,7 +134,7 @@ export const codeCardSpec: BlockWidgetSpec<Node[]> = {
       load: () => highlight(code, source.info),
     };
   },
-  height: () => -1,
+  height: () => 120,
   reveal: "never",
   events: "own",
   mount: (source, ui) => {

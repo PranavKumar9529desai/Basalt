@@ -1,5 +1,10 @@
 import { type Extension, Facet } from "@codemirror/state";
 
+export type PreviewBuildMode = "window" | "document";
+export const previewBuildModeFacet = Facet.define<PreviewBuildMode, PreviewBuildMode>({
+  combine: (values) => values[0] ?? "window",
+});
+
 /**
  * How the shared live-preview engine renders a surface. Mirrors Obsidian's
  * view-mode vocabulary (reading view / live preview / source mode); a single
