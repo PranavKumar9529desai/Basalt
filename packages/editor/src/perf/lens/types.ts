@@ -92,6 +92,18 @@ export interface LensInternals {
   decorationRanges: number;
 }
 
+/** Window-scoped work counters, read from the canonical rebuild stats.
+ *  Reductions are null when their denominator is zero — no fabricated rate. */
+export interface LensRebuild {
+  builds: number;
+  nodesVisited: number;
+  docBytesVisited: number;
+  ranges: number;
+  widgetRanges: number;
+  domReuse: number | null;
+  eqHitRate: number | null;
+}
+
 export interface LensSnapshot {
   attached: boolean;
   totals: LensTotals;
@@ -100,6 +112,7 @@ export interface LensSnapshot {
   measures: Record<MeasureSite, number>;
   /** Per-spec ledger rollup, so consumers never re-derive it. */
   specSummary: readonly SpecSummary[];
+  rebuild: LensRebuild;
   internals: LensInternals | null;
   flags: readonly string[];
 }

@@ -203,7 +203,7 @@ paste frame bytes or base64 into context.
 | `preview_reflow` | renderer | yes | blurred-vs-focused geometry: does the reveal change any height (debug) |
 | `editor_move` | renderer | yes | one real keypress (arrows/Home/End, Enter, Tab, Escape, Space, + = - 0, Backspace/Delete); caret before/after in text and pixels |
 | `editor_select` | renderer | yes | place the caret by line, focus/blur the editor (debug) |
-| `lens_state` | renderer | no | editor recorder: update/measure counts, widget totals, signals |
+| `lens_state` | renderer | no | editor recorder: update/measure counts, widget totals, window rebuild signature, signals |
 | `lens_widgets` | renderer | no | per-spec widget lifecycle: rebuild vs reuse, DOM balance |
 | `lens_arm` | renderer | yes | attach/detach the recorder (`on:true/false`); arm, reproduce, read |
 | `context_menu_open` | renderer | yes | open the editor context menu through the editor's own handler (debug) |

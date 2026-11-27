@@ -63,6 +63,22 @@ export function formatLensReport(
     lines.push("");
   }
 
+  const r = snapshot.rebuild;
+  const ratio = (value: number | null) =>
+    value === null ? "n/a" : value.toFixed(3);
+  lines.push("## Rebuild signature", "");
+  lines.push(
+    "| measure | value |\n| --- | --- |\n" +
+      `| preview builds | ${r.builds} |\n` +
+      `| nodes visited | ${r.nodesVisited} |\n` +
+      `| document bytes | ${r.docBytesVisited} |\n` +
+      `| ranges emitted | ${r.ranges} |\n` +
+      `| widget-bearing ranges | ${r.widgetRanges} |\n` +
+      `| DOM reuse | ${ratio(r.domReuse)} |\n` +
+      `| identity hit rate | ${ratio(r.eqHitRate)} |`,
+  );
+  lines.push("");
+
   if (snapshot.internals) {
     const internals = snapshot.internals;
     lines.push("## Private CM state", "");

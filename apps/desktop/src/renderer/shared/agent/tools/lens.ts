@@ -50,6 +50,7 @@ export function lensState(): unknown {
   return {
     attached: snapshot.attached,
     totals: snapshot.totals,
+    rebuild: snapshot.rebuild,
     measureSites: snapshot.measures,
     internals: snapshot.internals,
     flags: clampList(snapshot.flags, 10).items,

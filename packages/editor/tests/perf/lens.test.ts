@@ -17,10 +17,17 @@ import {
 } from "../../src/perf/lens/measures";
 import { LENS_TABLE_DOC, mountLensView } from "../_helpers/lens-view";
 import { flushFrame } from "../../src/perf/lens/frame";
+import {
+  rebuildStats,
+  resetRebuildStats,
+  widgetDomReuse,
+  widgetEqHitRate,
+} from "../../src/perf/rebuild-stats";
 
 afterEach(() => {
   lens.detach();
   resetMeasureSites();
+  resetRebuildStats();
 });
 
 describe("recorder", () => {
@@ -41,7 +48,35 @@ describe("recorder", () => {
       expect(snap.totals.updates).toBeGreaterThan(0);
       expect(snap.totals.constructs).toBeGreaterThan(0);
       expect(snap.totals.eqHits).toBeGreaterThan(0);
-      expect(lens.formatReport()).toContain("| spec |");
+      expect(snap.rebuild).toEqual({
+        builds: rebuildStats.builds,
+        nodesVisited: rebuildStats.nodesVisited,
+        docBytesVisited: rebuildStats.docBytesVisited,
+        ranges: rebuildStats.ranges,
+        widgetRanges: rebuildStats.widgetRanges,
+        domReuse: widgetDomReuse(),
+        eqHitRate: widgetEqHitRate(),
+      });
+      expect(snap.rebuild.builds).toBeGreaterThan(0);
+      expect(snap.rebuild.nodesVisited).toBeGreaterThan(0);
+      const report = lens.formatReport();
+      expect(report).toContain("| spec |");
+      expect(report).toContain("## Rebuild signature");
+      expect(report).toContain(`| preview builds | ${snap.rebuild.builds} |`);
+      expect(report).toContain(`| nodes visited | ${snap.rebuild.nodesVisited} |`);
+      expect(report).toContain(
+        `| document bytes | ${snap.rebuild.docBytesVisited} |`,
+      );
+      expect(report).toContain(`| ranges emitted | ${snap.rebuild.ranges} |`);
+      expect(report).toContain(
+        `| widget-bearing ranges | ${snap.rebuild.widgetRanges} |`,
+      );
+      expect(report).toContain(
+        `| DOM reuse | ${snap.rebuild.domReuse?.toFixed(3) ?? "n/a"} |`,
+      );
+      expect(report).toContain(
+        `| identity hit rate | ${snap.rebuild.eqHitRate?.toFixed(3) ?? "n/a"} |`,
+      );
     } finally {
       view.destroy();
       host.remove();
@@ -93,10 +128,43 @@ describe("recorder", () => {
       lens.attach(view);
       view.dispatch({ changes: { from: LENS_TABLE_DOC.length, insert: "x" } });
       lens.flush();
-      expect(lens.snapshot().totals.docChanges).toBeGreaterThan(0);
+      const before = lens.snapshot();
+      expect(before.totals.docChanges).toBeGreaterThan(0);
+      expect(before.rebuild.builds).toBeGreaterThan(0);
+      expect(before.widgetEvents.length).toBeGreaterThan(0);
 
       lens.reset();
+      const after = lens.snapshot();
       expect(lens.isAttached()).toBe(true);
+      expect(after.totals.docChanges).toBe(0);
+      expect(after.widgetEvents).toHaveLength(0);
+      expect(Object.values(measureSites()).every((n) => n === 0)).toBe(true);
+      expect(after.rebuild).toEqual({
+        builds: 0,
+        nodesVisited: 0,
+        docBytesVisited: 0,
+        ranges: 0,
+        widgetRanges: 0,
+        domReuse: null,
+        eqHitRate: null,
+      });
+    } finally {
+      view.destroy();
+      host.remove();
+    }
+  });
+
+  it("arming starts a clean window instead of inheriting the last one", () => {
+    const { view, host } = mountLensView();
+    try {
+      lens.attach(view);
+      view.dispatch({ changes: { from: LENS_TABLE_DOC.length, insert: "x" } });
+      lens.flush();
+      expect(lens.snapshot().rebuild.builds).toBeGreaterThan(0);
+
+      lens.detach();
+      lens.attach(view);
+      expect(lens.snapshot().rebuild.builds).toBe(0);
       expect(lens.snapshot().totals.docChanges).toBe(0);
     } finally {
       view.destroy();

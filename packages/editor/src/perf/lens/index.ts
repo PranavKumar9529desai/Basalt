@@ -42,6 +42,12 @@ import {
   stopReplay,
 } from "./replay";
 import { formatLensReport } from "./report";
+import {
+  rebuildStats,
+  resetRebuildStats,
+  widgetDomReuse,
+  widgetEqHitRate,
+} from "../rebuild-stats";
 import type { LensSnapshot } from "./types";
 
 interface Session {
@@ -96,6 +102,15 @@ function snapshot(view?: EditorView): LensSnapshot {
     widgetEvents: widgetEvents(),
     measures: measureSites(),
     specSummary: summarizeSpecs(widgetEvents()),
+    rebuild: {
+      builds: rebuildStats.builds,
+      nodesVisited: rebuildStats.nodesVisited,
+      docBytesVisited: rebuildStats.docBytesVisited,
+      ranges: rebuildStats.ranges,
+      widgetRanges: rebuildStats.widgetRanges,
+      domReuse: widgetDomReuse(),
+      eqHitRate: widgetEqHitRate(),
+    },
     internals: internals?.internals ?? null,
     flags: [
       ...evaluate({
@@ -144,6 +159,7 @@ function attach(view: EditorView): void {
   setMeasuresEnabled(true);
   resetMeasureSites();
   resetInternals();
+  resetRebuildStats();
   clearWidgetEvents();
   session = {
     view,
@@ -185,6 +201,8 @@ function toggle(view: EditorView): boolean {
 function reset(): void {
   clearWidgetEvents();
   resetMeasureSites();
+  resetInternals();
+  resetRebuildStats();
   if (session) {
     stopFrames();
     startFrames();
@@ -247,6 +265,7 @@ export type {
   FrameRecord,
   WidgetEvent,
   SpecSummary,
+  LensRebuild,
 } from "./types";
 export type { DocViewNode, OverlayRect } from "./docview";
 export type { ReplayStep } from "./replay";
