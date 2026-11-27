@@ -56,12 +56,18 @@ interface LensStatePayload {
   specs?: unknown[];
 }
 
+interface ClampedList<T> {
+  items: T[];
+  total: number;
+  truncated: boolean;
+}
+
 interface LensWidgetsPayload {
   attached: boolean;
-  specs: unknown[];
+  specs: ClampedList<unknown>;
   flags: string[];
   phaseSpans: PhaseSpanPayload[];
-  recentEvents: { items: unknown[]; total: number; truncated: boolean };
+  recentEvents: ClampedList<unknown>;
 }
 
 const PHASES = new Set(["preview-build", "preview-window", "widget-dom", "measure"]);
@@ -98,7 +104,10 @@ check("Lens armed on the live view", armed.attached === true, JSON.stringify(arm
 
 const caret = editor.cursor ?? { line: 1, column: 1 };
 await api.call("editor_select", { path, line: caret.line, column: caret.column, focus: true });
-await api.call("editor_move", { path, key: "Space" });
+// `editor_move` dispatches a keydown through the editor keymap. `Space` has no
+// binding and inserts nothing; `Enter` is a bound edit, so the frame carries a
+// real document change for Lens to record.
+await api.call("editor_move", { path, key: "Enter" });
 
 const state = await waitFor(
   "Lens observed a rebuilt window",
@@ -152,7 +161,13 @@ check(
 );
 
 const widgets = await api.call<LensWidgetsPayload>("lens_widgets", {});
-check("lens_widgets keeps per-spec lifecycle detail", widgets.attached === true && Array.isArray(widgets.specs), JSON.stringify(widgets.specs?.length));
+check(
+  "lens_widgets keeps per-spec lifecycle detail",
+  widgets.attached === true &&
+    Array.isArray(widgets.specs?.items) &&
+    Number.isFinite(widgets.specs?.total),
+  JSON.stringify({ total: widgets.specs?.total, items: widgets.specs?.items?.length }),
+);
 check(
   "widget tool reads the same flags and spans",
   Array.isArray(widgets.flags) && Array.isArray(widgets.phaseSpans) && !!widgets.recentEvents,
