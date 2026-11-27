@@ -15,18 +15,28 @@ pub struct FrontmatterBounds {
     pub body_start: usize,
 }
 
+/// True when `input` starts with a strict frontmatter opener, whether or not
+/// the block closes. Lets callers distinguish an unterminated block from a
+/// note with no frontmatter at all without restating the opener grammar.
+#[must_use]
+pub fn has_frontmatter_opener(input: &str) -> bool {
+    let head = input.strip_prefix('\u{feff}').unwrap_or(input);
+    head.starts_with("---\n") || head.starts_with("---\r\n")
+}
+
 /// Returns the strict frontmatter boundaries of `input`, or `None` when the
 /// note has no well-formed frontmatter block.
 #[must_use]
 pub fn frontmatter_bounds(input: &str) -> Option<FrontmatterBounds> {
+    if !has_frontmatter_opener(input) {
+        return None;
+    }
     let bom = if input.starts_with('\u{feff}') { 3 } else { 0 };
     let head = &input[bom..];
-    let open_end = if head.starts_with("---\n") {
-        bom + 4
-    } else if head.starts_with("---\r\n") {
+    let open_end = if head.starts_with("---\r\n") {
         bom + 5
     } else {
-        return None;
+        bom + 4
     };
 
     let bytes = input.as_bytes();
@@ -51,7 +61,19 @@ pub fn frontmatter_bounds(input: &str) -> Option<FrontmatterBounds> {
 
 #[cfg(test)]
 mod tests {
-    use super::{frontmatter_bounds, FrontmatterBounds};
+    use super::{frontmatter_bounds, has_frontmatter_opener, FrontmatterBounds};
+
+    #[test]
+    fn strict_opener_detection() {
+        assert!(has_frontmatter_opener("---\nbody"));
+        assert!(has_frontmatter_opener("---\r\nbody"));
+        assert!(has_frontmatter_opener("\u{feff}---\nbody"));
+        assert!(!has_frontmatter_opener("--- \nbody"));
+        assert!(!has_frontmatter_opener(" ---\nbody"));
+        assert!(!has_frontmatter_opener("----\nbody"));
+        assert!(!has_frontmatter_opener("\n---\nbody"));
+        assert!(!has_frontmatter_opener("---"));
+    }
 
     /// The single table pinning the strict grammar at the public interface.
     #[test]

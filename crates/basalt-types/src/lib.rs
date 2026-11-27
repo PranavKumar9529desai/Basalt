@@ -30,7 +30,7 @@ pub use frontmatter::{
     FrontmatterValue, PropertyType, BLOB_VERSION, TAG_CHECKBOX, TAG_DATE, TAG_DATETIME, TAG_LINK,
     TAG_LIST, TAG_NULL, TAG_NUMBER, TAG_TEXT,
 };
-pub use frontmatter_bounds::{frontmatter_bounds, FrontmatterBounds};
+pub use frontmatter_bounds::{frontmatter_bounds, has_frontmatter_opener, FrontmatterBounds};
 pub use metadata::{FileMetadata, Span};
 pub use search::{
     ContextLine, FileMatch, FileResult, Highlight, LineMatch, SearchContentResult, SearchOptions,

@@ -13,6 +13,8 @@ mod metadata;
 
 pub use error::{KanbanError, KanbanResult};
 
+use basalt_types::{frontmatter_bounds, has_frontmatter_opener};
+
 use crate::types::{Archive, Card, KanbanBoard, Lane, LaneEntry};
 use line_recognizers::*;
 use metadata::*;
@@ -23,27 +25,25 @@ use metadata::*;
 pub fn parse_kanban(content: &str) -> KanbanResult<KanbanBoard> {
     let mut board = KanbanBoard::default();
 
+    // ── Frontmatter ───────────────────────────────────────────────────────
+    // Absolute byte bounds keep the captured block verbatim (BOM, CRLF and a
+    // `...` closer included) and leave the body starting exactly where the
+    // strict rule says it does. A strict opener with no close is still an
+    // unterminated block; anything else has no frontmatter at all.
+    let (fm_end, body) = match frontmatter_bounds(content) {
+        Some(bounds) => (bounds.body_start, &content[bounds.body_start..]),
+        None if has_frontmatter_opener(content) => {
+            return Err(KanbanError::UnterminatedFrontmatter)
+        }
+        None => (0, content),
+    };
+    if fm_end > 0 {
+        board.frontmatter = Some(content[..fm_end].to_string());
+    }
+
     // Lines keep their trailing '\n' so serialization is a pure verbatim
     // concatenation. The final line of the file may lack one.
-    let mut raw_lines: Vec<String> = content.split_inclusive('\n').map(str::to_string).collect();
-
-    // ── Frontmatter (must be the very first thing) ────────────────────────
-    if matches!(raw_lines.first().map(|s| s.trim_end()), Some("---")) {
-        let mut close_idx = None;
-        for (idx, line) in raw_lines.iter().enumerate() {
-            if idx > 0 && line.trim_end() == "---" {
-                close_idx = Some(idx);
-                break;
-            }
-        }
-        match close_idx {
-            Some(idx) => {
-                board.frontmatter = Some(raw_lines[..=idx].concat());
-                raw_lines.drain(..=idx);
-            }
-            None => return Err(KanbanError::UnterminatedFrontmatter),
-        }
-    }
+    let raw_lines: Vec<String> = body.split_inclusive('\n').map(str::to_string).collect();
 
     // ── Body walk ─────────────────────────────────────────────────────────
     // `raw_pending` accumulates stray/blank lines until the next structural
