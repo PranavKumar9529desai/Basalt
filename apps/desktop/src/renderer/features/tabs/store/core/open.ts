@@ -58,6 +58,7 @@ function reconcileIncoming(
   set: (fn: (s: TabsState) => Partial<TabsState>) => void,
   tabId: TabId,
   note: OpenableTabInput,
+  activate = false,
 ): void {
   set((s) => {
     const existing = s.tabs[tabId];
@@ -80,6 +81,24 @@ function reconcileIncoming(
     }
     if (note.viewState && !existing.viewState) {
       updated = { ...updated, viewState: note.viewState };
+    }
+    if (activate) {
+      const leaf = findLeafByTab(s.root, tabId);
+      if (leaf) {
+        updated = { ...updated, lastAccessedAt: nowMs(), isDeferred: false };
+        return {
+          root: mapLeaf(s.root, leaf.id, (l) => ({
+            ...l,
+            tabGroup: { ...l.tabGroup, activeTabId: tabId },
+          })),
+          activePaneId: leaf.id,
+          tabs: {
+            ...s.tabs,
+            [tabId]: updated,
+          },
+          persistVersion: s.persistVersion + 1,
+        };
+      }
     }
     if (updated === existing) return s;
     return {
@@ -253,8 +272,7 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
     );
     if (existing) {
       if (findLeafByTab(state.root, existing.id)) {
-        reconcileIncoming(set, existing.id, note);
-        get().activateTab(existing.id);
+        reconcileIncoming(set, existing.id, note, true);
         return existing.id;
       }
       // Orphan (no pane references it): drop it and continue to a fresh open.
