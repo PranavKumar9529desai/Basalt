@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   invoke: vi.fn().mockResolvedValue(undefined),
-  flushAllDirty: vi.fn().mockResolvedValue(undefined),
-  flushWorkingCopies: vi.fn().mockResolvedValue(undefined),
+  flushAllDirty: vi.fn().mockResolvedValue([]),
+  flushWorkingCopies: vi.fn().mockResolvedValue([]),
   flushWorkspaceSaveNow: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -42,12 +42,21 @@ describe("flushBeforeQuit", () => {
     expect(mocks.invoke).toHaveBeenCalledWith("flush_and_close");
   });
 
-  it("still closes the window when a flush throws", async () => {
+  it("keeps the window open when a document is still dirty after flush", async () => {
     mocks.invoke.mockClear();
-    mocks.flushAllDirty.mockRejectedValueOnce(new Error("disk full"));
+    mocks.flushAllDirty.mockResolvedValueOnce(["a.md"]);
 
     await flushBeforeQuit();
 
-    expect(mocks.invoke).toHaveBeenCalledWith("flush_and_close");
+    expect(mocks.invoke).not.toHaveBeenCalledWith("flush_and_close");
+  });
+
+  it("keeps the window open when a working copy is still dirty after flush", async () => {
+    mocks.invoke.mockClear();
+    mocks.flushWorkingCopies.mockResolvedValueOnce(["board.kanban"]);
+
+    await flushBeforeQuit();
+
+    expect(mocks.invoke).not.toHaveBeenCalledWith("flush_and_close");
   });
 });

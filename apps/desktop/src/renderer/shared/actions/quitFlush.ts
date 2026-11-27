@@ -24,16 +24,23 @@ export async function flushBeforeQuit(): Promise<void> {
   try {
     await Promise.race([
       (async () => {
-        await Promise.all([
+        const [documents, copies] = await Promise.all([
           editorControllerRegistry.flushAllDirty(),
           workingCopyRegistry.flushAllDirty(),
         ]);
+        const unsaved = [...documents, ...copies];
+        if (unsaved.length > 0) {
+          throw new Error(`unsaved after flush: ${unsaved.join(", ")}`);
+        }
         await flushWorkspaceSaveNow({ immediate: true });
       })(),
       new Promise<void>((resolve) => setTimeout(resolve, QUIT_FLUSH_TIMEOUT_MS)),
     ]);
   } catch (error) {
-    console.error("[quit] flush before close failed:", error);
+    // The close request was intercepted, so leaving the window open is safe:
+    // the user can retry instead of losing edits the write did not reach disk.
+    console.error("[quit] keeping the window open:", error);
+    return;
   }
   try {
     await invoke("flush_and_close");

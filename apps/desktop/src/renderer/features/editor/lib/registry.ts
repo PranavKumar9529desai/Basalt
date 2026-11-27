@@ -256,14 +256,22 @@ class EditorControllerRegistry {
    * Used by the quit handshake: the webview is the only owner of unsaved edits
    * and the window is about to be destroyed.
    */
-  async flushAllDirty(): Promise<void> {
+  async flushAllDirty(): Promise<string[]> {
+    const controllers = [...this.controllers.values()];
     const paths = new Set<string>();
-    for (const controller of this.controllers.values()) {
+    for (const controller of controllers) {
       for (const path of controller.getDirtyDocPaths?.() ?? []) paths.add(path);
     }
     // Save directly: the panes just TOLD us these are dirty, so the
     // "is it dirty?" pre-check inside flushPathIfDirty is redundant here.
     await Promise.all([...paths].map((path) => this.savePath(path)));
+    const stillDirty = new Set<string>();
+    for (const controller of controllers) {
+      for (const path of controller.getDirtyDocPaths?.() ?? []) {
+        stillDirty.add(path);
+      }
+    }
+    return [...stillDirty];
   }
 
   /**

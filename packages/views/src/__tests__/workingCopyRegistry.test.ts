@@ -84,7 +84,10 @@ describe("WorkingCopyRegistry", () => {
     const failingFlush = vi
       .fn()
       .mockRejectedValue(new Error("Disk write failed"));
-    const successfulFlush = vi.fn().mockResolvedValue(undefined);
+    let successDirty = true;
+    const successfulFlush = vi.fn().mockImplementation(async () => {
+      successDirty = false;
+    });
 
     const consoleError = vi
       .spyOn(console, "error")
@@ -99,15 +102,16 @@ describe("WorkingCopyRegistry", () => {
     registry.register({
       id: "tab-2",
       path: "success.kanban",
-      isDirty: () => true,
+      isDirty: () => successDirty,
       flush: successfulFlush,
     });
 
-    await registry.flushAllDirty();
+    const failed = await registry.flushAllDirty();
 
     expect(failingFlush).toHaveBeenCalledTimes(1);
     expect(successfulFlush).toHaveBeenCalledTimes(1);
     expect(consoleError).toHaveBeenCalled();
+    expect(failed).toEqual(["fail.canvas"]);
 
     consoleError.mockRestore();
   });
