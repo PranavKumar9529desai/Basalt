@@ -9,10 +9,14 @@
  * `tree.iterate({from,to})` is not enough).
  *
  * This module owns the walk skeleton: fast-skips, heading-7 candidate
- * tracking, code-block handling, the monotonic containment check, the
- * `ensureSyntaxTree` budget, and the pipeline tail (frontmatter fallback,
- * heading-7 line classes, tag marks, range sort). Node-type category dispatch
- * lives in `./dispatch`.
+ * tracking, code-block handling, the monotonic containment check, the parse
+ * frontier decision, and the pipeline tail (frontmatter fallback, heading-7
+ * line classes, tag marks, range sort). Node-type category dispatch lives in
+ * `./dispatch`.
+ *
+ * The live engine reads the incremental tree CodeMirror already maintains;
+ * forcing a parse stays off the edit path. `ensureSyntaxTree` is opt-in for
+ * the export snapshot and for explicit test fixtures that request a budget.
  */
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import type { EditorState } from "@codemirror/state";
@@ -37,11 +41,7 @@ import {
   blockWidgetsFor,
   handleBlockWidgetsNode,
 } from "../../block-widgets/registry";
-import {
-  FULL_PARSE_BUDGET_MS,
-  PARSE_BUDGET_MS,
-  PARSE_LOOKAHEAD_CHARS,
-} from "./constants";
+import { FULL_PARSE_BUDGET_MS, PARSE_LOOKAHEAD_CHARS } from "./constants";
 import { makeCollector } from "./range-collector";
 import { iterateWindow, clampWindow, type PreviewWindow } from "./window";
 import { noteDocBytes, rebuildStats } from "../../perf/rebuild-stats";
@@ -103,20 +103,25 @@ export function buildPreviewWindow(
     });
   }
 
-  // Parse only as far as the window needs. Large notes are budgeted to ~1
-  // frame; when the budget is hit we decorate the parsed prefix (frontier
-  // clamp below) and the view plugin rebuilds when the background parse grows
-  // the tree.
-  const budget =
-    opts.budgetMs ?? (documentMode ? FULL_PARSE_BUDGET_MS : PARSE_BUDGET_MS);
-  // Lookahead gives scroll headroom (Obsidian uses viewport.to + 2000): the
-  // parse often finishes this frame, so the next screenful is already built.
+  // Deferred parse readiness (ADR-0122): a keystroke reads the incremental
+  // tree as-is. The editor schedules parse completion in a measure phase and
+  // rebuilds when the tree advances. Only the export snapshot and explicit
+  // fixtures pass `budgetMs`, which opts into a forced parse.
+  // Lookahead gives scroll headroom (Obsidian uses viewport.to + 2000); it is
+  // used as the forced-parse target, not as a reason to parse during editing.
   const parseTo = documentMode
     ? doc.length
     : Math.min(doc.length, w.to + PARSE_LOOKAHEAD_CHARS);
-  const completeTree = ensureSyntaxTree(state, Math.max(parseTo, 1), budget);
-  const tree = completeTree ?? syntaxTree(state);
-  const complete = completeTree !== null;
+  const forceBudget = documentMode
+    ? (opts.budgetMs ?? FULL_PARSE_BUDGET_MS)
+    : opts.budgetMs;
+  const forced =
+    forceBudget === undefined
+      ? undefined
+      : ensureSyntaxTree(state, Math.max(parseTo, 1), forceBudget);
+  const tree = forced ?? syntaxTree(state);
+  const complete =
+    forceBudget === undefined ? tree.length >= w.to : forced !== null;
   if (tree.length === 0 || tree.length <= w.from) {
     if (import.meta.env.DEV && editorBenchmarkState.debug) {
       console.log(
