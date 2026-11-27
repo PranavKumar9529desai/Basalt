@@ -50,6 +50,12 @@ interface LensStatePayload {
   attached: boolean;
   totals: { docChanges: number; frames: number; [key: string]: number };
   rebuild: LensRebuildPayload;
+  perKeystroke?: {
+    keystrokes: number;
+    buildsPerKey: number;
+    rangesPerKey: number;
+    docBytesPerKey: number;
+  };
   measureSites: Record<string, number>;
   phaseSpans: PhaseSpanPayload[];
   flags: string[];
@@ -136,6 +142,25 @@ check(
     (rebuild.domReuse === null || numeric(rebuild.domReuse)) &&
     (rebuild.eqHitRate === null || numeric(rebuild.eqHitRate)),
   JSON.stringify(rebuild),
+);
+
+const perKey = state.perKeystroke;
+check(
+  "lens_state reports rebuild counts, ranges and doc bytes per keystroke",
+  !!perKey &&
+    numeric(perKey.keystrokes) &&
+    perKey.keystrokes > 0 &&
+    perKey.keystrokes === state.totals.docChanges &&
+    numeric(perKey.buildsPerKey) &&
+    perKey.buildsPerKey > 0 &&
+    numeric(perKey.rangesPerKey) &&
+    perKey.rangesPerKey >= 0 &&
+    numeric(perKey.docBytesPerKey) &&
+    perKey.docBytesPerKey >= 0 &&
+    Math.abs(perKey.buildsPerKey - rebuild.builds / perKey.keystrokes) < 0.01 &&
+    Math.abs(perKey.rangesPerKey - rebuild.ranges / perKey.keystrokes) < 0.01 &&
+    Math.abs(perKey.docBytesPerKey - rebuild.docBytesVisited / perKey.keystrokes) < 1,
+  JSON.stringify(perKey),
 );
 
 check("named flags are strings carrying an observation", Array.isArray(state.flags), JSON.stringify(state.flags));

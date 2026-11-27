@@ -41,7 +41,10 @@ it and the catalog table below stays checked against the tool descriptions.
   frame and measure counts, and the window rebuild signature returned by
   `lens_state` — preview builds, syntax nodes visited, document bytes
   materialised, ranges emitted, widget-bearing ranges, DOM reuse and identity
-  hit rate. Its named structural flags (`full-document-walk`, `range-churn`,
+  hit rate. Its `perKeystroke` block divides rebuild builds, ranges and parsed
+  document bytes by the document changes Lens observed, so regressions are
+  visible on a live instance without a second counter store. Its named
+  structural flags (`full-document-walk`, `range-churn`,
   `dom-churn`) carry the observed numbers; diagnostic phase spans are labelled
   at the seams Basalt owns and are never quoted as benchmark numbers. Outside
   its reach: CPU attribution, other views and cross-machine cost — use
@@ -115,9 +118,11 @@ overlapping replaces, and a real keystroke keeps it consistent.
 Lens on the live view, types one real keystroke and asserts the shared snapshot
 is readable through both `lens_state` and `lens_widgets`: rebuild counters, the
 named structural flags with observed numbers, and diagnostic phase spans at
-owned seams. A note with no editor or a recorder that cannot arm fails instead
-of passing vacuously; there are no elapsed-time assertions, because the cost
-gate lives in the benchmark harness.
+owned seams. It also reads `lens_state.perKeystroke` — builds, ranges and
+parsed document bytes per observed document change — and checks them against
+the shared rebuild counters. A note with no editor or a recorder that cannot
+arm fails instead of passing vacuously; there are no elapsed-time assertions,
+because the cost gate lives in the benchmark harness.
 
 ```bash
 bun run agent:run scripts/agent/scenarios/editor-lens-probe.ts [--note path.md]
@@ -242,7 +247,7 @@ paste frame bytes or base64 into context.
 | `preview_reflow` | renderer | yes | blurred-vs-focused geometry: does the reveal change any height (debug) |
 | `editor_move` | renderer | yes | one real keypress (arrows/Home/End, Enter, Tab, Escape, Space, + = - 0, Backspace/Delete); caret before/after in text and pixels |
 | `editor_select` | renderer | yes | place the caret by line, focus/blur the editor (debug) |
-| `lens_state` | renderer | no | editor recorder: update/measure counts, window rebuild signature (nodes, bytes, ranges, reuse), named whole-note-walk flags with numbers, diagnostic phase spans |
+| `lens_state` | renderer | no | editor recorder: update/measure counts, window rebuild signature (nodes, bytes, ranges, reuse), per-keystroke builds/ranges/docBytes, named whole-note-walk flags with numbers, diagnostic phase spans |
 | `lens_widgets` | renderer | no | per-spec widget lifecycle: rebuild vs reuse, DOM balance, the same rebuild block (nodes visited, bytes materialised, ranges, reuse) and flags/spans, bounded recent events |
 | `lens_arm` | renderer | yes | attach/detach the recorder (`on:true/false`); arm, reproduce, read |
 | `context_menu_open` | renderer | yes | open the editor context menu through the editor's own handler (debug) |

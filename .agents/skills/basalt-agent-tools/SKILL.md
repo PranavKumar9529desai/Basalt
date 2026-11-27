@@ -74,8 +74,9 @@ path and read each pane's settled status, rendered rows, and preview
 status/chars/first line), `lens_state` and `lens_widgets` (editor
 recorder: update/measure counts, the window rebuild signature — builds, nodes
 visited, bytes materialised, ranges, widget-bearing ranges, reuse rates —
-named structural flags with observed numbers, diagnostic phase spans, and
-per-spec widget rebuild-vs-reuse),
+`lens_state` also reports rebuild builds, ranges and parsed bytes per observed
+keystroke; plus named structural flags with observed numbers, diagnostic
+phase spans, and per-spec widget rebuild-vs-reuse),
 `preview_state` (the live-preview build: focus, counts, concealed ranges with
 text + atomicity, overlapping replaces), `preview_reflow` (blurred-vs-focused
 layout geometry), `editor_select` (caret by line/column, focus/blur),
@@ -108,7 +109,10 @@ pointer in the glossary and this summary agree with it and with the catalog.
   frame and measure counts, and the window rebuild signature returned by
   `lens_state` — preview builds, syntax nodes visited, document bytes
   materialised, ranges emitted, widget-bearing ranges, DOM reuse and identity
-  hit rate. Its named structural flags (`full-document-walk`, `range-churn`,
+  hit rate. Its `perKeystroke` block divides rebuild builds, ranges and parsed
+  document bytes by the document changes Lens observed, so regressions are
+  visible on a live instance without a second counter store. Its named
+  structural flags (`full-document-walk`, `range-churn`,
   `dom-churn`) carry observed numbers; diagnostic phase spans are labelled at
   owned seams and are never quoted as benchmark numbers. Outside its reach:
   CPU attribution, other views and cross-machine cost — use `agent:profile` or
@@ -125,8 +129,10 @@ probe; `scripts/agent/scenarios/editor-perf-shot.ts` captures the final editor
 still. `scripts/agent/scenarios/editor-lens-probe.ts` is the permanent Lens coverage
 probe: it arms Lens on the live view, types one real keystroke and asserts that
 both `lens_state` and `lens_widgets` expose the shared rebuild block, the named
-flags and the diagnostic spans, then detaches. A missing editor or a recorder
-that cannot arm fails the probe; it makes no elapsed-time assertions.
+flags and the diagnostic spans, then detaches. It also checks `lens_state`'s
+per-keystroke builds, ranges and parsed bytes against the shared counters. A
+missing editor or a recorder that cannot arm fails the probe; it makes no
+elapsed-time assertions.
 
 ```bash
 bun run agent:run scripts/agent/scenarios/editor-lens-probe.ts [--note path.md]

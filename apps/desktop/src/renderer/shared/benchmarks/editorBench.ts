@@ -142,9 +142,69 @@ export function deepRowsToStatRows(rows: DeepBenchmarkRow[]): StatRow[] {
       p95Ms: r.frameP95Ms,
       maxMs: r.frameMaxMs,
       budgetMs: EDITOR_FRAME_BUDGET_MS,
-      note: `dispatch p95=${r.dispatchP95Ms.toFixed(2)}ms, builds=${r.buildsPerKey.toFixed(2)}, measures=${r.measuresPerKey.toFixed(2)}`,
+      note: `dispatch p95=${r.dispatchP95Ms.toFixed(2)}ms, frame p95=${r.frameP95Ms.toFixed(2)}ms, builds/key=${r.buildsPerKey.toFixed(2)}, ranges/key=${r.rangesPerKey.toFixed(1)}, docBytes/key=${r.docBytesPerKey.toFixed(0)}, measures/key=${r.measuresPerKey.toFixed(2)}`,
     };
   });
+}
+
+/**
+ * State repeated 25k `editor-isolation` runs as observed min–max ranges for
+ * the metrics a Stage 1 verdict needs. A single run is one sample, not a
+ * spread; gate verdicts stay in the harness rather than in this table.
+ */
+export function formatIsolationRunRanges(
+  results: readonly DeepBenchmarkResult[],
+): string {
+  const groups = new Map<string, DeepBenchmarkRow[]>();
+  for (const result of results) {
+    for (const row of result.rows) {
+      if (row.error) continue;
+      const tier = `${row.variant ? `${row.variant}:` : `${row.profile}:`}${formatSizeTier(row.sizeBytes)}`;
+      const key = `${tier}|${row.scenario}`;
+      const group = groups.get(key) ?? [];
+      group.push(row);
+      groups.set(key, group);
+    }
+  }
+  const range = (values: number[], digits: number) => {
+    const low = Math.min(...values);
+    const high = Math.max(...values);
+    const fmt = (value: number) => value.toFixed(digits);
+    return low === high ? fmt(low) : `${fmt(low)}–${fmt(high)}`;
+  };
+  const lines = [
+    "# Editor isolation — ranges across runs",
+    "",
+    `- runs: ${results.length}`,
+    "- Observed min–max per tier and phase; gate verdicts come from the harness, not this table.",
+    "",
+    "| tier | phase | runs | dispatch p95 (ms) | frame p95 (ms) | builds/key | ranges/key | docBytes/key |",
+    "| --- | --- | ---: | --- | --- | --- | --- | --- |",
+  ];
+  for (const [key, rows] of groups) {
+    const separator = key.indexOf("|");
+    const tier = key.slice(0, separator);
+    const phase = key.slice(separator + 1);
+    lines.push(
+      `| ${tier} | ${phase} | ${rows.length} | ${range(
+        rows.map((r) => r.dispatchP95Ms),
+        2,
+      )} | ${range(
+        rows.map((r) => r.frameP95Ms),
+        2,
+      )} | ${range(
+        rows.map((r) => r.buildsPerKey),
+        2,
+      )} | ${range(
+        rows.map((r) => r.rangesPerKey),
+        1,
+      )} | ${range(
+        rows.map((r) => r.docBytesPerKey),
+        0,
+      )} |`,
+    );
+  }
+  return `${lines.join("\n")}\n`;
 }
 
 /**

@@ -5,6 +5,7 @@ import type { LayoutProbeRow } from "@workspace/editor/layout-probe";
 import {
   deepRowsToStatRows,
   formatEditorReport,
+  formatIsolationRunRanges,
   layoutRowsToStatRows,
   waitForBenchEditorReady,
 } from "./editorBench";
@@ -113,6 +114,9 @@ describe("editorBench stat row mappers", () => {
       budgetMs: 16.67,
       note: "ERROR: Error: boom",
     });
+    expect(rows[0]?.note).toBe(
+      "dispatch p95=3.40ms, frame p95=14.20ms, builds/key=1.00, ranges/key=120.0, docBytes/key=102400, measures/key=0.50",
+    );
   });
 
   it("maps layout probe rows to StatRow entries", () => {
@@ -156,6 +160,53 @@ describe("editorBench stat row mappers", () => {
         note: "dispatch p95=3.10ms, measures/key=1.50",
       },
     ]);
+  });
+});
+
+describe("formatIsolationRunRanges", () => {
+  it("states dispatch, frame and structural metrics as ranges across runs", () => {
+    const md = formatIsolationRunRanges([
+      {
+        rows: [
+          makeDeepRow({
+            variant: "base",
+            sizeBytes: 1024 * 1024,
+            dispatchP95Ms: 23.1,
+            frameP95Ms: 31.1,
+            buildsPerKey: 1.04,
+            rangesPerKey: 2400,
+            docBytesPerKey: 120000,
+          }),
+        ],
+        specSummary: [],
+      },
+      {
+        rows: [
+          makeDeepRow({
+            variant: "base",
+            sizeBytes: 1024 * 1024,
+            dispatchP95Ms: 27.4,
+            frameP95Ms: 35.2,
+            buildsPerKey: 0.2,
+            rangesPerKey: 1500,
+            docBytesPerKey: 90000,
+          }),
+          makeDeepRow({
+            variant: "broken",
+            sizeBytes: 1024 * 1024,
+            error: "Error: boom",
+          }),
+        ],
+        specSummary: [],
+      },
+    ]);
+
+    expect(md).toContain("- runs: 2");
+    expect(md).toContain(
+      "| base:1MB | prose-type | 2 | 23.10–27.40 | 31.10–35.20 | 0.20–1.04 | 1500.0–2400.0 | 90000–120000 |",
+    );
+    expect(md).not.toContain("broken");
+    expect(md).not.toContain("ERROR");
   });
 });
 
