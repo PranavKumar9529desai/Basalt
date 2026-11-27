@@ -21,6 +21,7 @@ import {
   keystrokesForSize,
 } from "./fixtures";
 import { lens } from "./lens/index";
+import { mergeSpecSummaries } from "./lens/specs";
 import type { MeasureSite, SpecSummary } from "./lens/types";
 import {
   rebuildStats,
@@ -71,6 +72,8 @@ export interface DeepBenchmarkRow {
 
   measuresPerKey: number;
   measureSites: Record<MeasureSite, number>;
+  /** Spec timings captured before this row's measurement window was cleared. */
+  specSummary: SpecSummary[];
 
   heapDeltaKB: number | null;
   domNodeDelta: number | null;
@@ -232,6 +235,7 @@ function errorRow(
       "embed-media": 0,
       capabilities: 0,
     },
+    specSummary: [],
     heapDeltaKB: null,
     domNodeDelta: null,
   };
@@ -273,7 +277,6 @@ export async function runDeepBenchmark(
 
   const prevActive = editorBenchmarkState.active;
   editorBenchmarkState.active = true;
-  let specSummary: SpecSummary[] = [];
 
   try {
     if (opts.extensions) {
@@ -334,6 +337,9 @@ export async function runDeepBenchmark(
 
             const resAfter = editorPerfDriver.captureResources(view);
             const lensSnap = lens.snapshot();
+            // Read the ledger while this row's window is still live: the next
+            // scenario calls lens.reset() and the suite detaches on exit.
+            const specSummary = lens.specSummary();
 
             dispatchSamples.sort((a, b) => a - b);
             frameSamples.sort((a, b) => a - b);
@@ -371,6 +377,7 @@ export async function runDeepBenchmark(
 
               measuresPerKey: editorPerfDriver.getMeasureCount() / n,
               measureSites: { ...lensSnap.measures },
+              specSummary,
 
               heapDeltaKB:
                 resBefore.heapKB != null && resAfter.heapKB != null
@@ -399,7 +406,6 @@ export async function runDeepBenchmark(
         }
       }
     }
-    specSummary = lens.specSummary();
   } finally {
     restoreMeasure();
     if (!wasLensAttached) {
@@ -409,7 +415,10 @@ export async function runDeepBenchmark(
     editorBenchmarkState.active = prevActive;
   }
 
-  return { rows, specSummary };
+  return {
+    rows,
+    specSummary: mergeSpecSummaries(rows.map((r) => r.specSummary)),
+  };
 }
 
 /**
@@ -519,16 +528,22 @@ export function formatDeepBenchmarkReport(
   ];
 
   // --- Timing table ---
-  lines.push("## Timing Results", "");
   lines.push(
-    hasVariants
-      ? "| variant | profile | scenario | sizeKB | dispatch p50 | dispatch p95 | dispatch max | frame p50 | frame p95 | frame max | timeouts | samples |"
-      : "| profile | scenario | sizeKB | dispatch p50 | dispatch p95 | dispatch max | frame p50 | frame p95 | frame max | timeouts | samples |",
+    "## Timing Results",
+    "",
+    "- p95 uses nearest rank at the row's actual sample count; `max (raw)` is published beside it.",
+    "- `p95 = max (nearest-rank at n=…)` means the percentile is the worst sample, not a tail estimate.",
+    "",
   );
   lines.push(
     hasVariants
-      ? "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"
-      : "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+      ? "| variant | profile | scenario | sizeKB | dispatch p50 | dispatch p95 | dispatch max (raw) | frame p50 | frame p95 | frame max (raw) | timeouts | samples | p95 note |"
+      : "| profile | scenario | sizeKB | dispatch p50 | dispatch p95 | dispatch max (raw) | frame p50 | frame p95 | frame max (raw) | timeouts | samples | p95 note |",
+  );
+  lines.push(
+    hasVariants
+      ? "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"
+      : "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
   );
   for (const r of result.rows) {
     if (r.error) {
@@ -536,8 +551,11 @@ export function formatDeepBenchmarkReport(
       continue;
     }
     const prefix = hasVariants ? `${r.variant ?? "?"} | ` : "";
+    const note = editorPerfDriver.nearestRankReachesMax(r.samples, 0.95)
+      ? `p95 = max (nearest-rank at n=${r.samples})`
+      : "—";
     lines.push(
-      `| ${prefix}${r.profile} | ${r.scenario} | ${(r.sizeBytes / 1024).toFixed(0)} | ${r.dispatchP50Ms.toFixed(2)} | ${r.dispatchP95Ms.toFixed(2)} | ${r.dispatchMaxMs.toFixed(2)} | ${r.frameP50Ms.toFixed(2)} | ${r.frameP95Ms.toFixed(2)} | ${r.frameMaxMs.toFixed(2)} | ${r.frameTimeouts} | ${r.samples} |`,
+      `| ${prefix}${r.profile} | ${r.scenario} | ${(r.sizeBytes / 1024).toFixed(0)} | ${r.dispatchP50Ms.toFixed(2)} | ${r.dispatchP95Ms.toFixed(2)} | ${r.dispatchMaxMs.toFixed(2)} | ${r.frameP50Ms.toFixed(2)} | ${r.frameP95Ms.toFixed(2)} | ${r.frameMaxMs.toFixed(2)} | ${r.frameTimeouts} | ${r.samples} | ${note} |`,
     );
   }
   lines.push("");
@@ -577,40 +595,61 @@ export function formatDeepBenchmarkReport(
   }
   lines.push("");
 
-  // --- Lens spec summary ---
-  if (result.specSummary.length > 0) {
-    lines.push("## Top Widget Specs (by toDomMs)", "");
+  // --- Lens spec summary, attributed to the row that captured it ---
+  const specEntries = result.rows
+    .filter((r) => !r.error)
+    .flatMap((r) => r.specSummary.map((s) => ({ row: r, spec: s })));
+  if (specEntries.length > 0) {
+    lines.push("## Top Widget Specs (by toDomMs, attributed to measurement row)", "");
     lines.push(
-      "| specId | constructs | toDom | updateDOM | eqMisses | domBalance | toDomMs | avgToDomMs |",
+      hasVariants
+        ? "| variant | profile | scenario | sizeKB | specId | constructs | toDom | updateDOM | eqMisses | domBalance | toDomMs | avgToDomMs |"
+        : "| profile | scenario | sizeKB | specId | constructs | toDom | updateDOM | eqMisses | domBalance | toDomMs | avgToDomMs |",
     );
-    lines.push("| --- | --- | --- | --- | --- | --- | --- | --- |");
-    const top5 = result.specSummary
-      .slice()
-      .sort((a, b) => b.toDomMs - a.toDomMs)
+    lines.push(
+      hasVariants
+        ? "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"
+        : "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    );
+    const top5 = specEntries
+      .sort((a, b) => b.spec.toDomMs - a.spec.toDomMs)
       .slice(0, 5);
-    for (const s of top5) {
+    for (const { row, spec } of top5) {
+      const prefix = hasVariants ? `${row.variant ?? "?"} | ` : "";
       lines.push(
-        `| ${s.specId} | ${s.constructs} | ${s.toDom} | ${s.domUpdates} | ${s.eqMisses} | ${s.domBalance} | ${s.toDomMs.toFixed(2)} | ${s.avgToDomMs.toFixed(3)} |`,
+        `| ${prefix}${row.profile} | ${row.scenario} | ${(row.sizeBytes / 1024).toFixed(0)} | ${spec.specId} | ${spec.constructs} | ${spec.toDom} | ${spec.domUpdates} | ${spec.eqMisses} | ${spec.domBalance} | ${spec.toDomMs.toFixed(2)} | ${spec.avgToDomMs.toFixed(3)} |`,
       );
     }
     lines.push("");
   }
 
   // --- Verdict ---
-  lines.push("## Verdict", "");
+  lines.push(
+    "## Verdict",
+    "",
+    "- Ranked by median where nearest-rank p95 is the raw maximum; the outlier stays published beside it.",
+    "",
+  );
   const valid = result.rows.filter((r) => !r.error);
   const over60 = valid.filter((r) => r.frameP95Ms > 16.67);
   const over120 = valid.filter(
     (r) => r.frameP95Ms > 8.33 && r.frameP95Ms <= 16.67,
   );
+  const rankValue = (r: DeepBenchmarkRow) =>
+    editorPerfDriver.nearestRankReachesMax(r.samples, 0.95)
+      ? r.frameP50Ms
+      : r.frameP95Ms;
   if (over60.length === 0) {
     lines.push("✅ All scenarios within 60fps frame budget (16.67ms).");
   } else {
     lines.push(`⚠️ ${over60.length} scenario(s) exceed 60fps frame budget:`);
-    for (const r of over60) {
+    for (const r of [...over60].sort((a, b) => rankValue(b) - rankValue(a))) {
       const label = r.variant ? `${r.variant} ` : "";
+      const tail = editorPerfDriver.nearestRankReachesMax(r.samples, 0.95)
+        ? `p95 = max (nearest-rank at n=${r.samples})`
+        : `p95 = ${r.frameP95Ms.toFixed(2)}ms`;
       lines.push(
-        `  - ${label}${r.profile}/${r.scenario}@${(r.sizeBytes / 1024).toFixed(0)}KB: frame p95 = ${r.frameP95Ms.toFixed(2)}ms`,
+        `  - ${label}${r.profile}/${r.scenario}@${(r.sizeBytes / 1024).toFixed(0)}KB: median = ${r.frameP50Ms.toFixed(2)}ms; ${tail}; raw max = ${r.frameMaxMs.toFixed(2)}ms`,
       );
     }
   }

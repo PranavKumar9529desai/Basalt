@@ -11,6 +11,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { EditorView } from "@codemirror/view";
 import { lens } from "../../src/perf/lens";
+import { mergeSpecSummaries } from "../../src/perf/lens/specs";
+import type { SpecSummary } from "../../src/perf/lens/types";
+import {
+  recordWidget,
+  setLedgerEnabled,
+  widgetEvents,
+} from "../../src/perf/lens/ledger";
 import {
   defineBlockWidget,
   type BlockWidgetSpec,
@@ -44,7 +51,49 @@ afterEach(() => {
   lens.detach();
 });
 
+function summary(specId: string, toDomMs: number): SpecSummary {
+  return {
+    specId,
+    constructs: 1,
+    toDom: 1,
+    domUpdates: 0,
+    destroys: 0,
+    eqHits: 0,
+    eqMisses: 0,
+    domBalance: 1,
+    toDomMs,
+    updateDomMs: 0,
+    destroyMs: 0,
+    avgToDomMs: toDomMs,
+  };
+}
+
 describe("per-spec wall time", () => {
+  it("accumulates separate rows without a later row overwriting an earlier one", () => {
+    const merged = mergeSpecSummaries([
+      [summary("lens-table", 4)],
+      [summary("media", 9), summary("lens-table", 2)],
+    ]);
+
+    expect(merged).toHaveLength(2);
+    expect(merged.find((s) => s.specId === "lens-table")?.toDomMs).toBe(6);
+    expect(merged.find((s) => s.specId === "media")?.toDomMs).toBe(9);
+  });
+
+  it("keeps the interactive ledger a bounded ring", () => {
+    setLedgerEnabled(true);
+    try {
+      for (let i = 0; i < 600; i += 1) {
+        recordWidget("toDom", "lens-table", `key-${i}`, "live", 0, 1);
+      }
+      const events = widgetEvents();
+      expect(events).toHaveLength(512);
+      expect(events[0]?.key).toBe("key-88");
+    } finally {
+      setLedgerEnabled(false);
+    }
+  });
+
   it("attributes mount cost to the spec that paid it", () => {
     const { view, host } = mountLensView();
     try {

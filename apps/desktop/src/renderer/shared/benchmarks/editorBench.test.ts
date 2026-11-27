@@ -61,6 +61,7 @@ function makeDeepRow(
       "embed-media": 0,
       capabilities: 0,
     },
+    specSummary: [],
     heapDeltaKB: null,
     domNodeDelta: null,
     ...overrides,

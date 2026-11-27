@@ -101,6 +101,64 @@ describe("Top Bottlenecks", () => {
     expect(snapshot.sections[0]?.rows[0]).toEqual(original);
   });
 
+  it("ranks a collapsed p95 by median, publishes the raw max, and excludes point rows", () => {
+    const outlierAndSteady: BenchmarkSection[] = [
+      {
+        id: "editor-typing",
+        name: "Editor typing",
+        rows: [
+          row({
+            phase: "one-outlier",
+            kind: "interaction",
+            n: 15,
+            p50Ms: 40,
+            p95Ms: 9000,
+            maxMs: 9000,
+            budgetMs: 16.67,
+          }),
+          row({
+            phase: "repeatable",
+            kind: "interaction",
+            n: 15,
+            p50Ms: 60,
+            p95Ms: 80,
+            maxMs: 80,
+            budgetMs: 16.67,
+          }),
+          row({
+            phase: "point",
+            kind: "point",
+            n: 1,
+            p50Ms: 5000,
+            p95Ms: 5000,
+            maxMs: 5000,
+            budgetMs: 16.67,
+          }),
+        ],
+      },
+    ];
+
+    const findings = buildBottlenecks(outlierAndSteady);
+    expect(findings.map((f) => f.phase)).toEqual([
+      "repeatable",
+      "one-outlier",
+    ]);
+    expect(findings[1]).toMatchObject({
+      basis: "median",
+      basisMs: 40,
+      n: 15,
+      maxMs: 9000,
+      p95Ms: 9000,
+    });
+    expect(findings.find((f) => f.phase === "point")).toBeUndefined();
+
+    const md = formatBenchmarkSummary(outlierAndSteady, {
+      generatedAt: "fixed",
+    });
+    expect(md).toContain("p95 = max (nearest-rank at n=15)");
+    expect(md).toContain("raw max = 9000.00ms");
+  });
+
   it("includes over-budget editor-* interaction rows and excludes point rows", () => {
     const editorAndGraph: BenchmarkSection[] = [
       {
