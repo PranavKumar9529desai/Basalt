@@ -294,8 +294,9 @@ pub(super) fn apply_one(func: &Value, value: &Value, ctx: &EvalCtx, scope: &Scop
 }
 
 /// Obsidian `contains`: case-insensitive substring on text (empty needle is
-/// false), element equality on lists with hierarchical tag matching, key
-/// lookup on objects, and no overload for numbers.
+/// false), element equality on lists (hierarchical matching for tag-shaped
+/// elements, plain case-insensitive equality otherwise), key lookup on
+/// objects, and no overload for numbers.
 fn base_contains(haystack: &Value, needle: &Value) -> bool {
     match haystack {
         Value::Text(text) => {
@@ -313,12 +314,12 @@ fn base_contains(haystack: &Value, needle: &Value) -> bool {
 fn base_element_matches(item: &Value, needle: &Value) -> bool {
     if let (Value::Text(item), Value::Text(needle)) = (item, needle) {
         let item = item.strip_prefix('#').unwrap_or(item);
-        let needle = needle.strip_prefix('#').unwrap_or(needle);
-        // A list of tags compares through canonical identity; a list of
-        // arbitrary text is not a tag and keeps plain equality.
+        let plain_needle = needle.strip_prefix('#').unwrap_or(needle);
+        // A tag-shaped element compares through canonical identity; arbitrary
+        // text is not a tag and keeps plain case-insensitive equality.
         return match (TagPattern::parse(needle), TagKey::parse(item)) {
             (Ok(pattern), Ok(key)) => pattern.matches(&key),
-            _ => item.to_lowercase() == needle.to_lowercase(),
+            _ => item.to_lowercase() == plain_needle.to_lowercase(),
         };
     }
     item.compare(needle) == std::cmp::Ordering::Equal

@@ -18,7 +18,12 @@ fn vault_with_tags() -> Vault {
     vault.add_note("notes/cafe.md", "# Café\n\nTags: #Café\n");
     vault.add_note("notes/nested.md", "# Nested\n\nTags: #a/b/c\n");
     vault.add_note("notes/sibling.md", "# Sibling\n\nTags: #a/bc\n");
-    vault.add_note("notes/color.md", "# Color\n\nTags: #fff\n");
+    // Inline `#fff` is skipped by the note scanner, so put the pseudo-tag in
+    // frontmatter: the raw token is stored, and only identity can refuse it.
+    vault.add_note(
+        "notes/color.md",
+        "---\ntags: [\"fff\", \"1984\"]\n---\n# Color\n",
+    );
     vault
 }
 
@@ -42,6 +47,14 @@ fn hastag_matches_whole_segments_only() {
 #[test]
 fn hastag_rejects_tokens_that_cannot_name_a_tag() {
     let vault = vault_with_tags();
+    let tags = &vault
+        .metadata("notes/color.md")
+        .expect("fixture metadata")
+        .tags;
+    assert!(
+        tags.iter().any(|t| t.as_str() == "fff") && tags.iter().any(|t| t.as_str() == "1984"),
+        "the fixture must actually store the raw pseudo-tags"
+    );
     assert_eq!(total(&vault, "hastag(\"fff\")"), 0);
     assert_eq!(total(&vault, "hastag(\"#1984\")"), 0);
 }
