@@ -10,8 +10,8 @@
  * how much to trust a cross-domain subtraction instead of silently mixing
  * two clocks (which produced a 46-minute "TTI" and a bogus 127 ms gap).
  */
-export type ClockAnchor = { process_epoch_ms: bigint, uptime_ms: bigint, 
+export type ClockAnchor = { process_epoch_ms: number, uptime_ms: number, 
 /**
  * None off Linux (procfs only).
  */
-exec_to_main_ms: bigint | null, };
+exec_to_main_ms: number | null, };

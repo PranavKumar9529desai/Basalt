@@ -32,6 +32,7 @@ pub struct AssetInfo {
     /// MIME type derived from extension.
     pub mime_type: String,
     /// File size in bytes.
+    #[ts(type = "number")]
     pub size_bytes: u64,
     /// MD5 content hash for duplicate detection.
     pub content_hash: String,

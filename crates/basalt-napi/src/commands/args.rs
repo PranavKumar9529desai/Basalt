@@ -31,6 +31,7 @@ pub struct SuccessResult {
 #[derive(Debug, serde::Serialize, serde::Deserialize, ts_rs::TS)]
 #[serde(deny_unknown_fields)]
 pub struct CountResult {
+    #[ts(type = "number")]
     pub count: u64,
 }
 

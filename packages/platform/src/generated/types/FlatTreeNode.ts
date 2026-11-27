@@ -36,8 +36,8 @@ leafKind: DocumentKind | null,
 /**
  * Seconds since UNIX epoch of last modification time, if available.
  */
-mtime: bigint | null, 
+mtime: number | null, 
 /**
  * Seconds since UNIX epoch of creation time, if available.
  */
-ctime: bigint | null, };
+ctime: number | null, };
