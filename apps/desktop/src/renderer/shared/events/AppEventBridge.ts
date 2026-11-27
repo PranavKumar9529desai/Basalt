@@ -31,12 +31,6 @@ import { bumpVaultRevision } from "@workspace/views";
 import { normalizePath } from "@workspace/ui";
 import { flushBeforeQuit } from "../actions/quitFlush";
 
-/** Absolute host revision used by the focus pull path (dropped-event recovery). */
-interface VaultRevisionSnapshot {
-  generation: number;
-  revision: number;
-}
-
 export class AppEventBridge {
   private static instance: AppEventBridge | null = null;
 
@@ -399,7 +393,7 @@ export class AppEventBridge {
    */
   private async pullVaultRevision(): Promise<void> {
     try {
-      const host = await invoke<VaultRevisionSnapshot>("get_vault_revision");
+      const host = await invoke("get_vault_revision");
       if (!this.initialized) return;
 
       if (

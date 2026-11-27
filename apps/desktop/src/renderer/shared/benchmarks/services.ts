@@ -9,12 +9,7 @@
  */
 import { invoke, setIpcTimingListener } from "@workspace/platform";
 import { isCanvasPath, isMarkdownPath } from "@workspace/ui";
-import {
-  benchTrace,
-  type BenchServices,
-  type ProcessMetricSample,
-  type RustIpcSpan,
-} from "@workspace/benchmarks";
+import { benchTrace, type BenchServices } from "@workspace/benchmarks";
 import { collectLeaves, useTabsStore } from "../../features/tabs";
 import { workingCopyRegistry } from "@workspace/views";
 import { routeEntry } from "../actions/openEntry";
@@ -103,14 +98,14 @@ async function createFixtureOnDisk(
   // an untitled `.canvas` (returns the absolute path) and save_canvas writes
   // the fixture payload (validated as JSON Canvas).
   if (isCanvasPath(name)) {
-    const created = await invoke<{ path: string; name: string }>(
+    const created = await invoke(
       "create_untitled_canvas",
       { parent: null },
     );
     await invoke("save_canvas", { path: created.path, content });
     return created.path;
   }
-  const created = await invoke<{ path: string; name: string }>(
+  const created = await invoke(
     "create_note",
     { name, parent: null },
   );
@@ -146,7 +141,7 @@ export const benchServices: BenchServices = {
     if (tab) {
       useTabsStore.getState().closeTab(tab.id, { force: true });
     }
-    await invoke<boolean>("delete_paths", { paths: [path] });
+    await invoke("delete_paths", { paths: [path] });
   },
 
   async openViewTab(viewType, title) {
@@ -185,7 +180,7 @@ export async function writeReport(
   fileName: string,
   contents: string,
 ): Promise<string> {
-  return invoke<string>("write_dev_report", { file_name: fileName, contents });
+  return invoke("write_dev_report", { file_name: fileName, contents });
 }
 
 let traceConfigured = false;
@@ -198,9 +193,9 @@ export function ensureBenchTraceConfigured(): void {
     enableRustTrace: async (enabled) => {
       await invoke("bench_trace_enable", { enabled });
     },
-    drainRustSpans: () => invoke<RustIpcSpan[]>("bench_trace_drain"),
+    drainRustSpans: () => invoke("bench_trace_drain"),
     sampleProcessMetrics: () =>
-      invoke<ProcessMetricSample[]>("get_process_metrics"),
+      invoke("get_process_metrics"),
     setIpcTimingListener,
   });
 }

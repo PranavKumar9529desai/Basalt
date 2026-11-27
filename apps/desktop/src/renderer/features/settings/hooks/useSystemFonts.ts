@@ -4,7 +4,7 @@ import { invoke } from "@workspace/platform";
 let systemFontsRequest: Promise<string[]> | undefined;
 
 function loadSystemFonts(): Promise<string[]> {
-  systemFontsRequest ??= invoke<string[]>("get_system_fonts");
+  systemFontsRequest ??= invoke("get_system_fonts");
   return systemFontsRequest;
 }
 

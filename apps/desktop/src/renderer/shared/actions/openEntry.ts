@@ -27,7 +27,7 @@ export async function entryFactsFor(
   if (node?.leafKind && isNotePath(path)) {
     return { document: node.leafKind, content: "text" };
   }
-  return invoke<EntryFacts>("classify_entry", { path });
+  return invoke("classify_entry", { path });
 }
 
 /** Facts → registry route. `view://<type>` addresses a view directly. */
@@ -42,6 +42,6 @@ export async function routeEntry(
   return viewRegistry.resolve(path, facts, getSetting("fileAssociations"));
 }
 /** Hands a non-document file to the OS default handler (backend refuses executables). */
-export function openInSystem(path: string): Promise<void> {
-  return invoke<void>("open_in_system", { path });
+export async function openInSystem(path: string): Promise<void> {
+  await invoke("open_in_system", { path });
 }

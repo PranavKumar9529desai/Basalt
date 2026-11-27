@@ -38,7 +38,7 @@ const taskQueryFlight = new SingleFlight<QueryResult>();
 
 function runTasksQueryOnce(query: TaskQuery): Promise<QueryResult> {
   return taskQueryFlight.do(JSON.stringify(query), () =>
-    invoke<QueryResult>("get_tasks"),
+    invoke("get_tasks"),
   );
 }
 
@@ -51,7 +51,7 @@ const readFlight = new SingleFlight<string>();
 
 export function prefetchNote(path: string): Promise<string> {
   if (!path || path.startsWith("view://")) return Promise.resolve("");
-  return readFlight.do(path, () => invoke<string>("open_note", { path }));
+  return readFlight.do(path, () => invoke("open_note", { path }));
 }
 
 export function invalidateNoteCache(path?: string): void {
@@ -254,7 +254,7 @@ export function createNoteIO({
 
     saveFile: (path: string, content: string) => {
       invalidateNoteCache(path);
-      return invoke<string>("save_note", { path, content });
+      return invoke("save_note", { path, content });
     },
 
     async onFetchLinks(query: string): Promise<LinkSuggestion[]> {
@@ -277,13 +277,13 @@ export function createNoteIO({
 
     async onFetchTags(query: string): Promise<string[]> {
       try {
-        return await invoke<string[]>("autocomplete_tags", { prefix: query });
+        return await invoke("autocomplete_tags", { prefix: query });
       } catch {
         return [];
       }
     },
 
-    runQuery: (dql: string) => invoke<QueryResult>("run_query", { dql }),
+    runQuery: (dql: string) => invoke("run_query", { dql }),
 
     runTasksQuery: (query: TaskQuery) => runTasksQueryOnce(query),
 
@@ -297,10 +297,7 @@ export function createNoteIO({
       beginPaste(null);
       try {
         const notePath = getActiveNote?.()?.path ?? null;
-        const result = await invoke<{
-          path: string;
-          name: string;
-        }>("save_attachment", {
+        const result = await invoke("save_attachment", {
           name: filename,
           data: Array.from(data),
           note_path: notePath,
@@ -332,7 +329,7 @@ export function createNoteIO({
       const token = beginPaste(sourceUrl ?? null);
       lastLanded = null;
       try {
-        const result = await invoke<NormalizePasteResult>("normalize_paste", {
+        const result = await invoke("normalize_paste", {
           html,
           plain: plain ?? "",
           source_url: sourceUrl ?? null,
@@ -428,10 +425,7 @@ export function createNoteIO({
       beginPaste(null);
       try {
         const notePath = getActiveNote?.()?.path ?? null;
-        const result = await invoke<{
-          path: string;
-          name: string;
-        }>("copy_attachment_from_path", {
+        const result = await invoke("copy_attachment_from_path", {
           source_path: uri,
           note_path: notePath,
         });

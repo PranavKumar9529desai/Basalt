@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@workspace/platform";
 import { errorMessage } from "../lib/recovery";
 import type {
-  RecoveryDiff,
   RecoveryDiffState,
   RecoveryPreview,
   RecoveryVersion,
@@ -45,7 +44,7 @@ export function useRecoveryPreview(
     }
     let cancelled = false;
     setPreview({ status: "loading" });
-    void invoke<string | null>("get_recovery_version", {
+    void invoke("get_recovery_version", {
       path: selectedPath,
       timestamp: selectedTimestamp,
     })
@@ -74,7 +73,7 @@ export function useRecoveryPreview(
     }
     let cancelled = false;
     setDiff({ status: "loading" });
-    void invoke<RecoveryDiff>("diff_recovery_versions", {
+    void invoke("diff_recovery_versions", {
       path: selectedPath,
       older_timestamp: previousVersion?.timestamp ?? null,
       newer_timestamp: selectedTimestamp,

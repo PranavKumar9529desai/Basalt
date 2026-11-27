@@ -1,6 +1,6 @@
 import { invoke } from "@workspace/platform";
 import { useCallback, useEffect, useState } from "react";
-import type { SnippetItem, ThemeBundleResponse } from "../types";
+import type { SnippetItem } from "../types";
 import { applyThemeBundle } from "../lib/theme-bundle";
 
 export function useSnippets() {
@@ -10,7 +10,7 @@ export function useSnippets() {
   const loadSnippets = useCallback(async () => {
     try {
       setLoading(true);
-      const list = await invoke<SnippetItem[]>("list_snippets");
+      const list = await invoke("list_snippets");
       setSnippets(list);
     } catch (e) {
       console.warn("Failed to list snippets:", e);
@@ -29,7 +29,7 @@ export function useSnippets() {
         prev.map((s) => (s.id === snippetId ? { ...s, enabled } : s)),
       );
       try {
-        const bundle = await invoke<ThemeBundleResponse>("set_snippet_enabled", {
+        const bundle = await invoke("set_snippet_enabled", {
           id: snippetId,
           enabled,
         });

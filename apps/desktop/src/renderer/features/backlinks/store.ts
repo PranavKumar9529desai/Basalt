@@ -84,7 +84,7 @@ export const useBacklinksStore = create<BacklinksState>()((set) => ({
       failed: { ...state.failed, [path]: false },
     }));
     return flight
-      .do(path, () => invoke<BacklinkEntry[]>("get_backlinks", { path }))
+      .do(path, () => invoke("get_backlinks", { path }))
       .then((entries) => {
         if (requestEpoch !== epoch) return;
         publish(path, entries);

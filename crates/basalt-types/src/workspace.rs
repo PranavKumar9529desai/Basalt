@@ -15,6 +15,7 @@ pub struct PersistedGraphState {
     pub show_orphans: bool,
     pub show_folders: bool,
     pub show_attach: bool,
+    #[ts(as = "Option<GraphColorMode>", optional)]
     #[serde(default)]
     pub color_mode: GraphColorMode,
     pub controls_open: bool,
@@ -134,18 +135,23 @@ pub struct WorkspaceSnapshot {
     #[serde(default)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tabs: Option<TabsWorkspaceSnapshot>,
+    #[ts(as = "Option<Vec<String>>", optional)]
     #[serde(default)]
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub pinned_commands: Vec<String>,
+    #[ts(as = "Option<Vec<String>>", optional)]
     #[serde(default)]
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tree_expanded_folders: Vec<String>,
+    #[ts(as = "Option<HashMap<String, PersistedGraphState>>", optional)]
     #[serde(default)]
     #[serde(skip_serializing_if = "HashMap::is_empty")]
     pub graph_states: HashMap<String, PersistedGraphState>,
+    #[ts(as = "Option<Vec<String>>", optional)]
     #[serde(default)]
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub recent_templates: Vec<String>,
+    #[ts(as = "Option<Vec<String>>", optional)]
     #[serde(default)]
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub recent_files: Vec<String>,

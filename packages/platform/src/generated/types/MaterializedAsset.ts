@@ -4,4 +4,4 @@
  * One materialized asset. `path` is the vault-relative file when the bytes
  * were written; `warning` is present only for an eligible asset that failed.
  */
-export type MaterializedAsset = { url: string, path: string | null, warning: string | null, };
+export type MaterializedAsset = { url: string, path?: string, warning?: string, };

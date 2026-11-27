@@ -436,7 +436,7 @@ async function saveImage(
   size?: { width: number; height: number },
 ): Promise<string | null> {
   try {
-    const res = await invoke<SaveAttachmentResult>("save_attachment", {
+    const res = await invoke("save_attachment", {
       name,
       data: Array.from(bytes),
       note_path: notePath,
@@ -455,7 +455,7 @@ async function copyUri(
   notePath: string,
 ): Promise<SaveAttachmentResult | null> {
   try {
-    return await invoke<SaveAttachmentResult>("copy_attachment_from_path", {
+    return await invoke("copy_attachment_from_path", {
       source_path: fileUriToPath(uri),
       note_path: notePath,
     });

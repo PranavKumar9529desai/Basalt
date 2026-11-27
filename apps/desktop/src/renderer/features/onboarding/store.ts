@@ -31,7 +31,7 @@ export async function requestObsidianImport(
   expectedVaultPath?: string,
 ): Promise<ObsidianImportStatus | null> {
   try {
-    const status = await invoke<ObsidianImportStatus>("plan_obsidian_import", {
+    const status = await invoke("plan_obsidian_import", {
       force,
     });
     if (
@@ -57,7 +57,7 @@ export async function applyObsidianImport(
   store.setBusy(true);
   store.setError(null);
   try {
-    const report = await invoke<AppliedSettingsReport>("apply_obsidian_import", {
+    const report = await invoke("apply_obsidian_import", {
       expected_generation: store.status.generation,
       force: store.force,
     });

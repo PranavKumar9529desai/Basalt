@@ -16,7 +16,7 @@ pub struct RecoveryDiff {
 
 #[derive(Debug, PartialEq, Serialize, ts_rs::TS)]
 pub struct DiffLine {
-    /// `equal` | `insert` | `delete`.
+    #[ts(type = "\"equal\" | \"insert\" | \"delete\"")]
     pub kind: &'static str,
     pub text: String,
     /// Word-level runs for a delete/insert pair, absent elsewhere.
@@ -25,7 +25,7 @@ pub struct DiffLine {
 
 #[derive(Debug, PartialEq, Serialize, ts_rs::TS)]
 pub struct DiffSegment {
-    /// `equal` | `insert` | `delete`.
+    #[ts(type = "\"equal\" | \"insert\" | \"delete\"")]
     pub kind: &'static str,
     pub text: String,
 }

@@ -16,7 +16,7 @@ import type { WorkspaceSnapshot } from "../../features/vault/types";
 export async function resetWorkspaceLayout(): Promise<void> {
   let snapshot: WorkspaceSnapshot | undefined;
   try {
-    snapshot = await invoke<WorkspaceSnapshot>("get_workspace_snapshot");
+    snapshot = await invoke("get_workspace_snapshot");
   } catch (error) {
     // No vault open, or the core is gone — still write a clean record; the
     // endpoint creates one when the vault resolves.
@@ -24,5 +24,5 @@ export async function resetWorkspaceLayout(): Promise<void> {
   }
 
   const { tabs: _dropped, ...rest } = snapshot ?? { version: 1 };
-  await invoke<void>("save_workspace_snapshot", { snapshot: rest, immediate: true });
+  await invoke("save_workspace_snapshot", { snapshot: rest, immediate: true });
 }

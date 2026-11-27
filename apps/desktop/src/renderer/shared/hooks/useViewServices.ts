@@ -333,7 +333,7 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
         const { getDrawingSvgPreview } = await import("../../features/drawing");
         return getDrawingSvgPreview(
           (p: string) =>
-            invoke<{ data_json: string }>("read_drawing", { path: p }),
+            invoke("read_drawing", { path: p }),
           path,
         );
       },

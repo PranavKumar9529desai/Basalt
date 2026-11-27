@@ -32,19 +32,20 @@ pub struct FlatTreeNode {
 
     /// Leaf kind: extension-first deterministic classification from fast scan.
     /// `None` for files with no document surface (images, PDFs, binaries).
+    #[ts(optional)]
     #[serde(default)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub leaf_kind: Option<DocumentKind>,
 
     /// Seconds since UNIX epoch of last modification time, if available.
+    #[ts(optional, type = "number")]
     #[serde(default)]
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[ts(type = "number | null")]
     pub mtime: Option<u64>,
 
     /// Seconds since UNIX epoch of creation time, if available.
+    #[ts(optional, type = "number")]
     #[serde(default)]
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[ts(type = "number | null")]
     pub ctime: Option<u64>,
 }

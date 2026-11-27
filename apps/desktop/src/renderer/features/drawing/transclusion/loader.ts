@@ -182,7 +182,7 @@ export async function loadTransclusionContent(
   }
 
   const readNote =
-    deps.readNote ?? ((path: string) => invoke<string>("open_note", { path }));
+    deps.readNote ?? ((path: string) => invoke("open_note", { path }));
   const candidates = resolveCandidatePaths(notePath, deps.findLinkTarget);
 
   let rawContent: string | null = null;

@@ -36,7 +36,7 @@ export async function readClockAnchor(): Promise<ClockReading> {
   const residuals: number[] = [];
   for (let i = 0; i < 2; i++) {
     try {
-      const a = await invoke<ClockAnchor>("get_clock_anchor");
+      const a = await invoke("get_clock_anchor");
       if (!a.process_epoch_ms) break;
       anchor = a;
       residuals.push(

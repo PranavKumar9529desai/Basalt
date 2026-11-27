@@ -58,6 +58,7 @@ pub struct RecoveryVersion {
     #[ts(type = "string")]
     pub timestamp: u64,
     pub size_bytes: usize,
+    #[ts(type = "\"deleted\" | \"edited\" | \"restored\"")]
     pub reason: String,
     /// Line counts against the previous version; valid when `stats_valid`.
     #[serde(default)]

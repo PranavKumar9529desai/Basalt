@@ -62,6 +62,7 @@ const INLINE_IMAGE_TYPES: [(&str, &str); 5] = [
 #[serde(deny_unknown_fields)]
 pub struct MaterializeAsset {
     pub url: String,
+    #[ts(optional = nullable)]
     #[serde(default)]
     pub alt: Option<String>,
 }
@@ -71,8 +72,10 @@ pub struct MaterializeAsset {
 #[derive(Debug, Clone, Serialize, PartialEq, Eq, ts_rs::TS)]
 pub struct MaterializedAsset {
     pub url: String,
+    #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
+    #[ts(optional)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub warning: Option<String>,
 }

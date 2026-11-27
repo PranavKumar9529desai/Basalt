@@ -220,11 +220,11 @@ export function useWorkspace({
       const isNote = !target.isFolder && isMarkdownPath(target.name);
       const result = await renameAndRepoint(target.path, () =>
         isNote
-          ? invoke<RenameNodeResult>("rename_note", {
+          ? invoke("rename_note", {
               path: target.path,
               new_name: newName,
             })
-          : invoke<RenameNodeResult>("rename_path", {
+          : invoke("rename_path", {
               path: target.path,
               new_name: newName,
             }),
@@ -276,7 +276,7 @@ export function useWorkspace({
       newName: string,
     ): Promise<RenameResult> => {
       return renameAndRepoint(tab.path, () =>
-        invoke<RenameNodeResult>("rename_note", {
+        invoke("rename_note", {
           path: tab.path,
           new_name: newName,
         }),

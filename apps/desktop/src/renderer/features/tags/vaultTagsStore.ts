@@ -72,7 +72,7 @@ export const useVaultTagsStore = create<VaultTagsState>()((set, get) => ({
   records: {},
 
   loadRecords: async () => {
-    const rows = await invoke<TagRecord[]>("get_tag_records");
+    const rows = await invoke("get_tag_records");
     const records: Record<string, TagRecord> = {};
     for (const row of rows) records[row.key] = row;
     set({ records });
@@ -82,7 +82,7 @@ export const useVaultTagsStore = create<VaultTagsState>()((set, get) => ({
     if (color !== null && !SAFE_COLOR.test(color)) return;
     const current = get().records[key];
     set({ records: mergeRecord(get().records, { ...current, key, color }) });
-    const stored = await invoke<TagRecord>("set_tag_record", { key, color });
+    const stored = await invoke("set_tag_record", { key, color });
     set({ records: mergeRecord(get().records, stored) });
   },
 
@@ -95,7 +95,7 @@ export const useVaultTagsStore = create<VaultTagsState>()((set, get) => ({
         pinned,
       }),
     });
-    const stored = await invoke<TagRecord>("set_tag_record", { key, pinned });
+    const stored = await invoke("set_tag_record", { key, pinned });
     set({ records: mergeRecord(get().records, stored) });
   },
 
@@ -111,7 +111,7 @@ export const useVaultTagsStore = create<VaultTagsState>()((set, get) => ({
     set({ loading: true });
     let next: TagEntry[] | null = null;
     try {
-      next = await invoke<TagEntry[]>("get_tag_counts");
+      next = await invoke("get_tag_counts");
     } catch (error) {
       console.error("[tags] get_tag_counts failed:", error);
       if (requestEpoch === epoch) set({ error: "Could not load tags." });

@@ -88,7 +88,7 @@ export const useOutgoingLinksStore = create<OutgoingLinksState>()((set) => ({
       failed: { ...state.failed, [path]: false },
     }));
     return flight
-      .do(path, () => invoke<OutgoingLinkEntry[]>("get_outgoing_links", { path }))
+      .do(path, () => invoke("get_outgoing_links", { path }))
       .then((entries) => {
         if (requestEpoch !== epoch) return;
         publish(path, entries);

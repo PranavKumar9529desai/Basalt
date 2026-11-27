@@ -67,7 +67,7 @@ export async function openNote(
     !path.startsWith("view://")
   ) {
     try {
-      const memento = await invoke<unknown>("get_file_memento", { path });
+      const memento = await invoke("get_file_memento", { path });
       if (
         memento &&
         typeof memento === "object" &&
@@ -135,7 +135,7 @@ export async function createNoteFromQuery(name: string): Promise<boolean> {
   const fileName = isMarkdownPath(query) ? query : `${query}.md`;
   let result: CreateNoteResult | null = null;
   try {
-    result = await invoke<CreateNoteResult>("create_note", {
+    result = await invoke("create_note", {
       name: fileName,
       parent: null,
     });

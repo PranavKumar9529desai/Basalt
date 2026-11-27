@@ -31,7 +31,7 @@ export function useBaseTable(tab: ViewProps["tab"], search: string) {
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      const next = await invoke<BaseResult>("run_base", {
+      const next = await invoke("run_base", {
         path: tab.path,
         view,
         page,

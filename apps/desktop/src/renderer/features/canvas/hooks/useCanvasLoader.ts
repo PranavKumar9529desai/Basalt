@@ -79,7 +79,7 @@ export function useCanvasLoader({
         markLoaded(tab.path);
         // A search hit addresses a card by its flattened body line (`canvas_anchor`).
         if (tab.line === undefined) return;
-        const anchorId = await invoke<string | null>("canvas_anchor", {
+        const anchorId = await invoke("canvas_anchor", {
           content: json,
           line: tab.line,
         }).catch(() => null);

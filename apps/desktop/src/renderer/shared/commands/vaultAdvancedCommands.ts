@@ -57,7 +57,7 @@ async function duplicateActiveNote(): Promise<void> {
       // `read_file`/`save_note` are text-only: a binary/non-note tab is not a
       // safe source for a note copy.
       if (!isMarkdownPath(note.path)) return;
-      const content = await invoke<string>("read_file", { path: note.path });
+      const content = await invoke("read_file", { path: note.path });
       const path = duplicatePathOf(note.path);
       // `save_note` is the write choke point: self-write marker, atomic disk
       // write, vault index and search update, then rollback on failure.

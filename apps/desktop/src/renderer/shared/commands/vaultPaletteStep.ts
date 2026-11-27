@@ -8,7 +8,7 @@ import { switchVaultOrchestrated } from "../session";
 
 export async function listVaultsSortedByRecents(): Promise<VaultRegistryEntry[]> {
   try {
-    const list = await invoke<VaultRegistryEntry[]>("list_vaults");
+    const list = await invoke("list_vaults");
     return [...list].sort((a, b) => (b.last_opened ?? 0) - (a.last_opened ?? 0));
   } catch (err) {
     console.error("[vaultPaletteStep] Failed to list vaults:", err);
@@ -22,7 +22,7 @@ export async function switchVault(path: string): Promise<boolean> {
 
 export async function pickAndSetVault(): Promise<boolean> {
   try {
-    const chosen = await invoke<string | null>("open_vault_dialog");
+    const chosen = await invoke("open_vault_dialog");
     if (!chosen) return false;
     return switchVault(chosen);
   } catch (err) {

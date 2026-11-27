@@ -3,4 +3,4 @@
 /**
  * One asset from the paste plan (`basalt_paste::AssetRequest`).
  */
-export type MaterializeAsset = { url: string, alt: string | null, };
+export type MaterializeAsset = { url: string, alt?: string | null, };

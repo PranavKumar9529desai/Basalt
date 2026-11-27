@@ -1,5 +1,9 @@
 import { createFileRoute, defer } from "@tanstack/react-router";
-import { coreBulk, invoke } from "@workspace/platform";
+import {
+  coreBulk,
+  invoke,
+  type BootResult as WireBootResult,
+} from "@workspace/platform";
 import { bootstrapSession } from "../shared/session/bootstrapSession";
 import { reconcileRestoredTabs } from "../shared/session/reconcileRestoredTabs";
 import { ttiMark } from "../app-shell/tti";
@@ -46,7 +50,7 @@ export const Route = createFileRoute("/")({
     const early = (
       window as unknown as {
         __BASALT_EARLY_IPC__?: {
-          bootPromise: Promise<BootResult | null>;
+          bootPromise: Promise<WireBootResult | null>;
           treePromise: Promise<ArrayBuffer | ArrayBufferView | null>;
         };
       }
@@ -54,9 +58,9 @@ export const Route = createFileRoute("/")({
     delete (window as unknown as { __BASALT_EARLY_IPC__?: unknown })
       .__BASALT_EARLY_IPC__;
 
-    const bootPromise = early?.bootPromise
-      ? early.bootPromise.then((res) => res ?? invoke<BootResult>("boot"))
-      : invoke<BootResult>("boot");
+    const bootPromise: Promise<WireBootResult> = early?.bootPromise
+      ? early.bootPromise.then((res) => res ?? invoke("boot"))
+      : invoke("boot");
     const treePromise = defer(loadTreeSeed(bootPromise, early?.treePromise));
 
     const boot = await bootPromise;

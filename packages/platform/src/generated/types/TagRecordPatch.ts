@@ -4,4 +4,4 @@
  * Field-level patch: a missing field is unchanged, JSON `null` clears an
  * optional field. `pinned` has no null state.
  */
-export type TagRecordPatch = { key: string, color: string | null | null, display: string | null | null, description: string | null | null, pinned: boolean | null, };
+export type TagRecordPatch = { key: string, color?: string | null, display?: string | null, description?: string | null, pinned?: boolean, };

@@ -88,7 +88,7 @@ export function CanvasCardEditor({
 
   const onFetchTags = useCallback(async (query: string) => {
     try {
-      return await invoke<string[]>("autocomplete_tags", { prefix: query });
+      return await invoke("autocomplete_tags", { prefix: query });
     } catch {
       return [];
     }
@@ -111,7 +111,7 @@ export function CanvasCardEditor({
   }, []);
 
   const runQuery = useCallback(async (dql: string): Promise<QueryResult> => {
-    return await invoke<QueryResult>("run_query", { dql });
+    return await invoke("run_query", { dql });
   }, []);
 
   const commit = useCallback(() => {

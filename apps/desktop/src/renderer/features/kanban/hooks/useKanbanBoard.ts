@@ -29,7 +29,7 @@ export function useKanbanBoard({ tab }: UseKanbanBoardOptions) {
     tab,
     debounceMs: SAVE_DEBOUNCE_MS,
     label: "kanban board",
-    read: () => invoke<KanbanBoard>("read_kanban", { path: tab.path }),
+    read: () => invoke("read_kanban", { path: tab.path }),
     persist: (b) => invoke("save_kanban", { path: tab.path, board: b }),
   });
 

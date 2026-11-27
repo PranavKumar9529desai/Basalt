@@ -8,6 +8,7 @@ function renderCellHtml(value: TypedValue): string {
     case "number":
       return String(value.value);
     case "date":
+    case "datetime":
       return `<span class="cm-dql-date">${escapeHtml(value.value)}</span>`;
     case "checkbox":
       return value.value
@@ -22,7 +23,7 @@ function renderCellHtml(value: TypedValue): string {
     case "object":
       return escapeHtml(
         `{ ${Object.entries(value.value)
-          .map(([key, item]) => `${key}: ${plainValue(item)}`)
+          .map(([key, item]) => `${key}: ${item ? plainValue(item) : ""}`)
           .join(", ")} }`,
       );
     case "null":
@@ -37,6 +38,7 @@ function plainValue(value: TypedValue): string {
     case "number":
       return String(value.value);
     case "date":
+    case "datetime":
       return value.value;
     case "checkbox":
       return String(value.value);
@@ -48,7 +50,7 @@ function plainValue(value: TypedValue): string {
       return formatDuration(value.value);
     case "object":
       return `{ ${Object.entries(value.value)
-        .map(([key, item]) => `${key}: ${plainValue(item)}`)
+        .map(([key, item]) => `${key}: ${item ? plainValue(item) : ""}`)
         .join(", ")} }`;
     case "null":
       return "";

@@ -208,7 +208,7 @@ describe("useVaultMutations", () => {
   describe("createFolder", () => {
     it("invokes create_folder with parent null when omitted", async () => {
       const { result } = setup();
-      vi.mocked(invoke).mockResolvedValue("new-folder");
+      vi.mocked(invoke).mockResolvedValue({ success: true });
       const res = await act(async () =>
         result.current.createFolder("new-folder"),
       );
