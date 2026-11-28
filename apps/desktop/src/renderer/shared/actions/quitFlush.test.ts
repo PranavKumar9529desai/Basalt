@@ -1,10 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  invoke: vi.fn().mockResolvedValue(undefined),
-  flushAllDirty: vi.fn().mockResolvedValue(undefined),
-  flushWorkingCopies: vi.fn().mockResolvedValue(undefined),
-  flushWorkspaceSaveNow: vi.fn().mockResolvedValue(undefined),
+  invoke: vi.fn(),
+  flushAllDirty: vi.fn(),
+  flushWorkingCopies: vi.fn(),
+  flushWorkspaceSaveNow: vi.fn(),
 }));
 
 vi.mock("@workspace/platform", () => ({ invoke: mocks.invoke }));
@@ -21,15 +21,18 @@ vi.mock("@workspace/views", () => ({
 import { flushBeforeQuit } from "./quitFlush";
 
 describe("flushBeforeQuit", () => {
-  it("persists documents, then the workspace snapshot, then closes the window", async () => {
-    mocks.invoke.mockClear();
-    mocks.flushAllDirty.mockClear();
-    mocks.flushWorkingCopies.mockClear();
-    mocks.flushWorkspaceSaveNow.mockClear();
+  beforeEach(() => {
+    mocks.invoke.mockReset().mockResolvedValue(undefined);
+    mocks.flushAllDirty.mockReset().mockResolvedValue(undefined);
+    mocks.flushWorkingCopies.mockReset().mockResolvedValue(undefined);
+    mocks.flushWorkspaceSaveNow
+      .mockReset()
+      .mockResolvedValue({ status: "durable", revision: 1 });
+  });
 
+  it("persists documents, then the workspace snapshot, then closes the window", async () => {
     await flushBeforeQuit();
 
-    // Both Markdown notes and working copies (Canvas, Kanban, Drawing) flush before layout
     expect(mocks.flushAllDirty.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.flushWorkspaceSaveNow.mock.invocationCallOrder[0],
     );
@@ -42,12 +45,41 @@ describe("flushBeforeQuit", () => {
     expect(mocks.invoke).toHaveBeenCalledWith("flush_and_close");
   });
 
-  it("still closes the window when a flush throws", async () => {
-    mocks.invoke.mockClear();
+  it("still closes the window when a document flush throws", async () => {
     mocks.flushAllDirty.mockRejectedValueOnce(new Error("disk full"));
 
     await flushBeforeQuit();
 
+    expect(mocks.invoke).toHaveBeenCalledWith("flush_and_close");
+  });
+
+  it("keeps the window open when the workspace verdict is failed", async () => {
+    const reason = new Error("disk full");
+    mocks.flushWorkspaceSaveNow.mockResolvedValueOnce({
+      status: "failed",
+      revision: 1,
+      reason,
+    });
+
+    await flushBeforeQuit();
+
+    expect(mocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it("awaits the workspace verdict before closing", async () => {
+    let settle: (verdict: unknown) => void = () => {};
+    mocks.flushWorkspaceSaveNow.mockReturnValueOnce(
+      new Promise((resolve) => {
+        settle = resolve;
+      }),
+    );
+
+    const quitting = flushBeforeQuit();
+    await Promise.resolve();
+    expect(mocks.invoke).not.toHaveBeenCalled();
+
+    settle({ status: "durable", revision: 2 });
+    await quitting;
     expect(mocks.invoke).toHaveBeenCalledWith("flush_and_close");
   });
 });
