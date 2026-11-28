@@ -7,6 +7,8 @@
 import type { EditorState } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 
+import { TASK_CHECKBOX_TOKEN } from "./task-signifier-schema";
+
 /** Which block construct the caret's line is, for menu check marks. */
 export type BlockType =
   | { kind: "paragraph" }
@@ -18,7 +20,9 @@ export type BlockType =
 
 const QUOTE_PREFIX = /^(\s*(?:>\s*)*)/;
 const HEADING_MARKER = /^(#{1,6})\s+/;
-const TASK_MARKER = /^[-*+]\s+\[[ xX]\]\s+/;
+const TASK_MARKER = new RegExp(
+  `^[-*+]\\s+${TASK_CHECKBOX_TOKEN.source}\\s+`,
+);
 const BULLET_MARKER = /^[-*+]\s+/;
 const NUMBERED_MARKER = /^\d{1,9}[.)]\s+/;
 

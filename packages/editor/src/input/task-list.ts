@@ -11,31 +11,19 @@ import {
 
 import {
   cycleStatus,
+  dateEmoji,
   parseTaskSignifiers,
+  priorityColor,
+  priorityEmoji,
+  statusAriaLabel,
   statusFromCheckboxChar,
+  statusStyle,
+  statusTitle,
   statusToCheckboxChar,
   type TaskSignifiers,
 } from "./task-signifiers";
 import { TASK_CHECKBOX_STYLE } from "../styling/task-checkbox";
 import { escapeHtml } from "../lib/escape";
-
-/** Priority badge colors via --sat-* tokens. */
-const PRIORITY_COLORS: Record<string, string> = {
-  highest: "var(--sat-state-danger)",
-  high: "var(--sat-state-warning)",
-  medium: "var(--sat-accent-primary)",
-  low: "var(--sat-accent-secondary)",
-  lowest: "var(--sat-text-tertiary, var(--sat-text-muted))",
-};
-
-/** Priority label short forms for the badge. */
-const PRIORITY_BADGE_LABEL: Record<string, string> = {
-  highest: "\u{1F53A}", // 🔺
-  high: "\u{2B06}\u{FE0F}", // ⏫
-  medium: "\u{1F53B}", // 🔼
-  low: "\u{1F53D}", // 🔽
-  lowest: "\u{23EC}", // ⏬
-};
 
 export const TASK_CHECKBOX_THEME = EditorView.baseTheme({
   ".cm-task-marker": {
@@ -178,21 +166,15 @@ class TaskCheckboxWidget extends WidgetType {
     if (hasBadge !== needsBadge) return false;
 
     const c = this.statusChar;
-    box.dataset.status =
-      this.signifiers?.status ?? statusFromCheckboxChar(this.statusChar);
+    box.dataset.status = statusStyle(
+      this.signifiers?.status ?? statusFromCheckboxChar(c),
+    );
     input.checked = c === "x" || c === "X";
     input.indeterminate = c === "/" || c === "?";
-    const labels: Record<string, string> = {
-      " ": "To-do task",
-      "/": "Task in progress",
-      "?": "Task on hold",
-      x: "Completed task",
-      X: "Completed task",
-      "-": "Cancelled task",
-    };
-    input.setAttribute("aria-label", labels[c] ?? "Task checkbox");
-    if (c === "/" || c === "?") {
-      input.title = c === "/" ? "In progress" : "On hold";
+    input.setAttribute("aria-label", statusAriaLabel(c) ?? "Task checkbox");
+    const title = statusTitle(c);
+    if (title) {
+      input.title = title;
     } else {
       input.removeAttribute("title");
     }
@@ -201,9 +183,8 @@ class TaskCheckboxWidget extends WidgetType {
       const badge = dom.querySelector<HTMLElement>(".cm-task-priority-badge");
       if (badge && this.signifiers) {
         badge.textContent =
-          PRIORITY_BADGE_LABEL[this.signifiers.priority] ??
-          this.signifiers.priority;
-        const color = PRIORITY_COLORS[this.signifiers.priority];
+          priorityEmoji(this.signifiers.priority) ?? this.signifiers.priority;
+        const color = priorityColor(this.signifiers.priority);
         if (color) {
           badge.style.color = color;
           badge.style.border = `1px solid ${color}`;
@@ -224,25 +205,19 @@ class TaskCheckboxWidget extends WidgetType {
     const c = this.statusChar;
     const box = document.createElement("span");
     box.className = "cm-task-checkbox";
-    box.dataset.status =
-      this.signifiers?.status ?? statusFromCheckboxChar(this.statusChar);
+    box.dataset.status = statusStyle(
+      this.signifiers?.status ?? statusFromCheckboxChar(c),
+    );
 
     const input = document.createElement("input");
     input.type = "checkbox";
     input.className = "cm-task-checkbox-input";
     input.checked = c === "x" || c === "X";
     input.indeterminate = c === "/" || c === "?";
-    const labels: Record<string, string> = {
-      " ": "To-do task",
-      "/": "Task in progress",
-      "?": "Task on hold",
-      x: "Completed task",
-      X: "Completed task",
-      "-": "Cancelled task",
-    };
-    input.setAttribute("aria-label", labels[c] ?? "Task checkbox");
-    if (c === "/" || c === "?") {
-      input.title = c === "/" ? "In progress" : "On hold";
+    input.setAttribute("aria-label", statusAriaLabel(c) ?? "Task checkbox");
+    const title = statusTitle(c);
+    if (title) {
+      input.title = title;
     }
 
     input.addEventListener("mousedown", (event) => {
@@ -303,9 +278,8 @@ class TaskCheckboxWidget extends WidgetType {
       const badge = document.createElement("span");
       badge.className = "cm-task-priority-badge";
       badge.textContent =
-        PRIORITY_BADGE_LABEL[this.signifiers.priority] ??
-        this.signifiers.priority;
-      const color = PRIORITY_COLORS[this.signifiers.priority];
+        priorityEmoji(this.signifiers.priority) ?? this.signifiers.priority;
+      const color = priorityColor(this.signifiers.priority);
       if (color) {
         badge.style.backgroundColor = color;
         badge.style.color = "#fff";
@@ -337,13 +311,10 @@ function buildInlineDecorations(
 
   const chips: Array<{ text: string; className: string }> = [];
 
-  // Date chips — due, scheduled, start in that order
-  for (const [field, label] of [
-    ["due", "\u{1F4C5}"],
-    ["scheduled", "\u{23F3}"],
-    ["start", "\u{1F6EB}"],
-  ] as const) {
-    const val = signifiers[field as keyof TaskSignifiers];
+  // Date chips — due, scheduled, start in that order; glyphs from the schema.
+  for (const field of ["due", "scheduled", "start"] as const) {
+    const label = dateEmoji(field);
+    const val = signifiers[field];
     if (typeof val === "string" && val) {
       const text = `${label} ${formatDateChip(val)}`;
       const cls =

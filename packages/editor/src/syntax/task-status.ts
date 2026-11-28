@@ -5,7 +5,7 @@ import {
   type MarkdownConfig,
 } from "@lezer/markdown";
 
-const TASK_MARKER_STATUS_RE = /^\[[ xX/?-]\][ \t]/;
+import { TASK_MARKER_PATTERN } from "../input/task-signifier-schema";
 
 class ExtendedTaskLeafParser implements LeafBlockParser {
   nextLine(): boolean {
@@ -49,7 +49,7 @@ export const taskStatusExtension: MarkdownConfig = {
       after: "SetextHeading",
       before: "TaskList",
       leaf(cx, leaf) {
-        return TASK_MARKER_STATUS_RE.test(leaf.content) &&
+        return TASK_MARKER_PATTERN.test(leaf.content) &&
           cx.parentType().name === "ListItem"
           ? new ExtendedTaskLeafParser()
           : null;

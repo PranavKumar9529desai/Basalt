@@ -11,24 +11,11 @@
  * the only file writer). Kept in sync with the Rust tests in serializer.rs.
  */
 
-import { statusToCheckboxChar } from "../input/task-signifiers";
+import { priorityEmoji, statusToCheckboxChar } from "../input/task-signifiers";
 
-/** Priority name → emoji (mirrors `priority_emoji` in basalt-task signifiers). */
+/** Priority name → canonical emoji (the Rust serializer's data format). */
 export function priorityToEmoji(priority: string | undefined): string | null {
-  switch (priority) {
-    case "highest":
-      return "🔺";
-    case "high":
-      return "⏫"; // U+23EB U+FE0F — matches the Rust literal
-    case "medium":
-      return "🔼";
-    case "low":
-      return "🔽";
-    case "lowest":
-      return "⏬"; // U+23EC U+FE0F — matches the Rust literal
-    default:
-      return null; // "none" / "" — no signifier
-  }
+  return priority ? priorityEmoji(priority) : null;
 }
 
 export interface TaskLineParts {
