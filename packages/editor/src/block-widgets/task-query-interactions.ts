@@ -6,6 +6,10 @@
  * mark the row pending until it resolves. One delegated listener set per
  * subtree — the widget re-binds after every innerHTML swap.
  */
+import {
+  statusRowForName,
+  statusStyle,
+} from "../input/task-signifier-schema";
 import type { OpenLinkFn } from "./query-types";
 import type { ParsedTaskQuery, TaskDisplayOptions } from "./task-query-types";
 import { DEFAULT_TASK_DISPLAY } from "./task-query-types";
@@ -83,12 +87,16 @@ export function bindTaskQueryInteractions(
       const settle = (next: string | null | undefined) => {
         toggle.classList.remove("cm-task-checkbox--pending");
         button.disabled = false;
-        // Authoritative status straight from toggle_task IPC — the refresh
-        // reconciles any drift when the vault-change event lands.
+        // Authoritative status straight from toggle_task IPC — the labels
+        // come from the same schema rows the live checkbox widget reads.
         if (next) {
-          toggle.setAttribute("data-status", next);
-          toggle.setAttribute("title", next.replace("_", " "));
-          toggle.setAttribute("aria-label", next.replace("_", " "));
+          const row = statusRowForName(next);
+          toggle.setAttribute("data-status", statusStyle(next));
+          toggle.setAttribute(
+            "title",
+            row?.title || row?.ariaLabel || "Task checkbox",
+          );
+          toggle.setAttribute("aria-label", row?.ariaLabel ?? "Task checkbox");
         }
       };
       const out = deps.onToggleTask?.(path, line);

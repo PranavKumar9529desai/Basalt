@@ -1,3 +1,9 @@
+import {
+  dateEmoji,
+  priorityEmoji,
+  priorityRowForName,
+  RECURRENCE_EMOJI,
+} from "../input/task-signifier-schema";
 import type { QueryResult, TypedValue } from "./query-types";
 import type { ParsedTaskQuery } from "./task-query-types";
 
@@ -111,7 +117,7 @@ function mapTaskRowView(
     const due = row[COL.due];
     if (due?.type === "date") {
       chips.push({
-        text: `\u{1F4C5} ${due.value}`,
+        text: `${dateEmoji("due")} ${due.value}`,
         className: "cm-task-date--due",
       });
     }
@@ -120,7 +126,7 @@ function mapTaskRowView(
     const s = row[COL.scheduled];
     if (s?.type === "date") {
       chips.push({
-        text: `\u{1F6EB} ${s.value}`,
+        text: `${dateEmoji("scheduled")} ${s.value}`,
         className: "cm-task-date--scheduled",
       });
     }
@@ -129,7 +135,7 @@ function mapTaskRowView(
     const s = row[COL.start];
     if (s?.type === "date") {
       chips.push({
-        text: `\u25B6\uFE0F ${s.value}`,
+        text: `${dateEmoji("start")} ${s.value}`,
         className: "cm-task-date--start",
       });
     }
@@ -138,7 +144,7 @@ function mapTaskRowView(
     const c = row[COL.created];
     if (c?.type === "date") {
       chips.push({
-        text: `\u2795 ${c.value}`,
+        text: `${dateEmoji("created")} ${c.value}`,
         className: "cm-task-date--created",
       });
     }
@@ -147,7 +153,7 @@ function mapTaskRowView(
     const r = row[COL.recurrence];
     if (r?.type === "text" && r.value) {
       chips.push({
-        text: `\u{1F501} ${r.value}`,
+        text: `${RECURRENCE_EMOJI} ${r.value}`,
         className: "cm-task-recurrence",
       });
     }
@@ -243,29 +249,11 @@ function listText(v: TypedValue | undefined): string[] {
 }
 
 export function priorityClass(priority: string): string {
-  switch (priority) {
-    case "highest":
-      return "cm-task-priority--highest";
-    case "high":
-      return "cm-task-priority--high";
-    case "medium":
-      return "cm-task-priority--medium";
-    case "low":
-      return "cm-task-priority--low";
-    case "lowest":
-      return "cm-task-priority--lowest";
-    default:
-      return "";
-  }
+  return priorityRowForName(priority)
+    ? `cm-task-priority--${priority}`
+    : "";
 }
 
 export function priorityLabel(priority: string): string {
-  const symbols: Record<string, string> = {
-    highest: "\u{1F53A}",
-    high: "\u23EB",
-    medium: "\u{1F53B}",
-    low: "\u{1F53D}",
-    lowest: "\u23EC",
-  };
-  return symbols[priority] ?? "";
+  return priorityEmoji(priority) ?? "";
 }

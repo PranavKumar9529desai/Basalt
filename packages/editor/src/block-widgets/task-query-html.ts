@@ -14,6 +14,7 @@
  * All styling comes from the shared `TASK_WIDGET_THEME` in
  * `task-query-theme.ts` — one stylesheet for every surface (ADR-001 tokens).
  */
+import { dateEmoji, statusRowForName } from "../input/task-signifier-schema";
 import { escapeHtml } from "../lib/escape";
 import type { QueryResult } from "./query-types";
 import type { ParsedTaskQuery } from "./task-query-types";
@@ -112,16 +113,18 @@ function renderTableHeader(): string {
 }
 
 function renderTable(row: TaskRowView, interactive: boolean): string {
-  const statusTitle = taskStatusTitle(row.status);
+  const status = statusRowForName(row.status);
+  const title = status?.title || status?.ariaLabel || "Task checkbox";
+  const ariaLabel = status?.ariaLabel ?? "Task checkbox";
   const checkbox = interactive
-    ? `<button type="button" class="cm-task-checkbox" title="${statusTitle}" aria-label="${statusTitle}" data-tq-toggle data-status="${escapeHtml(row.status)}" data-path="${escapeHtml(row.path)}" data-line="${escapeHtml(row.line)}"></button>`
-    : `<span class="cm-task-checkbox" title="${statusTitle}" aria-label="${statusTitle}" data-status="${escapeHtml(row.status)}" data-path="${escapeHtml(row.path)}" data-line="${escapeHtml(row.line)}"></span>`;
+    ? `<button type="button" class="cm-task-checkbox" title="${title}" aria-label="${ariaLabel}" data-tq-toggle data-status="${escapeHtml(row.status)}" data-path="${escapeHtml(row.path)}" data-line="${escapeHtml(row.line)}"></button>`
+    : `<span class="cm-task-checkbox" title="${title}" aria-label="${ariaLabel}" data-status="${escapeHtml(row.status)}" data-path="${escapeHtml(row.path)}" data-line="${escapeHtml(row.line)}"></span>`;
   const priority =
     row.priority && row.priority !== "none"
       ? `<span class="cm-task-chip ${priorityClass(row.priority)}">${escapeHtml(priorityLabel(row.priority))}</span>`
       : `<span class="cm-task-table-muted">—</span>`;
   const due = row.due
-    ? `<span class="cm-task-chip cm-task-date--due">📅 ${escapeHtml(row.due)}</span>`
+    ? `<span class="cm-task-chip cm-task-date--due">${dateEmoji("due")} ${escapeHtml(row.due)}</span>`
     : `<span class="cm-task-table-muted">—</span>`;
   const tags = row.tags.length
     ? row.tags
@@ -148,19 +151,4 @@ function renderTable(row: TaskRowView, interactive: boolean): string {
     : escapeHtml(row.path);
   const menu = interactive ? renderTaskRowMenu(row) : "";
   return `<li class="cm-task-table-row" data-path="${escapeHtml(row.path)}" data-line="${escapeHtml(row.line)}"><span class="cm-task-table-status">${checkbox}</span><span class="cm-task-table-task">${escapeHtml(row.desc) || "<em>Untitled task</em>"}${extraChips ? `<span class="cm-task-table-secondary">${extraChips}</span>` : ""}</span><span>${priority}</span><span>${due}</span><span class="cm-task-table-tags">${tags}</span><span class="cm-task-table-source">${source}${menu}</span></li>`;
-}
-
-function taskStatusTitle(status: string): string {
-  switch (status) {
-    case "done":
-      return "Done";
-    case "in_progress":
-      return "In progress";
-    case "on_hold":
-      return "On hold";
-    case "cancelled":
-      return "Cancelled";
-    default:
-      return "Todo";
-  }
 }

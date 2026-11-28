@@ -1,9 +1,20 @@
 import { EditorView } from "@codemirror/view";
+import {
+  TASK_SIGNIFIER_SCHEMA,
+  type TaskStatusRow,
+} from "../input/task-signifier-schema";
+
+type StyleRule = Parameters<typeof EditorView.baseTheme>[0][string];
+
+interface StatusVisual {
+  base?: StyleRule;
+  after?: StyleRule;
+}
 
 /**
  * Shared task-checkbox styling — the box and its per-status glyphs are drawn
- * in pure CSS (no image assets), driven by a `data-status` attribute so a
- * task reads the same in every surface:
+ * in pure CSS (no image assets), driven by the `data-status` attribute that
+ * the schema emits:
  *
  * - inline editor widget (`input/task-list.ts`): a `.cm-task-checkbox` box
  *   wrapping an invisible `<input class="cm-task-checkbox-input">` that
@@ -11,10 +22,87 @@ import { EditorView } from "@codemirror/view";
  * - DQL ```tasks query rows (`block-widgets/task-query-html.ts`): a bare
  *   `.cm-task-checkbox` box span.
  *
- * Statuses painted: todo (empty box), in_progress (half-filled),
- * on_hold ("?" glyph), done (success fill + checkmark), cancelled (muted
- * dash). Colors are `--sat-*` tokens only (ADR-001).
+ * Selectors are generated from schema rows, so a status cannot be painted in
+ * one surface and left unstyled in another. Colors are `--sat-*` tokens only
+ * (ADR-001).
  */
+const STATUS_VISUALS: Record<string, (row: TaskStatusRow) => StatusVisual> = {
+  // in_progress: half-filled with the warning color
+  in_progress: () => ({
+    base: {
+      borderColor: "var(--sat-state-warning)",
+      backgroundImage:
+        "linear-gradient(90deg, var(--sat-state-warning) 50%, transparent 50%)",
+    },
+  }),
+  // on_hold: the schema's checkbox glyph
+  on_hold: (row) => ({
+    after: {
+      content: JSON.stringify(`"${row.chars[0]}"`),
+      position: "absolute",
+      inset: "0",
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "center",
+      fontSize: "var(--sat-type-label)",
+      letterSpacing: "var(--sat-type-label-tracking)",
+      fontWeight: "700",
+      color: "var(--sat-state-warning)",
+      pointerEvents: "none",
+    },
+  }),
+  // done: success fill + white checkmark
+  done: () => ({
+    base: {
+      backgroundColor: "var(--sat-state-success)",
+      borderColor: "var(--sat-state-success)",
+    },
+    after: {
+      content: '""',
+      position: "absolute",
+      top: "50%",
+      left: "50%",
+      width: "5px",
+      height: "8px",
+      border: "solid var(--sat-text-inverse)",
+      borderWidth: "0 2px 2px 0",
+      transform: "translate(-50%, -58%) rotate(45deg)",
+      pointerEvents: "none",
+    },
+  }),
+  // cancelled: muted border + horizontal dash
+  cancelled: () => ({
+    base: {
+      borderColor: "var(--sat-text-muted)",
+      opacity: "0.8",
+    },
+    after: {
+      content: '""',
+      position: "absolute",
+      left: "3px",
+      right: "3px",
+      top: "50%",
+      height: "2px",
+      transform: "translateY(-50%)",
+      borderRadius: "1px",
+      backgroundColor: "var(--sat-text-muted)",
+      pointerEvents: "none",
+    },
+  }),
+};
+
+const statusStyles = Object.fromEntries(
+  TASK_SIGNIFIER_SCHEMA.statuses.flatMap((row): [string, StyleRule][] => {
+    const visual = STATUS_VISUALS[row.name]?.(row);
+    if (!visual) return [];
+    const selector = `.cm-task-checkbox[data-status="${row.style}"]`;
+    const rules: [string, StyleRule][] = [];
+    if (visual.base) rules.push([selector, visual.base]);
+    if (visual.after) rules.push([`${selector}::after`, visual.after]);
+    return rules;
+  }),
+);
+
 export const TASK_CHECKBOX_STYLE: Parameters<typeof EditorView.baseTheme>[0] = {
   // --- Box ---------------------------------------------------------------
   ".cm-task-checkbox": {
@@ -52,62 +140,5 @@ export const TASK_CHECKBOX_STYLE: Parameters<typeof EditorView.baseTheme>[0] = {
     border: "none",
     cursor: "pointer",
   },
-
-  // --- in_progress: half-filled with the warning color ------------------
-  '.cm-task-checkbox[data-status="in_progress"]': {
-    borderColor: "var(--sat-state-warning)",
-    backgroundImage:
-      "linear-gradient(90deg, var(--sat-state-warning) 50%, transparent 50%)",
-  },
-
-  // --- on_hold: question-mark glyph -------------------------------------
-  '.cm-task-checkbox[data-status="on_hold"]::after': {
-    content: '"?"',
-    position: "absolute",
-    inset: "0",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    fontSize: "var(--sat-type-label)",
-    letterSpacing: "var(--sat-type-label-tracking)",
-    fontWeight: "700",
-    color: "var(--sat-state-warning)",
-    pointerEvents: "none",
-  },
-
-  // --- done: success fill + white checkmark -----------------------------
-  '.cm-task-checkbox[data-status="done"]': {
-    backgroundColor: "var(--sat-state-success)",
-    borderColor: "var(--sat-state-success)",
-  },
-  '.cm-task-checkbox[data-status="done"]::after': {
-    content: '""',
-    position: "absolute",
-    top: "50%",
-    left: "50%",
-    width: "5px",
-    height: "8px",
-    border: "solid var(--sat-text-inverse)",
-    borderWidth: "0 2px 2px 0",
-    transform: "translate(-50%, -58%) rotate(45deg)",
-    pointerEvents: "none",
-  },
-
-  // --- cancelled: muted border + horizontal dash ------------------------
-  '.cm-task-checkbox[data-status="cancelled"]': {
-    borderColor: "var(--sat-text-muted)",
-    opacity: "0.8",
-  },
-  '.cm-task-checkbox[data-status="cancelled"]::after': {
-    content: '""',
-    position: "absolute",
-    left: "3px",
-    right: "3px",
-    top: "50%",
-    height: "2px",
-    transform: "translateY(-50%)",
-    borderRadius: "1px",
-    backgroundColor: "var(--sat-text-muted)",
-    pointerEvents: "none",
-  },
+  ...statusStyles,
 };

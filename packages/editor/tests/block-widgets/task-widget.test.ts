@@ -82,7 +82,7 @@ describe("renderTaskQueryResult", () => {
     );
     expect(html).toContain("cm-task-table-header");
     expect(html).toContain("cm-task-table-row");
-    expect(html).toContain('aria-label="In progress"');
+    expect(html).toContain('aria-label="Task in progress"');
     expect(html).toContain("cm-task-date--due");
     expect(html).toContain("cm-task-table-line");
     expect(html).toContain('data-tq-menu="edit"');
@@ -118,7 +118,7 @@ describe("renderTaskQueryResult", () => {
       parseTaskQuery("not done\nview list"),
     );
     expect(html).toContain("cm-task-date--start");
-    expect(html).toContain("▶️ 2026-09-11");
+    expect(html).toContain(`${String.fromCodePoint(0x1f6eb)} 2026-09-11`);
     expect(html).toContain("cm-task-date--created");
     expect(html).toContain("➕ 2026-09-01");
     expect(html).toContain("cm-task-recurrence");
@@ -136,7 +136,7 @@ describe("renderTaskQueryResult", () => {
     expect(html).not.toContain("cm-task-date--created");
     expect(html).not.toContain("cm-task-recurrence");
     expect(html).toContain("📅 2026-09-15");
-    expect(html).toContain("🛫 2026-09-10");
+    expect(html).toContain(`${String.fromCodePoint(0x23f3)} 2026-09-10`);
   });
 
   it("labels anchor group buckets with their no-<field> placeholders", () => {

@@ -17,6 +17,7 @@ import {
   type CommandDeclaration,
 } from "@workspace/commands";
 import {
+  DUE_EMOJI,
   parseTaskSignifiers,
   cycleStatus,
   statusFromCheckboxChar,
@@ -128,10 +129,10 @@ export function taskCommandDeclarations(): CommandDeclaration[] {
     const insert =
       due !== undefined
         ? line.text.replace(
-            /\u{1F4C5}\d{4}-\d{2}-\d{2}/u,
-            `\u{1F4C5}${tomorrow}`,
+            `${DUE_EMOJI}${due}`,
+            `${DUE_EMOJI}${tomorrow}`,
           )
-        : `${line.text} \u{1F4C5}${tomorrow}`;
+        : `${line.text} ${DUE_EMOJI}${tomorrow}`;
     view.dispatch({
       changes: { from: line.from, to: line.to, insert },
     });

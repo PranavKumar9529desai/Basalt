@@ -11,7 +11,12 @@
  * the only file writer). Kept in sync with the Rust tests in serializer.rs.
  */
 
-import { priorityEmoji, statusToCheckboxChar } from "../input/task-signifiers";
+import {
+  dateEmoji,
+  priorityEmoji,
+  RECURRENCE_EMOJI,
+  statusToCheckboxChar,
+} from "../input/task-signifiers";
 
 /** Priority name → canonical emoji (the Rust serializer's data format). */
 export function priorityToEmoji(priority: string | undefined): string | null {
@@ -41,13 +46,13 @@ export function buildTaskLine(parts: TaskLineParts): string {
 
   const priority = priorityToEmoji(parts.priority);
   if (priority) out += ` ${priority}`;
-  out += appendDate("➕", parts.created);
-  out += appendDate("📅", parts.due);
-  out += appendDate("⏳", parts.scheduled);
-  out += appendDate("🛫", parts.start);
-  out += appendDate("✅", parts.done);
-  out += appendDate("❌", parts.cancelled);
-  if (parts.recurrence) out += ` 🔁${parts.recurrence}`;
+  out += appendDate(dateEmoji("created"), parts.created);
+  out += appendDate(dateEmoji("due"), parts.due);
+  out += appendDate(dateEmoji("scheduled"), parts.scheduled);
+  out += appendDate(dateEmoji("start"), parts.start);
+  out += appendDate(dateEmoji("doneDate"), parts.done);
+  out += appendDate(dateEmoji("cancelled"), parts.cancelled);
+  if (parts.recurrence) out += ` ${RECURRENCE_EMOJI}${parts.recurrence}`;
   for (const tag of parts.tags ?? []) {
     out += ` #${tag.trimStart().replace(/^#/, "")}`;
   }

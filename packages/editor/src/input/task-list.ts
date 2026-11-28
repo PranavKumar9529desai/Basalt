@@ -22,8 +22,19 @@ import {
   statusToCheckboxChar,
   type TaskSignifiers,
 } from "./task-signifiers";
+import { statusRowForChar } from "./task-signifier-schema";
 import { TASK_CHECKBOX_STYLE } from "../styling/task-checkbox";
 import { escapeHtml } from "../lib/escape";
+
+/** Checkbox visuals keyed on the schema status row. */
+function checkboxState(char: string) {
+  const name = statusRowForChar(char)?.name;
+  return {
+    checked: name === "done",
+    indeterminate: name === "in_progress" || name === "on_hold",
+    struckThrough: name === "done" || name === "cancelled",
+  };
+}
 
 export const TASK_CHECKBOX_THEME = EditorView.baseTheme({
   ".cm-task-marker": {
@@ -169,8 +180,9 @@ class TaskCheckboxWidget extends WidgetType {
     box.dataset.status = statusStyle(
       this.signifiers?.status ?? statusFromCheckboxChar(c),
     );
-    input.checked = c === "x" || c === "X";
-    input.indeterminate = c === "/" || c === "?";
+    const state = checkboxState(c);
+    input.checked = state.checked;
+    input.indeterminate = state.indeterminate;
     input.setAttribute("aria-label", statusAriaLabel(c) ?? "Task checkbox");
     const title = statusTitle(c);
     if (title) {
@@ -212,8 +224,9 @@ class TaskCheckboxWidget extends WidgetType {
     const input = document.createElement("input");
     input.type = "checkbox";
     input.className = "cm-task-checkbox-input";
-    input.checked = c === "x" || c === "X";
-    input.indeterminate = c === "/" || c === "?";
+    const state = checkboxState(c);
+    input.checked = state.checked;
+    input.indeterminate = state.indeterminate;
     input.setAttribute("aria-label", statusAriaLabel(c) ?? "Task checkbox");
     const title = statusTitle(c);
     if (title) {
@@ -389,10 +402,8 @@ function buildTaskDecorations(view: EditorView) {
       enter: (node) => {
         if (node.type.name !== "TaskMarker") return;
         const marker = view.state.doc.sliceString(node.from, node.to);
-        const statusChar = marker[1] ?? " ";
-        // Done and cancelled render as checked + struck-through (Obsidian parity).
-        const checked =
-          statusChar === "x" || statusChar === "X" || statusChar === "-";
+        // Done and cancelled render as struck-through (Obsidian parity).
+        const struckThrough = checkboxState(marker[1] ?? " ").struckThrough;
 
         const line = view.state.doc.lineAt(node.from);
         const signifiers = parseTaskSignifiers(line.text);
@@ -414,7 +425,7 @@ function buildTaskDecorations(view: EditorView) {
         }
 
         // Strikethrough on done tasks
-        if (checked && node.to < line.to) {
+        if (struckThrough && node.to < line.to) {
           builder.add(
             node.to,
             line.to,
