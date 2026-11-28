@@ -121,11 +121,10 @@ async function runCommand(cmd: string, args: string[], cwd: string): Promise<voi
   if (code !== 0) throw new Error(`${cmd} exited ${code}`);
 }
 
-/** End-to-end runner. Exported for the filesystem-seam tests. */
-export async function runEditorIsolation(
+async function runEditorIsolation(
   cli: Cli,
   env: NodeJS.ProcessEnv = process.env,
-): Promise<{ outDir: string; reportText: string; manifest: VaultManifest }> {
+): Promise<void> {
   // Derive first: an override that disagrees must fail before any build/launch.
   assertReportDirConsistent(env);
   const watchedPath = watchedReportPath(REPORT_FILE, env);
@@ -178,7 +177,6 @@ export async function runEditorIsolation(
   const reportText = observeReport(watchedPath, before);
   archiveRun({ outDir: cli.out, watchedPath, manifest, reportText, label: cli.label });
   console.log(`[editor-isolation] archived ${join(cli.out, REPORT_FILE)} and manifest`);
-  return { outDir: cli.out, reportText, manifest };
 }
 
 if (import.meta.main) {
