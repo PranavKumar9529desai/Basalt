@@ -180,11 +180,13 @@ describe("registry", () => {
     }),
   });
 
-  it("rejects duplicate entry ids", () => {
+  it("replaces an entry with the same id so repeated registration is harmless", () => {
     registerBenchmark(mk("test-dup"));
-    expect(() => registerBenchmark(mk("test-dup"))).toThrow(
-      /duplicate benchmark entry: test-dup/,
-    );
+    const replacement = { ...mk("test-dup"), name: "replacement" };
+    registerBenchmark(replacement);
+    expect(getBenchmarks().filter((entry) => entry.id === "test-dup")).toEqual([
+      replacement,
+    ]);
   });
 
   it("returns entries in registration order", () => {

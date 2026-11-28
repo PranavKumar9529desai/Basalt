@@ -1,11 +1,9 @@
 import type { IDisposable } from "@workspace/utils";
+import { COMMANDS, type CommandDeclaration } from "@workspace/commands";
 import {
-  commandService,
-  COMMANDS,
-  declareCommands,
-  type CommandDeclaration,
-} from "@workspace/commands";
-import { commandDeclarationServices } from "@workspace/keybindings";
+  contributionHost,
+  featureOwner,
+} from "../services/contributionHostInstance";
 import { workspaceCommandDeclarations } from "./workspaceCommands";
 import { vaultFileCommandDeclarations } from "./vaultFileCommands";
 import { vaultAdvancedCommandDeclarations } from "./vaultAdvancedCommands";
@@ -78,24 +76,13 @@ const RUNTIME_OWNED_COMMAND_IDS: ReadonlySet<string> = new Set([
 export function contributeCommands(): IDisposable {
   const declarations = firstPartyCommandDeclarations();
   const devCommands = import.meta.env.DEV || __VITE_BENCH__;
-  const commandRegistrations = declareCommands(
-    declarations,
-    commandDeclarationServices,
-    {
-      manifest: COMMANDS.filter(
-        (entry) =>
-          !RUNTIME_OWNED_COMMAND_IDS.has(entry.id) &&
-          (devCommands || !entry.id.startsWith("dev:")),
-      ),
-    },
-  );
-  const submenuRegistrations = editorContextSubmenus().map((submenu) =>
-    commandService.registerContextSubmenu(submenu),
-  );
-  return {
-    dispose: () => {
-      commandRegistrations.dispose();
-      for (const submenu of submenuRegistrations) submenu.dispose();
-    },
-  };
+  return contributionHost.apply(featureOwner("app-shell"), {
+    commands: declarations,
+    contextSubmenus: editorContextSubmenus(),
+    manifest: COMMANDS.filter(
+      (entry) =>
+        !RUNTIME_OWNED_COMMAND_IDS.has(entry.id) &&
+        (devCommands || !entry.id.startsWith("dev:")),
+    ),
+  });
 }
