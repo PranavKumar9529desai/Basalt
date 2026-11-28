@@ -58,14 +58,24 @@ class FakePort {
   onmessage: ((event: { data: unknown }) => void) | null = null;
   onclose: (() => void) | null = null;
   readonly sent: Uint8Array[] = [];
+  failWith?: string;
 
   postMessage(message: Uint8Array): void {
     this.sent.push(message);
     const frame = decodeFrame(message);
-    const payload = new TextEncoder().encode("ok");
     queueMicrotask(() =>
       this.onmessage?.({
-        data: encodeFrame(FrameKind.Response, frame.requestId, payload),
+        data: this.failWith
+          ? encodeFrame(
+              FrameKind.Error,
+              frame.requestId,
+              new TextEncoder().encode(this.failWith),
+            )
+          : encodeFrame(
+              FrameKind.Response,
+              frame.requestId,
+              new TextEncoder().encode("ok"),
+            ),
       }),
     );
   }
@@ -146,6 +156,46 @@ describe("send seam", () => {
     const request = decodeFrame(port.sent[0]);
     expect(request.kind).toBe(FrameKind.Request);
     expect(new TextDecoder().decode(request.payload)).toBe("get_vault_tree");
+  });
+
+  it("routes get_graph over the core port as typed bytes", async () => {
+    const bridge = new FakeBridge();
+    const win = new FakeWindow(bridge);
+    const port = new FakePort();
+    win.queuePort(port as unknown as MessagePort);
+    vi.stubGlobal("window", win);
+    const { bulk } = await import("./generated/host-commands");
+
+    const outcome = await bulk.get_graph();
+
+    expect(outcome.ok).toBe(true);
+    if (outcome.ok) expect(outcome.value).toBeInstanceOf(Uint8Array);
+    expect(bridge.calls).toEqual([]);
+    expect(new TextDecoder().decode(decodeFrame(port.sent[0]).payload)).toBe(
+      "get_graph",
+    );
+  });
+
+  it("shapes a failed bulk read as a typed failure, not an empty success", async () => {
+    const bridge = new FakeBridge();
+    const win = new FakeWindow(bridge);
+    const port = new FakePort();
+    port.failWith = "core exploded";
+    win.queuePort(port as unknown as MessagePort);
+    vi.stubGlobal("window", win);
+    const { bulk } = await import("./generated/host-commands");
+
+    const outcome = await bulk.get_graph();
+
+    expect(outcome.ok).toBe(false);
+    if (!outcome.ok) {
+      expect(outcome.error).toMatchObject({
+        code: "request_failed",
+        endpoint: "get_graph",
+        message: "core exploded",
+      });
+    }
+    expect(bridge.calls).toEqual([]);
   });
 
   it("rejects a bulk endpoint forced onto the host router at runtime", async () => {

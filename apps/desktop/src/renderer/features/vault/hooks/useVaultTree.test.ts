@@ -2,29 +2,37 @@ import { act, renderHook } from "@testing-library/react";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { coreBulk } from "@workspace/platform";
+import { bulk } from "@workspace/platform";
 
 import { useVaultTree } from "./useVaultTree";
 import { useVaultTreeStore } from "../store";
 import type { FlatTreeNode } from "../types";
 import { NESTED_TEST_TREE } from "../lib/visibleNodes.test";
 
-vi.mock("@workspace/platform", () => ({ coreBulk: vi.fn() }));
+vi.mock("@workspace/platform", () => ({
+  bulk: {
+    get_vault_tree: vi.fn(),
+    get_graph: vi.fn(),
+  },
+}));
 vi.mock("../lib/binaryTree", () => ({
   decodeBinaryTree: vi.fn(() => [] as FlatTreeNode[]),
 }));
 
-const bulkMock = vi.mocked(coreBulk);
+const bulkMock = vi.mocked(bulk.get_vault_tree);
 describe("useVaultTree refreshTree", () => {
   beforeEach(() => {
     useVaultTreeStore.getState().resetTree();
   });
 
   beforeEach(() => {
-    bulkMock.mockReset().mockResolvedValue(new Uint8Array(0));
+    bulkMock.mockReset().mockResolvedValue({
+      ok: true,
+      value: new Uint8Array(0),
+    });
   });
 
-  it("requests get_vault_tree when refreshTree is called", async () => {
+  it("reads the vault tree through the typed bulk namespace", async () => {
     const { result } = renderHook(() => useVaultTree());
     expect(bulkMock).not.toHaveBeenCalled();
 
@@ -32,7 +40,37 @@ describe("useVaultTree refreshTree", () => {
       await result.current.refreshTree();
     });
 
-    expect(bulkMock).toHaveBeenCalledWith("get_vault_tree");
+    expect(bulkMock).toHaveBeenCalledOnce();
+    expect(bulkMock).toHaveBeenCalledWith();
+  });
+
+  it("keeps the current tree when the typed bulk read fails", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    useVaultTreeStore.getState().setTreeNodes(NESTED_TEST_TREE);
+    bulkMock.mockResolvedValue({
+      ok: false,
+      error: {
+        code: "request_failed",
+        endpoint: "get_vault_tree",
+        message: "core exploded",
+      },
+    });
+    const { result } = renderHook(() => useVaultTree());
+
+    await act(async () => {
+      await result.current.refreshTree();
+    });
+
+    expect(result.current.treeNodes).toEqual(NESTED_TEST_TREE);
+    expect(errorSpy).toHaveBeenCalledWith(
+      "[vaultTree] get_vault_tree failed:",
+      expect.objectContaining({
+        code: "request_failed",
+        endpoint: "get_vault_tree",
+        message: "core exploded",
+      }),
+    );
+    errorSpy.mockRestore();
   });
   it("retains nodes when setTreeNodes is called after initial empty tree", () => {
     const { result } = renderHook(() => useVaultTree());

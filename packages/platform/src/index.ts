@@ -148,13 +148,6 @@ export function materializePasteAssets(
   });
 }
 
-/**
- * Fetch a binary snapshot over the core port.
- * Resolves with a view into the received buffer: no copy and no main-process
- * hop. Use this for snapshots (tree, graph); use `invoke` for control calls.
- */
-export { coreBulk } from "./corePort";
-
 export { bulk, hostCommands, queries } from "./generated/host-commands";
 export {
   bulkId,

@@ -1,4 +1,4 @@
-import { coreBulk, invoke } from "@workspace/platform";
+import { bulk, invoke } from "@workspace/platform";
 import { normalizePath, stemOf } from "@workspace/ui";
 import { getSetting } from "../../features/settings";
 import {
@@ -183,10 +183,15 @@ export async function navigatePeriodicNote(
   let nodes = treeNodes;
   if (!nodes || nodes.length === 0) {
     try {
-      const raw = await coreBulk("get_vault_tree");
-      nodes = decodeBinaryTree(raw);
-    } catch {
-      nodes = [];
+      const outcome = await bulk.get_vault_tree();
+      if (!outcome.ok) {
+        console.error("[periodic] get_vault_tree failed:", outcome.error);
+        return false;
+      }
+      nodes = decodeBinaryTree(outcome.value);
+    } catch (err) {
+      console.error("[periodic] get_vault_tree failed:", err);
+      return false;
     }
   }
 
