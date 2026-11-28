@@ -15,6 +15,7 @@ import {
   foldRangeForLine,
   foldSettingsExtensions,
   foldsExtension,
+  frontmatterFold,
   indentationFold,
   toggleFoldTargets,
   unfoldDisabledFolds,
@@ -419,5 +420,49 @@ describe("fold settings", () => {
       }),
     }).state;
     expect(foldedRanges(state).size).toBe(0);
+  });
+});
+
+describe("frontmatter fold provider", () => {
+  function rangeFor(doc: string, lineNumber = 1) {
+    const state = stateFor(doc);
+    const line = state.doc.line(lineNumber);
+    return frontmatterFold.range(state, line.from, line.to);
+  }
+
+  it("folds to the closer with a leading BOM", () => {
+    expect(rangeFor("\uFEFF---\na: 1\n---\nbody")).toEqual({
+      from: 0,
+      to: 13,
+    });
+  });
+
+  it("folds to a `...` closer", () => {
+    expect(rangeFor("---\na: 1\n...\nbody")).toEqual({ from: 0, to: 12 });
+  });
+
+  it("folds CRLF frontmatter", () => {
+    // CodeMirror normalizes CRLF to LF when it builds the document.
+    expect(rangeFor("---\r\na: 1\r\n---\r\nbody")).toEqual({
+      from: 0,
+      to: 12,
+    });
+  });
+
+  it("rejects padded and four-dash fences", () => {
+    expect(rangeFor("--- \na: 1\n---\nbody")).toBeNull();
+    expect(rangeFor(" ---\na: 1\n---\nbody")).toBeNull();
+    expect(rangeFor("----\na: 1\n---\nbody")).toBeNull();
+    expect(rangeFor("---\na: 1\n--- \nbody")).toBeNull();
+    expect(rangeFor("---\na: 1\n----\nbody")).toBeNull();
+  });
+
+  it("has no range for a closer on the final line", () => {
+    expect(rangeFor("---\na: 1\n---")).toBeNull();
+  });
+
+  it("keeps the first-non-blank start as a decoration affordance", () => {
+    const doc = "\n---\na: 1\n---\nbody";
+    expect(rangeFor(doc, 2)).toEqual({ from: 1, to: 13 });
   });
 });
