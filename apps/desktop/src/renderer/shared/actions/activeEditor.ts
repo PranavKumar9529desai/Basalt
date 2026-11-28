@@ -12,7 +12,7 @@
  * together at the shell boundary: keybinding context and status-bar refresh
  * follow the focused pane.
  */
-import { keybindingService } from "@workspace/keybindings";
+import { ContextKey, keybindingService } from "@workspace/keybindings";
 import {
   editorControllerRegistry,
   useEditorStatusStore,
@@ -51,7 +51,9 @@ export function startEditorContextSync(): () => void {
 
   const sync = () => {
     const controller = resolveActiveController();
-    keybindingService.updateContext({ editorFocused: controller !== null });
+    keybindingService.updateContext({
+      [ContextKey.EditorFocused]: controller !== null,
+    });
     // The status bar follows the focused editor: ask it to republish its
     // counts when focus or the active tab moves, clearing statistics from the
     // pane that was focused before.

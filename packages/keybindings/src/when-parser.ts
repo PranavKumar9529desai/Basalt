@@ -122,6 +122,7 @@ function tokenize(source: string): Token[] | null {
 interface Parser {
   tokens: Token[];
   pos: number;
+  onKey?: (key: string) => void;
 }
 
 function peek(p: Parser): Token | undefined {
@@ -166,6 +167,7 @@ function parseComparison(p: Parser): WhenEvaluator {
   if (!keyToken || keyToken.type !== "ident") {
     throw new Error("expected a context key");
   }
+  p.onKey?.(keyToken.value);
   const op = peek(p);
 
   if (op && (op.type === "eq" || op.type === "neq")) {
@@ -251,4 +253,24 @@ export function parseWhen(source: string): WhenEvaluator | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * Context keys referenced by a clause, taken from the grammar's own parse.
+ * Returns null when the clause is malformed.
+ */
+export function whenClauseKeys(source: string): string[] | null {
+  if (!source.trim()) return null;
+  const tokens = tokenize(source);
+  if (!tokens || tokens.length === 0) return null;
+
+  const keys: string[] = [];
+  const parser: Parser = { tokens, pos: 0, onKey: (key) => keys.push(key) };
+  try {
+    parseOr(parser);
+  } catch {
+    return null;
+  }
+  if (parser.pos !== tokens.length) return null;
+  return keys;
 }

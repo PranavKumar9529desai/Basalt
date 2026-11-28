@@ -5,6 +5,7 @@ import {
 } from "@workspace/commands";
 import {
   commandDeclarationServices,
+  ContextKey,
   useKeybindingService,
 } from "@workspace/keybindings";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -25,7 +26,7 @@ export function SettingsModal() {
   // to background document or other modals.
   useEffect(() => {
     if (!isOpen) return;
-    keybindingService.setContext("modalOpen", true);
+    keybindingService.setContext(ContextKey.ModalOpen, true);
     const modalScope = keybindingService.pushScope(undefined, "SettingsModal", true);
     modalScope.register("Escape", () => {
       close();
@@ -42,7 +43,7 @@ export function SettingsModal() {
 
     return () => {
       keybindingService.popScope(modalScope);
-      keybindingService.setContext("modalOpen", false);
+      keybindingService.setContext(ContextKey.ModalOpen, false);
       registration.dispose();
       keybindingService.unregisterAction("closeTopModal");
     };

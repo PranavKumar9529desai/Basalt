@@ -13,6 +13,7 @@ import type { IDisposable } from "@workspace/utils";
  * modalOpen) via setContext(); the service never imports from features.
  */
 import { commandService } from "@workspace/commands";
+import { ContextKey, type ContextUpdate, isContextKey } from "./context-keys";
 import { parseHotkey, type ParsedHotkey } from "./hotkey-parser";
 import {
   isInputFocused,
@@ -21,7 +22,7 @@ import {
 } from "./matcher";
 import { Scope, scopeManager } from "./scope";
 import type { ContextValue, Keybinding, WhenContext } from "./types";
-import { parseWhen, type WhenEvaluator } from "./when-parser";
+import { parseWhen, type WhenEvaluator, whenClauseKeys } from "./when-parser";
 interface PreparedBinding {
   original: Keybinding;
   parsed: ParsedHotkey;
@@ -50,6 +51,12 @@ export class KeybindingService {
     this.rebuild();
   }
 
+  private reportClauseDiagnostic(binding: Keybinding, reason: string): void {
+    console.warn(
+      `[keybindings] when clause "${binding.when}" in binding "${binding.key}" is invalid (${reason}) — it will never match`,
+    );
+  }
+
   private rebuild(): void {
     this.prepared = this.getBindings().map((b) => {
       const parsed = parseHotkey(b.key);
@@ -58,12 +65,18 @@ export class KeybindingService {
           `[keybindings] invalid hotkey "${b.key}" — it will never match`,
         );
       }
-      const evaluate = b.when ? parseWhen(b.when) : null;
+      const clause = b.when?.trim() ? b.when : null;
+      const evaluate = clause ? parseWhen(clause) : null;
+      const keys = clause ? whenClauseKeys(clause) : null;
+      const unknownKey = keys?.find((key) => !isContextKey(key));
       const broken =
-        b.when !== undefined && b.when.trim() !== "" && evaluate === null;
+        clause !== null && (evaluate === null || unknownKey !== undefined);
       if (broken) {
-        console.warn(
-          `[keybindings] invalid when clause "${b.when}" in binding "${b.key}" — it will never match`,
+        this.reportClauseDiagnostic(
+          b,
+          unknownKey
+            ? `unregistered context key "${unknownKey}"`
+            : "malformed clause",
         );
       }
       return {
@@ -230,15 +243,15 @@ export class KeybindingService {
   unregisterAction(name: string): void {
     this.actions.delete(name);
   }
-  setContext(key: string, value: ContextValue): void {
+  setContext(key: ContextKey, value: ContextValue): void {
     this.context[key] = value;
   }
 
-  removeContext(key: string): void {
+  removeContext(key: ContextKey): void {
     delete this.context[key];
   }
 
-  updateContext(values: Partial<WhenContext>): void {
+  updateContext(values: ContextUpdate): void {
     Object.assign(this.context, values);
   }
 
@@ -254,6 +267,13 @@ export class KeybindingService {
   }
 
   resolve(event: KeyboardEvent): Keybinding | null {
+    return this.resolveInContext(event, this.context);
+  }
+
+  private resolveInContext(
+    event: KeyboardEvent,
+    context: WhenContext,
+  ): Keybinding | null {
     if (shouldIgnoreKeyboardEvent(event)) {
       return null;
     }
@@ -279,7 +299,7 @@ export class KeybindingService {
     // Most-specific match wins: a binding whose when-clause evaluates true
     // beats an unconditional one; unconditional bindings are the fallback.
     for (const binding of candidates) {
-      if (binding.evaluate && binding.evaluate(this.context)) {
+      if (binding.evaluate && binding.evaluate(context)) {
         return binding.original;
       }
     }
@@ -322,7 +342,13 @@ export class KeybindingService {
       return false;
     }
 
-    const binding = this.resolve(event);
+    const inputFocused = isInputFocused();
+    // While an input holds focus, the editor has no text focus. Compiled clauses
+    // read that fact from the evaluated context rather than from their text.
+    const context: WhenContext = inputFocused
+      ? { ...this.context, [ContextKey.EditorFocused]: false }
+      : this.context;
+    const binding = this.resolveInContext(event, context);
     if (!binding) return false;
 
     // 3. Repeat gating: only commands marked repeatable may repeat when held down
@@ -333,12 +359,8 @@ export class KeybindingService {
       if (!isRepeatable) return false;
     }
 
-    // 4. Input element protection: do not hijack native editing (Cmd+A, Cmd+C, Cmd+V, Cmd+X)
-    // or navigation (Alt+Arrows, F2) when typing in text inputs
-    if (isInputFocused()) {
-      if (binding.when?.includes("editorFocused")) {
-        return false;
-      }
+    // 4. Input element protection for native editing and navigation in text inputs
+    if (inputFocused) {
       const key = binding.key.toLowerCase();
       if (
         !binding.when &&

@@ -301,3 +301,94 @@ describe("KeybindingService — custom bindings (Hotkeys section)", () => {
     expect(reloaded.bindingForCommand("search:open")?.key).toBe("CmdOrCtrl+K");
   });
 });
+
+describe("KeybindingService — typed context keys and evaluated input protection", () => {
+  let service: KeybindingService;
+  let input: HTMLInputElement;
+  let warn: ReturnType<typeof vi.spyOn>;
+  const editorAction = vi.fn();
+  const dockAction = vi.fn();
+
+  function shifted(key: string): KeyboardEvent {
+    return new KeyboardEvent("keydown", { key, ctrlKey: true, shiftKey: true });
+  }
+
+  function warnings(): string[] {
+    return warn.mock.calls.map((args) => String(args[0]));
+  }
+
+  beforeEach(() => {
+    service = new KeybindingService();
+    editorAction.mockReset();
+    dockAction.mockReset();
+    warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    input = document.createElement("input");
+    document.body.appendChild(input);
+    input.focus();
+  });
+
+  afterEach(() => {
+    input.remove();
+    warn.mockRestore();
+  });
+
+  it("suppresses a plain editorFocused binding but keeps !editorFocused with a text field focused", () => {
+    service.registerAction("editor", editorAction);
+    service.registerAction("dock", dockAction);
+    service.register({
+      key: "Ctrl+Shift+B",
+      when: "editorFocused",
+      action: "editor",
+    });
+    service.register({
+      key: "Ctrl+Shift+D",
+      when: "!editorFocused",
+      action: "dock",
+    });
+    service.setContext("editorFocused", true);
+
+    expect(document.activeElement).toBe(input);
+    expect(service.handleKeydown(shifted("b"))).toBe(false);
+    expect(editorAction).not.toHaveBeenCalled();
+    expect(service.handleKeydown(shifted("d"))).toBe(true);
+    expect(dockAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("names an unregistered context key when the binding is loaded", () => {
+    service.register({
+      key: "Ctrl+Shift+8",
+      when: "editorFocuse",
+      action: "editor",
+    });
+
+    expect(
+      warnings().some((m) =>
+        m.includes('unregistered context key "editorFocuse"'),
+      ),
+    ).toBe(true);
+    expect(service.resolve(shifted("8"))).toBeNull();
+  });
+
+  it("reports a malformed clause and an unknown key through one diagnostic path", () => {
+    service.register({
+      key: "Ctrl+Shift+9",
+      when: "editorFocused &&",
+      action: "editor",
+    });
+    const malformed = warnings().find((m) => m.includes("malformed clause"));
+
+    service.register({
+      key: "Ctrl+Shift+0",
+      when: "editorFocuse",
+      action: "editor",
+    });
+    const unknown = warnings().find((m) => m.includes("editorFocuse"));
+
+    expect(malformed).toMatch(/^\[keybindings\] when clause .* is invalid \(/);
+    expect(unknown).toMatch(/^\[keybindings\] when clause .* is invalid \(/);
+    expect(malformed).toContain("it will never match");
+    expect(unknown).toContain("it will never match");
+    expect(service.resolve(shifted("9"))).toBeNull();
+    expect(service.resolve(shifted("0"))).toBeNull();
+  });
+});

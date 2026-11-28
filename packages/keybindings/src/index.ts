@@ -1,4 +1,5 @@
 export { KeybindingService, keybindingService } from "./keybinding-service";
+export { ContextKey } from "./context-keys";
 export { commandDeclarationServices } from "./command-declaration-services";
 export type { ContextValue, Hotkey, Keybinding, ParsedHotkey, WhenContext } from "./types";
 export { parseHotkey } from "./hotkey-parser";
