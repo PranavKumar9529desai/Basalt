@@ -137,4 +137,89 @@ mod seam_tests {
             .unwrap_err();
         assert!(err.to_string().contains("content"), "{err}");
     }
+
+    struct SessionReset;
+
+    impl Drop for SessionReset {
+        fn drop(&mut self) {
+            *crate::get_state().session.write() = None;
+        }
+    }
+
+    #[test]
+    fn route_invoke_keeps_a_held_index_when_a_second_handle_opens_it() {
+        let _reset = SessionReset;
+        let dir = tempfile::tempdir().unwrap();
+        let vault = dir.path().join("vault");
+        std::fs::create_dir_all(&vault).unwrap();
+        std::fs::write(vault.join("held.md"), "# Held\n\nheldterm needle\n").unwrap();
+        let index_dir = dir.path().join("index");
+        {
+            let mut first =
+                basalt_search::tantivy::index::TantivyIndex::open_or_create(&index_dir).unwrap();
+            first
+                .update_document(
+                    "held.md",
+                    "held",
+                    "heldterm needle",
+                    "",
+                    Some(basalt_types::DocumentKind::Markdown),
+                )
+                .unwrap();
+            first.commit().unwrap();
+        }
+        let search =
+            basalt_search::SearchState::open_fast(&index_dir, &vault, vec!["held.md".into()])
+                .unwrap();
+
+        let meta_before = std::fs::read(index_dir.join("meta.json")).unwrap();
+        let Err(error) = basalt_search::tantivy::index::TantivyIndex::open_or_create(&index_dir)
+        else {
+            panic!("a second open must fail while the first instance holds the writer");
+        };
+        assert!(
+            error.to_string().to_lowercase().contains("lock"),
+            "the busy writer must be reported as a lock error: {error}"
+        );
+        assert_eq!(
+            std::fs::read(index_dir.join("meta.json")).unwrap(),
+            meta_before,
+            "the first instance's index bytes must survive"
+        );
+        assert!(index_dir.join(".tantivy-writer.lock").exists());
+
+        let session = std::sync::Arc::new(crate::core::session::VaultSession::new(
+            vault,
+            basalt_types::GenerationSource::new(0).token(),
+        ));
+        *session.search.write() = Some(search);
+        *crate::get_state().session.write() = Some(session);
+
+        let rt = runtime();
+        let payload = rt
+            .block_on(route_invoke(
+                "search_content",
+                serde_json::json!({ "query": "heldterm", "limit": 10 }),
+            ))
+            .unwrap();
+        assert_eq!(payload["totalHits"].as_u64(), Some(1), "{payload}");
+        assert!(
+            payload["files"]
+                .as_array()
+                .is_some_and(|rows| rows.iter().any(|f| f["path"] == "held.md")),
+            "the held index must still answer search_content: {payload}"
+        );
+        let observed = rt
+            .block_on(route_invoke(
+                "search_files",
+                serde_json::json!({ "query": "held", "limit": 10 }),
+            ))
+            .unwrap();
+        assert!(
+            observed
+                .as_array()
+                .is_some_and(|rows| rows.iter().any(|f| f["path"] == "held.md")),
+            "the follow-up observe call must see the note: {observed}"
+        );
+    }
 }

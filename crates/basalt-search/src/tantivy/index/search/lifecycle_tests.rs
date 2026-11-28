@@ -153,12 +153,120 @@ mod lifecycle {
         // Simulate abrupt process exit leaving stale lockfile behind
         std::fs::write(dir.path().join(".tantivy-writer.lock"), b"stale-lock").unwrap();
 
-        // Reopening should auto-clear the lock and retain existing documents
+        // An unheld lockfile is acquirable as-is; it must not be deleted.
         let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        assert!(dir.path().join(".tantivy-writer.lock").exists());
         assert_eq!(idx.doc_count(), 1);
         let (results, _) = idx
             .search_with_options("hello", 10, basalt_types::SearchOptions::default())
             .unwrap();
         assert_eq!(results.len(), 1);
+    }
+
+    #[test]
+    fn busy_writer_lock_is_reported_and_the_live_index_survives() {
+        let dir = tempdir().unwrap();
+        let mut first = TantivyIndex::open_or_create(dir.path()).unwrap();
+        first
+            .update_document(
+                "first.md",
+                "first",
+                "hello world",
+                "",
+                Some(basalt_types::DocumentKind::Markdown),
+            )
+            .unwrap();
+        first.commit().unwrap();
+        let meta_before = std::fs::read(dir.path().join("meta.json")).unwrap();
+
+        let Err(error) = TantivyIndex::open_or_create(dir.path()) else {
+            panic!("a busy writer lock must fail the second open");
+        };
+        assert!(
+            error.to_string().to_lowercase().contains("lock"),
+            "a busy writer lock must be reported as a lock error: {error}"
+        );
+        assert_eq!(
+            std::fs::read(dir.path().join("meta.json")).unwrap(),
+            meta_before,
+            "a second instance must not rewrite the first instance's index"
+        );
+        assert!(
+            dir.path().join(".tantivy-writer.lock").exists(),
+            "the lockfile held by the first writer must survive"
+        );
+
+        let (results, _) = first
+            .search_with_options("hello", 10, basalt_types::SearchOptions::default())
+            .unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].path, "first.md");
+    }
+
+    #[test]
+    fn schema_mismatch_is_rebuilt_explicitly() {
+        let dir = tempdir().unwrap();
+        {
+            let mut schema = tantivy::schema::Schema::builder();
+            schema.add_text_field("foreign", tantivy::schema::TEXT);
+            let _ = tantivy::Index::create_in_dir(dir.path(), schema.build()).unwrap();
+        }
+
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        assert_eq!(idx.doc_count(), 0);
+        idx.update_document(
+            "fresh.md",
+            "fresh",
+            "fresh schema content",
+            "",
+            Some(basalt_types::DocumentKind::Markdown),
+        )
+        .unwrap();
+        idx.commit().unwrap();
+        let (results, _) = idx
+            .search_with_options("fresh", 10, basalt_types::SearchOptions::default())
+            .unwrap();
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].path, "fresh.md");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn transient_open_error_is_reported_without_deleting_the_index() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempdir().unwrap();
+        {
+            let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+            idx.update_document(
+                "kept.md",
+                "kept",
+                "keep this text",
+                "",
+                Some(basalt_types::DocumentKind::Markdown),
+            )
+            .unwrap();
+            idx.commit().unwrap();
+        }
+        let meta_path = dir.path().join("meta.json");
+        let meta_before = std::fs::read(&meta_path).unwrap();
+        std::fs::set_permissions(&meta_path, std::fs::Permissions::from_mode(0o000)).unwrap();
+
+        let Err(error) = TantivyIndex::open_or_create(dir.path()) else {
+            panic!("an unreadable meta.json must fail the open");
+        };
+
+        std::fs::set_permissions(&meta_path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(
+            std::fs::read(&meta_path).unwrap(),
+            meta_before,
+            "a transient open error must not rewrite or delete the index: {error}"
+        );
+        let reopened = TantivyIndex::open_or_create(dir.path()).unwrap();
+        assert_eq!(
+            reopened.doc_count(),
+            1,
+            "the existing index must still be loaded"
+        );
     }
 }

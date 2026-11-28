@@ -3,7 +3,7 @@ use std::path::Path;
 use super::schema::build_schema;
 use crate::error::SearchError;
 use tantivy::directory::MmapDirectory;
-use tantivy::{Index, IndexWriter, ReloadPolicy};
+use tantivy::{Index, IndexWriter, ReloadPolicy, TantivyError};
 
 type Result<T, E = SearchError> = std::result::Result<T, E>;
 
@@ -28,21 +28,23 @@ pub struct TantivyIndex {
 impl TantivyIndex {
     /// Open existing index at `dir` or create a fresh one.
     ///
-    /// Implements ADR-006 self-healing segment file corruption handling:
-    /// If an index directory is corrupted (e.g. from a power loss or torn write),
-    /// the error is caught, the corrupt directory is wiped and cleanly rebuilt.
+    /// ADR-006 self-healing is limited to verified segment corruption: only a
+    /// `DataCorruption` from tantivy rebuilds the directory. Lock failures and
+    /// other open errors are returned to the caller with the index untouched,
+    /// so a second instance cannot erase an index held by the first.
     pub fn open_or_create(dir: &Path) -> Result<Self> {
         match Self::try_open_or_create(dir) {
             Ok(idx) => Ok(idx),
-            Err(e) => {
+            Err(SearchError::Tantivy(TantivyError::DataCorruption(cause))) => {
                 eprintln!(
-                    "[search] index open failed or corrupted at {}: {e}; wiping and rebuilding cleanly",
+                    "[search] verified index corruption at {}: {cause:?}; rebuilding cleanly",
                     dir.display()
                 );
-                let _ = std::fs::remove_dir_all(dir);
-                let _ = std::fs::create_dir_all(dir);
+                std::fs::remove_dir_all(dir)?;
+                std::fs::create_dir_all(dir)?;
                 Self::try_open_or_create(dir)
             }
+            Err(error) => Err(error),
         }
     }
 
@@ -55,10 +57,12 @@ impl TantivyIndex {
         let mmap_dir =
             MmapDirectory::open(dir).map_err(|e| SearchError::Io(std::io::Error::other(e)))?;
 
-        let mut index = Index::open_or_create(mmap_dir, schema.clone())?;
+        let mut index = if Index::exists(&mmap_dir).map_err(TantivyError::from)? {
+            Index::open(mmap_dir)?
+        } else {
+            Index::create_in_dir(dir, schema.clone())?
+        };
 
-        // Schema mismatch detection: if the on-disk schema differs from the current
-        // build_schema(), wipe the directory and recreate from scratch.
         let current_schema = index.schema();
         if current_schema != schema {
             eprintln!(
@@ -92,24 +96,7 @@ impl TantivyIndex {
         // Memory budget for the in-memory segment indexing buffer (15 MB).
         // Tantivy flushes segments to disk once this buffer fills.
         const INDEX_WRITER_BUFFER_BYTES: usize = 15_000_000;
-        let writer = match index.writer(INDEX_WRITER_BUFFER_BYTES) {
-            Ok(w) => w,
-            Err(e) => {
-                let lockfile = dir.join(".tantivy-writer.lock");
-                let meta_lock = dir.join(".tantivy-meta.lock");
-                if lockfile.exists() || meta_lock.exists() {
-                    eprintln!(
-                        "[search] clearing stale tantivy lockfile at {}",
-                        dir.display()
-                    );
-                    let _ = std::fs::remove_file(&lockfile);
-                    let _ = std::fs::remove_file(&meta_lock);
-                    index.writer(INDEX_WRITER_BUFFER_BYTES)?
-                } else {
-                    return Err(e.into());
-                }
-            }
-        };
+        let writer = index.writer(INDEX_WRITER_BUFFER_BYTES)?;
 
         Ok(Self {
             index,
