@@ -12,7 +12,7 @@ The native single Lezer grammar is unchanged: the wrapper delegates to the same 
 
 ## Consequences
 
-- Keystroke dispatch no longer pays for parsing the visible window; the tree frontier stops just inside the viewport until the measure phase advances it.
+- Keystroke dispatch no longer pays for parsing the visible window; the tree frontier stops 2000 characters past the viewport start, or at the document end for short documents, until the measure phase advances it. A viewport extending further than that is only partly covered during dispatch.
 - Consumers that read `syntaxTree(state)` directly can observe a shorter tree after an ordinary edit. Consumers needing a position beyond the frontier use `ensureSyntaxTree`, which remains unbounded, or read through the preview engine's existing partial-tree handling.
 - The tree keeps absolute document positions. There is no second tree cache, no range-offset shim and no change to the decoration cache owner from ADR-0122.
 - Cost claims are validated only by repeated packaged 25k runs in a new archive folder. No archived number is edited and no gate is weakened.
