@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { GraphColorGroup } from "./types";
+import type { GraphColorGroup, PersistedGraphState } from "./types";
 
 export interface GraphControlsData {
   query: string;
@@ -126,3 +126,24 @@ export const useGraphControlsStore = create<GraphControlsState>((set, get) => ({
   resetControls: () => set(DEFAULT_GRAPH_CONTROLS),
 }));
 
+export interface GraphPersistedStatesState {
+  states: Record<string, PersistedGraphState>;
+  getPersistedState: (tabPath: string) => PersistedGraphState | undefined;
+  setPersistedState: (tabPath: string, state: PersistedGraphState | null) => void;
+  hydratePersistedStates: (states: Record<string, PersistedGraphState>) => void;
+}
+
+export const useGraphPersistedStatesStore = create<GraphPersistedStatesState>(
+  (set, get) => ({
+    states: {},
+    getPersistedState: (tabPath) => get().states[tabPath],
+    setPersistedState: (tabPath, state) =>
+      set((current) => {
+        const states = { ...current.states };
+        if (state === null) delete states[tabPath];
+        else states[tabPath] = state;
+        return { states };
+      }),
+    hydratePersistedStates: (states) => set({ states: { ...states } }),
+  }),
+);
