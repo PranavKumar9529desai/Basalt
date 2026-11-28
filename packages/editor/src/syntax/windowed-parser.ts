@@ -64,7 +64,7 @@ class WindowedParser extends Parser {
   }
 }
 
-function windowedParser(base: Parser): Parser {
+export function windowedParser(base: Parser): Parser {
   return new WindowedParser(base);
 }
 

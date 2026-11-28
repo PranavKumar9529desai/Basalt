@@ -66,6 +66,32 @@ Add a non-editor React DOM test only for a reproduced, user-visible behavior tha
 
 For inventories of 20 or more test files, use the `jevify` bulk-judgment workflow with a frozen rubric to flag editor-core tests, non-UI logic tests, non-editor React UI candidates, and mixed cases. Treat results as triage, not a delete list: read each flagged/truncated file, preserve domain behavior coverage, and remove only low-signal UI assertions.
 
+### 14.7 Termination-proof tests for incremental wrappers
+
+When a change wraps a third-party incremental API (CodeMirror's `PartialParse`
+and its parse scheduler, for example), prove termination at the delegate seam
+instead of relying on a green suite or a benchmark number:
+
+- Drive the real host loop through `observeWrapperTermination` in
+  [`packages/editor/tests/_helpers/termination-probe.ts`](../../packages/editor/tests/_helpers/termination-probe.ts).
+  The fake delegate counts `advance()` and `stopAt()` calls; the host budget is
+  a round count, not elapsed time.
+- Assert the host's completion signal and a bounded call count with
+  `expect(observation).toReachCompletionWithin(n)`. A failure names the signal
+  that was not reached, so a spin cannot be read as a pass.
+- Assert the `stopAt` positions placed on the delegate, and that a caller
+  re-parse or viewport-growth signal resumes progress past the frontier.
+- Include a negative control: a deliberately spinning wrapper that fails the
+  matcher with the unsatisfied signal in its diagnostic.
+- Worked example:
+  [`packages/editor/tests/syntax/windowed-parser-termination.test.ts`](../../packages/editor/tests/syntax/windowed-parser-termination.test.ts),
+  following the real-view assertions in `parse-readiness.test.ts` and
+  `decoration-cache.test.ts` (external signals only; no clock, no wiring).
+
+This is testing guidance. The four review-time performance rules, including
+the termination-proof rule, live in [review-standards.md](./review-standards.md)
+Rule 3; they are not restated here.
+
 ## Benchmark model (ADR-045)
 
 **benchmark entry**: A measurable leaf surface registered for the bench
