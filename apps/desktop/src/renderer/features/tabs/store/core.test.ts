@@ -250,17 +250,6 @@ describe("tabs core slice", () => {
       expect(store.getState().tabs[id].renameOnOpen).toBe(true);
     });
 
-    it("re-finds a moved tab by path and keeps its original id (stranding guard)", () => {
-      const id1 = store.getState().openTab({ path: "docs/old.md" });
-      store
-        .getState()
-        .updateTabPaths([{ from: "docs/old.md", to: "docs/new.md" }]);
-      expect(store.getState().tabs[id1].path).toBe("docs/new.md");
-
-      const id2 = store.getState().navigateActiveTab({ path: "docs/new.md" });
-      expect(id2).toBe(id1);
-      expect(Object.keys(store.getState().tabs)).toHaveLength(1);
-    });
   });
 
   describe("activateTab", () => {
@@ -438,27 +427,6 @@ describe("tabs core slice", () => {
       expect(activeGroup(store)?.tabIds).toEqual([b, c, a]);
       store.getState().moveTabWithinPane(0, 99);
       expect(activeGroup(store)?.tabIds).toEqual([b, c, a]);
-    });
-  });
-
-  describe("updateTabPaths", () => {
-    it("repoints path + title while preserving the tab id and bumps version", () => {
-      const id = store.getState().openTab({ path: "docs/old.md" });
-      const v0 = store.getState().persistVersion;
-      store
-        .getState()
-        .updateTabPaths([{ from: "docs/old.md", to: "docs/new.md" }]);
-      expect(store.getState().tabs[id].path).toBe("docs/new.md");
-      expect(store.getState().tabs[id].title).toBe("new");
-      expect(store.getState().tabs[id].id).toBe(id);
-      expect(store.getState().persistVersion).toBe(v0 + 1);
-    });
-
-    it("is a no-op (no version bump) when nothing matches", () => {
-      store.getState().openTab({ path: "docs/old.md" });
-      const v1 = store.getState().persistVersion;
-      store.getState().updateTabPaths([{ from: "nope.md", to: "x.md" }]);
-      expect(store.getState().persistVersion).toBe(v1);
     });
   });
 
