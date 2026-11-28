@@ -30,6 +30,7 @@ Never read a lazy doc "just in case" — a full read costs more than the task.
 - 🚫 No legacy code: when a feature, module, or UI is replaced, delete the old implementation in the same change (files, exports, CSS, tests, aliases, adapters). The only compatibility code is persisted-data migration, in one explicit migration module.
 - 🚫 Behavioral probe: never call a bug fixed or a feature working on compilation alone. Run the code and assert runtime output, file bytes, or API payloads. A failed probe stops the work.
 - 🚫 Seam disclosure: if a boundary (macro coupling, C-ABI) blocks reuse, state the exact obstruction before writing code. Never silently swap hardened logic for toy logic.
+- Final report opens with one sentence of net measured change against the goal, then the scorecard; documentation, reviews and verification are non-gains.
 
 ## 3. Commands
 
@@ -47,7 +48,7 @@ bun run agent:doctor           # is the agent tool layer usable?
 bun run agent:dev              # launch isolated dev instance (detached, auto-discovered)
 ```
 
-Heavy commands (`test`, `lint:rust`, `build:app`, `build:debug:quick`) run under `scripts/with-limits.sh`; `BASALT_LIMITS=0` disables. Cargo is capped at 6 jobs in `.cargo/config.toml`. After an implementation step: `bun run lint` plus `bun run typecheck` in `apps/desktop`.
+Heavy commands (`test`, `lint:rust`, `build:app`, `build:debug:quick`) run under `scripts/with-limits.sh`; `BASALT_LIMITS=0` disables. Cargo is capped at 6 jobs in `.cargo/config.toml`. After an implementation step: `bun run lint` plus `bun run typecheck` in `apps/desktop`. Delegate worktrees get a real `bun install --frozen-lockfile` before lint or typecheck; symlinked `node_modules` is not a valid bootstrap.
 
 ## 4. Architecture
 

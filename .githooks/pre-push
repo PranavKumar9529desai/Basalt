@@ -1,19 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-pushing_main=false
-while read -r _local_ref _local_sha remote_ref _remote_sha; do
-  if [[ "$remote_ref" == "refs/heads/main" ]]; then
-    pushing_main=true
-    break
-  fi
-done
-
-if [[ "$pushing_main" != "true" ]]; then
-  echo "== pre-push: non-main branch push, skipping pre-push checks =="
-  exit 0
-fi
-
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 
