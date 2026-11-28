@@ -41,7 +41,7 @@ describe("getTabByPath", () => {
   });
 
   it("matches on path, not on the id-derived path (moved-tab case)", () => {
-    // A note moved on disk: updateTabPaths repointed path but kept the
+    // A note moved on disk: the repoint seam changed the path but kept the
     // original path-derived id. Lookup must use path.
     const moved = tab("old/notes/a.md", "new/notes/a.md");
     const t: Record<TabId, TabModel> = { ...tabs, "old/notes/a.md": moved };

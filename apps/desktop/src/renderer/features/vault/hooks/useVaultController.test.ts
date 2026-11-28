@@ -14,10 +14,13 @@ function setup(opts: Partial<UseVaultControllerOptions> = {}) {
     closeNote: vi.fn(),
   };
   const onFileOpen = vi.fn();
-  const onPathsMoved = vi.fn();
+  const refreshTree = vi.fn().mockResolvedValue(undefined);
+  const onPathsMoved = vi.fn(async () => {
+    await refreshTree();
+    return true;
+  });
   const openFolder = vi.fn();
   const toggleFolder = vi.fn();
-  const refreshTree = vi.fn().mockResolvedValue(undefined);
   const { result } = renderHook(() =>
     useVaultController({
       treeNodes: [],
@@ -144,33 +147,26 @@ describe("useVaultController", () => {
   });
 
   describe("onMenuPaste", () => {
-    it("moves paths, reports to onPathsMoved, clears clipboard, and refreshes", async () => {
-      const { result, onPathsMoved, refreshTree, mutations } = setup({
-        mutations: makeMutations({
-          movePaths: vi.fn().mockResolvedValue(true),
-        }),
-      });
+    it("routes the move through onPathsMoved, clears clipboard, and refreshes once", async () => {
+      const { result, onPathsMoved, refreshTree, mutations } = setup();
       act(() => result.current.contextMenu.openForNode(FOLDER, mouse(), false));
       act(() => result.current.onMenuCut());
       act(() => result.current.contextMenu.openForRoot(mouse()));
       await act(async () => result.current.onMenuPaste());
-      expect(mutations.movePaths).toHaveBeenCalledWith(["dir"], "");
       expect(onPathsMoved).toHaveBeenCalledWith(["dir"], "");
-      expect(refreshTree).toHaveBeenCalled();
+      expect(mutations.movePaths).not.toHaveBeenCalled();
+      expect(refreshTree).toHaveBeenCalledTimes(1);
       expect(result.current.cutIds.size).toBe(0);
     });
 
-    it("does nothing when movePaths reports failure", async () => {
-      const { result, onPathsMoved } = setup({
-        mutations: makeMutations({
-          movePaths: vi.fn().mockResolvedValue(false),
-        }),
+    it("keeps the clipboard when the move seam reports failure", async () => {
+      const { result } = setup({
+        onPathsMoved: vi.fn().mockResolvedValue(false),
       });
       act(() => result.current.contextMenu.openForNode(FOLDER, mouse(), false));
       act(() => result.current.onMenuCut());
       act(() => result.current.contextMenu.openForRoot(mouse()));
       await act(async () => result.current.onMenuPaste());
-      expect(onPathsMoved).not.toHaveBeenCalled();
       expect(result.current.cutIds.has("dir")).toBe(true);
     });
   });

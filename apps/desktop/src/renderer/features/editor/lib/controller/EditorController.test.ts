@@ -988,7 +988,7 @@ describe("EditorController", () => {
   });
 
   it("rename repoint (path change, same docEpoch) keeps the cached doc hot", async () => {
-    // updateTabPaths repoints a renamed note's path in place WITHOUT minting a
+    // The repoint seam changes a renamed note's path in place WITHOUT minting a
     // new docEpoch — the cache must survive so undo/scroll/dirty persist.
     const { controller, io } = makeController(tabA);
     const { view, lastState } = makeFakeView();
