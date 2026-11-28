@@ -12,16 +12,10 @@
  */
 import { registerBenchmark } from "@workspace/benchmarks";
 
-let registered = false;
-
 /**
- * Registers the benchmark entries. Idempotent; called once from
- * `app-shell/contributions.ts` so importing a barrel has no side effects.
+ * Registers the benchmark entries. The registry absorbs repeated calls.
  */
 export function registerBenchmarkEntries(): void {
-  if (registered) return;
-  registered = true;
-
   registerBenchmark({
     id: "search",
     name: "Search modal",
