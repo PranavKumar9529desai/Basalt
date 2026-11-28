@@ -1,0 +1,153 @@
+use std::path::Path;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use basalt_search::SearchState;
+use serde_json::{json, Value};
+
+use crate::commands::route_invoke;
+use crate::core::session::VaultSession;
+use crate::get_state;
+
+fn runtime() -> tokio::runtime::Runtime {
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime")
+}
+
+fn seed_vault(root: &Path) {
+    let state = get_state();
+    let session = Arc::new(VaultSession::new(
+        root.to_path_buf(),
+        state.generation_token(),
+    ));
+    *state.session.write() = Some(session);
+}
+
+fn invoke(rt: &tokio::runtime::Runtime, cmd: &str, payload: Value) -> Result<Value, napi::Error> {
+    rt.block_on(route_invoke(cmd, payload))
+}
+
+#[test]
+fn task_commands_stay_inside_the_vault_and_refresh_derived_state() {
+    let rt = runtime();
+    let vault = tempfile::tempdir().expect("vault dir");
+    let outside = tempfile::tempdir().expect("outside dir");
+
+    let inside = vault.path().join("task.md");
+    let outside_file = outside.path().join("task.md");
+    std::fs::write(&inside, "- [ ] inside\n").expect("write in-vault note");
+    std::fs::write(&outside_file, "- [ ] outside\n").expect("write outside note");
+    seed_vault(vault.path());
+
+    let outside_path = outside_file.to_string_lossy().into_owned();
+    let err = invoke(
+        &rt,
+        "toggle_task",
+        json!({ "path": outside_path, "line_number": 1 }),
+    )
+    .expect_err("toggle outside the vault must fail");
+    assert!(err.to_string().contains("outside the vault"), "{err}");
+    assert_eq!(
+        std::fs::read_to_string(&outside_file).expect("read outside note"),
+        "- [ ] outside\n",
+        "outside file bytes must be unchanged"
+    );
+
+    let err = invoke(
+        &rt,
+        "get_task_line",
+        json!({ "path": outside_path, "line_number": 1 }),
+    )
+    .expect_err("get_task_line outside the vault must fail");
+    assert!(err.to_string().contains("outside the vault"), "{err}");
+
+    let err = invoke(
+        &rt,
+        "update_task",
+        json!({ "path": outside_path, "line_number": 1, "description": "escaped" }),
+    )
+    .expect_err("update_task outside the vault must fail");
+    assert!(err.to_string().contains("outside the vault"), "{err}");
+    assert_eq!(
+        std::fs::read_to_string(&outside_file).expect("read outside note"),
+        "- [ ] outside\n",
+        "outside file bytes must be unchanged after all three commands"
+    );
+
+    let unsupported = vault.path().join("note.txt");
+    std::fs::write(&unsupported, "- [ ] inside\n").expect("write unsupported file");
+    let err = invoke(
+        &rt,
+        "toggle_task",
+        json!({ "path": "note.txt", "line_number": 1 }),
+    )
+    .expect_err("unsupported extension must fail");
+    assert!(err.to_string().contains("supported"), "{err}");
+
+    let index = tempfile::tempdir().expect("index dir");
+    let search = SearchState::open_fast(index.path(), vault.path(), vec!["task.md".to_string()])
+        .expect("open search state");
+    {
+        let session = get_state().session.read();
+        let session = session.as_ref().expect("seeded session");
+        *session.search.write() = Some(search);
+    }
+
+    let primed = invoke(&rt, "open_note", json!({ "path": "task.md" })).expect("prime body cache");
+    assert_eq!(primed.as_str(), Some("- [ ] inside\n"), "{primed}");
+
+    let absolute = inside.to_string_lossy().into_owned();
+    invoke(
+        &rt,
+        "update_task",
+        json!({ "path": absolute, "line_number": 1, "description": "zephyrunique" }),
+    )
+    .expect("in-vault update");
+
+    assert_eq!(
+        std::fs::read_to_string(&inside).expect("read in-vault note"),
+        "- [ ] zephyrunique",
+        "in-vault file bytes must carry the new description"
+    );
+
+    let cached = invoke(&rt, "open_note", json!({ "path": "task.md" })).expect("cached body read");
+    assert_eq!(cached.as_str(), Some("- [ ] zephyrunique"), "{cached}");
+
+    let line = invoke(
+        &rt,
+        "get_task_line",
+        json!({ "path": "task.md", "line_number": 1 }),
+    )
+    .expect("follow-up task line read");
+    assert_eq!(line["description"], json!("zephyrunique"), "{line}");
+
+    {
+        let session = get_state().session.read();
+        let session = session.as_ref().expect("seeded session");
+        session
+            .search
+            .write()
+            .as_mut()
+            .expect("search state")
+            .flush_pending()
+            .expect("commit pending index writes");
+    }
+
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let hits = loop {
+        let hits = invoke(
+            &rt,
+            "search_content",
+            json!({ "query": "zephyrunique", "limit": 10 }),
+        )
+        .expect("follow-up search");
+        if hits["totalHits"] == 1 || Instant::now() >= deadline {
+            break hits;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert_eq!(hits["totalHits"], json!(1), "{hits}");
+    assert_eq!(hits["files"][0]["path"], json!("task.md"), "{hits}");
+}
