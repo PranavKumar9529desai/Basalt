@@ -1,6 +1,8 @@
 # Viewport-bounded syntax parse
 
 - Status: accepted (amends [ADR-0122](./0122-cached-preview-decorations.md); supersedes the viewport-scoped-parsing deferral in issue #159)
+- Cost claims: yes
+- Verification archive: docs/benchmarks/2026-11-28-stage2-viewport-parse/
 
 Stage 1 removed Basalt's forced parse and cached the preview decorations. Repeated 25k runs in `docs/benchmarks/2026-11-28-stage1-isolation/` left both gates unmet and showed where the remaining time goes: `base:1MB` dispatch p95 is 10.00–24.20 ms with `builds/key = 0`, `ranges/key = 0` and `docBytes/key = 0`, while 100 KB base is ~3.3 ms and `+syntax:1MB` matches base. The `base` extension group already installs the native Lezer Markdown grammar, so the cost is CodeMirror's incremental parse on each document change, not preview work.
 

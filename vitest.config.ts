@@ -54,6 +54,14 @@ export default defineConfig({
           include: ["scripts/bench/**/*.test.ts"],
         },
       },
+      {
+        // Check-chain tests exercise fixture ADRs and assert exit status and
+        // diagnostic identifiers, never wording or timing.
+        test: {
+          name: "@workspace/check-tools",
+          include: ["scripts/checks/**/*.test.ts"],
+        },
+      },
     ],
   },
 });

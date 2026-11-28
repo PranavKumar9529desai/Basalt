@@ -1,6 +1,8 @@
 # Note-open paint isolation and lean state cache
 
 - Status: accepted
+- Cost claims: yes
+- Verification archive: docs/benchmarks/2026-11-27-editor-perf-after/
 
 In the 25k benchmark, cached `warm-switch` note opens (`192–271 ms` p95, 18–34 slow LoAF frames) were slower than `open-cold` (`77–132 ms`) because swapping full expanded `PreviewBuild`s into `EditorView` triggered synchronous widget/layout cascades while `workspace:active-note-changed` and tab store updates fired 7–16 synchronous React commits and main-thread 1 MB word-count scans, and caching up to 10 full `EditorState`s per pane drove renderer RSS up.
 

@@ -1,6 +1,8 @@
 # Two-tier Live Preview and O(1) fold floor
 
 - Status: accepted (amends [ADR-0012](./0012-editor-performance.md))
+- Cost claims: yes
+- Verification archive: docs/benchmarks/2026-11-27-editor-perf-after/
 
 ADR-0012 originally fused inline marks, concealments, line classes, and block widgets into a single `StateField` and scanned full fold ranges for visible lines. On 1 MB notes against a 25k vault, synchronous `StateField` rebuilds, `[min, max]` window collapsing, unbounded query widget DOM (`+475k` nodes), and EOF-scanning fold indicators pushed `base:1MB` dispatch to 34.10 ms and `full:1MB` typing to 386–1,417 ms.
 

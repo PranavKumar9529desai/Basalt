@@ -1,6 +1,8 @@
 # Cached preview decorations
 
 - Status: accepted (amends [ADR-0120](./0120-two-tier-live-preview-and-fold-floor.md))
+- Cost claims: yes
+- Verification archive: docs/benchmarks/2026-11-28-stage1-isolation/
 
 ADR-0120 put every decoration through one window-scoped walk per transaction and used a synchronous 20 ms `ensureSyntaxTree` lookahead on that path. On a 1 MB note the forced parse usually exhausts its budget and the walk rebuilds 1,470–2,583 ranges per keystroke, spending 23–47 ms in dispatch before a frame is painted. The lookahead and the per-keystroke rebuild were one decision; this ADR separates them.
 
