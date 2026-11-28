@@ -18,7 +18,7 @@ import { installReactCommitProbe } from "../../perf/reactCommitProbe";
 import { beginInvokeCount, endInvokeCount, invokeTimeline } from "./probe-ipc";
 import { ROW_SELECTOR, SURFACES, inputFor, listFor, readyFor } from "./probe-surfaces";
 
-import { ReflowSampler, runningAnimations } from "./probe-reflow";
+import { motionRow, ReflowSampler, runningAnimations } from "./probe-reflow";
 import type { ProbeRun, ProbeStep } from "./probe-types";
 
 interface ProbeHandle {
@@ -116,8 +116,11 @@ function snapshot(surfaceInput: HTMLInputElement | null): Snapshot {
         (row.textContent ?? "").trim().slice(0, 24),
     ),
     rowCount: list ? options.length : null,
-    activeAnimations: options.reduce((total, row) => total + runningAnimations(row), 0),
-    rowAnimations: rows.map(runningAnimations),
+    activeAnimations: options.reduce(
+      (total, row) => total + runningAnimations(motionRow(row)),
+      0,
+    ),
+    rowAnimations: rows.map((row) => runningAnimations(motionRow(row))),
   };
 }
 

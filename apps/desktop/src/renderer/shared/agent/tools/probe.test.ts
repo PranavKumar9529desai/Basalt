@@ -19,8 +19,12 @@ beforeEach(() => {
   document.body.innerHTML = `
     <input aria-controls="command-palette-results" />
     <div id="command-palette-results" role="listbox">
-      <div role="option" data-reflow-key="a" style="transform: translateY(4px)">a</div>
-      <div role="option" data-reflow-key="b" style="transform: translateY(44px)">b</div>
+      <div data-reflow-key="a" style="transform: translateY(4px)">
+        <div role="option" id="palette-item-a">a</div>
+      </div>
+      <div data-reflow-key="b" style="transform: translateY(44px)">
+        <div role="option" id="palette-item-b">b</div>
+      </div>
     </div>`;
   for (const row of document.querySelectorAll<HTMLElement>('[data-reflow-key]')) {
     Object.defineProperty(row, "getAnimations", {
@@ -54,9 +58,32 @@ describe("frame probe reflow evidence", () => {
     expect(frame).toBeDefined();
     expect(frame?.rows[0]).toMatchObject({ key: "a", x: 0, y: 0, animations: 1 });
     expect(frame?.activeAnimations).toBe(2);
+    const sampledKeys = run.reflowTrace.flatMap((entry) => entry.rows.map((row) => row.key));
+    expect(new Set(sampledKeys)).toEqual(new Set(["a", "b"]));
 
     expect(run.steps.length).toBeGreaterThan(0);
     expect(run.steps[0]?.activeAnimations).toBe(2);
     expect(run.steps[0]?.rowAnimations).toEqual([1, 1]);
+  });
+
+  it("reports a bounded beat that settles rather than queueing", async () => {
+    let running = 1;
+    for (const row of document.querySelectorAll<HTMLElement>("[data-reflow-key]")) {
+      Object.defineProperty(row, "getAnimations", {
+        configurable: true,
+        value: () => (running ? [animation] : []),
+      });
+    }
+
+    begin("palette");
+    await action("type:a", 1_500);
+    running = 0;
+    await action("type:b", 1_500);
+    const run = finish();
+
+    const peak = Math.max(...run.reflowTrace.map((frame) => frame.activeAnimations));
+    expect(peak).toBe(2);
+    expect(run.reflowTrace.at(-1)?.activeAnimations).toBe(0);
+    expect(run.steps.at(-1)?.activeAnimations).toBe(0);
   });
 });

@@ -1,5 +1,5 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { FilePicker } from "./FilePicker";
 import type { PickerSource } from "./types";
@@ -27,6 +27,12 @@ function source(overrides: Partial<PickerSource> = {}): PickerSource {
     ...overrides,
   };
 }
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  delete (Element.prototype as { animate?: unknown }).animate;
+});
 
 describe("FilePicker seam", () => {
   it("queries the source on open and confirms the selected candidate", async () => {
@@ -83,6 +89,69 @@ describe("FilePicker seam", () => {
       />,
     );
     expect(await screen.findByText(/Create new note:/)).not.toBeNull();
+  });
+
+  it("never animates the recents-to-ranked swap or the create row", async () => {
+    const animated: (string | null)[] = [];
+    Object.defineProperty(Element.prototype, "animate", {
+      configurable: true,
+      writable: true,
+      value(this: Element) {
+        animated.push(this.getAttribute("data-reflow-key"));
+        return {
+          finished: new Promise<void>(() => {}),
+          cancel: vi.fn(),
+        } as unknown as Animation;
+      },
+    });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        const key = this.getAttribute("data-reflow-key");
+        if (key !== null) {
+          const match = /translateY\((-?[\d.]+)px\)/.exec(this.getAttribute("style") ?? "");
+          const top = match ? Number(match[1]) : 0;
+          return {
+            x: 0, y: top, left: 0, top, right: 600, bottom: top + 46,
+            width: 600, height: 46, toJSON: () => ({}),
+          } as DOMRect;
+        }
+        return {
+          x: 0, y: 0, left: 0, top: 0, right: 600, bottom: 360,
+          width: 600, height: 360, toJSON: () => ({}),
+        } as DOMRect;
+      },
+    );
+
+    const alpha = { id: "notes/alpha.md", title: "alpha", subtitle: "notes" };
+    const beta = { id: "notes/beta.md", title: "beta", subtitle: "notes" };
+    const injected = source({
+      canCreate: true,
+      recents: [alpha.id, beta.id],
+      query: vi.fn(async (text: string) => (text === "al" ? [beta, alpha] : [alpha, beta])),
+    });
+    render(<FilePicker open source={injected} onConfirm={vi.fn()} onClose={vi.fn()} />);
+
+    await screen.findByRole("option", { name: /alpha/ });
+    expect(animated).toEqual([]);
+
+    // The first character swaps recents for ranked results; no beat is played.
+    await act(async () => {
+      fireEvent.change(screen.getByRole("combobox"), { target: { value: "a" } });
+    });
+    await screen.findByText(/Create new note:/);
+    expect(animated).toEqual([]);
+
+    // A later query re-ranks the rows, but the create row stays outside the list.
+    await act(async () => {
+      fireEvent.change(screen.getByRole("combobox"), { target: { value: "al" } });
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(animated.length).toBeGreaterThan(0);
+    expect(animated).not.toContain("test-picker-create");
+    const createRow = screen.getByText(/Create new note:/);
+    expect(createRow.closest("[data-reflow-key]")).toBeNull();
   });
 
   it("reports filter changes without losing the typed query", async () => {

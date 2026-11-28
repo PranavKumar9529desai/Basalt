@@ -220,6 +220,54 @@ describe("PaletteVirtualList", () => {
     expect(recorded).toEqual([]);
   });
 
+  it("never animates the first open, a resize, a theme/font change or empty results", () => {
+    const renderList = (items: string[], maxHeight = 320) => (
+      <PaletteVirtualList
+        items={items}
+        selectedIndex={0}
+        getItemKey={(item) => item}
+        renderItem={(item, selected, optionId, select) => (
+          <button type="button" id={optionId} role="option" aria-selected={selected} onClick={select}>{item}</button>
+        )}
+        onSelect={vi.fn()}
+        maxHeight={maxHeight}
+      />
+    );
+    const { rerender } = render(renderList(["a", "b", "c"]));
+    expect(recorded).toEqual([]);
+
+    document.documentElement.style.setProperty("--sat-font-prose", "monospace");
+    rerender(renderList(["a", "b", "c"], 420));
+    expect(recorded).toEqual([]);
+
+    rerender(renderList([], 420));
+    expect(recorded).toEqual([]);
+    expect(screen.getByText("No results found")).toBeDefined();
+    document.documentElement.style.removeProperty("--sat-font-prose");
+  });
+
+  it("does not add a beat for a selection change while a re-rank is in flight", () => {
+    const renderList = (items: string[], selectedIndex: number) => (
+      <PaletteVirtualList
+        items={items}
+        selectedIndex={selectedIndex}
+        getItemKey={(item) => item}
+        renderItem={(item, selected, optionId, select) => (
+          <button type="button" id={optionId} role="option" aria-selected={selected} onClick={select}>{item}</button>
+        )}
+        onSelect={vi.fn()}
+      />
+    );
+    const { rerender } = render(renderList(["a", "b", "c"], 0));
+
+    rerender(renderList(["c", "a", "b"], 0));
+    const during = recorded.length;
+    expect(during).toBeGreaterThan(0);
+
+    rerender(renderList(["c", "a", "b"], 1));
+    expect(recorded).toHaveLength(during);
+  });
+
   it("does not reflow on selection changes or scrolling", () => {
     const items = Array.from({ length: 30 }, (_, index) => `item-${index}`);
     const renderList = (selectedIndex: number) => (

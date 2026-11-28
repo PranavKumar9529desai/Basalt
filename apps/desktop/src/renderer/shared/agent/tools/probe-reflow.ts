@@ -8,6 +8,11 @@ import type { ReflowFrame } from "./probe-types";
 const MAX_FRAMES = 240;
 const MAX_ROWS = 4;
 
+/** The FLIP runs on the keyed wrapper; a virtualized option is nested inside it. */
+export function motionRow(row: HTMLElement): HTMLElement {
+  return row.closest<HTMLElement>("[data-reflow-key]") ?? row;
+}
+
 /** Only WAAPI motion counts here; CSS animations and transitions are not reflow. */
 export function runningAnimations(row: HTMLElement): number {
   if (typeof row.getAnimations !== "function") return 0;
@@ -39,12 +44,13 @@ export class ReflowSampler {
     const rows = Array.from(list.querySelectorAll<HTMLElement>(ROW_SELECTOR)).slice(0, MAX_ROWS);
     if (rows.length === 0) return;
     const sampled = rows.map((row) => {
-      const rect = row.getBoundingClientRect();
+      const element = motionRow(row);
+      const rect = element.getBoundingClientRect();
       return {
-        key: rowKey(row),
+        key: rowKey(element),
         x: Math.round(rect.left),
         y: Math.round(rect.top),
-        animations: runningAnimations(row),
+        animations: runningAnimations(element),
       };
     });
     this.frames.push({

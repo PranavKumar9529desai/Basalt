@@ -280,6 +280,63 @@ describe("useListReflow", () => {
     expect(recorded).toHaveLength(2);
   });
 
+  it("applies a re-rank instantly under reduced motion", () => {
+    reduced = true;
+    const container = containerWith(["a", "b"]);
+    setPositions([["a", 0, 0], ["b", 0, 20]]);
+    const ref = { current: container };
+    const { rerender } = renderHook(({ keys }) => useListReflow(ref, keys), {
+      initialProps: { keys: ["a", "b"] },
+    });
+
+    act(() => setPositions([["b", 0, 0], ["a", 0, 20]]));
+    rerender({ keys: ["b", "a"] });
+
+    expect(recorded).toEqual([]);
+  });
+
+  it("does not animate when the same keys are re-measured after a layout change", () => {
+    const container = containerWith(["a", "b"]);
+    setPositions([["a", 0, 0], ["b", 0, 20]]);
+    const ref = { current: container };
+    const { rerender } = renderHook(({ keys }) => useListReflow(ref, keys), {
+      initialProps: { keys: ["a", "b"] },
+    });
+
+    // Resize, theme and font changes move measured rects without changing the
+    // ordered key sequence, so there is no beat to play.
+    act(() => setPositions([["a", 0, 0], ["b", 0, 48]]));
+    rerender({ keys: ["a", "b"] });
+    expect(recorded).toEqual([]);
+  });
+
+  it("keeps one live beat per row across rapid re-ranks", () => {
+    const container = containerWith(["a", "b", "c"]);
+    setPositions([["a", 0, 0], ["b", 0, 20], ["c", 0, 40]]);
+    const ref = { current: container };
+    const { rerender } = renderHook(({ keys }) => useListReflow(ref, keys), {
+      initialProps: { keys: ["a", "b", "c"] },
+    });
+
+    act(() => setPositions([["b", 0, 0], ["a", 0, 20], ["c", 0, 40]]));
+    rerender({ keys: ["b", "a", "c"] });
+    const first = [...recorded];
+
+    act(() => {
+      positions = new Map([["b", { left: 0, top: 0 }], ["a", { left: 0, top: 20 }], ["c", { left: 0, top: 40 }]]);
+      visualPositions = new Map([["a", { left: 0, top: 10 }], ["b", { left: 0, top: 10 }]]);
+    });
+    rerender({ keys: ["c", "b", "a"] });
+    const second = recorded.slice(first.length);
+
+    for (const entry of first) expect(entry.animation.cancel).toHaveBeenCalledOnce();
+    expect(second.length).toBeGreaterThan(0);
+    for (const entry of second) expect(entry.animation.cancel).not.toHaveBeenCalled();
+
+    const settled = framesFor("a");
+    expect(settled[settled.length - 1]).toEqual({ translate: "0px 0px" });
+  });
+
   it("skips missing and zero-size rows", () => {
     const container = containerWith(["a", "b"]);
     setPositions([["a", 0, 0], ["b", 0, 20]]);
