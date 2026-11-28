@@ -278,7 +278,7 @@ The privileged, unsandboxed `asset://` scheme registered by the host so the rend
 _Avoid_: file:// URL for vault media, widget:// URL
 
 **AppEventBridge**:
-The single renderer ingress for host events: one `listen()` per channel at boot, 16 ms coalescing, generation filtering and fan-out to owner stores; components never install raw vault listeners.
+The single renderer ingress for host events: all channels installed before `listen()` resolves, early batches buffered and replayed, stale generations dropped, and one revisioned batch dispatched once to each registered owner; components never install raw vault listeners.
 _Avoid_: event bus, second bus, raw `vault://batch-file-changed` listener
 
 **ChangePublisher**:
@@ -286,7 +286,7 @@ The session-owned coalescer that turns committed mutations and watcher batches i
 _Avoid_: watcher publisher, generic event emitter
 
 **VaultChangeBatch**:
-The wire contract for change notification: changed paths with relevance flags coalesced into one generation-and-revision envelope on `vault://batch-file-changed`.
+The wire contract for change notification: changed paths coalesced into one generation-and-revision envelope on `vault://batch-file-changed`; owners derive relevance from its changes.
 _Avoid_: vault://file-changed, pane snapshot
 
 **generation**:

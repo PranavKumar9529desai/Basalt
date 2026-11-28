@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppEventBridge } from "./AppEventBridge";
-import type { BatchedFileChangeEvent, VaultChangeBatchView } from "./types";
+import type { VaultChange, VaultChangeKind } from "@workspace/platform";
+import type { VaultChangeBatchView } from "./types";
 
 const platform = vi.hoisted(() => ({
   invoke: vi.fn(),
@@ -28,17 +29,26 @@ const stores = vi.hoisted(() => ({
   resetAssets: vi.fn(),
   resetIndexing: vi.fn(),
   loadTags: vi.fn(async () => {}),
+  loadRecords: vi.fn(async () => {}),
   invalidateLinks: vi.fn(),
   invalidateOutgoing: vi.fn(),
   refreshVaultTree: vi.fn(async () => {}),
   refreshAssets: vi.fn(async () => {}),
+  bumpRevision: vi.fn(),
+  setProgress: vi.fn(),
+  setComplete: vi.fn(),
+}));
+
+vi.mock("@workspace/views", () => ({
+  bumpVaultRevision: stores.bumpRevision,
+  subscribeVaultRevision: vi.fn(() => () => {}),
 }));
 
 vi.mock("../../features/vault", () => ({
   useIndexingStore: {
     getState: () => ({
-      setProgress: vi.fn(),
-      setComplete: vi.fn(),
+      setProgress: stores.setProgress,
+      setComplete: stores.setComplete,
       reset: stores.resetIndexing,
     }),
   },
@@ -48,9 +58,6 @@ vi.mock("../../features/vault", () => ({
     getState: () => ({
       applyVaultChanges: stores.applyTree,
       reset: stores.resetTree,
-      openFolders: new Set(),
-      treeNodes: [],
-      sortOrder: "name-asc",
     }),
   },
 }));
@@ -60,8 +67,8 @@ vi.mock("../../features/tags", () => ({
     getState: () => ({
       apply: stores.applyTags,
       load: stores.loadTags,
+      loadRecords: stores.loadRecords,
       reset: stores.resetTags,
-      loadRecords: vi.fn(async () => {}),
     }),
   },
 }));
@@ -98,18 +105,17 @@ vi.mock("../../features/assets", () => ({
 
 function makeChange(
   path: string,
-  kind: "created" | "modified" | "metadata" | "removed",
-  structural = false,
-) {
+  kind: VaultChangeKind = "modified",
+): VaultChange {
   return {
     path,
     oldPath: null,
     kind,
-    mtime: kind === "metadata" ? 123 : null,
+    mtime: null,
     tagsChanged: false,
-    linksChanged: false,
+    linksChanged: true,
     assetsChanged: false,
-    structural,
+    structural: false,
   };
 }
 
@@ -120,7 +126,7 @@ function makeBatch(
     generation: 1,
     revision: 1,
     origin: "external",
-    changes: [makeChange("notes/a.md", "modified")],
+    changes: [makeChange("notes/a.md")],
     truncated: false,
     needsTreeRefresh: false,
     needsLinkRefresh: false,
@@ -136,7 +142,6 @@ describe("AppEventBridge", () => {
     vi.clearAllMocks();
     capturedListeners = {};
     platform.invoke.mockResolvedValue({ generation: 1, revision: 1 });
-    vi.useFakeTimers();
     bridge = new AppEventBridge();
     bridge.setSession("/my-vault");
   });
@@ -160,25 +165,16 @@ describe("AppEventBridge", () => {
     expect(received).toEqual(["focus"]);
   });
 
-  it("fans an external batch out to every store before emitting files-changed", async () => {
+  it("applies an injected batch through every owner and emits one revisioned change", async () => {
     await bridge.init("/my-vault");
-
-    let appliedWhenEmitted = -1;
-    let batch: BatchedFileChangeEvent | null = null;
-    bridge.subscribe("vault:files-changed", (b) => {
-      appliedWhenEmitted = stores.applyTree.mock.calls.length;
-      batch = b;
+    let change: VaultChangeBatchView | null = null;
+    bridge.subscribe("vault:changed", (batch) => {
+      change = batch;
     });
 
     capturedListeners["vault://batch-file-changed"](
       makeBatch({
-        changes: [
-          makeChange("notes/a.md", "created", true),
-          makeChange("notes/b.md", "metadata"),
-          makeChange("notes/c.md", "removed", true),
-        ],
-        needsLinkRefresh: true,
-        needsAssetsRefresh: true,
+        changes: [makeChange("notes/a.md"), makeChange("notes/b.md")],
       }),
     );
 
@@ -187,115 +183,37 @@ describe("AppEventBridge", () => {
     expect(stores.applyLinks).toHaveBeenCalledTimes(1);
     expect(stores.applyOutgoing).toHaveBeenCalledTimes(1);
     expect(stores.applyAssets).toHaveBeenCalledTimes(1);
-    expect(stores.applyTree).toHaveBeenCalledWith(
+    expect(stores.bumpRevision).toHaveBeenCalledTimes(1);
+    expect(change).toEqual(
       expect.objectContaining({
         generation: 1,
         revision: 1,
-        origin: "external",
-        paths: new Set(["notes/a.md", "notes/b.md", "notes/c.md"]),
+        paths: new Set(["notes/a.md", "notes/b.md"]),
       }),
     );
-
-    vi.advanceTimersByTime(20);
-
-    expect(appliedWhenEmitted).toBe(1);
-    expect(batch).not.toBeNull();
-    expect(batch!.changes).toEqual([
-      { path: "notes/a.md", kind: "created", needsTreeRefresh: true },
-      { path: "notes/b.md", kind: "modified", needsTreeRefresh: false },
-      { path: "notes/c.md", kind: "deleted", needsTreeRefresh: true },
-    ]);
-    expect(batch!.paths.has("notes/a.md")).toBe(true);
-    expect(batch!.needsTreeRefresh).toBe(true);
-    expect(batch!.needsLinkRefresh).toBe(true);
-    expect(batch!.needsAssetsRefresh).toBe(true);
   });
 
-  it("routes app-origin batches to vault:notes-changed and never files-changed", async () => {
+  it("delivers a link-only batch to every owner regardless of its origin", async () => {
     await bridge.init("/my-vault");
-    let notes: VaultChangeBatchView | null = null;
-    let files: BatchedFileChangeEvent | null = null;
-    bridge.subscribe("vault:notes-changed", (b) => {
-      notes = b;
-    });
-    bridge.subscribe("vault:files-changed", (b) => {
-      files = b;
-    });
 
     capturedListeners["vault://batch-file-changed"](
       makeBatch({
         origin: "app",
         revision: 2,
-        changes: [makeChange("notes/typed.md", "modified")],
+        needsLinkRefresh: true,
       }),
     );
 
-    expect(notes).not.toBeNull();
-    expect(notes!.paths).toEqual(new Set(["notes/typed.md"]));
     expect(stores.applyTree).toHaveBeenCalledTimes(1);
-
-    vi.advanceTimersByTime(20);
-    expect(files).toBeNull();
+    expect(stores.applyLinks).toHaveBeenCalledTimes(1);
+    expect(stores.applyOutgoing).toHaveBeenCalledTimes(1);
+    expect(stores.bumpRevision).toHaveBeenCalledTimes(1);
   });
 
-  it("coalesces external created followed by modified into created", async () => {
+  it("resets each owner once on a stage generation move and on a newer batch generation", async () => {
     await bridge.init("/my-vault");
-    let batch: BatchedFileChangeEvent | null = null;
-    bridge.subscribe("vault:files-changed", (b) => {
-      batch = b;
-    });
 
-    capturedListeners["vault://batch-file-changed"](
-      makeBatch({
-        changes: [makeChange("notes/a.md", "created", true)],
-      }),
-    );
-    capturedListeners["vault://batch-file-changed"](
-      makeBatch({
-        revision: 2,
-        changes: [makeChange("notes/a.md", "modified")],
-      }),
-    );
-
-    vi.advanceTimersByTime(20);
-
-    expect(batch).not.toBeNull();
-    expect(batch!.changes).toEqual([
-      {
-        path: "notes/a.md",
-        kind: "created",
-        needsTreeRefresh: true,
-      },
-    ]);
-  });
-
-  it("drops external files created and deleted within the same micro-batch", async () => {
-    await bridge.init("/my-vault");
-    let batch: BatchedFileChangeEvent | null = null;
-    bridge.subscribe("vault:files-changed", (b) => {
-      batch = b;
-    });
-
-    capturedListeners["vault://batch-file-changed"](
-      makeBatch({
-        changes: [
-          makeChange("notes/temp.md", "created", true),
-          makeChange("notes/temp.md", "removed", true),
-        ],
-      }),
-    );
-
-    vi.advanceTimersByTime(20);
-    expect(batch).toBeNull();
-  });
-
-  it("adopts a newer batch and ignores a late older one", async () => {
-    await bridge.init("/my-vault");
     capturedListeners["vault::stage"]({ generation: 1, stage: "ready" });
-    capturedListeners["vault://batch-file-changed"](
-      makeBatch({ generation: 1, revision: 1 }),
-    );
-
     capturedListeners["vault://batch-file-changed"](
       makeBatch({ generation: 2, revision: 1 }),
     );
@@ -303,143 +221,82 @@ describe("AppEventBridge", () => {
       makeBatch({ generation: 1, revision: 2 }),
     );
 
-    expect(stores.applyTree).toHaveBeenCalledTimes(2);
+    expect(stores.resetTree).toHaveBeenCalledTimes(2);
     expect(stores.resetTags).toHaveBeenCalledTimes(2);
+    expect(stores.resetLinks).toHaveBeenCalledTimes(2);
+    expect(stores.resetOutgoing).toHaveBeenCalledTimes(2);
+    expect(stores.resetAssets).toHaveBeenCalledTimes(2);
+    expect(stores.resetIndexing).toHaveBeenCalledTimes(2);
+    expect(stores.applyTree).toHaveBeenCalledTimes(1);
   });
 
-  it("resets every store on a vault stage event", async () => {
+  it("revalidates each owner once on indexing completion", async () => {
     await bridge.init("/my-vault");
-    const stages: unknown[] = [];
-    bridge.subscribe("vault:stage", (payload) => {
-      stages.push(payload);
+
+    capturedListeners["vault://indexing-complete"]({
+      total: 1,
+      duration_ms: 2,
     });
 
-    capturedListeners["vault::stage"]({ generation: 1, stage: "ready" });
-
-    expect(stores.resetTags).toHaveBeenCalledTimes(1);
-    expect(stores.resetLinks).toHaveBeenCalledTimes(1);
-    expect(stores.resetOutgoing).toHaveBeenCalledTimes(1);
-    expect(stores.resetTree).toHaveBeenCalledTimes(1);
-    expect(stores.resetAssets).toHaveBeenCalledTimes(1);
-    expect(stores.resetIndexing).toHaveBeenCalledTimes(1);
-    expect(stages).toHaveLength(1);
-  });
-
-  it("pulls the host revision on focus and revalidates only on a gap", async () => {
-    await bridge.init("/my-vault");
-    capturedListeners["vault://batch-file-changed"](
-      makeBatch({ generation: 1, revision: 1 }),
-    );
-
-    platform.invoke.mockResolvedValue({ generation: 1, revision: 2 });
-    bridge.emit("app:focus", undefined);
-    await vi.advanceTimersByTimeAsync(0);
-
-    expect(platform.invoke).toHaveBeenCalledWith("get_vault_revision");
     expect(stores.loadTags).toHaveBeenCalledTimes(1);
     expect(stores.invalidateLinks).toHaveBeenCalledTimes(1);
     expect(stores.invalidateOutgoing).toHaveBeenCalledTimes(1);
     expect(stores.refreshVaultTree).toHaveBeenCalledTimes(1);
     expect(stores.refreshAssets).toHaveBeenCalledTimes(1);
+    expect(stores.bumpRevision).toHaveBeenCalledTimes(1);
+  });
+
+  it("pulls the host revision on focus and revalidates only on a gap", async () => {
+    await bridge.init("/my-vault");
+    capturedListeners["vault://batch-file-changed"](makeBatch());
+
+    platform.invoke.mockResolvedValue({ generation: 1, revision: 2 });
+    bridge.emit("app:focus", undefined);
+    await vi.waitFor(() => expect(stores.loadTags).toHaveBeenCalledTimes(1));
+
+    expect(platform.invoke).toHaveBeenCalledWith("get_vault_revision");
+    expect(stores.invalidateLinks).toHaveBeenCalledTimes(1);
+    expect(stores.refreshVaultTree).toHaveBeenCalledTimes(1);
 
     vi.clearAllMocks();
     platform.invoke.mockResolvedValue({ generation: 1, revision: 2 });
     bridge.emit("app:focus", undefined);
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.waitFor(() => expect(platform.invoke).toHaveBeenCalledTimes(1));
 
     expect(stores.loadTags).not.toHaveBeenCalled();
     expect(stores.invalidateLinks).not.toHaveBeenCalled();
   });
 
-  it("pulls the host revision from the single visibility listener", async () => {
+  it("drops events from the single visibility listener after destroy", async () => {
     await bridge.init("/my-vault");
-    capturedListeners["vault://batch-file-changed"](
-      makeBatch({ generation: 1, revision: 1 }),
-    );
     const visibility = vi
       .spyOn(Document.prototype, "visibilityState", "get")
       .mockReturnValue("visible");
     platform.invoke.mockResolvedValue({ generation: 1, revision: 3 });
 
     document.dispatchEvent(new Event("visibilitychange"));
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.waitFor(() => expect(platform.invoke).toHaveBeenCalledTimes(1));
 
-    expect(platform.invoke).toHaveBeenCalledWith("get_vault_revision");
-    expect(stores.loadTags).toHaveBeenCalledTimes(1);
-
-    // destroy() removes the listener — no further pulls.
     platform.invoke.mockClear();
     bridge.destroy();
     document.dispatchEvent(new Event("visibilitychange"));
-    await vi.advanceTimersByTimeAsync(0);
+    await Promise.resolve();
     expect(platform.invoke).not.toHaveBeenCalled();
     visibility.mockRestore();
   });
 
-  it("drops events from a different vault path when activeVaultPath is set", async () => {
+  it("resets every owner when the focus pull adopts a new generation", async () => {
     await bridge.init("/my-vault");
-    let batch: BatchedFileChangeEvent | null = null;
-    bridge.subscribe("vault:files-changed", (b) => {
-      batch = b;
-    });
+    platform.invoke.mockResolvedValue({ generation: 5, revision: 9 });
 
-    bridge.queueFileChange({
-      path: "/other-vault/notes/x.md",
-      kind: "modified",
-      needsTreeRefresh: false,
-    });
+    bridge.emit("app:focus", undefined);
+    await vi.waitFor(() => expect(stores.resetTree).toHaveBeenCalledTimes(1));
 
-    vi.advanceTimersByTime(20);
-    expect(batch).toBeNull();
-  });
+    capturedListeners["vault://batch-file-changed"](
+      makeBatch({ generation: 4, revision: 10 }),
+    );
 
-  it("normalizes and isolates Windows paths", () => {
-    bridge.setSession("C:/my-vault");
-    let batch: BatchedFileChangeEvent | null = null;
-    bridge.subscribe("vault:files-changed", (b) => {
-      batch = b;
-    });
-
-    bridge.queueFileChange({
-      path: "C:\\other-vault\\notes\\x.md",
-      kind: "modified",
-      needsTreeRefresh: false,
-    });
-    bridge.queueFileChange({
-      path: "C:\\my-vault\\notes\\win.md",
-      kind: "modified",
-      needsTreeRefresh: true,
-    });
-
-    vi.advanceTimersByTime(20);
-
-    expect(batch).not.toBeNull();
-    expect(batch!.changes).toEqual([
-      {
-        path: "notes/win.md",
-        kind: "modified",
-        needsTreeRefresh: true,
-      },
-    ]);
-    expect(batch!.paths.has("notes/win.md")).toBe(true);
-  });
-
-  it("clears pending changes when session switches", async () => {
-    await bridge.init("/my-vault");
-    let batch: BatchedFileChangeEvent | null = null;
-    bridge.subscribe("vault:files-changed", (b) => {
-      batch = b;
-    });
-
-    bridge.queueFileChange({
-      path: "/my-vault/notes/a.md",
-      kind: "modified",
-      needsTreeRefresh: false,
-    });
-
-    bridge.setSession("/new-vault");
-    vi.advanceTimersByTime(20);
-
-    expect(batch).toBeNull();
+    expect(stores.applyTree).not.toHaveBeenCalled();
+    expect(stores.resetLinks).toHaveBeenCalledTimes(1);
   });
 });
