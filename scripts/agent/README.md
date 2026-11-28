@@ -33,9 +33,10 @@ lazy image, remote embed.
 
 ## Named instruments
 
-`Lens`, `Watchdog` and `Witness` are proper nouns under `GLOSSARY.md`, not domain
-terms. This section is their authoritative coverage contract; the skill mirrors
-it and the catalog table below stays checked against the tool descriptions.
+`Lens`, `Watchdog` and `Witness` are proper nouns, not domain terms, so they stay
+out of `GLOSSARY.md`. This section is their authoritative coverage contract; the
+skill mirrors it and the catalog table below stays checked against the tool
+descriptions.
 
 - `Lens` (editor recorder) observes one attached editor view: widget lifecycle,
   frame and measure counts, and the window rebuild signature returned by

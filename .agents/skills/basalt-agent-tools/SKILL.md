@@ -101,9 +101,9 @@ by `bun run check:agent-docs`.
 
 ### Named instruments, and their reach
 
-`Lens`, `Watchdog` and `Witness` are proper nouns under `GLOSSARY.md`, not domain
-terms. `scripts/agent/README.md` is their authoritative coverage contract; the
-pointer in the glossary and this summary agree with it and with the catalog.
+`Lens`, `Watchdog` and `Witness` are proper nouns, not domain terms, so they stay
+out of `GLOSSARY.md`. `scripts/agent/README.md` is their authoritative coverage
+contract; this summary agrees with it and with the catalog.
 
 - `Lens` (editor recorder) observes one attached editor view: widget lifecycle,
   frame and measure counts, and the window rebuild signature returned by
