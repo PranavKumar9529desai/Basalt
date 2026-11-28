@@ -228,12 +228,6 @@
     "icon": "trash"
   },
   {
-    "id": "app:extract-selection",
-    "name": "Extract selection to new note",
-    "category": "Editor",
-    "icon": "plus"
-  },
-  {
     "id": "bookmark:active-file",
     "name": "Toggle Bookmark for Active File",
     "category": "File",
@@ -265,25 +259,25 @@
   },
   {
     "id": "bookmarks:bookmark-active",
-    "name": "Bookmark Active Note…",
+    "name": "Bookmark Active Note\u2026",
     "category": "Bookmarks",
     "icon": "bookmark-file"
   },
   {
     "id": "bookmarks:bookmark-folder",
-    "name": "Bookmark Active Note's Folder…",
+    "name": "Bookmark Active Note's Folder\u2026",
     "category": "Bookmarks",
     "icon": "folder"
   },
   {
     "id": "bookmarks:bookmark-search",
-    "name": "Bookmark Active Search…",
+    "name": "Bookmark Active Search\u2026",
     "category": "Bookmarks",
     "icon": "search"
   },
   {
     "id": "bookmarks:open",
-    "name": "Open Bookmarked Item…",
+    "name": "Open Bookmarked Item\u2026",
     "category": "Bookmarks",
     "icon": "external-link"
   },
@@ -907,13 +901,13 @@
   },
   {
     "id": "editor:find",
-    "name": "Find…",
+    "name": "Find\u2026",
     "category": "Editor",
     "icon": "search"
   },
   {
     "id": "editor:replace",
-    "name": "Replace…",
+    "name": "Replace\u2026",
     "category": "Editor",
     "icon": "replace"
   },
@@ -1218,18 +1212,6 @@
     "icon": "calendar"
   },
   {
-    "id": "calendar:prev-month",
-    "name": "Calendar: Previous month",
-    "category": "Calendar",
-    "icon": "chevron-left"
-  },
-  {
-    "id": "calendar:next-month",
-    "name": "Calendar: Next month",
-    "category": "Calendar",
-    "icon": "chevron-right"
-  },
-  {
     "id": "tasks:create",
     "name": "Tasks: Create task",
     "category": "Tasks",
@@ -1324,5 +1306,65 @@
     "name": "Workspace: Split layout (side-by-side panes)",
     "category": "Workspace",
     "icon": "columns"
+  },
+  {
+    "id": "dock:open-file-explorer",
+    "name": "Open Files view",
+    "category": "Dock",
+    "icon": "file-text"
+  },
+  {
+    "id": "dock:open-search",
+    "name": "Open Search view",
+    "category": "Dock",
+    "icon": "search"
+  },
+  {
+    "id": "dock:open-bookmarks",
+    "name": "Open Bookmarks view",
+    "category": "Dock",
+    "icon": "bookmark-file"
+  },
+  {
+    "id": "dock:open-recent-files",
+    "name": "Open Recent files view",
+    "category": "Dock",
+    "icon": "recent"
+  },
+  {
+    "id": "dock:open-backlinks",
+    "name": "Open Backlinks view",
+    "category": "Dock",
+    "icon": "link"
+  },
+  {
+    "id": "dock:open-outgoing-links",
+    "name": "Open Outgoing links view",
+    "category": "Dock",
+    "icon": "link"
+  },
+  {
+    "id": "dock:open-tags",
+    "name": "Open Tags view",
+    "category": "Dock",
+    "icon": "layout-grid"
+  },
+  {
+    "id": "dock:open-assets",
+    "name": "Open Assets view",
+    "category": "Dock",
+    "icon": "folder"
+  },
+  {
+    "id": "dock:open-calendar",
+    "name": "Open Calendar view",
+    "category": "Dock",
+    "icon": "calendar"
+  },
+  {
+    "id": "dock:open-editor-lens",
+    "name": "Open EditorLens view",
+    "category": "Dock",
+    "icon": "gauge"
   }
 ]

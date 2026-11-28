@@ -1,4 +1,10 @@
-import { commandService, type CommandPaletteOption, type CommandPaletteStep } from "@workspace/commands";
+import {
+  commandDeclaration,
+  commandService,
+  type CommandDeclaration,
+  type CommandPaletteOption,
+  type CommandPaletteStep,
+} from "@workspace/commands";
 import { basename, dirname } from "@workspace/utils";
 import {
   useBookmarksStore,
@@ -165,44 +171,39 @@ function createOpenBookmarkStep(): CommandPaletteStep {
   };
 }
 
-let registered = false;
-
-/** Registers cross-feature bookmark commands. Idempotent; called from the boot manifest. */
-export function registerBookmarksCommands(): void {
-  if (registered) return;
-  registered = true;
-
-  const registerBookmarking = (id: string, kind: BookmarkKind): void => {
-    commandService.registerCommand(
-      id,
-      () => openBookmarkPalette(id),
-      () => bookmarkInputFor(kind) !== null,
-    );
-    commandService.registerStepProvider(id, () => {
-      const input = bookmarkInputFor(kind);
-      return input ? createGroupPickerStep(input, kind) : undefined;
+export function bookmarksCommandDeclarations(): CommandDeclaration[] {
+  const bookmarking = (
+    id: CommandDeclaration["id"],
+    kind: BookmarkKind,
+  ): CommandDeclaration =>
+    commandDeclaration(id, {
+      available: () => bookmarkInputFor(kind) !== null,
+      action: () => openBookmarkPalette(id),
+      paletteStep: () => {
+        const input = bookmarkInputFor(kind);
+        return input ? createGroupPickerStep(input, kind) : undefined;
+      },
     });
-  };
 
-  registerBookmarking("bookmarks:bookmark-active", "note");
-  registerBookmarking("bookmarks:bookmark-folder", "folder");
-  registerBookmarking("bookmarks:bookmark-search", "search");
-
-  commandService.registerCommand("bookmarks:open", () =>
-    openBookmarkPalette("bookmarks:open"),
-  );
-  commandService.registerStepProvider("bookmarks:open", createOpenBookmarkStep);
-
-  commandService.registerCommand(
-    "bookmarks:remove-active",
-    () => {
-      const path = activeFilePath();
-      if (!path) return;
-      void useBookmarksStore.getState().toggleBookmarkPath(path, "file");
-    },
-    () => {
-      const path = activeFilePath();
-      return Boolean(path && useBookmarksStore.getState().isPathBookmarked(path));
-    },
-  );
+  return [
+    bookmarking("bookmarks:bookmark-active", "note"),
+    bookmarking("bookmarks:bookmark-folder", "folder"),
+    bookmarking("bookmarks:bookmark-search", "search"),
+    commandDeclaration("bookmarks:open", {
+      available: () => true,
+      action: () => openBookmarkPalette("bookmarks:open"),
+      paletteStep: createOpenBookmarkStep,
+    }),
+    commandDeclaration("bookmarks:remove-active", {
+      available: () => {
+        const path = activeFilePath();
+        return Boolean(path && useBookmarksStore.getState().isPathBookmarked(path));
+      },
+      action: () => {
+        const path = activeFilePath();
+        if (!path) return;
+        void useBookmarksStore.getState().toggleBookmarkPath(path, "file");
+      },
+    }),
+  ];
 }

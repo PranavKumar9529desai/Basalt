@@ -45,7 +45,6 @@ export const COMMAND_IDS = [
   "calendar:new",
   "kanban:open-as-markdown",
   "app:delete-file",
-  "app:extract-selection",
   "bookmark:active-file",
   "bookmarks:reload",
   "bookmarks:create-group",
@@ -210,8 +209,6 @@ export const COMMAND_IDS = [
   "periodic:next-note",
   "periodic:prev-note",
   "calendar:open-today",
-  "calendar:prev-month",
-  "calendar:next-month",
   "tasks:create",
   "tasks:edit",
   "tasks:toggle",
@@ -228,6 +225,16 @@ export const COMMAND_IDS = [
   "workspace:preset-writing",
   "workspace:preset-review",
   "workspace:preset-split",
+  "dock:open-file-explorer",
+  "dock:open-search",
+  "dock:open-bookmarks",
+  "dock:open-recent-files",
+  "dock:open-backlinks",
+  "dock:open-outgoing-links",
+  "dock:open-tags",
+  "dock:open-assets",
+  "dock:open-calendar",
+  "dock:open-editor-lens",
 ] as const;
 
 export type CommandId = (typeof COMMAND_IDS)[number];

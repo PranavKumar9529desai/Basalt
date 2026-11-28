@@ -1,3 +1,4 @@
+import { declareForTest } from "./testUtils";
 import { commandService } from "@workspace/commands";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -7,8 +8,8 @@ import {
   useTabsStore,
   type LeafViewState,
 } from "../../features/tabs";
-import { registerDockCommands } from "./dockCommands";
-import { registerWorkspaceCommands } from "./workspaceCommands";
+import { dockCommandDeclarations } from "./dockCommands";
+import { workspaceCommandDeclarations } from "./workspaceCommands";
 
 vi.mock("@workspace/platform", () => ({
   invoke: vi.fn().mockResolvedValue(undefined),
@@ -17,7 +18,7 @@ vi.mock("@workspace/platform", () => ({
 describe("workspace tab commands", () => {
   beforeEach(() => {
     useTabsStore.getState().reset();
-    registerWorkspaceCommands();
+    declareForTest(workspaceCommandDeclarations());
   });
 
   it("tabs:new opens an empty placeholder beside the active note", () => {
@@ -206,7 +207,7 @@ function makeThreePaneLayout(): ThreePaneLayout {
 
 describe("pane focus commands", () => {
   beforeEach(() => {
-    registerWorkspaceCommands();
+    declareForTest(workspaceCommandDeclarations());
   });
 
   it("focuses the left and upper adjacent panes of the active pane", () => {
@@ -246,7 +247,7 @@ describe("pane focus commands", () => {
 
 describe("move tab to adjacent pane commands", () => {
   beforeEach(() => {
-    registerWorkspaceCommands();
+    declareForTest(workspaceCommandDeclarations());
   });
 
   it("moves the active tab left and focuses the destination pane", () => {
@@ -279,7 +280,7 @@ describe("move tab to adjacent pane commands", () => {
 
 describe("toggle both docks command", () => {
   beforeEach(() => {
-    registerDockCommands();
+    declareForTest(dockCommandDeclarations());
   });
 
   it("collapses both docks from a state where one is open, then reopens both", () => {

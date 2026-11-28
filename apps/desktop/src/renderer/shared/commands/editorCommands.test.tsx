@@ -8,14 +8,19 @@ import { foldedRanges } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
 import { extractContextMenuState } from "@workspace/editor";
 import { buildContextMenuTree, commandService, type MenuItemNode } from "@workspace/commands";
-import { keybindingService } from "@workspace/keybindings";
+import {
+  commandDeclarationServices,
+  keybindingService,
+} from "@workspace/keybindings";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useTabsStore } from "../../features/tabs";
 import { getSetting } from "../../features/settings";
 import { editorControllerRegistry } from "../../features/editor";
 import { resolveActiveController } from "../actions/activeEditor";
-import { mountActiveEditor } from "./testUtils";
-import "./editorCommands"; // side-effect: registers commands + key actions
+import { declareForTest, mountActiveEditor } from "./testUtils";
+import { editorCommandDeclarationsAll } from "./editorCommands";
+import { editorContextSubmenus } from "./editorMenuLayout";
+import { searchCommandDeclarations } from "../../features/search";
 
 // jsdom lacks Range layout; CodeMirror's coordinate scans call getClientRects.
 if (typeof Range !== "undefined" && !Range.prototype.getClientRects) {
@@ -27,6 +32,13 @@ describe("editor:find / editor:replace", () => {
 
   beforeEach(() => {
     view = mountActiveEditor("alpha beta\nsecond alpha", "search-test-pane");
+    for (const submenu of editorContextSubmenus()) {
+      commandService.registerContextSubmenu(submenu);
+    }
+    declareForTest(
+      [...editorCommandDeclarationsAll(), ...searchCommandDeclarations()],
+      commandDeclarationServices,
+    );
   });
 
   afterEach(() => {

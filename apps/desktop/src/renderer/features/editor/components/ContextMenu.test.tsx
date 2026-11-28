@@ -1,13 +1,30 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { ContextMenuState } from "@workspace/editor";
+import {
+  commandService,
+  defineCommands,
+  type CommandDeclarationServices,
+} from "@workspace/commands";
 import { ContextMenu } from "./ContextMenu";
 
-// The menu renders whatever the command registry holds; load the real editor
-// table so this probes production rows, not a fixture.
+const testCommandServices: CommandDeclarationServices = {
+  service: commandService,
+  keybindings: { register: () => ({ dispose: () => {} }) },
+};
+
 beforeAll(async () => {
-  await import("../../../shared/commands/editorCommands");
-});
+  const { editorCommandDeclarationsAll } = await import(
+    "../../../shared/commands/editorCommands"
+  );
+  const { editorContextSubmenus } = await import(
+    "../../../shared/commands/editorMenuLayout"
+  );
+  for (const submenu of editorContextSubmenus()) {
+    commandService.registerContextSubmenu(submenu);
+  }
+  defineCommands(editorCommandDeclarationsAll(), testCommandServices);
+}, 60000);
 
 const menuState: ContextMenuState = {
   x: 10,

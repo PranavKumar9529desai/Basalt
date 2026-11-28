@@ -1,4 +1,7 @@
-import { commandService } from "@workspace/commands";
+import {
+  commandDeclaration,
+  type CommandDeclaration,
+} from "@workspace/commands";
 import { invoke } from "@workspace/platform";
 import {
   basename,
@@ -33,7 +36,6 @@ function hasNotes(): boolean {
   return notePaths().length > 0;
 }
 
-/** Next free copy name beside the source, e.g. `Alpha 1.md`. */
 function duplicatePathOf(source: string): string {
   const parent = dirname(source);
   const fileName = basename(source);
@@ -54,13 +56,9 @@ async function duplicateActiveNote(): Promise<void> {
   await withActiveNote(
     "[vaultAdvancedCommands] duplicate failed:",
     async (note) => {
-      // `read_file`/`save_note` are text-only: a binary/non-note tab is not a
-      // safe source for a note copy.
       if (!isMarkdownPath(note.path)) return;
       const content = await invoke<string>("read_file", { path: note.path });
       const path = duplicatePathOf(note.path);
-      // `save_note` is the write choke point: self-write marker, atomic disk
-      // write, vault index and search update, then rollback on failure.
       await invoke("save_note", { path, content });
       await refreshVaultTree();
       await openNote(path, { mode: "tab" });
@@ -93,36 +91,27 @@ async function copyBasaltUri(): Promise<void> {
   await clipboardService.writeText(basaltNoteUri(note.path));
 }
 
-let registered = false;
-
-/** Registers the OS and advanced vault palette commands. Idempotent. */
-export function registerVaultAdvancedCommands(): void {
-  if (registered) return;
-  registered = true;
-
-  commandService.registerCommand(
-    "file:duplicate",
-    () => void duplicateActiveNote(),
-    hasActiveNote,
-  );
-  commandService.registerCommand(
-    "file:reveal-in-system",
-    () => void invokeActiveNoteHost("host_reveal_in_folder"),
-    hasActiveNoteAndVault,
-  );
-  commandService.registerCommand(
-    "file:open-in-default-app",
-    () => void invokeActiveNoteHost("host_open_path"),
-    hasActiveNoteAndVault,
-  );
-  commandService.registerCommand(
-    "file:open-random-note",
-    () => void openRandomNote(),
-    () => hasVault() && hasNotes(),
-  );
-  commandService.registerCommand(
-    "file:copy-basalt-uri",
-    () => void copyBasaltUri(),
-    hasActiveNote,
-  );
+export function vaultAdvancedCommandDeclarations(): CommandDeclaration[] {
+  return [
+    commandDeclaration("file:duplicate", {
+      available: hasActiveNote,
+      action: () => void duplicateActiveNote(),
+    }),
+    commandDeclaration("file:reveal-in-system", {
+      available: hasActiveNoteAndVault,
+      action: () => void invokeActiveNoteHost("host_reveal_in_folder"),
+    }),
+    commandDeclaration("file:open-in-default-app", {
+      available: hasActiveNoteAndVault,
+      action: () => void invokeActiveNoteHost("host_open_path"),
+    }),
+    commandDeclaration("file:open-random-note", {
+      available: () => hasVault() && hasNotes(),
+      action: () => void openRandomNote(),
+    }),
+    commandDeclaration("file:copy-basalt-uri", {
+      available: hasActiveNote,
+      action: () => void copyBasaltUri(),
+    }),
+  ];
 }

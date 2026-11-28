@@ -1,18 +1,7 @@
-/**
- * tabCommands — Cross-feature command registrations (tabs + editor).
- *
- * Architecture: This file registers tab-related commands. It imports from
- * BOTH `features/tabs` and `features/editor`, so it lives in `shared/` —
- * not inside either feature. Features must never import from each other
- * directly. Active-tab resolution is delegated to `shared/activeEditor.ts`
- * (the single cross-feature authority).
- *
- * These commands are registered as a side effect when this module is
- * imported. The import is triggered from `app-shell/` (the composition
- * root), not from within any feature. Registration happens ONCE; handlers
- * resolve the active tab at execution time.
- */
-import { commandService } from "@workspace/commands";
+import {
+  commandDeclaration,
+  type CommandDeclaration,
+} from "@workspace/commands";
 import { isNotePath } from "@workspace/utils";
 import { useBookmarksStore } from "../../features/bookmarks";
 import { useGraphControlsStore } from "../../features/graph";
@@ -22,7 +11,6 @@ import { useVaultModalStore } from "../../features/vault";
 import { createVaultPaletteStep, pickAndSetVault } from "./vaultPaletteStep";
 import { resolveActiveTab } from "../actions/activeEditor";
 
-/** Active pane's tab strip, in display order. */
 function activeGroupTabIds(): string[] {
   const state = useTabsStore.getState();
   const leaf = findLeaf(state.root, state.activePaneId);
@@ -58,294 +46,305 @@ function activeNotePath(): string | null {
   return tab.path;
 }
 
-let registered = false;
+const hasRoot = (): boolean => Boolean(useTabsStore.getState().root);
+const hasActiveTab = (): boolean => resolveActiveTab() !== null;
 
-/**
- * Registers this module's palette commands. Idempotent; called once from
- * `app-shell/contributions.ts` so importing a barrel never has side effects.
- */
-export function registerWorkspaceCommands(): void {
-  if (registered) return;
-  registered = true;
+export function workspaceCommandDeclarations(): CommandDeclaration[] {
+  const declarations: CommandDeclaration[] = [
+    commandDeclaration("tabs:toggle-stacked", {
+      available: hasRoot,
+      action: () => useTabsStore.getState().toggleStackedTabs(),
+    }),
+    commandDeclaration("tabs:new", {
+      available: hasRoot,
+      action: () => {
+        useTabsStore.getState().newEmptyTab();
+      },
+    }),
+    commandDeclaration("tabs:duplicate", {
+      available: hasActiveTab,
+      action: () => {
+        const tab = resolveActiveTab();
+        if (tab) useTabsStore.getState().duplicateTab(tab.id);
+      },
+    }),
+    commandDeclaration("tabs:reopen-closed", {
+      available: () => useTabsStore.getState().closedTabs.length > 0,
+      action: () => {
+        useTabsStore.getState().reopenClosedTab();
+      },
+    }),
+    commandDeclaration("tabs:next", {
+      available: () => true,
+      action: () => cycleActiveTab(1),
+      defaultKeybinding: "Ctrl+Tab",
+    }),
+    commandDeclaration("tabs:previous", {
+      available: () => true,
+      action: () => cycleActiveTab(-1),
+      defaultKeybinding: "Ctrl+Shift+Tab",
+    }),
+  ];
 
-  commandService.registerCommand(
-    "tabs:toggle-stacked",
-    () => useTabsStore.getState().toggleStackedTabs(),
-    () => Boolean(useTabsStore.getState().root),
-  );
-
-  commandService.registerCommand(
-    "tabs:new",
-    () => {
-      useTabsStore.getState().newEmptyTab();
-    },
-    () => Boolean(useTabsStore.getState().root),
-  );
-
-  commandService.registerCommand(
-    "tabs:duplicate",
-    () => {
-      const tab = resolveActiveTab();
-      if (tab) useTabsStore.getState().duplicateTab(tab.id);
-    },
-    () => resolveActiveTab() !== null,
-  );
-
-  commandService.registerCommand(
-    "tabs:reopen-closed",
-    () => {
-      useTabsStore.getState().reopenClosedTab();
-    },
-    () => useTabsStore.getState().closedTabs.length > 0,
-  );
-
-  commandService.registerCommand("tabs:next", () => cycleActiveTab(1));
-  commandService.registerCommand("tabs:previous", () => cycleActiveTab(-1));
   for (let index = 0; index < 8; index += 1) {
-    commandService.registerCommand(`tabs:goto-${index + 1}`, () =>
-      activateActiveGroupIndex(index),
+    declarations.push(
+      commandDeclaration(`tabs:goto-${index + 1}` as CommandDeclaration["id"], {
+        available: () => true,
+        action: () => activateActiveGroupIndex(index),
+        defaultKeybinding: `CmdOrCtrl+${index + 1}`,
+      }),
     );
   }
-  commandService.registerCommand("tabs:goto-last", () =>
-    activateActiveGroupIndex("last"),
-  );
-
-  commandService.registerCommand(
-    "tabs:close-active",
-    () => {
-      const tab = resolveActiveTab();
-      if (!tab) return;
-      // A pinned tab is navigation-protected, not close-protected: Mod+W
-      // unpins first, and a second press closes (Obsidian parity).
-      if (tab.isPinned) {
-        useTabsStore.getState().unpinTab(tab.id);
-        return;
-      }
-      useTabsStore.getState().closeTab(tab.id, { force: true });
-    },
-    () => resolveActiveTab() !== null,
-  );
-
-  commandService.registerCommand(
-    "tabs:close-others",
-    () => {
-      const tab = resolveActiveTab();
-      if (tab) {
-        useTabsStore.getState().closeOtherTabs(tab.id);
-      }
-    },
-    () => resolveActiveTab() !== null,
-  );
-
-  commandService.registerCommand(
-    "tabs:close-right",
-    () => {
-      const tab = resolveActiveTab();
-      if (tab) {
-        useTabsStore.getState().closeTabsToRight(tab.id);
-      }
-    },
-    () => resolveActiveTab() !== null,
-  );
-
-  commandService.registerCommand(
-    "tabs:close-all",
-    () => {
-      useTabsStore.getState().closeAllTabs();
-    },
-    () => {
-      const state = useTabsStore.getState();
-      const leaf = findLeaf(state.root, state.activePaneId);
-      return Boolean(
-        leaf?.tabGroup.tabIds.some((id) => {
-          const tab = state.tabs[id];
-          return tab && !tab.isPinned;
-        }),
-      );
-    },
-  );
-
-  commandService.registerCommand(
-    "tabs:toggle-pin",
-    () => {
-      const tab = resolveActiveTab();
-      if (tab) {
-        useTabsStore.getState().togglePinTab(tab.id);
-      }
-    },
-    () => resolveActiveTab() !== null,
-  );
-
-  commandService.registerCommand("graph:open", () => {
-    useTabsStore.getState().openView("graph", { title: "Graph" });
-  });
-
-  commandService.registerCommand(
-    "graph:open-local",
-    () => {
-      const path = activeNotePath();
-      if (!path) return;
-      useGraphControlsStore.getState().setLocalRoot(path);
-      useGraphControlsStore.getState().setLocal(true);
-      // The leaf's persisted-state restore resets local mode, so carry the
-      // intent across mount too (one shot, consumed by Graph).
-      useGraphControlsStore.getState().setPendingLocalRoot(path);
-      useTabsStore.getState().openView("graph", { title: "Graph" });
-    },
-    () => activeNotePath() !== null,
-  );
-
-  commandService.registerCommand(
-    "editor:toggle-view-mode",
-    () => {
-      const tab = resolveActiveTab();
-      if (!tab || tab.viewType !== "markdown") {
-        return;
-      }
-      const nextMode = tab.viewMode === "reading" ? "edit" : "reading";
-      useTabsStore.getState().setTabViewMode(tab.id, nextMode);
-    },
-    () => resolveActiveTab()?.viewType === "markdown",
-  );
-
-  commandService.registerCommand("pane:split-right", () => {
-    useTabsStore.getState().splitActivePane("horizontal");
-  });
-
-  commandService.registerCommand("pane:split-down", () => {
-    useTabsStore.getState().splitActivePane("vertical");
-  });
-
-  commandService.registerCommand("pane:close", () => {
-    const { activePaneId } = useTabsStore.getState();
-    useTabsStore.getState().closePane(activePaneId);
-  });
-
-  for (const direction of ["left", "right", "up", "down"] as const) {
-    commandService.registerCommand(
-      `pane:focus-${direction}`,
-      () => {
-        const state = useTabsStore.getState();
-        const target = adjacentPane(state.root, state.activePaneId, direction);
-        if (target) state.activatePane(target);
-      },
-      () => {
-        const state = useTabsStore.getState();
-        return adjacentPane(state.root, state.activePaneId, direction) !== null;
-      },
-    );
-
-    commandService.registerCommand(
-      `tabs:move-to-pane-${direction}`,
-      () => {
-        const state = useTabsStore.getState();
+  declarations.push(
+    commandDeclaration("tabs:goto-last", {
+      available: () => true,
+      action: () => activateActiveGroupIndex("last"),
+      defaultKeybinding: "CmdOrCtrl+9",
+    }),
+    commandDeclaration("tabs:close-active", {
+      available: hasActiveTab,
+      action: () => {
         const tab = resolveActiveTab();
-        const target = adjacentPane(state.root, state.activePaneId, direction);
-        if (!tab || !target) return;
-        state.moveTabToPane(tab.id, target);
+        if (!tab) return;
+        if (tab.isPinned) {
+          useTabsStore.getState().unpinTab(tab.id);
+          return;
+        }
+        useTabsStore.getState().closeTab(tab.id, { force: true });
       },
-      () => {
+      defaultKeybinding: "CmdOrCtrl+W",
+    }),
+    commandDeclaration("tabs:close-others", {
+      available: hasActiveTab,
+      action: () => {
+        const tab = resolveActiveTab();
+        if (tab) useTabsStore.getState().closeOtherTabs(tab.id);
+      },
+    }),
+    commandDeclaration("tabs:close-right", {
+      available: hasActiveTab,
+      action: () => {
+        const tab = resolveActiveTab();
+        if (tab) useTabsStore.getState().closeTabsToRight(tab.id);
+      },
+    }),
+    commandDeclaration("tabs:close-all", {
+      available: () => {
         const state = useTabsStore.getState();
+        const leaf = findLeaf(state.root, state.activePaneId);
         return Boolean(
-          resolveActiveTab() &&
-            adjacentPane(state.root, state.activePaneId, direction),
+          leaf?.tabGroup.tabIds.some((id) => {
+            const tab = state.tabs[id];
+            return tab && !tab.isPinned;
+          }),
         );
       },
+      action: () => {
+        useTabsStore.getState().closeAllTabs();
+      },
+    }),
+    commandDeclaration("tabs:toggle-pin", {
+      available: hasActiveTab,
+      action: () => {
+        const tab = resolveActiveTab();
+        if (tab) useTabsStore.getState().togglePinTab(tab.id);
+      },
+    }),
+    commandDeclaration("graph:open", {
+      available: () => true,
+      action: () => {
+        useTabsStore.getState().openView("graph", { title: "Graph" });
+      },
+      defaultKeybinding: "CmdOrCtrl+G",
+    }),
+    commandDeclaration("graph:open-local", {
+      available: () => activeNotePath() !== null,
+      action: () => {
+        const path = activeNotePath();
+        if (!path) return;
+        useGraphControlsStore.getState().setLocalRoot(path);
+        useGraphControlsStore.getState().setLocal(true);
+        useGraphControlsStore.getState().setPendingLocalRoot(path);
+        useTabsStore.getState().openView("graph", { title: "Graph" });
+      },
+    }),
+    commandDeclaration("editor:toggle-view-mode", {
+      available: () => resolveActiveTab()?.viewType === "markdown",
+      action: () => {
+        const tab = resolveActiveTab();
+        if (!tab || tab.viewType !== "markdown") return;
+        const nextMode = tab.viewMode === "reading" ? "edit" : "reading";
+        useTabsStore.getState().setTabViewMode(tab.id, nextMode);
+      },
+      defaultKeybinding: "CmdOrCtrl+E",
+    }),
+    commandDeclaration("pane:split-right", {
+      available: () => true,
+      action: () => {
+        useTabsStore.getState().splitActivePane("horizontal");
+      },
+      defaultKeybinding: "CmdOrCtrl+\\",
+    }),
+    commandDeclaration("pane:split-down", {
+      available: () => true,
+      action: () => {
+        useTabsStore.getState().splitActivePane("vertical");
+      },
+      defaultKeybinding: "CmdOrCtrl+Shift+\\",
+    }),
+    commandDeclaration("pane:close", {
+      available: () => true,
+      action: () => {
+        const { activePaneId } = useTabsStore.getState();
+        useTabsStore.getState().closePane(activePaneId);
+      },
+      defaultKeybinding: "CmdOrCtrl+Alt+W",
+    }),
+  );
+
+  for (const direction of ["left", "right", "up", "down"] as const) {
+    declarations.push(
+      commandDeclaration(`pane:focus-${direction}` as CommandDeclaration["id"], {
+        available: () => {
+          const state = useTabsStore.getState();
+          return adjacentPane(state.root, state.activePaneId, direction) !== null;
+        },
+        action: () => {
+          const state = useTabsStore.getState();
+          const target = adjacentPane(state.root, state.activePaneId, direction);
+          if (target) state.activatePane(target);
+        },
+      }),
+      commandDeclaration(
+        `tabs:move-to-pane-${direction}` as CommandDeclaration["id"],
+        {
+          available: () => {
+            const state = useTabsStore.getState();
+            return Boolean(
+              resolveActiveTab() &&
+                adjacentPane(state.root, state.activePaneId, direction),
+            );
+          },
+          action: () => {
+            const state = useTabsStore.getState();
+            const tab = resolveActiveTab();
+            const target = adjacentPane(state.root, state.activePaneId, direction);
+            if (!tab || !target) return;
+            state.moveTabToPane(tab.id, target);
+          },
+        },
+      ),
     );
   }
 
-  commandService.registerCommand(
-    "tabs:navigate-back",
-    () => {
-      const tab = resolveActiveTab();
-      if (tab) {
-        useTabsStore.getState().navigateBack(tab.id);
-      }
-    },
-    () => {
-      const tab = resolveActiveTab();
-      return Boolean(tab && (tab.historyIndex ?? 0) > 0);
-    },
+  declarations.push(
+    commandDeclaration("tabs:navigate-back", {
+      available: () => {
+        const tab = resolveActiveTab();
+        return Boolean(tab && (tab.historyIndex ?? 0) > 0);
+      },
+      action: () => {
+        const tab = resolveActiveTab();
+        if (tab) useTabsStore.getState().navigateBack(tab.id);
+      },
+      defaultBindings: [
+        { key: "Alt+ArrowLeft", when: "!editorFocused" },
+        { key: "CmdOrCtrl+[", when: "!editorFocused" },
+        { key: "CmdOrCtrl+Alt+ArrowLeft" },
+      ],
+    }),
+    commandDeclaration("tabs:navigate-forward", {
+      available: () => {
+        const tab = resolveActiveTab();
+        return Boolean(
+          tab && tab.history && (tab.historyIndex ?? 0) < tab.history.length - 1,
+        );
+      },
+      action: () => {
+        const tab = resolveActiveTab();
+        if (tab) useTabsStore.getState().navigateForward(tab.id);
+      },
+      defaultBindings: [
+        { key: "Alt+ArrowRight", when: "!editorFocused" },
+        { key: "CmdOrCtrl+]", when: "!editorFocused" },
+        { key: "CmdOrCtrl+Alt+ArrowRight" },
+      ],
+    }),
+    commandDeclaration("kanban:open-as-markdown", {
+      available: () => resolveActiveTab()?.viewType === "kanban",
+      action: () => {
+        const tab = resolveActiveTab();
+        if (!tab || tab.viewType !== "kanban") return;
+        useTabsStore.getState().openTab({
+          path: tab.path,
+          title: `${tab.title} (markdown)`,
+          viewType: "markdown",
+        });
+      },
+    }),
+    commandDeclaration("bookmark:active-file", {
+      available: () => Boolean(resolveActiveTab()?.path),
+      action: () => {
+        const tab = resolveActiveTab();
+        if (!tab?.path) return;
+        void useBookmarksStore.getState().toggleBookmarkPath(tab.path, "file");
+      },
+    }),
+    commandDeclaration("app:open-recent", {
+      available: () => true,
+      action: () => {
+        useSearchStore.getState().openSwitcher();
+      },
+    }),
+    commandDeclaration("tags:rename", {
+      available: () => true,
+      action: () => {
+        useTabsStore.getState().dockOpenView("right", "tags", { expand: true });
+      },
+    }),
+    commandDeclaration("tags:delete", {
+      available: () => true,
+      action: () => {
+        useTabsStore.getState().dockOpenView("right", "tags", { expand: true });
+      },
+    }),
+    commandDeclaration("vault:file-recovery", {
+      available: () => true,
+      action: () => {
+        const tab = resolveActiveTab();
+        useVaultModalStore.getState().openRecovery(tab?.path ?? null);
+      },
+    }),
+    commandDeclaration("vault:pick-and-set", {
+      available: () => true,
+      action: () => void pickAndSetVault(),
+      paletteStep: createVaultPaletteStep,
+    }),
+    commandDeclaration("workspace:preset-default", {
+      available: () => true,
+      action: () => {
+        useTabsStore.getState().applyLayoutPreset("default");
+      },
+    }),
+    commandDeclaration("workspace:preset-writing", {
+      available: () => true,
+      action: () => {
+        useTabsStore.getState().applyLayoutPreset("writing");
+      },
+    }),
+    commandDeclaration("workspace:preset-review", {
+      available: () => true,
+      action: () => {
+        useTabsStore.getState().applyLayoutPreset("review");
+      },
+    }),
+    commandDeclaration("workspace:preset-split", {
+      available: () => true,
+      action: () => {
+        useTabsStore.getState().applyLayoutPreset("split");
+      },
+    }),
   );
 
-  commandService.registerCommand(
-    "tabs:navigate-forward",
-    () => {
-      const tab = resolveActiveTab();
-      if (tab) {
-        useTabsStore.getState().navigateForward(tab.id);
-      }
-    },
-    () => {
-      const tab = resolveActiveTab();
-      return Boolean(
-        tab && tab.history && (tab.historyIndex ?? 0) < tab.history.length - 1,
-      );
-    },
-  );
-
-  commandService.registerCommand(
-    "kanban:open-as-markdown",
-    () => {
-      const tab = resolveActiveTab();
-      if (!tab || tab.viewType !== "kanban") return;
-      // Reopen the same path with an explicit markdown leaf type, bypassing
-      // `classify_entry` content routing (ADR-062) so the board is
-      // editable as a plain note.
-      useTabsStore.getState().openTab({
-        path: tab.path,
-        title: `${tab.title} (markdown)`,
-        viewType: "markdown",
-      });
-    },
-    () => resolveActiveTab()?.viewType === "kanban",
-  );
-
-  commandService.registerCommand(
-    "bookmark:active-file",
-    () => {
-      const tab = resolveActiveTab();
-      if (!tab?.path) return;
-      void useBookmarksStore.getState().toggleBookmarkPath(tab.path, "file");
-    },
-    () => Boolean(resolveActiveTab()?.path),
-  );
-
-  // Opens the quick switcher with an empty query — QuickSwitcher prioritizes
-  // the recents LRU (getRecentPaths) while the query is empty.
-  commandService.registerCommand("app:open-recent", () => {
-    useSearchStore.getState().openSwitcher();
-  });
-
-  commandService.registerCommand("tags:rename", () => {
-    useTabsStore.getState().dockOpenView("right", "tags", { expand: true });
-  });
-
-  commandService.registerCommand("tags:delete", () => {
-    useTabsStore.getState().dockOpenView("right", "tags", { expand: true });
-  });
-
-  commandService.registerCommand("vault:file-recovery", () => {
-    const tab = resolveActiveTab();
-    useVaultModalStore.getState().openRecovery(tab?.path ?? null);
-  });
-
-  commandService.registerCommand("vault:pick-and-set", () => void pickAndSetVault());
-  commandService.registerStepProvider("vault:pick-and-set", createVaultPaletteStep);
-
-  commandService.registerCommand("workspace:preset-default", () => {
-    useTabsStore.getState().applyLayoutPreset("default");
-  });
-
-  commandService.registerCommand("workspace:preset-writing", () => {
-    useTabsStore.getState().applyLayoutPreset("writing");
-  });
-
-  commandService.registerCommand("workspace:preset-review", () => {
-    useTabsStore.getState().applyLayoutPreset("review");
-  });
-
-  commandService.registerCommand("workspace:preset-split", () => {
-    useTabsStore.getState().applyLayoutPreset("split");
-  });
+  return declarations;
 }

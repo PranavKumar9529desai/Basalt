@@ -1,3 +1,4 @@
+import { declareForTest } from "./testUtils";
 import { commandService } from "@workspace/commands";
 import { clipboard, invoke } from "@workspace/platform";
 import { viewRegistry } from "@workspace/views";
@@ -5,7 +6,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { useTabsStore } from "../../features/tabs";
 import { useVaultTreeStore } from "../../features/vault";
 import { appEventBridge } from "../events";
-import { registerVaultAdvancedCommands } from "./vaultAdvancedCommands";
+import { vaultAdvancedCommandDeclarations } from "./vaultAdvancedCommands";
 import { activePath, note, openActiveNote } from "./testUtils";
 
 vi.mock("@workspace/platform", () => ({
@@ -52,7 +53,7 @@ describe("vault advanced commands", () => {
       }
       return undefined;
     });
-    registerVaultAdvancedCommands();
+    declareForTest(vaultAdvancedCommandDeclarations());
   });
 
   afterEach(() => {

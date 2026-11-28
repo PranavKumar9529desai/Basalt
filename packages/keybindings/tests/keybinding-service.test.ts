@@ -120,7 +120,12 @@ describe("KeybindingService — when-clause resolution", () => {
   });
   it("executes command bindings through the command service", () => {
     const callback = vi.fn();
-    commandService.registerCommand("search:open", callback);
+    commandService.register({
+      id: "search:open",
+      name: "Search",
+      available: () => true,
+      action: callback,
+    });
     service.register({ key: "Ctrl+6", command: "search:open" });
 
     const binding = service.resolve(ctrlKey("6"));
@@ -134,9 +139,15 @@ describe("KeybindingService — when-clause resolution", () => {
     expect(service.resolve(ctrlKey("7"))).toBeNull();
   });
 
-  it("resolves the default CmdOrCtrl+Shift+T theme-picker binding", () => {
+  it("resolves the declared CmdOrCtrl+Shift+T theme-picker binding", () => {
     const callback = vi.fn();
-    commandService.registerCommand("theme:open-picker", callback);
+    commandService.register({
+      id: "theme:open-picker",
+      name: "Theme picker",
+      available: () => true,
+      action: callback,
+    });
+    service.register({ key: "CmdOrCtrl+Shift+T", command: "theme:open-picker" });
     try {
       const event = new KeyboardEvent("keydown", {
         key: "t",
@@ -153,8 +164,10 @@ describe("KeybindingService — when-clause resolution", () => {
   });
 
   it("differentiates CmdOrCtrl+B for bold when editor is focused vs dock toggle when not", () => {
-    commandService.register({ id: "editor:bold", name: "Bold", category: "Format", callback: () => {} });
-    commandService.register({ id: "dock:toggle-left", name: "Toggle Left Dock", category: "Workspace", callback: () => {} });
+    commandService.register({ id: "editor:bold", name: "Bold", category: "Format", available: () => true, action: () => {} });
+    commandService.register({ id: "dock:toggle-left", name: "Toggle Left Dock", category: "Workspace", available: () => true, action: () => {} });
+    service.register({ key: "CmdOrCtrl+B", command: "editor:bold", when: "editorFocused" });
+    service.register({ key: "CmdOrCtrl+B", command: "dock:toggle-left", when: "!editorFocused" });
     try {
       const event = new KeyboardEvent("keydown", {
         key: "b",
@@ -173,7 +186,8 @@ describe("KeybindingService — when-clause resolution", () => {
   });
 
   it("resolves CmdOrCtrl+Alt+B for dock:toggle-left unconditionally", () => {
-    commandService.register({ id: "dock:toggle-left", name: "Toggle Left Dock", category: "Workspace", callback: () => {} });
+    commandService.register({ id: "dock:toggle-left", name: "Toggle Left Dock", category: "Workspace", available: () => true, action: () => {} });
+    service.register({ key: "CmdOrCtrl+Alt+B", command: "dock:toggle-left" });
     try {
       const event = new KeyboardEvent("keydown", {
         key: "b",
@@ -192,7 +206,8 @@ describe("KeybindingService — when-clause resolution", () => {
   });
 
   it("resolves CmdOrCtrl+L for editor:link when editor is focused", () => {
-    commandService.register({ id: "editor:link", name: "WikiLink", category: "Editor", callback: () => {} });
+    commandService.register({ id: "editor:link", name: "WikiLink", category: "Editor", available: () => true, action: () => {} });
+    service.register({ key: "CmdOrCtrl+L", command: "editor:link", when: "editorFocused" });
     try {
       const event = new KeyboardEvent("keydown", {
         key: "l",
@@ -214,7 +229,7 @@ describe("KeybindingService — custom bindings (Hotkeys section)", () => {
   let service: KeybindingService;
 
   function registerHotkeyCmd(id: string) {
-    commandService.register({ id, name: id, callback: () => {} });
+    commandService.register({ id, name: id, available: () => true, action: () => {} });
   }
 
   beforeEach(() => {
@@ -278,11 +293,11 @@ describe("KeybindingService — custom bindings (Hotkeys section)", () => {
   });
 
   it("persists overrides so a fresh service instance restores them", () => {
-    // `search:open` ships a default binding (CmdOrCtrl+F) in keybindings.json,
-    // so it exists on every fresh service instance.
+    service.register({ key: "CmdOrCtrl+Shift+F", command: "search:open" });
     service.setCustomBinding("search:open", "CmdOrCtrl+K");
 
     const reloaded = new KeybindingService();
+    reloaded.register({ key: "CmdOrCtrl+Shift+F", command: "search:open" });
     expect(reloaded.bindingForCommand("search:open")?.key).toBe("CmdOrCtrl+K");
   });
 });

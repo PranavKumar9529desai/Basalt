@@ -1,9 +1,4 @@
-// NOTE: task commands (./lib/commands) deliberately do NOT self-register on
-// barrel import — the module carries the CodeMirror editor graph
-// (@workspace/editor) and must stay off the boot critical path. Shell.tsx
-// imports it dynamically in the post-paint idle window (same rationale as
-// shared/editorCommands). setTaskContext lives in ./lib/taskContext and IS
-// boot-safe (Shell calls it synchronously).
+export { taskCommandDeclarations } from "./lib/commands";
 export { setTaskContext } from "./lib/taskContext";
 export {  toggleTaskRow, editTaskRow } from "./lib/rowActions";
 // CreateTaskModal is lazy-imported by Overlays from the component path

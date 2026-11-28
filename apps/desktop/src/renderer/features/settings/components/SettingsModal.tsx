@@ -1,6 +1,12 @@
 import { Icon } from "@workspace/ui/components/icons";
-import { commandService } from "@workspace/commands";
-import { useKeybindingService } from "@workspace/keybindings";
+import {
+  commandDeclaration,
+  defineCommand,
+} from "@workspace/commands";
+import {
+  commandDeclarationServices,
+  useKeybindingService,
+} from "@workspace/keybindings";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
 import { useEffect } from "react";
@@ -25,13 +31,19 @@ export function SettingsModal() {
       close();
       return true;
     });
-    commandService.registerCommand("modal:close", close);
+    const registration = defineCommand(
+      commandDeclaration("modal:close", {
+        available: () => true,
+        action: close,
+      }),
+      commandDeclarationServices,
+    );
     keybindingService.registerAction("closeTopModal", close);
 
     return () => {
       keybindingService.popScope(modalScope);
       keybindingService.setContext("modalOpen", false);
-      commandService.unregister("modal:close");
+      registration.dispose();
       keybindingService.unregisterAction("closeTopModal");
     };
   }, [isOpen, close, keybindingService]);

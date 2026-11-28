@@ -5,8 +5,19 @@ import {
   createEditorExtensionGroups,
   type EditorConfig,
 } from "@workspace/editor";
-import { commandService } from "@workspace/commands";
-import { registerTaskCommands } from "./commands";
+import {
+  commandService,
+  defineCommands,
+  type CommandDeclarationServices,
+} from "@workspace/commands";
+import { taskCommandDeclarations } from "./commands";
+
+
+const testCommandServices: CommandDeclarationServices = {
+  service: commandService,
+  keybindings: { register: () => ({ dispose: () => {} }) },
+};
+
 
 const config: EditorConfig = {
   onFetchLinks: async () => [],
@@ -73,7 +84,7 @@ describe.each([
   ["cancelled", "- [-] Cancelled item", "- [ ] Cancelled item"],
 ] as const)("tasks:toggle on a %s line", (_, input, expected) => {
   it("parses a TaskMarker and fast-toggles done/todo", () => {
-    registerTaskCommands();
+    defineCommands(taskCommandDeclarations(), testCommandServices);
     const { view, parent } = buildView(input);
     expect(markerOnCursorLine(view)).toBe(true);
     commandService.execute("tasks:toggle");
@@ -90,7 +101,7 @@ describe.each([
   ["cancelled", "- [-] Item", "- [ ] Item"],
 ] as const)("tasks:cycle-status on a %s line", (_, input, expected) => {
   it("cycles to the next status", () => {
-    registerTaskCommands();
+    defineCommands(taskCommandDeclarations(), testCommandServices);
     const { view, parent } = buildView(input);
     commandService.execute("tasks:cycle-status");
     expect(view.state.doc.toString()).toBe(expected);

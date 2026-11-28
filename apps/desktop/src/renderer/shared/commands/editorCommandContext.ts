@@ -1,10 +1,8 @@
-/**
- * Shared plumbing for editor command tables: the active CodeMirror view, the
- * focus-chain guard, and the one registration path that applies it.
- */
 import {
-  commandService,
+  commandDeclaration,
+  type CommandDeclaration,
   type CommandContextMenuConfig,
+  type CommandPaletteStep,
 } from "@workspace/commands";
 import type { EditorView } from "@codemirror/view";
 import type React from "react";
@@ -13,39 +11,22 @@ import {
   resolveActiveTab,
 } from "../actions/activeEditor";
 
-/** The active pane's live CodeMirror view, or null when no editor is active. */
 export function getActiveView(): EditorView | null {
   return resolveActiveController()?.getView() ?? null;
 }
 
 interface CommandGuardOptions {
-  /** Available in reading (preview) mode. */
   allowPreview?: boolean;
-  /** Available while the Properties editor has focus (Obsidian's
-   *  `allowProperties`); the command owns the metadata-editor branch. */
   allowProperties?: boolean;
-  /** Available while the find panel has focus (its own commands only). */
   allowFindPanel?: boolean;
 }
 
-/**
- * The one editor-command guard (Obsidian's `checkCallback` focus chain).
- * `CommandService.getCommands()`/`execute()` already filter on it, so a
- * guarded command disappears from the palette instead of no-opping.
- */
-function isEditorCommandAvailable(
-  options: CommandGuardOptions = {},
-  checking = true,
-): boolean {
+function isEditorCommandAvailable(options: CommandGuardOptions = {}): boolean {
   const view = getActiveView();
   if (!view) return false;
 
   const tab = resolveActiveTab();
   if (!options.allowPreview && tab?.viewMode === "reading") return false;
-
-  // When checking for availability (e.g. Command Palette listing),
-  // presence of an active editor view is sufficient.
-  if (checking) return true;
 
   const activeEl =
     typeof document !== "undefined" ? document.activeElement : null;
@@ -84,24 +65,34 @@ export interface EditorCommandDef extends CommandGuardOptions {
   icon?: React.ReactNode;
   callback?: () => void | Promise<void>;
   contextMenu?: CommandContextMenuConfig;
-  /** Command-specific gate, evaluated in addition to the focus guard. */
   available?: () => boolean;
+  paletteStep?: () => CommandPaletteStep | undefined;
+  defaultKeybinding?: string;
+  defaultBindings?: readonly { key: string; when?: string }[];
+  when?: string;
 }
 
-/** Registers a whole table with the editor guard attached. */
-export function registerEditorCommands(defs: EditorCommandDef[]): void {
-  for (const def of defs) {
-    const { allowPreview, allowProperties, allowFindPanel, available, ...command } =
-      def;
-    commandService.register({
-      ...command,
-      checkCallback: (checking = true) => {
-        if (available && !available()) return false;
-        return isEditorCommandAvailable(
-          { allowPreview, allowProperties, allowFindPanel },
-          checking,
-        );
-      },
+export function editorCommandDeclarations(
+  defs: readonly EditorCommandDef[],
+): CommandDeclaration[] {
+  return defs.map((def) => {
+    const {
+      allowPreview,
+      allowProperties,
+      allowFindPanel,
+      available,
+      callback,
+      icon: _icon,
+      ...rest
+    } = def;
+    return commandDeclaration(def.id as CommandDeclaration["id"], {
+      ...rest,
+      name: def.name,
+      category: def.category,
+      available: () =>
+        (available ? available() : true) &&
+        isEditorCommandAvailable({ allowPreview, allowProperties, allowFindPanel }),
+      action: callback ?? (() => {}),
     });
-  }
+  });
 }

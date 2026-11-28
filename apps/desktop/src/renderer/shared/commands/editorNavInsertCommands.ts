@@ -1,6 +1,11 @@
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import type { EditorView } from "@codemirror/view";
-import { commandService, type CommandPaletteOption, type CommandPaletteStep } from "@workspace/commands";
+import {
+  commandService,
+  type CommandDeclaration,
+  type CommandPaletteOption,
+  type CommandPaletteStep,
+} from "@workspace/commands";
 import { headingText } from "@workspace/editor";
 import { resolveActiveController } from "../actions/activeEditor";
 import { getSetting, setSetting } from "../../features/settings";
@@ -12,7 +17,7 @@ import {
 import {
   getActiveView,
   onActiveView,
-  registerEditorCommands,
+  editorCommandDeclarations,
   type EditorCommandDef,
 } from "./editorCommandContext";
 
@@ -95,6 +100,7 @@ const commands: EditorCommandDef[] = [
     callback: () => {
       commandService.execute("command-palette:open", "editor:jump-to-heading");
     },
+    paletteStep: createHeadingPaletteStep,
   },
   {
     id: "editor:insert-date",
@@ -124,8 +130,6 @@ const commands: EditorCommandDef[] = [
   },
 ];
 
-/** Registers navigation, insertion and ergonomics commands for the active editor. */
-export function registerEditorNavInsertCommands(): void {
-  registerEditorCommands(commands);
-  commandService.registerStepProvider("editor:jump-to-heading", createHeadingPaletteStep);
+export function editorNavInsertCommandDeclarations(): CommandDeclaration[] {
+  return editorCommandDeclarations(commands);
 }

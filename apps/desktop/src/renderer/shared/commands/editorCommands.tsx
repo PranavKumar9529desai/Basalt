@@ -38,8 +38,11 @@ import {
   TASK_INSERT_FLOW_ID,
   type ContextMenuState,
 } from "@workspace/editor";
-import { commandService } from "@workspace/commands";
-import { keybindingService } from "@workspace/keybindings";
+import {
+  commandDeclaration,
+  commandService,
+  type CommandDeclaration,
+} from "@workspace/commands";
 import {
   FORMAT_PASTE_MARKER,
   RGBA_PASTE_DIMS_TYPE,
@@ -50,16 +53,15 @@ import { getSetting, setSetting } from "../../features/settings";
 import { resolveActiveController, resolveActiveTab } from "../actions/activeEditor";
 import { clipboardService } from "../services/clipboardService";
 import {
+  editorCommandDeclarations,
   getActiveView,
-  registerEditorCommands,
   type EditorCommandDef,
 } from "./editorCommandContext";
-import { registerEditorFoldLineCommands } from "./editorFoldLineCommands";
-import { registerEditorFormatCommands } from "./editorFormatCommands";
-import { registerEditorInsertCommands } from "./editorInsertCommands";
-import { registerEditorLinkCommands } from "./editorLinkCommands";
-import { registerEditorMenuLayout } from "./editorMenuLayout";
-import { registerEditorNavInsertCommands } from "./editorNavInsertCommands";
+import { editorFoldLineCommandDeclarations } from "./editorFoldLineCommands";
+import { editorFormatCommandDeclarations } from "./editorFormatCommands";
+import { editorInsertCommandDeclarations } from "./editorInsertCommands";
+import { editorLinkCommandDeclarations } from "./editorLinkCommands";
+import { editorNavInsertCommandDeclarations } from "./editorNavInsertCommands";
 
 /** Route the OS clipboard through the CM6 paste pipeline (pasteExtension).
  *  Builds a DataTransfer from the clipboard and dispatches a synthetic paste
@@ -148,13 +150,6 @@ export function renameActiveNote(): void {
   if (tab) useRenameSignalStore.getState().request(tab.id);
 }
 
-commandService.registerCommand("editor:save", saveActiveFile);
-commandService.registerCommand("note:rename", renameActiveNote);
-
-// Keep actions registered for backward compatibility
-keybindingService.registerAction("saveActiveFile", saveActiveFile);
-keybindingService.registerAction("renameActiveNote", renameActiveNote);
-
 const editorCommands: EditorCommandDef[] = [
   {
     id: "editor:search-selection",
@@ -174,6 +169,8 @@ const editorCommands: EditorCommandDef[] = [
   },
   {
     id: "editor:find",
+    defaultKeybinding: "CmdOrCtrl+F",
+    when: "editorFocused",
     allowPreview: true,
     allowFindPanel: true,
     name: "Find…",
@@ -185,6 +182,8 @@ const editorCommands: EditorCommandDef[] = [
   },
   {
     id: "editor:replace",
+    defaultKeybinding: "CmdOrCtrl+H",
+    when: "editorFocused",
     allowFindPanel: true,
     name: "Replace…",
     category: "Editor",
@@ -261,6 +260,8 @@ const editorCommands: EditorCommandDef[] = [
   },
   {
     id: "editor:cut",
+    defaultKeybinding: "CmdOrCtrl+X",
+    when: "editorFocused",
     name: "Cut",
     category: "Editor",
     callback: () => {
@@ -275,6 +276,8 @@ const editorCommands: EditorCommandDef[] = [
   },
   {
     id: "editor:copy",
+    defaultKeybinding: "CmdOrCtrl+C",
+    when: "editorFocused",
     allowPreview: true,
     name: "Copy",
     category: "Editor",
@@ -289,6 +292,8 @@ const editorCommands: EditorCommandDef[] = [
   },
   {
     id: "editor:paste",
+    defaultKeybinding: "CmdOrCtrl+V",
+    when: "editorFocused",
     name: "Paste",
     category: "Editor",
     callback: async () => {
@@ -302,6 +307,8 @@ const editorCommands: EditorCommandDef[] = [
   },
   {
     id: "editor:paste-formatted",
+    defaultKeybinding: "CmdOrCtrl+Shift+V",
+    when: "editorFocused",
     name: "Paste as formatted text",
     category: "Editor",
     callback: async () => {
@@ -323,6 +330,8 @@ const editorCommands: EditorCommandDef[] = [
   },
   {
     id: "editor:select-all",
+    defaultKeybinding: "CmdOrCtrl+A",
+    when: "editorFocused",
     allowPreview: true,
     name: "Select all",
     category: "Editor",
@@ -337,6 +346,8 @@ const editorCommands: EditorCommandDef[] = [
   },
   {
     id: "editor:delete-line",
+    defaultKeybinding: "CmdOrCtrl+Shift+K",
+    when: "editorFocused",
     name: "Delete line",
     category: "Editor",
     callback: () => {
@@ -346,6 +357,8 @@ const editorCommands: EditorCommandDef[] = [
   },
   {
     id: "editor:duplicate-line-up",
+    defaultKeybinding: "Shift+Alt+ArrowUp",
+    when: "editorFocused",
     name: "Duplicate line up",
     category: "Editor",
     callback: () => {
@@ -355,6 +368,8 @@ const editorCommands: EditorCommandDef[] = [
   },
   {
     id: "editor:duplicate-line-down",
+    defaultKeybinding: "Shift+Alt+ArrowDown",
+    when: "editorFocused",
     name: "Duplicate line down",
     category: "Editor",
     callback: () => {
@@ -382,6 +397,8 @@ const editorCommands: EditorCommandDef[] = [
   },
   {
     id: "editor:select-next-occurrence",
+    defaultKeybinding: "CmdOrCtrl+D",
+    when: "editorFocused",
     name: "Select next occurrence",
     category: "Editor",
     callback: () => {
@@ -391,6 +408,8 @@ const editorCommands: EditorCommandDef[] = [
   },
   {
     id: "editor:select-all-occurrences",
+    defaultKeybinding: "CmdOrCtrl+Shift+L",
+    when: "editorFocused",
     name: "Select all occurrences",
     category: "Editor",
     callback: () => {
@@ -400,6 +419,8 @@ const editorCommands: EditorCommandDef[] = [
   },
   {
     id: "editor:toggle-comment",
+    defaultKeybinding: "CmdOrCtrl+/",
+    when: "editorFocused",
     name: "Toggle line comment",
     category: "Editor",
     callback: () => {
@@ -418,10 +439,23 @@ const editorCommands: EditorCommandDef[] = [
   },
 ];
 
-registerEditorMenuLayout();
-registerEditorLinkCommands();
-registerEditorCommands(editorCommands);
-registerEditorFoldLineCommands();
-registerEditorFormatCommands();
-registerEditorInsertCommands();
-registerEditorNavInsertCommands();
+export function editorCommandDeclarationsAll(): CommandDeclaration[] {
+  return [
+    commandDeclaration("editor:save", {
+      available: () => true,
+      action: saveActiveFile,
+      defaultKeybinding: "CmdOrCtrl+S",
+    }),
+    commandDeclaration("note:rename", {
+      available: () => true,
+      action: renameActiveNote,
+      defaultKeybinding: "F2",
+    }),
+    ...editorCommandDeclarations(editorCommands),
+    ...editorFoldLineCommandDeclarations(),
+    ...editorFormatCommandDeclarations(),
+    ...editorInsertCommandDeclarations(),
+    ...editorLinkCommandDeclarations(),
+    ...editorNavInsertCommandDeclarations(),
+  ];
+}

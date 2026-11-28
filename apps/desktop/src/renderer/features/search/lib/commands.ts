@@ -1,28 +1,26 @@
-import { commandService } from "@workspace/commands";
+import {
+  commandDeclaration,
+  type CommandDeclaration,
+} from "@workspace/commands";
 import { useSearchStore } from "../store";
 
-let registered = false;
-
-/**
- * Registers this module's palette commands. Idempotent; called once from
- * `app-shell/contributions.ts` so importing a barrel never has side effects.
- */
-export function registerSearchCommands(): void {
-  if (registered) return;
-  registered = true;
-
-  commandService.registerCommand(
-    "search:open",
-    (query?: unknown) => {
-      if (typeof query === "string" && query.trim()) {
-        void useSearchStore.getState().openSearchWithQuery(query.trim());
-      } else {
-        useSearchStore.getState().openSearch();
-      }
-    },
-  );
-  commandService.registerCommand(
-    "switcher:open",
-    useSearchStore.getState().openSwitcher,
-  );
+export function searchCommandDeclarations(): CommandDeclaration[] {
+  return [
+    commandDeclaration("search:open", {
+      available: () => true,
+      action: (query?: unknown) => {
+        if (typeof query === "string" && query.trim()) {
+          void useSearchStore.getState().openSearchWithQuery(query.trim());
+        } else {
+          useSearchStore.getState().openSearch();
+        }
+      },
+      defaultKeybinding: "CmdOrCtrl+Shift+F",
+    }),
+    commandDeclaration("switcher:open", {
+      available: () => true,
+      action: useSearchStore.getState().openSwitcher,
+      defaultKeybinding: "CmdOrCtrl+O",
+    }),
+  ];
 }

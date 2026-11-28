@@ -1,4 +1,5 @@
 /** Insert-level commands for the Insert ▸ submenu. */
+import type { CommandDeclaration } from "@workspace/commands";
 import {
   insertCallout,
   insertCodeBlock,
@@ -9,7 +10,7 @@ import {
 } from "@workspace/editor/insert";
 import {
   onActiveView,
-  registerEditorCommands,
+  editorCommandDeclarations,
   type EditorCommandDef,
 } from "./editorCommandContext";
 
@@ -62,6 +63,6 @@ const insertCommands: EditorCommandDef[] = [
   },
 ];
 
-export function registerEditorInsertCommands(): void {
-  registerEditorCommands(insertCommands);
+export function editorInsertCommandDeclarations(): CommandDeclaration[] {
+  return editorCommandDeclarations(insertCommands);
 }
