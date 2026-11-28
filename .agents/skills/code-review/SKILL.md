@@ -63,7 +63,7 @@ Issue both sub-agent calls together, in the foreground, and aggregate the report
 
 **Reviewer preflight — include verbatim at the top of both sub-agent prompts, before either brief:**
 
-> Open your report with three assertions, before any finding: (1) the reviewed head from `git rev-parse HEAD`; (2) dependency state — whether this worktree was bootstrapped with a real `bun install --frozen-lockfile` (`node_modules` is a directory, not a symlink), or is unbootstrapped; (3) full-suite status — the outcome of `bun run lint`, `bun run typecheck` in `apps/desktop`, and `bun run test`, or "not run". A head that is not the reviewed head, an unbootstrapped worktree, or an unrun suite is a worktree-state observation, not a repository violation: report it as such and do not classify it as a standards or spec breach.
+> Open your report with three assertions, before any finding: (1) the reviewed head from `git rev-parse HEAD`; (2) dependency state — whether this worktree was bootstrapped with a real `bun install --frozen-lockfile` (`node_modules` is a directory, not a symlink), or is unbootstrapped; (3) full-suite status — the outcome of `bun run lint`, `bun run typecheck` in `apps/desktop`, and `bun run test`, or "not run" / "not run by design" when the orchestrator's one serial suite has not happened yet. A head that is not the reviewed head, an unbootstrapped worktree, or an unrun suite is a worktree-state observation, not a repository violation: report it as such and do not classify it as a standards or spec breach.
 
 **Standards sub-agent prompt** should include:
 

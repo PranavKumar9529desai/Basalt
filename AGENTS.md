@@ -118,6 +118,29 @@ Navigation is state-driven; exactly one route (`/`). 🚫 Never add a route for 
 
 - `basalt-agent-tools` — inspect or drive the running app over the agent tool layer.
 
+## 13. Delegated implementer finish contract
+
+Every delegated implementer inherits this contract from this file. It is written
+once and is generic; ticket-specific facts (owned paths, integration base, seam)
+belong in the delegated prompt, not here.
+
+<!-- finish-contract:start -->
+Commit only the paths you own. Merge the integration tip. Run the bounded
+verification set (lint, typecheck, and explicit targeted test paths for the files
+you own). End the turn with exactly the four report fields below.
+
+Report fields: SHA, Base, Checks, Obstruction.
+
+SHA: <full commit sha>
+Base: <integration tip merged>
+Checks: lint=pass|fail, typecheck=pass|fail, tests=<explicit files>
+Obstruction: none | <one line>
+
+No live command: 🚫 never end a turn while a command is still running — wait for
+it, or stop it and report what is already known. Never defer the report to a turn
+that may never come.
+<!-- finish-contract:end -->
+
 ## Agent skills
 
 ### Issue tracker

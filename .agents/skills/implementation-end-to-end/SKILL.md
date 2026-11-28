@@ -1,6 +1,6 @@
 ---
 name: implementation-end-to-end
-description: "Implement a spec end to end: parallel subagents, witness smoke test, ponytail-review then two code-review rounds, final reconciliation, screenshot and report."
+description: "Implement a spec end to end: parallel subagents under a bounded verification budget and a finish watchdog, an ordered recovery ladder, witness smoke test, ponytail-review then two code-review rounds, final reconciliation, screenshot and report."
 disable-model-invocation: true
 argument-hint: "A spec/ticket reference, or a branch name"
 ---
@@ -8,6 +8,8 @@ argument-hint: "A spec/ticket reference, or a branch name"
 # Implementation, end to end
 
 One major implementation, from spec to committed, verified, reviewed hand-off. `/implement-spec` stops at the merge; this loop continues through the running app, a **bounded** external review, and a final report.
+
+This brief is the single owner of the run contract: delegation, verification budget, finish watchdog, recovery ladder, merge gate, completion criteria, the one serial full suite, and the stop step. The generic per-implementer finish contract lives once in `AGENTS.md` §13; a delegated prompt carries only ticket-specific facts (owned paths, read-only paths, integration base, seam) and points at that section and this brief — never a second copy of the rules.
 
 ## Fixed rules
 
@@ -23,21 +25,39 @@ One major implementation, from spec to committed, verified, reviewed hand-off. `
 
 **Bound.** Exactly three external review rounds: one `ponytail-review`, then two `code-review`. The commit after round three ends the loop: no fourth review, no further changes.
 
-**Completion.** Every step below ends on a checkable **Done** criterion. A failed step stops the loop — fix it in the same change and resume from there.
+**Completion.** Every step below ends on a checkable **Done** criterion. A failed step stops the loop — fix it in the same change and resume from there. Every Done is answerable yes/no from bytes, signals, or a written report — never from an agent's claim that it is done.
+
+**Verification budget.** Parallel implementers run only `bun run lint`, `cd apps/desktop && bun run typecheck`, and `bunx vitest run <explicit files you touched>` — lint, typecheck, and explicit targeted test paths for the files they own. Withheld from every implementer: the full suite (`bun run test`), heavy builds (`bun run build:app`, `bun run build:debug:quick`, and benchmark variants), Rust checks (`bun run lint:rust`, cargo clippy/tests), and the concurrency-sensitive editor preview suites. A flaky preview suite is reported once with its location, never retried across turns. The orchestrator holds the single exception: exactly one serial full suite, run in step 2 only after merges settle and no implementer is active. That run is the authoritative verification report; no second full suite is started.
+
+**Watchdog lifecycle.** One short-interval automation (every 60 seconds) is created at the start of step 1 and is the only poller in the run. Its state carries task ids, escalation deadlines, and escalation stage. Each tick emits **at most one alert per tick** to the orchestrator: a short line naming the child task, the exact harness signal (a finished turn with a live background command attached), and the single next action from the recovery ladder. Record the automation id at creation; delete it with `automation.delete` at the final stop step (step 16) so no stale alert follows a later run.
+
+**Recovery ladder.** On an alert, act in this fixed order and stop at the first rung that resolves the child:
+1. **Answer a pending question** — a child waiting on input is not stuck; answer it before anything else.
+2. **Steer live work** — if the turn is still running, send a mid-turn steer (`t3_thread_send`) pointing back to the finish contract.
+3. **Send a fresh turn to a completed child** — steering a finished turn fails; open a fresh turn on that child with the same contract pointer.
+4. **Take over a clean committed worktree** — if the child stays silent, take over its worktree only when it is clean and fully committed; otherwise record the state in `Obstruction` and do not invent a commit.
+
+The escalation clock is fixed and short: steer at 2 minutes, fresh turn at 5 minutes, takeover at 10 minutes from the child's first alert. Delegates are stopped by **task cancellation** (`task_cancel`), never by interrupting their thread (`t3_thread_interrupt`). One child and one signal per alert.
+
+**Merge gate.** A completion is mergeable only when its final turn carries all four report fields — `SHA`, `Base`, `Checks`, `Obstruction` — each non-placeholder: `SHA` is a full commit sha present in the branch, `Base` equals the integration tip at merge time, `Checks` names the commands actually run with pass/fail and the explicit test files, and `Obstruction` is `none` or one line. A child missing any field is not mergeable regardless of apparent status. On a conflict, apply the deterministic rule: **keep the integration hunk, reapply only the implementer's additive hunk, re-run the bounded verification set, re-check the four report fields, then commit.** A conflict crossing an ownership boundary is not resolved locally; it goes into `Obstruction` for the orchestrator.
 
 ## The loop
 
 ### 1. Implement all code changes with maximum parallelism
 
-Read the spec and tickets; build the task graph and its frontier. Create the integration branch from the current HEAD. For every frontier ticket, spawn a fresh implementer in its own worktree, all in parallel. Each implementer confirms its worktree is based on the integration branch (resets onto it if not), calls the `tdd` Skill at the pre-agreed seams, runs lint/typecheck/targeted tests, commits, and merges the integration tip before reporting done. Merge each finished branch back, then refill the frontier with fresh implementers. Start every subagent with a fresh context window and communicate through context pointers to the spec, tickets and commits — not duplicated prose.
+Create the integration branch from the current HEAD, then create the finish watchdog automation with its state and record its id. Read the spec and tickets; build the task graph and its frontier. For every frontier ticket, spawn a fresh implementer in its own worktree, all in parallel. Each delegated prompt carries only ticket-specific facts (owned paths, read-only paths, integration base, seam) and points at `AGENTS.md` §13 and this brief. Each implementer confirms its worktree is based on the integration branch (resets onto it if not), calls the `tdd` Skill at the pre-agreed seams, runs only the bounded verification set, commits, merges the integration tip by the deterministic conflict rule, and ends the same turn with all four report fields. Never end a turn with a running command: wait for it or stop it and report what is already known. The orchestrator awaits by notification and acts on watchdog alerts through the recovery ladder; it never polls children itself. Merge a finished branch back only after the merge gate passes, then refill the frontier with fresh implementers. Start every subagent with a fresh context window and communicate through context pointers to the spec, tickets and commits — not duplicated prose.
 
-**Done:** every ticket is complete on the integration branch, each resolved the way the issue tracker closes work, and each implementer's checks pass. Open or mark a PR ready only when the user explicitly asked for one.
+**Done:** every ticket is complete on the integration branch, each resolved the way the issue tracker closes work; every merged child had all four report fields with `SHA` present in the branch and `Base` equal to the tip at merge time; the watchdog is active with one recorded automation id; and no implementer turn was left with a running command. Open or mark a PR ready only when the user explicitly asked for one.
 
-### 2. Smoke-test the running app with the witness tools
+### 2. Verify the integration (orchestrator only)
 
-Launch an isolated dev instance with `bun run agent:dev` (see `docs/conventions/agent-runtime-modes.md` for `--id`, vault-isolation, and multi-instance flags; each instance gets its own reflinked vault and dynamic ports). Run `bun run agent:doctor` (must report usable; pass `--instance <id>` when multiple instances are active) and `bun run agent:list`; the full tool and recording contract is in `.agents/skills/basalt-agent-tools/SKILL.md` and `scripts/agent/README.md`. **Probe first, record second:** assert store/DOM truth with `bun run agent:run <probe.ts>` scripts against the app's named tools; only then, when the change involves motion, record with `bun run agent:witness --out /tmp/basalt-witness --seconds 5`. Capture the final still with `scripts/agent/screenshot.ts` at an absolute path. A failed probe stops the loop: add the missing probe in the same change, then update the catalog, README and skill together.
+After the implementer frontier is empty and merges settle, run **exactly one serial full suite** (`bun run test`, under `scripts/with-limits.sh`). No implementer runs it and no second full suite is started; its result is the authoritative verification report.
 
-**Done:** `agent:doctor` reports usable, every probe passes against the running app, a witness video exists for any motion change, and a final screenshot exists at an absolute path.
+Then run the **live watchdog probe** with the same probe-first discipline as the app tools: deliberately strand a background command on a completed-looking child turn (a child that ends its turn with a still-running long command), wait for one watchdog tick, and assert **one alert** naming that child and the exact harness signal for a finished turn with live background work — neither zero alerts nor a stream. Stop the stranded task with `task_cancel` and assert no further alert is emitted for it. A failed probe stops the loop: add or fix the probe tooling in the same change, update the catalog/README/skill contract, and re-run the probe before continuing.
+
+Finally, smoke-test the running app with the witness tools. Launch an isolated dev instance with `bun run agent:dev` (see `docs/conventions/agent-runtime-modes.md` for `--id`, vault-isolation, and multi-instance flags; each instance gets its own reflinked vault and dynamic ports). Run `bun run agent:doctor` (must report usable; pass `--instance <id>` when multiple instances are active) and `bun run agent:list`; the full tool and recording contract is in `.agents/skills/basalt-agent-tools/SKILL.md` and `scripts/agent/README.md`. **Probe first, record second:** assert store/DOM truth with `bun run agent:run <probe.ts>` scripts against the app's named tools; only then, when the change involves motion, record with `bun run agent:witness --out /tmp/basalt-witness --seconds 5`. Capture the final still with `scripts/agent/screenshot.ts` at an absolute path. A failed probe stops the loop: add the missing probe in the same change, then update the catalog, README and skill together.
+
+**Done:** the one serial full suite has been recorded as the authoritative verification report; the live watchdog probe produced exactly one alert naming the child and the signal, and no repeat after the stranded task was cancelled; `agent:doctor` reports usable; every probe passes against the running app; a witness video exists for any motion change; and a final screenshot exists at an absolute path.
 
 ### 3. Commit
 
@@ -53,15 +73,15 @@ Send the reviewer the fixed point (`git diff <base>...HEAD` plus the commit list
 
 ### 5. Wait for the reviewer
 
-Await completion by notification; never poll.
+Await completion by notification; never poll. Watchdog alerts during the wait are handled by the recovery ladder; awaiting stays notification-based, never child polling.
 
 **Done:** the reviewer has finished and its feedback is in context.
 
 ### 6. Read the feedback and act on the correct suggestions
 
-Understand each finding, then judge it against the spec, the ADRs, and the probe evidence: apply the correct ones, reject the wrong ones with a one-line reason recorded for the final report. Implement all accepted fixes in one fresh implementer subagent, then re-run lint/typecheck/tests and the affected probe.
+Understand each finding, then judge it against the spec, the ADRs, and the probe evidence: apply the correct ones, reject the wrong ones with a one-line reason recorded for the final report. Implement all accepted fixes in one fresh implementer subagent, then re-run the bounded verification set (lint, typecheck, targeted tests) and the affected probe.
 
-**Done:** every accepted finding has a corresponding code change, every rejected finding has a one-line reason, and lint/typecheck/tests plus the affected probe pass.
+**Done:** every accepted finding has a corresponding code change, every rejected finding has a one-line reason, and the bounded verification set (lint, typecheck, targeted tests) plus the affected probe pass.
 
 ### 7. Commit the updates
 
@@ -77,15 +97,15 @@ Send the reviewer the fixed point (`git diff <base>...HEAD` plus the commit list
 
 ### 9. Wait for the reviewer
 
-Await completion by notification; never poll.
+Await completion by notification; never poll. Watchdog alerts during the wait are handled by the recovery ladder; awaiting stays notification-based, never child polling.
 
 **Done:** the reviewer has finished and its feedback is in context.
 
 ### 10. Read the feedback again and act on the correct suggestions again
 
-Understand each finding, then judge it against the spec, the ADRs, and the probe evidence: apply the correct ones, reject the wrong ones with a one-line reason recorded for the final report. Implement all accepted fixes in one fresh implementer subagent, then re-run lint/typecheck/tests and the affected probe.
+Understand each finding, then judge it against the spec, the ADRs, and the probe evidence: apply the correct ones, reject the wrong ones with a one-line reason recorded for the final report. Implement all accepted fixes in one fresh implementer subagent, then re-run the bounded verification set (lint, typecheck, targeted tests) and the affected probe.
 
-**Done:** every accepted finding has a corresponding code change, every rejected finding has a one-line reason, and lint/typecheck/tests plus the affected probe pass.
+**Done:** every accepted finding has a corresponding code change, every rejected finding has a one-line reason, and the bounded verification set (lint, typecheck, targeted tests) plus the affected probe pass.
 
 ### 11. Commit
 
@@ -101,7 +121,7 @@ Send the same reviewer a third round with the updated fixed point (`git diff <ba
 
 ### 13. Wait for the reviewer
 
-Await completion by notification; never poll.
+Await completion by notification; never poll. Watchdog alerts during the wait are handled by the recovery ladder; awaiting stays notification-based, never child polling.
 
 **Done:** the reviewer has finished and its verdicts are in context.
 
@@ -112,7 +132,7 @@ Orchestrator step, no reviewer. For each round-two finding, record one of:
 - `applied` — with the commit SHA and `file:line` in the current HEAD;
 - `rejected` — with the one-line reason from step 10.
 
-Verify against the bytes (`git show` / `git diff`), not against implementer reports. Cross-check round-three verdicts: any `not-resolved` or `partial` finding, any new round-three issue, or any round-two finding with no status goes back to one fresh implementer subagent, followed by lint/typecheck/tests, the affected probe, and a commit. Reconcile again after that pass; dispatch no fourth review.
+Verify against the bytes (`git show` / `git diff`), not against implementer reports. Cross-check round-three verdicts: any `not-resolved` or `partial` finding, any new round-three issue, or any round-two finding with no status goes back to one fresh implementer subagent, followed by the bounded verification set (lint, typecheck, targeted tests), the affected probe, and a commit. Reconcile again after that pass; dispatch no fourth review.
 
 **Done:** every round-two finding has `applied` (commit + `file:line`) or `rejected` (reason), every round-three finding is either resolved or recorded as rejected with a reason, all checks pass, and no finding remains open.
 
@@ -124,9 +144,9 @@ List every worktree and local branch this run created. Ask the user whether the 
 
 ### 16. Stop
 
-After this final commit the loop is over. Stop any dev instance started by this run (`bun run agent:dev --stop`). Resolve tickets the way the tracker closes work. Open or mark a PR ready only when the user explicitly asked for one. Dispatch no fourth review and make no further changes.
+After this final commit the loop is over. Delete the finish watchdog automation with `automation.delete` using the recorded id — this is the final stop step, and no alert may survive the run. Stop any dev instance started by this run (`bun run agent:dev --stop`). Cancel any delegate still alive with `task_cancel`. Resolve tickets the way the tracker closes work. Open or mark a PR ready only when the user explicitly asked for one. Dispatch no fourth review and make no further changes.
 
-**Done:** three review rounds completed (one ponytail-review, two code-review), all accepted findings committed, no review running, and no fourth review dispatched.
+**Done:** three review rounds completed (one ponytail-review, two code-review), all accepted findings committed, no review running, no fourth review dispatched, the watchdog automation deleted with no further alert, and every delegate either completed with four fields or cancelled.
 
 ### 17. Report
 

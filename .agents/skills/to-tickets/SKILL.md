@@ -37,7 +37,16 @@ Break the work into **tracer bullet** tickets.
 
 Give each ticket its **blocking edges**: the other tickets that must complete before it can start. A ticket with no blockers can start immediately.
 
-**Wide refactors are the exception to vertical slicing.** A **wide refactor** is one mechanical change (rename a column, retype a shared symbol) whose **blast radius** fans across the whole codebase, so a single edit breaks thousands of call sites at once and no vertical slice can land green. Don't force it into a tracer bullet; sequence it as **expand–contract**. First expand: add the new form beside the old so nothing breaks. Then migrate the call sites over in batches sized by blast radius (per package, per directory), each batch its own ticket blocked by the expand, keeping CI green batch to batch because the old form still exists. Finally contract: delete the old form once no caller remains, in a ticket blocked by every migrate batch. When even the batches can't stay green alone, keep the sequence but let them share an integration branch that all block a final integrate-and-verify ticket; green is promised only there.
+**Wide refactors are the exception to vertical slicing.** A **wide refactor** is one mechanical change (rename a column, retype a shared symbol) whose **blast radius** fans across the whole codebase, so a single edit breaks thousands of call sites at once and no vertical slice can land green. Don't force it into a tracer bullet. Split it **before publishing** into a three-stage chain with blocking edges: an **expand ticket** (no blockers) adds the new form beside the old so nothing breaks; **migrate tickets** (each blocked by the expand ticket) move call sites over in batches sized by blast radius (per package, per directory), keeping CI green batch to batch because the old form still exists; a **contract ticket**, blocked by every migrate batch, deletes the old form once no caller remains. When even the batches can't stay green alone, keep the same expand → migrate → contract sequence but let the batches share an integration branch that all block a final integrate-and-verify ticket; green is promised only there. Put those blocking edges on the tickets so the task graph, not a verbal convention, enforces the order.
+
+For every ticket, also decide its **ownership** before publishing, because each ticket becomes the delegated prompt for exactly one implementer:
+
+- **Owned paths** — the paths this implementer writes.
+- **Read-only paths** — cross-cutting files other tickets own; readable, never writable.
+
+There is **exactly one writer per path** on any frontier. Cross-cutting files (root steering file, shared checks, hooks, CI config) belong to one integration ticket and are read-only for every other implementer. If two tickets both need a path, apply the expand → migrate → contract split above before publishing so the shared path has one writer at a time.
+
+The delegated prompt points at the steering file in the child's own worktree with a **relative path** (`./AGENTS.md`), never an absolute path into the main checkout, so the child reads the rules of the branch it is changing. The generic finish contract stays in that steering file; only ticket-specific facts (owned paths, read-only paths, integration base, seam) go in the prompt. Both templates below therefore carry an **Ownership** line and a **Steering** line.
 
 ### 4. Quiz the user
 
@@ -72,6 +81,10 @@ Do NOT close or modify any parent issue.
 
 **What to build:** the end-to-end behaviour this ticket makes work, from the user's perspective, not a layer-by-layer implementation list.
 
+**Ownership:** **Owned (writable):** the paths this ticket owns. **Read-only:** cross-cutting paths other tickets own — read but never edit. Exactly one writer per path.
+
+**Steering:** read `./AGENTS.md` in your own worktree — a relative path, never an absolute path into the main checkout.
+
 **Blocked by:** the numbers/titles of the tickets that gate this one, or "None (can start immediately)".
 
 **Status:** ready-for-agent
@@ -91,6 +104,16 @@ A reference to the parent issue on the tracker (if the source was an existing is
 
 The end-to-end behaviour this ticket makes work, from the user's perspective, not layer-by-layer implementation.
 
+## Ownership
+
+- **Owned (writable):** the paths this ticket owns.
+- **Read-only:** cross-cutting paths owned by other tickets — read but never edit.
+- Exactly one writer per path.
+
+## Steering
+
+Read `./AGENTS.md` in your own worktree — a relative path, never an absolute path into the main checkout.
+
 ## Acceptance criteria
 
 - [ ] Criterion 1
@@ -102,4 +125,4 @@ The end-to-end behaviour this ticket makes work, from the user's perspective, no
 
 </issue-template>
 
-In either form, avoid specific file paths or code snippets: they go stale fast. Exception: if a prototype produced a snippet that encodes a decision more precisely than prose can (state machine, reducer, schema, type shape), inline it and note briefly that it came from a prototype. Trim to the decision-rich parts, not a working demo, just the important bits.
+In either form, ticket descriptions contain no stale file paths or code snippets: they go stale fast, and the only paths a ticket states are the ownership line's paths, which are its contract rather than implementation detail. The single exception is a prototype decision: if a prototype encoded a decision more precisely than prose can (state machine, reducer, schema, type shape), inline that decision-rich part and note briefly that it came from a prototype. Trim to the decision-rich parts, not a working demo, just the important bits.

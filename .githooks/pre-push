@@ -4,6 +4,12 @@ set -euo pipefail
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 
+# Bounded verification only: frozen-lockfile install, lint, typecheck, targeted
+# tests. Full builds, the full suite and Rust checks are serial work: CI runs
+# them on changes and the orchestrator runs one suite after merges settle. A
+# parallel implementer never runs them from a pre-push hook.
+# Keep this policy in sync with .github/workflows/ci.yml.
+
 echo "== pre-push: frozen lockfile =="
 bun install --frozen-lockfile
 
@@ -13,14 +19,27 @@ bun run lint
 echo "== pre-push: type-check =="
 (cd apps/desktop && bun run typecheck)
 
-echo "== pre-push: build =="
-(cd apps/desktop && bun run build)
+echo "== pre-push: targeted tests =="
+# pre-push feeds one line per ref: <local ref> <local sha> <remote ref> <remote sha>.
+# Only test files in the pushed range run; a new branch uses its whole tree.
+tests=()
+while read -r _ref local_sha _remote_ref remote_sha; do
+  [[ -n "${local_sha:-}" ]] || continue
+  if [[ "$remote_sha" =~ ^0+$ ]]; then
+    files="$(git ls-tree -r --name-only "$local_sha")"
+  else
+    files="$(git diff --name-only --diff-filter=ACMR "$remote_sha" "$local_sha")"
+  fi
+  while IFS= read -r file; do
+    case "$file" in
+      *.test.ts|*.test.tsx|*.test.mjs|*.spec.ts|*.spec.tsx|*.spec.mjs) tests+=("$file") ;;
+    esac
+  done <<< "$files"
+done
 
-echo "== pre-push: vitest =="
-bun run test
-
-echo "== pre-push: wasm32-wasip2 target =="
-rustup target add wasm32-wasip2
-
-echo "== pre-push: clippy + cargo test =="
-bun run lint:rust
+if ((${#tests[@]})); then
+  mapfile -t tests < <(printf '%s\n' "${tests[@]}" | sort -u)
+  bunx vitest run "${tests[@]}"
+else
+  echo "no changed test files; skipping targeted tests"
+fi
