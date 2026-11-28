@@ -31,6 +31,7 @@ export function PaletteShell({
           maxWidth,
         )}
         showCloseButton={false}
+        overlayClassName="palette-scrim"
       >
         {children}
       </DialogContent>
