@@ -257,7 +257,7 @@ paste frame bytes or base64 into context.
 | `graph_state` | renderer | no | mounted graph: node count, alpha, camera, render stats, node sampling (`sample`, `paths`, `revealed`), timelapse `progression` |
 | `graph_refit` | renderer | yes | fit the graph camera to node bounds after a rebuild |
 | `canvas_state` | renderer | no | active canvas scene: node count and a sample of file nodes (id, path, fileType) |
-| `frame_probe` | cdp | no | one typing-surface action: frame gaps, layout/style/script deltas, IPC calls, per-step row/width/identity |
+| `frame_probe` | cdp | no | one typing-surface action: frame gaps, layout/style/script deltas, IPC calls, per-step row/width/identity, per-frame reflow row positions and active animation counts |
 | `paint_probe` | cdp | no | paint ms, paint slices over 16ms and layer count for one action |
 | `react_probe` | cdp | no | React commits per named subtree, mounts and input identity for one action |
 
@@ -342,8 +342,12 @@ a hidden window and every wait then times out.
 Read the four typing-flash signatures off `frame_probe` steps: `rowTops` moving
 (a row/height shift), `listClientWidth` changing (scrollbar appear), more than
 one `inputIds` entry (input replaced), and `commits` > 1 with one `valueLength`
-step (a second commit per keystroke). `react_probe` names the components that
-committed; `paint_probe` separates paint from layout.
+step (a second commit per keystroke). For palette and switcher reflow, each step
+also reports `activeAnimations` and `rowAnimations`, and the window carries a
+`reflowTrace`: one frame at a time, each row's key, `x`, `y` and animation count.
+A survivor sliding shows a changing `y` with `activeAnimations` above zero; a
+queued beat shows counts that never return to zero. `react_probe` names the
+components that committed; `paint_probe` separates paint from layout.
 
 ## Cost capture (CDP domains)
 

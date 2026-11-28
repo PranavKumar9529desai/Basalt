@@ -93,7 +93,8 @@ nodes with id, path and fileType), `bases_create` (execute `bases:create` in the
 and `bases_patch` (apply a toolbar-style config patch through the Rust
 writer), `frame_probe` (one surface action:
 frame gaps, layout/style/script deltas, IPC count plus a per-call name/ms
-timeline, per-step row/width/input-identity shifts), `paint_probe` (paint ms,
+timeline, per-step row/width/input-identity shifts, and — for palette and
+switcher — per-frame row positions plus active/reflow animation counts), `paint_probe` (paint ms,
 long paint slices, layer count) and `react_probe` (commits per named React
 subtree, mounts, input identity).
 `agent:list` is authoritative; the README table is checked against the catalog
@@ -221,7 +222,9 @@ Never paste frame bytes or base64 into context.
 2. Read the signatures, not the totals: `rowTops` moving (row/height shift),
    `listClientWidth` changing (scrollbar appears), `inputIds` length > 1 (the
    input was replaced), `commits` > 1 for one `valueLength` step (double
-   commit per keystroke).
+   commit per keystroke). For palette and switcher reflow, read `reflowTrace`
+   frame by frame: a sliding survivor changes `y` while `activeAnimations` is
+   above zero; counts that never settle mean animations are queueing.
 3. `react_probe` names the components committing; `paint_probe` says whether
    the cost is paint or layout.
 4. Editor typing is not a probe surface: use `lens_*` plus

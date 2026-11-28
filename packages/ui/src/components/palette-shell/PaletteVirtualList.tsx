@@ -1,5 +1,6 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import React, { useEffect, useRef } from "react";
+import { useListReflow } from "../../lib/useListReflow";
 
 export interface PaletteVirtualListProps<T> {
   items: T[];
@@ -12,6 +13,8 @@ export interface PaletteVirtualListProps<T> {
   id?: string;
   ariaLabel?: string;
   estimateSize?: number;
+  /** Lets a surface skip reflow while its result source is changing. */
+  reflowEnabled?: boolean;
 }
 
 export function PaletteVirtualList<T>({
@@ -25,8 +28,10 @@ export function PaletteVirtualList<T>({
   id = "palette-listbox",
   ariaLabel = "Suggestions",
   estimateSize = 40,
+  reflowEnabled = true,
 }: PaletteVirtualListProps<T>) {
   const parentRef = useRef<HTMLDivElement>(null);
+  const keys = items.map(getItemKey);
 
   const virtualizer = useVirtualizer({
     count: items.length,
@@ -49,6 +54,8 @@ export function PaletteVirtualList<T>({
       range !== null && selectedIndex >= range.startIndex && selectedIndex <= range.endIndex;
     if (!inView) virtualizer.scrollToIndex(selectedIndex, { align: "auto" });
   }, [selectedIndex, items.length, virtualizer]);
+
+  useListReflow(parentRef, keys, reflowEnabled);
 
   if (items.length === 0) {
     return (
@@ -100,6 +107,7 @@ export function PaletteVirtualList<T>({
               key={getItemKey(item)}
               ref={virtualizer.measureElement}
               data-index={vItem.index}
+              data-reflow-key={getItemKey(item)}
               style={{
                 position: "absolute",
                 top: 0,

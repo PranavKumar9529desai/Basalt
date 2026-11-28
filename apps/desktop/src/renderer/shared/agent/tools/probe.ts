@@ -18,62 +18,8 @@ import { installReactCommitProbe } from "../../perf/reactCommitProbe";
 import { beginInvokeCount, endInvokeCount, invokeTimeline } from "./probe-ipc";
 import { ROW_SELECTOR, SURFACES, inputFor, listFor, readyFor } from "./probe-surfaces";
 
-/** One keystroke/step of an action, with the signatures a flash shows up in. */
-export interface ProbeStep {
-  action: string;
-  /** Value length after the step; the text itself stays out of the payload. */
-  valueLength: number | null;
-  /** ms from the DOM mutation to the frame that painted it. */
-  ms: number;
-  /** React commits during this step (null when the hook is absent). */
-  commits: number | null;
-  /** Component mounts during this step (null when the hook is absent). */
-  mounts: number | null;
-  /** Stable id of the input DOM node; a change means the input was replaced. */
-  inputId: number | null;
-  /** Scroll container width — a scrollbar appearing shifts this. */
-  listClientWidth: number | null;
-  listClientHeight: number | null;
-  listScrollHeight: number | null;
-  listTop: number | null;
-  listScrollTop: number | null;
-  /** Top edge of the first rows; a height/row shift moves these. */
-  rowTops: number[];
-  /** Row identity keys, so a reorder is distinguishable from a repaint. */
-  rowKeys: string[];
-  /** Number of rows currently in the scroll container. */
-  rowCount: number | null;
-  /** Present while a pointer drag holds the one shared drag shield. */
-  dragShield: boolean;
-  /** Commits already visible one frame after the mutation (the sync re-render). */
-  syncCommits: number | null;
-  /** Row tops one frame after the mutation; async work shows up later. */
-  syncRowTops: number[];
-  syncListClientWidth: number | null;
-  syncInputId: number | null;
-  /** ms from mutation to the first painted frame. */
-  syncMs: number;
-}
-
-export interface ProbeRun {
-  surface: string;
-  /** Frame-to-frame gaps in ms, in order. */
-  gaps: number[];
-  /** `window.basalt` IPC calls during the window. */
-  invokeCount: number;
-  /** Per-call timeline: command name and wall ms. Bounded to the slowest 40. */
-  invokes: { name: string; ms: number }[];
-  steps: ProbeStep[];
-  react: {
-    commits: number;
-    mounts: number;
-    truncated: boolean;
-    durations: boolean;
-    names: { name: string; commits: number; mounts: number; maxActualDuration: number }[];
-  } | null;
-  /** Distinct input nodes observed; more than one means the input was replaced. */
-  inputIds: number[];
-}
+import { ReflowSampler, runningAnimations } from "./probe-reflow";
+import type { ProbeRun, ProbeStep } from "./probe-types";
 
 interface ProbeHandle {
   begin: (surface: string) => void;
@@ -96,6 +42,7 @@ const MAX_MS = 20_000;
 const STEP_FRAMES = 2;
 
 let gaps: number[] = [];
+const reflowSampler = new ReflowSampler();
 let rafId = 0;
 let lastFrame = 0;
 let surfaceId = "";
@@ -139,6 +86,8 @@ interface Snapshot {
   rowTops: number[];
   rowKeys: string[];
   rowCount: number | null;
+  activeAnimations: number;
+  rowAnimations: number[];
 }
 
 /** One frame's evidence. The two-frame step below compares this twice. */
@@ -167,6 +116,8 @@ function snapshot(surfaceInput: HTMLInputElement | null): Snapshot {
         (row.textContent ?? "").trim().slice(0, 24),
     ),
     rowCount: list ? options.length : null,
+    activeAnimations: options.reduce((total, row) => total + runningAnimations(row), 0),
+    rowAnimations: rows.map(runningAnimations),
   };
 }
 
@@ -203,6 +154,8 @@ function toStep(
     syncInputId: first.inputId,
     syncMs: Math.round((firstFrameMs - startedMs) * 10) / 10,
     dragShield: document.querySelector("[data-drag-shield]") !== null,
+    activeAnimations: second.activeAnimations,
+    rowAnimations: second.rowAnimations,
   };
 }
 
@@ -251,6 +204,7 @@ export function begin(surface: string): void {
   surfaceId = surface;
   steps = [];
   gaps = [];
+  reflowSampler.begin();
   lastFrame = 0;
   beginInvokeCount();
   window.__basaltReactProbe?.reset();
@@ -260,6 +214,9 @@ export function begin(surface: string): void {
   const tick = (time: number) => {
     if (lastFrame > 0) gaps.push(Math.round((time - lastFrame) * 10) / 10);
     lastFrame = time;
+    if (surfaceId === "palette" || surfaceId === "switcher") {
+      reflowSampler.sample(listFor(surfaceId, inputFor(surfaceId)));
+    }
     rafId = requestAnimationFrame(tick);
   };
   rafId = requestAnimationFrame(tick);
@@ -471,6 +428,7 @@ export function finish(): ProbeRun {
         }
       : null,
     inputIds: ids,
+    reflowTrace: reflowSampler.finish(),
   };
 }
 

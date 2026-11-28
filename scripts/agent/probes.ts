@@ -28,6 +28,10 @@ interface ProbeStep {
   rowTops: number[];
   rowKeys: string[];
   rowCount: number | null;
+  /** WAAPI animations running on the surface's rows at this step. */
+  activeAnimations: number;
+  /** WAAPI animations on each of the first sampled rows. */
+  rowAnimations: number[];
   /** Shared drag shield was up when this step was sampled. */
   dragShield: boolean;
   syncCommits: number | null;
@@ -35,6 +39,19 @@ interface ProbeStep {
   syncListClientWidth: number | null;
   syncInputId: number | null;
   syncMs: number;
+}
+
+interface ReflowRowFrame {
+  key: string;
+  x: number;
+  y: number;
+  animations: number;
+}
+
+interface ReflowFrame {
+  t: number;
+  rows: ReflowRowFrame[];
+  activeAnimations: number;
 }
 
 interface ProbeRun {
@@ -51,6 +68,8 @@ interface ProbeRun {
     names: { name: string; commits: number; mounts: number; maxActualDuration: number }[];
   } | null;
   inputIds: number[];
+  /** One row-position/animation sample per frame for the whole window. */
+  reflowTrace: ReflowFrame[];
 }
 
 interface TraceEvent {
@@ -197,6 +216,7 @@ function stepsFor(run: ProbeRun) {
     steps: run.steps,
     inputIds: run.inputIds,
     react: run.react,
+    reflowTrace: run.reflowTrace,
   };
 }
 
@@ -291,7 +311,7 @@ export async function paintProbe(cdp: Cdp, args: Args): Promise<unknown> {
     recalcStyleMs: round(recalcMs),
     mainFrames: events.filter((event) => event.name === "BeginMainFrame").length,
     traceEvents: events.length,
-    ...(run ? stepsFor(run) : { steps: [], inputIds: [], react: null }),
+    ...(run ? stepsFor(run) : { steps: [], inputIds: [], react: null, reflowTrace: [] }),
   };
 }
 

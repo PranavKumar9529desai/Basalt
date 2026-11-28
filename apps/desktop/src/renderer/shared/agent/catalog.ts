@@ -409,7 +409,7 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
   {
     name: "frame_probe",
     description:
-      "Drive one action on a typing surface: frame gaps, p50/p95/max, long frames, layout/style/script ms, IPC calls, per-step row tops, list width and input identity. Use it for typing flashes. Paint: paint_probe; commits: react_probe.",
+      "Drive one typing action: frame gaps, layout/style/script ms, IPC calls and row tops. Reports per-frame reflow rows and active animation counts for palette and switcher. Use for typing flashes. Paint: paint_probe; commits: react_probe.",
     inputSchema: {
       type: "object",
       properties: {

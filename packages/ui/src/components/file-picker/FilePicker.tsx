@@ -185,6 +185,9 @@ export function FilePicker({
         emptyText={state.query ? source.emptyLabel : "No files found"}
         maxHeight={360}
         estimateSize={46}
+        // The empty query shows recents from a different source; the first
+        // character swaps that source and lands as a plain layout change.
+        reflowEnabled={state.query.trim().length > 0}
         onSelect={() => {}}
         renderItem={(candidate, isSelected, optionId) => (
           <PickerRow

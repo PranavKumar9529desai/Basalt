@@ -3,12 +3,29 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PaletteVirtualList } from "./PaletteVirtualList";
 
+interface RecordedAnimation {
+  key: string | undefined;
+  frames: Keyframe[];
+}
+
+let recorded: RecordedAnimation[];
+
+function box(left: number, top: number, width: number, height: number): DOMRect {
+  return {
+    x: left, y: top, left, top, right: left + width, bottom: top + height,
+    width, height, toJSON: () => ({}),
+  } as DOMRect;
+}
+
 class ResizeObserverStub {
   private cb: ResizeObserverCallback;
+  private readonly observed = new Set<Element>();
   constructor(cb: ResizeObserverCallback) {
     this.cb = cb;
   }
   observe(el: Element) {
+    if (this.observed.has(el)) return;
+    this.observed.add(el);
     this.cb(
       [
         {
@@ -22,22 +39,42 @@ class ResizeObserverStub {
       this as unknown as ResizeObserver,
     );
   }
-  unobserve() {}
-  disconnect() {}
+  unobserve(el: Element) {
+    this.observed.delete(el);
+  }
+  disconnect() {
+    this.observed.clear();
+  }
 }
 
 beforeEach(() => {
+  recorded = [];
   globalThis.ResizeObserver = ResizeObserverStub as unknown as typeof ResizeObserver;
-  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
-    width: 600,
-    height: 320,
-    top: 0,
-    left: 0,
-    bottom: 320,
-    right: 600,
-    x: 0,
-    y: 0,
-    toJSON: () => {},
+  // The virtualizer positions rows with an inline transform; jsdom does not
+  // lay out, so derive each row's top from that transform for the FLIP reader.
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const key = this.getAttribute("data-reflow-key");
+    if (key !== null) {
+      const match = /translateY\((-?[\d.]+)px\)/.exec(this.getAttribute("style") ?? "");
+      return box(0, match ? Number(match[1]) : 0, 600, 40);
+    }
+    return box(0, 0, 600, 320);
+  });
+  Object.defineProperty(Element.prototype, "animate", {
+    configurable: true,
+    writable: true,
+    value(this: Element, frames: Keyframe[]) {
+      let resolveFinished: () => void = () => {};
+      const finished = new Promise<void>((resolve) => {
+        resolveFinished = resolve;
+      });
+      recorded.push({ key: this.getAttribute("data-reflow-key") ?? undefined, frames });
+      return {
+        finished,
+        cancel: vi.fn(),
+        finish: () => resolveFinished(),
+      } as unknown as Animation;
+    },
   });
   Object.defineProperty(HTMLElement.prototype, "clientHeight", {
     configurable: true,
@@ -101,5 +138,107 @@ describe("PaletteVirtualList", () => {
       />,
     );
     expect(screen.getByText("Nothing here")).toBeDefined();
+  });
+
+  it("slides surviving rows on a filter re-rank without touching the virtualizer transform", () => {
+    const renderList = (items: string[], selectedIndex = 0) => (
+      <PaletteVirtualList
+        items={items}
+        selectedIndex={selectedIndex}
+        getItemKey={(item) => item}
+        renderItem={(item, selected, optionId, select) => (
+          <button type="button" id={optionId} role="option" aria-selected={selected} onClick={select}>{item}</button>
+        )}
+        onSelect={vi.fn()}
+      />
+    );
+    const { rerender } = render(renderList(["a", "b", "c"]));
+    expect(recorded).toEqual([]);
+
+    rerender(renderList(["c", "a", "b"]));
+
+    expect(recorded.length).toBeGreaterThan(0);
+    expect(recorded.some((entry) => entry.frames[0]?.translate !== undefined)).toBe(true);
+    for (const entry of recorded) {
+      for (const frame of entry.frames) {
+        expect(frame).not.toHaveProperty("transform");
+        expect(frame).not.toHaveProperty("width");
+        expect(frame).not.toHaveProperty("height");
+        expect(frame).not.toHaveProperty("top");
+        expect(frame).not.toHaveProperty("left");
+        expect(frame).not.toHaveProperty("order");
+      }
+    }
+    const wrappers = screen.getAllByRole("option").map((option) => option.parentElement);
+    expect(wrappers.every((wrapper) => wrapper?.style.transform.startsWith("translateY("))).toBe(true);
+    expect(document.querySelectorAll("[data-reflow-key]")).toHaveLength(3);
+  });
+
+  it("fades a newly relevant row in and drops a removed row without a ghost", () => {
+    const renderList = (items: string[]) => (
+      <PaletteVirtualList
+        items={items}
+        selectedIndex={0}
+        getItemKey={(item) => item}
+        renderItem={(item, selected, optionId, select) => (
+          <button type="button" id={optionId} role="option" aria-selected={selected} onClick={select}>{item}</button>
+        )}
+        onSelect={vi.fn()}
+      />
+    );
+    const { rerender } = render(renderList(["a", "b"]));
+
+    rerender(renderList(["a", "b", "c"]));
+    expect(recorded).toHaveLength(1);
+    expect(recorded[0]?.key).toBe("c");
+    expect(recorded[0]?.frames).toEqual([{ opacity: 0 }, { opacity: 1 }]);
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["a", "b", "c"]);
+
+    recorded = [];
+    rerender(renderList(["a", "c"]));
+    expect(recorded.some((entry) => entry.key === "b")).toBe(false);
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["a", "c"]);
+  });
+
+  it("can skip reflow for a surface that swaps its result source", () => {
+    const renderList = (items: string[]) => (
+      <PaletteVirtualList
+        items={items}
+        selectedIndex={0}
+        getItemKey={(item) => item}
+        renderItem={(item, selected, optionId, select) => (
+          <button type="button" id={optionId} role="option" aria-selected={selected} onClick={select}>{item}</button>
+        )}
+        onSelect={vi.fn()}
+        reflowEnabled={false}
+      />
+    );
+    const { rerender } = render(renderList(["a", "b"]));
+
+    rerender(renderList(["b", "a"]));
+
+    expect(recorded).toEqual([]);
+  });
+
+  it("does not reflow on selection changes or scrolling", () => {
+    const items = Array.from({ length: 30 }, (_, index) => `item-${index}`);
+    const renderList = (selectedIndex: number) => (
+      <PaletteVirtualList
+        items={items}
+        selectedIndex={selectedIndex}
+        getItemKey={(item) => item}
+        renderItem={(item, selected, optionId, select) => (
+          <button type="button" id={optionId} role="option" aria-selected={selected} onClick={select}>{item}</button>
+        )}
+        onSelect={vi.fn()}
+      />
+    );
+    const { rerender } = render(renderList(0));
+
+    rerender(renderList(1));
+    expect(recorded).toEqual([]);
+
+    fireEvent.scroll(screen.getByRole("listbox"), { target: { scrollTop: 80 } });
+    expect(recorded).toEqual([]);
   });
 });

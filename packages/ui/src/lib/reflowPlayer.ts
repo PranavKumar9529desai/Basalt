@@ -19,6 +19,8 @@ export interface ReflowStep {
   element: HTMLElement;
   dx?: number;
   dy?: number;
+  /** Move via the independent `translate` property, leaving an inline `transform` alone. */
+  independentTranslate?: boolean;
   opacity?: readonly [from: number, to: number];
   scale?: readonly [from: number, to: number];
   width?: readonly [from: string, to: string];
@@ -67,8 +69,13 @@ function buildFrames(step: ReflowStep): Keyframe[] {
   if (step.dx !== undefined || step.dy !== undefined) {
     const dx = step.dx ?? 0;
     const dy = step.dy ?? 0;
-    from.transform = dy === 0 ? `translateX(${dx}px)` : `translate(${dx}px, ${dy}px)`;
-    to.transform = dy === 0 ? "translateX(0px)" : "translate(0px, 0px)";
+    if (step.independentTranslate) {
+      from.translate = `${dx}px ${dy}px`;
+      to.translate = "0px 0px";
+    } else {
+      from.transform = dy === 0 ? `translateX(${dx}px)` : `translate(${dx}px, ${dy}px)`;
+      to.transform = dy === 0 ? "translateX(0px)" : "translate(0px, 0px)";
+    }
   }
   if (step.opacity) {
     from.opacity = step.opacity[0];

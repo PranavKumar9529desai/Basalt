@@ -141,6 +141,18 @@ describe("ReflowPlayer", () => {
     ]);
   });
 
+  it("uses the independent translate property when a caller asks for it", () => {
+    const { elements } = setup(["a"]);
+    new ReflowPlayer(false).play([
+      { element: elements.get("a")!, dx: 12, dy: -6, independentTranslate: true },
+    ]);
+
+    expect(recorded[0].frames).toEqual([
+      { translate: "12px -6px" },
+      { translate: "0px 0px" },
+    ]);
+  });
+
   it("reads the motion tokens once per beat", () => {
     const { elements } = setup(["a"]);
     document.documentElement.style.setProperty("--sat-motion-reflow", "90ms");
