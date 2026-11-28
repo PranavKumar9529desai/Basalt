@@ -1,5 +1,12 @@
 import { getSendTransport } from "./bridge";
 import { CoreRestartedError, StaleGenerationError } from "./corePort";
+import { snapshotGeneration } from "./generation";
+
+export {
+  advanceGeneration,
+  adoptGeneration,
+  snapshotGeneration,
+} from "./generation";
 import type {
   BulkEndpoint,
   BulkEndpoints,
@@ -78,21 +85,6 @@ export type SendOutcome<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: SendFailure };
 
-let activeGeneration = 0;
-
-export function snapshotGeneration(): number {
-  return activeGeneration;
-}
-
-export function adoptGeneration(generation: number): void {
-  activeGeneration = generation;
-}
-
-export function advanceGeneration(): number {
-  activeGeneration += 1;
-  return activeGeneration;
-}
-
 export class SendError extends Error {
   readonly failure: SendFailure;
 
@@ -120,7 +112,7 @@ export function queryId<K extends QueryEndpoint>(endpoint: K): QueryId<K> {
 
 export function bulkId<K extends BulkEndpoint>(
   endpoint: K,
-  generation: number = activeGeneration,
+  generation: number = snapshotGeneration(),
 ): BulkId<K> {
   return { endpoint, namespace: "bulk", generation } as BulkId<K>;
 }

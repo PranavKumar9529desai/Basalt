@@ -174,27 +174,33 @@ describe("coreBulk", () => {
     await expect(waiting).rejects.toMatchObject({ code: "core_restarted" });
   });
 
-  it("rejects a stale response without resolving payload bytes", async () => {
+  it("rejects a response delivered after the generation advances", async () => {
     const win = new FakeWindow();
-    const port = new FakePort((request) => {
-      const frame = decodeFrame(request);
-      return encodeFrame(
-        FrameKind.Response,
-        frame.requestId,
-        frame.generation + 1,
-        new Uint8Array([1, 2, 3, 4]),
-      );
-    });
+    const port = new FakePort(null);
     win.queuePort(port as unknown as MessagePort);
     vi.stubGlobal("window", win);
 
+    // Dynamic import is the point: each case needs a fresh module instance
+    // because the generation and port connection are module-scoped state.
     const { coreBulk } = await import("./corePort");
+    const { adoptGeneration, advanceGeneration } = await import("./generation");
+    adoptGeneration(3);
     const read = coreBulk("get_vault_tree", 3);
+    await Promise.resolve();
+    advanceGeneration();
+    port.onmessage?.({
+      data: encodeFrame(
+        FrameKind.Response,
+        decodeFrame(port.sent[0]).requestId,
+        3,
+        new Uint8Array([1, 2, 3, 4]),
+      ),
+    });
 
     await expect(read).rejects.toMatchObject({
       code: "stale_generation",
-      expected: 3,
-      received: 4,
+      expected: 4,
+      received: 3,
     });
   });
 });

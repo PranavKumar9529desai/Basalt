@@ -8,12 +8,13 @@
  * not queued for a listener that has not attached yet.
  *
  * Every request carries the generation active at dispatch time. A response
- * stamped with another generation is rejected before its bytes are returned.
+ * stamped with the superseded generation is rejected before its bytes return.
  * A core restart settles both in-flight requests and pending port waiters.
  *
  * Bulk responses resolve with a `Uint8Array` **view** into the received buffer
  * — no copy, and every binary decoder in the app already accepts views.
  */
+import { snapshotGeneration } from "./generation";
 import type { BulkEndpoint } from "./generated/core-contract";
 import { emitIpcTiming, hasIpcTimingListener } from "./ipcTiming";
 import { FrameKind, decodeFrame, encodeCommandRequest } from "./wire/frame";
@@ -40,7 +41,6 @@ export class StaleGenerationError extends Error {
 }
 
 interface PendingRequest {
-  readonly generation: number;
   resolve: (payload: Uint8Array) => void;
   reject: (error: Error) => void;
 }
@@ -87,9 +87,9 @@ function attachPort(port: MessagePort): void {
     const entry = pending.get(frame.requestId);
     if (!entry) return;
     pending.delete(frame.requestId);
-    if (frame.generation !== entry.generation) {
+    if (frame.generation !== snapshotGeneration()) {
       entry.reject(
-        new StaleGenerationError(entry.generation, frame.generation),
+        new StaleGenerationError(snapshotGeneration(), frame.generation),
       );
       return;
     }
@@ -162,7 +162,7 @@ export async function coreBulk(
   const port = await getPort();
   const requestId = nextRequestId++;
   const { promise, resolve, reject } = Promise.withResolvers<Uint8Array>();
-  pending.set(requestId, { generation, resolve, reject });
+  pending.set(requestId, { resolve, reject });
   port.postMessage(encodeCommandRequest(requestId, command, generation));
   const payload = await promise;
   if (dispatchMs > 0) emitIpcTiming(command, dispatchMs);
