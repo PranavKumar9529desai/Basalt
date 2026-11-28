@@ -61,9 +61,18 @@ async function serveFrame(port: CorePort, data: unknown): Promise<void> {
         `[Core] port ${command} ${bytes.length}B ${cached ? "hit" : "miss"}`,
       );
     }
-    port.postMessage(encodeFrame(FrameKind.Response, frame.requestId, bytes));
+    port.postMessage(
+      encodeFrame(
+        FrameKind.Response,
+        frame.requestId,
+        frame.generation,
+        bytes,
+      ),
+    );
   } catch (error) {
-    port.postMessage(encodeError(frame.requestId, String(error)));
+    port.postMessage(
+      encodeError(frame.requestId, String(error), frame.generation),
+    );
   }
 }
 

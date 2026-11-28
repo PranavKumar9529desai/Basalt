@@ -1,18 +1,17 @@
 /**
  * Binary frames for the renderer ↔ core port.
  *
- * Little-endian, fixed 16-byte header. Phase 1 carries a UTF-8 command name in
- * the request payload and raw snapshot bytes in the response; the header is
- * shaped so method ids and MessagePack payloads can replace the body without a
- * second transport.
+ * Little-endian, fixed 20-byte header. The generation stamp travels in the
+ * header so a response can be refused before its payload is decoded; the
+ * renderer compares it with the generation requested at dispatch time.
  *
  * No DOM or Electron imports: the Electron main process imports this module
  * too, so it must stay runtime-agnostic.
  */
 
 export const FRAME_MAGIC = 0x54534142; // "BAST" in little-endian byte order
-export const FRAME_VERSION = 1;
-export const FRAME_HEADER_BYTES = 16;
+export const FRAME_VERSION = 2;
+export const FRAME_HEADER_BYTES = 20;
 
 export const FrameKind = {
   Request: 1,
@@ -25,12 +24,14 @@ export type FrameKindValue = (typeof FrameKind)[keyof typeof FrameKind];
 export interface Frame {
   kind: FrameKindValue;
   requestId: number;
+  generation: number;
   payload: Uint8Array;
 }
 
 export function encodeFrame(
   kind: FrameKindValue,
   requestId: number,
+  generation: number,
   payload: Uint8Array,
 ): Uint8Array {
   const frame = new Uint8Array(FRAME_HEADER_BYTES + payload.byteLength);
@@ -41,16 +42,35 @@ export function encodeFrame(
   view.setUint16(6, 0, true);
   view.setUint32(8, requestId >>> 0, true);
   view.setUint32(12, payload.byteLength, true);
+  view.setUint32(16, generation >>> 0, true);
   frame.set(payload, FRAME_HEADER_BYTES);
   return frame;
 }
 
-export function encodeCommandRequest(requestId: number, command: string): Uint8Array {
-  return encodeFrame(FrameKind.Request, requestId, new TextEncoder().encode(command));
+export function encodeCommandRequest(
+  requestId: number,
+  command: string,
+  generation: number,
+): Uint8Array {
+  return encodeFrame(
+    FrameKind.Request,
+    requestId,
+    generation,
+    new TextEncoder().encode(command),
+  );
 }
 
-export function encodeError(requestId: number, message: string): Uint8Array {
-  return encodeFrame(FrameKind.Error, requestId, new TextEncoder().encode(message));
+export function encodeError(
+  requestId: number,
+  message: string,
+  generation: number,
+): Uint8Array {
+  return encodeFrame(
+    FrameKind.Error,
+    requestId,
+    generation,
+    new TextEncoder().encode(message),
+  );
 }
 
 export function decodeFrame(input: ArrayBuffer | ArrayBufferView): Frame {
@@ -77,6 +97,7 @@ export function decodeFrame(input: ArrayBuffer | ArrayBufferView): Frame {
   return {
     kind: view.getUint8(5) as FrameKindValue,
     requestId: view.getUint32(8, true),
+    generation: view.getUint32(16, true),
     payload: bytes.subarray(FRAME_HEADER_BYTES, FRAME_HEADER_BYTES + payloadLen),
   };
 }

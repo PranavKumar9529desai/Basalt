@@ -55,6 +55,12 @@ class FakeWindow {
   queuePort(port: MessagePort): void {
     this.ports.push(port);
   }
+
+  deliver(port: MessagePort): void {
+    for (const listener of this.listeners) {
+      listener({ source: this, data: "basalt:core-port", ports: [port] });
+    }
+  }
 }
 
 class FakePort {
@@ -62,21 +68,26 @@ class FakePort {
   onclose: (() => void) | null = null;
   readonly sent: Uint8Array[] = [];
   failWith?: string;
+  stall = false;
 
   postMessage(message: Uint8Array): void {
     this.sent.push(message);
+    if (this.stall) return;
     const frame = decodeFrame(message);
+    const generation = frame.generation;
     queueMicrotask(() =>
       this.onmessage?.({
         data: this.failWith
           ? encodeFrame(
               FrameKind.Error,
               frame.requestId,
+              generation,
               new TextEncoder().encode(this.failWith),
             )
           : encodeFrame(
               FrameKind.Response,
               frame.requestId,
+              generation,
               new TextEncoder().encode("ok"),
             ),
       }),
@@ -229,6 +240,74 @@ describe("send seam", () => {
     if (!outcome.ok) {
       expect(outcome.error.code).toBe("transport_unavailable");
     }
+  });
+
+  it("stamps a bulk read with the active generation", async () => {
+    const win = new FakeWindow(new FakeBridge());
+    const port = new FakePort();
+    win.queuePort(port as unknown as MessagePort);
+    vi.stubGlobal("window", win);
+    const { bulk } = await import("./generated/host-commands");
+    const { adoptGeneration } = await import("./send");
+    adoptGeneration(4);
+
+    const outcome = await bulk.get_vault_tree();
+
+    expect(outcome.ok).toBe(true);
+    expect(decodeFrame(port.sent[0]).generation).toBe(4);
+  });
+
+  it("returns a typed stale outcome when the vault switches before bytes land", async () => {
+    const win = new FakeWindow(new FakeBridge());
+    const port = new FakePort();
+    port.stall = true;
+    win.queuePort(port as unknown as MessagePort);
+    vi.stubGlobal("window", win);
+    const { bulk } = await import("./generated/host-commands");
+    const { adoptGeneration, advanceGeneration } = await import("./send");
+    adoptGeneration(4);
+    const pending = bulk.get_vault_tree();
+    await Promise.resolve();
+    advanceGeneration();
+    port.onmessage?.({
+      data: encodeFrame(
+        FrameKind.Response,
+        decodeFrame(port.sent[0]).requestId,
+        4,
+        new TextEncoder().encode("ok"),
+      ),
+    });
+
+    const outcome = await pending;
+
+    expect(outcome).toMatchObject({
+      ok: false,
+      error: {
+        code: "stale_generation",
+        endpoint: "get_vault_tree",
+        expected: 5,
+        received: 4,
+      },
+    });
+    expect("value" in outcome).toBe(false);
+  });
+
+  it("returns a typed restart outcome when the port is replaced mid-read", async () => {
+    const win = new FakeWindow(new FakeBridge());
+    const stalled = new FakePort();
+    stalled.stall = true;
+    win.queuePort(stalled as unknown as MessagePort);
+    vi.stubGlobal("window", win);
+    const { bulk } = await import("./generated/host-commands");
+
+    const pending = bulk.get_vault_tree();
+    await Promise.resolve();
+    win.deliver(new FakePort() as unknown as MessagePort);
+
+    await expect(pending).resolves.toMatchObject({
+      ok: false,
+      error: { code: "core_restarted", endpoint: "get_vault_tree" },
+    });
   });
 });
 

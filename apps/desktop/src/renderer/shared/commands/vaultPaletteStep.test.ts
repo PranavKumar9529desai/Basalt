@@ -11,6 +11,7 @@ import { invalidateRouter } from "../services/routerInvalidator";
 vi.mock("@workspace/platform", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@workspace/platform")>()),
   invoke: vi.fn(),
+  advanceGeneration: vi.fn(() => 1),
   hostCommands: { open_vault_dialog: vi.fn() },
 }));
 
