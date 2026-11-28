@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { bulk } from "@workspace/platform";
+import { bulk, snapshotGeneration } from "@workspace/platform";
 
 import { useVaultTree } from "./useVaultTree";
 import { useVaultTreeStore } from "../store";
@@ -14,6 +14,7 @@ vi.mock("@workspace/platform", () => ({
     get_vault_tree: vi.fn(),
     get_graph: vi.fn(),
   },
+  snapshotGeneration: vi.fn(() => 1),
 }));
 vi.mock("../lib/binaryTree", () => ({
   decodeBinaryTree: vi.fn(() => [] as FlatTreeNode[]),
@@ -72,6 +73,79 @@ describe("useVaultTree refreshTree", () => {
     );
     errorSpy.mockRestore();
   });
+  it("retries a stale read exactly once without touching the held tree", async () => {
+    useVaultTreeStore.getState().setTreeNodes(NESTED_TEST_TREE);
+    vi.mocked(snapshotGeneration)
+      .mockReturnValueOnce(1)
+      .mockReturnValueOnce(2);
+    bulkMock
+      .mockResolvedValueOnce({
+        ok: false,
+        error: {
+          code: "stale_generation",
+          endpoint: "get_vault_tree",
+          message: "stale generation",
+          expected: 1,
+          received: 2,
+        },
+      })
+      .mockImplementationOnce(async () => {
+        expect(useVaultTreeStore.getState().treeNodes).toEqual(NESTED_TEST_TREE);
+        return { ok: true, value: new Uint8Array(0) };
+      });
+    const { result } = renderHook(() => useVaultTree());
+
+    await act(async () => {
+      await result.current.refreshTree();
+    });
+
+    expect(bulkMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops after one retry when the replacement read is also stale", async () => {
+    bulkMock.mockResolvedValue({
+      ok: false,
+      error: {
+        code: "stale_generation",
+        endpoint: "get_vault_tree",
+        message: "stale generation",
+        expected: 1,
+        received: 2,
+      },
+    });
+    const { result } = renderHook(() => useVaultTree());
+
+    await act(async () => {
+      await result.current.refreshTree();
+    });
+
+    expect(bulkMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("resets and rebuilds the tree after a core restart", async () => {
+    useVaultTreeStore.getState().setTreeNodes(NESTED_TEST_TREE);
+    bulkMock
+      .mockResolvedValueOnce({
+        ok: false,
+        error: {
+          code: "core_restarted",
+          endpoint: "get_vault_tree",
+          message: "core restarted",
+        },
+      })
+      .mockImplementationOnce(async () => {
+        expect(useVaultTreeStore.getState().treeNodes).toEqual([]);
+        return { ok: true, value: new Uint8Array(0) };
+      });
+    const { result } = renderHook(() => useVaultTree());
+
+    await act(async () => {
+      await result.current.refreshTree();
+    });
+
+    expect(bulkMock).toHaveBeenCalledTimes(2);
+  });
+
   it("retains nodes when setTreeNodes is called after initial empty tree", () => {
     const { result } = renderHook(() => useVaultTree());
     act(() => {

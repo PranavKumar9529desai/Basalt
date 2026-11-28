@@ -10,6 +10,7 @@ import { invalidateRouter } from "../services/routerInvalidator";
 
 vi.mock("@workspace/platform", () => ({
   invoke: vi.fn(),
+  advanceGeneration: vi.fn(() => 1),
 }));
 
 vi.mock("../services/routerInvalidator", () => ({

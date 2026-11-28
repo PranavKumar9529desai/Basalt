@@ -150,19 +150,27 @@ export function materializePasteAssets(
 
 export { bulk, hostCommands, queries } from "./generated/host-commands";
 export {
+  advanceGeneration,
+  adoptGeneration,
   bulkId,
   hostCommandId,
   queryId,
   send,
+  snapshotGeneration,
   type BulkId,
+  type CoreRestarted,
   type EndpointId,
   type EndpointNamespace,
   type HostCommandId,
   type QueryId,
   type RequestArgs,
   type SendFailure,
+  type SendFailureBase,
   type SendFailureCode,
   type SendOutcome,
+  type StaleGeneration,
+  type TransportFailure,
+  type TransportFailureCode,
 } from "./send";
 
 /** Subscribe to a host event. The handler receives the payload, not an envelope. */

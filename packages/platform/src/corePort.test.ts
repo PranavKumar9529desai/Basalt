@@ -69,7 +69,12 @@ function echoPort(): FakePort {
   return new FakePort((request) => {
     const frame = decodeFrame(request);
     const payload = new Uint8Array([1, 2, 3, 4]);
-    return encodeFrame(FrameKind.Response, frame.requestId, payload);
+    return encodeFrame(
+      FrameKind.Response,
+      frame.requestId,
+      frame.generation,
+      payload,
+    );
   });
 }
 
@@ -87,7 +92,7 @@ describe("coreBulk", () => {
     // Dynamic import is the point: each case needs a fresh module instance
     // because the port connection is module-scoped state.
     const { coreBulk } = await import("./corePort");
-    const bytes = await coreBulk("get_vault_tree");
+    const bytes = await coreBulk("get_vault_tree", 0);
     expect([...bytes]).toEqual([1, 2, 3, 4]);
     expect(port.sent).toHaveLength(1);
     const request = decodeFrame(port.sent[0]);
@@ -105,7 +110,7 @@ describe("coreBulk", () => {
     // Dynamic import is the point: each case needs a fresh module instance
     // because the port connection is module-scoped state.
     const { coreBulk } = await import("./corePort");
-    const pending = coreBulk("get_graph");
+    const pending = coreBulk("get_graph", 0);
     // Let the request reach the port before the replacement arrives.
     await Promise.resolve();
     expect(stalled.sent).toHaveLength(1);
@@ -120,7 +125,12 @@ describe("coreBulk", () => {
     const win = new FakeWindow();
     const port = new FakePort((request) => {
       const frame = decodeFrame(request);
-      return encodeFrame(FrameKind.Error, frame.requestId, new TextEncoder().encode("no vault"));
+      return encodeFrame(
+        FrameKind.Error,
+        frame.requestId,
+        frame.generation,
+        new TextEncoder().encode("no vault"),
+      );
     });
     win.queuePort(port as unknown as MessagePort);
     vi.stubGlobal("window", win);
@@ -128,7 +138,7 @@ describe("coreBulk", () => {
     // Dynamic import is the point: each case needs a fresh module instance
     // because the port connection is module-scoped state.
     const { coreBulk } = await import("./corePort");
-    await expect(coreBulk("get_vault_tree")).rejects.toThrow("no vault");
+    await expect(coreBulk("get_vault_tree", 0)).rejects.toThrow("no vault");
   });
 
   it("posts the ready signal once per connection attempt", async () => {
@@ -139,10 +149,52 @@ describe("coreBulk", () => {
     // Dynamic import is the point: each case needs a fresh module instance
     // because the port connection is module-scoped state.
     const { coreBulk } = await import("./corePort");
-    await coreBulk("get_vault_tree");
+    await coreBulk("get_vault_tree", 0);
     const readySignals = win.posted.filter(
       (entry) => (entry as { data: unknown }).data === "basalt:core-ready",
     );
     expect(readySignals).toHaveLength(1);
+  });
+
+  it("settles a port waiter with a typed restart when the port is replaced", async () => {
+    const win = new FakeWindow();
+    const first = echoPort();
+    win.queuePort(first as unknown as MessagePort);
+    vi.stubGlobal("window", win);
+
+    // Dynamic import is the point: each case needs a fresh module instance
+    // because the port connection is module-scoped state.
+    const { coreBulk } = await import("./corePort");
+    await coreBulk("get_vault_tree", 0);
+    first.close();
+
+    const waiting = coreBulk("get_graph", 0);
+    win.deliver(echoPort() as unknown as MessagePort);
+
+    await expect(waiting).rejects.toMatchObject({ code: "core_restarted" });
+  });
+
+  it("rejects a stale response without resolving payload bytes", async () => {
+    const win = new FakeWindow();
+    const port = new FakePort((request) => {
+      const frame = decodeFrame(request);
+      return encodeFrame(
+        FrameKind.Response,
+        frame.requestId,
+        frame.generation + 1,
+        new Uint8Array([1, 2, 3, 4]),
+      );
+    });
+    win.queuePort(port as unknown as MessagePort);
+    vi.stubGlobal("window", win);
+
+    const { coreBulk } = await import("./corePort");
+    const read = coreBulk("get_vault_tree", 3);
+
+    await expect(read).rejects.toMatchObject({
+      code: "stale_generation",
+      expected: 3,
+      received: 4,
+    });
   });
 });
