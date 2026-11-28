@@ -13,10 +13,14 @@ const PARSE_LEAD_CHARS = 2000;
 type ParseRange = { from: number; to: number };
 
 class BoundedParse implements PartialParse {
+  private reported: number;
+
   constructor(
     private readonly parse: PartialParse,
     private readonly limit: number,
+    length: number,
   ) {
+    this.reported = length;
     parse.stopAt(limit);
   }
 
@@ -25,7 +29,7 @@ class BoundedParse implements PartialParse {
   }
 
   get stoppedAt(): number | null {
-    return this.parse.stoppedAt;
+    return this.reported;
   }
 
   advance(): Tree | null {
@@ -33,6 +37,7 @@ class BoundedParse implements PartialParse {
   }
 
   stopAt(pos: number): void {
+    this.reported = Math.max(this.reported, pos);
     const current = this.parse.stoppedAt;
     if (current !== null && pos >= current) return;
     this.parse.stopAt(Math.min(pos, this.limit));
@@ -53,7 +58,9 @@ class WindowedParser extends Parser {
     const context = ParseContext.get();
     if (!context || context.viewport.from === 0) return parse;
     const limit = Math.min(input.length, context.viewport.from + PARSE_LEAD_CHARS);
-    return limit < input.length ? new BoundedParse(parse, limit) : parse;
+    return limit < input.length
+      ? new BoundedParse(parse, limit, input.length)
+      : parse;
   }
 }
 
