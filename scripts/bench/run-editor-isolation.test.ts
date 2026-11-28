@@ -21,6 +21,7 @@ import { archiveRun, observeReport } from "./run-editor-isolation";
 import { ISOLATION_REPORT_FILE, watchedReportPath } from "./report-path";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const OUTER_BUN = spawnSync("which", ["bun"], { encoding: "utf8" }).stdout.trim() || "bun";
 const dirs: string[] = [];
 const freshDir = (prefix: string) => {
   const dir = mkdtempSync(join(tmpdir(), prefix));
@@ -83,6 +84,48 @@ describe("editor-isolation runner filesystem seam", () => {
     expect(result.stderr).toContain("unset the override");
     expect(existsSync(sentinel)).toBe(false);
     expect(existsSync(join(root, "archive"))).toBe(false);
+  });
+
+  it("passes TMPDIR explicitly to the harness so the app writes to the watched directory", () => {
+    const root = freshDir("ei-env-");
+    const tmp = join(root, "tmp");
+    const bin = join(root, "bin");
+    const capture = join(root, "args.txt");
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(
+      join(bin, "bun"),
+      `#!/bin/sh\nprintf '%s\\n' "$@" > "${capture}"\nmkdir -p "$TMPDIR/basalt-reports"\nprintf '# fake report\\n' > "$TMPDIR/basalt-reports/${ISOLATION_REPORT_FILE}"\n`,
+    );
+    chmodSync(join(bin, "bun"), 0o755);
+    writeFileSync(join(root, "fake-app"), "#!/bin/sh\n");
+    chmodSync(join(root, "fake-app"), 0o755);
+
+    const result = spawnSync(
+      OUTER_BUN,
+      [
+        join(ROOT, "scripts/bench/run-editor-isolation.ts"),
+        "--skip-build",
+        "--binary",
+        join(root, "fake-app"),
+        "--out",
+        join(root, "archive"),
+        "--label",
+        "env-seam",
+      ],
+      {
+        cwd: ROOT,
+        encoding: "utf8",
+        env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, TMPDIR: tmp },
+      },
+    );
+
+    expect(result.status).toBe(0);
+    const args = readFileSync(capture, "utf8").split("\n");
+    expect(args).toContain("--env");
+    expect(args).toContain(`TMPDIR=${tmp}`);
+    expect(readFileSync(join(root, "archive", ISOLATION_REPORT_FILE), "utf8")).toBe(
+      "# fake report\n",
+    );
   });
 
   it("archives verbatim report bytes with the vault manifest", () => {

@@ -170,6 +170,8 @@ async function runEditorIsolation(
     SURFACE,
     "--report-file",
     REPORT_FILE,
+    "--env",
+    `TMPDIR=${appTempRoot(env)}`,
     "--wait-log",
     "^\\[index\\] complete$",
   ], ROOT);
