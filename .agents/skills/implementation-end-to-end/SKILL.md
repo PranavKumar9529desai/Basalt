@@ -19,6 +19,8 @@ One major implementation, from spec to committed, verified, reviewed hand-off. `
 
 **Reviewer.** Default when unspecified: Antigravity provider `gemini-3.8-flash`, `thought_level: high`, spawned with `delegate_task` and `role: "review"`. There are three rounds: round 1 uses the `ponytail-review` brief, rounds 2 and 3 use the `code-review` brief. Reviewers report only and never edit. No reviewer is ever told what the implementer did. Review runs are awaited by notification, never polled.
 
+**Reviewer preflight.** Every reviewer brief opens with the reviewed head, dependency state and full-suite assertions defined in `.agents/skills/code-review/SKILL.md` §4, before any finding. A stale or unbootstrapped worktree is reported as a worktree-state observation, never as a repository violation.
+
 **Bound.** Exactly three external review rounds: one `ponytail-review`, then two `code-review`. The commit after round three ends the loop: no fourth review, no further changes.
 
 **Completion.** Every step below ends on a checkable **Done** criterion. A failed step stops the loop — fix it in the same change and resume from there.
@@ -45,9 +47,9 @@ Commit the verified integration branch, staging only this run's paths.
 
 ### 4. First external review — ponytail-review
 
-Send the reviewer the fixed point (`git diff <base>...HEAD` plus the commit list from `git log <base>..HEAD --oneline`), a pointer to the spec, and the `ponytail-review` brief: findings only, one line per finding (`location: <tag> <what>. <replacement>.`), tags `delete|stdlib|native|yagni|shrink`, ending with `net: -<N> lines possible.` Add one line to the brief: "Leave anything the spec requires; if unsure whether a deletion is spec-mandated, keep it." Spawn as described in **Reviewer**; report only, never edit. The reviewer never sees implementer output.
+Send the reviewer the fixed point (`git diff <base>...HEAD` plus the commit list from `git log <base>..HEAD --oneline`), a pointer to the spec, and the `ponytail-review` brief: findings only, one line per finding (`location: <tag> <what>. <replacement>.`), tags `delete|stdlib|native|yagni|shrink`, ending with `net: -<N> lines possible.` Add two lines to the brief: "Leave anything the spec requires; if unsure whether a deletion is spec-mandated, keep it." and "Open with the reviewer preflight assertions (reviewed head, dependency state, full-suite status) before any finding." Spawn as described in **Reviewer**; report only, never edit. The reviewer never sees implementer output.
 
-**Done:** the reviewer is running with the fixed point, spec pointer, findings-only brief and spec-mandated caveat in its prompt.
+**Done:** the reviewer is running with the fixed point, spec pointer, findings-only brief, spec-mandated caveat and preflight assertions in its prompt.
 
 ### 5. Wait for the reviewer
 
@@ -69,9 +71,9 @@ Commit the review fixes from step 6, staging only this run's paths.
 
 ### 8. Second external review — code-review
 
-Send the reviewer the fixed point (`git diff <base>...HEAD` plus the commit list from `git log <base>..HEAD --oneline`), a pointer to the spec, the list of standards-source files, and the `code-review` brief: both axes, findings only, under 400 words per axis. Standards covers documented standards plus the Fowler smell baseline; Spec covers missing/partial requirements, scope creep, and wrong implementations, each quoting the spec line. Input is only the fixed point, commit list, spec and standards files — no hint about what was deleted in round 1 or applied in step 6. Spawn as described in **Reviewer**; report only, never edit.
+Send the reviewer the fixed point (`git diff <base>...HEAD` plus the commit list from `git log <base>..HEAD --oneline`), a pointer to the spec, the list of standards-source files, and the `code-review` brief: both axes, findings only, under 400 words per axis. Standards covers documented standards plus the Fowler smell baseline; Spec covers missing/partial requirements, scope creep, and wrong implementations, each quoting the spec line. The Standards axis reads `docs/conventions/review-standards.md` and cites it by path and rule number for every performance-claim breach; no review rule changes a benchmark gate, assertion, phase, sampling rule or archived number. Add the reviewer preflight assertion line from §4 of the `code-review` brief. Input is only the fixed point, commit list, spec and standards files — no hint about what was deleted in round 1 or applied in step 6. Spawn as described in **Reviewer**; report only, never edit.
 
-**Done:** the second review is running with the fixed point, spec pointer, standards files and findings-only brief in its prompt, and no implementer report in it.
+**Done:** the second review is running with the fixed point, spec pointer, standards files, review-standards document and findings-only brief in its prompt, with preflight assertions and no implementer report in it.
 
 ### 9. Wait for the reviewer
 
@@ -93,9 +95,9 @@ Commit the second-round fixes, staging only this run's paths.
 
 ### 12. Third external review — verify round-two findings
 
-Send the same reviewer a third round with the updated fixed point (`git diff <base>...HEAD` against the new HEAD) and the complete list of round-two findings. Brief: "For each finding below, report `resolved`, `not-resolved`, or `partial` with `file:line` evidence from the current diff. Then report any new Standards or Spec issue introduced by the fixes. Findings only, under 400 words." Hand it only the findings and the bytes — never tell it the implementer claims the findings are fixed.
+Send the same reviewer a third round with the updated fixed point (`git diff <base>...HEAD` against the new HEAD) and the complete list of round-two findings. Brief: "Open with the reviewer preflight assertions (reviewed head, dependency state, full-suite status) before any verdict. For each finding below, report `resolved`, `not-resolved`, or `partial` with `file:line` evidence from the current diff. Then report any new Standards or Spec issue introduced by the fixes; cite `docs/conventions/review-standards.md` by path and rule number for a performance-claim breach. Findings only, under 400 words." Hand it only the findings and the bytes — never tell it the implementer claims the findings are fixed.
 
-**Done:** the third review is running with the round-two list and updated fixed point, and no implementer claim in its prompt.
+**Done:** the third review is running with the round-two list, updated fixed point and preflight assertions, and no implementer claim in its prompt.
 
 ### 13. Wait for the reviewer
 

@@ -1,6 +1,8 @@
 # Performance work — falsification probe and paired scorecard
 
 > Lazy doc reached from AGENTS.md §1. Read before any performance stage.
+> Review-time enforcement of the scorecard and the other three performance
+> rules lives in [review-standards.md](./review-standards.md).
 
 A suspected cost is not established by a profile, a reading of the code, or a
 green typecheck. It is established only after a cheap **falsification probe**
