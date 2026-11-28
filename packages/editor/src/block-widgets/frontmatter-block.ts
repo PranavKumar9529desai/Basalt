@@ -1,4 +1,5 @@
 import type { Extension } from "@codemirror/state";
+import { frontmatterBounds } from "../pure";
 import { FRONTMATTER_WIDGET_THEME } from "./frontmatter-theme";
 import { mountFrontmatter } from "../frontmatter/widget";
 import type {
@@ -20,16 +21,17 @@ export const frontmatterBlockWidget: BlockWidgetSpec = {
   // produces a node covering the whole note. Without a closing delimiter the
   // block must stay raw and editable: an explicit `null` declines the node.
   span: (source) => {
-    // Scan from the second line on. A line loop over `split("\n")` would
-    // allocate one string per line of a 500 KB note on every keystroke; the
-    // regex stops at the first `---`/`...` line and never splits.
-    const firstNewline = source.text.indexOf("\n");
-    const closed =
-      firstNewline >= 0 &&
-      /(?:^|\r?\n)[ \t]*(?:---|\.\.\.)[ \t]*(?=\r?\n|$)/.test(
-        source.text.slice(firstNewline),
-      );
-    return closed ? { from: source.from, to: source.to } : null;
+    // CodeMirror slices a closed YAMLFrontMatter node through the closer's
+    // last character, omitting the newline `frontmatterBounds` requires after
+    // a fence. Restoring that node-boundary newline decides the claim; capping
+    // the replacement at the closer keeps a permissive grammar node from
+    // hiding the note body.
+    const bounds = frontmatterBounds(`${source.text}\n`);
+    if (!bounds) return null;
+    return {
+      from: source.from,
+      to: Math.min(source.to, source.from + bounds.closeStart + 3),
+    };
   },
   // Height estimate from the raw fence count; the parsed entries are not
   // available here (no host) and the formula only needs to reserve space.
@@ -44,8 +46,12 @@ export const frontmatterBlockWidget: BlockWidgetSpec = {
     // The group only registers this spec when a parser is injected; a parser
     // that returns null (malformed YAML) throws so the kernel shows the raw
     // block instead of silently hiding it.
+    const bounds = frontmatterBounds(`${source.text}\n`);
+    if (!bounds) throw new Error("frontmatter parse failed");
     const model: FrontmatterModel | null =
-      frontmatter?.parse?.(`${source.text}\n`) ?? null;
+      frontmatter?.parse?.(
+        `${source.text.slice(0, bounds.closeStart + 3)}\n`,
+      ) ?? null;
     if (!model) throw new Error("frontmatter parse failed");
     return {
       el: mountFrontmatter(
