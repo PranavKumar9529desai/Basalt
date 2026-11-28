@@ -25,14 +25,16 @@ export type { ObsidianIconProps } from "./ObsidianIcons";
 export type { LinkIconProps } from "./LinkIcon";
 export type { PenLineIconProps } from "./PenLineIcon";
 
-export { Icon, resolveIcon, resolveIconName, LEGACY_ICON_ALIASES } from "./Icon";
-export type { IconProps, IconName, LegacyIconName } from "./Icon";
+export { Icon, resolveIcon, resolveIconName } from "./Icon";
+export type { IconProps, IconName } from "./Icon";
 
 export {
   GLYPHS,
   COMMAND_GLYPHS,
   TABLER_GLYPHS,
   COMMAND_ICON_GLYPHS,
+  ICON_ALIASES,
+  findDuplicateIconAliases,
   glyphMarkup,
   glyphSvg,
 } from "./glyphs";
@@ -41,4 +43,5 @@ export type {
   CommandGlyphElement,
   CommandGlyphName,
   GlyphCommandIconName,
+  LegacyIconName,
 } from "./glyphs";

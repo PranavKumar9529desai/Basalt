@@ -35,7 +35,7 @@ export type {
   RankedCommand,
 } from "./types";
 export { buildContextMenuTree } from "./menu";
-export { resolveIcon } from "./icons";
+export { resolveIcon } from "@workspace/ui/components/icons";
 export { fuzzyMatch, type FuzzyMatchResult } from "./fuzzy";
 export { clearRecentCommands, getRecentCommands, recordRecentCommand } from "./recents";
 export {

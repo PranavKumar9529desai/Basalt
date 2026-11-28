@@ -13,6 +13,8 @@ export { LUCIDE_ONLY_GLYPHS } from "./lucide";
 export type { CommandGlyphElement, CommandGlyphName } from "./paths";
 export { COMMAND_ICON_GLYPHS } from "./names";
 export type { GlyphCommandIconName } from "./names";
+export { ICON_ALIASES, findDuplicateIconAliases } from "./aliases";
+export type { LegacyIconName } from "./aliases";
 
 export const GLYPHS = {
   ...COMMAND_GLYPHS,

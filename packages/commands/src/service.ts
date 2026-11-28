@@ -1,7 +1,7 @@
 import type { IDisposable } from "@workspace/utils";
 import { createElement } from "react";
 import COMMANDS from "./commands.json";
-import { resolveIcon } from "./icons";
+import { resolveIcon } from "@workspace/ui/components/icons";
 import type {
   Command,
   CommandMetadata,

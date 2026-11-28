@@ -1,5 +1,5 @@
 import type { CommandDeclaration } from "./declaration";
-import { resolveIconName } from "./icons";
+import { resolveIconName } from "@workspace/ui/components/icons";
 import type { CommandMetadata } from "./types";
 
 export type CommandDiagnosticCode =

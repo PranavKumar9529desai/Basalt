@@ -4,7 +4,7 @@ import {
   type ReactNode,
   type SVGProps,
 } from "react";
-import { GLYPHS, COMMAND_ICON_GLYPHS, type GlyphName } from "./glyphs";
+import { GLYPHS, COMMAND_ICON_GLYPHS, ICON_ALIASES, type GlyphName } from "./glyphs";
 
 export interface IconProps extends Omit<SVGProps<SVGSVGElement>, "stroke" | "width" | "height"> {
   size?: number;
@@ -155,145 +155,52 @@ export type IconName =
   | keyof typeof COMMAND_ICON_GLYPHS
   | keyof typeof CUSTOM_ICONS;
 
-/**
- * Compatibility names for plugin-provided icons and older command metadata.
- * New metadata uses the semantic names from `glyphs/names.ts`.
- */
-export const LEGACY_ICON_ALIASES = {
-  IconArrowDown: "arrow-down",
-  IconArrowLeft: "arrow-left",
-  IconArrowRight: "arrow-right",
-  IconArrowUp: "arrow-up",
-  IconArrowsSort: "sort",
-  IconBlockquote: "quote",
-  IconBold: "bold",
-  IconBook: "book",
-  IconCalculator: "calculator",
-  IconCalendar: "calendar",
-  IconCalendarEvent: "calendar-event",
-  IconCalendarMonth: "calendar",
-  IconCalendarOff: "calendar-off",
-  IconCalendarPlus: "calendar-plus",
-  IconCalendarWeek: "calendar-week",
-  IconCheckbox: "checkbox",
-  IconChevronDown: "chevron-down",
-  IconChevronLeft: "chevron-left",
-  IconChevronRight: "chevron-right",
-  IconCircleDot: "circle-dot",
-  IconClipboard: "clipboard",
-  IconCode: "code",
-  IconColumnInsertLeft: "column-insert-left",
-  IconColumnInsertRight: "column-insert-right",
-  IconColumnRemove: "column-remove",
-  IconColumns: "columns",
-  IconCommand: "command",
-  IconCopy: "copy",
-  IconCornerDownLeft: "corner-down-left",
-  IconDeviceFloppy: "save",
-  IconEdit: "edit",
-  IconEraser: "eraser",
-  IconExternalLink: "external-link",
-  IconFilePlus: "new-file",
-  IconFileSearch: "quick-open",
-  IconFileSpreadsheet: "file-spreadsheet",
-  IconFileText: "file-text",
-  IconFlag: "flag",
-  IconFolder: "folder",
-  IconFolderOpen: "folder-open",
-  IconFolderPlus: "folder-plus",
-  IconGauge: "gauge",
-  IconH1: "heading-1",
-  IconH2: "heading-2",
-  IconH3: "heading-3",
-  IconHighlight: "highlight",
-  IconHistory: "history",
-  IconItalic: "italic",
-  IconLayout: "layout",
-  IconLayoutBoardSplit: "split-view",
-  IconLayoutColumns: "columns",
-  IconLayoutGrid: "layout-grid",
-  IconLayoutKanban: "kanban",
-  IconLayoutNavbar: "split-down",
-  IconLayoutSidebar: "panel-left",
-  IconLayoutSidebarRight: "panel-right",
-  IconLink: "link",
-  IconMarkdown: "markdown",
-  IconMath: "math",
-  IconMinus: "minus",
-  IconNote: "note",
-  IconNumber1: "tab-1",
-  IconNumber2: "tab-2",
-  IconNumber3: "tab-3",
-  IconNumber4: "tab-4",
-  IconNumber5: "tab-5",
-  IconNumber6: "tab-6",
-  IconNumber7: "tab-7",
-  IconNumber8: "tab-8",
-  IconNumber9: "tab-9",
-  IconPalette: "palette",
-  IconPercentage: "percent",
-  IconPencil: "pencil",
-  IconPilcrow: "pilcrow",
-  IconPinned: "pin",
-  IconPlayerPause: "pause",
-  IconPlayerPlay: "play",
-  IconPlayerStop: "circle-stop",
-  IconPlus: "plus",
-  IconPrinter: "printer",
-  IconRectangleVertical: "panel",
-  IconRefresh: "refresh",
-  IconReplace: "replace",
-  IconRowInsertBottom: "row-insert-bottom",
-  IconRowInsertTop: "row-insert-top",
-  IconScissors: "scissors",
-  IconSearch: "search",
-  IconSelectAll: "select-all",
-  IconSettings: "settings",
-  IconSitemap: "graph",
-  IconSquarePlus: "square-plus",
-  IconStrikethrough: "strikethrough",
-  IconTable: "table",
-  IconTableOff: "table-off",
-  IconTemplate: "template",
-  IconTrash: "trash",
-  IconTypography: "typography",
-  IconWand: "wand",
-  IconWriting: "writing",
-  IconX: "close",
-} as const;
+const ALIAS_LOOKUP = new Map<string, string>(ICON_ALIASES);
 
-export type LegacyIconName = keyof typeof LEGACY_ICON_ALIASES;
+type ResolvedIcon =
+  | { kind: "glyph"; name: GlyphName }
+  | { kind: "custom"; name: keyof typeof CUSTOM_ICONS };
 
-/** Resolve any supported name to a glyph key, including legacy Tabler names. */
-export function resolveIconName(name: string | undefined): IconName | undefined {
+/** The one ordered path: documented alias, custom primitive, then geometry. */
+function resolveIconTarget(name: string | undefined): ResolvedIcon | undefined {
   if (!name) return undefined;
-  const alias = (LEGACY_ICON_ALIASES as Record<string, string | undefined>)[name];
-  const key = alias ?? name;
+  const key = ALIAS_LOOKUP.get(name) ?? name;
+  if (key in CUSTOM_ICONS) {
+    return { kind: "custom", name: key as keyof typeof CUSTOM_ICONS };
+  }
   const glyph = (COMMAND_ICON_GLYPHS as Record<string, string | undefined>)[key] ?? key;
-  if (glyph in GLYPHS) return glyph as GlyphName;
-  if (key in CUSTOM_ICONS) return key as keyof typeof CUSTOM_ICONS;
+  if (glyph in GLYPHS) return { kind: "glyph", name: glyph as GlyphName };
   return undefined;
 }
 
-export function Icon({ name, ...props }: IconProps & { name: IconName }) {
-  const custom = (CUSTOM_ICONS as Record<string, ComponentType<IconProps>>)[name];
-  if (custom) return createElement(custom, props);
-  const glyph = resolveIconName(name);
-  if (!glyph || !(glyph in GLYPHS)) return null;
-  return <GlyphIcon glyph={glyph as GlyphName} {...props} />;
+const glyphComponents = new Map<GlyphName, ComponentType<IconProps>>();
+
+function glyphComponent(name: GlyphName): ComponentType<IconProps> {
+  let component = glyphComponents.get(name);
+  if (!component) {
+    component = (props: IconProps) => <GlyphIcon glyph={name} {...props} />;
+    glyphComponents.set(name, component);
+  }
+  return component;
 }
 
-/**
- * Resolve a metadata/plugin icon name to a component the command service can
- * instantiate with `{ size }`. Unknown names yield `undefined` so callers
- * render an icon-less row instead of throwing.
- */
+/** Resolve a metadata or plugin icon name to the component shared with `Icon`. */
 export function resolveIcon(
   name: string | undefined,
 ): ComponentType<IconProps> | undefined {
-  const resolved = resolveIconName(name);
-  if (!resolved) return undefined;
-  return function ResolvedIcon(props: IconProps) {
-    return createElement(Icon, { ...props, name: resolved as IconName });
-  };
+  const target = resolveIconTarget(name);
+  if (!target) return undefined;
+  return target.kind === "custom"
+    ? (CUSTOM_ICONS as Record<string, ComponentType<IconProps>>)[target.name]
+    : glyphComponent(target.name);
+}
+
+export function resolveIconName(name: string | undefined): IconName | undefined {
+  const target = resolveIconTarget(name);
+  return target ? (target.name as IconName) : undefined;
+}
+
+export function Icon({ name, ...props }: IconProps & { name: IconName }) {
+  const Component = resolveIcon(name);
+  return Component ? createElement(Component, props) : null;
 }

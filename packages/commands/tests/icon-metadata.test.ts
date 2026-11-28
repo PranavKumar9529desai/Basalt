@@ -2,7 +2,8 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import COMMANDS from "../src/commands.json";
-import { resolveIcon } from "../src/icons";
+import { resolveIcon } from "@workspace/ui/components/icons";
+import { defineCommand, type CommandId } from "../src/declaration";
 import { CommandService } from "../src/service";
 
 /**
@@ -39,6 +40,31 @@ describe("command icon metadata", () => {
       .getRankedCommands("")
       .find(({ command }) => command.id === id)?.command;
     expect(registered?.icon).toBeDefined();
+  });
+
+  it("renders an icon-less row with its label intact for an unknown plugin icon", () => {
+    const service = new CommandService();
+    expect(() =>
+      defineCommand(
+        {
+          id: "plugin:unknown-icon" as CommandId,
+          name: "Plugin action",
+          category: "Plugins",
+          icon: "IconThatDoesNotExist",
+          available: () => true,
+          action: () => {},
+        },
+        {
+          service,
+          keybindings: { register: () => ({ dispose: () => {} }) },
+        },
+      ),
+    ).not.toThrow();
+    const row = service
+      .getRankedCommands("Plugin action")
+      .find(({ command }) => command.id === "plugin:unknown-icon")?.command;
+    expect(row?.name).toBe("Plugin action");
+    expect(row?.icon).toBeUndefined();
   });
 
   it("gives the close actions distinct glyphs instead of one repeated X", () => {

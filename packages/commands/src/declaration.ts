@@ -2,7 +2,7 @@ import type { IDisposable } from "@workspace/utils";
 import { createElement } from "react";
 import COMMANDS from "./commands.json";
 import type { CommandId } from "./command-ids.generated";
-import { resolveIcon } from "./icons";
+import { resolveIcon } from "@workspace/ui/components/icons";
 import type { CommandService } from "./service";
 import type {
   CommandContextMenuConfig,
