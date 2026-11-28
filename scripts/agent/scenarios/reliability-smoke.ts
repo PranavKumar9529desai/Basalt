@@ -1,8 +1,3 @@
-/**
- * `reliability.smoke` — command-router health after the index and task-path fixes.
- *
- *   bun run agent:run scripts/agent/scenarios/reliability-smoke.ts
- */
 import { check, report } from "../checks";
 import { session } from "../session";
 
@@ -32,7 +27,7 @@ const path = "Fleeing/Think/The Monster.md";
 
 const results = await api.call<SearchContent>("search_content", { query: "the" });
 check(
-  "full-text index is live after the change",
+  "full-text index is live",
   results.total > 0 && results.files.length > 0,
   JSON.stringify({ total: results.total, returned: results.returned }),
 );

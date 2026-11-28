@@ -1,8 +1,3 @@
-/**
- * Final still of the running app after the reliability fixes.
- *
- *   bun run agent:run scripts/agent/scenarios/reliability-shot.ts --out /tmp/opencode/reliability-final.png
- */
 import { arg } from "../args";
 import { check, report } from "../checks";
 import { captureWindow } from "../screenshot";

@@ -29,6 +29,18 @@ fn invoke(rt: &tokio::runtime::Runtime, cmd: &str, payload: Value) -> Result<Val
     rt.block_on(route_invoke(cmd, payload))
 }
 
+fn flush_index() {
+    let session = get_state().session.read();
+    let session = session.as_ref().expect("seeded session");
+    session
+        .search
+        .write()
+        .as_mut()
+        .expect("search state")
+        .flush_pending()
+        .expect("commit pending index writes");
+}
+
 #[test]
 fn task_commands_stay_inside_the_vault_and_refresh_derived_state() {
     let rt = runtime();
@@ -37,7 +49,9 @@ fn task_commands_stay_inside_the_vault_and_refresh_derived_state() {
 
     let inside = vault.path().join("task.md");
     let outside_file = outside.path().join("task.md");
+    let toggle = vault.path().join("toggle.md");
     std::fs::write(&inside, "- [ ] inside\n").expect("write in-vault note");
+    std::fs::write(&toggle, "- [ ] toggleunique\n").expect("write toggle note");
     std::fs::write(&outside_file, "- [ ] outside\n").expect("write outside note");
     seed_vault(vault.path());
 
@@ -98,6 +112,14 @@ fn task_commands_stay_inside_the_vault_and_refresh_derived_state() {
     let primed = invoke(&rt, "open_note", json!({ "path": "task.md" })).expect("prime body cache");
     assert_eq!(primed.as_str(), Some("- [ ] inside\n"), "{primed}");
 
+    let primed_toggle =
+        invoke(&rt, "open_note", json!({ "path": "toggle.md" })).expect("prime toggle body cache");
+    assert_eq!(
+        primed_toggle.as_str(),
+        Some("- [ ] toggleunique\n"),
+        "{primed_toggle}"
+    );
+
     let absolute = inside.to_string_lossy().into_owned();
     invoke(
         &rt,
@@ -123,17 +145,7 @@ fn task_commands_stay_inside_the_vault_and_refresh_derived_state() {
     .expect("follow-up task line read");
     assert_eq!(line["description"], json!("zephyrunique"), "{line}");
 
-    {
-        let session = get_state().session.read();
-        let session = session.as_ref().expect("seeded session");
-        session
-            .search
-            .write()
-            .as_mut()
-            .expect("search state")
-            .flush_pending()
-            .expect("commit pending index writes");
-    }
+    flush_index();
 
     let deadline = Instant::now() + Duration::from_secs(5);
     let hits = loop {
@@ -150,4 +162,47 @@ fn task_commands_stay_inside_the_vault_and_refresh_derived_state() {
     };
     assert_eq!(hits["totalHits"], json!(1), "{hits}");
     assert_eq!(hits["files"][0]["path"], json!("task.md"), "{hits}");
+
+    let toggled = invoke(
+        &rt,
+        "toggle_task",
+        json!({ "path": "toggle.md", "line_number": 1, "status_sequence": ["done"] }),
+    )
+    .expect("in-vault toggle");
+    assert_eq!(toggled.as_str(), Some("done"), "{toggled}");
+
+    assert_eq!(
+        std::fs::read_to_string(&toggle).expect("read toggled note"),
+        "- [x] toggleunique",
+        "in-vault toggle must move the task line from unchecked to checked"
+    );
+
+    let cached_toggle = invoke(&rt, "open_note", json!({ "path": "toggle.md" }))
+        .expect("cached body read after toggle");
+    assert_eq!(
+        cached_toggle.as_str(),
+        Some("- [x] toggleunique"),
+        "{cached_toggle}"
+    );
+
+    flush_index();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let toggled_hits = loop {
+        let hits = invoke(
+            &rt,
+            "search_content",
+            json!({ "query": "toggleunique", "limit": 10 }),
+        )
+        .expect("search after toggle");
+        if hits["totalHits"] == 1 || Instant::now() >= deadline {
+            break hits;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert_eq!(toggled_hits["totalHits"], json!(1), "{toggled_hits}");
+    assert_eq!(
+        toggled_hits["files"][0]["path"],
+        json!("toggle.md"),
+        "{toggled_hits}"
+    );
 }
