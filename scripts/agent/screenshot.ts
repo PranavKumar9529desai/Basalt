@@ -70,6 +70,7 @@ export async function captureElement(
     format: "png",
     clip: { ...clip, scale },
     captureBeyondViewport: false,
+    fromSurface: false,
   });
   const bytes = Buffer.from(shot.data, "base64");
   writeFileSync(outPath, bytes);
@@ -91,6 +92,7 @@ export async function captureWindow(
     format: "png",
     clip: { ...clip, scale },
     captureBeyondViewport: false,
+    fromSurface: false,
   });
   const bytes = Buffer.from(shot.data, "base64");
   writeFileSync(outPath, bytes);
