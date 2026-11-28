@@ -8,10 +8,6 @@ vi.mock("./usePluginBridge", () => ({
   usePluginBridge: vi.fn(),
 }));
 
-vi.mock("../commands/dockCommands", () => ({
-  registerDockCommands: vi.fn(),
-}));
-
 describe("useShellCommands", () => {
   const createNoteInstant = vi.fn();
   const handleDeleteFromCommands = vi.fn();

@@ -1,10 +1,11 @@
 import { moveLineDown, moveLineUp } from "@codemirror/commands";
 import type { EditorView } from "@codemirror/view";
 import { foldLess, foldMore, toggleFoldTargets } from "@workspace/editor";
+import type { CommandDeclaration } from "@workspace/commands";
 import {
   getActiveView,
   onActiveView,
-  registerEditorCommands,
+  editorCommandDeclarations,
   type EditorCommandDef,
 } from "./editorCommandContext";
 
@@ -81,7 +82,6 @@ const foldAndLineCommands: EditorCommandDef[] = [
   },
 ];
 
-/** Registers the fold and line commands once, under the shared editor guard. */
-export function registerEditorFoldLineCommands(): void {
-  registerEditorCommands(foldAndLineCommands);
+export function editorFoldLineCommandDeclarations(): CommandDeclaration[] {
+  return editorCommandDeclarations(foldAndLineCommands);
 }

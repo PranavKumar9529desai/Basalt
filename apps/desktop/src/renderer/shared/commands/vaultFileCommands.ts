@@ -1,5 +1,6 @@
 import {
-  commandService,
+  commandDeclaration,
+  type CommandDeclaration,
   type CommandPaletteOption,
   type CommandPaletteStep,
 } from "@workspace/commands";
@@ -28,7 +29,6 @@ import { nextFreeName } from "./naming";
 
 const ROOT_FOLDER_ID = "__vault_root__" as const;
 
-/** Canonical check for the synthetic vault-root folder id. */
 function isVaultRootFolder(id: string): boolean {
   return id === ROOT_FOLDER_ID;
 }
@@ -128,51 +128,40 @@ async function copyPath(absolute: boolean): Promise<void> {
   await clipboardService.writeText(value);
 }
 
-let registered = false;
-
-/**
- * Registers vault/file palette commands. Idempotent, like the other shared
- * command modules — `app-shell/contributions.ts` is the only caller.
- */
-export function registerVaultFileCommands(): void {
-  if (registered) return;
-  registered = true;
-
-  commandService.registerCommand(
-    "file:create-folder",
-    () => void createFolder(),
-    hasVault,
-  );
-  commandService.registerCommand(
-    "file:create-note-in-folder",
-    () => void createNote("current"),
-    hasActiveNote,
-  );
-  commandService.registerCommand(
-    "file:create-note-in-new-tab",
-    () => void createNote("tab"),
-    hasActiveNote,
-  );
-  commandService.registerCommand(
-    "file:create-note-in-split",
-    () => void createNote("split"),
-    hasActiveNote,
-  );
-  commandService.registerCommand("file:move-to-folder", undefined, hasActiveNote);
-  commandService.registerStepProvider("file:move-to-folder", createMoveFolderStep);
-  commandService.registerCommand(
-    "file:reveal-in-tree",
-    revealActiveNote,
-    hasActiveNote,
-  );
-  commandService.registerCommand(
-    "file:copy-path",
-    () => void copyPath(true),
-    hasActiveNoteAndVault,
-  );
-  commandService.registerCommand(
-    "file:copy-relative-path",
-    () => void copyPath(false),
-    hasActiveNote,
-  );
+export function vaultFileCommandDeclarations(): CommandDeclaration[] {
+  return [
+    commandDeclaration("file:create-folder", {
+      available: hasVault,
+      action: () => void createFolder(),
+    }),
+    commandDeclaration("file:create-note-in-folder", {
+      available: hasActiveNote,
+      action: () => void createNote("current"),
+    }),
+    commandDeclaration("file:create-note-in-new-tab", {
+      available: hasActiveNote,
+      action: () => void createNote("tab"),
+    }),
+    commandDeclaration("file:create-note-in-split", {
+      available: hasActiveNote,
+      action: () => void createNote("split"),
+    }),
+    commandDeclaration("file:move-to-folder", {
+      available: hasActiveNote,
+      action: () => {},
+      paletteStep: createMoveFolderStep,
+    }),
+    commandDeclaration("file:reveal-in-tree", {
+      available: hasActiveNote,
+      action: revealActiveNote,
+    }),
+    commandDeclaration("file:copy-path", {
+      available: hasActiveNoteAndVault,
+      action: () => void copyPath(true),
+    }),
+    commandDeclaration("file:copy-relative-path", {
+      available: hasActiveNote,
+      action: () => void copyPath(false),
+    }),
+  ];
 }

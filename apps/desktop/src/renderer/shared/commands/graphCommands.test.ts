@@ -1,8 +1,9 @@
+import { declareForTest } from "./testUtils";
 import { commandService } from "@workspace/commands";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useGraphControlsStore } from "../../features/graph";
 import { findLeaf, useTabsStore } from "../../features/tabs";
-import { registerWorkspaceCommands } from "./workspaceCommands";
+import { workspaceCommandDeclarations } from "./workspaceCommands";
 
 vi.mock("@workspace/platform", () => ({
   invoke: vi.fn().mockResolvedValue(undefined),
@@ -19,7 +20,7 @@ describe("local graph command", () => {
   beforeEach(() => {
     useTabsStore.getState().reset();
     useGraphControlsStore.getState().resetControls();
-    registerWorkspaceCommands();
+    declareForTest(workspaceCommandDeclarations());
   });
 
   it("graph:open-local opens a graph leaf scoped to the active note", () => {

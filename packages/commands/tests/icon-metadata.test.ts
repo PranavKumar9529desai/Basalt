@@ -28,7 +28,13 @@ describe("command icon metadata", () => {
   it("applies metadata icons to commands registered without a React node", () => {
     const service = new CommandService();
     const id = "editor:cut";
-    service.register({ id, name: "Cut", category: "Editor", callback: () => {} });
+    service.register({
+      id,
+      name: "Cut",
+      category: "Editor",
+      available: () => true,
+      action: () => {},
+    });
     const registered = service
       .getRankedCommands("")
       .find(({ command }) => command.id === id)?.command;

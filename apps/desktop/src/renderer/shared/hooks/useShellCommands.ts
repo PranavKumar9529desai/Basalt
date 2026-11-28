@@ -1,77 +1,100 @@
-import { commandService } from "@workspace/commands";
+import {
+  commandDeclaration,
+  defineCommand,
+  type CommandDeclaration,
+} from "@workspace/commands";
 import { useEffect, useRef } from "react";
-
 import { usePluginBridge } from "./usePluginBridge";
 import type { WorkspaceShellState } from "../types/workspaceShellState";
-import { registerDockCommands } from "../commands/dockCommands";
+import { commandDeclarationServices } from "@workspace/keybindings";
 import { openPeriodicNoteAt, navigatePeriodicNote } from "./usePeriodicNotes";
 
-/**
- * Registers vault-level commands that require runtime context (controller,
- * mutations, note-opening).
- *
- * Registered ONCE on mount with execution-time resolution: the handlers live
- * in a ref kept current every render, so the controller callbacks (recreated
- * each render by design) never re-run the effect — the old dependency list
- * made every Workspace render unregister + re-register all nine commands.
- */
 export function useShellCommands(ws: WorkspaceShellState) {
   usePluginBridge();
   const handlers = useRef(ws);
   handlers.current = ws;
 
   useEffect(() => {
-    // Side-dock commands (ADR-043): toggles + per-view open. Registered
-    // first so palette/keybinding lookups see them even before the
-    // vault-level commands below.
-    registerDockCommands();
-
-    /**
-     * Daily notes (ADR-046): open today's note, creating it on first use.
-     * Shared with the calendar dock — the date filename and template
-     * expansion run entirely in TS; Rust only resolves + creates-if-missing.
-     */
     const openToday = () =>
       void openPeriodicNoteAt("daily", new Date(), handlers.current.openNote);
 
-    const registrations: Array<[string, () => void]> = [
-      ["dailies:open-today", openToday],
-      ["calendar:open-today", openToday],
-      ["periodic:open-weekly", () => void openPeriodicNoteAt("weekly", new Date(), handlers.current.openNote)],
-      ["periodic:open-monthly", () => void openPeriodicNoteAt("monthly", new Date(), handlers.current.openNote)],
-      ["periodic:open-quarterly", () => void openPeriodicNoteAt("quarterly", new Date(), handlers.current.openNote)],
-      ["periodic:open-yearly", () => void openPeriodicNoteAt("yearly", new Date(), handlers.current.openNote)],
-      ["periodic:next-note", () => void navigatePeriodicNote(1, handlers.current.openNote, handlers.current.treeNodes)],
-      ["periodic:prev-note", () => void navigatePeriodicNote(-1, handlers.current.openNote, handlers.current.treeNodes)],
-      ["app:new-file", () => handlers.current.controller.createNoteInstant()],
-      [
-        "app:new-canvas",
-        () => handlers.current.controller.createCanvasInstant(),
-      ],
-      [
-        "app:new-drawing",
-        () => handlers.current.controller.createDrawingInstant(),
-      ],
-      [
-        "kanban:create-board",
-        () => handlers.current.controller.createKanbanInstant(),
-      ],
-      [
-        "calendar:new",
-        () => handlers.current.controller.createCalendarInstant(),
-      ],
-      [
-        "app:delete-file",
-        () => handlers.current.controller.handleDeleteFromCommands(),
-      ],
+    const declarations: CommandDeclaration[] = [
+      commandDeclaration("dailies:open-today", {
+        available: () => true,
+        action: openToday,
+      }),
+      commandDeclaration("calendar:open-today", {
+        available: () => true,
+        action: openToday,
+      }),
+      commandDeclaration("periodic:open-weekly", {
+        available: () => true,
+        action: () =>
+          void openPeriodicNoteAt("weekly", new Date(), handlers.current.openNote),
+      }),
+      commandDeclaration("periodic:open-monthly", {
+        available: () => true,
+        action: () =>
+          void openPeriodicNoteAt("monthly", new Date(), handlers.current.openNote),
+      }),
+      commandDeclaration("periodic:open-quarterly", {
+        available: () => true,
+        action: () =>
+          void openPeriodicNoteAt("quarterly", new Date(), handlers.current.openNote),
+      }),
+      commandDeclaration("periodic:open-yearly", {
+        available: () => true,
+        action: () =>
+          void openPeriodicNoteAt("yearly", new Date(), handlers.current.openNote),
+      }),
+      commandDeclaration("periodic:next-note", {
+        available: () => true,
+        action: () =>
+          void navigatePeriodicNote(
+            1,
+            handlers.current.openNote,
+            handlers.current.treeNodes,
+          ),
+      }),
+      commandDeclaration("periodic:prev-note", {
+        available: () => true,
+        action: () =>
+          void navigatePeriodicNote(
+            -1,
+            handlers.current.openNote,
+            handlers.current.treeNodes,
+          ),
+      }),
+      commandDeclaration("app:new-file", {
+        available: () => true,
+        action: () => handlers.current.controller.createNoteInstant(),
+      }),
+      commandDeclaration("app:new-canvas", {
+        available: () => true,
+        action: () => handlers.current.controller.createCanvasInstant(),
+      }),
+      commandDeclaration("app:new-drawing", {
+        available: () => true,
+        action: () => handlers.current.controller.createDrawingInstant(),
+      }),
+      commandDeclaration("kanban:create-board", {
+        available: () => true,
+        action: () => handlers.current.controller.createKanbanInstant(),
+      }),
+      commandDeclaration("calendar:new", {
+        available: () => true,
+        action: () => handlers.current.controller.createCalendarInstant(),
+      }),
+      commandDeclaration("app:delete-file", {
+        available: () => true,
+        action: () => handlers.current.controller.handleDeleteFromCommands(),
+      }),
     ];
-    for (const [id, handler] of registrations) {
-      commandService.registerCommand(id, handler);
-    }
+    const registrations = declarations.map((declaration) =>
+      defineCommand(declaration, commandDeclarationServices),
+    );
     return () => {
-      for (const [id] of registrations) {
-        commandService.unregister(id);
-      }
+      for (const registration of registrations) registration.dispose();
     };
   }, []);
 }

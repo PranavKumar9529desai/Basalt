@@ -81,7 +81,8 @@ export function usePluginBridge(): void {
         id: commandId,
         name,
         category,
-        callback,
+        available: () => true,
+        action: callback,
         icon: IconComponent
           ? createElement(IconComponent, { size: 16 })
           : undefined,

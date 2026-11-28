@@ -1,4 +1,4 @@
-export { registerBookmarkGroupCommands } from "./lib/commands";
+export { bookmarkGroupCommandDeclarations } from "./lib/commands";
 
 export { useBookmarksStore } from "./store";
 export type { BookmarkInput, BookmarkItem, BookmarkGroupItem } from "./types";

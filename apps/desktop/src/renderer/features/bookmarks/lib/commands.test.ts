@@ -1,9 +1,20 @@
-import { commandService } from "@workspace/commands";
+import {
+  commandService,
+  defineCommands,
+  type CommandDeclarationServices,
+} from "@workspace/commands";
 import { invoke } from "@workspace/platform";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useBookmarksStore } from "../store";
 import type { BookmarkGroupItem } from "../types";
-import { registerBookmarkGroupCommands } from "./commands";
+import { bookmarkGroupCommandDeclarations } from "./commands";
+
+
+const testCommandServices: CommandDeclarationServices = {
+  service: commandService,
+  keybindings: { register: () => ({ dispose: () => {} }) },
+};
+
 
 vi.mock("@workspace/platform", () => ({
   invoke: vi.fn().mockResolvedValue(undefined),
@@ -17,7 +28,7 @@ describe("bookmark group commands", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useBookmarksStore.setState({ items: [], collapsedGroups: {} });
-    registerBookmarkGroupCommands();
+    defineCommands(bookmarkGroupCommandDeclarations(), testCommandServices);
   });
 
   it("bookmarks:create-group adds a group and persists it to the backend", () => {

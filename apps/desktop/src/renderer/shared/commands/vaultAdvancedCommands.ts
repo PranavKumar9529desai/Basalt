@@ -1,4 +1,7 @@
-import { commandService } from "@workspace/commands";
+import {
+  commandDeclaration,
+  type CommandDeclaration,
+} from "@workspace/commands";
 import { expectSuccess, hostCommands, invoke } from "@workspace/platform";
 import {
   basename,
@@ -108,36 +111,27 @@ async function copyBasaltUri(): Promise<void> {
   await clipboardService.writeText(basaltNoteUri(note.path));
 }
 
-let registered = false;
-
-/** Registers the OS and advanced vault palette commands. Idempotent. */
-export function registerVaultAdvancedCommands(): void {
-  if (registered) return;
-  registered = true;
-
-  commandService.registerCommand(
-    "file:duplicate",
-    () => void duplicateActiveNote(),
-    hasActiveNote,
-  );
-  commandService.registerCommand(
-    "file:reveal-in-system",
-    () => void revealActiveNoteInFolder(),
-    hasActiveNoteAndVault,
-  );
-  commandService.registerCommand(
-    "file:open-in-default-app",
-    () => void openActiveNoteInSystem(),
-    hasActiveNoteAndVault,
-  );
-  commandService.registerCommand(
-    "file:open-random-note",
-    () => void openRandomNote(),
-    () => hasVault() && hasNotes(),
-  );
-  commandService.registerCommand(
-    "file:copy-basalt-uri",
-    () => void copyBasaltUri(),
-    hasActiveNote,
-  );
+export function vaultAdvancedCommandDeclarations(): CommandDeclaration[] {
+  return [
+    commandDeclaration("file:duplicate", {
+      available: hasActiveNote,
+      action: () => void duplicateActiveNote(),
+    }),
+    commandDeclaration("file:reveal-in-system", {
+      available: hasActiveNoteAndVault,
+      action: () => void revealActiveNoteInFolder(),
+    }),
+    commandDeclaration("file:open-in-default-app", {
+      available: hasActiveNoteAndVault,
+      action: () => void openActiveNoteInSystem(),
+    }),
+    commandDeclaration("file:open-random-note", {
+      available: () => hasVault() && hasNotes(),
+      action: () => void openRandomNote(),
+    }),
+    commandDeclaration("file:copy-basalt-uri", {
+      available: hasActiveNote,
+      action: () => void copyBasaltUri(),
+    }),
+  ];
 }

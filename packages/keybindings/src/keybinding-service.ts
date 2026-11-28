@@ -2,7 +2,7 @@ import type { IDisposable } from "@workspace/utils";
 /**
  * KeybindingService — Keyboard shortcut registry and dispatcher (TS service).
  *
- * Architecture: Owns all keybinding rules (from keybindings.json) and
+ * Architecture: Owns all keybinding rules (declared with their commands) and
  * evaluates "when" clauses against a mutable context map. On keydown,
  * finds the matching binding, checks its when condition, and either
  * executes a registered action or delegates to CommandService.execute().
@@ -14,7 +14,6 @@ import type { IDisposable } from "@workspace/utils";
  */
 import { commandService } from "@workspace/commands";
 import { parseHotkey, type ParsedHotkey } from "./hotkey-parser";
-import KEYBINDINGS from "./keybindings.json";
 import {
   isInputFocused,
   matchesHotkey,
@@ -45,7 +44,7 @@ export class KeybindingService {
   private unbound = new Set<string>();
 
   constructor() {
-    this.bindings = KEYBINDINGS.map((b) => ({ ...b }));
+    this.bindings = [];
     this.prepared = [];
     this.loadOverrides();
     this.rebuild();

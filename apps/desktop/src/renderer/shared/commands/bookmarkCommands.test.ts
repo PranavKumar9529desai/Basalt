@@ -1,3 +1,4 @@
+import { declareForTest } from "./testUtils";
 import { commandService } from "@workspace/commands";
 import { invoke } from "@workspace/platform";
 import { resolveIcon } from "@workspace/ui/components/icons";
@@ -6,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useBookmarksStore, type BookmarkGroupItem } from "../../features/bookmarks";
 import { useSearchStore } from "../../features/search";
 import { useTabsStore } from "../../features/tabs";
-import { registerBookmarksCommands } from "./bookmarkCommands";
+import { bookmarksCommandDeclarations } from "./bookmarkCommands";
 
 vi.mock("@workspace/platform", () => ({
   invoke: vi.fn().mockResolvedValue(undefined),
@@ -63,7 +64,7 @@ describe("bookmark grouping commands", () => {
     useTabsStore.getState().reset();
     useBookmarksStore.setState({ items: [], collapsedGroups: {} });
     useSearchStore.setState({ searchQuery: "", dockSearchQuery: "", isSearchOpen: false });
-    registerBookmarksCommands();
+    declareForTest(bookmarksCommandDeclarations());
   });
 
   it("hides context-dependent commands until their context exists", () => {

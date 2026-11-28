@@ -1,8 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@workspace/platform";
-import { commandService } from "@workspace/commands";
+import {
+  commandService,
+  defineCommands,
+  type CommandDeclarationServices,
+} from "@workspace/commands";
 import { useTemplatePickerStore } from "../store";
-import "./commands";
+import { templateCommandDeclarations } from "./commands";
+
+const testCommandServices: CommandDeclarationServices = {
+  service: commandService,
+  keybindings: { register: () => ({ dispose: () => {} }) },
+};
 
 vi.mock("@workspace/platform", () => ({
   invoke: vi.fn(),
@@ -12,6 +21,7 @@ describe("templates command palette step", () => {
   beforeEach(() => {
     useTemplatePickerStore.getState().clearRecents();
     vi.clearAllMocks();
+    defineCommands(templateCommandDeclarations(), testCommandServices);
   });
 
   it("registers templates:insert with getPaletteStep", () => {

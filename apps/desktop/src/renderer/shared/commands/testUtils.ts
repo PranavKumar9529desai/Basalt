@@ -1,3 +1,10 @@
+import type { IDisposable } from "@workspace/utils";
+import {
+  commandService,
+  defineCommands,
+  type CommandDeclaration,
+  type CommandDeclarationServices,
+} from "@workspace/commands";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { createEditorExtensions } from "@workspace/editor";
@@ -6,6 +13,16 @@ import { findLeaf, useTabsStore } from "../../features/tabs";
 import type { FlatTreeNode } from "../../features/vault";
 
 export const DEFAULT_ACTIVE_NOTE = "projects/Alpha.md";
+
+export function declareForTest(
+  declarations: CommandDeclaration[],
+  services: CommandDeclarationServices = {
+    service: commandService,
+    keybindings: { register: () => ({ dispose: () => {} }) },
+  },
+): IDisposable {
+  return defineCommands(declarations, services);
+}
 
 /** Mount a CodeMirror view registered as the active editor for `paneId`. */
 export function mountActiveEditor(doc: string, paneId: string): EditorView {

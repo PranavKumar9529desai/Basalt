@@ -8,14 +8,27 @@
  * Loaded from `app-shell/deferred.ts` next to devBenchmarks: registration is a
  * side effect of importing this module, exactly like the other dev commands.
  */
-import { commandService } from "@workspace/commands";
+import { commandDeclaration, type CommandDeclaration } from "@workspace/commands";
 import { lens } from "@workspace/editor/lens";
 import { resolveActiveController } from "../actions/activeEditor";
 import { getActiveView } from "./editorCommandContext";
 import { writeReport } from "../benchmarks/services";
 
-if (import.meta.env.DEV || __VITE_BENCH__) {
-  commandService.registerCommand("dev:lens", () => {
+export function devLensCommandDeclarations(): CommandDeclaration[] {
+  const declarations: CommandDeclaration[] = [];
+  const reg = (
+    id: string,
+    action: (...args: unknown[]) => void | Promise<void>,
+  ): void => {
+    declarations.push(
+      commandDeclaration(id as CommandDeclaration["id"], {
+        available: () => true,
+        action,
+      }),
+    );
+  };
+
+  reg("dev:lens", () => {
     const view = getActiveView();
     if (!view) return;
     const on = lens.toggle(view);
@@ -28,7 +41,7 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
     );
   });
 
-  commandService.registerCommand("dev:lens-reset", () => {
+  reg("dev:lens-reset", () => {
     if (!lens.isAttached()) {
       resolveActiveController()?.io.setStatus("lens: not attached");
       return;
@@ -37,7 +50,7 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
     resolveActiveController()?.io.setStatus("lens: measurement window reset");
   });
 
-  commandService.registerCommand("dev:lens-report", () => {
+  reg("dev:lens-report", () => {
     if (!lens.isAttached()) {
       resolveActiveController()?.io.setStatus("lens: not attached");
       return;
@@ -61,7 +74,7 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
     })();
   });
 
-  commandService.registerCommand("dev:lens-replay", () => {
+  reg("dev:lens-replay", () => {
     if (!lens.isAttached()) {
       resolveActiveController()?.io.setStatus("lens: not attached");
       return;
@@ -92,4 +105,5 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
       }
     })();
   });
+  return declarations;
 }

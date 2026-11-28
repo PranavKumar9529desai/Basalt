@@ -5,8 +5,19 @@ import {
   createEditorExtensionGroups,
   type EditorConfig,
 } from "@workspace/editor";
-import { commandService } from "@workspace/commands";
-import { registerTaskCommands } from "./commands";
+import {
+  commandService,
+  defineCommands,
+  type CommandDeclarationServices,
+} from "@workspace/commands";
+import { taskCommandDeclarations } from "./commands";
+
+
+const testCommandServices: CommandDeclarationServices = {
+  service: commandService,
+  keybindings: { register: () => ({ dispose: () => {} }) },
+};
+
 
 const config: EditorConfig = {
   onFetchLinks: async () => [],
@@ -53,7 +64,7 @@ function buildView(doc: string, anchor: number) {
 }
 
 describe("tasks:toggle with full real extension group", () => {
-  beforeEach(() => registerTaskCommands());
+  beforeEach(() => defineCommands(taskCommandDeclarations(), testCommandServices));
   afterEach(() => {
     document.body.innerHTML = "";
   });
