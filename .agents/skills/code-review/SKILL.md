@@ -35,6 +35,8 @@ Look for the originating spec, in this order:
 
 Search the repo for every file that documents how code should be written. When `CODING_STANDARDS.md` or `CONTRIBUTING.md` exists, it must be on the list.
 
+When the diff makes a performance claim, `docs/conventions/review-standards.md` is the single source of truth for the four review rules — full paired scorecard, evidence tags on causal and design claims, termination proof for bounded work, and A/B comparison before environmental attribution. It must be on the standards-source list and pasted into the Standards sub-agent prompt in full. Its rules are never duplicated into the always-loaded `AGENTS.md`.
+
 On top of whatever the repo documents, the Standards axis always carries the **smell baseline** below: a fixed set of Fowler code smells (_Refactoring_, ch.3) that applies even when a repo documents nothing. Two rules bind it:
 
 - **The repo overrides.** A documented repo standard always wins; where it endorses something the baseline would flag, suppress the smell.
@@ -59,11 +61,15 @@ Each smell reads *what it is* → *how to fix*; match it against the diff:
 
 Issue both sub-agent calls together, in the foreground, and aggregate the reports they return.
 
+**Reviewer preflight — include verbatim at the top of both sub-agent prompts, before either brief:**
+
+> Open your report with three assertions, before any finding: (1) the reviewed head from `git rev-parse HEAD`; (2) dependency state — whether this worktree was bootstrapped with a real `bun install --frozen-lockfile` (`node_modules` is a directory, not a symlink), or is unbootstrapped; (3) full-suite status — the outcome of `bun run lint`, `bun run typecheck` in `apps/desktop`, and `bun run test`, or "not run". A head that is not the reviewed head, an unbootstrapped worktree, or an unrun suite is a worktree-state observation, not a repository violation: report it as such and do not classify it as a standards or spec breach.
+
 **Standards sub-agent prompt** should include:
 
 - The full diff command and commit list.
-- The list of standards-source files you found in step 3, **plus the smell baseline from step 3** pasted in full (the sub-agent has no other access to it).
-- The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Under 400 words."
+- The list of standards-source files you found in step 3, **plus the smell baseline from step 3** pasted in full (the sub-agent has no other access to it), and **the full text of `docs/conventions/review-standards.md`**.
+- The brief: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. For a performance claim, read `docs/conventions/review-standards.md` in full and cite it by path and rule number (Rule 1 full paired scorecard, Rule 2 evidence tags, Rule 3 termination proof for bounded work, Rule 4 A/B comparison before environmental attribution) for every breach. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Never ask for a benchmark gate, assertion, phase, sampling rule or archived number to be changed. Under 400 words."
 
 **Spec sub-agent prompt** should include:
 
@@ -75,7 +81,7 @@ If the spec is missing, skip the Spec sub-agent and note this in the final repor
 
 ### 5. Aggregate
 
-Present the two reports under `## Standards` and `## Spec` headings, verbatim or lightly cleaned. Do **not** merge or rerank findings, because the two axes are deliberately separate (see _Why two axes_).
+Present the reviewer preflight assertions first (head, dependency state, full-suite status), then the two reports under `## Standards` and `## Spec` headings, verbatim or lightly cleaned. Do **not** merge or rerank findings, because the two axes are deliberately separate (see _Why two axes_).
 
 End with a one-line summary: total findings per axis, and the worst issue _within each axis_ (if any). Don't pick a single winner across axes: that's the reranking the separation exists to prevent.
 
