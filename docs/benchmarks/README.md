@@ -9,6 +9,7 @@ summary, so an archived snapshot is the durable record of a perf gate.
 
 | Date | Label | Vault | Result | Folder |
 | --- | --- | --- | --- | --- |
+| 2026-11-28 | `editor-isolation-runner` | 25k generated notes | Canonical one-command run completed; report and vault manifest archived | [`2026-11-28-editor-isolation-runner/`](./2026-11-28-editor-isolation-runner/) |
 | 2026-11-28 | `stage1-isolation` | 25k generated notes | Stage 1 dispatch floor moved; 2 ms dispatch and 16.67 ms frame gates still unmet (r2 contaminated, r4 failed, both reported) | [`2026-11-28-stage1-isolation/`](./2026-11-28-stage1-isolation/) |
 | 2026-11-27 | `lens-verify-25k` | 25k generated notes | 10/10 surfaces passed, 0 failed, 0 contaminated, 69/73 real deltas | [`2026-11-27-lens-verify-25k/`](./2026-11-27-lens-verify-25k/) |
 | 2026-11-27 | `editor-perf-after` | 25k generated notes | catastrophic editor bottlenecks removed; 2 ms dispatch and warm-switch gates still missed | [`2026-11-27-editor-perf-after/`](./2026-11-27-editor-perf-after/) |
@@ -30,3 +31,6 @@ TMPDIR="$PWD/target/bench-reports" bun scripts/bench/memory-attribution.ts \
 `target/` survives normal use but is not committed. Archive a run by copying
 that folder to `docs/benchmarks/<YYYY-MM-DD>-<label>/` and updating the table
 above. Never edit archived numbers in place; add a new snapshot and compare.
+
+For a packaged `editor-isolation` suite run, use the [canonical one-command runner](./editor-isolation-run.md)
+instead of a copied harness with a changed watched-report path.

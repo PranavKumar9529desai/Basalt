@@ -1,0 +1,13 @@
+{
+  "surface": "editor-isolation",
+  "label": "editor-isolation-r1",
+  "watchedReportPath": "/tmp/basalt-reports/bench-editor-isolation.md",
+  "reportSha256": "9cc53671daa074a0723491c8926d52a2bdce8bdfc9783df74ebf86cc19c745d9",
+  "manifestSha256": "5da9f197f8121142c37bb7bc089ade43bc9cf68083d3efd942c4bd42861c7547",
+  "vault": {
+    "version": 1,
+    "noteCount": 25000,
+    "totalBytes": 5405903,
+    "sha256": "538fcfe751519d1695d5e8540729047e7e0ef705269232d80d4ae6a32161c5ba"
+  }
+}
