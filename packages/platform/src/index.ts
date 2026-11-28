@@ -13,8 +13,13 @@
  * - `clipboard` — text, HTML and image read/write.
  * - `getCurrentWindow` — window chrome (caption buttons, focus).
  */
-import type { Suggestion } from "./generated/types/Suggestion";
+import {
+  getPlatformBridge,
+  type PlatformBridge,
+  type UnlistenFn,
+} from "./bridge";
 import type { BulkEndpoints, CoreEndpoints } from "./generated/core-contract";
+import type { Suggestion } from "./generated/types/Suggestion";
 import type { HostEndpoints } from "./hostEndpoints";
 import {
   emitIpcTiming,
@@ -23,7 +28,7 @@ import {
   type PlatformIpcTiming,
 } from "./ipcTiming";
 
-export type UnlistenFn = () => void;
+export type { PlatformBridge, UnlistenFn };
 export { setIpcTimingListener, type PlatformIpcTiming };
 
 /** Wire type of one `suggest` row (generated from the Rust struct). */
@@ -38,79 +43,10 @@ export type { TypedValue } from "./generated/types/TypedValue";
 export type { TagRenamePlan } from "./generated/types/TagRenamePlan";
 export type { ToggleTaskArgs } from "./generated/types/ToggleTaskArgs";
 
-export interface PlatformBridge {
-  readonly runtime: "electron" | "web";
-  invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T>;
-  listen<T = unknown>(
-    event: string,
-    handler: (payload: T) => void,
-  ): Promise<UnlistenFn>;
-}
-
-declare global {
-  interface Window {
-    basalt?: {
-      invoke<T = unknown>(
-        cmd: string,
-        args?: Record<string, unknown>,
-      ): Promise<T>;
-      listen<T = unknown>(
-        event: string,
-        handler: (payload: unknown) => void,
-      ): () => void;
-      platform?: string;
-      isWordMisspelled?: (word: string) => boolean;
-      getWordSuggestions?: (word: string) => string[];
-    };
-  }
-}
-
-class ElectronBridge implements PlatformBridge {
-  readonly runtime = "electron" as const;
-
-  async invoke<T = unknown>(
-    cmd: string,
-    args?: Record<string, unknown>,
-  ): Promise<T> {
-    const bridge = window.basalt;
-    if (!bridge)
-      throw new Error(`[Platform] host bridge unavailable for '${cmd}'`);
-    return bridge.invoke<T>(cmd, args);
-  }
-
-  async listen<T = unknown>(
-    event: string,
-    handler: (payload: T) => void,
-  ): Promise<UnlistenFn> {
-    const bridge = window.basalt;
-    if (!bridge)
-      throw new Error(`[Platform] host bridge unavailable for '${event}'`);
-    return bridge.listen(event, handler as (payload: unknown) => void);
-  }
-}
-
-class WebBridge implements PlatformBridge {
-  readonly runtime = "web" as const;
-
-  async invoke<T = unknown>(cmd: string): Promise<T> {
-    throw new Error(`[Platform] no host bridge; cannot invoke '${cmd}'`);
-  }
-
-  async listen<T = unknown>(
-    _event: string,
-    _handler: (payload: T) => void,
-  ): Promise<UnlistenFn> {
-    return () => {};
-  }
-}
-
-const bridge: PlatformBridge =
-  typeof window !== "undefined" && window.basalt
-    ? new ElectronBridge()
-    : new WebBridge();
+const bridge = getPlatformBridge();
 
 export function getPlatform(): PlatformBridge {
-  return bridge;
+  return getPlatformBridge();
 }
 
 export type AllEndpoints = CoreEndpoints & BulkEndpoints & HostEndpoints;
@@ -218,6 +154,23 @@ export function materializePasteAssets(
  * hop. Use this for snapshots (tree, graph); use `invoke` for control calls.
  */
 export { coreBulk } from "./corePort";
+
+export { bulk, hostCommands, queries } from "./generated/host-commands";
+export {
+  bulkId,
+  hostCommandId,
+  queryId,
+  send,
+  type BulkId,
+  type EndpointId,
+  type EndpointNamespace,
+  type HostCommandId,
+  type QueryId,
+  type RequestArgs,
+  type SendFailure,
+  type SendFailureCode,
+  type SendOutcome,
+} from "./send";
 
 /** Subscribe to a host event. The handler receives the payload, not an envelope. */
 export function listen<T = unknown>(

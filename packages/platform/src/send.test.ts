@@ -1,0 +1,180 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { FrameKind, decodeFrame, encodeFrame } from "./wire/frame";
+import type { HostEndpoint } from "./hostEndpoints";
+
+class FakeBridge {
+  readonly calls: Array<[string, unknown]> = [];
+  fail = false;
+
+  async invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+    this.calls.push([cmd, args]);
+    if (this.fail) throw new Error("host exploded");
+    return { cmd, args } as T;
+  }
+
+  listen(): () => void {
+    return () => {};
+  }
+}
+
+type MessageListener = (event: {
+  source: unknown;
+  data: unknown;
+  ports: MessagePort[];
+}) => void;
+
+class FakeWindow {
+  basalt?: FakeBridge;
+  private readonly listeners = new Set<MessageListener>();
+  private readonly ports: MessagePort[] = [];
+
+  constructor(basalt?: FakeBridge) {
+    this.basalt = basalt;
+  }
+
+  addEventListener(type: string, listener: MessageListener): void {
+    if (type === "message") this.listeners.add(listener);
+  }
+
+  removeEventListener(type: string, listener: MessageListener): void {
+    this.listeners.delete(listener);
+  }
+
+  postMessage(data: unknown): void {
+    if (data !== "basalt:core-ready") return;
+    const port = this.ports.shift();
+    if (!port) return;
+    for (const listener of this.listeners) {
+      listener({ source: this, data: "basalt:core-port", ports: [port] });
+    }
+  }
+
+  queuePort(port: MessagePort): void {
+    this.ports.push(port);
+  }
+}
+
+class FakePort {
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  onclose: (() => void) | null = null;
+  readonly sent: Uint8Array[] = [];
+
+  postMessage(message: Uint8Array): void {
+    this.sent.push(message);
+    const frame = decodeFrame(message);
+    const payload = new TextEncoder().encode("ok");
+    queueMicrotask(() =>
+      this.onmessage?.({
+        data: encodeFrame(FrameKind.Response, frame.requestId, payload),
+      }),
+    );
+  }
+
+  start(): void {}
+
+  close(): void {
+    this.onclose?.();
+  }
+}
+
+describe("send seam", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.unstubAllGlobals();
+  });
+
+  it("routes a host command through the host adapter with typed args", async () => {
+    const bridge = new FakeBridge();
+    vi.stubGlobal("window", new FakeWindow(bridge));
+    const { hostCommands } = await import("./generated/host-commands");
+
+    const outcome = await hostCommands.host_open_url({
+      url: "https://example.com",
+    });
+
+    expect(outcome).toEqual({
+      ok: true,
+      value: { cmd: "host_open_url", args: { url: "https://example.com" } },
+    });
+    expect(bridge.calls).toEqual([
+      ["host_open_url", { url: "https://example.com" }],
+    ]);
+  });
+
+  it("routes a query through the host adapter without args", async () => {
+    const bridge = new FakeBridge();
+    vi.stubGlobal("window", new FakeWindow(bridge));
+    const { queries } = await import("./generated/host-commands");
+
+    const outcome = await queries.boot();
+
+    expect(outcome.ok).toBe(true);
+    expect(bridge.calls).toEqual([["boot", undefined]]);
+  });
+
+  it("resolves a failed request to a typed failure, not an empty success", async () => {
+    const bridge = new FakeBridge();
+    bridge.fail = true;
+    vi.stubGlobal("window", new FakeWindow(bridge));
+    const { queries } = await import("./generated/host-commands");
+
+    const outcome = await queries.boot();
+
+    expect(outcome.ok).toBe(false);
+    if (!outcome.ok) {
+      expect(outcome.error).toMatchObject({
+        code: "request_failed",
+        endpoint: "boot",
+        message: "host exploded",
+      });
+    }
+  });
+
+  it("routes a bulk read over the core port, never the host router", async () => {
+    const bridge = new FakeBridge();
+    const win = new FakeWindow(bridge);
+    const port = new FakePort();
+    win.queuePort(port as unknown as MessagePort);
+    vi.stubGlobal("window", win);
+    const { bulk } = await import("./generated/host-commands");
+
+    const outcome = await bulk.get_vault_tree();
+
+    expect(outcome.ok).toBe(true);
+    expect(bridge.calls).toEqual([]);
+    expect(port.sent).toHaveLength(1);
+    const request = decodeFrame(port.sent[0]);
+    expect(request.kind).toBe(FrameKind.Request);
+    expect(new TextDecoder().decode(request.payload)).toBe("get_vault_tree");
+  });
+
+  it("rejects a bulk endpoint forced onto the host router at runtime", async () => {
+    const bridge = new FakeBridge();
+    vi.stubGlobal("window", new FakeWindow(bridge));
+    const { send, hostCommandId } = await import("./send");
+
+    const outcome = await send(
+      hostCommandId("get_vault_tree" as unknown as HostEndpoint),
+    );
+
+    expect(outcome.ok).toBe(false);
+    if (!outcome.ok) {
+      expect(outcome.error.code).toBe("bulk_on_host_router");
+    }
+    expect(bridge.calls).toEqual([]);
+  });
+
+  it("shapes a web-adapter failure once at load", async () => {
+    vi.stubGlobal("window", undefined);
+    const { hostCommands } = await import("./generated/host-commands");
+
+    const outcome = await hostCommands.host_open_url({
+      url: "https://example.com",
+    });
+
+    expect(outcome.ok).toBe(false);
+    if (!outcome.ok) {
+      expect(outcome.error.code).toBe("transport_unavailable");
+    }
+  });
+});
