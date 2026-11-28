@@ -64,9 +64,12 @@ function makeFixture(
 ) {
   const groupConfig: { parseFrontmatter?: ParseFrontmatterFn } =
     opts.parser === null ? {} : { parseFrontmatter: opts.parser ?? stubParser };
-  return testMarkdownFixture(doc, {
+  // EditorState normalizes CRLF to LF, so the cursor uses the normalized
+  // length; the raw length is rejected as outside the document.
+  const normalized = doc.replace(/\r\n/g, "\n");
+  return testMarkdownFixture(normalized, {
     renderMode: opts.renderMode,
-    selection: doc.length,
+    selection: normalized.length,
     extensions: [frontmatterBlockWidgetGroup(groupConfig)],
   });
 }
@@ -144,5 +147,32 @@ describe("frontmatter widget — live-preview pipeline", () => {
     );
     expect(replace).toBeDefined();
     expect(replace!.to).toBeGreaterThan(0);
+  });
+
+  it("mounts on a CRLF note without changing the document bytes", () => {
+    const doc = "---\r\ntitle: Hello\r\n---\r\n\r\nBody text\r\n";
+    const { state, report } = makeFixture(doc, { renderMode: "live" });
+    expect(frontmatterWidget(state)).not.toBeNull();
+    expect(report.replaces.some((r) => r.from === 0 && r.to === 20)).toBe(true);
+    expect(state.doc.toString()).toBe(doc.replace(/\r\n/g, "\n"));
+  });
+
+  it("mounts on a dot-closer block and stops at the closer", () => {
+    const doc = "---\ntitle: Hello\n...\n\nBody text";
+    const { state, report } = makeFixture(doc, { renderMode: "live" });
+    expect(frontmatterWidget(state)).not.toBeNull();
+    expect(report.replaces.some((r) => r.from === 0 && r.to === 20)).toBe(true);
+  });
+
+  it("declines padded and four-dash fences even when Lezer claims a node", () => {
+    for (const doc of [
+      "--- \ntitle: Hello\n---\nbody\n",
+      "---\ntitle: Hello\n----\nbody\n",
+      " ---\ntitle: Hello\n---\nbody\n",
+    ]) {
+      const { state, report } = makeFixture(doc, { renderMode: "live" });
+      expect(frontmatterWidget(state)).toBeNull();
+      expect(report.replaces.every((r) => r.widget !== "BlockWidget")).toBe(true);
+    }
   });
 });

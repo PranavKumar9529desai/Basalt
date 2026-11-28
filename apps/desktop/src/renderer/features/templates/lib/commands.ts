@@ -1,4 +1,5 @@
 import { findActiveMarkdownEditor, activeNoteTitle } from "@workspace/editor";
+import { hasFrontmatterOpener } from "@workspace/editor/pure";
 import { invoke } from "@workspace/platform";
 import { basenameWithoutMd } from "@workspace/ui";
 import { commandService, type CommandPaletteOption, type CommandPaletteStep } from "@workspace/commands";
@@ -31,7 +32,7 @@ export async function insertTemplate(name: string): Promise<void> {
 
   const doc = view.state.doc;
   const pos = view.state.selection.main.head;
-  const hasExistingFrontmatter = doc.line(1).text.trim() === "---";
+  const hasExistingFrontmatter = hasFrontmatterOpener(doc.toString());
 
   if (frontmatter && !hasExistingFrontmatter && pos > 0) {
     // Hoist properties to the top; put the body at the cursor. Two dispatches

@@ -17,7 +17,7 @@ describe("splitTemplateFrontmatter", () => {
     expect(result.frontmatter).toBe(
       "---\ntags:\n  - project\nstatus: active\n---",
     );
-    expect(result.body).toBe("\n# {{title}}\n\nbody");
+    expect(result.body).toBe("# {{title}}\n\nbody");
   });
 
   it("handles a trailing newline after the closing fence", () => {
@@ -25,13 +25,13 @@ describe("splitTemplateFrontmatter", () => {
       "---\ncreated: 2026-09-07\n---\n\n# Title\n",
     );
     expect(result.frontmatter).toBe("---\ncreated: 2026-09-07\n---");
-    expect(result.body).toBe("\n# Title\n");
+    expect(result.body).toBe("# Title\n");
   });
 
-  it("returns frontmatter-only templates with an empty body", () => {
+  it("treats a closer at EOF as body, not a frontmatter block", () => {
     const result = splitTemplateFrontmatter("---\ntags: [a]\n---");
-    expect(result.frontmatter).toBe("---\ntags: [a]\n---");
-    expect(result.body).toBe("");
+    expect(result.frontmatter).toBeNull();
+    expect(result.body).toBe("---\ntags: [a]\n---");
   });
 
   it("treats an indented block as body, not frontmatter", () => {

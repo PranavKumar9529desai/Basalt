@@ -1,6 +1,10 @@
 export {
+  frontmatterBounds,
+  hasFrontmatterOpener,
   hasLeadingFrontmatter,
   splitLeadingFrontmatter,
+  strictFenceLine,
+  type FrontmatterBounds,
 } from "./frontmatter";
 
 export {

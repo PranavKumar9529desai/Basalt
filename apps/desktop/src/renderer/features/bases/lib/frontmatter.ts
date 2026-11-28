@@ -1,3 +1,4 @@
+import { frontmatterBounds } from "@workspace/editor/pure";
 import type { BaseCellValue } from "../types";
 
 /**
@@ -12,27 +13,20 @@ interface Block {
   start: number;
   /** Index at the start of the closing fence line. */
   end: number;
-  /** Body lines between the fences, unmodified. */
+  /** Body lines between the fences, without their line endings. */
   lines: string[];
+  /** Line ending of the block, reused for every rewritten line. */
+  eol: string;
 }
 
 function blockSpan(content: string): Block | null {
-  const firstNewline = content.indexOf("\n");
-  if (firstNewline === -1) return null;
-  if (content.slice(0, firstNewline) !== "---") return null;
-  const start = firstNewline + 1;
-  const lines: string[] = [];
-  let index = start;
-  for (;;) {
-    const lineEnd = content.indexOf("\n", index);
-    const text = content.slice(index, lineEnd);
-    if (lineEnd === -1) return null;
-    if (text === "---" || text === "...") {
-      return { start, end: index, lines };
-    }
-    lines.push(text);
-    index = lineEnd + 1;
-  }
+  const bounds = frontmatterBounds(content);
+  if (!bounds) return null;
+  const yaml = content.slice(bounds.openEnd, bounds.closeStart);
+  const eol = yaml.includes("\r\n") ? "\r\n" : "\n";
+  const lines = yaml.split(eol);
+  if (lines[lines.length - 1] === "") lines.pop();
+  return { start: bounds.openEnd, end: bounds.closeStart, lines, eol };
 }
 
 function findLineIndex(lines: string[], key: string): number {
@@ -79,13 +73,15 @@ export function upsertFrontmatterProperty(
   if (!serialized) return removeFrontmatterProperty(content, key);
   const block = blockSpan(content);
   if (!block) {
-    return `---\n${key}: ${serialized}\n---\n${content}`;
+    const bom = content.startsWith("\uFEFF") ? 1 : 0;
+    const eol = content.includes("\r\n") ? "\r\n" : "\n";
+    return `${content.slice(0, bom)}---${eol}${key}: ${serialized}${eol}---${eol}${content.slice(bom)}`;
   }
   const lines = [...block.lines];
   const index = findLineIndex(lines, key);
   if (index === -1) lines.push(`${key}: ${serialized}`);
   else lines[index] = `${key}: ${serialized}`;
-  const body = lines.length > 0 ? `${lines.join("\n")}\n` : "";
+  const body = lines.length > 0 ? `${lines.join(block.eol)}${block.eol}` : "";
   return `${content.slice(0, block.start)}${body}${content.slice(block.end)}`;
 }
 
@@ -96,6 +92,6 @@ export function removeFrontmatterProperty(content: string, key: string): string 
   const lines = block.lines.filter(
     (line) => !line.toLowerCase().startsWith(`${key.toLowerCase()}:`),
   );
-  const body = lines.length > 0 ? `${lines.join("\n")}\n` : "";
+  const body = lines.length > 0 ? `${lines.join(block.eol)}${block.eol}` : "";
   return `${content.slice(0, block.start)}${body}${content.slice(block.end)}`;
 }
