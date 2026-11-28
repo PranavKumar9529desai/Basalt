@@ -1,6 +1,7 @@
 import { expectSuccess, hostCommands } from "@workspace/platform";
 import { editorControllerRegistry } from "../../features/editor";
 import { flushWorkspaceSaveNow } from "../hooks/workspacePersistence";
+import type { FlushVerdict } from "../services/workspaceSnapshotWriter";
 import { workingCopyRegistry } from "@workspace/views";
 
 /**
@@ -9,7 +10,8 @@ import { workingCopyRegistry } from "@workspace/views";
  * The webview is the only owner of unsaved edits (up to the 2s autosave
  * debounce) and of the workspace snapshot (400ms debounce), so the first close
  * request is intercepted by Rust and re-broadcast as `app://request-close`.
- * A hung save must not make the app unquittable, hence the ceiling.
+ * The ceiling is the caller's explicit acknowledgement of a hung save: a
+ * failed verdict from a completed save keeps the window open.
  */
 const QUIT_FLUSH_TIMEOUT_MS = 1500;
 
@@ -17,24 +19,37 @@ const QUIT_FLUSH_TIMEOUT_MS = 1500;
  * Persist everything the webview owns, then let Rust close the window.
  *
  * Order matters: documents first (losing a document is worse than losing a
- * layout), then the workspace snapshot, which already serializes the current
- * tab state.
+ * layout), then the workspace snapshot, whose verdict decides whether close
+ * is safe.
  */
 export async function flushBeforeQuit(): Promise<void> {
+  let verdict: FlushVerdict | undefined;
+
   try {
-    await Promise.race([
+    verdict = await Promise.race([
       (async () => {
         await Promise.all([
           editorControllerRegistry.flushAllDirty(),
           workingCopyRegistry.flushAllDirty(),
         ]);
-        await flushWorkspaceSaveNow({ immediate: true });
+        return flushWorkspaceSaveNow({ immediate: true });
       })(),
-      new Promise<void>((resolve) => setTimeout(resolve, QUIT_FLUSH_TIMEOUT_MS)),
+      new Promise<undefined>((resolve) =>
+        setTimeout(() => resolve(undefined), QUIT_FLUSH_TIMEOUT_MS),
+      ),
     ]);
   } catch (error) {
     console.error("[quit] flush before close failed:", error);
   }
+
+  if (verdict?.status === "failed") {
+    console.error(
+      "[quit] workspace snapshot was not persisted; keeping the window open",
+      verdict.reason,
+    );
+    return;
+  }
+
   try {
     expectSuccess(await hostCommands.flush_and_close());
   } catch (error) {

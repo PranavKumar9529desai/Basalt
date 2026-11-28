@@ -94,6 +94,8 @@ export interface Command extends Omit<CommandMetadata, "icon"> {
    * Backwards compatible with legacy 0-arg `() => boolean` checks.
    */
   checkCallback?: CommandCheckCallback;
+  available?: () => boolean;
+  action?: (...args: unknown[]) => void | Promise<void>;
   getPaletteStep?: () => CommandPaletteStep;
   /** Command stays available in reading (preview) mode. Default false. */
   allowPreview?: boolean;

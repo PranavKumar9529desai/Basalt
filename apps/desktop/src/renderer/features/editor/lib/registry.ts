@@ -131,7 +131,7 @@ class EditorControllerRegistry {
   /**
    * Re-key every pane's document cache for a rename/move.
    *
-   * Must run BEFORE the store's `updateTabPaths` bumps `persistVersion`: prune
+   * Must run BEFORE the repoint seam updates tabs and bumps `persistVersion`: prune
    * is driven by that bump and would otherwise see the old path as "no longer
    * open" and drop the document (losing undo, cursor and any pending edits)
    * before the editor ever learns about the new path.
