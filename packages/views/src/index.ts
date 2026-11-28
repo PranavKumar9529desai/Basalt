@@ -76,5 +76,6 @@ export {
 
 export {
   bumpVaultRevision,
+  subscribeVaultRevision,
   useVaultRevision,
 } from "./lib/vaultRevision";

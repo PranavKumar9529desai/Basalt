@@ -3,12 +3,27 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
 import type { FlatTreeNode } from "../../features/vault";
 import type { TabModel } from "../../features/tabs";
+import { useTabsStore } from "../../features/tabs";
 import type { UseVaultMutationsReturn } from "../../features/vault";
 import type { UseVaultControllerReturn } from "../../features/vault";
-import type { TabsState } from "../../features/tabs";
 import type { LeafMode } from "@workspace/utils";
 
 import { useWorkspace } from "./useWorkspace";
+
+vi.mock("@workspace/views", () => ({
+  viewRegistry: {
+    viewTypeForPath: () => "markdown",
+    getBySide: () => [],
+    get: () => undefined,
+    getAll: () => [],
+    register: vi.fn(),
+    unregister: vi.fn(),
+  },
+  viewStateRegistry: {
+    harvest: () => undefined,
+    register: () => ({ dispose: () => {} }),
+  },
+}));
 
 vi.mock("../../features/vault/hooks/useVaultMutations", () => ({
   useVaultMutations: vi.fn(),
@@ -16,21 +31,12 @@ vi.mock("../../features/vault/hooks/useVaultMutations", () => ({
 vi.mock("../../features/vault/hooks/useVaultController", () => ({
   useVaultController: vi.fn(),
 }));
-const tabState = vi.hoisted(() => ({
-  activeTab: null as TabModel | null,
-}));
-
-vi.mock("../../features/tabs", () => ({
-  useTabsStore: Object.assign(() => tabState.activeTab, { getState: vi.fn() }),
-  selectActiveTab: () => tabState.activeTab,
-}));
 vi.mock("@workspace/platform", () => ({
   invoke: vi.fn(),
 }));
 
 import { useVaultMutations } from "../../features/vault";
 import { useVaultController } from "../../features/vault";
-import { useTabsStore } from "../../features/tabs";
 import { invoke } from "@workspace/platform";
 
 interface EditorInterface {
@@ -54,13 +60,14 @@ interface CapturedControllerOpts {
     closeNote: () => void;
   };
   onFileOpen: (node: FlatTreeNode, mode: LeafMode) => void;
-  onPathsMoved: (sourcePaths: string[], destinationPath: string) => void;
+  onPathsMoved: (
+    sourcePaths: string[],
+    destinationPath: string,
+  ) => Promise<boolean>;
 }
 
 function makeEditor(
-  overrides: Partial<
-    Pick<EditorInterface, "activeNote" | "activeNoteTab">
-  > = {},
+  overrides: Partial<Pick<EditorInterface, "activeNote" | "activeNoteTab">> = {},
 ): MockEditor {
   return {
     activeNote: null,
@@ -74,28 +81,23 @@ interface SetupOpts {
   vaultPath?: string | null;
   editor?: Partial<Pick<EditorInterface, "activeNote" | "activeNoteTab">>;
   pendingDeletePaths?: string[];
-  tabs?: Record<string, unknown>;
+  tabs?: Array<{ path: string; title?: string }>;
+  moveSucceeds?: boolean;
 }
 
 function setup(opts: SetupOpts = {}) {
+  useTabsStore.getState().reset();
+  const tabIds = (opts.tabs ?? []).map((tab) =>
+    useTabsStore.getState().openTab(tab),
+  );
   const editor = makeEditor(opts.editor);
-  tabState.activeTab =
-    opts.editor?.activeNoteTab ??
-    (opts.editor?.activeNote
-      ? ({
-          id: "tab-active",
-          path: opts.editor.activeNote.path,
-          title: opts.editor.activeNote.name,
-          viewType: "markdown",
-          isPinned: false,
-          isDirty: false,
-          createdAt: 0,
-          lastAccessedAt: 0,
-        } as TabModel)
-      : null);
 
+  const movePaths = vi
+    .fn()
+    .mockResolvedValue(opts.moveSucceeds ?? true);
   vi.mocked(useVaultMutations).mockReturnValue({
     pendingDeletePaths: opts.pendingDeletePaths ?? [],
+    movePaths,
   } as unknown as UseVaultMutationsReturn);
 
   const handleConfirmDelete = vi.fn().mockResolvedValue(undefined);
@@ -105,16 +107,7 @@ function setup(opts: SetupOpts = {}) {
     handleConfirmDelete,
   } as unknown as UseVaultControllerReturn);
 
-  const updateTabPaths = vi.fn();
-  const closeTab = vi.fn();
-  vi.mocked(useTabsStore.getState).mockReturnValue({
-    tabs: opts.tabs ?? {},
-    updateTabPaths,
-    closeTab,
-  } as unknown as TabsState);
-
   const refreshTree = vi.fn().mockResolvedValue(undefined);
-
   const openNote = vi.fn().mockResolvedValue(null);
   const { result } = renderHook(() =>
     useWorkspace({
@@ -126,7 +119,10 @@ function setup(opts: SetupOpts = {}) {
       refreshTree,
       editor,
       openNote,
-      mutations: { pendingDeletePaths: opts.pendingDeletePaths ?? [] } as unknown as UseVaultMutationsReturn,
+      mutations: {
+        pendingDeletePaths: opts.pendingDeletePaths ?? [],
+        movePaths,
+      } as unknown as UseVaultMutationsReturn,
     }),
   );
 
@@ -136,12 +132,16 @@ function setup(opts: SetupOpts = {}) {
     result,
     editor,
     handleConfirmDelete,
-    updateTabPaths,
-    closeTab,
     controllerOpts,
     refreshTree,
     openNote,
+    movePaths,
+    tabIds,
   };
+}
+
+function pathOf(id: string): string | undefined {
+  return useTabsStore.getState().tabs[id]?.path;
 }
 
 const node = (path: string, name: string) =>
@@ -177,8 +177,10 @@ describe("useWorkspace", () => {
   });
 
   describe("renameNote", () => {
-    it("refreshes the tree and repoints the tab on success, returning the new path", async () => {
-      const { result, refreshTree, updateTabPaths } = setup();
+    it("repoints the tab in place, refreshes the tree once, and returns the new path", async () => {
+      const { result, refreshTree, tabIds } = setup({
+        tabs: [{ path: "old.md" }],
+      });
       vi.mocked(invoke).mockResolvedValue({
         path: "renamed.md",
         name: "renamed",
@@ -192,13 +194,14 @@ describe("useWorkspace", () => {
 
       expect(out).toEqual({ ok: true, path: "renamed.md" });
       expect(refreshTree).toHaveBeenCalledTimes(1);
-      expect(updateTabPaths).toHaveBeenCalledWith([
-        { from: "old.md", to: "renamed.md" },
-      ]);
+      expect(pathOf(tabIds[0])).toBe("renamed.md");
+      expect(useTabsStore.getState().tabs[tabIds[0]]?.title).toBe("renamed");
     });
 
     it("returns {ok:false} with the backend error and does not touch tabs or tree on failure", async () => {
-      const { result, refreshTree, updateTabPaths } = setup();
+      const { result, refreshTree, tabIds } = setup({
+        tabs: [{ path: "old.md" }],
+      });
       vi.mocked(invoke).mockRejectedValue(
         new Error("a note named 'old' already exists"),
       );
@@ -213,7 +216,39 @@ describe("useWorkspace", () => {
         error: "a note named 'old' already exists",
       });
       expect(refreshTree).not.toHaveBeenCalled();
-      expect(updateTabPaths).not.toHaveBeenCalled();
+      expect(pathOf(tabIds[0])).toBe("old.md");
+    });
+  });
+
+  describe("renameNode", () => {
+    it("repoints every descendant from a folder rename's backend move list", async () => {
+      const { result, refreshTree, tabIds } = setup({
+        tabs: [
+          { path: "src/a.md" },
+          { path: "src/nested/b.md" },
+          { path: "other/c.md" },
+        ],
+      });
+      vi.mocked(invoke).mockResolvedValue({
+        path: "renamed-src",
+        name: "renamed-src",
+        updated_files: [],
+        moved: [
+          ["src/a.md", "renamed-src/a.md"],
+          ["src/nested/b.md", "renamed-src/nested/b.md"],
+        ],
+      });
+
+      const out = await result.current.renameNode(
+        { path: "src", name: "src", isFolder: true },
+        "renamed-src",
+      );
+
+      expect(out).toEqual({ ok: true, path: "renamed-src" });
+      expect(pathOf(tabIds[0])).toBe("renamed-src/a.md");
+      expect(pathOf(tabIds[1])).toBe("renamed-src/nested/b.md");
+      expect(pathOf(tabIds[2])).toBe("other/c.md");
+      expect(refreshTree).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -234,6 +269,7 @@ describe("useWorkspace", () => {
       const { editor, controllerOpts } = setup({
         editor: { activeNoteTab: null },
       });
+      useTabsStore.setState({ activePaneId: "pane-none" as never });
       controllerOpts.editor.closeNote();
       expect(editor.closeTab).not.toHaveBeenCalled();
     });
@@ -250,76 +286,85 @@ describe("useWorkspace", () => {
   });
 
   describe("handlePathsMoved", () => {
-    const tabs = {
-      t1: { id: "t1", path: "src/a.md" },
-      t2: { id: "t2", path: "src/b/c.md" },
-      t3: { id: "t3", path: "other/d.md" },
-    };
-
-    it("repoints nested tab paths under the destination without changing ids", () => {
-      const { controllerOpts, updateTabPaths } = setup({ tabs });
-      controllerOpts.onPathsMoved(["src"], "moved");
-      expect(updateTabPaths).toHaveBeenCalledWith([
-        { from: "src/a.md", to: "moved/a.md" },
-        { from: "src/b/c.md", to: "moved/b/c.md" },
-      ]);
-      // t3 has no source match, and updateTabPaths carries only from/to (ids survive)
-      expect(updateTabPaths.mock.calls[0][0]).toHaveLength(2);
-    });
-
-    it("treats an empty destination as the vault root", () => {
-      const { controllerOpts, updateTabPaths } = setup({ tabs });
-      controllerOpts.onPathsMoved(["src"], "");
-      expect(updateTabPaths).toHaveBeenCalledWith([
-        { from: "src/a.md", to: "a.md" },
-        { from: "src/b/c.md", to: "b/c.md" },
-      ]);
-    });
-
-    it("matches an exact source path, not only a startsWith prefix", () => {
-      const { controllerOpts, updateTabPaths } = setup({
-        tabs: { t4: { id: "t4", path: "src" } },
+    it("repoints nested tab paths under the destination without changing ids", async () => {
+      const { controllerOpts, movePaths, refreshTree, tabIds } = setup({
+        tabs: [
+          { path: "src/a.md" },
+          { path: "src/b/c.md" },
+          { path: "other/d.md" },
+        ],
       });
-      controllerOpts.onPathsMoved(["src"], "moved");
-      expect(updateTabPaths).toHaveBeenCalledWith([
-        { from: "src", to: "moved/src" },
-      ]);
+
+      expect(await controllerOpts.onPathsMoved(["src"], "moved")).toBe(true);
+
+      expect(movePaths).toHaveBeenCalledWith(["src"], "moved");
+      expect(pathOf(tabIds[0])).toBe("moved/a.md");
+      expect(pathOf(tabIds[1])).toBe("moved/b/c.md");
+      expect(pathOf(tabIds[2])).toBe("other/d.md");
+      expect(Object.keys(useTabsStore.getState().tabs)).toHaveLength(3);
+      expect(refreshTree).toHaveBeenCalledTimes(1);
     });
 
-    it("repoints relative tab paths without a vault-root join", () => {
-      const { controllerOpts, updateTabPaths } = setup({
+    it("treats an empty destination as the vault root", async () => {
+      const { controllerOpts, tabIds } = setup({
+        tabs: [{ path: "src/a.md" }, { path: "src/b/c.md" }],
+      });
+
+      await controllerOpts.onPathsMoved(["src"], "");
+
+      expect(pathOf(tabIds[0])).toBe("a.md");
+      expect(pathOf(tabIds[1])).toBe("b/c.md");
+    });
+
+    it("matches an exact source path, not only a descendant prefix", async () => {
+      const { controllerOpts, tabIds } = setup({ tabs: [{ path: "src" }] });
+
+      await controllerOpts.onPathsMoved(["src"], "moved");
+
+      expect(pathOf(tabIds[0])).toBe("moved/src");
+    });
+
+    it("repoints relative tab paths without a vault-root join", async () => {
+      const { controllerOpts, tabIds } = setup({
         vaultPath: null,
-        tabs,
+        tabs: [{ path: "src/a.md" }],
       });
-      controllerOpts.onPathsMoved(["src"], "moved");
-      expect(updateTabPaths).toHaveBeenCalledWith([
-        { from: "src/a.md", to: "moved/a.md" },
-        { from: "src/b/c.md", to: "moved/b/c.md" },
-      ]);
+
+      await controllerOpts.onPathsMoved(["src"], "moved");
+
+      expect(pathOf(tabIds[0])).toBe("moved/a.md");
     });
 
-    it("does not call updateTabPaths when no tab matches a source", () => {
-      const { controllerOpts, updateTabPaths } = setup({ tabs });
-      controllerOpts.onPathsMoved(["nowhere"], "moved");
-      expect(updateTabPaths).not.toHaveBeenCalled();
+    it("leaves tab paths alone when the move fails", async () => {
+      const { controllerOpts, refreshTree, tabIds } = setup({
+        tabs: [{ path: "src/a.md" }],
+        moveSucceeds: false,
+      });
+
+      expect(await controllerOpts.onPathsMoved(["src"], "moved")).toBe(false);
+
+      expect(pathOf(tabIds[0])).toBe("src/a.md");
+      expect(refreshTree).toHaveBeenCalledTimes(1);
     });
   });
 
   describe("handleConfirmDeleteWithTabs", () => {
     it("closes tabs by path match after confirming delete", async () => {
-      const { result, closeTab, handleConfirmDelete } = setup({
+      const { result, handleConfirmDelete, tabIds } = setup({
+        tabs: [
+          { path: "del/a.md" },
+          { path: "keep.md" },
+          { path: "del/b.md" },
+        ],
         pendingDeletePaths: ["del/a.md", "del/b.md"],
-        tabs: {
-          t1: { id: "t1", path: "del/a.md" },
-          t2: { id: "t2", path: "keep.md" },
-          t3: { id: "t3", path: "del/b.md" },
-        },
       });
+
       await result.current.handleConfirmDeleteWithTabs();
+
       expect(handleConfirmDelete).toHaveBeenCalledTimes(1);
-      expect(closeTab).toHaveBeenCalledWith("t1", { force: true });
-      expect(closeTab).toHaveBeenCalledWith("t3", { force: true });
-      expect(closeTab).not.toHaveBeenCalledWith("t2", { force: true });
+      expect(useTabsStore.getState().tabs[tabIds[0]]).toBeUndefined();
+      expect(useTabsStore.getState().tabs[tabIds[1]]).toBeDefined();
+      expect(useTabsStore.getState().tabs[tabIds[2]]).toBeUndefined();
     });
   });
 });

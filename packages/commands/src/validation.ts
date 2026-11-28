@@ -1,0 +1,78 @@
+import type { CommandDeclaration } from "./declaration";
+import { resolveIconName } from "./icons";
+import type { CommandMetadata } from "./types";
+
+export type CommandDiagnosticCode =
+  | "manifest-id-without-handler"
+  | "handler-without-manifest-id"
+  | "unknown-icon"
+  | "duplicate-command-id"
+  | "unknown-keybinding-target";
+
+export interface CommandDiagnostic {
+  code: CommandDiagnosticCode;
+  id: string;
+  message: string;
+}
+
+export interface CommandValidationInput {
+  manifest: readonly CommandMetadata[];
+  declarations: readonly CommandDeclaration[];
+  keybindings: readonly { key: string; command?: string; action?: string }[];
+}
+
+export function validateCommandDeclarations(
+  input: CommandValidationInput,
+): CommandDiagnostic[] {
+  const diagnostics: CommandDiagnostic[] = [];
+  const manifestIds = new Set(input.manifest.map((entry) => entry.id));
+  const declared = new Set<string>();
+
+  for (const declaration of input.declarations) {
+    const id = declaration.id;
+    if (declared.has(id)) {
+      diagnostics.push({
+        code: "duplicate-command-id",
+        id,
+        message: `Command "${id}" is declared more than once.`,
+      });
+    }
+    declared.add(id);
+    if (!manifestIds.has(id)) {
+      diagnostics.push({
+        code: "handler-without-manifest-id",
+        id,
+        message: `Command "${id}" has no manifest entry.`,
+      });
+    }
+    if (!resolveIconName(declaration.icon)) {
+      diagnostics.push({
+        code: "unknown-icon",
+        id,
+        message: `Command "${id}" names an unknown icon "${declaration.icon}".`,
+      });
+    }
+  }
+
+  for (const id of manifestIds) {
+    if (!declared.has(id)) {
+      diagnostics.push({
+        code: "manifest-id-without-handler",
+        id,
+        message: `Manifest command "${id}" has no handler declaration.`,
+      });
+    }
+  }
+
+  for (const binding of input.keybindings) {
+    if (binding.command && !declared.has(binding.command)) {
+      diagnostics.push({
+        code: "unknown-keybinding-target",
+        id: binding.command,
+        message: `Keybinding "${binding.key}" targets undeclared command "${binding.command}".`,
+      });
+    }
+  }
+
+  return diagnostics;
+}

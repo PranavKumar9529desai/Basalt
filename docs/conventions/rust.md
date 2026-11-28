@@ -102,8 +102,9 @@ to keep files readable, errors honest, and hot paths fast. Full rationale in
 `ChangeSink`. The host `ChangePublisher` coalesces app and external changes
 over a short window and emits a single `vault://batch-file-changed`
 `VaultChangeBatch` carrying `{ generation, revision, origin, changes, flags }`.
-`AppEventBridge` is the only renderer ingress and fans the batch out to the
-derived stores.
+`AppEventBridge` is the only renderer ingress. Its vault-change ingress owns
+owner registration and dispatches each revisioned batch once to every
+registered `{ apply, reset, revalidate }` owner.
 
 - Report the delta where the mutation happens; emit only in the host
   (`basalt-vault` stays host-free).
@@ -114,8 +115,8 @@ derived stores.
 - The revision is assigned where the batch is emitted — never earlier — so two
   concurrent batches cannot deliver out of order.
 - `vault://batch-file-changed` is the single topic for both origins; the
-  renderer splits `vault:notes-changed` (app) from `vault:files-changed`
-  (external). ADR-063 self-write suppression is untouched.
+  renderer publishes one revisioned `vault:changed` batch and owners decide
+  relevance from its changes. ADR-063 self-write suppression is untouched.
 
 ### 12.1 File & function budgets
 

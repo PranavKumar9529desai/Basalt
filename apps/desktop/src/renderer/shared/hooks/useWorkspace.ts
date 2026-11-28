@@ -21,13 +21,14 @@ import { invoke } from "@workspace/platform";
 import type { OpenNoteOptions, RenameResult } from "@workspace/views";
 import type { TabModel } from "../../features/tabs";
 import { useTabsStore } from "../../features/tabs";
-import { editorControllerRegistry } from "../../features/editor";
 import { resolveActiveTab } from "../actions/activeEditor";
 import type { FlatTreeNode } from "../../features/vault";
 import type { LeafMode } from "@workspace/utils";
 import { useVaultController } from "../../features/vault";
 import type { UseVaultMutationsReturn } from "../../features/vault";
 import { basename, isMarkdownPath } from "@workspace/ui";
+import { joinPath, segmentsOf } from "@workspace/utils";
+import { repointPaths, type PathMove } from "../actions/repointPaths";
 import { useActiveNote } from "./useActiveNote";
 
 interface NoteSelection {
@@ -132,71 +133,57 @@ export function useWorkspace({
     [activeNote, loadNote, closeNote],
   );
 
-  // Repoint open tabs after a move/paste. Tab ids are stable; only path
-  // and title change, so leaf EditorState caches (keyed by id) — including
-  // unsaved edits in dirty tabs — survive the move.
+  // Cut/paste move. The backend move runs inside the seam, after dirty buffers
+  // are flushed, and the seam performs the repoint and tree refresh once.
   const handlePathsMoved = useCallback(
-    (sourcePaths: string[], destinationPath: string) => {
-      const state = useTabsStore.getState();
-      const moves: Array<{ from: string; to: string }> = [];
-      for (const tab of Object.values(state.tabs)) {
-        const source = sourcePaths.find(
-          (path) => tab.path === path || tab.path.startsWith(`${path}/`),
-        );
+    async (sourcePaths: string[], destinationPath: string): Promise<boolean> => {
+      const moves: PathMove[] = [];
+      for (const tab of Object.values(useTabsStore.getState().tabs)) {
+        const source = sourcePaths.find((path) => {
+          const from = segmentsOf(path);
+          const tabSegments = segmentsOf(tab.path);
+          return (
+            from.length > 0 &&
+            from.length <= tabSegments.length &&
+            from.every((segment, index) => tabSegments[index] === segment)
+          );
+        });
         if (!source) continue;
-        const suffix = tab.path.slice(source.length) || `/${basename(source)}`;
+        const suffix =
+          segmentsOf(tab.path).slice(segmentsOf(source).length).join("/") ||
+          basename(source);
         moves.push({
           from: tab.path,
-          to: `${destinationPath}${suffix}`.replace(/^\/+/, ""),
+          to: joinPath(destinationPath, suffix),
         });
       }
-      if (moves.length > 0) {
-        // Re-key the editor caches BEFORE the store repoints tabs: the repoint
-        // bumps persistVersion, which runs prune synchronously, and prune would
-        // otherwise drop the old path's cached document.
-        editorControllerRegistry.rekeyPaths(moves);
-        state.updateTabPaths(moves);
-      }
+      let moved = false;
+      await repointPaths(async () => {
+        moved = await mutations.movePaths(sourcePaths, destinationPath);
+        return moved ? moves : [];
+      }, refreshTree);
+      return moved;
     },
-    [],
+    [mutations, refreshTree],
   );
 
-  // Shared rename-and-repoint: invoke the backend rename, refresh the tree,
-  // repoint any open tabs tracking the renamed path, and return the result.
   // Both rename entry points (tree context-menu + inline title) route through
-  // this so the refresh/repoint logic lives in one place.
+  // one seam so a new caller cannot skip the flush-before-move ordering.
   const renameAndRepoint = useCallback(
     async (
       oldPath: string,
       invokeRename: () => Promise<RenameNodeResult>,
     ): Promise<RenameResult> => {
       try {
-        // Flush the document BEFORE the move lands: afterwards the old path no
-        // longer resolves, so a pending autosave would fail against a dead path
-        // (or be captured against the wrong one) and strand the edits.
-        await editorControllerRegistry.flushPathIfDirty(oldPath);
-        const result = await invokeRename();
-        const state = useTabsStore.getState();
-        const moves: Array<{ from: string; to: string }> = [
-          { from: oldPath, to: result.path },
-        ];
-        if (result.moved) {
-          moves.push(...result.moved.map(([from, to]) => ({ from, to })));
-        }
-        if (moves.length > 0) {
-          // Cache re-key first (see handlePathsMoved): this also moves the
-          // pending save bookkeeping off the dead path.
-          editorControllerRegistry.rekeyPaths(moves);
-          state.updateTabPaths(moves);
-        }
-        // The rename already happened on disk; a failed tree refresh must not
-        // leave tabs and editor caches pointing at the dead path.
-        await refreshTree().catch((error) => {
-          console.error(
-            "[rename] tree refresh failed after a successful move:",
-            error,
-          );
-        });
+        let result!: RenameNodeResult;
+        await repointPaths(async () => {
+          result = await invokeRename();
+          const moves: PathMove[] = [{ from: oldPath, to: result.path }];
+          if (result.moved) {
+            moves.push(...result.moved.map(([from, to]) => ({ from, to })));
+          }
+          return moves;
+        }, refreshTree);
         return { ok: true, path: result.path };
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
@@ -256,8 +243,8 @@ export function useWorkspace({
     const deletedPaths = [...mutations.pendingDeletePaths];
     await handleConfirmDelete();
 
-    // Close by path match: a moved tab keeps its id while updateTabPaths
-    // repoints its path, so an id never names a path.
+    // Close by path match: a moved tab keeps its id while the repoint seam
+    // changes its path, so an id never names a path.
     const state = useTabsStore.getState();
     for (const tab of Object.values(state.tabs)) {
       if (deletedPaths.includes(tab.path)) {
