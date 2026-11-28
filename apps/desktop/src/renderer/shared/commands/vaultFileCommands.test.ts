@@ -11,7 +11,14 @@ import { note, openActiveNote } from "./testUtils";
 
 vi.mock("@workspace/platform", () => ({
   invoke: vi.fn(),
-  coreBulk: vi.fn().mockResolvedValue([]),
+  bulk: {
+    get_vault_tree: vi
+      .fn()
+      .mockResolvedValue({ ok: true, value: new Uint8Array(0) }),
+    get_graph: vi
+      .fn()
+      .mockResolvedValue({ ok: true, value: new Uint8Array(0) }),
+  },
   clipboard: { writeText: vi.fn() },
 }));
 

@@ -9,14 +9,13 @@ import { basename, dirname, type LeafMode } from "@workspace/ui";
 import { joinPath } from "@workspace/utils";
 import { resolveIcon } from "@workspace/ui/components/icons";
 import { createElement } from "react";
-import { editorControllerRegistry } from "../../features/editor";
 import {
   refreshVaultTree,
   useVaultTreeStore,
   type CreateNoteResult,
 } from "../../features/vault";
-import { useTabsStore } from "../../features/tabs";
 import { absoluteVaultPath } from "../actions/absoluteVaultPath";
+import { repointPaths } from "../actions/repointPaths";
 import { openNote, revealFolder } from "../actions/workspaceActions";
 import { getActiveNote } from "../hooks/useActiveNote";
 import { clipboardService } from "../services/clipboardService";
@@ -70,25 +69,18 @@ async function createFolder(): Promise<void> {
 async function moveActiveNote(destination: string): Promise<void> {
   await withActiveNote("[vaultFileCommands] move_paths failed:", async (note) => {
     const source = note.path;
-    const newPath = destination
-      ? joinPath(destination, basename(source))
-      : basename(source);
-    if (newPath === source) return;
-    await invoke("move_paths", {
-      source_paths: [source],
-      destination_rel_path: destination || null,
-    });
-    await refreshVaultTree();
-
-    const state = useTabsStore.getState();
-    const moves: Array<{ from: string; to: string }> = [];
-    for (const tab of Object.values(state.tabs)) {
-      if (tab.path === source) moves.push({ from: tab.path, to: newPath });
-    }
-    if (moves.length > 0) {
-      editorControllerRegistry.rekeyPaths(moves);
-      useTabsStore.getState().updateTabPaths(moves);
-    }
+    const to = joinPath(destination, basename(source));
+    if (to === source) return;
+    await repointPaths(
+      async () => {
+        await invoke("move_paths", {
+          source_paths: [source],
+          destination_rel_path: destination || null,
+        });
+        return [{ from: source, to }];
+      },
+      refreshVaultTree,
+    );
   });
 }
 

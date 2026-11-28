@@ -2,7 +2,7 @@ import {
   commandDeclaration,
   type CommandDeclaration,
 } from "@workspace/commands";
-import { invoke } from "@workspace/platform";
+import { expectSuccess, hostCommands, invoke } from "@workspace/platform";
 import {
   basename,
   basaltNoteUri,
@@ -36,6 +36,7 @@ function hasNotes(): boolean {
   return notePaths().length > 0;
 }
 
+/** Next free copy name beside the source, e.g. `Alpha 1.md`. */
 function duplicatePathOf(source: string): string {
   const parent = dirname(source);
   const fileName = basename(source);
@@ -56,9 +57,13 @@ async function duplicateActiveNote(): Promise<void> {
   await withActiveNote(
     "[vaultAdvancedCommands] duplicate failed:",
     async (note) => {
+      // `read_file`/`save_note` are text-only: a binary/non-note tab is not a
+      // safe source for a note copy.
       if (!isMarkdownPath(note.path)) return;
       const content = await invoke<string>("read_file", { path: note.path });
       const path = duplicatePathOf(note.path);
+      // `save_note` is the write choke point: self-write marker, atomic disk
+      // write, vault index and search update, then rollback on failure.
       await invoke("save_note", { path, content });
       await refreshVaultTree();
       await openNote(path, { mode: "tab" });
@@ -66,13 +71,28 @@ async function duplicateActiveNote(): Promise<void> {
   );
 }
 
-async function invokeActiveNoteHost(
-  endpoint: "host_reveal_in_folder" | "host_open_path",
-): Promise<void> {
+async function revealActiveNoteInFolder(): Promise<void> {
   await withActiveNote(
-    `[vaultAdvancedCommands] ${endpoint} failed:`,
+    "[vaultAdvancedCommands] reveal in folder failed:",
     async (note) => {
-      await invoke(endpoint, { path: absoluteVaultPath(note.path) });
+      expectSuccess(
+        await hostCommands.host_reveal_in_folder({
+          path: absoluteVaultPath(note.path),
+        }),
+      );
+    },
+  );
+}
+
+async function openActiveNoteInSystem(): Promise<void> {
+  await withActiveNote(
+    "[vaultAdvancedCommands] open in default app failed:",
+    async (note) => {
+      expectSuccess(
+        await hostCommands.host_open_path({
+          path: absoluteVaultPath(note.path),
+        }),
+      );
     },
   );
 }
@@ -99,11 +119,11 @@ export function vaultAdvancedCommandDeclarations(): CommandDeclaration[] {
     }),
     commandDeclaration("file:reveal-in-system", {
       available: hasActiveNoteAndVault,
-      action: () => void invokeActiveNoteHost("host_reveal_in_folder"),
+      action: () => void revealActiveNoteInFolder(),
     }),
     commandDeclaration("file:open-in-default-app", {
       available: hasActiveNoteAndVault,
-      action: () => void invokeActiveNoteHost("host_open_path"),
+      action: () => void openActiveNoteInSystem(),
     }),
     commandDeclaration("file:open-random-note", {
       available: () => hasVault() && hasNotes(),

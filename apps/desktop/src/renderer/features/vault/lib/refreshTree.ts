@@ -6,12 +6,29 @@
  * in-flight coalescing rule. Coalescing lives in module scope deliberately:
  * a watcher burst must produce one scan, not one per subscriber.
  */
-import { coreBulk } from "@workspace/platform";
+import { bulk } from "@workspace/platform";
 import { decodeBinaryTree } from "./binaryTree";
 import { useVaultTreeStore } from "../store";
 
 let inFlight: Promise<void> | null = null;
 let pending = false;
+
+async function readOnce(): Promise<void> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const outcome = await bulk.get_vault_tree();
+    if (outcome.ok) {
+      useVaultTreeStore.getState().setTreeNodes(decodeBinaryTree(outcome.value));
+      return;
+    }
+    if (outcome.error.code === "stale_generation") continue;
+    if (outcome.error.code === "core_restarted") {
+      useVaultTreeStore.getState().reset();
+      continue;
+    }
+    console.error("[vaultTree] get_vault_tree failed:", outcome.error);
+    return;
+  }
+}
 
 export async function refreshVaultTree(): Promise<void> {
   if (inFlight) {
@@ -26,10 +43,7 @@ export async function refreshVaultTree(): Promise<void> {
     do {
       pending = false;
       try {
-        const epoch = useVaultTreeStore.getState().treeEpoch;
-        const raw = await coreBulk("get_vault_tree");
-        if (useVaultTreeStore.getState().treeEpoch !== epoch) continue;
-        useVaultTreeStore.getState().setTreeNodes(decodeBinaryTree(raw));
+        await readOnce();
       } catch (err) {
         console.error("[vaultTree] get_vault_tree failed:", err);
       }
@@ -44,4 +58,3 @@ export async function refreshVaultTree(): Promise<void> {
     if (inFlight === request) inFlight = null;
   }
 }
-

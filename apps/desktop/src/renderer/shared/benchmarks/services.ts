@@ -7,7 +7,12 @@
  * (packages/benchmarks) stays pure and is unit-tested against fakes of
  * this interface.
  */
-import { invoke, setIpcTimingListener } from "@workspace/platform";
+import {
+  expectSuccess,
+  hostCommands,
+  invoke,
+  setIpcTimingListener,
+} from "@workspace/platform";
 import { isCanvasPath, isMarkdownPath } from "@workspace/ui";
 import {
   benchTrace,
@@ -199,8 +204,10 @@ export function ensureBenchTraceConfigured(): void {
       await invoke("bench_trace_enable", { enabled });
     },
     drainRustSpans: () => invoke<RustIpcSpan[]>("bench_trace_drain"),
-    sampleProcessMetrics: () =>
-      invoke<ProcessMetricSample[]>("get_process_metrics"),
+    sampleProcessMetrics: async () =>
+      expectSuccess(
+        await hostCommands.get_process_metrics(),
+      ) as ProcessMetricSample[],
     setIpcTimingListener,
   });
 }
