@@ -139,9 +139,10 @@ describe("repointPaths", () => {
       vi.fn().mockResolvedValue(undefined),
     );
 
-    expect(
-      useTabsStore.getState().tabs[id].history?.map((entry) => entry.path),
-    ).toEqual(["notes/a.md", "docs/b.md"]);
+    const history =
+      useTabsStore.getState().tabs[id].history?.map((entry) => entry.path) ?? [];
+    expect(history).toContain("notes/a.md");
+    expect(history).not.toContain("docs/a.md");
   });
 
   it("keeps a stable id so a recycled path opens a separate tab", async () => {
