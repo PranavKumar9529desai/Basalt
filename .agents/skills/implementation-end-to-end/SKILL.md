@@ -15,6 +15,8 @@ This brief is the single owner of the run contract: delegation, verification bud
 
 **Trigger — explicit invocation only.** This loop starts only when the user directly invokes `/implementation-end-to-end`. Discussing a spec, writing tickets, or exploring the codebase never starts it and never changes code.
 
+**Size the loop to the change.** Documentation/config-only work or a single small file is done directly in the current worktree: bounded checks only, no delegation, no watchdog, no review rounds, no witness/screenshot. State which path was chosen in the final report. The full loop below is for multi-file code changes.
+
 **Commit discipline.** Before any edit, record `git status --porcelain` as the baseline. Implementers work in isolated worktrees off an integration branch, so pre-existing dirty paths never enter a subagent's base. Every commit in this run stages only paths this run produced; pre-existing dirty paths stay unstaged and untouched.
 
 **Harness & model selection.** Call `orchestrator_capabilities` once before spawning any `delegate_task`. When the user specifies a harness/provider, model, or reasoning tier for **implementation** or **review** (for example, *"OpenCode harness with a free model at high variant for implementation, Gemini 4 Hydrogen for review"*), resolve the exact `providerInstanceId`, `model`, and `options` from `orchestrator_capabilities` and pass them via `target` on `delegate_task` (`isolation: "worktree"` for implementers; `role: "review"` for reviewers). If a requested provider or model is unavailable or disabled, report the constraint from `orchestrator_capabilities` and stop rather than substituting silently.
