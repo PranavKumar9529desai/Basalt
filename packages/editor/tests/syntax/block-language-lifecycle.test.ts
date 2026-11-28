@@ -116,6 +116,47 @@ describe("plugin block-language lifecycle", () => {
     expect(none.nodeNames.has("FencedCode")).toBe(true);
   });
 
+  it("a stale dispose() leaves a newer registration of the same id intact", () => {
+    const first = registerBlockLanguage({
+      id: "kanban",
+      aliases: ["kanban"],
+      nodeName: "KanbanBlock",
+      className: "first-payload",
+    });
+    expect(first).not.toBeNull();
+
+    // A plugin rebuild replaces the contribution for the same id, aliases and
+    // typed node, but hands back a fresh rendering payload.
+    const replacement = registerBlockLanguage({
+      id: "kanban",
+      aliases: ["kanban"],
+      nodeName: "KanbanBlock",
+      className: "second-payload",
+    });
+    expect(replacement).not.toBeNull();
+    expect(replacement).not.toBe(first);
+    expect(replacement!.config.className).toBe("second-payload");
+
+    const doc = "```kanban\nTODO\n```";
+
+    // Disposing the superseded registration leaves the one that replaced it
+    // intact: reservation, typed parsing and widget claim all stay.
+    first!.dispose();
+    expect(isBlockLanguageTag("kanban")).toBe(true);
+    expect(blockLanguageFenceMap()["kanban"]).toBe("KanbanBlock");
+    const still = render(doc, defineBlockWidget(replacement!.spec));
+    expect(still.nodeNames.has("KanbanBlock")).toBe(true);
+    expect(still.specIds).toContain("plugin-block-kanban");
+
+    // Disposing the live registration removes every derived contribution.
+    replacement!.dispose();
+    expect(isBlockLanguageTag("kanban")).toBe(false);
+    expect(blockLanguageFenceMap()["kanban"]).toBeUndefined();
+    const gone = render(doc, defineBlockWidget(replacement!.spec));
+    expect(gone.nodeNames.has("FencedCode")).toBe(true);
+    expect(gone.specIds).not.toContain("plugin-block-kanban");
+  });
+
   it("rejects a built-in alias with a diagnostic naming its owning block language", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {

@@ -240,7 +240,11 @@ export function registerBlockLanguage(
   const registration: BlockLanguageRegistration = {
     config: stored,
     spec,
-    dispose: () => unregisterBlockLanguage(id),
+    // A rebuild replaces the map entry with a fresh config, so a stale
+    // disposer unregisters nothing once a newer registration took its id.
+    dispose: () => {
+      if (pluginLanguages.get(id) === stored) unregisterBlockLanguage(id);
+    },
   };
   return registration;
 }
