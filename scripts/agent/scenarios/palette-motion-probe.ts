@@ -72,4 +72,18 @@ check(
   closedState,
 );
 
+await api.cdp.send("Emulation.setEmulatedMedia", {
+  features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+});
+await probe("palette", "open");
+const reduced = await api.cdp.evaluate<{ animation: string; duration: string }>(`(() => {
+  const scrim = document.querySelector('[data-slot="dialog-overlay"].palette-scrim');
+  return scrim
+    ? { animation: getComputedStyle(scrim).animationName, duration: getComputedStyle(scrim).animationDuration }
+    : { animation: 'absent', duration: 'absent' };
+})()`);
+check("reduced motion keeps the opacity entrance", reduced.animation === "palette-scrim-in", JSON.stringify(reduced));
+check("reduced motion shortens the fade", reduced.duration === "0.08s", JSON.stringify(reduced));
+await api.cdp.send("Emulation.setEmulatedMedia", { features: [] });
+
 process.exitCode = report("palette.motion", Date.now() - started);
