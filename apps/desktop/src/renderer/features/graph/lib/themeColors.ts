@@ -21,6 +21,7 @@ export interface ThemeColors {
   series: Rgb[];
   edge: Rgb;
   label: string;
+  labelAlpha: number;
   /** True when the background is light; the graph spends less ink there. */
   light: boolean;
   hoverFill: Rgb;
@@ -43,6 +44,7 @@ export const FALLBACK_COLORS: ThemeColors = {
   ],
   edge: [0.45, 0.49, 0.58],
   label: "#f2f4f8",
+  labelAlpha: 1,
   light: false,
   hoverFill: [1, 0.42, 0],
   hoverRing: [0.58, 0.83, 1],
@@ -85,6 +87,12 @@ export function readThemeColors(): ThemeColors {
     probe.style.color = `var(${name}, ${fallback})`;
     return getComputedStyle(probe).color || fallback;
   };
+  const resolveOpacity = (name: string, fallback: string): number => {
+    probe.style.opacity = fallback;
+    probe.style.opacity = `var(${name}, ${fallback})`;
+    const value = Number.parseFloat(getComputedStyle(probe).opacity);
+    return Number.isFinite(value) ? value : 1;
+  };
   const backgroundRgb = resolve("--sat-graph-background", "#101514");
   const colors: ThemeColors = {
     note: resolve("--sat-graph-node", "#8a8f9e"),
@@ -102,6 +110,7 @@ export function readThemeColors(): ThemeColors {
     ],
     edge: resolve("--sat-graph-edge", "#737c94"),
     label: resolveCss("--sat-graph-label", "#f2f4f8"),
+    labelAlpha: resolveOpacity("--sat-graph-label-opacity", "1"),
     light: luminance(backgroundRgb) > 0.5,
     hoverFill: resolve("--sat-graph-hover-fill", "#ff6a00"),
     hoverRing: resolve("--sat-graph-hover-ring", "#94d5ff"),
