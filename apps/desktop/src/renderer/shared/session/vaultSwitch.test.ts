@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-
+import { advanceGeneration } from "@workspace/platform";
 import { editorControllerRegistry } from "../../features/editor";
 import { flushWorkspaceSaveNow } from "../hooks/workspacePersistence";
 import { switchVaultOrchestrated, useVaultSwitchStore } from "./vaultSwitch";
@@ -29,6 +29,7 @@ const { hostCall, mockQueries } = vi.hoisted(() => {
 vi.mock("@workspace/platform", async (importOriginal) => {
   return {
     ...(await importOriginal<typeof import("@workspace/platform")>()),
+    advanceGeneration: vi.fn(() => 1),
     queries: mockQueries(),
   };
 });
@@ -119,6 +120,28 @@ describe("switchVaultOrchestrated", () => {
     expect(ok).toBe(false);
     expect(vi.mocked(hostCall)).not.toHaveBeenCalled();
     expect(useVaultSwitchStore.getState().isSwitching).toBe(false);
+  });
+
+  it("advances the generation before the session swap", async () => {
+    const order: string[] = [];
+    vi.mocked(advanceGeneration).mockImplementation(() => {
+      order.push("advance");
+      return 2;
+    });
+    hostCall.mockImplementation(async (cmd: string) => {
+      if (cmd === "set_vault") order.push("set_vault");
+      return {} as never;
+    });
+    vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue();
+    vi.spyOn(workingCopyRegistry, "flushAllDirty").mockResolvedValue();
+    vi.mocked(flushWorkspaceSaveNow).mockResolvedValue({
+      status: "durable",
+      revision: 1,
+    });
+
+    await switchVaultOrchestrated("/new/vault", async () => {});
+
+    expect(order).toEqual(["advance", "set_vault"]);
   });
 
   it("ignores a second switch while one is in flight", async () => {

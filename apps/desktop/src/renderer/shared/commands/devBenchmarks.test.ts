@@ -1,4 +1,5 @@
 import { commandService } from "@workspace/commands";
+import { declareForTest } from "./testUtils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { BenchmarkEntry } from "@workspace/benchmarks";
 const { hostCall, mockQueries } = vi.hoisted(() => {
@@ -111,9 +112,10 @@ function reports(): Map<string, string> {
   );
 }
 
-// Registration happens at import time; seed the command registry first.
 getBenchmarksMock.mockReturnValue([declarativeEntry(), throwingEntry()]);
-const { runBenchSuite } = await import("./devBenchmarks");
+const { runBenchSuite, devBenchmarkCommandDeclarations } = await import(
+  "./devBenchmarks"
+);
 
 describe("runBenchSuite", () => {
   beforeEach(() => {
@@ -127,6 +129,7 @@ describe("runBenchSuite", () => {
     flushTraceMock.mockResolvedValue(undefined);
     disposePaneMock.mockReset();
     getBenchmarksMock.mockReturnValue([declarativeEntry(), throwingEntry()]);
+    declareForTest(devBenchmarkCommandDeclarations());
     vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
       cb(0);
       return 1;

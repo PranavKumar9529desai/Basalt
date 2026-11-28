@@ -12,7 +12,10 @@
 import { syntaxTree } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
 import { findActiveMarkdownEditor } from "@workspace/editor";
-import { commandService } from "@workspace/commands";
+import {
+  commandDeclaration,
+  type CommandDeclaration,
+} from "@workspace/commands";
 import {
   parseTaskSignifiers,
   cycleStatus,
@@ -93,28 +96,7 @@ function hasTaskAtCursor(): boolean {
   return view !== null && taskMarkerAtCursor(view) !== null;
 }
 
-export function registerTaskCommands() {
-  commandService.registerCommand(
-    "tasks:toggle",
-    toggleDoneAtCursor,
-    hasTaskAtCursor,
-  );
-  commandService.registerCommand(
-    "editor:toggle-task",
-    toggleDoneAtCursor,
-    hasTaskAtCursor,
-  );
-
-  commandService.registerCommand("tasks:cycle-status", () => {
-    const view = findActiveMarkdownEditor();
-    if (!view) return;
-    const marker = taskMarkerAtCursor(view);
-    if (!marker) return;
-    const status = statusFromCheckboxChar(marker.text[1] ?? " ");
-    replaceMarkerAtCursor(view, marker, cycleStatus(status));
-  });
-
-  /** Open the modal in edit mode targeting the task line at the cursor. */
+export function taskCommandDeclarations(): CommandDeclaration[] {
   const openEditAtCursor = () => {
     const view = findActiveMarkdownEditor();
     if (!view) return;
@@ -126,26 +108,16 @@ export function registerTaskCommands() {
     useTaskModalStore.getState().openEdit({ path, line });
   };
 
-  commandService.registerCommand("tasks:create", () => {
-    useTaskModalStore.getState().openCreate();
-  });
-  commandService.registerCommand("tasks:edit", () => {
-    openEditAtCursor();
-  });
+  const cycleStatusAtCursor = () => {
+    const view = findActiveMarkdownEditor();
+    if (!view) return;
+    const marker = taskMarkerAtCursor(view);
+    if (!marker) return;
+    const status = statusFromCheckboxChar(marker.text[1] ?? " ");
+    replaceMarkerAtCursor(view, marker, cycleStatus(status));
+  };
 
-  commandService.registerCommand("tasks:set-priority", () => {
-    openEditAtCursor();
-  });
-
-  commandService.registerCommand("tasks:set-due-date", () => {
-    openEditAtCursor();
-  });
-
-  commandService.registerCommand("tasks:set-scheduled", () => {
-    openEditAtCursor();
-  });
-
-  commandService.registerCommand("tasks:postpone", () => {
+  const postpone = () => {
     const view = findActiveMarkdownEditor();
     if (!view) return;
     const marker = taskMarkerAtCursor(view);
@@ -164,10 +136,48 @@ export function registerTaskCommands() {
       changes: { from: line.from, to: line.to, insert },
     });
     view.focus();
-  });
-}
+  };
 
-// Register at module scope — the codebase convention (search/settings/
-// tabCommands all register on import). Without this the palette and the
-// CmdOrCtrl+Enter binding find no handler for any tasks:* command.
-registerTaskCommands();
+  return [
+    commandDeclaration("tasks:toggle", {
+      available: hasTaskAtCursor,
+      action: toggleDoneAtCursor,
+      defaultKeybinding: "CmdOrCtrl+Enter",
+      when: "editorFocused",
+    }),
+    commandDeclaration("editor:toggle-task", {
+      available: hasTaskAtCursor,
+      action: toggleDoneAtCursor,
+    }),
+    commandDeclaration("tasks:cycle-status", {
+      available: hasTaskAtCursor,
+      action: cycleStatusAtCursor,
+    }),
+    commandDeclaration("tasks:create", {
+      available: () => true,
+      action: () => {
+        useTaskModalStore.getState().openCreate();
+      },
+    }),
+    commandDeclaration("tasks:edit", {
+      available: () => true,
+      action: openEditAtCursor,
+    }),
+    commandDeclaration("tasks:set-priority", {
+      available: () => true,
+      action: openEditAtCursor,
+    }),
+    commandDeclaration("tasks:set-due-date", {
+      available: () => true,
+      action: openEditAtCursor,
+    }),
+    commandDeclaration("tasks:set-scheduled", {
+      available: () => true,
+      action: openEditAtCursor,
+    }),
+    commandDeclaration("tasks:postpone", {
+      available: hasTaskAtCursor,
+      action: postpone,
+    }),
+  ];
+}

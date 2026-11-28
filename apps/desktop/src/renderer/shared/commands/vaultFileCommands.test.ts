@@ -1,3 +1,4 @@
+import { declareForTest } from "./testUtils";
 import { commandService } from "@workspace/commands";
 import { clipboard } from "@workspace/platform";
 import { viewRegistry } from "@workspace/views";
@@ -13,7 +14,7 @@ import {
 import { collectLeaves, findLeaf, useTabsStore } from "../../features/tabs";
 import { useVaultTreeStore, type FlatTreeNode } from "../../features/vault";
 import { appEventBridge } from "../events";
-import { registerVaultFileCommands } from "./vaultFileCommands";
+import { vaultFileCommandDeclarations } from "./vaultFileCommands";
 import { note, openActiveNote } from "./testUtils";
 const { hostCall, mockQueries } = vi.hoisted(() => {
   const hostCall = vi.fn<
@@ -102,7 +103,7 @@ describe("vault file commands", () => {
       }
       return undefined;
     });
-    registerVaultFileCommands();
+    declareForTest(vaultFileCommandDeclarations());
   });
 
   afterEach(() => {

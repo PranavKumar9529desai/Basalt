@@ -1,7 +1,6 @@
 /**
  * tableCommands — app-level registrations for rich-table row/column
  * operations, sorting, CSV export, and TBLFM formula evaluation.
- * Registered with a table-specific checkCallback.
  */
 import { tablePositionAtCursor } from "@workspace/editor/table-navigation";
 import {
@@ -17,7 +16,10 @@ import {
   evaluateTableFormulas,
   type MutationResult,
 } from "@workspace/editor/tables";
-import { commandService } from "@workspace/commands";
+import {
+  commandDeclaration,
+  type CommandDeclaration,
+} from "@workspace/commands";
 import type { ContextMenuState } from "@workspace/editor";
 import { getActiveView } from "./editorCommandContext";
 
@@ -165,15 +167,19 @@ const tableCommands = [
   },
 ];
 
-tableCommands.forEach((cmd, index) =>
-  commandService.register({
-    ...cmd,
-    contextMenu: {
-      group: "editor",
-      submenu: "table",
-      order: index + 1,
-      when: (ctx: ContextMenuState) => ctx.inTable,
-    },
-    checkCallback: hasTableCursor,
-  }),
-);
+export function tableCommandDeclarations(): CommandDeclaration[] {
+  return tableCommands.map((cmd, index) =>
+    commandDeclaration(cmd.id as CommandDeclaration["id"], {
+      name: cmd.name,
+      category: cmd.category,
+      available: hasTableCursor,
+      action: cmd.callback ?? (() => {}),
+      contextMenu: {
+        group: "editor",
+        submenu: "table",
+        order: index + 1,
+        when: (ctx: ContextMenuState) => ctx.inTable,
+      },
+    }),
+  );
+}

@@ -13,6 +13,23 @@ import { useVaultTreeStore } from "../store";
 let inFlight: Promise<void> | null = null;
 let pending = false;
 
+async function readOnce(): Promise<void> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const outcome = await bulk.get_vault_tree();
+    if (outcome.ok) {
+      useVaultTreeStore.getState().setTreeNodes(decodeBinaryTree(outcome.value));
+      return;
+    }
+    if (outcome.error.code === "stale_generation") continue;
+    if (outcome.error.code === "core_restarted") {
+      useVaultTreeStore.getState().reset();
+      continue;
+    }
+    console.error("[vaultTree] get_vault_tree failed:", outcome.error);
+    return;
+  }
+}
+
 export async function refreshVaultTree(): Promise<void> {
   if (inFlight) {
     // A watcher event can arrive while a scan is in progress. Remember it and
@@ -26,14 +43,7 @@ export async function refreshVaultTree(): Promise<void> {
     do {
       pending = false;
       try {
-        const epoch = useVaultTreeStore.getState().treeEpoch;
-        const outcome = await bulk.get_vault_tree();
-        if (!outcome.ok) {
-          console.error("[vaultTree] get_vault_tree failed:", outcome.error);
-          continue;
-        }
-        if (useVaultTreeStore.getState().treeEpoch !== epoch) continue;
-        useVaultTreeStore.getState().setTreeNodes(decodeBinaryTree(outcome.value));
+        await readOnce();
       } catch (err) {
         console.error("[vaultTree] get_vault_tree failed:", err);
       }
@@ -48,4 +58,3 @@ export async function refreshVaultTree(): Promise<void> {
     if (inFlight === request) inFlight = null;
   }
 }
-

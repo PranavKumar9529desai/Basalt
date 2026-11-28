@@ -290,6 +290,7 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
         isTag: ctx.isTagRef.current,
         paths: ctx.pathsRef.current,
         labelColor: ctx.themeColorsRef.current.label,
+        labelAlpha: ctx.themeColorsRef.current.labelAlpha,
         scale: v.scale,
         reveal: ctx.timelapseRevealRef.current,
         textFadeMult: ctx.controls.current.textFadeMult,

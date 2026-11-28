@@ -32,6 +32,7 @@ const { hostCall, mockQueries } = vi.hoisted(() => {
 vi.mock("@workspace/platform", async (importOriginal) => {
   return {
     ...(await importOriginal<typeof import("@workspace/platform")>()),
+    advanceGeneration: vi.fn(() => 1),
     hostCommands: { open_vault_dialog: vi.fn() },
     queries: mockQueries(),
   };

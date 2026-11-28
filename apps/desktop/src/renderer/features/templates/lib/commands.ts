@@ -2,7 +2,8 @@ import { findActiveMarkdownEditor, activeNoteTitle } from "@workspace/editor";
 import { expectSuccess, queries } from "@workspace/platform";
 import { basenameWithoutMd } from "@workspace/ui";
 import {
-  commandService,
+  commandDeclaration,
+  type CommandDeclaration,
   type CommandPaletteOption,
   type CommandPaletteStep,
 } from "@workspace/commands";
@@ -86,10 +87,14 @@ export function createTemplatePaletteStep(): CommandPaletteStep {
   };
 }
 
-commandService.registerCommand("templates:insert", () => {
-  useTemplatePickerStore.getState().open();
-});
-commandService.registerStepProvider(
-  "templates:insert",
-  createTemplatePaletteStep,
-);
+export function templateCommandDeclarations(): CommandDeclaration[] {
+  return [
+    commandDeclaration("templates:insert", {
+      available: () => true,
+      action: () => {
+        useTemplatePickerStore.getState().open();
+      },
+      paletteStep: createTemplatePaletteStep,
+    }),
+  ];
+}

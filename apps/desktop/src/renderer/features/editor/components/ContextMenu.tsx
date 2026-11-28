@@ -5,7 +5,6 @@ import {
   buildContextMenuTree,
   type MenuItemNode,
 } from "@workspace/commands";
-import { ensureEditorCommandsLoaded } from "../../../app-shell";
 import { type ContextMenuState } from "@workspace/editor";
 import {
   ContextMenu as MenuRoot,
@@ -38,12 +37,6 @@ export function ContextMenu({
   view,
 }: ContextMenuProps) {
   const [commands, setCommands] = useState(commandService.getAllCommands());
-
-  useEffect(() => {
-    void ensureEditorCommandsLoaded().then(() => {
-      setCommands(commandService.getAllCommands());
-    });
-  }, []);
 
   useEffect(() => {
     if (menuState) {

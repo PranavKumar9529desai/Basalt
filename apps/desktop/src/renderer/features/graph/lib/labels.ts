@@ -40,6 +40,7 @@ export interface OverlayLabelsOptions {
   isTag: boolean[];
   paths: string[];
   labelColor: string;
+  labelAlpha?: number;
   scale: number;
   /** Per-full-node timelapse reveal alpha; hidden labels stay hidden. */
   reveal?: Float32Array | null;
@@ -214,7 +215,7 @@ export function drawOverlayLabels(
 
     const alpha = focused ? 1 : textAlpha * motion.fade;
     const revealed = opts.reveal ? (opts.reveal[full] ?? 0) : 1;
-    const visibleAlpha = alpha * revealed;
+    const visibleAlpha = alpha * revealed * (opts.labelAlpha ?? 1);
     if (visibleAlpha <= 0.001) continue;
 
     const size = (opts.sizes ? opts.sizes[i] ?? 8 : 8) * mult;

@@ -1,3 +1,4 @@
+import { declareForTest } from "./testUtils";
 import { commandService } from "@workspace/commands";
 
 import { resolveIcon } from "@workspace/ui/components/icons";
@@ -9,7 +10,8 @@ import {
 } from "../../features/bookmarks";
 import { useSearchStore } from "../../features/search";
 import { useTabsStore } from "../../features/tabs";
-import { registerBookmarksCommands } from "./bookmarkCommands";
+import { bookmarksCommandDeclarations } from "./bookmarkCommands";
+
 const { hostCall, mockQueries } = vi.hoisted(() => {
   const hostCall = vi.fn<
     (endpoint: string, args?: unknown) => Promise<unknown>
@@ -94,7 +96,7 @@ describe("bookmark grouping commands", () => {
       dockSearchQuery: "",
       isSearchOpen: false,
     });
-    registerBookmarksCommands();
+    declareForTest(bookmarksCommandDeclarations());
   });
 
   it("hides context-dependent commands until their context exists", () => {

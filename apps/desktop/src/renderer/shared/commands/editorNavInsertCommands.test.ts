@@ -1,3 +1,4 @@
+import { declareForTest } from "./testUtils";
 import { EditorView } from "@codemirror/view";
 import { commandService } from "@workspace/commands";
 
@@ -5,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { editorControllerRegistry } from "../../features/editor";
 import { getSetting } from "../../features/settings";
 import { useTabsStore } from "../../features/tabs";
-import { registerEditorNavInsertCommands } from "./editorNavInsertCommands";
+import { editorNavInsertCommandDeclarations } from "./editorNavInsertCommands";
 import { mountActiveEditor } from "./testUtils";
 const { hostCall, mockQueries } = vi.hoisted(() => {
   const hostCall = vi.fn<
@@ -47,7 +48,7 @@ describe("editor navigation and insertion commands", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    registerEditorNavInsertCommands();
+    declareForTest(editorNavInsertCommandDeclarations());
     view = mountActiveEditor("# Alpha\n\ntext\n## Beta section\nmore", PANE_ID);
   });
 

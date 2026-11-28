@@ -5,7 +5,7 @@ import type { ScopeKeyHandler } from "./scope";
 
 /**
  * Hotkey → handler map for {@link useKeybindingScope}. Keys use the same
- * grammar as `keybindings.json` (`"Escape"`, `"Mod+Shift+P"`).
+ * grammar as declared command keybindings (`"Escape"`, `"Mod+Shift+P"`).
  */
 export type KeybindingScopeBindings = Record<string, ScopeKeyHandler>;
 

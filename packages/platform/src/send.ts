@@ -1,4 +1,12 @@
 import { getSendTransport } from "./bridge";
+import { CoreRestartedError, StaleGenerationError } from "./corePort";
+import { snapshotGeneration } from "./generation";
+
+export {
+  advanceGeneration,
+  adoptGeneration,
+  snapshotGeneration,
+} from "./generation";
 import type {
   BulkEndpoint,
   BulkEndpoints,
@@ -33,7 +41,7 @@ export type QueryId<K extends QueryEndpoint = QueryEndpoint> = EndpointId<
 export type BulkId<K extends BulkEndpoint = BulkEndpoint> = EndpointId<
   K,
   "bulk"
->;
+> & { readonly generation: number };
 
 export type RequestArgs<A> =
   Record<string, never> extends A ? [args?: A] : [args: A];
@@ -42,13 +50,36 @@ export type SendFailureCode =
   | "bulk_on_host_router"
   | "unknown_endpoint"
   | "transport_unavailable"
-  | "request_failed";
+  | "request_failed"
+  | "stale_generation"
+  | "core_restarted";
 
-export interface SendFailure {
+export interface SendFailureBase {
   readonly code: SendFailureCode;
   readonly endpoint: string;
   readonly message: string;
 }
+
+export interface StaleGeneration extends SendFailureBase {
+  readonly code: "stale_generation";
+  readonly expected: number;
+  readonly received: number;
+}
+
+export interface CoreRestarted extends SendFailureBase {
+  readonly code: "core_restarted";
+}
+
+export type TransportFailureCode = Exclude<
+  SendFailureCode,
+  "stale_generation" | "core_restarted"
+>;
+
+export interface TransportFailure extends SendFailureBase {
+  readonly code: TransportFailureCode;
+}
+
+export type SendFailure = StaleGeneration | CoreRestarted | TransportFailure;
 
 export type SendOutcome<T> =
   | { readonly ok: true; readonly value: T }
@@ -79,8 +110,11 @@ export function queryId<K extends QueryEndpoint>(endpoint: K): QueryId<K> {
   return { endpoint, namespace: "query" } as QueryId<K>;
 }
 
-export function bulkId<K extends BulkEndpoint>(endpoint: K): BulkId<K> {
-  return { endpoint, namespace: "bulk" } as BulkId<K>;
+export function bulkId<K extends BulkEndpoint>(
+  endpoint: K,
+  generation: number = snapshotGeneration(),
+): BulkId<K> {
+  return { endpoint, namespace: "bulk", generation } as BulkId<K>;
 }
 
 export function send<K extends HostEndpoint>(
@@ -96,7 +130,7 @@ export function send<K extends BulkEndpoint>(
   ...args: RequestArgs<BulkEndpoints[K]["args"]>
 ): Promise<SendOutcome<BulkEndpoints[K]["result"]>>;
 export async function send(
-  id: EndpointId<string, EndpointNamespace>,
+  id: EndpointId<string, EndpointNamespace> & { generation?: number },
   args?: unknown,
 ): Promise<SendOutcome<unknown>> {
   const { endpoint, namespace } = id;
@@ -108,7 +142,10 @@ export async function send(
         `not a bulk endpoint: ${endpoint}`,
       );
     return request(endpoint, () =>
-      getSendTransport().bulkRequest(endpoint as BulkEndpoint),
+      getSendTransport().bulkRequest(
+        endpoint as BulkEndpoint,
+        id.generation ?? snapshotGeneration(),
+      ),
     );
   }
   if (bulkNames.has(endpoint))
@@ -138,7 +175,7 @@ const queryNames: ReadonlySet<string> = new Set<string>(queryEndpoints);
 const bulkNames: ReadonlySet<string> = new Set<string>(bulkEndpoints);
 
 function failure(
-  code: SendFailureCode,
+  code: TransportFailureCode,
   endpoint: string,
   message: string,
 ): SendOutcome<never> {
@@ -153,10 +190,31 @@ async function request(
     const value = await dispatch();
     return { ok: true, value };
   } catch (cause) {
-    const code =
-      getSendTransport().runtime === "web"
-        ? "transport_unavailable"
-        : "request_failed";
+    if (cause instanceof StaleGenerationError) {
+      return {
+        ok: false,
+        error: {
+          code: "stale_generation",
+          endpoint,
+          message: cause.message,
+          expected: cause.expected,
+          received: cause.received,
+        },
+      };
+    }
+    if (cause instanceof CoreRestartedError) {
+      return {
+        ok: false,
+        error: {
+          code: "core_restarted",
+          endpoint,
+          message: cause.message,
+        },
+      };
+    }
+    const code = getSendTransport().runtime === "web"
+      ? "transport_unavailable"
+      : "request_failed";
     return failure(
       code,
       endpoint,

@@ -1,9 +1,10 @@
+import { declareForTest } from "./testUtils";
 import { render, waitFor } from "@testing-library/react";
 import { commandService } from "@workspace/commands";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Graph, useGraphControlsStore } from "../../features/graph";
 import { useTabsStore } from "../../features/tabs";
-import { registerWorkspaceCommands } from "./workspaceCommands";
+import { workspaceCommandDeclarations } from "./workspaceCommands";
 const { mockQueries } = vi.hoisted(() => ({
   mockQueries: () => {
     const hostCall = vi.fn<
@@ -93,7 +94,7 @@ describe("Graph local-root intent", () => {
     vi.clearAllMocks();
     useTabsStore.getState().reset();
     useGraphControlsStore.getState().resetControls();
-    registerWorkspaceCommands();
+    declareForTest(workspaceCommandDeclarations());
   });
 
   it("keeps graph:open-local's root after the leaf restores its saved state", async () => {

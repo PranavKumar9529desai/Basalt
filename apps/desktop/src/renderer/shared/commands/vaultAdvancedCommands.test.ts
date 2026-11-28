@@ -1,3 +1,4 @@
+import { declareForTest } from "./testUtils";
 import { commandService } from "@workspace/commands";
 import { clipboard, hostCommands, SendError } from "@workspace/platform";
 import { viewRegistry } from "@workspace/views";
@@ -13,7 +14,7 @@ import {
 import { useTabsStore } from "../../features/tabs";
 import { useVaultTreeStore } from "../../features/vault";
 import { appEventBridge } from "../events";
-import { registerVaultAdvancedCommands } from "./vaultAdvancedCommands";
+import { vaultAdvancedCommandDeclarations } from "./vaultAdvancedCommands";
 import { activePath, note, openActiveNote } from "./testUtils";
 const { hostCall, mockQueries } = vi.hoisted(() => {
   const hostCall = vi.fn<
@@ -103,7 +104,7 @@ describe("vault advanced commands", () => {
       }
       return undefined;
     });
-    registerVaultAdvancedCommands();
+    declareForTest(vaultAdvancedCommandDeclarations());
   });
 
   afterEach(() => {

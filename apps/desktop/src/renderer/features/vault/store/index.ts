@@ -125,8 +125,6 @@ export interface VaultTreeState {
    */
   applyVaultChanges: (batch: VaultTreeChangeBatch) => void;
   resetTree: () => void;
-  /** Bumped by `reset`; an in-flight tree read from the old vault is dropped. */
-  treeEpoch: number;
   reset: () => void;
 }
 
@@ -142,7 +140,6 @@ const treeRefreshScheduler = new RunOnceScheduler(() => {
 export const useVaultTreeStore = create<VaultTreeState>((set, get) => ({
   treeNodes: [],
   treeIndex: VaultTreeIndex.empty(),
-  treeEpoch: 0,
   openFolders: new Set<string>(),
 
   setTreeNodes: (treeNodes) =>
@@ -227,11 +224,10 @@ export const useVaultTreeStore = create<VaultTreeState>((set, get) => ({
 
   reset: () => {
     treeRefreshScheduler.cancel();
-    set((state) => ({
+    set({
       treeNodes: [],
       treeIndex: VaultTreeIndex.empty(),
-      treeEpoch: state.treeEpoch + 1,
-    }));
+    });
   },
 
   resetTree: () =>

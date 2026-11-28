@@ -197,6 +197,7 @@
   --sat-graph-unresolved: var(--sat-text-faint);
   --sat-graph-edge: var(--sat-text-faint);
   --sat-graph-label: var(--sat-text-primary);
+  --sat-graph-label-opacity: 1;
   --sat-graph-hover-fill: var(--sat-accent-fill);
   --sat-graph-hover-ring: var(--sat-accent-primary);
   --sat-graph-series-1: var(--sat-accent-blue);

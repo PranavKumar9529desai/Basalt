@@ -36,7 +36,12 @@ import {
   runAndWriteTypingReport,
 } from "../benchmarks/editorBench";
 import { DesktopBenchHost } from "../benchmarks/host";
-import { commandService } from "@workspace/commands";
+import {
+  commandService,
+  commandDeclaration,
+  COMMAND_IDS,
+  type CommandDeclaration,
+} from "@workspace/commands";
 import {
   formatWatchdogReport,
   getWatchdogStats,
@@ -210,8 +215,21 @@ export async function runBenchSuite(
   return { sections, failed, notes, summary, snapshotJson };
 }
 
-if (import.meta.env.DEV || __VITE_BENCH__) {
-  commandService.registerCommand("dev:editor-benchmark", () => {
+export function devBenchmarkCommandDeclarations(): CommandDeclaration[] {
+  const declarations: CommandDeclaration[] = [];
+  const reg = (
+    id: string,
+    action: (...args: unknown[]) => void | Promise<void>,
+  ): void => {
+    declarations.push(
+      commandDeclaration(id as CommandDeclaration["id"], {
+        available: () => true,
+        action,
+      }),
+    );
+  };
+
+  reg("dev:editor-benchmark", () => {
     const view = getActiveView();
     if (!view) return;
     void (async () => {
@@ -229,7 +247,7 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
     })();
   });
 
-  commandService.registerCommand("dev:editor-benchmark-layout", () => {
+  reg("dev:editor-benchmark-layout", () => {
     const view = getActiveView();
     if (!view) return;
     void (async () => {
@@ -244,7 +262,7 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
     })();
   });
 
-  commandService.registerCommand("dev:editor-benchmark-isolation", () => {
+  reg("dev:editor-benchmark-isolation", () => {
     const view = getActiveView();
     if (!view) return;
     void (async () => {
@@ -259,7 +277,7 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
     })();
   });
 
-  commandService.registerCommand("dev:watchdog", () => {
+  reg("dev:watchdog", () => {
     if (watchdogActive) {
       stopWatchdog();
       watchdogActive = false;
@@ -285,7 +303,7 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
    * Requires a bench build (`VITE_BENCH=1`): RenderProbe is a passthrough
    * otherwise, and the report will say so instead of printing zeros.
    */
-  commandService.registerCommand("dev:render-report", async () => {
+  reg("dev:render-report", async () => {
     const windowMs = 3000;
     renderMeasure.begin();
     resolveActiveController()?.io.setStatus(
@@ -342,7 +360,7 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
     }
   });
 
-  commandService.registerCommand("dev:watchdog-report", async () => {
+  reg("dev:watchdog-report", async () => {
     const s = getWatchdogStats();
     const md = formatWatchdogReport(s);
     try {
@@ -391,9 +409,17 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
       });
   };
 
-  for (const e of getBenchmarks()) {
-    commandService.registerCommand(`dev:bench:${e.id}`, () => {
-      guard(() => runBenchSuite([e], { writeSummary: false }));
+  const benchIds = new Set([
+    ...COMMAND_IDS.filter(
+      (commandId) =>
+        commandId.startsWith("dev:bench:") && commandId !== "dev:bench:all",
+    ),
+    ...getBenchmarks().map((entry) => `dev:bench:${entry.id}`),
+  ]);
+  for (const id of benchIds) {
+    reg(id, () => {
+      const entry = getBenchmarks().find((e) => `dev:bench:${e.id}` === id);
+      if (entry) guard(() => runBenchSuite([entry], { writeSummary: false }));
     });
   }
 
@@ -404,7 +430,8 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
     commandService.execute(`dev:bench:${id}`);
   };
 
-  commandService.registerCommand("dev:bench:all", () => {
+  reg("dev:bench:all", () => {
     guard(() => runBenchSuite(getBenchmarks(), { writeSummary: true }));
   });
+  return declarations;
 }

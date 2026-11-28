@@ -104,6 +104,7 @@
     "unresolved": "{text.faint}",
     "edge": "{text.faint}",
     "label": "{text.primary}",
+    "labelOpacity": "1",
     "hoverFill": "{accent.fill}",
     "hoverRing": "{accent.primary}",
     "series": {

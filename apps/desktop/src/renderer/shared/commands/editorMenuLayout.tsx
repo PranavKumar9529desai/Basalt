@@ -4,7 +4,7 @@
  * submenu itself sits.
  */
 import { Icon } from "@workspace/ui/components/icons";
-import { commandService, type ContextSubmenuDefinition } from "@workspace/commands";
+import type { ContextSubmenuDefinition } from "@workspace/commands";
 import type { ContextMenuState } from "@workspace/editor";
 
 const isEditable = (ctx: ContextMenuState) => !ctx.isReadOnly;
@@ -17,8 +17,6 @@ const EDITOR_CONTEXT_SUBMENUS: ContextSubmenuDefinition[] = [
   { id: "highlight", title: "Highlight", icon: <Icon name="highlight" size={16} />, parent: "format", order: 4 },
 ];
 
-export function registerEditorMenuLayout(): void {
-  for (const submenu of EDITOR_CONTEXT_SUBMENUS) {
-    commandService.registerContextSubmenu(submenu);
-  }
+export function editorContextSubmenus(): readonly ContextSubmenuDefinition[] {
+  return EDITOR_CONTEXT_SUBMENUS;
 }
