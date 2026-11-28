@@ -30,12 +30,12 @@ import { BUILTIN_BLOCK_LANGUAGES } from "./block-language-data";
  * grammar. We do not rename built-in nodes.
  *
  * Adding a new Basalt block language = one `BlockLanguage` descriptor row (or
- * a runtime `registerFencedBlockTag` call for plugins) + a widget that claims
- * its typed node. The manifest and fence rows are derived from the descriptor.
+ * a runtime `registerBlockLanguage` call for plugins) that owns the widget
+ * claiming its typed node. The manifest and fence rows are derived from it.
  *
  * Plugins contribute manifests at runtime via `registerSyntaxManifest` — a
  * manifest with `grammar` (new MarkdownConfigs) and/or `hiddenMarks` — and
- * fence tags via `registerFencedBlockTag`. Both fold into the single grammar
+ * block languages via `registerBlockLanguage`. Both fold into the single grammar
  * on every `createBasaltGrammar()` call (which editors invoke at creation
  * time, so later registrations are picked up without touching the builders).
  * `grammar` on the fenced block languages (dql/tasks/mermaid) is omitted
@@ -206,7 +206,7 @@ export const basaltSyntaxManifests: SyntaxManifest[] = [
  * Plugin-contributed syntax manifests, registered at runtime via
  * `registerSyntaxManifest`. Folded into the one grammar by
  * `createBasaltGrammar()` and the hidden-mark set by `isSyntaxHiddenMark`.
- * Module-global registry (same pattern as `registerFencedBlockTag`): plugins
+ * Module-global registry (same pattern as `registerBlockLanguage`): plugins
  * register at boot, before editors are created.
  * ponytail: global registry, not per-editor facets — fine while registration
  * happens at app boot; per-editor isolation is the upgrade path.

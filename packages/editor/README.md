@@ -226,8 +226,7 @@ barrel only:
 | ------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
 | `src/block-widgets/registry.ts` | `defineBlockWidget(spec)`                                    | render any node as an interactive/`dim` widget via the single live-preview walk               |
 | `src/syntax/registry.ts`        | `registerSyntaxManifest(manifest)`                           | contribute grammar `MarkdownConfig`s, node declarations, and `hiddenMarks` to the ONE grammar |
-| `src/syntax/block-languages.ts` | `blockLanguageDescriptors()`, `builtinBlockLanguages()`      | read the built-in descriptor rows and their widget contributions                             |
-| `src/syntax/fenced-blocks.ts`   | `registerFencedBlockTag(tag, nodeName)`                      | claim a fence info tag as a typed block node (e.g. ` ```kanban `, ADR-042)                    |
+| `src/syntax/block-languages.ts` | `registerBlockLanguage(config)`, `unregisterBlockLanguage(id)`, `blockLanguageDescriptors()` | reserve aliases, claim the typed node and contribute the widget in one call |
 | `src/facets.ts`                 | `resolveAssetFacet`, `openExternalLinkFacet`, `openTagFacet` | read the host-injected link/asset behaviour                                                   |
 
 The live-preview walk routes plugin contributions on every surface: unknown
@@ -235,8 +234,11 @@ node types get a block-widget pass in `dispatchNodeCategory`'s default arm,
 plain `FencedCode` gets a widget pass before the code-block chrome claims it,
 and typed plugin nodes ride the same path as `TasksQuery`/`DqlQuery`/`Mermaid`.
 All registries are module-global — plugin `enable()` registers at boot, before
-editors are created. Unregister counterparts (`unregisterFencedBlockTag`,
-`unregisterSyntaxManifest`) exist for test cleanup and plugin disable.
+editors are created. `BlockLanguageRegistration.dispose()` (or
+`unregisterBlockLanguage`) removes the reservation, typed node and widget
+claim together; `unregisterSyntaxManifest` does the same for manifests. A
+built-in alias is refused at registration with the owning block language named
+in the diagnostic.
 
 **Precedence is declared per parser, not by list order:**
 

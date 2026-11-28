@@ -6,15 +6,16 @@
  */
 import type { Extension } from "@codemirror/state";
 import { keymap, type EditorView } from "@codemirror/view";
-import { registerBlockWidget } from "./block-widgets/registry";
+import { defineBlockWidget } from "./block-widgets/registry";
 import {
   normalizeBlockTag,
-  pluginBlockWidgetSpec,
   rejectPluginExtension,
 } from "./block-widgets/plugin-block-widget";
 import { blockLanguageForTag } from "./syntax/block-language-data";
-
-export { pluginBlockWidgetSpec } from "./block-widgets/plugin-block-widget";
+import {
+  pluginNodeNameForTag,
+  registerBlockLanguage,
+} from "./syntax/block-languages";
 
 export interface KeymapSpec {
   kind: "keymap";
@@ -126,13 +127,32 @@ export function buildPluginExtensions(
         break;
       }
       case "block-widget": {
-        // The factory validates tag/className/template and warns once.
-        const widgetSpec = pluginBlockWidgetSpec({
-          tag: spec.tag,
+        // Callers can hand in object literals that skip `parsePluginExtension`,
+        // so validate the runtime shape here too.
+        if (typeof spec.tag !== "string" || !spec.tag.trim()) {
+          rejectPluginExtension("block-widget", "tag must be a non-empty string.");
+          break;
+        }
+        if (
+          (spec.className !== undefined && typeof spec.className !== "string") ||
+          (spec.template !== undefined && typeof spec.template !== "string")
+        ) {
+          rejectPluginExtension(
+            "block-widget",
+            "className and template must be strings when present.",
+          );
+          break;
+        }
+        // One registration reserves the tag, claims the typed node and
+        // contributes the widget; every rejection warns and drops once.
+        const registration = registerBlockLanguage({
+          id: normalizeBlockTag(spec.tag),
+          aliases: [spec.tag],
+          nodeName: pluginNodeNameForTag(spec.tag),
           className: spec.className,
           template: spec.template,
         });
-        if (widgetSpec !== null) exts.push(registerBlockWidget(widgetSpec));
+        if (registration !== null) exts.push(defineBlockWidget(registration.spec));
         break;
       }
       default: {

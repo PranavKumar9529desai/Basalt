@@ -59,12 +59,12 @@ describe("mermaidBlockSpec", () => {
     ).toBe(true);
     expect(
       claim({ node: "FencedCode", info: "mermaid", bodyLength: 5, raw: false }),
-    ).toBe(true);
-    expect(
-      claim({ node: "FencedCode", info: "dql", bodyLength: 5, raw: false }),
     ).toBe(false);
     expect(
-      claim({ node: "FencedCode", info: "mermaid", bodyLength: 0, raw: false }),
+      claim({ node: "DqlQuery", info: "", bodyLength: 5, raw: false }),
+    ).toBe(false);
+    expect(
+      claim({ node: "Mermaid", info: "", bodyLength: 0, raw: false }),
     ).toBe(false);
   });
 

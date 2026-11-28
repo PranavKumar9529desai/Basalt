@@ -269,6 +269,9 @@ describe("plugin-runtime — buildPluginExtensions", () => {
     expect(spec).not.toBeNull();
 
     const doc = "\n```x-stats\nbody\n```\n\ntail";
+    // Registration happens before grammar construction: the single grammar
+    // folds the current descriptor rows at creation time.
+    const pluginExtensions = buildPluginExtensions([spec!]);
     const state = EditorState.create({
       doc,
       selection: { anchor: doc.length },
@@ -277,7 +280,7 @@ describe("plugin-runtime — buildPluginExtensions", () => {
           base: markdownLanguage,
           extensions: createBasaltGrammar(),
         }),
-        ...buildPluginExtensions([spec!]),
+        ...pluginExtensions,
         renderModeFacet.of("live"),
       ],
     });

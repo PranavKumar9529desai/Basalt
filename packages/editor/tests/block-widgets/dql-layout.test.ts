@@ -54,16 +54,16 @@ describe("dqlBlockSpec", () => {
   it("claims dql fences with a body only", () => {
     const claim = dqlBlockSpec.claim;
     expect(
-      claim({ node: "FencedCode", info: "dql", bodyLength: 5, raw: false }),
-    ).toBe(true);
-    expect(
       claim({ node: "DqlQuery", info: "", bodyLength: 5, raw: false }),
     ).toBe(true);
     expect(
-      claim({ node: "FencedCode", info: "tasks", bodyLength: 5, raw: false }),
+      claim({ node: "FencedCode", info: "dql", bodyLength: 5, raw: false }),
     ).toBe(false);
     expect(
-      claim({ node: "FencedCode", info: "dql", bodyLength: 0, raw: false }),
+      claim({ node: "TasksQuery", info: "", bodyLength: 5, raw: false }),
+    ).toBe(false);
+    expect(
+      claim({ node: "DqlQuery", info: "", bodyLength: 0, raw: false }),
     ).toBe(false);
   });
 

@@ -116,15 +116,16 @@ export {
   type PluginBlockWidgetSpec,
 } from "./plugin-runtime";
 
-export { pluginBlockWidgetSpec } from "./block-widgets/plugin-block-widget";
-export type { PluginBlockWidgetConfig } from "./block-widgets/plugin-block-widget";
-
 export {
   blockLanguageDescriptors,
   builtinBlockLanguages,
   isBlockLanguageTag,
+  registerBlockLanguage,
+  unregisterBlockLanguage,
 } from "./syntax/block-languages";
 export type {
   BlockLanguageDescriptor,
+  BlockLanguageRegistration,
   BuiltinBlockLanguage,
+  PluginBlockLanguageConfig,
 } from "./syntax/block-languages";

@@ -4,11 +4,11 @@
  * paths that dispatch plugin contributions without a package source edit.
  *
  * Models a hypothetical "kanban plugin":
- *   1. `registerFencedBlockTag("kanban", "KanbanBlock")` — its fence tag
- *      parses into a typed node (no grammar row needed).
- *   2. `registerSyntaxManifest` — declares the node + hidden marks.
- *   3. `defineBlockWidget` / `blockWidgetSpecsFacet` — renders the typed node
- *      via the single live-preview walk.
+ *   1. `registerBlockLanguage({ aliases: ["kanban"], nodeName: "KanbanBlock" })`
+ *      — reserves the tag, claims the typed node and contributes its widget.
+ *   2. `registerSyntaxManifest` — declares the hidden marks.
+ *   3. `defineBlockWidget` / `blockWidgetSpecsFacet` — custom specs can still
+ *      claim nodes via the single live-preview walk.
  *
  * The registries are module-global; every test unregisters what it registers
  * so suites stay isolated.
@@ -33,20 +33,21 @@ import {
   type SyntaxManifest,
 } from "../../src/syntax/registry";
 import {
-  registerFencedBlockTag,
-  unregisterFencedBlockTag,
-} from "../../src/syntax/fenced-blocks";
+  registerBlockLanguage,
+  unregisterBlockLanguage,
+} from "../../src/syntax/block-languages";
 import { buildPreviewState } from "../../src/preview/collector";
 
-/** The kanban plugin's block-widget spec — renders the typed node. */
-const kanbanSpec: BlockWidgetSpec = {
-  id: "kanban",
-  claim: (probe) => probe.node === "KanbanBlock",
-  mount: () => ({ el: document.createElement("div") }),
-  height: () => -1,
-  events: "own",
-  reveal: "never",
-};
+/** The kanban plugin registers one block language at boot. */
+function registerKanban() {
+  const registration = registerBlockLanguage({
+    id: "kanban",
+    aliases: ["kanban"],
+    nodeName: "KanbanBlock",
+  });
+  if (registration === null) throw new Error("expected a kanban registration");
+  return registration;
+}
 
 const KANBAN_MANIFEST: SyntaxManifest = {
   id: "kanban",
@@ -92,13 +93,13 @@ function widgetSpecIds(decorations: DecorationSet): string[] {
 }
 
 afterEach(() => {
-  unregisterFencedBlockTag("kanban");
+  unregisterBlockLanguage("kanban");
   unregisterSyntaxManifest("kanban");
 });
 
 describe("fence-tag registry — plugin block languages", () => {
   it("parses a registered fence tag into its typed node", () => {
-    registerFencedBlockTag("kanban", "KanbanBlock");
+    registerKanban();
     const tree = treeOf(stateFor("```kanban\nTODO\n```"));
     expect(nodeNames(tree).has("KanbanBlock")).toBe(true);
     // The base block languages still parse as before.
@@ -122,6 +123,7 @@ describe("syntax manifest registry", () => {
   });
 
   it("folds registered manifests into the grammar", () => {
+    registerKanban();
     registerSyntaxManifest({
       id: "kanban",
       description: "kanban blocks.",
@@ -129,7 +131,6 @@ describe("syntax manifest registry", () => {
       fixtures: ["```kanban\nTODO\n```"],
     });
     const grammar = createBasaltGrammar();
-    registerFencedBlockTag("kanban", "KanbanBlock");
     const tree = treeOf(stateFor("```kanban\nTODO\n```"));
     expect(nodeNames(tree).has("KanbanBlock")).toBe(true);
     expect(grammar.length).toBeGreaterThan(0);
@@ -138,13 +139,13 @@ describe("syntax manifest registry", () => {
 
 describe("live-preview walk — plugin widget dispatch", () => {
   it("renders a plugin widget for its typed block node", () => {
-    registerFencedBlockTag("kanban", "KanbanBlock");
+    const registration = registerKanban();
     const state = stateFor(
       "```kanban\nTODO\n```",
-      blockWidgetSpecsFacet.of(kanbanSpec),
+      defineBlockWidget(registration.spec),
     );
     const { decorations } = buildPreviewState(state, false);
-    expect(widgetSpecIds(decorations)).toContain("kanban");
+    expect(widgetSpecIds(decorations)).toContain("plugin-block-kanban");
   });
 
   it("lets a FencedCode-tag plugin claim an unregistered fence without touching others", () => {

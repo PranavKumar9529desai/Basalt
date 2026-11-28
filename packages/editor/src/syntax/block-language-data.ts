@@ -74,37 +74,14 @@ export function blockLanguageForTag(
   return BUILTIN_BLOCK_LANGUAGES.find((row) => row.aliases.includes(key));
 }
 
-/** True when `tag` is reserved by a built-in block language. */
-export function isBlockLanguageTag(tag: string): boolean {
-  return blockLanguageForTag(tag) !== undefined;
-}
-
-/** Fence info tag → typed node, derived from every alias of every language. */
-export function blockLanguageFenceMap(): Record<string, string> {
-  const map: Record<string, string> = {};
-  for (const row of BUILTIN_BLOCK_LANGUAGES) {
-    for (const alias of row.aliases) map[alias] = row.nodeName;
-  }
-  return map;
-}
-
-/** Every typed node the derived tagged-fence parser declares. */
-export function blockLanguageNodeNames(): string[] {
-  return BUILTIN_BLOCK_LANGUAGES.map((row) => row.nodeName);
-}
-
 /**
  * Claim predicate for a built-in widget. The widget passes its language id —
- * instead of a tag literal — so renaming an alias cannot leave a stale claim. The
- * `FencedCode` fallback keeps widgets that predate the typed parser claiming
- * the same fence, and ADR-049 arbitration unchanged.
+ * not a tag literal — so a widget claims the typed node the single grammar
+ * emits. An unclaimed node stays unrendered instead of falling through to
+ * code-block chrome (ADR-026, ADR-049).
  */
 export function claimBlockLanguage(id: string, probe: BlockProbe): boolean {
   if (probe.bodyLength === 0) return false;
   const row = BUILTIN_BLOCK_LANGUAGES.find((language) => language.id === id);
-  if (!row) return false;
-  return (
-    probe.node === row.nodeName ||
-    (probe.node === "FencedCode" && row.aliases.includes(probe.info))
-  );
+  return row !== undefined && probe.node === row.nodeName;
 }

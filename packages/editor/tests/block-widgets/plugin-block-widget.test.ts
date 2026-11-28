@@ -1,5 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
-import { pluginBlockWidgetSpec } from "../../src/block-widgets/plugin-block-widget";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  isBlockLanguageTag,
+  registerBlockLanguage,
+  type BlockLanguageRegistration,
+} from "../../src/index";
 import type {
   BlockHost,
   BlockSource,
@@ -49,31 +53,62 @@ function uiStub(host: BlockHost = {}): BlockUi<never> & { revealed: number } {
   return stub;
 }
 
-/** The factory may reject a tag; tests that need a spec assert on a live one. */
+const registrations: BlockLanguageRegistration[] = [];
+let nextId = 0;
+
+/** Registration is the only way to obtain a plugin widget spec. */
 const buildSpec = (
-  config: Parameters<typeof pluginBlockWidgetSpec>[0],
+  config: {
+    tag: string;
+    nodeName?: string;
+    className?: string;
+    template?: string;
+  },
 ): BlockWidgetSpec => {
-  const spec = pluginBlockWidgetSpec(config);
-  if (spec === null) throw new Error("expected a registered plugin spec");
-  return spec;
+  const registration = registerBlockLanguage({
+    id: `test-plugin-${nextId++}`,
+    aliases: [config.tag],
+    nodeName: config.nodeName ?? "XCardBlock",
+    className: config.className,
+    template: config.template,
+  });
+  if (registration === null) throw new Error("expected a registered plugin spec");
+  registrations.push(registration);
+  return registration.spec;
 };
 
-const mountText = (config: Parameters<typeof pluginBlockWidgetSpec>[0], doc: string) => {
-  const spec = buildSpec(config);
-  const mounted = spec.mount(source(doc), uiStub());
-  return mounted.el;
-};
+const mountText = (
+  config: Parameters<typeof buildSpec>[0],
+  doc: string,
+): HTMLElement => buildSpec(config).mount!(source(doc), uiStub()).el;
 
-describe("pluginBlockWidgetSpec", () => {
+afterEach(() => {
+  for (const registration of registrations.splice(0)) registration.dispose();
+});
+
+describe("plugin block-language widget", () => {
   describe("tag validation", () => {
-    it("refuses reserved tags case-insensitively, with one warning", () => {
+    it("refuses built-in aliases case-insensitively, with one warning naming the owner", () => {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
       try {
-        expect(pluginBlockWidgetSpec({ tag: "Tasks" })).toBeNull();
+        expect(
+          registerBlockLanguage({
+            id: "test-tasks-imposter",
+            aliases: ["Tasks"],
+            nodeName: "FakeTasksBlock",
+          }),
+        ).toBeNull();
         expect(warn).toHaveBeenCalledTimes(1);
-        expect(warn.mock.calls[0][0]).toContain("reserved");
-        expect(pluginBlockWidgetSpec({ tag: " dql " })).toBeNull();
+        expect(warn.mock.calls[0][0]).toContain("tasks block language");
+        expect(
+          registerBlockLanguage({
+            id: "test-dql-imposter",
+            aliases: [" dql "],
+            nodeName: "FakeDqlBlock",
+          }),
+        ).toBeNull();
         expect(warn).toHaveBeenCalledTimes(2);
+        expect(warn.mock.calls[1][0]).toContain("dql block language");
       } finally {
         warn.mockRestore();
       }
@@ -82,7 +117,13 @@ describe("pluginBlockWidgetSpec", () => {
     it("refuses an empty tag", () => {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
       try {
-        expect(pluginBlockWidgetSpec({ tag: "   " })).toBeNull();
+        expect(
+          registerBlockLanguage({
+            id: "test-empty",
+            aliases: ["   "],
+            nodeName: "EmptyBlock",
+          }),
+        ).toBeNull();
         expect(warn).toHaveBeenCalledTimes(1);
         expect(warn.mock.calls[0][0]).toContain("non-empty");
       } finally {
@@ -92,22 +133,22 @@ describe("pluginBlockWidgetSpec", () => {
   });
 
   describe("claim", () => {
-    it("claims only a FencedCode fence with the plugin's tag", () => {
+    it("claims only its registered typed node, never a fence tag literal", () => {
       const spec = buildSpec({ tag: "x-card" });
-      expect(spec.claim(probe("FencedCode", "x-card"))).toBe(true);
-      expect(spec.claim(probe("FencedCode", "x-other"))).toBe(false);
+      expect(spec.claim(probe("XCardBlock", "x-card"))).toBe(true);
+      expect(spec.claim(probe("FencedCode", "x-card"))).toBe(false);
       expect(spec.claim(probe("DqlQuery", "x-card"))).toBe(false);
       expect(spec.claim(probe("Paragraph", "x-card"))).toBe(false);
     });
 
-    it("normalises the tag case", () => {
-      const spec = buildSpec({ tag: " X-Card " });
-      expect(spec.claim(probe("FencedCode", "x-card"))).toBe(true);
+    it("normalises the tag case at registration", () => {
+      buildSpec({ tag: " X-Card " });
+      expect(isBlockLanguageTag("x-card")).toBe(true);
     });
 
     it("declines an empty body", () => {
       const spec = buildSpec({ tag: "x-card" });
-      expect(spec.claim(probe("FencedCode", "x-card", 0))).toBe(false);
+      expect(spec.claim(probe("XCardBlock", "x-card", 0))).toBe(false);
     });
   });
 

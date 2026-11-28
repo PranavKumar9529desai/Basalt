@@ -59,8 +59,8 @@ const EXPECTED_VALUE_EXPORTS = [
   "linkHoverPlugin",
   "openFind",
   "parsePluginExtension",
-  "pluginBlockWidgetSpec",
   "readingExtensions",
+  "registerBlockLanguage",
   "readingModeExtras",
   "reconcileSelection",
   "renderModeFacet",
@@ -73,6 +73,7 @@ const EXPECTED_VALUE_EXPORTS = [
   "targetFromWikiLinkNode",
   "toggleFoldTargets",
   "unfoldDisabledFolds",
+  "unregisterBlockLanguage",
 ].sort();
 
 describe("@workspace/editor barrel — consumer contract", () => {
@@ -98,6 +99,13 @@ describe("@workspace/editor barrel — consumer contract", () => {
     expect(editor.blockLanguageDescriptors).toBeTypeOf("function");
     expect(editor.builtinBlockLanguages).toBeTypeOf("function");
     expect(editor.isBlockLanguageTag).toBeTypeOf("function");
+  });
+
+  it("exposes the one-call plugin block-language registration surface", () => {
+    expect(editor.registerBlockLanguage).toBeTypeOf("function");
+    expect(editor.unregisterBlockLanguage).toBeTypeOf("function");
+    expectTypeOf<editor.PluginBlockLanguageConfig>().toBeObject();
+    expectTypeOf<editor.BlockLanguageRegistration>().toBeObject();
   });
 
   it("exposes render-mode and preview utilities", () => {
@@ -218,6 +226,5 @@ describe("@workspace/editor subpath contract — documented entry points", () =>
     const pluginRuntime = await import("@workspace/editor/plugin-runtime");
     expect(pluginRuntime.buildPluginExtensions).toBeTypeOf("function");
     expect(pluginRuntime.parsePluginExtension).toBeTypeOf("function");
-    expect(pluginRuntime.pluginBlockWidgetSpec).toBeTypeOf("function");
   });
 });

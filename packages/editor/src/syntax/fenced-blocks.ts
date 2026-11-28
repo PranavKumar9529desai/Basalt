@@ -1,9 +1,9 @@
 import type { BlockContext, Line, MarkdownConfig } from "@lezer/markdown";
 import {
   blockLanguageFenceMap,
-  blockLanguageNodeNames,
+  isBlockLanguageNode,
   isBlockLanguageTag,
-} from "./block-language-data";
+} from "./block-languages";
 
 /**
  * Typed fenced blocks for Basalt's own block languages.
@@ -19,12 +19,12 @@ import {
  * or a plugin's node — with the SAME span, shape, and in-editor behavior as
  * the base `FencedCode` node.
  *
- * Built-in tags come from the `BlockLanguage` descriptors; plugins add tags at
- * runtime via `registerFencedBlockTag(tag, nodeName)`. The merged map builds the
- * ONE tagged-fence parser via `createFencedBlocksExtension(allFencedBlockTags())`
- * inside `createBasaltGrammar()`, so a new block language needs no new regex
- * anywhere (```` ```kanban ````, ADR-042, is one register call + a widget
- * manifest that matches its typed node).
+ * Built-in tags and plugin tags are both descriptor rows in
+ * `syntax/block-languages.ts`; `registerBlockLanguage` reserves a plugin's
+ * aliases and claims its typed node together, and `dispose()` removes both.
+ * The merged map builds the ONE tagged-fence parser via
+ * `createFencedBlocksExtension(allFencedBlockTags())` inside
+ * `createBasaltGrammar()`, so a new block language needs no new regex anywhere.
  *
  * Any tag outside the mapping falls through to the base `FencedCode` parser
  * (backtick AND tilde) untouched, so ```` ```js ```` keeps its built-in node.
@@ -32,69 +32,19 @@ import {
  * never mapped to a Basalt widget even before this change, and keeping that
  * behavior means zero surprises for documents using `~~~`.
  */
-/**
- * Plugin-contributed fence tags → typed node names, registered at runtime via
- * `registerFencedBlockTag`. Module-global registry: the single grammar is
- * built per editor creation (`createBasaltGrammar()`), so plugins register
- * before creating editors (Obsidian `enable()` lifecycle).
- * ponytail: global registry, not per-editor facets — fine while plugin
- * registration happens at app boot; per-editor isolation is the upgrade path
- * if tests ever need it.
- */
-const contributedTags = new Map<string, string>();
-/** Refcounted node names (two tags may share one node name, as tasks/task do). */
-const contributedNodeNames = new Map<string, number>();
-
-function addNodeName(name: string): void {
-  contributedNodeNames.set(name, (contributedNodeNames.get(name) ?? 0) + 1);
-}
-
-function removeNodeName(name: string): void {
-  const count = (contributedNodeNames.get(name) ?? 0) - 1;
-  if (count <= 0) contributedNodeNames.delete(name);
-  else contributedNodeNames.set(name, count);
-}
-
-/** Register a plugin block language: fence info `tag` parses to typed `nodeName`. */
-export function registerFencedBlockTag(tag: string, nodeName: string): void {
-  const key = tag.trim().toLowerCase();
-  const existing = contributedTags.get(key);
-  if (existing === nodeName) return;
-  if (existing !== undefined) removeNodeName(existing);
-  contributedTags.set(key, nodeName);
-  addNodeName(nodeName);
-}
-
-/** Remove a plugin block language (test cleanup / plugin disable). */
-export function unregisterFencedBlockTag(tag: string): void {
-  const key = tag.trim().toLowerCase();
-  const name = contributedTags.get(key);
-  if (name === undefined) return;
-  contributedTags.delete(key);
-  removeNodeName(name);
-}
-
-/** The full tag → node map (built-in descriptor aliases + plugin contributions). */
+/** The tag → node map, derived from the built-in and registered plugin rows. */
 export function allFencedBlockTags(): Record<string, string> {
-  return { ...blockLanguageFenceMap(), ...Object.fromEntries(contributedTags) };
+  return blockLanguageFenceMap();
 }
 
-/** Every typed node name the parser can emit (built-ins + contributions). */
-const BASALT_FENCED_BLOCK_NODES: ReadonlySet<string> = new Set(
-  blockLanguageNodeNames(),
-);
-
-/** True for the typed node names (`TasksQuery`, `DqlQuery`, `Mermaid`, …). */
+/** True for typed node names (`TasksQuery`, `DqlQuery`, `Mermaid`, plugin ones). */
 export function isBasaltFencedBlockNode(name: string): boolean {
-  return BASALT_FENCED_BLOCK_NODES.has(name) || contributedNodeNames.has(name);
+  return isBlockLanguageNode(name);
 }
 
-/** True when `tag` is a fence info tag claiming a (built-in or plugin) block language. */
+/** True when `tag` is a fence info tag claiming a block language. */
 export function isBasaltFenceTag(tag: string): boolean {
-  return (
-    isBlockLanguageTag(tag) ||
-    contributedTags.has(tag.trim().toLowerCase())
-  );
+  return isBlockLanguageTag(tag);
 }
 
 const space = (ch: number): boolean => ch === 32 || ch === 9;

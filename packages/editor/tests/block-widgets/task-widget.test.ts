@@ -251,10 +251,10 @@ describe("taskQueryBlockSpec", () => {
 
   it("claims only tasks fences with a body", () => {
     const claim = taskQueryBlockSpec.claim;
-    expect(claim({ node: "FencedCode", info: "tasks", bodyLength: 9, raw: false })).toBe(true);
     expect(claim({ node: "TasksQuery", info: "", bodyLength: 9, raw: false })).toBe(true);
-    expect(claim({ node: "FencedCode", info: "dql", bodyLength: 9, raw: false })).toBe(false);
-    expect(claim({ node: "FencedCode", info: "tasks", bodyLength: 0, raw: false })).toBe(false);
+    expect(claim({ node: "FencedCode", info: "tasks", bodyLength: 9, raw: false })).toBe(false);
+    expect(claim({ node: "DqlQuery", info: "", bodyLength: 9, raw: false })).toBe(false);
+    expect(claim({ node: "TasksQuery", info: "", bodyLength: 0, raw: false })).toBe(false);
   });
 
   it("mounts the rendered result from the ready state", () => {
