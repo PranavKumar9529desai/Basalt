@@ -3,12 +3,14 @@ import type * as CommandsModule from "@workspace/commands";
 import { invoke } from "@workspace/platform";
 
 import {
+  flushWorkspaceSaveNow,
   initWorkspaceSnapshot,
-  setWorkspaceGraphState,
-  setWorkspaceTreeExpandedFolders,
+  withHydrationLock,
 } from "./workspacePersistence";
+import { useGraphPersistedStatesStore } from "../../features/graph";
 import { useTemplatePickerStore } from "../../features/templates";
 import { useRecentsStore } from "../../features/tabs";
+import { useVaultTreeStore } from "../../features/vault";
 
 vi.mock("@workspace/platform", () => ({
   invoke: vi.fn(() => Promise.resolve()),
@@ -25,16 +27,19 @@ describe("workspace snapshot persistence", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.mocked(invoke).mockClear();
-    initWorkspaceSnapshot();
+    withHydrationLock(() => {
+      initWorkspaceSnapshot();
+      useVaultTreeStore.getState().setOpenFolders([]);
+    });
   });
 
   afterEach(() => {
     vi.useRealTimers();
   });
 
-  it("coalesces feature updates into one complete snapshot save", async () => {
-    setWorkspaceTreeExpandedFolders(["notes"]);
-    setWorkspaceGraphState("graph://notes", {
+  it("assembles the snapshot from owner stores and coalesces updates", async () => {
+    useVaultTreeStore.getState().setOpenFolders(["notes"]);
+    useGraphPersistedStatesStore.getState().setPersistedState("graph://notes", {
       query: "tag:notes",
       local: false,
       localDepth: 2,
@@ -42,7 +47,7 @@ describe("workspace snapshot persistence", () => {
       showOrphans: true,
       showFolders: false,
       showAttach: false,
-      colorMode: "single",
+      colorGroups: [],
       controlsOpen: true,
       camera: { scale: 1, ox: 0, oy: 0 },
     });
@@ -65,27 +70,59 @@ describe("workspace snapshot persistence", () => {
     });
   });
 
-  it("initializes recent templates from snapshot", () => {
+  it("initializes owner stores from a snapshot", () => {
     initWorkspaceSnapshot({
       version: 1,
       recentTemplates: ["meeting.md", "daily.md"],
+      recentFiles: ["a.md", "b.md"],
+      graphStates: {
+        "graph://notes": {
+          query: "tag:notes",
+          local: false,
+          localDepth: 1,
+          localRoot: null,
+          showOrphans: true,
+          showFolders: false,
+          showAttach: false,
+          colorGroups: [],
+          controlsOpen: false,
+        },
+      },
     });
     expect(useTemplatePickerStore.getState().recentTemplates).toEqual([
       "meeting.md",
       "daily.md",
     ]);
-  });
-  it("initializes recent files from snapshot and resets on empty", () => {
-    initWorkspaceSnapshot({
-      version: 1,
-      recentFiles: ["a.md", "b.md"],
-    });
     expect(useRecentsStore.getState().paths).toEqual(["a.md", "b.md"]);
+    expect(
+      useGraphPersistedStatesStore
+        .getState()
+        .getPersistedState("graph://notes")?.query,
+    ).toBe("tag:notes");
+  });
 
-    initWorkspaceSnapshot({
-      version: 1,
-      recentFiles: [],
+  it("produces no write-back while hydrating owner stores", async () => {
+    withHydrationLock(() => {
+      initWorkspaceSnapshot({
+        version: 1,
+        treeExpandedFolders: ["hydrated"],
+        recentFiles: ["a.md"],
+      });
+      useVaultTreeStore.getState().setOpenFolders(["hydrated"]);
     });
-    expect(useRecentsStore.getState().paths).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(invoke).not.toHaveBeenCalled();
+
+    const verdict = await flushWorkspaceSaveNow();
+    expect(verdict.status).toBe("durable");
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledWith("save_workspace_snapshot", {
+      immediate: false,
+      snapshot: expect.objectContaining({
+        treeExpandedFolders: ["hydrated"],
+        recentFiles: ["a.md"],
+      }),
+    });
   });
 });

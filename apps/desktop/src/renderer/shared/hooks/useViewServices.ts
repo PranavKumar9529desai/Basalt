@@ -28,10 +28,8 @@ import {
 } from "../../features/vault";
 import { clipboardService } from "../services/clipboardService";
 import { appEventBridge } from "../events";
-import {
-  getWorkspaceGraphState,
-  setWorkspaceGraphState,
-} from "./workspacePersistence";
+import { useGraphPersistedStatesStore } from "../../features/graph";
+import type { PersistedGraphState } from "../../features/graph/types";
 import { openInSystem } from "../actions/openEntry";
 import type { WorkspaceShellState } from "../types/workspaceShellState";
 
@@ -235,8 +233,14 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
         ),
       onVaultLinksChanged,
       onVaultTreeChanged,
-      getGraphState: getWorkspaceGraphState,
-      persistGraphState: setWorkspaceGraphState,
+      getGraphState: (tabPath) =>
+        useGraphPersistedStatesStore.getState().getPersistedState(tabPath),
+      persistGraphState: (tabPath, state) => {
+        if (state !== null && typeof state !== "object") return;
+        useGraphPersistedStatesStore
+          .getState()
+          .setPersistedState(tabPath, state as PersistedGraphState | null);
+      },
       setTabViewState: (tabId: string, state: unknown) => {
         useTabsStore.getState().setTabViewState(tabId, state as LeafViewState);
       },

@@ -32,7 +32,10 @@ export interface MenuActionsDeps {
   };
   openFolder: (relPath: string) => void;
   refreshTree: () => Promise<void>;
-  onPathsMoved?: (sourcePaths: string[], destinationRelPath: string) => void;
+  onPathsMoved: (
+    sourcePaths: string[],
+    destinationRelPath: string,
+  ) => Promise<boolean>;
 }
 
 export interface MenuActions {
@@ -174,19 +177,10 @@ export function createMenuActions(deps: MenuActionsDeps): MenuActions {
     if (!target || target.kind === "file") return;
     const destinationRelPath =
       target.kind === "folder" ? (target.node?.path ?? "") : "";
-    const moved = await mutations.movePaths(
-      clipboard.clipboard.items.map((item) => item.path),
-      destinationRelPath,
-    );
+    const sourcePaths = clipboard.clipboard.items.map((item) => item.path);
+    const moved = await onPathsMoved(sourcePaths, destinationRelPath);
     if (moved) {
-      // Report BEFORE clearing the clipboard — the caller needs the source
-      // paths to repoint anything tracking them (open tabs).
-      onPathsMoved?.(
-        clipboard.clipboard.items.map((item) => item.path),
-        destinationRelPath,
-      );
       clipboard.clearClipboard();
-      await refreshTree();
       if (destinationRelPath) openFolder(destinationRelPath);
     }
     contextMenu.closeMenu();
