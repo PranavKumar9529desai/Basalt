@@ -1,5 +1,5 @@
 import { commandService } from "@workspace/commands";
-import { clipboard, invoke } from "@workspace/platform";
+import { clipboard, hostCommands, invoke, SendError } from "@workspace/platform";
 import { viewRegistry } from "@workspace/views";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { useTabsStore } from "../../features/tabs";
@@ -8,7 +8,8 @@ import { appEventBridge } from "../events";
 import { registerVaultAdvancedCommands } from "./vaultAdvancedCommands";
 import { activePath, note, openActiveNote } from "./testUtils";
 
-vi.mock("@workspace/platform", () => ({
+vi.mock("@workspace/platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@workspace/platform")>()),
   invoke: vi.fn(),
   bulk: {
     get_vault_tree: vi
@@ -19,6 +20,10 @@ vi.mock("@workspace/platform", () => ({
       .mockResolvedValue({ ok: true, value: new Uint8Array(0) }),
   },
   clipboard: { writeText: vi.fn() },
+  hostCommands: {
+    host_reveal_in_folder: vi.fn(),
+    host_open_path: vi.fn(),
+  },
 }));
 
 const ACTIVE_NOTE = "projects/Alpha.md";
@@ -46,6 +51,14 @@ describe("vault advanced commands", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(hostCommands.host_reveal_in_folder).mockResolvedValue({
+      ok: true,
+      value: undefined,
+    });
+    vi.mocked(hostCommands.host_open_path).mockResolvedValue({
+      ok: true,
+      value: undefined,
+    });
     useTabsStore.getState().reset();
     useVaultTreeStore.getState().reset();
     appEventBridge.setSession("/vault");
@@ -133,7 +146,7 @@ describe("vault advanced commands", () => {
 
     expect(commandService.execute("file:reveal-in-system")).toBe(true);
     await vi.waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith("host_reveal_in_folder", {
+      expect(hostCommands.host_reveal_in_folder).toHaveBeenCalledWith({
         path: "/vault/projects/Alpha.md",
       }),
     );
@@ -144,10 +157,33 @@ describe("vault advanced commands", () => {
 
     expect(commandService.execute("file:open-in-default-app")).toBe(true);
     await vi.waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith("host_open_path", {
+      expect(hostCommands.host_open_path).toHaveBeenCalledWith({
         path: "/vault/projects/Alpha.md",
       }),
     );
+  });
+
+  it("reports a failed reveal as a typed failure", async () => {
+    openActiveNote();
+    vi.mocked(hostCommands.host_reveal_in_folder).mockResolvedValueOnce({
+      ok: false,
+      error: {
+        code: "request_failed",
+        endpoint: "host_reveal_in_folder",
+        message: "reveal exploded",
+      },
+    });
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(commandService.execute("file:reveal-in-system")).toBe(true);
+      await vi.waitFor(() =>
+        expect(
+          error.mock.calls.some((call) => call[1] instanceof SendError),
+        ).toBe(true),
+      );
+    } finally {
+      error.mockRestore();
+    }
   });
 
   it("file:open-random-note opens a note from the vault", async () => {

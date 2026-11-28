@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { invoke } from "@workspace/platform";
+import { hostCommands, invoke } from "@workspace/platform";
 import {
   createVaultPaletteStep,
   listVaultsSortedByRecents,
@@ -8,9 +8,11 @@ import {
 } from "./vaultPaletteStep";
 import { invalidateRouter } from "../services/routerInvalidator";
 
-vi.mock("@workspace/platform", () => ({
+vi.mock("@workspace/platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@workspace/platform")>()),
   invoke: vi.fn(),
   advanceGeneration: vi.fn(() => 1),
+  hostCommands: { open_vault_dialog: vi.fn() },
 }));
 
 vi.mock("../services/routerInvalidator", () => ({
@@ -46,21 +48,43 @@ describe("vaultPaletteStep", () => {
 
   describe("pickAndSetVault", () => {
     it("opens dialog and sets chosen vault", async () => {
-      vi.mocked(invoke)
-        .mockResolvedValueOnce("/chosen/vault")
-        .mockResolvedValueOnce({} as unknown);
+      vi.mocked(hostCommands.open_vault_dialog).mockResolvedValueOnce({
+        ok: true,
+        value: "/chosen/vault",
+      });
+      vi.mocked(invoke).mockResolvedValueOnce({} as unknown);
 
       const ok = await pickAndSetVault();
       expect(ok).toBe(true);
-      expect(invoke).toHaveBeenCalledWith("open_vault_dialog");
+      expect(hostCommands.open_vault_dialog).toHaveBeenCalledWith();
       expect(invoke).toHaveBeenCalledWith("set_vault", { path: "/chosen/vault" });
       expect(invalidateRouter).toHaveBeenCalledTimes(1);
     });
 
     it("returns false if user cancels dialog", async () => {
-      vi.mocked(invoke).mockResolvedValueOnce(null);
+      vi.mocked(hostCommands.open_vault_dialog).mockResolvedValueOnce({
+        ok: true,
+        value: null,
+      });
       const ok = await pickAndSetVault();
       expect(ok).toBe(false);
+      expect(invalidateRouter).not.toHaveBeenCalled();
+    });
+
+    it("surfaces a failed dialog instead of returning false", async () => {
+      vi.mocked(hostCommands.open_vault_dialog).mockResolvedValueOnce({
+        ok: false,
+        error: {
+          code: "request_failed",
+          endpoint: "open_vault_dialog",
+          message: "dialog exploded",
+        },
+      });
+
+      await expect(pickAndSetVault()).rejects.toMatchObject({
+        name: "SendError",
+        failure: { endpoint: "open_vault_dialog" },
+      });
       expect(invalidateRouter).not.toHaveBeenCalled();
     });
   });

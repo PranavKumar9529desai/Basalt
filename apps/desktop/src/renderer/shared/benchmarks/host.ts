@@ -4,7 +4,7 @@
  * owned by one place instead of each command. All IPC is best-effort so a
  * headless test (or a non-bench build without the host command) still runs.
  */
-import { invoke } from "@workspace/platform";
+import { expectSuccess, hostCommands } from "@workspace/platform";
 import type { BenchEnvironment, BenchEntryRef } from "@workspace/benchmarks";
 
 export interface DesktopBenchHostOptions {
@@ -33,7 +33,7 @@ export async function settleBenchHost(): Promise<void> {
 
 async function hostAction(action: "start" | "end" | "trim"): Promise<void> {
   try {
-    await invoke("host_bench_session", { action });
+    expectSuccess(await hostCommands.host_bench_session({ action }));
   } catch {
     // A non-bench host (or a headless mock) has no such command. The suite
     // still runs; only the focus/throttle or trim optimization is skipped.
