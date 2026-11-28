@@ -11,6 +11,7 @@
  *    parsers.
  */
 import { describe, expect, it } from "vitest";
+import { strictFenceLineText } from "../../src/frontmatter/fence-line";
 import { parseMarkdown } from "../_helpers";
 
 /** Collect all descendant nodes of a given type name from the tree. */
@@ -82,5 +83,59 @@ describe("yamlFrontmatterExtension", () => {
   it("content after the frontmatter is parsed as normal markdown", () => {
     const { tree } = parseMarkdown("---\nkey: val\n---\n# Heading");
     expect(nodesOfType(tree, "ATXHeading1")).toHaveLength(1);
+  });
+
+  it("accepts a leading BOM on the opening fence", () => {
+    const { tree, state } = parseMarkdown("\uFEFF---\ntitle: x\n---\nbody");
+    const nodes = nodesOfType(tree, "YAMLFrontMatter");
+    expect(nodes).toHaveLength(1);
+    expect(state.doc.sliceString(nodes[0].from, nodes[0].to)).toBe(
+      "\uFEFF---\ntitle: x\n---",
+    );
+  });
+
+  it("accepts CRLF fences", () => {
+    const { tree, state } = parseMarkdown("---\r\ntitle: x\r\n---\r\nbody");
+    const nodes = nodesOfType(tree, "YAMLFrontMatter");
+    expect(nodes).toHaveLength(1);
+    // CodeMirror normalizes CRLF to LF when it builds the document.
+    expect(state.doc.sliceString(nodes[0].from, nodes[0].to)).toBe(
+      "---\ntitle: x\n---",
+    );
+  });
+
+  it("rejects padded and four-dash opening fences", () => {
+    for (const opener of ["--- ", " ---", "----"]) {
+      const { tree } = parseMarkdown(`${opener}\ntitle: x\n---\nbody`);
+      expect(nodesOfType(tree, "YAMLFrontMatter")).toHaveLength(0);
+    }
+  });
+
+  it("does not close on a padded or four-dash fence line", () => {
+    for (const closer of ["--- ", "----"]) {
+      const { tree, state } = parseMarkdown(`---\ntitle: x\n${closer}\nbody`);
+      const nodes = nodesOfType(tree, "YAMLFrontMatter");
+      expect(nodes).toHaveLength(1);
+      // Decoration-only node: no strict closer, so it reaches EOF.
+      expect(state.doc.sliceString(nodes[0].from, nodes[0].to)).toBe(
+        `---\ntitle: x\n${closer}\nbody`,
+      );
+    }
+  });
+
+  it("spans to EOF for a closer on the final line (decoration-only)", () => {
+    const { tree, state } = parseMarkdown("---\ntitle: x\n---");
+    const nodes = nodesOfType(tree, "YAMLFrontMatter");
+    expect(nodes).toHaveLength(1);
+    expect(state.doc.sliceString(nodes[0].from, nodes[0].to)).toBe(
+      "---\ntitle: x\n---",
+    );
+  });
+
+  it("classifies Lezer-style CRLF line text with the shared helper", () => {
+    expect(strictFenceLineText("---\r")).toBe(true);
+    expect(strictFenceLineText("...\r")).toBe(true);
+    expect(strictFenceLineText("--- \r")).toBe(false);
+    expect(strictFenceLineText("----\r")).toBe(false);
   });
 });

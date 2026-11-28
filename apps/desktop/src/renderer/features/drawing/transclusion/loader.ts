@@ -1,3 +1,4 @@
+import { frontmatterBounds } from "@workspace/editor/pure";
 import { invoke } from "@workspace/platform";
 import { stemOf } from "@workspace/ui";
 import type { ExcalidrawElementStub } from "../types";
@@ -30,12 +31,13 @@ export function clearTransclusionCache(): void {
 }
 
 /**
- * Strip leading YAML frontmatter (`---\n...\n---`) from markdown content.
+ * Strip the strict leading YAML block from markdown content, using the same
+ * bounds as metadata and save paths (BOM and `...` accepted, padded fences
+ * rejected, a closer on the final line yields no block).
  */
 function stripFrontmatter(markdown: string): string {
-  if (!markdown.startsWith("---")) return markdown;
-  const match = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/.exec(markdown);
-  return match ? markdown.slice(match[0].length) : markdown;
+  const bounds = frontmatterBounds(markdown);
+  return bounds ? markdown.slice(bounds.bodyStart) : markdown;
 }
 
 /**

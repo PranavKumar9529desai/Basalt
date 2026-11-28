@@ -1,4 +1,9 @@
 import { EditorView } from "@codemirror/view";
+import {
+  frontmatterBounds,
+  hasFrontmatterOpener,
+} from "@workspace/editor/pure";
+import { strictFenceLineAt } from "../frontmatter/fence-line";
 import type { DecorationCollector, DecorationContext } from "./types";
 
 export const FRONTMATTER_THEME = EditorView.baseTheme({
@@ -19,30 +24,36 @@ export const FRONTMATTER_THEME = EditorView.baseTheme({
 });
 
 /**
- * Fallback: scans for YAML frontmatter at the top of the document using regex.
- * Call only when no YAMLFrontMatter node was found in the tree.
+ * Fallback: styles a frontmatter block at the top of the document when no
+ * YAMLFrontMatter node was found in the tree. Fence spelling comes from the
+ * strict shared scanner (BOM and `...` accepted, padded fences and four dashes
+ * rejected); a closer on the final line yields no strict bounds.
+ *
+ * Bounded: a document starting with `---` but missing a closing fence must not
+ * repaint (or scan) the whole note on every rebuild. The 200-line cap is
+ * decoration policy; `frontmatterBounds` stays the authority on where the
+ * block ends when a strict closer is present.
  */
 export function handleFrontmatterFallback(
   ctx: DecorationContext,
   collector: DecorationCollector,
 ): void {
   const doc = ctx.state.doc;
-  if (doc.lines < 2) return;
+  const text = doc.toString();
+  if (!hasFrontmatterOpener(text)) return;
 
   const firstLine = doc.line(1);
-  if (firstLine.text.trim() !== "---") return;
-
   collector.addLineClass(firstLine.from, "cm-live-frontmatter");
   collector.addLineClass(firstLine.from, "cm-live-frontmatter-fence");
 
-  // Bounded: a document starting with `---` but missing a closing fence must
-  // not repaint (or scan) the whole note on every rebuild.
-  const lastLine = Math.min(doc.lines, 200);
+  const bounds = frontmatterBounds(text);
+  const closerLine = bounds ? doc.lineAt(bounds.closeStart).number : 0;
+  const lastLine = Math.min(doc.lines, 200, closerLine || doc.lines);
   for (let ln = 2; ln <= lastLine; ln++) {
     const line = doc.line(ln);
     collector.addLineClass(line.from, "cm-live-frontmatter");
 
-    if (line.text.trim() === "---") {
+    if (closerLine === ln && strictFenceLineAt(doc, ln)) {
       collector.addLineClass(line.from, "cm-live-frontmatter-fence");
       break;
     }

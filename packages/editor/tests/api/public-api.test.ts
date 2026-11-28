@@ -126,6 +126,9 @@ import * as pure from "../../src/pure/index";
 describe("@workspace/editor/pure subpath — consumer contract", () => {
   it("exposes pure text helpers without CodeMirror dependencies", () => {
     expect(pure.hasLeadingFrontmatter).toBeTypeOf("function");
+    expect(pure.frontmatterBounds).toBeTypeOf("function");
+    expect(pure.hasFrontmatterOpener).toBeTypeOf("function");
+    expect(pure.strictFenceLine).toBeTypeOf("function");
     expect(pure.splitLeadingFrontmatter).toBeTypeOf("function");
     expect(pure.buildTaskLine).toBeTypeOf("function");
     expect(pure.statusToCheckboxChar).toBeTypeOf("function");
