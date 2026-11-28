@@ -128,6 +128,26 @@ export class CommandService {
     const cmd = this.commands.get(id);
     if (!cmd) return false;
 
+    if (cmd.action) {
+      try {
+        if (!this.isAvailable(id)) return false;
+        const result = cmd.action(...args);
+        if (result instanceof Promise) {
+          void result
+            .then(() => recordRecentCommand(id))
+            .catch((err) => {
+              console.error(`[CommandService] async command "${id}" failed:`, err);
+            });
+          return true;
+        }
+        recordRecentCommand(id);
+        return true;
+      } catch (err) {
+        console.error(`[CommandService] command "${id}" execution threw:`, err);
+        return false;
+      }
+    }
+
     try {
       if (cmd.checkCallback) {
         const canExecute = this.isAvailable(id);
@@ -178,6 +198,14 @@ export class CommandService {
   isAvailable(id: string): boolean {
     const cmd = this.commands.get(id);
     if (!cmd) return false;
+    if (cmd.available) {
+      try {
+        return Boolean(cmd.available());
+      } catch (err) {
+        console.warn(`[CommandService] availability predicate threw for "${id}":`, err);
+        return false;
+      }
+    }
     if (!cmd.checkCallback) return true;
     try {
       return Boolean(cmd.checkCallback(true));
