@@ -16,6 +16,7 @@
 | file layout / where a module belongs | [`docs/conventions/file-org.md`](./docs/conventions/file-org.md) |
 | path or format helpers | [`docs/conventions/shared-utils.md`](./docs/conventions/shared-utils.md) |
 | tests | [`docs/conventions/testing.md`](./docs/conventions/testing.md) |
+| performance work / falsification probes | [`docs/conventions/performance-work.md`](./docs/conventions/performance-work.md) |
 | naming a concept, domain vocabulary | [`GLOSSARY.md`](./GLOSSARY.md) |
 | dev instances / agent runtime modes | [`docs/conventions/agent-runtime-modes.md`](./docs/conventions/agent-runtime-modes.md) |
 | orientation, quick start | [`README.md`](./README.md) |
