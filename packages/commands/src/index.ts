@@ -1,4 +1,28 @@
 export { CommandService, commandService } from "./service";
+export { default as COMMANDS } from "./commands.json";
+export {
+  COMMAND_IDS,
+  isCommandId,
+  type CommandId,
+} from "./command-ids.generated";
+export {
+  commandDeclaration,
+  declareCommands,
+  defineCommand,
+  defineCommands,
+  InvalidCommandDeclarationsError,
+  type CommandDeclaration,
+  type CommandDeclarationServices,
+  type CommandKeybinding,
+  type CommandKeybindingPort,
+  type DeclareCommandsOptions,
+} from "./declaration";
+export {
+  validateCommandDeclarations,
+  type CommandDiagnostic,
+  type CommandDiagnosticCode,
+  type CommandValidationInput,
+} from "./validation";
 export type {
   Command,
   CommandContextMenuConfig,

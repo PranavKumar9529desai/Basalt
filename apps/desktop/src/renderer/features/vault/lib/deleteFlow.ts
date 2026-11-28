@@ -1,4 +1,4 @@
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { useCallback, useState } from "react";
 
 /**
@@ -21,7 +21,7 @@ export interface DeleteFlowState {
   pendingDeleteName: string;
   requestDelete: (path: string, name: string) => void;
   requestDeleteMany: (items: Array<{ path: string; name: string }>) => void;
-  /** Runs the staged delete; resolves true when the invoke succeeded. */
+  /** Runs the staged delete; resolves true when the request succeeded. */
   confirmDelete: () => Promise<boolean>;
 }
 
@@ -89,9 +89,9 @@ export function useDeleteFlow({
     setError(null);
     try {
       if (paths.length === 1) {
-        await invoke("delete_file", { path: paths[0] });
+        await queries.delete_file({ path: paths[0] }).then(expectSuccess);
       } else {
-        await invoke("delete_paths", { paths });
+        await queries.delete_paths({ paths }).then(expectSuccess);
       }
       return true;
     } catch (err) {

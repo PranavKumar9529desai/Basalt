@@ -1,23 +1,17 @@
 import {
-  commandService,
+  commandDeclaration,
+  type CommandDeclaration,
   type CommandPaletteOption,
   type CommandPaletteStep,
 } from "@workspace/commands";
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { basename, dirname, type LeafMode } from "@workspace/ui";
 import { joinPath } from "@workspace/utils";
 import { resolveIcon } from "@workspace/ui/components/icons";
 import { createElement } from "react";
-import {
-  editorControllerRegistry,
-} from "../../features/editor";
-import {
-  refreshVaultTree,
-  useVaultTreeStore,
-  type CreateNoteResult,
-} from "../../features/vault";
-import { useTabsStore } from "../../features/tabs";
+import { refreshVaultTree, useVaultTreeStore } from "../../features/vault";
 import { absoluteVaultPath } from "../actions/absoluteVaultPath";
+import { repointPaths } from "../actions/repointPaths";
 import { openNote, revealFolder } from "../actions/workspaceActions";
 import { getActiveNote } from "../hooks/useActiveNote";
 import { clipboardService } from "../services/clipboardService";
@@ -31,7 +25,6 @@ import { nextFreeName } from "./naming";
 
 const ROOT_FOLDER_ID = "__vault_root__" as const;
 
-/** Canonical check for the synthetic vault-root folder id. */
 function isVaultRootFolder(id: string): boolean {
   return id === ROOT_FOLDER_ID;
 }
@@ -44,9 +37,11 @@ async function createNote(mode: LeafMode): Promise<void> {
   await withActiveNote(
     "[vaultFileCommands] create_untitled_note failed:",
     async (note) => {
-      const result = await invoke<CreateNoteResult>("create_untitled_note", {
-        parent: dirname(note.path) || null,
-      });
+      const result = await queries
+        .create_untitled_note({
+          parent: dirname(note.path) || null,
+        })
+        .then(expectSuccess);
       if (!result) return;
       await refreshVaultTree();
       await openNote(result.path, { mode, renameOnOpen: true });
@@ -61,7 +56,9 @@ async function createFolder(): Promise<void> {
     useVaultTreeStore.getState().treeIndex.isKnownPath(at(candidate)),
   );
   try {
-    await invoke("create_folder", { name, parent: parent || null });
+    await queries
+      .create_folder({ name, parent: parent || null })
+      .then(expectSuccess);
     await refreshVaultTree();
     useVaultTreeStore.getState().openFolder(at(name));
   } catch (err) {
@@ -70,28 +67,23 @@ async function createFolder(): Promise<void> {
 }
 
 async function moveActiveNote(destination: string): Promise<void> {
-  await withActiveNote("[vaultFileCommands] move_paths failed:", async (note) => {
-    const source = note.path;
-    const newPath = destination
-      ? joinPath(destination, basename(source))
-      : basename(source);
-    if (newPath === source) return;
-    await invoke("move_paths", {
-      source_paths: [source],
-      destination_rel_path: destination || null,
-    });
-    await refreshVaultTree();
-
-    const state = useTabsStore.getState();
-    const moves: Array<{ from: string; to: string }> = [];
-    for (const tab of Object.values(state.tabs)) {
-      if (tab.path === source) moves.push({ from: tab.path, to: newPath });
-    }
-    if (moves.length > 0) {
-      editorControllerRegistry.rekeyPaths(moves);
-      useTabsStore.getState().updateTabPaths(moves);
-    }
-  });
+  await withActiveNote(
+    "[vaultFileCommands] move_paths failed:",
+    async (note) => {
+      const source = note.path;
+      const to = joinPath(destination, basename(source));
+      if (to === source) return;
+      await repointPaths(async () => {
+        await queries
+          .move_paths({
+            source_paths: [source],
+            destination_rel_path: destination || null,
+          })
+          .then(expectSuccess);
+        return [{ from: source, to }];
+      }, refreshVaultTree);
+    },
+  );
 }
 
 function folderOption(id: string, name: string): CommandPaletteOption {
@@ -138,51 +130,40 @@ async function copyPath(absolute: boolean): Promise<void> {
   await clipboardService.writeText(value);
 }
 
-let registered = false;
-
-/**
- * Registers vault/file palette commands. Idempotent, like the other shared
- * command modules — `app-shell/contributions.ts` is the only caller.
- */
-export function registerVaultFileCommands(): void {
-  if (registered) return;
-  registered = true;
-
-  commandService.registerCommand(
-    "file:create-folder",
-    () => void createFolder(),
-    hasVault,
-  );
-  commandService.registerCommand(
-    "file:create-note-in-folder",
-    () => void createNote("current"),
-    hasActiveNote,
-  );
-  commandService.registerCommand(
-    "file:create-note-in-new-tab",
-    () => void createNote("tab"),
-    hasActiveNote,
-  );
-  commandService.registerCommand(
-    "file:create-note-in-split",
-    () => void createNote("split"),
-    hasActiveNote,
-  );
-  commandService.registerCommand("file:move-to-folder", undefined, hasActiveNote);
-  commandService.registerStepProvider("file:move-to-folder", createMoveFolderStep);
-  commandService.registerCommand(
-    "file:reveal-in-tree",
-    revealActiveNote,
-    hasActiveNote,
-  );
-  commandService.registerCommand(
-    "file:copy-path",
-    () => void copyPath(true),
-    hasActiveNoteAndVault,
-  );
-  commandService.registerCommand(
-    "file:copy-relative-path",
-    () => void copyPath(false),
-    hasActiveNote,
-  );
+export function vaultFileCommandDeclarations(): CommandDeclaration[] {
+  return [
+    commandDeclaration("file:create-folder", {
+      available: hasVault,
+      action: () => void createFolder(),
+    }),
+    commandDeclaration("file:create-note-in-folder", {
+      available: hasActiveNote,
+      action: () => void createNote("current"),
+    }),
+    commandDeclaration("file:create-note-in-new-tab", {
+      available: hasActiveNote,
+      action: () => void createNote("tab"),
+    }),
+    commandDeclaration("file:create-note-in-split", {
+      available: hasActiveNote,
+      action: () => void createNote("split"),
+    }),
+    commandDeclaration("file:move-to-folder", {
+      available: hasActiveNote,
+      action: () => {},
+      paletteStep: createMoveFolderStep,
+    }),
+    commandDeclaration("file:reveal-in-tree", {
+      available: hasActiveNote,
+      action: revealActiveNote,
+    }),
+    commandDeclaration("file:copy-path", {
+      available: hasActiveNoteAndVault,
+      action: () => void copyPath(true),
+    }),
+    commandDeclaration("file:copy-relative-path", {
+      available: hasActiveNote,
+      action: () => void copyPath(false),
+    }),
+  ];
 }

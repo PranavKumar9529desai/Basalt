@@ -37,7 +37,9 @@
             : "dark";
         document.documentElement.setAttribute("data-theme", __id);
         document.documentElement.dataset.themeMode = __mode;
-        document.documentElement.classList.add(__mode === "dark" ? "theme-dark" : "theme-light");
+        document.documentElement.classList.add(
+          __mode === "dark" ? "theme-dark" : "theme-light",
+        );
       } catch (e) {
         /* private-mode: provider falls back on mount */
       }
@@ -55,24 +57,8 @@
       } catch (e) {
         /* ignore */
       }
-      try {
-        // The preload's `window.basalt` bridge is the only host surface
-        // (apps/desktop/src/preload/index.ts). Warming `boot` here keeps the
-        // first paint-to-data hop off the React critical path.
-        var __host = window.basalt;
-        if (__host && __host.invoke) {
-          var __bp = __host.invoke("boot").catch(function() { return null; });
-          window.__BASALT_EARLY_IPC__ = {
-            bootPromise: __bp,
-            treePromise: __bp.then(function(res) {
-              return res && res.vault_path ? __host.invoke("get_vault_tree") : null;
-            }).catch(function() { return null; }),
-          };
-        }
-      } catch (e) {
-        /* ignore fallback */
-      }
     </script>
+    <script type="module" src="/earlyIpc.ts"></script>
     <style>
       html,
       body,

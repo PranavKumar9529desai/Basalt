@@ -12,9 +12,6 @@ import type { BenchmarkEntry } from "./spec";
 const entries = new Map<string, BenchmarkEntry>();
 
 export function registerBenchmark(entry: BenchmarkEntry): void {
-  if (entries.has(entry.id)) {
-    throw new Error(`duplicate benchmark entry: ${entry.id}`);
-  }
   entries.set(entry.id, entry);
 }
 

@@ -1,4 +1,7 @@
 export function manualChunks(id: string) {
+  // Early IPC must fire as its own module script, before the entry's React
+  // graph is evaluated. Keep it out of the shared entry chunk.
+  if (/[\\/]renderer[\\/]earlyIpc\.ts$/.test(id)) return "early-ipc";
   // Vite's virtual `vite/preload-helper` module backs EVERY dynamic
   // import (`__vitePreload`). It is not under node_modules, and if
   // left to default placement Rollup co-hosts it inside a fat manual

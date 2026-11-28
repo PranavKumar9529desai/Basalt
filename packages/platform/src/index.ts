@@ -8,22 +8,24 @@
  * to browser APIs when no host is present (tests, web preview).
  *
  * Capability groups:
- * - `invoke` / `listen` — domain commands and push events (Rust core).
+ * - `queries` / `bulk` / `hostCommands` — generated typed endpoint methods.
+ * - `listen` — push events (Rust core).
  * - `openUrl` / `openPath` — OS shell escape hatches.
  * - `clipboard` — text, HTML and image read/write.
  * - `getCurrentWindow` — window chrome (caption buttons, focus).
  */
-import type { Suggestion } from "./generated/types/Suggestion";
-import type { BulkEndpoints, CoreEndpoints } from "./generated/core-contract";
-import type { HostEndpoints } from "./hostEndpoints";
 import {
-  emitIpcTiming,
-  hasIpcTimingListener,
-  setIpcTimingListener,
-  type PlatformIpcTiming,
-} from "./ipcTiming";
+  getPlatformBridge,
+  type PlatformBridge,
+  type UnlistenFn,
+} from "./bridge";
+import { hostCommands, queries } from "./generated/host-commands";
+import type { Suggestion } from "./generated/types/Suggestion";
+import type { ClipboardPayload } from "./hostEndpoints";
+import { expectSuccess, SendError } from "./send";
+import { setIpcTimingListener, type PlatformIpcTiming } from "./ipcTiming";
 
-export type UnlistenFn = () => void;
+export type { PlatformBridge, UnlistenFn };
 export { setIpcTimingListener, type PlatformIpcTiming };
 
 /** Wire type of one `suggest` row (generated from the Rust struct). */
@@ -38,110 +40,10 @@ export type { TypedValue } from "./generated/types/TypedValue";
 export type { TagRenamePlan } from "./generated/types/TagRenamePlan";
 export type { ToggleTaskArgs } from "./generated/types/ToggleTaskArgs";
 
-export interface PlatformBridge {
-  readonly runtime: "electron" | "web";
-  invoke<T = unknown>(cmd: string, args?: Record<string, unknown>): Promise<T>;
-  listen<T = unknown>(
-    event: string,
-    handler: (payload: T) => void,
-  ): Promise<UnlistenFn>;
-}
-
-declare global {
-  interface Window {
-    basalt?: {
-      invoke<T = unknown>(
-        cmd: string,
-        args?: Record<string, unknown>,
-      ): Promise<T>;
-      listen<T = unknown>(
-        event: string,
-        handler: (payload: unknown) => void,
-      ): () => void;
-      platform?: string;
-      isWordMisspelled?: (word: string) => boolean;
-      getWordSuggestions?: (word: string) => string[];
-    };
-  }
-}
-
-class ElectronBridge implements PlatformBridge {
-  readonly runtime = "electron" as const;
-
-  async invoke<T = unknown>(
-    cmd: string,
-    args?: Record<string, unknown>,
-  ): Promise<T> {
-    const bridge = window.basalt;
-    if (!bridge)
-      throw new Error(`[Platform] host bridge unavailable for '${cmd}'`);
-    return bridge.invoke<T>(cmd, args);
-  }
-
-  async listen<T = unknown>(
-    event: string,
-    handler: (payload: T) => void,
-  ): Promise<UnlistenFn> {
-    const bridge = window.basalt;
-    if (!bridge)
-      throw new Error(`[Platform] host bridge unavailable for '${event}'`);
-    return bridge.listen(event, handler as (payload: unknown) => void);
-  }
-}
-
-class WebBridge implements PlatformBridge {
-  readonly runtime = "web" as const;
-
-  async invoke<T = unknown>(cmd: string): Promise<T> {
-    throw new Error(`[Platform] no host bridge; cannot invoke '${cmd}'`);
-  }
-
-  async listen<T = unknown>(
-    _event: string,
-    _handler: (payload: T) => void,
-  ): Promise<UnlistenFn> {
-    return () => {};
-  }
-}
-
-const bridge: PlatformBridge =
-  typeof window !== "undefined" && window.basalt
-    ? new ElectronBridge()
-    : new WebBridge();
+const bridge = getPlatformBridge();
 
 export function getPlatform(): PlatformBridge {
-  return bridge;
-}
-
-export type AllEndpoints = CoreEndpoints & BulkEndpoints & HostEndpoints;
-export type TransportEndpoint = keyof AllEndpoints;
-
-/** Invoke a domain or host command. Types are generated from the Rust endpoint
- *  table (`CoreEndpoints` / `BulkEndpoints`) and `HostEndpoints`. */
-export function invoke<K extends TransportEndpoint>(
-  cmd: K,
-  ...args: Record<string, never> extends AllEndpoints[K]["args"]
-    ? [args?: AllEndpoints[K]["args"]]
-    : [args: AllEndpoints[K]["args"]]
-): Promise<AllEndpoints[K]["result"]>;
-export function invoke<T, K extends TransportEndpoint = TransportEndpoint>(
-  cmd: K,
-  ...args: Record<string, never> extends AllEndpoints[K]["args"]
-    ? [args?: AllEndpoints[K]["args"]]
-    : [args: AllEndpoints[K]["args"]]
-): Promise<T>;
-export function invoke(
-  cmd: TransportEndpoint,
-  args?: Record<string, unknown>,
-): Promise<unknown> {
-  if (!hasIpcTimingListener()) {
-    return bridge.invoke(cmd, args);
-  }
-  const dispatchMs = performance.now();
-  return bridge.invoke(cmd, args).then((result) => {
-    emitIpcTiming(cmd, dispatchMs);
-    return result;
-  });
+  return getPlatformBridge();
 }
 
 /**
@@ -157,21 +59,21 @@ export function suggestFiles({
   mode: "open" | "link";
   limit: number;
 }): Promise<Suggestion[]> {
-  return invoke<Suggestion[]>("suggest", { query, mode, limit });
+  return queries.suggest({ query, mode, limit }).then(expectSuccess);
 }
 
 /** One image the paste plan references, before materialization. */
 export interface PasteAsset {
   url: string;
-  alt?: string | null;
+  alt: string | null;
 }
 
 /** One materialized asset: a vault path when the bytes were written, or a
  *  warning when an eligible asset could not be saved. */
 export interface MaterializedPasteAsset {
   url: string;
-  path?: string;
-  warning?: string;
+  path: string | null;
+  warning: string | null;
 }
 
 /**
@@ -183,7 +85,7 @@ export interface MaterializedPasteAsset {
  * fetch must never hold the paste open.
  */
 export interface PasteArtifact {
-  extension: "svg" | "html";
+  extension: string;
   content: string;
 }
 
@@ -195,29 +97,60 @@ export function materializePasteArtifact(
   notePath: string | null,
   artifact: PasteArtifact,
 ): Promise<{ path: string; name: string }> {
-  return bridge.invoke("materialize_paste_artifact", {
-    note_path: notePath,
-    extension: artifact.extension,
-    content: artifact.content,
-  });
+  return queries
+    .materialize_paste_artifact({
+      note_path: notePath,
+      extension: artifact.extension,
+      content: artifact.content,
+    })
+    .then(expectSuccess);
 }
 
 export function materializePasteAssets(
   notePath: string | null | undefined,
   assets: PasteAsset[],
 ): Promise<MaterializedPasteAsset[]> {
-  return invoke<MaterializedPasteAsset[]>("materialize_paste_assets", {
-    note_path: notePath ?? null,
-    assets,
-  });
+  return queries
+    .materialize_paste_assets({
+      note_path: notePath ?? null,
+      assets: assets.map(({ url, alt }) => ({ url, alt: alt ?? null })),
+    })
+    .then(expectSuccess)
+    .then((rows) =>
+      rows.map((row) => ({
+        url: row.url,
+        path: row.path ?? null,
+        warning: row.warning ?? null,
+      })),
+    );
 }
 
-/**
- * Fetch a binary snapshot over the core port.
- * Resolves with a view into the received buffer: no copy and no main-process
- * hop. Use this for snapshots (tree, graph); use `invoke` for control calls.
- */
-export { coreBulk } from "./corePort";
+export { bulk, hostCommands, queries } from "./generated/host-commands";
+export { expectSuccess, SendError } from "./send";
+export {
+  advanceGeneration,
+  adoptGeneration,
+  bulkId,
+  hostCommandId,
+  queryId,
+  send,
+  snapshotGeneration,
+  type BulkId,
+  type CoreRestarted,
+  type EndpointId,
+  type EndpointNamespace,
+  type HostCommandId,
+  type QueryId,
+  type RequestArgs,
+  type SendFailure,
+  type SendFailureBase,
+  type SendFailureCode,
+  type SendOutcome,
+  type StaleGeneration,
+  type TransportFailure,
+  type TransportFailureCode,
+} from "./send";
+export type { ClipboardPayload } from "./hostEndpoints";
 
 /** Subscribe to a host event. The handler receives the payload, not an envelope. */
 export function listen<T = unknown>(
@@ -247,7 +180,7 @@ export function convertFileSrc(filePath: string, protocol = "asset"): string {
 
 export async function openUrl(url: string): Promise<void> {
   if (bridge.runtime === "electron") {
-    await bridge.invoke("host_open_url", { url });
+    expectSuccess(await hostCommands.host_open_url({ url }));
     return;
   }
   window.open(url, "_blank", "noopener,noreferrer");
@@ -255,7 +188,7 @@ export async function openUrl(url: string): Promise<void> {
 
 export async function openPath(path: string): Promise<void> {
   if (bridge.runtime === "electron") {
-    await bridge.invoke("host_open_path", { path });
+    expectSuccess(await hostCommands.host_open_path({ path }));
     return;
   }
   window.open(`file://${path}`, "_blank", "noopener,noreferrer");
@@ -271,13 +204,9 @@ export async function openPath(path: string): Promise<void> {
  */
 export async function mintWidget(relativePath: string): Promise<string | null> {
   if (bridge.runtime !== "electron") return null;
-  try {
-    return await bridge.invoke<string | null>("host_widget_mint", {
-      path: relativePath,
-    });
-  } catch {
-    return null;
-  }
+  return expectSuccess(
+    await hostCommands.host_widget_mint({ path: relativePath }),
+  );
 }
 
 function toBase64(bytes: Uint8Array): string {
@@ -303,19 +232,6 @@ export interface ClipboardImage {
   height: number;
 }
 
-/** Every text flavour of the OS clipboard, as one paste sees it. */
-export interface ClipboardPayload {
-  /** Rich HTML, or `null` when the source offered none. */
-  html: string | null;
-  plain: string;
-  /** Page URL a browser copy came from, when the OS recorded one. */
-  sourceUrl: string | null;
-  /** Raw format names the OS clipboard carried. */
-  formats: string[];
-  /** The HTML flavour exceeded the host's 8 MiB cap and was dropped. */
-  truncated: boolean;
-}
-
 export const clipboard = {
   /**
    * One read of every text flavour, for the paste normalizer.
@@ -326,7 +242,7 @@ export const clipboard = {
    */
   async readPayload(): Promise<ClipboardPayload> {
     if (bridge.runtime === "electron") {
-      return bridge.invoke<ClipboardPayload>("host_clipboard_read_payload");
+      return expectSuccess(await hostCommands.host_clipboard_read_payload());
     }
     const payload: ClipboardPayload = {
       html: null,
@@ -352,13 +268,7 @@ export const clipboard = {
 
   async readText(): Promise<string> {
     if (bridge.runtime === "electron") {
-      try {
-        return await bridge.invoke<string>("host_clipboard_read_text");
-      } catch {
-        // Image-only clipboard: no text is a valid answer, never an error path
-        // that would surface a native permission prompt.
-        return "";
-      }
+      return expectSuccess(await hostCommands.host_clipboard_read_text());
     }
     try {
       return await navigator.clipboard.readText();
@@ -369,7 +279,7 @@ export const clipboard = {
 
   async writeText(text: string): Promise<void> {
     if (bridge.runtime === "electron") {
-      await bridge.invoke("host_clipboard_write_text", { text });
+      expectSuccess(await hostCommands.host_clipboard_write_text({ text }));
       return;
     }
     try {
@@ -381,10 +291,12 @@ export const clipboard = {
 
   async writeHtml(html: string, fallbackText: string): Promise<void> {
     if (bridge.runtime === "electron") {
-      await bridge.invoke("host_clipboard_write_html", {
-        html,
-        fallback: fallbackText,
-      });
+      expectSuccess(
+        await hostCommands.host_clipboard_write_html({
+          html,
+          fallback: fallbackText,
+        }),
+      );
       return;
     }
     try {
@@ -401,11 +313,7 @@ export const clipboard = {
 
   async readImage(): Promise<ClipboardImage | null> {
     if (bridge.runtime === "electron") {
-      const raw = await bridge.invoke<{
-        rgba: string;
-        width: number;
-        height: number;
-      } | null>("host_clipboard_read_image");
+      const raw = expectSuccess(await hostCommands.host_clipboard_read_image());
       if (!raw) return null;
       return {
         data: fromBase64(raw.rgba),
@@ -447,9 +355,11 @@ export const clipboard = {
   async writeImage(data: Uint8Array | ArrayBuffer): Promise<void> {
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
     if (bridge.runtime === "electron") {
-      await bridge.invoke("host_clipboard_write_image", {
-        data: toBase64(bytes),
-      });
+      expectSuccess(
+        await hostCommands.host_clipboard_write_image({
+          data: toBase64(bytes),
+        }),
+      );
     }
   },
 };
@@ -467,8 +377,9 @@ export interface PlatformWindow {
 
 /** Window chrome for the single workspace window. */
 export function getCurrentWindow(): PlatformWindow {
-  const action = (name: string) =>
-    bridge.invoke("host_window", { action: name }).then(() => undefined);
+  const action = async (name: string): Promise<void> => {
+    expectSuccess(await hostCommands.host_window({ action: name }));
+  };
 
   return {
     show: () => action("show"),
@@ -476,8 +387,18 @@ export function getCurrentWindow(): PlatformWindow {
     minimize: () => action("minimize"),
     toggleMaximize: () => action("toggle_maximize"),
     close: () => action("close"),
-    isMaximized: () =>
-      bridge.invoke<boolean>("host_window", { action: "is_maximized" }),
+    isMaximized: async () => {
+      const value = expectSuccess(
+        await hostCommands.host_window({ action: "is_maximized" }),
+      );
+      if (typeof value !== "boolean")
+        throw new SendError({
+          code: "request_failed",
+          endpoint: "host_window",
+          message: "is_maximized did not return a boolean",
+        });
+      return value;
+    },
     onResized: (handler) => {
       window.addEventListener("resize", handler);
       return Promise.resolve(() =>
@@ -507,21 +428,19 @@ export const spellcheck = {
   },
   async addWord(word: string): Promise<boolean> {
     if (bridge.runtime !== "electron" || !word.trim()) return false;
-    return bridge.invoke<boolean>("host_spellcheck_add_word", { word });
+    return expectSuccess(await hostCommands.host_spellcheck_add_word({ word }));
   },
   async getLanguages(): Promise<SpellcheckLanguagesInfo> {
     if (bridge.runtime !== "electron") {
       return { available: [], active: [], platform: "web" };
     }
-    return bridge.invoke<SpellcheckLanguagesInfo>(
-      "host_spellcheck_get_languages",
-    );
+    return expectSuccess(await hostCommands.host_spellcheck_get_languages());
   },
   async setLanguages(languages: string[]): Promise<string[]> {
     if (bridge.runtime !== "electron") return [];
-    return bridge.invoke<string[]>("host_spellcheck_set_languages", {
-      languages,
-    });
+    return expectSuccess(
+      await hostCommands.host_spellcheck_set_languages({ languages }),
+    );
   },
 };
 

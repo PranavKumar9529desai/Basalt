@@ -1,14 +1,26 @@
-import { invoke } from "@workspace/platform";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DesktopBenchHost, settleBenchHost } from "./host";
 
-const { invokeMock } = vi.hoisted(() => ({ invokeMock: vi.fn() }));
-vi.mock("@workspace/platform", () => ({ invoke: invokeMock }));
+const { benchSessionMock } = vi.hoisted(() => ({
+  benchSessionMock: vi.fn(),
+}));
+vi.mock("@workspace/platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@workspace/platform")>()),
+  hostCommands: { host_bench_session: benchSessionMock },
+}));
+
+const failed = {
+  ok: false as const,
+  error: {
+    code: "request_failed" as const,
+    endpoint: "host_bench_session",
+    message: "host unavailable",
+  },
+};
 
 describe("settleBenchHost", () => {
   beforeEach(() => {
-    invokeMock.mockReset();
-    invokeMock.mockResolvedValue(undefined);
+    benchSessionMock.mockReset();
   });
 
   it("waits two animation frames", async () => {
@@ -29,24 +41,22 @@ describe("settleBenchHost", () => {
 
 describe("DesktopBenchHost", () => {
   beforeEach(() => {
-    invokeMock.mockReset();
-    invokeMock.mockResolvedValue(undefined);
+    benchSessionMock.mockReset();
+    benchSessionMock.mockResolvedValue({ ok: true, value: undefined });
   });
 
   it("starts the host session and settles before the first surface", async () => {
     const host = new DesktopBenchHost();
     await host.onSessionStart();
-    expect(invokeMock).toHaveBeenCalledWith("host_bench_session", {
-      action: "start",
-    });
+    expect(benchSessionMock).toHaveBeenCalledWith({ action: "start" });
   });
 
   it("ends the session even when the host rejected the start", async () => {
-    invokeMock.mockRejectedValueOnce(new Error("non-bench build"));
+    benchSessionMock.mockResolvedValueOnce(failed);
     const host = new DesktopBenchHost();
     await host.onSessionStart();
     await host.onSessionEnd();
-    const actions = invokeMock.mock.calls.map((call) => call[1]?.action);
+    const actions = benchSessionMock.mock.calls.map((call) => call[0]?.action);
     expect(actions).toEqual(["start", "end"]);
   });
 
@@ -58,7 +68,7 @@ describe("DesktopBenchHost", () => {
       await host.quiesce("tier");
       await host.quiesce("entry");
       await host.quiesce("session");
-      const actions = invokeMock.mock.calls.map((call) => call[1]?.action);
+      const actions = benchSessionMock.mock.calls.map((call) => call[0]?.action);
       expect(actions).toEqual(["trim", "trim"]);
       expect(gc).toHaveBeenCalledTimes(3);
     } finally {
@@ -67,7 +77,7 @@ describe("DesktopBenchHost", () => {
   });
 
   it("runs without a gc global and tolerates a rejecting host", async () => {
-    invokeMock.mockRejectedValue(new Error("host unavailable"));
+    benchSessionMock.mockResolvedValue(failed);
     const host = new DesktopBenchHost();
     await expect(host.quiesce("entry")).resolves.toBeUndefined();
   });
@@ -86,7 +96,3 @@ describe("DesktopBenchHost", () => {
     expect(finish).toHaveBeenCalledWith("search");
   });
 });
-
-// Keep the real import referenced so type-checking catches a broken platform
-// export even when the mock is in effect.
-void invoke;

@@ -3,7 +3,7 @@
  * backlinks of a note. Keyed by target path because the host resolves them
  * per note; the cache is bounded so opening thousands of notes stays a small map.
  */
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { SingleFlight } from "@workspace/utils";
 import { create } from "zustand";
 import type { BacklinkEntry } from "../vault/types";
@@ -84,7 +84,7 @@ export const useBacklinksStore = create<BacklinksState>()((set) => ({
       failed: { ...state.failed, [path]: false },
     }));
     return flight
-      .do(path, () => invoke<BacklinkEntry[]>("get_backlinks", { path }))
+      .do(path, () => queries.get_backlinks({ path }).then(expectSuccess))
       .then((entries) => {
         if (requestEpoch !== epoch) return;
         publish(path, entries);

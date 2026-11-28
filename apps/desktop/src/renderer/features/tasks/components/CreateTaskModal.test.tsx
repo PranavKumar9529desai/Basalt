@@ -5,17 +5,43 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
+  return {
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Mock } from "vitest";
-import { invoke } from "@workspace/platform";
+
 import { EditorState } from "@codemirror/state";
 
 import { useTaskModalStore } from "../store";
 import { CreateTaskModal } from "./create-task-modal";
 
-vi.mock("@workspace/platform", () => ({
-  invoke: vi.fn(),
-}));
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    queries: mockQueries(),
+  };
+});
 
 // Partial mock: keep the real `buildTaskLine` composer (tests assert the
 // exact text it produces) and stub only the DOM view lookup.
@@ -24,7 +50,7 @@ vi.mock("@workspace/editor", async (importOriginal) => ({
   findActiveMarkdownEditor: vi.fn(),
 }));
 
-const mockInvoke = invoke as unknown as Mock;
+const mockInvoke = hostCall as unknown as Mock;
 
 interface FakeView {
   state: EditorState;
@@ -73,7 +99,7 @@ describe("CreateTaskModal", () => {
       fireEvent.click(screen.getByRole("button", { name: "Create" }));
     });
 
-    expect(invoke).not.toHaveBeenCalled(); // mutations never touch Rust
+    expect(hostCall).not.toHaveBeenCalled(); // mutations never touch Rust
     expect(view.dispatch).toHaveBeenCalledWith({
       changes: { from: 11, insert: "\n- [ ] Ship release" },
       selection: { anchor: 11 + "\n- [ ] Ship release".length },
@@ -134,7 +160,7 @@ describe("CreateTaskModal", () => {
       changes: { from: 11, insert: `\n${insert}` },
       selection: { anchor: 11 + insert.length + 1 },
     });
-    expect(invoke).not.toHaveBeenCalled();
+    expect(hostCall).not.toHaveBeenCalled();
   });
 
   it("requires a description", async () => {
@@ -259,8 +285,8 @@ describe("CreateTaskModal", () => {
       selection: { anchor: line.from + newText.length },
     });
     // Edit mode never invokes update_task — only the read hydration.
-    expect(invoke).toHaveBeenCalledTimes(1);
-    expect(invoke).toHaveBeenCalledWith("get_task_line", {
+    expect(hostCall).toHaveBeenCalledTimes(1);
+    expect(hostCall).toHaveBeenCalledWith("get_task_line", {
       path: "notes/tasks.md",
       line_number: 3,
     });

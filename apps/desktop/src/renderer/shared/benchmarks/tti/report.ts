@@ -1,4 +1,4 @@
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { basename } from "@workspace/ui";
 import type { DirectSpec, StatRow } from "@workspace/benchmarks";
 
@@ -300,10 +300,12 @@ export async function writeTtiReport(meta: TtiBootMeta): Promise<void> {
 
   try {
     const { md } = await buildTtiReportData(meta);
-    const path = await invoke<string>("write_dev_report", {
-      file_name: "tti-report.md",
-      contents: md,
-    });
+    const path = await queries
+      .write_dev_report({
+        file_name: "tti-report.md",
+        contents: md,
+      })
+      .then(expectSuccess);
     console.info(`[tti] report written to ${path}`);
   } catch (err) {
     console.error("[tti] report write failed:", err);
@@ -320,10 +322,12 @@ export const ttiBenchSpec: DirectSpec = {
     const notes: string[] = [];
     const { rows: ttiRows, md } = await buildTtiReportData(meta);
     try {
-      const path = await invoke<string>("write_dev_report", {
-        file_name: "tti-report.md",
-        contents: md,
-      });
+      const path = await queries
+        .write_dev_report({
+          file_name: "tti-report.md",
+          contents: md,
+        })
+        .then(expectSuccess);
       notes.push(`report written to ${path}`);
     } catch (err) {
       notes.push(

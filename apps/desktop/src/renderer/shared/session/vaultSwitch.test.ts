@@ -1,13 +1,38 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { invoke } from "@workspace/platform";
+import { advanceGeneration } from "@workspace/platform";
 import { editorControllerRegistry } from "../../features/editor";
 import { flushWorkspaceSaveNow } from "../hooks/workspacePersistence";
 import { switchVaultOrchestrated, useVaultSwitchStore } from "./vaultSwitch";
 import { workingCopyRegistry } from "@workspace/views";
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
+  return {
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
 
-vi.mock("@workspace/platform", () => ({
-  invoke: vi.fn(),
-}));
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    advanceGeneration: vi.fn(() => 1),
+    queries: mockQueries(),
+  };
+});
 
 vi.mock("../hooks/workspacePersistence", () => ({
   flushWorkspaceSaveNow: vi.fn(),
@@ -38,8 +63,9 @@ describe("switchVaultOrchestrated", () => {
     );
     vi.mocked(flushWorkspaceSaveNow).mockImplementation(async () => {
       callOrder.push("flushWorkspaceSaveNow");
+      return { status: "durable", revision: 1 };
     });
-    vi.mocked(invoke).mockImplementation(async (cmd) => {
+    vi.mocked(hostCall).mockImplementation(async (cmd) => {
       if (cmd === "set_vault") {
         callOrder.push("set_vault");
         expect(useVaultSwitchStore.getState().isSwitching).toBe(true);
@@ -70,8 +96,11 @@ describe("switchVaultOrchestrated", () => {
 
   it("reports failure and skips hydration when set_vault rejects", async () => {
     vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue();
-    vi.mocked(flushWorkspaceSaveNow).mockResolvedValue();
-    vi.mocked(invoke).mockRejectedValue(new Error("directory not found"));
+    vi.mocked(flushWorkspaceSaveNow).mockResolvedValue({
+      status: "durable",
+      revision: 1,
+    });
+    vi.mocked(hostCall).mockRejectedValue(new Error("directory not found"));
 
     const invalidate = vi.fn();
     const ok = await switchVaultOrchestrated("/bad/vault", invalidate);
@@ -89,16 +118,41 @@ describe("switchVaultOrchestrated", () => {
     const ok = await switchVaultOrchestrated("/new/vault", vi.fn());
 
     expect(ok).toBe(false);
-    expect(vi.mocked(invoke)).not.toHaveBeenCalled();
+    expect(vi.mocked(hostCall)).not.toHaveBeenCalled();
     expect(useVaultSwitchStore.getState().isSwitching).toBe(false);
+  });
+
+  it("advances the generation before the session swap", async () => {
+    const order: string[] = [];
+    vi.mocked(advanceGeneration).mockImplementation(() => {
+      order.push("advance");
+      return 2;
+    });
+    hostCall.mockImplementation(async (cmd: string) => {
+      if (cmd === "set_vault") order.push("set_vault");
+      return {} as never;
+    });
+    vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue();
+    vi.spyOn(workingCopyRegistry, "flushAllDirty").mockResolvedValue();
+    vi.mocked(flushWorkspaceSaveNow).mockResolvedValue({
+      status: "durable",
+      revision: 1,
+    });
+
+    await switchVaultOrchestrated("/new/vault", async () => {});
+
+    expect(order).toEqual(["advance", "set_vault"]);
   });
 
   it("ignores a second switch while one is in flight", async () => {
     vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue();
     vi.spyOn(workingCopyRegistry, "flushAllDirty").mockResolvedValue();
-    vi.mocked(flushWorkspaceSaveNow).mockResolvedValue();
+    vi.mocked(flushWorkspaceSaveNow).mockResolvedValue({
+      status: "durable",
+      revision: 1,
+    });
     const gate = Promise.withResolvers<unknown>();
-    vi.mocked(invoke).mockImplementation(() => gate.promise as never);
+    vi.mocked(hostCall).mockImplementation(() => gate.promise as never);
 
     const first = switchVaultOrchestrated("/a", async () => {});
     await Promise.resolve();
@@ -107,7 +161,7 @@ describe("switchVaultOrchestrated", () => {
     const second = await switchVaultOrchestrated("/b", async () => {});
     expect(second).toBe(false);
     // Only the first switch ever reached the backend.
-    expect(vi.mocked(invoke)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(hostCall)).toHaveBeenCalledTimes(1);
 
     gate.resolve({});
     expect(await first).toBe(true);

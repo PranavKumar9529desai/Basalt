@@ -8,7 +8,7 @@
  * board-shaped commands and renames the doc to `board` for its callers.
  */
 
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import type { ViewProps } from "@workspace/views";
 import { useDocumentModel } from "@workspace/views";
 import type { KanbanBoard } from "../types";
@@ -29,8 +29,9 @@ export function useKanbanBoard({ tab }: UseKanbanBoardOptions) {
     tab,
     debounceMs: SAVE_DEBOUNCE_MS,
     label: "kanban board",
-    read: () => invoke<KanbanBoard>("read_kanban", { path: tab.path }),
-    persist: (b) => invoke("save_kanban", { path: tab.path, board: b }),
+    read: () => queries.read_kanban({ path: tab.path }).then(expectSuccess),
+    persist: (b) =>
+      queries.save_kanban({ path: tab.path, board: b }).then(expectSuccess),
   });
 
   return {

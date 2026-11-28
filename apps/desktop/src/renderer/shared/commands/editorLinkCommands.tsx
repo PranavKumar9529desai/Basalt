@@ -1,4 +1,5 @@
 /** Link commands and their navigation rows in the context menu. */
+import type { CommandDeclaration } from "@workspace/commands";
 import type { SyntaxNode } from "@lezer/common";
 import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import type { ContextMenuState } from "@workspace/editor";
@@ -8,7 +9,7 @@ import type { LeafMode } from "@workspace/utils";
 import { resolveActiveController } from "../actions/activeEditor";
 import {
   onActiveView,
-  registerEditorCommands,
+  editorCommandDeclarations,
   type EditorCommandDef,
 } from "./editorCommandContext";
 
@@ -63,6 +64,9 @@ function followLinkUnderCursor(mode: LeafMode = "current"): boolean {
 const linkCommands: EditorCommandDef[] = [
   {
     id: "editor:link",
+    defaultKeybinding: "CmdOrCtrl+L",
+    when: "editorFocused",
+    defaultBindings: [{ key: "CmdOrCtrl+K", when: "editorFocused" }],
     name: "Add link",
     category: "Editor",
     callback: onActiveView((view) => {
@@ -76,6 +80,8 @@ const linkCommands: EditorCommandDef[] = [
   },
   {
     id: "editor:external-link",
+    defaultKeybinding: "CmdOrCtrl+Shift+L",
+    when: "editorFocused",
     name: "Add external link",
     category: "Editor",
     callback: onActiveView((view) => {
@@ -89,6 +95,8 @@ const linkCommands: EditorCommandDef[] = [
   },
   {
     id: "editor:follow-link",
+    defaultKeybinding: "Alt+Enter",
+    when: "editorFocused",
     allowPreview: true,
     name: "Follow link under cursor",
     category: "Editor",
@@ -103,6 +111,8 @@ const linkCommands: EditorCommandDef[] = [
   },
   {
     id: "editor:open-link-in-new-tab",
+    defaultKeybinding: "CmdOrCtrl+Shift+Enter",
+    when: "editorFocused",
     allowPreview: true,
     name: "Open link under cursor in new tab",
     category: "Editor",
@@ -117,6 +127,8 @@ const linkCommands: EditorCommandDef[] = [
   },
   {
     id: "editor:open-link-in-new-split",
+    defaultKeybinding: "CmdOrCtrl+Alt+Enter",
+    when: "editorFocused",
     allowPreview: true,
     name: "Open link under cursor in new split",
     category: "Editor",
@@ -131,6 +143,6 @@ const linkCommands: EditorCommandDef[] = [
   },
 ];
 
-export function registerEditorLinkCommands(): void {
-  registerEditorCommands(linkCommands);
+export function editorLinkCommandDeclarations(): CommandDeclaration[] {
+  return editorCommandDeclarations(linkCommands);
 }

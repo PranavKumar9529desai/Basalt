@@ -24,7 +24,7 @@ export interface CalendarDay {
  * Frontend mirror of the `basalt-calendar` serde model.
  *
  * Field names match the Rust structs byte-for-byte (snake_case, `allDay`)
- * because the model crosses IPC verbatim via `invoke("save_calendar",
+ * because the model crosses IPC verbatim via `queries.save_calendar({
  * { model })`. `raw_lines` never leaves Rust (`#[serde(skip)]`), so the
  * frontend never sees it — unknown ICS lines survive the round-trip
  * invisibly.

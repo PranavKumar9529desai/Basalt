@@ -1,7 +1,5 @@
-// lib/commands self-registers at module scope and pulls the editor barrel
-// (findActiveMarkdownEditor → CodeMirror); this barrel is entry-resident via
-// useCalendar, so registration is deferred — Shell idle-imports it post-paint.
 // TemplatePicker is lazy-imported by Overlays from the component path directly.
+export { templateCommandDeclarations } from "./lib/commands";
 export { 
   DEFAULT_DATE_FORMAT,
   DEFAULT_TIME_FORMAT,

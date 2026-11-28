@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { invoke, type BaseResult } from "@workspace/platform";
-import { useVaultRevision, viewStateRegistry, type ViewProps } from "@workspace/views";
+import { expectSuccess, queries, type BaseResult } from "@workspace/platform";
+import {
+  useVaultRevision,
+  viewStateRegistry,
+  type ViewProps,
+} from "@workspace/views";
 import type { BaseViewState } from "../types";
 
 /** Rows requested per page; the engine caps this at 500. */
@@ -8,7 +12,11 @@ export const BASE_PAGE_SIZE = 200;
 
 function initialState(tab: ViewProps["tab"]): BaseViewState {
   const state = tab.viewState;
-  if (state && typeof state === "object" && (state as { type?: unknown }).type === "base") {
+  if (
+    state &&
+    typeof state === "object" &&
+    (state as { type?: unknown }).type === "base"
+  ) {
     const candidate = state as Partial<BaseViewState>;
     return {
       type: "base",
@@ -31,13 +39,15 @@ export function useBaseTable(tab: ViewProps["tab"], search: string) {
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      const next = await invoke<BaseResult>("run_base", {
-        path: tab.path,
-        view,
-        page,
-        page_size: BASE_PAGE_SIZE,
-        search: search.trim() || null,
-      });
+      const next = await queries
+        .run_base({
+          path: tab.path,
+          view: view ?? null,
+          page,
+          page_size: BASE_PAGE_SIZE,
+          search: search.trim() || null,
+        })
+        .then(expectSuccess);
       setResult(next);
       setError(null);
       if (page > 0 && page * next.page_size >= next.available) {
@@ -75,5 +85,14 @@ export function useBaseTable(tab: ViewProps["tab"], search: string) {
     }).dispose;
   }, [tab.id, view, page]);
 
-  return { result, error, loading, view, setView: changeView, page, setPage, refresh };
+  return {
+    result,
+    error,
+    loading,
+    view,
+    setView: changeView,
+    page,
+    setPage,
+    refresh,
+  };
 }

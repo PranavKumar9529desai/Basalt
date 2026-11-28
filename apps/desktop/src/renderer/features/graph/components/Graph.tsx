@@ -10,7 +10,11 @@ import { Spinner } from "@workspace/ui/components/ui/spinner";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RunOnceScheduler } from "@workspace/utils";
 import { useViewServices, type ViewProps } from "@workspace/views";
-import { commandService } from "@workspace/commands";
+import {
+  commandDeclaration,
+  defineCommand,
+} from "@workspace/commands";
+import { commandDeclarationServices } from "@workspace/keybindings";
 import { Button } from "@workspace/ui/components/ui/button";
 import { GraphControls } from "./GraphControls";
 import { GraphContextMenu } from "./GraphContextMenu";
@@ -160,13 +164,19 @@ export function Graph({ tab }: ViewProps) {
   }, []);
 
   useEffect(() => {
-    const registration = commandService.registerCommand(
-      "graph:animate",
-      () => startProgression(),
+    const registration = defineCommand(
+      commandDeclaration("graph:animate", {
+        available: () => true,
+        action: () => startProgression(),
+      }),
+      commandDeclarationServices,
     );
-    const radial = commandService.registerCommand(
-      "graph:animate:radial",
-      () => startRadialProgression(),
+    const radial = defineCommand(
+      commandDeclaration("graph:animate:radial", {
+        available: () => true,
+        action: () => startRadialProgression(),
+      }),
+      commandDeclarationServices,
     );
     return () => {
       registration.dispose();

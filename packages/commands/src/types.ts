@@ -48,9 +48,6 @@ export interface RankedCommand {
   isRecent: boolean;
 }
 
-type CommandCallback = (...args: any[]) => void | Promise<void>;
-export type CommandCheckCallback = (checking: boolean) => boolean;
-
 export interface ContextSubmenuDefinition {
   id: string;
   title: string;
@@ -86,22 +83,10 @@ export interface CommandContextMenuConfig<TCtx = unknown> {
 
 export interface Command extends Omit<CommandMetadata, "icon"> {
   icon?: React.ReactNode;
-  callback?: CommandCallback;
-  /**
-   * Dual-phase guard (Obsidian model):
-   * - checking = true (Palette listing): returns whether the command is available.
-   * - checking = false (Execution): executes immediately and returns boolean.
-   * Backwards compatible with legacy 0-arg `() => boolean` checks.
-   */
-  checkCallback?: CommandCheckCallback;
+  available: () => boolean;
+  action: (...args: unknown[]) => void | Promise<void>;
   getPaletteStep?: () => CommandPaletteStep;
-  /** Command stays available in reading (preview) mode. Default false. */
-  allowPreview?: boolean;
-  /** Command stays available while editing properties/frontmatter. Default false. */
-  allowProperties?: boolean;
-  /** Whether holding down the shortcut triggers repeated executions (e.g. undo, delete line). Default false. */
   repeatable?: boolean;
-  /** Optional context-menu placement metadata for editor right-click menu. */
   contextMenu?: CommandContextMenuConfig;
 }
 

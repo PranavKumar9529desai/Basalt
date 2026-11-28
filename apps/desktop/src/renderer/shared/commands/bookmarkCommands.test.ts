@@ -1,16 +1,45 @@
+import { declareForTest } from "./testUtils";
 import { commandService } from "@workspace/commands";
-import { invoke } from "@workspace/platform";
+
 import { resolveIcon } from "@workspace/ui/components/icons";
 import { viewRegistry } from "@workspace/views";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useBookmarksStore, type BookmarkGroupItem } from "../../features/bookmarks";
+import {
+  useBookmarksStore,
+  type BookmarkGroupItem,
+} from "../../features/bookmarks";
 import { useSearchStore } from "../../features/search";
 import { useTabsStore } from "../../features/tabs";
-import { registerBookmarksCommands } from "./bookmarkCommands";
+import { bookmarksCommandDeclarations } from "./bookmarkCommands";
 
-vi.mock("@workspace/platform", () => ({
-  invoke: vi.fn().mockResolvedValue(undefined),
-}));
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
+  return {
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
+
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    queries: mockQueries(),
+  };
+});
 
 viewRegistry.register({
   type: "markdown",
@@ -54,7 +83,7 @@ async function pickGroup(
 describe("bookmark grouping commands", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(invoke).mockImplementation(async (command) => {
+    vi.mocked(hostCall).mockImplementation(async (command) => {
       if (command === "classify_entry") {
         return { document: null, content: "text" } as never;
       }
@@ -62,8 +91,12 @@ describe("bookmark grouping commands", () => {
     });
     useTabsStore.getState().reset();
     useBookmarksStore.setState({ items: [], collapsedGroups: {} });
-    useSearchStore.setState({ searchQuery: "", dockSearchQuery: "", isSearchOpen: false });
-    registerBookmarksCommands();
+    useSearchStore.setState({
+      searchQuery: "",
+      dockSearchQuery: "",
+      isSearchOpen: false,
+    });
+    declareForTest(bookmarksCommandDeclarations());
   });
 
   it("hides context-dependent commands until their context exists", () => {
@@ -102,7 +135,7 @@ describe("bookmark grouping commands", () => {
         title: "My custom title",
       });
     }
-    expect(invoke).toHaveBeenCalledWith(
+    expect(hostCall).toHaveBeenCalledWith(
       "save_bookmarks",
       expect.objectContaining({
         data: expect.objectContaining({
@@ -187,7 +220,9 @@ describe("bookmark grouping commands", () => {
     await options.find((option) => option.id === "f1")!.onSelect("");
     await vi.waitFor(() => {
       const state = useTabsStore.getState();
-      const active = Object.values(state.tabs).find((tab) => tab.path === "Roadmap.md");
+      const active = Object.values(state.tabs).find(
+        (tab) => tab.path === "Roadmap.md",
+      );
       expect(active).toBeDefined();
     });
 
@@ -207,15 +242,21 @@ describe("bookmark grouping commands", () => {
     });
     expect(commandService.execute("bookmarks:remove-active")).toBe(false);
 
-    await useBookmarksStore.getState().addBookmark({ type: "file", path: "Roadmap.md" });
-    await useBookmarksStore.getState().addBookmark({ type: "file", path: "Other.md" });
+    await useBookmarksStore
+      .getState()
+      .addBookmark({ type: "file", path: "Roadmap.md" });
+    await useBookmarksStore
+      .getState()
+      .addBookmark({ type: "file", path: "Other.md" });
 
     expect(commandService.execute("bookmarks:remove-active")).toBe(true);
     const paths = useBookmarksStore
       .getState()
       .items.map((item) => ("path" in item ? item.path : ""));
     expect(paths).toEqual(["Other.md"]);
-    expect(useBookmarksStore.getState().isPathBookmarked("Roadmap.md")).toBe(false);
+    expect(useBookmarksStore.getState().isPathBookmarked("Roadmap.md")).toBe(
+      false,
+    );
     expect(tabId).toBeTruthy();
   });
 });

@@ -1,7 +1,32 @@
 import { describe, expect, it, vi } from "vitest";
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
+  return {
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
 
-const { invokeMock } = vi.hoisted(() => ({ invokeMock: vi.fn() }));
-vi.mock("@workspace/platform", () => ({ invoke: invokeMock }));
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    queries: mockQueries(),
+  };
+});
 
 // Dynamic import: the module stamps `inline_script`/fonts marks at import
 // time, so the performance spy below must exist first.
@@ -43,7 +68,7 @@ describe("buildTtiReportData", () => {
       ttiMark(name);
     }
 
-    invokeMock.mockImplementation(async (cmd: string) => {
+    hostCall.mockImplementation(async (cmd: string) => {
       if (cmd === "get_clock_anchor")
         return {
           process_epoch_ms: performance.timeOrigin - ANCHOR_EPOCH_OFFSET,
@@ -52,7 +77,7 @@ describe("buildTtiReportData", () => {
           uptime_ms: now + ANCHOR_EPOCH_OFFSET,
           exec_to_main_ms: 120,
         };
-      throw new Error(`unexpected invoke ${cmd}`);
+      throw new Error(`unexpected host call ${cmd}`);
     });
 
     const { md } = await buildTtiReportData({
@@ -95,12 +120,12 @@ describe("buildTtiReportData", () => {
   });
 
   it("emits boot rows as point metrics so they appear in verdicts and summaries", async () => {
-    invokeMock.mockImplementation(async () => "/tmp/tti-report.md");
+    hostCall.mockImplementation(async () => "/tmp/tti-report.md");
     const { rows, notes } = await ttiBenchSpec.run();
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.every((row) => row.kind === "point" && row.n === 1)).toBe(true);
     expect((notes ?? []).join("\n")).toContain("report written to");
-    expect(invokeMock).toHaveBeenCalledWith("write_dev_report", {
+    expect(hostCall).toHaveBeenCalledWith("write_dev_report", {
       file_name: "tti-report.md",
       contents: expect.any(String),
     });

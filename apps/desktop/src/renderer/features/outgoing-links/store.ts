@@ -4,7 +4,7 @@
  * per note; the cache is bounded so opening thousands of notes stays a small
  * map. Mirrors the backlinks store's eviction and invalidation contract.
  */
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { SingleFlight } from "@workspace/utils";
 import { create } from "zustand";
 import type { OutgoingLinkEntry } from "../vault/types";
@@ -88,7 +88,7 @@ export const useOutgoingLinksStore = create<OutgoingLinksState>()((set) => ({
       failed: { ...state.failed, [path]: false },
     }));
     return flight
-      .do(path, () => invoke<OutgoingLinkEntry[]>("get_outgoing_links", { path }))
+      .do(path, () => queries.get_outgoing_links({ path }).then(expectSuccess))
       .then((entries) => {
         if (requestEpoch !== epoch) return;
         publish(path, entries);
@@ -96,7 +96,10 @@ export const useOutgoingLinksStore = create<OutgoingLinksState>()((set) => ({
       .catch((error: unknown) => {
         // Leave the path uncached: the next `ensure` retries instead of
         // showing an empty result that looks like "no outgoing links".
-        console.error(`[outgoing-links] get_outgoing_links failed for ${path}:`, error);
+        console.error(
+          `[outgoing-links] get_outgoing_links failed for ${path}:`,
+          error,
+        );
         if (requestEpoch === epoch) {
           set((state) => ({
             pending: { ...state.pending, [path]: false },

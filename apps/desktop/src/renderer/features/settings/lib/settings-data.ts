@@ -1,4 +1,4 @@
-import { invoke, spellcheck } from "@workspace/platform";
+import { expectSuccess, queries, spellcheck } from "@workspace/platform";
 import { create } from "zustand";
 
 /**
@@ -308,7 +308,7 @@ export function getSetting<K extends SettingsKey>(key: K): SettingsValues[K] {
 /**
  * Write a setting value. The Zustand store updates synchronously (immediate,
  * no await), then the persist to Rust (`config.json`) is a fire-and-forget
- * invoke — a rejected persist is swallowed because the UI always reads the
+ * host call — a rejected persist is swallowed because the UI always reads the
  * synchronous store, so no listener or render path depends on the async
  * write completing.
  *
@@ -321,9 +321,12 @@ export function setSetting<K extends SettingsKey>(
 ) {
   useSettingsStore.getState().set(key, value);
   // Rust owns the tier mapping so command callers cannot disagree on scope.
-  invoke("set_setting", { key, value }).catch((err) => {
-    console.error(`Failed to persist setting "${key}":`, err);
-  });
+  queries
+    .set_setting({ key, value })
+    .then(expectSuccess)
+    .catch((err) => {
+      console.error(`Failed to persist setting "${key}":`, err);
+    });
 }
 
 /** String-keyed write — delegates to the typed setter with unsafe casts. */

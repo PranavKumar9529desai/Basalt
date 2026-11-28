@@ -7,7 +7,7 @@
  * change in the journal contract, and `truncated` means the batch can no
  * longer tell us what changed, so both paths refetch.
  */
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { RunOnceScheduler } from "@workspace/utils";
 import { create } from "zustand";
 import type { TagEntry, TagRecord } from "./types";
@@ -72,7 +72,7 @@ export const useVaultTagsStore = create<VaultTagsState>()((set, get) => ({
   records: {},
 
   loadRecords: async () => {
-    const rows = await invoke<TagRecord[]>("get_tag_records");
+    const rows = await queries.get_tag_records().then(expectSuccess);
     const records: Record<string, TagRecord> = {};
     for (const row of rows) records[row.key] = row;
     set({ records });
@@ -82,7 +82,15 @@ export const useVaultTagsStore = create<VaultTagsState>()((set, get) => ({
     if (color !== null && !SAFE_COLOR.test(color)) return;
     const current = get().records[key];
     set({ records: mergeRecord(get().records, { ...current, key, color }) });
-    const stored = await invoke<TagRecord>("set_tag_record", { key, color });
+    const stored = await queries
+      .set_tag_record({
+        key,
+        color,
+        display: null,
+        description: null,
+        pinned: null,
+      })
+      .then(expectSuccess);
     set({ records: mergeRecord(get().records, stored) });
   },
 
@@ -95,7 +103,15 @@ export const useVaultTagsStore = create<VaultTagsState>()((set, get) => ({
         pinned,
       }),
     });
-    const stored = await invoke<TagRecord>("set_tag_record", { key, pinned });
+    const stored = await queries
+      .set_tag_record({
+        key,
+        pinned,
+        color: null,
+        display: null,
+        description: null,
+      })
+      .then(expectSuccess);
     set({ records: mergeRecord(get().records, stored) });
   },
 
@@ -111,7 +127,13 @@ export const useVaultTagsStore = create<VaultTagsState>()((set, get) => ({
     set({ loading: true });
     let next: TagEntry[] | null = null;
     try {
-      next = await invoke<TagEntry[]>("get_tag_counts");
+      next = (await queries.get_tag_counts().then(expectSuccess)).map(
+        (row) => ({
+          tag: row.tag,
+          count: Number(row.count),
+          recursive: Number(row.recursive),
+        }),
+      );
     } catch (error) {
       console.error("[tags] get_tag_counts failed:", error);
       if (requestEpoch === epoch) set({ error: "Could not load tags." });

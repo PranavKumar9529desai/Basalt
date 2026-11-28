@@ -4,11 +4,12 @@ export type TypedValue =
   | { type: "text"; value: string }
   | { type: "number"; value: number }
   | { type: "date"; value: string }
+  | { type: "datetime"; value: string }
   | { type: "checkbox"; value: boolean }
   | { type: "link"; name: string; path: string }
   | { type: "list"; items: TypedValue[] }
   | { type: "duration"; value: DurationValue }
-  | { type: "object"; value: Record<string, TypedValue> }
+  | { type: "object"; value: { [key: string]: TypedValue | undefined } }
   | { type: "null" };
 
 /** Calendar duration units, mirroring the Rust `DurationValue`. */

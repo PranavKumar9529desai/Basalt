@@ -1,15 +1,38 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useSnippets } from "./useSnippets";
-import { invoke } from "@workspace/platform";
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
+  return {
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
 
-vi.mock("@workspace/platform", () => ({
-  invoke: vi.fn(),
-}));
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    queries: mockQueries(),
+  };
+});
 
 describe("useSnippets", () => {
   it("fetches snippet list on mount", async () => {
-    vi.mocked(invoke).mockResolvedValueOnce([
+    vi.mocked(hostCall).mockResolvedValueOnce([
       { id: "cards.css", name: "cards", enabled: true, mtime: 123 },
     ]);
 
@@ -28,7 +51,7 @@ describe("useSnippets", () => {
   });
 
   it("toggles snippet state optimistically and calls set_snippet_enabled", async () => {
-    vi.mocked(invoke).mockResolvedValueOnce([
+    vi.mocked(hostCall).mockResolvedValueOnce([
       { id: "tables.css", name: "tables", enabled: false, mtime: 123 },
     ]);
 
@@ -38,7 +61,7 @@ describe("useSnippets", () => {
       expect(result.current.snippets).toHaveLength(1);
     });
 
-    vi.mocked(invoke).mockResolvedValueOnce({
+    vi.mocked(hostCall).mockResolvedValueOnce({
       compiledCss: ".table { padding: 4px; }",
       enabledSnippets: ["tables.css"],
     });
@@ -47,7 +70,7 @@ describe("useSnippets", () => {
       await result.current.toggleSnippet("tables.css", true);
     });
 
-    expect(invoke).toHaveBeenCalledWith("set_snippet_enabled", {
+    expect(hostCall).toHaveBeenCalledWith("set_snippet_enabled", {
       id: "tables.css",
       enabled: true,
     });

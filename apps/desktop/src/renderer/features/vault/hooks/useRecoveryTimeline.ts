@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { errorMessage, olderVersion } from "../lib/recovery";
 import type { RecoveryListStatus, RecoveryVersion } from "../types";
 
@@ -34,19 +34,22 @@ export function useRecoveryTimeline(
   const [nonce, setNonce] = useState(0);
   const epoch = useRef(0);
 
-  const load = useCallback(
-    async (path: string): Promise<RecoveryVersion[]> => {
-      const current = ++epoch.current;
-      const list = await invoke<RecoveryVersion[]>("list_recovery_versions", {
+  const load = useCallback(async (path: string): Promise<RecoveryVersion[]> => {
+    const current = ++epoch.current;
+    const list = await queries
+      .list_recovery_versions({
         path,
-      });
-      if (current !== epoch.current) return list;
-      setVersions(list);
-      setSelectedTimestamp(list[0]?.timestamp ?? null);
-      return list;
-    },
-    [],
-  );
+      })
+      .then(expectSuccess);
+    const versions: RecoveryVersion[] = list.map((version) => ({
+      ...version,
+      reason: version.reason as RecoveryVersion["reason"],
+    }));
+    if (current !== epoch.current) return versions;
+    setVersions(versions);
+    setSelectedTimestamp(versions[0]?.timestamp ?? null);
+    return versions;
+  }, []);
 
   useEffect(() => {
     if (!open || !selectedPath) {

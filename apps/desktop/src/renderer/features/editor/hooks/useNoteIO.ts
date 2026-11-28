@@ -5,7 +5,7 @@ import { createNoteIO } from "../lib/noteIO";
 import { useLatestRef } from "./useLatestRef";
 
 /**
- * useNoteIO — the React state half of note file I/O; the invoke wrappers and
+ * useNoteIO — the React state half of note file I/O; the typed query wrappers and
  * single-flight dedup live in the stateless `createNoteIO` service
  * (`lib/noteIO.ts`), injected with these two UI setters. Owns NO document
  * state: the document lives in CodeMirror (per-tab EditorStates owned by

@@ -1,18 +1,58 @@
+import { declareForTest } from "./testUtils";
 import { commandService } from "@workspace/commands";
-import { clipboard, invoke } from "@workspace/platform";
+import { clipboard } from "@workspace/platform";
 import { viewRegistry } from "@workspace/views";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { collectLeaves, findLeaf, useTabsStore } from "../../features/tabs";
 import { useVaultTreeStore, type FlatTreeNode } from "../../features/vault";
 import { appEventBridge } from "../events";
-import { registerVaultFileCommands } from "./vaultFileCommands";
+import { vaultFileCommandDeclarations } from "./vaultFileCommands";
 import { note, openActiveNote } from "./testUtils";
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
+  return {
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
 
-vi.mock("@workspace/platform", () => ({
-  invoke: vi.fn(),
-  coreBulk: vi.fn().mockResolvedValue([]),
-  clipboard: { writeText: vi.fn() },
-}));
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    bulk: {
+      get_vault_tree: vi
+        .fn()
+        .mockResolvedValue({ ok: true, value: new Uint8Array(0) }),
+      get_graph: vi
+        .fn()
+        .mockResolvedValue({ ok: true, value: new Uint8Array(0) }),
+    },
+    clipboard: { writeText: vi.fn() },
+    queries: mockQueries(),
+  };
+});
 
 const CREATED_PATH = "projects/Untitled.md";
 const ACTIVE_NOTE = "projects/Alpha.md";
@@ -54,7 +94,7 @@ describe("vault file commands", () => {
     useTabsStore.getState().reset();
     useVaultTreeStore.getState().reset();
     appEventBridge.setSession("/vault");
-    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+    vi.mocked(hostCall).mockImplementation(async (cmd: string) => {
       if (cmd === "create_untitled_note") {
         return { path: CREATED_PATH, name: "Untitled.md" };
       }
@@ -63,7 +103,7 @@ describe("vault file commands", () => {
       }
       return undefined;
     });
-    registerVaultFileCommands();
+    declareForTest(vaultFileCommandDeclarations());
   });
 
   afterEach(() => {
@@ -81,15 +121,14 @@ describe("vault file commands", () => {
   });
 
   it("file:create-folder creates a unique folder in the active note's folder", async () => {
-    useVaultTreeStore.getState().setTreeNodes([
-      folder("projects"),
-      folder("projects/New folder"),
-    ]);
+    useVaultTreeStore
+      .getState()
+      .setTreeNodes([folder("projects"), folder("projects/New folder")]);
     openActiveNote();
 
     expect(commandService.execute("file:create-folder")).toBe(true);
     await vi.waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith("create_folder", {
+      expect(hostCall).toHaveBeenCalledWith("create_folder", {
         name: "New folder 2",
         parent: "projects",
       }),
@@ -101,7 +140,7 @@ describe("vault file commands", () => {
 
     expect(commandService.execute("file:create-note-in-folder")).toBe(true);
     await vi.waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith("create_untitled_note", {
+      expect(hostCall).toHaveBeenCalledWith("create_untitled_note", {
         parent: "projects",
       }),
     );
@@ -151,11 +190,9 @@ describe("vault file commands", () => {
   });
 
   it("file:move-to-folder offers a folder step and moves the note through canonical IPC", async () => {
-    useVaultTreeStore.getState().setTreeNodes([
-      folder("projects"),
-      folder("archive"),
-      note(ACTIVE_NOTE),
-    ]);
+    useVaultTreeStore
+      .getState()
+      .setTreeNodes([folder("projects"), folder("archive"), note(ACTIVE_NOTE)]);
     openActiveNote();
 
     expect(commandService.execute("file:move-to-folder")).toBe(true);
@@ -169,7 +206,7 @@ describe("vault file commands", () => {
 
     await options[1].onSelect();
     await vi.waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith("move_paths", {
+      expect(hostCall).toHaveBeenCalledWith("move_paths", {
         source_paths: [ACTIVE_NOTE],
         destination_rel_path: "archive",
       }),

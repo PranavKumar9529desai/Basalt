@@ -1,12 +1,32 @@
+import { declareForTest } from "./testUtils";
 import { commandService } from "@workspace/commands";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useGraphControlsStore } from "../../features/graph";
 import { findLeaf, useTabsStore } from "../../features/tabs";
-import { registerWorkspaceCommands } from "./workspaceCommands";
-
-vi.mock("@workspace/platform", () => ({
-  invoke: vi.fn().mockResolvedValue(undefined),
+import { workspaceCommandDeclarations } from "./workspaceCommands";
+const { mockQueries } = vi.hoisted(() => ({
+  mockQueries: () => {
+    const hostCall = vi.fn<
+      (endpoint: string, args?: unknown) => Promise<unknown>
+    >(async () => []);
+    return new Proxy(
+      {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+      {
+        get(_target, endpoint: string) {
+          return (...args: unknown[]) =>
+            hostCall(endpoint, ...args).then((value) => ({ ok: true, value }));
+        },
+      },
+    );
+  },
 }));
+
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    queries: mockQueries(),
+  };
+});
 
 function activeTabViewType(): string | undefined {
   const state = useTabsStore.getState();
@@ -19,7 +39,7 @@ describe("local graph command", () => {
   beforeEach(() => {
     useTabsStore.getState().reset();
     useGraphControlsStore.getState().resetControls();
-    registerWorkspaceCommands();
+    declareForTest(workspaceCommandDeclarations());
   });
 
   it("graph:open-local opens a graph leaf scoped to the active note", () => {

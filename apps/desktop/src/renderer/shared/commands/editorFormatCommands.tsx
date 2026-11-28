@@ -1,4 +1,5 @@
 /** Inline and block formatting commands (Format ▸ / Paragraph ▸ submenus). */
+import type { CommandDeclaration } from "@workspace/commands";
 import {
   HIGHLIGHT_COLORS,
   type ContextMenuState,
@@ -23,7 +24,7 @@ import {
 } from "@workspace/editor/formatting-block";
 import {
   onActiveView,
-  registerEditorCommands,
+  editorCommandDeclarations,
   type EditorCommandDef,
 } from "./editorCommandContext";
 
@@ -84,6 +85,8 @@ const headingCommands: EditorCommandDef[] = ([1, 2, 3, 4, 5, 6] as const).map(
 const formatCommands: EditorCommandDef[] = [
   {
     id: "editor:bold",
+    defaultKeybinding: "CmdOrCtrl+B",
+    when: "editorFocused",
     name: "Bold",
     category: "Format",
     contextMenu: { group: "editor", submenu: "format", order: 1 },
@@ -91,6 +94,8 @@ const formatCommands: EditorCommandDef[] = [
   },
   {
     id: "editor:italic",
+    defaultKeybinding: "CmdOrCtrl+I",
+    when: "editorFocused",
     name: "Italic",
     category: "Format",
     contextMenu: { group: "editor", submenu: "format", order: 2 },
@@ -98,6 +103,8 @@ const formatCommands: EditorCommandDef[] = [
   },
   {
     id: "editor:strikethrough",
+    defaultKeybinding: "CmdOrCtrl+Shift+X",
+    when: "editorFocused",
     name: "Strikethrough",
     category: "Format",
     contextMenu: { group: "editor", submenu: "format", order: 3 },
@@ -190,6 +197,6 @@ const paragraphCommands: EditorCommandDef[] = [
   },
 ];
 
-export function registerEditorFormatCommands(): void {
-  registerEditorCommands([...formatCommands, ...paragraphCommands]);
+export function editorFormatCommandDeclarations(): CommandDeclaration[] {
+  return editorCommandDeclarations([...formatCommands, ...paragraphCommands]);
 }

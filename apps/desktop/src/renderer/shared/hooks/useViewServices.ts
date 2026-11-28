@@ -1,8 +1,10 @@
 import type { PastedImageData, ViewServices } from "@workspace/views";
+import { subscribeVaultRevision } from "@workspace/views";
 import {
   convertFileSrc,
-  invoke,
+  expectSuccess,
   materializePasteAssets,
+  queries,
 } from "@workspace/platform";
 import { useCallback, useMemo } from "react";
 
@@ -27,10 +29,8 @@ import {
 } from "../../features/vault";
 import { clipboardService } from "../services/clipboardService";
 import { appEventBridge } from "../events";
-import {
-  getWorkspaceGraphState,
-  setWorkspaceGraphState,
-} from "./workspacePersistence";
+import { useGraphPersistedStatesStore } from "../../features/graph";
+import type { PersistedGraphState } from "../../features/graph/types";
 import { openInSystem } from "../actions/openEntry";
 import type { WorkspaceShellState } from "../types/workspaceShellState";
 
@@ -105,9 +105,6 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
     });
   }, []);
 
-  // The graph re-derives its link projection from one signal. Both origins
-  // are relevant (an app write and a watcher replay both can move links), but
-  // a batch with no link flag leaves the graph untouched.
   const onActiveNoteChanged = useCallback(
     (cb: (note: { path: string; name: string } | null) => void) => {
       let last = getActiveNote();
@@ -121,24 +118,10 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
     [],
   );
 
-  const onVaultLinksChanged = useCallback((cb: () => void) => {
-    const offFiles = appEventBridge.subscribe(
-      "vault:files-changed",
-      (batch) => {
-        if (batch.needsLinkRefresh || batch.truncated) cb();
-      },
-    );
-    const offNotes = appEventBridge.subscribe(
-      "vault:notes-changed",
-      (batch) => {
-        if (batch.needsLinkRefresh || batch.truncated) cb();
-      },
-    );
-    return () => {
-      offFiles();
-      offNotes();
-    };
-  }, []);
+  const onVaultLinksChanged = useCallback(
+    (cb: () => void) => subscribeVaultRevision(cb),
+    [],
+  );
 
   // The usable-index transition is a store event, not an IPC event: the
   // progress/complete payloads both land in the store, and `setComplete`
@@ -230,19 +213,44 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
       getTabInfo,
       onTabStructureChanged,
       onFileChanged: (handler) =>
-        appEventBridge.subscribe("vault:files-changed", handler),
+        appEventBridge.subscribe("vault:changed", (batch) =>
+          handler({
+            paths: batch.paths,
+            changes: batch.changes.map((change) => ({
+              path: change.path,
+              oldPath: change.oldPath ?? undefined,
+              kind:
+                change.kind === "removed"
+                  ? "deleted"
+                  : change.kind === "metadata"
+                    ? "modified"
+                    : change.kind,
+              needsTreeRefresh:
+                change.structural || batch.needsTreeRefresh || batch.truncated,
+            })),
+            needsTreeRefresh: batch.needsTreeRefresh || batch.truncated,
+            truncated: batch.truncated,
+          }),
+        ),
       onVaultLinksChanged,
       onVaultTreeChanged,
-      getGraphState: getWorkspaceGraphState,
-      persistGraphState: setWorkspaceGraphState,
+      getGraphState: (tabPath) =>
+        useGraphPersistedStatesStore.getState().getPersistedState(tabPath),
+      persistGraphState: (tabPath, state) => {
+        if (state !== null && typeof state !== "object") return;
+        useGraphPersistedStatesStore
+          .getState()
+          .setPersistedState(tabPath, state as PersistedGraphState | null);
+      },
       setTabViewState: (tabId: string, state: unknown) => {
         useTabsStore.getState().setTabViewState(tabId, state as LeafViewState);
       },
       persistFileViewState: (path: string, state: unknown) => {
         if (!path || path.startsWith("view://")) return;
-        void invoke("save_file_memento", { path, memento: state }).catch(
-          () => {},
-        );
+        void queries
+          .save_file_memento({ path, memento: state })
+          .then(expectSuccess)
+          .catch(() => {});
       },
       openSearch: (query: string) => {
         void useSearchStore.getState().openSearchWithQuery(query);
@@ -332,8 +340,7 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
         if (!path) return null;
         const { getDrawingSvgPreview } = await import("../../features/drawing");
         return getDrawingSvgPreview(
-          (p: string) =>
-            invoke<{ data_json: string }>("read_drawing", { path: p }),
+          (p: string) => queries.read_drawing({ path: p }).then(expectSuccess),
           path,
         );
       },

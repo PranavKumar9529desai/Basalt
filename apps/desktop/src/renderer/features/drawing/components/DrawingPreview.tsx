@@ -1,6 +1,6 @@
 import { Icon } from "@workspace/ui/components/icons";
 import { useCachedPreview } from "@workspace/views";
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { useEffect, useState } from "react";
 import { detectTheme, getDrawingSvgPreview } from "../lib/export";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
@@ -19,7 +19,11 @@ const previewCache = new Map<string, string>();
  * Rich vector SVG preview for Excalidraw drawings (.excalidraw and .excalidraw.md)
  * rendered directly inside the search modal preview pane.
  */
-export function DrawingPreview({ path, matchText, query = "" }: DrawingPreviewProps) {
+export function DrawingPreview({
+  path,
+  matchText,
+  query = "",
+}: DrawingPreviewProps) {
   const [themeMode, setThemeMode] = useState<"light" | "dark">(detectTheme);
 
   useEffect(() => {
@@ -47,12 +51,10 @@ export function DrawingPreview({ path, matchText, query = "" }: DrawingPreviewPr
     emptyMessage: "Empty drawing or no visible elements.",
     load: () =>
       getDrawingSvgPreview(
-        (p) => invoke<{ data_json: string }>("read_drawing", { path: p }),
+        (p) => queries.read_drawing({ path: p }).then(expectSuccess),
         path,
       ),
   });
-
-
 
   if (loading) {
     return (
@@ -67,7 +69,9 @@ export function DrawingPreview({ path, matchText, query = "" }: DrawingPreviewPr
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]">
         <Icon name="photo-off" className="size-8 opacity-40" />
-        <span className="sat-type-compact">{error ?? "No preview available"}</span>
+        <span className="sat-type-compact">
+          {error ?? "No preview available"}
+        </span>
       </div>
     );
   }

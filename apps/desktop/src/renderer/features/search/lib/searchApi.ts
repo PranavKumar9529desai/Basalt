@@ -1,4 +1,4 @@
-import { invoke, suggestFiles } from "@workspace/platform";
+import { expectSuccess, queries, suggestFiles } from "@workspace/platform";
 import { basename, stemOf } from "@workspace/ui";
 
 import type { FileResult, SearchContentResult, SearchOptions } from "../types";
@@ -51,7 +51,16 @@ export const searchContent = (
   limit: number,
   options?: SearchOptions,
 ): Promise<SearchContentResult> =>
-  invoke<SearchContentResult>("search_content", { query, limit, options });
+  queries
+    .search_content({ query, limit, options })
+    .then(expectSuccess)
+    .then((result) => ({
+      ...result,
+      files: result.files.map((file) => ({
+        ...file,
+        leafKind: file.leafKind ?? undefined,
+      })),
+    }));
 
 /**
  * Quick switcher results, from the same suggester the `[[…]]` popup uses.
@@ -75,4 +84,4 @@ export const searchFiles = async (
 
 /** Read a file's text for the search preview pane. */
 export const openFileForPreview = (path: string): Promise<string> =>
-  invoke<string>("open_note", { path });
+  queries.open_note({ path }).then(expectSuccess);

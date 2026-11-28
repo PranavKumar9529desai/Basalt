@@ -1,10 +1,13 @@
 import {
+  commandDeclaration,
   commandService,
+  defineCommand,
   recordRecentCommand,
   togglePinnedCommand,
   usePinnedCommands,
 } from "@workspace/commands";
 import {
+  commandDeclarationServices,
   formatHotkey,
   useKeybindingScope,
   useKeybindingService,
@@ -31,10 +34,16 @@ export function CommandPalette() {
   }, []);
 
   useEffect(() => {
-    commandService.registerCommand("command-palette:open", openPalette);
+    const registration = defineCommand(
+      commandDeclaration("command-palette:open", {
+        available: () => true,
+        action: openPalette,
+      }),
+      commandDeclarationServices,
+    );
     keybindingService.registerAction("openCommandPalette", openPalette);
     return () => {
-      commandService.unregister("command-palette:open");
+      registration.dispose();
       keybindingService.unregisterAction("openCommandPalette");
     };
   }, [keybindingService, openPalette]);

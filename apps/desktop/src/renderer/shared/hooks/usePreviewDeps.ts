@@ -12,10 +12,9 @@
  * stable module fn and the rest are stable callbacks, so the bag identity is
  * stable across renders.
  */
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { openUrl } from "@workspace/platform";
 import { useMemo } from "react";
-import type { QueryResult } from "@workspace/editor";
 import type { ViewServices } from "@workspace/views";
 import { parseFrontmatter } from "../../features/editor";
 import type { PreviewDeps } from "../../features/search";
@@ -28,8 +27,8 @@ export function usePreviewDeps(
   return useMemo<PreviewDeps>(
     () => ({
       parseFrontmatter,
-      runQuery: (dql: string) => invoke<QueryResult>("run_query", { dql }),
-      runTasksQuery: () => invoke<QueryResult>("get_tasks"),
+      runQuery: (dql: string) => queries.run_query({ dql }).then(expectSuccess),
+      runTasksQuery: () => queries.get_tasks().then(expectSuccess),
       resolveAsset: viewServices.resolveAsset ?? (() => null),
       resolveLinkTargetKind: (target) =>
         findLinkTarget(target)?.type ?? "unresolved",

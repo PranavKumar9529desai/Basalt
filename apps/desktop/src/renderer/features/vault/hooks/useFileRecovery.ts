@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { useRecoveryFiles } from "./useRecoveryFiles";
 import { useRecoveryPreview } from "./useRecoveryPreview";
 import { useRecoveryTimeline } from "./useRecoveryTimeline";
@@ -20,8 +20,11 @@ export function useFileRecovery(open: boolean, initialPath?: string | null) {
   );
 
   const { selectedPath, selectPath } = files;
-  const { selectedTimestamp, selectVersion: selectTimelineVersion, reload } =
-    timeline;
+  const {
+    selectedTimestamp,
+    selectVersion: selectTimelineVersion,
+    reload,
+  } = timeline;
 
   const [isRestoring, setIsRestoring] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
@@ -47,10 +50,12 @@ export function useFileRecovery(open: boolean, initialPath?: string | null) {
     setIsRestoring(true);
     setRestoreError(null);
     try {
-      await invoke("restore_recovery_version", {
-        path: selectedPath,
-        timestamp: selectedTimestamp,
-      });
+      await queries
+        .restore_recovery_version({
+          path: selectedPath,
+          timestamp: selectedTimestamp,
+        })
+        .then(expectSuccess);
       reload();
       return true;
     } catch (caught) {

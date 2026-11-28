@@ -2,9 +2,34 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { KanbanPreview } from "./KanbanPreview";
 import type { KanbanBoard } from "../types";
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
+  return {
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
 
-const invoke = vi.hoisted(() => vi.fn());
-vi.mock("@workspace/platform", () => ({ invoke }));
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    queries: mockQueries(),
+  };
+});
 
 const BOARD: KanbanBoard = {
   frontmatter: null,
@@ -47,11 +72,11 @@ const BOARD: KanbanBoard = {
 describe("KanbanPreview", () => {
   afterEach(() => {
     cleanup();
-    invoke.mockReset();
+    hostCall.mockReset();
   });
 
   it("renders every lane as a column and every card through CardPreview", async () => {
-    invoke.mockResolvedValue(BOARD);
+    hostCall.mockResolvedValue(BOARD);
     const { container } = render(
       <KanbanPreview rawContent="ignored" matchText="signup" />,
     );
@@ -64,7 +89,7 @@ describe("KanbanPreview", () => {
   });
 
   it("focuses the lane when the hit is a lane heading, ringing no card", async () => {
-    invoke.mockResolvedValue(BOARD);
+    hostCall.mockResolvedValue(BOARD);
     const { container } = render(
       <KanbanPreview rawContent="ignored" matchText="Done" />,
     );
@@ -88,7 +113,7 @@ describe("KanbanPreview", () => {
           : lane,
       ),
     };
-    invoke.mockResolvedValue(board);
+    hostCall.mockResolvedValue(board);
     const { container } = render(
       <KanbanPreview rawContent="ignored" matchText="see the design notes" />,
     );
@@ -97,8 +122,10 @@ describe("KanbanPreview", () => {
   });
 
   it("surfaces a parse failure instead of an empty board", async () => {
-    invoke.mockRejectedValue(new Error("boom"));
+    hostCall.mockRejectedValue(new Error("boom"));
     render(<KanbanPreview rawContent="not a board" />);
-    expect(await screen.findByText("Failed to read kanban board.")).toBeTruthy();
+    expect(
+      await screen.findByText("Failed to read kanban board."),
+    ).toBeTruthy();
   });
 });

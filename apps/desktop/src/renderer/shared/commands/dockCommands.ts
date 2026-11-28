@@ -1,66 +1,71 @@
-/**
- * dockCommands — app-level registrations for side-dock commands (ADR-043).
- *
- * Registered at runtime (not module scope) because the `dock:open-*` command
- * names and icons are derived from the view registry, which is populated
- * after this module evaluates (registrations.ts imports later in the Shell
- * module graph). Toggling commands read the docks store directly; open
- * commands expand the dock and activate the view.
- */
-import { createElement } from "react";
-import { commandService } from "@workspace/commands";
-import { viewRegistry } from "@workspace/views";
+import {
+  commandDeclaration,
+  type CommandDeclaration,
+} from "@workspace/commands";
 import { useTabsStore } from "../../features/tabs";
 
-let registered = false;
+const DOCK_VIEWS = [
+  { type: "file-explorer", side: "left" },
+  { type: "search", side: "left" },
+  { type: "bookmarks", side: "left" },
+  { type: "recent-files", side: "left" },
+  { type: "backlinks", side: "right" },
+  { type: "outgoing-links", side: "right" },
+  { type: "tags", side: "right" },
+  { type: "assets", side: "right" },
+  { type: "calendar", side: "right" },
+  { type: "editor-lens", side: "right" },
+] as const;
 
-export function registerDockCommands(): void {
-  if (registered) return;
-  registered = true;
-
+export function dockCommandDeclarations(): CommandDeclaration[] {
   const store = () => useTabsStore.getState();
-
-  commandService.register({
-    id: "dock:toggle-left",
-    name: "Toggle left dock",
-    category: "Workspace",
-    callback: () => {
-      const dock = store().docks.left;
-      store().dockSetCollapsed("left", dock ? !dock.collapsed : true);
-    },
-  });
-
-  commandService.register({
-    id: "dock:toggle-right",
-    name: "Toggle right dock",
-    category: "Workspace",
-    callback: () => {
-      const dock = store().docks.right;
-      store().dockSetCollapsed("right", dock ? !dock.collapsed : true);
-    },
-  });
-
-  commandService.registerCommand("dock:toggle-both", () => {
-    const sides = ["left", "right"] as const;
-    for (const side of sides) store().dockBuildDefaults(side);
-    const docks = store().docks;
-    const anyOpen = sides.some((side) => {
-      const dock = docks[side];
-      return Boolean(dock && !dock.collapsed);
-    });
-    for (const side of sides) store().dockSetCollapsed(side, anyOpen);
-  });
-
-  for (const view of viewRegistry.getAll()) {
-    if (!view.side) continue;
-    commandService.register({
-      id: `dock:open-${view.type}`,
-      name: `Open ${view.name}`,
-      category: "Dock",
-      icon: view.icon ? createElement(view.icon, { size: 16 }) : undefined,
-      callback: () => {
-        store().dockOpenView(view.side!, view.type, { expand: true });
+  const declarations: CommandDeclaration[] = [
+    commandDeclaration("dock:toggle-left", {
+      available: () => true,
+      action: () => {
+        const dock = store().docks.left;
+        store().dockSetCollapsed("left", dock ? !dock.collapsed : true);
       },
-    });
+      defaultKeybinding: "CmdOrCtrl+B",
+      when: "!editorFocused",
+      defaultBindings: [{ key: "CmdOrCtrl+Alt+B" }],
+    }),
+    commandDeclaration("dock:toggle-right", {
+      available: () => true,
+      action: () => {
+        const dock = store().docks.right;
+        store().dockSetCollapsed("right", dock ? !dock.collapsed : true);
+      },
+      defaultKeybinding: "CmdOrCtrl+Alt+R",
+    }),
+    commandDeclaration("dock:toggle-both", {
+      available: () => true,
+      action: () => {
+        const sides = ["left", "right"] as const;
+        for (const side of sides) store().dockBuildDefaults(side);
+        const docks = store().docks;
+        const anyOpen = sides.some((side) => {
+          const dock = docks[side];
+          return Boolean(dock && !dock.collapsed);
+        });
+        for (const side of sides) store().dockSetCollapsed(side, anyOpen);
+      },
+    }),
+  ];
+
+  for (const view of DOCK_VIEWS) {
+    declarations.push(
+      commandDeclaration(
+        `dock:open-${view.type}` as CommandDeclaration["id"],
+        {
+          available: () => true,
+          action: () => {
+            store().dockOpenView(view.side, view.type, { expand: true });
+          },
+        },
+      ),
+    );
   }
+
+  return declarations;
 }

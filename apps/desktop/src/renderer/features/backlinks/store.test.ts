@@ -1,9 +1,34 @@
-import { invoke } from "@workspace/platform";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { BacklinkEntry } from "../vault/types";
 import { useBacklinksStore, type BacklinksChangeBatch } from "./store";
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
+  return {
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
 
-vi.mock("@workspace/platform", () => ({ invoke: vi.fn() }));
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    queries: mockQueries(),
+  };
+});
 
 const entry = (path: string): BacklinkEntry => ({
   path,
@@ -24,10 +49,10 @@ function batch(
 
 describe("useBacklinksStore", () => {
   beforeEach(() => {
-    vi.mocked(invoke).mockReset();
-    vi.mocked(invoke).mockImplementation(
-      async (_cmd: string, args?: Record<string, unknown>) => [
-        entry(String(args?.path)),
+    vi.mocked(hostCall).mockReset();
+    vi.mocked(hostCall).mockImplementation(
+      async (_cmd: string, args?: unknown) => [
+        entry(String((args as { path?: string } | undefined)?.path)),
       ],
     );
     useBacklinksStore.getState().reset();
@@ -37,8 +62,8 @@ describe("useBacklinksStore", () => {
     await useBacklinksStore.getState().ensure("a.md");
     await useBacklinksStore.getState().ensure("a.md");
 
-    expect(vi.mocked(invoke)).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(invoke)).toHaveBeenCalledWith("get_backlinks", {
+    expect(vi.mocked(hostCall)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(hostCall)).toHaveBeenCalledWith("get_backlinks", {
       path: "a.md",
     });
     expect(useBacklinksStore.getState().byPath["a.md"]).toEqual([
@@ -57,11 +82,11 @@ describe("useBacklinksStore", () => {
 
   it("coalesces concurrent ensures for the same path", async () => {
     const { promise, resolve } = Promise.withResolvers<BacklinkEntry[]>();
-    vi.mocked(invoke).mockReturnValue(promise);
+    vi.mocked(hostCall).mockReturnValue(promise);
 
     const first = useBacklinksStore.getState().ensure("a.md");
     const second = useBacklinksStore.getState().ensure("a.md");
-    expect(vi.mocked(invoke)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(hostCall)).toHaveBeenCalledTimes(1);
 
     resolve([entry("a.md")]);
     await Promise.all([first, second]);
@@ -74,7 +99,7 @@ describe("useBacklinksStore", () => {
   it("does not cache an empty path", async () => {
     await useBacklinksStore.getState().ensure("");
 
-    expect(vi.mocked(invoke)).not.toHaveBeenCalled();
+    expect(vi.mocked(hostCall)).not.toHaveBeenCalled();
   });
 
   it("drops every cached note on invalidateAll and refetches on demand", async () => {
@@ -84,12 +109,12 @@ describe("useBacklinksStore", () => {
     expect(useBacklinksStore.getState().byPath).toEqual({});
 
     await useBacklinksStore.getState().ensure("a.md");
-    expect(vi.mocked(invoke)).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(hostCall)).toHaveBeenCalledTimes(2);
   });
 
   it("ignores a response that lands after invalidation", async () => {
     let resolveBacklinks!: (value: BacklinkEntry[]) => void;
-    vi.mocked(invoke).mockReturnValue(
+    vi.mocked(hostCall).mockReturnValue(
       new Promise<BacklinkEntry[]>((resolve) => {
         resolveBacklinks = resolve;
       }),
@@ -141,15 +166,15 @@ describe("useBacklinksStore", () => {
     useBacklinksStore.getState().apply(batch({ generation: 3 }));
     await useBacklinksStore.getState().ensure("a.md");
 
-    useBacklinksStore.getState().apply(
-      batch({ generation: 3, needsLinkRefresh: true }),
-    );
+    useBacklinksStore
+      .getState()
+      .apply(batch({ generation: 3, needsLinkRefresh: true }));
     expect(useBacklinksStore.getState().byPath).toEqual({});
 
     await useBacklinksStore.getState().ensure("a.md");
-    useBacklinksStore.getState().apply(
-      batch({ generation: 3, truncated: true }),
-    );
+    useBacklinksStore
+      .getState()
+      .apply(batch({ generation: 3, truncated: true }));
     expect(useBacklinksStore.getState().byPath).toEqual({});
   });
 });

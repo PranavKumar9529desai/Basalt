@@ -1,8 +1,9 @@
 import { SingleFlight } from "@workspace/ui";
 import {
-  invoke,
+  expectSuccess,
   materializePasteArtifact,
   materializePasteAssets,
+  queries,
   suggestFiles,
   type MaterializedPasteAsset,
 } from "@workspace/platform";
@@ -18,7 +19,7 @@ import { editorControllerRegistry } from "./registry";
 import type { NoteIO } from "./controller/types";
 
 /**
- * Stateless note I/O service — the invoke wrappers behind `useNoteIO`,
+ * Stateless note I/O service — the typed query wrappers behind `useNoteIO`,
  * React-free so the controller and tests can build a real `NoteIO` without
  * a component tree (the controller already treats `NoteIO` as its interface).
  *
@@ -38,7 +39,7 @@ const taskQueryFlight = new SingleFlight<QueryResult>();
 
 function runTasksQueryOnce(query: TaskQuery): Promise<QueryResult> {
   return taskQueryFlight.do(JSON.stringify(query), () =>
-    invoke<QueryResult>("get_tasks"),
+    queries.get_tasks().then(expectSuccess),
   );
 }
 
@@ -51,7 +52,9 @@ const readFlight = new SingleFlight<string>();
 
 export function prefetchNote(path: string): Promise<string> {
   if (!path || path.startsWith("view://")) return Promise.resolve("");
-  return readFlight.do(path, () => invoke<string>("open_note", { path }));
+  return readFlight.do(path, () =>
+    queries.open_note({ path }).then(expectSuccess),
+  );
 }
 
 export function invalidateNoteCache(path?: string): void {
@@ -64,7 +67,7 @@ export function invalidateNoteCache(path?: string): void {
 
 /** One paste through `basalt-paste::normalize`. */
 interface PasteArtifactPayload {
-  extension: "svg" | "html";
+  extension: string;
   content: string;
 }
 
@@ -73,10 +76,10 @@ interface NormalizePasteResult {
   lane: "markdown" | "inlineHtml" | "svgAsset" | "widgetAsset";
   assets: { url: string; alt: string | null }[];
   warnings: string[];
-  artifact?: PasteArtifactPayload | null;
+  artifact: PasteArtifactPayload | null;
   /** Carved widget islands; the Markdown carries `U+E001<index>U+E001` at
    *  each island's position (Rust `basalt_paste::carve`). */
-  islands?: PasteArtifactPayload[];
+  islands: PasteArtifactPayload[];
 }
 
 /**
@@ -254,7 +257,7 @@ export function createNoteIO({
 
     saveFile: (path: string, content: string) => {
       invalidateNoteCache(path);
-      return invoke<string>("save_note", { path, content });
+      return queries.save_note({ path, content }).then(expectSuccess);
     },
 
     async onFetchLinks(query: string): Promise<LinkSuggestion[]> {
@@ -262,7 +265,11 @@ export function createNoteIO({
         // One suggester for every surface: graph-supplied candidates (link keys,
         // backlinks) scored by the shared matcher. `mode: "link"` ranks by
         // popularity and flags ambiguous titles.
-        const suggestions = await suggestFiles({ query, mode: "link", limit: 20 });
+        const suggestions = await suggestFiles({
+          query,
+          mode: "link",
+          limit: 20,
+        });
         return suggestions.map((s) => ({
           name: s.name,
           path: s.path,
@@ -277,13 +284,15 @@ export function createNoteIO({
 
     async onFetchTags(query: string): Promise<string[]> {
       try {
-        return await invoke<string[]>("autocomplete_tags", { prefix: query });
+        return await queries
+          .autocomplete_tags({ prefix: query })
+          .then(expectSuccess);
       } catch {
         return [];
       }
     },
 
-    runQuery: (dql: string) => invoke<QueryResult>("run_query", { dql }),
+    runQuery: (dql: string) => queries.run_query({ dql }).then(expectSuccess),
 
     runTasksQuery: (query: TaskQuery) => runTasksQueryOnce(query),
 
@@ -297,15 +306,14 @@ export function createNoteIO({
       beginPaste(null);
       try {
         const notePath = getActiveNote?.()?.path ?? null;
-        const result = await invoke<{
-          path: string;
-          name: string;
-        }>("save_attachment", {
-          name: filename,
-          data: Array.from(data),
-          note_path: notePath,
-          rgba,
-        });
+        const result = await queries
+          .save_attachment({
+            name: filename,
+            data: Array.from(data),
+            note_path: notePath,
+            rgba: rgba ?? null,
+          })
+          .then(expectSuccess);
         void refreshTree?.();
         return result.path;
       } catch (err) {
@@ -332,11 +340,13 @@ export function createNoteIO({
       const token = beginPaste(sourceUrl ?? null);
       lastLanded = null;
       try {
-        const result = await invoke<NormalizePasteResult>("normalize_paste", {
-          html,
-          plain: plain ?? "",
-          source_url: sourceUrl ?? null,
-        });
+        const result = await queries
+          .normalize_paste({
+            html,
+            plain: plain ?? "",
+            source_url: sourceUrl ?? null,
+          })
+          .then(expectSuccess);
         const warning = result.warnings[0];
         if (warning) setStatus(warning);
 
@@ -428,13 +438,12 @@ export function createNoteIO({
       beginPaste(null);
       try {
         const notePath = getActiveNote?.()?.path ?? null;
-        const result = await invoke<{
-          path: string;
-          name: string;
-        }>("copy_attachment_from_path", {
-          source_path: uri,
-          note_path: notePath,
-        });
+        const result = await queries
+          .copy_attachment_from_path({
+            source_path: uri,
+            note_path: notePath,
+          })
+          .then(expectSuccess);
         void refreshTree?.();
         // The paste pipeline inserts this string verbatim — emit the embed.
         return `![[${result.path}]]`;

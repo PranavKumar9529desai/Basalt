@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { errorMessage } from "../lib/recovery";
 import type {
   RecoveryDiff,
@@ -45,10 +45,12 @@ export function useRecoveryPreview(
     }
     let cancelled = false;
     setPreview({ status: "loading" });
-    void invoke<string | null>("get_recovery_version", {
-      path: selectedPath,
-      timestamp: selectedTimestamp,
-    })
+    void queries
+      .get_recovery_version({
+        path: selectedPath,
+        timestamp: selectedTimestamp,
+      })
+      .then(expectSuccess)
       .then((content) => {
         if (cancelled) return;
         if (content === null) setPreview({ status: "missing" });
@@ -74,13 +76,16 @@ export function useRecoveryPreview(
     }
     let cancelled = false;
     setDiff({ status: "loading" });
-    void invoke<RecoveryDiff>("diff_recovery_versions", {
-      path: selectedPath,
-      older_timestamp: previousVersion?.timestamp ?? null,
-      newer_timestamp: selectedTimestamp,
-    })
+    void queries
+      .diff_recovery_versions({
+        path: selectedPath,
+        older_timestamp: previousVersion?.timestamp ?? null,
+        newer_timestamp: selectedTimestamp,
+      })
+      .then(expectSuccess)
       .then((result) => {
-        if (!cancelled) setDiff({ status: "ready", diff: result });
+        if (!cancelled)
+          setDiff({ status: "ready", diff: result as unknown as RecoveryDiff });
       })
       .catch((caught: unknown) => {
         if (!cancelled) {

@@ -1,7 +1,7 @@
 //! Canvas event surface: build the interaction handlers (pan, drag, hover,
 //! context menu, excerpt hover fetches) and own their event listeners.
 
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { DisposableStore } from "@workspace/utils";
 import type { EngineContext } from "./context";
 import { createInteractions } from "../../lib/interactions";
@@ -56,13 +56,15 @@ export function bindInteractions(ctx: EngineContext): Interactions {
     setHover: ctx.setHover,
     setPreview: ctx.setPreview,
     setQuery: ctx.setQuery,
-    openFile: (path) => invoke<string>("open_note", { path }),
+    openFile: (path) => queries.open_note({ path }).then(expectSuccess),
     toScreen: (wx, wy) => toScreen(wx, wy, ctx.viewRef.current),
     toWorld: (sx, sy) => toWorld(sx, sy, ctx.viewRef.current),
   });
 
   const listeners = new DisposableStore();
-  listeners.addEventListener(glCanvas, "wheel", handlers.onWheel, { passive: false });
+  listeners.addEventListener(glCanvas, "wheel", handlers.onWheel, {
+    passive: false,
+  });
   listeners.addEventListener(glCanvas, "mousedown", handlers.onDown);
   listeners.addEventListener(glCanvas, "mouseleave", handlers.onLeave);
   listeners.addEventListener(glCanvas, "contextmenu", handlers.onContext);

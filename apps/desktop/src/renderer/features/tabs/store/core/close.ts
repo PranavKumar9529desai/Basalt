@@ -1,5 +1,5 @@
 import type { StateCreator } from "zustand";
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { viewStateRegistry } from "@workspace/views";
 import type { TabsState } from "../types";
 import {
@@ -47,7 +47,9 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
     const record = closedTabFrom(currentTab, harvested);
     if (force || !currentTab.isDirty) {
       if (vs && currentTab.path && !currentTab.path.startsWith("view://")) {
-        void invoke("save_file_memento", { path: currentTab.path, memento: vs });
+        void queries
+          .save_file_memento({ path: currentTab.path, memento: vs })
+          .then(expectSuccess);
       }
     }
 
@@ -175,9 +177,7 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
           tabGroup: {
             ...l.tabGroup,
             tabIds: keepIds,
-            activeTabId: keepSet.has(tabId)
-              ? tabId
-              : (keepIds[0] ?? null),
+            activeTabId: keepSet.has(tabId) ? tabId : (keepIds[0] ?? null),
           },
         })),
         activePaneId: leaf.id,

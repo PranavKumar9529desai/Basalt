@@ -10,7 +10,7 @@
     "test": "bash scripts/with-limits.sh light bunx vitest run",
     "dev": "node scripts/build/dev-electron.mjs",
     "dev:electron": "node scripts/build/dev-electron.mjs",
-    "lint": "oxlint && node scripts/checks/check-file-budget.mjs && node scripts/checks/check-suppressions.mjs && node scripts/checks/check-comment-norms.mjs && node scripts/checks/check-context-docs.mjs && node scripts/checks/check-finish-contract.mjs && node scripts/checks/check-adr-evidence.mjs && node scripts/checks/check-tokens.mjs && bun scripts/checks/check-wire-args.ts && bun scripts/agent/check-docs.ts",
+    "lint": "oxlint && node scripts/checks/check-file-budget.mjs && node scripts/checks/check-suppressions.mjs && node scripts/checks/check-comment-norms.mjs && node scripts/checks/check-context-docs.mjs && node scripts/checks/check-finish-contract.mjs && node scripts/checks/check-adr-evidence.mjs && node scripts/checks/check-tokens.mjs && bun run check:api-surface && bun scripts/agent/check-docs.ts && bun run check:command-ids",
     "lint:fix": "oxlint --fix",
     "lint:typed": "oxlint --type-aware",
     "lint:rust": "bash scripts/with-limits.sh light bash -c 'cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace'",
@@ -18,6 +18,9 @@
     "check:size": "bun scripts/checks/check-size.ts",
     "chrome:metrics": "bun scripts/platform/chrome-metrics.mjs",
     "check:asset-formats": "cargo run -q -p basalt-types --bin gen-asset-formats && oxfmt packages/ui/src/lib/asset-formats.generated.ts && git ls-files --error-unmatch packages/ui/src/lib/asset-formats.generated.ts >/dev/null && git diff --exit-code -- packages/ui/src/lib/asset-formats.generated.ts",
+    "check:command-ids": "bun scripts/checks/gen-command-ids.ts && git ls-files --error-unmatch packages/commands/src/command-ids.generated.ts >/dev/null && git diff --exit-code -- packages/commands/src/command-ids.generated.ts",
+    "check:api-surface": "bunx vitest run --root packages/platform src/generated/host-commands.test.ts",
+    "generate:host-commands": "bun scripts/generate-host-commands.ts",
     "check": "bun run lint && bun run format",
     "clear-cache": "bash scripts/platform/clear-cache.sh",
     "install:local": "bash scripts/build/install-local.sh",
@@ -53,7 +56,7 @@
     "check:agent-docs": "bun scripts/agent/check-docs.ts",
     "theme:matrix": "bun scripts/platform/theme-matrix.mjs",
     "compare:tokens": "node scripts/compare/tokens.mjs",
-    "check:types": "cargo test -q -p basalt-napi export_bindings && git diff --exit-code -- packages/platform/src/generated"
+    "check:types": "cargo test -q -p basalt-napi export_bindings && bun scripts/generate-host-commands.ts && git diff --exit-code -- packages/platform/src/generated"
   },
   "devDependencies": {
     "@antithesishq/bombadil": "^0.7.10",

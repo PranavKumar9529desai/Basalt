@@ -1,4 +1,4 @@
-import { invoke, type TagRenamePlan } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { useViewServices, type ViewServices } from "@workspace/views";
 import { useEffect, useMemo, useState, type FC } from "react";
 import {
@@ -15,11 +15,7 @@ import { TagBrowseView } from "./TagBrowseView";
 import { TagDialogs } from "./TagDialogs";
 import { TagHygieneFooter } from "./TagHygieneFooter";
 import { TagToolbar } from "./TagToolbar";
-import {
-  TagTreeView,
-  type TagItemRow,
-  type TagRow,
-} from "./TagTreeView";
+import { TagTreeView, type TagItemRow, type TagRow } from "./TagTreeView";
 
 /** Tag scope currently open in the pane. `tag: null` is the untagged scope. */
 interface BrowseState {
@@ -92,14 +88,22 @@ export const TagsView: FC = () => {
 
   useEffect(() => {
     let cancelled = false;
-    void invoke<string[]>("get_untagged_notes")
+    void queries
+      .get_untagged_notes()
+      .then(expectSuccess)
       .then((notes) => {
         if (!cancelled) setUntaggedCount(notes.length);
       })
       .catch(() => undefined);
-    void invoke<{ tags: number; singletons: number }>("get_tag_hygiene")
+    void queries
+      .get_tag_hygiene()
+      .then(expectSuccess)
       .then((value) => {
-        if (!cancelled) setHygiene(value);
+        if (!cancelled)
+          setHygiene({
+            tags: Number(value.tags),
+            singletons: Number(value.singletons),
+          });
       })
       .catch(() => undefined);
     return () => {
@@ -134,10 +138,12 @@ export const TagsView: FC = () => {
 
     setIsOperating(true);
     try {
-      const plan = await invoke<TagRenamePlan>("plan_tag_rename", {
-        old_tag: renamingTag,
-        new_tag: clean,
-      });
+      const plan = await queries
+        .plan_tag_rename({
+          old_tag: renamingTag,
+          new_tag: clean,
+        })
+        .then(expectSuccess);
       setRenamePlan({
         source: plan.old_tag,
         target: plan.new_tag,
@@ -156,10 +162,12 @@ export const TagsView: FC = () => {
     if (!renamePlan) return;
     setIsOperating(true);
     try {
-      await invoke("tag_rename", {
-        old_tag: renamePlan.source,
-        new_tag: renamePlan.target,
-      });
+      await queries
+        .tag_rename({
+          old_tag: renamePlan.source,
+          new_tag: renamePlan.target,
+        })
+        .then(expectSuccess);
       setCanUndo(true);
       refreshTags();
       setRenamePlan(null);
@@ -174,7 +182,7 @@ export const TagsView: FC = () => {
     if (!canUndo) return;
     setIsOperating(true);
     try {
-      await invoke("undo_tag_rename");
+      await queries.undo_tag_rename().then(expectSuccess);
       setCanUndo(false);
       refreshTags();
     } catch (err) {
@@ -195,10 +203,12 @@ export const TagsView: FC = () => {
     if (!clashModal) return;
     setIsOperating(true);
     try {
-      await invoke("tag_rename", {
-        old_tag: clashModal.source,
-        new_tag: clashModal.target,
-      });
+      await queries
+        .tag_rename({
+          old_tag: clashModal.source,
+          new_tag: clashModal.target,
+        })
+        .then(expectSuccess);
       setCanUndo(true);
       refreshTags();
     } catch (err) {
@@ -213,7 +223,7 @@ export const TagsView: FC = () => {
     if (!deletingTag) return;
     setIsOperating(true);
     try {
-      await invoke("tag_delete", { tag: deletingTag });
+      await queries.tag_delete({ tag: deletingTag }).then(expectSuccess);
       setCanUndo(true);
       refreshTags();
     } catch (err) {
@@ -228,8 +238,10 @@ export const TagsView: FC = () => {
     try {
       const notes =
         tag === null
-          ? await invoke<string[]>("get_untagged_notes")
-          : await invoke<string[]>("get_tag_notes", { tag, include_descendants: includeDescendants });
+          ? await queries.get_untagged_notes().then(expectSuccess)
+          : await queries
+              .get_tag_notes({ tag, include_descendants: includeDescendants })
+              .then(expectSuccess);
       setBrowse({ tag, notes });
     } catch (err) {
       setError(String(err));
@@ -255,7 +267,9 @@ export const TagsView: FC = () => {
     const matches = q
       ? sortedTags.filter((entry) => entry.tag.toLowerCase().includes(q))
       : sortedTags;
-    return singletonOnly ? matches.filter((entry) => entry.count === 1) : matches;
+    return singletonOnly
+      ? matches.filter((entry) => entry.count === 1)
+      : matches;
   }, [sortedTags, q, singletonOnly]);
 
   // Shelves only make sense on the unfiltered list; a filter is a query, not a
@@ -383,7 +397,8 @@ export const TagsView: FC = () => {
           onToggleNested={() => setShowNested((value) => !value)}
           expandLabel={expandLabel}
           onToggleExpand={() => {
-            if (expandLabel === "Collapse all") setCollapsed(new Set(expandableTags));
+            if (expandLabel === "Collapse all")
+              setCollapsed(new Set(expandableTags));
             else setCollapsed(new Set());
           }}
           onUndo={() => void handleUndoRename()}
@@ -433,7 +448,9 @@ export const TagsView: FC = () => {
         onDelete={setDeletingTag}
         onColor={(full, color) => void setTagColor(full, color)}
         onTogglePinned={(full) => void toggleTagPinned(full)}
-        onBrowse={(full, includeDescendants) => void openScope(full, includeDescendants)}
+        onBrowse={(full, includeDescendants) =>
+          void openScope(full, includeDescendants)
+        }
         onSearch={(full) => viewServices?.openSearch?.(`tag:${full}`)}
         onClearFilter={() => {
           setFilter("");

@@ -1,26 +1,45 @@
 import { act } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { invoke } from "@workspace/platform";
 import type { FileMatch, FileResult } from "./types";
 
 import { useSearchStore } from "./store";
-
-vi.mock("@workspace/platform", () => {
-  const invoke = vi.fn();
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
   return {
-    invoke,
-    // The real wrapper delegates to invoke; keep that boundary observable.
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
+
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
     suggestFiles: (args: {
       query: string;
       mode: "open" | "link";
       limit: number;
     }) =>
-      invoke("suggest", {
+      hostCall("suggest", {
         query: args.query,
         mode: args.mode,
         limit: args.limit,
       }),
+    queries: mockQueries(),
   };
 });
 
@@ -63,7 +82,7 @@ const initial = {
 describe("useSearchStore", () => {
   beforeEach(() => {
     useSearchStore.setState(initial);
-    vi.mocked(invoke).mockReset();
+    vi.mocked(hostCall).mockReset();
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
 
@@ -96,18 +115,18 @@ describe("useSearchStore", () => {
 
     it("runSearch gates on empty/whitespace queries and never invokes", async () => {
       await useSearchStore.getState().runSearch("   ");
-      expect(vi.mocked(invoke)).not.toHaveBeenCalled();
+      expect(vi.mocked(hostCall)).not.toHaveBeenCalled();
       expect(useSearchStore.getState().searchResults).toEqual([]);
       expect(useSearchStore.getState().isSearchLoading).toBe(false);
     });
 
     it("runSearch invokes search_content with limit 20 and stores results", async () => {
-      vi.mocked(invoke).mockResolvedValue({
+      vi.mocked(hostCall).mockResolvedValue({
         files: [content("a.md", "A")],
         totalHits: 5,
       });
       await useSearchStore.getState().runSearch("needle");
-      expect(vi.mocked(invoke)).toHaveBeenCalledWith("search_content", {
+      expect(vi.mocked(hostCall)).toHaveBeenCalledWith("search_content", {
         query: "needle",
         limit: 20,
         options: {},
@@ -123,7 +142,7 @@ describe("useSearchStore", () => {
       useSearchStore.setState({
         searchResults: [content("old.md", "Old")],
       });
-      vi.mocked(invoke).mockRejectedValue(new Error("boom"));
+      vi.mocked(hostCall).mockRejectedValue(new Error("boom"));
       await useSearchStore.getState().runSearch("old");
       expect(useSearchStore.getState().isSearchLoading).toBe(false);
       expect(useSearchStore.getState().searchResults).toEqual([
@@ -167,32 +186,32 @@ describe("useSearchStore", () => {
     });
 
     it("loadPreview fetches text on first call and uses in-memory cache on subsequent calls", async () => {
-      vi.mocked(invoke).mockResolvedValueOnce("# Note Content");
+      vi.mocked(hostCall).mockResolvedValueOnce("# Note Content");
       await useSearchStore.getState().loadPreview("test.md");
 
       expect(useSearchStore.getState().previewPath).toBe("test.md");
       expect(useSearchStore.getState().previewText).toBe("# Note Content");
       expect(useSearchStore.getState().isPreviewLoading).toBe(false);
-      expect(vi.mocked(invoke)).toHaveBeenCalledTimes(1);
-      expect(vi.mocked(invoke)).toHaveBeenCalledWith("open_note", {
+      expect(vi.mocked(hostCall)).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(hostCall)).toHaveBeenCalledWith("open_note", {
         path: "test.md",
       });
 
       // Second call for the same path should return from cache synchronously without invoking open_note again
       await useSearchStore.getState().loadPreview("test.md");
-      expect(vi.mocked(invoke)).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(hostCall)).toHaveBeenCalledTimes(1);
       expect(useSearchStore.getState().previewText).toBe("# Note Content");
     });
   });
 
   describe("quick switcher", () => {
     it("openSwitcher opens, resets, and preloads files via search_files", async () => {
-      vi.mocked(invoke).mockResolvedValue([file("f.md", "F")]);
+      vi.mocked(hostCall).mockResolvedValue([file("f.md", "F")]);
       await act(async () => useSearchStore.getState().openSwitcher());
       expect(useSearchStore.getState().isSwitcherOpen).toBe(true);
       expect(useSearchStore.getState().switcherQuery).toBe("");
       expect(useSearchStore.getState().switcherSelectedIndex).toBe(0);
-      expect(vi.mocked(invoke)).toHaveBeenCalledWith("suggest", {
+      expect(vi.mocked(hostCall)).toHaveBeenCalledWith("suggest", {
         query: "",
         mode: "open",
         limit: 20,
@@ -215,12 +234,12 @@ describe("useSearchStore", () => {
 
     it("runSwitcher invokes search_files and resets the selected index", async () => {
       useSearchStore.setState({ switcherSelectedIndex: 3 });
-      vi.mocked(invoke).mockResolvedValue([
+      vi.mocked(hostCall).mockResolvedValue([
         file("a.md", "A"),
         file("b.md", "B"),
       ]);
       await useSearchStore.getState().runSwitcher("ab");
-      expect(vi.mocked(invoke)).toHaveBeenCalledWith("suggest", {
+      expect(vi.mocked(hostCall)).toHaveBeenCalledWith("suggest", {
         query: "ab",
         mode: "open",
         limit: 20,
@@ -232,9 +251,9 @@ describe("useSearchStore", () => {
       expect(useSearchStore.getState().switcherSelectedIndex).toBe(0);
     });
     it("runSwitcher invokes search_files for single-character queries", async () => {
-      vi.mocked(invoke).mockResolvedValue([file("r.md", "Rust")]);
+      vi.mocked(hostCall).mockResolvedValue([file("r.md", "Rust")]);
       await useSearchStore.getState().runSwitcher("r");
-      expect(vi.mocked(invoke)).toHaveBeenCalledWith("suggest", {
+      expect(vi.mocked(hostCall)).toHaveBeenCalledWith("suggest", {
         query: "r",
         mode: "open",
         limit: 20,
@@ -246,7 +265,7 @@ describe("useSearchStore", () => {
 
     it("runSwitcher keeps results on error", async () => {
       useSearchStore.setState({ switcherResults: [file("old.md", "Old")] });
-      vi.mocked(invoke).mockRejectedValue(new Error("boom"));
+      vi.mocked(hostCall).mockRejectedValue(new Error("boom"));
       await useSearchStore.getState().runSwitcher("old");
       expect(useSearchStore.getState().switcherResults).toEqual([
         file("old.md", "Old"),
@@ -308,7 +327,7 @@ describe("useSearchStore", () => {
       useSearchStore.setState({ switcherResults: [file("a.md", "Alpha")] });
       useSearchStore.getState().setSwitcherQuery("alpha");
       expect(useSearchStore.getState().switcherCanCreate).toBe(true);
-      vi.mocked(invoke).mockResolvedValue([file("a/alpha.md", "Alpha")]);
+      vi.mocked(hostCall).mockResolvedValue([file("a/alpha.md", "Alpha")]);
       await useSearchStore.getState().runSwitcher("alpha");
       expect(useSearchStore.getState().switcherCanCreate).toBe(false);
     });

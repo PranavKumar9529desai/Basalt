@@ -1,4 +1,4 @@
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { stemOf } from "@workspace/ui";
 import type { ExcalidrawElementStub } from "../types";
 import type { TransclusionRef } from "./types";
@@ -67,7 +67,10 @@ export function extractSubpathContent(
   }
 
   // Heading reference (`Heading` or `#Heading`)
-  const targetHeading = cleanSubpath.replace(/^#+\s*/, "").trim().toLowerCase();
+  const targetHeading = cleanSubpath
+    .replace(/^#+\s*/, "")
+    .trim()
+    .toLowerCase();
   if (!targetHeading) return body.trim();
 
   let startIdx = -1;
@@ -77,7 +80,10 @@ export function extractSubpathContent(
     const m = /^(#{1,6})\s+(.+?)\s*$/.exec(lines[i]);
     if (!m) continue;
     const level = m[1].length;
-    const text = m[2].replace(/\s+#+\s*$/, "").trim().toLowerCase();
+    const text = m[2]
+      .replace(/\s+#+\s*$/, "")
+      .trim()
+      .toLowerCase();
     if (startIdx === -1) {
       if (text === targetHeading) {
         startIdx = i;
@@ -182,7 +188,8 @@ export async function loadTransclusionContent(
   }
 
   const readNote =
-    deps.readNote ?? ((path: string) => invoke<string>("open_note", { path }));
+    deps.readNote ??
+    ((path: string) => queries.open_note({ path }).then(expectSuccess));
   const candidates = resolveCandidatePaths(notePath, deps.findLinkTarget);
 
   let rawContent: string | null = null;
@@ -243,9 +250,7 @@ export async function loadTransclusionContent(
  * Format a `TransclusionContent` payload into the multi-line text string
  * rasterized inside a transclusion frame during SVG/PNG export.
  */
-function formatTransclusionExportText(
-  content: TransclusionContent,
-): string {
+function formatTransclusionExportText(content: TransclusionContent): string {
   const header = content.subpath
     ? `${content.title} #${content.subpath}`
     : content.title;

@@ -1,15 +1,27 @@
 import { resolveIcon } from "@workspace/ui/components/icons";
 import { createElement } from "react";
-import { invoke } from "@workspace/platform";
-import type { CommandPaletteOption, CommandPaletteStep } from "@workspace/commands";
+import { expectSuccess, hostCommands, queries } from "@workspace/platform";
+import type {
+  CommandPaletteOption,
+  CommandPaletteStep,
+} from "@workspace/commands";
 import type { VaultRegistryEntry } from "../../features/vault";
 import { appEventBridge } from "../events";
 import { switchVaultOrchestrated } from "../session";
 
-export async function listVaultsSortedByRecents(): Promise<VaultRegistryEntry[]> {
+export async function listVaultsSortedByRecents(): Promise<
+  VaultRegistryEntry[]
+> {
   try {
-    const list = await invoke<VaultRegistryEntry[]>("list_vaults");
-    return [...list].sort((a, b) => (b.last_opened ?? 0) - (a.last_opened ?? 0));
+    const list = (await queries.list_vaults().then(expectSuccess)).map(
+      (vault) => ({
+        ...vault,
+        last_opened: Number(vault.last_opened),
+      }),
+    );
+    return [...list].sort(
+      (a, b) => (b.last_opened ?? 0) - (a.last_opened ?? 0),
+    );
   } catch (err) {
     console.error("[vaultPaletteStep] Failed to list vaults:", err);
     return [];
@@ -21,14 +33,9 @@ export async function switchVault(path: string): Promise<boolean> {
 }
 
 export async function pickAndSetVault(): Promise<boolean> {
-  try {
-    const chosen = await invoke<string | null>("open_vault_dialog");
-    if (!chosen) return false;
-    return switchVault(chosen);
-  } catch (err) {
-    console.error("[vaultPaletteStep] Failed to open vault dialog:", err);
-    return false;
-  }
+  const chosen = expectSuccess(await hostCommands.open_vault_dialog());
+  if (!chosen) return false;
+  return switchVault(chosen);
 }
 
 export function createVaultPaletteStep(): CommandPaletteStep {
@@ -60,7 +67,10 @@ export function createVaultPaletteStep(): CommandPaletteStep {
         name: "Open folder as vault…",
         category: "Browse local file system",
         icon: createElement(resolveIcon("folder-plus")!, { size: 16 }),
-        onSelect: () => void pickAndSetVault(),
+        onSelect: () =>
+          void pickAndSetVault().catch((err) =>
+            console.error("[vaultPaletteStep] Failed to open vault:", err),
+          ),
       });
 
       return options;

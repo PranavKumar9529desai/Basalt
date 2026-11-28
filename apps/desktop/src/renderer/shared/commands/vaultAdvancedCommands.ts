@@ -1,5 +1,8 @@
-import { commandService } from "@workspace/commands";
-import { invoke } from "@workspace/platform";
+import {
+  commandDeclaration,
+  type CommandDeclaration,
+} from "@workspace/commands";
+import { expectSuccess, hostCommands, queries } from "@workspace/platform";
 import {
   basename,
   basaltNoteUri,
@@ -25,7 +28,9 @@ import { nextFreeName } from "./naming";
 function notePaths(): string[] {
   return useVaultTreeStore
     .getState()
-    .treeNodes.filter((node) => node.kind === "file" && isMarkdownPath(node.path))
+    .treeNodes.filter(
+      (node) => node.kind === "file" && isMarkdownPath(node.path),
+    )
     .map((node) => node.path);
 }
 
@@ -57,24 +62,41 @@ async function duplicateActiveNote(): Promise<void> {
       // `read_file`/`save_note` are text-only: a binary/non-note tab is not a
       // safe source for a note copy.
       if (!isMarkdownPath(note.path)) return;
-      const content = await invoke<string>("read_file", { path: note.path });
+      const content = await queries
+        .read_file({ path: note.path })
+        .then(expectSuccess);
       const path = duplicatePathOf(note.path);
       // `save_note` is the write choke point: self-write marker, atomic disk
       // write, vault index and search update, then rollback on failure.
-      await invoke("save_note", { path, content });
+      await queries.save_note({ path, content }).then(expectSuccess);
       await refreshVaultTree();
       await openNote(path, { mode: "tab" });
     },
   );
 }
 
-async function invokeActiveNoteHost(
-  endpoint: "host_reveal_in_folder" | "host_open_path",
-): Promise<void> {
+async function revealActiveNoteInFolder(): Promise<void> {
   await withActiveNote(
-    `[vaultAdvancedCommands] ${endpoint} failed:`,
+    "[vaultAdvancedCommands] reveal in folder failed:",
     async (note) => {
-      await invoke(endpoint, { path: absoluteVaultPath(note.path) });
+      expectSuccess(
+        await hostCommands.host_reveal_in_folder({
+          path: absoluteVaultPath(note.path),
+        }),
+      );
+    },
+  );
+}
+
+async function openActiveNoteInSystem(): Promise<void> {
+  await withActiveNote(
+    "[vaultAdvancedCommands] open in default app failed:",
+    async (note) => {
+      expectSuccess(
+        await hostCommands.host_open_path({
+          path: absoluteVaultPath(note.path),
+        }),
+      );
     },
   );
 }
@@ -93,36 +115,27 @@ async function copyBasaltUri(): Promise<void> {
   await clipboardService.writeText(basaltNoteUri(note.path));
 }
 
-let registered = false;
-
-/** Registers the OS and advanced vault palette commands. Idempotent. */
-export function registerVaultAdvancedCommands(): void {
-  if (registered) return;
-  registered = true;
-
-  commandService.registerCommand(
-    "file:duplicate",
-    () => void duplicateActiveNote(),
-    hasActiveNote,
-  );
-  commandService.registerCommand(
-    "file:reveal-in-system",
-    () => void invokeActiveNoteHost("host_reveal_in_folder"),
-    hasActiveNoteAndVault,
-  );
-  commandService.registerCommand(
-    "file:open-in-default-app",
-    () => void invokeActiveNoteHost("host_open_path"),
-    hasActiveNoteAndVault,
-  );
-  commandService.registerCommand(
-    "file:open-random-note",
-    () => void openRandomNote(),
-    () => hasVault() && hasNotes(),
-  );
-  commandService.registerCommand(
-    "file:copy-basalt-uri",
-    () => void copyBasaltUri(),
-    hasActiveNote,
-  );
+export function vaultAdvancedCommandDeclarations(): CommandDeclaration[] {
+  return [
+    commandDeclaration("file:duplicate", {
+      available: hasActiveNote,
+      action: () => void duplicateActiveNote(),
+    }),
+    commandDeclaration("file:reveal-in-system", {
+      available: hasActiveNoteAndVault,
+      action: () => void revealActiveNoteInFolder(),
+    }),
+    commandDeclaration("file:open-in-default-app", {
+      available: hasActiveNoteAndVault,
+      action: () => void openActiveNoteInSystem(),
+    }),
+    commandDeclaration("file:open-random-note", {
+      available: () => hasVault() && hasNotes(),
+      action: () => void openRandomNote(),
+    }),
+    commandDeclaration("file:copy-basalt-uri", {
+      available: hasActiveNote,
+      action: () => void copyBasaltUri(),
+    }),
+  ];
 }
