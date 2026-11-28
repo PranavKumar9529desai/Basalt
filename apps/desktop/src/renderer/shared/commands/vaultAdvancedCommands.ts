@@ -1,5 +1,5 @@
 import { commandService } from "@workspace/commands";
-import { invoke } from "@workspace/platform";
+import { expectSuccess, hostCommands, invoke } from "@workspace/platform";
 import {
   basename,
   basaltNoteUri,
@@ -68,13 +68,28 @@ async function duplicateActiveNote(): Promise<void> {
   );
 }
 
-async function invokeActiveNoteHost(
-  endpoint: "host_reveal_in_folder" | "host_open_path",
-): Promise<void> {
+async function revealActiveNoteInFolder(): Promise<void> {
   await withActiveNote(
-    `[vaultAdvancedCommands] ${endpoint} failed:`,
+    "[vaultAdvancedCommands] reveal in folder failed:",
     async (note) => {
-      await invoke(endpoint, { path: absoluteVaultPath(note.path) });
+      expectSuccess(
+        await hostCommands.host_reveal_in_folder({
+          path: absoluteVaultPath(note.path),
+        }),
+      );
+    },
+  );
+}
+
+async function openActiveNoteInSystem(): Promise<void> {
+  await withActiveNote(
+    "[vaultAdvancedCommands] open in default app failed:",
+    async (note) => {
+      expectSuccess(
+        await hostCommands.host_open_path({
+          path: absoluteVaultPath(note.path),
+        }),
+      );
     },
   );
 }
@@ -107,12 +122,12 @@ export function registerVaultAdvancedCommands(): void {
   );
   commandService.registerCommand(
     "file:reveal-in-system",
-    () => void invokeActiveNoteHost("host_reveal_in_folder"),
+    () => void revealActiveNoteInFolder(),
     hasActiveNoteAndVault,
   );
   commandService.registerCommand(
     "file:open-in-default-app",
-    () => void invokeActiveNoteHost("host_open_path"),
+    () => void openActiveNoteInSystem(),
     hasActiveNoteAndVault,
   );
   commandService.registerCommand(

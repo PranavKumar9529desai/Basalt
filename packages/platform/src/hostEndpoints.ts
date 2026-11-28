@@ -1,3 +1,11 @@
+export interface ClipboardPayload {
+  html: string | null;
+  plain: string;
+  sourceUrl: string | null;
+  formats: string[];
+  truncated: boolean;
+}
+
 export interface HostEndpoints {
   host_open_url: { args: { url: string }; result: void };
   host_open_path: { args: { path: string }; result: void };
@@ -9,16 +17,22 @@ export interface HostEndpoints {
     args: Record<string, never>;
     result: { rgba: string; width: number; height: number } | null;
   };
-  host_clipboard_read_payload: { args: Record<string, never>; result: unknown };
+  host_clipboard_read_payload: {
+    args: Record<string, never>;
+    result: ClipboardPayload;
+  };
   host_clipboard_write_image: { args: { data: string }; result: void };
-  host_widget_mint: { args: Record<string, unknown>; result: unknown };
-  host_window: { args: { action: string }; result: unknown };
+  host_widget_mint: { args: { path: string }; result: string | null };
+  host_window: { args: { action: string }; result: boolean | void };
   host_spellcheck_get_languages: {
     args: Record<string, never>;
     result: { available: string[]; active: string[]; platform: string };
   };
-  host_spellcheck_set_languages: { args: { languages: string[] }; result: void };
-  host_spellcheck_add_word: { args: { word: string }; result: void };
+  host_spellcheck_set_languages: {
+    args: { languages: string[] };
+    result: string[];
+  };
+  host_spellcheck_add_word: { args: { word: string }; result: boolean };
   open_vault_dialog: { args: { title?: string }; result: string | null };
   open_in_system: { args: { path: string }; result: string | void };
   flush_and_close: { args: Record<string, never>; result: void };

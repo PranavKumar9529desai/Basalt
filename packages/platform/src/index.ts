@@ -19,8 +19,10 @@ import {
   type UnlistenFn,
 } from "./bridge";
 import type { BulkEndpoints, CoreEndpoints } from "./generated/core-contract";
+import { hostCommands } from "./generated/host-commands";
 import type { Suggestion } from "./generated/types/Suggestion";
-import type { HostEndpoints } from "./hostEndpoints";
+import type { ClipboardPayload, HostEndpoints } from "./hostEndpoints";
+import { expectSuccess, SendError } from "./send";
 import {
   emitIpcTiming,
   hasIpcTimingListener,
@@ -149,6 +151,7 @@ export function materializePasteAssets(
 }
 
 export { bulk, hostCommands, queries } from "./generated/host-commands";
+export { expectSuccess, SendError } from "./send";
 export {
   bulkId,
   hostCommandId,
@@ -164,6 +167,7 @@ export {
   type SendFailureCode,
   type SendOutcome,
 } from "./send";
+export type { ClipboardPayload } from "./hostEndpoints";
 
 /** Subscribe to a host event. The handler receives the payload, not an envelope. */
 export function listen<T = unknown>(
@@ -193,7 +197,7 @@ export function convertFileSrc(filePath: string, protocol = "asset"): string {
 
 export async function openUrl(url: string): Promise<void> {
   if (bridge.runtime === "electron") {
-    await bridge.invoke("host_open_url", { url });
+    expectSuccess(await hostCommands.host_open_url({ url }));
     return;
   }
   window.open(url, "_blank", "noopener,noreferrer");
@@ -201,7 +205,7 @@ export async function openUrl(url: string): Promise<void> {
 
 export async function openPath(path: string): Promise<void> {
   if (bridge.runtime === "electron") {
-    await bridge.invoke("host_open_path", { path });
+    expectSuccess(await hostCommands.host_open_path({ path }));
     return;
   }
   window.open(`file://${path}`, "_blank", "noopener,noreferrer");
@@ -217,13 +221,9 @@ export async function openPath(path: string): Promise<void> {
  */
 export async function mintWidget(relativePath: string): Promise<string | null> {
   if (bridge.runtime !== "electron") return null;
-  try {
-    return await bridge.invoke<string | null>("host_widget_mint", {
-      path: relativePath,
-    });
-  } catch {
-    return null;
-  }
+  return expectSuccess(
+    await hostCommands.host_widget_mint({ path: relativePath }),
+  );
 }
 
 function toBase64(bytes: Uint8Array): string {
@@ -249,19 +249,6 @@ export interface ClipboardImage {
   height: number;
 }
 
-/** Every text flavour of the OS clipboard, as one paste sees it. */
-export interface ClipboardPayload {
-  /** Rich HTML, or `null` when the source offered none. */
-  html: string | null;
-  plain: string;
-  /** Page URL a browser copy came from, when the OS recorded one. */
-  sourceUrl: string | null;
-  /** Raw format names the OS clipboard carried. */
-  formats: string[];
-  /** The HTML flavour exceeded the host's 8 MiB cap and was dropped. */
-  truncated: boolean;
-}
-
 export const clipboard = {
   /**
    * One read of every text flavour, for the paste normalizer.
@@ -272,7 +259,7 @@ export const clipboard = {
    */
   async readPayload(): Promise<ClipboardPayload> {
     if (bridge.runtime === "electron") {
-      return bridge.invoke<ClipboardPayload>("host_clipboard_read_payload");
+      return expectSuccess(await hostCommands.host_clipboard_read_payload());
     }
     const payload: ClipboardPayload = {
       html: null,
@@ -298,13 +285,7 @@ export const clipboard = {
 
   async readText(): Promise<string> {
     if (bridge.runtime === "electron") {
-      try {
-        return await bridge.invoke<string>("host_clipboard_read_text");
-      } catch {
-        // Image-only clipboard: no text is a valid answer, never an error path
-        // that would surface a native permission prompt.
-        return "";
-      }
+      return expectSuccess(await hostCommands.host_clipboard_read_text());
     }
     try {
       return await navigator.clipboard.readText();
@@ -315,7 +296,7 @@ export const clipboard = {
 
   async writeText(text: string): Promise<void> {
     if (bridge.runtime === "electron") {
-      await bridge.invoke("host_clipboard_write_text", { text });
+      expectSuccess(await hostCommands.host_clipboard_write_text({ text }));
       return;
     }
     try {
@@ -327,10 +308,12 @@ export const clipboard = {
 
   async writeHtml(html: string, fallbackText: string): Promise<void> {
     if (bridge.runtime === "electron") {
-      await bridge.invoke("host_clipboard_write_html", {
-        html,
-        fallback: fallbackText,
-      });
+      expectSuccess(
+        await hostCommands.host_clipboard_write_html({
+          html,
+          fallback: fallbackText,
+        }),
+      );
       return;
     }
     try {
@@ -347,11 +330,7 @@ export const clipboard = {
 
   async readImage(): Promise<ClipboardImage | null> {
     if (bridge.runtime === "electron") {
-      const raw = await bridge.invoke<{
-        rgba: string;
-        width: number;
-        height: number;
-      } | null>("host_clipboard_read_image");
+      const raw = expectSuccess(await hostCommands.host_clipboard_read_image());
       if (!raw) return null;
       return {
         data: fromBase64(raw.rgba),
@@ -393,9 +372,11 @@ export const clipboard = {
   async writeImage(data: Uint8Array | ArrayBuffer): Promise<void> {
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
     if (bridge.runtime === "electron") {
-      await bridge.invoke("host_clipboard_write_image", {
-        data: toBase64(bytes),
-      });
+      expectSuccess(
+        await hostCommands.host_clipboard_write_image({
+          data: toBase64(bytes),
+        }),
+      );
     }
   },
 };
@@ -413,8 +394,9 @@ export interface PlatformWindow {
 
 /** Window chrome for the single workspace window. */
 export function getCurrentWindow(): PlatformWindow {
-  const action = (name: string) =>
-    bridge.invoke("host_window", { action: name }).then(() => undefined);
+  const action = async (name: string): Promise<void> => {
+    expectSuccess(await hostCommands.host_window({ action: name }));
+  };
 
   return {
     show: () => action("show"),
@@ -422,8 +404,18 @@ export function getCurrentWindow(): PlatformWindow {
     minimize: () => action("minimize"),
     toggleMaximize: () => action("toggle_maximize"),
     close: () => action("close"),
-    isMaximized: () =>
-      bridge.invoke<boolean>("host_window", { action: "is_maximized" }),
+    isMaximized: async () => {
+      const value = expectSuccess(
+        await hostCommands.host_window({ action: "is_maximized" }),
+      );
+      if (typeof value !== "boolean")
+        throw new SendError({
+          code: "request_failed",
+          endpoint: "host_window",
+          message: "is_maximized did not return a boolean",
+        });
+      return value;
+    },
     onResized: (handler) => {
       window.addEventListener("resize", handler);
       return Promise.resolve(() =>
@@ -453,21 +445,19 @@ export const spellcheck = {
   },
   async addWord(word: string): Promise<boolean> {
     if (bridge.runtime !== "electron" || !word.trim()) return false;
-    return bridge.invoke<boolean>("host_spellcheck_add_word", { word });
+    return expectSuccess(await hostCommands.host_spellcheck_add_word({ word }));
   },
   async getLanguages(): Promise<SpellcheckLanguagesInfo> {
     if (bridge.runtime !== "electron") {
       return { available: [], active: [], platform: "web" };
     }
-    return bridge.invoke<SpellcheckLanguagesInfo>(
-      "host_spellcheck_get_languages",
-    );
+    return expectSuccess(await hostCommands.host_spellcheck_get_languages());
   },
   async setLanguages(languages: string[]): Promise<string[]> {
     if (bridge.runtime !== "electron") return [];
-    return bridge.invoke<string[]>("host_spellcheck_set_languages", {
-      languages,
-    });
+    return expectSuccess(
+      await hostCommands.host_spellcheck_set_languages({ languages }),
+    );
   },
 };
 

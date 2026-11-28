@@ -4,11 +4,14 @@ import type { HostEndpoint } from "./hostEndpoints";
 
 class FakeBridge {
   readonly calls: Array<[string, unknown]> = [];
+  readonly results = new Map<string, unknown>();
   fail = false;
 
   async invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
     this.calls.push([cmd, args]);
     if (this.fail) throw new Error("host exploded");
+    const key = typeof args?.action === "string" ? `${cmd}:${args.action}` : cmd;
+    if (this.results.has(key)) return this.results.get(key) as T;
     return { cmd, args } as T;
   }
 
@@ -226,5 +229,74 @@ describe("send seam", () => {
     if (!outcome.ok) {
       expect(outcome.error.code).toBe("transport_unavailable");
     }
+  });
+});
+
+describe("host command callers at the typed seam", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.unstubAllGlobals();
+  });
+
+  it("sends shell and window capabilities with typed arguments", async () => {
+    const bridge = new FakeBridge();
+    vi.stubGlobal("window", new FakeWindow(bridge));
+    const { openUrl, getCurrentWindow } = await import("./index");
+
+    await openUrl("https://example.com");
+    await getCurrentWindow().minimize();
+
+    expect(bridge.calls).toEqual([
+      ["host_open_url", { url: "https://example.com" }],
+      ["host_window", { action: "minimize" }],
+    ]);
+  });
+
+  it("reads a maximized state as a typed boolean", async () => {
+    const bridge = new FakeBridge();
+    bridge.results.set("host_window:is_maximized", true);
+    vi.stubGlobal("window", new FakeWindow(bridge));
+    const { getCurrentWindow } = await import("./index");
+
+    await expect(getCurrentWindow().isMaximized()).resolves.toBe(true);
+  });
+
+  it("surfaces a failed clipboard read instead of empty text", async () => {
+    const bridge = new FakeBridge();
+    bridge.fail = true;
+    vi.stubGlobal("window", new FakeWindow(bridge));
+    const { clipboard } = await import("./index");
+
+    await expect(clipboard.readText()).rejects.toMatchObject({
+      name: "SendError",
+      failure: {
+        code: "request_failed",
+        endpoint: "host_clipboard_read_text",
+      },
+    });
+  });
+
+  it("surfaces a failed widget mint instead of null", async () => {
+    const bridge = new FakeBridge();
+    bridge.fail = true;
+    vi.stubGlobal("window", new FakeWindow(bridge));
+    const { mintWidget } = await import("./index");
+
+    await expect(mintWidget("assets/a.html")).rejects.toMatchObject({
+      name: "SendError",
+      failure: { endpoint: "host_widget_mint" },
+    });
+  });
+
+  it("surfaces a failed spellcheck read instead of an empty list", async () => {
+    const bridge = new FakeBridge();
+    bridge.fail = true;
+    vi.stubGlobal("window", new FakeWindow(bridge));
+    const { spellcheck } = await import("./index");
+
+    await expect(spellcheck.getLanguages()).rejects.toMatchObject({
+      name: "SendError",
+      failure: { endpoint: "host_spellcheck_get_languages" },
+    });
   });
 });

@@ -1,13 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  invoke: vi.fn(),
+  flushAndClose: vi.fn(),
   flushAllDirty: vi.fn(),
   flushWorkingCopies: vi.fn(),
   flushWorkspaceSaveNow: vi.fn(),
 }));
 
-vi.mock("@workspace/platform", () => ({ invoke: mocks.invoke }));
+vi.mock("@workspace/platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@workspace/platform")>()),
+  hostCommands: { flush_and_close: mocks.flushAndClose },
+}));
 vi.mock("../../features/editor", () => ({
   editorControllerRegistry: { flushAllDirty: mocks.flushAllDirty },
 }));
@@ -22,7 +25,9 @@ import { flushBeforeQuit } from "./quitFlush";
 
 describe("flushBeforeQuit", () => {
   beforeEach(() => {
-    mocks.invoke.mockReset().mockResolvedValue(undefined);
+    mocks.flushAndClose
+      .mockReset()
+      .mockResolvedValue({ ok: true, value: undefined });
     mocks.flushAllDirty.mockReset().mockResolvedValue(undefined);
     mocks.flushWorkingCopies.mockReset().mockResolvedValue(undefined);
     mocks.flushWorkspaceSaveNow
@@ -40,9 +45,9 @@ describe("flushBeforeQuit", () => {
       mocks.flushWorkspaceSaveNow.mock.invocationCallOrder[0],
     );
     expect(mocks.flushWorkspaceSaveNow.mock.invocationCallOrder[0]).toBeLessThan(
-      mocks.invoke.mock.invocationCallOrder[0],
+      mocks.flushAndClose.mock.invocationCallOrder[0],
     );
-    expect(mocks.invoke).toHaveBeenCalledWith("flush_and_close");
+    expect(mocks.flushAndClose).toHaveBeenCalledWith();
   });
 
   it("still closes the window when a document flush throws", async () => {
@@ -50,7 +55,7 @@ describe("flushBeforeQuit", () => {
 
     await flushBeforeQuit();
 
-    expect(mocks.invoke).toHaveBeenCalledWith("flush_and_close");
+    expect(mocks.flushAndClose).toHaveBeenCalledWith();
   });
 
   it("keeps the window open when the workspace verdict is failed", async () => {
@@ -63,7 +68,7 @@ describe("flushBeforeQuit", () => {
 
     await flushBeforeQuit();
 
-    expect(mocks.invoke).not.toHaveBeenCalled();
+    expect(mocks.flushAndClose).not.toHaveBeenCalled();
   });
 
   it("awaits the workspace verdict before closing", async () => {
@@ -76,10 +81,10 @@ describe("flushBeforeQuit", () => {
 
     const quitting = flushBeforeQuit();
     await Promise.resolve();
-    expect(mocks.invoke).not.toHaveBeenCalled();
+    expect(mocks.flushAndClose).not.toHaveBeenCalled();
 
     settle({ status: "durable", revision: 2 });
     await quitting;
-    expect(mocks.invoke).toHaveBeenCalledWith("flush_and_close");
+    expect(mocks.flushAndClose).toHaveBeenCalledWith();
   });
 });

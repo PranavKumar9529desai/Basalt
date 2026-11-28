@@ -3,7 +3,7 @@
  * Step 6). The dispatch itself lives in `shared/workspaceActions.openNote`: facts → route →
  * registered view in a tab, or the OS default handler. Nothing defaults to markdown.
  */
-import { invoke } from "@workspace/platform";
+import { expectSuccess, hostCommands, invoke } from "@workspace/platform";
 import { isNotePath } from "@workspace/ui";
 import {
   viewRegistry,
@@ -42,6 +42,6 @@ export async function routeEntry(
   return viewRegistry.resolve(path, facts, getSetting("fileAssociations"));
 }
 /** Hands a non-document file to the OS default handler (backend refuses executables). */
-export function openInSystem(path: string): Promise<void> {
-  return invoke<void>("open_in_system", { path });
+export async function openInSystem(path: string): Promise<void> {
+  expectSuccess(await hostCommands.open_in_system({ path }));
 }
