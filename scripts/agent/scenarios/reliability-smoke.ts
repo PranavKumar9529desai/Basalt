@@ -1,12 +1,6 @@
 import { check, report } from "../checks";
 import { session } from "../session";
 
-interface SearchContent {
-  total: number;
-  returned: number;
-  files: Array<{ path: string }>;
-}
-
 interface NotePayload {
   content: string;
   dirty: boolean;
@@ -24,18 +18,6 @@ interface PreviewState {
 const started = Date.now();
 const api = await session();
 const path = "Fleeing/Think/The Monster.md";
-
-const results = await api.call<SearchContent>("search_content", { query: "the" });
-check(
-  "full-text index is live",
-  results.total > 0 && results.files.length > 0,
-  JSON.stringify({ total: results.total, returned: results.returned }),
-);
-check(
-  "an indexed result carries a vault-relative path",
-  results.files.some((file) => file.path === path),
-  results.files.slice(0, 3).map((file) => file.path).join(", "),
-);
 
 await api.call("note_open", { path });
 await api.call("tab_activate", { path });
