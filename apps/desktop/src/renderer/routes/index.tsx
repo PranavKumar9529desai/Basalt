@@ -1,5 +1,5 @@
 import { createFileRoute, defer } from "@tanstack/react-router";
-import { coreBulk, invoke } from "@workspace/platform";
+import { bulk, invoke } from "@workspace/platform";
 import { bootstrapSession } from "../shared/session/bootstrapSession";
 import { reconcileRestoredTabs } from "../shared/session/reconcileRestoredTabs";
 import { ttiMark } from "../app-shell/tti";
@@ -22,20 +22,23 @@ async function loadTreeSeed(
   bootPromise: Promise<BootResult>,
   earlyRawPromise?: Promise<ArrayBuffer | ArrayBufferView | null>,
 ): Promise<FlatTreeNode[]> {
-  try {
-    const boot = await bootPromise;
-    if (!boot.vault_path) return [];
-    const raw = earlyRawPromise
-      ? (await earlyRawPromise) ?? (await coreBulk("get_vault_tree"))
-      : await coreBulk("get_vault_tree");
-    if (!raw) return [];
-    const tree = decodeBinaryTree(raw);
-    useVaultTreeStore.getState().setTreeNodes(tree);
-    reconcileRestoredTabs(tree);
-    return tree;
-  } catch {
-    return [];
+  const boot = await bootPromise;
+  if (!boot.vault_path) return [];
+  let raw: ArrayBuffer | ArrayBufferView | null =
+    earlyRawPromise ? await earlyRawPromise : null;
+  if (!raw) {
+    const outcome = await bulk.get_vault_tree();
+    if (!outcome.ok) {
+      throw new Error(
+        `[bootstrap] ${outcome.error.code}: ${outcome.error.message}`,
+      );
+    }
+    raw = outcome.value;
   }
+  const tree = decodeBinaryTree(raw);
+  useVaultTreeStore.getState().setTreeNodes(tree);
+  reconcileRestoredTabs(tree);
+  return tree;
 }
 
 export const Route = createFileRoute("/")({

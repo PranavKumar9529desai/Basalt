@@ -6,7 +6,7 @@
  * in-flight coalescing rule. Coalescing lives in module scope deliberately:
  * a watcher burst must produce one scan, not one per subscriber.
  */
-import { coreBulk } from "@workspace/platform";
+import { bulk } from "@workspace/platform";
 import { decodeBinaryTree } from "./binaryTree";
 import { useVaultTreeStore } from "../store";
 
@@ -27,9 +27,13 @@ export async function refreshVaultTree(): Promise<void> {
       pending = false;
       try {
         const epoch = useVaultTreeStore.getState().treeEpoch;
-        const raw = await coreBulk("get_vault_tree");
+        const outcome = await bulk.get_vault_tree();
+        if (!outcome.ok) {
+          console.error("[vaultTree] get_vault_tree failed:", outcome.error);
+          continue;
+        }
         if (useVaultTreeStore.getState().treeEpoch !== epoch) continue;
-        useVaultTreeStore.getState().setTreeNodes(decodeBinaryTree(raw));
+        useVaultTreeStore.getState().setTreeNodes(decodeBinaryTree(outcome.value));
       } catch (err) {
         console.error("[vaultTree] get_vault_tree failed:", err);
       }
