@@ -14,6 +14,44 @@ export interface DocCaches<T = EditorState> {
   dirty: Set<string>;
 }
 
+export const HOT_STATE_LIMIT = 3;
+export const HISTORY_RING_LIMIT = 20;
+export const BODY_CACHE_LIMIT = 64 * 1024;
+
+export interface DehydratedCaches<T = EditorState, R = T> extends DocCaches<T> {
+  ring: Map<string, R>;
+  bodies: Map<string, string>;
+}
+
+export function dehydrateDoc<T, R>(
+  caches: DehydratedCaches<T, R>,
+  key: string,
+  state: T,
+  toMemento: (state: T) => R | null,
+): void {
+  const memento = toMemento(state);
+  if (!memento) return;
+  caches.ring.delete(key);
+  caches.ring.set(key, memento);
+  while (caches.ring.size > HISTORY_RING_LIMIT) {
+    caches.ring.delete(caches.ring.keys().next().value!);
+  }
+}
+
+export function cacheDoc<T, R>(
+  caches: DehydratedCaches<T, R>,
+  docKey: string,
+  state: T,
+  activeKey: string | null,
+  toMemento: (state: T) => R | null,
+): void {
+  caches.docs.delete(docKey);
+  caches.docs.set(docKey, state);
+  evictLruDocs(caches, activeKey, HOT_STATE_LIMIT, (key, evicted) =>
+    dehydrateDoc(caches, key, evicted, toMemento),
+  );
+}
+
 /**
  * Bound the cache in LRU order (Map insertion order; `showTab` re-inserts a hit
  * to keep the active document newest). The rendered document and dirty
@@ -23,12 +61,14 @@ export interface DocCaches<T = EditorState> {
 export function evictLruDocs<T>(
   caches: DocCaches<T>,
   activeKey: string | null,
-  maxDocs = 10,
+  maxDocs = HOT_STATE_LIMIT,
+  onEvict?: (docKey: string, state: T) => void,
 ): void {
   if (caches.docs.size <= maxDocs) return;
-  for (const docKey of caches.docs.keys()) {
+  for (const [docKey, state] of caches.docs) {
     if (caches.docs.size <= maxDocs) return;
     if (docKey === activeKey || caches.dirty.has(docKey)) continue;
     caches.docs.delete(docKey);
+    onEvict?.(docKey, state);
   }
 }

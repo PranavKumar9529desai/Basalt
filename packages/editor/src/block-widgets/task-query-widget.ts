@@ -53,16 +53,17 @@ function taskQueryHtml(
   parsed: ParsedTaskQuery,
   state: DataState<QueryResult>,
   interactive: boolean,
+  rowLimit?: number,
 ): string {
   switch (state.status) {
     case "ready":
-      return renderTaskQueryResult(state.value, parsed, { interactive });
+      return renderTaskQueryResult(state.value, parsed, { interactive, rowLimit });
     case "error":
       return `<div class="cm-task-error">Task query error: ${escapeHtml(String(state.error))}</div>`;
     case "loading":
       // Keep the previous rows visible while a refresh is in flight.
       return state.previous
-        ? renderTaskQueryResult(state.previous, parsed, { interactive })
+        ? renderTaskQueryResult(state.previous, parsed, { interactive, rowLimit })
         : '<div class="cm-task-loading">Loading tasks…</div>';
     default:
       return '<div class="cm-task-error">Task engine not available</div>';
@@ -181,6 +182,7 @@ export const taskQueryBlockSpec: BlockWidgetSpec<QueryResult> = {
 
     let cur = source;
     let liveUi = ui;
+    let rowLimit = source.mode === "document" ? Infinity : 100;
     // Block-relative: the kernel maps these through the live span, so a reuse
     // without `updateDOM` cannot leave stale absolute offsets behind.
     const range = { from: 0, to: source.text.length };
@@ -191,9 +193,15 @@ export const taskQueryBlockSpec: BlockWidgetSpec<QueryResult> = {
     const paint = () => {
       swapHtml(
         content,
-        taskQueryHtml(parsed, liveUi.state, cur.mode === "live"),
+        taskQueryHtml(parsed, liveUi.state, cur.mode === "live", rowLimit),
       );
     };
+    const expand = (event: Event) => {
+      if (!(event.target instanceof Element) || !event.target.closest("[data-tq-show-more]")) return;
+      rowLimit += 100;
+      paint();
+    };
+    el.addEventListener("click", expand);
     paint();
 
     const unbind = bindTaskQueryInteractions(
@@ -213,6 +221,7 @@ export const taskQueryBlockSpec: BlockWidgetSpec<QueryResult> = {
     ui.onDispose(() => {
       unbind();
       unbindLinks();
+      el.removeEventListener("click", expand);
     });
 
     return {

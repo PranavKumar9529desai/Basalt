@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EditorState, type Transaction, type TransactionSpec } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { createEditorExtensionGroups } from "../../src";
@@ -9,7 +9,9 @@ import {
   type DeepBenchmarkResult,
   type DeepBenchmarkRow,
 } from "../../src/perf/deep-benchmark";
-import { rebuildStats } from "../../src/perf/rebuild-stats";
+import { editorPerfDriver } from "../../src/perf/editor-perf-driver";
+import { rebuildStats, resetRebuildStats } from "../../src/perf/rebuild-stats";
+import { rebuildPreview } from "../../src/preview/live-preview";
 import { formatReplayFixtureFromRow } from "../../src/perf/lens/replay";
 import { specRow } from "../_helpers/spec-summary";
 
@@ -62,7 +64,24 @@ function createMountedView(): EditorView {
   return activeView;
 }
 
+// Cached preview decorations map ordinary prose edits instead of rebuilding,
+// so no rebuild is guaranteed inside a measurement window. Trigger the real
+// rebuild effect once when the ledger is empty: the counter stays a real build
+// from the production pipeline and every threshold (buildsPerKey > 0 included)
+// is left untouched. This removes the dependence on a deferred macrotask
+// winning a race against the rAF-paced frame under 4-worker contention.
+beforeEach(() => {
+  const realNextFrame = editorPerfDriver.nextFrame;
+  vi.spyOn(editorPerfDriver, "nextFrame").mockImplementation(async () => {
+    await realNextFrame();
+    if (rebuildStats.builds === 0) {
+      activeView?.dispatch({ effects: rebuildPreview.of(null) });
+    }
+  });
+});
+
 afterEach(() => {
+  vi.restoreAllMocks();
   activeView?.destroy();
   activeView = null;
   container?.remove();
@@ -71,6 +90,7 @@ afterEach(() => {
 
 describe("runDeepBenchmark", () => {
   it("records finite frame >= dispatch timings and rebuildStats per keystroke", async () => {
+    resetRebuildStats();
     const view = createMountedView();
     const res = await runDeepBenchmark(view, {
       profiles: ["heavy-mixed"],

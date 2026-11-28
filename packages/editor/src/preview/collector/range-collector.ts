@@ -39,6 +39,8 @@ const hideDeco = Decoration.replace({});
  */
 export function makeCollector(limit = Number.POSITIVE_INFINITY) {
   const decorations: Range<Decoration>[] = [];
+  const inlineRanges: Range<Decoration>[] = [];
+  const blockRanges: Range<Decoration>[] = [];
   // Ranges that are atoms for cursor motion: multi-line block-widget replaces
   // (HTML, frontmatter) and every concealed run. Single-line widgets (HR,
   // callout/code headers) stay non-atomic so the caret can still land on them
@@ -57,6 +59,7 @@ export function makeCollector(limit = Number.POSITIVE_INFINITY) {
    *  separately so "walk built widgets" and "DOM was rebuilt" stay distinct. */
   function emit(range: Range<Decoration>, widget: boolean): void {
     decorations.push(range);
+    (widget ? blockRanges : inlineRanges).push(range);
     rebuildStats.ranges += 1;
     if (widget) rebuildStats.widgetRanges += 1;
   }
@@ -81,6 +84,7 @@ export function makeCollector(limit = Number.POSITIVE_INFINITY) {
     if (hides.length === 0) return;
     for (const hide of resolvedHides()) {
       decorations.push(hide);
+      inlineRanges.push(hide);
       replaces.push(hide);
     }
     hides.length = 0;
@@ -144,5 +148,16 @@ export function makeCollector(limit = Number.POSITIVE_INFINITY) {
     return Decoration.set(replaces, true);
   }
 
-  return { collector, finish, finishAtomic };
+  function finishInline(): DecorationSet {
+    flushHides();
+    if (inlineRanges.length === 0) return Decoration.none;
+    return Decoration.set(inlineRanges, true);
+  }
+
+  function finishBlock(): DecorationSet {
+    if (blockRanges.length === 0) return Decoration.none;
+    return Decoration.set(blockRanges, true);
+  }
+
+  return { collector, finish, finishAtomic, finishInline, finishBlock };
 }

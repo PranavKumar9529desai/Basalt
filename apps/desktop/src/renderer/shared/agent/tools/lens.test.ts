@@ -37,6 +37,12 @@ interface ToolPayload {
     domReuse: number | null;
     eqHitRate: number | null;
   };
+  perKeystroke?: {
+    keystrokes: number;
+    buildsPerKey: number;
+    rangesPerKey: number;
+    docBytesPerKey: number;
+  };
   specs?: { total: number; truncated: boolean; items: unknown[] };
   recentEvents?: { total: number; truncated: boolean };
   flags?: string[];
@@ -120,6 +126,44 @@ describe("lens agent tools", () => {
       eqHitRate: 0.9,
     });
     expect(Object.keys(payload.rebuild ?? {})).toHaveLength(7);
+    // Counters exist, but no keystroke was observed: a zero denominator stays
+    // zero instead of presenting the raw totals as a per-key result.
+    expect(payload.perKeystroke).toEqual({
+      keystrokes: 0,
+      buildsPerKey: 0,
+      rangesPerKey: 0,
+      docBytesPerKey: 0,
+    });
+  });
+
+  it("lens_state divides rebuild work by the keystrokes Lens observed", () => {
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const doc = "intro text";
+    const view = new EditorView({
+      state: EditorState.create({ doc, extensions: [livePreviewPlugin] }),
+      parent,
+    });
+    teardown.push(() => {
+      view.destroy();
+      parent.remove();
+    });
+    lens.attach(view);
+    view.dispatch({ changes: { from: doc.length, insert: "x" } });
+    view.dispatch({ changes: { from: 0, insert: "y" } });
+
+    rebuildStats.builds = 4;
+    rebuildStats.ranges = 30;
+    rebuildStats.docBytesVisited = 4096;
+
+    const payload = lensState() as ToolPayload;
+    expect(payload.totals).toMatchObject({ docChanges: 2 });
+    expect(payload.perKeystroke).toEqual({
+      keystrokes: 2,
+      buildsPerKey: 2,
+      rangesPerKey: 15,
+      docBytesPerKey: 2048,
+    });
   });
 
   it("lens_widgets carries nodes visited and bytes in the same rebuild block", () => {

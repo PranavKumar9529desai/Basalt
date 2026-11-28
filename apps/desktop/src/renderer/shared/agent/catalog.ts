@@ -221,7 +221,7 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
   {
     name: "lens_state",
     description:
-      "Read recorder totals, window rebuild signature (nodes, bytes, ranges, reuse rates) and named flags for whole-note walks with observed numbers. Returns compact JSON with specs. Use lens_widgets for lifecycle detail, profile for CPU.",
+      "Read recorder totals, window rebuild signature (nodes, bytes, ranges, reuse) and per-keystroke builds/ranges/docBytes for regressions. Returns compact JSON with flags and specs. Use lens_widgets for lifecycle detail, profile for CPU.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: readOnly(true),
     runtime: "renderer",

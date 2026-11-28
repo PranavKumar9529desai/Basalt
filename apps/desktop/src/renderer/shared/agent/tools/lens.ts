@@ -38,6 +38,20 @@ export function lensArm(args: { on: boolean }): unknown {
   return { attached: lens.isAttached() };
 }
 
+/** Divide the rebuild counters by the keystrokes Lens actually observed, so a
+ *  live instance can show cost per keystroke without a second counter store.
+ *  `lens.reset()` clears both windows together, keeping the denominator honest. */
+function perKeystroke(snapshot: ReturnType<typeof lens.snapshot>) {
+  const keystrokes = snapshot.totals.docChanges;
+  const per = (total: number) => (keystrokes > 0 ? total / keystrokes : 0);
+  return {
+    keystrokes,
+    buildsPerKey: per(snapshot.rebuild.builds),
+    rangesPerKey: per(snapshot.rebuild.ranges),
+    docBytesPerKey: per(snapshot.rebuild.docBytesVisited),
+  };
+}
+
 export function lensState(): unknown {
   const view = attachedView();
   if (!view) {
@@ -51,6 +65,7 @@ export function lensState(): unknown {
     attached: snapshot.attached,
     totals: snapshot.totals,
     rebuild: snapshot.rebuild,
+    perKeystroke: perKeystroke(snapshot),
     measureSites: snapshot.measures,
     phaseSpans: clampList(snapshot.phaseSpans, 10).items,
     internals: snapshot.internals,

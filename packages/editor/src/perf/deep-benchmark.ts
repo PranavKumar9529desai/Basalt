@@ -6,7 +6,7 @@
  * the visible viewport.
  */
 import { syntaxTree } from "@codemirror/language";
-import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { markdownLanguage } from "@codemirror/lang-markdown";
 import { EditorState, type Extension, Transaction } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 
@@ -31,6 +31,7 @@ import {
   type ReplayRowSource,
 } from "./lens/replay";
 import { createBasaltGrammar } from "../syntax/registry";
+import { windowedMarkdown } from "../syntax/windowed-parser";
 import {
   rebuildStats,
   resetRebuildStats,
@@ -278,7 +279,7 @@ export function replayCaseForRow(
   const state = EditorState.create({
     doc,
     extensions: [
-      markdown({
+      windowedMarkdown({
         base: markdownLanguage,
         extensions: createBasaltGrammar(),
       }),

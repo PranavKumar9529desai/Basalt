@@ -1,0 +1,109 @@
+import { spawnSync } from "node:child_process";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  generateFixtureVault,
+  serializeManifest,
+  VAULT_MANIFEST_FILE,
+} from "./fixture-vault";
+import { archiveRun, observeReport } from "./run-editor-isolation";
+import { ISOLATION_REPORT_FILE, watchedReportPath } from "./report-path";
+
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const dirs: string[] = [];
+const freshDir = (prefix: string) => {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  dirs.push(dir);
+  return dir;
+};
+
+afterEach(() => {
+  while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true });
+});
+
+describe("editor-isolation runner filesystem seam", () => {
+  it("observes a report written by a fake application at the derived path", () => {
+    const root = freshDir("ei-seam-");
+    const env = { TMPDIR: join(root, "tmp") };
+    const watched = watchedReportPath(ISOLATION_REPORT_FILE, env);
+    mkdirSync(dirname(watched), { recursive: true });
+    writeFileSync(watched, "# fake report\n");
+
+    expect(observeReport(watched, 0)).toBe("# fake report\n");
+    expect(() => observeReport(watched, Date.now() + 10_000)).toThrowError(/not refreshed/);
+  });
+
+  it("reports a missing report instead of treating it as a completed run", () => {
+    const root = freshDir("ei-missing-");
+    const watched = join(root, "basalt-reports", ISOLATION_REPORT_FILE);
+    expect(() => observeReport(watched, 0)).toThrowError(/No report at/);
+  });
+
+  it("fails before launch with exit 1 when the override disagrees", () => {
+    const root = freshDir("ei-override-");
+    const sentinel = join(root, "launched");
+    const fakeBinary = join(root, "fake-app");
+    writeFileSync(fakeBinary, `#!/bin/sh\ntouch ${sentinel}\n`);
+    chmodSync(fakeBinary, 0o755);
+
+    const result = spawnSync(
+      "bun",
+      [
+        join(ROOT, "scripts/bench/run-editor-isolation.ts"),
+        "--skip-build",
+        "--binary",
+        fakeBinary,
+        "--out",
+        join(root, "archive"),
+      ],
+      {
+        cwd: ROOT,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          TMPDIR: join(root, "tmp"),
+          BASALT_REPORTS_DIR: join(root, "wrong"),
+        },
+      },
+    );
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("BASALT_REPORTS_DIR=");
+    expect(result.stderr).toContain("unset the override");
+    expect(existsSync(sentinel)).toBe(false);
+    expect(existsSync(join(root, "archive"))).toBe(false);
+  });
+
+  it("archives verbatim report bytes with the vault manifest", () => {
+    const root = freshDir("ei-archive-");
+    const watched = join(root, ISOLATION_REPORT_FILE);
+    const report = "# editor-isolation\n| tier | dispatch p95 |\n| base | 1.00 |\n";
+    writeFileSync(watched, report);
+    const manifest = generateFixtureVault(join(root, "vault"), 3);
+    const outDir = join(root, "archive");
+
+    archiveRun({ outDir, watchedPath: watched, manifest, reportText: report, label: "seam" });
+
+    expect(readFileSync(join(outDir, ISOLATION_REPORT_FILE), "utf8")).toBe(report);
+    expect(readFileSync(join(outDir, VAULT_MANIFEST_FILE), "utf8")).toBe(
+      serializeManifest(manifest),
+    );
+    const run = JSON.parse(readFileSync(join(outDir, "run.json"), "utf8")) as {
+      surface: string;
+      watchedReportPath: string;
+    };
+    expect(run.surface).toBe("editor-isolation");
+    expect(run.watchedReportPath).toBe(watched);
+  });
+});

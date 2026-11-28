@@ -1,6 +1,6 @@
 # Editor performance
 
-- Status: accepted
+- Status: accepted (amended by [ADR-0120](./0120-two-tier-live-preview-and-fold-floor.md) for two-tier Live Preview and O(1) lazy foldability)
 - Absorbs: ADR-033, ADR-034, ADR-085, ADR-086
 
 One keystroke = one transaction = one decoration pass over the parsed tree, scoped to what changed and what depends on selection. Bulk work never crosses the IPC boundary: Rust accelerates search, indexing and file IO off the keystroke path, while Lezer's warm incremental parse and CodeMirror own the hot path inside the webview. Pipeline rules: no nested dispatches from update listeners (decorations are computed in StateField/ViewPlugin `update()`); one pre-order tree walk per rebuild with feeding pre-passes folded in; StateField-owned decorations cover the window, not the document (ADR-012 revision); only selection-dependent decorations (active-line reveal, HR/callout/code-fence widget states) are selection-scoped; `ensureSyntaxTree` uses a small budget with throttled background-growth effects (≥8 KB), never a blocking parse; every change to the pipeline runs the isolation benchmark, with the gate p95 ≤ 4 ms @ 100 KB full stack (stretch ≤ 2 ms). Focus tracking lives in a small focus StateField fed by DOM events, not `view.hasFocus` reads inside builders.

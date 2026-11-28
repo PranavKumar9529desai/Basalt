@@ -12,11 +12,11 @@ import {
   indentWithTab,
 } from "@codemirror/commands";
 import {
-  markdown,
   markdownKeymap,
   markdownLanguage,
 } from "@codemirror/lang-markdown";
 import { matchCodeLanguage } from "./syntax/code-languages";
+import { windowedMarkdown } from "./syntax/windowed-parser";
 import {
   bracketMatching,
   codeFolding,
@@ -25,10 +25,10 @@ import {
 import { EditorState, Prec, type Extension } from "@codemirror/state";
 import {
   crosshairCursor,
-  drawSelection,
+  layer,
+  RectangleMarker,
   dropCursor,
   EditorView,
-  highlightSpecialChars,
   keymap,
   rectangularSelection,
 } from "@codemirror/view";
@@ -247,7 +247,7 @@ export function createEditorExtensionGroups(
   }
   return {
     base: [
-      markdown({
+      windowedMarkdown({
         base: markdownLanguage,
         codeLanguages: matchCodeLanguage,
         extensions: createBasaltGrammar(),
@@ -278,14 +278,24 @@ export function createEditorExtensionGroups(
       // reading mode, which would otherwise drop F3 / Mod-G / Escape.
       keymap.of(searchKeymap),
       SEARCH_PANEL_THEME,
-      // Invisible and control character guard (Obsidian CM6 parity)
-      highlightSpecialChars(),
-      // Multi-selection & simulated DOM selection (Obsidian CM6 parity):
-      // draws selection via absolute DOM layers (.cm-selectionBackground)
-      // preventing browser native selection glitches across custom widgets and tables,
-      // and dropCursor draws an insertion marker when dragging text.
+      // Primary selection stays native; only secondary ranges pay for overlay geometry.
       EditorState.allowMultipleSelections.of(true),
-      drawSelection(),
+      layer({
+        above: false,
+        class: "cm-selectionLayer",
+        update: (update) => update.docChanged || update.selectionSet || update.viewportChanged,
+        markers: (view) => view.state.selection.ranges
+          .filter((range) => range !== view.state.selection.main && !range.empty)
+          .flatMap((range) => RectangleMarker.forRange(view, "cm-selectionBackground", range)),
+      }),
+      layer({
+        above: true,
+        class: "cm-cursorLayer",
+        update: (update) => update.docChanged || update.selectionSet || update.viewportChanged,
+        markers: (view) => view.state.selection.ranges
+          .filter((range) => range !== view.state.selection.main && range.empty)
+          .flatMap((range) => RectangleMarker.forRange(view, "cm-cursor cm-cursor-secondary", range)),
+      }),
       dropCursor(),
       // Owns the measure pass for `EditorCapabilities.trackRange` (composer
       // anchors). In `base` because every editor surface that can host an

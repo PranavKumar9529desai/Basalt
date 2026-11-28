@@ -260,7 +260,7 @@ describe("ported spec heights", () => {
     write: (content) => content,
   });
 
-  it("measures table/callout/math above zero and honours -1 elsewhere", () => {
+  it("measures every built-in spec above zero", () => {
     expect(tableBlockSpec.height(source("| A |\n|---|\n| x |"))).toBeGreaterThan(
       0,
     );
@@ -268,8 +268,8 @@ describe("ported spec heights", () => {
     expect(
       frontmatterBlockWidget.height(source("---\ntitle: x\n---")),
     ).toBeGreaterThan(0);
-    expect(htmlBlockSpec.height(source("<div>x</div>"))).toBe(-1);
-    expect(drawingBlockSpec.height(source("[[d.excalidraw]]"))).toBe(-1);
+    expect(htmlBlockSpec.height(source("<div>x</div>"))).toBeGreaterThan(0);
+    expect(drawingBlockSpec.height(source("[[d.excalidraw]]"))).toBeGreaterThan(0);
   });
 
   it("declares explicit event ownership for every ported spec", () => {

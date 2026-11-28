@@ -16,9 +16,10 @@
  *
  * 1. The unit of work is a window `{from,to}` = visibleRanges + overscan +
  *    every selection range. `buildPreviewWindow` cannot read outside it.
- * 2. One transaction = one decoration pass over that window. There is no idle
- *    scheduler and no document-size threshold; a doc change rebuilds the
- *    window, everything else is a no-op.
+ * 2. One transaction = one decoration pass over that window. Ordinary edits
+ *    map the cached sets; the work is a function of the window, never of note
+ *    length. The only parse scheduler runs in a measure phase after an update,
+ *    never inside the keystroke path (see ParseReadinessPlugin).
  * 3. The viewport is communicated into the field through `setPreviewWindow`
  *    (dispatched by a tiny ViewPlugin after scroll/selection changes), because
  *    a StateField cannot see the view.
@@ -27,14 +28,27 @@
  */
 
 import {
-  Facet,
   StateEffect,
   StateField,
   type EditorState,
+  type Range,
   type Text,
 } from "@codemirror/state";
-import { EditorView, ViewPlugin } from "@codemirror/view";
-import { syntaxTree } from "@codemirror/language";
+import {
+  previewBuildModeFacet,
+  renderModeFacet,
+  type PreviewBuildMode,
+} from "./render-mode";
+import { PARSE_BUDGET_MS } from "./collector/constants";
+export { previewBuildModeFacet } from "./render-mode";
+import {
+  Decoration,
+  DecorationSet,
+  EditorView,
+  ViewPlugin,
+  type ViewUpdate,
+} from "@codemirror/view";
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { BLOCKQUOTES_THEME } from "./blockquotes";
 import { CALLOUTS_THEME } from "./callout-theme";
 import { calloutShellClass } from "./callouts";
@@ -49,11 +63,28 @@ import { MARK_HIDING_THEME } from "./mark-hiding";
 import { EMBED_PREVIEW_THEME } from "./embeds";
 import { REMOTE_IMAGE_THEME } from "./remote-image";
 import { TABLES_THEME } from "./tables";
-import { buildPreviewWindow, HR_THEME } from "./collector";
-import type { PreviewBuild } from "./collector";
+import { HR_THEME } from "./collector";
 import type { PreviewWindow } from "./collector";
-import { pointerHoldExtension, pointerHoldField } from "./pointer-hold";
-import { compositionExtension, compositionField } from "./composition";
+import {
+  buildDecorationCache,
+  decorationInvalidation,
+  mapDecorationCache,
+  mapWindow,
+  previewDecorationStyle,
+  shouldKeepPreviousBuild,
+  type PreviewDecorationCache,
+} from "./preview-decoration-cache";
+export { shouldKeepPreviousBuild } from "./preview-decoration-cache";
+import {
+  pointerHoldExtension,
+  pointerHoldField,
+  setPointerHold,
+} from "./pointer-hold";
+import {
+  compositionExtension,
+  compositionField,
+  setComposing,
+} from "./composition";
 import { calloutFoldField } from "./callout-fold";
 import { endSpan, startSpan } from "../perf/lens/spans";
 
@@ -70,17 +101,6 @@ export const LIVE_PREVIEW_THEME = [
   REMOTE_IMAGE_THEME,
   HR_THEME,
 ];
-
-export type PreviewBuildMode = "window" | "document";
-
-/** "window" (default) scopes an editing surface; "document" is used only by
- *  the PDF/print snapshot, which legitimately renders every block. */
-export const previewBuildModeFacet = Facet.define<
-  PreviewBuildMode,
-  PreviewBuildMode
->({
-  combine: (values) => values[0] ?? "window",
-});
 
 /** Force the next field update to rebuild the window (boot WASM race, leaf
  *  mode switches, pointer hold, focus). */
@@ -176,40 +196,49 @@ export function previewWindowFor(
   return { from: doc.line(startLine).from, to: doc.line(endLine).to };
 }
 
-export const livePreviewField = StateField.define<PreviewBuild>({
+export const livePreviewField = StateField.define<PreviewDecorationCache>({
   // A state can be created without a view (tests, export snapshots), and the
   // viewport is only known after mount. Build the head of the document (or the
   // whole document in "document" mode) so the first paint is never blank; the
   // window-sync plugin replaces it with the real viewport one microtask later.
   create: (state) => {
     const mode = state.facet(previewBuildModeFacet);
-    return buildPreviewWindow(
-      state,
+    const window: PreviewWindow =
       mode === "document"
         ? { from: 0, to: state.doc.length }
-        : { from: 0, to: Math.min(state.doc.length, 4096) },
-      { hasFocus: false, mode },
-    );
+        : { from: 0, to: Math.min(state.doc.length, 4096) };
+    return buildDecorationCache(state, window, window, {
+      hasFocus: false,
+      mode,
+    });
   },
 
   update(value, tr) {
     const startedAt = startSpan();
-    const finishSpan = (result: PreviewBuild): PreviewBuild => {
+    const finishSpan = (
+      result: PreviewDecorationCache,
+    ): PreviewDecorationCache => {
       endSpan("preview-window", startedAt);
       return result;
     };
-    let window = value.window;
+    // The cached window describes the pre-edit document. Put it in current
+    // coordinates before any path rebuilds from it; a fresh viewport effect
+    // below still takes precedence.
+    let window = tr.docChanged
+      ? mapWindow(value.window, tr.changes)
+      : value.window;
+    let coverage = tr.docChanged
+      ? mapWindow(value.coverage, tr.changes)
+      : value.coverage;
     let mode = value.mode;
     let hasFocus = value.hasFocus;
-    let windowChanged = false;
+    let viewportChanged = false;
     let forced = false;
-    /** What the user can see, when this transaction carried a viewport. */
-    let coverage: PreviewWindow | null = null;
 
     for (const effect of tr.effects) {
       if (effect.is(setPreviewWindow)) {
-        windowChanged =
-          windowChanged ||
+        viewportChanged =
+          viewportChanged ||
           effect.value.window.from !== window.from ||
           effect.value.window.to !== window.to;
         window = effect.value.window;
@@ -219,68 +248,63 @@ export const livePreviewField = StateField.define<PreviewBuild>({
         hasFocus = effect.value;
       } else if (effect.is(rebuildPreview)) {
         forced = true;
+      } else if (
+        !effect.is(setComposing) &&
+        !effect.is(setPointerHold)
+      ) {
+        // Callout/table raw mode, folds, facet swaps and similar effects
+        // change decoration output without touching the tree or the document.
+        forced = true;
       }
     }
 
-    // Background parse growth (the CM language worker) replaces the syntax
-    // tree without a doc change; that is what re-decorates a large note after
-    // the budgeted first parse — the job the deleted idle scheduler did.
-    const treeGrew = syntaxTree(tr.state) !== syntaxTree(tr.startState);
-    const pointerHoldChanged =
-      tr.startState.field(pointerHoldField, false) !==
-      tr.state.field(pointerHoldField, false);
-
-    // IME composition and an active pointer hold must not rebuild: mutating
-    // the DOM under the IME/caret causes lost compositions and moving click
-    // targets. Keep every range position-valid by mapping instead.
+    // IME composition and an active pointer hold map instead of rebuilding:
+    // mutating the DOM under the caret causes lost compositions and moving
+    // click targets. Effects arriving during the gate are recorded so the
+    // rebuild on release uses the latest viewport.
     const composing = tr.state.field(compositionField, false) ?? false;
     const pointerHeld = tr.state.field(pointerHoldField, false) ?? false;
     if (composing || pointerHeld) {
-      const mapped = tr.docChanged ? mapPreviewBuild(value, tr.changes) : value;
-      // Effects that arrived during the gate are not lost: the window/focus
-      // are recorded so the rebuild on release uses the latest viewport.
-      if (
-        mapped.window.from === window.from &&
-        mapped.window.to === window.to &&
-        mapped.hasFocus === hasFocus &&
-        mapped.mode === mode
-      ) {
-        return finishSpan(mapped);
-      }
-      return finishSpan({ ...mapped, window, hasFocus, mode });
+      const mapped = tr.docChanged ? mapDecorationCache(value, tr.changes) : value;
+      return finishSpan({
+        ...mapped,
+        window,
+        coverage,
+        hasFocus,
+        mode,
+        style: previewDecorationStyle(tr.state, mode, hasFocus),
+      });
     }
 
+    const style = previewDecorationStyle(tr.state, mode, hasFocus);
     if (
-      !tr.docChanged &&
-      tr.selection === undefined &&
-      tr.effects.length === 0 &&
-      !windowChanged &&
-      !treeGrew &&
-      !pointerHoldChanged &&
-      !forced
+      !forced &&
+      decorationInvalidation(value, tr, coverage, style, {
+        viewportChanged,
+      }) === "map"
     ) {
-      return finishSpan(value);
+      return finishSpan(
+        tr.docChanged ? mapDecorationCache(value, tr.changes) : value,
+      );
     }
 
-    const next = buildPreviewWindow(tr.state, window, {
+    const next = buildDecorationCache(tr.state, window, coverage, {
       hasFocus,
       mode,
     });
 
     // Parse fall-behind: a truncated build drops every block that straddles
-    // its frontier (range-collector clamps at the parse limit), so publishing
-    // it pops a table/diagram out of the page mid-scroll. Keep the previous set
-    // — its positions are valid because nothing was typed — whenever it still
-    // covers everything the user can see. Its `window` stays as-is: the set
-    // does not cover the wider request, so the field must not claim it does.
-    if (
-      shouldKeepPreviousBuild(value, next, coverage ?? window, tr.docChanged)
-    ) {
+    // its frontier, so publishing it pops a table/diagram out of the page.
+    // The previous set stays when nothing was typed and it still covers what
+    // the user sees; its `window` stays as-is because the set does not cover
+    // the wider request.
+    if (shouldKeepPreviousBuild(value, next, coverage, tr.docChanged)) {
       return finishSpan({
         ...value,
         hasFocus,
         mode,
         complete: false,
+        style,
       });
     }
 
@@ -288,7 +312,7 @@ export const livePreviewField = StateField.define<PreviewBuild>({
   },
 
   provide: (field) => [
-    EditorView.decorations.from(field, (value) => value.decorations),
+    EditorView.decorations.from(field, (value) => value.blockDecorations),
     // Replaced spans are atoms for cursor motion: ArrowUp/Down skip a block
     // widget in one step rather than sneaking through hidden positions, and a
     // concealed syntax run has no geometry to land in. Empty while a block is
@@ -297,53 +321,8 @@ export const livePreviewField = StateField.define<PreviewBuild>({
   ],
 });
 
-/** Map every range in a build through a change set (composing/pointer hold). */
-function mapPreviewBuild(
-  value: PreviewBuild,
-  changes: import("@codemirror/state").ChangeDesc,
-): PreviewBuild {
-  return {
-    ...value,
-    decorations: value.decorations.map(changes),
-    atomicRanges: value.atomicRanges.map(changes),
-    codeBlockRanges: value.codeBlockRanges.map((range) => ({
-      from: changes.mapPos(range.from, -1),
-      to: changes.mapPos(range.to, 1),
-    })),
-    window: {
-      from: changes.mapPos(value.window.from, -1),
-      to: changes.mapPos(value.window.to, 1),
-    },
-  };
-}
-
 function sameWindow(a: PreviewWindow, b: PreviewWindow): boolean {
   return a.from === b.from && a.to === b.to;
-}
-
-/**
- * Whether a truncated rebuild may be discarded in favour of the current set.
- *
- * Keeping is safe only when nothing was typed (a doc change needs fresh
- * content), when the current set still covers `required` — the visible range
- * plus selection, so the viewport is never left bare — and while the
- * previous keep flag is clear, so `ensureSyntaxTree` is asked again on the
- * next transaction instead of stalling on an idle parse.
- */
-export function shouldKeepPreviousBuild(
-  value: PreviewBuild,
-  next: PreviewBuild,
-  required: PreviewWindow,
-  docChanged: boolean,
-): boolean {
-  return (
-    !next.complete &&
-    !docChanged &&
-    value.complete &&
-    value.mode === next.mode &&
-    value.window.from <= required.from &&
-    value.window.to >= required.to
-  );
 }
 
 /**
@@ -414,6 +393,136 @@ class WindowSyncPlugin {
 
 const windowSync = ViewPlugin.fromClass(WindowSyncPlugin);
 
+/**
+ * Parse completion is a measure-phase concern, never a keystroke one. CM's
+ * own parse worker can stop (budget exhausted, tab suspended); mapping alone
+ * would then leave placeholders on screen forever. After each relevant update
+ * we ask for a measure and, only there, push the incremental parse up to the
+ * decorated window. A completed parse advances the language context's tree;
+ * the explicit rebuild effect commits it and republishes decorations in one
+ * transaction. The tree change is also a field invalidation, so both tiers
+ * catch up without a user action. Composition, pointer hold, source mode and
+ * export mode keep their existing semantics — none of them force a parse.
+ */
+class ParseReadinessPlugin {
+  private destroyed = false;
+  private stalled = false;
+
+  constructor(readonly view: EditorView) {}
+
+  destroy(): void {
+    this.destroyed = true;
+  }
+
+  update(update: ViewUpdate): void {
+    const field = update.state.field(livePreviewField, false);
+    if (!field || field.mode === "document") return;
+    if (
+      update.state.facet(renderModeFacet) === "source" ||
+      update.state.field(compositionField, false) ||
+      update.state.field(pointerHoldField, false)
+    ) {
+      return;
+    }
+    if (
+      update.docChanged ||
+      update.viewportChanged ||
+      update.selectionSet ||
+      syntaxTree(update.state) !== syntaxTree(update.startState)
+    ) {
+      this.stalled = false;
+    }
+    if (this.stalled) return;
+    const target = Math.max(field.window.to, update.view.viewport.to);
+    if (syntaxTree(update.state).length >= target) return;
+    this.view.requestMeasure(this.request);
+  }
+
+  private readonly request = {
+    key: "preview-parse-readiness",
+    read: (view: EditorView): number | null => {
+      const field = view.state.field(livePreviewField, false);
+      if (!field || field.mode === "document") return null;
+      const target = Math.max(field.window.to, view.viewport.to);
+      return syntaxTree(view.state).length >= target ? null : target;
+    },
+    write: (target: number | null, view: EditorView): void => {
+      if (target === null || this.destroyed) return;
+      const before = syntaxTree(view.state);
+      // `ensureSyntaxTree` mutates the language parse context; the rebuild
+      // effect commits that tree and republishes both decoration sets.
+      ensureSyntaxTree(view.state, target, PARSE_BUDGET_MS);
+      view.dispatch({ effects: rebuildPreview.of(null) });
+      // A parse that made no progress is left to CM's own worker; retry only
+      // after a new edit, viewport or tree change wakes the scheduler.
+      if (syntaxTree(view.state).length <= before.length) this.stalled = true;
+    },
+  };
+}
+
+const parseReadiness = ViewPlugin.fromClass(ParseReadinessPlugin);
+
+class InlineDecorationsPlugin {
+  decorations: DecorationSet = Decoration.none;
+  private lastBuild: PreviewDecorationCache | undefined;
+
+  constructor(readonly view: EditorView) {
+    this.rebuild();
+  }
+
+  update(update: ViewUpdate): void {
+    const build = update.state.field(livePreviewField, false);
+    if (!build) return;
+    const composing = update.state.field(compositionField, false) ?? false;
+    const pointerHeld = update.state.field(pointerHoldField, false) ?? false;
+    const incomplete =
+      syntaxTree(update.state).length < update.view.viewport.to;
+    if (composing || pointerHeld || incomplete) {
+      this.decorations = this.decorations.map(update.changes);
+      this.lastBuild = build;
+      return;
+    }
+    if (
+      update.selectionSet &&
+      !update.docChanged &&
+      !update.viewportChanged &&
+      update.transactions.every((tr) => tr.effects.length === 0)
+    ) {
+      this.lastBuild = build;
+      return;
+    }
+    if (build === this.lastBuild && !update.changes.length) return;
+    this.rebuild(build, update.view);
+    this.lastBuild = build;
+  }
+
+  private rebuild(
+    build: PreviewDecorationCache | undefined = this.view.state.field(
+      livePreviewField,
+      false,
+    ),
+    view: EditorView = this.view,
+  ): void {
+    if (!build) return;
+    const ranges: Range<Decoration>[] = [];
+    const segments = view.visibleRanges.length
+      ? view.visibleRanges
+      : [{ from: build.window.from, to: build.window.to }];
+    for (const segment of segments) {
+      build.inlineDecorations.between(segment.from, segment.to, (from, to, deco) => {
+        ranges.push(deco.range(from, to));
+      });
+    }
+    this.decorations = ranges.length
+      ? Decoration.set(ranges, true)
+      : Decoration.none;
+  }
+}
+
+export const inlineDecorations = ViewPlugin.fromClass(InlineDecorationsPlugin, {
+  decorations: (plugin) => plugin.decorations,
+});
+
 const focusTracking = EditorView.focusChangeEffect.of((_state, focusing) =>
   focusing ? setPreviewFocus.of(true) : setPreviewFocus.of(false),
 );
@@ -421,6 +530,8 @@ const focusTracking = EditorView.focusChangeEffect.of((_state, focusing) =>
 export const livePreviewPlugin = [
   livePreviewField,
   windowSync,
+  parseReadiness,
+  inlineDecorations,
   focusTracking,
   ...pointerHoldExtension,
   ...compositionExtension,
@@ -430,10 +541,10 @@ export const livePreviewPlugin = [
   calloutChromePlugin,
 ];
 
-/** Force a synchronous window rebuild — the one sanctioned catch-up for the
- * boot-time WASM parse race (a transport concern, not the keystroke path):
- * the first parse of a doc may happen before WASM is loaded, so after
- * `initFrontmatterWasm()` resolves, dispatch this once. */
+/** Force a window rebuild for the boot-time WASM parse race: the first parse
+ * of a doc may happen before WASM is loaded, so after
+ * `initFrontmatterWasm()` resolves, dispatch this once. Background parse
+ * catch-up now goes through `ParseReadinessPlugin` instead. */
 export function requestPreviewRebuild(view: EditorView): void {
   view.dispatch({ effects: rebuildPreview.of(null) });
 }

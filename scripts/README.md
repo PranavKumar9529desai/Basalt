@@ -10,7 +10,7 @@ regroup a file, keep the interface intact and nothing outside `scripts/` changes
 | Folder | Owns | Entry points |
 | --- | --- | --- |
 | `build/` | Build and dev plumbing: wasm builds, native addon copy, dev window, local/plugin install | `build:wasm`, `build:addon`, `dev`, `install:local` |
-| `checks/` | Contract gates and their ledgers: token graph, file budget, suppressions, comment norms, context-doc caps, size review | `lint`, `check:size` |
+| `checks/` | Contract gates and their ledgers: token graph, file budget, suppressions, comment norms, context-doc caps, accepted-ADR evidence, size review | `lint`, `check:size` |
 | `bench/` | Performance and resource harnesses, process-memory sampling | `test:pbt`, ADR measurements |
 | `parity/` | Engine-parity gates | graph/token parity ADRs |
 | `pbt/` | Bombadil property/smoke-test specs and their trace output | `test:pbt`, `test:pbt:calibrate` |

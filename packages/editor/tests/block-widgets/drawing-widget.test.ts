@@ -93,7 +93,7 @@ describe("drawing embeds through the block-widget kernel", () => {
     expect(el?.querySelector(".cm-embed-drawing-loading")).not.toBeNull();
   });
 
-  it("declares unknown height and never reveals", () => {
+  it("declares a positive height estimate and never reveals", () => {
     const source = {
       text: "[[sketch.drawing.md]]",
       content: "[[sketch.drawing.md]]",
@@ -107,7 +107,7 @@ describe("drawing embeds through the block-widget kernel", () => {
       revealed: false,
       write: (content: string) => content,
     };
-    expect(drawingBlockSpec.height(source)).toBe(-1);
+    expect(drawingBlockSpec.height(source)).toBeGreaterThan(0);
     expect(drawingBlockSpec.reveal).toBe("never");
     expect(drawingBlockSpec.span!(source)).toEqual({ from: 0, to: 19 });
   });

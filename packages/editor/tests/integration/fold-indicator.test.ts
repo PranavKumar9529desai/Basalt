@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Extension } from "@codemirror/state";
-import { EditorState } from "@codemirror/state";
+import { EditorSelection, EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import {
   codeFolding,
@@ -14,6 +14,8 @@ import { markdown } from "@codemirror/lang-markdown";
 import { foldIndicatorExtension } from "../../src/preview/fold-indicator";
 import { foldSettingsExtensions } from "../../src/preview/folds";
 import { calloutFoldOwnership } from "../../src/preview/callouts";
+import { isFoldableLine } from "../../src/preview/folds";
+import { createEditorExtensionGroups } from "../../src/editor-groups";
 
 function makeView(doc: string, extra: Extension[] = []) {
   const parent = document.createElement("div");
@@ -108,6 +110,41 @@ describe("fold indicator", () => {
       foldSettingsExtensions({ foldHeading: false, foldIndent: false }),
     ]);
     expect(view.dom.querySelector(".cm-fold-indicator")).toBeNull();
+    view.destroy();
+    parent.remove();
+  });
+
+  it("probes a visible heading and indented continuation in a large document", () => {
+    const doc = ["# Heading", "  first", "    nested", ...Array(20_000).fill("tail")].join("\n");
+    const { view, parent } = makeView(doc);
+    expect(isFoldableLine(view.state, 0)).toBe(true);
+    expect(isFoldableLine(view.state, view.state.doc.line(2).from)).toBe(true);
+    expect(view.dom.querySelector(".cm-fold-indicator")).not.toBeNull();
+    view.destroy();
+    parent.remove();
+  });
+
+  it("keeps secondary selection and cursor layers in the base group", () => {
+    const parent = document.createElement("div");
+    document.body.appendChild(parent);
+    const groups = createEditorExtensionGroups({
+      onFetchLinks: async () => [],
+      onFetchTags: async () => [],
+      onOpenLink: () => {},
+      includeDefaultTheme: false,
+    });
+    const view = new EditorView({
+      parent,
+      doc: "primary secondary cursor",
+      selection: EditorSelection.create([
+        EditorSelection.range(0, 7),
+        EditorSelection.range(8, 17),
+        EditorSelection.cursor(18),
+      ]),
+      extensions: groups.base,
+    });
+    expect(view.dom.querySelector(".cm-selectionLayer")).not.toBeNull();
+    expect(view.dom.querySelector(".cm-cursorLayer")).not.toBeNull();
     view.destroy();
     parent.remove();
   });

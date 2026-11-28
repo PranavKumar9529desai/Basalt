@@ -39,7 +39,7 @@ export interface Descriptor {
   readonly spec: AnyBlockWidgetSpec;
   readonly specId: string;
   readonly key: string;
-  readonly mode: "live" | "reading";
+  readonly mode: "live" | "reading" | "document";
   readonly source: BlockSource;
   /** Decoration range this widget was emitted for. For wikilink embeds it
    *  starts at the `!`, one position before the node the source describes. */
@@ -108,6 +108,7 @@ export class Controller implements BlockUi<unknown> {
   private remounts = 0;
   private shellClass: string | null = null;
   private resizeObserver?: ResizeObserver;
+  private measureFrame?: number;
   private observedEl: HTMLElement | null = null;
   private readonly disposers = new DisposableStore();
 
@@ -411,6 +412,10 @@ export class Controller implements BlockUi<unknown> {
     controllersByView.get(this.view)?.delete(this);
     // LIFO teardown with per-hook exception isolation (ADR-090).
     this.disposers.dispose();
+    if (this.measureFrame !== undefined) {
+      cancelAnimationFrame(this.measureFrame);
+      this.measureFrame = undefined;
+    }
     this.resizeObserver?.disconnect();
     this.resizeObserver = undefined;
     this.observedEl = null;
@@ -424,7 +429,11 @@ export class Controller implements BlockUi<unknown> {
   private observeSize(el: HTMLElement): void {
     if (typeof ResizeObserver === "undefined") return;
     this.resizeObserver ??= new ResizeObserver(() => {
-      if (!this.disposed) this.view.requestMeasure();
+      if (this.disposed || this.measureFrame !== undefined) return;
+      this.measureFrame = requestAnimationFrame(() => {
+        this.measureFrame = undefined;
+        if (!this.disposed) this.view.requestMeasure();
+      });
     });
     if (this.observedEl === el) return;
     if (this.observedEl) this.resizeObserver.unobserve(this.observedEl);

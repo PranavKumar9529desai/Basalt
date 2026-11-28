@@ -718,6 +718,18 @@ _Avoid_: callout collapse, fold state
 The single composite service answering whether a line is foldable and to where, used by the indicator, keymap and commands; a construct can claim a line's fold affordance through fold ownership.
 _Avoid_: fold service, fold manager
 
+**foldability probe**:
+The O(1) per-line check that determines whether a visible line displays a fold chevron without scanning to the end of the section or document; the full fold range is resolved lazily on fold action.
+_Avoid_: eager fold scan, fold cache
+
+**query row window**:
+The bounded slice of matching rows rendered by an interactive `tasks` or `DQL query` block widget in live or reading mode while retaining the full match count; full unwindowed output is reserved for document export.
+_Avoid_: query truncation, hard query limit
+
+**edit history ring**:
+The bounded per-pane ring of serialized undo history, selection, scroll, and fold mementos retained for recently visited notes after their live editor state leaves the hot LRU cache.
+_Avoid_: full state cache, tab snapshot
+
 ## Theme model
 
 ### Token graph
@@ -920,24 +932,6 @@ One sequential execution of every registered benchmark surface under a single ho
 _Avoid_: bench sweep, benchmark batch
 
 ## Agent tooling
-
-Named dev instruments are proper nouns, not domain terms. Each has one reach
-and a stated edge; the authoritative contract lives in `scripts/agent/README.md`
-and `.agents/skills/basalt-agent-tools/SKILL.md`, which agree with the catalog.
-
-- `Lens` — editor recorder for one attached view: widget lifecycle, frame and
-  measure counts, the window rebuild signature (builds, nodes visited, bytes
-  materialised, ranges emitted, widget-bearing ranges, DOM reuse, identity hit
-  rate), named structural flags for a whole-note walk with observed numbers,
-  and diagnostic phase spans at the seams Basalt owns. Outside its reach: CPU
-  attribution, other views and cross-machine cost — use `agent:profile` or the
-  benchmark harness, and `preview_state` for a build's concealed ranges.
-- `Watchdog` — main-thread performance guard: blocked tasks over the threshold
-  and frame gaps in `watchdog-report.md`. Outside its reach: which keystroke or
-  widget did the work — `Lens` holds that structure.
-- `Witness` — video recorder: viewport frames for human review. Outside its
-  reach: facts and comparable numbers — probe first, record second, and bench
-  for cost, since capture perturbs timing.
 
 **agent tool**:
 A named, schema-described capability the running app exposes to a coding agent; it reads or drives the app's own stores, commands and IPC endpoints, never the DOM.

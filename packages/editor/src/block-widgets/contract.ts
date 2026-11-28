@@ -42,7 +42,7 @@ export interface BlockSource {
   readonly info: string;
   readonly from: number;
   readonly to: number;
-  readonly mode: "live" | "reading";
+  readonly mode: "live" | "reading" | "document";
   readonly raw: boolean;
   /** This mount is the beside-source preview emitted while the caret reveals
    *  the raw block (`previewWhileEditing`), not the collapsed render. Specs use

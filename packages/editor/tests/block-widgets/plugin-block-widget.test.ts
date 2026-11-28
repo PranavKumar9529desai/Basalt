@@ -112,10 +112,10 @@ describe("pluginBlockWidgetSpec", () => {
   });
 
   describe("kernel metadata", () => {
-    it("declares unknown height, editor-owned events and the fence span", () => {
+    it("declares a positive height estimate, editor-owned events and the fence span", () => {
       const spec = buildSpec({ tag: "x-card" });
       const s = source("```x-card\nbody\n```");
-      expect(spec.height(s)).toBe(-1);
+      expect(spec.height(s)).toBeGreaterThan(0);
       expect(spec.events).toBe("editor");
       expect(spec.reveal).toBeUndefined();
       expect(spec.span!(s)).toEqual({ from: s.from, to: s.to });

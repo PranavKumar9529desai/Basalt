@@ -149,4 +149,28 @@ describe("openClose slice", () => {
     expect(leaf?.tabGroup.tabIds).toContain(id);
     expect(leaf?.tabGroup.activeTabId).toBe(id);
   });
+
+  it("navigateActiveTab reconciles and activates an existing tab in one store update", () => {
+    const a = store.getState().openTab({ path: "a.md", title: "A" });
+    const b = store.getState().openTab({ path: "b.md", title: "B" });
+    store.getState().activateTab(b);
+
+    let updates = 0;
+    const unsubscribe = store.subscribe(() => {
+      updates += 1;
+    });
+    const id = store.getState().navigateActiveTab({
+      path: "a.md",
+      title: "A",
+      line: 7,
+    });
+    unsubscribe();
+
+    expect(id).toBe(a);
+    expect(updates).toBe(1);
+    expect(store.getState().tabs[a].line).toBe(7);
+    const leaf = findLeafByTab(store.getState().root, a);
+    expect(leaf?.tabGroup.activeTabId).toBe(a);
+    expect(store.getState().activePaneId).toBe(leaf?.id);
+  });
 });

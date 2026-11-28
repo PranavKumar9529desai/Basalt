@@ -1030,7 +1030,9 @@ const FILE_BUDGET_LEDGER = new Map([
   // scheduler and settings application belong beside the fold-ref restore.
   // Live EditorView/EditorState ownership; the properties-collapsed authority
   // is part of the same per-document view-state restore path.
-  ["/features/editor/lib/controller/controller.ts", 1647],
+  // 1647 → 1727: the 3-doc hot LRU, serialized history ring and 64 KB body
+  // cache belong beside the existing LRU and dirty-document bookkeeping.
+  ["/features/editor/lib/controller/controller.ts", 1727],
   ["/features/graph/lib/interactions.ts", 610],
 ]);
 

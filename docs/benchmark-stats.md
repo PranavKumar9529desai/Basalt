@@ -407,3 +407,57 @@ node scripts/bench/core-report.mjs --vault "$VAULT_25K"
 
 `core-report.mjs` waits for `vault://indexing-complete`, not for the tree
 snapshot to stop changing — see the measurement note in §12.2.
+
+---
+
+## 13. 25k Editor & Note-Open Baseline + Target Gates (`2026-11-27`)
+
+Baseline captured from [`2026-11-27-lens-verify-25k/`](./benchmarks/2026-11-27-lens-verify-25k/README.md) (`VITE_BENCH=1` packaged Linux binary, 25,000 generated notes, Electron `45.2.1` / Chrome `156`) alongside the hard performance targets required to match and beat Obsidian on 100 KB–1 MB+ notes and ≥25k vaults.
+
+### 13.1 Recorded Baseline vs. Target Gates
+
+| Surface / Tier / Phase | Baseline p50 | Baseline p95 (max) | Target Gate | Stretch |
+| --- | ---: | ---: | --- | --- |
+| `editor-isolation` `base:1MB` `prose-type` | 32.00 ms frame (23.80 ms dispatch) | 72.20 ms frame (**34.10 ms** dispatch) | **dispatch p95 < 2.00 ms**, **frame p95 ≤ 16.67 ms** | dispatch p95 < 1.50 ms |
+| `editor-isolation` `+live-preview:1MB` `prose-type` | 28.10 ms frame (14.40 ms dispatch) | 113.50 ms frame (**41.30 ms** dispatch) | **dispatch p95 < 2.00 ms**, **frame p95 ≤ 16.67 ms** | 0 decoration builds on off-widget edits |
+| `editor-isolation` `full:1MB` `prose-type` | 20.50 ms frame (11.90 ms dispatch) | 104.60 ms frame (**48.20 ms** dispatch) | **dispatch p95 < 2.00 ms**, **frame p95 ≤ 16.67 ms** | frame p95 ≤ 16.67 ms @ 120Hz budget aware |
+| `editor-typing` `heavy-mixed:1MB` `prose-type` | 166.00 ms frame (92.20 ms dispatch) | 1,417.20 ms frame (**386.00 ms** dispatch) | **dispatch p95 < 2.00 ms**, **frame p95 ≤ 16.67 ms** | `docBytes/key` bounded by visible ranges |
+| `editor-typing` `heavy-mixed:100KB` `delete-burst` | 526.30 ms frame (22.90 ms dispatch) | 31,806.40 ms frame (**+475,533** DOM nodes) | **dispatch p95 < 4.00 ms**, **frame p95 ≤ 16.67 ms** | `domNodeΔ` bounded by row window (`≤ 100` rows) |
+| `editor-typing` `heavy-mixed:1MB` `delete-burst` | 170.80 ms frame (50.10 ms dispatch) | 13,185.20 ms frame (**+475,987** DOM nodes) | **dispatch p95 < 4.00 ms**, **frame p95 ≤ 16.67 ms** | `measures/key ≤ 2.0` |
+| `editor-layout` `100KB` `layout:blocks` | 16,947.80 ms frame (8.40 ms dispatch) | 49,298.70 ms frame (**17,764.20 ms** dispatch) | **dispatch p95 < 4.00 ms**, **frame p95 ≤ 16.67 ms** | `measures/key ≤ 2.0` |
+| `editor-layout` `1MB` `layout:blocks` | 40.70 ms frame (26.70 ms dispatch) | 166.50 ms frame (**72.90 ms** dispatch) | **dispatch p95 < 4.00 ms**, **frame p95 ≤ 16.67 ms** | `measures/key ≤ 2.0` |
+| `note-open` `1KB–1MB` `warm-switch` | 59.80–129.60 ms | 121.20–271.30 ms (18–34 LoAFs) | **p95 < 33.34 ms** (always faster than `open-cold`) | **p95 ≤ 16.67 ms**, 0 `dock` commits in open frame |
+| `note-open` `1KB–1MB` `open-cold` | 57.70–98.20 ms | 76.70–352.60 ms | **p95 < 80.00 ms** across `1KB–1MB` | **p95 < 50.00 ms** |
+
+### 13.2 Memory & Commit Gates (25k Vault)
+
+- **Process footprint baseline:** 711.5 MB PSS (1,103.2 MB RSS, 7 processes; renderer 313.3 MB PSS / 368.1 MB RSS, JS heap 82.4 / 84.3 MB).
+- **Target invariants:**
+  - Interactive `tasks` and `dql` block widgets render a bounded row window (`≤ 100` initial rows); full expansion applies only to `document` (PDF export) mode.
+  - Per-pane hot `EditorState` cache holds at most 3 recent documents with stripped/viewport-bounded decoration state on sleep; older documents dehydrate to a 20-entry serialized undo history ring plus `≤ 64 KB` raw text cache.
+  - Tab activation commits `≤ 2` pane React updates before paint; dock views (`Outline`, `Backlinks`, `FileExplorer` reveal) and document word counts execute strictly post-paint / off the renderer main thread.
+
+### 13.3 Measured after the editor/note-open work (`1132aa14`)
+
+Full snapshot: [`2026-11-27-editor-perf-after/`](./benchmarks/2026-11-27-editor-perf-after/). Same 25k vault and `VITE_BENCH=1` packaged binary as §13.1.
+
+| Surface / Tier / Phase | Baseline p95 | After p95 | Change | Gate |
+| --- | ---: | ---: | ---: | --- |
+| `editor-isolation` `base:1MB` frame (dispatch) | 72.20 ms (34.10) | 31.10 ms (23.10) | −56.9% (−32.3%) | missed |
+| `editor-isolation` `+live-preview:1MB` frame (dispatch) | 113.50 ms (41.30) | 65.10 ms (31.00) | −42.6% (−24.9%) | missed |
+| `editor-isolation` `full:1MB` frame (dispatch) | 104.60 ms (48.20) | 51.50 ms (45.00) | −50.8% (−6.6%) | missed |
+| `editor-typing` `heavy-mixed:1MB` prose frame (dispatch) | 1,417.20 ms (386.00) | 1,044.30 ms (72.10) | −26.3% (−81.3%) | missed |
+| `editor-typing` `100KB` delete-burst frame (dispatch) | 31,806.40 ms (63.30) | 22.40 ms (12.50) | −99.9% (−80.3%) | near |
+| `editor-typing` `1MB` delete-burst frame | 13,185.20 ms | 1,023.90 ms | −92.2% | missed |
+| `editor-layout` `100KB` blocks frame (dispatch) | 49,298.70 ms (17,764.20) | 20.00 ms (4.40) | −100.0% | near |
+| `editor-layout` `1MB` blocks frame (dispatch) | 166.50 ms (72.90) | 39.50 ms (11.10) | −76.3% (−84.8%) | missed |
+| `note-open` `1KB` warm-switch | 192.60 ms | 59.10 ms | −69.3% | missed |
+| `note-open` `1MB` warm-switch | 197.70 ms | 67.00 ms | −66.1% | missed |
+| `note-open` `1MB` open-cold | 76.70 ms | 63.10 ms | −17.7% | **passed** |
+| `note-open` `10KB` open-cold | 352.60 ms | 46.20 ms | −86.9% | **passed** |
+
+Process footprint after the run rose to 841.9 MB PSS / 1,290.9 MB RSS
+(baseline 711.5 / 1,103.2); renderer PSS 319.0 MB vs 313.3 MB. The 2 ms dispatch
+and 33.34 ms warm-switch gates remain unmet; the remaining cost is live-preview
+rebuilds (≈1.04 builds/key at 1 MB), parse and mount rather than unbounded DOM
+or fold scans.

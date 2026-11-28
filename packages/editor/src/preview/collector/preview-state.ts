@@ -10,6 +10,8 @@ import type { DecorationSet } from "@codemirror/view";
 export interface PreviewBuild {
   /** Decorations for nodes intersecting `window` only. */
   decorations: DecorationSet;
+  inlineDecorations: DecorationSet;
+  blockDecorations: DecorationSet;
   /** Ranges that are atoms for cursor motion: block-widget replaces (HTML,
    *  frontmatter) and every concealed run. Emitted only while the caret is not
    *  on the revealed source — a concealed range has no widget or raw text to
