@@ -135,6 +135,8 @@ desktop wiring:
    fresh `benchmarks-summary.md`; without `VITE_BENCH=1` it fails loudly.
    `--curve` samples the whole process tree before, during and after the run;
    `--gc` adds `--js-flags=--expose-gc` so renderer quiescence can reclaim heap.
+   For the `editor-isolation` surface, use the [one-command canonical run](../benchmarks/editor-isolation-run.md)
+   instead of copying the harness to change its watched report file.
 4. Read the reports in `/tmp/basalt-reports/`: `benchmarks-summary.md`,
    `benchmarks-latest.json`, one `bench-<id>.md` per surface, unified
    `bench-editor-*.md` reports and the `*-trace.md` companions. A run is clean

@@ -21,6 +21,10 @@
  */
 import { connect, type Cdp } from "../agent/cdp";
 import {
+  assertReportDirConsistent,
+  DEFAULT_REPORT_FILE,
+} from "./report-path";
+import {
   closeSync,
   mkdirSync,
   openSync,
@@ -46,6 +50,8 @@ type Cli = {
   settle: number;
   seconds: number;
   bench: string | null;
+  /** Report file watched for completion; the summary unless a surface writes its own. */
+  reportFile: string;
   gc: boolean;
   keep: boolean;
   reuse: boolean;
@@ -95,6 +101,7 @@ function parseCli(): Cli {
     settle: Number(get("settle") ?? 4),
     seconds: Number(get("seconds") ?? 5),
     bench: get("bench") ?? null,
+    reportFile: get("report-file") ?? DEFAULT_REPORT_FILE,
     gc: !argv.includes("--no-gc"),
     keep: argv.includes("--keep"),
     reuse: argv.includes("--reuse"),
@@ -463,6 +470,10 @@ async function main() {
   // children. Inherited here it boots Electron as plain Node, where `app` is
   // undefined and the renderer never starts. agent:dev sanitizes it too.
   delete env.ELECTRON_RUN_AS_NODE;
+  // Derive the watched path from the app's own report directory and reject a
+  // disagreeing override before launch — otherwise a finished report is
+  // mistaken for a watchdog timeout.
+  const watchedPath = join(assertReportDirConsistent(env), cli.reportFile);
   const appLog = join(outDir, "app.log");
   const appLogFd = openSync(appLog, "w");
   const proc = Bun.spawn([cli.binary, ...cli.args], {
@@ -496,13 +507,9 @@ async function main() {
       console.log("[memory] app log marker seen");
     }
 
-    const reportsDir =
-      process.env.BASALT_REPORTS_DIR ??
-      `${process.env.TMPDIR ?? "/tmp"}/basalt-reports`;
-    const summaryPath = `${reportsDir}/benchmarks-summary.md`;
     let benchBefore = 0;
     try {
-      benchBefore = statSync(summaryPath).mtimeMs;
+      benchBefore = statSync(watchedPath).mtimeMs;
     } catch {}
 
     const curve = cli.curve ? startSampler(rootPid, cli.interval * 1000) : null;
@@ -539,7 +546,7 @@ async function main() {
         await sleep(2000);
         let mtime = 0;
         try {
-          mtime = statSync(summaryPath).mtimeMs;
+          mtime = statSync(watchedPath).mtimeMs;
         } catch {}
         if (mtime > benchBefore) {
           finished = true;

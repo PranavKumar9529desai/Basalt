@@ -46,6 +46,14 @@ export default defineConfig({
           include: ["scripts/agent/**/*.test.ts"],
         },
       },
+      {
+        // Bench tooling tests assert filesystem seams (report paths, vault
+        // manifests, archived bytes and exit codes), never timing or gates.
+        test: {
+          name: "@workspace/bench-tools",
+          include: ["scripts/bench/**/*.test.ts"],
+        },
+      },
     ],
   },
 });
