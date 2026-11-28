@@ -166,6 +166,8 @@ async function runEditorIsolation(
     vaultDir,
     "--label",
     cli.label,
+    "--port",
+    String(cli.port),
     "--binary",
     cli.binary,
     "--arg",
