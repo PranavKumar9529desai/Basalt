@@ -8,19 +8,25 @@ const {
   flushTraceMock,
   disposePaneMock,
   getBenchmarksMock,
+  benchSessionMock,
 } = vi.hoisted(() => ({
   invokeMock: vi.fn(),
   writeReportMock: vi.fn(),
   flushTraceMock: vi.fn(),
   disposePaneMock: vi.fn(),
   getBenchmarksMock: vi.fn(),
+  benchSessionMock: vi.fn(),
 }));
 
 vi.mock("@workspace/benchmarks", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@workspace/benchmarks")>()),
   getBenchmarks: getBenchmarksMock,
 }));
-vi.mock("@workspace/platform", () => ({ invoke: invokeMock }));
+vi.mock("@workspace/platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@workspace/platform")>()),
+  invoke: invokeMock,
+  hostCommands: { host_bench_session: benchSessionMock },
+}));
 vi.mock("../benchmarks/services", () => ({
   benchServices: {
     openFixtureTab: vi.fn(),
@@ -92,6 +98,8 @@ describe("runBenchSuite", () => {
   beforeEach(() => {
     invokeMock.mockReset();
     invokeMock.mockResolvedValue(undefined);
+    benchSessionMock.mockReset();
+    benchSessionMock.mockResolvedValue({ ok: true, value: undefined });
     writeReportMock.mockReset();
     writeReportMock.mockResolvedValue("/tmp/report.md");
     flushTraceMock.mockReset();
@@ -109,7 +117,7 @@ describe("runBenchSuite", () => {
       writeSummary: false,
     });
 
-    const actions = invokeMock.mock.calls.map((call) => call[1]?.action);
+    const actions = benchSessionMock.mock.calls.map((call) => call[0]?.action);
     expect(actions).toContain("start");
     expect(actions).toContain("trim");
     expect(actions.at(-1)).toBe("end");

@@ -1,14 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const files = new Map<string, string>();
-const { invokeMock, discardPathMock } = vi.hoisted(() => ({
+const { invokeMock, discardPathMock, processMetricsMock } = vi.hoisted(() => ({
   invokeMock: vi.fn(),
   discardPathMock: vi.fn(),
+  processMetricsMock: vi.fn(),
 }));
 
-vi.mock("@workspace/platform", () => ({
+vi.mock("@workspace/platform", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@workspace/platform")>()),
   invoke: invokeMock,
   setIpcTimingListener: vi.fn(),
+  hostCommands: { get_process_metrics: processMetricsMock },
 }));
 
 vi.mock("@workspace/views", async (importOriginal) => ({
@@ -26,6 +29,8 @@ beforeEach(() => {
   files.clear();
   order.length = 0;
   discardPathMock.mockReset();
+  processMetricsMock.mockReset();
+  processMetricsMock.mockResolvedValue({ ok: true, value: [] });
   discardPathMock.mockImplementation(() => {
     order.push("discard");
     return 1;
@@ -38,7 +43,6 @@ beforeEach(() => {
         for (const p of (args.paths as string[]) ?? []) files.delete(p);
         return true;
       }
-      if (cmd === "host_bench_session") return null;
       if (cmd === "create_untitled_canvas") {
         const path = "Untitled.canvas";
         files.set(path, "");

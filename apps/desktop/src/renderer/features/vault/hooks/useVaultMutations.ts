@@ -1,4 +1,4 @@
-import { invoke } from "@workspace/platform";
+import { expectSuccess, hostCommands, invoke } from "@workspace/platform";
 import { useRouter } from "@tanstack/react-router";
 import type { FileNode } from "@workspace/ui/components/file-tree";
 import { useCallback, useMemo, useState } from "react";
@@ -105,8 +105,7 @@ export function useVaultMutations({
   // propagates through props.
   const pickAndSetVault = useCallback(async () => {
     try {
-      // Use the native Rust dialog command so we don't need the JS dialog plugin.
-      const chosen = await invoke<string | null>("open_vault_dialog");
+      const chosen = expectSuccess(await hostCommands.open_vault_dialog());
       if (!chosen) return;
 
       setIsIndexing(true);
@@ -157,13 +156,11 @@ export function useVaultMutations({
   }, []);
 
   const pickVaultParent = useCallback(async () => {
-    try {
-      return await invoke<string | null>("open_vault_dialog", {
+    return expectSuccess(
+      await hostCommands.open_vault_dialog({
         title: "Choose location for new vault",
-      });
-    } catch {
-      return null;
-    }
+      }),
+    );
   }, []);
 
   const createNewVault = useCallback(

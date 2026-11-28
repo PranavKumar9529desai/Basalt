@@ -1,4 +1,4 @@
-import { invoke } from "@workspace/platform";
+import { expectSuccess, hostCommands } from "@workspace/platform";
 import { editorControllerRegistry } from "../../features/editor";
 import { flushWorkspaceSaveNow } from "../hooks/workspacePersistence";
 import { workingCopyRegistry } from "@workspace/views";
@@ -36,7 +36,7 @@ export async function flushBeforeQuit(): Promise<void> {
     console.error("[quit] flush before close failed:", error);
   }
   try {
-    await invoke("flush_and_close");
+    expectSuccess(await hostCommands.flush_and_close());
   } catch (error) {
     console.error("[quit] failed to close the window:", error);
   }

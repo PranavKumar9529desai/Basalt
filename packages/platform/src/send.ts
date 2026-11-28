@@ -54,6 +54,21 @@ export type SendOutcome<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: SendFailure };
 
+export class SendError extends Error {
+  readonly failure: SendFailure;
+
+  constructor(failure: SendFailure) {
+    super(`${failure.code} (${failure.endpoint}): ${failure.message}`);
+    this.name = "SendError";
+    this.failure = failure;
+  }
+}
+
+export function expectSuccess<T>(outcome: SendOutcome<T>): T {
+  if (outcome.ok) return outcome.value;
+  throw new SendError(outcome.error);
+}
+
 export function hostCommandId<K extends HostEndpoint>(
   endpoint: K,
 ): HostCommandId<K> {
