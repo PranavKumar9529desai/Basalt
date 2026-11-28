@@ -58,11 +58,33 @@ describe("plugin-runtime — parsePluginExtension", () => {
     }
   });
 
-  it("rejects reserved block-widget tags, case-insensitively", () => {
-    for (const tag of ["dql", "tasks", "mermaid", "math", "html", "HTML"]) {
+  it("rejects block-language aliases, case-insensitively", () => {
+    for (const tag of [
+      "dql",
+      "dataview",
+      "tasks",
+      "task",
+      "mermaid",
+      "TASKS",
+      " DATAVIEW ",
+    ]) {
       expect(
         parsePluginExtension("block-widget", JSON.stringify({ tag })),
       ).toBeNull();
+    }
+  });
+
+  it("leaves code-language-only tags free for plugins", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      for (const tag of ["math", "html"]) {
+        expect(
+          parsePluginExtension("block-widget", JSON.stringify({ tag })),
+        ).not.toBeNull();
+      }
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
     }
   });
 
@@ -160,7 +182,7 @@ describe("plugin-runtime — buildPluginExtensions", () => {
   });
 
   it("refuses directly-constructed reserved block-widget specs", () => {
-    for (const tag of ["dql", "TASKS", " html "]) {
+    for (const tag of ["dql", "TASKS", " dataview "]) {
       expect(buildPluginExtensions([{ kind: "block-widget", tag }])).toEqual(
         [],
       );

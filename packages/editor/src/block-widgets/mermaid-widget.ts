@@ -1,8 +1,9 @@
 import type { Mounted } from "pele";
-import type { BlockProbe, BlockWidgetSpec } from "./registry";
+import type { BlockWidgetSpec } from "./registry";
 import { createBoundedCache } from "../lib/cache";
 import { bindLinkClicks, revealButton } from "./widget-dom";
 import { rebuildStats } from "../perf/rebuild-stats";
+import { claimBlockLanguage } from "../syntax/block-language-data";
 
 // ---------------------------------------------------------------------------
 // Mermaid Vault Trust Sandbox (Obsidian mermaid-vault-trust)
@@ -168,17 +169,9 @@ export function resolveDiagramFontFamily(): DiagramFontFamily {
 // Rendering
 // ---------------------------------------------------------------------------
 
-function isMermaidFence(probe: BlockProbe): boolean {
-  if (probe.bodyLength === 0) return false;
-  return (
-    probe.node === "Mermaid" ||
-    (probe.node === "FencedCode" && probe.info === "mermaid")
-  );
-}
-
 export const mermaidBlockSpec: BlockWidgetSpec<void> = {
   id: "mermaid",
-  claim: isMermaidFence,
+  claim: (probe) => claimBlockLanguage("mermaid", probe),
   // No data source: the request exists purely to carry the identity (theme +
   // trust + cache version + source), so a change of any of them remounts.
   fetch: (source) => ({

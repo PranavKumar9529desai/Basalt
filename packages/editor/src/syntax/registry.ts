@@ -12,6 +12,7 @@ import {
   allFencedBlockTags,
   createFencedBlocksExtension,
 } from "./fenced-blocks";
+import { BUILTIN_BLOCK_LANGUAGES } from "./block-language-data";
 
 /**
  * Basalt Markdown Syntax Registry (ADR-026) — the single source of truth for
@@ -28,10 +29,9 @@ import {
  * correctly (tables, HTML blocks) declare their built-in node names with no
  * grammar. We do not rename built-in nodes.
  *
- * Adding a new Basalt block syntax = one row in `basaltFencedBlockTags` (or a
- * runtime `registerFencedBlockTag` call for plugins) + a widget manifest that
- * matches its typed node. This is the ONE case where a built-in node gets a
- * typed alias.
+ * Adding a new Basalt block language = one `BlockLanguage` descriptor row (or
+ * a runtime `registerFencedBlockTag` call for plugins) + a widget that claims
+ * its typed node. The manifest and fence rows are derived from the descriptor.
  *
  * Plugins contribute manifests at runtime via `registerSyntaxManifest` — a
  * manifest with `grammar` (new MarkdownConfigs) and/or `hiddenMarks` — and
@@ -74,6 +74,23 @@ export interface SyntaxManifest {
    *  the grammar is built for a fragment (table cells, callout bodies) so a
    *  fragment starting with `---` stays a thematic break. */
   documentOnly?: boolean;
+}
+
+/** ADR-026 coverage rows, derived from the one descriptor per block language.
+ *  Every alias gets its own fixture so a rename cannot silently lose a tag. */
+function blockLanguageManifests(): SyntaxManifest[] {
+  return BUILTIN_BLOCK_LANGUAGES.map((language) => ({
+    id: language.id,
+    description:
+      `${language.aliases.map((tag) => "```" + tag).join(" / ")} blocks — typed ` +
+      `${language.nodeName} node via the tagged-fenced parser.`,
+    nodeNames: [language.nodeName],
+    hiddenMarks: [...language.hiddenMarks],
+    policies: { spellcheck: language.spellcheck },
+    fixtures: language.aliases.map(
+      (tag) => `\`\`\`${tag}\n${language.fixtureBody}\n\`\`\``,
+    ),
+  }));
 }
 
 export const basaltSyntaxManifests: SyntaxManifest[] = [
@@ -161,14 +178,6 @@ export const basaltSyntaxManifests: SyntaxManifest[] = [
     fixtures: ["<div>\n<p>hello</p>\n</div>\n\nText"],
   },
   {
-    id: "dql",
-    description:
-      "```dql / ```dataview query blocks — typed DqlQuery node via the tagged-fenced parser (other fence tags ride FencedCode).",
-    nodeNames: ["DqlQuery"],
-    policies: { spellcheck: false },
-    fixtures: ['```dql\nTABLE FROM "docs"\n```'],
-  },
-  {
     id: "task-status",
     description:
       "Task list statuses — custom block parser re-emitting Task/TaskMarker for the wider Basalt status set ([x], [/], [?], [-]), which the base GFM TaskList parser drops.",
@@ -190,25 +199,7 @@ export const basaltSyntaxManifests: SyntaxManifest[] = [
       "$$\\int_0^\\infty e^{-x^2} dx = \\frac{\\sqrt{\\pi}}{2}$$",
     ],
   },
-  {
-    id: "tasks",
-    description:
-      "```tasks / ```task query blocks — typed TasksQuery node via the tagged-fenced parser.",
-    nodeNames: ["TasksQuery"],
-    policies: { spellcheck: false },
-    fixtures: [
-      "```tasks\nnot done\ndue before: tomorrow\n```",
-      "```task\ndone\nsort by due\n```",
-    ],
-  },
-  {
-    id: "mermaid",
-    description:
-      "```mermaid diagram blocks — typed Mermaid node via the tagged-fenced parser.",
-    nodeNames: ["Mermaid"],
-    policies: { spellcheck: false },
-    fixtures: ["```mermaid\ngraph TD\n  A-->B\n```"],
-  },
+  ...blockLanguageManifests(),
 ];
 
 /**

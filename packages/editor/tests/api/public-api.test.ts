@@ -25,7 +25,9 @@ const EXPECTED_VALUE_EXPORTS = [
   "MERMAID_APPEARANCE_EVENT",
   "activeNoteTitle",
   "attachScrollHeader",
+  "blockLanguageDescriptors",
   "bodyStart",
+  "builtinBlockLanguages",
   "buildPluginExtensions",
   "captureFoldInfo",
   "clearDrawingSvgCache",
@@ -51,6 +53,7 @@ const EXPECTED_VALUE_EXPORTS = [
   "handleTagsInLine",
   "headingText",
   "invalidateBlockWidgets",
+  "isBlockLanguageTag",
   "openComposerSession",
   "isPointInsideSelection",
   "linkHoverPlugin",
@@ -91,6 +94,12 @@ describe("@workspace/editor barrel — consumer contract", () => {
     expect(editor.requestPreviewRebuild).toBeTypeOf("function");
   });
 
+  it("exposes the block-language descriptor surface", () => {
+    expect(editor.blockLanguageDescriptors).toBeTypeOf("function");
+    expect(editor.builtinBlockLanguages).toBeTypeOf("function");
+    expect(editor.isBlockLanguageTag).toBeTypeOf("function");
+  });
+
   it("exposes render-mode and preview utilities", () => {
     expect(editor.renderModeReading).toBeDefined();
     expect(editor.sanitizeHtml).toBeTypeOf("function");
@@ -111,6 +120,8 @@ describe("@workspace/editor barrel — consumer contract", () => {
     expectTypeOf<editor.QueryResult>().toBeObject();
     expectTypeOf<editor.TaskRowActionFn>().toBeFunction();
     expectTypeOf<editor.EditorCapabilities>().toBeObject();
+    expectTypeOf<editor.BlockLanguageDescriptor>().toBeObject();
+    expectTypeOf<editor.BuiltinBlockLanguage>().toBeObject();
     expectTypeOf<editor.ComposerStepRequest>().toBeObject();
     expectTypeOf<editor.ComposerResolve>().toBeFunction();
   });

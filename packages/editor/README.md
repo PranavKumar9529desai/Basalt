@@ -209,13 +209,13 @@ tagged-fence parser (`syntax/fenced-blocks.ts`, `before: "FencedCode"`)
 re-emits those three tags as **typed nodes** with the same span and caret
 behavior; every other tag falls through to the base parser untouched.
 
-**Adding a block language** (built-in or plugin) = one entry in
-`basaltFencedBlockTags` (source) — or, for plugins, a runtime
-`registerFencedBlockTag(tag, nodeName)` call — plus a `BlockWidgetSpec`
-defined via `defineBlockWidget` matching the typed node, plus a manifest
-entry (`registerSyntaxManifest` at runtime). The merged tag map builds the ONE
-tagged-fence parser inside `createBasaltGrammar()`, so no grammar row or new
-regex is needed. See the plugin seams section below.
+**Adding a block language** (built-in) = one `BlockLanguage` descriptor row in
+`syntax/block-language-data.ts`, owning its aliases, typed node, widget/theme
+contribution, hidden marks and spellcheck policy. The fence map, reserved-tag
+set, grammar manifest rows, widget claims and rendering registration are derived
+from that row. Plugins use the runtime seams below. The merged tag map builds
+the ONE tagged-fence parser inside `createBasaltGrammar()`, so no grammar row or
+new regex is needed.
 
 **Plugin ecosystem seams** (exercised by `tests/api/plugin-seams.test.ts`) —
 the runtime registration surface. The registries are internal modules
@@ -226,6 +226,7 @@ barrel only:
 | ------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
 | `src/block-widgets/registry.ts` | `defineBlockWidget(spec)`                                    | render any node as an interactive/`dim` widget via the single live-preview walk               |
 | `src/syntax/registry.ts`        | `registerSyntaxManifest(manifest)`                           | contribute grammar `MarkdownConfig`s, node declarations, and `hiddenMarks` to the ONE grammar |
+| `src/syntax/block-languages.ts` | `blockLanguageDescriptors()`, `builtinBlockLanguages()`      | read the built-in descriptor rows and their widget contributions                             |
 | `src/syntax/fenced-blocks.ts`   | `registerFencedBlockTag(tag, nodeName)`                      | claim a fence info tag as a typed block node (e.g. ` ```kanban `, ADR-042)                    |
 | `src/facets.ts`                 | `resolveAssetFacet`, `openExternalLinkFacet`, `openTagFacet` | read the host-injected link/asset behaviour                                                   |
 

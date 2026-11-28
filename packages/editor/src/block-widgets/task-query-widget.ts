@@ -1,5 +1,4 @@
 import type {
-  BlockProbe,
   BlockSource,
   BlockUi,
   BlockWidgetSpec,
@@ -17,6 +16,7 @@ import { projectText } from "../preview/container-prefix";
 import type { ParsedTaskQuery } from "./task-query-types";
 import type { QueryResult } from "./query-types";
 import { rebuildStats } from "../perf/rebuild-stats";
+import { claimBlockLanguage } from "../syntax/block-language-data";
 
 export type {
   TaskQuery,
@@ -39,14 +39,6 @@ export type TaskRowActionFn = (
 function todayKey(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-function isTaskFence(probe: BlockProbe): boolean {
-  if (probe.bodyLength === 0) return false;
-  return (
-    probe.node === "TasksQuery" ||
-    (probe.node === "FencedCode" && probe.info === "tasks")
-  );
 }
 
 function taskQueryHtml(
@@ -154,7 +146,7 @@ function bodyTarget(
 
 export const taskQueryBlockSpec: BlockWidgetSpec<QueryResult> = {
   id: "tasks",
-  claim: isTaskFence,
+  claim: (probe) => claimBlockLanguage("tasks", probe),
   fetch(source, host) {
     if (!host.runTasksQuery) return null;
     const parsed = parseTaskQuery(source.body);

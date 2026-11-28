@@ -76,17 +76,11 @@ import {
   HTML_BLOCK_THEME,
   ensureTypographyStyle,
 } from "./block-widgets/html-block";
-import { dqlBlockSpec, DQL_WIDGET_THEME } from "./block-widgets/dql-widget";
-import {
-  taskQueryBlockSpec,
-  TASK_WIDGET_THEME,
-} from "./block-widgets/task-query-widget";
+import { builtinBlockLanguages } from "./syntax/block-languages";
 import {
   tableBlockSpec,
   TABLE_BLOCK_THEME,
 } from "./block-widgets/table-widget";
-import { mermaidBlockSpec } from "./block-widgets/mermaid-widget";
-import { MERMAID_WIDGET_THEME } from "./block-widgets/mermaid-theme";
 import { mathBlockSpec } from "./block-widgets/math-widget";
 import { MATH_WIDGET_THEME } from "./block-widgets/math-theme";
 import { mediaBlockSpec, MEDIA_WIDGET_THEME } from "./block-widgets/media-widget";
@@ -186,9 +180,16 @@ export function commonBlockWidgetExtensions(
     TABLE_BLOCK_THEME,
     tableRawModeField,
     CODE_TOGGLE_BUTTON_THEME,
-    // Mermaid diagram block widget + theme + default dark theme facet + default trust facet
-    blockWidgetSpecsFacet.of(mermaidBlockSpec),
-    MERMAID_WIDGET_THEME,
+    // Query and diagram widgets come from the block-language descriptors: the
+    // same list feeds both editor surfaces. They are registered unconditionally
+    // — on a surface that omits the runner, `fetch` returns null, the widget
+    // mounts in the idle state and shows its "engine not available"
+    // presentation. Gating on the capability would leave raw fences on
+    // canvas/embed surfaces, the regression ADR-099 §4 forbids.
+    ...builtinBlockLanguages().flatMap((language) => [
+      blockWidgetSpecsFacet.of(language.spec),
+      language.widget.theme,
+    ]),
     blockWidgetSpecsFacet.of(mathBlockSpec),
     MATH_WIDGET_THEME,
     // Media embeds (image/audio/video/pdf): rendered media with beside-source
@@ -206,16 +207,6 @@ export function commonBlockWidgetExtensions(
           DRAWING_WIDGET_THEME,
         ]
       : []),
-    // Query widgets are registered unconditionally: on a surface that omits
-    // the runner, `fetch` returns null, the widget mounts in the idle state
-    // and the spec's "engine not available" presentation is shown. Gating on
-    // the capability would leave raw fences on canvas/embed surfaces, the
-    // regression ADR-099 §4 forbids.
-    blockWidgetSpecsFacet.of(dqlBlockSpec),
-    DQL_WIDGET_THEME,
-    // Task query block widget — renders ```tasks code blocks as live task lists.
-    blockWidgetSpecsFacet.of(taskQueryBlockSpec),
-    TASK_WIDGET_THEME,
     blockHostFacet.of(host),
     blockWidgetKernel,
   ];

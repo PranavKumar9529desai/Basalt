@@ -2,6 +2,7 @@ import { EditorView } from "@codemirror/view";
 import type { BlockWidgetSpec } from "./registry";
 import { escapeHtml } from "../lib/escape";
 import { sanitizeHtml } from "../preview/html-sanitize";
+import { blockLanguageForTag } from "../syntax/block-language-data";
 
 /**
  * Plugin-contributed fenced-block widget (ADR-049 §5).
@@ -31,19 +32,11 @@ export interface PluginBlockWidgetConfig {
   template?: string;
 }
 
-/** Fence tokens owned by built-in renderers; a plugin may not shadow them
- *  (ADR-049 §3). One constant for parse, build and the factory. */
-export const RESERVED_BLOCK_TAGS: Readonly<Record<string, true>> = {
-  dql: true,
-  tasks: true,
-  mermaid: true,
-  math: true,
-  html: true,
-};
-
-/** Membership test for an already-normalized tag. */
+/** A plugin may not shadow any alias of a built-in block language (ADR-049 §3).
+ *  The reservation is derived from the descriptors, so a new alias cannot be
+ *  claimable by a plugin while the built-in parser already owns it. */
 export function isReservedBlockTag(tag: string): boolean {
-  return RESERVED_BLOCK_TAGS[tag] === true;
+  return blockLanguageForTag(tag) !== undefined;
 }
 
 /** Canonical fence-tag form: trimmed and lower-cased. */
@@ -78,10 +71,11 @@ export function pluginBlockWidgetSpec(
     );
   }
   const tag = normalizeBlockTag(cfg.tag);
-  if (isReservedBlockTag(tag)) {
+  const owner = blockLanguageForTag(tag);
+  if (owner) {
     return rejectPluginExtension(
       "block-widget",
-      `tag "${cfg.tag.trim()}" is reserved.`,
+      `tag "${cfg.tag.trim()}" is reserved by the ${owner.id} block language.`,
     );
   }
   if (cfg.className !== undefined && typeof cfg.className !== "string") {

@@ -8,11 +8,11 @@ import type { Extension } from "@codemirror/state";
 import { keymap, type EditorView } from "@codemirror/view";
 import { registerBlockWidget } from "./block-widgets/registry";
 import {
-  isReservedBlockTag,
   normalizeBlockTag,
   pluginBlockWidgetSpec,
   rejectPluginExtension,
 } from "./block-widgets/plugin-block-widget";
+import { blockLanguageForTag } from "./syntax/block-language-data";
 
 export { pluginBlockWidgetSpec } from "./block-widgets/plugin-block-widget";
 
@@ -163,10 +163,11 @@ function parseBlockWidget(
       "tag must be a non-empty string.",
     );
   }
-  if (isReservedBlockTag(normalizeBlockTag(tag))) {
+  const owner = blockLanguageForTag(normalizeBlockTag(tag));
+  if (owner) {
     return rejectPluginExtension(
       "block-widget",
-      `tag "${tag.trim()}" is reserved.`,
+      `tag "${tag.trim()}" is reserved by the ${owner.id} block language.`,
     );
   }
   if (parsed.className !== undefined && typeof parsed.className !== "string") {

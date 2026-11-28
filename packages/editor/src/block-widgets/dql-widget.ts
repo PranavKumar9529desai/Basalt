@@ -1,20 +1,13 @@
-import type { BlockProbe, BlockWidgetSpec, DataState } from "./registry";
+import type { BlockWidgetSpec, DataState } from "./registry";
 import type { QueryResult } from "./query-types";
 import { escapeHtml } from "../lib/escape";
 import { renderDqlResult } from "./dql-html";
 import { bindLinkClicks, revealButton } from "./widget-dom";
 import { rebuildStats } from "../perf/rebuild-stats";
+import { claimBlockLanguage } from "../syntax/block-language-data";
 
 export type { RunQueryFn } from "./dql-types";
 export { DQL_WIDGET_THEME } from "./dql-theme";
-
-function isDqlFence(probe: BlockProbe): boolean {
-  if (probe.bodyLength === 0) return false;
-  return (
-    probe.node === "DqlQuery" ||
-    (probe.node === "FencedCode" && probe.info === "dql")
-  );
-}
 
 function dqlHtml(
   state: DataState<QueryResult>,
@@ -39,7 +32,7 @@ function dqlHtml(
 
 export const dqlBlockSpec: BlockWidgetSpec<QueryResult> = {
   id: "dql",
-  claim: isDqlFence,
+  claim: (probe) => claimBlockLanguage("dql", probe),
   fetch(source, host) {
     if (!host.runQuery) return null;
     return {

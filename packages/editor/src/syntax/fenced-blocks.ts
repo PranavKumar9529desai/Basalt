@@ -1,4 +1,9 @@
 import type { BlockContext, Line, MarkdownConfig } from "@lezer/markdown";
+import {
+  blockLanguageFenceMap,
+  blockLanguageNodeNames,
+  isBlockLanguageTag,
+} from "./block-language-data";
 
 /**
  * Typed fenced blocks for Basalt's own block languages.
@@ -14,10 +19,9 @@ import type { BlockContext, Line, MarkdownConfig } from "@lezer/markdown";
  * or a plugin's node — with the SAME span, shape, and in-editor behavior as
  * the base `FencedCode` node.
  *
- * The mapping is the extension point. Built-in tags live in
- * `basaltFencedBlockTags` (source rows); plugins add tags at runtime via
- * `registerFencedBlockTag(tag, nodeName)` — the merged map builds the ONE
- * tagged-fence parser via `createFencedBlocksExtension(allFencedBlockTags())`
+ * Built-in tags come from the `BlockLanguage` descriptors; plugins add tags at
+ * runtime via `registerFencedBlockTag(tag, nodeName)`. The merged map builds the
+ * ONE tagged-fence parser via `createFencedBlocksExtension(allFencedBlockTags())`
  * inside `createBasaltGrammar()`, so a new block language needs no new regex
  * anywhere (```` ```kanban ````, ADR-042, is one register call + a widget
  * manifest that matches its typed node).
@@ -28,15 +32,6 @@ import type { BlockContext, Line, MarkdownConfig } from "@lezer/markdown";
  * never mapped to a Basalt widget even before this change, and keeping that
  * behavior means zero surprises for documents using `~~~`.
  */
-/** Built-in fence info tags → typed node names (source rows, ADR-026). */
-const basaltFencedBlockTags: Readonly<Record<string, string>> = {
-  tasks: "TasksQuery",
-  task: "TasksQuery",
-  dql: "DqlQuery",
-  dataview: "DqlQuery",
-  mermaid: "Mermaid",
-};
-
 /**
  * Plugin-contributed fence tags → typed node names, registered at runtime via
  * `registerFencedBlockTag`. Module-global registry: the single grammar is
@@ -79,14 +74,14 @@ export function unregisterFencedBlockTag(tag: string): void {
   removeNodeName(name);
 }
 
-/** The full tag → node map (built-ins + plugin contributions). */
+/** The full tag → node map (built-in descriptor aliases + plugin contributions). */
 export function allFencedBlockTags(): Record<string, string> {
-  return { ...basaltFencedBlockTags, ...Object.fromEntries(contributedTags) };
+  return { ...blockLanguageFenceMap(), ...Object.fromEntries(contributedTags) };
 }
 
 /** Every typed node name the parser can emit (built-ins + contributions). */
 const BASALT_FENCED_BLOCK_NODES: ReadonlySet<string> = new Set(
-  Object.values(basaltFencedBlockTags),
+  blockLanguageNodeNames(),
 );
 
 /** True for the typed node names (`TasksQuery`, `DqlQuery`, `Mermaid`, …). */
@@ -96,10 +91,9 @@ export function isBasaltFencedBlockNode(name: string): boolean {
 
 /** True when `tag` is a fence info tag claiming a (built-in or plugin) block language. */
 export function isBasaltFenceTag(tag: string): boolean {
-  const key = tag.trim().toLowerCase();
   return (
-    Object.prototype.hasOwnProperty.call(basaltFencedBlockTags, key) ||
-    contributedTags.has(key)
+    isBlockLanguageTag(tag) ||
+    contributedTags.has(tag.trim().toLowerCase())
   );
 }
 
