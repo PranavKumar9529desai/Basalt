@@ -138,17 +138,23 @@ mod seam_tests {
         assert!(err.to_string().contains("content"), "{err}");
     }
 
-    struct SessionReset;
+    struct SessionReset(Option<std::sync::Arc<crate::core::session::VaultSession>>);
+
+    impl SessionReset {
+        fn new() -> Self {
+            Self(crate::get_state().session.read().clone())
+        }
+    }
 
     impl Drop for SessionReset {
         fn drop(&mut self) {
-            *crate::get_state().session.write() = None;
+            *crate::get_state().session.write() = self.0.clone();
         }
     }
 
     #[test]
     fn route_invoke_keeps_a_held_index_when_a_second_handle_opens_it() {
-        let _reset = SessionReset;
+        let _reset = SessionReset::new();
         let dir = tempfile::tempdir().unwrap();
         let vault = dir.path().join("vault");
         std::fs::create_dir_all(&vault).unwrap();
