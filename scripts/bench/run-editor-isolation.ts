@@ -50,6 +50,7 @@ type Cli = {
   out: string;
   skipBuild: boolean;
   force: boolean;
+  chromeArgs: string[];
 };
 
 function parseCli(argv: string[]): Cli {
@@ -57,6 +58,10 @@ function parseCli(argv: string[]): Cli {
     const i = argv.indexOf(`--${name}`);
     return i >= 0 ? argv[i + 1] : undefined;
   };
+  const chromeArgs: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--chrome-arg" && argv[i + 1]) chromeArgs.push(argv[++i]);
+  }
   const label = (get("label") ?? "editor-isolation").replace(/[^a-z0-9_.-]+/gi, "-");
   const date = new Date().toISOString().slice(0, 10);
   return {
@@ -67,6 +72,7 @@ function parseCli(argv: string[]): Cli {
     out: resolve(get("out") ?? `docs/benchmarks/${date}-editor-isolation`),
     skipBuild: argv.includes("--skip-build"),
     force: argv.includes("--force"),
+    chromeArgs,
   };
 }
 
@@ -160,12 +166,15 @@ async function runEditorIsolation(
     vaultDir,
     "--label",
     cli.label,
+    "--port",
+    String(cli.port),
     "--binary",
     cli.binary,
     "--arg",
     "--no-sandbox",
     "--arg",
     `--remote-debugging-port=${cli.port}`,
+    ...cli.chromeArgs.flatMap((arg) => ["--arg", arg]),
     "--bench",
     SURFACE,
     "--report-file",

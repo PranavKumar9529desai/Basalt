@@ -3,6 +3,9 @@ import "@testing-library/jest-dom/vitest";
 // Registers the DecorationReport custom matchers (toHaveLineClass, toHaveMark,
 // toHaveReplace, …) via expect.extend — see assert-decorations.ts.
 import "./assert-decorations";
+// Registers the termination matcher (toReachCompletionWithin) — see
+// termination-probe.ts.
+import "./termination-probe";
 
 // jsdom lacks requestIdleCallback, which the editor's PreviewScheduler uses.
 // Polyfill it to run the callback synchronously-ish via a macrotask.

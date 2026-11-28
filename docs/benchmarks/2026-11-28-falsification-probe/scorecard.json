@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "surface": "editor-isolation",
+  "label": "live-preview",
+  "baseline": {
+    "tier": "+live-preview:1MB",
+    "runs": [
+      "/home/pranav/Projects/Basalt/docs/benchmarks/2026-11-28-falsification-probe/r1",
+      "/home/pranav/Projects/Basalt/docs/benchmarks/2026-11-28-falsification-probe/r2"
+    ]
+  },
+  "probe": {
+    "tier": "base:1MB",
+    "runs": [
+      "/home/pranav/Projects/Basalt/docs/benchmarks/2026-11-28-falsification-probe/r1",
+      "/home/pranav/Projects/Basalt/docs/benchmarks/2026-11-28-falsification-probe/r2"
+    ]
+  },
+  "observations": [
+    {
+      "report": "/home/pranav/Projects/Basalt/docs/benchmarks/2026-11-28-falsification-probe/r1/bench-editor-isolation.md",
+      "sha256": "873ee31df01262931b7385b84978e88008355d8edfafa68a4520c0fee864d23f"
+    },
+    {
+      "report": "/home/pranav/Projects/Basalt/docs/benchmarks/2026-11-28-falsification-probe/r2/bench-editor-isolation.md",
+      "sha256": "3c539ee6491a1205aa3e9853fa055e137798afd29673c62bde6af1ea16088060"
+    }
+  ],
+  "metrics": {
+    "dispatchP95Ms": {
+      "baseline": {
+        "min": 77.9,
+        "max": 107.2
+      },
+      "probe": {
+        "min": 26.8,
+        "max": 32.1
+      },
+      "direction": "improved"
+    },
+    "frameP95Ms": {
+      "baseline": {
+        "min": 205.3,
+        "max": 362.4
+      },
+      "probe": {
+        "min": 49.7,
+        "max": 132.5
+      },
+      "direction": "improved"
+    },
+    "buildsPerKey": {
+      "baseline": {
+        "min": 0.16,
+        "max": 1.04
+      },
+      "probe": {
+        "min": 0,
+        "max": 0
+      },
+      "direction": "improved"
+    },
+    "rangesPerKey": {
+      "baseline": {
+        "min": 43.8,
+        "max": 12416.3
+      },
+      "probe": {
+        "min": 0,
+        "max": 0
+      },
+      "direction": "improved"
+    },
+    "docBytesPerKey": {
+      "baseline": {
+        "min": 2543,
+        "max": 1255142
+      },
+      "probe": {
+        "min": 0,
+        "max": 0
+      },
+      "direction": "improved"
+    }
+  },
+  "result": "improvement",
+  "gate": {
+    "exceededScenariosPerRun": [
+      16,
+      16
+    ],
+    "verdict": "unchanged"
+  },
+  "complete": true
+}

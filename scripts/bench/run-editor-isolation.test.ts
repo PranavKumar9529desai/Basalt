@@ -111,6 +111,8 @@ describe("editor-isolation runner filesystem seam", () => {
         join(root, "archive"),
         "--label",
         "env-seam",
+        "--chrome-arg",
+        "--disable-gpu",
       ],
       {
         cwd: ROOT,
@@ -123,6 +125,8 @@ describe("editor-isolation runner filesystem seam", () => {
     const args = readFileSync(capture, "utf8").split("\n");
     expect(args).toContain("--env");
     expect(args).toContain(`TMPDIR=${tmp}`);
+    expect(args).toContain("--port");
+    expect(args).toContain("--disable-gpu");
     expect(readFileSync(join(root, "archive", ISOLATION_REPORT_FILE), "utf8")).toBe(
       "# fake report\n",
     );

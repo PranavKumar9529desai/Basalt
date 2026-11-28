@@ -252,13 +252,12 @@ export function buildScorecard(args: ScorecardArgs): Scorecard {
 }
 
 function emptyMetrics(): Record<MetricKey, MetricScorecard> {
-  return {
-    dispatchP95Ms: { baseline: { min: 0, max: 0 }, probe: { min: 0, max: 0 }, direction: "mixed" },
-    frameP95Ms: { baseline: { min: 0, max: 0 }, probe: { min: 0, max: 0 }, direction: "mixed" },
-    buildsPerKey: { baseline: { min: 0, max: 0 }, probe: { min: 0, max: 0 }, direction: "mixed" },
-    rangesPerKey: { baseline: { min: 0, max: 0 }, probe: { min: 0, max: 0 }, direction: "mixed" },
-    docBytesPerKey: { baseline: { min: 0, max: 0 }, probe: { min: 0, max: 0 }, direction: "mixed" },
-  };
+  return Object.fromEntries(
+    METRICS.map(({ key }) => [
+      key,
+      { baseline: { min: 0, max: 0 }, probe: { min: 0, max: 0 }, direction: "mixed" },
+    ]),
+  ) as Record<MetricKey, MetricScorecard>;
 }
 
 const formatRange = (range: MetricRange, digits: number) =>
