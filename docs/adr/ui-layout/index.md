@@ -12,3 +12,4 @@
 | [0084](0084-asset-formats.md) | One generated `ext → kind/mime/surface` table; `system` is first-class; `html` only via `widget://`, never `asset://` |
 | [0117](0117-file-picker-seam.md) | One shared file picker module; shell-installed candidate sources; caller-owned confirmation; no global picker or registry |
 | [0118](0118-tab-strip-motion.md) | One measured-FLIP path for open, close and reorder; 140 ms, rapid-close width freeze, strip-local module, no store intent |
+| [0120](0120-shared-reflow-player.md) | One shared measured-FLIP player for the tab strip and keyed lists; fixed membership policy, no public list interface yet |

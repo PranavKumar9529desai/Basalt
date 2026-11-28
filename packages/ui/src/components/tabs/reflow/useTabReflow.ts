@@ -1,14 +1,9 @@
 import type { MouseEvent as ReactMouseEvent, RefObject } from "react";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useReducedMotion } from "../../../lib/reducedMotion";
+import { ReflowPlayer, type ReflowStep } from "../../../lib/reflowPlayer";
 import type { TabData } from "../types";
-import {
-  computeReflow,
-  type RectMap,
-  type ReflowPlan,
-  type TabRect,
-} from "./geometry";
-import { reflowDuration, reflowEasing } from "./timing";
+import { computeReflow, type RectMap, type ReflowPlan, type TabRect } from "./geometry";
 
 export interface UseTabReflowOptions {
   stripRef: RefObject<HTMLElement | null>;
@@ -38,36 +33,6 @@ export interface TabReflowResult {
   onStripClickCapture: (event: ReactMouseEvent) => void;
 }
 
-function sameIds(a: readonly string[], b: readonly string[]): boolean {
-  return a.length === b.length && a.every((id, index) => id === b[index]);
-}
-
-function measure(
-  strip: HTMLElement,
-  elements: ReadonlyMap<string, HTMLElement>,
-  order: readonly string[],
-): {
-  rects: RectMap;
-  edgeX: number;
-} {
-  const stripRect = strip.getBoundingClientRect();
-  const rects = new Map<string, TabRect>();
-  for (const id of order) {
-    const element = elements.get(id);
-    if (!element) continue;
-    const rect = element.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) continue;
-    rects.set(id, {
-      id,
-      x: rect.left - stripRect.left,
-      y: rect.top - stripRect.top,
-      width: rect.width,
-      height: rect.height,
-    });
-  }
-  return { rects, edgeX: stripRect.width };
-}
-
 /**
  * One measured-FLIP pipeline for the three structural changes of a tab strip.
  * Callers pass refs and ids only; the store and feature layers learn nothing.
@@ -81,6 +46,9 @@ export function useTabReflow({
   onRepeatClose,
 }: UseTabReflowOptions): TabReflowResult {
   const reducedMotion = useReducedMotion();
+  const playerRef = useRef<ReflowPlayer | null>(null);
+  playerRef.current ??= new ReflowPlayer(reducedMotion);
+  const player = playerRef.current;
   const elements = useRef(new Map<string, HTMLElement>());
   const tabData = useRef(new Map<string, TabData>());
   const previousRects = useRef<RectMap>(new Map());
@@ -88,7 +56,6 @@ export function useTabReflow({
   const previousVisible = useRef<readonly string[]>([]);
   const previousActive = useRef<string | undefined>(undefined);
   const pendingReveal = useRef(false);
-  const animations = useRef<Animation[]>([]);
   const overridden = useRef(new Set<HTMLElement>());
   const frozenWidths = useRef(new Map<HTMLElement, number>());
   const exitTimer = useRef<number | null>(null);
@@ -112,11 +79,14 @@ export function useTabReflow({
     [],
   );
 
+  useLayoutEffect(() => {
+    player.setReducedMotion(reducedMotion);
+  }, [player, reducedMotion]);
+
   const playPlan = useCallback(
     (plan: ReflowPlan, next: RectMap, reduced: boolean, followUp = false) => {
       if (!followUp) {
-        for (const animation of animations.current) animation.cancel();
-        animations.current = [];
+        player.cancel();
         for (const element of overridden.current) {
           if (frozenWidths.current.has(element)) continue;
           element.style.flex = "";
@@ -130,23 +100,8 @@ export function useTabReflow({
         return;
       }
 
-      const duration = reflowDuration();
-      const easing = reflowEasing();
-
-      const track = (element: HTMLElement, animation: Animation) => {
-        animations.current.push(animation);
-        void animation.finished
-          .catch(() => {})
-          .then(() => {
-            const index = animations.current.indexOf(animation);
-            if (index >= 0) animations.current.splice(index, 1);
-            if (!frozenWidths.current.has(element)) {
-              element.style.flex = "";
-              element.style.width = "";
-            }
-            animation.cancel();
-          });
-      };
+      const { duration } = player.timing();
+      const steps: ReflowStep[] = [];
 
       for (const move of plan.moves) {
         const element = elements.current.get(move.id);
@@ -159,48 +114,43 @@ export function useTabReflow({
           overridden.current.add(element);
           if (move.frozen) frozenWidths.current.set(element, move.fromWidth);
         }
-        const frames: Keyframe[] = [
-          {
-            transform: `translateX(${move.dx}px)`,
-            ...(widthChanged ? { width: `${move.fromWidth}px` } : {}),
-          },
-          {
-            transform: "translateX(0px)",
-            ...(widthChanged ? { width: `${move.toWidth}px` } : {}),
-          },
-        ];
-        track(
+        steps.push({
           element,
-          element.animate(frames, { duration, easing, fill: "forwards" }),
-        );
+          dx: move.dx,
+          dy: move.dy,
+          ...(widthChanged
+            ? {
+                width: [`${move.fromWidth}px`, `${move.toWidth}px`] as const,
+              }
+            : {}),
+          cleanup: () => {
+            if (!frozenWidths.current.has(element)) {
+              element.style.flex = "";
+              element.style.width = "";
+            }
+          },
+        });
       }
 
       for (const entry of plan.entries) {
         const element = elements.current.get(entry.id);
         if (!element || typeof element.animate !== "function") continue;
-        const frames: Keyframe[] =
+        steps.push(
           entry.kind === "edge"
-            ? [
-                {
-                  opacity: 0,
-                  transform: `translateX(${entry.fromX - (next.get(entry.id)?.x ?? entry.fromX)}px)`,
-                },
-                { opacity: 1, transform: "translateX(0px)" },
-              ]
-            : [
-                { opacity: 0, transform: "scale(0.96)" },
-                { opacity: 1, transform: "scale(1)" },
-              ];
-        track(
-          element,
-          element.animate(frames, { duration, easing, fill: "forwards" }),
+            ? {
+                element,
+                dx: entry.fromX - (next.get(entry.id)?.x ?? entry.fromX),
+                opacity: [0, 1],
+              }
+            : { element, scale: [0.96, 1], opacity: [0, 1] },
         );
       }
+
+      player.play(steps, { cancel: false });
 
       if (exitTimer.current !== null) window.clearTimeout(exitTimer.current);
       if (plan.exits.length === 0) {
         if (!followUp) {
-          if (exitTimer.current !== null) window.clearTimeout(exitTimer.current);
           vacatedSlots.current = [];
           setClosingTabs([]);
         }
@@ -222,7 +172,7 @@ export function useTabReflow({
         Math.round(duration * 0.7),
       );
     },
-    [],
+    [player],
   );
 
   const sequenceKey = tabIds.join("\u0000");
@@ -241,25 +191,22 @@ export function useTabReflow({
     const strip = stripRef.current;
     if (!strip) return;
 
-    if (reducedMotion && animations.current.length > 0) {
-      for (const animation of animations.current) animation.cancel();
-      animations.current = [];
+    if (reducedMotion && player.active > 0) {
+      player.cancel();
       setClosingTabs([]);
     }
 
     const ids = tabIdsRef.current;
     const visIds = visibleIdsRef.current ?? ids;
-    const sequenceChanged = !sameIds(previousIds.current, ids);
+    const sequenceChanged = player.keysChanged(previousIds.current, ids);
 
-    let sourceRects = previousRects.current;
-    if (sequenceChanged && animations.current.length > 0) {
-      sourceRects = measure(strip, elements.current, ids).rects;
-      for (const animation of animations.current) animation.cancel();
-      animations.current = [];
+    let sourceRects: RectMap = previousRects.current;
+    if (sequenceChanged && player.active > 0) {
+      sourceRects = player.retarget(strip, elements.current, ids).rects;
     }
-    const { rects, edgeX } = measure(strip, elements.current, ids);
+    const { rects, edgeX } = player.measure(strip, elements.current, ids);
     const activeChanged = previousActive.current !== activeTabId;
-    const visibilityChanged = !sameIds(previousVisible.current, visIds);
+    const visibilityChanged = player.keysChanged(previousVisible.current, visIds);
 
     if (activeChanged && !sequenceChanged) pendingReveal.current = false;
 
@@ -289,7 +236,7 @@ export function useTabReflow({
     previousIds.current = [...ids];
     previousVisible.current = [...visIds];
     previousActive.current = activeTabId;
-  }, [sequenceKey, visibleKey, activeTabId, reducedMotion, stripRef, playPlan]);
+  }, [sequenceKey, visibleKey, activeTabId, reducedMotion, stripRef, playPlan, player]);
 
   const settleWidths = useCallback(() => {
     const frozen = [...frozenWidths.current.entries()];
@@ -305,8 +252,7 @@ export function useTabReflow({
     }));
     frozenWidths.current.clear();
 
-    const duration = reflowDuration();
-    const easing = reflowEasing();
+    const steps: ReflowStep[] = [];
     for (const { element, fromWidth, toWidth } of targets) {
       element.style.flex = "0 0 auto";
       element.style.width = `${fromWidth}px`;
@@ -315,22 +261,17 @@ export function useTabReflow({
         element.style.width = "";
         continue;
       }
-      const animation = element.animate(
-        [{ width: `${fromWidth}px` }, { width: `${toWidth}px` }],
-        { duration, easing, fill: "forwards" },
-      );
-      animations.current.push(animation);
-      void animation.finished
-        .catch(() => {})
-        .then(() => {
-          const index = animations.current.indexOf(animation);
-          if (index >= 0) animations.current.splice(index, 1);
+      steps.push({
+        element,
+        width: [`${fromWidth}px`, `${toWidth}px`],
+        cleanup: () => {
           element.style.flex = "";
           element.style.width = "";
-          animation.cancel();
-        });
+        },
+      });
     }
-  }, []);
+    player.play(steps, { cancel: false });
+  }, [player]);
 
   const onStripPointerEnter = useCallback(() => {
     pointerInside.current = true;
@@ -363,10 +304,10 @@ export function useTabReflow({
 
   useLayoutEffect(
     () => () => {
-      for (const animation of animations.current) animation.cancel();
+      player.dispose();
       if (exitTimer.current !== null) window.clearTimeout(exitTimer.current);
     },
-    [],
+    [player],
   );
 
   return {

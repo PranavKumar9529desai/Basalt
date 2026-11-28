@@ -7,10 +7,16 @@ import {
 } from "./geometry";
 
 function rects(spec: Array<[id: string, x: number, width?: number]>): RectMap {
+  return rectsAt(spec.map(([id, x, width]) => [id, x, 0, width]));
+}
+
+function rectsAt(
+  spec: Array<[id: string, x: number, y: number, width?: number]>,
+): RectMap {
   return new Map<string, TabRect>(
-    spec.map(([id, x, width = 100]) => [
+    spec.map(([id, x, y, width = 100]) => [
       id,
-      { id, x, y: 0, width, height: 35 },
+      { id, x, y, width, height: 35 },
     ]),
   );
 }
@@ -64,7 +70,7 @@ describe("computeReflow", () => {
       { currentIds: ["a", "c"] },
     );
     expect(plan.moves).toEqual([
-      { id: "c", dx: 100, fromWidth: 100, toWidth: 100 },
+      { id: "c", dx: 100, dy: 0, fromWidth: 100, toWidth: 100 },
     ]);
     expect(plan.exits.map((exit) => exit.id)).toEqual(["b"]);
     expect(plan.entries).toEqual([]);
@@ -121,7 +127,7 @@ describe("computeReflow", () => {
       { currentIds: ["a", "d"] },
     );
     expect(plan.moves).toEqual([
-      { id: "d", dx: 200, fromWidth: 100, toWidth: 100 },
+      { id: "d", dx: 200, dy: 0, fromWidth: 100, toWidth: 100 },
     ]);
     expect(plan.exits.map((exit) => exit.id)).toEqual(["b", "c"]);
   });
@@ -158,8 +164,8 @@ describe("computeReflow", () => {
       },
     );
     expect(plan.moves).toEqual([
-      { id: "a", dx: 0, fromWidth: 70, toWidth: 100 },
-      { id: "b", dx: -30, fromWidth: 70, toWidth: 100 },
+      { id: "a", dx: 0, dy: 0, fromWidth: 70, toWidth: 100 },
+      { id: "b", dx: -30, dy: 0, fromWidth: 70, toWidth: 100 },
     ]);
   });
 
@@ -176,7 +182,7 @@ describe("computeReflow", () => {
       { currentIds: ["a", "b"], freezeWidth: true },
     );
     expect(plan.moves).toEqual([
-      { id: "b", dx: -30, fromWidth: 70, toWidth: 70, frozen: true },
+      { id: "b", dx: -30, dy: 0, fromWidth: 70, toWidth: 70, frozen: true },
     ]);
   });
 
@@ -234,6 +240,57 @@ describe("computeReflow", () => {
     ]);
     expect(plan.exits).toEqual([]);
     expect(plan.entries).toEqual([]);
+  });
+
+  it("slides a survivor vertically when its slot moves down", () => {
+    const plan = computeReflow(
+      rectsAt([
+        ["a", 0, 0],
+        ["b", 100, 0],
+      ]),
+      rectsAt([
+        ["a", 0, 0],
+        ["b", 100, 40],
+      ]),
+      { currentIds: ["a", "b"] },
+    );
+    expect(plan.moves).toEqual([
+      { id: "b", dx: 0, dy: -40, fromWidth: 100, toWidth: 100 },
+    ]);
+    expect(plan.exits).toEqual([]);
+    expect(plan.entries).toEqual([]);
+  });
+
+  it("carries horizontal and vertical deltas in the same move", () => {
+    const plan = computeReflow(
+      rectsAt([
+        ["a", 0, 0],
+        ["b", 100, 60],
+      ]),
+      rectsAt([
+        ["a", 0, 0],
+        ["b", 130, 20],
+      ]),
+      { currentIds: ["a", "b"] },
+    );
+    expect(plan.moves).toEqual([
+      { id: "b", dx: -30, dy: 40, fromWidth: 100, toWidth: 100 },
+    ]);
+  });
+
+  it("snaps sub-pixel deltas on both axes to zero", () => {
+    const plan = computeReflow(
+      rectsAt([
+        ["a", 0, 0.2],
+        ["b", 10.2, 0],
+      ]),
+      rectsAt([
+        ["a", 0.4, 0.4],
+        ["b", 10.4, 0.3],
+      ]),
+      { currentIds: ["a", "b"] },
+    );
+    expect(plan.moves).toEqual([]);
   });
 
   it("is instant under reduced motion", () => {

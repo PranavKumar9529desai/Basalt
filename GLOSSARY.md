@@ -118,6 +118,10 @@ _Avoid_: filtered tree, expanded tree
 A tab-group mode that mounts full editors only for the active leaf and its two neighbours, representing the rest with CSS spine proxies.
 _Avoid_: stacked group, horizontal carousel
 
+**reflow**:
+The brief, single-beat motion of a keyed list's surviving entries from their previous slots to new slots when the ordered key sequence changes. Filtering, opening, closing and reordering are triggers of reflow, not separate motion concepts.
+_Avoid_: filter animation, layout animation, reorder animation
+
 ## Command model
 
 **command**:

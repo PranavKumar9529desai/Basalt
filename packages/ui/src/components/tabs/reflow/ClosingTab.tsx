@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef } from "react";
 import { Tab } from "../Tab";
 import type { TabData } from "../types";
+import { reflowDuration } from "../../../lib/reflowPlayer";
 import type { TabRect } from "./geometry";
-import { reflowDuration } from "./timing";
 
 export interface ClosingTabProps {
   tab: TabData;

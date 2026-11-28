@@ -13,6 +13,7 @@ export type RectMap = ReadonlyMap<string, TabRect>;
 export interface TabMove {
   id: string;
   dx: number;
+  dy: number;
   fromWidth: number;
   toWidth: number;
   /** Width is held at its previous value until the pointer leaves the strip. */
@@ -94,11 +95,14 @@ export function computeReflow(
     if (!before) continue;
     const rawDx = before.x - rect.x;
     const dx = Math.abs(rawDx) < EPSILON ? 0 : rawDx;
+    const rawDy = before.y - rect.y;
+    const dy = Math.abs(rawDy) < EPSILON ? 0 : rawDy;
     const toWidth = options.freezeWidth ? before.width : rect.width;
-    if (dx === 0 && toWidth === before.width) continue;
+    if (dx === 0 && dy === 0 && toWidth === before.width) continue;
     moves.push({
       id,
       dx,
+      dy,
       fromWidth: before.width,
       toWidth,
       ...(options.freezeWidth && rect.width !== before.width ? { frozen: true } : {}),
