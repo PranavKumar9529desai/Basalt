@@ -1,8 +1,9 @@
 import type { Extension } from "@codemirror/state";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { markdownLanguage } from "@codemirror/lang-markdown";
 import { matchCodeLanguage } from "./syntax/code-languages";
+import { windowedMarkdown } from "./syntax/windowed-parser";
 import { TASK_CHECKBOX_THEME, taskListPlugin } from "./input/task-list";
 import { LIVE_PREVIEW_THEME, livePreviewPlugin } from "./preview/live-preview";
 import { codeSyntaxHighlightingExtension } from "./syntax/code-highlight-style";
@@ -108,7 +109,7 @@ function readingCoreExtensions(config: ReadingSurfaceConfig): Extension[] {
 
 export function readingExtensions(config: ReadingSurfaceConfig): Extension[] {
   return [
-    markdown({
+    windowedMarkdown({
       base: markdownLanguage,
       codeLanguages: matchCodeLanguage,
       extensions: createBasaltGrammar(),

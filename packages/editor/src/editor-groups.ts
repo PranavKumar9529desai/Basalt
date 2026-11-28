@@ -12,11 +12,11 @@ import {
   indentWithTab,
 } from "@codemirror/commands";
 import {
-  markdown,
   markdownKeymap,
   markdownLanguage,
 } from "@codemirror/lang-markdown";
 import { matchCodeLanguage } from "./syntax/code-languages";
+import { windowedMarkdown } from "./syntax/windowed-parser";
 import {
   bracketMatching,
   codeFolding,
@@ -247,7 +247,7 @@ export function createEditorExtensionGroups(
   }
   return {
     base: [
-      markdown({
+      windowedMarkdown({
         base: markdownLanguage,
         codeLanguages: matchCodeLanguage,
         extensions: createBasaltGrammar(),
