@@ -69,6 +69,7 @@ import {
   buildDecorationCache,
   decorationInvalidation,
   mapDecorationCache,
+  mapWindow,
   previewDecorationStyle,
   shouldKeepPreviousBuild,
   type PreviewDecorationCache,
@@ -220,8 +221,15 @@ export const livePreviewField = StateField.define<PreviewDecorationCache>({
       endSpan("preview-window", startedAt);
       return result;
     };
-    let window = value.window;
-    let coverage = value.coverage;
+    // The cached window describes the pre-edit document. Put it in current
+    // coordinates before any path rebuilds from it; a fresh viewport effect
+    // below still takes precedence.
+    let window = tr.docChanged
+      ? mapWindow(value.window, tr.changes)
+      : value.window;
+    let coverage = tr.docChanged
+      ? mapWindow(value.coverage, tr.changes)
+      : value.coverage;
     let mode = value.mode;
     let hasFocus = value.hasFocus;
     let viewportChanged = false;

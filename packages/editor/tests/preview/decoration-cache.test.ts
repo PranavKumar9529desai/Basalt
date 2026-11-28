@@ -262,6 +262,73 @@ describe("cached preview decorations", () => {
     }
   });
 
+  it("keeps the closing fence decorated when a rebuild beats the window refresh", () => {
+    const doc = "```js\nconst x = 1;\n```";
+    const bodyEnd = doc.indexOf("const x = 1;") + "const x = 1;".length;
+    const window = { from: 0, to: bodyEnd + 1 };
+    const view = mount(doc);
+    try {
+      view.dispatch({
+        effects: setPreviewWindow.of({
+          window,
+          coverage: window,
+          mode: "window",
+        }),
+      });
+      view.dispatch({
+        changes: { from: bodyEnd - 1, insert: "x" },
+        selection: { anchor: bodyEnd },
+        effects: rebuildPreview.of(null),
+      });
+
+      const lines = view.dom.querySelectorAll(".cm-line");
+      expect(lines[1].classList.contains("cm-live-code-end")).toBe(false);
+      expect(lines[2].classList.contains("cm-live-code-end")).toBe(true);
+      expect(view.state.field(livePreviewField).window).toEqual({
+        from: 0,
+        to: bodyEnd + 2,
+      });
+    } finally {
+      unmount(view);
+    }
+  });
+
+  it("maps the window through interaction gates before the release rebuild", () => {
+    const doc = "```js\nconst x = 1;\n```";
+    const bodyEnd = doc.indexOf("const x = 1;") + "const x = 1;".length;
+
+    for (const gate of [setComposing, setPointerHold]) {
+      const view = mount(doc);
+      try {
+        view.dispatch({
+          effects: setPreviewWindow.of({
+            window: { from: 0, to: bodyEnd + 1 },
+            coverage: { from: 0, to: bodyEnd + 1 },
+            mode: "window",
+          }),
+        });
+        view.dispatch({ effects: gate.of(true) });
+        view.dispatch({
+          changes: { from: bodyEnd - 1, insert: "x" },
+          selection: { anchor: bodyEnd },
+        });
+
+        expect(view.state.field(livePreviewField).window).toEqual({
+          from: 0,
+          to: bodyEnd + 2,
+        });
+        view.dispatch({ effects: gate.of(false) });
+        expect(
+          view.dom.querySelectorAll(".cm-line")[2].classList.contains(
+            "cm-live-code-end",
+          ),
+        ).toBe(true);
+      } finally {
+        unmount(view);
+      }
+    }
+  });
+
   it("reserves a fixed-height placeholder only for an unparsed reading window", () => {
     const doc = Array.from({ length: 800 }, (_, i) => `## S ${i}\n\ntext ${i}`).join(
       "\n\n",

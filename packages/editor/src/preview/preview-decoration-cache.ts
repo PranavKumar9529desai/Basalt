@@ -119,7 +119,10 @@ export function buildDecorationCache(
   );
 }
 
-function mapWindow(window: PreviewWindow, changes: ChangeDesc): PreviewWindow {
+export function mapWindow(
+  window: PreviewWindow,
+  changes: ChangeDesc,
+): PreviewWindow {
   return {
     from: changes.mapPos(window.from, -1),
     to: changes.mapPos(window.to, 1),
