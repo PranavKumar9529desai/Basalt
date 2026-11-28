@@ -312,12 +312,39 @@ function generateCss(emitted: Dict, themes: ThemeBuild[]): string {
   }
 }
 
+/* The scrim carries the open/close cue so the palette rows stay still under the caret. */
+@keyframes palette-scrim-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes palette-scrim-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
 [data-palette][data-open] {
   animation: palette-in var(--sat-motion-fast) var(--sat-motion-ease-smooth) both;
 }
 
 [data-palette][data-closed] {
   animation: palette-out var(--sat-motion-fast) var(--sat-motion-ease-smooth) both;
+}
+
+.palette-scrim[data-open] {
+  animation: palette-scrim-in var(--sat-motion-fast) var(--sat-motion-ease-smooth) both;
+}
+
+.palette-scrim[data-closed] {
+  animation: palette-scrim-out var(--sat-motion-fast) var(--sat-motion-ease-smooth) both;
 }
 
 /* The search modal renders its own DialogContent instead of PaletteShell;
@@ -331,7 +358,9 @@ function generateCss(emitted: Dict, themes: ThemeBuild[]): string {
 
 @media (prefers-reduced-motion: reduce) {
   [data-palette][data-open],
-  [data-palette][data-closed] {
+  [data-palette][data-closed],
+  .palette-scrim[data-open],
+  .palette-scrim[data-closed] {
     animation: none;
   }
 }
