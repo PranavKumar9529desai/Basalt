@@ -361,7 +361,7 @@ function generateCss(emitted: Dict, themes: ThemeBuild[]): string {
   [data-palette][data-closed],
   .palette-scrim[data-open],
   .palette-scrim[data-closed] {
-    animation: none;
+    animation-duration: 80ms;
   }
 }
 `);
