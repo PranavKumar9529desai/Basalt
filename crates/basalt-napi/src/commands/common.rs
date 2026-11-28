@@ -173,21 +173,6 @@ pub(super) fn rewrite_moved_asset_embeds(
     Ok(rewritten.len() as u32)
 }
 
-pub(super) fn canonical_md_path(path: &str) -> std::io::Result<std::path::PathBuf> {
-    let p = basalt_types::path_utils::sanitize_path_for_fs(path);
-    let ext = p
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|e| e.to_ascii_lowercase());
-    if !matches!(ext.as_deref(), Some("md" | "excalidraw" | "canvas")) {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            "only .md, .canvas and .excalidraw files are supported",
-        ));
-    }
-    basalt_types::path_utils::canonicalize(&p)
-}
-
 pub(super) fn canonical_vault_path(state: &AppState) -> AppResult<PathBuf> {
     let session = state.session()?;
     Ok(session.path.clone())

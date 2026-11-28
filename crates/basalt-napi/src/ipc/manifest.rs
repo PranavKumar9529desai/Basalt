@@ -119,8 +119,8 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     sync_unit_ep!("get_tag_hygiene", commands::notes::tag_browse::TagHygiene, commands::get_tag_hygiene),
     sync_ep!("get_tag_notes", TagNotesArgs, Vec<String>, |st, a| commands::get_tag_notes(a.tag, a.include_descendants, st)),
     sync_unit_ep!("get_tag_records", Vec<crate::workspace::TagRecord>, commands::get_tag_records),
-    async_ep!("get_task_line", LineArgs, commands::tasks::TaskLineResult, |_st, a| {
-        commands::get_task_line(a.path, a.line_number)
+    async_ep!("get_task_line", LineArgs, commands::tasks::TaskLineResult, |st, a| {
+        commands::get_task_line(a.path, a.line_number, st)
     }),
     async_ep!("get_tasks", EmptyArgs, basalt_tables::QueryResult, |st, _a| {
         commands::get_tasks(None, st)
