@@ -2,12 +2,9 @@ import {
   commandDeclaration,
   type CommandDeclaration,
 } from "@workspace/commands";
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { resetSettings } from "../../features/settings";
-import {
-  requestObsidianImport,
-  type ObsidianImportStatus,
-} from "../../features/onboarding";
+import { requestObsidianImport } from "../../features/onboarding";
 
 export function onboardingCommandDeclarations(): CommandDeclaration[] {
   return [
@@ -21,14 +18,13 @@ export function onboardingCommandDeclarations(): CommandDeclaration[] {
       available: () => true,
       action: async () => {
         try {
-          const status = await invoke<ObsidianImportStatus>("plan_obsidian_import", {
-            force: false,
-          });
+          const status = await queries
+            .plan_obsidian_import({ force: false })
+            .then(expectSuccess);
           if (status.state !== "applied") return;
-          const report = await invoke<{ removed: string[]; preserved: string[] }>(
-            "revert_obsidian_import",
-            { expected_generation: status.generation },
-          );
+          const report = await queries
+            .revert_obsidian_import({ expected_generation: status.generation })
+            .then(expectSuccess);
           resetSettings(report.removed);
         } catch (error) {
           console.error("Failed to revert Obsidian settings import:", error);

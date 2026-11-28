@@ -7,7 +7,7 @@ import {
 } from "react";
 import type { Edge, ReactFlowInstance } from "@xyflow/react";
 import type { ViewTabInfo } from "@workspace/views";
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { isCanvasPath } from "@workspace/ui";
 import {
   markCanvasStage,
@@ -64,7 +64,9 @@ export function useCanvasLoader({
     let cancelled = false;
     (async () => {
       try {
-        const json: string = await invoke("open_canvas", { path: tab.path });
+        const json: string = await queries
+          .open_canvas({ path: tab.path })
+          .then(expectSuccess);
         const doc = runCanvasSpan("JSON.parse", () => JSON.parse(json));
         markCanvasStage("JSON.parse");
         const mapped = runCanvasSpan("mapToXYFlow", () => mapToXYFlow(doc));
@@ -72,17 +74,23 @@ export function useCanvasLoader({
         if (cancelled) return;
         nodesRef.current = mapped.nodes;
         edgesRef.current = mapped.edges;
-        pendingReadyRef.current = { path: tab.path, count: mapped.nodes.length };
+        pendingReadyRef.current = {
+          path: tab.path,
+          count: mapped.nodes.length,
+        };
         setNodes(mapped.nodes);
         setEdges(mapped.edges);
         loadedRef.current = true;
         markLoaded(tab.path);
         // A search hit addresses a card by its flattened body line (`canvas_anchor`).
         if (tab.line === undefined) return;
-        const anchorId = await invoke<string | null>("canvas_anchor", {
-          content: json,
-          line: tab.line,
-        }).catch(() => null);
+        const anchorId = await queries
+          .canvas_anchor({
+            content: json,
+            line: tab.line,
+          })
+          .then(expectSuccess)
+          .catch(() => null);
         if (cancelled || !anchorId) return;
         if (!mapped.nodes.some((node) => node.id === anchorId)) return;
         reactFlowRef.current.fitView({
@@ -97,7 +105,16 @@ export function useCanvasLoader({
     return () => {
       cancelled = true;
     };
-  }, [tab.path, tab.line, markLoaded, nodesRef, edgesRef, setNodes, setEdges, loadedRef]);
+  }, [
+    tab.path,
+    tab.line,
+    markLoaded,
+    nodesRef,
+    edgesRef,
+    setNodes,
+    setEdges,
+    loadedRef,
+  ]);
 
   useEffect(() => {
     const pending = pendingReadyRef.current;

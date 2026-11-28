@@ -1,5 +1,5 @@
 import { getPinnedCommands } from "@workspace/commands";
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { viewStateRegistry } from "@workspace/views";
 import { useEffect, useRef } from "react";
 import { useGraphPersistedStatesStore } from "../../features/graph";
@@ -29,7 +29,9 @@ const ownerSnapshotReader: WorkspaceSnapshotReader = (() => {
         version: 1,
         tabs: useTabsStore.getState().toWorkspaceSnapshot(),
         pinnedCommands: getPinnedCommands(),
-        treeExpandedFolders: Array.from(useVaultTreeStore.getState().openFolders),
+        treeExpandedFolders: Array.from(
+          useVaultTreeStore.getState().openFolders,
+        ),
         graphStates: { ...useGraphPersistedStatesStore.getState().states },
         recentTemplates: [...useTemplatePickerStore.getState().recentTemplates],
         recentFiles: [...useRecentsStore.getState().paths],
@@ -46,10 +48,14 @@ const ownerSnapshotReader: WorkspaceSnapshotReader = (() => {
 
 const snapshotSink: WorkspaceSnapshotWriterSink = {
   async write(snapshot, options) {
-    await invoke<void>("save_workspace_snapshot", {
-      snapshot,
-      immediate: options.immediate,
-    });
+    await queries
+      .save_workspace_snapshot({
+        snapshot: snapshot as unknown as Parameters<
+          typeof queries.save_workspace_snapshot
+        >[0]["snapshot"],
+        immediate: options.immediate,
+      })
+      .then(expectSuccess);
   },
 };
 
@@ -64,7 +70,9 @@ async function harvestViewStates(): Promise<void> {
     const tabPath = currentTabs[tabId]?.path;
     if (tabPath && !tabPath.startsWith("view://")) {
       mementoWrites.push(
-        invoke<void>("save_file_memento", { path: tabPath, memento: vs }),
+        queries
+          .save_file_memento({ path: tabPath, memento: vs })
+          .then(expectSuccess),
       );
     }
   }

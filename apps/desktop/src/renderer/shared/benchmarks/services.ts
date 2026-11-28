@@ -10,7 +10,7 @@
 import {
   expectSuccess,
   hostCommands,
-  invoke,
+  queries,
   setIpcTimingListener,
 } from "@workspace/platform";
 import { isCanvasPath, isMarkdownPath } from "@workspace/ui";
@@ -92,7 +92,7 @@ async function removeStaleFixture(name: string): Promise<void> {
   }
   for (const onDisk of candidates) {
     try {
-      await invoke("delete_paths", { paths: [onDisk] });
+      await queries.delete_paths({ paths: [onDisk] }).then(expectSuccess);
     } catch {
       // not present (or not a note) — nothing to clean
     }
@@ -108,18 +108,18 @@ async function createFixtureOnDisk(
   // an untitled `.canvas` (returns the absolute path) and save_canvas writes
   // the fixture payload (validated as JSON Canvas).
   if (isCanvasPath(name)) {
-    const created = await invoke<{ path: string; name: string }>(
-      "create_untitled_canvas",
-      { parent: null },
-    );
-    await invoke("save_canvas", { path: created.path, content });
+    const created = await queries
+      .create_untitled_canvas({ parent: null })
+      .then(expectSuccess);
+    await queries
+      .save_canvas({ path: created.path, content })
+      .then(expectSuccess);
     return created.path;
   }
-  const created = await invoke<{ path: string; name: string }>(
-    "create_note",
-    { name, parent: null },
-  );
-  await invoke("save_note", { path: created.path, content });
+  const created = await queries
+    .create_note({ name, parent: null })
+    .then(expectSuccess);
+  await queries.save_note({ path: created.path, content }).then(expectSuccess);
   return created.path;
 }
 
@@ -151,7 +151,7 @@ export const benchServices: BenchServices = {
     if (tab) {
       useTabsStore.getState().closeTab(tab.id, { force: true });
     }
-    await invoke<boolean>("delete_paths", { paths: [path] });
+    await queries.delete_paths({ paths: [path] }).then(expectSuccess);
   },
 
   async openViewTab(viewType, title) {
@@ -190,7 +190,9 @@ export async function writeReport(
   fileName: string,
   contents: string,
 ): Promise<string> {
-  return invoke<string>("write_dev_report", { file_name: fileName, contents });
+  return queries
+    .write_dev_report({ file_name: fileName, contents })
+    .then(expectSuccess);
 }
 
 let traceConfigured = false;
@@ -201,9 +203,12 @@ export function ensureBenchTraceConfigured(): void {
   traceConfigured = true;
   benchTrace.configureAdapters({
     enableRustTrace: async (enabled) => {
-      await invoke("bench_trace_enable", { enabled });
+      await queries.bench_trace_enable({ enabled }).then(expectSuccess);
     },
-    drainRustSpans: () => invoke<RustIpcSpan[]>("bench_trace_drain"),
+    drainRustSpans: () =>
+      queries.bench_trace_drain().then(expectSuccess) as unknown as Promise<
+        RustIpcSpan[]
+      >,
     sampleProcessMetrics: async () =>
       expectSuccess(
         await hostCommands.get_process_metrics(),
@@ -212,27 +217,25 @@ export function ensureBenchTraceConfigured(): void {
   });
 }
 
-const SURFACE_TRACE_META: Record<
-  string,
-  { fileName: string; title: string }
-> = {
-  "note-open": {
-    fileName: "note-open-trace.md",
-    title: "Note Open — End-to-End Trace",
-  },
-  canvas: {
-    fileName: "canvas-trace.md",
-    title: "Canvas — End-to-End Trace",
-  },
-  drawing: {
-    fileName: "drawing-trace.md",
-    title: "Drawing — End-to-End Trace",
-  },
-  graph: {
-    fileName: "graph-trace.md",
-    title: "Graph — End-to-End Trace",
-  },
-};
+const SURFACE_TRACE_META: Record<string, { fileName: string; title: string }> =
+  {
+    "note-open": {
+      fileName: "note-open-trace.md",
+      title: "Note Open — End-to-End Trace",
+    },
+    canvas: {
+      fileName: "canvas-trace.md",
+      title: "Canvas — End-to-End Trace",
+    },
+    drawing: {
+      fileName: "drawing-trace.md",
+      title: "Drawing — End-to-End Trace",
+    },
+    graph: {
+      fileName: "graph-trace.md",
+      title: "Graph — End-to-End Trace",
+    },
+  };
 
 /** Flush any surface-specific companion trace report after a benchmark run. */
 export async function flushSurfaceTrace(surfaceId: string): Promise<void> {

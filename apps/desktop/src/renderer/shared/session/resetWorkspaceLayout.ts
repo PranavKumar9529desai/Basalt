@@ -1,4 +1,4 @@
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 
 import type { WorkspaceSnapshot } from "../../features/vault/types";
 
@@ -16,13 +16,25 @@ import type { WorkspaceSnapshot } from "../../features/vault/types";
 export async function resetWorkspaceLayout(): Promise<void> {
   let snapshot: WorkspaceSnapshot | undefined;
   try {
-    snapshot = await invoke<WorkspaceSnapshot>("get_workspace_snapshot");
+    snapshot = (await queries
+      .get_workspace_snapshot()
+      .then(expectSuccess)) as unknown as WorkspaceSnapshot;
   } catch (error) {
     // No vault open, or the core is gone — still write a clean record; the
     // endpoint creates one when the vault resolves.
-    console.warn("[boot] could not read the persisted workspace; writing a fresh one", error);
+    console.warn(
+      "[boot] could not read the persisted workspace; writing a fresh one",
+      error,
+    );
   }
 
   const { tabs: _dropped, ...rest } = snapshot ?? { version: 1 };
-  await invoke<void>("save_workspace_snapshot", { snapshot: rest, immediate: true });
+  await queries
+    .save_workspace_snapshot({
+      snapshot: rest as Parameters<
+        typeof queries.save_workspace_snapshot
+      >[0]["snapshot"],
+      immediate: true,
+    })
+    .then(expectSuccess);
 }

@@ -1,19 +1,44 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { commandService } from "@workspace/commands";
 import { switchVaultOrchestrated } from "../shared/session";
 import { VaultProfile } from "./VaultProfile";
-
-vi.mock("@workspace/platform", () => ({
-  invoke: vi.fn(async (cmd: string) =>
-    cmd === "list_vaults"
-      ? [
-          { id: "a", path: "/vaults/a", name: "vault-a", last_opened: 2 },
-          { id: "b", path: "/vaults/b", name: "vault-b", last_opened: 1 },
-        ]
-      : null,
-  ),
+const { mockQueries } = vi.hoisted(() => ({
+  mockQueries: () => {
+    const hostCall = vi.fn<
+      (endpoint: string, args?: unknown) => Promise<unknown>
+    >(async (cmd) =>
+      cmd === "list_vaults"
+        ? [
+            { id: "a", path: "/vaults/a", name: "vault-a", last_opened: 2 },
+            { id: "b", path: "/vaults/b", name: "vault-b", last_opened: 1 },
+          ]
+        : [],
+    );
+    return new Proxy(
+      {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+      {
+        get(_target, endpoint: string) {
+          return (...args: unknown[]) =>
+            hostCall(endpoint, ...args).then((value) => ({ ok: true, value }));
+        },
+      },
+    );
+  },
 }));
+
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    queries: mockQueries(),
+  };
+});
 
 vi.mock("@workspace/views", () => ({
   useViewServices: () => ({ vaultPath: "/vaults/a" }),

@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 
 let systemFontsRequest: Promise<string[]> | undefined;
 
 function loadSystemFonts(): Promise<string[]> {
-  systemFontsRequest ??= invoke<string[]>("get_system_fonts");
+  systemFontsRequest ??= queries.get_system_fonts().then(expectSuccess);
   return systemFontsRequest;
 }
 

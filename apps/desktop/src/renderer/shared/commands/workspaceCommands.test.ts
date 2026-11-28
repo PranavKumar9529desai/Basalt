@@ -10,10 +10,29 @@ import {
 } from "../../features/tabs";
 import { dockCommandDeclarations } from "./dockCommands";
 import { workspaceCommandDeclarations } from "./workspaceCommands";
-
-vi.mock("@workspace/platform", () => ({
-  invoke: vi.fn().mockResolvedValue(undefined),
+const { mockQueries } = vi.hoisted(() => ({
+  mockQueries: () => {
+    const hostCall = vi.fn<
+      (endpoint: string, args?: unknown) => Promise<unknown>
+    >(async () => []);
+    return new Proxy(
+      {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+      {
+        get(_target, endpoint: string) {
+          return (...args: unknown[]) =>
+            hostCall(endpoint, ...args).then((value) => ({ ok: true, value }));
+        },
+      },
+    );
+  },
 }));
+
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    queries: mockQueries(),
+  };
+});
 
 describe("workspace tab commands", () => {
   beforeEach(() => {

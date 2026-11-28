@@ -2,16 +2,35 @@ import { commandService } from "@workspace/commands";
 import { declareForTest } from "./testUtils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { BenchmarkEntry } from "@workspace/benchmarks";
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
+  return {
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
 
 const {
-  invokeMock,
   writeReportMock,
   flushTraceMock,
   disposePaneMock,
   getBenchmarksMock,
   benchSessionMock,
 } = vi.hoisted(() => ({
-  invokeMock: vi.fn(),
   writeReportMock: vi.fn(),
   flushTraceMock: vi.fn(),
   disposePaneMock: vi.fn(),
@@ -23,11 +42,13 @@ vi.mock("@workspace/benchmarks", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@workspace/benchmarks")>()),
   getBenchmarks: getBenchmarksMock,
 }));
-vi.mock("@workspace/platform", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@workspace/platform")>()),
-  invoke: invokeMock,
-  hostCommands: { host_bench_session: benchSessionMock },
-}));
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    hostCommands: { host_bench_session: benchSessionMock },
+    queries: mockQueries(),
+  };
+});
 vi.mock("../benchmarks/services", () => ({
   benchServices: {
     openFixtureTab: vi.fn(),
@@ -98,8 +119,8 @@ const { runBenchSuite, devBenchmarkCommandDeclarations } = await import(
 
 describe("runBenchSuite", () => {
   beforeEach(() => {
-    invokeMock.mockReset();
-    invokeMock.mockResolvedValue(undefined);
+    hostCall.mockReset();
+    hostCall.mockResolvedValue(undefined);
     benchSessionMock.mockReset();
     benchSessionMock.mockResolvedValue({ ok: true, value: undefined });
     writeReportMock.mockReset();
@@ -134,10 +155,9 @@ describe("runBenchSuite", () => {
   });
 
   it("persists a throwing DirectSpec into its report and the combined summary", async () => {
-    const outcome = await runBenchSuite(
-      [declarativeEntry(), throwingEntry()],
-      { writeSummary: true },
-    );
+    const outcome = await runBenchSuite([declarativeEntry(), throwingEntry()], {
+      writeSummary: true,
+    });
 
     const byFile = reports();
     expect(byFile.get("bench-boom.md")).toContain("direct exploded");

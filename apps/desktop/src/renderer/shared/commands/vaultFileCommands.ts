@@ -4,16 +4,12 @@ import {
   type CommandPaletteOption,
   type CommandPaletteStep,
 } from "@workspace/commands";
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { basename, dirname, type LeafMode } from "@workspace/ui";
 import { joinPath } from "@workspace/utils";
 import { resolveIcon } from "@workspace/ui/components/icons";
 import { createElement } from "react";
-import {
-  refreshVaultTree,
-  useVaultTreeStore,
-  type CreateNoteResult,
-} from "../../features/vault";
+import { refreshVaultTree, useVaultTreeStore } from "../../features/vault";
 import { absoluteVaultPath } from "../actions/absoluteVaultPath";
 import { repointPaths } from "../actions/repointPaths";
 import { openNote, revealFolder } from "../actions/workspaceActions";
@@ -41,9 +37,11 @@ async function createNote(mode: LeafMode): Promise<void> {
   await withActiveNote(
     "[vaultFileCommands] create_untitled_note failed:",
     async (note) => {
-      const result = await invoke<CreateNoteResult>("create_untitled_note", {
-        parent: dirname(note.path) || null,
-      });
+      const result = await queries
+        .create_untitled_note({
+          parent: dirname(note.path) || null,
+        })
+        .then(expectSuccess);
       if (!result) return;
       await refreshVaultTree();
       await openNote(result.path, { mode, renameOnOpen: true });
@@ -58,7 +56,9 @@ async function createFolder(): Promise<void> {
     useVaultTreeStore.getState().treeIndex.isKnownPath(at(candidate)),
   );
   try {
-    await invoke("create_folder", { name, parent: parent || null });
+    await queries
+      .create_folder({ name, parent: parent || null })
+      .then(expectSuccess);
     await refreshVaultTree();
     useVaultTreeStore.getState().openFolder(at(name));
   } catch (err) {
@@ -67,21 +67,23 @@ async function createFolder(): Promise<void> {
 }
 
 async function moveActiveNote(destination: string): Promise<void> {
-  await withActiveNote("[vaultFileCommands] move_paths failed:", async (note) => {
-    const source = note.path;
-    const to = joinPath(destination, basename(source));
-    if (to === source) return;
-    await repointPaths(
-      async () => {
-        await invoke("move_paths", {
-          source_paths: [source],
-          destination_rel_path: destination || null,
-        });
+  await withActiveNote(
+    "[vaultFileCommands] move_paths failed:",
+    async (note) => {
+      const source = note.path;
+      const to = joinPath(destination, basename(source));
+      if (to === source) return;
+      await repointPaths(async () => {
+        await queries
+          .move_paths({
+            source_paths: [source],
+            destination_rel_path: destination || null,
+          })
+          .then(expectSuccess);
         return [{ from: source, to }];
-      },
-      refreshVaultTree,
-    );
-  });
+      }, refreshVaultTree);
+    },
+  );
 }
 
 function folderOption(id: string, name: string): CommandPaletteOption {

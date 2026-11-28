@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import type { AppliedSettingsReport, ObsidianImportStatus } from "./types";
 
 interface OnboardingState {
@@ -31,9 +31,11 @@ export async function requestObsidianImport(
   expectedVaultPath?: string,
 ): Promise<ObsidianImportStatus | null> {
   try {
-    const status = await invoke<ObsidianImportStatus>("plan_obsidian_import", {
-      force,
-    });
+    const status = await queries
+      .plan_obsidian_import({
+        force,
+      })
+      .then(expectSuccess);
     if (
       expectedVaultPath &&
       status.state === "pending" &&
@@ -57,10 +59,12 @@ export async function applyObsidianImport(
   store.setBusy(true);
   store.setError(null);
   try {
-    const report = await invoke<AppliedSettingsReport>("apply_obsidian_import", {
-      expected_generation: store.status.generation,
-      force: store.force,
-    });
+    const report = await queries
+      .apply_obsidian_import({
+        expected_generation: store.status.generation,
+        force: store.force,
+      })
+      .then(expectSuccess);
     onApplied(report);
     store.setStatus(null);
     store.setDontAskAgain(false);
@@ -77,9 +81,11 @@ export async function dismissObsidianImport(): Promise<void> {
   if (store.dontAskAgain) {
     store.setBusy(true);
     try {
-      await invoke("dismiss_obsidian_import", {
-        expected_generation: store.status.generation,
-      });
+      await queries
+        .dismiss_obsidian_import({
+          expected_generation: store.status.generation,
+        })
+        .then(expectSuccess);
     } catch (error) {
       store.setError(String(error));
       store.setBusy(false);

@@ -1,5 +1,5 @@
 import { createFileRoute, defer } from "@tanstack/react-router";
-import { bulk, invoke } from "@workspace/platform";
+import { bulk, expectSuccess, queries } from "@workspace/platform";
 import { bootstrapSession } from "../shared/session/bootstrapSession";
 import { reconcileRestoredTabs } from "../shared/session/reconcileRestoredTabs";
 import { ttiMark } from "../app-shell/tti";
@@ -15,17 +15,18 @@ export interface LoaderData {
 /** Sidebar seed: the loader's `get_vault_tree` bytes, decoded before first
  * render so the first commit already carries the file tree. Fired in
  * parallel with `boot` — on a warm vault the cache-loader thread published
- * those bytes seconds before the invoke arrives (TTI report: bytes ready
- * ~2.6 s, invoke ~9.2 s), so this is a ~17 ms IPC round trip; on a cold
- * vault the same invoke walks. */
+ * those bytes seconds before the request arrives (TTI report: bytes ready
+ * ~2.6 s, request ~9.2 s), so this is a ~17 ms IPC round trip; on a cold
+ * vault the same request walks. */
 async function loadTreeSeed(
   bootPromise: Promise<BootResult>,
   earlyRawPromise?: Promise<ArrayBuffer | ArrayBufferView | null>,
 ): Promise<FlatTreeNode[]> {
   const boot = await bootPromise;
   if (!boot.vault_path) return [];
-  let raw: ArrayBuffer | ArrayBufferView | null =
-    earlyRawPromise ? await earlyRawPromise : null;
+  let raw: ArrayBuffer | ArrayBufferView | null = earlyRawPromise
+    ? await earlyRawPromise
+    : null;
   if (!raw) {
     const outcome = await bulk.get_vault_tree();
     if (!outcome.ok) {
@@ -57,9 +58,14 @@ export const Route = createFileRoute("/")({
     delete (window as unknown as { __BASALT_EARLY_IPC__?: unknown })
       .__BASALT_EARLY_IPC__;
 
-    const bootPromise = early?.bootPromise
-      ? early.bootPromise.then((res) => res ?? invoke<BootResult>("boot"))
-      : invoke<BootResult>("boot");
+    const fetchBoot = (): Promise<BootResult> =>
+      queries
+        .boot()
+        .then(expectSuccess)
+        .then((raw) => raw as unknown as BootResult);
+    const bootPromise: Promise<BootResult> = early?.bootPromise
+      ? early.bootPromise.then((res) => res ?? fetchBoot())
+      : fetchBoot();
     const treePromise = defer(loadTreeSeed(bootPromise, early?.treePromise));
 
     const boot = await bootPromise;
@@ -67,7 +73,6 @@ export const Route = createFileRoute("/")({
 
     // Pure domain hydration (ADR-077) — takes <1ms
     bootstrapSession(boot);
-
 
     return {
       boot,

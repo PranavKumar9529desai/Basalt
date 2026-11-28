@@ -1,5 +1,5 @@
 import { DisposableStore } from "@workspace/utils";
-import { invoke, listen } from "@workspace/platform";
+import { expectSuccess, listen, queries } from "@workspace/platform";
 import type { AppEventHandler, EventPayloadMap, EventTopic } from "./types";
 import type { IndexingProgressPayload } from "../../features/vault/types";
 import {
@@ -9,11 +9,6 @@ import {
 import { registerVaultOwners } from "./vaultOwners";
 import { useIndexingStore } from "../../features/vault";
 import { flushBeforeQuit } from "../actions/quitFlush";
-
-interface VaultRevisionSnapshot {
-  generation: number;
-  revision: number;
-}
 
 export class AppEventBridge {
   private static instance: AppEventBridge | null = null;
@@ -139,9 +134,12 @@ export class AppEventBridge {
 
   private async pullVaultRevision(): Promise<void> {
     try {
-      const host = await invoke<VaultRevisionSnapshot>("get_vault_revision");
+      const host = await queries.get_vault_revision().then(expectSuccess);
       if (!this.initialized || !this.ingress) return;
-      this.ingress.reconcile(host);
+      this.ingress.reconcile({
+        generation: Number(host.generation),
+        revision: Number(host.revision),
+      });
     } catch (err) {
       console.error("[AppEventBridge] get_vault_revision failed:", err);
     }

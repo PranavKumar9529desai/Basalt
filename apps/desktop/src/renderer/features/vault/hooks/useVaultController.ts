@@ -37,7 +37,7 @@ export interface UseVaultControllerOptions {
   refreshTree: () => Promise<void>;
   onFileOpen?: (node: FlatTreeNode, mode: LeafMode) => void;
   /**
-   * Performs the whole move — backend invoke, repoint, tree refresh — and
+   * Performs the whole move — backend call, repoint, tree refresh — and
    * reports whether it succeeded. Cross-feature wiring belongs to the caller;
    * this hook must stay tabs-free.
    */
@@ -46,7 +46,7 @@ export interface UseVaultControllerOptions {
     destinationRelPath: string,
   ) => Promise<boolean>;
   /**
-   * Rename a node in place. The caller owns the backend invoke, tree refresh,
+   * Rename a node in place. The caller owns the backend call, tree refresh,
    * tab repointing, and (for folders) opening the renamed folder. This hook
    * only resolves the target and routes the new name.
    */

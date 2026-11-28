@@ -31,13 +31,36 @@ vi.mock("../../features/vault/hooks/useVaultMutations", () => ({
 vi.mock("../../features/vault/hooks/useVaultController", () => ({
   useVaultController: vi.fn(),
 }));
-vi.mock("@workspace/platform", () => ({
-  invoke: vi.fn(),
-}));
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    queries: mockQueries(),
+  };
+});
 
 import { useVaultMutations } from "../../features/vault";
 import { useVaultController } from "../../features/vault";
-import { invoke } from "@workspace/platform";
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
+  return {
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
 
 interface EditorInterface {
   activeNote: { path: string; name: string } | null;
@@ -67,7 +90,9 @@ interface CapturedControllerOpts {
 }
 
 function makeEditor(
-  overrides: Partial<Pick<EditorInterface, "activeNote" | "activeNoteTab">> = {},
+  overrides: Partial<
+    Pick<EditorInterface, "activeNote" | "activeNoteTab">
+  > = {},
 ): MockEditor {
   return {
     activeNote: null,
@@ -92,9 +117,7 @@ function setup(opts: SetupOpts = {}) {
   );
   const editor = makeEditor(opts.editor);
 
-  const movePaths = vi
-    .fn()
-    .mockResolvedValue(opts.moveSucceeds ?? true);
+  const movePaths = vi.fn().mockResolvedValue(opts.moveSucceeds ?? true);
   vi.mocked(useVaultMutations).mockReturnValue({
     pendingDeletePaths: opts.pendingDeletePaths ?? [],
     movePaths,
@@ -181,7 +204,7 @@ describe("useWorkspace", () => {
       const { result, refreshTree, tabIds } = setup({
         tabs: [{ path: "old.md" }],
       });
-      vi.mocked(invoke).mockResolvedValue({
+      vi.mocked(hostCall).mockResolvedValue({
         path: "renamed.md",
         name: "renamed",
         updated_files: ["other.md"],
@@ -202,7 +225,7 @@ describe("useWorkspace", () => {
       const { result, refreshTree, tabIds } = setup({
         tabs: [{ path: "old.md" }],
       });
-      vi.mocked(invoke).mockRejectedValue(
+      vi.mocked(hostCall).mockRejectedValue(
         new Error("a note named 'old' already exists"),
       );
 
@@ -229,7 +252,7 @@ describe("useWorkspace", () => {
           { path: "other/c.md" },
         ],
       });
-      vi.mocked(invoke).mockResolvedValue({
+      vi.mocked(hostCall).mockResolvedValue({
         path: "renamed-src",
         name: "renamed-src",
         updated_files: [],
@@ -351,11 +374,7 @@ describe("useWorkspace", () => {
   describe("handleConfirmDeleteWithTabs", () => {
     it("closes tabs by path match after confirming delete", async () => {
       const { result, handleConfirmDelete, tabIds } = setup({
-        tabs: [
-          { path: "del/a.md" },
-          { path: "keep.md" },
-          { path: "del/b.md" },
-        ],
+        tabs: [{ path: "del/a.md" }, { path: "keep.md" }, { path: "del/b.md" }],
         pendingDeletePaths: ["del/a.md", "del/b.md"],
       });
 

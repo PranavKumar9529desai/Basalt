@@ -1,4 +1,4 @@
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 
 /**
  * Clock bridge between the webview and the Rust process clock.
@@ -36,13 +36,19 @@ export async function readClockAnchor(): Promise<ClockReading> {
   const residuals: number[] = [];
   for (let i = 0; i < 2; i++) {
     try {
-      const a = await invoke<ClockAnchor>("get_clock_anchor");
+      const a = await queries.get_clock_anchor().then(expectSuccess);
       if (!a.process_epoch_ms) break;
-      anchor = a;
+      anchor = {
+        ...a,
+        process_epoch_ms: Number(a.process_epoch_ms),
+        uptime_ms: Number(a.uptime_ms),
+        exec_to_main_ms:
+          a.exec_to_main_ms === null ? null : Number(a.exec_to_main_ms),
+      };
       residuals.push(
         performance.timeOrigin +
           performance.now() -
-          (a.process_epoch_ms + a.uptime_ms),
+          (anchor.process_epoch_ms + anchor.uptime_ms),
       );
     } catch {
       break; // older backend without the command

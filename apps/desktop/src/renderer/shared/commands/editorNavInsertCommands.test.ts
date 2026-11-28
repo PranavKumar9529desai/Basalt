@@ -1,18 +1,41 @@
 import { declareForTest } from "./testUtils";
 import { EditorView } from "@codemirror/view";
 import { commandService } from "@workspace/commands";
-import { invoke } from "@workspace/platform";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { editorControllerRegistry } from "../../features/editor";
 import { getSetting } from "../../features/settings";
 import { useTabsStore } from "../../features/tabs";
 import { editorNavInsertCommandDeclarations } from "./editorNavInsertCommands";
 import { mountActiveEditor } from "./testUtils";
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
+  return {
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
 
-vi.mock("@workspace/platform", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@workspace/platform")>()),
-  invoke: vi.fn().mockResolvedValue(undefined),
-}));
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    queries: mockQueries(),
+  };
+});
 
 if (typeof Range !== "undefined" && !Range.prototype.getClientRects) {
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
@@ -34,7 +57,11 @@ describe("editor navigation and insertion commands", () => {
     editorControllerRegistry.unregister(PANE_ID);
     view.destroy();
     document.body.innerHTML = "";
-    useTabsStore.setState({ tabs: {}, root: undefined, activePaneId: undefined });
+    useTabsStore.setState({
+      tabs: {},
+      root: undefined,
+      activePaneId: undefined,
+    });
   });
 
   it("editor:jump-to-heading offers the active note's headings and jumps to the chosen one", async () => {
@@ -55,7 +82,9 @@ describe("editor navigation and insertion commands", () => {
   it("editor:jump-to-heading lists headings far below the initial viewport", async () => {
     editorControllerRegistry.unregister(PANE_ID);
     view.destroy();
-    const filler = Array.from({ length: 2000 }, (_, i) => `line ${i}`).join("\n");
+    const filler = Array.from({ length: 2000 }, (_, i) => `line ${i}`).join(
+      "\n",
+    );
     view = mountActiveEditor(`# Alpha\n${filler}\n## Deep heading`, PANE_ID);
 
     const options = await commandService
@@ -70,7 +99,9 @@ describe("editor navigation and insertion commands", () => {
     view = mountActiveEditor("just a paragraph", PANE_ID);
 
     expect(commandService.isAvailable("editor:jump-to-heading")).toBe(false);
-    expect(commandService.getPaletteStep("editor:jump-to-heading")).toBeUndefined();
+    expect(
+      commandService.getPaletteStep("editor:jump-to-heading"),
+    ).toBeUndefined();
   });
 
   it("editor:insert-date inserts the local date at the cursor", () => {
@@ -102,15 +133,19 @@ describe("editor navigation and insertion commands", () => {
 
     expect(commandService.isAvailable("editor:insert-date")).toBe(false);
     expect(commandService.execute("editor:insert-date")).toBe(false);
-    expect(view.state.doc.toString()).toBe("# Alpha\n\ntext\n## Beta section\nmore");
+    expect(view.state.doc.toString()).toBe(
+      "# Alpha\n\ntext\n## Beta section\nmore",
+    );
   });
 
   it("editor:toggle-readable-line-length toggles the canonical setting and persists it", () => {
     const before = getSetting("readableLineLength");
 
-    expect(commandService.execute("editor:toggle-readable-line-length")).toBe(true);
+    expect(commandService.execute("editor:toggle-readable-line-length")).toBe(
+      true,
+    );
     expect(getSetting("readableLineLength")).toBe(!before);
-    expect(invoke).toHaveBeenCalledWith("set_setting", {
+    expect(hostCall).toHaveBeenCalledWith("set_setting", {
       key: "readableLineLength",
       value: !before,
     });
@@ -124,7 +159,7 @@ describe("editor navigation and insertion commands", () => {
 
     expect(commandService.execute("editor:toggle-spellcheck")).toBe(true);
     expect(getSetting("spellcheck")).toBe(!before);
-    expect(invoke).toHaveBeenCalledWith("set_setting", {
+    expect(hostCall).toHaveBeenCalledWith("set_setting", {
       key: "spellcheck",
       value: !before,
     });

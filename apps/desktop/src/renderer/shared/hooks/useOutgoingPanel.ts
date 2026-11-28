@@ -9,7 +9,7 @@
  * outgoing accordion is pane-level state: it survives note switches, and it
  * starts collapsed, matching the Obsidian pane.
  */
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { pathWithoutExt } from "@workspace/ui";
 import { useEffect, useRef, useState } from "react";
 import { useActiveNote } from "./useActiveNote";
@@ -57,10 +57,7 @@ export interface OutgoingPanel {
   /** The note the panel currently shows — frozen path while pinned. */
   targetPath: string | null;
   toggleUnlinked: () => void;
-  onLinkMatch: (
-    match: OutgoingUnlinkedMatch,
-    file: string,
-  ) => Promise<boolean>;
+  onLinkMatch: (match: OutgoingUnlinkedMatch, file: string) => Promise<boolean>;
 }
 
 export function useOutgoingPanel(): OutgoingPanel {
@@ -116,9 +113,11 @@ export function useOutgoingPanel(): OutgoingPanel {
       return;
     }
     let current = true;
-    invoke<OutgoingUnlinkedMatch[]>("get_outgoing_unlinked_mentions", {
-      path: targetPath,
-    })
+    queries
+      .get_outgoing_unlinked_mentions({
+        path: targetPath,
+      })
+      .then(expectSuccess)
       .then((matches) => {
         if (current) setUnlinkedMentions(matches);
       })
@@ -161,8 +160,7 @@ export function useOutgoingPanel(): OutgoingPanel {
       entries.filter(
         (entry) =>
           !(
-            entry.line === match.line &&
-            entry.startColumn === match.startColumn
+            entry.line === match.line && entry.startColumn === match.startColumn
           ),
       ),
     );

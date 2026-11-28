@@ -1,6 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type * as CommandsModule from "@workspace/commands";
-import { invoke } from "@workspace/platform";
 
 import {
   flushWorkspaceSaveNow,
@@ -11,14 +9,36 @@ import { useGraphPersistedStatesStore } from "../../features/graph";
 import { useTemplatePickerStore } from "../../features/templates";
 import { useRecentsStore } from "../../features/tabs";
 import { useVaultTreeStore } from "../../features/vault";
-
-vi.mock("@workspace/platform", () => ({
-  invoke: vi.fn(() => Promise.resolve()),
-}));
-vi.mock("@workspace/commands", async (importOriginal) => {
-  const actual = await importOriginal<typeof CommandsModule>();
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
   return {
-    ...actual,
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
+
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    queries: mockQueries(),
+  };
+});
+vi.mock("@workspace/commands", async () => {
+  return {
     getPinnedCommands: () => ["command.pin"],
   };
 });
@@ -26,7 +46,7 @@ vi.mock("@workspace/commands", async (importOriginal) => {
 describe("workspace snapshot persistence", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    vi.mocked(invoke).mockClear();
+    vi.mocked(hostCall).mockClear();
     withHydrationLock(() => {
       initWorkspaceSnapshot();
       useVaultTreeStore.getState().setOpenFolders([]);
@@ -54,8 +74,8 @@ describe("workspace snapshot persistence", () => {
 
     await vi.advanceTimersByTimeAsync(1000);
 
-    expect(invoke).toHaveBeenCalledTimes(1);
-    expect(invoke).toHaveBeenCalledWith("save_workspace_snapshot", {
+    expect(hostCall).toHaveBeenCalledTimes(1);
+    expect(hostCall).toHaveBeenCalledWith("save_workspace_snapshot", {
       immediate: false,
       snapshot: expect.objectContaining({
         version: 1,
@@ -95,9 +115,8 @@ describe("workspace snapshot persistence", () => {
     ]);
     expect(useRecentsStore.getState().paths).toEqual(["a.md", "b.md"]);
     expect(
-      useGraphPersistedStatesStore
-        .getState()
-        .getPersistedState("graph://notes")?.query,
+      useGraphPersistedStatesStore.getState().getPersistedState("graph://notes")
+        ?.query,
     ).toBe("tag:notes");
   });
 
@@ -112,12 +131,12 @@ describe("workspace snapshot persistence", () => {
     });
 
     await vi.advanceTimersByTimeAsync(5000);
-    expect(invoke).not.toHaveBeenCalled();
+    expect(hostCall).not.toHaveBeenCalled();
 
     const verdict = await flushWorkspaceSaveNow();
     expect(verdict.status).toBe("durable");
-    expect(invoke).toHaveBeenCalledTimes(1);
-    expect(invoke).toHaveBeenCalledWith("save_workspace_snapshot", {
+    expect(hostCall).toHaveBeenCalledTimes(1);
+    expect(hostCall).toHaveBeenCalledWith("save_workspace_snapshot", {
       immediate: false,
       snapshot: expect.objectContaining({
         treeExpandedFolders: ["hydrated"],

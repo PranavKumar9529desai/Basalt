@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import type { VaultRegistryEntry } from "../types";
 
 export function useVaultSwitcher(
@@ -12,9 +12,17 @@ export function useVaultSwitcher(
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
-    invoke<VaultRegistryEntry[]>("list_vaults")
+    queries
+      .list_vaults()
+      .then(expectSuccess)
       .then((list) => {
-        if (!cancelled) setVaults(list);
+        if (!cancelled)
+          setVaults(
+            list.map((vault) => ({
+              ...vault,
+              last_opened: Number(vault.last_opened),
+            })),
+          );
       })
       .catch((err) => {
         console.error("[useVaultSwitcher] Failed to list vaults:", err);

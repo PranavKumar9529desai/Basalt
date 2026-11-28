@@ -1,21 +1,42 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { invoke } from "@workspace/platform";
 
 import { resetWorkspaceLayout } from "./resetWorkspaceLayout";
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
+  return {
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
 
-vi.mock("@workspace/platform", () => ({
-  invoke: vi.fn(),
-}));
-
-const invokeMock = vi.mocked(invoke);
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    queries: mockQueries(),
+  };
+});
 
 describe("resetWorkspaceLayout", () => {
   beforeEach(() => {
-    invokeMock.mockReset();
+    hostCall.mockReset();
   });
 
   it("drops the tab layout and keeps the rest of the workspace record", async () => {
-    invokeMock.mockImplementation((cmd: string) => {
+    hostCall.mockImplementation((cmd: string) => {
       if (cmd === "get_workspace_snapshot") {
         return Promise.resolve({
           version: 1,
@@ -29,7 +50,7 @@ describe("resetWorkspaceLayout", () => {
 
     await resetWorkspaceLayout();
 
-    expect(invokeMock).toHaveBeenCalledWith("save_workspace_snapshot", {
+    expect(hostCall).toHaveBeenCalledWith("save_workspace_snapshot", {
       immediate: true,
       snapshot: {
         version: 1,
@@ -40,7 +61,7 @@ describe("resetWorkspaceLayout", () => {
   });
 
   it("still writes a clean record when the existing one cannot be read", async () => {
-    invokeMock.mockImplementation((cmd: string) => {
+    hostCall.mockImplementation((cmd: string) => {
       if (cmd === "get_workspace_snapshot") {
         return Promise.reject(new Error("no vault"));
       }
@@ -49,7 +70,7 @@ describe("resetWorkspaceLayout", () => {
 
     await expect(resetWorkspaceLayout()).resolves.toBeUndefined();
 
-    expect(invokeMock).toHaveBeenCalledWith("save_workspace_snapshot", {
+    expect(hostCall).toHaveBeenCalledWith("save_workspace_snapshot", {
       immediate: true,
       snapshot: { version: 1 },
     });

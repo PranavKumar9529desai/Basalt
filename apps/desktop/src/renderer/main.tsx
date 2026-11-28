@@ -1,4 +1,4 @@
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { getCurrentWindow } from "@workspace/platform";
 import {
   createHashHistory,
@@ -38,7 +38,6 @@ appEventBridge.subscribe("app:focus", () => {
   void currentWindow.setFocus();
 });
 
-
 // The visible "Loading Basalt…" splash covers everything before the first
 // React paint — including bundle fetch+eval, which this log quantifies
 // (window.__basaltStart is stamped by an inline script in index.html, before
@@ -48,18 +47,20 @@ const basaltStart = window.__basaltStart ?? performance.now();
 // be driven/inspected from the terminal without a devtools window attached.
 // Keeping the local console available too so devtools stay usable.
 // In release builds BASALT_DEV_CONSOLE
-// is unset and the invoke is a no-op on the Rust side.
+// is unset and the console call is a no-op on the Rust side.
 if (import.meta.env.DEV) {
   for (const level of ["log", "info", "warn", "error"] as const) {
     const orig = console[level];
     console[level] = (...args: unknown[]) => {
       orig(...args);
       try {
-        void invoke("dev_console", {
-          msg: args
-            .map((a) => (typeof a === "string" ? a : JSON.stringify(a)))
-            .join(" "),
-        });
+        void queries
+          .dev_console({
+            msg: args
+              .map((a) => (typeof a === "string" ? a : JSON.stringify(a)))
+              .join(" "),
+          })
+          .then(expectSuccess);
       } catch {}
     };
   }

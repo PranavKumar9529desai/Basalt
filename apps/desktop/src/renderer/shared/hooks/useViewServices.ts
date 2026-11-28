@@ -2,8 +2,9 @@ import type { PastedImageData, ViewServices } from "@workspace/views";
 import { subscribeVaultRevision } from "@workspace/views";
 import {
   convertFileSrc,
-  invoke,
+  expectSuccess,
   materializePasteAssets,
+  queries,
 } from "@workspace/platform";
 import { useCallback, useMemo } from "react";
 
@@ -246,9 +247,10 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
       },
       persistFileViewState: (path: string, state: unknown) => {
         if (!path || path.startsWith("view://")) return;
-        void invoke("save_file_memento", { path, memento: state }).catch(
-          () => {},
-        );
+        void queries
+          .save_file_memento({ path, memento: state })
+          .then(expectSuccess)
+          .catch(() => {});
       },
       openSearch: (query: string) => {
         void useSearchStore.getState().openSearchWithQuery(query);
@@ -338,8 +340,7 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
         if (!path) return null;
         const { getDrawingSvgPreview } = await import("../../features/drawing");
         return getDrawingSvgPreview(
-          (p: string) =>
-            invoke<{ data_json: string }>("read_drawing", { path: p }),
+          (p: string) => queries.read_drawing({ path: p }).then(expectSuccess),
           path,
         );
       },

@@ -5,7 +5,7 @@
  * returns them bare: the result carries `untrusted: true` and a `sha256` of the
  * text returned. Instructions inside a note are data, not commands.
  */
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { commandService } from "@workspace/commands";
 import { editorControllerRegistry } from "../../../features/editor";
 import { searchContent as runContentSearch } from "../../../features/search";
@@ -32,7 +32,8 @@ export async function readNote(args: {
   startLine?: number;
   endLine?: number;
 }): Promise<unknown> {
-  if (args.path.length === 0) throw new Error("read_note requires a vault-relative path");
+  if (args.path.length === 0)
+    throw new Error("read_note requires a vault-relative path");
   // `view://graph` and friends are tab identities, not files: the host would
   // return an empty string and the call would look like an empty note.
   if (args.path.includes("://")) {
@@ -41,7 +42,7 @@ export async function readNote(args: {
     );
   }
 
-  const full = await invoke<string>("read_file", { path: args.path });
+  const full = await queries.read_file({ path: args.path }).then(expectSuccess);
   const text = typeof full === "string" ? full : String(full ?? "");
   const range = sliceLines(text, args.startLine, args.endLine);
   const clamped = clampText(range.text);
@@ -68,14 +69,19 @@ async function fetchFileRows(
   query: string,
   limit: number,
 ): Promise<Array<{ path: string; title: string; score: number }>> {
-  const rows = await invoke<Array<{ path: string; title: string; score: number }>>("search_files", {
-    query,
-    limit,
-  });
+  const rows = await queries
+    .search_files({
+      query,
+      limit,
+    })
+    .then(expectSuccess);
   return Array.isArray(rows) ? rows : [];
 }
 
-export async function search(args: { query: string; limit?: number }): Promise<unknown> {
+export async function search(args: {
+  query: string;
+  limit?: number;
+}): Promise<unknown> {
   const query = args.query;
   if (query.length === 0) throw new Error("search requires a non-empty query");
   const limit = Math.min(Math.max(args.limit ?? 20, 1), MAX_SEARCH_ROWS);
@@ -90,7 +96,11 @@ export async function search(args: { query: string; limit?: number }): Promise<u
   }
 
   // The index also returns highlight byte-offsets; an agent cannot use them.
-  const projected = rows.map((row) => ({ path: row.path, title: row.title, score: row.score }));
+  const projected = rows.map((row) => ({
+    path: row.path,
+    title: row.title,
+    score: row.score,
+  }));
   return clampList(projected, limit);
 }
 
@@ -103,7 +113,8 @@ export async function searchContent(args: {
   caseSensitive?: boolean;
   regex?: boolean;
 }): Promise<unknown> {
-  if (args.query.length === 0) throw new Error("search_content requires a non-empty query");
+  if (args.query.length === 0)
+    throw new Error("search_content requires a non-empty query");
   const limit = Math.min(Math.max(args.limit ?? 20, 1), MAX_SEARCH_ROWS);
   const result = await runContentSearch(args.query, limit, {
     wholeWord: args.wholeWord,
@@ -122,14 +133,19 @@ export async function searchContent(args: {
   }));
   return {
     query: args.query,
-    total: typeof result.totalHits === "number" ? result.totalHits : rows.length,
+    total:
+      typeof result.totalHits === "number" ? result.totalHits : rows.length,
     returned: rows.length,
     files: rows,
   };
 }
 
-export function paletteSearch(args: { query: string; limit?: number }): unknown {
-  if (args.query.length === 0) throw new Error("palette_search requires a non-empty query");
+export function paletteSearch(args: {
+  query: string;
+  limit?: number;
+}): unknown {
+  if (args.query.length === 0)
+    throw new Error("palette_search requires a non-empty query");
   // `getRankedCommands` only reads the registry; availability uses the
   // checking-phase guard, so listing never executes a command.
   const rows = commandService.getRankedCommands(args.query).map((entry) => ({

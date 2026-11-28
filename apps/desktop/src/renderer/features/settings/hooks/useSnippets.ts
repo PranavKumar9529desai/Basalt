@@ -1,6 +1,6 @@
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { useCallback, useEffect, useState } from "react";
-import type { SnippetItem, ThemeBundleResponse } from "../types";
+import type { SnippetItem } from "../types";
 import { applyThemeBundle } from "../lib/theme-bundle";
 
 export function useSnippets() {
@@ -10,8 +10,10 @@ export function useSnippets() {
   const loadSnippets = useCallback(async () => {
     try {
       setLoading(true);
-      const list = await invoke<SnippetItem[]>("list_snippets");
-      setSnippets(list);
+      const list = await queries.list_snippets().then(expectSuccess);
+      setSnippets(
+        list.map((snippet) => ({ ...snippet, mtime: Number(snippet.mtime) })),
+      );
     } catch (e) {
       console.warn("Failed to list snippets:", e);
     } finally {
@@ -29,10 +31,12 @@ export function useSnippets() {
         prev.map((s) => (s.id === snippetId ? { ...s, enabled } : s)),
       );
       try {
-        const bundle = await invoke<ThemeBundleResponse>("set_snippet_enabled", {
-          id: snippetId,
-          enabled,
-        });
+        const bundle = await queries
+          .set_snippet_enabled({
+            id: snippetId,
+            enabled,
+          })
+          .then(expectSuccess);
         applyThemeBundle(bundle.compiledCss);
       } catch (e) {
         console.error("Failed to toggle snippet:", e);

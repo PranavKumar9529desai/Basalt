@@ -8,7 +8,7 @@
  * calendar-shaped commands and renames the doc to `model` for its callers.
  */
 
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import type { ViewProps } from "@workspace/views";
 import { useDocumentModel } from "@workspace/views";
 import type { CalendarModel } from "../types";
@@ -20,14 +20,19 @@ export interface UseEventCalendarOptions {
 }
 
 export function useEventCalendar({ tab }: UseEventCalendarOptions) {
-  const { doc: model, isLoaded, applyMutation, saveNow } =
-    useDocumentModel<CalendarModel>({
-      tab,
-      debounceMs: SAVE_DEBOUNCE_MS,
-      label: "calendar",
-      read: () => invoke<CalendarModel>("read_calendar", { path: tab.path }),
-      persist: (m) => invoke("save_calendar", { path: tab.path, model: m }),
-    });
+  const {
+    doc: model,
+    isLoaded,
+    applyMutation,
+    saveNow,
+  } = useDocumentModel<CalendarModel>({
+    tab,
+    debounceMs: SAVE_DEBOUNCE_MS,
+    label: "calendar",
+    read: () => queries.read_calendar({ path: tab.path }).then(expectSuccess),
+    persist: (m) =>
+      queries.save_calendar({ path: tab.path, model: m }).then(expectSuccess),
+  });
 
   return {
     model,

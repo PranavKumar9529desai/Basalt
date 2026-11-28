@@ -2,7 +2,7 @@
  * Frontend mirror of the `basalt-kanban` serde model (ADR-042 §2.1).
  *
  * Field names match the Rust structs byte-for-byte (snake_case) because this
- * model crosses IPC verbatim via `invoke("save_kanban", { board })`. The
+ * model crosses IPC verbatim via `queries.save_kanban({ board })`. The
  * `LaneEntry` union mirrors the `#[serde(untagged)]` Card|Raw enum: a string
  * entry is a verbatim raw line (blank separator, stray prose) kept in
  * position for lossless round-trips.

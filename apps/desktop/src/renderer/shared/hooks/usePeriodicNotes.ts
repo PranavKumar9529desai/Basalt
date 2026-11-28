@@ -1,4 +1,4 @@
-import { bulk, invoke } from "@workspace/platform";
+import { bulk, expectSuccess, queries } from "@workspace/platform";
 import { normalizePath, stemOf } from "@workspace/ui";
 import { getSetting } from "../../features/settings";
 import {
@@ -80,9 +80,11 @@ export async function openPeriodicNoteAt(
   let content = "";
   if (config.template) {
     try {
-      const raw = await invoke<string>("read_template", {
-        name: config.template,
-      });
+      const raw = await queries
+        .read_template({
+          name: config.template,
+        })
+        .then(expectSuccess);
       const weekStartSetting = getSetting("calendarWeekStart");
       const weekStartDay = resolveWeekStart(
         weekStartSetting,
@@ -102,10 +104,9 @@ export async function openPeriodicNoteAt(
     }
   }
 
-  const result = await invoke<{ path: string; name: string }>(
-    "open_daily_note",
-    { parent: config.folder, name: fileName, content },
-  );
+  const result = await queries
+    .open_daily_note({ parent: config.folder, name: fileName, content })
+    .then(expectSuccess);
   openNote(result.path);
   return result.path;
 }

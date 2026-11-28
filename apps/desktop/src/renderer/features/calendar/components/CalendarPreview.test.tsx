@@ -2,9 +2,34 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CalendarPreview } from "./CalendarPreview";
 import type { CalendarModel } from "../types";
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
+  return {
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
 
-const invoke = vi.hoisted(() => vi.fn());
-vi.mock("@workspace/platform", () => ({ invoke }));
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    queries: mockQueries(),
+  };
+});
 
 const MODEL: CalendarModel = {
   frontmatter: null,
@@ -31,13 +56,15 @@ const MODEL: CalendarModel = {
 describe("CalendarPreview", () => {
   afterEach(() => {
     cleanup();
-    invoke.mockReset();
+    hostCall.mockReset();
   });
 
   it("focuses the event a raw ICS hit line names", async () => {
-    invoke.mockResolvedValue(MODEL);
+    hostCall.mockResolvedValue(MODEL);
     // Calendar notes index their raw text, so a hit arrives as an ICS line.
-    render(<CalendarPreview rawContent="ignored" matchText="SUMMARY:Release" />);
+    render(
+      <CalendarPreview rawContent="ignored" matchText="SUMMARY:Release" />,
+    );
 
     expect(await screen.findByText("Release")).toBeTruthy();
     expect(screen.getByText("all day")).toBeTruthy();
@@ -47,8 +74,10 @@ describe("CalendarPreview", () => {
   });
 
   it("reports unreadable notes instead of an empty calendar", async () => {
-    invoke.mockRejectedValue(new Error("boom"));
+    hostCall.mockRejectedValue(new Error("boom"));
     render(<CalendarPreview rawContent="not a calendar" />);
-    expect(await screen.findByText("Failed to read calendar events.")).toBeTruthy();
+    expect(
+      await screen.findByText("Failed to read calendar events."),
+    ).toBeTruthy();
   });
 });

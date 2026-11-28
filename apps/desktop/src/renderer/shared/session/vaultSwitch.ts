@@ -1,10 +1,13 @@
 import { create } from "zustand";
-import { advanceGeneration, invoke } from "@workspace/platform";
+import {
+  advanceGeneration,
+  expectSuccess,
+  queries,
+} from "@workspace/platform";
 import { editorControllerRegistry } from "../../features/editor";
 import { flushWorkspaceSaveNow } from "../hooks/workspacePersistence";
 import { invalidateRouter } from "../services/routerInvalidator";
 import { workingCopyRegistry } from "@workspace/views";
-import type { BootResult } from "../../features/vault";
 
 export interface VaultSwitchState {
   isSwitching: boolean;
@@ -68,7 +71,7 @@ export async function switchVaultOrchestrated(
     await flushWorkspaceSaveNow();
 
     store.setStatus("Loading vault cache…");
-    await invoke<BootResult>("set_vault", { path: targetPath });
+    await queries.set_vault({ path: targetPath }).then(expectSuccess);
 
     store.setStatus("Hydrating workspace…");
     await invalidateFn();

@@ -6,7 +6,7 @@
  * through Rust (`toggle_task` read-modify-write + reindex, same pipeline as
  * the task commands) rather than a CM6 transaction.
  */
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import type { TaskLineResult } from "../types";
 import { useTaskModalStore } from "../store";
 
@@ -15,7 +15,23 @@ export async function getTaskLine(
   path: string,
   line: number,
 ): Promise<TaskLineResult> {
-  return invoke<TaskLineResult>("get_task_line", { path, line_number: line });
+  const result = await queries
+    .get_task_line({ path, line_number: line })
+    .then(expectSuccess);
+  return {
+    raw: result.raw,
+    status_char: result.status_char,
+    description: result.description,
+    signifiers: {
+      priority: result.signifiers.priority ?? undefined,
+      due: result.signifiers.due ?? undefined,
+      scheduled: result.signifiers.scheduled ?? undefined,
+      start: result.signifiers.start ?? undefined,
+      created: result.signifiers.created ?? undefined,
+      recurrence: result.signifiers.recurrence ?? undefined,
+      tags: result.signifiers.tags,
+    },
+  };
 }
 
 /** Toggle a task's checkbox at (path, line) — 1-indexed line number.
@@ -33,12 +49,14 @@ export async function toggleTaskRow(
   expectedLine?: string,
 ): Promise<string | null> {
   try {
-    return await invoke<string>("toggle_task", {
-      path,
-      line_number: line,
-      expected_line: expectedLine,
-      status_sequence: statusSequence,
-    });
+    return await queries
+      .toggle_task({
+        path,
+        line_number: line,
+        expected_line: expectedLine ?? null,
+        status_sequence: statusSequence ?? null,
+      })
+      .then(expectSuccess);
   } catch (err) {
     console.error("[tasks] toggle_task failed:", err);
     return null;

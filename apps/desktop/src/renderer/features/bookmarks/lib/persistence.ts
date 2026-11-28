@@ -1,4 +1,4 @@
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import type { BookmarkItem } from "../types";
 
 let idCounter = 0;
@@ -10,7 +10,10 @@ function generateId(prefix: string): string {
 function ensureIds(rawItems: unknown[]): BookmarkItem[] {
   if (!Array.isArray(rawItems)) return [];
   return rawItems
-    .filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null)
+    .filter(
+      (item): item is Record<string, unknown> =>
+        typeof item === "object" && item !== null,
+    )
     .map((item) => {
       const type = (item.type as string) || "file";
       const id = typeof item.id === "string" ? item.id : generateId(type);
@@ -119,18 +122,20 @@ function stripRuntimeIds(items: BookmarkItem[]): unknown[] {
 
 export async function loadBookmarksFromBackend(): Promise<BookmarkItem[]> {
   try {
-    const raw = await invoke<{ items?: unknown[] }>("load_bookmarks");
-    return ensureIds(raw?.items || []);
+    const raw = await queries.load_bookmarks().then(expectSuccess);
+    return ensureIds((raw as { items?: unknown[] } | null)?.items || []);
   } catch (err) {
     console.error("[bookmarks] failed to load bookmarks:", err);
     return [];
   }
 }
 
-export async function saveBookmarksToBackend(items: BookmarkItem[]): Promise<void> {
+export async function saveBookmarksToBackend(
+  items: BookmarkItem[],
+): Promise<void> {
   try {
     const data = { items: stripRuntimeIds(items) };
-    await invoke("save_bookmarks", { data });
+    await queries.save_bookmarks({ data }).then(expectSuccess);
   } catch (err) {
     console.error("[bookmarks] failed to save bookmarks:", err);
   }
