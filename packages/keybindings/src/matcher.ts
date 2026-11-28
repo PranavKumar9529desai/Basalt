@@ -1,3 +1,4 @@
+import { canonicalizeKey } from "./hotkey-grammar";
 import type { ParsedHotkey } from "./types";
 
 /**
@@ -58,34 +59,6 @@ export function isEditorTextFocused(): boolean {
 }
 
 /**
- * Normalize key names for consistent matching.
- */
-function normalizeKey(key: string): string {
-  const k = key.toLowerCase();
-  switch (k) {
-    case "esc":
-      return "escape";
-    case "return":
-      return "enter";
-    case "space":
-    case "spacebar":
-      return " ";
-    case "left":
-      return "arrowleft";
-    case "right":
-      return "arrowright";
-    case "up":
-      return "arrowup";
-    case "down":
-      return "arrowdown";
-    case "del":
-      return "delete";
-    default:
-      return k;
-  }
-}
-
-/**
  * Match a parsed hotkey against a native KeyboardEvent.
  */
 export function matchesHotkey(
@@ -107,8 +80,8 @@ export function matchesHotkey(
   if (event.metaKey !== parsed.meta) return false;
   if (event.altKey !== parsed.alt) return false;
 
-  const targetKey = normalizeKey(parsed.key);
-  const eventKey = normalizeKey(event.key);
+  const targetKey = canonicalizeKey(parsed.key);
+  const eventKey = canonicalizeKey(event.key);
 
   // Allow shifted symbols where event.key produces the target symbol directly (e.g. '+' via Shift+= or '|' via Shift+\)
   const isShiftedSymbol =

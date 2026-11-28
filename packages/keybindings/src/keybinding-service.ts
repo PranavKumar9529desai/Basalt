@@ -52,6 +52,12 @@ export class KeybindingService {
 
   private rebuild(): void {
     this.prepared = this.getBindings().map((b) => {
+      const parsed = parseHotkey(b.key);
+      if (!parsed.valid) {
+        console.warn(
+          `[keybindings] invalid hotkey "${b.key}" — it will never match`,
+        );
+      }
       const evaluate = b.when ? parseWhen(b.when) : null;
       const broken =
         b.when !== undefined && b.when.trim() !== "" && evaluate === null;
@@ -62,7 +68,7 @@ export class KeybindingService {
       }
       return {
         original: b,
-        parsed: parseHotkey(b.key),
+        parsed,
         evaluate,
         broken,
       };
@@ -104,7 +110,7 @@ export class KeybindingService {
    */
   conflictsWith(key: string, excludeCommand?: string): string | undefined {
     const candidate = parseHotkey(key);
-    if (!candidate.key) return undefined;
+    if (!candidate.valid) return undefined;
     for (const b of this.getBindings()) {
       if (!b.command || b.command === excludeCommand) continue;
       const other = parseHotkey(b.key);
@@ -129,7 +135,7 @@ export class KeybindingService {
     commandId: string,
     key: string,
   ): { ok: true; conflict?: string } | { ok: false; error: string } {
-    if (!parseHotkey(key).key) {
+    if (!parseHotkey(key).valid) {
       return { ok: false, error: `Invalid hotkey "${key}".` };
     }
     this.customBindings.set(commandId, key);
@@ -179,7 +185,7 @@ export class KeybindingService {
         unbound?: string[];
       };
       for (const [id, key] of Object.entries(data.overrides ?? {})) {
-        if (typeof key === "string" && parseHotkey(key).key) {
+        if (typeof key === "string" && parseHotkey(key).valid) {
           this.customBindings.set(id, key);
         }
       }

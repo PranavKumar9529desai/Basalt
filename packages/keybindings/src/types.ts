@@ -21,6 +21,8 @@ export interface ParsedHotkey {
   alt: boolean;
   shift: boolean;
   cmdOrCtrl: boolean;
+  /** False when the binding has no key or an unknown modifier. */
+  valid: boolean;
 }
 
 export type ContextValue = boolean | string | number;
