@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { invoke, suggestFiles } from "@workspace/platform";
+import { expectSuccess, queries, suggestFiles } from "@workspace/platform";
 import { errorMessage } from "../lib/recovery";
 import type { RecoveryListStatus } from "../types";
 
@@ -73,8 +73,8 @@ export function useRecoveryFiles(
         setError(errorMessage(caught));
       });
     void Promise.allSettled([
-      invoke("flush_recovery_snapshots"),
-      invoke("purge_expired_versions"),
+      queries.flush_recovery_snapshots().then(expectSuccess),
+      queries.purge_expired_versions().then(expectSuccess),
     ]);
   }, [open, initialPath, nonce]);
 

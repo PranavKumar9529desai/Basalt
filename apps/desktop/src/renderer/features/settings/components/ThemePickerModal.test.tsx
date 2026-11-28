@@ -19,11 +19,8 @@ let mockState = {
 
 // The store functions below read `mockState` lazily (call time), never at
 // mock-construction time, so the hoisted factory is TDZ-safe.
-vi.mock("../lib/useLiveThemePreview", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("../lib/useLiveThemePreview")>();
+vi.mock("../lib/useLiveThemePreview", async () => {
   return {
-    ...actual,
     useLiveThemePreviewStore: Object.assign(
       (selector?: (s: typeof mockState) => any) =>
         selector ? selector(mockState) : mockState,

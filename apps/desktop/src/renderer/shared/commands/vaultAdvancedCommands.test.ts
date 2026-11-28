@@ -1,30 +1,61 @@
 import { commandService } from "@workspace/commands";
-import { clipboard, hostCommands, invoke, SendError } from "@workspace/platform";
+import { clipboard, hostCommands, SendError } from "@workspace/platform";
 import { viewRegistry } from "@workspace/views";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import { useTabsStore } from "../../features/tabs";
 import { useVaultTreeStore } from "../../features/vault";
 import { appEventBridge } from "../events";
 import { registerVaultAdvancedCommands } from "./vaultAdvancedCommands";
 import { activePath, note, openActiveNote } from "./testUtils";
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
+  return {
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
 
-vi.mock("@workspace/platform", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@workspace/platform")>()),
-  invoke: vi.fn(),
-  bulk: {
-    get_vault_tree: vi
-      .fn()
-      .mockResolvedValue({ ok: true, value: new Uint8Array(0) }),
-    get_graph: vi
-      .fn()
-      .mockResolvedValue({ ok: true, value: new Uint8Array(0) }),
-  },
-  clipboard: { writeText: vi.fn() },
-  hostCommands: {
-    host_reveal_in_folder: vi.fn(),
-    host_open_path: vi.fn(),
-  },
-}));
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    bulk: {
+      get_vault_tree: vi
+        .fn()
+        .mockResolvedValue({ ok: true, value: new Uint8Array(0) }),
+      get_graph: vi
+        .fn()
+        .mockResolvedValue({ ok: true, value: new Uint8Array(0) }),
+    },
+    clipboard: { writeText: vi.fn() },
+    hostCommands: {
+      host_reveal_in_folder: vi.fn(),
+      host_open_path: vi.fn(),
+    },
+    queries: mockQueries(),
+  };
+});
 
 const ACTIVE_NOTE = "projects/Alpha.md";
 const DUPLICATE_PATH = "projects/Alpha 1.md";
@@ -63,7 +94,7 @@ describe("vault advanced commands", () => {
     useVaultTreeStore.getState().reset();
     appEventBridge.setSession("/vault");
     useVaultTreeStore.getState().setTreeNodes(NOTE_PATHS.map(note));
-    vi.mocked(invoke).mockImplementation(async (cmd: string) => {
+    vi.mocked(hostCall).mockImplementation(async (cmd: string) => {
       if (cmd === "classify_entry") {
         return { document: "markdown", content: "text" };
       }
@@ -101,26 +132,30 @@ describe("vault advanced commands", () => {
 
     expect(commandService.execute("file:duplicate")).toBe(true);
     await vi.waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith("read_file", { path: ACTIVE_NOTE }),
+      expect(hostCall).toHaveBeenCalledWith("read_file", { path: ACTIVE_NOTE }),
     );
-    expect(invoke).toHaveBeenCalledWith("save_note", {
-      path: DUPLICATE_PATH,
-      content: SOURCE_BODY,
-    });
+    await vi.waitFor(() =>
+      expect(hostCall).toHaveBeenCalledWith("save_note", {
+        path: DUPLICATE_PATH,
+        content: SOURCE_BODY,
+      }),
+    );
     await vi.waitFor(() => expect(activePath()).toBe(DUPLICATE_PATH));
   });
 
   it("file:duplicate numbers past copies that already exist", async () => {
     openActiveNote();
-    useVaultTreeStore.getState().setTreeNodes([
-      ...NOTE_PATHS.map(note),
-      note(DUPLICATE_PATH),
-      note("projects/Alpha 2.md"),
-    ]);
+    useVaultTreeStore
+      .getState()
+      .setTreeNodes([
+        ...NOTE_PATHS.map(note),
+        note(DUPLICATE_PATH),
+        note("projects/Alpha 2.md"),
+      ]);
 
     expect(commandService.execute("file:duplicate")).toBe(true);
     await vi.waitFor(() =>
-      expect(invoke).toHaveBeenCalledWith("save_note", {
+      expect(hostCall).toHaveBeenCalledWith("save_note", {
         path: "projects/Alpha 3.md",
         content: SOURCE_BODY,
       }),
@@ -137,7 +172,7 @@ describe("vault advanced commands", () => {
     expect(commandService.execute("file:duplicate")).toBe(true);
     await Promise.resolve();
 
-    expect(invoke).not.toHaveBeenCalled();
+    expect(hostCall).not.toHaveBeenCalled();
     expect(activePath()).toBe("assets/photo.png");
   });
 

@@ -1,4 +1,4 @@
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { pathWithoutExt } from "@workspace/ui";
 import { useEffect, useState } from "react";
 import {
@@ -33,7 +33,9 @@ export function useBacklinkMentions({
       return;
     }
     let current = true;
-    invoke<BacklinkEntry[]>("get_unlinked_mentions", { path: targetPath })
+    queries
+      .get_unlinked_mentions({ path: targetPath })
+      .then(expectSuccess)
       .then((mentions) => {
         if (current) setUnlinkedMentions(mentions);
       })

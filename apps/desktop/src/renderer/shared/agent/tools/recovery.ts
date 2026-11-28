@@ -3,8 +3,7 @@
  * Status comes from the dialog's own attributes, which the panes set from the
  * same state they draw from.
  */
-import { invoke } from "@workspace/platform";
-type TransportEndpoint = Parameters<typeof invoke>[0];
+import { queries } from "@workspace/platform";
 import { useVaultModalStore } from "../../../features/vault";
 
 const DEFAULT_TIMEOUT_MS = 8000;
@@ -48,11 +47,10 @@ function readSnapshot(): RecoverySnapshot {
   const versionsStatus = versions?.getAttribute("data-status") ?? "";
   const previewStatus = preview?.getAttribute("data-status") ?? "";
   const bodyText =
-    preview?.querySelector("[data-recovery-preview-body]")?.textContent?.trim() ??
-    "";
-  const selected = root.querySelector(
-    '[data-file-row][aria-current="true"]',
-  );
+    preview
+      ?.querySelector("[data-recovery-preview-body]")
+      ?.textContent?.trim() ?? "";
+  const selected = root.querySelector('[data-file-row][aria-current="true"]');
   const busy =
     previewStatus === "" ||
     previewStatus === "loading" ||
@@ -76,17 +74,32 @@ function readSnapshot(): RecoverySnapshot {
 
 const DIAGNOSTIC_TIMEOUT_MS = 3000;
 
+type DiagnosticEndpoint =
+  | "flush_recovery_snapshots"
+  | "purge_expired_versions"
+  | "list_recovery_files";
+
+const diagnosticCalls: Record<DiagnosticEndpoint, () => Promise<unknown>> = {
+  flush_recovery_snapshots: () => queries.flush_recovery_snapshots(),
+  purge_expired_versions: () => queries.purge_expired_versions(),
+  list_recovery_files: () => queries.list_recovery_files(),
+};
+
 async function timeCommand(
-  name: TransportEndpoint,
+  name: DiagnosticEndpoint,
 ): Promise<{ outcome: string; ms: number }> {
   const started = performance.now();
   let timer = 0;
   const outcome = await Promise.race([
-    invoke(name)
+    diagnosticCalls[name]()
+      .then(() => undefined)
       .then(() => "ok")
       .catch((error: unknown) => `error: ${String(error)}`),
     new Promise<string>((resolve) => {
-      timer = window.setTimeout(() => resolve("timeout"), DIAGNOSTIC_TIMEOUT_MS);
+      timer = window.setTimeout(
+        () => resolve("timeout"),
+        DIAGNOSTIC_TIMEOUT_MS,
+      );
     }),
   ]);
   window.clearTimeout(timer);
@@ -106,10 +119,12 @@ export async function recoveryState(args: {
       "recovery_state needs `path` to open File recovery while it is closed",
     );
   }
-  const deadline =
-    performance.now() + (args.timeoutMs ?? DEFAULT_TIMEOUT_MS);
+  const deadline = performance.now() + (args.timeoutMs ?? DEFAULT_TIMEOUT_MS);
   let snapshot = readSnapshot();
-  while ((!snapshot.open || !snapshot.settled) && performance.now() < deadline) {
+  while (
+    (!snapshot.open || !snapshot.settled) &&
+    performance.now() < deadline
+  ) {
     await new Promise<void>((resolve) => setTimeout(resolve, POLL_MS));
     snapshot = readSnapshot();
   }

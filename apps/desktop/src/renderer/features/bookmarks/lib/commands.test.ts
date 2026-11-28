@@ -1,13 +1,37 @@
 import { commandService } from "@workspace/commands";
-import { invoke } from "@workspace/platform";
+
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useBookmarksStore } from "../store";
 import type { BookmarkGroupItem } from "../types";
 import { registerBookmarkGroupCommands } from "./commands";
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
+  return {
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
 
-vi.mock("@workspace/platform", () => ({
-  invoke: vi.fn().mockResolvedValue(undefined),
-}));
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    queries: mockQueries(),
+  };
+});
 
 function group(id: string): BookmarkGroupItem {
   return { id, type: "group", title: id, ctime: 1, items: [] };
@@ -27,8 +51,10 @@ describe("bookmark group commands", () => {
     expect(items).toHaveLength(1);
     expect(items[0]?.type).toBe("group");
     expect(items[0]?.title).toBe("New Group");
-    expect(invoke).toHaveBeenCalledWith("save_bookmarks", {
-      data: { items: [expect.objectContaining({ type: "group", title: "New Group" })] },
+    expect(hostCall).toHaveBeenCalledWith("save_bookmarks", {
+      data: {
+        items: [expect.objectContaining({ type: "group", title: "New Group" })],
+      },
     });
   });
 
@@ -44,5 +70,4 @@ describe("bookmark group commands", () => {
     commandService.execute("bookmarks:expand-all");
     expect(useBookmarksStore.getState().collapsedGroups).toEqual({});
   });
-
 });

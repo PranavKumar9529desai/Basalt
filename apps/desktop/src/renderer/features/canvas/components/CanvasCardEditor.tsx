@@ -8,7 +8,12 @@ import {
   type EditorConfig,
   type QueryResult,
 } from "@workspace/editor";
-import { invoke, openUrl, suggestFiles } from "@workspace/platform";
+import {
+  expectSuccess,
+  openUrl,
+  queries,
+  suggestFiles,
+} from "@workspace/platform";
 import { useViewServices, type ViewServices } from "@workspace/views";
 
 export interface CanvasCardEditorProps {
@@ -75,7 +80,11 @@ export function CanvasCardEditor({
   const onFetchLinks = useCallback(async (query: string) => {
     try {
       // Same suggester as the note editor and the quick switcher.
-      const suggestions = await suggestFiles({ query, mode: "link", limit: 20 });
+      const suggestions = await suggestFiles({
+        query,
+        mode: "link",
+        limit: 20,
+      });
       return suggestions.map((s) => ({
         name: s.name,
         path: s.path,
@@ -88,7 +97,9 @@ export function CanvasCardEditor({
 
   const onFetchTags = useCallback(async (query: string) => {
     try {
-      return await invoke<string[]>("autocomplete_tags", { prefix: query });
+      return await queries
+        .autocomplete_tags({ prefix: query })
+        .then(expectSuccess);
     } catch {
       return [];
     }
@@ -111,7 +122,7 @@ export function CanvasCardEditor({
   }, []);
 
   const runQuery = useCallback(async (dql: string): Promise<QueryResult> => {
-    return await invoke<QueryResult>("run_query", { dql });
+    return await queries.run_query({ dql }).then(expectSuccess);
   }, []);
 
   const commit = useCallback(() => {

@@ -1,33 +1,50 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@workspace/platform", () => {
-  const invoke = vi.fn();
+vi.mock("@workspace/platform", async (importOriginal) => {
   return {
-    invoke,
-    // The real wrapper delegates to invoke; keep that boundary observable.
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
     suggestFiles: (args: {
       query: string;
       mode: "open" | "link";
       limit: number;
     }) =>
-      invoke("suggest", {
+      hostCall("suggest", {
         query: args.query,
         mode: args.mode,
         limit: args.limit,
       }),
+    queries: mockQueries(),
   };
 });
 
-import { invoke } from "@workspace/platform";
 import { useFileRecovery } from "./useFileRecovery";
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
+  return {
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
 
-const invokeMock = vi.mocked(invoke);
-
-type Handler = (args?: Record<string, unknown>) => unknown;
+type Handler = (args?: unknown) => unknown;
 
 function serve(handlers: Record<string, Handler>) {
-  invokeMock.mockImplementation((command: string, args?: Record<string, unknown>) =>
+  hostCall.mockImplementation((command: string, args?: unknown) =>
     Promise.resolve().then(() => handlers[command]?.(args)),
   );
 }
@@ -47,11 +64,11 @@ const versions = [
   },
 ];
 
-function baseHandlers(overrides: Record<string, Handler> = {}): Record<string, Handler> {
+function baseHandlers(
+  overrides: Record<string, Handler> = {},
+): Record<string, Handler> {
   return {
-    suggest: () => [
-      { path: "notes/a.md", title: "a", score: 0, indices: [] },
-    ],
+    suggest: () => [{ path: "notes/a.md", title: "a", score: 0, indices: [] }],
     list_recovery_versions: () => versions,
     get_recovery_version: () => "hello world",
     ...overrides,
@@ -64,7 +81,7 @@ function setup(initialPath: string | null = "notes/a.md") {
 
 describe("useFileRecovery", () => {
   beforeEach(() => {
-    invokeMock.mockReset();
+    hostCall.mockReset();
   });
 
   it("flushes pending edits, lists files, and loads the newest version", async () => {
@@ -73,8 +90,8 @@ describe("useFileRecovery", () => {
 
     await waitFor(() => expect(result.current.filesStatus).toBe("ready"));
     expect(result.current.files).toEqual(["notes/a.md"]);
-    expect(invokeMock).toHaveBeenCalledWith("flush_recovery_snapshots");
-    expect(invokeMock).toHaveBeenCalledWith("suggest", {
+    expect(hostCall).toHaveBeenCalledWith("flush_recovery_snapshots");
+    expect(hostCall).toHaveBeenCalledWith("suggest", {
       query: "",
       mode: "open",
       limit: 10_000,
@@ -82,7 +99,7 @@ describe("useFileRecovery", () => {
 
     await waitFor(() => expect(result.current.preview.status).toBe("ready"));
     expect(result.current.selectedTimestamp).toBe("300");
-    expect(invokeMock).toHaveBeenCalledWith("get_recovery_version", {
+    expect(hostCall).toHaveBeenCalledWith("get_recovery_version", {
       path: "notes/a.md",
       timestamp: "300",
     });

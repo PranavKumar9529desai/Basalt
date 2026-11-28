@@ -14,7 +14,7 @@
 
 import type { ComponentType } from "react";
 import type { NodeProps, NodeTypes, XYPosition } from "@xyflow/react";
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import type { CanvasNode } from "../types";
 import type { CanvasXYNode } from "./mapper";
 import type { ExternalContent, IntakeContext } from "./clipboard";
@@ -325,7 +325,11 @@ registerCanvasNodeKind<Extract<CanvasNode, { type: "file" }>, CanvasXYNode>({
         if (res?.path) {
           const fileType = classifyFileType(res.path);
           nodes.push(
-            makeFileNode(centeredAt(ctx, FILE_SIZE[fileType]), res.path, fileType),
+            makeFileNode(
+              centeredAt(ctx, FILE_SIZE[fileType]),
+              res.path,
+              fileType,
+            ),
           );
         }
       }
@@ -436,13 +440,15 @@ async function saveImage(
   size?: { width: number; height: number },
 ): Promise<string | null> {
   try {
-    const res = await invoke<SaveAttachmentResult>("save_attachment", {
-      name,
-      data: Array.from(bytes),
-      note_path: notePath,
-      // Raw RGBA pixels (native clipboard path) — Rust re-encodes to PNG.
-      ...(size ? { rgba: size } : {}),
-    });
+    const res = await queries
+      .save_attachment({
+        name,
+        data: Array.from(bytes),
+        note_path: notePath,
+        // Raw RGBA pixels (native clipboard path) — Rust re-encodes to PNG.
+        rgba: size ?? null,
+      })
+      .then(expectSuccess);
     return res?.path ?? null;
   } catch (err) {
     console.error("Canvas paste: failed to save image", err);
@@ -455,10 +461,12 @@ async function copyUri(
   notePath: string,
 ): Promise<SaveAttachmentResult | null> {
   try {
-    return await invoke<SaveAttachmentResult>("copy_attachment_from_path", {
-      source_path: fileUriToPath(uri),
-      note_path: notePath,
-    });
+    return await queries
+      .copy_attachment_from_path({
+        source_path: fileUriToPath(uri),
+        note_path: notePath,
+      })
+      .then(expectSuccess);
   } catch (err) {
     console.error("Canvas paste: failed to copy file", err);
     return null;

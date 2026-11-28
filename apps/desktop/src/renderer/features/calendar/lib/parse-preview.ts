@@ -1,4 +1,4 @@
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import type { CalendarModel } from "../types";
 
 /**
@@ -6,5 +6,5 @@ import type { CalendarModel } from "../types";
  * (the shell loaded it for the preview), so this crosses IPC for the parse only.
  */
 export function parseCalendarPreview(content: string): Promise<CalendarModel> {
-  return invoke<CalendarModel>("parse_calendar_content", { content });
+  return queries.parse_calendar_content({ content }).then(expectSuccess);
 }

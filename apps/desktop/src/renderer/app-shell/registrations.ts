@@ -50,7 +50,7 @@ let editorPrefetchPromise: Promise<{
 
 /**
  * Speculative prefetch for the editor chunk on warm boots where an active
- * markdown tab is restored. Fires as soon as invoke("boot") resolves so the
+ * markdown tab is restored. Fires as soon as the boot query resolves so the
  * 200ms chunk eval overlaps React's workspace mount.
  */
 const Markdown = lazy(() => {

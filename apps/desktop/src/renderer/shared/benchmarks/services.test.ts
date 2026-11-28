@@ -1,18 +1,40 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
+  return {
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
 
 const files = new Map<string, string>();
-const { invokeMock, discardPathMock, processMetricsMock } = vi.hoisted(() => ({
-  invokeMock: vi.fn(),
+const { discardPathMock, processMetricsMock } = vi.hoisted(() => ({
   discardPathMock: vi.fn(),
   processMetricsMock: vi.fn(),
 }));
 
-vi.mock("@workspace/platform", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@workspace/platform")>()),
-  invoke: invokeMock,
-  setIpcTimingListener: vi.fn(),
-  hostCommands: { get_process_metrics: processMetricsMock },
-}));
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    setIpcTimingListener: vi.fn(),
+    hostCommands: { get_process_metrics: processMetricsMock },
+    queries: mockQueries(),
+  };
+});
 
 vi.mock("@workspace/views", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@workspace/views")>()),
@@ -35,36 +57,35 @@ beforeEach(() => {
     order.push("discard");
     return 1;
   });
-  invokeMock.mockReset();
-  invokeMock.mockImplementation(
-    async (cmd: string, args: Record<string, unknown> = {}) => {
-      if (cmd === "delete_paths") {
-        order.push("delete");
-        for (const p of (args.paths as string[]) ?? []) files.delete(p);
-        return true;
-      }
-      if (cmd === "create_untitled_canvas") {
-        const path = "Untitled.canvas";
-        files.set(path, "");
-        return { path, name: path };
-      }
-      if (cmd === "save_canvas") {
-        files.set(String(args.path), String(args.content));
-        return null;
-      }
-      if (cmd === "create_note") {
-        const raw = String(args.name);
-        const path = raw.endsWith(".md") ? raw : `${raw}.md`;
-        files.set(path, "");
-        return { path, name: path };
-      }
-      if (cmd === "save_note") {
-        files.set(String(args.path), String(args.content));
-        return null;
-      }
+  hostCall.mockReset();
+  hostCall.mockImplementation(async (cmd: string, args?: unknown) => {
+    const payload = (args ?? {}) as Record<string, unknown>;
+    if (cmd === "delete_paths") {
+      order.push("delete");
+      for (const p of (payload.paths as string[]) ?? []) files.delete(p);
+      return true;
+    }
+    if (cmd === "create_untitled_canvas") {
+      const path = "Untitled.canvas";
+      files.set(path, "");
+      return { path, name: path };
+    }
+    if (cmd === "save_canvas") {
+      files.set(String(payload.path), String(payload.content));
       return null;
-    },
-  );
+    }
+    if (cmd === "create_note") {
+      const raw = String(payload.name);
+      const path = raw.endsWith(".md") ? raw : `${raw}.md`;
+      files.set(path, "");
+      return { path, name: path };
+    }
+    if (cmd === "save_note") {
+      files.set(String(payload.path), String(payload.content));
+      return null;
+    }
+    return null;
+  });
 });
 
 describe("benchServices.writeFixtureFile", () => {
@@ -85,12 +106,12 @@ describe("benchServices.writeFixtureFile", () => {
 describe("benchServices.writeReport", () => {
   it("sends the generated write_dev_report contract payload", async () => {
     const { writeReport } = await import("./services");
-    invokeMock.mockResolvedValue("/tmp/basalt-reports/bench-x.md");
+    hostCall.mockResolvedValue("/tmp/basalt-reports/bench-x.md");
 
     const path = await writeReport("bench-x.md", "# report");
 
     expect(path).toBe("/tmp/basalt-reports/bench-x.md");
-    expect(invokeMock).toHaveBeenCalledWith("write_dev_report", {
+    expect(hostCall).toHaveBeenCalledWith("write_dev_report", {
       file_name: "bench-x.md",
       contents: "# report",
     });
@@ -118,14 +139,20 @@ describe("bench pane isolation", () => {
       const fixture = Object.values(state.tabs).find((t) => t.path === path);
       expect(fixture).toBeDefined();
       expect(fixture?.id).not.toBe(userTab);
-      expect(Object.values(state.tabs).filter((t) => t.path === "projects/Real.md")).toHaveLength(1);
-      expect(Object.values(state.tabs).some((t) => t.viewType === "empty")).toBe(true);
+      expect(
+        Object.values(state.tabs).filter((t) => t.path === "projects/Real.md"),
+      ).toHaveLength(1);
+      expect(
+        Object.values(state.tabs).some((t) => t.viewType === "empty"),
+      ).toBe(true);
 
       const fixtureId = fixture?.id;
       if (fixtureId) await benchServices.closeTab(fixtureId);
       state = useTabsStore.getState();
       expect(state.tabs[userTab]).toEqual(userBefore);
-      expect(Object.values(state.tabs).filter((t) => t.path === "projects/Real.md")).toHaveLength(1);
+      expect(
+        Object.values(state.tabs).filter((t) => t.path === "projects/Real.md"),
+      ).toHaveLength(1);
     } finally {
       disposeBenchPane();
     }
@@ -137,12 +164,17 @@ describe("bench pane isolation", () => {
     useTabsStore.getState().reset();
 
     try {
-      const tabId = await benchServices.openStored("bench-drawing-50.excalidraw.md", {
-        viewType: "drawing",
-      });
+      const tabId = await benchServices.openStored(
+        "bench-drawing-50.excalidraw.md",
+        {
+          viewType: "drawing",
+        },
+      );
       discardPathMock.mockClear();
       await benchServices.closeTab(tabId);
-      expect(discardPathMock).toHaveBeenCalledWith("bench-drawing-50.excalidraw.md");
+      expect(discardPathMock).toHaveBeenCalledWith(
+        "bench-drawing-50.excalidraw.md",
+      );
     } finally {
       disposeBenchPane();
     }

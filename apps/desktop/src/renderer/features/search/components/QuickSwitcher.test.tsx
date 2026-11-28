@@ -1,25 +1,44 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { invoke } from "@workspace/platform";
 
 import { useSearchStore } from "../store";
 import { QuickSwitcher } from "./QuickSwitcher";
-
-vi.mock("@workspace/platform", () => {
-  const invoke = vi.fn();
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
   return {
-    invoke,
-    // The real wrapper delegates to invoke; keep that boundary observable.
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
+
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
     suggestFiles: (args: {
       query: string;
       mode: "open" | "link";
       limit: number;
     }) =>
-      invoke("suggest", {
+      hostCall("suggest", {
         query: args.query,
         mode: args.mode,
         limit: args.limit,
       }),
+    queries: mockQueries(),
   };
 });
 
@@ -38,7 +57,7 @@ beforeAll(() => {
 
 describe("QuickSwitcher create row", () => {
   beforeEach(() => {
-    vi.mocked(invoke).mockReset();
+    vi.mocked(hostCall).mockReset();
     useSearchStore.setState({
       isSwitcherOpen: false,
       switcherQuery: "",
@@ -51,7 +70,7 @@ describe("QuickSwitcher create row", () => {
   });
 
   it("renders the create row when the query matches no file", async () => {
-    vi.mocked(invoke).mockResolvedValue([]);
+    vi.mocked(hostCall).mockResolvedValue([]);
     act(() => {
       useSearchStore.getState().openSwitcher();
       useSearchStore.getState().setSwitcherQuery("beta");
@@ -63,7 +82,7 @@ describe("QuickSwitcher create row", () => {
   it("Enter on the create row creates the note and closes on success", async () => {
     const onCreate = vi.fn().mockResolvedValue(true);
     const onOpen = vi.fn();
-    vi.mocked(invoke).mockResolvedValue([]);
+    vi.mocked(hostCall).mockResolvedValue([]);
     act(() => {
       useSearchStore.getState().openSwitcher();
       useSearchStore.getState().setSwitcherQuery("beta");
@@ -80,7 +99,7 @@ describe("QuickSwitcher create row", () => {
 
   it("shows an error and stays open when creation fails", async () => {
     const onCreate = vi.fn().mockResolvedValue(false);
-    vi.mocked(invoke).mockResolvedValue([]);
+    vi.mocked(hostCall).mockResolvedValue([]);
     act(() => {
       useSearchStore.getState().openSwitcher();
       useSearchStore.getState().setSwitcherQuery("beta");
@@ -94,7 +113,7 @@ describe("QuickSwitcher create row", () => {
     expect(useSearchStore.getState().isSwitcherOpen).toBe(true);
   });
   it("the × button dismisses the switcher when the query is empty", () => {
-    vi.mocked(invoke).mockResolvedValue([]);
+    vi.mocked(hostCall).mockResolvedValue([]);
     act(() => {
       useSearchStore.getState().openSwitcher();
     });
@@ -107,7 +126,7 @@ describe("QuickSwitcher create row", () => {
   });
 
   it("the × button clears the query before dismissing", () => {
-    vi.mocked(invoke).mockResolvedValue([]);
+    vi.mocked(hostCall).mockResolvedValue([]);
     act(() => {
       useSearchStore.getState().openSwitcher();
       useSearchStore.getState().setSwitcherQuery("beta");
@@ -122,7 +141,7 @@ describe("QuickSwitcher create row", () => {
   });
 
   it("renders exactly one circled close affordance", () => {
-    vi.mocked(invoke).mockResolvedValue([]);
+    vi.mocked(hostCall).mockResolvedValue([]);
     act(() => {
       useSearchStore.getState().openSwitcher();
       useSearchStore.getState().setSwitcherQuery("beta");
@@ -138,7 +157,7 @@ describe("QuickSwitcher create row", () => {
   it("highlights result rows with the nucleo-provided indices", async () => {
     vi.useFakeTimers();
     try {
-      vi.mocked(invoke).mockResolvedValue([
+      vi.mocked(hostCall).mockResolvedValue([
         {
           path: "/vault/borrow-checker.md",
           title: "borrow-checker",
@@ -258,12 +277,7 @@ describe("QuickSwitcher create row", () => {
       ],
       switcherSelectedIndex: 0,
     });
-    render(
-      <QuickSwitcher
-        onOpen={vi.fn()}
-        onCreate={vi.fn()}
-      />,
-    );
+    render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
     expect(screen.queryByText("Vault root")).not.toBeInTheDocument();
     expect(screen.getByText("projects/")).toBeInTheDocument();
   });

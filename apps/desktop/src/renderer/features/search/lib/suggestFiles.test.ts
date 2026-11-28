@@ -1,31 +1,35 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-import { getPlatform, suggestFiles } from "@workspace/platform";
+import { describe, expect, it, vi } from "vitest";
 
 describe("suggestFiles transport seam", () => {
-  beforeEach(() => vi.restoreAllMocks());
+  async function withBridge() {
+    vi.resetModules();
+    const invoke = vi.fn(async () => []);
+    vi.stubGlobal("window", {
+      basalt: { invoke, listen: () => () => {} },
+    });
+    const { suggestFiles } = await import("@workspace/platform");
+    return { suggestFiles, invoke };
+  }
 
   it("forwards mode and limit to the suggest endpoint", async () => {
-    const invoke = vi
-      .spyOn(getPlatform(), "invoke")
-      .mockResolvedValue([]);
+    const { suggestFiles, invoke } = await withBridge();
     await suggestFiles({ query: "beta", mode: "link", limit: 20 });
     expect(invoke).toHaveBeenCalledWith("suggest", {
       query: "beta",
       mode: "link",
       limit: 20,
     });
+    vi.unstubAllGlobals();
   });
 
   it("preserves the open mode used by file pickers", async () => {
-    const invoke = vi
-      .spyOn(getPlatform(), "invoke")
-      .mockResolvedValue([]);
+    const { suggestFiles, invoke } = await withBridge();
     await suggestFiles({ query: "", mode: "open", limit: 20 });
     expect(invoke).toHaveBeenCalledWith("suggest", {
       query: "",
       mode: "open",
       limit: 20,
     });
+    vi.unstubAllGlobals();
   });
 });

@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { useViewServices } from "@workspace/views";
 
 /**
@@ -18,11 +18,11 @@ export function useNoteActions() {
   );
 
   const readNote = useCallback((path: string) => {
-    return invoke<string>("open_note", { path });
+    return queries.open_note({ path }).then(expectSuccess);
   }, []);
 
   const saveNote = useCallback((path: string, content: string) => {
-    return invoke("save_note", { path, content });
+    return queries.save_note({ path, content }).then(expectSuccess);
   }, []);
 
   return { openNote, readNote, saveNote };

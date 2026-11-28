@@ -6,16 +6,42 @@ import type { ViewTabInfo } from "@workspace/views";
 import type { CanvasXYNode } from "../lib/mapper";
 import { waitForCanvasReady } from "../lib/benchHook";
 import { useCanvasLoader } from "./useCanvasLoader";
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
+  return {
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
 
-const { invokeMock } = vi.hoisted(() => ({ invokeMock: vi.fn() }));
-vi.mock("@workspace/platform", () => ({ invoke: invokeMock }));
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    queries: mockQueries(),
+  };
+});
 
 describe("useCanvasLoader", () => {
   beforeEach(() => {
-    invokeMock.mockReset();
+    hostCall.mockReset();
     vi.stubGlobal(
       "requestAnimationFrame",
-      (cb: FrameRequestCallback) => setTimeout(() => cb(0), 0) as unknown as number,
+      (cb: FrameRequestCallback) =>
+        setTimeout(() => cb(0), 0) as unknown as number,
     );
     vi.stubGlobal("cancelAnimationFrame", (id: number) => clearTimeout(id));
   });
@@ -27,12 +53,28 @@ describe("useCanvasLoader", () => {
   it("loads once across reactFlowInstance updates and signals ready after commit", async () => {
     const payload = JSON.stringify({
       nodes: [
-        { id: "n0", type: "text", x: 0, y: 0, width: 250, height: 140, text: "A" },
-        { id: "n1", type: "text", x: 300, y: 0, width: 250, height: 140, text: "B" },
+        {
+          id: "n0",
+          type: "text",
+          x: 0,
+          y: 0,
+          width: 250,
+          height: 140,
+          text: "A",
+        },
+        {
+          id: "n1",
+          type: "text",
+          x: 300,
+          y: 0,
+          width: 250,
+          height: 140,
+          text: "B",
+        },
       ],
       edges: [],
     });
-    invokeMock.mockResolvedValue(payload);
+    hostCall.mockResolvedValue(payload);
 
     let committedCount = 0;
     const fitView = vi.fn();
@@ -83,7 +125,7 @@ describe("useCanvasLoader", () => {
     });
 
     await expect(readyPromise).resolves.toBe(2);
-    expect(invokeMock).toHaveBeenCalledTimes(1);
+    expect(hostCall).toHaveBeenCalledTimes(1);
     expect(fitView).toHaveBeenCalledOnce();
   });
 });

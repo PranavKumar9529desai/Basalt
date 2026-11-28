@@ -1,5 +1,5 @@
 import { commandService } from "@workspace/commands";
-import { expectSuccess, hostCommands, invoke } from "@workspace/platform";
+import { expectSuccess, hostCommands, queries } from "@workspace/platform";
 import {
   basename,
   basaltNoteUri,
@@ -25,7 +25,9 @@ import { nextFreeName } from "./naming";
 function notePaths(): string[] {
   return useVaultTreeStore
     .getState()
-    .treeNodes.filter((node) => node.kind === "file" && isMarkdownPath(node.path))
+    .treeNodes.filter(
+      (node) => node.kind === "file" && isMarkdownPath(node.path),
+    )
     .map((node) => node.path);
 }
 
@@ -57,11 +59,13 @@ async function duplicateActiveNote(): Promise<void> {
       // `read_file`/`save_note` are text-only: a binary/non-note tab is not a
       // safe source for a note copy.
       if (!isMarkdownPath(note.path)) return;
-      const content = await invoke<string>("read_file", { path: note.path });
+      const content = await queries
+        .read_file({ path: note.path })
+        .then(expectSuccess);
       const path = duplicatePathOf(note.path);
       // `save_note` is the write choke point: self-write marker, atomic disk
       // write, vault index and search update, then rollback on failure.
-      await invoke("save_note", { path, content });
+      await queries.save_note({ path, content }).then(expectSuccess);
       await refreshVaultTree();
       await openNote(path, { mode: "tab" });
     },

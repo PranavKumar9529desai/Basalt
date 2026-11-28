@@ -7,7 +7,7 @@
  * notes never subscribes to anything, and cannot re-render when unrelated
  * workspace state changes.
  */
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { isMarkdownPath, label } from "@workspace/ui";
 import { dirname } from "@workspace/utils";
 import type { OpenNoteOptions } from "@workspace/views";
@@ -67,7 +67,9 @@ export async function openNote(
     !path.startsWith("view://")
   ) {
     try {
-      const memento = await invoke<unknown>("get_file_memento", { path });
+      const memento = await queries
+        .get_file_memento({ path })
+        .then(expectSuccess);
       if (
         memento &&
         typeof memento === "object" &&
@@ -117,7 +119,9 @@ export function revealFolder(relPath: string): void {
   const parent = dirname(relPath);
   if (parent) useVaultTreeStore.getState().openFolder(parent);
   getVaultWorkspace()?.controller.selectNode(relPath);
-  useTabsStore.getState().dockOpenView("left", "file-explorer", { expand: true });
+  useTabsStore
+    .getState()
+    .dockOpenView("left", "file-explorer", { expand: true });
 }
 
 /** Re-fetch the vault tree from Rust (coalesced across callers). */
@@ -135,10 +139,12 @@ export async function createNoteFromQuery(name: string): Promise<boolean> {
   const fileName = isMarkdownPath(query) ? query : `${query}.md`;
   let result: CreateNoteResult | null = null;
   try {
-    result = await invoke<CreateNoteResult>("create_note", {
-      name: fileName,
-      parent: null,
-    });
+    result = await queries
+      .create_note({
+        name: fileName,
+        parent: null,
+      })
+      .then(expectSuccess);
   } catch (err) {
     console.error("[workspaceActions] create_note failed:", err);
     return false;

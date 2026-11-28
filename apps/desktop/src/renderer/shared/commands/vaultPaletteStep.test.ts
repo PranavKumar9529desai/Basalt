@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { hostCommands, invoke } from "@workspace/platform";
+import { hostCommands } from "@workspace/platform";
 import {
   createVaultPaletteStep,
   listVaultsSortedByRecents,
@@ -7,12 +7,35 @@ import {
   switchVault,
 } from "./vaultPaletteStep";
 import { invalidateRouter } from "../services/routerInvalidator";
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
+  return {
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
 
-vi.mock("@workspace/platform", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@workspace/platform")>()),
-  invoke: vi.fn(),
-  hostCommands: { open_vault_dialog: vi.fn() },
-}));
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    hostCommands: { open_vault_dialog: vi.fn() },
+    queries: mockQueries(),
+  };
+});
 
 vi.mock("../services/routerInvalidator", () => ({
   invalidateRouter: vi.fn(),
@@ -25,9 +48,19 @@ describe("vaultPaletteStep", () => {
 
   describe("listVaultsSortedByRecents", () => {
     it("sorts vaults descending by last_opened", async () => {
-      vi.mocked(invoke).mockResolvedValueOnce([
-        { id: "v1", name: "Older Vault", path: "/path/older", last_opened: 100 },
-        { id: "v2", name: "Recent Vault", path: "/path/recent", last_opened: 500 },
+      vi.mocked(hostCall).mockResolvedValueOnce([
+        {
+          id: "v1",
+          name: "Older Vault",
+          path: "/path/older",
+          last_opened: 100,
+        },
+        {
+          id: "v2",
+          name: "Recent Vault",
+          path: "/path/recent",
+          last_opened: 500,
+        },
       ]);
 
       const sorted = await listVaultsSortedByRecents();
@@ -37,10 +70,12 @@ describe("vaultPaletteStep", () => {
 
   describe("switchVault", () => {
     it("invokes set_vault and invalidates router", async () => {
-      vi.mocked(invoke).mockResolvedValueOnce({} as unknown);
+      vi.mocked(hostCall).mockResolvedValueOnce({} as unknown);
       const ok = await switchVault("/path/to/vault");
       expect(ok).toBe(true);
-      expect(invoke).toHaveBeenCalledWith("set_vault", { path: "/path/to/vault" });
+      expect(hostCall).toHaveBeenCalledWith("set_vault", {
+        path: "/path/to/vault",
+      });
       expect(invalidateRouter).toHaveBeenCalledTimes(1);
     });
   });
@@ -51,12 +86,14 @@ describe("vaultPaletteStep", () => {
         ok: true,
         value: "/chosen/vault",
       });
-      vi.mocked(invoke).mockResolvedValueOnce({} as unknown);
+      vi.mocked(hostCall).mockResolvedValueOnce({} as unknown);
 
       const ok = await pickAndSetVault();
       expect(ok).toBe(true);
       expect(hostCommands.open_vault_dialog).toHaveBeenCalledWith();
-      expect(invoke).toHaveBeenCalledWith("set_vault", { path: "/chosen/vault" });
+      expect(hostCall).toHaveBeenCalledWith("set_vault", {
+        path: "/chosen/vault",
+      });
       expect(invalidateRouter).toHaveBeenCalledTimes(1);
     });
 
@@ -90,8 +127,13 @@ describe("vaultPaletteStep", () => {
 
   describe("createVaultPaletteStep", () => {
     it("returns expected step with recent vaults and browse option", async () => {
-      vi.mocked(invoke).mockResolvedValueOnce([
-        { id: "v1", name: "Personal", path: "/vaults/personal", last_opened: 1000 },
+      vi.mocked(hostCall).mockResolvedValueOnce([
+        {
+          id: "v1",
+          name: "Personal",
+          path: "/vaults/personal",
+          last_opened: 1000,
+        },
       ]);
 
       const step = createVaultPaletteStep();

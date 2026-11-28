@@ -3,6 +3,7 @@ import ts from "typescript";
 import { describe, expect, expectTypeOf, it } from "vitest";
 
 import type { HostEndpoint } from "../hostEndpoints";
+import * as platform from "../index";
 import type { BulkId, HostCommandId, SendOutcome } from "../send";
 import { bulk, hostCommands, queries } from "./host-commands";
 import {
@@ -50,6 +51,12 @@ type _BulkNameIsNotAHostCommandName = Assert<
 >;
 
 describe("generated host-command surface", () => {
+  it("does not expose a string-keyed invoke", () => {
+    expect(Object.prototype.hasOwnProperty.call(platform, "invoke")).toBe(
+      false,
+    );
+  });
+
   it("exposes exactly one method per canonical endpoint", () => {
     expect(Object.keys(queries).sort()).toEqual([...expectedQueries].sort());
     expect(Object.keys(hostCommands).sort()).toEqual(

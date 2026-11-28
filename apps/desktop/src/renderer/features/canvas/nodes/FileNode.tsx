@@ -1,6 +1,6 @@
 import { memo, useEffect, useState, useMemo } from "react";
 import { NodeResizer, type NodeProps } from "@xyflow/react";
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 
 import { useViewServices, type ViewServices } from "@workspace/views";
 
@@ -54,7 +54,9 @@ function FileNodeInner({ data, selected }: NodeProps<CanvasXYNode>) {
     let isMounted = true;
     const targetPath = resolvedNote?.path || filePath;
 
-    invoke<string>("open_note", { path: targetPath })
+    queries
+      .open_note({ path: targetPath })
+      .then(expectSuccess)
       .then((content) => {
         if (isMounted) {
           setNoteContent(content);

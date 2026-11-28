@@ -1,7 +1,11 @@
 import { findActiveMarkdownEditor, activeNoteTitle } from "@workspace/editor";
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { basenameWithoutMd } from "@workspace/ui";
-import { commandService, type CommandPaletteOption, type CommandPaletteStep } from "@workspace/commands";
+import {
+  commandService,
+  type CommandPaletteOption,
+  type CommandPaletteStep,
+} from "@workspace/commands";
 import { listTemplateNames } from "./templateNames";
 import { expandTemplate } from "./expand-template";
 import { splitTemplateFrontmatter } from "./split-frontmatter";
@@ -22,7 +26,7 @@ export async function insertTemplate(name: string): Promise<void> {
   const view = findActiveMarkdownEditor();
   if (!view) return; // nothing to insert into — command stays silent
 
-  const raw = await invoke<string>("read_template", { name });
+  const raw = await queries.read_template({ name }).then(expectSuccess);
   const expanded = expandTemplate(raw, {
     title: activeNoteTitle(findActiveMarkdownEditor()),
     now: new Date(),
@@ -85,4 +89,7 @@ export function createTemplatePaletteStep(): CommandPaletteStep {
 commandService.registerCommand("templates:insert", () => {
   useTemplatePickerStore.getState().open();
 });
-commandService.registerStepProvider("templates:insert", createTemplatePaletteStep);
+commandService.registerStepProvider(
+  "templates:insert",
+  createTemplatePaletteStep,
+);

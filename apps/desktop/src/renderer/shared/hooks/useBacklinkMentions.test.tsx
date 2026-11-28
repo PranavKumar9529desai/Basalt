@@ -1,12 +1,40 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
-import { invoke } from "@workspace/platform";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BacklinkEntry } from "../../features/vault";
 import { useBacklinkMentions } from "./useBacklinkMentions";
 import { resolveActiveController } from "../actions/activeEditor";
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
+  return {
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
 
-vi.mock("@workspace/platform", () => ({ invoke: vi.fn() }));
-vi.mock("../actions/activeEditor", () => ({ resolveActiveController: vi.fn() }));
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    queries: mockQueries(),
+  };
+});
+vi.mock("../actions/activeEditor", () => ({
+  resolveActiveController: vi.fn(),
+}));
 
 const mention: BacklinkEntry["mentions"][number] = {
   line: 3,
@@ -27,7 +55,7 @@ describe("useBacklinkMentions", () => {
   });
 
   it("loads mentions and removes a linked row after conversion succeeds", async () => {
-    vi.mocked(invoke).mockResolvedValue([source] as never);
+    vi.mocked(hostCall).mockResolvedValue([source] as never);
     const linkMention = vi.fn().mockResolvedValue(true);
     vi.mocked(resolveActiveController).mockReturnValue({
       activeTab: () => ({ path: targetPath }),
@@ -69,6 +97,6 @@ describe("useBacklinkMentions", () => {
       }),
     );
 
-    expect(invoke).not.toHaveBeenCalled();
+    expect(hostCall).not.toHaveBeenCalled();
   });
 });

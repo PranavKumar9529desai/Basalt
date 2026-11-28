@@ -1,16 +1,13 @@
 import { commandService } from "@workspace/commands";
-import { invoke } from "@workspace/platform";
-
-interface CreateBaseResult {
-  path: string;
-  name: string;
-}
+import { expectSuccess, queries } from "@workspace/platform";
 
 let registered = false;
 let openCreated: ((path: string) => Promise<unknown>) | null = null;
 
 /** The shell supplies the opener, keeping the feature independent of `shared/`. */
-export function setBaseOpener(opener: (path: string) => Promise<unknown>): void {
+export function setBaseOpener(
+  opener: (path: string) => Promise<unknown>,
+): void {
   openCreated = opener;
 }
 
@@ -25,7 +22,9 @@ export function registerBasesCommands(): void {
   registered = true;
 
   commandService.registerCommand("bases:create", async () => {
-    const created = await invoke<CreateBaseResult>("create_base", { parent: null });
+    const created = await queries
+      .create_base({ parent: null })
+      .then(expectSuccess);
     await openCreated?.(created.path);
   });
 }

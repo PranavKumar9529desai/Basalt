@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import {
   currentDrawingMountScope,
   markDrawingReadyStage,
@@ -7,7 +7,6 @@ import {
 } from "../lib/benchHook";
 import { useDebouncedDocument, type ViewTabInfo } from "@workspace/views";
 import type {
-  DrawingPayload,
   DrawingViewMode,
   ExcalidrawAppStateStub,
   ExcalidrawElementStub,
@@ -76,11 +75,13 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
         rawMarkdown: viewMode === "raw" ? rawMarkdown : null,
       }),
       persist: ({ dataJson, rawMarkdown: raw }) =>
-        invoke("save_drawing", {
-          path: tab.path,
-          data_json: dataJson,
-          raw_markdown: raw,
-        }),
+        queries
+          .save_drawing({
+            path: tab.path,
+            data_json: dataJson,
+            raw_markdown: raw,
+          })
+          .then(expectSuccess),
     });
 
   /** Load drawing on mount or path change. */
@@ -104,9 +105,11 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
       };
 
       try {
-        const payload = await invoke<DrawingPayload>("read_drawing", {
-          path: tab.path,
-        });
+        const payload = await queries
+          .read_drawing({
+            path: tab.path,
+          })
+          .then(expectSuccess);
         if (isCancelled) return;
 
         let scene: Partial<ExcalidrawSceneData>;
@@ -181,10 +184,12 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
     if (viewMode === "canvas") {
       // Canvas → raw: ask Rust to serialize the scene into the hybrid format.
       try {
-        const generated = await invoke<string>("serialize_drawing", {
-          data_json: buildSceneJson(),
-          existing_markdown: rawMarkdown,
-        });
+        const generated = await queries
+          .serialize_drawing({
+            data_json: buildSceneJson(),
+            existing_markdown: rawMarkdown,
+          })
+          .then(expectSuccess);
         setRawMarkdownState(generated);
         setViewMode("raw");
       } catch (err) {
@@ -193,9 +198,11 @@ export function useDrawingState({ tab }: UseDrawingStateOptions) {
     } else {
       // Raw → canvas: ask Rust to parse the markdown back into a scene.
       try {
-        const parsed = await invoke<DrawingPayload>("parse_drawing", {
-          content: rawMarkdown,
-        });
+        const parsed = await queries
+          .parse_drawing({
+            content: rawMarkdown,
+          })
+          .then(expectSuccess);
         const scene = JSON.parse(
           parsed.data_json,
         ) as Partial<ExcalidrawSceneData>;

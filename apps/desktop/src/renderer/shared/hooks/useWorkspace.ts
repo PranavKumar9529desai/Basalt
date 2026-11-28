@@ -17,7 +17,7 @@
  * WorkspaceLayout, which also exports it for the view-service adapters.
  */
 import { useCallback, useMemo } from "react";
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import type { OpenNoteOptions, RenameResult } from "@workspace/views";
 import type { TabModel } from "../../features/tabs";
 import { useTabsStore } from "../../features/tabs";
@@ -87,7 +87,6 @@ export function useWorkspace({
   const { closeTab, activeNoteTab } = editor;
   const activeNote = useActiveNote();
 
-
   // loadNote goes through the same openNote dispatch as tree clicks, so no vault
   // open path can reach a tab without facts → route.
   const loadNote = useCallback(
@@ -136,7 +135,10 @@ export function useWorkspace({
   // Cut/paste move. The backend move runs inside the seam, after dirty buffers
   // are flushed, and the seam performs the repoint and tree refresh once.
   const handlePathsMoved = useCallback(
-    async (sourcePaths: string[], destinationPath: string): Promise<boolean> => {
+    async (
+      sourcePaths: string[],
+      destinationPath: string,
+    ): Promise<boolean> => {
       const moves: PathMove[] = [];
       for (const tab of Object.values(useTabsStore.getState().tabs)) {
         const source = sourcePaths.find((path) => {
@@ -207,14 +209,18 @@ export function useWorkspace({
       const isNote = !target.isFolder && isMarkdownPath(target.name);
       const result = await renameAndRepoint(target.path, () =>
         isNote
-          ? invoke<RenameNodeResult>("rename_note", {
-              path: target.path,
-              new_name: newName,
-            })
-          : invoke<RenameNodeResult>("rename_path", {
-              path: target.path,
-              new_name: newName,
-            }),
+          ? queries
+              .rename_note({
+                path: target.path,
+                new_name: newName,
+              })
+              .then(expectSuccess)
+          : queries
+              .rename_path({
+                path: target.path,
+                new_name: newName,
+              })
+              .then(expectSuccess),
       );
       if (result.ok && target.isFolder) openFolder(result.path);
       return result;
@@ -263,10 +269,12 @@ export function useWorkspace({
       newName: string,
     ): Promise<RenameResult> => {
       return renameAndRepoint(tab.path, () =>
-        invoke<RenameNodeResult>("rename_note", {
-          path: tab.path,
-          new_name: newName,
-        }),
+        queries
+          .rename_note({
+            path: tab.path,
+            new_name: newName,
+          })
+          .then(expectSuccess),
       );
     },
     [renameAndRepoint],

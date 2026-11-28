@@ -19,7 +19,7 @@ import {
   type ReactFlowInstance,
 } from "@xyflow/react";
 import type { ViewTabInfo } from "@workspace/views";
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { useDebouncedDocument } from "@workspace/views";
 import { createGhostHandlers } from "../lib/connections";
 import { createNodeCreators } from "../lib/createNodes";
@@ -73,7 +73,9 @@ export function useCanvasScene({
     debounceMs,
     serialize: () => mapToCanvasDocument(nodesRef.current, edgesRef.current),
     persist: (doc) =>
-      invoke("save_canvas", { path: tab.path, content: JSON.stringify(doc) }),
+      queries
+        .save_canvas({ path: tab.path, content: JSON.stringify(doc) })
+        .then(expectSuccess),
   });
 
   // THE funnel: only writer of refs + state, save via SaveMode
@@ -239,7 +241,9 @@ export function useCanvasScene({
           ...selected.map((n) => n.position.x + resolveCanvasNodeSize(n).width),
         );
         const bottom = Math.max(
-          ...selected.map((n) => n.position.y + resolveCanvasNodeSize(n).height),
+          ...selected.map(
+            (n) => n.position.y + resolveCanvasNodeSize(n).height,
+          ),
         );
         const PADDING = 24;
         const width = Math.max(120, right - left + PADDING * 2);

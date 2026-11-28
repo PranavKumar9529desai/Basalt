@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from "react";
-import { invoke } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { useSetting } from "../../features/settings";
 import type { DayActivity } from "../../features/calendar";
 import { openPeriodicNoteAt } from "./usePeriodicNotes";
@@ -27,14 +27,23 @@ export function useCalendar(openNote: (path: string, line?: number) => void) {
 
   useEffect(() => {
     let cancelled = false;
-    invoke<Record<string, DayActivity>>("calendar_activity", {
-      parent: folder,
-      date_format: dateFormat,
-      year,
-      month,
-    })
+    queries
+      .calendar_activity({
+        parent: folder,
+        date_format: dateFormat,
+        year,
+        month,
+      })
+      .then(expectSuccess)
       .then((data) => {
-        if (!cancelled) setActivityMap(data);
+        if (!cancelled)
+          setActivityMap(
+            Object.fromEntries(
+              Object.entries(data).filter(
+                (entry) => entry[1] !== undefined,
+              ) as Array<[string, NonNullable<(typeof data)[string]>]>,
+            ),
+          );
       })
       .catch((err) => {
         console.warn(`calendar_activity failed (${year}-${month}):`, err);

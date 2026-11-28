@@ -1,6 +1,8 @@
 /**
  * The probe's IPC timeline: wrap the platform bridge for the measured window
- * and keep the command name plus wall ms per call.
+ * and keep the command name plus wall ms per call. The typed surface has no
+ * uniform per-endpoint timing hook, so this instruments the one raw transport
+ * seam underneath it. Feature call sites use the typed surface.
  *
  * Kept apart from the sampling engine so the wrapper's restore path (the app
  * is left un-instrumented even when a probe throws) is one small module.

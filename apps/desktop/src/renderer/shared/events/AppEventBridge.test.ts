@@ -2,19 +2,39 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppEventBridge } from "./AppEventBridge";
 import type { VaultChange, VaultChangeKind } from "@workspace/platform";
 import type { VaultChangeBatchView } from "./types";
-
-const platform = vi.hoisted(() => ({
-  invoke: vi.fn(),
-}));
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
+  return {
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
 
 let capturedListeners: Record<string, (payload: unknown) => void> = {};
-vi.mock("@workspace/platform", () => ({
-  listen: vi.fn((event: string, handler: (payload: unknown) => void) => {
-    capturedListeners[event] = handler;
-    return Promise.resolve(() => {});
-  }),
-  invoke: platform.invoke,
-}));
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    listen: vi.fn((event: string, handler: (payload: unknown) => void) => {
+      capturedListeners[event] = handler;
+      return Promise.resolve(() => {});
+    }),
+    queries: mockQueries(),
+  };
+});
 
 const stores = vi.hoisted(() => ({
   applyTree: vi.fn(),
@@ -141,7 +161,7 @@ describe("AppEventBridge", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     capturedListeners = {};
-    platform.invoke.mockResolvedValue({ generation: 1, revision: 1 });
+    hostCall.mockResolvedValue({ generation: 1, revision: 1 });
     bridge = new AppEventBridge();
     bridge.setSession("/my-vault");
   });
@@ -250,18 +270,18 @@ describe("AppEventBridge", () => {
     await bridge.init("/my-vault");
     capturedListeners["vault://batch-file-changed"](makeBatch());
 
-    platform.invoke.mockResolvedValue({ generation: 1, revision: 2 });
+    hostCall.mockResolvedValue({ generation: 1, revision: 2 });
     bridge.emit("app:focus", undefined);
     await vi.waitFor(() => expect(stores.loadTags).toHaveBeenCalledTimes(1));
 
-    expect(platform.invoke).toHaveBeenCalledWith("get_vault_revision");
+    expect(hostCall).toHaveBeenCalledWith("get_vault_revision");
     expect(stores.invalidateLinks).toHaveBeenCalledTimes(1);
     expect(stores.refreshVaultTree).toHaveBeenCalledTimes(1);
 
     vi.clearAllMocks();
-    platform.invoke.mockResolvedValue({ generation: 1, revision: 2 });
+    hostCall.mockResolvedValue({ generation: 1, revision: 2 });
     bridge.emit("app:focus", undefined);
-    await vi.waitFor(() => expect(platform.invoke).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(hostCall).toHaveBeenCalledTimes(1));
 
     expect(stores.loadTags).not.toHaveBeenCalled();
     expect(stores.invalidateLinks).not.toHaveBeenCalled();
@@ -272,22 +292,22 @@ describe("AppEventBridge", () => {
     const visibility = vi
       .spyOn(Document.prototype, "visibilityState", "get")
       .mockReturnValue("visible");
-    platform.invoke.mockResolvedValue({ generation: 1, revision: 3 });
+    hostCall.mockResolvedValue({ generation: 1, revision: 3 });
 
     document.dispatchEvent(new Event("visibilitychange"));
-    await vi.waitFor(() => expect(platform.invoke).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(hostCall).toHaveBeenCalledTimes(1));
 
-    platform.invoke.mockClear();
+    hostCall.mockClear();
     bridge.destroy();
     document.dispatchEvent(new Event("visibilitychange"));
     await Promise.resolve();
-    expect(platform.invoke).not.toHaveBeenCalled();
+    expect(hostCall).not.toHaveBeenCalled();
     visibility.mockRestore();
   });
 
   it("resets every owner when the focus pull adopts a new generation", async () => {
     await bridge.init("/my-vault");
-    platform.invoke.mockResolvedValue({ generation: 5, revision: 9 });
+    hostCall.mockResolvedValue({ generation: 5, revision: 9 });
 
     bridge.emit("app:focus", undefined);
     await vi.waitFor(() => expect(stores.resetTree).toHaveBeenCalledTimes(1));

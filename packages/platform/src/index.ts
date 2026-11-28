@@ -8,7 +8,8 @@
  * to browser APIs when no host is present (tests, web preview).
  *
  * Capability groups:
- * - `invoke` / `listen` — domain commands and push events (Rust core).
+ * - `queries` / `bulk` / `hostCommands` — generated typed endpoint methods.
+ * - `listen` — push events (Rust core).
  * - `openUrl` / `openPath` — OS shell escape hatches.
  * - `clipboard` — text, HTML and image read/write.
  * - `getCurrentWindow` — window chrome (caption buttons, focus).
@@ -18,17 +19,11 @@ import {
   type PlatformBridge,
   type UnlistenFn,
 } from "./bridge";
-import type { BulkEndpoints, CoreEndpoints } from "./generated/core-contract";
-import { hostCommands } from "./generated/host-commands";
+import { hostCommands, queries } from "./generated/host-commands";
 import type { Suggestion } from "./generated/types/Suggestion";
-import type { ClipboardPayload, HostEndpoints } from "./hostEndpoints";
+import type { ClipboardPayload } from "./hostEndpoints";
 import { expectSuccess, SendError } from "./send";
-import {
-  emitIpcTiming,
-  hasIpcTimingListener,
-  setIpcTimingListener,
-  type PlatformIpcTiming,
-} from "./ipcTiming";
+import { setIpcTimingListener, type PlatformIpcTiming } from "./ipcTiming";
 
 export type { PlatformBridge, UnlistenFn };
 export { setIpcTimingListener, type PlatformIpcTiming };
@@ -51,37 +46,6 @@ export function getPlatform(): PlatformBridge {
   return getPlatformBridge();
 }
 
-export type AllEndpoints = CoreEndpoints & BulkEndpoints & HostEndpoints;
-export type TransportEndpoint = keyof AllEndpoints;
-
-/** Invoke a domain or host command. Types are generated from the Rust endpoint
- *  table (`CoreEndpoints` / `BulkEndpoints`) and `HostEndpoints`. */
-export function invoke<K extends TransportEndpoint>(
-  cmd: K,
-  ...args: Record<string, never> extends AllEndpoints[K]["args"]
-    ? [args?: AllEndpoints[K]["args"]]
-    : [args: AllEndpoints[K]["args"]]
-): Promise<AllEndpoints[K]["result"]>;
-export function invoke<T, K extends TransportEndpoint = TransportEndpoint>(
-  cmd: K,
-  ...args: Record<string, never> extends AllEndpoints[K]["args"]
-    ? [args?: AllEndpoints[K]["args"]]
-    : [args: AllEndpoints[K]["args"]]
-): Promise<T>;
-export function invoke(
-  cmd: TransportEndpoint,
-  args?: Record<string, unknown>,
-): Promise<unknown> {
-  if (!hasIpcTimingListener()) {
-    return bridge.invoke(cmd, args);
-  }
-  const dispatchMs = performance.now();
-  return bridge.invoke(cmd, args).then((result) => {
-    emitIpcTiming(cmd, dispatchMs);
-    return result;
-  });
-}
-
 /**
  * The one transport for the unified suggester (quick switcher, `[[…]]`
  * completion, canvas pickers). Callers pick their ranking mode and result cap.
@@ -95,21 +59,21 @@ export function suggestFiles({
   mode: "open" | "link";
   limit: number;
 }): Promise<Suggestion[]> {
-  return invoke<Suggestion[]>("suggest", { query, mode, limit });
+  return queries.suggest({ query, mode, limit }).then(expectSuccess);
 }
 
 /** One image the paste plan references, before materialization. */
 export interface PasteAsset {
   url: string;
-  alt?: string | null;
+  alt: string | null;
 }
 
 /** One materialized asset: a vault path when the bytes were written, or a
  *  warning when an eligible asset could not be saved. */
 export interface MaterializedPasteAsset {
   url: string;
-  path?: string;
-  warning?: string;
+  path: string | null;
+  warning: string | null;
 }
 
 /**
@@ -121,7 +85,7 @@ export interface MaterializedPasteAsset {
  * fetch must never hold the paste open.
  */
 export interface PasteArtifact {
-  extension: "svg" | "html";
+  extension: string;
   content: string;
 }
 
@@ -133,21 +97,32 @@ export function materializePasteArtifact(
   notePath: string | null,
   artifact: PasteArtifact,
 ): Promise<{ path: string; name: string }> {
-  return bridge.invoke("materialize_paste_artifact", {
-    note_path: notePath,
-    extension: artifact.extension,
-    content: artifact.content,
-  });
+  return queries
+    .materialize_paste_artifact({
+      note_path: notePath,
+      extension: artifact.extension,
+      content: artifact.content,
+    })
+    .then(expectSuccess);
 }
 
 export function materializePasteAssets(
   notePath: string | null | undefined,
   assets: PasteAsset[],
 ): Promise<MaterializedPasteAsset[]> {
-  return invoke<MaterializedPasteAsset[]>("materialize_paste_assets", {
-    note_path: notePath ?? null,
-    assets,
-  });
+  return queries
+    .materialize_paste_assets({
+      note_path: notePath ?? null,
+      assets: assets.map(({ url, alt }) => ({ url, alt: alt ?? null })),
+    })
+    .then(expectSuccess)
+    .then((rows) =>
+      rows.map((row) => ({
+        url: row.url,
+        path: row.path ?? null,
+        warning: row.warning ?? null,
+      })),
+    );
 }
 
 export { bulk, hostCommands, queries } from "./generated/host-commands";

@@ -1,9 +1,9 @@
-import { expectSuccess, hostCommands, invoke } from "@workspace/platform";
+import { expectSuccess, hostCommands, queries } from "@workspace/platform";
 import { useRouter } from "@tanstack/react-router";
 import type { FileNode } from "@workspace/ui/components/file-tree";
 import { useCallback, useMemo, useState } from "react";
 import { useDeleteFlow } from "../lib/deleteFlow";
-import type { BootResult, CreateNoteResult } from "../types";
+import type { CreateNoteResult } from "../types";
 
 type UntitledEndpoint =
   | "create_untitled_note"
@@ -32,7 +32,7 @@ export interface UseVaultMutationsReturn {
   renamingNode: GhostNode | null;
   startRename: (node: GhostNode) => void;
   clearRename: () => void;
-  // Note / folder creation (invoke backed)
+  // Note / folder creation (typed query backed)
   createNote: (
     name: string,
     parent?: string,
@@ -135,7 +135,7 @@ export function useVaultMutations({
       // Fire-and-forget on the Rust side: the rebuild runs on the indexer
       // lane (a sync walk here would freeze the renderer) and reports
       // through the vault://indexing-progress / -complete events.
-      await invoke("reindex_vault");
+      await queries.reindex_vault().then(expectSuccess);
 
       await router.invalidate();
       setStatus(null);
@@ -149,7 +149,7 @@ export function useVaultMutations({
 
   const getDefaultVaultParent = useCallback(async () => {
     try {
-      return await invoke<string | null>("get_default_vault_parent");
+      return await queries.get_default_vault_parent().then(expectSuccess);
     } catch {
       return null;
     }
@@ -169,10 +169,12 @@ export function useVaultMutations({
         setIsIndexing(true);
         setStatus("Creating and initializing vault…");
 
-        await invoke<BootResult>("create_new_vault", {
-          parent_path: parentPath,
-          name,
-        });
+        await queries
+          .create_new_vault({
+            parent_path: parentPath,
+            name,
+          })
+          .then(expectSuccess);
 
         await router.invalidate();
         setStatus(null);
@@ -236,10 +238,12 @@ export function useVaultMutations({
       setError(null);
       setIsLoading(true);
       try {
-        return await invoke<CreateNoteResult>("create_note", {
-          name,
-          parent: parent ?? null,
-        });
+        return await queries
+          .create_note({
+            name,
+            parent: parent ?? null,
+          })
+          .then(expectSuccess);
       } catch (err) {
         setError(String(err));
         return null;
@@ -256,9 +260,9 @@ export function useVaultMutations({
         setError(null);
         setIsLoading(true);
         try {
-          return await invoke<CreateNoteResult>(command, {
-            parent: parent ?? null,
-          });
+          return await queries[command]({ parent: parent ?? null }).then(
+            expectSuccess,
+          );
         } catch (err) {
           setError(String(err));
           return null;
@@ -278,10 +282,10 @@ export function useVaultMutations({
       setError(null);
       setIsLoading(true);
       try {
-        return await invoke<string>("create_folder", {
-          name,
-          parent: parent ?? null,
-        });
+        const result = await queries
+          .create_folder({ name, parent: parent ?? null })
+          .then(expectSuccess);
+        return typeof result === "string" ? result : null;
       } catch (err) {
         setError(String(err));
         return null;
@@ -298,10 +302,12 @@ export function useVaultMutations({
       setIsLoading(true);
       setError(null);
       try {
-        await invoke("move_paths", {
-          source_paths: sourcePaths,
-          destination_rel_path: destinationPath ?? null,
-        });
+        await queries
+          .move_paths({
+            source_paths: sourcePaths,
+            destination_rel_path: destinationPath ?? null,
+          })
+          .then(expectSuccess);
         return true;
       } catch (err) {
         setError(String(err));

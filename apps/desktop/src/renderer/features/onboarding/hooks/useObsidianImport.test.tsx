@@ -1,10 +1,36 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { invoke } from "@workspace/platform";
+
 import { useOnboardingStore } from "../store";
 import { useObsidianImport } from "./useObsidianImport";
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
+  return {
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
 
-vi.mock("@workspace/platform", () => ({ invoke: vi.fn() }));
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    queries: mockQueries(),
+  };
+});
 
 const pendingStatus = {
   state: "pending",
@@ -18,7 +44,7 @@ const pendingStatus = {
 
 describe("useObsidianImport", () => {
   beforeEach(() => {
-    vi.mocked(invoke).mockReset().mockResolvedValue(pendingStatus);
+    vi.mocked(hostCall).mockReset().mockResolvedValue(pendingStatus);
     useOnboardingStore.setState({
       status: null,
       force: false,
@@ -30,19 +56,16 @@ describe("useObsidianImport", () => {
 
   it("waits for initial indexing to settle before planning", async () => {
     const onApplied = vi.fn();
-    const { rerender } = renderHook(
-      (props) => useObsidianImport(props),
-      {
-        initialProps: {
-          vaultPath: "/vault",
-          ready: true,
-          indexingSettled: false,
-          onApplied,
-        },
+    const { rerender } = renderHook((props) => useObsidianImport(props), {
+      initialProps: {
+        vaultPath: "/vault",
+        ready: true,
+        indexingSettled: false,
+        onApplied,
       },
-    );
+    });
 
-    expect(invoke).not.toHaveBeenCalled();
+    expect(hostCall).not.toHaveBeenCalled();
 
     rerender({
       vaultPath: "/vault",
@@ -51,24 +74,25 @@ describe("useObsidianImport", () => {
       onApplied,
     });
 
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("plan_obsidian_import", { force: false }));
+    await waitFor(() =>
+      expect(hostCall).toHaveBeenCalledWith("plan_obsidian_import", {
+        force: false,
+      }),
+    );
     expect(useOnboardingStore.getState().status).toEqual(pendingStatus);
   });
 
   it("does not re-plan for the same vault after the gate settles", async () => {
     const onApplied = vi.fn();
-    const { rerender } = renderHook(
-      (props) => useObsidianImport(props),
-      {
-        initialProps: {
-          vaultPath: "/vault",
-          ready: true,
-          indexingSettled: true,
-          onApplied,
-        },
+    const { rerender } = renderHook((props) => useObsidianImport(props), {
+      initialProps: {
+        vaultPath: "/vault",
+        ready: true,
+        indexingSettled: true,
+        onApplied,
       },
-    );
-    await waitFor(() => expect(invoke).toHaveBeenCalledTimes(1));
+    });
+    await waitFor(() => expect(hostCall).toHaveBeenCalledTimes(1));
 
     rerender({
       vaultPath: "/vault",
@@ -78,6 +102,6 @@ describe("useObsidianImport", () => {
     });
     await act(async () => Promise.resolve());
 
-    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(hostCall).toHaveBeenCalledTimes(1);
   });
 });

@@ -16,7 +16,6 @@ const {
   dockState,
   outgoingState,
   ensureMock,
-  invokeMock,
   linkMentionMock,
   controllerRef,
 } = vi.hoisted(() => ({
@@ -25,12 +24,16 @@ const {
   dockState: { collapsed: false, activeTabId: "dock-right:outgoing-links" },
   outgoingState: { byPath: {} as Record<string, OutgoingLinkEntry[]> },
   ensureMock: vi.fn().mockResolvedValue(undefined),
-  invokeMock: vi.fn(),
   linkMentionMock: vi.fn().mockResolvedValue(true),
   controllerRef: { current: null as unknown },
 }));
 
-vi.mock("@workspace/platform", () => ({ invoke: invokeMock }));
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    queries: mockQueries(),
+  };
+});
 
 vi.mock("../../features/outgoing-links", () => ({
   useOutgoingLinksStore: (
@@ -71,6 +74,27 @@ vi.mock("../actions/activeEditor", () => ({
 }));
 
 import { useOutgoingPanel } from "./useOutgoingPanel";
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
+  return {
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
 
 function links(targets: string[]): OutgoingLinkEntry[] {
   return targets.map((rawTarget) => ({
@@ -123,8 +147,8 @@ describe("useOutgoingPanel", () => {
     dockState.activeTabId = "dock-right:outgoing-links";
     outgoingState.byPath = {};
     ensureMock.mockClear();
-    invokeMock.mockReset();
-    invokeMock.mockResolvedValue([match]);
+    hostCall.mockReset();
+    hostCall.mockResolvedValue([match]);
     linkMentionMock.mockClear().mockResolvedValue(true);
     controllerRef.current = {
       linkMention: linkMentionMock,
@@ -180,14 +204,13 @@ describe("useOutgoingPanel", () => {
     setOutgoing({ "A.md": links([]) });
     const { result } = renderHook(() => useOutgoingPanel());
     expect(result.current.unlinkedExpanded).toBe(false);
-    expect(invokeMock).not.toHaveBeenCalled();
+    expect(hostCall).not.toHaveBeenCalled();
 
     act(() => result.current.toggleUnlinked());
     await waitFor(() =>
-      expect(invokeMock).toHaveBeenCalledWith(
-        "get_outgoing_unlinked_mentions",
-        { path: "A.md" },
-      ),
+      expect(hostCall).toHaveBeenCalledWith("get_outgoing_unlinked_mentions", {
+        path: "A.md",
+      }),
     );
     await waitFor(() =>
       expect(result.current.unlinkedMentions).toEqual([match]),

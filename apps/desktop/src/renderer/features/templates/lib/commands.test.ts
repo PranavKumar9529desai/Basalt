@@ -1,12 +1,36 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { invoke } from "@workspace/platform";
+
 import { commandService } from "@workspace/commands";
 import { useTemplatePickerStore } from "../store";
 import "./commands";
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
+  return {
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
 
-vi.mock("@workspace/platform", () => ({
-  invoke: vi.fn(),
-}));
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    queries: mockQueries(),
+  };
+});
 
 describe("templates command palette step", () => {
   beforeEach(() => {
@@ -22,13 +46,21 @@ describe("templates command palette step", () => {
   });
 
   it("recommends recent templates at the top of the list", async () => {
-    vi.mocked(invoke).mockResolvedValueOnce(["meeting.md", "daily.md", "bug.md"]);
+    vi.mocked(hostCall).mockResolvedValueOnce([
+      "meeting.md",
+      "daily.md",
+      "bug.md",
+    ]);
     useTemplatePickerStore.getState().recordRecent("daily.md");
 
     const step = commandService.getPaletteStep("templates:insert");
     const items = await step!.loadItems();
 
-    expect(items.map((i) => i.id)).toEqual(["daily.md", "bug.md", "meeting.md"]);
+    expect(items.map((i) => i.id)).toEqual([
+      "daily.md",
+      "bug.md",
+      "meeting.md",
+    ]);
     expect(items[0]).toMatchObject({
       id: "daily.md",
       name: "daily",

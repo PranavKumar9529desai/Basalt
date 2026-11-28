@@ -1,10 +1,36 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { invoke } from "@workspace/platform";
+
 import { viewRegistry } from "@workspace/views";
 import { routeEntry } from "./openEntry";
 import type { FlatTreeNode } from "../../features/vault";
+const { hostCall, mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => []);
+  return {
+    hostCall,
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({
+                ok: true,
+                value,
+              }));
+          },
+        },
+      ),
+  };
+});
 
-vi.mock("@workspace/platform", () => ({ invoke: vi.fn() }));
+vi.mock("@workspace/platform", async (importOriginal) => {
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    queries: mockQueries(),
+  };
+});
 vi.mock("../../features/settings", () => ({
   getSetting: () => ({}),
 }));
@@ -40,17 +66,23 @@ function registerCoreViews() {
 
 describe("routeEntry", () => {
   beforeEach(() => {
-    vi.mocked(invoke).mockReset();
+    vi.mocked(hostCall).mockReset();
     registerCoreViews();
   });
 
   it("sends a binary .md to the OS, never to the markdown view", async () => {
-    vi.mocked(invoke).mockResolvedValue({ document: null, content: "binary" });
+    vi.mocked(hostCall).mockResolvedValue({
+      document: null,
+      content: "binary",
+    });
     await expect(routeEntry("bin.md", [])).resolves.toEqual({ kind: "system" });
   });
 
   it("opens a prose .excalidraw.md as markdown (no drawing claim from name alone)", async () => {
-    vi.mocked(invoke).mockResolvedValue({ document: "markdown", content: "text" });
+    vi.mocked(hostCall).mockResolvedValue({
+      document: "markdown",
+      content: "text",
+    });
     await expect(routeEntry("sketch.excalidraw.md", [])).resolves.toEqual({
       kind: "view",
       type: "markdown",
@@ -58,7 +90,10 @@ describe("routeEntry", () => {
   });
 
   it("routes an image to the asset view", async () => {
-    vi.mocked(invoke).mockResolvedValue({ document: null, content: "binary" });
+    vi.mocked(hostCall).mockResolvedValue({
+      document: null,
+      content: "binary",
+    });
     await expect(routeEntry("photo.png", [])).resolves.toEqual({
       kind: "view",
       type: "asset",
@@ -66,19 +101,27 @@ describe("routeEntry", () => {
   });
 
   it("sends an unclaimed binary to the OS", async () => {
-    vi.mocked(invoke).mockResolvedValue({ document: null, content: "binary" });
-    await expect(routeEntry("archive.zip", [])).resolves.toEqual({ kind: "system" });
+    vi.mocked(hostCall).mockResolvedValue({
+      document: null,
+      content: "binary",
+    });
+    await expect(routeEntry("archive.zip", [])).resolves.toEqual({
+      kind: "system",
+    });
   });
 
   it("trusts an indexed leaf kind for a note path without an IPC call", async () => {
     const nodes = [
       { kind: "file", path: "board.kanban.md", leafKind: "kanban" },
     ] as unknown as FlatTreeNode[];
-    vi.mocked(invoke).mockResolvedValue({ document: null, content: "binary" });
+    vi.mocked(hostCall).mockResolvedValue({
+      document: null,
+      content: "binary",
+    });
     await expect(routeEntry("board.kanban.md", nodes)).resolves.toEqual({
       kind: "view",
       type: "kanban",
     });
-    expect(invoke).not.toHaveBeenCalled();
+    expect(hostCall).not.toHaveBeenCalled();
   });
 });

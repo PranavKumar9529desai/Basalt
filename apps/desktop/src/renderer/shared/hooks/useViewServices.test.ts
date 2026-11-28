@@ -1,17 +1,32 @@
-import type * as PlatformModule from "@workspace/platform";
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@workspace/platform", async (importOriginal) => {
-  const actual = await importOriginal<typeof PlatformModule>();
-  // Keep the real `convertFileSrc`: mocking it was how the URL form silently
-  // diverged from production (`asset://%2F…`, rejected by Chromium).
-  return { ...actual, invoke: vi.fn() };
+  return {
+    ...(await importOriginal<typeof import("@workspace/platform")>()),
+    queries: mockQueries(),
+  };
 });
 
 import { VaultTreeIndex, type FlatTreeNode } from "../../features/vault";
 import type { WorkspaceShellState } from "../types/workspaceShellState";
 import { useViewServices } from "./useViewServices";
+const { mockQueries } = vi.hoisted(() => ({
+  mockQueries: () => {
+    const hostCall = vi.fn<
+      (endpoint: string, args?: unknown) => Promise<unknown>
+    >(async () => []);
+    return new Proxy(
+      {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+      {
+        get(_target, endpoint: string) {
+          return (...args: unknown[]) =>
+            hostCall(endpoint, ...args).then((value) => ({ ok: true, value }));
+        },
+      },
+    );
+  },
+}));
 
 /** Test fixture keys, shaped exactly like the ones Rust pushes (BTRE v4). */
 const key = (entry: string, rank: number) => ({ key: entry, rank });
@@ -22,7 +37,9 @@ function linkResolver(nodes: FlatTreeNode[]) {
   return (name: string) => index.findLinkTarget(name);
 }
 
-function createMockAppContext(overrides: Partial<WorkspaceShellState> = {}): WorkspaceShellState {
+function createMockAppContext(
+  overrides: Partial<WorkspaceShellState> = {},
+): WorkspaceShellState {
   return {
     vaultPath: "/home/user/vault",
     treeNodes: [],
@@ -109,14 +126,22 @@ describe("useViewServices - resolveAsset", () => {
   });
 
   it("resolves direct vault-relative paths to convertFileSrc asset URLs", () => {
-    const ws = createMockAppContext({ treeNodes, findLinkTarget: linkResolver(treeNodes) });
+    const ws = createMockAppContext({
+      treeNodes,
+      findLinkTarget: linkResolver(treeNodes),
+    });
     const { result } = renderHook(() => useViewServices(ws));
     const url = result.current.resolveAsset?.("_attachments/photo.png");
-    expect(url).toBe("asset://localhost//home/user/vault/_attachments/photo.png");
+    expect(url).toBe(
+      "asset://localhost//home/user/vault/_attachments/photo.png",
+    );
   });
 
   it("encodes spaces in asset paths", () => {
-    const ws = createMockAppContext({ treeNodes, findLinkTarget: linkResolver(treeNodes) });
+    const ws = createMockAppContext({
+      treeNodes,
+      findLinkTarget: linkResolver(treeNodes),
+    });
     const { result } = renderHook(() => useViewServices(ws));
     expect(
       result.current.resolveAsset?.("_attachments/IBM MainFrame/IMG.png"),
@@ -126,17 +151,27 @@ describe("useViewServices - resolveAsset", () => {
   });
 
   it("resolves filename with extension via tree nodes", () => {
-    const ws = createMockAppContext({ treeNodes, findLinkTarget: linkResolver(treeNodes) });
+    const ws = createMockAppContext({
+      treeNodes,
+      findLinkTarget: linkResolver(treeNodes),
+    });
     const { result } = renderHook(() => useViewServices(ws));
     const url = result.current.resolveAsset?.("photo.png");
-    expect(url).toBe("asset://localhost//home/user/vault/_attachments/photo.png");
+    expect(url).toBe(
+      "asset://localhost//home/user/vault/_attachments/photo.png",
+    );
   });
 
   it("resolves filename stem without extension to matching asset", () => {
-    const ws = createMockAppContext({ treeNodes, findLinkTarget: linkResolver(treeNodes) });
+    const ws = createMockAppContext({
+      treeNodes,
+      findLinkTarget: linkResolver(treeNodes),
+    });
     const { result } = renderHook(() => useViewServices(ws));
     const url = result.current.resolveAsset?.("diagram");
-    expect(url).toBe("asset://localhost//home/user/vault/_attachments/diagram.svg");
+    expect(url).toBe(
+      "asset://localhost//home/user/vault/_attachments/diagram.svg",
+    );
   });
 
   it("normalizes Windows-style backslashes in vaultPath and targets", () => {
@@ -147,11 +182,16 @@ describe("useViewServices - resolveAsset", () => {
     });
     const { result } = renderHook(() => useViewServices(ws));
     const url = result.current.resolveAsset?.("_attachments\\photo.png");
-    expect(url).toBe("asset://localhost/C:/Users/alice/vault/_attachments/photo.png");
+    expect(url).toBe(
+      "asset://localhost/C:/Users/alice/vault/_attachments/photo.png",
+    );
   });
 
   it("returns null for non-media file extensions", () => {
-    const ws = createMockAppContext({ treeNodes, findLinkTarget: linkResolver(treeNodes) });
+    const ws = createMockAppContext({
+      treeNodes,
+      findLinkTarget: linkResolver(treeNodes),
+    });
     const { result } = renderHook(() => useViewServices(ws));
     expect(result.current.resolveAsset?.("notes/photo.png.md")).toBeNull();
     expect(result.current.resolveAsset?.("document.txt")).toBeNull();
@@ -161,9 +201,14 @@ describe("useViewServices - resolveAsset", () => {
     // `.html` is a sandboxed widget (`widget://`), never an `asset://`
     // document: that origin is privileged and unsandboxed, so an asset URL
     // would execute pasted code as a normal document (ADR-104).
-    const ws = createMockAppContext({ treeNodes, findLinkTarget: linkResolver(treeNodes) });
+    const ws = createMockAppContext({
+      treeNodes,
+      findLinkTarget: linkResolver(treeNodes),
+    });
     const { result } = renderHook(() => useViewServices(ws));
-    expect(result.current.resolveAsset?.("_attachments/widget.html")).toBeNull();
+    expect(
+      result.current.resolveAsset?.("_attachments/widget.html"),
+    ).toBeNull();
     expect(result.current.resolveAsset?.("widget")).toBeNull();
     expect(result.current.resolveAsset?.("unindexed/x.html")).toBeNull();
     // Other in-app kinds are untouched.
@@ -175,14 +220,20 @@ describe("useViewServices - resolveAsset", () => {
   it("resolves an ambiguous bare name deterministically", () => {
     // Two files answer `duplicate.png`. The index returns the best-ranked,
     // shallowest, path-ordered candidate instead of building a dead URL.
-    const ws = createMockAppContext({ treeNodes, findLinkTarget: linkResolver(treeNodes) });
+    const ws = createMockAppContext({
+      treeNodes,
+      findLinkTarget: linkResolver(treeNodes),
+    });
     const { result } = renderHook(() => useViewServices(ws));
     expect(result.current.resolveAsset?.("duplicate.png")).toBe(
       "asset://localhost//home/user/vault/folder/duplicate.png",
     );
   });
   it("falls back to direct vault path when target media file is unindexed", () => {
-    const ws = createMockAppContext({ treeNodes, findLinkTarget: linkResolver(treeNodes) });
+    const ws = createMockAppContext({
+      treeNodes,
+      findLinkTarget: linkResolver(treeNodes),
+    });
     const { result } = renderHook(() => useViewServices(ws));
     expect(result.current.resolveAsset?.("missing.png")).toBe(
       "asset://localhost//home/user/vault/missing.png",
@@ -190,14 +241,20 @@ describe("useViewServices - resolveAsset", () => {
   });
 
   it("rejects path traversal attempts", () => {
-    const ws = createMockAppContext({ treeNodes, findLinkTarget: linkResolver(treeNodes) });
+    const ws = createMockAppContext({
+      treeNodes,
+      findLinkTarget: linkResolver(treeNodes),
+    });
     const { result } = renderHook(() => useViewServices(ws));
     expect(result.current.resolveAsset?.("../secret.png")).toBeNull();
     expect(result.current.resolveAsset?.("sub/../../secret.png")).toBeNull();
   });
 
   it("rejects absolute paths", () => {
-    const ws = createMockAppContext({ treeNodes, findLinkTarget: linkResolver(treeNodes) });
+    const ws = createMockAppContext({
+      treeNodes,
+      findLinkTarget: linkResolver(treeNodes),
+    });
     const { result } = renderHook(() => useViewServices(ws));
     expect(result.current.resolveAsset?.("/etc/shadow.png")).toBeNull();
     expect(result.current.resolveAsset?.("C:/Windows/logo.png")).toBeNull();
