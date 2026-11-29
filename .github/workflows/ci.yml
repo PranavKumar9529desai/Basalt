@@ -1,12 +1,11 @@
 name: CI
 
 # Non-release events only: `v*` tag pushes and release dispatch belong to
-# release.yml. Bounded checks also run locally in .githooks/pre-push:
-#   bounded = frozen-lockfile install, lint, typecheck, targeted tests
-#   serial  = the full suite (bun run test), run once here on each change and
-#             once by the orchestrator after merges settle — never by a
-#             parallel implementer's push.
-# Keep this policy in sync with .githooks/pre-push.
+# release.yml. This job owns the one authoritative full suite on each change;
+# the pre-push hook owns the bounded form. Command names, selection and the
+# full-suite guard live in the shared command contract — `test-command.ts` and
+# the root `package.json` scripts. Name the form here; never restate the policy
+# or duplicate the hook's selection logic.
 on:
   push:
     branches:
@@ -42,4 +41,4 @@ jobs:
         run: bun run typecheck
 
       - name: Test (serial full suite)
-        run: bun run test
+        run: bun run test:full
