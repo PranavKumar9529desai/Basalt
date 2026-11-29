@@ -55,20 +55,14 @@ export default defineConfig({
       // 04 (#249, editor): pure suites move here without changing this seam.
       // The placeholder include matches no file today, so discovery is exact.
       {
-        test: {
-          name: "@workspace/desktop-node",
-          environment: "node",
-          root: "apps/desktop",
-          include: ["__no_pure_suites_yet__/**/*.test.ts"],
-        },
+        extends: "apps/desktop/vitest.node.config.ts",
+        root: "apps/desktop",
+        test: { name: "@workspace/desktop-node", environment: "node" },
       },
       {
-        test: {
-          name: "@workspace/editor-node",
-          environment: "node",
-          root: "packages/editor",
-          include: ["__no_pure_suites_yet__/**/*.test.ts"],
-        },
+        extends: "packages/editor/vitest.node.config.ts",
+        root: "packages/editor",
+        test: { name: "@workspace/editor-node", environment: "node" },
       },
 
       {
