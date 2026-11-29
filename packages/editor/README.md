@@ -568,9 +568,11 @@ vertical margin, and its styling lives in a scoped base theme rather than in
 code-block typography. Editor-facing plain CSS scopes its selectors with
 `.cm-editor`, matching the specificity of injected styles.
 
-Known blind spots, covered by review: plain CSS strings are outside the lint
-rule; a `WidgetType` used directly (not through the block-widget kernel) never
-reaches the runtime probe; and production builds drop the runtime probe.
+The lint guard walks theme objects, their spread-built parts and plain CSS
+strings; the runtime probe covers dynamic styles and third-party specs.
+Remaining blind spots: a `WidgetType` used directly (not through the
+block-widget kernel) never reaches the runtime probe, and production builds
+drop the runtime probe.
 
 The `EditorExtensionGroups` decomposition feeds the isolation benchmark
 (`perf/benchmark.ts`): the ADR-012 gate is p95 ≤ 4 ms @ 100 KB full stack;
