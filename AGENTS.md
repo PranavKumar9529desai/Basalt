@@ -38,7 +38,10 @@ Never read a lazy doc "just in case" — a full read costs more than the task.
 ```bash
 bun run dev                    # Electron dev harness (vite + host + window)
 bun run lint                   # oxlint + architecture, budget, comment, context-doc gates
-bun run test                   # Vitest, all projects
+bun run test:bounded -- <paths> # agent changes: exactly these test files
+bun run test:affected          # agent changes: test files in the push range
+bun run test:project -- <area> # agent changes: one registered area
+bun run test                   # CI-owned full suite (all projects); opt-in outside CI
 bun run lint:rust              # cargo clippy -D warnings + cargo test
 cd apps/desktop && bun run typecheck
 bun run build:debug:quick      # fast debug build
@@ -48,6 +51,9 @@ bun run build:wasm             # graph_sim + frontmatter WASM
 bun run agent:doctor           # is the agent tool layer usable?
 bun run agent:dev              # launch isolated dev instance (detached, auto-discovered)
 ```
+
+Agent changes run the bounded verification set; CI and the orchestrator own the one authoritative full suite — see [verification branches](./docs/conventions/testing.md#140-verification-branches).
+🚫 An agent change never runs the full suite; the orchestrator's one serial pass carries the explicit `--opt-in`.
 
 Heavy commands (`test`, `lint:rust`, `build:app`, `build:debug:quick`) run under `scripts/with-limits.sh`; `BASALT_LIMITS=0` disables. Cargo is capped at 6 jobs in `.cargo/config.toml`. After an implementation step: `bun run lint` plus `bun run typecheck` in `apps/desktop`. Delegate worktrees get a real `bun install --frozen-lockfile` before lint or typecheck; symlinked `node_modules` is not a valid bootstrap.
 
@@ -126,8 +132,9 @@ belong in the delegated prompt, not here.
 
 <!-- finish-contract:start -->
 Commit only the paths you own. Merge the integration tip. Run the bounded
-verification set (lint, typecheck, and explicit targeted test paths for the files
-you own). End the turn with exactly the four report fields below.
+verification set for the paths you own; CI and the orchestrator own the one full
+suite (see [verification branches](./docs/conventions/testing.md#140-verification-branches)).
+End the turn with exactly the four report fields below.
 
 Report fields: SHA, Base, Checks, Obstruction.
 

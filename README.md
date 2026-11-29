@@ -19,3 +19,7 @@ measurement only; they never produce an installed binary.
 
 The gate chain and artifact layout are recorded in
 [the release path conventions](docs/conventions/release-path.md).
+
+## Verification
+
+Agent changes use the bounded verification set (lint, desktop typecheck, explicit targeted test files); CI and the orchestrator own the one authoritative full suite — see [verification branches](docs/conventions/testing.md#140-verification-branches).
