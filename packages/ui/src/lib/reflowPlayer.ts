@@ -41,7 +41,7 @@ function readToken(name: string, fallback: string): string {
 }
 
 const REFLOW_BEAT_MS = 140;
-const TIME_TOKEN = /^([+-]?(?:\d+\.?\d*|\.\d+))\s*(ms|s)?$/i;
+const TIME_TOKEN = /^([+-]?(?:\d+\.?\d*|\.\d+))\s*(ms|s)$/i;
 
 /** Read a CSS time in either spelling: `140ms`, `.14s` or `0.14s`. */
 function durationMs(token: string): number {

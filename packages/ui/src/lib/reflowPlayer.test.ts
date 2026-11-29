@@ -261,6 +261,15 @@ describe("ReflowPlayer", () => {
       expect(reflowTiming().duration).toBe(milliseconds);
     });
 
+    it.each(["90", "0.14"])(
+      "rejects the unitless token %j and falls back to the 140 ms beat",
+      (token) => {
+        document.documentElement.style.setProperty("--sat-motion-reflow", token);
+
+        expect(reflowTiming().duration).toBe(140);
+      },
+    );
+
     it("requests the 140 ms beat downstream when the token is minified to seconds", () => {
       const { elements } = setup(["a"]);
       document.documentElement.style.setProperty("--sat-motion-reflow", ".14s");

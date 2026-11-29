@@ -8,8 +8,10 @@ one fixed timestep at a time. Exposes a C-ABI surface consumed by
 
 Standalone `<workspace>` (like `frontmatter-wasm`) so
 `cargo build --target wasm32-unknown-unknown` does not pull the whole repo
-workspace. `cdylib` + `rlib`, tuned for throughput (`opt-level = 3`,
-`codegen-units = 1`) — `step()` is a per-frame hot loop.
+workspace. `cdylib` + `rlib`; the release profile stays tuned for throughput
+(`opt-level = 3`, `codegen-units = 1`) because `step()` is a per-frame hot loop,
+while the committed artifact is built with `[profile.wasm]` and a Binaryen
+size pass.
 
 ## Public API (C-ABI)
 

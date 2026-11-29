@@ -36,6 +36,13 @@ describe("canonical release command", () => {
     }
   });
 
+  it("verifies both generated WASM artifacts in the one verify:wasm gate", () => {
+    expect(steps(pkg.scripts["verify:wasm"] ?? "")).toEqual([
+      "node crates/basalt-wasm/graph-wasm/verify.mjs",
+      "node crates/basalt-wasm/frontmatter-wasm/verify.mjs",
+    ]);
+  });
+
   it("routes stock production through the minified host build, never bench or debug", () => {
     const release = pkg.scripts.release ?? "";
     expect(release).not.toContain("bench");
