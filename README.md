@@ -1,5 +1,12 @@
 <p align="center">
-  <img src="assets/branding/basalt-banner.png" alt="Basalt" width="100%">
+  <img src="assets/branding/basalt-banner.png" alt="Basalt — local-first Markdown workspace" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/PranavKumar9529desai/Basalt/actions/workflows/ci.yml"><img src="https://github.com/PranavKumar9529desai/Basalt/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/PranavKumar9529desai/Basalt/releases/latest"><img src="https://img.shields.io/github/v/release/PranavKumar9529desai/Basalt" alt="Latest release"></a>
+  <a href="https://github.com/PranavKumar9529desai/Basalt/stargazers"><img src="https://img.shields.io/github/stars/PranavKumar9529desai/Basalt?style=flat-square" alt="Stars"></a>
+  <img src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-informational" alt="Platforms">
 </p>
 
 <p align="center">
@@ -7,6 +14,25 @@
   Wikilinks, live preview, DQL queries, a WebGL knowledge graph, canvas, boards and tasks —
   backed by Rust and running on your machine.
 </p>
+
+---
+
+## See it in action
+
+| Editor & workspace | Knowledge graph |
+| :---: | :---: |
+| <img src="docs/screenshots/workspace.png" alt="Basalt editor with frontmatter properties, live preview and a task list"> | <img src="docs/screenshots/graph.png" alt="Basalt WebGL knowledge graph with filter controls"> |
+| *Frontmatter properties, live preview, callouts and tasks in one pane* | *Thousands of notes laid out in WebGL2, with live filters* |
+
+<details>
+<summary><strong>Theme gallery</strong> — the same vault, different SAT token themes</summary>
+
+| Catppuccin Mocha | Tokyo Night | Obsidian Baseline |
+| :---: | :---: | :---: |
+| <img src="docs/theme-matrix/catppuccin-mocha.jpg" alt="Catppuccin Mocha theme"> | <img src="docs/theme-matrix/tokyo-night-light.jpg" alt="Tokyo Night Light theme"> | <img src="docs/theme-matrix/obsidian-baseline-dark.jpg" alt="Obsidian baseline dark theme"> |
+
+Full matrix: [`docs/theme-matrix/`](docs/theme-matrix).
+</details>
 
 ---
 
@@ -29,14 +55,15 @@ moving the expensive work into native engines.
 - **Extensible.** Sandboxed WASM plugins with capability manifests — a plugin only gets what
   it declares. See [`apps/plugins/README.md`](apps/plugins/README.md).
 
-**Current release:** [v0.9.0](https://github.com/PranavKumar9529desai/Basalt/releases/latest).
-To run the newest source instead, build from this checkout.
+**Status:** pre-1.0, actively developed. Latest published release is
+[v0.9.0](https://github.com/PranavKumar9529desai/Basalt/releases/latest); `main` may be ahead
+of it. Build from source to run the newest code.
 
 ---
 
-## Install from source
+## Install
 
-There is one supported path:
+There is one supported path from source:
 
 ```sh
 bun run install:local
@@ -100,7 +127,7 @@ catalog in [`commands.json`](packages/commands/src/commands.json).
 | **Canvas & Drawing** | JSON Canvas 1.0 boards and Excalidraw drawings with text extraction for search | [Canvas](apps/docs-web/docs/guides/canvas.md) |
 | **Kanban & Calendar** | Obsidian-format boards and marker-note calendars with `.ics` import | [Kanban](apps/docs-web/docs/guides/kanban.md) · [Calendar](apps/docs-web/docs/guides/calendar.md) |
 | **Search** | Tantivy BM25 full-text plus fuzzy filename search, frontmatter-aware | [Search](apps/docs-web/docs/guides/search.md) |
-| **Assets & export** | Attachments, lightbox, media policy, templates and PDF export | [Assets](apps/docs-web/docs/guides/templates.md) · [Export](apps/docs-web/docs/guides/export.md) |
+| **Assets & export** | Attachments, lightbox, media policy, templates and PDF export | [Templates](apps/docs-web/docs/guides/templates.md) · [Export](apps/docs-web/docs/guides/export.md) |
 | **Workspace** | Panes, tab strips, side docks, sashes, self-healing layout normalizer | [Glossary](GLOSSARY.md) |
 | **Plugins** | WASM component-model guests, capability manifests, sandboxed wasmtime host | [Plugins](apps/plugins/README.md) |
 | **Themes & commands** | SAT design-token pipeline, one command registry, one keybinding grammar | [Styling](apps/docs-web/docs/architecture/styling.md) · [Commands](apps/docs-web/docs/reference/commands.md) |
@@ -121,9 +148,9 @@ apps/desktop/src/renderer/
 ├── features/    one folder per domain; index.ts is its public surface
 └── packages/    primitives: props in, DOM out — no host runtime or state
 
-crates/          Rust domain engines (parser, vault, search, tables, graph, task, ...)
-crates/basalt-napi  Node-API bridge; generated host-command surface
-apps/plugins/    WASM SDK, wasmtime host, template, examples
+crates/              Rust domain engines (parser, vault, search, tables, graph, task, ...)
+crates/basalt-napi   Node-API bridge; generated host-command surface
+apps/plugins/        WASM SDK, wasmtime host, template, examples
 ```
 
 The Editor, Search and indexing paths stay in Rust; the renderer batches IPC calls,
@@ -149,7 +176,7 @@ governing falsification probes and claims.
 
 ---
 
-## Working on the code
+## Contributing
 
 ```sh
 bun install                          # workspace deps
@@ -167,9 +194,18 @@ opt-in guard and the verification branches are documented in
 Contributor rules, including the finish contract for delegated work, are in
 [`AGENTS.md`](AGENTS.md).
 
-**Documentation map:** [guides](apps/docs-web/docs/guides),
-[reference](apps/docs-web/docs/reference),
-[architecture](apps/docs-web/docs/architecture/layers.md),
-[ADR index](docs/adr/README.md),
-[glossary](GLOSSARY.md),
-[release path](docs/conventions/release-path.md).
+The screenshots above are reproducible from a dev instance with
+[`scripts/agent/scenarios/readme-shots.ts`](scripts/agent/scenarios/readme-shots.ts).
+
+---
+
+## Documentation map
+
+[Guides](apps/docs-web/docs/guides) ·
+[Reference](apps/docs-web/docs/reference) ·
+[Architecture](apps/docs-web/docs/architecture/layers.md) ·
+[ADR index](docs/adr/README.md) ·
+[Glossary](GLOSSARY.md) ·
+[Benchmarks](docs/benchmarks/README.md) ·
+[Release path](docs/conventions/release-path.md) ·
+[Issues](https://github.com/PranavKumar9529desai/Basalt/issues)
