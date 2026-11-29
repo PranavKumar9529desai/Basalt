@@ -120,6 +120,10 @@ seams: the opened note mounts with a readable, non-overlapping preview, a real
 keypress keeps it consistent, task commands resolve by id, and the content index
 returns files. Run it before recording a seam change; the seams are not motion,
 so a screenshot is the final artifact, not a witness video.
+`scenarios/command-keybinding-smoke.ts` fires a real Cmd/Ctrl+P through CDP and
+asserts the command palette opens, proving the declared default keybinding
+reaches the registry on a live instance. Run it after changing command
+declaration or keybinding authority.
 `scenarios/editor-lens-probe.ts` is the permanent Lens coverage probe. It arms
 Lens on the live view, types one real keystroke and asserts the shared snapshot
 is readable through both `lens_state` and `lens_widgets`: rebuild counters, the
@@ -239,7 +243,7 @@ paste frame bytes or base64 into context.
 | `note_open` | renderer | yes | open a note by path with `mode` (`current`/`tab`/`split`), optional line |
 | `tab_activate` | renderer | yes | activate an open tab by path (mounts a deferred editor) |
 | `tab_close` | renderer | yes | close a tab by path; refuses a dirty tab unless `force` |
-| `tab_reflow_probe` | renderer | yes | sample pill rectangles per frame around a tab close, open or reorder; survivor displacement and settle times |
+| `tab_reflow_probe` | renderer | yes | sample pill rectangles per frame around a tab close, open or reorder; displaced samples, change frames, survivor samples, closing-overlay lifetime and WAAPI counts (zero under reduced motion) |
 | `editor_state` | renderer | no | active editor: cursor, doc size, selection, dirty |
 | `read_note` | renderer | no | note bytes as lines, with `sha256` and `untrusted: true` |
 | `search` | renderer | no | find a note path by filename (Rust index) |
@@ -262,7 +266,7 @@ paste frame bytes or base64 into context.
 | `graph_state` | renderer | no | mounted graph: node count, alpha, camera, render stats, node sampling (`sample`, `paths`, `revealed`), timelapse `progression` |
 | `graph_refit` | renderer | yes | fit the graph camera to node bounds after a rebuild |
 | `canvas_state` | renderer | no | active canvas scene: node count and a sample of file nodes (id, path, fileType) |
-| `frame_probe` | cdp | no | one typing-surface action: frame gaps, layout/style/script deltas, IPC calls, per-step row/width/identity, per-frame reflow row positions and active animation counts |
+| `frame_probe` | cdp | no | one typing-surface action: frame gaps, layout/style/script deltas, IPC calls, per-step row/width/identity, and reflow frames with row displacement, step displacement, WAAPI counts and a reducedMotion flag |
 | `paint_probe` | cdp | no | paint ms, paint slices over 16ms and layer count for one action |
 | `react_probe` | cdp | no | React commits per named subtree, mounts and input identity for one action |
 
@@ -353,6 +357,31 @@ also reports `activeAnimations` and `rowAnimations`, and the window carries a
 A survivor sliding shows a changing `y` with `activeAnimations` above zero; a
 queued beat shows counts that never return to zero. `react_probe` names the
 components that committed; `paint_probe` separates paint from layout.
+
+### Packaged-app reflow proof
+
+The probes are the proof; a recording is only for human review. Both carry the
+same evidence, so the claim "animation is missing in prod" is answerable without
+a video or a throwaway script:
+
+- `tab_reflow_probe` drives one close, open or reorder and returns
+  `survivors[].samples` and `displacedSamples` (samples holding a moved pill),
+  `changeFrames` (samples where a pill moved from the previous sample),
+  `animatingSamples`, `maxAnimatingPills`, `maxAnimatingOverlays`,
+  `overlayFrames` and `overlayLifetimeMs`.
+- `frame_probe` samples palette and switcher rows while filtering. Each
+  `reflowTrace` frame carries row `x`/`y`, `displacement` from the first frame,
+  `stepDisplacement` since the previous frame, `activeAnimations` and a
+  `reducedMotion` flag. The per-step `activeAnimations`/`rowAnimations` read the
+  same WAAPI counter.
+
+Under normal motion, displacement spreads over several samples, WAAPI counts
+are non-zero for tab close, open and reorder as well as palette filtering, and a
+close keeps `data-reflow-closing` alive for one beat. Under reduced motion both
+probes report `reducedMotion: true`, zero animation counts and a snap: the move
+lands in at most one change frame, with no closing overlay. Non-zero counts on a
+snap, or zero counts on a beat, is a failure to investigate — not a sampling
+artifact.
 
 ## Cost capture (CDP domains)
 

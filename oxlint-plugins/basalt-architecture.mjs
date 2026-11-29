@@ -1173,8 +1173,7 @@ const VERTICAL_MARGIN_KEYS = new Set([
 const ZERO_LENGTH = /^0(?:\.0+)?(?:px|rem|em|%|vh|vw|ch|ex)?$/;
 /** Vertical-margin selectors inside a measured box, with the reason. Keep this
  *  list to rules that genuinely sit inside a measured box; a root margin is
- *  never allowlisted. Plain CSS strings stay outside this check and are covered
- *  by the dev probe in `root-geometry.ts`. */
+ *  never allowlisted. The same list applies to theme objects and plain CSS. */
 const INNER_MARGIN_ALLOWLIST = new Map([
   [".cm-dql-table-container", "inside the .cm-dql-result widget root"],
   [".cm-frontmatter-properties-header", "inside .cm-frontmatter-properties"],
@@ -1188,6 +1187,14 @@ const INNER_MARGIN_SELECTOR_PATTERNS = [
   [
     /^\.callout-content(?:\s|$)/,
     "rendered callout body inside .cm-callout-root",
+  ],
+  [
+    /^\.sat-html(?:\s|>|:|$)/,
+    "rendered HTML body inside the .sat-html container",
+  ],
+  [
+    /^\.cm-editor \.cm-content (?:[a-z][a-z0-9]*|\*)(?:\s|>|:|$)/,
+    "authored inline HTML inside a line, not a widget root",
   ],
 ];
 
@@ -1234,6 +1241,30 @@ export function verticalMarginTokens(key, value) {
     default:
       return null;
   }
+}
+
+/** Vertical margin declarations in a plain CSS string, for rules that inject
+ *  styles without going through a CodeMirror theme object. Exported for the
+ *  rule's unit test. */
+export function cssVerticalMargins(css) {
+  if (typeof css !== "string") return [];
+  const found = [];
+  const clean = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const match of clean.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const selector = match[1].trim();
+    if (!selector) continue;
+    for (const decl of match[2].split(";")) {
+      const colon = decl.indexOf(":");
+      if (colon < 0) continue;
+      const key = decl.slice(0, colon).trim();
+      if (key !== "margin" && !VERTICAL_MARGIN_KEYS.has(key)) continue;
+      const value = decl.slice(colon + 1).trim();
+      const tokens = verticalMarginTokens(key, value);
+      if (!tokens || tokens.every(isZeroLength)) continue;
+      found.push({ selector, key, value });
+    }
+  }
+  return found;
 }
 
 const noVerticalMarginInEditorTheme = {
@@ -1343,6 +1374,24 @@ const noVerticalMarginInEditorTheme = {
           return;
         }
         for (const arg of node.arguments ?? []) walk(arg, "", true);
+      },
+      TemplateLiteral(node) {
+        if (node.expressions?.length) return;
+        const css = node.quasis.map((q) => q.value.cooked).join("");
+        if (!css.includes("{") || !/margin/.test(css)) return;
+        if (!/(^|[\s,])\.[a-zA-Z]/.test(css)) return;
+        for (const violation of cssVerticalMargins(css)) {
+          if (isInnerMarginSelector(violation.selector)) continue;
+          context.report({
+            node,
+            message:
+              `Vertical margin in editor CSS (${violation.selector}: ${violation.key}). ` +
+              `CM6's HeightMap measures border-box heights and ignores margins, so a ` +
+              `measured root with this rule desyncs the caret. Use padding on the ` +
+              `widget root (packages/editor/README.md → "Block widget geometry"); an ` +
+              `inner box needs an allowlist entry with a reason.`,
+          });
+        }
       },
     };
   },

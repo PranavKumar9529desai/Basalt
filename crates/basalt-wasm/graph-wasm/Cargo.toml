@@ -16,4 +16,16 @@ opt-level = 3
 codegen-units = 1
 lto = true
 
+# Size-oriented profile used by scripts/build/build-graph-wasm.sh. Kept separate
+# from `release` so the throughput tuning above stays available to a bare
+# `cargo build --release`, and so no panic strategy leaks into the root
+# workspace's `release` profile (the N-API addon needs `unwind`).
+[profile.wasm]
+inherits = "release"
+opt-level = "z"
+codegen-units = 1
+lto = "fat"
+strip = true
+panic = "abort"
+
 [workspace]

@@ -13,12 +13,24 @@ export function motionRow(row: HTMLElement): HTMLElement {
   return row.closest<HTMLElement>("[data-reflow-key]") ?? row;
 }
 
-/** Only WAAPI motion counts here; CSS animations and transitions are not reflow. */
+/** Only active WAAPI motion counts here; CSS animations and finished beats are not reflow. */
 export function runningAnimations(row: HTMLElement): number {
   if (typeof row.getAnimations !== "function") return 0;
   return row.getAnimations().filter(
-    (animation) => typeof CSSAnimation === "undefined" || !(animation instanceof CSSAnimation),
+    (animation) =>
+      !["finished", "idle", "paused"].includes(animation.playState) &&
+      (typeof CSSAnimation === "undefined" || !(animation instanceof CSSAnimation)),
   ).length;
+}
+
+/** One sampled frame plus the two facts a packaged-app proof needs. */
+export interface SampledReflowFrame extends ReflowFrame {
+  /** Largest px any sampled row has moved from its first-frame position. */
+  displacement: number;
+  /** Largest px any sampled row moved since the previous frame: one step is a snap. */
+  stepDisplacement: number;
+  /** Motion preference at window start; a snap with zero animations when true. */
+  reducedMotion: boolean;
 }
 
 function rowKey(row: HTMLElement): string {
@@ -31,12 +43,21 @@ function rowKey(row: HTMLElement): string {
 
 /** Bounded per-frame trace: an interrupted beat leaves its frames behind. */
 export class ReflowSampler {
-  private frames: ReflowFrame[] = [];
+  private frames: SampledReflowFrame[] = [];
   private startedAt = 0;
+  private baseline = new Map<string, { x: number; y: number }>();
+  private previous = new Map<string, { x: number; y: number }>();
+  private reducedMotion = false;
 
   begin(): void {
     this.frames = [];
+    this.baseline.clear();
+    this.previous.clear();
     this.startedAt = performance.now();
+    this.reducedMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   }
 
   sample(list: HTMLElement | null): void {
@@ -53,14 +74,42 @@ export class ReflowSampler {
         animations: runningAnimations(element),
       };
     });
+
+    // Keys survive a filter, so comparing both the rest position and the
+    // previous frame measures the beat rather than rows coming and going.
+    let displacement = 0;
+    let stepDisplacement = 0;
+    for (const row of sampled) {
+      const base = this.baseline.get(row.key);
+      if (base) {
+        displacement = Math.max(displacement, Math.abs(row.x - base.x), Math.abs(row.y - base.y));
+      }
+      const prev = this.previous.get(row.key);
+      if (prev) {
+        stepDisplacement = Math.max(
+          stepDisplacement,
+          Math.abs(row.x - prev.x),
+          Math.abs(row.y - prev.y),
+        );
+      }
+    }
+    for (const row of sampled) {
+      const point = { x: row.x, y: row.y };
+      if (!this.baseline.has(row.key)) this.baseline.set(row.key, point);
+      this.previous.set(row.key, point);
+    }
+
     this.frames.push({
       t: Math.round(performance.now() - this.startedAt),
       rows: sampled,
       activeAnimations: sampled.reduce((total, row) => total + row.animations, 0),
+      displacement,
+      stepDisplacement,
+      reducedMotion: this.reducedMotion,
     });
   }
 
-  finish(): ReflowFrame[] {
+  finish(): SampledReflowFrame[] {
     return this.frames;
   }
 }

@@ -1,6 +1,12 @@
 export { KeybindingService, keybindingService } from "./keybinding-service";
 export { ContextKey } from "./context-keys";
 export { commandDeclarationServices } from "./command-declaration-services";
+export {
+  commandContributionHost,
+  CommandContributionCollisionError,
+  CommandContributionHost,
+  featureOwnerId,
+} from "./command-contribution";
 export type {
   ContextValue,
   Hotkey,

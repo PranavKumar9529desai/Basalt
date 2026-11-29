@@ -8,20 +8,23 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../../crates/basalt-wasm/graph-wasm"
-echo "Building graph-wasm for wasm32-unknown-unknown (release with SIMD128)…"
+echo "Building graph-wasm for wasm32-unknown-unknown (size profile with SIMD128)…"
 # SIMD128 comes from this crate's .cargo/config.toml, not from the environment,
 # so a bare `cargo build` here is SIMD too. verify.mjs asserts the artifact.
-cargo build --target wasm32-unknown-unknown --release
+cargo build --target wasm32-unknown-unknown --profile wasm
 
-SRC=$(find target/wasm32-unknown-unknown/release -maxdepth 1 -name '*.wasm' | head -n1)
+SRC=$(find target/wasm32-unknown-unknown/wasm -maxdepth 1 -name '*.wasm' | head -n1)
 if [ -z "$SRC" ]; then
   echo "error: no .wasm produced by build" >&2
   exit 1
 fi
 
+# Size pass runs on the Rust output; the guard below runs on the final copy.
+bash ../optimize.sh "$SRC"
+
 DEST=../../../apps/desktop/src/renderer/features/graph/components/graph_sim.wasm
 cp "$SRC" "$DEST"
-echo "Copied $(basename "$SRC") -> $DEST"
+echo "Copied $(basename "$SRC") -> $DEST ($(wc -c < "$DEST" | tr -d '[:space:]') bytes)"
 
 # Fail the build if the artifact we just shipped is not SIMD128. verify.mjs
 # defaults to $DEST, so this guards the committed file, not the crate's target/.

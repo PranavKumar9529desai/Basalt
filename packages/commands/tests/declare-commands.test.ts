@@ -56,6 +56,20 @@ describe("declareCommands", () => {
     ).toThrow(/manifest-id-without-handler/);
   });
 
+  it("fails loudly when a required default keybinding is omitted", () => {
+    const service = new CommandService();
+    expect(() =>
+      declareCommands(
+        [declared("command-palette:open", { icon: "command" })],
+        { service, keybindings: makeKeybindingPort(service) },
+        {
+          manifest: COMMANDS.filter((entry) => entry.id === "command-palette:open"),
+          requiredDefaults: { "command-palette:open": "CmdOrCtrl+P" },
+        },
+      ),
+    ).toThrow(/missing-default-keybinding/);
+  });
+
   it("fails loudly when a declaration names an unknown icon", () => {
     const service = new CommandService();
     expect(() =>

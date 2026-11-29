@@ -7,7 +7,8 @@ export type CommandDiagnosticCode =
   | "handler-without-manifest-id"
   | "unknown-icon"
   | "duplicate-command-id"
-  | "unknown-keybinding-target";
+  | "unknown-keybinding-target"
+  | "missing-default-keybinding";
 
 export interface CommandDiagnostic {
   code: CommandDiagnosticCode;
@@ -19,6 +20,7 @@ export interface CommandValidationInput {
   manifest: readonly CommandMetadata[];
   declarations: readonly CommandDeclaration[];
   keybindings: readonly { key: string; command?: string; action?: string }[];
+  requiredDefaults?: Readonly<Record<string, string>>;
 }
 
 export function validateCommandDeclarations(
@@ -70,6 +72,17 @@ export function validateCommandDeclarations(
         code: "unknown-keybinding-target",
         id: binding.command,
         message: `Keybinding "${binding.key}" targets undeclared command "${binding.command}".`,
+      });
+    }
+  }
+
+  for (const [id, key] of Object.entries(input.requiredDefaults ?? {})) {
+    if (!declared.has(id)) continue;
+    if (!input.keybindings.some((b) => b.command === id && b.key === key)) {
+      diagnostics.push({
+        code: "missing-default-keybinding",
+        id,
+        message: `Command "${id}" is missing its required default keybinding "${key}".`,
       });
     }
   }
