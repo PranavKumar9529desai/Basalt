@@ -54,11 +54,13 @@ describe("switchVaultOrchestrated", () => {
     vi.spyOn(editorControllerRegistry, "flushAllDirty").mockImplementation(
       async () => {
         callOrder.push("flushAllDirty");
+        return [];
       },
     );
     vi.spyOn(workingCopyRegistry, "flushAllDirty").mockImplementation(
       async () => {
         callOrder.push("flushWorkingCopies");
+        return [];
       },
     );
     vi.mocked(flushWorkspaceSaveNow).mockImplementation(async () => {
@@ -95,7 +97,7 @@ describe("switchVaultOrchestrated", () => {
   });
 
   it("reports failure and skips hydration when set_vault rejects", async () => {
-    vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue();
+    vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue([]);
     vi.mocked(flushWorkspaceSaveNow).mockResolvedValue({
       status: "durable",
       revision: 1,
@@ -132,8 +134,8 @@ describe("switchVaultOrchestrated", () => {
       if (cmd === "set_vault") order.push("set_vault");
       return {} as never;
     });
-    vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue();
-    vi.spyOn(workingCopyRegistry, "flushAllDirty").mockResolvedValue();
+    vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue([]);
+    vi.spyOn(workingCopyRegistry, "flushAllDirty").mockResolvedValue([]);
     vi.mocked(flushWorkspaceSaveNow).mockResolvedValue({
       status: "durable",
       revision: 1,
@@ -145,8 +147,8 @@ describe("switchVaultOrchestrated", () => {
   });
 
   it("ignores a second switch while one is in flight", async () => {
-    vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue();
-    vi.spyOn(workingCopyRegistry, "flushAllDirty").mockResolvedValue();
+    vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue([]);
+    vi.spyOn(workingCopyRegistry, "flushAllDirty").mockResolvedValue([]);
     vi.mocked(flushWorkspaceSaveNow).mockResolvedValue({
       status: "durable",
       revision: 1,

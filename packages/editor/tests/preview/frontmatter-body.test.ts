@@ -25,8 +25,12 @@ describe("bodyStart", () => {
     expect(bodyStart(text)).toBe(text.line(6).from);
   });
 
-  it("returns the document end for a frontmatter-only note", () => {
-    const text = doc("---", "title: x", "---");
+  it("returns 0 for a closer on the final line (no strict bounds)", () => {
+    expect(bodyStart(doc("---", "title: x", "---"))).toBe(0);
+  });
+
+  it("returns the document end when the closer has its newline", () => {
+    const text = doc("---", "title: x", "---", "");
     expect(bodyStart(text)).toBe(text.length);
   });
 
@@ -61,5 +65,23 @@ describe("bodyStart", () => {
       "# Heading",
     ]);
     expect(bodyStart(text)).toBe(text.line(209).from);
+  });
+
+  it("accepts a leading BOM", () => {
+    const text = doc("\uFEFF---", "title: x", "---", "", "body");
+    expect(bodyStart(text)).toBe(text.line(5).from);
+  });
+
+  it("accepts CRLF line endings", () => {
+    const text = doc("---\r", "title: x\r", "---\r", "\r", "body");
+    expect(bodyStart(text)).toBe(text.line(5).from);
+  });
+
+  it("rejects padded fences and four dashes", () => {
+    expect(bodyStart(doc("--- ", "title: x", "---", "body"))).toBe(0);
+    expect(bodyStart(doc(" ---", "title: x", "---", "body"))).toBe(0);
+    expect(bodyStart(doc("----", "title: x", "---", "body"))).toBe(0);
+    expect(bodyStart(doc("---", "title: x", "--- ", "body"))).toBe(0);
+    expect(bodyStart(doc("---", "title: x", "----", "body"))).toBe(0);
   });
 });

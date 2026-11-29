@@ -1,8 +1,8 @@
 //! Frontmatter parsing: typed, span-annotated property model for CodeMirror.
 
 use basalt_types::{
-    yaml_to_typed, FrontmatterDiagnostic, FrontmatterDiagnosticKind, FrontmatterEntry,
-    FrontmatterModel, FrontmatterValue, Span, TypedValue,
+    frontmatter_bounds, yaml_to_typed, FrontmatterDiagnostic, FrontmatterDiagnosticKind,
+    FrontmatterEntry, FrontmatterModel, FrontmatterValue, Span, TypedValue,
 };
 use serde_yaml_ng::Value;
 
@@ -157,47 +157,13 @@ pub fn parse_frontmatter(input: &str) -> FrontmatterModel {
 /// where `open_end` is the first byte of the first frontmatter line and
 /// `close_start` is the byte where the closing `---`/`...` begins.
 pub(crate) fn fm_bounds(input: &str) -> Option<(usize, usize)> {
-    // Keep offsets absolute so spans and callers continue to index `input`.
-    let bom = if input.starts_with('\u{feff}') { 3 } else { 0 };
-    let body = &input[bom..];
-    let open = (if body.starts_with("---\n") {
-        4
-    } else if body.starts_with("---\r\n") {
-        5
-    } else {
-        return None;
-    }) + bom;
-
-    let bytes = input.as_bytes();
-    let mut search = open;
-    while search < input.len() {
-        let nl = input[search..].find('\n')? + search;
-        let mut ce = nl;
-        if ce > search && bytes[ce - 1] == b'\r' {
-            ce -= 1;
-        }
-        let line = &input[search..ce];
-        if line == "---" || line == "..." {
-            return Some((open, search));
-        }
-        search = nl + 1;
-    }
-    None
+    frontmatter_bounds(input).map(|bounds| (bounds.open_end, bounds.close_start))
 }
 
 /// Returns the byte offset in `input` where the markdown body begins after frontmatter,
 /// or 0 if there is no frontmatter block.
 pub(crate) fn frontmatter_body_offset(input: &str) -> usize {
-    let (_, close_start) = match fm_bounds(input) {
-        Some(x) => x,
-        None => return 0,
-    };
-    let rest = &input[close_start..];
-    if let Some(nl) = rest.find('\n') {
-        close_start + nl + 1
-    } else {
-        input.len()
-    }
+    frontmatter_bounds(input).map_or(0, |bounds| bounds.body_start)
 }
 
 /// Parse a top-level `key: value` line. Returns the key, the (untrimmed)

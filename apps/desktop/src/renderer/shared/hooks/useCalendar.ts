@@ -21,7 +21,9 @@ export function useCalendar(openNote: (path: string, line?: number) => void) {
   const dateFormat = useSetting("dailyNoteDateFormat");
 
   // Activity data for the currently displayed month (fetched from Rust).
-  const [activityMap, setActivityMap] = useState<Record<string, DayActivity>>(
+  const [activityMap, setActivityMap] = useState<
+    Record<string, DayActivity | undefined>
+  >(
     {},
   );
 

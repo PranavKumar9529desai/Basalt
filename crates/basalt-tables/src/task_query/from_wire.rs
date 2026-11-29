@@ -2,6 +2,7 @@ use super::{
     predicate::*,
     types::{TaskFilter, TaskQueryError},
 };
+use basalt_types::TagPattern;
 use chrono::NaiveDate;
 
 pub(crate) fn from_filters(filters: &[TaskFilter]) -> Result<TaskPredicate, TaskQueryError> {
@@ -92,7 +93,8 @@ pub(crate) fn from_filters(filters: &[TaskFilter]) -> Result<TaskPredicate, Task
                 }
             }
             "tags" if op == "includes" => Leaf::Tag {
-                needle: f.value.trim_start_matches('#').to_string(),
+                pattern: TagPattern::parse(&f.value)
+                    .map_err(|e| TaskQueryError::Unsupported(format!("invalid tag filter: {e}")))?,
             },
             "depends_on" => Leaf::DependsOn {
                 present: match op {

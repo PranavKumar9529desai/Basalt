@@ -311,7 +311,7 @@ export function createNoteIO({
             name: filename,
             data: Array.from(data),
             note_path: notePath,
-            rgba: rgba ?? null,
+            rgba: rgba ?? undefined,
           })
           .then(expectSuccess);
         void refreshTree?.();

@@ -46,6 +46,7 @@ vi.mock("@workspace/platform", async (importOriginal) => {
 const content = (path: string, title: string): FileMatch => ({
   path,
   title,
+  leafKind: null,
   score: 1,
   matches: [
     {

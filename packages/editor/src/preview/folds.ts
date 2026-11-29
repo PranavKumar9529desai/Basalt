@@ -19,6 +19,10 @@ import {
 import { EditorView } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 import {
+  frontmatterBounds,
+  hasFrontmatterOpener,
+} from "@workspace/editor/pure";
+import {
   codeFolding,
   foldEffect,
   foldService,
@@ -209,6 +213,11 @@ export const indentationFold: FoldProvider = {
 /**
  * Obsidian's frontmatter fold: `---` on the first non-blank line, folded to the
  * matching closing `---`. An unterminated block is not foldable.
+ *
+ * The first-non-blank start is a decoration affordance from Obsidian; the
+ * shared strict bounds classify the fences and set the fold's end (`...`
+ * closes too; padded fences and four dashes are rejected; a closer on the
+ * final line yields no range).
  */
 export const frontmatterFold: FoldProvider = {
   id: "frontmatter",
@@ -219,15 +228,14 @@ export const frontmatterFold: FoldProvider = {
   },
   range(state, lineStart) {
     const line = state.doc.lineAt(lineStart);
-    if (line.text !== "---") return null;
+    if (!hasFrontmatterOpener(`${line.text}\n`)) return null;
     for (let number = line.number - 1; number > 0; number--) {
       if (state.doc.line(number).text.trim()) return null;
     }
-    for (let number = line.number + 1; number <= state.doc.lines; number++) {
-      const end = state.doc.line(number);
-      if (end.text === "---") return { from: line.from, to: end.to };
-    }
-    return null;
+    const rest = state.doc.sliceString(line.from);
+    const bounds = frontmatterBounds(rest);
+    if (!bounds) return null;
+    return { from: line.from, to: line.from + bounds.closeStart + 3 };
   },
 };
 

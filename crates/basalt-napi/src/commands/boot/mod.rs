@@ -110,6 +110,7 @@ pub struct BootResult {
     pub vault_settings: std::collections::HashMap<String, serde_json::Value>,
     /// Boot phase durations in µs (TTI instrumentation, ADR-009). Frontend
     /// merges these with its own performance marks into the TTI report.
+    #[ts(type = "Record<string, number>")]
     pub timings: HashMap<String, u64>,
     /// ADR-046: `true` when Tier 2 background indexing is in progress.
     /// The frontend uses this to show the search banner and graph progress

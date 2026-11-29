@@ -31,6 +31,7 @@ pub struct SuccessResult {
 #[derive(Debug, serde::Serialize, serde::Deserialize, ts_rs::TS)]
 #[serde(deny_unknown_fields)]
 pub struct CountResult {
+    #[ts(type = "number")]
     pub count: u64,
 }
 
@@ -384,6 +385,7 @@ pub struct SaveAttachmentArgs {
     pub data: Vec<u8>,
     #[serde(default)]
     pub note_path: Option<String>,
+    #[ts(optional)]
     #[serde(default)]
     pub rgba: Option<crate::commands::assets::save::RgbaSize>,
 }
@@ -498,6 +500,7 @@ pub enum PasteLane {
 
 #[derive(Debug, serde::Serialize, ts_rs::TS)]
 pub struct PasteArtifact {
+    #[ts(type = "\"svg\" | \"html\"")]
     pub extension: String,
     pub content: String,
 }
@@ -510,6 +513,7 @@ pub struct PasteAsset {
 
 #[derive(Debug, serde::Serialize, ts_rs::TS)]
 pub struct PasteIsland {
+    #[ts(type = "\"svg\" | \"html\"")]
     pub extension: String,
     pub content: String,
 }
@@ -528,6 +532,7 @@ pub struct NormalizePasteResult {
 #[serde(deny_unknown_fields)]
 pub struct CreateBaseItemArgs {
     pub path: String,
+    #[ts(optional = nullable)]
     #[serde(default)]
     pub view: Option<String>,
 }
@@ -543,6 +548,7 @@ pub struct PatchBaseArgs {
 #[serde(deny_unknown_fields)]
 pub struct RunBaseArgs {
     pub path: String,
+    #[ts(optional = nullable)]
     #[serde(default)]
     pub view: Option<String>,
     #[serde(default)]

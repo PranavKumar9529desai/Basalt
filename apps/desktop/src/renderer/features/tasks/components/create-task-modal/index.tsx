@@ -115,7 +115,7 @@ export function CreateTaskModal({ getActivePath }: CreateTaskModalProps) {
         setRecurrencePreset(preset);
         setRecurrenceCustom(preset ? "" : rec);
         setTags(
-          line.signifiers.tags.map((t) => (t.startsWith("#") ? t.slice(1) : t)),
+          line.signifiers.tags.map((t: string) => (t.startsWith("#") ? t.slice(1) : t)),
         );
       })
       // Fresh-capture target: `- [ ]` typed in the open editor may not be

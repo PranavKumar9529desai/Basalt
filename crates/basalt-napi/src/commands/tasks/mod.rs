@@ -463,3 +463,73 @@ fn write_and_reindex(abs: &Path, content: &str, st: &WriteState) -> AppResult<()
 
     Ok(())
 }
+
+#[cfg(test)]
+mod path_confinement_tests {
+    use super::*;
+    use crate::commands::common::tests::temp_vault;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn outside_note() -> std::path::PathBuf {
+        let n = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path = std::env::temp_dir().join(format!("basalt-task-outside-{n}.md"));
+        std::fs::write(&path, "- [ ] outside\n").unwrap();
+        path
+    }
+
+    fn update_input(path: String) -> UpdateTaskInput {
+        UpdateTaskInput {
+            path,
+            line_number: 1,
+            description: None,
+            status: None,
+            priority: None,
+            due: None,
+            scheduled: None,
+            start: None,
+            recurrence: None,
+            tags: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn task_commands_reject_paths_outside_the_vault() {
+        let (_root, state) = temp_vault();
+        let outside = outside_note();
+        let outside_str = outside.to_string_lossy().to_string();
+        let before = std::fs::read_to_string(&outside).unwrap();
+
+        assert!(toggle_task(outside_str.clone(), 1, None, None, &state)
+            .await
+            .is_err());
+        assert!(update_task(update_input(outside_str.clone()), &state)
+            .await
+            .is_err());
+        assert!(get_task_line(outside_str.clone(), 1, &state)
+            .await
+            .is_err());
+
+        assert_eq!(std::fs::read_to_string(&outside).unwrap(), before);
+        let session = state.session().unwrap();
+        assert!(!session.vault.read().note_paths().contains(&outside_str));
+    }
+
+    #[tokio::test]
+    async fn vault_relative_task_path_is_indexed_under_its_vault_key() {
+        let (root, state) = temp_vault();
+        std::fs::write(root.join("a.md"), "- [ ] task\n").unwrap();
+
+        toggle_task("a.md".to_string(), 1, None, None, &state)
+            .await
+            .expect("toggle a vault-relative task");
+
+        assert!(!std::fs::read_to_string(root.join("a.md"))
+            .unwrap()
+            .contains("- [ ]"));
+        let session = state.session().unwrap();
+        assert!(session.vault.read().note_paths().contains(&"a.md".to_string()));
+    }
+}

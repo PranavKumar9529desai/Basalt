@@ -1,5 +1,10 @@
 import { createFileRoute, defer } from "@tanstack/react-router";
-import { bulk, expectSuccess, queries } from "@workspace/platform";
+import {
+  bulk,
+  expectSuccess,
+  queries,
+  type BootResult as WireBootResult,
+} from "@workspace/platform";
 import { bootstrapSession } from "../shared/session/bootstrapSession";
 import { reconcileRestoredTabs } from "../shared/session/reconcileRestoredTabs";
 import { ttiMark } from "../app-shell/tti";
@@ -50,7 +55,7 @@ export const Route = createFileRoute("/")({
     const early = (
       window as unknown as {
         __BASALT_EARLY_IPC__?: {
-          bootPromise: Promise<BootResult | null>;
+          bootPromise: Promise<WireBootResult | null>;
           treePromise: Promise<ArrayBuffer | ArrayBufferView | null>;
         };
       }

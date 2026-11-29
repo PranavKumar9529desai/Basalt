@@ -10,19 +10,3 @@ export interface TaskEditTarget {
   /** 1-based line number of the task checkbox. */
   line: number;
 }
-
-/** Wire shape of `get_task_line` result. */
-export interface TaskLineResult {
-  raw: string;
-  status_char: string;
-  description: string;
-  signifiers: {
-    priority?: string;
-    due?: string;
-    scheduled?: string;
-    start?: string;
-    created?: string;
-    recurrence?: string;
-    tags: string[];
-  };
-}

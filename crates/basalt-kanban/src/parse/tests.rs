@@ -244,3 +244,63 @@ fn kanban_error_display_and_error() {
     let err2: Box<dyn std::error::Error> = Box::new(KanbanError::ContentAfterArchive);
     assert_eq!(format!("{err2}"), "content after archive section");
 }
+
+#[test]
+fn dot_closer_frontmatter_classifies_as_board() {
+    let content = "\
+---
+kanban-plugin: board
+...
+
+## To Do
+
+- [ ] a
+";
+    assert!(crate::is_kanban_content(content));
+    let board = parse_kanban(content).unwrap();
+    assert_eq!(
+        board.frontmatter.as_deref(),
+        Some("---\nkanban-plugin: board\n...\n")
+    );
+    assert_eq!(crate::serialize::serialize_kanban(&board), content);
+}
+
+#[test]
+fn bom_frontmatter_classifies_as_board() {
+    let content = "\u{feff}---\nkanban-plugin: board\n---\n\n## To Do\n\n- [ ] a\n";
+    assert!(crate::is_kanban_content(content));
+    let board = parse_kanban(content).unwrap();
+    assert!(board.frontmatter.as_ref().unwrap().starts_with('\u{feff}'));
+    assert_eq!(crate::serialize::serialize_kanban(&board), content);
+}
+
+#[test]
+fn crlf_frontmatter_classifies_as_board() {
+    let content = "---\r\nkanban-plugin: board\r\n---\r\n\r\n## To Do\r\n\r\n- [ ] a\r\n";
+    assert!(crate::is_kanban_content(content));
+    let board = parse_kanban(content).unwrap();
+    assert_eq!(
+        board.frontmatter.as_deref(),
+        Some("---\r\nkanban-plugin: board\r\n---\r\n")
+    );
+    assert_eq!(crate::serialize::serialize_kanban(&board), content);
+}
+
+#[test]
+fn non_strict_frontmatter_fails_soft_to_markdown() {
+    let cases: &[&str] = &[
+        "--- \nkanban-plugin: board\n---\n## To Do\n", // padded opener
+        "---\nkanban-plugin: board\n--- \n## To Do\n", // padded closer
+        " ---\nkanban-plugin: board\n---\n## To Do\n", // leading whitespace
+        "----\nkanban-plugin: board\n---\n## To Do\n", // four dashes
+        "\n---\nkanban-plugin: board\n---\n## To Do\n", // leading blank line
+        "---\nkanban-plugin: board\n---",              // closer at EOF
+    ];
+    for content in cases {
+        assert!(!crate::is_kanban_content(content), "input: {content:?}");
+    }
+    assert_eq!(
+        parse_kanban("---\nkanban-plugin: board\n--- \n## To Do\n"),
+        Err(KanbanError::UnterminatedFrontmatter)
+    );
+}

@@ -3,6 +3,7 @@ import { expectSuccess, queries } from "@workspace/platform";
 import { viewStateRegistry } from "@workspace/views";
 import { useEffect, useRef } from "react";
 import { useGraphPersistedStatesStore } from "../../features/graph";
+import type { PersistedGraphState } from "../../features/graph/types";
 import {
   useRecentsStore,
   useTabsStore,
@@ -106,7 +107,11 @@ export function initWorkspaceSnapshot(snapshot?: WorkspaceSnapshot): void {
     useRecentsStore.getState().setRecents(snapshot?.recentFiles ?? []);
     useGraphPersistedStatesStore
       .getState()
-      .hydratePersistedStates(snapshot?.graphStates ?? {});
+      .hydratePersistedStates(
+        Object.fromEntries(
+          Object.entries(snapshot?.graphStates ?? {}).filter(([, v]) => v !== undefined),
+        ) as Record<string, PersistedGraphState>,
+      );
     useTemplatePickerStore.setState({
       recentTemplates: [...(snapshot?.recentTemplates ?? [])],
     });

@@ -33,9 +33,12 @@ pub fn write_dev_report(file_name: String, contents: String) -> Result<String, A
 /// two clocks (which produced a 46-minute "TTI" and a bogus 127 ms gap).
 #[derive(serde::Serialize, ts_rs::TS)]
 pub struct ClockAnchor {
+    #[ts(type = "number")]
     process_epoch_ms: u64,
+    #[ts(type = "number")]
     uptime_ms: u64,
     /// None off Linux (procfs only).
+    #[ts(type = "number | null")]
     exec_to_main_ms: Option<u64>,
 }
 

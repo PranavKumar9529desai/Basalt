@@ -7,7 +7,7 @@
  * the task commands) rather than a CM6 transaction.
  */
 import { expectSuccess, queries } from "@workspace/platform";
-import type { TaskLineResult } from "../types";
+import type { TaskLineResult } from "@workspace/platform";
 import { useTaskModalStore } from "../store";
 
 /** Read a single task line's parsed components (for the edit modal). */
@@ -15,23 +15,9 @@ export async function getTaskLine(
   path: string,
   line: number,
 ): Promise<TaskLineResult> {
-  const result = await queries
+  return queries
     .get_task_line({ path, line_number: line })
     .then(expectSuccess);
-  return {
-    raw: result.raw,
-    status_char: result.status_char,
-    description: result.description,
-    signifiers: {
-      priority: result.signifiers.priority ?? undefined,
-      due: result.signifiers.due ?? undefined,
-      scheduled: result.signifiers.scheduled ?? undefined,
-      start: result.signifiers.start ?? undefined,
-      created: result.signifiers.created ?? undefined,
-      recurrence: result.signifiers.recurrence ?? undefined,
-      tags: result.signifiers.tags,
-    },
-  };
 }
 
 /** Toggle a task's checkbox at (path, line) — 1-indexed line number.

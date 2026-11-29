@@ -6,7 +6,7 @@
  * and emits the same magnitude back as BigInt, so a string is the only form
  * that survives both directions unchanged.
  */
-export type RecoveryVersion = { timestamp: string, size_bytes: number, reason: string, 
+export type RecoveryVersion = { timestamp: string, size_bytes: number, reason: "deleted" | "edited" | "restored", 
 /**
  * Line counts against the previous version; valid when `stats_valid`.
  */

@@ -58,7 +58,7 @@ export const searchContent = (
       ...result,
       files: result.files.map((file) => ({
         ...file,
-        leafKind: file.leafKind ?? undefined,
+        leafKind: file.leafKind ?? null,
       })),
     }));
 

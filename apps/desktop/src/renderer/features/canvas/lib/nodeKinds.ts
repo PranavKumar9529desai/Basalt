@@ -446,7 +446,7 @@ async function saveImage(
         data: Array.from(bytes),
         note_path: notePath,
         // Raw RGBA pixels (native clipboard path) — Rust re-encodes to PNG.
-        rgba: size ?? null,
+        rgba: size ?? undefined,
       })
       .then(expectSuccess);
     return res?.path ?? null;

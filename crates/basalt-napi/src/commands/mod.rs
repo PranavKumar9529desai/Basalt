@@ -31,6 +31,11 @@ pub mod vault;
 pub mod vault_registry;
 pub mod workspace;
 
+/// Serializes the few tests that swap the process-global `AppState` session.
+#[cfg(test)]
+pub(super) static GLOBAL_SESSION_TEST_LOCK: std::sync::Mutex<()> =
+    std::sync::Mutex::new(());
+
 pub use bookmarks::{load_bookmarks, save_bookmarks};
 pub use boot::set_vault::set_vault;
 pub use boot::{boot, create_new_vault, get_default_vault_parent};

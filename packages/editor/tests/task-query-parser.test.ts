@@ -352,14 +352,13 @@ describe("parseTaskQuery — combined instructions on one line", () => {
     expect(parsed.query.limit).toBe(10);
   });
 
-  it("keeps a tag value greedy when it ends the line", () => {
+  it("splits a greedy tag value into one filter per tag", () => {
     const parsed = parseTaskQuery("tags include #work #urgent", today);
     expect(parsed.unsupported).toEqual([]);
-    expect(parsed.query.filters[0]).toEqual({
-      field: "tags",
-      op: "includes",
-      value: "work #urgent",
-    });
+    expect(parsed.query.filters).toEqual([
+      { field: "tags", op: "includes", value: "work" },
+      { field: "tags", op: "includes", value: "urgent" },
+    ]);
   });
 
   it("splits a tag filter off a trailing limit", () => {

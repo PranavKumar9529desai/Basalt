@@ -149,6 +149,35 @@ describe("transclusion/loader", () => {
     expect(block).toBe("Acid redb cache");
   });
 
+  it("strips strict frontmatter with a BOM, `...` closer, or CRLF endings", () => {
+    expect(
+      extractSubpathContent(
+        "\uFEFF---\ntitle: Sample\ntags: [design]\n...\n# Body\ntext",
+      ),
+    ).toBe("# Body\ntext");
+    expect(
+      extractSubpathContent("---\r\ntitle: Sample\r\n---\r\n# Body\r\ntext"),
+    ).toBe("# Body\ntext");
+  });
+
+  it("does not strip padded or four-dash fences", () => {
+    for (const note of [
+      "--- \ntitle: Sample\n---\n# Body",
+      " ---\ntitle: Sample\n---\n# Body",
+      "----\ntitle: Sample\n---\n# Body",
+      "---\ntitle: Sample\n--- \n# Body",
+      "---\ntitle: Sample\n----\n# Body",
+    ]) {
+      expect(extractSubpathContent(note)).toContain("title: Sample");
+    }
+  });
+
+  it("does not strip a closer on the final line", () => {
+    expect(extractSubpathContent("---\ntitle: Sample\n---")).toContain(
+      "title: Sample",
+    );
+  });
+
   it("loads note markdown and degrades cleanly to missing status on broken links", async () => {
     const readNote = vi.fn(async (path: string) => {
       if (path === "docs/Sample.md") return sampleDoc;

@@ -39,17 +39,19 @@ pub(crate) fn import_attachment_management(state: &AppState, vault_root: &Path) 
         return;
     };
 
-    let config_to_persist = {
-        let mut config = state.config.write();
+    {
+        let config = state.config.read();
         if config.settings.contains_key("attachmentPathTemplate")
             || config.settings.contains_key("attachmentNameTemplate")
         {
             return;
         }
+    }
+    if let Err(error) = crate::config::update_config(state, |config| {
         for (key, value) in pairs {
             config.settings.insert(key, value);
         }
-        config.clone()
-    };
-    crate::config::save_config(&config_to_persist);
+    }) {
+        eprintln!("[attachments] failed to persist imported settings: {error}");
+    }
 }

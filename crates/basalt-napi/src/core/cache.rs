@@ -4,7 +4,7 @@ use std::sync::Arc;
 use basalt_vault::VaultDb;
 
 use crate::app_state::AppState;
-use crate::config::{load_config, save_config};
+use crate::config;
 
 /// Simple djb2 hash — no external dep needed.
 fn djb2_hash(s: &str) -> u32 {
@@ -187,11 +187,13 @@ pub(crate) fn open_vault_db_if_missing(
     }
 }
 
-pub fn update_last_vault(vault_path: &str) {
-    let mut config = load_config();
-    config.last_vault = Some(vault_path.to_string());
-    save_config(&config);
-    crate::config::register_vault_entry(vault_path);
+pub fn update_last_vault(vault_path: &str, state: &crate::app_state::AppState) {
+    if let Err(error) = config::update_config(state, |config| {
+        config.last_vault = Some(vault_path.to_string());
+        config::register_vault_entry_in(config, vault_path);
+    }) {
+        eprintln!("[config] failed to record the last vault: {error}");
+    }
 }
 /// Returns the directory where the tantivy search index for `vault_path` is stored.
 /// Uses the same djb2 hash as `db_filename` so the index lives alongside the redb cache.

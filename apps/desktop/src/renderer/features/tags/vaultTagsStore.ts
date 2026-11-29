@@ -88,7 +88,7 @@ export const useVaultTagsStore = create<VaultTagsState>()((set, get) => ({
         color,
         display: null,
         description: null,
-        pinned: null,
+        pinned: undefined,
       })
       .then(expectSuccess);
     set({ records: mergeRecord(get().records, stored) });

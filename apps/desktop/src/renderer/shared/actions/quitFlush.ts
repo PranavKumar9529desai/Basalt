@@ -39,7 +39,10 @@ export async function flushBeforeQuit(): Promise<void> {
       ),
     ]);
   } catch (error) {
-    console.error("[quit] flush before close failed:", error);
+    // The close request was intercepted, so leaving the window open is safe:
+    // the user can retry instead of losing edits the write did not reach disk.
+    console.error("[quit] keeping the window open:", error);
+    return;
   }
 
   if (verdict?.status === "failed") {

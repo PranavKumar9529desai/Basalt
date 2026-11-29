@@ -11,7 +11,7 @@ function toAssetInfo(raw: {
   file_name: string;
   file_type: string;
   mime_type: string;
-  size_bytes: bigint;
+  size_bytes: number;
   content_hash: string;
   width: number | null;
   height: number | null;

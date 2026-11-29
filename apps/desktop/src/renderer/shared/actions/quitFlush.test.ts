@@ -50,12 +50,12 @@ describe("flushBeforeQuit", () => {
     expect(mocks.flushAndClose).toHaveBeenCalledWith();
   });
 
-  it("still closes the window when a document flush throws", async () => {
+  it("keeps the window open when a document flush throws", async () => {
     mocks.flushAllDirty.mockRejectedValueOnce(new Error("disk full"));
 
     await flushBeforeQuit();
 
-    expect(mocks.flushAndClose).toHaveBeenCalledWith();
+    expect(mocks.flushAndClose).not.toHaveBeenCalled();
   });
 
   it("keeps the window open when the workspace verdict is failed", async () => {

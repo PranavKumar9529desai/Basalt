@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+use basalt_types::frontmatter_bounds;
 use serde::Serialize;
 
 use crate::app_state::AppState;
@@ -24,8 +25,10 @@ pub struct TagCount {
     /// Canonical tag key (no leading `#`).
     pub tag: String,
     /// Notes carrying exactly this tag.
+    #[ts(type = "number")]
     pub count: u64,
     /// Notes carrying this tag or any child — what the pane tree shows.
+    #[ts(type = "number")]
     pub recursive: u64,
 }
 
@@ -156,7 +159,9 @@ fn tag_rename_impl(old_tag: &str, new_tag: &str, state: &AppState) -> AppResult<
 pub struct TagRenamePlan {
     pub old_tag: String,
     pub new_tag: String,
+    #[ts(type = "number")]
     pub notes: u64,
+    #[ts(type = "number")]
     pub subtags: u64,
     pub files: Vec<String>,
 }
@@ -265,50 +270,50 @@ fn tag_delete_impl(tag: &str, state: &AppState) -> AppResult<u64> {
     tag_rename_impl(tag, "", state)
 }
 
+/// Maps a strict leaf-crate byte offset onto the `content.lines()` view the
+/// rewrite helper uses.
+fn line_at_byte(content: &str, byte: usize) -> usize {
+    content.as_bytes()[..byte]
+        .iter()
+        .filter(|&&b| b == b'\n')
+        .count()
+}
+
 /// Rewrite a single note's content so that `tag` no longer appears: inline
 /// `#tag` hashtags in the body (plus nested `#tag/child` hashtags, which
-/// follow the parent) and the frontmatter `tags:` YAML list. `replacement` is
-/// what `#tag` / the list entries become; pass `""` to delete the tag.
+/// follow the parent) and, when the strict leaf bounds find a block, its
+/// `tags:` YAML list. `replacement` is what `#tag` / the list entries become;
+/// pass `""` to delete the tag.
 ///
 /// Returns `content` unchanged when nothing matched.
 fn transform_note_content(content: &str, tag: &str, replacement: &str) -> String {
     let Some(operand) = TagOperand::new(tag, replacement) else {
         return content.to_string();
     };
+    let bounds = frontmatter_bounds(content);
     let lines: Vec<String> = content.lines().map(String::from).collect();
-    let mut frontmatter_end = None;
-
-    if lines.first().map(|l| l.trim()) == Some("---") {
-        for (idx, line) in lines.iter().enumerate().skip(1) {
-            if line.trim() == "---" {
-                frontmatter_end = Some(idx);
-                break;
-            }
-        }
-    }
-
     let mut out = String::new();
-    if let Some(fm_end) = frontmatter_end {
-        let fm_lines = rewrite_frontmatter_tags(&lines[1..fm_end], &operand);
+
+    if let Some(bounds) = bounds {
+        let yaml_end = line_at_byte(content, bounds.close_start);
+        let body_start = line_at_byte(content, bounds.body_start);
+        let fm_lines = rewrite_frontmatter_tags(&lines[1..yaml_end], &operand);
         out.push_str(&lines[0]);
         for l in fm_lines {
             out.push('\n');
             out.push_str(&l);
         }
         out.push('\n');
-        out.push_str(&lines[fm_end]);
+        out.push_str(&lines[yaml_end]);
 
-        if lines.len() > fm_end + 1 {
-            let body_lines = &lines[fm_end + 1..];
-            let body_text = body_lines.join("\n");
-            let new_body = rewrite_inline_tags(&body_text, &operand);
+        if body_start < lines.len() {
+            let body_text = lines[body_start..].join("\n");
             out.push('\n');
-            out.push_str(&new_body);
+            out.push_str(&rewrite_inline_tags(&body_text, &operand));
         }
     } else {
         let body_text = lines.join("\n");
-        let new_body = rewrite_inline_tags(&body_text, &operand);
-        out.push_str(&new_body);
+        out.push_str(&rewrite_inline_tags(&body_text, &operand));
     }
 
     if content.ends_with('\n') {

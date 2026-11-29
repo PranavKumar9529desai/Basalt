@@ -39,6 +39,9 @@ export type { BaseRowError } from "./generated/types/BaseRowError";
 export type { TypedValue } from "./generated/types/TypedValue";
 export type { TagRenamePlan } from "./generated/types/TagRenamePlan";
 export type { ToggleTaskArgs } from "./generated/types/ToggleTaskArgs";
+export type { TaskLineResult } from "./generated/types/TaskLineResult";
+export type { WorkspaceSnapshot } from "./generated/types/WorkspaceSnapshot";
+export type { BootResult } from "./generated/types/BootResult";
 
 const bridge = getPlatformBridge();
 

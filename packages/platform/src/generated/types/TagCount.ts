@@ -8,8 +8,8 @@ tag: string,
 /**
  * Notes carrying exactly this tag.
  */
-count: bigint, 
+count: number, 
 /**
  * Notes carrying this tag or any child — what the pane tree shows.
  */
-recursive: bigint, };
+recursive: number, };

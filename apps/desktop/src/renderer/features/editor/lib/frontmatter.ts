@@ -1,5 +1,9 @@
 import type { EditorCapabilities } from "@workspace/editor";
 import {
+  frontmatterBounds,
+  hasFrontmatterOpener,
+} from "@workspace/editor/pure";
+import {
   type FrontmatterModel,
   type FrontmatterValue,
   type ParseFrontmatterFn,
@@ -66,18 +70,11 @@ function surgicalEdit(
 function readFrontmatterModel(
   capabilities: EditorCapabilities,
 ): FrontmatterModel | null {
-  // Fence rules mirror the parser (`syntax/frontmatter.ts`): exact `---` at
-  // byte 0, closed by an exact `---` or `...` line, no line cap.
-  if (capabilities.lineAt(0).text !== "---") return null;
-  let line = capabilities.lineAt(0);
-  for (;;) {
-    const nextFrom = line.to + 1;
-    if (nextFrom > capabilities.length) return null;
-    line = capabilities.lineAt(nextFrom);
-    if (line.text === "---" || line.text === "...") {
-      return parseFrontmatter(capabilities.sliceString(0, line.to + 1));
-    }
-  }
+  const text = capabilities.sliceString(0, capabilities.length);
+  if (!hasFrontmatterOpener(text)) return null;
+  const bounds = frontmatterBounds(text);
+  if (!bounds) return null;
+  return parseFrontmatter(capabilities.sliceString(0, bounds.bodyStart));
 }
 
 function surgicalEditWithModel(
@@ -87,6 +84,10 @@ function surgicalEditWithModel(
   newKey: string | undefined,
   model: FrontmatterModel,
 ): void {
+  const text = capabilities.sliceString(0, capabilities.length);
+  const bounds = frontmatterBounds(text);
+  const eol = text.includes("\r\n") ? "\r\n" : "\n";
+  const bom = text.startsWith("\uFEFF") ? 1 : 0;
   const entry = model.entries.find((e) => e.key === key);
 
   if (value === undefined) {
@@ -114,19 +115,20 @@ function surgicalEditWithModel(
   }
 
   if (!model.blockSpan) {
-    // No block yet — create one so the properties panel can add from scratch.
+    // No block yet — create one so the properties panel can add from scratch,
+    // behind a leading BOM so it stays at byte 0 of the note.
     capabilities.dispatch({
       changes: {
-        from: 0,
-        insert: `---\n${newKey ?? key}: ${serialized}\n---\n\n`,
+        from: bom,
+        insert: `---${eol}${newKey ?? key}: ${serialized}${eol}---${eol}${eol}`,
       },
     });
     return;
   }
   capabilities.dispatch({
     changes: {
-      from: model.blockSpan.end,
-      insert: `${newKey ?? key}: ${serialized}\n`,
+      from: bounds?.closeStart ?? model.blockSpan.end,
+      insert: `${newKey ?? key}: ${serialized}${eol}`,
     },
   });
 }

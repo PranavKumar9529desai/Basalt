@@ -4,6 +4,7 @@ pub mod asset_sniff;
 pub mod change;
 pub mod entry;
 pub mod frontmatter;
+pub mod frontmatter_bounds;
 pub mod generation;
 pub mod leaf_kind;
 pub mod link_key;
@@ -29,6 +30,7 @@ pub use frontmatter::{
     FrontmatterValue, PropertyType, BLOB_VERSION, TAG_CHECKBOX, TAG_DATE, TAG_DATETIME, TAG_LINK,
     TAG_LIST, TAG_NULL, TAG_NUMBER, TAG_TEXT,
 };
+pub use frontmatter_bounds::{frontmatter_bounds, has_frontmatter_opener, FrontmatterBounds};
 pub use metadata::{FileMetadata, Span};
 pub use search::{
     ContextLine, FileMatch, FileResult, Highlight, LineMatch, SearchContentResult, SearchOptions,
@@ -67,9 +69,8 @@ pub fn to_string_vec(list: &StringList) -> Vec<String> {
 
 pub use path_utils::{
     is_base_path, is_calendar_path, is_canvas_path, is_drawing_path, is_kanban_path, is_md_path,
-    is_note_path,
-    is_office_doc_path, is_pdf_path, is_searchable_path, mtime_secs, parse_frontmatter_timestamps,
-    resolve_creation_path, stem_lower, stem_of, PathError, VaultPath,
+    is_note_path, is_office_doc_path, is_pdf_path, is_searchable_path, mtime_secs,
+    parse_frontmatter_timestamps, resolve_creation_path, stem_lower, stem_of, PathError, VaultPath,
 };
 pub use text_extract::push_unique_text;
 pub use value::{

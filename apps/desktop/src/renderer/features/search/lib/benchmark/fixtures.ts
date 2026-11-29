@@ -143,6 +143,7 @@ export function buildResults(
     files.push({
       path: `bench-${String(f).padStart(3, "0")}.md`,
       title: `Benchmark Note ${spec.name} ${f}`,
+      leafKind: null,
       score: 1 - f / spec.files,
       matches,
       content: text,

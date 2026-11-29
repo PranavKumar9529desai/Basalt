@@ -154,6 +154,9 @@ mod seam_tests {
 
     #[test]
     fn route_invoke_keeps_a_held_index_when_a_second_handle_opens_it() {
+        let _guard = crate::commands::GLOBAL_SESSION_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         let _reset = SessionReset::new();
         let dir = tempfile::tempdir().unwrap();
         let vault = dir.path().join("vault");

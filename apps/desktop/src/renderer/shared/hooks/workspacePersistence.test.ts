@@ -37,8 +37,9 @@ vi.mock("@workspace/platform", async (importOriginal) => {
     queries: mockQueries(),
   };
 });
-vi.mock("@workspace/commands", async () => {
+vi.mock("@workspace/commands", async (importOriginal) => {
   return {
+    ...(await importOriginal<typeof import("@workspace/commands")>()),
     getPinnedCommands: () => ["command.pin"],
   };
 });

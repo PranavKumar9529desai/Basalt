@@ -29,6 +29,20 @@ fn invoke(rt: &tokio::runtime::Runtime, cmd: &str, payload: Value) -> Result<Val
     rt.block_on(route_invoke(cmd, payload))
 }
 
+struct SessionReset(Option<Arc<crate::core::session::VaultSession>>);
+
+impl SessionReset {
+    fn new() -> Self {
+        Self(get_state().session.read().clone())
+    }
+}
+
+impl Drop for SessionReset {
+    fn drop(&mut self) {
+        *get_state().session.write() = self.0.clone();
+    }
+}
+
 fn flush_index() {
     let session = get_state().session.read();
     let session = session.as_ref().expect("seeded session");
@@ -43,6 +57,10 @@ fn flush_index() {
 
 #[test]
 fn task_commands_stay_inside_the_vault_and_refresh_derived_state() {
+    let _guard = crate::commands::GLOBAL_SESSION_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let _reset = SessionReset::new();
     let rt = runtime();
     let vault = tempfile::tempdir().expect("vault dir");
     let outside = tempfile::tempdir().expect("outside dir");

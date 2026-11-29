@@ -24,7 +24,7 @@ mime_type: string,
 /**
  * File size in bytes.
  */
-size_bytes: bigint, 
+size_bytes: number, 
 /**
  * MD5 content hash for duplicate detection.
  */

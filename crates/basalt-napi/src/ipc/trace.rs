@@ -18,12 +18,18 @@ const RING_CAPACITY: usize = 256;
 #[serde(rename_all = "camelCase")]
 pub struct RustIpcSpan {
     pub cmd: &'static str,
+    #[ts(type = "\"text\" | \"json\" | \"binary\" | \"cached-binary\"")]
     pub payload_format: &'static str,
     pub payload_bytes: usize,
+    #[ts(type = "number")]
     pub lock_wait_us: u64,
+    #[ts(type = "number")]
     pub disk_io_us: u64,
+    #[ts(type = "number")]
     pub parse_us: u64,
+    #[ts(type = "number")]
     pub serialize_us: u64,
+    #[ts(type = "number")]
     pub rust_total_us: u64,
 }
 
