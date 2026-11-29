@@ -19,4 +19,15 @@ serde_json = "1"
 opt-level = "z"
 lto = true
 
+# Size-oriented profile used by scripts/build/build-frontmatter-wasm.sh. Separate
+# from `release` so the root workspace's `release` profile (and its `unwind`
+# panic strategy for the N-API addon) is never changed by a WASM size tweak.
+[profile.wasm]
+inherits = "release"
+opt-level = "z"
+codegen-units = 1
+lto = "fat"
+strip = true
+panic = "abort"
+
 [workspace]

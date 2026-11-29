@@ -8,16 +8,23 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/../../crates/basalt-wasm/frontmatter-wasm"
-echo "Building frontmatter-wasm for wasm32-unknown-unknown (release)…"
-cargo build --target wasm32-unknown-unknown --release
+echo "Building frontmatter-wasm for wasm32-unknown-unknown (size profile)…"
+cargo build --target wasm32-unknown-unknown --profile wasm
 
-SRC=$(find target/wasm32-unknown-unknown/release -maxdepth 1 -name '*.wasm' | head -n1)
+SRC=$(find target/wasm32-unknown-unknown/wasm -maxdepth 1 -name '*.wasm' | head -n1)
 if [ -z "$SRC" ]; then
   echo "error: no .wasm produced by build" >&2
   exit 1
 fi
 
+# Size pass runs on the Rust output; the guard below runs on the final copy.
+bash ../optimize.sh "$SRC"
+
 DEST=../../../apps/desktop/src/renderer/features/editor/components/frontmatter.wasm
 mkdir -p "$(dirname "$DEST")"
 cp "$SRC" "$DEST"
-echo "Copied $(basename "$SRC") -> $DEST"
+echo "Copied $(basename "$SRC") -> $DEST ($(wc -c < "$DEST" | tr -d '[:space:]') bytes)"
+
+# Guard the committed artifact itself: the parser fixture must still produce
+# the same model after post-processing.
+node ./verify.mjs

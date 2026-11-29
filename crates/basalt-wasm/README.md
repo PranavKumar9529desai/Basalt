@@ -16,10 +16,25 @@ does not pull the host workspace (which cannot build for wasm) — see
 | `frontmatter-wasm/` | synchronous frontmatter parser (`basalt_parser::frontmatter::parse_frontmatter`) | `fm_alloc`, `fm_parse`, `fm_ptr`, `fm_len` | `basalt-parser`, `basalt-types`, `serde_json` |
 | `graph-wasm/` | graph force layout (`basalt_graph` `ForceGraph`, Barnes-Hut) | `graph_alloc_edges`, `graph_seed`, `graph_build`, `graph_step`, `graph_node_count`, `graph_edge_count`, `graph_positions_ptr`, `graph_edges_ptr`, `graph_alpha`, `graph_reheat`, `graph_set_position` | `basalt-graph` |
 
-Both are `cdylib` + `rlib`. `frontmatter-wasm` uses a size-optimized
-release profile (`opt-level = "z"`, `lto`); `graph-wasm` optimizes for
-throughput instead (`opt-level = 3`, `codegen-units = 1`) — it is a hot loop
-whose cost lands on the UI thread every frame.
+Both are `cdylib` + `rlib`. Each member keeps its release profile for a bare
+`cargo build --release` (`graph-wasm` still tunes throughput there), but the
+committed artifacts are built with the dedicated `[profile.wasm]` —
+`opt-level = "z"`, fat LTO, stripped, `panic = "abort"` — and then post-processed
+by `optimize.sh` (pinned Binaryen `-Oz --strip-debug --strip-producers`). The
+root workspace's release profile, including its `unwind` panic strategy for the
+N-API addon, is untouched.
+
+### Size pass (measured)
+
+| Artifact | Before | After | Reduction |
+| --- | --- | --- | --- |
+| `graph_sim.wasm` | 51,324 B | 38,020 B | 13,304 B (25.9%) |
+| `frontmatter.wasm` | 360,711 B | 229,809 B | 130,902 B (36.3%) |
+
+Both numbers are the committed files after post-processing. `artifact-size.test.ts`
+asserts they stay below the pre-pass baseline; the graph guard
+(`graph-wasm/verify.mjs`) still requires SIMD128 on the final artifact and
+`frontmatter-wasm/verify.mjs` still parses the same fixture.
 
 ## C-ABI memory contracts
 
@@ -55,11 +70,12 @@ worker stops ticking below ~0.03), `graph_reheat()` restarts the layout, and
 ## Build
 
 ```sh
-cargo build --target wasm32-unknown-unknown --release   # from inside a member crate
+cargo build --target wasm32-unknown-unknown --profile wasm   # from inside a member crate
 ```
 
 `scripts/build/build-frontmatter-wasm.sh` and `scripts/build/build-graph-wasm.sh` drive the
-two builds; the graph artifact is copied to
+two builds: Rust with the size profile, then `crates/basalt-wasm/optimize.sh`
+for the Binaryen pass, then the guard against the committed copy. The graph artifact is copied to
 `apps/desktop/src/renderer/features/graph/components/graph_sim.wasm` to match the
 `?init` import in `graph/lib/graphWorker.ts`. No benches live here — these are thin shims
 ([crates/README.md](../README.md)).
