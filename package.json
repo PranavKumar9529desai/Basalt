@@ -28,7 +28,7 @@
     "install:local": "bash scripts/build/install-local.sh",
     "build:wasm": "bash scripts/build/build-graph-wasm.sh && bash scripts/build/build-frontmatter-wasm.sh",
     "build:wasm:frontmatter": "bash scripts/build/build-frontmatter-wasm.sh",
-    "verify:wasm": "node crates/basalt-wasm/graph-wasm/verify.mjs",
+    "verify:wasm": "node crates/basalt-wasm/graph-wasm/verify.mjs && node crates/basalt-wasm/frontmatter-wasm/verify.mjs",
     "build:addon": "cargo build --release -p basalt-napi && node scripts/build/copy-addon.mjs release",
     "build:addon:debug": "cargo build -p basalt-napi && node scripts/build/copy-addon.mjs debug",
     "build:renderer": "bun run --cwd apps/desktop build:renderer",

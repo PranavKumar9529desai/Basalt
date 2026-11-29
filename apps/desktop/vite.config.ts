@@ -143,9 +143,10 @@ export default defineConfig(async ({ command, mode }) => {
 
       // Vite's default `baseline-widely-available` targets Chrome 111+; the
       // packaged runtime is Electron 45's Chromium 156. Target the runtime so
-      // syntax the webview parses natively is not lowered. Oxc only lowers
-      // syntax and never injects polyfills, so size cannot grow — no material
-      // bundle-size regression against the baseline target.
+      // syntax the webview parses natively is not lowered. [hypothesis] Oxc
+      // lowers syntax and injects no polyfills, so a material bundle-size
+      // regression against the baseline target is not expected; no committed
+      // scorecard backs that expectation.
       target: "chrome156",
 
       chunkSizeWarningLimit: 800,

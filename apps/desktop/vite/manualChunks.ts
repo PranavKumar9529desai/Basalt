@@ -1,9 +1,10 @@
 /**
  * Renderer chunk groups in Rolldown's replacement `codeSplitting` API.
  *
- * Every rule was measured against the emitted Rollup bundle: the names and
- * boundaries below are the verified baseline, stated declaratively instead of
- * as a deprecated function-form `manualChunks` shim. Earlier rules get a higher
+ * [derived] from the pre-migration Rollup rule table and its emitted-bundle
+ * assertion in `apps/desktop/vite/chunks.test.ts` (git d2374742): the names and
+ * boundaries below restate that baseline declaratively instead of as a
+ * deprecated function-form `manualChunks` shim. Earlier rules get a higher
  * priority so overlapping ids resolve in the same order as the old rule table.
  */
 export interface ChunkGroup {
@@ -42,9 +43,10 @@ const rules: readonly ChunkRule[] = [
     name: "app-shared",
     test: /[\\/]packages[\\/]ui[\\/]src[\\/]index\.ts|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/](paths|utils|media|format)\.ts|[\\/]packages[\\/]editor[\\/]src[\\/]pure[\\/]|[\\/]features[\\/]editor[\\/](store|lib[\\/](pluginRuntime|frontmatter|frontmatter-wasm|registry|saveManager|pasteAsPicker))|[\\/]packages[\\/]utils[\\/]|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/]asset-formats\.generated\.ts|[\\/]features[\\/]editor[\\/]components[\\/]frontmatter\.wasm|[\\/]node_modules[\\/](zustand|clsx|tailwind-merge|class-variance-authority)[\\/]|vite\/wasm-helper/,
   },
-  // Rolldown's automatic chunking hoists feature modules Rollup kept lazy into
-  // the entry (measured: 164 modules, +305 kB on the boot path). Re-assert
-  // those boundaries under the names the baseline bundle already emitted.
+  // [hypothesis] Rolldown's automatic chunking hoists feature modules Rollup
+  // kept lazy into the entry (unarchived observation: 164 modules, +305 kB on
+  // the boot path; no committed scorecard backs it). Re-assert those boundaries
+  // under the names the baseline bundle already emitted.
   {
     name: "editor-controller",
     test: /[\\/]packages[\\/]editor[\\/]src[\\/]|[\\/]packages[\\/]views[\\/]src[\\/]|[\\/]packages[\\/]benchmarks[\\/]|[\\/]packages[\\/]ui[\\/]src[\\/]components[\\/]icons[\\/]|[\\/]features[\\/]editor[\\/]lib[\\/](composerOverlay|noteIO)|[\\/]node_modules[\\/]@lezer[\\/](markdown|html|css|javascript)[\\/]|[\\/]node_modules[\\/]@codemirror[\\/](lang-(css|html|javascript|markdown)|language-data)[\\/]/,

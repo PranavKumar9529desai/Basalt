@@ -24,15 +24,20 @@ by `optimize.sh` (pinned Binaryen `-Oz --strip-debug --strip-producers`). The
 root workspace's release profile, including its `unwind` panic strategy for the
 N-API addon, is untouched.
 
-### Size pass (measured)
+### Size pass
+
+[derived] from the committed post-processed artifacts and the `BASELINE` row in
+`crates/basalt-wasm/artifact-size.test.ts`: the "after" sizes are the byte
+lengths of those committed files and each reduction is the arithmetic
+difference against that pre-pass baseline. No committed scorecard backs a
+runtime claim here.
 
 | Artifact | Before | After | Reduction |
 | --- | --- | --- | --- |
 | `graph_sim.wasm` | 51,324 B | 38,020 B | 13,304 B (25.9%) |
 | `frontmatter.wasm` | 360,711 B | 229,809 B | 130,902 B (36.3%) |
 
-Both numbers are the committed files after post-processing. `artifact-size.test.ts`
-asserts they stay below the pre-pass baseline; the graph guard
+`artifact-size.test.ts` asserts they stay below the pre-pass baseline; the graph guard
 (`graph-wasm/verify.mjs`) still requires SIMD128 on the final artifact and
 `frontmatter-wasm/verify.mjs` still parses the same fixture.
 
