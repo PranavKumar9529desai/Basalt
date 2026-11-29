@@ -9,7 +9,7 @@ argument-hint: "A spec/ticket reference, or a branch name"
 
 One major implementation, from spec to committed, verified, reviewed hand-off. `/implement-spec` stops at the merge; this loop continues through the running app, a **bounded** external review, and a final report.
 
-This brief is the single owner of the run contract: delegation, verification budget, finish watchdog, recovery ladder, merge gate, completion criteria, the one serial full suite, and the stop step. The generic per-implementer finish contract lives once in `AGENTS.md` §13; a delegated prompt carries only ticket-specific facts (owned paths, read-only paths, integration base, seam) and points at that section and this brief — never a second copy of the rules.
+This brief is the single owner of the run contract: delegation, finish watchdog, recovery ladder, merge gate, completion criteria, the one serial full suite, and the stop step. Verification branches are defined in `docs/conventions/testing.md` §14.0. The generic per-implementer finish contract lives once in `AGENTS.md` §13; a delegated prompt carries only ticket-specific facts (owned paths, read-only paths, integration base, seam) and points at that section and this brief — never a second copy of the rules.
 
 ## Fixed rules
 
@@ -29,7 +29,7 @@ This brief is the single owner of the run contract: delegation, verification bud
 
 **Completion.** Every step below ends on a checkable **Done** criterion. A failed step stops the loop — fix it in the same change and resume from there. Every Done is answerable yes/no from bytes, signals, or a written report — never from an agent's claim that it is done.
 
-**Verification budget.** Parallel implementers run only `bun run lint`, `cd apps/desktop && bun run typecheck`, and `bunx vitest run <explicit files you touched>` — lint, typecheck, and explicit targeted test paths for the files they own. Withheld from every implementer: the full suite (`bun run test`), heavy builds (`bun run build:app`, `bun run build:debug:quick`, and benchmark variants), Rust checks (`bun run lint:rust`, cargo clippy/tests), and the concurrency-sensitive editor preview suites. A flaky preview suite is reported once with its location, never retried across turns. The orchestrator holds the single exception: exactly one serial full suite, run in step 2 only after merges settle and no implementer is active. That run is the authoritative verification report; no second full suite is started.
+**Verification budget.** Implementers run the bounded verification set; CI and the orchestrator own the one authoritative full suite — defined in `docs/conventions/testing.md` §14.0. Heavy builds, Rust checks and the concurrency-sensitive editor preview suites stay with the orchestrator's serial pass; a flaky preview suite is reported once with its location, never retried across turns. Step 2 holds the orchestrator's single serial run; no second full suite is started.
 
 **Watchdog lifecycle.** One short-interval automation (every 60 seconds) is created at the start of step 1 and is the only poller in the run. Its state carries task ids, escalation deadlines, and escalation stage. Each tick emits **at most one alert per tick** to the orchestrator: a short line naming the child task, the exact harness signal (a finished turn with a live background command attached), and the single next action from the recovery ladder. Record the automation id at creation; delete it with `automation.delete` at the final stop step (step 16) so no stale alert follows a later run.
 
@@ -53,7 +53,7 @@ Create the integration branch from the current HEAD, then create the finish watc
 
 ### 2. Verify the integration (orchestrator only)
 
-After the implementer frontier is empty and merges settle, run **exactly one serial full suite** (`bun run test`, under `scripts/with-limits.sh`). No implementer runs it and no second full suite is started; its result is the authoritative verification report.
+After the implementer frontier is empty and merges settle, run **exactly one serial full suite** with the explicit opt-in — `bun run test:full --opt-in` (or `BASALT_FULL_SUITE_OPT_IN=1`); CI uses `bun run test`. The command runs under `scripts/with-limits.sh`. No implementer runs it and no second full suite is started; its result is the authoritative verification report.
 
 Then run the **live watchdog probe** with the same probe-first discipline as the app tools: deliberately strand a background command on a completed-looking child turn (a child that ends its turn with a still-running long command), wait for one watchdog tick, and assert **one alert** naming that child and the exact harness signal for a finished turn with live background work — neither zero alerts nor a stream. Stop the stranded task with `task_cancel` and assert no further alert is emitted for it. A failed probe stops the loop: add or fix the probe tooling in the same change, update the catalog/README/skill contract, and re-run the probe before continuing.
 
