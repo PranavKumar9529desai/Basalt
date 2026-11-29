@@ -141,6 +141,13 @@ export default defineConfig(async ({ command, mode }) => {
       // live in docs/performance-baseline.md.
       modulePreload: false,
 
+      // Vite's default `baseline-widely-available` targets Chrome 111+; the
+      // packaged runtime is Electron 45's Chromium 156. Target the runtime so
+      // syntax the webview parses natively is not lowered. Oxc only lowers
+      // syntax and never injects polyfills, so size cannot grow — no material
+      // bundle-size regression against the baseline target.
+      target: "chrome156",
+
       chunkSizeWarningLimit: 800,
       // Vite 8 bundles with Rolldown. `codeSplitting` replaces both the
       // deprecated function-form `manualChunks` shim and `advancedChunks`;
