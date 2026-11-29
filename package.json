@@ -7,7 +7,11 @@
   "type": "module",
   "scripts": {
     "prepare": "git config core.hooksPath .githooks",
-    "test": "bash scripts/with-limits.sh light bunx vitest run",
+    "test": "bun test-command.ts full",
+    "test:full": "bun test-command.ts full",
+    "test:bounded": "bun test-command.ts bounded",
+    "test:affected": "bun test-command.ts affected",
+    "test:project": "bun test-command.ts project",
     "dev": "node scripts/build/dev-electron.mjs",
     "dev:electron": "node scripts/build/dev-electron.mjs",
     "lint": "oxlint && node scripts/checks/check-file-budget.mjs && node scripts/checks/check-suppressions.mjs && node scripts/checks/check-comment-norms.mjs && node scripts/checks/check-context-docs.mjs && node scripts/checks/check-finish-contract.mjs && node scripts/checks/check-adr-evidence.mjs && node scripts/checks/check-tokens.mjs && bun run check:api-surface && bun scripts/agent/check-docs.ts && bun run check:command-ids && bun run check:command-icons",
