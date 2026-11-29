@@ -104,8 +104,8 @@ export function buildPreviewWindow(
   }
 
   // Deferred parse readiness (ADR-0122): a keystroke reads the incremental
-  // tree as-is. The editor schedules parse completion in a measure phase and
-  // rebuilds when the tree advances. Only the export snapshot and explicit
+  // tree as-is. The editor schedules parse completion in an idle task and
+  // rebuilds when the published tree advances. Only the export snapshot and explicit
   // fixtures pass `budgetMs`, which opts into a forced parse.
   // Lookahead gives scroll headroom (Obsidian uses viewport.to + 2000); it is
   // used as the forced-parse target, not as a reason to parse during editing.

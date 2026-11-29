@@ -74,11 +74,13 @@ function previousValue(state: DataState<unknown>): unknown {
 }
 
 function errorElement(text: string): HTMLElement {
-  const pre = document.createElement("pre");
-  pre.dataset.widgetError = "";
-  pre.className = "cm-block-widget-error";
-  pre.textContent = text;
-  return pre;
+  // A div keeps this element out of `.cm-editor .cm-content pre` code-block
+  // styling. On a mount failure it is the element CodeMirror measures.
+  const root = document.createElement("div");
+  root.dataset.widgetError = "";
+  root.className = "cm-block-widget-error";
+  root.textContent = text;
+  return root;
 }
 
 function sameSource(a: BlockSource, b: BlockSource): boolean {

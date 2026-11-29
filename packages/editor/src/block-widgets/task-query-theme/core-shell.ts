@@ -6,11 +6,10 @@
 export const coreShell = {
   ".cm-task-result": {
     position: "relative",
-    padding: "10px 14px",
+    padding: "10px 14px 14px",
     borderRadius: "6px",
     border: "1px solid var(--sat-layout-border, #334155)",
     backgroundColor: "var(--sat-surface-2, #0f172a)",
-    marginBottom: "4px",
   },
   ".cm-task-loading, .cm-task-empty": {
     color: "var(--sat-text-muted, #94a3b8)",

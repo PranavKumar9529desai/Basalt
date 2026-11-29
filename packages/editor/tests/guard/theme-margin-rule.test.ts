@@ -55,5 +55,7 @@ describe("isInnerMarginSelector", () => {
     expect(isInnerMarginSelector(".cm-callout")).toBe(false);
     expect(isInnerMarginSelector(".cm-plugin-block")).toBe(false);
     expect(isInnerMarginSelector(".cm-line")).toBe(false);
+    expect(isInnerMarginSelector(".cm-editor .cm-content pre")).toBe(false);
+    expect(isInnerMarginSelector(".cm-block-widget-error")).toBe(false);
   });
 });
