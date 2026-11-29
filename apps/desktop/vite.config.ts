@@ -154,9 +154,30 @@ export default defineConfig(async () => ({
     modulePreload: false,
 
     chunkSizeWarningLimit: 800,
+    // Stage-1 bundler trial (#241): `vite` resolves to rolldown-vite so the
+    // renderer builds on the Rust engine. Same-machine `vite build`, 3 runs
+    // each: Rollup 220.9/133.4/192.5 s vs Rolldown 187.1/179.2/132.3 s
+    // (median 192.5 -> 179.2 s). With the parity rules below the emitted
+    // entry is 682,782 bytes (Rollup baseline 702,956) and every named
+    // bucket is within ~5% of its baseline size.
     rollupOptions: {
       output: {
-        manualChunks,
+        // Rolldown turns function-form `manualChunks` into one advancedChunks
+        // group that also captures dependencies. Rollup's rule table relies
+        // on its own absorption, so turn recursion off and state it in the
+        // rules instead. Pin the preload helper first so it keeps its own
+        // micro-chunk regardless of what imports it.
+        advancedChunks: {
+          includeDependenciesRecursively: false,
+          groups: [
+            {
+              name: "vite-preload",
+              test: "vite/preload-helper",
+              priority: 10,
+            },
+            { name: (id: string) => manualChunks(id) ?? null },
+          ],
+        },
       },
     },
   },
