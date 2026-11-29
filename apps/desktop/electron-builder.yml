@@ -7,12 +7,18 @@
 appId: com.basalt.desktop
 productName: Basalt
 # Electron is hoisted to the workspace root by bun, so electron-builder cannot
-# discover it from this package. Pin the version explicitly instead.
-electronVersion: 45.2.1
+# discover it from this package. Pin the version explicitly instead. Stay on
+# the supported 45.x line (latest stable patch): 45.5.0 keeps the Chromium 156
+# webview the renderer targets and delivers runtime fixes without a major bump.
+electronVersion: 45.5.0
 directories:
   output: dist-packages
   buildResources: build
-compression: maximum
+# `maximum` makes app-builder pass `--compression xz` to AppImage's squashfs;
+# that slower mount is paid on every cold start. `normal` uses the default
+# codec, so startup cannot regress while size stays honest. Only compressed
+# artifacts change — the local installer still consumes the unpacked tree.
+compression: normal
 # No node_modules native deps need rebuilding: the only native binary is our
 # own addon, shipped as an extraResource. electron-builder otherwise shells out
 # to the detected package manager (bun) through Node and fails.
