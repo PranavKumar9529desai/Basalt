@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { keybindingService } from "@workspace/keybindings";
 import {
   advanceGeneration,
   expectSuccess,
@@ -72,6 +73,7 @@ export async function switchVaultOrchestrated(
 
     store.setStatus("Loading vault cache…");
     await queries.set_vault({ path: targetPath }).then(expectSuccess);
+    keybindingService.reloadPersistence();
 
     store.setStatus("Hydrating workspace…");
     await invalidateFn();

@@ -166,6 +166,8 @@ export const queries = {
     send(queryId("list_vaults"), ...args),
   load_bookmarks: (...args: RequestArgs<CoreEndpoints["load_bookmarks"]["args"]>) =>
     send(queryId("load_bookmarks"), ...args),
+  load_hotkeys: (...args: RequestArgs<CoreEndpoints["load_hotkeys"]["args"]>) =>
+    send(queryId("load_hotkeys"), ...args),
   load_named_workspace: (...args: RequestArgs<CoreEndpoints["load_named_workspace"]["args"]>) =>
     send(queryId("load_named_workspace"), ...args),
   materialize_paste_artifact: (...args: RequestArgs<CoreEndpoints["materialize_paste_artifact"]["args"]>) =>
@@ -242,6 +244,8 @@ export const queries = {
     send(queryId("save_base"), ...args),
   save_bookmarks: (...args: RequestArgs<CoreEndpoints["save_bookmarks"]["args"]>) =>
     send(queryId("save_bookmarks"), ...args),
+  save_hotkeys: (...args: RequestArgs<CoreEndpoints["save_hotkeys"]["args"]>) =>
+    send(queryId("save_hotkeys"), ...args),
   save_calendar: (...args: RequestArgs<CoreEndpoints["save_calendar"]["args"]>) =>
     send(queryId("save_calendar"), ...args),
   save_canvas: (...args: RequestArgs<CoreEndpoints["save_canvas"]["args"]>) =>

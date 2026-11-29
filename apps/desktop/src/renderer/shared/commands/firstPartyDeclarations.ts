@@ -1,5 +1,9 @@
 import type { IDisposable } from "@workspace/utils";
-import { COMMANDS, type CommandDeclaration } from "@workspace/commands";
+import {
+  commandDeclaration,
+  COMMANDS,
+  type CommandDeclaration,
+} from "@workspace/commands";
 import {
   contributionHost,
   featureOwner,
@@ -15,6 +19,7 @@ import { editorContextSubmenus } from "./editorMenuLayout";
 import { onboardingCommandDeclarations } from "./onboardingCommands";
 import { bookmarkGroupCommandDeclarations } from "../../features/bookmarks";
 import { basesCommandDeclarations } from "../../features/bases";
+import { useCommandPaletteStore } from "../../features/editor";
 import { canvasCommandDeclarations } from "../../features/canvas";
 import { searchCommandDeclarations } from "../../features/search";
 import { settingsCommandDeclarations } from "../../features/settings";
@@ -26,6 +31,14 @@ import { devLensCommandDeclarations } from "./devLens";
 
 export function firstPartyCommandDeclarations(): CommandDeclaration[] {
   const declarations: CommandDeclaration[] = [
+    commandDeclaration("command-palette:open", {
+      available: () => true,
+      defaultKeybinding: "CmdOrCtrl+P",
+      action: (commandId) =>
+        useCommandPaletteStore
+          .getState()
+          .openPalette(typeof commandId === "string" ? commandId : undefined),
+    }),
     ...workspaceCommandDeclarations(),
     ...vaultFileCommandDeclarations(),
     ...vaultAdvancedCommandDeclarations(),
@@ -52,37 +65,14 @@ export function firstPartyCommandDeclarations(): CommandDeclaration[] {
   return declarations;
 }
 
-const RUNTIME_OWNED_COMMAND_IDS: ReadonlySet<string> = new Set([
-  "command-palette:open",
-  "modal:close",
-  "graph:animate",
-  "graph:animate:radial",
-  "dailies:open-today",
-  "calendar:open-today",
-  "periodic:open-weekly",
-  "periodic:open-monthly",
-  "periodic:open-quarterly",
-  "periodic:open-yearly",
-  "periodic:next-note",
-  "periodic:prev-note",
-  "app:new-file",
-  "app:new-canvas",
-  "app:new-drawing",
-  "kanban:create-board",
-  "calendar:new",
-  "app:delete-file",
-]);
-
 export function contributeCommands(): IDisposable {
   const declarations = firstPartyCommandDeclarations();
-  const devCommands = import.meta.env.DEV || __VITE_BENCH__;
+  const declaredIds = new Set<string>(
+    declarations.map((declaration) => declaration.id),
+  );
   return contributionHost.apply(featureOwner("app-shell"), {
     commands: declarations,
     contextSubmenus: editorContextSubmenus(),
-    manifest: COMMANDS.filter(
-      (entry) =>
-        !RUNTIME_OWNED_COMMAND_IDS.has(entry.id) &&
-        (devCommands || !entry.id.startsWith("dev:")),
-    ),
+    manifest: COMMANDS.filter((entry) => declaredIds.has(entry.id)),
   });
 }

@@ -21,9 +21,15 @@ describe("first-party command contribution", () => {
     expect(keybindingService.bindingForCommand("editor:save")?.key).toBe(
       "CmdOrCtrl+S",
     );
+    expect(keybindingService.bindingForCommand("command-palette:open")?.key).toBe(
+      "CmdOrCtrl+P",
+    );
 
     disposable.dispose();
     expect(commandService.getAllCommands()).toHaveLength(before);
     expect(keybindingService.bindingForCommand("editor:save")).toBeUndefined();
+    expect(
+      keybindingService.bindingForCommand("command-palette:open"),
+    ).toBeUndefined();
   });
 });

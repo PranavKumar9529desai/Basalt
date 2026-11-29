@@ -1,3 +1,4 @@
+export { useCommandPaletteStore } from "./commandPaletteStore";
 export {
   useEditorStatusStore,
   useLightboxStore,

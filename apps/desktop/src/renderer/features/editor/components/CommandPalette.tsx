@@ -1,52 +1,27 @@
 import {
-  commandDeclaration,
   commandService,
-  defineCommand,
   recordRecentCommand,
   togglePinnedCommand,
   usePinnedCommands,
 } from "@workspace/commands";
 import {
-  commandDeclarationServices,
   formatHotkey,
   useKeybindingScope,
   useKeybindingService,
 } from "@workspace/keybindings";
 import { CommandPalette as BaseCommandPalette } from "@workspace/ui/components/command-palette";
 import type { CommandItemProps } from "@workspace/ui/components/command-palette";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
 import { useCommandPaletteSteps } from "../hooks/useCommandPaletteSteps";
+import { useCommandPaletteStore } from "../store";
 
 export function CommandPalette() {
   const keybindingService = useKeybindingService();
-  const [open, setOpen] = useState(false);
-  const [initialStepId, setInitialStepId] = useState<string | null>(null);
+  const open = useCommandPaletteStore((s) => s.open);
+  const initialStepId = useCommandPaletteStore((s) => s.initialStepId);
+  const openPalette = useCommandPaletteStore((s) => s.openPalette);
+  const closePalette = useCommandPaletteStore((s) => s.closePalette);
   const pinnedCommands = usePinnedCommands();
-
-  /** `commandService.execute("command-palette:open", id)` opens at `id`'s picker step. */
-  const openPalette = useCallback((commandId?: unknown) => {
-    setInitialStepId(typeof commandId === "string" ? commandId : null);
-    setOpen(true);
-  }, []);
-  const closePalette = useCallback(() => {
-    setOpen(false);
-    setInitialStepId(null);
-  }, []);
-
-  useEffect(() => {
-    const registration = defineCommand(
-      commandDeclaration("command-palette:open", {
-        available: () => true,
-        action: openPalette,
-      }),
-      commandDeclarationServices,
-    );
-    keybindingService.registerAction("openCommandPalette", openPalette);
-    return () => {
-      registration.dispose();
-      keybindingService.unregisterAction("openCommandPalette");
-    };
-  }, [keybindingService, openPalette]);
 
   // Isolated scope: while the palette is open, Escape closes it and cannot fall
   // through to a background binding. Registration/teardown is the hook's job.
@@ -114,7 +89,7 @@ export function CommandPalette() {
   return (
     <BaseCommandPalette
       open={open}
-      onOpenChange={(next) => (next ? setOpen(true) : closePalette())}
+      onOpenChange={(next) => (next ? openPalette() : closePalette())}
       query={steps.query}
       onQueryChange={steps.setQuery}
       items={steps.items}

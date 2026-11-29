@@ -123,8 +123,9 @@ cleanup. Its `dispose()` calls `unregister(id)`, which returns `void`.
 ## Adding a New Command
 
 1. Add metadata to `packages/commands/src/commands.json`
-2. Register the callback in the owning feature or shell
-3. Add a keybinding in `packages/keybindings/src/keybindings.json` (optional)
+2. Declare the command once with its availability predicate, action and
+   optional default keybinding in the owning contribution list
+3. The declaration registers the command and its keybinding together
 
 ## Types
 

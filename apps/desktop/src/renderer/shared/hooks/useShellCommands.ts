@@ -1,12 +1,15 @@
 import {
   commandDeclaration,
-  defineCommand,
+  COMMANDS,
   type CommandDeclaration,
 } from "@workspace/commands";
 import { useEffect, useRef } from "react";
 import { usePluginBridge } from "./usePluginBridge";
 import type { WorkspaceShellState } from "../types/workspaceShellState";
-import { commandDeclarationServices } from "@workspace/keybindings";
+import {
+  contributionHost,
+  featureOwner,
+} from "../services/contributionHostInstance";
 import { openPeriodicNoteAt, navigatePeriodicNote } from "./usePeriodicNotes";
 
 export function useShellCommands(ws: WorkspaceShellState) {
@@ -67,6 +70,7 @@ export function useShellCommands(ws: WorkspaceShellState) {
       }),
       commandDeclaration("app:new-file", {
         available: () => true,
+        defaultKeybinding: "CmdOrCtrl+N",
         action: () => handlers.current.controller.createNoteInstant(),
       }),
       commandDeclaration("app:new-canvas", {
@@ -75,6 +79,7 @@ export function useShellCommands(ws: WorkspaceShellState) {
       }),
       commandDeclaration("app:new-drawing", {
         available: () => true,
+        defaultKeybinding: "CmdOrCtrl+Shift+D",
         action: () => handlers.current.controller.createDrawingInstant(),
       }),
       commandDeclaration("kanban:create-board", {
@@ -90,11 +95,11 @@ export function useShellCommands(ws: WorkspaceShellState) {
         action: () => handlers.current.controller.handleDeleteFromCommands(),
       }),
     ];
-    const registrations = declarations.map((declaration) =>
-      defineCommand(declaration, commandDeclarationServices),
-    );
-    return () => {
-      for (const registration of registrations) registration.dispose();
-    };
+    const declaredIds = new Set<string>(declarations.map((d) => d.id));
+    const registration = contributionHost.apply(featureOwner("shell"), {
+      commands: declarations,
+      manifest: COMMANDS.filter((entry) => declaredIds.has(entry.id)),
+    });
+    return () => registration.dispose();
   }, []);
 }

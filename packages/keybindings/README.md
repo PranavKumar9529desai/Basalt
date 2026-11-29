@@ -1,7 +1,7 @@
 # @workspace/keybindings — KeybindingService
 
-Keyboard shortcut registry and dispatcher for Basalt. Owns all hotkey rules
-(from `keybindings.json`), evaluates `when` clauses against a mutable context
+Keyboard shortcut registry and dispatcher for Basalt. Resolves the hotkeys
+declared with commands, evaluates `when` clauses against a mutable context
 map, and on keydown either runs a registered **action** or delegates to
 `@workspace/commands`' `commandService.execute()`.
 
@@ -9,10 +9,9 @@ Depends on [`@workspace/commands`](../commands).
 
 ## Responsibility
 
-- Single source of truth for every global hotkey in `keybindings.json`
+- Resolves global hotkeys declared with their commands in the command manifest
 - Match `KeyboardEvent` against bindings, honoring modifiers + `when` context
-- Dispatch to either a Command (`command` field) or a plain action handler
-  (`action` field)
+- Dispatch to the Command named by the binding
 
 This is a **plain TypeScript service** — no React. React integration is the
 `KeybindingProvider` / `KeybindingListener` pair below. Features set context
@@ -23,7 +22,6 @@ imports from features.
 
 ```
 packages/keybindings/
-├── keybindings.json       # static hotkey rules (source of truth)
 ├── types.ts               # Keybinding, Hotkey, ParsedHotkey, WhenContext
 ├── hotkey-parser.ts       # parseHotkey (hotkey string → matcher, handles '+')
 ├── matcher.ts             # layout-aware matching, AltGraph & IME composition guards
@@ -81,19 +79,18 @@ matches, protects text inputs from navigation shortcuts, and calls
 only commands marked repeatable fire while a key is held (`event.repeat`).
 There is no separate keyup recovery path or per-combo latch.
 
-### Binding schema (`keybindings.json`)
+### Binding schema
 
-Each entry is a `Keybinding`:
+Each entry is a `Keybinding`, declared with its command:
 
 ```jsonc
 { "key": "CmdOrCtrl+F", "command": "search:open" },
-{ "key": "CmdOrCtrl+P", "action": "openCommandPalette" },
+{ "key": "CmdOrCtrl+P", "command": "command-palette:open" },
 { "key": "CmdOrCtrl+B", "command": "editor:bold", "when": "editorFocused" }
 ```
 
 - `key` — combination, e.g. `"CmdOrCtrl+F"`, `"Escape"`
-- `command` — command id to execute **OR** `action` — non-command handler name
-  (exactly one of the two)
+- `command` — id of the command to execute; every first-party binding targets a command
 - `when` — optional context gate; absent = always active
 
 Resolution: among key-matching bindings, one whose `when` clause evaluates
@@ -191,9 +188,7 @@ that routes through `service.handleKeydown`; mount it **once** at the app root.
 
 ## Adding a new hotkey
 
-1. Add a `command` binding to `packages/keybindings/src/keybindings.json`
-   (ensure the command id exists in `@workspace/commands`), or
-2. for a non-command shortcut, add an `action` binding and register a handler
-   via `keybindingService.registerAction(name, fn)`.
-3. If the binding should only fire in a context, add a `when` clause and set
-   that context flag from the owning feature.
+1. Add the command's default keybinding to its declaration in the command
+   manifest's contribution list.
+2. If the binding should only fire in a context, add a `when` clause and set
+   that context key from the owning feature.

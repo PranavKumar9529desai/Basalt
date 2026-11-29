@@ -35,17 +35,16 @@ export function SettingsModal() {
     const registration = defineCommand(
       commandDeclaration("modal:close", {
         available: () => true,
+        defaultBindings: [{ key: "Escape", when: "modalOpen" }],
         action: close,
       }),
       commandDeclarationServices,
     );
-    keybindingService.registerAction("closeTopModal", close);
 
     return () => {
       keybindingService.popScope(modalScope);
       keybindingService.setContext(ContextKey.ModalOpen, false);
       registration.dispose();
-      keybindingService.unregisterAction("closeTopModal");
     };
   }, [isOpen, close, keybindingService]);
   return (

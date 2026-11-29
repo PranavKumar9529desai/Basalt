@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commandService } from "@workspace/commands";
 import { KeybindingService } from "../src/keybinding-service";
-import type { Keybinding } from "../src/types";
+import type { HotkeyFileEntry, Keybinding } from "../src/types";
 
 function ctrlKey(key: string): KeyboardEvent {
   return new KeyboardEvent("keydown", { key, ctrlKey: true });
@@ -227,21 +227,28 @@ describe("KeybindingService — when-clause resolution", () => {
 
 describe("KeybindingService — custom bindings (Hotkeys section)", () => {
   let service: KeybindingService;
+  let stored: HotkeyFileEntry[];
 
   function registerHotkeyCmd(id: string) {
     commandService.register({ id, name: id, available: () => true, action: () => {} });
   }
 
-  beforeEach(() => {
-    // Stub localStorage so override persistence round-trips like the webview.
-    const store = new Map<string, string>();
-    vi.stubGlobal("localStorage", {
-      getItem: (k: string) => store.get(k) ?? null,
-      setItem: (k: string, v: string) => void store.set(k, v),
-      removeItem: (k: string) => void store.delete(k),
-      clear: () => void store.clear(),
+  function makeService(): KeybindingService {
+    const instance = new KeybindingService();
+    instance.installPersistence({
+      async load() {
+        return stored;
+      },
+      async save(entries) {
+        stored = entries;
+      },
     });
-    service = new KeybindingService();
+    return instance;
+  }
+
+  beforeEach(() => {
+    stored = [];
+    service = makeService();
     registerHotkeyCmd("hotkey:one");
     registerHotkeyCmd("hotkey:two");
   });
@@ -249,7 +256,8 @@ describe("KeybindingService — custom bindings (Hotkeys section)", () => {
   afterEach(() => {
     commandService.unregister("hotkey:one");
     commandService.unregister("hotkey:two");
-    vi.unstubAllGlobals();
+    commandService.unregister("hotkey:three");
+    commandService.unregister("search:open");
   });
 
   it("assigns a custom binding and the matcher resolves the new key", () => {
@@ -292,12 +300,30 @@ describe("KeybindingService — custom bindings (Hotkeys section)", () => {
     expect(service.bindingForCommand("hotkey:one")?.key).toBe("CmdOrCtrl+J");
   });
 
-  it("persists overrides so a fresh service instance restores them", () => {
+  it("creates a real binding for a command with no default", () => {
+    registerHotkeyCmd("hotkey:three");
+    const result = service.setCustomBinding("hotkey:three", "CmdOrCtrl+P");
+
+    expect(result).toEqual({ ok: true });
+    expect(service.bindingForCommand("hotkey:three")?.key).toBe("CmdOrCtrl+P");
+    expect(service.handleKeydown(ctrlKey("p"))).toBe(true);
+  });
+
+  it("unbind removes a default binding without an override", () => {
+    service.register({ key: "CmdOrCtrl+J", command: "hotkey:one" });
+    service.unbind("hotkey:one");
+    expect(service.bindingForCommand("hotkey:one")).toBeUndefined();
+  });
+
+  it("persists overrides so a fresh service instance restores them", async () => {
+    registerHotkeyCmd("search:open");
     service.register({ key: "CmdOrCtrl+Shift+F", command: "search:open" });
     service.setCustomBinding("search:open", "CmdOrCtrl+K");
+    await Promise.resolve();
 
-    const reloaded = new KeybindingService();
+    const reloaded = makeService();
     reloaded.register({ key: "CmdOrCtrl+Shift+F", command: "search:open" });
+    await Promise.resolve();
     expect(reloaded.bindingForCommand("search:open")?.key).toBe("CmdOrCtrl+K");
   });
 });
