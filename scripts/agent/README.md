@@ -120,6 +120,10 @@ seams: the opened note mounts with a readable, non-overlapping preview, a real
 keypress keeps it consistent, task commands resolve by id, and the content index
 returns files. Run it before recording a seam change; the seams are not motion,
 so a screenshot is the final artifact, not a witness video.
+`scenarios/command-keybinding-smoke.ts` fires a real Cmd/Ctrl+P through CDP and
+asserts the command palette opens, proving the declared default keybinding
+reaches the registry on a live instance. Run it after changing command
+declaration or keybinding authority.
 `scenarios/editor-lens-probe.ts` is the permanent Lens coverage probe. It arms
 Lens on the live view, types one real keystroke and asserts the shared snapshot
 is readable through both `lens_state` and `lens_widgets`: rebuild counters, the
