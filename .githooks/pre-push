@@ -4,11 +4,12 @@ set -euo pipefail
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 
-# Bounded verification only: frozen-lockfile install, lint, typecheck, targeted
-# tests. Full builds, the full suite and Rust checks are serial work: CI runs
-# them on changes and the orchestrator runs one suite after merges settle. A
-# parallel implementer never runs them from a pre-push hook.
-# Keep this policy in sync with .github/workflows/ci.yml.
+# Bounded verification only: frozen-lockfile install, lint, typecheck, and the
+# changed test files. Full builds, the full suite and Rust checks are CI and
+# orchestrator work, never a hook's. Command names, changed-file selection and
+# the full-suite guard live in the shared command contract — `test-command.ts`
+# and the root `package.json` scripts. Name the form here; never restate the
+# policy or duplicate CI's command.
 
 echo "== pre-push: frozen lockfile =="
 bun install --frozen-lockfile
@@ -19,27 +20,7 @@ bun run lint
 echo "== pre-push: type-check =="
 (cd apps/desktop && bun run typecheck)
 
-echo "== pre-push: targeted tests =="
-# pre-push feeds one line per ref: <local ref> <local sha> <remote ref> <remote sha>.
-# Only test files in the pushed range run; a new branch uses its whole tree.
-tests=()
-while read -r _ref local_sha _remote_ref remote_sha; do
-  [[ -n "${local_sha:-}" ]] || continue
-  if [[ "$remote_sha" =~ ^0+$ ]]; then
-    files="$(git ls-tree -r --name-only "$local_sha")"
-  else
-    files="$(git diff --name-only --diff-filter=ACMR "$remote_sha" "$local_sha")"
-  fi
-  while IFS= read -r file; do
-    case "$file" in
-      *.test.ts|*.test.tsx|*.test.mjs|*.spec.ts|*.spec.tsx|*.spec.mjs) tests+=("$file") ;;
-    esac
-  done <<< "$files"
-done
-
-if ((${#tests[@]})); then
-  mapfile -t tests < <(printf '%s\n' "${tests[@]}" | sort -u)
-  bunx vitest run "${tests[@]}"
-else
-  echo "no changed test files; skipping targeted tests"
-fi
+echo "== pre-push: affected tests =="
+# Git hands the hook one line per ref on stdin; the shared affected form reads
+# it and runs exactly the changed test files (a new branch uses its whole tree).
+bun run test:affected
