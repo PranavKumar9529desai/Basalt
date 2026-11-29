@@ -18,8 +18,8 @@
  *    every selection range. `buildPreviewWindow` cannot read outside it.
  * 2. One transaction = one decoration pass over that window. Ordinary edits
  *    map the cached sets; the work is a function of the window, never of note
- *    length. The only parse scheduler runs in a measure phase after an update,
- *    never inside the keystroke path (see ParseReadinessPlugin).
+ *    length. Parse catch-up runs in an idle task after an update and publishes
+ *    one transaction, never inside a measure phase or the keystroke path.
  * 3. The viewport is communicated into the field through `setPreviewWindow`
  *    (dispatched by a tiny ViewPlugin after scroll/selection changes), because
  *    a StateField cannot see the view.
@@ -55,6 +55,7 @@ import { calloutShellClass } from "./callouts";
 import { calloutRawField } from "./callout-raw";
 import { calloutChromePlugin } from "./callout-chrome";
 import { blockShellClassFacet } from "../block-widgets/registry";
+import { WIDGET_ERROR_THEME } from "../block-widgets/error-theme";
 import { CODE_BLOCKS_THEME } from "./code-blocks";
 import { FRONTMATTER_THEME } from "./frontmatter";
 import { INLINE_MARKS_THEME } from "./inline-marks";
@@ -66,8 +67,11 @@ import { TABLES_THEME } from "./tables";
 import { HR_THEME } from "./collector";
 import type { PreviewWindow } from "./collector";
 import {
+  WINDOW_HYSTERESIS_LINES,
+  OVERSCAN_LINES,
   buildDecorationCache,
   decorationInvalidation,
+  isBoundedPreviewWindow,
   mapDecorationCache,
   mapWindow,
   previewDecorationStyle,
@@ -100,6 +104,7 @@ export const LIVE_PREVIEW_THEME = [
   EMBED_PREVIEW_THEME,
   REMOTE_IMAGE_THEME,
   HR_THEME,
+  WIDGET_ERROR_THEME,
 ];
 
 /** Force the next field update to rebuild the window (boot WASM race, leaf
@@ -118,15 +123,6 @@ export const setPreviewWindow = StateEffect.define<{
 }>();
 
 export const setPreviewFocus = StateEffect.define<boolean>();
-
-/** Lines rendered beyond the viewport on each side, so a small scroll or a
- *  one-line edit does not rebuild the world. */
-const OVERSCAN_LINES = 30;
-
-/** Scroll slack, in lines, that a decorated window absorbs without asking for
- *  a new one. The window is already ±OVERSCAN_LINES around the viewport, so
- *  ordinary scrolling stays inside it; only crossing this band re-walks. */
-const WINDOW_HYSTERESIS_LINES = 15;
 
 /** Visible range plus every selection, with no overscan: the region that must
  *  stay decorated. `previewWindowFor` pads this; the scroll band compares
@@ -155,15 +151,17 @@ export function coverageRangeFor(view: EditorView): PreviewWindow {
 }
 
 /**
- * True when `coverage` still sits WINDOW_HYSTERESIS_LINES inside the decorated
- * window, so scrolling needs no new walk. Document edges count as satisfied —
- * there is nothing beyond them to decorate.
+ * True when `coverage` still sits WINDOW_HYSTERESIS_LINES inside a bounded
+ * decorated window, so scrolling needs no new walk. An oversized span is
+ * rejected even at the document edges, where there is nothing to decorate.
  */
 export function withinRequestedBand(
   doc: Text,
   decorated: PreviewWindow,
   coverage: PreviewWindow,
+  mode: PreviewBuildMode = "window",
 ): boolean {
+  if (!isBoundedPreviewWindow(doc, decorated, coverage, mode)) return false;
   const decoratedFrom = doc.lineAt(decorated.from).number;
   const decoratedTo = doc.lineAt(decorated.to).number;
   if (decoratedFrom >= decoratedTo) return false;
@@ -298,7 +296,7 @@ export const livePreviewField = StateField.define<PreviewDecorationCache>({
     // The previous set stays when nothing was typed and it still covers what
     // the user sees; its `window` stays as-is because the set does not cover
     // the wider request.
-    if (shouldKeepPreviousBuild(value, next, coverage, tr.docChanged)) {
+    if (shouldKeepPreviousBuild(tr.state.doc, value, next, coverage, tr.docChanged)) {
       return finishSpan({
         ...value,
         hasFocus,
@@ -380,7 +378,7 @@ class WindowSyncPlugin {
       if (
         current &&
         current.mode === mode &&
-        withinRequestedBand(view.state.doc, current.window, coverage)
+        withinRequestedBand(view.state.doc, current.window, coverage, mode)
       ) {
         return;
       }
@@ -393,25 +391,43 @@ class WindowSyncPlugin {
 
 const windowSync = ViewPlugin.fromClass(WindowSyncPlugin);
 
+interface IdleTask {
+  cancel(): void;
+}
+
+/** CM's parse worker uses the same two phases: an idle task does the work and
+ *  its transaction publishes the result. The fallback in jsdom is a macrotask. */
+function scheduleIdle(run: () => void): IdleTask {
+  if (typeof requestIdleCallback === "function") {
+    const handle = requestIdleCallback(run, { timeout: 200 });
+    return { cancel: () => cancelIdleCallback(handle) };
+  }
+  const handle = setTimeout(run, 0);
+  return { cancel: () => clearTimeout(handle) };
+}
+
 /**
- * Parse completion is a measure-phase concern, never a keystroke one. CM's
- * own parse worker can stop (budget exhausted, tab suspended); mapping alone
- * would then leave placeholders on screen forever. After each relevant update
- * we ask for a measure and, only there, push the incremental parse up to the
- * decorated window. A completed parse advances the language context's tree;
- * the explicit rebuild effect commits it and republishes decorations in one
- * transaction. The tree change is also a field invalidation, so both tiers
- * catch up without a user action. Composition, pointer hold, source mode and
- * export mode keep their existing semantics — none of them force a parse.
+ * Parse catch-up publishes state and therefore belongs in its own update
+ * cycle, never in a measure phase: CM runs measure write callbacks with the
+ * view already marked as updating, so a dispatch there throws. CM's own parse
+ * worker can also stop (budget exhausted, tab suspended), and mapping alone
+ * would then leave placeholders on screen forever. After a relevant update we
+ * schedule a bounded parse in an idle task and dispatch one transaction from
+ * that task. A parse with no progress backs off until a document change,
+ * viewport change or tree change wakes it again. Composition, pointer hold,
+ * source mode and export mode keep their existing semantics.
  */
-class ParseReadinessPlugin {
+class ParsePublicationPlugin {
   private destroyed = false;
   private stalled = false;
+  private task: IdleTask | null = null;
 
   constructor(readonly view: EditorView) {}
 
   destroy(): void {
     this.destroyed = true;
+    this.task?.cancel();
+    this.task = null;
   }
 
   update(update: ViewUpdate): void {
@@ -432,35 +448,32 @@ class ParseReadinessPlugin {
     ) {
       this.stalled = false;
     }
-    if (this.stalled) return;
+    if (this.stalled || this.task) return;
     const target = Math.max(field.window.to, update.view.viewport.to);
     if (syntaxTree(update.state).length >= target) return;
-    this.view.requestMeasure(this.request);
+    this.schedule();
   }
 
-  private readonly request = {
-    key: "preview-parse-readiness",
-    read: (view: EditorView): number | null => {
+  private schedule(): void {
+    this.task = scheduleIdle(() => {
+      this.task = null;
+      if (this.destroyed || this.stalled) return;
+      const view = this.view;
       const field = view.state.field(livePreviewField, false);
-      if (!field || field.mode === "document") return null;
+      if (!field || field.mode === "document") return;
       const target = Math.max(field.window.to, view.viewport.to);
-      return syntaxTree(view.state).length >= target ? null : target;
-    },
-    write: (target: number | null, view: EditorView): void => {
-      if (target === null || this.destroyed) return;
+      if (syntaxTree(view.state).length >= target) return;
       const before = syntaxTree(view.state);
-      // `ensureSyntaxTree` mutates the language parse context; the rebuild
-      // effect commits that tree and republishes both decoration sets.
+      // The transaction commits the advanced language tree and republishes
+      // both decoration tiers in one state update.
       ensureSyntaxTree(view.state, target, PARSE_BUDGET_MS);
       view.dispatch({ effects: rebuildPreview.of(null) });
-      // A parse that made no progress is left to CM's own worker; retry only
-      // after a new edit, viewport or tree change wakes the scheduler.
       if (syntaxTree(view.state).length <= before.length) this.stalled = true;
-    },
-  };
+    });
+  }
 }
 
-const parseReadiness = ViewPlugin.fromClass(ParseReadinessPlugin);
+const parsePublication = ViewPlugin.fromClass(ParsePublicationPlugin);
 
 class InlineDecorationsPlugin {
   decorations: DecorationSet = Decoration.none;
@@ -530,7 +543,7 @@ const focusTracking = EditorView.focusChangeEffect.of((_state, focusing) =>
 export const livePreviewPlugin = [
   livePreviewField,
   windowSync,
-  parseReadiness,
+  parsePublication,
   inlineDecorations,
   focusTracking,
   ...pointerHoldExtension,
@@ -544,7 +557,7 @@ export const livePreviewPlugin = [
 /** Force a window rebuild for the boot-time WASM parse race: the first parse
  * of a doc may happen before WASM is loaded, so after
  * `initFrontmatterWasm()` resolves, dispatch this once. Background parse
- * catch-up now goes through `ParseReadinessPlugin` instead. */
+ * catch-up now goes through `ParsePublicationPlugin` instead. */
 export function requestPreviewRebuild(view: EditorView): void {
   view.dispatch({ effects: rebuildPreview.of(null) });
 }

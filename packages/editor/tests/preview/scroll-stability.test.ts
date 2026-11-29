@@ -38,6 +38,15 @@ function linesDoc(count: number): EditorState {
   });
 }
 
+function longLinesDoc(count: number, lineChars: number): EditorState {
+  return EditorState.create({
+    doc: Array.from({ length: count }, () => "x".repeat(lineChars)).join("\n"),
+  });
+}
+
+/** Position-only cases target the coverage and flag logic, not the bound. */
+const flatDoc = EditorState.create({ doc: "x".repeat(4096) }).doc;
+
 describe("shouldKeepPreviousBuild", () => {
   it("keeps the fuller set when a scroll-time rebuild is truncated", () => {
     const previous = build({ window: { from: 0, to: 2000 } });
@@ -46,7 +55,62 @@ describe("shouldKeepPreviousBuild", () => {
       complete: false,
     });
     expect(
-      shouldKeepPreviousBuild(previous, next, { from: 600, to: 700 }, false),
+      shouldKeepPreviousBuild(flatDoc, previous, next, { from: 600, to: 700 }, false),
+    ).toBe(true);
+  });
+
+  it("refuses to retain an oversized span when the rebuild is truncated", () => {
+    const state = linesDoc(200);
+    const doc = state.doc;
+    const covered = { from: doc.line(90).from, to: doc.line(95).to };
+    const previous = build({ window: { from: 0, to: doc.length } });
+    const next = build({ window: covered, complete: false });
+    expect(shouldKeepPreviousBuild(doc, previous, next, covered, false)).toBe(
+      false,
+    );
+  });
+
+  it("retains a bounded span when the rebuild is truncated", () => {
+    const state = linesDoc(200);
+    const doc = state.doc;
+    const covered = { from: doc.line(90).from, to: doc.line(95).to };
+    const previous = build({
+      window: { from: doc.line(60).from, to: doc.line(120).to },
+    });
+    const next = build({ window: covered, complete: false });
+    expect(shouldKeepPreviousBuild(doc, previous, next, covered, false)).toBe(
+      true,
+    );
+  });
+
+  it("retains a whole-note span when the whole small note is covered", () => {
+    const state = linesDoc(20);
+    const doc = state.doc;
+    const all = { from: 0, to: doc.length };
+    expect(
+      shouldKeepPreviousBuild(
+        doc,
+        build({ window: all }),
+        build({ window: all, complete: false }),
+        all,
+        false,
+      ),
+    ).toBe(true);
+  });
+
+  it("does not bound the document-mode export path", () => {
+    const state = linesDoc(200);
+    const doc = state.doc;
+    const all = { from: 0, to: doc.length };
+    const covered = { from: doc.line(90).from, to: doc.line(95).to };
+    expect(
+      shouldKeepPreviousBuild(
+        doc,
+        build({ window: all, mode: "document" }),
+        build({ window: all, mode: "document", complete: false }),
+        covered,
+        false,
+      ),
     ).toBe(true);
   });
 
@@ -54,7 +118,7 @@ describe("shouldKeepPreviousBuild", () => {
     const previous = build();
     const next = build({ window: { from: 400, to: 700 }, complete: false });
     expect(
-      shouldKeepPreviousBuild(previous, next, { from: 600, to: 700 }, true),
+      shouldKeepPreviousBuild(flatDoc, previous, next, { from: 600, to: 700 }, true),
     ).toBe(false);
   });
 
@@ -62,7 +126,7 @@ describe("shouldKeepPreviousBuild", () => {
     const previous = build({ complete: false });
     const next = build({ window: { from: 400, to: 700 }, complete: false });
     expect(
-      shouldKeepPreviousBuild(previous, next, { from: 600, to: 700 }, false),
+      shouldKeepPreviousBuild(flatDoc, previous, next, { from: 600, to: 700 }, false),
     ).toBe(false);
   });
 
@@ -70,7 +134,7 @@ describe("shouldKeepPreviousBuild", () => {
     const previous = build({ window: { from: 0, to: 900 } });
     const next = build({ window: { from: 700, to: 1800 }, complete: false });
     expect(
-      shouldKeepPreviousBuild(previous, next, { from: 1200, to: 1400 }, false),
+      shouldKeepPreviousBuild(flatDoc, previous, next, { from: 1200, to: 1400 }, false),
     ).toBe(false);
   });
 
@@ -78,7 +142,7 @@ describe("shouldKeepPreviousBuild", () => {
     const previous = build({ window: { from: 0, to: 500 } });
     const next = build({ window: { from: 900, to: 1800 }, complete: false });
     expect(
-      shouldKeepPreviousBuild(previous, next, { from: 1000, to: 1200 }, false),
+      shouldKeepPreviousBuild(flatDoc, previous, next, { from: 1000, to: 1200 }, false),
     ).toBe(false);
   });
 
@@ -86,13 +150,13 @@ describe("shouldKeepPreviousBuild", () => {
     const previous = build({ window: { from: 0, to: 2000 } });
     const next = build({ window: { from: 1500, to: 3500 }, complete: false });
     expect(
-      shouldKeepPreviousBuild(previous, next, { from: 1600, to: 1900 }, false),
+      shouldKeepPreviousBuild(flatDoc, previous, next, { from: 1600, to: 1900 }, false),
     ).toBe(true);
   });
 
   it("publishes a complete rebuild", () => {
     expect(
-      shouldKeepPreviousBuild(build(), build(), { from: 200, to: 400 }, false),
+      shouldKeepPreviousBuild(flatDoc, build(), build(), { from: 200, to: 400 }, false),
     ).toBe(false);
   });
 });
@@ -108,6 +172,84 @@ describe("withinRequestedBand", () => {
       from: state.doc.line(30).from,
       to: state.doc.line(60).to,
     };
+    expect(withinRequestedBand(state.doc, decorated, coverage)).toBe(true);
+  });
+
+  it("narrows a whole-note span that dwarfs a small covered region", () => {
+    const state = linesDoc(200);
+    const decorated = { from: 0, to: state.doc.length };
+    const coverage = {
+      from: state.doc.line(90).from,
+      to: state.doc.line(95).to,
+    };
+    expect(withinRequestedBand(state.doc, decorated, coverage)).toBe(false);
+  });
+
+  it("narrows a whole-note span made of a few very long lines", () => {
+    const state = longLinesDoc(4, 500_000);
+    const decorated = { from: 0, to: state.doc.length };
+    const coverage = {
+      from: state.doc.line(2).from,
+      to: state.doc.line(2).from + 100,
+    };
+    expect(withinRequestedBand(state.doc, decorated, coverage)).toBe(false);
+  });
+
+  it("absorbs a bounded window of 300-character lines under the character cap", () => {
+    const state = longLinesDoc(200, 300);
+    const decorated = {
+      from: state.doc.line(30).from,
+      to: state.doc.line(140).to,
+    };
+    const coverage = {
+      from: state.doc.line(75).from,
+      to: state.doc.line(95).to,
+    };
+    expect(withinRequestedBand(state.doc, decorated, coverage)).toBe(true);
+  });
+
+  it("absorbs an ordinary bounded window under the character cap", () => {
+    const state = linesDoc(200);
+    const decorated = {
+      from: state.doc.line(30).from,
+      to: state.doc.line(140).to,
+    };
+    const coverage = {
+      from: state.doc.line(75).from,
+      to: state.doc.line(95).to,
+    };
+    expect(withinRequestedBand(state.doc, decorated, coverage)).toBe(true);
+  });
+
+  it("exempts document mode from the window bound", () => {
+    const state = linesDoc(200);
+    const decorated = { from: 0, to: state.doc.length };
+    const coverage = {
+      from: state.doc.line(90).from,
+      to: state.doc.line(95).to,
+    };
+    expect(
+      withinRequestedBand(state.doc, decorated, coverage, "document"),
+    ).toBe(true);
+  });
+
+  it("absorbs a bounded span as wide as the window contract allows", () => {
+    const state = linesDoc(200);
+    const decorated = {
+      from: state.doc.line(30).from,
+      to: state.doc.line(140).to,
+    };
+    const coverage = {
+      from: state.doc.line(75).from,
+      to: state.doc.line(95).to,
+    };
+    expect(withinRequestedBand(state.doc, decorated, coverage)).toBe(true);
+  });
+
+  it("keeps a whole-note span when the whole small note is covered", () => {
+    const state = linesDoc(20);
+    const decorated = { from: 0, to: state.doc.length };
+    const coverage = { from: 0, to: state.doc.length };
     expect(withinRequestedBand(state.doc, decorated, coverage)).toBe(true);
   });
 
