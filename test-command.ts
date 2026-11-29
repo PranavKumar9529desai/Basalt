@@ -279,7 +279,7 @@ function parseFlags(rest: readonly string[]): ParsedFlags {
   let timeoutMs: number | undefined;
   for (let index = 0; index < rest.length; index += 1) {
     const arg = rest[index] ?? "";
-    if (arg === FULL_OPT_IN || arg === "--serial") {
+    if (arg === FULL_OPT_IN) {
       optIn = true;
     } else if (arg === "--log-dir") {
       logDir = rest[(index += 1)];
