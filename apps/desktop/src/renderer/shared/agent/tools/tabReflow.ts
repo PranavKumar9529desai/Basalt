@@ -7,6 +7,7 @@
  * that drive the store; the probe only reads the DOM it renders.
  */
 import { collectLeaves, useTabsStore } from "../../../features/tabs";
+import { runningAnimations } from "./probe-reflow";
 import { noteOpen, tabClose } from "./workspace";
 
 export interface TabReflowProbeArgs {
@@ -55,6 +56,7 @@ export async function tabReflowProbe(args: TabReflowProbeArgs): Promise<unknown>
     rects: Rects;
     overlay: boolean;
     animating: number;
+    overlayAnimating: number;
   }> = [];
   const started = performance.now();
   let sampling = true;
@@ -65,21 +67,15 @@ export async function tabReflowProbe(args: TabReflowProbeArgs): Promise<unknown>
   observer.observe(strip, { childList: true, subtree: true });
 
   const sample = () => {
+    const pills = Array.from(strip.querySelectorAll<HTMLElement>("[data-tab-id]"));
+    const overlay = strip.querySelector<HTMLElement>("[data-reflow-closing]");
     samples.push({
       t: Math.round(performance.now() - started),
       rects: snapshot(strip),
-      overlay: Boolean(strip.querySelector("[data-reflow-closing]")),
-      animating: Array.from(
-        strip.querySelectorAll<HTMLElement>("[data-tab-id]"),
-      ).filter((pill) =>
-        pill
-          .getAnimations()
-          .some(
-            (animation) =>
-              typeof CSSAnimation === "undefined" ||
-              !(animation instanceof CSSAnimation),
-          ),
-      ).length,
+      overlay: Boolean(overlay),
+      // Pills carry the survivor beat; the closing overlay carries the exit beat.
+      animating: pills.filter((pill) => runningAnimations(pill) > 0).length,
+      overlayAnimating: overlay ? runningAnimations(overlay) : 0,
     });
     if (sampling) requestAnimationFrame(sample);
   };
@@ -122,18 +118,48 @@ export async function tabReflowProbe(args: TabReflowProbeArgs): Promise<unknown>
   observer.disconnect();
 
   const after = snapshot(strip);
+  const movedFrom = (s: (typeof samples)[number], id: string, x: number): boolean =>
+    s.rects[id] !== undefined && s.rects[id].x !== x;
   const survivors = Object.keys(before)
     .filter((id) => id in after && before[id].x !== after[id].x)
     .map((id) => {
       const fromX = before[id].x;
       const toX = after[id].x;
-      const displacedAt = samples.find((s) => s.rects[id]?.x !== fromX)?.t ?? null;
+      const displacedAt = samples.find((s) => movedFrom(s, id, fromX))?.t ?? null;
       const settledAt =
         samples.find(
-          (s) => s.t > 0 && s.rects[id]?.x === toX && s.rects[id]?.width === after[id].width,
+          (s) =>
+            s.t > 0 &&
+            s.rects[id]?.x === toX &&
+            s.rects[id]?.width === after[id].width,
         )?.t ?? null;
-      return { id, fromX, toX, displacedAt, settledAt };
+      return {
+        id,
+        fromX,
+        toX,
+        displacedAt,
+        settledAt,
+        // Samples holding the new x; a snap lands once, a beat spreads it.
+        samples: samples.filter((s) => movedFrom(s, id, fromX)).length,
+      };
     });
+
+  const overlayFramesList = samples.filter((s) => s.overlay);
+  const overlayFirst = overlayFramesList[0]?.t ?? null;
+  const overlayLast = overlayFramesList.at(-1)?.t ?? null;
+  const displacedSamples = samples.filter((s) =>
+    Object.keys(before).some((id) => movedFrom(s, id, before[id].x)),
+  ).length;
+  // A beat moves survivors over many frames; a reduced-motion snap moves them once.
+  let changeFrames = 0;
+  for (let i = 1; i < samples.length; i += 1) {
+    const moved = Object.keys(before).some((id) => {
+      const now = samples[i]!.rects[id];
+      const prev = samples[i - 1]!.rects[id];
+      return now !== undefined && prev !== undefined && now.x !== prev.x;
+    });
+    if (moved) changeFrames += 1;
+  }
 
   return {
     ok: true,
@@ -142,12 +168,21 @@ export async function tabReflowProbe(args: TabReflowProbeArgs): Promise<unknown>
     reducedMotion,
     tabCount: Object.keys(before).length,
     frameCount: samples.length,
-    overlaysSeen: overlayObserved || samples.some((s) => s.overlay),
+    overlaysSeen: overlayObserved || overlayFramesList.length > 0,
     maxAnimatingPills: Math.max(...samples.map((s) => s.animating), 0),
+    // Reviewer evidence: displacement over frames, overlay lifetime and beats.
+    displacedSamples,
+    changeFrames,
+    animatingSamples: samples.filter((s) => s.animating > 0 || s.overlayAnimating > 0).length,
+    maxAnimatingOverlays: Math.max(...samples.map((s) => s.overlayAnimating), 0),
+    overlayFrames: overlayFramesList.length,
+    overlayLifetimeMs:
+      overlayFirst !== null && overlayLast !== null ? overlayLast - overlayFirst : 0,
     trace: samples.slice(0, 24).map((s) => ({
       t: s.t,
       overlay: s.overlay,
       animating: s.animating,
+      overlayAnimating: s.overlayAnimating,
       rects: s.rects,
     })),
     survivors,

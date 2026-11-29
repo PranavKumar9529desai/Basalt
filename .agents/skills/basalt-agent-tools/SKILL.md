@@ -65,7 +65,8 @@ command — run it before hand-rolling that loop again.
 (workspace shape and the active editor), `workspace_chrome` (measured region
 boxes, header slot order, dock-toggle host, tab width limits, leaf-title
 alignment), `tab_reflow_probe` (per-frame pill geometry around a tab close, open
-or reorder: survivor displacement, settle times and closing-overlay lifetime),
+or reorder: displaced samples, change frames, survivor samples, closing-overlay
+lifetime and WAAPI counts — zero under reduced motion),
 `read_note` (the app's cached copy +
 `sha256` + `dirty` + `untrusted: true`), `search` (paths, Rust index),
 `search_content` (full-text and `tag:` queries with per-file match counts),
@@ -94,7 +95,8 @@ and `bases_patch` (apply a toolbar-style config patch through the Rust
 writer), `frame_probe` (one surface action:
 frame gaps, layout/style/script deltas, IPC count plus a per-call name/ms
 timeline, per-step row/width/input-identity shifts, and — for palette and
-switcher — per-frame row positions plus active/reflow animation counts), `paint_probe` (paint ms,
+switcher — reflow frames with row displacement, step displacement, WAAPI counts
+and a `reducedMotion` flag), `paint_probe` (paint ms,
 long paint slices, layer count) and `react_probe` (commits per named React
 subtree, mounts, input identity).
 `agent:list` is authoritative; the README table is checked against the catalog
@@ -210,6 +212,26 @@ ffmpeg -ss 00:00:02 -i /tmp/basalt-witness/video.mp4 -frames:v 1 /tmp/frame.png
 End your reply with a link to the absolute video path —
 `/tmp/basalt-witness/video.mp4` — so the user can review the video inline.
 Never paste frame bytes or base64 into context.
+
+### Proof in a packaged app
+
+The probes are the proof; the video is only for human review. Against a
+production-packaged build, answer motion questions from their payloads:
+
+1. `tab_reflow_probe {"action":"close"|"open"|"reorder", ...}` — require
+   `displacedSamples` and `survivors[].samples` above one, non-zero
+   `animatingSamples`/`maxAnimatingPills`, and for a close a positive
+   `overlayFrames` and `overlayLifetimeMs` covering one beat.
+2. `frame_probe {"surface":"palette","action":"type:<text>"}` — read
+   `reflowTrace`: displaced rows change `x`/`y`, `stepDisplacement` is spread
+   across samples, and `activeAnimations` is non-zero while filtering.
+3. Repeat both with reduced motion enabled. `reducedMotion` is true, every
+   animation count is zero, and the move lands in at most one change frame
+   (`changeFrames` for tabs, a single non-zero `stepDisplacement` for palette).
+   A snap with counts, or a beat without them, is a real failure.
+
+`bun run check:agent-docs` holds the catalog, the README table and this tool
+list to one contract. Probe first, record second, and bench for numbers.
 
 ### Typing jank, in order
 
