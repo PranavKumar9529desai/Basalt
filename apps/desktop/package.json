@@ -64,7 +64,7 @@
     "tailwindcss": "catalog:default",
     "tw-animate-css": "catalog:default",
     "typescript": "~5.8.3",
-    "vite": "^7.0.4",
+    "vite": "npm:rolldown-vite@^7.3.1",
     "vite-plugin-wasm": "^3.6.0",
     "vitest": "^4.1.11",
     "zustand": "^5.0.11"

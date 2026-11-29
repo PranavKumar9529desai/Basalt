@@ -154,6 +154,13 @@ export default defineConfig(async () => ({
     modulePreload: false,
 
     chunkSizeWarningLimit: 800,
+    // Stage-1 bundler trial (#241, 2026-11-29): `vite` resolves to
+    // rolldown-vite so the renderer builds on the Rust engine while this
+    // Rollup-facing config stays untouched. Same-machine `vite build`,
+    // 3 runs each: Rollup 220.9/133.4/192.5 s vs Rolldown 187.1/179.2/132.3 s
+    // (median 192.5 -> 179.2 s). Every named chunk survives and the
+    // entry-preload gate stays green; the entry does grow (703 kB -> 1.01 MB),
+    // so the advancedChunks migration is staged for the Vite 8 phase.
     rollupOptions: {
       output: {
         manualChunks,

@@ -3,6 +3,18 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import type { Plugin } from "vite";
 
+// Rolldown dropped Rollup's `implicitlyLoaded*` hints from its plugin types.
+// The debug-only edge logger reads them when an engine provides them and
+// degrades to an empty list otherwise; its output is diagnostic only.
+interface ImplicitEdgeHints {
+  implicitlyLoadedBefore?: string[];
+  implicitlyLoadedAfterOneOf?: string[];
+}
+
+function implicitEdgeHints(value: object): ImplicitEdgeHints {
+  return value as ImplicitEdgeHints;
+}
+
 /**
  * Excalidraw fetches its drawing fonts at runtime (`ExcalidrawFontFace`) and
  * falls back to the esm.sh CDN. The renderer CSP allows `font-src 'self'`, so
@@ -201,15 +213,16 @@ export function debugChunkEdges(): Plugin {
           "IMPLICIT",
           chunk.fileName,
           "before:",
-          (chunk.implicitlyLoadedBefore || []).join(","),
+          (implicitEdgeHints(chunk).implicitlyLoadedBefore ?? []).join(","),
         );
         if (!chunk.isEntry) continue;
         for (const mod of chunk.moduleIds) {
           const info = this.getModuleInfo(mod);
           if (!info) continue;
+          const hints = implicitEdgeHints(info);
           const implicitHits = [
-            ...(info.implicitlyLoadedBefore || []),
-            ...(info.implicitlyLoadedAfterOneOf || []),
+            ...(hints.implicitlyLoadedBefore ?? []),
+            ...(hints.implicitlyLoadedAfterOneOf ?? []),
           ]
             .map((id) => id.replace(/^.*Basalt\//, ""))
             .filter((id) =>
