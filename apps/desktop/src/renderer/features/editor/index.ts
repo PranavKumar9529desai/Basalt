@@ -6,6 +6,7 @@ export {
 } from "./lib/pasteAsPicker";
 export { getComposerStep, subscribeComposerStep } from "./lib/composerOverlay";
 export {
+  useCommandPaletteStore,
   useEditorStatusStore,
   useLightboxStore,
   useRenameSignalStore,

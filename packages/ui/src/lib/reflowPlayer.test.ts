@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ReflowPlayer } from "./reflowPlayer";
+import { reflowTiming, ReflowPlayer } from "./reflowPlayer";
 
 interface RecordedAnimation {
   element: HTMLElement;
@@ -236,5 +236,47 @@ describe("ReflowPlayer", () => {
   it("never animates a beat with no steps", () => {
     new ReflowPlayer(false).play([]);
     expect(recorded).toEqual([]);
+  });
+
+  describe("motion timing tokens", () => {
+    it("reads the minified seconds spelling as the documented 140 ms beat", () => {
+      document.documentElement.style.setProperty("--sat-motion-reflow", ".14s");
+      document.documentElement.style.setProperty(
+        "--sat-motion-ease-out",
+        "cubic-bezier(0.2, 0, 0, 1)",
+      );
+
+      expect(reflowTiming()).toEqual({
+        duration: 140,
+        easing: "cubic-bezier(0.2, 0, 0, 1)",
+      });
+    });
+
+    it("reads a leading-zero seconds spelling at the same duration as milliseconds", () => {
+      document.documentElement.style.setProperty("--sat-motion-reflow", "140ms");
+      const milliseconds = reflowTiming().duration;
+      document.documentElement.style.setProperty("--sat-motion-reflow", "0.14s");
+
+      expect(milliseconds).toBe(140);
+      expect(reflowTiming().duration).toBe(milliseconds);
+    });
+
+    it("requests the 140 ms beat downstream when the token is minified to seconds", () => {
+      const { elements } = setup(["a"]);
+      document.documentElement.style.setProperty("--sat-motion-reflow", ".14s");
+
+      new ReflowPlayer(false).play([{ element: elements.get("a")!, dx: 5 }]);
+
+      expect(recorded[0].options.duration).toBe(140);
+    });
+
+    it.each(["not-a-time", "NaN", "Infinity", "1e999ms", "140 attempted"])(
+      "falls back to the 140 ms beat for a malformed token %j",
+      (token) => {
+        document.documentElement.style.setProperty("--sat-motion-reflow", token);
+
+        expect(reflowTiming().duration).toBe(140);
+      },
+    );
   });
 });

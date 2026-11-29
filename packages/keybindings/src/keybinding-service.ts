@@ -21,7 +21,13 @@ import {
   shouldIgnoreKeyboardEvent,
 } from "./matcher";
 import { Scope, scopeManager } from "./scope";
-import type { ContextValue, Keybinding, WhenContext } from "./types";
+import type {
+  ContextValue,
+  HotkeyFileEntry,
+  HotkeyPersistence,
+  Keybinding,
+  WhenContext,
+} from "./types";
 import { parseWhen, type WhenEvaluator, whenClauseKeys } from "./when-parser";
 interface PreparedBinding {
   original: Keybinding;
@@ -31,23 +37,22 @@ interface PreparedBinding {
   /** True when a when clause failed to compile — never matches. */
   broken: boolean;
 }
-const OVERRIDES_STORAGE_KEY = "basalt.hotkey-overrides";
-
 export class KeybindingService {
   private bindings: Keybinding[];
   private context: WhenContext = {};
   private actions = new Map<string, () => void>();
   /** Parsed + compiled cache; rebuilt only when bindings change. */
   private prepared: PreparedBinding[];
-  /** Custom per-command hotkey overrides, persisted to localStorage. */
-  private customBindings = new Map<string, string>();
+  /** Custom hotkeys per command, replacing or adding to defaults. */
+  private customBindings = new Map<string, string[]>();
   /** Commands whose keybinding is explicitly removed. */
   private unbound = new Set<string>();
+  private persistence: HotkeyPersistence | undefined;
+  private persistenceGeneration = 0;
 
   constructor() {
     this.bindings = [];
     this.prepared = [];
-    this.loadOverrides();
     this.rebuild();
   }
 
@@ -99,17 +104,27 @@ export class KeybindingService {
   }
 
   /**
-   * Effective bindings: defaults with per-command custom overrides applied,
-   * unbound commands removed. Used by the matcher and the Hotkeys UI.
+   * Effective bindings: defaults with custom hotkeys applied, unbound commands
+   * removed, and custom hotkeys for otherwise-unbound commands added. Used by
+   * the matcher and the Hotkeys UI.
    */
   getBindings(): Keybinding[] {
-    return this.bindings
+    const defaults = this.bindings
       .filter((b) => !b.command || !this.unbound.has(b.command))
-      .map((b) =>
-        b.command && this.customBindings.has(b.command)
-          ? { ...b, key: this.customBindings.get(b.command)! }
-          : b,
-      );
+      .map((b) => {
+        const custom = b.command ? this.customBindings.get(b.command) : undefined;
+        return custom?.length ? { ...b, key: custom[0] } : b;
+      });
+    const bound = new Set(
+      defaults.filter((b) => b.command).map((b) => b.command),
+    );
+    const added: Keybinding[] = [];
+    for (const [command, keys] of this.customBindings) {
+      if (!bound.has(command)) {
+        for (const key of keys) added.push({ key, command });
+      }
+    }
+    return [...defaults, ...added];
   }
 
   /** Effective hotkey bound to a command, or undefined when unbound. */
@@ -140,9 +155,9 @@ export class KeybindingService {
   }
 
   /**
-   * Replace a command's keybinding. Validates the hotkey, persists the
-   * override, rebuilds the matcher cache, and reports conflicts (which
-   * are allowed — resolution is most-specific-first).
+   * Replace a command's custom hotkeys. An unbound command gains a real
+   * binding rather than silently reporting success. Conflicts are allowed;
+   * resolution is most-specific-first.
    */
   setCustomBinding(
     commandId: string,
@@ -151,23 +166,29 @@ export class KeybindingService {
     if (!parseHotkey(key).valid) {
       return { ok: false, error: `Invalid hotkey "${key}".` };
     }
-    this.customBindings.set(commandId, key);
+    if (!commandService.hasCommand(commandId)) {
+      return { ok: false, error: `Unknown command "${commandId}".` };
+    }
+    this.customBindings.set(commandId, [key]);
     this.unbound.delete(commandId);
-    this.persistOverrides();
     this.rebuild();
+    const resolved = this.bindingForCommand(commandId);
+    if (resolved?.key !== key) {
+      this.customBindings.delete(commandId);
+      this.rebuild();
+      return { ok: false, error: `Binding for "${commandId}" did not resolve.` };
+    }
+    this.persist();
     const conflict = this.conflictsWith(key, commandId);
     return conflict ? { ok: true, conflict } : { ok: true };
   }
 
   /** Remove a command's keybinding entirely (no default fallback). */
   unbind(commandId: string): void {
-    if (!this.unbound.has(commandId) && !this.customBindings.has(commandId)) {
-      return;
-    }
     this.unbound.add(commandId);
     this.customBindings.delete(commandId);
-    this.persistOverrides();
     this.rebuild();
+    this.persist();
   }
 
   /** Restore a command to its default keybinding. */
@@ -177,8 +198,8 @@ export class KeybindingService {
     }
     this.unbound.delete(commandId);
     this.customBindings.delete(commandId);
-    this.persistOverrides();
     this.rebuild();
+    this.persist();
   }
 
   /** True when the command deviates from its default keybinding. */
@@ -186,40 +207,58 @@ export class KeybindingService {
     return this.unbound.has(commandId) || this.customBindings.has(commandId);
   }
 
-  private loadOverrides(): void {
+  /** Install the vault-backed storage seam and load persisted overrides. */
+  installPersistence(persistence: HotkeyPersistence): void {
+    this.persistence = persistence;
+    void this.loadPersisted();
+  }
+
+  /** Reload overrides after the active vault changes. */
+  reloadPersistence(): void {
+    void this.loadPersisted();
+  }
+
+  private async loadPersisted(): Promise<void> {
+    const generation = ++this.persistenceGeneration;
     try {
-      const raw =
-        typeof localStorage === "undefined"
-          ? null
-          : localStorage.getItem(OVERRIDES_STORAGE_KEY);
-      if (!raw) return;
-      const data = JSON.parse(raw) as {
-        overrides?: Record<string, string>;
-        unbound?: string[];
-      };
-      for (const [id, key] of Object.entries(data.overrides ?? {})) {
-        if (typeof key === "string" && parseHotkey(key).valid) {
-          this.customBindings.set(id, key);
+      const entries = (await this.persistence?.load()) ?? [];
+      if (generation !== this.persistenceGeneration) return;
+      const overrides = new Map<string, string[]>();
+      const unbound = new Set<string>();
+      for (const entry of entries) {
+        if (typeof entry?.command !== "string" || !Array.isArray(entry.hotkeys)) {
+          continue;
         }
+        const keys = entry.hotkeys.filter(
+          (key): key is string => typeof key === "string" && parseHotkey(key).valid,
+        );
+        if (keys.length === 0) unbound.add(entry.command);
+        else overrides.set(entry.command, keys);
       }
-      for (const id of data.unbound ?? []) this.unbound.add(id);
-    } catch {
-      // Corrupt override storage is ignored; defaults apply.
+      this.customBindings = overrides;
+      this.unbound = unbound;
+      this.rebuild();
+    } catch (error) {
+      console.error("[keybindings] failed to load hotkey overrides:", error);
     }
   }
 
-  private persistOverrides(): void {
-    try {
-      localStorage.setItem(
-        OVERRIDES_STORAGE_KEY,
-        JSON.stringify({
-          overrides: Object.fromEntries(this.customBindings),
-          unbound: Array.from(this.unbound),
-        }),
-      );
-    } catch {
-      // Storage unavailable — in-memory overrides still apply this session.
-    }
+  private toFileEntries(): HotkeyFileEntry[] {
+    const commands = new Set([...this.customBindings.keys(), ...this.unbound]);
+    return [...commands].map((command) => ({
+      command,
+      hotkeys: this.unbound.has(command)
+        ? []
+        : (this.customBindings.get(command) ?? []),
+    }));
+  }
+
+  private persist(): void {
+    if (!this.persistence) return;
+    this.persistenceGeneration++;
+    void this.persistence.save(this.toFileEntries()).catch((error) => {
+      console.error("[keybindings] failed to save hotkey overrides:", error);
+    });
   }
   pushScope(scope?: Scope, name?: string, isolate = false): Scope {
     return scopeManager.pushScope(scope, name, isolate);

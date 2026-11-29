@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 // are tested here: margins must fail the build before a caret-desync bug ships
 // (CONVENTIONS §2.6).
 // @ts-expect-error — the plugin module has no declaration file.
-import { isInnerMarginSelector, verticalMarginTokens } from "../../../../oxlint-plugins/basalt-architecture.mjs";
+import { cssVerticalMargins, isInnerMarginSelector, verticalMarginTokens } from "../../../../oxlint-plugins/basalt-architecture.mjs";
 
 describe("verticalMarginTokens", () => {
   it("reads the vertical sides of a shorthand", () => {
@@ -55,5 +55,31 @@ describe("isInnerMarginSelector", () => {
     expect(isInnerMarginSelector(".cm-callout")).toBe(false);
     expect(isInnerMarginSelector(".cm-plugin-block")).toBe(false);
     expect(isInnerMarginSelector(".cm-line")).toBe(false);
+    expect(isInnerMarginSelector(".cm-block-widget-error")).toBe(false);
+  });
+
+  it("allows rendered HTML bodies but not a .cm- widget root", () => {
+    expect(isInnerMarginSelector(".sat-html h1")).toBe(true);
+    expect(isInnerMarginSelector(".cm-editor .cm-content pre")).toBe(true);
+    expect(isInnerMarginSelector(".cm-editor .cm-content .cm-my-root")).toBe(false);
+  });
+});
+
+describe("cssVerticalMargins", () => {
+  it("finds nonzero vertical margins in a plain CSS string", () => {
+    expect(
+      cssVerticalMargins(".cm-my-root { margin: 0.9em 0; padding: 1em; }"),
+    ).toEqual([{ selector: ".cm-my-root", key: "margin", value: "0.9em 0" }]);
+    expect(
+      cssVerticalMargins(".a, .b { marginBottom: 4px }"),
+    ).toEqual([
+      { selector: ".a, .b", key: "marginBottom", value: "4px" },
+    ]);
+  });
+
+  it("ignores zero, horizontal-only and dynamic values", () => {
+    expect(cssVerticalMargins(".root { margin: 0 }")).toEqual([]);
+    expect(cssVerticalMargins(".root { margin: 0 1em }")).toEqual([]);
+    expect(cssVerticalMargins(".root { margin-top: var(--gap) }")).toEqual([]);
   });
 });

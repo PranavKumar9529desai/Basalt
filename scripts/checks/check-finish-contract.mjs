@@ -105,9 +105,9 @@ function checkSurfaces(root, found) {
     if (text === null) found.push(`  ${file}: missing`);
     else if (!text.includes(needle)) found.push(`  ${file}: missing guardrail anchor "${needle}"`);
   };
-  const forbidText = (file, needle) => {
+  const forbidPattern = (file, pattern) => {
     const text = read(file);
-    if (text !== null && text.includes(needle)) found.push(`  ${file}: must not contain "${needle}"`);
+    if (text !== null && pattern.test(text)) found.push(`  ${file}: must not match ${pattern}`);
   };
 
   requireText(".agents/skills/to-tickets/SKILL.md", "**Owned (writable):**");
@@ -117,8 +117,8 @@ function checkSurfaces(root, found) {
   requireText(".agents/skills/implementation-end-to-end/SKILL.md", "**Merge gate.**");
   requireText(".agents/skills/code-review/SKILL.md", "not run by design");
   requireText(".githooks/pre-push", "bun install --frozen-lockfile");
-  forbidText(".githooks/pre-push", "bun run test");
-  requireText(".github/workflows/ci.yml", "bun run test");
+  forbidPattern(".githooks/pre-push", /bun run test(?!:)/);
+  requireText(".github/workflows/ci.yml", "bun run test:full");
 }
 
 const root = cliRoot(process.argv.slice(2));

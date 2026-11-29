@@ -2,10 +2,33 @@
 
 > Extracted from CONVENTIONS.md §11–14 (2026-09-14).
 
-Vitest (jsdom) for JavaScript/TypeScript, `cargo test` for Rust. Every suite
-runs from the repo root in one command (`bun run test` → root
-`vitest.config.ts` with one project per package); CI runs the same command, so
-a test outside `apps/desktop` can never go green on main unseen.
+Vitest (jsdom) for JavaScript/TypeScript, `cargo test` for Rust. Suites are
+registered as root Vitest projects; which branch runs them is stated once in
+§14.0.
+
+### 14.0 Verification branches
+
+Agent changes and serial verification are two branches of one rule. **Agent
+changes** run the bounded verification set: lint, the desktop typecheck, and
+explicit targeted test files. **CI and the orchestrator** own the one
+authoritative full suite, run serially — CI on each change so a test outside
+`apps/desktop` can never go green on main unseen, the orchestrator exactly once
+after merges settle.
+
+| Branch | Owner | Commands |
+| --- | --- | --- |
+| Bounded — named files | agent changes | `bun run lint`, `cd apps/desktop && bun run typecheck`, `bun run test:bounded -- <paths>` |
+| Bounded — changed files | pre-push hook | `bun run test:affected` |
+| Bounded — one area | local verification | `bun run test:project -- <area>` |
+| Full suite (CI-owned, serial) | CI, then the orchestrator | `bun run test` in CI; `bun run test:full --opt-in` (or `BASALT_FULL_SUITE_OPT_IN=1`) for the orchestrator's one run |
+
+`bun run test:bounded -- <paths>` runs exactly the named files,
+`bun run test:affected` selects changed files from the pre-push range, and
+`bun run test:project -- <area>` runs one registered area. Outside CI the full
+form requires the explicit `--opt-in` (or `BASALT_FULL_SUITE_OPT_IN=1`) naming
+the orchestrator's one serial run. 🚫 Parallel implementers never start the
+full suite, heavy builds or Rust checks; those stay with CI and the
+orchestrator's serial pass.
 
 ### 14.1 Placement
 
@@ -52,7 +75,7 @@ vitest's reporting and cannot be prefixed with `not`/`resolves`.
 
 ### 14.5 CI
 
-- Frontend: root `bun run test` (all projects).
+- Frontend: CI owns the one serial full suite; see §14.0 for the command.
 - Rust: `cargo test --workspace` + clippy (`-D warnings`).
 - Never weaken CI to ship a failing suite — fix the test, not the gate.
 

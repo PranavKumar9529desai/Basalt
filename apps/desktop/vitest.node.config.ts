@@ -1,0 +1,77 @@
+import { defineConfig } from "vitest/config";
+
+/**
+ * `.test.ts` files that still need a DOM (React testing-library, `document`,
+ * `window`, `requestAnimationFrame`, `DOMRect`, or DOMPurify) and therefore
+ * belong to the jsdom project. The jsdom config imports this list, so the two
+ * projects are exact complements: every desktop test file is discovered once,
+ * without moving or rewriting a test.
+ */
+export const JSDOM_TS_SUITES: string[] = [
+  "src/renderer/earlyIpc.test.ts",
+  "src/renderer/features/assets/store.test.ts",
+  "src/renderer/features/canvas/lib/benchmark.test.ts",
+  "src/renderer/features/canvas/lib/createNodes.test.ts",
+  "src/renderer/features/drawing/lib/benchmark.test.ts",
+  "src/renderer/features/drawing/lib/defaultLibraries.test.ts",
+  "src/renderer/features/drawing/lib/export.test.ts",
+  "src/renderer/features/drawing/lib/pasteImage.test.ts",
+  "src/renderer/features/editor/components/sanitizeHtml.test.ts",
+  "src/renderer/features/editor/lib/composerOverlay.test.ts",
+  "src/renderer/features/editor/lib/controller/EditorController.test.ts",
+  "src/renderer/features/editor/lib/controller/multiPaneSync.test.ts",
+  "src/renderer/features/editor/lib/focusBody.test.ts",
+  "src/renderer/features/editor/lib/popover/manager.test.ts",
+  "src/renderer/features/editor/lib/scrollHeader.test.ts",
+  "src/renderer/features/graph/hooks/use-graph-engine/timelapse.test.ts",
+  "src/renderer/features/graph/lib/interactions.test.ts",
+  "src/renderer/features/search/store.test.ts",
+  "src/renderer/features/settings/lib/contrast-level.test.ts",
+  "src/renderer/features/settings/lib/settings-data.test.ts",
+  "src/renderer/features/settings/lib/theme-bundle.test.ts",
+  "src/renderer/features/settings/lib/theme-transition.test.ts",
+  "src/renderer/features/tabs/hooks/useSlidingTabs.test.ts",
+  "src/renderer/features/tabs/hooks/useTabDnD.test.ts",
+  "src/renderer/features/tabs/lib/dnd/dragState.test.ts",
+  "src/renderer/features/tabs/lib/dnd/dropExec.test.ts",
+  "src/renderer/features/tabs/lib/dnd/hitTest.test.ts",
+  "src/renderer/features/tabs/lib/paneSash.test.ts",
+  "src/renderer/features/tasks/lib/commands.test.ts",
+  "src/renderer/features/tasks/lib/marker-grammar.test.ts",
+  "src/renderer/features/vault/hooks/useFileRecovery.test.ts",
+  "src/renderer/features/vault/hooks/useIndexingProgress.test.ts",
+  "src/renderer/features/vault/hooks/useVaultContextMenu.test.ts",
+  "src/renderer/features/vault/hooks/useVaultController.test.ts",
+  "src/renderer/features/vault/hooks/useVaultMutations.test.ts",
+  "src/renderer/features/vault/hooks/useVaultSelection.test.ts",
+  "src/renderer/features/vault/hooks/useVaultTree.test.ts",
+  "src/renderer/shared/agent/tools/lens.test.ts",
+  "src/renderer/shared/agent/tools/probe.test.ts",
+  "src/renderer/shared/benchmarks/services.test.ts",
+  "src/renderer/shared/benchmarks/tti.test.ts",
+  "src/renderer/shared/commands/devBenchmarks.test.ts",
+  "src/renderer/shared/commands/editorNavInsertCommands.test.ts",
+  "src/renderer/shared/commands/firstPartyDeclarations.test.ts",
+  "src/renderer/shared/commands/vaultPaletteStep.test.ts",
+  "src/renderer/shared/events/AppEventBridge.test.ts",
+  "src/renderer/shared/gestures/GestureService.test.ts",
+  "src/renderer/shared/hooks/useShellCommands.test.ts",
+  "src/renderer/shared/hooks/useViewServices.test.ts",
+  "src/renderer/shared/hooks/useWorkspace.test.ts",
+  "src/renderer/shared/services/clipboardService.test.ts",
+  "src/renderer/shared/session/bootstrapSession.test.ts",
+  "src/renderer/shared/session/vaultSwitch.test.ts",
+];
+
+export default defineConfig({
+  test: {
+    environment: "node",
+    globals: true,
+    include: [
+      "src/main/**/*.test.ts",
+      "vite/**/*.test.ts",
+      "src/renderer/**/*.test.ts",
+    ],
+    exclude: JSDOM_TS_SUITES,
+  },
+});

@@ -168,6 +168,7 @@ export interface CoreEndpoints {
   list_templates: { args: EmptyArgs; result: Array<string> };
   list_vaults: { args: EmptyArgs; result: Array<VaultRegistryEntry> };
   load_bookmarks: { args: EmptyArgs; result: JsonValue };
+  load_hotkeys: { args: EmptyArgs; result: JsonValue };
   load_named_workspace: { args: NameArgs; result: JsonValue | null };
   materialize_paste_artifact: { args: MaterializePasteArtifactArgs; result: PasteArtifactResult };
   materialize_paste_assets: { args: MaterializePasteAssetsArgs; result: Array<MaterializedAsset> };
@@ -206,6 +207,7 @@ export interface CoreEndpoints {
   save_attachment: { args: SaveAttachmentArgs; result: SaveAttachmentResult };
   save_base: { args: SaveNoteArgs; result: SaveBaseResult };
   save_bookmarks: { args: BookmarksArgs; result: void };
+  save_hotkeys: { args: BookmarksArgs; result: void };
   save_calendar: { args: SaveCalendarArgs; result: void };
   save_canvas: { args: SaveNoteArgs; result: void };
   save_drawing: { args: SaveDrawingArgs; result: void };

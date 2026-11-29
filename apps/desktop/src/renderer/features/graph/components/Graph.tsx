@@ -10,11 +10,11 @@ import { Spinner } from "@workspace/ui/components/ui/spinner";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RunOnceScheduler } from "@workspace/utils";
 import { useViewServices, type ViewProps } from "@workspace/views";
+import { commandDeclaration, COMMANDS } from "@workspace/commands";
 import {
-  commandDeclaration,
-  defineCommand,
-} from "@workspace/commands";
-import { commandDeclarationServices } from "@workspace/keybindings";
+  commandContributionHost,
+  featureOwnerId,
+} from "@workspace/keybindings";
 import { Button } from "@workspace/ui/components/ui/button";
 import { GraphControls } from "./GraphControls";
 import { GraphContextMenu } from "./GraphContextMenu";
@@ -164,24 +164,26 @@ export function Graph({ tab }: ViewProps) {
   }, []);
 
   useEffect(() => {
-    const registration = defineCommand(
-      commandDeclaration("graph:animate", {
-        available: () => true,
-        action: () => startProgression(),
-      }),
-      commandDeclarationServices,
+    const registration = commandContributionHost.apply(
+      featureOwnerId("graph"),
+      [
+        commandDeclaration("graph:animate", {
+          available: () => true,
+          action: () => startProgression(),
+        }),
+        commandDeclaration("graph:animate:radial", {
+          available: () => true,
+          action: () => startRadialProgression(),
+        }),
+      ],
+      {
+        manifest: COMMANDS.filter(
+          (entry) =>
+            entry.id === "graph:animate" || entry.id === "graph:animate:radial",
+        ),
+      },
     );
-    const radial = defineCommand(
-      commandDeclaration("graph:animate:radial", {
-        available: () => true,
-        action: () => startRadialProgression(),
-      }),
-      commandDeclarationServices,
-    );
-    return () => {
-      registration.dispose();
-      radial.dispose();
-    };
+    return () => registration.dispose();
   }, [startProgression, startRadialProgression]);
 
   const rebuildScheduler = useMemo(

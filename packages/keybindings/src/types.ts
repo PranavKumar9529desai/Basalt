@@ -28,3 +28,15 @@ export interface ParsedHotkey {
 export type ContextValue = boolean | string | number;
 
 export type WhenContext = Record<string, ContextValue>;
+
+/** One command's persisted hotkey array in the vault-interoperable hotkey file. */
+export interface HotkeyFileEntry {
+  command: string;
+  hotkeys: string[];
+}
+
+/** Storage seam for hotkey overrides, supplied by the shell at boot. */
+export interface HotkeyPersistence {
+  load(): Promise<HotkeyFileEntry[]>;
+  save(entries: HotkeyFileEntry[]): Promise<void>;
+}

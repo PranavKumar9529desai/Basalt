@@ -135,6 +135,7 @@ export function defineCommands(
 
 export interface DeclareCommandsOptions {
   manifest?: readonly CommandMetadata[];
+  requiredDefaults?: Readonly<Record<string, string>>;
 }
 
 export function declareCommands(
@@ -154,6 +155,7 @@ export function declareCommands(
         command: declaration.id,
       })),
     ]),
+    requiredDefaults: options.requiredDefaults,
   });
   if (diagnostics.length > 0) throw new InvalidCommandDeclarationsError(diagnostics);
 

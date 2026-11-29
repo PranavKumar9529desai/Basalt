@@ -40,10 +40,22 @@ function readToken(name: string, fallback: string): string {
   return value || fallback;
 }
 
+const REFLOW_BEAT_MS = 140;
+const TIME_TOKEN = /^([+-]?(?:\d+\.?\d*|\.\d+))\s*(ms|s)?$/i;
+
+/** Read a CSS time in either spelling: `140ms`, `.14s` or `0.14s`. */
+function durationMs(token: string): number {
+  const match = TIME_TOKEN.exec(token.trim());
+  if (!match) return REFLOW_BEAT_MS;
+  const value = Number.parseFloat(match[1]);
+  if (!Number.isFinite(value)) return REFLOW_BEAT_MS;
+  const ms = match[2]?.toLowerCase() === "s" ? value * 1000 : value;
+  return Number.isFinite(ms) && ms >= 0 ? ms : REFLOW_BEAT_MS;
+}
+
 export function reflowTiming(): ReflowTiming {
-  const duration = Number.parseFloat(readToken("--sat-motion-reflow", "140ms"));
   return {
-    duration: Number.isFinite(duration) ? duration : 140,
+    duration: durationMs(readToken("--sat-motion-reflow", "140ms")),
     easing: readToken("--sat-motion-ease-out", "cubic-bezier(0.2, 0, 0, 1)"),
   };
 }

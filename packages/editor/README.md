@@ -562,11 +562,17 @@ its margin parser and allowlist have unit tests in
 `warnOnBlockRootVerticalMargin` in `block-widgets/root-geometry.ts` (dev-only:
 catches inline styles and third-party plugin specs the static rule cannot see).
 
-Known blind spots, covered by review: plain CSS
-(`packages/ui/src/styles/editor.css`) is outside the lint rule; theme objects
-built by object spread are not statically visible; a `WidgetType` used directly
-(not through the block-widget kernel) never reaches the runtime probe; and
-production builds drop the runtime probe.
+The same rule applies to the fallback a widget controller mounts when a spec
+fails: it is the measured root on that path, so it carries padding and no
+vertical margin, and its styling lives in a scoped base theme rather than in
+code-block typography. Editor-facing plain CSS scopes its selectors with
+`.cm-editor`, matching the specificity of injected styles.
+
+The lint guard walks theme objects, their spread-built parts and plain CSS
+strings; the runtime probe covers dynamic styles and third-party specs.
+Remaining blind spots: a `WidgetType` used directly (not through the
+block-widget kernel) never reaches the runtime probe, and production builds
+drop the runtime probe.
 
 The `EditorExtensionGroups` decomposition feeds the isolation benchmark
 (`perf/benchmark.ts`): the ADR-012 gate is p95 ≤ 4 ms @ 100 KB full stack;

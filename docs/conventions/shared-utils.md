@@ -78,7 +78,7 @@ canToggleMode={Boolean(leaf.canToggleMode)}
 
 `packages/commands/src/commands.json` is the single source of truth for command IDs, names, categories, and palette icons.
 
-- 🚫 Never add a keybinding in `packages/keybindings/src/keybindings.json` without registering its target command ID in `commands.json` and `icons.ts`.
+- 🚫 Never declare a keybinding without registering its target command ID in `commands.json` and `icons.ts`; the default keybinding belongs on the command declaration.
 - 🚫 Never use inline metadata in `commandService.register()` to bypass `commands.json`. If a command exists, declare it in `commands.json`.
 
 ### 13.6 Vault-Derived Read State (ADR-107)

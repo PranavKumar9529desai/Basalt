@@ -255,7 +255,7 @@ The Electron host is the trust boundary; the renderer gets one narrow surface.
 | `viewRegistry`      | `packages/views/src/registry.ts`      | 7 views: `file-explorer`, `search`, `bookmarks` (left); `backlinks`, `tags`, `calendar`, `assets` (right) | `app-shell/SideDock.tsx` (generic)                 |
 | `leafRegistry`      | `packages/views/src/leaf-registry.ts` | 6 leaves: `markdown`, `graph`, `canvas`, `drawing`, `kanban`, `calendar` (lazy-loaded except markdown)    | tab content resolution in `Shell`                  |
 | `commandService`    | `packages/commands`                   | editor/search/settings/tab commands                                                                       | `CommandPalette` (reads `commandService` directly) |
-| `keybindingService` | `packages/keybindings`                | `keybindings.json` rules + `when` clauses                                                                 | `KeybindingListener` (single window listener)      |
+| `keybindingService` | `packages/keybindings`                | command-declared hotkeys + `when` clauses                                                                 | `KeybindingListener` (single window listener)      |
 | Settings sections   | `features/settings/lib/registry.ts`   | `settingsRegistry.register(...)` (ADR-030)                                                                | `SettingsModal`                                    |
 
 **If you're adding a view or leaf:** register it in

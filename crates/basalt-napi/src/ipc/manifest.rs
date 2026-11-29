@@ -144,6 +144,9 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     sync_unit_ep!("load_bookmarks", JsonValue, |st| {
         commands::load_bookmarks(st).map(JsonValue)
     }),
+    sync_unit_ep!("load_hotkeys", JsonValue, |st| {
+        commands::load_hotkeys(st).map(JsonValue)
+    }),
     sync_ep!("load_named_workspace", NameArgs, Option<JsonValue>, |st, a| {
         commands::load_named_workspace(a.name, st).map(|opt| opt.map(JsonValue))
     }),
@@ -314,6 +317,7 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         commands::save_base(a.path, a.content, st)
     }),
     sync_ep!("save_bookmarks", BookmarksArgs, (), |st, a| commands::save_bookmarks(st, a.data)),
+    sync_ep!("save_hotkeys", BookmarksArgs, (), |st, a| commands::save_hotkeys(st, a.data)),
     sync_ep!("save_calendar", SaveCalendarArgs, (), |st, a| {
         commands::save_calendar(a.path, a.model, st)
     }),

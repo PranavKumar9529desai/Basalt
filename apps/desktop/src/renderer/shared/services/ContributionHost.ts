@@ -1,12 +1,11 @@
 import {
-  declareCommands,
-  defineCommands,
   type CommandDeclaration,
   type CommandDeclarationServices,
   type CommandKeybinding,
   type CommandMetadata,
   type ContextSubmenuDefinition,
 } from "@workspace/commands";
+import { commandContributionHost } from "@workspace/keybindings";
 import { DisposableStore, type IDisposable } from "@workspace/utils";
 import type { ViewDescriptor, ViewRegistry } from "@workspace/views";
 
@@ -102,11 +101,10 @@ export class ContributionHost {
     const commands = [...declarations.values()];
     if (commands.length > 0) {
       store.add(
-        contributions.manifest
-          ? declareCommands(commands, this.services.commands, {
-              manifest: contributions.manifest,
-            })
-          : defineCommands(commands, this.services.commands),
+        commandContributionHost.apply(owner.id, commands, {
+          manifest: contributions.manifest,
+          services: this.services.commands,
+        }),
       );
     }
 

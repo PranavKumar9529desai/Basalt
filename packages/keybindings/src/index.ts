@@ -1,7 +1,21 @@
 export { KeybindingService, keybindingService } from "./keybinding-service";
 export { ContextKey } from "./context-keys";
 export { commandDeclarationServices } from "./command-declaration-services";
-export type { ContextValue, Hotkey, Keybinding, ParsedHotkey, WhenContext } from "./types";
+export {
+  commandContributionHost,
+  CommandContributionCollisionError,
+  CommandContributionHost,
+  featureOwnerId,
+} from "./command-contribution";
+export type {
+  ContextValue,
+  Hotkey,
+  HotkeyFileEntry,
+  HotkeyPersistence,
+  Keybinding,
+  ParsedHotkey,
+  WhenContext,
+} from "./types";
 export { parseHotkey } from "./hotkey-parser";
 export {
   isAltGraphActive,

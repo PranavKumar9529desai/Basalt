@@ -1,11 +1,9 @@
 import { Icon } from "@workspace/ui/components/icons";
+import { commandDeclaration, COMMANDS } from "@workspace/commands";
 import {
-  commandDeclaration,
-  defineCommand,
-} from "@workspace/commands";
-import {
-  commandDeclarationServices,
+  commandContributionHost,
   ContextKey,
+  featureOwnerId,
   useKeybindingService,
 } from "@workspace/keybindings";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -32,20 +30,22 @@ export function SettingsModal() {
       close();
       return true;
     });
-    const registration = defineCommand(
-      commandDeclaration("modal:close", {
-        available: () => true,
-        action: close,
-      }),
-      commandDeclarationServices,
+    const registration = commandContributionHost.apply(
+      featureOwnerId("settings"),
+      [
+        commandDeclaration("modal:close", {
+          available: () => true,
+          defaultBindings: [{ key: "Escape", when: "modalOpen" }],
+          action: close,
+        }),
+      ],
+      { manifest: COMMANDS.filter((entry) => entry.id === "modal:close") },
     );
-    keybindingService.registerAction("closeTopModal", close);
 
     return () => {
       keybindingService.popScope(modalScope);
       keybindingService.setContext(ContextKey.ModalOpen, false);
       registration.dispose();
-      keybindingService.unregisterAction("closeTopModal");
     };
   }, [isOpen, close, keybindingService]);
   return (

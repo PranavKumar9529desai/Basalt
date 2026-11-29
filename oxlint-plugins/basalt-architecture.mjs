@@ -1172,9 +1172,8 @@ const VERTICAL_MARGIN_KEYS = new Set([
 ]);
 const ZERO_LENGTH = /^0(?:\.0+)?(?:px|rem|em|%|vh|vw|ch|ex)?$/;
 /** Vertical-margin selectors inside a measured box, with the reason. Keep this
- *  list to rules the walker actually reaches (theme objects built by spread are
- *  not statically visible — the widget-root assertion in `root-geometry.ts`
- *  covers those at runtime). */
+ *  list to rules that genuinely sit inside a measured box; a root margin is
+ *  never allowlisted. The same list applies to theme objects and plain CSS. */
 const INNER_MARGIN_ALLOWLIST = new Map([
   [".cm-dql-table-container", "inside the .cm-dql-result widget root"],
   [".cm-frontmatter-properties-header", "inside .cm-frontmatter-properties"],
@@ -1188,6 +1187,14 @@ const INNER_MARGIN_SELECTOR_PATTERNS = [
   [
     /^\.callout-content(?:\s|$)/,
     "rendered callout body inside .cm-callout-root",
+  ],
+  [
+    /^\.sat-html(?:\s|>|:|$)/,
+    "rendered HTML body inside the .sat-html container",
+  ],
+  [
+    /^\.cm-editor \.cm-content (?:[a-z][a-z0-9]*|\*)(?:\s|>|:|$)/,
+    "authored inline HTML inside a line, not a widget root",
   ],
 ];
 
@@ -1236,6 +1243,30 @@ export function verticalMarginTokens(key, value) {
   }
 }
 
+/** Vertical margin declarations in a plain CSS string, for rules that inject
+ *  styles without going through a CodeMirror theme object. Exported for the
+ *  rule's unit test. */
+export function cssVerticalMargins(css) {
+  if (typeof css !== "string") return [];
+  const found = [];
+  const clean = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const match of clean.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const selector = match[1].trim();
+    if (!selector) continue;
+    for (const decl of match[2].split(";")) {
+      const colon = decl.indexOf(":");
+      if (colon < 0) continue;
+      const key = decl.slice(0, colon).trim();
+      if (key !== "margin" && !VERTICAL_MARGIN_KEYS.has(key)) continue;
+      const value = decl.slice(colon + 1).trim();
+      const tokens = verticalMarginTokens(key, value);
+      if (!tokens || tokens.every(isZeroLength)) continue;
+      found.push({ selector, key, value });
+    }
+  }
+  return found;
+}
+
 const noVerticalMarginInEditorTheme = {
   meta: { type: "problem" },
   create(context) {
@@ -1243,6 +1274,25 @@ const noVerticalMarginInEditorTheme = {
     if (!/\.[cm]?[jt]sx?$/.test(file)) return {};
     if (/\.(test|spec|bench)\.[cm]?[jt]sx?$/.test(file)) return {};
     if (!file.includes("/packages/") && !file.includes(SRC_APPS)) return {};
+
+    const spreadObjects = new Map();
+    const collectSpreads = (node, seen = new Set()) => {
+      if (!node || typeof node !== "object" || seen.has(node)) return;
+      seen.add(node);
+      if (Array.isArray(node)) {
+        for (const child of node) collectSpreads(child, seen);
+        return;
+      }
+      if (typeof node.type !== "string") return;
+      if (
+        node.type === "VariableDeclarator" &&
+        node.id?.type === "Identifier" &&
+        node.init?.type === "ObjectExpression"
+      ) {
+        spreadObjects.set(node.id.name, node.init);
+      }
+      for (const value of Object.values(node)) collectSpreads(value, seen);
+    };
 
     const report = (node, key, selector) => {
       context.report({
@@ -1272,11 +1322,24 @@ const noVerticalMarginInEditorTheme = {
 
     // `atSpecRoot` is true only for the object literal passed to the theme
     // call: its keys are selectors. Nested objects (`&:hover`, `@media`) keep
-    // the enclosing selector, so the allowlist cannot be dodged by nesting.
-    const walk = (node, selector, atSpecRoot) => {
-      if (!node || node.type !== "ObjectExpression") return;
+    // the enclosing selector. Spreads resolve to the local object literal they
+    // name, so a composed theme cannot hide a root margin from the check.
+    const walk = (node, selector, atSpecRoot, seen = new Set()) => {
+      if (!node || node.type !== "ObjectExpression" || seen.has(node)) return;
+      seen.add(node);
       for (const prop of node.properties ?? []) {
-        if (!prop || prop.type !== "Property") continue;
+        if (!prop) continue;
+        if (prop.type === "SpreadElement") {
+          const arg = prop.argument;
+          if (arg?.type === "ObjectExpression") {
+            walk(arg, selector, atSpecRoot, seen);
+          } else if (arg?.type === "Identifier") {
+            const target = spreadObjects.get(arg.name);
+            if (target) walk(target, selector, atSpecRoot, seen);
+          }
+          continue;
+        }
+        if (prop.type !== "Property") continue;
         const key = prop.computed
           ? null
           : prop.key.type === "Identifier"
@@ -1287,7 +1350,7 @@ const noVerticalMarginInEditorTheme = {
         if (key == null) continue;
         if (prop.value.type === "ObjectExpression") {
           const next = atSpecRoot && typeof key === "string" ? key : selector;
-          walk(prop.value, next, false);
+          walk(prop.value, next, false, seen);
           continue;
         }
         if (key !== "margin" && !VERTICAL_MARGIN_KEYS.has(key)) continue;
@@ -1297,6 +1360,9 @@ const noVerticalMarginInEditorTheme = {
     };
 
     return {
+      Program(program) {
+        collectSpreads(program);
+      },
       CallExpression(node) {
         const callee = node.callee;
         if (
@@ -1308,6 +1374,24 @@ const noVerticalMarginInEditorTheme = {
           return;
         }
         for (const arg of node.arguments ?? []) walk(arg, "", true);
+      },
+      TemplateLiteral(node) {
+        if (node.expressions?.length) return;
+        const css = node.quasis.map((q) => q.value.cooked).join("");
+        if (!css.includes("{") || !/margin/.test(css)) return;
+        if (!/(^|[\s,])\.[a-zA-Z]/.test(css)) return;
+        for (const violation of cssVerticalMargins(css)) {
+          if (isInnerMarginSelector(violation.selector)) continue;
+          context.report({
+            node,
+            message:
+              `Vertical margin in editor CSS (${violation.selector}: ${violation.key}). ` +
+              `CM6's HeightMap measures border-box heights and ignores margins, so a ` +
+              `measured root with this rule desyncs the caret. Use padding on the ` +
+              `widget root (packages/editor/README.md → "Block widget geometry"); an ` +
+              `inner box needs an allowlist entry with a reason.`,
+          });
+        }
       },
     };
   },
