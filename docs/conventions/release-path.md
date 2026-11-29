@@ -14,7 +14,10 @@ of that chain: no workflow installs from one.
 ## Gate chain (`bun run check:release`)
 
 1. `bun run --cwd apps/desktop typecheck` — authoritative TypeScript check. A
-   failure stops the release before a renderer bundle is written.
+   failure stops the release before a renderer bundle is written. The faster
+   advisory check in local loops is described in
+   [the typecheck gate conventions](./typecheck-gates.md) and never replaces
+   this gate.
 2. `bun run check:command-ids` — regenerates `command-ids.generated.ts` from
    `commands.json` and fails on a diff.
 3. `bun run check:asset-formats` — regenerates `asset-formats.generated.ts` from

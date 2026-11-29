@@ -13,6 +13,7 @@
     "lint": "oxlint && node scripts/checks/check-file-budget.mjs && node scripts/checks/check-suppressions.mjs && node scripts/checks/check-comment-norms.mjs && node scripts/checks/check-context-docs.mjs && node scripts/checks/check-finish-contract.mjs && node scripts/checks/check-adr-evidence.mjs && node scripts/checks/check-tokens.mjs && bun run check:api-surface && bun scripts/agent/check-docs.ts && bun run check:command-ids && bun run check:command-icons",
     "lint:fix": "oxlint --fix",
     "lint:typed": "oxlint --type-aware",
+    "typecheck:fast": "node scripts/checks/typecheck-fast.mjs",
     "lint:rust": "bash scripts/with-limits.sh light bash -c 'cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace'",
     "format": "oxfmt",
     "check:size": "bun scripts/checks/check-size.ts",
