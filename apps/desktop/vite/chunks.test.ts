@@ -1,8 +1,12 @@
+// @vitest-environment node
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { manualChunks } from "./manualChunks";
+
+import type { Plugin, UserConfig } from "vite";
+import configExport from "../vite.config";
+import { chunkGroups } from "./manualChunks";
 
 const require = createRequire(import.meta.url);
 
@@ -11,13 +15,98 @@ interface PackageIdentity {
   version: string;
 }
 
-function installedVite(): PackageIdentity {
-  return require("vite/package.json") as PackageIdentity;
+function installed(packageName: string): PackageIdentity {
+  // Modern packages do not export ./package.json; walk up from the resolved
+  // entry to the nearest package.json instead.
+  let dir = path.dirname(require.resolve(packageName));
+  while (!existsSync(path.join(dir, "package.json"))) {
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return JSON.parse(
+    readFileSync(path.join(dir, "package.json"), "utf8"),
+  ) as PackageIdentity;
+}
+
+function major(packageName: string): number {
+  return Number.parseInt(installed(packageName).version, 10);
+}
+
+function isPlugin(value: unknown): value is Plugin {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "name" in value &&
+    typeof value.name === "string"
+  );
+}
+
+async function namedPlugin(
+  config: UserConfig,
+  name: string,
+): Promise<Plugin | undefined> {
+  const resolved = await Promise.all(
+    ((config.plugins ?? []) as unknown[]).flat(Infinity),
+  );
+  return resolved.find(
+    (entry): entry is Plugin => isPlugin(entry) && entry.name === name,
+  );
+}
+
+async function configFor(
+  command: "build" | "serve",
+  mode: string,
+): Promise<UserConfig> {
+  if (typeof configExport !== "function") return configExport;
+  return configExport({
+    command,
+    mode,
+    isSsrBuild: false,
+    isPreview: false,
+  });
+}
+
+function productionConfig(): Promise<UserConfig> {
+  return configFor("build", "production");
+}
+
+interface ChunkGroup {
+  name: string;
+  test: string | RegExp;
+  priority: number;
+}
+
+/** The group Rolldown would capture first: higher priority wins. */
+function groupFor(id: string): string | undefined {
+  const matching = chunkGroups
+    .filter((group: ChunkGroup) =>
+      typeof group.test === "string"
+        ? id.includes(group.test)
+        : group.test.test(id),
+    )
+    .sort((a, b) => b.priority - a.priority);
+  return matching[0]?.name;
 }
 
 describe("renderer bundler engine", () => {
-  it("resolves `vite` to the Rust-engine (rolldown-vite) distribution", () => {
-    expect(installedVite().name).toBe("rolldown-vite");
+  it("resolves `vite` to the Vite 8 distribution", () => {
+    expect(installed("vite").name).toBe("vite");
+    expect(major("vite")).toBe(8);
+  });
+
+  it("uses the React plugin generation built for Vite 8", () => {
+    expect(major("@vitejs/plugin-react")).toBe(6);
+    const pluginReact = require("@vitejs/plugin-react") as {
+      reactCompilerPreset?: unknown;
+    };
+    expect(typeof pluginReact.reactCompilerPreset).toBe("function");
+  });
+
+  it("installs the Babel bridge the compiler preset needs", () => {
+    expect(installed("@rolldown/plugin-babel").name).toBe(
+      "@rolldown/plugin-babel",
+    );
   });
 });
 
@@ -59,11 +148,94 @@ describe("manual chunk boundaries", () => {
     ["/x/packages/graph/src/renderer/sim.ts", "index"],
     ["/x/features/tags/components/TagsView.tsx", "Tags"],
     ["/x/features/bases/components/BasesView.tsx", "index"],
+    ["/x/features/vault/components/OutgoingLinks.tsx", "OutgoingLinks"],
+    ["/x/features/vault/components/Backlinks.tsx", "Backlinks"],
+    ["/x/shared/hooks/useOutgoingLinks.ts", "OutgoingLinks"],
+    ["/x/shared/hooks/useBacklinks.ts", "Backlinks"],
     ["/vault/Basalt/apps/desktop/src/renderer/main.tsx", undefined],
   ];
 
   it.each(cases)("maps %s to %s", (id, expected) => {
-    expect(manualChunks(id)).toBe(expected);
+    expect(groupFor(id)).toBe(expected);
+  });
+});
+
+describe("renderer production config", () => {
+  it("uses the replacement grouping API with no deprecated shim", async () => {
+    const config = await productionConfig();
+    const build = config.build ?? {};
+    expect(build.rollupOptions).toBeUndefined();
+
+    const output = (
+      build as { rolldownOptions?: { output?: Record<string, unknown> } }
+    ).rolldownOptions?.output;
+    expect(output?.advancedChunks).toBeUndefined();
+    expect(output?.manualChunks).toBeUndefined();
+
+    const splitting = output?.codeSplitting as
+      | { includeDependenciesRecursively?: boolean; groups?: ChunkGroup[] }
+      | undefined;
+    expect(splitting).toBeDefined();
+    expect(splitting?.includeDependenciesRecursively).toBe(false);
+    for (const name of [
+      "vite-preload",
+      "early-ipc",
+      "react-vendor",
+      "editor-controller",
+      "app-shared",
+      "codemirror-vendor",
+      "xyflow-vendor",
+      "excalidraw-vendor",
+      "ui-vendor",
+      "tanstack-vendor",
+    ]) {
+      expect(splitting?.groups?.map((group) => group.name)).toContain(name);
+    }
+    // esbuild's `drop` became an Oxc minifier option in Vite 8.
+    expect(output?.minify).toEqual({
+      compress: { dropConsole: true, dropDebugger: true },
+    });
+  });
+
+  it("registers the React Compiler through the preset", async () => {
+    const config = await productionConfig();
+    const bridge = await namedPlugin(config, "@rolldown/plugin-babel");
+    expect(bridge).toBeDefined();
+    // The preset declares the compiler runtime as an optimizer include; the
+    // bridge collects it from the preset in its `config` hook.
+    const wired = bridge as unknown as {
+      config?: () => { optimizeDeps?: { include?: string[] } };
+    };
+    expect(wired.config?.().optimizeDeps?.include).toContain(
+      "react/compiler-runtime",
+    );
+  });
+
+  it("leaves dev/bench registration out of stock production", async () => {
+    const config = await productionConfig();
+    expect(
+      (config.define as Record<string, unknown> | undefined)?.__VITE_BENCH__,
+    ).toBe("false");
+    expect(await namedPlugin(config, "inject-react-probe-entry")).toBeUndefined();
+    expect(await namedPlugin(config, "debug-chunk-edges")).toBeUndefined();
+  });
+
+  it("still registers the probe in dev and bench builds", async () => {
+    const dev = await configFor("serve", "development");
+    expect(await namedPlugin(dev, "inject-react-probe-entry")).toBeDefined();
+
+    const previous = process.env.VITE_BENCH;
+    process.env.VITE_BENCH = "1";
+    try {
+      const bench = await configFor("build", "production");
+      expect(await namedPlugin(bench, "inject-react-probe-entry")).toBeDefined();
+      expect(
+        (bench.define as Record<string, unknown> | undefined)?.__VITE_BENCH__,
+      ).toBe("true");
+    } finally {
+      if (previous === undefined) delete process.env.VITE_BENCH;
+      else process.env.VITE_BENCH = previous;
+    }
   });
 });
 
@@ -106,6 +278,17 @@ describe.skipIf(!existsSync(`${rendererDist}/index.html`))(
       expect(statSync(`${rendererDist}/${entry ?? ""}`).size).toBeLessThanOrEqual(
         entryByteCeiling,
       );
+    });
+
+    it("ships no dev/bench registration in the production bundle", () => {
+      const assets = `${rendererDist}/assets`;
+      const files = readdirSync(assets).filter((name) => name.endsWith(".js"));
+      for (const file of files) {
+        const code = readFileSync(`${assets}/${file}`, "utf8");
+        expect(code, `${file} react probe`).not.toContain("__basaltCommitCount");
+        expect(code, `${file} react hook tap`).not.toContain("__basaltHookTap");
+        expect(code, `${file} agent tools`).not.toContain("__basaltAgent");
+      }
     });
   },
 );
