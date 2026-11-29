@@ -163,53 +163,53 @@ export const HTML_TYPOGRAPHY_CSS = `
 .sat-html summary { cursor: pointer; font-weight: 600; }
 .sat-html abbr { text-decoration: underline dotted; cursor: help; }
 
-/* .cm-content scope — inline HTML elements rendered by the browser inside the
+/* .cm-editor .cm-content scope — inline HTML elements rendered by the browser inside the
    editor contenteditable. Same element rules as .sat-html but without the
    container-level resets (box-sizing, first/last-child) which would conflict
    with CM6's own layout. */
-.cm-content h1, .cm-content h2, .cm-content h3,
-.cm-content h4, .cm-content h5, .cm-content h6 {
+.cm-editor .cm-content h1, .cm-editor .cm-content h2, .cm-editor .cm-content h3,
+.cm-editor .cm-content h4, .cm-editor .cm-content h5, .cm-editor .cm-content h6 {
   font-weight: 700;
   line-height: 1.2;
   color: var(--sat-text-primary, #e2e8f0);
   margin: 1.4em 0 0.55em;
 }
-.cm-content h1 {
+.cm-editor .cm-content h1 {
   font-size: var(--sat-editor-h1-size, 1.618em);
   font-weight: var(--sat-editor-h1-weight, 700);
   line-height: var(--sat-editor-h1-line-height, 1.2);
   color: var(--sat-editor-heading1, var(--sat-text-primary));
   letter-spacing: var(--sat-editor-h1-letter-spacing, -0.02em);
 }
-.cm-content h2 {
+.cm-editor .cm-content h2 {
   font-size: var(--sat-editor-h2-size, 1.462em);
   font-weight: var(--sat-editor-h2-weight, 600);
   line-height: var(--sat-editor-h2-line-height, 1.2);
   color: var(--sat-editor-heading2, var(--sat-text-primary));
   letter-spacing: var(--sat-editor-h2-letter-spacing, -0.015em);
 }
-.cm-content h3 {
+.cm-editor .cm-content h3 {
   font-size: var(--sat-editor-h3-size, 1.318em);
   font-weight: var(--sat-editor-h3-weight, 600);
   line-height: var(--sat-editor-h3-line-height, 1.3);
   color: var(--sat-editor-heading3, var(--sat-text-primary));
   letter-spacing: var(--sat-editor-h3-letter-spacing, -0.01em);
 }
-.cm-content h4 {
+.cm-editor .cm-content h4 {
   font-size: var(--sat-editor-h4-size, 1.188em);
   font-weight: var(--sat-editor-h4-weight, 600);
   line-height: var(--sat-editor-h4-line-height, 1.4);
   color: var(--sat-editor-heading4, var(--sat-text-primary));
   letter-spacing: var(--sat-editor-h4-letter-spacing, 0);
 }
-.cm-content h5 {
+.cm-editor .cm-content h5 {
   font-size: var(--sat-editor-h5-size, 1.076em);
   font-weight: var(--sat-editor-h5-weight, 600);
   line-height: var(--sat-editor-h5-line-height, 1.4);
   color: var(--sat-editor-heading5, var(--sat-text-primary));
   letter-spacing: var(--sat-editor-h5-letter-spacing, 0);
 }
-.cm-content h6 {
+.cm-editor .cm-content h6 {
   font-size: var(--sat-editor-h6-size, 1em);
   font-weight: var(--sat-editor-h6-weight, 600);
   line-height: var(--sat-editor-h6-line-height, 1.5);
@@ -217,51 +217,51 @@ export const HTML_TYPOGRAPHY_CSS = `
   letter-spacing: var(--sat-editor-h6-letter-spacing, 0);
 }
 
-.cm-content p {
+.cm-editor .cm-content p {
   margin: 0.9em 0;
 }
-.cm-content strong { font-weight: 700; }
-.cm-content em { font-style: italic; }
-.cm-content del { text-decoration: line-through; }
-.cm-content ins { text-decoration: underline; }
-.cm-content mark {
+.cm-editor .cm-content strong { font-weight: 700; }
+.cm-editor .cm-content em { font-style: italic; }
+.cm-editor .cm-content del { text-decoration: line-through; }
+.cm-editor .cm-content ins { text-decoration: underline; }
+.cm-editor .cm-content mark {
   background-color: color-mix(in srgb, var(--sat-accent-primary, #a78bfa) 25%, transparent);
   color: inherit;
   border-radius: 2px;
   padding: 0 0.1rem;
 }
-.cm-content sub, .cm-content sup { font-size: 0.75em; }
+.cm-editor .cm-content sub, .cm-editor .cm-content sup { font-size: 0.75em; }
 
-.cm-content a {
+.cm-editor .cm-content a {
   color: var(--sat-accent-primary, #a78bfa);
   text-decoration: underline;
   text-decoration-color: color-mix(in srgb, var(--sat-accent-primary, #a78bfa) 35%, transparent);
   text-underline-offset: 2px;
 }
-.cm-content a:hover { text-decoration-color: var(--sat-accent-primary, #a78bfa); }
+.cm-editor .cm-content a:hover { text-decoration-color: var(--sat-accent-primary, #a78bfa); }
 
-.cm-content ul, .cm-content ol {
+.cm-editor .cm-content ul, .cm-editor .cm-content ol {
   margin: 0.9em 0;
   padding-left: 1.6em;
 }
-.cm-content li { margin: 0.2em 0; }
-.cm-content li > ul, .cm-content li > ol { margin: 0.15em 0; }
+.cm-editor .cm-content li { margin: 0.2em 0; }
+.cm-editor .cm-content li > ul, .cm-editor .cm-content li > ol { margin: 0.15em 0; }
 
-.cm-content blockquote {
+.cm-editor .cm-content blockquote {
   margin: 0.9em 0;
   padding-left: 1em;
   border-left: 3px solid var(--sat-editor-blockquote-border, var(--sat-accent-primary, #a78bfa));
   color: var(--sat-editor-blockquote-text, var(--sat-text-muted, #94a3b8));
 }
 
-.cm-content code {
+.cm-editor .cm-content code {
   background-color: var(--sat-editor-inline-bg, #0b1220);
   border-radius: 4px;
   font-family: var(--sat-font-mono, ui-monospace, monospace);
   font-size: 0.9em;
   padding: 0.12em 0.35em;
 }
-.cm-content pre {
+.cm-editor .cm-content pre {
   margin: 0.9em 0;
   padding: 1em;
   overflow-x: auto;
@@ -270,40 +270,40 @@ export const HTML_TYPOGRAPHY_CSS = `
   font-family: var(--sat-font-mono, ui-monospace, monospace);
   line-height: 1.5;
 }
-.cm-content pre code {
+.cm-editor .cm-content pre code {
   background: transparent;
   padding: 0;
 }
 
-.cm-content table {
+.cm-editor .cm-content table {
   width: 100%;
   border-collapse: collapse;
   margin: 0.9em 0;
 }
-.cm-content th, .cm-content td {
+.cm-editor .cm-content th, .cm-editor .cm-content td {
   border: 1px solid var(--sat-layout-divider, rgba(255,255,255,0.1));
   padding: 0.45em 0.65em;
   text-align: left;
 }
-.cm-content th {
+.cm-editor .cm-content th {
   background-color: color-mix(in srgb, var(--sat-text-primary, #e2e8f0) 6%, transparent);
   font-weight: 600;
 }
-.cm-content caption { caption-side: bottom; color: var(--sat-text-muted, #94a3b8); padding-top: 0.4em; }
+.cm-editor .cm-content caption { caption-side: bottom; color: var(--sat-text-muted, #94a3b8); padding-top: 0.4em; }
 
-.cm-content img, .cm-content video {
+.cm-editor .cm-content img, .cm-editor .cm-content video {
   max-width: 100%;
   border-radius: 6px;
 }
-.cm-content figure { margin: 0.9em 0; }
-.cm-content figcaption { color: var(--sat-text-muted, #94a3b8); font-size: 0.85em; padding-top: 0.3em; }
+.cm-editor .cm-content figure { margin: 0.9em 0; }
+.cm-editor .cm-content figcaption { color: var(--sat-text-muted, #94a3b8); font-size: 0.85em; padding-top: 0.3em; }
 
-.cm-content hr {
+.cm-editor .cm-content hr {
   border: 0;
   border-top: 1px solid var(--sat-layout-divider, rgba(255,255,255,0.1));
   margin: 1.5em 0;
 }
-.cm-content details { margin: 0.9em 0; }
-.cm-content summary { cursor: pointer; font-weight: 600; }
-.cm-content abbr { text-decoration: underline dotted; cursor: help; }
+.cm-editor .cm-content details { margin: 0.9em 0; }
+.cm-editor .cm-content summary { cursor: pointer; font-weight: 600; }
+.cm-editor .cm-content abbr { text-decoration: underline dotted; cursor: help; }
 `;

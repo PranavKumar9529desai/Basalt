@@ -17,6 +17,7 @@ import type {
   ChangeDesc,
   EditorSelection,
   EditorState,
+  Text,
   Transaction,
 } from "@codemirror/state";
 import type { SyntaxNode, Tree } from "@lezer/common";
@@ -38,6 +39,7 @@ import { calloutRawField, type CalloutRange } from "./callout-raw";
 import { compositionField } from "./composition";
 import { pointerHoldField } from "./pointer-hold";
 import { renderModeFacet, type PreviewBuildMode } from "./render-mode";
+import { PARSE_LOOKAHEAD_CHARS } from "./collector/constants";
 
 /** Facet-derived inputs that change decoration output without a tree edit. */
 export interface PreviewDecorationStyle {
@@ -322,11 +324,50 @@ export function decorationInvalidation(
   return sameRelevantTree(value.tree, tree, tr.changes) ? "map" : "rebuild";
 }
 
+/** Lines rendered beyond the viewport on each side. */
+export const OVERSCAN_LINES = 30;
+
+/** Scroll slack, in lines, a decorated window absorbs without a new walk. */
+export const WINDOW_HYSTERESIS_LINES = 15;
+
+/** Extra lines a retained window carries past the visible coverage. */
+export const MAX_WINDOW_EXTRA_LINES =
+  2 * (OVERSCAN_LINES + WINDOW_HYSTERESIS_LINES);
+
+/** Character counterpart, so a few very long lines cannot hide a whole note. */
+export const MAX_WINDOW_EXTRA_CHARS =
+  MAX_WINDOW_EXTRA_LINES * PARSE_LOOKAHEAD_CHARS;
+
+/**
+ * Bounds a retained window against the visible coverage. A whole-note span
+ * over a small viewport fails the line cap or the character cap; a small note
+ * whose whole document is covered passes. Document mode is the export/print
+ * path, where a whole-document span is the contract.
+ */
+export function isBoundedPreviewWindow(
+  doc: Text,
+  decorated: PreviewWindow,
+  coverage: PreviewWindow,
+  mode: PreviewBuildMode = "window",
+): boolean {
+  if (mode === "document") return true;
+  const decoratedLines =
+    doc.lineAt(decorated.to).number - doc.lineAt(decorated.from).number + 1;
+  const coveredLines =
+    doc.lineAt(coverage.to).number - doc.lineAt(coverage.from).number + 1;
+  if (decoratedLines > coveredLines + MAX_WINDOW_EXTRA_LINES) return false;
+  return (
+    decorated.to - decorated.from <=
+    coverage.to - coverage.from + MAX_WINDOW_EXTRA_CHARS
+  );
+}
+
 /**
  * A truncated build may be discarded while the current set still covers what
  * the user sees. Positions stay valid only when no document change happened.
  */
 export function shouldKeepPreviousBuild(
+  doc: Text,
   value: PreviewBuild,
   next: PreviewBuild,
   required: PreviewWindow,
@@ -337,6 +378,7 @@ export function shouldKeepPreviousBuild(
     !docChanged &&
     value.complete &&
     value.mode === next.mode &&
+    isBoundedPreviewWindow(doc, value.window, required, value.mode) &&
     value.window.from <= required.from &&
     value.window.to >= required.to
   );
