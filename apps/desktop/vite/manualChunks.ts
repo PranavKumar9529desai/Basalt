@@ -1,7 +1,11 @@
 export function manualChunks(id: string) {
   // Early IPC must fire as its own module script, before the entry's React
   // graph is evaluated. Keep it out of the shared entry chunk.
-  if (/[\\/]renderer[\\/]earlyIpc\.ts$/.test(id)) return "early-ipc";
+  if (
+    /[\\/]renderer[\\/]earlyIpc\.ts$/.test(id) ||
+    /[\\/]packages[\\/]platform[\\/]src[\\/]/.test(id)
+  )
+    return "early-ipc";
   // Vite's virtual `vite/preload-helper` module backs EVERY dynamic
   // import (`__vitePreload`). It is not under node_modules, and if
   // left to default placement Rollup co-hosts it inside a fat manual
@@ -39,11 +43,56 @@ export function manualChunks(id: string) {
     /[\\/]features[\\/]editor[\\/](store|lib[\\/](pluginRuntime|frontmatter|frontmatter-wasm|registry|saveManager|pasteAsPicker))/.test(
       id,
     ) ||
+    /[\\/]packages[\\/]utils[\\/]/.test(id) ||
+    /[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/]asset-formats\.generated\.ts/.test(
+      id,
+    ) ||
+    /[\\/]features[\\/]editor[\\/]components[\\/]frontmatter\.wasm/.test(id) ||
     /[\\/]node_modules[\\/](zustand|clsx|tailwind-merge|class-variance-authority)[\\/]/.test(
+      id,
+    ) ||
+    id.includes("vite/wasm-helper")
+  )
+    return "app-shared";
+  // Rolldown's global dependency recursion would let a feature group absorb
+  // the vendor buckets. With recursion off, state Rollup's absorption of the
+  // remaining forced-bucket dependencies explicitly (measured against the
+  // emitted Rollup bundle: 200 editor modules, 17 views, 15 utils, 9 platform).
+  if (
+    /[\\/]packages[\\/]editor[\\/]src[\\/]/.test(id) ||
+    /[\\/]packages[\\/]views[\\/]src[\\/]/.test(id) ||
+    /[\\/]packages[\\/]benchmarks[\\/]/.test(id) ||
+    /[\\/]packages[\\/]ui[\\/]src[\\/]components[\\/]icons[\\/]/.test(id) ||
+    /[\\/]features[\\/]editor[\\/]lib[\\/](composerOverlay|noteIO)/.test(id) ||
+    // Only the four eagerly-used language tables Rollup placed here; the
+    // other lang-* wrappers stay lazy (they were separate chunks in the
+    // baseline and forcing them in here grew this bucket by ~650 kB).
+    /[\\/]node_modules[\\/]@lezer[\\/](markdown|html|css|javascript)[\\/]/.test(
+      id,
+    ) ||
+    /[\\/]node_modules[\\/]@codemirror[\\/](lang-(css|html|javascript|markdown)|language-data)[\\/]/.test(
       id,
     )
   )
-    return "app-shared";
+    return "editor-controller";
+  // Rolldown's automatic chunking hoists feature modules that Rollup kept in
+  // lazy chunks into the entry (measured: 164 modules, +305 kB on the boot
+  // path). Re-assert those boundaries under the names the baseline bundle
+  // already emitted. These sit after the app-shared rules so forced shared
+  // modules keep their smaller bucket.
+  if (/[\\/]features[\\/]graph[\\/]|[\\/]packages[\\/]graph[\\/]/.test(id))
+    return "index";
+  if (/[\\/]features[\\/]bases[\\/]/.test(id)) return "index";
+  if (/[\\/]features[\\/]tags[\\/]/.test(id)) return "Tags";
+  if (/[\\/]features[\\/]vault[\\/].*(backlink|outgoing)/i.test(id))
+    return /outgoing/i.test(id) ? "OutgoingLinks" : "Backlinks";
+  if (/[\\/]shared[\\/]hooks[\\/]use(Backlink|Outgoing)/.test(id))
+    return /Outgoing/i.test(id) ? "OutgoingLinks" : "Backlinks";
+  if (/[\\/]features[\\/]search[\\/]/.test(id)) return "SearchView";
+  if (/[\\/]features[\\/]bookmarks[\\/]/.test(id)) return "BookmarksView";
+  if (/[\\/]features[\\/]assets[\\/]/.test(id)) return "AssetsView";
+  if (/[\\/]benchmarks[\\/]editorBench/.test(id)) return "editorBench";
+
   if (!id.includes("node_modules")) return undefined;
   // Precise matches — a broad `includes("react")` would sweep
   // @tanstack/react-* and friends into the React chunk.
@@ -62,7 +111,9 @@ export function manualChunks(id: string) {
     ) ||
     /[\\/]node_modules[\\/]@lezer[\\/](common|lr|highlight)[\\/]/.test(id) ||
     /[\\/]node_modules[\\/](@uiw|codemirror)[\\/]/.test(id) ||
-    /[\\/]node_modules[\\/](style-mod|w3c-keyname|crelt)[\\/]/.test(id)
+    /[\\/]node_modules[\\/](style-mod|w3c-keyname|crelt|@marijn[\\/]find-cluster-break)[\\/]/.test(
+      id,
+    )
   )
     return "codemirror-vendor";
   if (/[\\/]node_modules[\\/]@tabler[\\/]/.test(id)) return "icons";
@@ -110,11 +161,15 @@ export function manualChunks(id: string) {
   // same reason as vite-preload-helper above.
   if (
     /[\\/]node_modules[\\/](@base-ui|@radix-ui|@floating-ui)[\\/]/.test(id) ||
-    /[\\/]node_modules[\\/]dompurify[\\/]/.test(id)
+    /[\\/]node_modules[\\/](dompurify|tabbable|reselect)[\\/]/.test(id)
   )
     return "ui-vendor";
-  // TanStack Router & Virtualizer
-  if (/[\\/]node_modules[\\/]@tanstack[\\/]/.test(id))
+  // TanStack Router & Virtualizer (plus the shims Rollup absorbed here)
+  if (
+    /[\\/]node_modules[\\/](@tanstack|tiny-invariant|tiny-warning|use-sync-external-store)[\\/]/.test(
+      id,
+    )
+  )
     return "tanstack-vendor";
   return undefined; // let Rollup place the rest (app code stays in entry)
 }
