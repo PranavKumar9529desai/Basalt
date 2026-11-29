@@ -7,8 +7,9 @@ never blocks the UI thread.
 
 It is **standalone** (its own `<workspace>`) so
 `cargo build --target wasm32-unknown-unknown` here does not pull the whole repo
-workspace (which cannot build for wasm). `cdylib` + `rlib`, `opt-level="z"` +
-`lto` for minimal binary size. Consumed via `vite-plugin-wasm` `?init`.
+workspace (which cannot build for wasm). `cdylib` + `rlib`; the committed
+artifact uses `[profile.wasm]` (`opt-level="z"`, fat LTO, stripped, aborting
+panics) plus a pinned Binaryen `-Oz` pass. Consumed via `vite-plugin-wasm` `?init`.
 
 ## Public API (C-ABI)
 
@@ -24,6 +25,13 @@ All functions are `#[no_mangle]` `extern "C"`:
 `fm_parse` returns a JSON-serialized `FrontmatterModel`
 (from `basalt-types`). `thread_local!` buffers hold the input document and
 JSON result so the JS side can copy them in/out via `fm_ptr`/`fm_len`.
+
+## Build & verify
+
+`scripts/build/build-frontmatter-wasm.sh` builds with `--profile wasm`, runs the
+Binaryen size pass, copies the artifact into the editor feature and calls
+`verify.mjs` on that committed copy. The guard parses a fixed fixture and
+asserts the same model the pre-pass artifact produced (314 JSON bytes).
 
 ## Usage (frontend)
 
