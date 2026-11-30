@@ -1,5 +1,6 @@
 {
   "name": "basalt",
+  "description": "Local-first, Obsidian-compatible Markdown workspace. Native Rust speed.",
   "workspaces": [
     "packages/*",
     "apps/*"
