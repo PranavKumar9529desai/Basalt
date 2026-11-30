@@ -47,22 +47,23 @@ may be ahead of it. Build from source to run the newest code.
 
 | Editor & workspace | Knowledge graph |
 | :---: | :---: |
-| <img src="docs/screenshots/workspace.png" alt="Basalt editor with frontmatter properties, live preview and a task list"> | <img src="docs/screenshots/graph.png" alt="Basalt WebGL knowledge graph with filter controls"> |
-| *Frontmatter properties, live preview, callouts and tasks in one pane* | *Thousands of notes laid out in WebGL2, with live filters* |
+| <img src="docs/screenshots/workspace.png" alt="Basalt split workspace with frontmatter properties and live preview"> | <img src="docs/screenshots/graph.png" alt="Basalt WebGL knowledge graph with filter controls"> |
+| *Frontmatter properties and live preview in a split workspace* | *Thousands of notes laid out in WebGL2, with live filters* |
 
 <details>
 <summary><strong>Theme gallery</strong> — the same vault, different themes</summary>
 
 | Catppuccin Mocha | Tokyo Night | Obsidian Baseline |
 | :---: | :---: | :---: |
-| <img src="docs/theme-matrix/catppuccin-mocha.jpg" alt="Catppuccin Mocha theme"> | <img src="docs/theme-matrix/tokyo-night-light.jpg" alt="Tokyo Night Light theme"> | <img src="docs/theme-matrix/obsidian-baseline-dark.jpg" alt="Obsidian baseline dark theme"> |
+| <img src="docs/theme-matrix/catppuccin-mocha.png" alt="Catppuccin Mocha theme"> | <img src="docs/theme-matrix/tokyo-night-light.png" alt="Tokyo Night Light theme"> | <img src="docs/theme-matrix/obsidian-baseline-dark.png" alt="Obsidian baseline dark theme"> |
 
 Full matrix: [`docs/theme-matrix/`](docs/theme-matrix).
 
 </details>
 
 The screenshots above are reproducible from a dev instance with
-[`scripts/agent/scenarios/readme-shots.ts`](scripts/agent/scenarios/readme-shots.ts).
+[`scripts/agent/scenarios/readme-shots.ts`](scripts/agent/scenarios/readme-shots.ts)
+and [`theme-matrix.ts`](scripts/agent/scenarios/theme-matrix.ts).
 
 ---
 

@@ -63,7 +63,8 @@
     "test:pbt": "./node_modules/.bin/bombadil browser test-external --remote-debugger http://127.0.0.1:9222 --time-limit 60s --output-path scripts/pbt/runs/pbt --output-path-overwrite http://127.0.0.1:1425 scripts/pbt/specification.ts",
     "test:pbt:calibrate": "./node_modules/.bin/bombadil browser test-external --remote-debugger http://127.0.0.1:9222 --time-limit 5s --exit-on-violation --output-path scripts/pbt/runs/pbt-calibration --output-path-overwrite http://127.0.0.1:1425 scripts/pbt/calibration.ts",
     "check:agent-docs": "bun scripts/agent/check-docs.ts",
-    "theme:matrix": "bun scripts/platform/theme-matrix.mjs",
+    "theme:matrix": "bun run agent:run scripts/agent/scenarios/theme-matrix.ts",
+    "theme:matrix:check": "bun scripts/agent/scenarios/theme-matrix-check.ts",
     "compare:tokens": "node scripts/compare/tokens.mjs",
     "check:types": "cargo test -q -p basalt-napi export_bindings && bun scripts/generate-host-commands.ts && git diff --exit-code -- packages/platform/src/generated"
   },

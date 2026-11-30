@@ -14,8 +14,8 @@ regroup a file, keep the interface intact and nothing outside `scripts/` changes
 | `bench/` | Performance and resource harnesses, process-memory sampling | `test:pbt`, ADR measurements |
 | `parity/` | Engine-parity gates | graph/token parity ADRs |
 | `pbt/` | Bombadil property/smoke-test specs and their trace output | `test:pbt`, `test:pbt:calibrate` |
-| `platform/` | Shell/app operations and visual gates: cache clear, brand assets, plugin install, chrome metrics, theme matrix | `clear-cache`, `chrome:metrics`, `theme:matrix` |
-| `agent/` | The agent tool layer: one CDP client, tool runner, probes, scenario scripts | `agent:doctor`, `agent:list`, `agent:call`, `agent:run`, `agent:profile` |
+| `platform/` | Shell/app operations and visual gates: cache clear, brand assets, plugin install, chrome metrics, theme matrix (see `agent/`) | `clear-cache`, `chrome:metrics` |
+| `agent/` | The agent tool layer: one CDP client, tool runner, probes, scenario scripts incl. `agent/scenarios/theme-matrix.ts` | `agent:doctor`, `agent:list`, `agent:call`, `agent:run`, `agent:profile`, `theme:matrix`, `theme:matrix:check` |
 | `compare/` | Obsidian crosswalk generators and drift checks | `compare:tokens` |
 | `with-limits.sh` | Cross-cutting cgroup wrapper for heavy commands; stays at the root so every caller can reach it | `test`, `lint:rust`, builds |
 
