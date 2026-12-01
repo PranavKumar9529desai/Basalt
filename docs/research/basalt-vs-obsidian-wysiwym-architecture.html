@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Basalt vs Obsidian — WYSIWYM / live-preview architecture</title>
+<style>
+  :root { color-scheme: light dark; --bg:#f7f8fb; --fg:#172033; --muted:#58627a; --card:#fff; --line:#d8deea; --accent:#355cff; --ok:#147a4b; --warn:#9a5b00; --bad:#a32929; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#10131b; --fg:#e9edf7; --muted:#a9b3c9; --card:#171c28; --line:#30384a; --accent:#8da4ff; --ok:#6bd39d; --warn:#f0bf6a; --bad:#ff8c8c; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.55 ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  main { max-width:1180px; margin:0 auto; padding:32px 22px 80px; }
+  header, section { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:22px; margin:18px 0; }
+  h1 { font-size:30px; line-height:1.15; margin:0 0 8px; }
+  h2 { font-size:22px; margin:0 0 12px; }
+  h3 { font-size:17px; margin:18px 0 8px; }
+  p { margin:8px 0 12px; }
+  .muted { color:var(--muted); }
+  .kicker { color:var(--accent); font-weight:700; letter-spacing:.04em; text-transform:uppercase; font-size:12px; }
+  .summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:12px; }
+  .pill { border:1px solid var(--line); border-radius:10px; padding:12px; background:var(--bg); }
+  .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); }
+  code { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:.92em; background:var(--bg); border:1px solid var(--line); border-radius:5px; padding:1px 4px; }
+  pre { overflow:auto; background:var(--bg); border:1px solid var(--line); border-radius:10px; padding:12px; }
+  table { border-collapse:collapse; width:100%; margin:12px 0; font-size:14px; }
+  th, td { border:1px solid var(--line); padding:8px 9px; vertical-align:top; text-align:left; }
+  th { background:var(--bg); }
+  tr.ok td:last-child { color:var(--ok); } tr.warn td:last-child { color:var(--warn); }
+  figure { margin:14px 0; overflow:auto; border:1px solid var(--line); border-radius:12px; background:var(--bg); padding:10px; }
+  figcaption { color:var(--muted); font-size:13px; margin-top:8px; }
+  svg { width:100%; height:auto; min-width:820px; }
+  .box { fill:var(--card); stroke:var(--line); stroke-width:1.4; rx:10; }
+  .boxAccent { fill:var(--card); stroke:var(--accent); stroke-width:1.6; rx:10; }
+  .boxMuted { fill:var(--bg); stroke:var(--line); stroke-width:1.2; rx:10; }
+  .arrow { stroke:var(--accent); stroke-width:1.6; fill:none; marker-end:url(#arrow); }
+  .dim { stroke:var(--muted); stroke-width:1.2; fill:none; marker-end:url(#arrowMuted); }
+  .label { fill:var(--fg); font-size:13px; font-weight:600; }
+  .small { fill:var(--muted); font-size:11px; }
+  a { color:var(--accent); }
+  li { margin:5px 0; }
+  .toc { columns:2; }
+  @media (max-width:720px) { .toc { columns:1; } main { padding:16px 10px; } }
+  @media print { body { background:#fff; color:#000; } section, header { break-inside:avoid; } svg { min-width:0; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="kicker">Source-level audit · Obsidian 1.14.4 recovered · current Basalt</div>
+  <h1>Basalt vs Obsidian: WYSIWYM / live-preview architecture</h1>
+  <p class="muted">Basalt uses CM6 source + decorations, not a second rich-text model. It has <strong>one typed grammar + one windowed pre-order syntax-tree walk + one cache</strong>, but <strong>two CM6 output tiers</strong>. Obsidian has a CM5→Lezer bridge, separate inline/line/block tiers, and a separate reading renderer.</p>
+  <p><strong>Full detail:</strong> <a href="basalt-vs-obsidian-wysiwym-architecture.md">basalt-vs-obsidian-wysiwym-architecture.md</a>. No editor code changed; this is not a claim that runtime tests were run.</p>
+  <nav class="toc">
+    <ul>
+      <li><a href="#answer">Short answer</a></li>
+      <li><a href="#wysiwym">What WYSIWYM means</a></li>
+      <li><a href="#obsidian">Obsidian pipeline</a></li>
+      <li><a href="#basalt">Basalt pipeline</a></li>
+      <li><a href="#single">Single walk vs single tier</a></li>
+      <li><a href="#verdicts">Correctness verdicts</a></li>
+      <li><a href="#constructs">23 Obsidian constructs</a></li>
+      <li><a href="#tools">Compare tooling</a></li>
+      <li><a href="#stale">Stale docs vs code</a></li>
+      <li><a href="#gaps">Remaining gaps</a></li>
+      <li><a href="#evidence">Evidence</a></li>
+    </ul>
+  </nav>
+</header>
+
+<section id="answer">
+  <h2>Short answer</h2>
+  <div class="summary">
+    <div class="pill"><h3 class="ok">Correct</h3><p>One native typed grammar; one windowed pre-order walk; one cache; explicit map-vs-rebuild; bounded parse; atomic concealment; composition/pointer gates; safe plugin boundary; single renderer.</p></div>
+    <div class="pill"><h3 class="warn">Correct with nuance</h3><p>“Single walk” ≠ single tier. Basalt emits four sets and uses CM6 inline + block outputs. It reuses DOM, not necessarily Obsidian-style widget-instance pooling.</p></div>
+    <div class="pill"><h3 class="warn">Remaining risk</h3><p>No explicit Obsidian-style selection normalization after concealed ranges change shape. Tooling map drift and stale prose need cleanup.</p></div>
+  </div>
+  <p>The precise correction to “Basalt has a single walk while Obsidian slightly complicates things due to older nature” is: <strong>Basalt has one syntax-tree walk per rebuild; Obsidian has separate inline, line-class, block, and reading paths. Obsidian's split is partly historical, but CM6 still forces block widgets into <code>StateField</code>; Basalt has two output tiers too.</strong></p>
+</section>
+
+<section id="wysiwym">
+  <h2>What WYSIWYM means here</h2>
+  <p><strong>WYSIWYM = what you write is what you mean</strong>, not WYSIWYG. Markdown source remains authoritative; CM6 DOM is a projection. Hidden syntax is not deleted. Rendering uses decorations; block widgets do not rewrite text.</p>
+  <table>
+    <tr><th>Mode</th><th>Behavior</th></tr>
+    <tr><td><code>"live"</code></td><td>Render inactive lines; reveal syntax on caret/selection where supported. Focus + collapsed selection + no pointer hold + span/line rules. Hidden runs atomic.</td></tr>
+    <tr><td><code>"reading"</code></td><td>Same renderer; never reveal raw syntax; read-only compartment; no caret reveal.</td></tr>
+    <tr><td><code>"source"</code></td><td>No preview decorations; raw Markdown; CM6 syntax highlighting stays. Per-tab source mode in Basalt.</td></tr>
+  </table>
+  <p>Core glossary terms: <code>WYSIWYM</code>, <code>delimiter mark</code>, <code>mark hiding</code>, <code>syntax reveal</code>, <code>source mode</code>, <code>block widget</code>, <code>widget spec</code>, <code>block-widget kernel</code>, <code>decoration walk</code>.</p>
+</section>
+
+<section id="obsidian">
+  <h2>Obsidian's actual live-preview pipeline (recovered 1.14.4)</h2>
+  <h3>Syntax engine is not native typed Lezer Markdown</h3>
+  <p>Obsidian uses CM6 but registers <code>LJ = StreamLanguage.define(CodeMirror.getMode({}, { name:"hypermd" }))</code>. <code>gp</code> converts CM5 token classes to Lezer nodes; <code>Ep</code> attaches <code>tokenClassNodeProp</code> / <code>lineClassNodeProp</code>. Decorators read class strings. Restricted <code>OJ</code> is used for table cells. <code>syntaxTree</code> + <code>ensureSyntaxTree(state,to,timeout=50)</code> are CM6 APIs, but tree contents are token-class shaped, not typed Markdown semantics.</p>
+
+  <figure>
+    <svg viewBox="0 0 1100 330" role="img" aria-labelledby="obs-title">
+      <title id="obs-title">Obsidian live preview: CM5 hypermd stream parser bridged into Lezer, separate inline, line, block tiers, and separate reading renderer</title>
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#355cff"/></marker>
+        <marker id="arrowMuted" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#7a849a"/></marker>
+      </defs>
+      <rect class="boxMuted" x="20" y="55" width="150" height="64"/><text class="label" x="95" y="82" text-anchor="middle">Markdown source</text><text class="small" x="95" y="102" text-anchor="middle">CM6 doc</text>
+      <path class="arrow" d="M170 87H225"/>
+      <rect class="box" x="225" y="55" width="150" height="64"/><text class="label" x="300" y="82" text-anchor="middle">CM5 hypermd</text><text class="small" x="300" y="102" text-anchor="middle">stream parser</text>
+      <path class="arrow" d="M375 87H430"/>
+      <rect class="box" x="430" y="55" width="145" height="64"/><text class="label" x="502" y="82" text-anchor="middle">gp bridge</text><text class="small" x="502" y="102" text-anchor="middle">Lezer nodes</text>
+      <path class="arrow" d="M575 87H630"/>
+      <rect class="boxAccent" x="630" y="55" width="160" height="64"/><text class="label" x="710" y="82" text-anchor="middle">syntaxTree</text><text class="small" x="710" y="102" text-anchor="middle">+ viewport budget</text>
+      <path class="dim" d="M710 119V150"/><path class="dim" d="M710 150H250V175"/><path class="dim" d="M710 150H530V175"/><path class="dim" d="M710 150H820V175"/>
+      <rect class="box" x="150" y="175" width="200" height="72"/><text class="label" x="250" y="202" text-anchor="middle">z3 inline ViewPlugin</text><text class="small" x="250" y="222" text-anchor="middle">visibleRanges · conceal</text>
+      <rect class="box" x="430" y="175" width="200" height="72"/><text class="label" x="530" y="202" text-anchor="middle">q3 line ViewPlugin</text><text class="small" x="530" y="222" text-anchor="middle">line classes</text>
+      <rect class="box" x="720" y="175" width="200" height="72"/><text class="label" x="820" y="202" text-anchor="middle">block StateField</text><text class="small" x="820" y="222" text-anchor="middle">widgets · viewport+2KB</text>
+      <path class="arrow" d="M250 247V270H500V285"/><path class="arrow" d="M530 247V285"/><path class="arrow" d="M820 247V270H560V285"/>
+      <rect class="boxAccent" x="400" y="285" width="200" height="38"/><text class="label" x="500" y="309" text-anchor="middle">CM6 decorations → DOM</text>
+      <rect class="boxMuted" x="810" y="285" width="230" height="38"/><text class="small" x="925" y="309" text-anchor="middle">separate reading MarkdownRenderer</text>
+    </svg>
+    <figcaption>Obsidian: CM5→Lezer bridge + separate inline / line-class / block tiers + separate reading renderer. Historical compatibility, not minimality.</figcaption>
+  </figure>
+
+  <ul>
+    <li><code>livePreviewState</code>: <strong>ViewPlugin</strong> <code>{mousedown}</code>; recovered docs correct older “StateField” wording.</li>
+    <li><code>editorLivePreviewField</code>: boolean mode <code>StateField</code>, not block cache.</li>
+    <li>Block field uses <code>ensureSyntaxTree(viewport.to + 2000, 20)</code>; on parse miss maps; separate block construction is not explicitly visible-range capped; no document-size guard.</li>
+    <li>Ordinary rebuild triggers include tree changed, viewport changed, selection set, relevant transactions/effects; composition + mousedown map instead; selection normalization remaps concealed-range anchors/heads and dispatches corrected selection.</li>
+    <li>Widget reuse by content (<code>X3</code>, <code>setPos</code>, <code>noReuse</code>); incomplete table placeholder <code>isDocComplete</code> / <code>is-loading</code>.</li>
+  </ul>
+  <h3>Reading mode is separate</h3>
+  <p><code>MarkdownView</code> owns <code>editMode</code> + <code>previewMode</code>. Reading uses <code>MarkdownPreviewView</code> → <code>MarkdownRenderer</code> + <code>MarkdownPreviewRenderer</code> + worker + sanitized HTML + section pipeline + sorted post-processors. Obsidian plugins can add arbitrary JS rendering; Basalt deliberately cannot.</p>
+</section>
+
+<section id="basalt">
+  <h2>Basalt's actual live-preview pipeline</h2>
+  <p>One grammar → incremental Lezer tree → <code>WindowSyncPlugin</code> → <code>PreviewWindow</code> → <strong>one <code>iterateWindow</code> walk</strong> → one <code>RangeCollector</code> → <code>PreviewDecorationCache</code> → CM6 inline + block + atomic outputs → widget kernel.</p>
+
+  <figure>
+    <svg viewBox="0 0 1200 430" role="img" aria-labelledby="basalt-title">
+      <title id="basalt-title">Basalt live preview: single grammar, single windowed walk, one cache, two CM6 output tiers</title>
+      <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#355cff"/></marker></defs>
+      <rect class="boxMuted" x="20" y="35" width="160" height="62"/><text class="label" x="100" y="61" text-anchor="middle">Markdown source</text><text class="small" x="100" y="81" text-anchor="middle">unchanged</text>
+      <rect class="boxMuted" x="20" y="150" width="160" height="62"/><text class="label" x="100" y="176" text-anchor="middle">EditorView</text><text class="small" x="100" y="196" text-anchor="middle">visible + selection</text>
+      <path class="arrow" d="M180 66H245"/>
+      <rect class="box" x="245" y="35" width="180" height="62"/><text class="label" x="335" y="61" text-anchor="middle">windowedMarkdown</text><text class="small" x="335" y="81" text-anchor="middle">one grammar</text>
+      <path class="arrow" d="M425 66H485"/>
+      <rect class="box" x="485" y="35" width="160" height="62"/><text class="label" x="565" y="61" text-anchor="middle">Lezer tree</text><text class="small" x="565" y="81" text-anchor="middle">incremental</text>
+      <path class="arrow" d="M180 181H245"/>
+      <rect class="box" x="245" y="150" width="180" height="62"/><text class="label" x="335" y="176" text-anchor="middle">WindowSyncPlugin</text><text class="small" x="335" y="196" text-anchor="middle">setPreviewWindow</text>
+      <path class="arrow" d="M425 181H560V125"/>
+      <rect class="boxAccent" x="485" y="125" width="220" height="95"/><text class="label" x="595" y="153" text-anchor="middle">buildPreviewWindow</text><text class="small" x="595" y="174" text-anchor="middle">ONE iterateWindow pre-order</text><text class="small" x="595" y="192" text-anchor="middle">dispatchNodeCategory once</text>
+      <path class="arrow" d="M645 98H725"/>
+      <rect class="box" x="725" y="125" width="160" height="95"/><text class="label" x="805" y="153" text-anchor="middle">RangeCollector</text><text class="small" x="805" y="174" text-anchor="middle">no extra tree pass</text><text class="small" x="805" y="192" text-anchor="middle">4 output sets</text>
+      <path class="arrow" d="M885 172H945"/>
+      <rect class="boxAccent" x="945" y="125" width="220" height="95"/><text class="label" x="1055" y="153" text-anchor="middle">PreviewDecorationCache</text><text class="small" x="1055" y="174" text-anchor="middle">tree + style + coverage</text><text class="small" x="1055" y="192" text-anchor="middle">map vs rebuild</text>
+      <path class="dim" d="M1055 220V260H250V285"/><path class="dim" d="M1055 220V260H500V285"/><path class="dim" d="M1055 220V260H750V285"/><path class="dim" d="M1055 220V260H1000V285"/>
+      <rect class="box" x="160" y="285" width="180" height="72"/><text class="label" x="250" y="312" text-anchor="middle">block StateField</text><text class="small" x="250" y="332" text-anchor="middle">blockDecorations</text>
+      <rect class="box" x="410" y="285" width="180" height="72"/><text class="label" x="500" y="312" text-anchor="middle">inline ViewPlugin</text><text class="small" x="500" y="332" text-anchor="middle">visible-range filter</text>
+      <rect class="box" x="660" y="285" width="180" height="72"/><text class="label" x="750" y="312" text-anchor="middle">atomicRanges</text><text class="small" x="750" y="332" text-anchor="middle">conceal + widgets</text>
+      <rect class="box" x="910" y="285" width="180" height="72"/><text class="label" x="1000" y="312" text-anchor="middle">blockWidgetKernel</text><text class="small" x="1000" y="332" text-anchor="middle">CM6 DOM reuse</text>
+      <path class="arrow" d="M250 357V390H750V405"/><path class="arrow" d="M500 357V405"/><path class="arrow" d="M1000 357V390H750V405"/>
+      <rect class="boxAccent" x="600" y="405" width="150" height="20"/><text class="small" x="675" y="419" text-anchor="middle">CM6 DOM projection</text>
+    </svg>
+    <figcaption>Basalt: one walk; one cache; two output tiers; one renderer. Ordinary edits can map with no walk.</figcaption>
+  </figure>
+
+  <h3>One grammar</h3>
+  <ul>
+    <li><code>windowedMarkdown</code> + <code>createBasaltGrammar()</code>; no CM5 bridge; no second rendering parser.</li>
+    <li><code>SyntaxManifest</code>: <code>nodeNames</code>, optional grammar, <code>hiddenMarks</code>, policies, fixtures; plugin syntax registration; typed fenced blocks.</li>
+    <li><code>mark-hiding</code> derives hidden marks from registry. Custom nodes only for collisions/gaps; built-ins not renamed. ADR-026.</li>
+    <li>Rust <code>basalt-parser</code> / <code>basalt-vault</code> handles indexing/search/graph/backlinks/rename; not replacing Lezer rendering.</li>
+  </ul>
+
+  <h3>Window scope</h3>
+  <p><code>PreviewWindow</code> = visibleRanges + <strong>30-line overscan</strong> + every selection; 15-line hysteresis; clamped. <code>iterateWindow</code> uses <code>childAfter(from)</code>, skips non-overlap, stops at end, enters straddling nodes whole. Plain <code>tree.iterate({from,to})</code> would still visit siblings and is rejected. Only export/PDF uses <code>"document"</code> mode.</p>
+
+  <h3>One walk details</h3>
+  <p><code>buildPreviewWindow</code>: source shortcut → current tree / forced only for export-fixture → context → specs once → one pre-order walk → dispatch → fold in frontmatter fallback + heading-7 + tag scan over same window + sort → collector. Tag scan is line regex inside build; not another syntax-tree pass. Concealments deferred until <code>finish*</code>; hides inside widget replaces dropped.</p>
+  <p><strong>Output:</strong> <code>decorations</code>, <code>inlineDecorations</code>, <code>blockDecorations</code>, <code>atomicRanges</code>, <code>codeBlockRanges</code>, <code>window</code>, <code>complete</code>.</p>
+
+  <h3>Map vs rebuild</h3>
+  <p>Ordinary edits map all four sets through <code>ChangeDesc</code>; no tree walk. Rebuild on viewport, style/facet, render mode, focus, raw state, composition/pointer transitions, tree identity, relevant node-stack change, caret-sensitive selection, <code>touchesWidget</code>, forced effects. <code>sameRelevantTree</code> checks node names/stack at edit edges, not full text; widget content is protected separately. <code>shouldKeepPreviousBuild</code> avoids dropping visible blocks.</p>
+
+  <h3>IME / pointer / focus</h3>
+  <p><code>compositionField</code> mirrors <code>view.composing</code>; <code>pointerHoldField</code> tracks left-button drag; active pointer/composition maps instead of rebuilding; release rebuilds. Unfocused pane keeps rendered presentation. ADR-061 adds collapsed-selection + no-pointer-hold rules to prevent reflow.</p>
+
+  <h3>Windowed parse + idle</h3>
+  <p><code>windowedMarkdown</code> wraps same parser; <code>PARSE_LEAD_CHARS=2000</code>; viewport-from-zero and explicit full <code>ensureSyntaxTree</code> remain unbounded. No keystroke forced full parse. <code>ParsePublicationPlugin</code> idle-schedules bounded <code>ensureSyntaxTree</code> target + <code>rebuildPreview</code>; <code>PARSE_BUDGET_MS=20</code>; <code>FULL_PARSE_BUDGET_MS=300</code>; <code>PARSE_LOOKAHEAD_CHARS=2000</code>; no document-size threshold.</p>
+  <p>Partial tree: editing raw source fallback; reading <code>unparsedPlaceholder</code>; partial prefix decorated; <code>complete=false</code> rebuilds on tree growth. CM6 own bounded parse still exists.</p>
+
+  <h3>Block-widget kernel</h3>
+  <p><code>BlockWidgetSpec</code> declarative; <code>spec.parse</code> gets <code>BlockWidgetEnv</code>, not <code>EditorState</code>; <code>BlockWidget</code> implements <code>eq</code>, <code>updateDOM</code>, <code>estimatedHeight</code>, <code>ignoreEvent</code>, <code>destroy</code>; shared <code>blockWidgetKernel</code>; <code>WeakMap&lt;Element,Controller&gt;</code>; <code>specId+key+mode</code> checks; <code>ResizeObserver</code>; content caches. DOM reuse vs instance reuse are different.</p>
+
+  <h3>One renderer</h3>
+  <p><code>renderModeFacet</code> <code>"live"|"reading"|"source"</code>; same CM6 view/grammar/engine; <code>renderModeReading</code>; <code>readingExtensions</code>; read-only reading; PDF/search reuse; no second reading parser. <strong>Source mode is implemented, not just reserved.</strong></p>
+</section>
+
+<section id="single">
+  <h2>“Single walk” vs “single tier”</h2>
+  <table>
+    <tr><th>Claim</th><th>Verdict</th></tr>
+    <tr class="ok"><td>Basalt has one syntax-tree walk per rebuild.</td><td><span class="ok">Correct</span></td></tr>
+    <tr class="warn"><td>Basalt has one output tier.</td><td><span class="warn">Incorrect</span> — CM6 inline ViewPlugin + block StateField + atomicRanges + one cache.</td></tr>
+    <tr class="ok"><td>Basalt has one cache owner.</td><td><span class="ok">Correct</span> — <code>PreviewDecorationCache</code>.</td></tr>
+    <tr class="warn"><td>Obsidian has one walk.</td><td><span class="warn">Incorrect</span> — separate inline, line, block, and reading paths.</td></tr>
+    <tr class="ok"><td>Obsidian is more complicated because older.</td><td><span class="ok">Partly</span> — CM5 bridge + reading compatibility + plugins; but CM6 block StateField remains.</td></tr>
+  </table>
+  <p>Small regex/line passes inside Basalt's build are not extra syntax-tree passes. Separate `WindowSyncPlugin`, `ParsePublicationPlugin`, `inlineDecorations`, `blockWidgetKernel`, folding, and callout plugins are separate concerns, not duplicate construct dispatch.</p>
+</section>
+
+<section id="verdicts">
+  <h2>What Basalt does differently — correctness verdicts</h2>
+  <table>
+    <tr><th>Difference</th><th>Verdict</th><th>Why</th></tr>
+    <tr class="ok"><td>Typed grammar vs CM5 `hypermd` + Lezer bridge</td><td>Correct; Basalt ahead</td><td>No class-string re-derivation; typed constructs; plugin manifests.</td></tr>
+    <tr class="ok"><td>One walk vs Obsidian multi-walk</td><td>Correct</td><td>Removes cross-plugin ordering hazards and duplicate scans; no handler adds tree pass.</td></tr>
+    <tr class="warn"><td>Not single output tier</td><td>Correct with nuance</td><td>CM6 restriction; still one cache + one walk.</td></tr>
+    <tr class="ok"><td>Window scope + `iterateWindow`</td><td>Correct</td><td>O(window), not O(document); prevents `tree.iterate` trap.</td></tr>
+    <tr class="ok"><td>Cached mapping + explicit invalidation</td><td>Correct</td><td>Maps 4 sets; rebuilds on real invalidations; no dirty-range guessing.</td></tr>
+    <tr class="ok"><td>Windowed parse + idle publication</td><td>Correct</td><td>No blocking full parse on keystroke; bounded; partial-safe; no document-wide converge.</td></tr>
+    <tr class="ok"><td>Raw-source editing vs reading placeholder</td><td>Correct</td><td>Don't hide editable text; reading can reserve layout.</td></tr>
+    <tr class="ok"><td>Concealment + atomic ranges</td><td>Correct</td><td>Hidden runs no geometry; caret cannot land inside.</td></tr>
+    <tr class="warn"><td>Caret reveal</td><td>Mostly correct; gap</td><td>Focus + collapsed selection + span + no pointer hold; reading/source disabled. <strong>No selection normalization.</strong></td></tr>
+    <tr class="ok"><td>Composition + mousedown gating</td><td>Correct</td><td>Map under IME/drag; rebuild on release. Current code ahead of stale doc claims.</td></tr>
+    <tr class="ok"><td>Focus gating</td><td>Correct</td><td>Background pane stays rendered.</td></tr>
+    <tr class="ok"><td>Source / live / reading modes</td><td>Correct</td><td>Source raw + syntax; reading no reveal; same renderer; per-tab source. Stale “reserved” comments.</td></tr>
+    <tr class="ok"><td>One renderer</td><td>Correct</td><td>ADR-022; no separate Obsidian-style reading renderer.</td></tr>
+    <tr class="ok"><td>Block-widget kernel</td><td>Correct</td><td>CM6 lifecycle; host-owned; content keyed; safe reuse.</td></tr>
+    <tr class="warn"><td>Widget instance reuse vs DOM reuse</td><td>Correct with nuance</td><td>Obsidian instance + `setPos` + `noReuse`; Basalt `eq` + `updateDOM` + caches. Optimization, not correctness.</td></tr>
+    <tr class="ok"><td>No document-wide editing</td><td>Correct</td><td>One O(document) mode reserved for export; no second cache; no idle drain inside edit path.</td></tr>
+    <tr class="ok"><td>Rust off keystroke + one grammar</td><td>Correct</td><td>No Rust/WASM replacing Lezer; no stream bridge; Rust indexing separate.</td></tr>
+    <tr class="ok"><td>Safe plugin seam</td><td>Correct; less expressive</td><td>Declarative + WIT + sandbox vs arbitrary JS. Security tradeoff.</td></tr>
+    <tr class="ok"><td>Performance instrumentation</td><td>Correct</td><td>Counters + invariant tests + benchmarks; Obsidian no recovered equivalent.</td></tr>
+    <tr class="warn"><td>Feature gaps</td><td>Not necessarily architecture</td><td>Tables/links/hover/folds/settings vs pipeline correctness. Recheck current code.</td></tr>
+  </table>
+</section>
+
+<section id="constructs">
+  <h2>Construct coverage: Obsidian's 23-class list</h2>
+  <p><code>scripts/compare/constructs.mjs</code> brace-matches Obsidian <code>buildDeco</code>, finds body containing <code>formatting-header</code>, extracts <code>.has("...")</code>, maps to Basalt <code>case "..."</code> in <code>dispatch.ts</code>, and checks hand <code>MAP</code>. The list below is the recovered 1.14.4 list.</p>
+  <table>
+    <tr><th>Obsidian</th><th>Basalt equivalent</th></tr>
+    <tr><td><code>formatting</code></td><td><code>EmphasisMark</code>; typed inline marks; hidden marks</td></tr>
+    <tr><td><code>formatting-header</code></td><td><code>HeaderMark</code></td></tr>
+    <tr><td><code>formatting-quote</code></td><td><code>QuoteMark</code></td></tr>
+    <tr><td><code>formatting-list-ul</code></td><td><code>ListMark</code>, <code>ListItem</code>, lists</td></tr>
+    <tr><td><code>formatting-list-ol</code></td><td><code>ListMark</code>, <code>ListItem</code>, lists</td></tr>
+    <tr><td><code>formatting-task</code></td><td><code>Task</code>, <code>TaskMarker</code>, checkbox widget</td></tr>
+    <tr><td><code>formatting-link</code></td><td><code>LinkMark</code></td></tr>
+    <tr><td><code>formatting-link-start</code></td><td><code>LinkMark</code></td></tr>
+    <tr><td><code>formatting-link-end</code></td><td><code>LinkMark</code></td></tr>
+    <tr><td><code>formatting-embed</code></td><td><code>EmbedMark</code></td></tr>
+    <tr><td><code>link-has-alias</code></td><td><code>WikiLink</code> + alias rendering</td></tr>
+    <tr><td><code>link-alias-pipe</code></td><td><code>WikiLink</code> + alias rendering</td></tr>
+    <tr><td><code>quote-1</code></td><td><code>QuoteMark</code></td></tr>
+    <tr><td><code>image</code></td><td><code>Image</code>; media widget</td></tr>
+    <tr><td><code>link</code></td><td><code>WikiLink</code>, <code>Image</code>, bare links</td></tr>
+    <tr><td><code>hmd-codeblock</code></td><td><code>FencedCode</code>, <code>CodeBlock</code>, typed fences; code widget</td></tr>
+    <tr><td><code>hmd-embed</code></td><td><code>EmbedMark</code>, <code>WikiLink</code></td></tr>
+    <tr><td><code>hmd-internal-link</code></td><td><code>WikiLink</code></td></tr>
+    <tr><td><code>hmd-barelink</code></td><td>bare URL in <code>preview/links.ts</code></td></tr>
+    <tr><td><code>hmd-footnote</code></td><td><code>FootnoteRef</code>, <code>FootnoteMark</code>, <code>cm-footnote-def</code></td></tr>
+    <tr><td><code>hmd-escape-backslash</code></td><td><strong><code>Escape</code> + <code>handleEscapeNode</code></strong>; script says no rule → stale</td></tr>
+    <tr><td><code>math</code></td><td><code>InlineMath</code>, <code>BlockMath</code>, marks + widgets</td></tr>
+    <tr><td><code>string</code></td><td>code token color / syntax theme</td></tr>
+    <tr><td><code>url</code></td><td>bare URL / link rendering</td></tr>
+  </table>
+  <p><strong>Basalt-only in tool:</strong> <code>TaskQuery</code>, <code>Drawing</code>, <code>BlockId</code>, <code>Tag</code>, <code>Callout</code>, <code>HtmlBlock</code>. Actual HTML node is <code>HTMLBlock</code>. Callouts are line-decorated + header widget, not monolithic. Current dispatch also includes <code>FootnoteRef</code>, <code>BlockMath</code>, <code>BlockMathMark</code>, etc.</p>
+</section>
+
+<section id="tools">
+  <h2>What `scripts/compare` proves</h2>
+  <h3><code>constructs.mjs</code></h3>
+  <ul>
+    <li>Obsidian primary source recovered <code>entry.js</code>; <code>OBSIDIAN_RE</code>; 1.14.4 list.</li>
+    <li>Brace-matched <code>buildDeco</code>; filters <code>formatting-header</code>; extracts <code>.has</code>; min 20.</li>
+    <li>Basalt <code>dispatch.ts</code> <code>case</code> extraction; hand <code>MAP</code>; <code>null</code> = unmapped; <code>nodes: []</code> + where = intentional no counterpart.</li>
+    <li><code>--check</code> fails on drift/unmapped; writes <code>constructs.json</code>; reads <code>05-construct-rules.md</code>.</li>
+    <li><strong>Coverage guard, not pixel/selection/async/runtime proof.</strong> Current map drift: `hmd-escape-backslash`, `HtmlBlock`.</li>
+  </ul>
+  <h3><code>editor.mjs</code></h3>
+  <ul>
+    <li>Phase A capability crosswalk; Obsidian 1.14.4 `entry.js` + `app-1.14.4.css`; Basalt `packages/editor/src` + `apps/desktop/src/renderer`.</li>
+    <li>`FEATURES`, `MECHANISMS`; `both` / `obsidian-only` / `basalt-only` / `neither`; `--probe`; `--check`; generated `editor-crosswalk.json` + `03-editor-core.md`.</li>
+    <li>Regex/source presence, not runtime behavior. `—` must be re-probed. Presence counts across 7MB bundle vs source tree are not comparable.</li>
+  </ul>
+</section>
+
+<section id="stale">
+  <h2>Stale docs vs current code</h2>
+  <table>
+    <tr><th>Source</th><th>Issue</th><th>Current truth</th></tr>
+    <tr><td><code>docs/research/obsidian-editor-vs-basalt-2026-10.md</code></td><td>Says no composition gate, no source mode, no footnotes, no selection normalization, etc.</td><td>Composition + pointer + source + footnotes + block ids exist. <strong>Selection normalization still absent.</strong> ADRs 0120/0122/0123 amend 0012. Re-feature-check rest.</td></tr>
+    <tr><td><code>docs/research/obsidian-live-preview-vs-basalt.md</code></td><td>Historical Basalt gap measurements; says no composing, no placeholder, no map-on-miss, 1MB problem.</td><td>Current `live-preview.ts`, cache, windowed parser, reading placeholder, idle publication. Obsidian recovered evidence still useful.</td></tr>
+    <tr><td><code>render-mode.ts</code>, <code>GLOSSARY.md</code></td><td>`"source"` reserved / nothing decorated wording.</td><td>Source implemented; no preview decorations; syntax highlighting stays; per-tab source in controller.</td></tr>
+    <tr><td><code>preview-state.ts</code></td><td>"document-level StateField no longer exists"</td><td>`livePreviewField` exists but is <strong>window-scoped</strong>, not document-wide.</td></tr>
+    <tr><td><code>ADR-0012</code> original</td><td>single fused `StateField`</td><td>Amended by <strong>ADR-0120 two-tier</strong>, <strong>0122 cache</strong>, <strong>0123 viewport parse</strong>.</td></tr>
+    <tr><td>recovered Obsidian live-preview</td><td>older note saying `livePreviewState` StateField</td><td>`livePreviewState` is ViewPlugin; `editorLivePreviewField` is boolean mode field; block cache is separate anonymous StateField.</td></tr>
+    <tr><td><code>constructs.mjs</code></td><td>`hmd-escape-backslash` no rule; `HtmlBlock`</td><td>`Escape` + `handleEscapeNode`; `HTMLBlock`.</td></tr>
+  </table>
+</section>
+
+<section id="gaps">
+  <h2>Remaining correctness risks / gaps</h2>
+  <ol>
+    <li><strong>Selection normalization.</strong> Obsidian remaps selection across concealed ranges. Basalt has atomic ranges + invalidation, but no corrected-selection dispatch. Need multi-selection / edge / direction tests.</li>
+    <li><strong>Invalidation subtleties.</strong> Node-name stack + `touchesWidget` + `eq` is sound, but changes inside constructs must not leave stale inline marks. See `decoration-cache.test.ts`.</li>
+    <li><strong>Partial parse.</strong> Safe raw/reading fallback; no document-wide converge. CM6 bounded parse floor remains.</li>
+    <li><strong>Widget async identity.</strong> `eq` keys must include async-affecting fields; `noReuse` equivalent needs discipline.</li>
+    <li><strong>Plugin expressiveness.</strong> Safe but less powerful; not a correctness flaw.</li>
+    <li><strong>Tooling drift.</strong> Hand `MAP`, `BASALT_ONLY`, source comments, stale research. Compare scripts re-extract Obsidian, not semantic Basalt correctness.</li>
+    <li><strong>Feature gaps.</strong> Tables, links, hover, folds, settings, etc. Not proof pipeline is wrong.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>Bottom line</h2>
+  <p><strong>Do not reimplement WYSIWYM from scratch.</strong> Reuse CM6 + `windowedMarkdown` + `createBasaltGrammar` + `buildPreviewWindow` + `iterateWindow` + `PreviewDecorationCache` + `RangeCollector` + `blockWidgetKernel`. Do not add a second parser/renderer.</p>
+  <p><strong>Core design is architecturally correct.</strong> “Single walk” means one syntax-tree traversal, not one output tier. Highest-value next work: <span class="warn">selection normalization</span>, <span class="warn">construct tooling audit</span>, <span class="warn">stale-doc cleanup</span>.</p>
+</section>
+
+<section id="evidence">
+  <h2>Evidence</h2>
+  <h3>Basalt</h3>
+  <ul>
+    <li><code>packages/editor/src/preview/live-preview.ts</code>, <code>preview-decoration-cache.ts</code>, <code>mark-hiding.ts</code>, <code>composition.ts</code>, <code>pointer-hold.ts</code>, <code>render-mode.ts</code>, <code>unparsed-placeholder.ts</code></li>
+    <li><code>packages/editor/src/preview/collector/{walk,window,dispatch,range-collector,context,constants}.ts</code></li>
+    <li><code>packages/editor/src/syntax/{windowed-parser,registry,footnotes,block-ids}.ts</code></li>
+    <li><code>packages/editor/src/block-widgets/{registry,kernel,contract,probe}.ts</code>, <code>packages/editor/src/editor-groups.ts</code></li>
+    <li><code>apps/desktop/.../controller.ts</code>, <code>apps/plugins/sdk/wit/plugin.wit</code></li>
+    <li>ADRs: <code>docs/adr/editor/0012-editor-performance.md</code>, <code>0026-syntax-registry.md</code>, <code>0120</code>, <code>0122</code>, <code>0123</code>, <code>docs/adr/ui-layout/0022-single-renderer.md</code>, <code>0061-live-preview-interactions.md</code></li>
+    <li>Tests: <code>window-scope.test.ts</code>, <code>decoration-cache.test.ts</code>, <code>render-mode.test.ts</code>, <code>pointer-hold.test.ts</code>, <code>windowed-parser.test.ts</code></li>
+    <li>Tooling: <code>scripts/compare/constructs.mjs</code>, <code>scripts/compare/editor.mjs</code></li>
+    <li>Older research: <code>docs/research/obsidian-live-preview-vs-basalt.md</code>, <code>docs/research/obsidian-editor-vs-basalt-2026-10.md</code></li>
+  </ul>
+  <h3>Obsidian recovered</h3>
+  <p><code>/home/pranav/Projects/obsidian-bundle-recovered/recovered/modules/entry.js</code>, <code>recovered/inputs/app-1.14.4.css</code>, <code>subsystems/live-preview/</code>, <code>subsystems/parser-syntax/</code>, <code>subsystems/editor-core/</code>, <code>subsystems/markdown-renderer/</code>, <code>subsystems/markdown-view/</code>, <code>manifest.json</code>, <code>inventory.md</code>, <code>FINAL-AUDIT.md</code>.</p>
+  <p class="muted">Full source-level notes and line-anchor index: <a href="basalt-vs-obsidian-wysiwym-architecture.md">Markdown version</a>.</p>
+</section>
+</main>
+</body>
+</html>
