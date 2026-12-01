@@ -50,6 +50,7 @@
     "build:debug:quick:bench": "bun run build:addon:debug && bun run build:renderer:bench && bun run build:host",
     "bench:editor-isolation": "bun scripts/bench/run-editor-isolation.ts",
     "bench:scorecard": "bun scripts/bench/scorecard.ts",
+    "bench:prod": "bun scripts/bench/run-prod-bench.ts",
     "build:docs-web": "bun run --cwd apps/docs-web build",
     "deploy:docs-web": "bun run --cwd apps/docs-web deploy",
     "package:deb": "bun run --cwd apps/desktop package:deb",

@@ -1,0 +1,68 @@
+[chromium] switches=0 — disabled by BASALT_CHROMIUM_FLAGS=off
+[gpu] preference=auto node=default — platform default
+
+DevTools listening on ws://127.0.0.1:9222/devtools/browser/e4f9b270-bc2d-4f92-9d02-48c90aeaa4c9
+[Renderer] packaged index: /home/pranav/Projects/Basalt/apps/desktop/dist-packages/linux-unpacked/resources/app.asar/dist/renderer/index.html (exists=true)
+[gpu] active adapter: vendor=0x10de device=0x25a9 (2 reported)
+[Core] addon /home/pranav/Projects/Basalt/apps/desktop/dist-packages/linux-unpacked/resources/native/libbasalt.node
+Basalt native engine initialized (rayon threads: 15)
+[Core] ipc transport: {"binaryRequests":0,"boundaryBytes":0,"boundaryCopies":0,"bytesIn":0,"bytesOut":0,"cacheClones":0,"enabled":false,"requests":0}
+[plugin] no plugin manifests; host boot deferred
+[boot] status=cold_boot rust:boot_total=35.8ms rust:cache_header_check=0.0ms rust:load_config=0.0ms rust:load_workspace=0.1ms rust:watcher_setup=0.1ms rust:workspace_db_open=34.7ms
+[index] complete
+[Electron:ChildProcessGone] {
+  type: 'Utility',
+  reason: 'killed',
+  exitCode: 15,
+  serviceName: 'network.mojom.NetworkService',
+  name: 'Network Service'
+}
+[79947:1201/210203.337181:ERROR:content/browser/network_service_instance_impl.cc:652] Network service crashed or was terminated, restarting service.
+[CoreHost] core exited with code 15
+[Electron:ChildProcessGone] {
+  type: 'Utility',
+  reason: 'killed',
+  exitCode: 15,
+  serviceName: 'node.mojom.NodeService',
+  name: 'Basalt Core'
+}
+[79947:1201/210203.349016:ERROR:content/common/zygote/zygote_communication_linux.cc:313] Failed to send GetTerminationStatus message to zygote
+[79947:1201/210203.351901:ERROR:content/common/zygote/zygote_communication_linux.cc:313] Failed to send GetTerminationStatus message to zygote
+[Electron:RenderProcessGone] { reason: 'clean-exit', exitCode: 0 }
+[79947:1201/210203.356688:ERROR:content/browser/gpu/gpu_process_host.cc:1038] GPU process launch failed: error_code=1002
+[Electron:ChildProcessGone] {
+  type: 'GPU',
+  reason: 'launch-failed',
+  exitCode: 1002,
+  serviceName: 'GPU'
+}
+[79947:1201/210203.357950:ERROR:content/browser/gpu/gpu_process_host.cc:1038] GPU process launch failed: error_code=1002
+[Electron:ChildProcessGone] {
+  type: 'GPU',
+  reason: 'launch-failed',
+  exitCode: 1002,
+  serviceName: 'GPU'
+}
+[79947:1201/210203.359301:ERROR:content/browser/gpu/gpu_process_host.cc:1038] GPU process launch failed: error_code=1002
+[Electron:ChildProcessGone] {
+  type: 'GPU',
+  reason: 'launch-failed',
+  exitCode: 1002,
+  serviceName: 'GPU'
+}
+[79947:1201/210203.361146:ERROR:content/browser/gpu/gpu_process_host.cc:1038] GPU process launch failed: error_code=1002
+[Electron:ChildProcessGone] {
+  type: 'GPU',
+  reason: 'launch-failed',
+  exitCode: 1002,
+  serviceName: 'GPU'
+}
+[79947:1201/210203.362864:ERROR:content/browser/gpu/gpu_process_host.cc:1038] GPU process launch failed: error_code=1002
+[Electron:ChildProcessGone] {
+  type: 'GPU',
+  reason: 'launch-failed',
+  exitCode: 1002,
+  serviceName: 'GPU'
+}
+[79947:1201/210203.364034:ERROR:content/browser/gpu/gpu_process_host.cc:1038] GPU process launch failed: error_code=1002
+[79947:1201/210203.364072:FATAL:content/browser/gpu/gpu_data_manager_impl_private.cc:389] GPU process isn't usable. Goodbye.

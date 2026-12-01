@@ -15,6 +15,16 @@ summary, so an archived snapshot is the durable record of a perf gate.
 | 2026-11-27 | `editor-perf-after` | 25k generated notes | catastrophic editor bottlenecks removed; 2 ms dispatch and warm-switch gates still missed | [`2026-11-27-editor-perf-after/`](./2026-11-27-editor-perf-after/) |
 | 2026-11-27 | `pkg-bench-25k-v4` | 25k synthetic notes | 10/10 surfaces passed, 0 failed, 0 contaminated | [`2026-11-27-25k/`](./2026-11-27-25k/) |
 | 2026-11-27 | TTI, warm 954-note vault | 954 notes | single-launch boot report | [`2026-11-27-tti-954/`](./2026-11-27-tti-954/) |
+| 2026-12-01 | `chromium-flags` | small bench vault | both switch arms rejected: no idle reduction, GPU arm regressed 4–9× | [`2026-12-01-chromium-flags/`](./2026-12-01-chromium-flags/) |
+
+## Foreground frame cadence
+
+The harness passes `--disable-background-timer-throttling`,
+`--disable-renderer-backgrounding` and `--disable-backgrounding-occluded-windows`
+by default. Without them an unfocused window throttles rAF: editor rows fall
+back at 250 ms and canvas's bare `frame()` never resolves. Pass
+`--no-anti-throttle` only when the browser's background behaviour is itself the
+subject of the measurement.
 
 ## Running with a persistent report directory
 

@@ -10,6 +10,10 @@
  *   bun scripts/bench/memory-attribution.ts --vault /tmp/basalt-mem/vault-25k --label 25k-bench --bench all
  *   bun scripts/bench/memory-attribution.ts --vault /tmp/basalt-mem/empty-vault --label nogpu --arg --disable-gpu
  *
+ * The three Chromium anti-background-throttling flags are passed by default so
+ * frame-based surfaces keep a foreground rAF cadence. Pass `--no-anti-throttle`
+ * only when measuring the browser's background behaviour itself.
+ *
  * Release resource curve (idle → bench → post-benchmark idle), on the packaged
  * binary, waiting for the index before "idle" starts:
  *
@@ -41,6 +45,17 @@ import { basename, join, resolve } from "node:path";
  *  the suite's quiescence step. Only the env handoff is needed — no CLI arg. */
 const BENCH_GC_FLAG = "--js-flags=--expose-gc";
 
+/** Chromium throttles rAF and timers in a background or occluded window. The
+ *  surfaces measure dispatch → next painted frame, so throttling shows up as
+ *  250 ms `nextFrame()` fallbacks (editor) or a hung bare `frame()` (canvas).
+ *  Keep foreground cadence by default; `--no-anti-throttle` restores raw
+ *  browser behaviour when that is what is being measured. */
+const ANTI_THROTTLE_ARGS: readonly string[] = [
+  "--disable-background-timer-throttling",
+  "--disable-renderer-backgrounding",
+  "--disable-backgrounding-occluded-windows",
+];
+
 type Cli = {
   vault: string;
   label: string;
@@ -50,6 +65,8 @@ type Cli = {
   settle: number;
   seconds: number;
   bench: string | null;
+  /** Milliseconds to wait for a slow suite (canvas is >900 s at 1000 cards). */
+  benchTimeoutMs: number;
   /** Report file watched for completion; the summary unless a surface writes its own. */
   reportFile: string;
   gc: boolean;
@@ -64,6 +81,8 @@ type Cli = {
   /** Regex on the app log that must match before the idle phase starts (e.g. index done). */
   waitLog: string | null;
   env: Record<string, string>;
+  /** Suppress Chromium window-background throttling for frame-based surfaces. */
+  antiThrottle: boolean;
   args: string[];
 };
 
@@ -92,6 +111,10 @@ function parseCli(): Cli {
       i++;
     }
   }
+  const antiThrottle = !argv.includes("--no-anti-throttle");
+  const launchArgs = antiThrottle
+    ? Array.from(new Set([...ANTI_THROTTLE_ARGS, ...args]))
+    : args;
   return {
     vault: resolve(vault),
     label: get("label") ?? `${basename(vault)}-${Date.now()}`,
@@ -101,6 +124,7 @@ function parseCli(): Cli {
     settle: Number(get("settle") ?? 4),
     seconds: Number(get("seconds") ?? 5),
     bench: get("bench") ?? null,
+    benchTimeoutMs: Number(get("bench-timeout") ?? 900_000),
     reportFile: get("report-file") ?? DEFAULT_REPORT_FILE,
     gc: !argv.includes("--no-gc"),
     keep: argv.includes("--keep"),
@@ -111,7 +135,8 @@ function parseCli(): Cli {
     post: Number(get("post") ?? 60),
     waitLog: get("wait-log") ?? null,
     env,
-    args,
+    antiThrottle,
+    args: launchArgs,
   };
 }
 
@@ -540,7 +565,7 @@ async function main() {
       if (!binaryHasBench) throw new Error("runBench missing: build with VITE_BENCH=1");
       console.log(`[memory] starting bench:${cli.bench}`);
       await cdp.evaluate(`window.runBench(${JSON.stringify(cli.bench)})`);
-      const deadline = Date.now() + 900_000;
+      const deadline = Date.now() + cli.benchTimeoutMs;
       let finished = false;
       while (Date.now() < deadline) {
         await sleep(2000);
@@ -559,7 +584,7 @@ async function main() {
         // the post window showed the benchmark's memory and the bench window
         // showed nothing. Fail loudly instead of publishing a misaligned curve.
         throw new Error(
-          `benchmark ${cli.bench} did not finish within ${Math.round((Date.now() - (deadline - 900_000)) / 1000)}s`,
+          `benchmark ${cli.bench} did not finish within ${Math.round(cli.benchTimeoutMs / 1000)}s`,
         );
       }
       console.log("[memory] benchmark finished");
