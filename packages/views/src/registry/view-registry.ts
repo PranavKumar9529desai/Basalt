@@ -17,18 +17,25 @@ const PRIORITY_RANK: Record<ViewPriority, number> = { option: 0, builtin: 1, def
  */
 export class ViewRegistry {
   private views = new Map<string, ViewDescriptor>();
-  private _onDidChange = new Emitter<void>();
+  private _onDidChange: Emitter<void> | null = null;
+
+  // Built lazily: the module-level `viewRegistry` is constructed while shared
+  // chunks are still initializing, and `new Emitter()` on an uninitialized
+  // binding throws in a bundled cycle.
+  private emitter(): Emitter<void> {
+    return (this._onDidChange ??= new Emitter<void>());
+  }
 
   /** Event fired whenever views are registered or unregistered. */
-  readonly onDidChange: Event<void> = this._onDidChange.event;
+  readonly onDidChange: Event<void> = (listener) => this.emitter().event(listener);
 
   subscribe(listener: () => void): () => void {
-    const sub = this._onDidChange.event(listener);
+    const sub = this.emitter().event(listener);
     return () => sub.dispose();
   }
 
   private notify(): void {
-    this._onDidChange.fire();
+    this.emitter().fire();
   }
 
   register(view: ViewDescriptor): IDisposable {

@@ -22,10 +22,17 @@ export interface PendingComposerStep {
 
 let current: PendingComposerStep | null = null;
 let stopRect: (() => void) | null = null;
-const changeEmitter = new Emitter<void>();
+let changeEmitter: Emitter<void> | null = null;
+
+// Constructed on first use, not at module evaluation: the Emitter binding comes
+// from a shared chunk that can still be initializing when this module is
+// imported through a cycle, and `new` on an uninitialized binding throws.
+function emitter(): Emitter<void> {
+  return (changeEmitter ??= new Emitter<void>());
+}
 
 function publish(): void {
-  changeEmitter.fire();
+  emitter().fire();
 }
 
 function pad2(value: number): string {
@@ -178,6 +185,6 @@ export function setComposerMonth(month: Date): void {
 }
 
 export function subscribeComposerStep(listener: () => void): () => void {
-  const sub = changeEmitter.event(listener);
+  const sub = emitter().event(listener);
   return () => sub.dispose();
 }
