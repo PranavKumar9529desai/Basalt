@@ -63,6 +63,10 @@ describe("recorder", () => {
     try {
       lens.attach(view);
       expect(lens.isAttached()).toBe(true);
+      // A forced rebuild after attach makes widget `eq` calls happen inside the
+      // recording window on every Bun version, not only when the create-time
+      // parse happens to finish after attach.
+      view.dispatch({ effects: rebuildPreview.of(null) });
 
       view.dispatch({
         changes: { from: LENS_TABLE_DOC.length, insert: "x" },
