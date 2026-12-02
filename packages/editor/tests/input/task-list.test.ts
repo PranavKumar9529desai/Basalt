@@ -4,6 +4,10 @@ import { EditorView } from "@codemirror/view";
 
 import { createEditorExtensions } from "../../src/editor";
 import {
+  ensureCompleteParse,
+  forceCompleteParse,
+} from "../_helpers/force-complete-parse";
+import {
   dateEmoji,
   statusAriaLabel,
   statusStyle,
@@ -18,10 +22,13 @@ const MEDIUM_GLYPH = String.fromCodePoint(MEDIUM_CODE_POINT);
 function mountTaskLine(doc: string) {
   const parent = document.createElement("div");
   document.body.appendChild(parent);
-  const view = new EditorView({
-    state: EditorState.create({ doc, extensions: createEditorExtensions({}) }),
-    parent,
+  const state = EditorState.create({
+    doc,
+    extensions: createEditorExtensions({}),
   });
+  ensureCompleteParse(state);
+  const view = new EditorView({ state, parent });
+  forceCompleteParse(view);
   return { view, parent };
 }
 

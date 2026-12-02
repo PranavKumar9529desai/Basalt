@@ -7,6 +7,10 @@ import { renderTaskQueryResult } from "../../src/block-widgets/task-query-html";
 import { bindTaskQueryInteractions } from "../../src/block-widgets/task-query-interactions";
 import { parseTaskQuery } from "../../src/block-widgets/task-query-parser";
 import { createEditorExtensions } from "../../src/editor";
+import {
+  ensureCompleteParse,
+  forceCompleteParse,
+} from "../_helpers/force-complete-parse";
 import { parseTaskSignifiers } from "../../src/input/task-signifiers";
 import { TASK_SIGNIFIER_SCHEMA } from "../../src/input/task-signifier-schema";
 import { TASK_CHECKBOX_STYLE } from "../../src/styling/task-checkbox";
@@ -23,10 +27,13 @@ function codePoints(text: string | null | undefined): number[] {
 function mountTaskLine(doc: string) {
   const parent = document.createElement("div");
   document.body.appendChild(parent);
-  const view = new EditorView({
-    state: EditorState.create({ doc, extensions: createEditorExtensions({}) }),
-    parent,
+  const state = EditorState.create({
+    doc,
+    extensions: createEditorExtensions({}),
   });
+  ensureCompleteParse(state);
+  const view = new EditorView({ state, parent });
+  forceCompleteParse(view);
   return { view, parent };
 }
 

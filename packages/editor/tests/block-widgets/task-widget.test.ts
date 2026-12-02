@@ -6,6 +6,10 @@ import { createEditorExtensions } from "../../src/editor";
 import { taskQueryBlockSpec } from "../../src/block-widgets/task-query-widget";
 import type { DataState } from "../../src/block-widgets/registry";
 import { blockSource, blockUi } from "../_helpers/block-widget";
+import {
+  ensureCompleteParse,
+  forceCompleteParse,
+} from "../_helpers/force-complete-parse";
 import { renderTaskQueryResult } from "../../src/block-widgets/task-query-html";
 import { parseTaskQuery } from "../../src/block-widgets/task-query-parser";
 
@@ -215,13 +219,13 @@ async function mountTasksView(doc: string) {
   const runTasks = vi.fn().mockResolvedValue(TASK_RESULT);
   const parent = document.createElement("div");
   document.body.appendChild(parent);
-  const view = new EditorView({
-    state: EditorState.create({
-      doc,
-      extensions: createEditorExtensions({ runTasksQuery: runTasks }),
-    }),
-    parent,
+  const state = EditorState.create({
+    doc,
+    extensions: createEditorExtensions({ runTasksQuery: runTasks }),
   });
+  ensureCompleteParse(state);
+  const view = new EditorView({ state, parent });
+  forceCompleteParse(view);
   await vi.waitFor(() => {
     expect(parent.querySelector(".cm-task-toolbar")).not.toBeNull();
   });
@@ -232,13 +236,13 @@ async function mountTasksView(doc: string) {
 async function mountTableLiveView(doc: string) {
   const parent = document.createElement("div");
   document.body.appendChild(parent);
-  const view = new EditorView({
-    state: EditorState.create({
-      doc,
-      extensions: createEditorExtensions({}),
-    }),
-    parent,
+  const state = EditorState.create({
+    doc,
+    extensions: createEditorExtensions({}),
   });
+  ensureCompleteParse(state);
+  const view = new EditorView({ state, parent });
+  forceCompleteParse(view);
   await vi.waitFor(() => {
     expect(parent.querySelector("table.cm-table-rendered")).not.toBeNull();
   });
@@ -425,6 +429,7 @@ describe("```tasks block end-to-end through createEditorExtensions", () => {
       }),
       parent,
     });
+    forceCompleteParse(view);
     // Let the async widget fetch settle.
     await vi.waitFor(() => {
       expect(parent.innerHTML).toContain("cm-task-table-row");
@@ -451,6 +456,7 @@ describe("```tasks block end-to-end through createEditorExtensions", () => {
       }),
       parent,
     });
+    forceCompleteParse(view);
     await Promise.resolve();
     expect(parent.innerHTML).not.toContain("cm-task-item");
     expect(runTasks).not.toHaveBeenCalled();
@@ -469,6 +475,7 @@ describe("```tasks block end-to-end through createEditorExtensions", () => {
       }),
       parent,
     });
+    forceCompleteParse(view);
     await vi.waitFor(() => {
       expect(parent.querySelector(".cm-task-toolbar")).not.toBeNull();
     });

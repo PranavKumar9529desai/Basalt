@@ -5,9 +5,9 @@
  */
 import { EditorSelection, type SelectionRange } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { ensureSyntaxTree } from "@codemirror/language";
 import { createEditorExtensionGroups } from "../../src/editor-groups";
 import { setPreviewFocus } from "../../src/preview/live-preview";
+import { forceCompleteParse } from "./force-complete-parse";
 import {
   DEFAULT_EDITOR_SETTINGS,
   type EditorSettings,
@@ -67,7 +67,9 @@ export function buildKeymapEditor(
       ...groups.blockWidgets,
     ],
   });
-  ensureSyntaxTree(view.state, view.state.doc.length, 5000);
+  // Keymap suites assert rendered preview DOM as well as selections; a
+  // partial tree from state init would leave those decorations stale.
+  forceCompleteParse(view);
 
   activeView = view;
   return { view, parent, groups };

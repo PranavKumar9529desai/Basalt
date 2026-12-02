@@ -13,6 +13,7 @@ import { tableBlockSpec } from "../../src/block-widgets/table-widget";
 import { livePreviewPlugin } from "../../src/preview/live-preview";
 import { renderModeFacet } from "../../src/preview/render-mode";
 import { createEditorState } from "./parse-markdown";
+import { forceCompleteParse } from "./force-complete-parse";
 
 interface ProbeLike {
   node: string;
@@ -52,5 +53,7 @@ export function mountLensView(doc = LENS_TABLE_DOC) {
   });
   const host = document.createElement("div");
   document.body.appendChild(host);
-  return { view: new EditorView({ state, parent: host }), host };
+  const view = new EditorView({ state, parent: host });
+  forceCompleteParse(view);
+  return { view, host };
 }

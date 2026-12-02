@@ -6,6 +6,7 @@ import { defineBlockWidget, blockHostFacet } from "../../src/block-widgets/regis
 import { tableBlockSpec } from "../../src/block-widgets/table-widget";
 import { buildPreviewState } from "../../src/preview/collector";
 import { rebuildPreview } from "../../src/preview/live-preview";
+import { ensureCompleteParse } from "../_helpers/force-complete-parse";
 import { testMarkdownFixture } from "../_helpers/test-fixture";
 import { renderInlineText } from "../../src/markdown";
 import type { EditorConfig } from "../../src/types";
@@ -73,6 +74,9 @@ function mountEditor(doc: string, reading: boolean): Rendered {
     selection: { anchor: doc.indexOf("after") },
     extensions: reading ? readingExtensions(config) : createEditorExtensions(config),
   });
+  // ViewPlugin constructors read the tree at mount time. Finish the parse on
+  // the state first so task/inline decorations are built from the whole doc.
+  ensureCompleteParse(state);
   const view = new EditorView({ state });
   // Window-mode builds decorate from whatever tree exists at that instant.
   // CodeMirror's state-init parse uses a 20 ms budget, which can stop mid-doc

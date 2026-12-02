@@ -17,6 +17,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { readingExtensions } from "../../src/editor";
 import { previewBuildModeFacet } from "../../src/preview/live-preview";
+import { forceCompleteParse } from "../_helpers/force-complete-parse";
 import {
   buildKeymapEditor,
   destroyKeymapEditor,
@@ -137,6 +138,7 @@ describe("multi-line highlight — rendered DOM", () => {
       }),
       parent,
     });
+    forceCompleteParse(view);
     const mark = view.contentDOM.querySelector(
       ".cm-live-highlight.cm-live-highlight-yellow",
     );
@@ -207,6 +209,7 @@ describe("multi-line highlight — reading mode", () => {
       state: EditorState.create({ doc, extensions: [readingExtensions({})] }),
       parent,
     });
+    forceCompleteParse(view);
 
     // Same geometry as edit mode: the closer's line is merged away.
     expect(view.contentDOM.querySelectorAll(".cm-line")).toHaveLength(5);

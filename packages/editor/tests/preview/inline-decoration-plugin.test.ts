@@ -3,6 +3,10 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { createEditorExtensions } from "../../src/editor";
 import { inlineDecorations } from "../../src/preview/live-preview";
+import {
+  ensureCompleteParse,
+  forceCompleteParse,
+} from "../_helpers/force-complete-parse";
 
 const config = {
   onFetchLinks: async () => [],
@@ -11,12 +15,13 @@ const config = {
 };
 
 function mount(doc: string): EditorView {
-  const view = new EditorView({
-    state: EditorState.create({
-      doc,
-      extensions: createEditorExtensions(config),
-    }),
+  const state = EditorState.create({
+    doc,
+    extensions: createEditorExtensions(config),
   });
+  ensureCompleteParse(state);
+  const view = new EditorView({ state });
+  forceCompleteParse(view);
   document.body.appendChild(view.dom);
   return view;
 }
