@@ -41,6 +41,7 @@ bun run lint                   # oxlint + architecture, budget, comment, context
 bun run test:bounded -- <paths> # agent changes: exactly these test files
 bun run test:affected          # agent changes: test files in the push range
 bun run test:project -- <area> # agent changes: one registered area
+bun run verify:release         # release branches only: lint + typecheck + full suite (--opt-in)
 bun run test                   # CI-owned full suite (all projects); opt-in outside CI
 bun run lint:rust              # cargo clippy -D warnings + cargo test
 cd apps/desktop && bun run typecheck
@@ -53,7 +54,7 @@ bun run agent:dev              # launch isolated dev instance (detached, auto-di
 ```
 
 Agent changes run the bounded verification set; CI and the orchestrator own the one authoritative full suite — see [verification branches](./docs/conventions/testing.md#140-verification-branches).
-🚫 An agent change never runs the full suite; the orchestrator's one serial pass carries the explicit `--opt-in`.
+🚫 An agent change never runs the full suite; the orchestrator's one serial pass carries the explicit `--opt-in`. The one exception is `bun run verify:release` on a release branch before pushing a tag.
 
 Heavy commands (`test`, `lint:rust`, `build:app`, `build:debug:quick`) run under `scripts/with-limits.sh`; `BASALT_LIMITS=0` disables. Cargo is capped at 6 jobs in `.cargo/config.toml`. After an implementation step: `bun run lint` plus `bun run typecheck` in `apps/desktop`. Delegate worktrees get a real `bun install --frozen-lockfile` before lint or typecheck; symlinked `node_modules` is not a valid bootstrap.
 

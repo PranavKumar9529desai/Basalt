@@ -21,6 +21,14 @@ after merges settle.
 | Bounded — changed files | pre-push hook | `bun run test:affected` |
 | Bounded — one area | local verification | `bun run test:project -- <area>` |
 | Full suite (CI-owned, serial) | CI, then the orchestrator | `bun run test` in CI; `bun run test:full --opt-in` (or `BASALT_FULL_SUITE_OPT_IN=1`) for the orchestrator's one run |
+| Full suite (release gate, local) | release branch only | `bun run verify:release` — lint, desktop typecheck, then `bun test-command.ts full --opt-in` |
+
+`bun run verify:release` (the release-only `--opt-in` gate) is the one explicit
+exception for agents: run it locally before pushing a release branch or tag,
+so a failing full suite is found on the laptop instead of in CI. It is not part of ordinary agent changes
+or the pre-push hook, which stay bounded. Flaky failures found here are a
+release blocker until the underlying test is made deterministic — never fix
+them by deleting cases or relaxing assertions.
 
 `bun run test:bounded -- <paths>` runs exactly the named files,
 `bun run test:affected` selects changed files from the pre-push range, and
