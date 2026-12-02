@@ -317,7 +317,6 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         commands::save_base(a.path, a.content, st)
     }),
     sync_ep!("save_bookmarks", BookmarksArgs, (), |st, a| commands::save_bookmarks(st, a.data)),
-    sync_ep!("save_hotkeys", BookmarksArgs, (), |st, a| commands::save_hotkeys(st, a.data)),
     sync_ep!("save_calendar", SaveCalendarArgs, (), |st, a| {
         commands::save_calendar(a.path, a.model, st)
     }),
@@ -330,6 +329,7 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     sync_ep!("save_file_memento", SaveFileMementoArgs, (), |st, a| {
         commands::save_file_memento(a.path, a.memento, st)
     }),
+    sync_ep!("save_hotkeys", BookmarksArgs, (), |st, a| commands::save_hotkeys(st, a.data)),
     sync_ep!("save_kanban", SaveKanbanArgs, (), |st, a| {
         commands::save_kanban(a.path, a.board, st)
     }),

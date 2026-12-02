@@ -11,3 +11,4 @@ export * from "./dump-tree";
 export * from "./dump-decos";
 export * from "./test-fixture";
 export * from "./keymap-harness";
+export * from "./force-complete-parse";

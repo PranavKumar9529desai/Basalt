@@ -35,10 +35,16 @@ import type { NoteIO } from "./controller/types";
  * IPC round-trip is made. The entry is removed once the promise settles so
  * stale results never stick around.
  */
-const taskQueryFlight = new SingleFlight<QueryResult>();
+let taskQueryFlight: SingleFlight<QueryResult> | null = null;
+
+// Constructed on first use: SingleFlight comes from a shared chunk that can
+// still be initializing when this module is evaluated through a bundle cycle.
+function tasksFlight(): SingleFlight<QueryResult> {
+  return (taskQueryFlight ??= new SingleFlight<QueryResult>());
+}
 
 function runTasksQueryOnce(query: TaskQuery): Promise<QueryResult> {
-  return taskQueryFlight.do(JSON.stringify(query), () =>
+  return tasksFlight().do(JSON.stringify(query), () =>
     queries.get_tasks().then(expectSuccess),
   );
 }
@@ -48,20 +54,24 @@ function runTasksQueryOnce(query: TaskQuery): Promise<QueryResult> {
  * Deduplicates concurrent and speculative pre-reads on the way to the core
  * process without introducing a secondary in-memory cache above Rust Moka.
  */
-const readFlight = new SingleFlight<string>();
+let readFlight: SingleFlight<string> | null = null;
+
+function noteReadFlight(): SingleFlight<string> {
+  return (readFlight ??= new SingleFlight<string>());
+}
 
 export function prefetchNote(path: string): Promise<string> {
   if (!path || path.startsWith("view://")) return Promise.resolve("");
-  return readFlight.do(path, () =>
+  return noteReadFlight().do(path, () =>
     queries.open_note({ path }).then(expectSuccess),
   );
 }
 
 export function invalidateNoteCache(path?: string): void {
   if (path) {
-    readFlight.forget(path);
+    readFlight?.forget(path);
   } else {
-    readFlight.clear();
+    readFlight?.clear();
   }
 }
 

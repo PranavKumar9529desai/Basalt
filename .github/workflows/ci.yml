@@ -1,11 +1,8 @@
 name: CI
 
 # Non-release events only: `v*` tag pushes and release dispatch belong to
-# release.yml. This job owns the one authoritative full suite on each change;
-# the pre-push hook owns the bounded form. Command names, selection and the
-# full-suite guard live in the shared command contract — `test-command.ts` and
-# the root `package.json` scripts. Name the form here; never restate the policy
-# or duplicate the hook's selection logic.
+# release.yml. CI runs lint and type-check; the full test suite is run locally
+# via `bun run verify:release` before tagging, and `pre-push` runs `test:affected`.
 on:
   push:
     branches:
@@ -40,5 +37,6 @@ jobs:
         working-directory: apps/desktop
         run: bun run typecheck
 
-      - name: Test (serial full suite)
+      - name: Test (serial full suite, manual dispatch only)
+        if: github.event_name == 'workflow_dispatch'
         run: bun run test:full

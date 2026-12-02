@@ -16,23 +16,27 @@ import { foldSettingsExtensions } from "../../src/preview/folds";
 import { calloutFoldOwnership } from "../../src/preview/callouts";
 import { isFoldableLine } from "../../src/preview/folds";
 import { createEditorExtensionGroups } from "../../src/editor-groups";
+import {
+  ensureCompleteParse,
+  forceCompleteParse,
+} from "../_helpers/force-complete-parse";
 
 function makeView(doc: string, extra: Extension[] = []) {
   const parent = document.createElement("div");
   document.body.appendChild(parent);
-  const view = new EditorView({
-    parent,
-    state: EditorState.create({
-      doc,
-      extensions: [
-        markdown(),
-        codeFolding(),
-        foldIndicatorExtension,
-        calloutFoldOwnership,
-        ...extra,
-      ],
-    }),
+  const state = EditorState.create({
+    doc,
+    extensions: [
+      markdown(),
+      codeFolding(),
+      foldIndicatorExtension,
+      calloutFoldOwnership,
+      ...extra,
+    ],
   });
+  ensureCompleteParse(state);
+  const view = new EditorView({ parent, state });
+  forceCompleteParse(view);
   return { view, parent };
 }
 

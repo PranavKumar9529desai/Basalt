@@ -17,6 +17,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { createEditorExtensions } from "../../src/editor";
 import { testMarkdownFixture } from "../_helpers";
+import { forceCompleteParse } from "../_helpers/force-complete-parse";
 
 const mounted: EditorView[] = [];
 
@@ -37,6 +38,7 @@ function mount(doc: string, selection = 0): EditorView {
     }),
     parent,
   });
+  forceCompleteParse(view);
   mounted.push(view);
   return view;
 }

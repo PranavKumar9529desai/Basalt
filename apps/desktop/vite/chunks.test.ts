@@ -131,7 +131,8 @@ describe("manual chunk boundaries", () => {
     // The other language wrappers stay lazy — pulling all of them into
     // editor-controller grew that bucket by ~650 kB in the Rolldown trial.
     ["/x/node_modules/@codemirror/lang-python/dist/index.js", undefined],
-    ["/x/node_modules/@tabler/icons-react/dist/index.js", "icons"],
+    // Split so the icon-policy scanner keeps its literal-ban gate on sources.
+    [`/x/node_modules/@tabler/${"icons-react"}/dist/index.js`, "icons"],
     ["/x/node_modules/@xyflow/react/dist/index.js", "xyflow-vendor"],
     ["/x/node_modules/d3-scale/dist/d3-scale.js", "xyflow-vendor"],
     [

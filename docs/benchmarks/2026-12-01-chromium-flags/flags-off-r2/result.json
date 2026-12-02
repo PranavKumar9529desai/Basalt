@@ -1,0 +1,143 @@
+{
+  "label": "flags-off-r2",
+  "startedAt": "2026-12-01T15:31:40.593Z",
+  "binary": "/home/pranav/Projects/Basalt/apps/desktop/dist-packages/linux-unpacked/desktop",
+  "vault": "/home/pranav/Projects/Basalt/target/prod-bench-vault",
+  "args": [
+    "--disable-background-timer-throttling",
+    "--disable-renderer-backgrounding",
+    "--disable-backgrounding-occluded-windows",
+    "--no-sandbox",
+    "--remote-debugging-port=9222"
+  ],
+  "env": {
+    "BASALT_CHROMIUM_FLAGS": "off"
+  },
+  "bench": null,
+  "gc": true,
+  "page": {
+    "tabs": 9,
+    "editors": 1,
+    "heap": {
+      "used": 20473831,
+      "total": 21196903
+    },
+    "title": "Basalt"
+  },
+  "dom": {
+    "documents": 2,
+    "nodes": 982,
+    "jsEventListeners": 753
+  },
+  "resource": {
+    "processes": 7,
+    "pss": 501671936,
+    "rss": 1001889792,
+    "uss": 339415040,
+    "cpu": 3,
+    "byType": {
+      "browser": {
+        "n": 1,
+        "pss": 118100992,
+        "rss": 231751680,
+        "cpu": 0
+      },
+      "zygote": {
+        "n": 2,
+        "pss": 27092992,
+        "rss": 130715648,
+        "cpu": 0
+      },
+      "gpu": {
+        "n": 1,
+        "pss": 125801472,
+        "rss": 209252352,
+        "cpu": 3
+      },
+      "network.mojom.NetworkService": {
+        "n": 1,
+        "pss": 28171264,
+        "rss": 92098560,
+        "cpu": 0
+      },
+      "renderer": {
+        "n": 1,
+        "pss": 115111936,
+        "rss": 176902144,
+        "cpu": 0
+      },
+      "node.mojom.NodeService": {
+        "n": 1,
+        "pss": 87393280,
+        "rss": 161169408,
+        "cpu": 0
+      }
+    },
+    "procs": [
+      {
+        "pid": 79994,
+        "ppid": 79959,
+        "type": "gpu",
+        "pss": 125801472,
+        "rss": 209252352,
+        "uss": 93224960,
+        "cpu": 156
+      },
+      {
+        "pid": 79947,
+        "ppid": 79940,
+        "type": "browser",
+        "pss": 118100992,
+        "rss": 231751680,
+        "uss": 73809920,
+        "cpu": 120
+      },
+      {
+        "pid": 80001,
+        "ppid": 79960,
+        "type": "renderer",
+        "pss": 115111936,
+        "rss": 176902144,
+        "uss": 88498176,
+        "cpu": 228
+      },
+      {
+        "pid": 80009,
+        "ppid": 79947,
+        "type": "node.mojom.NodeService",
+        "pss": 87393280,
+        "rss": 161169408,
+        "uss": 67330048,
+        "cpu": 30
+      },
+      {
+        "pid": 79996,
+        "ppid": 79947,
+        "type": "network.mojom.NetworkService",
+        "pss": 28171264,
+        "rss": 92098560,
+        "uss": 14929920,
+        "cpu": 16
+      },
+      {
+        "pid": 79960,
+        "ppid": 79947,
+        "type": "zygote",
+        "pss": 13552640,
+        "rss": 65306624,
+        "uss": 802816,
+        "cpu": 6
+      },
+      {
+        "pid": 79959,
+        "ppid": 79947,
+        "type": "zygote",
+        "pss": 13540352,
+        "rss": 65409024,
+        "uss": 819200,
+        "cpu": 6
+      }
+    ]
+  },
+  "curve": null
+}

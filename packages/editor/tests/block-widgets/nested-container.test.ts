@@ -12,6 +12,10 @@ import { EditorState, type EditorState as EditorStateType } from "@codemirror/st
 import { EditorView } from "@codemirror/view";
 import { syntaxTree } from "@codemirror/language";
 import { createEditorExtensions } from "../../src/editor";
+import {
+  ensureCompleteParse,
+  forceCompleteParse,
+} from "../_helpers/force-complete-parse";
 import { buildPreviewState } from "../../src/preview/collector";
 import { setMermaidVaultTrust } from "../../src/block-widgets/mermaid-widget";
 import type { BlockSource } from "../../src/block-widgets/registry";
@@ -40,7 +44,11 @@ function mount(doc: string, overrides: Partial<EditorConfig> = {}) {
     selection: { anchor: anchorOf(doc) },
     extensions: createEditorExtensions(config(overrides)),
   });
+  ensureCompleteParse(state);
   const view = new EditorView({ state });
+  // Widget DOM is asserted synchronously after mount: finish the parse and
+  // rebuild the preview field so nested blocks are present under CI load.
+  forceCompleteParse(view);
   document.body.appendChild(view.dom);
   return view;
 }

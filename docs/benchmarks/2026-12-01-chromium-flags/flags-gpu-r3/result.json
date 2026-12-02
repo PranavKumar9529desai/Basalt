@@ -1,0 +1,128 @@
+{
+  "label": "flags-gpu-r3",
+  "startedAt": "2026-12-01T15:36:39.327Z",
+  "binary": "/home/pranav/Projects/Basalt/apps/desktop/dist-packages/linux-unpacked/desktop",
+  "vault": "/home/pranav/Projects/Basalt/target/prod-bench-vault",
+  "args": [
+    "--disable-background-timer-throttling",
+    "--disable-renderer-backgrounding",
+    "--disable-backgrounding-occluded-windows",
+    "--no-sandbox",
+    "--remote-debugging-port=9224"
+  ],
+  "env": {
+    "BASALT_EXPERIMENTAL_CHROMIUM_FLAGS": "in-process-gpu"
+  },
+  "bench": null,
+  "gc": true,
+  "page": {
+    "tabs": 9,
+    "editors": 1,
+    "heap": {
+      "used": 20645714,
+      "total": 21766258
+    },
+    "title": "Basalt"
+  },
+  "dom": {
+    "documents": 2,
+    "nodes": 956,
+    "jsEventListeners": 752
+  },
+  "resource": {
+    "processes": 6,
+    "pss": 4640326656,
+    "rss": 5036670976,
+    "uss": 4515549184,
+    "cpu": 1233,
+    "byType": {
+      "browser": {
+        "n": 1,
+        "pss": 4362539008,
+        "rss": 4468121600,
+        "cpu": 1034
+      },
+      "zygote": {
+        "n": 2,
+        "pss": 34213888,
+        "rss": 132591616,
+        "cpu": 0
+      },
+      "network.mojom.NetworkService": {
+        "n": 1,
+        "pss": 29560832,
+        "rss": 91787264,
+        "cpu": 0
+      },
+      "renderer": {
+        "n": 1,
+        "pss": 123305984,
+        "rss": 181116928,
+        "cpu": 197
+      },
+      "node.mojom.NodeService": {
+        "n": 1,
+        "pss": 90706944,
+        "rss": 163053568,
+        "cpu": 2
+      }
+    },
+    "procs": [
+      {
+        "pid": 82541,
+        "ppid": 82533,
+        "type": "browser",
+        "pss": 4362539008,
+        "rss": 4468121600,
+        "uss": 4324716544,
+        "cpu": 2487
+      },
+      {
+        "pid": 82604,
+        "ppid": 82561,
+        "type": "renderer",
+        "pss": 123305984,
+        "rss": 181116928,
+        "uss": 94777344,
+        "cpu": 704
+      },
+      {
+        "pid": 82612,
+        "ppid": 82541,
+        "type": "node.mojom.NodeService",
+        "pss": 90706944,
+        "rss": 163053568,
+        "uss": 69509120,
+        "cpu": 42
+      },
+      {
+        "pid": 82600,
+        "ppid": 82541,
+        "type": "network.mojom.NetworkService",
+        "pss": 29560832,
+        "rss": 91787264,
+        "uss": 14737408,
+        "cpu": 19
+      },
+      {
+        "pid": 82560,
+        "ppid": 82541,
+        "type": "zygote",
+        "pss": 19547136,
+        "rss": 66281472,
+        "uss": 10997760,
+        "cpu": 4
+      },
+      {
+        "pid": 82561,
+        "ppid": 82541,
+        "type": "zygote",
+        "pss": 14666752,
+        "rss": 66310144,
+        "uss": 811008,
+        "cpu": 4
+      }
+    ]
+  },
+  "curve": null
+}

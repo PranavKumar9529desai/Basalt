@@ -9,6 +9,7 @@ import {
 } from "../../src/editor";
 import { setCalloutRaw } from "../../src/preview/callout-raw";
 import { enclosingCallout } from "../../src/preview/callouts";
+import { rebuildPreview } from "../../src/preview/live-preview";
 import type { EditorConfig } from "../../src/types";
 
 /**
@@ -23,13 +24,22 @@ const dummyConfig: EditorConfig = {
   onOpenLink: () => {},
 };
 
+/** Decorations and callout ranges come from the Lezer tree. Force it to full
+ *  coverage before asserting, so a busy worker can't leave a partial tree. */
+function forceCompleteParse(view: EditorView): void {
+  ensureSyntaxTree(view.state, view.state.doc.length, 10_000);
+  view.dispatch({ effects: rebuildPreview.of(null) });
+}
+
 function mount(doc: string, anchor = 0) {
   const state = EditorState.create({
     doc,
     selection: { anchor },
     extensions: createEditorExtensions(dummyConfig),
   });
-  return new EditorView({ state });
+  const view = new EditorView({ state });
+  forceCompleteParse(view);
+  return view;
 }
 
 describe("callout rendering", () => {
@@ -123,6 +133,7 @@ describe("callout rendering", () => {
       ],
     });
     const view = new EditorView({ state });
+    forceCompleteParse(view);
     document.body.appendChild(view.dom);
     view.dom
       .querySelector(".cm-line.cm-callout")

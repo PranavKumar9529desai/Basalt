@@ -86,22 +86,33 @@ export const workspaceSnapshotWriter = createWorkspaceSnapshotWriter({
   prepare: harvestViewStates,
 });
 
-useRecentsStore.subscribe(() => workspaceSnapshotWriter.schedule());
-useTemplatePickerStore.subscribe(() => workspaceSnapshotWriter.schedule());
-useGraphPersistedStatesStore.subscribe((state, prev) => {
-  if (state.states !== prev.states) workspaceSnapshotWriter.schedule();
-});
-useVaultTreeStore.subscribe((state, prev) => {
-  if (state.openFolders !== prev.openFolders) {
-    workspaceSnapshotWriter.schedule();
-  }
-});
+let subscriptionsInstalled = false;
+
+// Installed from the boot path, not at module evaluation: these stores live in
+// feature chunks that can still be initializing when this shared module is
+// imported through a bundle cycle, and `.subscribe` on an uninitialized export
+// throws before React mounts.
+export function installWorkspaceSnapshotSubscriptions(): void {
+  if (subscriptionsInstalled) return;
+  subscriptionsInstalled = true;
+  useRecentsStore.subscribe(() => workspaceSnapshotWriter.schedule());
+  useTemplatePickerStore.subscribe(() => workspaceSnapshotWriter.schedule());
+  useGraphPersistedStatesStore.subscribe((state, prev) => {
+    if (state.states !== prev.states) workspaceSnapshotWriter.schedule();
+  });
+  useVaultTreeStore.subscribe((state, prev) => {
+    if (state.openFolders !== prev.openFolders) {
+      workspaceSnapshotWriter.schedule();
+    }
+  });
+}
 
 export function withHydrationLock<T>(fn: () => T): T {
   return workspaceSnapshotWriter.runWhileHydrating(fn);
 }
 
 export function initWorkspaceSnapshot(snapshot?: WorkspaceSnapshot): void {
+  installWorkspaceSnapshotSubscriptions();
   workspaceSnapshotWriter.runWhileHydrating(() => {
     workspaceSnapshotWriter.reset();
     useRecentsStore.getState().setRecents(snapshot?.recentFiles ?? []);

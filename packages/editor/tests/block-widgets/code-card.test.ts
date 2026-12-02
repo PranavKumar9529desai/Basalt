@@ -5,9 +5,11 @@
  * stack of line strips.
  */
 import { EditorState, type Extension } from "@codemirror/state";
+import { ensureSyntaxTree } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createEditorExtensions, readingExtensions } from "../../src/editor";
+import { rebuildPreview } from "../../src/preview/live-preview";
 import type { EditorConfig } from "../../src/types";
 
 const DOC = "before\n\n```js\nconst answer = 42;\n```\n\nafter";
@@ -23,6 +25,14 @@ function config(overrides: Partial<EditorConfig> = {}): EditorConfig {
   };
 }
 
+/** Publish a complete Lezer tree before DOM assertions. CM6's 20 ms parse at
+ *  state creation can return a partial tree under full-suite CPU contention,
+ *  which leaves the card/window undecorated. */
+function forceCompleteParse(view: EditorView): void {
+  ensureSyntaxTree(view.state, view.state.doc.length, 10_000);
+  view.dispatch({ effects: rebuildPreview.of(null) });
+}
+
 function mount(doc: string, extensions: Extension[]) {
   const parent = document.createElement("div");
   document.body.appendChild(parent);
@@ -30,6 +40,7 @@ function mount(doc: string, extensions: Extension[]) {
     state: EditorState.create({ doc, extensions }),
     parent,
   });
+  forceCompleteParse(view);
   mounted.push(view);
   return view;
 }

@@ -1,0 +1,3 @@
+[memory] launched flags-default-r1 pid=80311 vault=/home/pranav/Projects/Basalt/target/prod-bench-vault
+[memory] args present in main cmdline: --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows --no-sandbox --remote-debugging-port=9222
+[memory] No CDP page target on http://127.0.0.1:9222 — start the app with CDP enabled (bun run dev opens 9222; BASALT_CDP_PORT overrides)

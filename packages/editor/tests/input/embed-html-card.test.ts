@@ -1,9 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
+import { ensureSyntaxTree } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { createEditorExtensions, readingExtensions } from "../../src";
 import { isHtmlWidgetTarget } from "../../src/preview/html-card";
+import { rebuildPreview } from "../../src/preview/live-preview";
 import { focusPreview } from "../_helpers/keymap-harness";
+
+/** The embed card is a tree-derived widget; publish a full tree before the
+ *  DOM assertions so a partial create-time parse can't hide the card. */
+function forceCompleteParse(view: EditorView): void {
+  ensureSyntaxTree(view.state, view.state.doc.length, 10_000);
+  view.dispatch({ effects: rebuildPreview.of(null) });
+}
 
 /** Mount a reading-mode view: the media plugin plus the two facets it reads. */
 function mountReading(
@@ -27,6 +36,7 @@ function mountReading(
     }),
     parent,
   });
+  forceCompleteParse(view);
   return { view, parent };
 }
 
@@ -139,6 +149,7 @@ describe("html widget card — live preview", () => {
       }),
       parent,
     });
+    forceCompleteParse(view);
 
     const card = view.dom.querySelector(".cm-embed-html-card");
     expect(card).not.toBeNull();
