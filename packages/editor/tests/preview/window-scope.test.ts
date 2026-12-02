@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import type { EditorState } from "@codemirror/state";
 import { EditorState as State, Transaction } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
-import { syntaxTree } from "@codemirror/language";
+import { ensureSyntaxTree, syntaxTree } from "@codemirror/language";
 import { createEditorState } from "../_helpers/parse-markdown";
 import { generateShapedDoc } from "../../src/perf/layout-probe";
 import { iterateWindow } from "../../src/preview/collector/window";
@@ -36,10 +36,19 @@ const widgets = commonBlockWidgetExtensions({
   runTasksQuery: async () => ({ rows: [] }) as never,
 });
 
+/** Publish a full Lezer tree so window assertions measure the same parse on
+ *  every run; CM6's 20 ms create-time budget can leave a partial tree. */
+function completeTree(state: EditorState): EditorState {
+  ensureSyntaxTree(state, state.doc.length, 10_000);
+  return state.update({}).state;
+}
+
 function stateFor(doc: string): EditorState {
-  return createEditorState(doc, {
-    extensions: [livePreviewPlugin, ...widgets],
-  });
+  return completeTree(
+    createEditorState(doc, {
+      extensions: [livePreviewPlugin, ...widgets],
+    }),
+  );
 }
 
 function intersectFilter(
@@ -97,10 +106,12 @@ function typeBesideWidget(sizeBytes: number) {
     throw new Error("fixture has no table inside the preview window");
   }
 
-  const state = createEditorState(doc, {
-    selection: caret,
-    extensions: [livePreviewPlugin, ...widgets],
-  });
+  const state = completeTree(
+    createEditorState(doc, {
+      selection: caret,
+      extensions: [livePreviewPlugin, ...widgets],
+    }),
+  );
   const host = document.createElement("div");
   document.body.appendChild(host);
   const view = new EditorView({ state, parent: host });

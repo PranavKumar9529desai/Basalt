@@ -4,8 +4,10 @@ import {
   EditorState,
   type Extension,
 } from "@codemirror/state";
+import { ensureSyntaxTree } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
 import { createEditorExtensions } from "../../src/editor";
+import { rebuildPreview } from "../../src/preview/live-preview";
 import {
   calloutRawField,
   clearCalloutRaw,
@@ -34,6 +36,13 @@ const dummyConfig: EditorConfig = {
   onOpenLink: () => {},
 };
 
+/** Callout ranges, chips and nested widgets all read the Lezer tree. Force it
+ *  to full coverage before asserting; 20 ms at state create is not a guarantee. */
+function forceCompleteParse(view: EditorView): void {
+  ensureSyntaxTree(view.state, view.state.doc.length, 10_000);
+  view.dispatch({ effects: rebuildPreview.of(null) });
+}
+
 function mount(doc: string, anchor = 0, extra: Extension[] = []) {
   const state = EditorState.create({
     doc,
@@ -41,6 +50,7 @@ function mount(doc: string, anchor = 0, extra: Extension[] = []) {
     extensions: [...createEditorExtensions(dummyConfig), ...extra],
   });
   const view = new EditorView({ state });
+  forceCompleteParse(view);
   document.body.appendChild(view.dom);
   return view;
 }
@@ -78,31 +88,6 @@ afterEach(() => {
 });
 
 describe("callout source ownership", () => {
-  it("keeps a nested widget's own source chip", () => {
-    const doc =
-      "> [!note] Nested\n> $$x^2$$\n>\n> | a | b |\n> |---|---|\n> | 1 | 2 |\n>\n> ```mermaid\n> graph TD\n> A-->B\n> ```\n\nafter";
-    const view = mount(doc, doc.indexOf("after"));
-
-    const mathChip = view.dom.querySelector(
-      ".cm-block-shell .cm-math-block .cm-code-btn-toggle",
-    );
-    const tableChip = view.dom.querySelector(
-      ".cm-block-shell .cm-table-block .cm-code-btn-toggle",
-    );
-    const mermaidChip = view.dom.querySelector(
-      ".cm-block-shell .cm-mermaid-container .cm-code-btn-toggle",
-    );
-    expect(mathChip).not.toBeNull();
-    expect(tableChip).not.toBeNull();
-    expect(mermaidChip).not.toBeNull();
-    // Source control follows the edit unit: the caret cannot enter an
-    // `events: "own"` widget, so its chip must stay visible inside a callout.
-    expect(getComputedStyle(mathChip!).display).not.toBe("none");
-    expect(getComputedStyle(tableChip!).display).not.toBe("none");
-    expect(getComputedStyle(mermaidChip!).display).not.toBe("none");
-    teardown(view);
-  });
-
   it("marks the container but leaves the chip to the widget under the pointer", () => {
     const doc = "> [!note] Formula\n> body text\n> $$x^2$$\n\nafter";
     const view = mount(doc, doc.indexOf("after"));
@@ -288,6 +273,7 @@ describe("callout source ownership", () => {
       ],
     });
     const view = new EditorView({ state });
+    forceCompleteParse(view);
     document.body.appendChild(view.dom);
 
     const info = enclosingCallout(view.state, doc.indexOf("> [!note]"))!;

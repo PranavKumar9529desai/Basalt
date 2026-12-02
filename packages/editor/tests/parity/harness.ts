@@ -1,9 +1,11 @@
+import { forceParsing } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { createEditorExtensions, readingExtensions } from "../../src/editor";
 import { defineBlockWidget, blockHostFacet } from "../../src/block-widgets/registry";
 import { tableBlockSpec } from "../../src/block-widgets/table-widget";
 import { buildPreviewState } from "../../src/preview/collector";
+import { rebuildPreview } from "../../src/preview/live-preview";
 import { testMarkdownFixture } from "../_helpers/test-fixture";
 import { renderInlineText } from "../../src/markdown";
 import type { EditorConfig } from "../../src/types";
@@ -72,6 +74,18 @@ function mountEditor(doc: string, reading: boolean): Rendered {
     extensions: reading ? readingExtensions(config) : createEditorExtensions(config),
   });
   const view = new EditorView({ state });
+  // Window-mode builds decorate from whatever tree exists at that instant.
+  // CodeMirror's state-init parse uses a 20 ms budget, which can stop mid-doc
+  // under full-suite CPU contention; nodes past that frontier (nested block
+  // math, callout tables, footnote refs) are absent from the collector. Parse
+  // the rest synchronously, let forceParsing commit the advanced tree, then
+  // rebuild decorations before the DOM is asserted.
+  if (!forceParsing(view, view.state.doc.length, 10_000)) {
+    throw new Error(
+      `[parity harness] Lezer parse did not reach end of document: ${JSON.stringify(doc)}`,
+    );
+  }
+  view.dispatch({ effects: rebuildPreview.of(null) });
   return {
     el: view.dom as HTMLElement,
     unhandled: new Set(),
@@ -92,7 +106,7 @@ function mountTable(markdown: string, header: boolean): Rendered {
     renderMode: "reading",
     extensions: [defineBlockWidget(tableBlockSpec), blockHostFacet.of(host)],
   }).state;
-  const preview = buildPreviewState(state, false);
+  const preview = buildPreviewState(state, false, 10_000);
   const view = new EditorView({ state });
   let el: HTMLElement | null = null;
   preview.decorations.between(0, state.doc.length, (_from, _to, deco) => {

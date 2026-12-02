@@ -5,6 +5,7 @@
  * not the cache's wiring or elapsed time.
  */
 import { describe, expect, it } from "vitest";
+import { ensureSyntaxTree } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
 import type { Extension } from "@codemirror/state";
 import {
@@ -30,6 +31,13 @@ const widgets = commonBlockWidgetExtensions({
   runTasksQuery: async () => ({ rows: [] }) as never,
 });
 
+/** Build decorations from a complete tree, not the 20 ms prefix CM6 produced
+ *  at state creation; otherwise table/widget DOM assertions flake under load. */
+function forceCompleteParse(view: EditorView): void {
+  ensureSyntaxTree(view.state, view.state.doc.length, 10_000);
+  view.dispatch({ effects: rebuildPreview.of(null) });
+}
+
 function mount(doc: string, extra: Extension[] = []): EditorView {
   const state = createEditorState(doc, {
     extensions: [livePreviewPlugin, ...widgets, ...extra],
@@ -37,6 +45,7 @@ function mount(doc: string, extra: Extension[] = []): EditorView {
   const parent = document.createElement("div");
   document.body.appendChild(parent);
   const view = new EditorView({ state, parent });
+  forceCompleteParse(view);
   view.dispatch({
     effects: setPreviewWindow.of({
       window: { from: 0, to: doc.length },

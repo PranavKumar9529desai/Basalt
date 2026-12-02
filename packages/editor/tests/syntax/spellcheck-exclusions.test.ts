@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
+import { ensureSyntaxTree } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import {
@@ -17,9 +18,10 @@ import {
   buildSpellcheckExclusionDecorations,
   isPositionSpellcheckExcluded,
 } from "../../src/syntax/spellcheck-exclusions";
+import { rebuildPreview } from "../../src/preview/live-preview";
 
 function createTestView(doc: string, spellcheck = true): EditorView {
-  return new EditorView({
+  const view = new EditorView({
     state: EditorState.create({
       doc,
       extensions: [
@@ -31,6 +33,10 @@ function createTestView(doc: string, spellcheck = true): EditorView {
     }),
     parent: document.body,
   });
+  // Exclusions are tree-derived; a partial tree silently drops some ranges.
+  ensureSyntaxTree(view.state, view.state.doc.length, 10_000);
+  view.dispatch({ effects: rebuildPreview.of(null) });
+  return view;
 }
 
 function excludedSlices(view: EditorView): string[] {

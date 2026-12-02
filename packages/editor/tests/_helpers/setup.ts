@@ -7,6 +7,11 @@ import "./assert-decorations";
 // termination-probe.ts.
 import "./termination-probe";
 
+// Do not mock PARSE_BUDGET_MS here. CM6 parses 20 ms at `EditorState.create`
+// with a hardcoded budget of its own; the production constant only drives the
+// idle catch-up pass and is pinned by block-widget-field.test.ts. Tests that
+// assert on decorations force a complete tree locally with `ensureSyntaxTree`.
+
 // jsdom lacks requestIdleCallback, which the editor's PreviewScheduler uses.
 // Polyfill it to run the callback synchronously-ish via a macrotask.
 if (typeof globalThis.requestIdleCallback !== "function") {

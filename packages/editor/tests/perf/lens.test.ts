@@ -17,9 +17,16 @@ import {
   resetMeasureSites,
   setMeasuresEnabled,
 } from "../../src/perf/lens/measures";
-import { LENS_TABLE_DOC, mountLensView } from "../_helpers/lens-view";
+import {
+  LENS_TABLE_DOC,
+  mountLensView as mountRawLensView,
+} from "../_helpers/lens-view";
+import { ensureSyntaxTree } from "@codemirror/language";
 import { generateShapedDoc } from "../../src/perf/layout-probe";
-import { setPreviewWindow } from "../../src/preview/live-preview";
+import {
+  rebuildPreview,
+  setPreviewWindow,
+} from "../../src/preview/live-preview";
 import { flushFrame } from "../../src/perf/lens/frame";
 import {
   endSpan,
@@ -33,6 +40,16 @@ import {
   widgetDomReuse,
   widgetEqHitRate,
 } from "../../src/perf/rebuild-stats";
+
+/** Widgets (and their identity-hit counters) only exist once the tree covers
+ *  the doc. Force it before the keystroke so `eqHits` is independent of how far
+ *  CM6's 20 ms create-time parse got under load. */
+function mountLensView(doc = LENS_TABLE_DOC) {
+  const mounted = mountRawLensView(doc);
+  ensureSyntaxTree(mounted.view.state, mounted.view.state.doc.length, 10_000);
+  mounted.view.dispatch({ effects: rebuildPreview.of(null) });
+  return mounted;
+}
 
 afterEach(() => {
   lens.detach();
