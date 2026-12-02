@@ -42,3 +42,10 @@ jobs:
 
       - name: Test (serial full suite)
         run: bun run test:full
+
+      - name: Print test failure summary
+        if: failure()
+        run: |
+          if [ -f .basalt/test-command/latest.log ]; then
+            grep -anE "Test Files|Tests  |FAIL |AssertionError|RUN_" .basalt/test-command/latest.log | tail -n 80 || true
+          fi
