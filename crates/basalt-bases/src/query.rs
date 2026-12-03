@@ -5,7 +5,7 @@
 //! module only orchestrates.
 
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use basalt_parser::query::Expr;
 use basalt_tables::{build_page_row_full, eval_with_scope, EvalCtx, PageRow, Value};
@@ -53,6 +53,14 @@ pub struct BaseRow {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub is_folder: Option<bool>,
+    /// Immediate files and subfolders inside a folder row, excluding hidden entries and self `.base`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub child_count: Option<u32>,
+    /// Up to three immediate file paths in natural display order for folder card previews.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub preview_children: Option<Vec<String>>,
 }
 
 /// A per-row failure. One malformed row never aborts the query.
@@ -116,9 +124,15 @@ pub struct BaseResult {
     pub backing_base_path: Option<String>,
 }
 
+pub(crate) struct FolderCandidateSummary {
+    pub child_count: u32,
+    pub preview_children: Vec<String>,
+}
+
 pub(crate) struct CandidateRow {
     pub row: PageRow,
     pub is_folder: bool,
+    pub folder_summary: Option<FolderCandidateSummary>,
 }
 
 /// Run a Base query and return a single page.
@@ -160,6 +174,7 @@ pub fn run_base_with_search(
             Ok(row) => candidates.push(CandidateRow {
                 row,
                 is_folder: false,
+                folder_summary: None,
             }),
             Err(error) => errors.push(BaseRowError {
                 path: path.to_string(),
@@ -175,6 +190,7 @@ pub fn run_base_with_search(
             Ok(row) => candidates.push(CandidateRow {
                 row,
                 is_folder: false,
+                folder_summary: None,
             }),
             Err(error) => errors.push(BaseRowError {
                 path: asset.path.clone(),
@@ -263,11 +279,11 @@ pub(crate) fn evaluate_base(
             .collect::<Result<_, BaseError>>()?
     };
 
-    let mut folder_paths = HashSet::new();
+    let mut folder_summaries: HashMap<String, Option<FolderCandidateSummary>> = HashMap::new();
     let mut matched: Vec<(Vec<Value>, PageRow, basalt_tables::Scope)> = Vec::new();
     for candidate in candidates {
         if candidate.is_folder {
-            folder_paths.insert(candidate.row.path.clone());
+            folder_summaries.insert(candidate.row.path.clone(), candidate.folder_summary);
         }
         let row = candidate.row;
         let ctx = EvalCtx::PageWithThis {
@@ -297,8 +313,8 @@ pub(crate) fn evaluate_base(
     }
 
     matched.sort_by(|(left_keys, left_row, _), (right_keys, right_row, _)| {
-        let left_is_folder = folder_paths.contains(&left_row.path);
-        let right_is_folder = folder_paths.contains(&right_row.path);
+        let left_is_folder = folder_summaries.contains_key(&left_row.path);
+        let right_is_folder = folder_summaries.contains_key(&right_row.path);
         if !has_explicit_sort {
             let folder_ord = right_is_folder.cmp(&left_is_folder);
             if folder_ord != Ordering::Equal {
@@ -390,7 +406,7 @@ pub(crate) fn evaluate_base(
     if start < end {
         for (group_id, index) in &grouped[start..end] {
             let (_, row, scope) = &limited[*index];
-            let is_folder = folder_paths.contains(&row.path);
+            let is_folder = folder_summaries.contains_key(&row.path);
             let ctx = EvalCtx::PageWithThis {
                 page: row,
                 this: &this,
@@ -410,6 +426,14 @@ pub(crate) fn evaluate_base(
                 };
                 cells.insert(column.id.clone(), value);
             }
+            let (child_count, preview_children) = match folder_summaries.get(&row.path) {
+                Some(Some(summary)) => (
+                    Some(summary.child_count),
+                    Some(summary.preview_children.clone()),
+                ),
+                Some(None) => (Some(0), Some(Vec::new())),
+                None => (None, None),
+            };
             rows.push(BaseRow {
                 path: row.path.clone(),
                 cells,
@@ -419,6 +443,8 @@ pub(crate) fn evaluate_base(
                     None
                 },
                 is_folder: if is_folder { Some(true) } else { None },
+                child_count,
+                preview_children,
             });
         }
     }

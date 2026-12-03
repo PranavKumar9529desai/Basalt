@@ -10,7 +10,10 @@ use basalt_tables::{build_page_row_full, PageRow};
 use basalt_vault::tree::path_timestamps;
 use basalt_vault::Vault;
 
-use crate::query::{evaluate_base, this_row, BaseError, BaseResult, BaseRowError, CandidateRow};
+use crate::query::{
+    evaluate_base, this_row, BaseError, BaseResult, BaseRowError, CandidateRow,
+    FolderCandidateSummary,
+};
 
 /// Default virtual view used when a folder has no `<folderName>.base` on disk.
 pub const DEFAULT_FOLDER_BASE: &str = "views:\n  - name: Default view\n    type: cards\n";
@@ -108,21 +111,103 @@ fn is_hidden_segment(name: &str) -> bool {
     name.is_empty() || name.starts_with('.') || name == "node_modules"
 }
 
-fn immediate_child_dir(path: &str, prefix: &str) -> Option<String> {
-    let rest = if prefix.is_empty() {
-        path
-    } else {
-        path.strip_prefix(prefix)?
-    };
-    let (dir_name, _tail) = rest.split_once('/')?;
-    if is_hidden_segment(dir_name) {
-        return None;
+#[derive(Default)]
+struct SubdirContents {
+    mtime: Option<u64>,
+    ctime: Option<u64>,
+    files: Vec<String>,
+    subdirs: HashSet<String>,
+}
+
+/// Case-insensitive natural ordering comparator matching JS `numeric: true, sensitivity: 'base'`.
+fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    let mut a_bytes = a.as_bytes();
+    let mut b_bytes = b.as_bytes();
+
+    while !a_bytes.is_empty() && !b_bytes.is_empty() {
+        if a_bytes[0].is_ascii_digit() && b_bytes[0].is_ascii_digit() {
+            let a_end = a_bytes
+                .iter()
+                .position(|c| !c.is_ascii_digit())
+                .unwrap_or(a_bytes.len());
+            let b_end = b_bytes
+                .iter()
+                .position(|c| !c.is_ascii_digit())
+                .unwrap_or(b_bytes.len());
+            let a_num = std::str::from_utf8(&a_bytes[..a_end])
+                .unwrap_or("0")
+                .parse::<u64>()
+                .unwrap_or(0);
+            let b_num = std::str::from_utf8(&b_bytes[..b_end])
+                .unwrap_or("0")
+                .parse::<u64>()
+                .unwrap_or(0);
+            match a_num.cmp(&b_num) {
+                std::cmp::Ordering::Equal => {
+                    a_bytes = &a_bytes[a_end..];
+                    b_bytes = &b_bytes[b_end..];
+                }
+                ord => return ord,
+            }
+        } else {
+            let a_char = a_bytes[0].to_ascii_lowercase();
+            let b_char = b_bytes[0].to_ascii_lowercase();
+            match a_char.cmp(&b_char) {
+                std::cmp::Ordering::Equal => {
+                    a_bytes = &a_bytes[1..];
+                    b_bytes = &b_bytes[1..];
+                }
+                ord => return ord,
+            }
+        }
     }
-    Some(if prefix.is_empty() {
+    a_bytes.len().cmp(&b_bytes.len())
+}
+
+fn record_subdir_entry(
+    subdirs: &mut BTreeMap<String, SubdirContents>,
+    path: &str,
+    prefix: &str,
+) {
+    let Some(rest) = (if prefix.is_empty() {
+        Some(path)
+    } else {
+        path.strip_prefix(prefix)
+    }) else {
+        return;
+    };
+    let Some((dir_name, tail)) = rest.split_once('/') else {
+        return;
+    };
+    if is_hidden_segment(dir_name) {
+        return;
+    }
+    let subdir = if prefix.is_empty() {
         dir_name.to_string()
     } else {
         format!("{prefix}{dir_name}")
-    })
+    };
+    let entry = subdirs.entry(subdir).or_default();
+    if tail.is_empty() {
+        return;
+    }
+    if let Some((nested_dir, _)) = tail.split_once('/') {
+        if !is_hidden_segment(nested_dir) {
+            entry.subdirs.insert(nested_dir.to_string());
+        }
+        return;
+    }
+    if is_hidden_segment(tail) {
+        return;
+    }
+    let self_base_len = dir_name.len() + ".base".len();
+    if tail.len() == self_base_len
+        && tail.starts_with(dir_name)
+        && tail.ends_with(".base")
+    {
+        return;
+    }
+    entry.files.push(path.to_string());
 }
 
 fn is_immediate_file(path: &str, prefix: &str) -> bool {
@@ -150,7 +235,7 @@ fn collect_folder_candidates(
     let mut errors = Vec::new();
     let mut candidates = Vec::new();
     let mut note_paths = HashSet::new();
-    let mut subdirs: BTreeMap<String, (Option<u64>, Option<u64>)> = BTreeMap::new();
+    let mut subdirs: BTreeMap<String, SubdirContents> = BTreeMap::new();
 
     for (_id, path, meta) in vault.notes() {
         note_paths.insert(path.to_string());
@@ -162,14 +247,15 @@ fn collect_folder_candidates(
                 Ok(row) => candidates.push(CandidateRow {
                     row,
                     is_folder: false,
+                    folder_summary: None,
                 }),
                 Err(error) => errors.push(BaseRowError {
                     path: path.to_string(),
                     message: error.to_string(),
                 }),
             }
-        } else if let Some(subdir) = immediate_child_dir(path, &prefix) {
-            subdirs.entry(subdir).or_insert((None, None));
+        } else {
+            record_subdir_entry(&mut subdirs, path, &prefix);
         }
     }
 
@@ -185,14 +271,15 @@ fn collect_folder_candidates(
                 Ok(row) => candidates.push(CandidateRow {
                     row,
                     is_folder: false,
+                    folder_summary: None,
                 }),
                 Err(error) => errors.push(BaseRowError {
                     path: asset.path.clone(),
                     message: error.to_string(),
                 }),
             }
-        } else if let Some(subdir) = immediate_child_dir(&asset.path, &prefix) {
-            subdirs.entry(subdir).or_insert((None, None));
+        } else {
+            record_subdir_entry(&mut subdirs, &asset.path, &prefix);
         }
     }
 
@@ -217,7 +304,9 @@ fn collect_folder_candidates(
                     format!("{prefix}{name}")
                 };
                 let (mtime, ctime) = path_timestamps(&entry.path());
-                subdirs.insert(subdir, (mtime, ctime));
+                let contents = subdirs.entry(subdir).or_default();
+                contents.mtime = mtime;
+                contents.ctime = ctime;
             }
         }
     }
@@ -229,15 +318,22 @@ fn collect_folder_candidates(
         }
     }
 
-    for (subdir_path, (mtime, ctime)) in subdirs {
+    for (subdir_path, mut contents) in subdirs {
+        contents.files.sort_by(|a, b| natural_cmp(a, b));
+        let child_count = (contents.files.len() + contents.subdirs.len()) as u32;
+        contents.files.truncate(3);
         candidates.push(CandidateRow {
             row: PageRow {
                 path: subdir_path,
-                mtime,
-                ctime,
+                mtime: contents.mtime,
+                ctime: contents.ctime,
                 ..PageRow::default()
             },
             is_folder: true,
+            folder_summary: Some(FolderCandidateSummary {
+                child_count,
+                preview_children: contents.files,
+            }),
         });
     }
 
@@ -406,5 +502,108 @@ mod tests {
             folder_base_path("folder://projects/sub/"),
             Some("projects/sub/sub.base".to_string())
         );
+    }
+
+    #[test]
+    fn folder_rows_expose_child_count_and_natural_ordered_preview_children() {
+        let mut vault = Vault::new();
+        // Normal folder `docs` has 4 notes + 1 asset + 1 immediate subfolder + hidden + self .base
+        vault.add_note("root/docs/note10.md", "# 10");
+        vault.add_note("root/docs/note2.md", "# 2");
+        vault.add_note("root/docs/Alpha.md", "# Alpha");
+        vault.add_note("root/docs/zeta.md", "# Zeta");
+        vault.add_note("root/docs/.hidden.md", "# Hidden");
+        vault.add_note("root/docs/.hidden-dir/secret.md", "# Secret");
+        vault.add_note("root/docs/nested/child.md", "# Nested");
+        vault.upsert_asset(AssetInfo {
+            path: "root/docs/docs.base".to_string(),
+            file_name: "docs.base".to_string(),
+            file_type: FileType::Other,
+            mime_type: "text/yaml".to_string(),
+            size_bytes: 10,
+            content_hash: "h-self".to_string(),
+            width: None,
+            height: None,
+            embeds_by: Vec::new(),
+            linked_by: Vec::new(),
+        });
+        vault.upsert_asset(AssetInfo {
+            path: "root/docs/01-cover.png".to_string(),
+            file_name: "01-cover.png".to_string(),
+            file_type: FileType::Image,
+            mime_type: "image/png".to_string(),
+            size_bytes: 10,
+            content_hash: "h-img".to_string(),
+            width: None,
+            height: None,
+            embeds_by: Vec::new(),
+            linked_by: Vec::new(),
+        });
+        // Folder with only subfolders
+        vault.add_note("root/only-subs/sub-a/a.md", "# A");
+        vault.add_note("root/only-subs/sub-b/b.md", "# B");
+        // Immediate note in `root`
+        vault.add_note("root/readme.md", "# Root readme");
+
+        let temp_dir = std::env::temp_dir().join(format!(
+            "basalt-folder-preview-test-{}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(temp_dir.join("root/empty-dir")).unwrap();
+
+        let result = run_folder_base(
+            &vault,
+            Some(&temp_dir),
+            "root",
+            None,
+            None,
+            None,
+            None,
+            0,
+            50,
+        )
+        .unwrap();
+
+        let by_path: std::collections::HashMap<&str, &crate::BaseRow> =
+            result.rows.iter().map(|r| (r.path.as_str(), r)).collect();
+
+        let docs = by_path["root/docs"];
+        assert_eq!(docs.is_folder, Some(true));
+        // 4 notes + 1 png + 1 nested subfolder = 6 (excludes .hidden.md, .hidden-dir, docs.base)
+        assert_eq!(docs.child_count, Some(6));
+        assert_eq!(
+            docs.preview_children.as_deref(),
+            Some(
+                [
+                    "root/docs/01-cover.png".to_string(),
+                    "root/docs/Alpha.md".to_string(),
+                    "root/docs/note2.md".to_string(),
+                ]
+                .as_slice()
+            )
+        );
+
+        let only_subs = by_path["root/only-subs"];
+        assert_eq!(only_subs.is_folder, Some(true));
+        assert_eq!(only_subs.child_count, Some(2));
+        assert_eq!(only_subs.preview_children.as_deref(), Some(&[][..]));
+
+        let empty_dir = by_path["root/empty-dir"];
+        assert_eq!(empty_dir.is_folder, Some(true));
+        assert_eq!(empty_dir.child_count, Some(0));
+        assert_eq!(empty_dir.preview_children.as_deref(), Some(&[][..]));
+
+        let readme = by_path["root/readme.md"];
+        assert_eq!(readme.is_folder, None);
+        assert_eq!(readme.child_count, None);
+        assert_eq!(readme.preview_children, None);
+        let serialized = serde_json::to_value(readme).unwrap();
+        assert!(serialized.get("child_count").is_none());
+        assert!(serialized.get("preview_children").is_none());
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
     }
 }

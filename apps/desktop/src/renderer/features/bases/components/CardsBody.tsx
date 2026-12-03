@@ -1,28 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { MouseEvent as ReactMouseEvent } from "react";
 import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
 import { Icon } from "@workspace/ui/components/icons";
-import { Button } from "@workspace/ui/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@workspace/ui/components/ui/dropdown-menu";
-import { basename } from "@workspace/ui";
 import { useNoteActions } from "../hooks/useNoteActions";
-import { formatCell } from "../lib/formatCell";
 import {
   previewVersionFor,
   subscribePreviewInvalidation,
 } from "../lib/previewCache";
 import type { BaseResult, BaseRow } from "../types";
+import { FolderCard } from "./FolderCard";
 import { NoteCard } from "./NoteCard";
 
 const DEFAULT_CARD_WIDTH = 220;
 const CARD_MIN_WIDTH = 140;
 const CARD_MAX_WIDTH = 800;
-const GRID_GAP = 14;
+const GRID_GAP = 16;
+const GRID_GAP_WITH_FOLDERS = 24;
 const GRID_PADDING = 16;
 const DEFAULT_VIEWPORT_WIDTH = 800;
 const DEFAULT_VIEWPORT_HEIGHT = 600;
@@ -30,34 +28,6 @@ const DEFAULT_VIEWPORT_HEIGHT = 600;
 interface CardMenuState {
   row: BaseRow;
   anchorEl: HTMLElement;
-}
-
-function FolderCardItem({
-  row,
-  onOpen,
-}: {
-  row: BaseRow;
-  onOpen: (path: string, event?: ReactMouseEvent) => void;
-}) {
-  const label = formatCell(row.cells["file.name"]) || basename(row.path) || row.path;
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      data-folder-card={row.path}
-      className="flex h-full w-full flex-col items-center justify-center gap-2 rounded-[var(--sat-radius-xl)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-3 text-center transition-colors hover:border-[var(--sat-accent-primary)] hover:bg-[var(--sat-surface-3)]"
-      style={{ aspectRatio: "5 / 6" }}
-      onClick={(event) => onOpen(row.path, event)}
-    >
-      <Icon
-        name="folder"
-        className="size-8 shrink-0 text-[var(--sat-text-muted)]"
-      />
-      <span className="w-full truncate sat-type-compact font-medium text-[var(--sat-text-primary)]">
-        {label}
-      </span>
-    </Button>
-  );
 }
 
 export function CardsBody({
@@ -90,17 +60,27 @@ export function CardsBody({
     CARD_MAX_WIDTH,
   );
   const innerWidth = Math.max(CARD_MIN_WIDTH, containerWidth - GRID_PADDING * 2);
+  const gridGap = rows.some((row) => row.is_folder)
+    ? GRID_GAP_WITH_FOLDERS
+    : GRID_GAP;
   const columnCount = Math.max(
     1,
-    Math.floor((innerWidth + GRID_GAP) / (targetCardWidth + GRID_GAP)),
+    Math.floor((innerWidth + gridGap) / (targetCardWidth + gridGap)),
   );
   const actualCardWidth = Math.max(
     CARD_MIN_WIDTH,
-    (innerWidth - GRID_GAP * (columnCount - 1)) / columnCount,
+    (innerWidth - gridGap * (columnCount - 1)) / columnCount,
   );
   const cardHeight = Math.round((actualCardWidth * 6) / 5);
-  const rowStride = cardHeight + GRID_GAP;
+  const rowStride = cardHeight + gridGap;
   const rowCount = Math.ceil(rows.length / columnCount);
+  const folderPaths = useMemo(
+    () =>
+      new Set(
+        rows.filter((row) => row.is_folder).map((row) => row.path),
+      ),
+    [rows],
+  );
 
   const observeElementRect = useCallback(
     (
@@ -187,16 +167,19 @@ export function CardsBody({
                 style={{
                   transform: `translateY(${virtualRow.start}px)`,
                   paddingInline: GRID_PADDING,
-                  gap: GRID_GAP,
+                  gap: gridGap,
                   gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))`,
                 }}
               >
                 {slice.map((row) =>
                   row.is_folder ? (
-                    <FolderCardItem
+                    <FolderCard
                       key={row.path}
                       row={row}
+                      cardWidth={actualCardWidth}
+                      folderPaths={folderPaths}
                       onOpen={openNote}
+                      onOpenMenu={handleOpenMenu}
                     />
                   ) : (
                     <NoteCard

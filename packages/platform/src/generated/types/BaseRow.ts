@@ -12,4 +12,12 @@ group: string | null,
 /**
  * Present and `true` when this row represents an immediate subfolder in a folder base.
  */
-is_folder?: boolean, };
+is_folder?: boolean, 
+/**
+ * Immediate files and subfolders inside a folder row, excluding hidden entries and self `.base`.
+ */
+child_count?: number, 
+/**
+ * Up to three immediate file paths in natural display order for folder card previews.
+ */
+preview_children?: Array<string>, };
