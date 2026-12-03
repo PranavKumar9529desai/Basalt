@@ -207,11 +207,11 @@ export interface CoreEndpoints {
   save_attachment: { args: SaveAttachmentArgs; result: SaveAttachmentResult };
   save_base: { args: SaveNoteArgs; result: SaveBaseResult };
   save_bookmarks: { args: BookmarksArgs; result: void };
-  save_hotkeys: { args: BookmarksArgs; result: void };
   save_calendar: { args: SaveCalendarArgs; result: void };
   save_canvas: { args: SaveNoteArgs; result: void };
   save_drawing: { args: SaveDrawingArgs; result: void };
   save_file_memento: { args: SaveFileMementoArgs; result: void };
+  save_hotkeys: { args: BookmarksArgs; result: void };
   save_kanban: { args: SaveKanbanArgs; result: void };
   save_named_workspace: { args: SaveNamedWorkspaceArgs; result: void };
   save_note: { args: SaveNoteArgs; result: string };
