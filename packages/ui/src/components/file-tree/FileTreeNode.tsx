@@ -118,11 +118,7 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
     const handleClick = (e: React.UIEvent) => {
       if (isEditing) return; // Don't navigate while editing
       e.stopPropagation();
-      if (isFolder) {
-        onFolderToggle(node, e);
-      } else {
-        onFileClick(node, e);
-      }
+      onFileClick(node, e);
     };
 
     const handleContextMenu = (e: React.MouseEvent) => {
@@ -166,7 +162,7 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
                 data-leaf-kind={leafKind}
                 onClick={handleClick}
                 onAuxClick={(e) => {
-                  if (isFolder || e.button !== 1) return;
+                  if (e.button !== 1) return;
                   e.preventDefault();
                   e.stopPropagation();
                   onAuxClick?.(node, e);
@@ -203,12 +199,25 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
                 100ms ease-in-out }`, rotating to 90deg when expanded. */}
             <span className="w-4 flex items-center justify-center shrink-0">
               {isFolder && (
-                <ChevronRight
-                  className={cn(
-                    "text-[var(--sat-text-muted)] transition-transform duration-100 ease-[ease-in-out]",
-                    isOpen ? "rotate-90" : "",
-                  )}
-                />
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  aria-label={isOpen ? `Collapse ${displayName}` : `Expand ${displayName}`}
+                  data-folder-chevron=""
+                  onClick={(e) => {
+                    if (isEditing) return;
+                    e.stopPropagation();
+                    onFolderToggle(node, e);
+                  }}
+                  className="flex h-4 w-4 items-center justify-center rounded-[var(--sat-radius-sm)] text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
+                >
+                  <ChevronRight
+                    className={cn(
+                      "transition-transform duration-100 ease-[ease-in-out]",
+                      isOpen ? "rotate-90" : "",
+                    )}
+                  />
+                </button>
               )}
             </span>
 

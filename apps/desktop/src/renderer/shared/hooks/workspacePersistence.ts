@@ -69,7 +69,7 @@ async function harvestViewStates(): Promise<void> {
     if (!vs || typeof vs !== "object") continue;
     useTabsStore.getState().setTabViewState(tabId, vs as LeafViewState);
     const tabPath = currentTabs[tabId]?.path;
-    if (tabPath && !tabPath.startsWith("view://")) {
+    if (tabPath && !tabPath.startsWith("view://") && !tabPath.startsWith("folder://")) {
       mementoWrites.push(
         queries
           .save_file_memento({ path: tabPath, memento: vs })

@@ -176,4 +176,23 @@ describe("repointPaths", () => {
   it("does not expose the raw tab path update on the store", () => {
     expect("updateTabPaths" in useTabsStore.getState()).toBe(false);
   });
+
+  it("repoints folder:// tabs and history entries when a folder is renamed or moved", async () => {
+    openTab("keep.md");
+    const id = openTab("folder://projects");
+    useTabsStore.getState().navigateActiveTab({ path: "folder://projects/sub" });
+
+    await repointPaths(
+      async () => [{ from: "projects", to: "archive/projects" }],
+      vi.fn().mockResolvedValue(undefined),
+    );
+
+    const tab = useTabsStore.getState().tabs[id];
+    expect(tab.path).toBe("folder://archive/projects/sub");
+    expect(tab.title).toBe("sub");
+    expect(tab.history?.map((entry) => entry.path)).toEqual([
+      "folder://archive/projects",
+      "folder://archive/projects/sub",
+    ]);
+  });
 });

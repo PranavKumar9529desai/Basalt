@@ -8,4 +8,8 @@ export type BaseRow = { path: string, cells: { [key in string]?: TypedValue },
 /**
  * Group id this row belongs to; `None` when the view has no `groupBy`.
  */
-group: string | null, };
+group: string | null, 
+/**
+ * Present and `true` when this row represents an immediate subfolder in a folder base.
+ */
+is_folder?: boolean, };

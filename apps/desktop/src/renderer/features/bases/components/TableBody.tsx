@@ -20,8 +20,8 @@ export function TableBody({
   virtualizer: Pick<Virtualizer<HTMLDivElement, Element>, "getVirtualItems" | "getTotalSize">;
   columns: BaseResult["columns"];
   gridTemplateColumns: string;
-  onRowClick: (row: BaseRow) => void;
-  onCellClick: (row: BaseRow, column: BaseResult["columns"][number]) => void;
+  onRowClick: (row: BaseRow, event?: React.MouseEvent) => void;
+  onCellClick: (row: BaseRow, column: BaseResult["columns"][number], event?: React.MouseEvent) => void;
   selectedIndex?: number | null;
 }) {
   if (columns.length === 0) {
@@ -73,8 +73,8 @@ export function TableBody({
                 const cell = (event.target as HTMLElement).closest("[data-cell]");
                 const id = cell?.getAttribute("data-cell");
                 const column = columns.find((entry) => entry.id === id);
-                if (column) onCellClick(item.row, column);
-                else onRowClick(item.row);
+                if (column) onCellClick(item.row, column, event);
+                else onRowClick(item.row, event);
               }}
             >
               {columns.map((column) => (

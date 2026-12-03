@@ -1,4 +1,4 @@
-import { basename, joinPath, label, segmentsOf } from "@workspace/utils";
+import { basename, folderPathFromUri, folderUriFor, isFolderUri, joinPath, label, segmentsOf } from "@workspace/utils";
 import { editorControllerRegistry } from "../../features/editor";
 import {
   useTabsStore,
@@ -12,6 +12,10 @@ export interface PathMove {
 }
 
 function movedPath(path: string, moves: PathMove[]): string | undefined {
+  if (isFolderUri(path)) {
+    const moved = movedPath(folderPathFromUri(path), moves);
+    return moved !== undefined ? folderUriFor(moved) : undefined;
+  }
   const exact = moves.find((move) => move.from === path);
   if (exact) return exact.to;
   const segments = segmentsOf(path);

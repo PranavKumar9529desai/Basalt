@@ -17,7 +17,7 @@ pub use create::{create_base, CreateBaseResult};
 pub use new_item::{create_base_item, CreateBaseItemResult};
 pub use open::open_base;
 pub use patch::patch_base;
-pub use query::run_base;
+pub use query::{run_base, run_folder_base};
 pub use write::{save_base, SaveBaseResult};
 
 use std::path::Path;

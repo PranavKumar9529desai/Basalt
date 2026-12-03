@@ -159,3 +159,114 @@ fn create_base_item_applies_filter_derived_frontmatter() {
     assert!(content.contains("priority:"), "{content}");
     assert!(state.session().unwrap().vault.read().metadata(&item.path).is_some());
 }
+
+#[test]
+fn run_base_with_folder_uri_evaluates_without_writing_to_disk() {
+    let (root, state) = temp_vault();
+    std::fs::create_dir_all(root.join("projects/sub")).unwrap();
+    std::fs::create_dir_all(root.join("projects/empty")).unwrap();
+    std::fs::write(root.join("projects/one.md"), "# One").unwrap();
+    std::fs::write(root.join("projects/sub/two.md"), "# Two").unwrap();
+    {
+        let session = state.session().unwrap();
+        let mut vault = session.vault.write();
+        vault.add_note("projects/one.md", "# One");
+        vault.add_note("projects/sub/two.md", "# Two");
+    }
+
+    let result = run_base(
+        "folder://projects".to_string(),
+        None,
+        Some(0),
+        Some(20),
+        None,
+        &state,
+    )
+    .expect("virtual folder base");
+
+    assert!(!root.join("projects/projects.base").exists());
+    assert_eq!(result.backing_base_path, None);
+    assert_eq!(result.view_type, "cards");
+    let rows: Vec<(&str, bool)> = result
+        .rows
+        .iter()
+        .map(|row| (row.path.as_str(), row.is_folder.unwrap_or(false)))
+        .collect();
+    assert_eq!(
+        rows,
+        vec![
+            ("projects/empty", true),
+            ("projects/sub", true),
+            ("projects/one.md", false),
+        ]
+    );
+}
+
+#[test]
+fn run_base_with_folder_uri_loads_existing_folder_base_and_excludes_self() {
+    let (root, state) = temp_vault();
+    std::fs::create_dir_all(root.join("projects/sub")).unwrap();
+    std::fs::write(root.join("projects/one.md"), "# One").unwrap();
+    let base_source = "views:\n  - name: Folder List\n    type: list\n";
+    std::fs::write(root.join("projects/projects.base"), base_source).unwrap();
+    {
+        let session = state.session().unwrap();
+        let mut vault = session.vault.write();
+        vault.add_note("projects/one.md", "# One");
+        if let Some(info) = basalt_vault::build_asset_info(&root.join("projects/projects.base"), &root) {
+            vault.upsert_asset(info);
+        }
+    }
+
+    let result = run_folder_base(
+        "projects".to_string(),
+        None,
+        Some(0),
+        Some(20),
+        None,
+        &state,
+    )
+    .expect("existing folder base");
+
+    assert_eq!(result.view, "Folder List");
+    assert_eq!(result.view_type, "list");
+    assert_eq!(
+        result.backing_base_path.as_deref(),
+        Some("projects/projects.base")
+    );
+    assert!(result
+        .rows
+        .iter()
+        .all(|row| row.path != "projects/projects.base"));
+    assert!(result.rows.iter().any(|row| row.path == "projects/one.md"));
+    assert!(result
+        .rows
+        .iter()
+        .any(|row| row.path == "projects/sub" && row.is_folder == Some(true)));
+}
+
+#[test]
+fn run_folder_base_rejects_missing_folder_and_vault_escape() {
+    let (_root, state) = temp_vault();
+    let escape = run_base(
+        "folder://../outside".to_string(),
+        None,
+        Some(0),
+        Some(20),
+        None,
+        &state,
+    )
+    .unwrap_err();
+    assert!(matches!(escape, AppError::Validation(_)));
+
+    let missing = run_base(
+        "folder://does-not-exist".to_string(),
+        None,
+        Some(0),
+        Some(20),
+        None,
+        &state,
+    )
+    .unwrap_err();
+    assert!(matches!(missing, AppError::Validation(_)));
+}

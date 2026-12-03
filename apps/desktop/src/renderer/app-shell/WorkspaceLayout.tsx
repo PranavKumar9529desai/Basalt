@@ -231,7 +231,7 @@ export function WorkspaceLayout({
           {!ctx.isStackedContent && renderTopBar(ctx.paneId)}
           <LeafHeader
             tab={tab}
-            canRename={Boolean(activeView?.canRename)}
+            canRename={Boolean(activeView?.canRename) && !tab.path.startsWith("folder://")}
             canToggleMode={Boolean(activeView?.canToggleMode)}
             renameNote={ws.renameNote}
             onRevealFolder={ws.revealFolder}

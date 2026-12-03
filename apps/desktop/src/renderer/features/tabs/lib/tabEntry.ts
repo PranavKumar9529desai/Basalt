@@ -1,3 +1,4 @@
+import { isFolderUri } from "@workspace/utils";
 import { viewRegistry, viewStateRegistry } from "@workspace/views";
 import type {
   LeafViewState,
@@ -19,6 +20,7 @@ export const HISTORY_LIMIT = 20;
  */
 function requiredViewType(note: OpenableTabInput): string {
   if (note.viewType) return note.viewType;
+  if (isFolderUri(note.path)) return "base";
   const viewType = viewRegistry.viewTypeForPath(note.path);
   if (!viewType) {
     throw new Error(`No view claims ${note.path}; open it through openNote`);

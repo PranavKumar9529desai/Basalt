@@ -109,7 +109,7 @@ export function TabStrip({
           id: tab.id,
           title: tab.title,
           isActive: activeTabId === tab.id,
-          isFile: pathViewType === null,
+          isFile: pathViewType === null && !tab.path.startsWith("folder://"),
           icon: ViewIcon ? <ViewIcon size={14} stroke={2} /> : undefined,
           menuIcon: ViewIcon ? <ViewIcon size={14} stroke={2} /> : undefined,
           isDirty: tab.isDirty,

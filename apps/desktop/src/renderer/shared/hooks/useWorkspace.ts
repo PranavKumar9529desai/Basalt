@@ -27,7 +27,7 @@ import type { LeafMode } from "@workspace/utils";
 import { useVaultController } from "../../features/vault";
 import type { UseVaultMutationsReturn } from "../../features/vault";
 import { basename, isMarkdownPath } from "@workspace/ui";
-import { joinPath, segmentsOf } from "@workspace/utils";
+import { folderUriFor, joinPath, segmentsOf } from "@workspace/utils";
 import { repointPaths, type PathMove } from "../actions/repointPaths";
 import { useActiveNote } from "./useActiveNote";
 
@@ -109,7 +109,9 @@ export function useWorkspace({
   // onFileOpen only forwards to the single openNote dispatch (tree clicks).
   const onFileOpen = useCallback(
     (node: FlatTreeNode, mode: LeafMode) => {
-      void openNote(node.path, { mode }).catch((err) =>
+      const targetPath =
+        node.kind === "folder" ? folderUriFor(node.path) : node.path;
+      void openNote(targetPath, { mode }).catch((err) =>
         console.error("[open] failed:", err),
       );
     },

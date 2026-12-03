@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FileTreeNode } from "./FileTreeNode";
 import type { FileNode } from "./types";
@@ -150,5 +150,43 @@ describe("FileTreeNode", () => {
     const chevron = container.querySelector("svg");
     expect(chevron?.getAttribute("class")).toContain("rotate-90");
     expect(chevron?.getAttribute("class")).toContain("duration-100");
+  });
+
+  it("toggles expand/collapse on chevron click without calling onFileClick, and calls onFileClick on folder name click", () => {
+    const onFileClick = vi.fn();
+    const onFolderToggle = vi.fn();
+    const onAuxClick = vi.fn();
+    const node: FileNode = {
+      id: "folder-3",
+      name: "Projects",
+      isFolder: true,
+      depth: 0,
+    };
+
+    const { container } = render(
+      <FileTreeNode
+        {...defaultProps}
+        node={node}
+        onFileClick={onFileClick}
+        onFolderToggle={onFolderToggle}
+        onAuxClick={onAuxClick}
+      />,
+    );
+
+    const chevronBtn = container.querySelector(
+      "[data-folder-chevron]",
+    ) as HTMLElement;
+    expect(chevronBtn).not.toBeNull();
+    fireEvent.click(chevronBtn);
+    expect(onFolderToggle).toHaveBeenCalledTimes(1);
+    expect(onFileClick).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText("Projects"));
+    expect(onFileClick).toHaveBeenCalledTimes(1);
+    expect(onFolderToggle).toHaveBeenCalledTimes(1);
+
+    const item = screen.getByRole("treeitem");
+    fireEvent(item, new MouseEvent("auxclick", { bubbles: true, button: 1 }));
+    expect(onAuxClick).toHaveBeenCalledTimes(1);
   });
 });

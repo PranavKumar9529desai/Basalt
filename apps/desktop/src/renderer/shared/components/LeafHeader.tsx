@@ -1,5 +1,6 @@
 import { commandService } from "@workspace/commands";
 import { segmentsOf, stemOf } from "@workspace/ui";
+import { folderPathFromUri, isFolderUri } from "@workspace/utils";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
   Tooltip,
@@ -100,6 +101,23 @@ export function LeafHeader({
       const reg = viewRegistry.get(viewType);
       const name = reg?.name ?? tab.title ?? viewType;
       return { breadcrumbs: [], nameStem: name, displayTitle: name };
+    }
+    if (isFolderUri(tab.path)) {
+      const segments = segmentsOf(folderPathFromUri(tab.path));
+      if (segments.length === 0) {
+        return { breadcrumbs: [], nameStem: "Vault", displayTitle: "Vault" };
+      }
+      const folderSegments = segments.slice(0, -1);
+      const crumbs = folderSegments.map((seg, idx) => ({
+        name: seg,
+        path: folderSegments.slice(0, idx + 1).join("/"),
+      }));
+      const folderName = segments[segments.length - 1] ?? "";
+      return {
+        breadcrumbs: crumbs,
+        nameStem: folderName,
+        displayTitle: segments.join(" / "),
+      };
     }
     const segments = segmentsOf(tab.path);
     if (segments.length === 0) {

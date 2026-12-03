@@ -58,4 +58,8 @@ available: number,
 /**
  * Rows on this page.
  */
-shown: number, page: number, page_size: number, has_more: boolean, truncated: boolean, };
+shown: number, page: number, page_size: number, has_more: boolean, truncated: boolean, 
+/**
+ * Vault-relative path to `<folderName>.base` when a folder base is backed by a `.base` file.
+ */
+backing_base_path?: string, };

@@ -18,6 +18,7 @@
 mod columns;
 mod config;
 mod filter;
+mod folder;
 mod formula;
 mod groups;
 mod new_item;
@@ -30,11 +31,14 @@ pub use config::{
     BaseViewConfig, PatchValue, SortDirection, BASE_FORMAT_VERSION,
 };
 pub use filter::{lower_expression, lower_filter, FilterError};
+pub use folder::{
+    folder_base_path, normalize_folder_path, run_folder_base, run_folder_base_with_search,
+    DEFAULT_FOLDER_BASE,
+};
 pub use formula::{FormulaError, FormulaSet};
 pub use groups::BaseGroup;
 pub use new_item::{derive_new_item, frontmatter_yaml, plan_matches, NewItemPlan};
 pub use query::{
     run_base, run_base_with_search, BaseError, BaseResult, BaseRow, BaseRowError, BaseViewState,
-    DEFAULT_PAGE_LIMIT,
-    MAX_PAGE_LIMIT,
+    DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT,
 };

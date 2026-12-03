@@ -9,7 +9,7 @@
  */
 import { expectSuccess, queries } from "@workspace/platform";
 import { isMarkdownPath, label } from "@workspace/ui";
-import { dirname } from "@workspace/utils";
+import { dirname, folderPathFromUri, folderUriFor, isFolderUri } from "@workspace/utils";
 import type { OpenNoteOptions } from "@workspace/views";
 import { refreshVaultTree, useVaultTreeStore } from "../../features/vault";
 import type { CreateNoteResult } from "../../features/vault";
@@ -39,36 +39,45 @@ export async function openNote(
   lineOrOptions?: number | OpenNoteOptions,
 ): Promise<string | null> {
   const requestId = ++latestOpenRequest;
-  void prefetchNote(path).catch(() => {});
   const opts: OpenNoteOptions =
     typeof lineOrOptions === "number"
       ? { line: lineOrOptions }
       : (lineOrOptions ?? {});
-  const { line, subpath, mode = "current", renameOnOpen } = opts;
+  const { line, subpath, mode = "current", renameOnOpen, sourceTabId } = opts;
   const { treeIndex } = useVaultTreeStore.getState();
-  const route = await routeEntry(path, treeIndex.byPath);
+  const targetPath = isFolderUri(path)
+    ? folderUriFor(folderPathFromUri(path))
+    : treeIndex.byPath.get(path)?.kind === "folder"
+      ? folderUriFor(path)
+      : path;
+  const isFolder = isFolderUri(targetPath);
+  if (!isFolder && !targetPath.startsWith("view://")) {
+    void prefetchNote(targetPath).catch(() => {});
+  }
+  const route = await routeEntry(targetPath, treeIndex.byPath);
   if (route.kind === "system") {
-    await openInSystem(path);
+    await openInSystem(targetPath);
     return null;
   }
 
   const tabs = useTabsStore.getState();
-  const title = label(path);
+  const title = label(targetPath);
   // The tab flag is a projection of the editor's dirty cache, which this
   // layer owns; the tabs feature cannot read editor state.
-  const isDirty = editorControllerRegistry.isPathDirty(path);
-  const existingTab = Object.values(tabs.tabs).find((t) => t.path === path);
+  const isDirty = isFolder ? false : editorControllerRegistry.isPathDirty(targetPath);
+  const existingTab = Object.values(tabs.tabs).find((t) => t.path === targetPath);
   let viewState = existingTab?.viewState;
   if (
     !viewState &&
     !isDirty &&
     !line &&
     !subpath &&
-    !path.startsWith("view://")
+    !targetPath.startsWith("view://") &&
+    !isFolder
   ) {
     try {
       const memento = await queries
-        .get_file_memento({ path })
+        .get_file_memento({ path: targetPath })
         .then(expectSuccess);
       if (
         memento &&
@@ -84,11 +93,11 @@ export async function openNote(
   }
 
   const input = {
-    path,
+    path: targetPath,
     title,
     line,
     subpath,
-    focusOnOpen: true,
+    focusOnOpen: !isFolder,
     viewType: route.type,
     viewState,
     isDirty,
@@ -101,7 +110,9 @@ export async function openNote(
         ? tabs.openTab(input)
         : mode === "split"
           ? tabs.openInNewPane(input)
-          : tabs.navigateActiveTab(input);
+          : sourceTabId
+            ? tabs.navigateTab(sourceTabId, input)
+            : tabs.navigateActiveTab(input);
   if (tabId) tabs.setTabTitle(tabId, title);
   return tabId;
 }

@@ -8,7 +8,9 @@ export interface ActiveNote {
 }
 
 function toActiveNote(tab: TabModel | null): ActiveNote | null {
-  if (!tab || tab.path.startsWith("view://")) return null;
+  if (!tab || tab.path.startsWith("view://") || tab.path.startsWith("folder://")) {
+    return null;
+  }
   return { path: tab.path, name: tab.title };
 }
 

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { MouseEvent as ReactMouseEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   ContextMenu,
@@ -13,7 +14,7 @@ import { isEditableColumn, isEditableNotePath } from "../lib/table";
 import { upsertFrontmatterProperty } from "../lib/frontmatter";
 import { useBaseTable } from "../hooks/useBaseTable";
 import { useBaseConfigActions } from "../hooks/useBaseConfigActions";
-import { useNoteActions } from "../hooks/useNoteActions";
+import { captureBasesClick, useNoteActions } from "../hooks/useNoteActions";
 import type { BaseCellValue, BaseGroup, BaseRow, BaseResult } from "../types";
 import { CellEditor } from "./CellEditor";
 import { BasesToolbar } from "./BasesToolbar";
@@ -37,8 +38,17 @@ export function BasesView({ tab }: ViewProps) {
     return () => clearTimeout(timer);
   }, [search]);
   const { result, error, loading, view, setView, page, setPage, refresh } = useBaseTable(tab, debouncedSearch);
-  const { patch, newItem } = useBaseConfigActions(tab.path, view, refresh);
-  const { openNote, readNote, saveNote } = useNoteActions();
+  const { patch, newItem } = useBaseConfigActions(result?.backing_base_path ?? tab.path, view, refresh);
+  const visibleRows = useMemo(() => result?.rows ?? [], [result]);
+  const folderPaths = useMemo(
+    () => new Set(visibleRows.filter((row) => row.is_folder).map((row) => row.path)),
+    [visibleRows],
+  );
+  const noteScope = useMemo(
+    () => ({ tabId: tab.id, folderPaths }),
+    [tab.id, folderPaths],
+  );
+  const { openNote, readNote, saveNote } = useNoteActions(noteScope);
   const [notice, setNotice] = useState<string | null>(null);
   const [selection, setSelection] = useState<number | null>(null);
   const [editing, setEditing] = useState<{
@@ -46,6 +56,14 @@ export function BasesView({ tab }: ViewProps) {
     column: BaseResult["columns"][number];
     value: string;
   } | null>(null);
+  const navKey = `${tab.id}:${tab.path}:${tab.docEpoch ?? 0}`;
+  const [prevNavKey, setPrevNavKey] = useState(navKey);
+  if (prevNavKey !== navKey) {
+    setPrevNavKey(navKey);
+    setNotice(null);
+    setSelection(null);
+    setEditing(null);
+  }
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const columns = useMemo(() => result?.columns ?? [], [result]);
@@ -53,21 +71,23 @@ export function BasesView({ tab }: ViewProps) {
     .map((column) => `minmax(${column.kind === "text" ? 180 : 120}px, 1fr)`)
     .join(" ");
 
-  const visibleRows = useMemo(() => result?.rows ?? [], [result]);
-
   const startEdit = (row: BaseRow, column: BaseResult["columns"][number]) => {
     setEditing({ row, column, value: formatCell(row.cells[column.id]) });
   };
 
-  const onCellClick = (row: BaseRow, column: BaseResult["columns"][number]) => {
-    if (isEditableColumn(column) && isEditableNotePath(row.path)) {
+  const onCellClick = (
+    row: BaseRow,
+    column: BaseResult["columns"][number],
+    event?: ReactMouseEvent,
+  ) => {
+    if (!row.is_folder && isEditableColumn(column) && isEditableNotePath(row.path)) {
       startEdit(row, column);
     } else {
-      openNote(row.path);
+      openNote(row.path, event);
     }
   };
 
-  const onRowClick = (row: BaseRow) => openNote(row.path);
+  const onRowClick = (row: BaseRow, event?: ReactMouseEvent) => openNote(row.path, event);
 
   const commitEdit = async (text: string) => {
     if (!editing) return;
@@ -188,7 +208,12 @@ export function BasesView({ tab }: ViewProps) {
     );
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-[var(--sat-surface-2)]">
+    <div
+      className="flex h-full min-h-0 flex-col bg-[var(--sat-surface-2)]"
+      onClickCapture={(event) => {
+        captureBasesClick(tab.id, folderPaths, event.nativeEvent);
+      }}
+    >
       <BasesToolbar
         result={result}
         search={search}

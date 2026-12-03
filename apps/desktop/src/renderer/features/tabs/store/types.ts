@@ -61,6 +61,9 @@ export interface TabsState {
   /** In-place navigation (Obsidian's getUnpinnedLeaf): replace the active
    *  unpinned tab, falling back to the most recently active unpinned leaf. */
   navigateActiveTab: (note: OpenableTabInput) => TabId;
+  /** Navigate a specific tab in-place, appending to its navigation history
+   *  without jumping to another tab that happens to share the destination. */
+  navigateTab: (tabId: TabId, note: OpenableTabInput) => TabId;
   /** Open to the side in a fresh pane, not a clone of the active tab. */
   openInNewPane: (
     note: OpenableTabInput,

@@ -69,6 +69,21 @@ export function stemOf(path: string): string {
   return base.slice(0, dotIndex);
 }
 
+export const FOLDER_URI_PREFIX = "folder://";
+
+export function isFolderUri(path: string): boolean {
+  return path.startsWith(FOLDER_URI_PREFIX);
+}
+
+export function folderPathFromUri(path: string): string {
+  if (!isFolderUri(path)) return normalizePath(path);
+  return normalizePath(path.slice(FOLDER_URI_PREFIX.length));
+}
+
+export function folderUriFor(folderPath: string): string {
+  return `${FOLDER_URI_PREFIX}${folderPathFromUri(folderPath)}`;
+}
+
 /**
  * Human label for a note path: basename minus a known extension.
  * Single authority for tab titles, graph labels, and switcher results.
@@ -76,8 +91,13 @@ export function stemOf(path: string): string {
  * @example
  * label("docs/notes/meeting.md") // "meeting"
  * label("ideas.canvas")          // "ideas"
+ * label("folder://docs/v1.0")    // "v1.0"
  */
 export function label(path: string): string {
+  if (isFolderUri(path)) {
+    const inner = folderPathFromUri(path);
+    return inner ? basename(inner) : "Vault";
+  }
   return stemOf(path) || path;
 }
 
@@ -259,7 +279,7 @@ export function migrateLegacyVaultPath(
   vaultPath: string,
   path: string,
 ): string | null {
-  if (path.startsWith("view://")) return path;
+  if (path.startsWith("view://") || isFolderUri(path)) return path;
 
   const root = vaultPath.replace(/\\/g, "/").replace(/\/+$/, "") || "/";
   const candidate = path.replace(/\\/g, "/");

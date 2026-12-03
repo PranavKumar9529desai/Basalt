@@ -20,7 +20,9 @@ import type { FlatTreeNode } from "../../features/vault";
  */
 export function reconcileRestoredTabs(tree: readonly FlatTreeNode[]): void {
   if (tree.length === 0) return;
-  useTabsStore
-    .getState()
-    .pruneMissingTabs(tree.filter((n) => n.kind === "file").map((n) => n.path));
+  const validPaths = tree.map((n) =>
+    n.kind === "folder" ? `folder://${n.path}` : n.path,
+  );
+  validPaths.push("folder://");
+  useTabsStore.getState().pruneMissingTabs(validPaths);
 }

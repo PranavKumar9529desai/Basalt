@@ -49,6 +49,10 @@ pub struct BaseRow {
     pub cells: BTreeMap<String, TypedValue>,
     /// Group id this row belongs to; `None` when the view has no `groupBy`.
     pub group: Option<String>,
+    /// Present and `true` when this row represents an immediate subfolder in a folder base.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub is_folder: Option<bool>,
 }
 
 /// A per-row failure. One malformed row never aborts the query.
@@ -106,6 +110,15 @@ pub struct BaseResult {
     pub page_size: usize,
     pub has_more: bool,
     pub truncated: bool,
+    /// Vault-relative path to `<folderName>.base` when a folder base is backed by a `.base` file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub backing_base_path: Option<String>,
+}
+
+pub(crate) struct CandidateRow {
+    pub row: PageRow,
+    pub is_folder: bool,
 }
 
 /// Run a Base query and return a single page.
@@ -132,6 +145,79 @@ pub fn run_base_with_search(
     page: usize,
     page_size: usize,
     search: Option<&str>,
+) -> Result<BaseResult, BaseError> {
+    let mut this = this_row(vault, base_path);
+    let mut errors = Vec::new();
+    let mut candidates = Vec::new();
+
+    // One reverse-link pass for the whole vault keeps `file.backlinks` from
+    // turning a full-vault query into an O(n²) scan.
+    let backlinks = vault.all_backlinks();
+    let mut note_paths = HashSet::new();
+    for (_id, path, meta) in vault.notes() {
+        note_paths.insert(path.to_string());
+        match build_page_row_full(vault, path, Some(meta)) {
+            Ok(row) => candidates.push(CandidateRow {
+                row,
+                is_folder: false,
+            }),
+            Err(error) => errors.push(BaseRowError {
+                path: path.to_string(),
+                message: error.to_string(),
+            }),
+        }
+    }
+    for asset in vault.asset_index.iter() {
+        if note_paths.contains(&asset.path) {
+            continue;
+        }
+        match build_page_row_full(vault, &asset.path, None) {
+            Ok(row) => candidates.push(CandidateRow {
+                row,
+                is_folder: false,
+            }),
+            Err(error) => errors.push(BaseRowError {
+                path: asset.path.clone(),
+                message: error.to_string(),
+            }),
+        }
+    }
+
+    for candidate in &mut candidates {
+        if let Some(sources) = backlinks.get(&candidate.row.path) {
+            candidate.row.backlinks = sources.clone();
+        }
+    }
+    // `all_backlinks` is keyed by indexed note paths; a `.base` is an asset,
+    // so ask the vault directly using the same key normalization as `file.backlinks`.
+    if !this.path.is_empty() {
+        this.backlinks = vault.backlink_sources(&this.path);
+    }
+
+    evaluate_base(
+        source,
+        view_name,
+        this,
+        candidates,
+        errors,
+        page,
+        page_size,
+        search,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn evaluate_base(
+    source: &str,
+    view_name: Option<&str>,
+    this: PageRow,
+    candidates: Vec<CandidateRow>,
+    errors: Vec<BaseRowError>,
+    page: usize,
+    page_size: usize,
+    search: Option<&str>,
+    backing_base_path: Option<String>,
 ) -> Result<BaseResult, BaseError> {
     let config = BaseConfig::parse(source)?;
     let formulas = FormulaSet::compile(config.formulas())?;
@@ -164,7 +250,8 @@ pub fn run_base_with_search(
     };
 
     // A view with no explicit sort uses the documented `file.name ASC`.
-    let sort: Vec<(Expr, bool)> = if view.sort.is_empty() {
+    let has_explicit_sort = !view.sort.is_empty();
+    let sort: Vec<(Expr, bool)> = if !has_explicit_sort {
         vec![(lower_expression("file.name")?, true)]
     } else {
         view.sort
@@ -176,50 +263,13 @@ pub fn run_base_with_search(
             .collect::<Result<_, BaseError>>()?
     };
 
-    let mut this = this_row(vault, base_path);
-    let mut errors = Vec::new();
-    let mut candidates = Vec::new();
-
-    // One reverse-link pass for the whole vault keeps `file.backlinks` from
-    // turning a full-vault query into an O(n²) scan.
-    let backlinks = vault.all_backlinks();
-    let mut note_paths = HashSet::new();
-    for (_id, path, meta) in vault.notes() {
-        note_paths.insert(path.to_string());
-        match build_page_row_full(vault, path, Some(meta)) {
-            Ok(row) => candidates.push(row),
-            Err(error) => errors.push(BaseRowError {
-                path: path.to_string(),
-                message: error.to_string(),
-            }),
-        }
-    }
-    for asset in vault.asset_index.iter() {
-        if note_paths.contains(&asset.path) {
-            continue;
-        }
-        match build_page_row_full(vault, &asset.path, None) {
-            Ok(row) => candidates.push(row),
-            Err(error) => errors.push(BaseRowError {
-                path: asset.path.clone(),
-                message: error.to_string(),
-            }),
-        }
-    }
-
-    for row in &mut candidates {
-        if let Some(sources) = backlinks.get(&row.path) {
-            row.backlinks = sources.clone();
-        }
-    }
-    // `all_backlinks` is keyed by indexed note paths; a `.base` is an asset,
-    // so ask the vault directly using the same key normalization as `file.backlinks`.
-    if !this.path.is_empty() {
-        this.backlinks = vault.backlink_sources(&this.path);
-    }
-
+    let mut folder_paths = HashSet::new();
     let mut matched: Vec<(Vec<Value>, PageRow, basalt_tables::Scope)> = Vec::new();
-    for row in candidates {
+    for candidate in candidates {
+        if candidate.is_folder {
+            folder_paths.insert(candidate.row.path.clone());
+        }
+        let row = candidate.row;
         let ctx = EvalCtx::PageWithThis {
             page: &row,
             this: &this,
@@ -247,6 +297,14 @@ pub fn run_base_with_search(
     }
 
     matched.sort_by(|(left_keys, left_row, _), (right_keys, right_row, _)| {
+        let left_is_folder = folder_paths.contains(&left_row.path);
+        let right_is_folder = folder_paths.contains(&right_row.path);
+        if !has_explicit_sort {
+            let folder_ord = right_is_folder.cmp(&left_is_folder);
+            if folder_ord != Ordering::Equal {
+                return folder_ord;
+            }
+        }
         for (index, (_, asc)) in sort.iter().enumerate() {
             let ordering = compare_values(&left_keys[index], &right_keys[index], *asc);
             if ordering != Ordering::Equal {
@@ -254,7 +312,9 @@ pub fn run_base_with_search(
             }
         }
         // Deterministic tie-break when two files share a name/value.
-        left_row.path.cmp(&right_row.path)
+        right_is_folder
+            .cmp(&left_is_folder)
+            .then_with(|| left_row.path.cmp(&right_row.path))
     });
 
     let total = matched.len();
@@ -330,14 +390,25 @@ pub fn run_base_with_search(
     if start < end {
         for (group_id, index) in &grouped[start..end] {
             let (_, row, scope) = &limited[*index];
+            let is_folder = folder_paths.contains(&row.path);
             let ctx = EvalCtx::PageWithThis {
                 page: row,
                 this: &this,
             };
             let mut cells = BTreeMap::new();
             for column in &columns {
-                let value = eval_with_scope(&column.expr(), &ctx, scope);
-                cells.insert(column.id.clone(), value.to_typed());
+                let value = if is_folder && column.id == "file.name" {
+                    TypedValue::Text {
+                        value: row.file_name().to_string(),
+                    }
+                } else if is_folder && column.id == "file.ext" {
+                    TypedValue::Text {
+                        value: String::new(),
+                    }
+                } else {
+                    eval_with_scope(&column.expr(), &ctx, scope).to_typed()
+                };
+                cells.insert(column.id.clone(), value);
             }
             rows.push(BaseRow {
                 path: row.path.clone(),
@@ -347,6 +418,7 @@ pub fn run_base_with_search(
                 } else {
                     None
                 },
+                is_folder: if is_folder { Some(true) } else { None },
             });
         }
     }
@@ -388,6 +460,7 @@ pub fn run_base_with_search(
         page_size,
         has_more,
         truncated,
+        backing_base_path,
     })
 }
 
@@ -413,7 +486,7 @@ fn select_view<'a>(
 /// path-only row so filters referencing `this.file.path` still work before the
 /// file is indexed. A `.base` is never a note, so there is no metadata to
 /// merge: the path surface is all `this` can expose.
-fn this_row(vault: &Vault, base_path: Option<&str>) -> PageRow {
+pub(crate) fn this_row(vault: &Vault, base_path: Option<&str>) -> PageRow {
     let Some(path) = base_path else {
         return PageRow::default();
     };

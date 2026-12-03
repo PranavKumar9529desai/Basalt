@@ -175,4 +175,21 @@ describe("LeafHeader", () => {
     expect(updatedTab.historyIndex).toBe(0);
     expect(updatedTab.path).toBe("Notes/A.md");
   });
+
+  it("renders clean folder breadcrumbs and full dotted folder names for folder:// tabs", () => {
+    const folderTab: ViewTabInfo = {
+      id: "tab:folder",
+      path: "folder://projects/v1.0",
+      title: "v1.0",
+      viewType: "base",
+    };
+
+    render(<LeafHeader tab={folderTab} canRename={false} />);
+
+    expect(
+      screen.getByRole("button", { name: "Folder projects" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Folder folder:" })).toBeNull();
+    expect(screen.getByText("v1.0")).toBeInTheDocument();
+  });
 });

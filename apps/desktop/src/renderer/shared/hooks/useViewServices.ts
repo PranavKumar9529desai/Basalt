@@ -246,7 +246,7 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
         useTabsStore.getState().setTabViewState(tabId, state as LeafViewState);
       },
       persistFileViewState: (path: string, state: unknown) => {
-        if (!path || path.startsWith("view://")) return;
+        if (!path || path.startsWith("view://") || path.startsWith("folder://")) return;
         void queries
           .save_file_memento({ path, memento: state })
           .then(expectSuccess)

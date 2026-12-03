@@ -244,8 +244,6 @@ export const queries = {
     send(queryId("save_base"), ...args),
   save_bookmarks: (...args: RequestArgs<CoreEndpoints["save_bookmarks"]["args"]>) =>
     send(queryId("save_bookmarks"), ...args),
-  save_hotkeys: (...args: RequestArgs<CoreEndpoints["save_hotkeys"]["args"]>) =>
-    send(queryId("save_hotkeys"), ...args),
   save_calendar: (...args: RequestArgs<CoreEndpoints["save_calendar"]["args"]>) =>
     send(queryId("save_calendar"), ...args),
   save_canvas: (...args: RequestArgs<CoreEndpoints["save_canvas"]["args"]>) =>
@@ -254,6 +252,8 @@ export const queries = {
     send(queryId("save_drawing"), ...args),
   save_file_memento: (...args: RequestArgs<CoreEndpoints["save_file_memento"]["args"]>) =>
     send(queryId("save_file_memento"), ...args),
+  save_hotkeys: (...args: RequestArgs<CoreEndpoints["save_hotkeys"]["args"]>) =>
+    send(queryId("save_hotkeys"), ...args),
   save_kanban: (...args: RequestArgs<CoreEndpoints["save_kanban"]["args"]>) =>
     send(queryId("save_kanban"), ...args),
   save_named_workspace: (...args: RequestArgs<CoreEndpoints["save_named_workspace"]["args"]>) =>

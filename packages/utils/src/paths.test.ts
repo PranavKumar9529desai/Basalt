@@ -4,6 +4,10 @@ import {
   basenameWithoutMd,
   dirname,
   extensionOf,
+  folderPathFromUri,
+  folderUriFor,
+  isFolderUri,
+  label,
   migrateLegacyVaultPath,
   isBasePath,
   isCalendarPath,
@@ -239,8 +243,20 @@ describe("migrateLegacyVaultPath", () => {
     expect(migrateLegacyVaultPath("/vault", "view://graph")).toBe(
       "view://graph",
     );
+    expect(migrateLegacyVaultPath("/vault", "folder://projects/sub")).toBe(
+      "folder://projects/sub",
+    );
     expect(migrateLegacyVaultPath("/vault", "/vault/../outside.md")).toBe(
       null,
     );
+  });
+
+  it("formats and parses folder:// URIs and preserves dotted folder names in label()", () => {
+    expect(isFolderUri("folder://projects/v1.0")).toBe(true);
+    expect(isFolderUri("projects/v1.0")).toBe(false);
+    expect(folderPathFromUri("folder://projects/sub/")).toBe("projects/sub");
+    expect(folderUriFor("/projects/sub/")).toBe("folder://projects/sub");
+    expect(label("folder://projects/v1.0")).toBe("v1.0");
+    expect(label("folder://")).toBe("Vault");
   });
 });

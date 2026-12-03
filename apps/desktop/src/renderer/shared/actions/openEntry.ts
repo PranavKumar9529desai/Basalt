@@ -5,37 +5,43 @@
  */
 import { expectSuccess, hostCommands, queries } from "@workspace/platform";
 import { isNotePath } from "@workspace/ui";
+import { isFolderUri } from "@workspace/utils";
 import { viewRegistry, type EntryFacts, type Route } from "@workspace/views";
 import { findVaultNode, type FlatTreeNode } from "../../features/vault";
 import { getSetting } from "../../features/settings";
+
+function lookupTreeNode(
+  path: string,
+  treeNodes?: readonly FlatTreeNode[] | ReadonlyMap<string, FlatTreeNode>,
+): FlatTreeNode | undefined {
+  if (treeNodes && "get" in treeNodes && typeof treeNodes.get === "function") {
+    return treeNodes.get(path);
+  }
+  return findVaultNode(path, Array.isArray(treeNodes) ? treeNodes : undefined);
+}
 
 /** Indexed kind is trusted only when the path can actually be a document. */
 export async function entryFactsFor(
   path: string,
   treeNodes?: readonly FlatTreeNode[] | ReadonlyMap<string, FlatTreeNode>,
 ): Promise<EntryFacts> {
-  let node: FlatTreeNode | undefined;
-  if (treeNodes && "get" in treeNodes && typeof treeNodes.get === "function") {
-    node = treeNodes.get(path);
-  } else {
-    node = findVaultNode(
-      path,
-      Array.isArray(treeNodes) ? treeNodes : undefined,
-    );
-  }
+  const node = lookupTreeNode(path, treeNodes);
   if (node?.leafKind && isNotePath(path)) {
     return { document: node.leafKind, content: "text" };
   }
   return queries.classify_entry({ path }).then(expectSuccess);
 }
 
-/** Facts → registry route. `view://<type>` addresses a view directly. */
+/** Facts → registry route. `view://<type>` and `folder://<path>` route directly. */
 export async function routeEntry(
   path: string,
   treeNodes?: readonly FlatTreeNode[] | ReadonlyMap<string, FlatTreeNode>,
 ): Promise<Route> {
   if (path.startsWith("view://")) {
     return { kind: "view", type: path.slice("view://".length) };
+  }
+  if (isFolderUri(path) || lookupTreeNode(path, treeNodes)?.kind === "folder") {
+    return { kind: "view", type: "base" };
   }
   const facts = await entryFactsFor(path, treeNodes);
   return viewRegistry.resolve(path, facts, getSetting("fileAssociations"));

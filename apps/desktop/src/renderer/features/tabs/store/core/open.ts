@@ -161,6 +161,7 @@ export interface OpenSlice {
   openTab: TabsState["openTab"];
   duplicateTab: TabsState["duplicateTab"];
   navigateActiveTab: TabsState["navigateActiveTab"];
+  navigateTab: TabsState["navigateTab"];
   openInNewPane: TabsState["openInNewPane"];
   newEmptyTab: TabsState["newEmptyTab"];
   openView: TabsState["openView"];
@@ -307,6 +308,33 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
       };
     });
     return target.tabId;
+  },
+
+  navigateTab: (tabId, note) => {
+    const state = get();
+    const leaf = findLeafByTab(state.root, tabId);
+    const current = state.tabs[tabId];
+    if (!leaf || !current) return get().openTab(note);
+
+    const timestamp = nowMs();
+    const entry = historyEntryFor(note, timestamp, current, false);
+    set((s) => {
+      const target = s.tabs[tabId];
+      if (!target) return s;
+      return {
+        tabs: {
+          ...s.tabs,
+          [tabId]: repointedTab(target, entry, note, timestamp),
+        },
+        root: mapLeaf(s.root, leaf.id, (l) => ({
+          ...l,
+          tabGroup: { ...l.tabGroup, activeTabId: tabId },
+        })),
+        activePaneId: leaf.id,
+        persistVersion: s.persistVersion + 1,
+      };
+    });
+    return tabId;
   },
 
   openInNewPane: (note, direction = "horizontal") => {

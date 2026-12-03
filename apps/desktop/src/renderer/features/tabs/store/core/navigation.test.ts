@@ -140,4 +140,39 @@ describe("tabs navigation slice", () => {
     ]);
     expect(tab.historyIndex).toBe(1);
   });
+
+  it("navigates a specific tab in-place via navigateTab even when the target is open elsewhere", () => {
+    const firstId = store.getState().openTab({
+      path: "folder://projects",
+      title: "projects",
+      viewType: "base",
+    });
+    const otherId = store.getState().openTab({
+      path: "folder://projects/sub",
+      title: "sub",
+      viewType: "base",
+    });
+    store.getState().activateTab(firstId);
+
+    const resultId = store.getState().navigateTab(firstId, {
+      path: "folder://projects/sub",
+      title: "sub",
+      viewType: "base",
+    });
+
+    expect(resultId).toBe(firstId);
+    expect(resultId).not.toBe(otherId);
+    const updated = store.getState().tabs[firstId];
+    expect(updated.path).toBe("folder://projects/sub");
+    expect(updated.history?.map((e) => e.path)).toEqual([
+      "folder://projects",
+      "folder://projects/sub",
+    ]);
+    expect(updated.historyIndex).toBe(1);
+
+    store.getState().navigateBack(firstId);
+    expect(store.getState().tabs[firstId].path).toBe("folder://projects");
+    store.getState().navigateForward(firstId);
+    expect(store.getState().tabs[firstId].path).toBe("folder://projects/sub");
+  });
 });

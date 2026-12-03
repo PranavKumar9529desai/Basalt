@@ -47,6 +47,9 @@ export interface OpenNoteOptions {
   mode?: LeafMode;
   /** Transient: enter the title-rename flow on open (note creation). */
   renameOnOpen?: boolean;
+  /** When set with `mode: "current"`, navigate this specific tab in-place
+   *  instead of activating a matching tab elsewhere (folder drill-down). */
+  sourceTabId?: string;
 }
 
 /**

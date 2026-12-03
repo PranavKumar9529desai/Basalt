@@ -9,7 +9,11 @@
  */
 
 export {
+  FOLDER_URI_PREFIX,
   basaltNoteUri,
+  folderPathFromUri,
+  folderUriFor,
+  isFolderUri,
   notePathFromUri,
   basename,
   basenameWithoutMd,

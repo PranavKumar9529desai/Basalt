@@ -32,6 +32,14 @@ export function useBaseTable(tab: ViewProps["tab"], search: string) {
   const initialRef = useRef<BaseViewState>(initialState(tab));
   const [view, setView] = useState<string | undefined>(initialRef.current.view);
   const [page, setPage] = useState(initialRef.current.page);
+  const navKey = `${tab.id}:${tab.path}:${tab.docEpoch ?? 0}`;
+  const [prevNavKey, setPrevNavKey] = useState(navKey);
+  if (prevNavKey !== navKey) {
+    setPrevNavKey(navKey);
+    const nextState = initialState(tab);
+    setView(nextState.view);
+    setPage(nextState.page);
+  }
   const [result, setResult] = useState<BaseResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);

@@ -285,6 +285,22 @@ describe("useWorkspace", () => {
       await controllerOpts.onFileOpen(node("x.md", "x"), "split");
       expect(openNote).toHaveBeenCalledWith("x.md", { mode: "split" });
     });
+
+    it("opens folder nodes with a folder:// URI", async () => {
+      const { openNote, controllerOpts } = setup();
+      const folderNode = {
+        ...node("projects", "projects"),
+        kind: "folder" as const,
+      };
+      await controllerOpts.onFileOpen(folderNode, "current");
+      expect(openNote).toHaveBeenCalledWith("folder://projects", {
+        mode: "current",
+      });
+      await controllerOpts.onFileOpen(folderNode, "tab");
+      expect(openNote).toHaveBeenCalledWith("folder://projects", {
+        mode: "tab",
+      });
+    });
   });
 
   describe("closeNote", () => {

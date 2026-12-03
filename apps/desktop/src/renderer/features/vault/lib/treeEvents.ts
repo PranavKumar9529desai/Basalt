@@ -4,7 +4,7 @@ import type {
   SetStateAction,
   UIEvent,
 } from "react";
-import { leafModeForEvent, type LeafMode } from "@workspace/utils";
+import { folderUriFor, leafModeForEvent, type LeafMode } from "@workspace/utils";
 import type { FlatTreeNode } from "../types";
 import type { VaultContextMenuApi } from "../hooks/useVaultContextMenu";
 import type { VaultSelectionApi } from "../hooks/useVaultSelection";
@@ -45,7 +45,9 @@ export function createTreeEvents(deps: TreeEventsDeps): TreeEvents {
     if (onFileOpen) {
       onFileOpen(node, mode);
     } else {
-      void editor.loadNote({ name: node.name, path: node.path });
+      const targetPath =
+        node.kind === "folder" ? folderUriFor(node.path) : node.path;
+      void editor.loadNote({ name: node.name, path: targetPath });
     }
   };
 

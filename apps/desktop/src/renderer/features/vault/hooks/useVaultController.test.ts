@@ -403,11 +403,25 @@ describe("useVaultController", () => {
   });
 
   describe("onTreeFolderToggle", () => {
-    it("toggles the folder and selects it", () => {
-      const { result, toggleFolder } = setup();
+    it("toggles the folder and selects it without opening a tab", () => {
+      const { result, toggleFolder, onFileOpen } = setup();
       act(() => result.current.onTreeFolderToggle(FOLDER, mouse()));
       expect(toggleFolder).toHaveBeenCalledWith("dir");
       expect(result.current.selection.selectedIds.has("dir")).toBe(true);
+      expect(onFileOpen).not.toHaveBeenCalled();
+    });
+
+    it("opens the folder in place on folder-name click and in a new tab on Mod-click without toggling", () => {
+      const { result, toggleFolder, onFileOpen } = setup({
+        visibleNodes: [FOLDER],
+      });
+      act(() => result.current.onTreeFileClick(FOLDER, mouse()));
+      act(() =>
+        result.current.onTreeFileClick(FOLDER, mouse({ ctrlKey: true })),
+      );
+      expect(onFileOpen).toHaveBeenNthCalledWith(1, FOLDER, "current");
+      expect(onFileOpen).toHaveBeenNthCalledWith(2, FOLDER, "tab");
+      expect(toggleFolder).not.toHaveBeenCalled();
     });
   });
 
