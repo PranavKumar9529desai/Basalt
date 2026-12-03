@@ -148,7 +148,7 @@ export function FolderToolbar({
     <div className="shrink-0">
       <div
         data-folder-toolbar="true"
-        className="flex h-9 items-center gap-2 border-b border-[var(--sat-layout-border)] px-3"
+        className="flex h-9 items-center gap-2 px-3"
       >
         <div className="flex shrink-0 items-center gap-1">
           {navButtons.map((entry) => (

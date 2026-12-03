@@ -374,7 +374,7 @@ export function BasesView({ tab }: ViewProps) {
 
   return (
     <div
-      className="flex h-full min-h-0 flex-col bg-[var(--sat-surface-2)]"
+      className="flex h-full min-h-0 flex-col bg-[var(--sat-surface-1)]"
       onClickCapture={(event) => {
         captureBasesClick(tab.id, folderPaths, event.nativeEvent);
       }}
