@@ -142,7 +142,7 @@ describe("BasesView folder:// integration", () => {
     cleanup();
   });
 
-  it("evaluates folder:// tab via run_base and navigates subfolders in-place or in a new tab on Mod-click", async () => {
+  it("evaluates folder:// tab via run_base and supports folder navigation and modifier selection", async () => {
     runBaseMock.mockResolvedValue(folderBaseResult());
 
     render(
@@ -172,11 +172,10 @@ describe("BasesView folder:// integration", () => {
       sourceTabId: "tab-folder-1",
     });
 
-    // Cmd/Ctrl + click opens a new tab.
+    // Cmd/Ctrl + click toggles selection instead of navigating.
     fireEvent.click(screen.getByText("sub"), { ctrlKey: true });
-    expect(openNote).toHaveBeenLastCalledWith("folder://projects/sub", {
-      mode: "tab",
-    });
+    expect(openNote).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
 
     // Note click opens the note.
     fireEvent.click(screen.getByText("alpha"));
@@ -321,7 +320,46 @@ describe("BasesView folder:// integration", () => {
     ]);
   });
 
-  it("enables card drag-to-reorder only under Manual sort and moves notes onto FolderCard via move_paths", async () => {
+  it("supports modifier and range selection with a batch action bar", async () => {
+    runBaseMock.mockResolvedValue(folderBaseResult({
+      rows: [
+        { path: "projects/alpha.md", cells: { "file.name": { type: "text", value: "alpha" } }, group: null },
+        { path: "projects/beta.md", cells: { "file.name": { type: "text", value: "beta" } }, group: null },
+        { path: "projects/gamma.md", cells: { "file.name": { type: "text", value: "gamma" } }, group: null },
+        { path: "projects/sub", cells: { "file.name": { type: "text", value: "sub" } }, group: null, is_folder: true },
+      ],
+      total: 4,
+      available: 4,
+      shown: 4,
+    }));
+    const { container } = render(
+      <BasesView paneId="pane-1" tab={{
+        id: "tab-folder-1",
+        path: "folder://projects",
+        title: "projects",
+        viewType: "base",
+      }} />,
+    );
+    await screen.findByText("alpha");
+    const alpha = container.querySelector('[data-note-card="projects/alpha.md"] [data-card-surface]');
+    const gamma = container.querySelector('[data-note-card="projects/gamma.md"] [data-card-surface]');
+    expect(gamma).not.toBeNull();
+    expect(alpha).not.toBeNull();
+    fireEvent.click(alpha!, { ctrlKey: true });
+    fireEvent.click(gamma!, { shiftKey: true });
+    expect(screen.getByText("3 selected")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Move to…" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Move to…" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "sub" }));
+    await waitFor(() => expect(movePathsMock).toHaveBeenCalledWith({
+      source_paths: ["projects/alpha.md", "projects/beta.md", "projects/gamma.md"],
+      destination_rel_path: "projects/sub",
+    }));
+    fireEvent.keyDown(gamma!, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByText("3 selected")).not.toBeInTheDocument());
+  });
+
+  it("switches card drag to Manual sort and moves notes into FolderCard via move_paths", async () => {
     const result = folderBaseResult({
       rows: [
         {
@@ -393,30 +431,17 @@ describe("BasesView folder:// integration", () => {
     mockRect(alphaCard, 260);
     mockRect(betaCard, 504);
 
-    // Before Manual sort, dragging alpha over beta does not reorder.
+    // A gap/card reorder from the current title sort switches the folder to Manual.
     fireEvent.pointerDown(alphaCard, { button: 0, clientX: 300, clientY: 60 });
     fireEvent.pointerMove(window, { clientX: 540, clientY: 60 });
     fireEvent.pointerUp(window, { clientX: 540, clientY: 60 });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(
-      Array.from(container.querySelectorAll("[data-grid-card-key]")).map((el) =>
-        el.getAttribute("data-grid-card-key"),
-      ),
-    ).toEqual(["projects/sub", "projects/alpha.md", "projects/beta.md"]);
-
-    // Switch to Manual sort -> dragging alpha over beta reorders cards.
-    fireEvent.click(screen.getByRole("button", { name: "View and sort" }));
-    fireEvent.click(await screen.findByText("Manual"));
-
-    fireEvent.pointerDown(alphaCard, { button: 0, clientX: 300, clientY: 60 });
-    fireEvent.pointerMove(window, { clientX: 540, clientY: 60 });
-    fireEvent.pointerUp(window, { clientX: 540, clientY: 60 });
-    expect(
-      Array.from(container.querySelectorAll("[data-grid-card-key]")).map((el) =>
-        el.getAttribute("data-grid-card-key"),
-      ),
-    ).toEqual(["projects/sub", "projects/beta.md", "projects/alpha.md"]);
-
+    await waitFor(() => {
+      expect(patchFolderBaseMock).toHaveBeenCalledWith({
+        path: "projects",
+        sort: [{ property: "manual", direction: "asc" }],
+        manual_order: ["sub", "beta.md", "alpha.md"],
+      });
+    });
     // Dragging alpha over FolderCard moves the note into the subfolder and refreshes.
     const movedAlpha = container.querySelector(
       '[data-grid-card-key="projects/alpha.md"]',
@@ -428,8 +453,8 @@ describe("BasesView folder:// integration", () => {
     mockRect(movedAlpha, 504);
 
     fireEvent.pointerDown(movedAlpha, { button: 0, clientX: 540, clientY: 60 });
-    fireEvent.pointerMove(window, { clientX: 100, clientY: 60 });
-    fireEvent.pointerUp(window, { clientX: 100, clientY: 60 });
+    fireEvent.pointerMove(window, { clientX: 100, clientY: 100 });
+    fireEvent.pointerUp(window, { clientX: 100, clientY: 100 });
 
     await waitFor(() => {
       expect(movePathsMock).toHaveBeenCalledWith({
@@ -438,6 +463,106 @@ describe("BasesView folder:// integration", () => {
       });
       expect(refreshVaultTree).toHaveBeenCalledTimes(1);
       expect(runBaseMock).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it("supports List drag reorder and move-to-folder, switching a sorted list to Manual", async () => {
+    const result = folderBaseResult({
+      view_type: "list",
+      view_state: {
+        sort: [{ property: "file.name", direction: "asc" }],
+        group_by: null,
+        order: ["file.name"],
+        limit: 0,
+        filters: null,
+      },
+      rows: [
+        {
+          path: "projects/sub",
+          cells: { "file.name": { type: "text", value: "sub" } },
+          group: null,
+          is_folder: true,
+        },
+        {
+          path: "projects/alpha.md",
+          cells: { "file.name": { type: "text", value: "alpha" } },
+          group: null,
+        },
+        {
+          path: "projects/beta.md",
+          cells: { "file.name": { type: "text", value: "beta" } },
+          group: null,
+        },
+      ],
+      total: 3,
+      available: 3,
+      shown: 3,
+    });
+    runBaseMock.mockResolvedValue(result);
+
+    const { container } = render(
+      <BasesView
+        paneId="pane-1"
+        tab={{
+          id: "tab-folder-list-dnd",
+          path: "folder://projects",
+          title: "projects",
+          viewType: "base",
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(container.querySelector('[data-row-path="projects/alpha.md"]')).not.toBeNull();
+    });
+
+    const row = (path: string, top: number) => {
+      const root = container.querySelector(`[data-row-path="${path}"]`) as HTMLElement;
+      const slot = root.querySelector("[data-grid-card-key]") as HTMLElement;
+      const rect = {
+        x: 0,
+        y: top,
+        left: 0,
+        top,
+        width: 800,
+        height: 32,
+        right: 800,
+        bottom: top + 32,
+        toJSON: () => ({}),
+      } as DOMRect;
+      root.getBoundingClientRect = () => rect;
+      slot.getBoundingClientRect = () => rect;
+      return root;
+    };
+    const folder = row("projects/sub", 0);
+    const alpha = row("projects/alpha.md", 32);
+    row("projects/beta.md", 64);
+
+    fireEvent.pointerDown(alpha, { button: 0, clientX: 100, clientY: 42 });
+    fireEvent.pointerMove(window, { clientX: 100, clientY: 80 });
+    fireEvent.pointerUp(window, { clientX: 100, clientY: 80 });
+
+    await waitFor(() => {
+      expect(patchFolderBaseMock).toHaveBeenCalledWith({
+        path: "projects",
+        sort: [{ property: "manual", direction: "asc" }],
+        manual_order: ["sub", "beta.md", "alpha.md"],
+      });
+    });
+
+    const reorderedBeta = container.querySelector(
+      '[data-row-path="projects/beta.md"]',
+    ) as HTMLElement;
+    fireEvent.pointerDown(reorderedBeta, { button: 0, clientX: 100, clientY: 74 });
+    fireEvent.pointerMove(window, { clientX: 100, clientY: 16 });
+    expect(folder).toHaveAttribute("data-drop-target", "true");
+    fireEvent.pointerUp(window, { clientX: 100, clientY: 16 });
+
+    await waitFor(() => {
+      expect(movePathsMock).toHaveBeenCalledWith({
+        source_paths: ["projects/beta.md"],
+        destination_rel_path: "projects/sub",
+      });
     });
   });
 

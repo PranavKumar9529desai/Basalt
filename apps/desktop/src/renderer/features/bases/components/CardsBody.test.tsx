@@ -185,6 +185,27 @@ describe("CardsBody", () => {
     expect(getTasksMock).not.toHaveBeenCalled();
   });
 
+  it("centers image embeds inside Markdown card previews", async () => {
+    openNoteIpcMock.mockResolvedValue("# IBM MainFrame\n\n![[images/mainframe.jpg]]");
+    const { container } = render(
+      <CardsBody
+        rows={[makeRow("projects/mainframe.md", "IBM MainFrame")]}
+        columns={COLUMNS}
+        imageAspectRatio={1}
+        onRefresh={noRefresh}
+      />,
+    );
+
+    const card = container.querySelector('[data-note-card="projects/mainframe.md"]')!;
+    await waitFor(() => {
+      expect(card.querySelector(".cm-embed-media img")).not.toBeNull();
+    });
+    const media = card.querySelector(".cm-embed-media")!;
+    expect(getComputedStyle(media).display).toBe("flex");
+    expect(getComputedStyle(media).marginLeft).toBe("auto");
+    expect(getComputedStyle(media).marginRight).toBe("auto");
+  });
+
   it("renders a clean blank-note placeholder for empty Markdown notes", async () => {
     openNoteIpcMock.mockResolvedValue("---\ntitle: Empty\n---\n   \n");
 
@@ -576,7 +597,7 @@ describe("CardsBody", () => {
     ).toEqual(["projects", "notes/beta.md", "notes/alpha.md"]);
   });
 
-  it("keeps allowReorder disabled by default while still supporting drop onto FolderCard", () => {
+  it("auto-switches a non-manual sort to manual order on a reorder drop and still supports drop onto FolderCard", () => {
     openNoteIpcMock.mockResolvedValue("# Card");
     const onReorder = vi.fn();
     const onMoveToFolder = vi.fn();
@@ -593,6 +614,7 @@ describe("CardsBody", () => {
         columns={COLUMNS}
         imageAspectRatio={1}
         onRefresh={noRefresh}
+        allowReorder={false}
         onReorder={onReorder}
         onMoveToFolder={onMoveToFolder}
       />,
@@ -612,18 +634,20 @@ describe("CardsBody", () => {
     mockCardRect(noteAlpha, 260);
     mockCardRect(noteBeta, 504);
 
-    // Dragging noteAlpha over noteBeta does not reorder when allowReorder is false.
+    // A non-manual sort still emits the full visual order on drop, so the
+    // owner can switch to manual order and persist the snapshot.
     fireEvent.pointerDown(noteAlpha, { button: 0, clientX: 300, clientY: 50 });
     fireEvent.pointerMove(window, { clientX: 540, clientY: 50 });
-    expect(
-      Array.from(container.querySelectorAll("[data-grid-card-key]")).map((el) =>
-        el.getAttribute("data-grid-card-key"),
-      ),
-    ).toEqual(["projects", "notes/alpha.md", "notes/beta.md"]);
     fireEvent.pointerUp(window, { clientX: 540, clientY: 50 });
-    expect(onReorder).not.toHaveBeenCalled();
+    expect(onReorder).toHaveBeenCalledTimes(1);
+    expect(onReorder).toHaveBeenCalledWith([
+      "projects",
+      "notes/beta.md",
+      "notes/alpha.md",
+    ]);
+    expect(onMoveToFolder).not.toHaveBeenCalled();
 
-    // Dragging noteAlpha over folderProjects still highlights and calls onMoveToFolder.
+    // Dragging noteAlpha over the folder centre still highlights it and moves the note.
     fireEvent.pointerDown(noteAlpha, { button: 0, clientX: 300, clientY: 50 });
     fireEvent.pointerMove(window, { clientX: 100, clientY: 80 });
     expect(
@@ -632,6 +656,187 @@ describe("CardsBody", () => {
       ),
     ).toBe("true");
     fireEvent.pointerUp(window, { clientX: 100, clientY: 80 });
+    expect(onMoveToFolder).toHaveBeenCalledWith("notes/alpha.md", "projects");
+  });
+
+  it("reorders past a folder's outer edge instead of dropping into it", () => {
+    openNoteIpcMock.mockResolvedValue("# Card");
+    const onReorder = vi.fn();
+    const onMoveToFolder = vi.fn();
+
+    const rows = [
+      makeRow("projects", "projects", {}, true),
+      makeRow("notes/alpha.md", "alpha"),
+      makeRow("notes/beta.md", "beta"),
+    ];
+
+    const { container } = render(
+      <CardsBody
+        rows={rows}
+        columns={COLUMNS}
+        imageAspectRatio={1}
+        onRefresh={noRefresh}
+        allowReorder
+        onReorder={onReorder}
+        onMoveToFolder={onMoveToFolder}
+      />,
+    );
+
+    const folderProjects = container.querySelector(
+      '[data-grid-card-key="projects"]',
+    ) as HTMLElement;
+    const noteAlpha = container.querySelector(
+      '[data-grid-card-key="notes/alpha.md"]',
+    ) as HTMLElement;
+
+    mockCardRect(folderProjects, 16);
+    mockCardRect(noteAlpha, 260);
+
+    // x=225 sits inside the folder card but outside its centre 60% zone.
+    fireEvent.pointerDown(noteAlpha, { button: 0, clientX: 300, clientY: 50 });
+    fireEvent.pointerMove(window, { clientX: 225, clientY: 100 });
+    expect(
+      container.querySelector('[data-folder-card="projects"]')?.getAttribute(
+        "data-drop-target",
+      ),
+    ).toBeNull();
+
+    fireEvent.pointerUp(window, { clientX: 225, clientY: 100 });
+    expect(onMoveToFolder).not.toHaveBeenCalled();
+    expect(onReorder).toHaveBeenCalledWith([
+      "notes/alpha.md",
+      "projects",
+      "notes/beta.md",
+    ]);
+  });
+
+  it("reorders into the grid gap between cards", () => {
+    openNoteIpcMock.mockResolvedValue("# Card");
+    const onReorder = vi.fn();
+
+    const rows = [
+      makeRow("notes/alpha.md", "alpha"),
+      makeRow("notes/beta.md", "beta"),
+      makeRow("notes/gamma.md", "gamma"),
+    ];
+
+    const { container } = render(
+      <CardsBody
+        rows={rows}
+        columns={COLUMNS}
+        imageAspectRatio={1}
+        onRefresh={noRefresh}
+        allowReorder
+        onReorder={onReorder}
+      />,
+    );
+
+    const alpha = container.querySelector('[data-grid-card-key="notes/alpha.md"]') as HTMLElement;
+    const beta = container.querySelector('[data-grid-card-key="notes/beta.md"]') as HTMLElement;
+    const gamma = container.querySelector('[data-grid-card-key="notes/gamma.md"]') as HTMLElement;
+
+    mockCardRect(alpha, 16);
+    mockCardRect(beta, 300);
+    mockCardRect(gamma, 700);
+
+    // x=270 is outside every card and closest to beta, so gamma lands after beta.
+    fireEvent.pointerDown(gamma, { button: 0, clientX: 750, clientY: 50 });
+    fireEvent.pointerMove(window, { clientX: 270, clientY: 100 });
+    fireEvent.pointerUp(window, { clientX: 270, clientY: 100 });
+
+    expect(onReorder).toHaveBeenCalledWith([
+      "notes/alpha.md",
+      "notes/gamma.md",
+      "notes/beta.md",
+    ]);
+  });
+
+  it("nests subfolders into folders while blocking descendant cycles", () => {
+    openNoteIpcMock.mockResolvedValue("# Card");
+    const onReorder = vi.fn();
+    const onMoveToFolder = vi.fn();
+
+    const rows = [
+      makeRow("projects", "projects", {}, true),
+      makeRow("projects/sub", "sub", {}, true),
+      makeRow("archive", "archive", {}, true),
+    ];
+
+    const { container } = render(
+      <CardsBody
+        rows={rows}
+        columns={COLUMNS}
+        imageAspectRatio={1}
+        onRefresh={noRefresh}
+        allowReorder
+        onReorder={onReorder}
+        onMoveToFolder={onMoveToFolder}
+      />,
+    );
+
+    const projects = container.querySelector('[data-grid-card-key="projects"]') as HTMLElement;
+    const subfolder = container.querySelector(
+      '[data-grid-card-key="projects/sub"]',
+    ) as HTMLElement;
+    const archive = container.querySelector('[data-grid-card-key="archive"]') as HTMLElement;
+
+    mockCardRect(projects, 16);
+    mockCardRect(subfolder, 260);
+    mockCardRect(archive, 504);
+
+    // A subfolder dropped on another folder's centre nests into it.
+    fireEvent.pointerDown(subfolder, { button: 0, clientX: 300, clientY: 50 });
+    fireEvent.pointerMove(window, { clientX: 560, clientY: 100 });
+    expect(
+      container.querySelector('[data-folder-card="archive"]')?.getAttribute(
+        "data-drop-target",
+      ),
+    ).toBe("true");
+    fireEvent.pointerUp(window, { clientX: 560, clientY: 100 });
+    expect(onMoveToFolder).toHaveBeenCalledWith("projects/sub", "archive");
+
+    // projects -> projects/sub is a descendant cycle: no folder drop, reorder fallback.
+    fireEvent.pointerDown(projects, { button: 0, clientX: 60, clientY: 60 });
+    fireEvent.pointerMove(window, { clientX: 320, clientY: 100 });
+    expect(
+      container.querySelector('[data-folder-card="projects/sub"]')?.getAttribute(
+        "data-drop-target",
+      ),
+    ).toBeNull();
+    fireEvent.pointerUp(window, { clientX: 320, clientY: 100 });
+
+    expect(onMoveToFolder).toHaveBeenCalledTimes(1);
+    expect(onReorder).toHaveBeenCalledWith([
+      "projects/sub",
+      "projects",
+      "archive",
+    ]);
+  });
+
+  it("exposes Move to… submenu for valid sibling folders in the card actions menu", async () => {
+    openNoteIpcMock.mockResolvedValue("# Card");
+    const onMoveToFolder = vi.fn();
+
+    const rows = [
+      makeRow("projects", "projects", {}, true),
+      makeRow("notes/alpha.md", "alpha"),
+    ];
+
+    render(
+      <CardsBody
+        rows={rows}
+        columns={COLUMNS}
+        imageAspectRatio={1}
+        onRefresh={noRefresh}
+        onMoveToFolder={onMoveToFolder}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Actions for alpha" }));
+    const moveTrigger = await screen.findByRole("menuitem", { name: /Move to…/i });
+    fireEvent.click(moveTrigger);
+    const dest = await screen.findByRole("menuitem", { name: "projects" });
+    fireEvent.click(dest);
     expect(onMoveToFolder).toHaveBeenCalledWith("notes/alpha.md", "projects");
   });
 });

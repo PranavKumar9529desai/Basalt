@@ -28,6 +28,13 @@ const THUMBNAIL_EDITOR_THEME = EditorView.theme({
     lineHeight: "var(--sat-editor-line-height, 1.55)",
     maxWidth: "none",
   },
+  ".cm-content .cm-embed-media": {
+    display: "flex",
+    width: "fit-content",
+    maxWidth: "100%",
+    marginLeft: "auto",
+    marginRight: "auto",
+  },
   ".cm-gutters": {
     display: "none",
   },

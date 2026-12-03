@@ -29,6 +29,36 @@ const SAMPLE_ROWS: BaseRow[] = [
   },
 ];
 
+function makeListRow(path: string, name: string, isFolder = false): BaseRow {
+  return {
+    path,
+    cells: {
+      "file.name": { type: "text", value: name },
+      "file.mtime": { type: "datetime", value: "2026-12-02T10:15:00" },
+      "file.ctime": { type: "datetime", value: "2026-12-01T09:00:00" },
+    },
+    group: null,
+    ...(isFolder ? { is_folder: true } : {}),
+  };
+}
+
+function mockRowRect(el: HTMLElement, top: number) {
+  const rect = {
+    x: 0,
+    y: top,
+    left: 0,
+    top,
+    width: 800,
+    height: 32,
+    right: 800,
+    bottom: top + 32,
+    toJSON: () => ({}),
+  } as DOMRect;
+  const slot = el.querySelector<HTMLElement>("[data-grid-card-key]");
+  if (slot) slot.getBoundingClientRect = () => rect;
+  el.getBoundingClientRect = () => rect;
+}
+
 describe("ListBody", () => {
   const openNote = vi.fn();
   const revealFolder = vi.fn();
@@ -236,6 +266,145 @@ describe("ListBody", () => {
       "notes/Note 2.md",
       "notes/Note 10.md",
       "notes/Zebra",
+    ]);
+  });
+
+  it("auto-switches a non-manual sort to manual order by emitting the reordered row snapshot", () => {
+    const onReorder = vi.fn();
+    const rows = [
+      makeListRow("notes/alpha.md", "alpha"),
+      makeListRow("notes/beta.md", "beta"),
+      makeListRow("notes/gamma.md", "gamma"),
+    ];
+
+    const { container } = render(
+      <ListBody
+        rows={rows}
+        columns={[{ id: "file.name", name: "File name", kind: "text" }]}
+        allowReorder={false}
+        onReorder={onReorder}
+      />,
+    );
+
+    const alpha = container.querySelector('[data-row-path="notes/alpha.md"]') as HTMLElement;
+    const beta = container.querySelector('[data-row-path="notes/beta.md"]') as HTMLElement;
+    const gamma = container.querySelector('[data-row-path="notes/gamma.md"]') as HTMLElement;
+    mockRowRect(alpha, 0);
+    mockRowRect(beta, 32);
+    mockRowRect(gamma, 64);
+
+    fireEvent.pointerDown(alpha, { button: 0, clientX: 100, clientY: 10 });
+    fireEvent.pointerMove(window, { clientX: 100, clientY: 40 });
+
+    expect(container.querySelector('[data-drag-ghost="notes/alpha.md"]')).not.toBeNull();
+    const dragged = container.querySelector(
+      '[data-row-path="notes/alpha.md"]',
+    ) as HTMLElement;
+    expect(dragged.getAttribute("data-dragging-row")).toBe("true");
+    expect(dragged.style.height).toBe("32px");
+
+    fireEvent.pointerUp(window, { clientX: 100, clientY: 40 });
+
+    expect(container.querySelector("[data-drag-ghost]")).toBeNull();
+    expect(onReorder).toHaveBeenCalledWith([
+      "notes/beta.md",
+      "notes/alpha.md",
+      "notes/gamma.md",
+    ]);
+  });
+
+  it("drops a note row into a folder row centre but reorders past its outer edge", () => {
+    const onReorder = vi.fn();
+    const onMoveToFolder = vi.fn();
+    const rows = [
+      makeListRow("projects", "projects", true),
+      makeListRow("notes/alpha.md", "alpha"),
+      makeListRow("notes/beta.md", "beta"),
+    ];
+
+    const { container } = render(
+      <ListBody
+        rows={rows}
+        columns={[{ id: "file.name", name: "File name", kind: "text" }]}
+        allowReorder
+        onReorder={onReorder}
+        onMoveToFolder={onMoveToFolder}
+      />,
+    );
+
+    const folder = container.querySelector('[data-row-path="projects"]') as HTMLElement;
+    const alpha = container.querySelector('[data-row-path="notes/alpha.md"]') as HTMLElement;
+    const beta = container.querySelector('[data-row-path="notes/beta.md"]') as HTMLElement;
+    mockRowRect(folder, 0);
+    mockRowRect(alpha, 32);
+    mockRowRect(beta, 64);
+
+    // Centre of the 32px folder row (y=16) is inside the inner 60% zone.
+    fireEvent.pointerDown(beta, { button: 0, clientX: 100, clientY: 74 });
+    fireEvent.pointerMove(window, { clientX: 100, clientY: 16 });
+    expect(folder.getAttribute("data-drop-target")).toBe("true");
+    fireEvent.pointerUp(window, { clientX: 100, clientY: 16 });
+    expect(onMoveToFolder).toHaveBeenCalledWith("notes/beta.md", "projects");
+    expect(onReorder).not.toHaveBeenCalled();
+
+    // y=2 is in the folder row's top outer band, so beta reorders past projects.
+    fireEvent.pointerDown(beta, { button: 0, clientX: 100, clientY: 74 });
+    fireEvent.pointerMove(window, { clientX: 100, clientY: 2 });
+    expect(
+      container.querySelector('[data-row-path="projects"]')?.getAttribute("data-drop-target"),
+    ).toBeNull();
+    fireEvent.pointerUp(window, { clientX: 100, clientY: 2 });
+
+    expect(onMoveToFolder).toHaveBeenCalledTimes(1);
+    expect(onReorder).toHaveBeenCalledWith([
+      "notes/beta.md",
+      "projects",
+      "notes/alpha.md",
+    ]);
+  });
+
+  it("nests subfolder rows while blocking descendant cycles", () => {
+    const onReorder = vi.fn();
+    const onMoveToFolder = vi.fn();
+    const rows = [
+      makeListRow("projects", "projects", true),
+      makeListRow("projects/sub", "sub", true),
+      makeListRow("archive", "archive", true),
+    ];
+
+    const { container } = render(
+      <ListBody
+        rows={rows}
+        columns={[{ id: "file.name", name: "File name", kind: "text" }]}
+        allowReorder
+        onReorder={onReorder}
+        onMoveToFolder={onMoveToFolder}
+      />,
+    );
+
+    const projects = container.querySelector('[data-row-path="projects"]') as HTMLElement;
+    const subfolder = container.querySelector('[data-row-path="projects/sub"]') as HTMLElement;
+    const archive = container.querySelector('[data-row-path="archive"]') as HTMLElement;
+    mockRowRect(projects, 0);
+    mockRowRect(subfolder, 32);
+    mockRowRect(archive, 64);
+
+    fireEvent.pointerDown(subfolder, { button: 0, clientX: 100, clientY: 42 });
+    fireEvent.pointerMove(window, { clientX: 100, clientY: 80 });
+    expect(archive.getAttribute("data-drop-target")).toBe("true");
+    fireEvent.pointerUp(window, { clientX: 100, clientY: 80 });
+    expect(onMoveToFolder).toHaveBeenCalledWith("projects/sub", "archive");
+
+    fireEvent.pointerDown(projects, { button: 0, clientX: 100, clientY: 10 });
+    fireEvent.pointerMove(window, { clientX: 100, clientY: 48 });
+    expect(subfolder.getAttribute("data-drop-target")).toBeNull();
+    fireEvent.pointerUp(window, { clientX: 100, clientY: 48 });
+
+    expect(onMoveToFolder).toHaveBeenCalledTimes(1);
+    expect(onReorder).toHaveBeenCalledWith([
+      "projects/sub",
+      "projects",
+      "archive",
     ]);
   });
 });

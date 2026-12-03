@@ -5,13 +5,12 @@ import {
   useRef,
   useState,
 } from "react";
+import type { MouseEvent as ReactMouseEvent } from "react";
 import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
-import { Icon } from "@workspace/ui/components/icons";
+import { cn } from "@workspace/ui/lib/utils";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
 } from "@workspace/ui/components/ui/dropdown-menu";
 import { useGridCardDrag } from "../hooks/useGridCardDrag";
 import { useGridFlip } from "../hooks/useGridFlip";
@@ -19,6 +18,7 @@ import { useNoteActions } from "../hooks/useNoteActions";
 import { previewVersionFor, subscribePreviewInvalidation } from "../lib/previewCache";
 import type { BaseResult, BaseRow } from "../types";
 import { FolderCard } from "./FolderCard";
+import { FolderEntryMenuItems } from "./FolderEntryMenuItems";
 import { NoteCard } from "./NoteCard";
 
 const DEFAULT_CARD_WIDTH = 220;
@@ -47,6 +47,12 @@ export interface CardsBodyProps {
   allowReorder?: boolean;
   onReorder?: (orderedPaths: string[]) => void;
   onMoveToFolder?: (sourcePath: string, targetFolderPath: string) => void;
+  onMoveSelectedToFolder?: (sourcePaths: string[], targetFolderPath: string) => void;
+  selectedPaths?: string[];
+  onOpenRow?: (row: BaseRow, event?: ReactMouseEvent) => void;
+  onRenameRow?: (row: BaseRow) => void;
+  onDeleteRow?: (row: BaseRow) => void;
+  onDuplicateRow?: (row: BaseRow) => void;
 }
 
 export function CardsBody({
@@ -59,6 +65,12 @@ export function CardsBody({
   allowReorder = false,
   onReorder,
   onMoveToFolder,
+  onMoveSelectedToFolder,
+  selectedPaths = [],
+  onOpenRow,
+  onRenameRow,
+  onDeleteRow,
+  onDuplicateRow,
 }: CardsBodyProps) {
   const { openNote } = useNoteActions();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -101,6 +113,8 @@ export function CardsBody({
     allowReorder,
     onReorder,
     onMoveToFolder,
+    onMoveSelectedToFolder,
+    selectedPaths,
   });
 
   const rowCount = Math.ceil(orderedRows.length / columnCount);
@@ -175,7 +189,7 @@ export function CardsBody({
       <FolderCard
         row={row}
         cardWidth={actualCardWidth}
-        onOpen={openNote}
+        onOpen={(_path, event) => onOpenRow ? onOpenRow(row, event) : openNote(row.path, event)}
         onOpenMenu={handleOpenMenu}
         onRefresh={onRefresh}
         isDropTarget={isDropTarget}
@@ -187,7 +201,7 @@ export function CardsBody({
         cardWidth={actualCardWidth}
         mtime={previewVersionFor(row)}
         imageProperty={effectiveImageProperty}
-        onOpen={openNote}
+        onOpen={(_path, event) => onOpenRow ? onOpenRow(row, event) : openNote(row.path, event)}
         onOpenMenu={handleOpenMenu}
       />
     );
@@ -224,7 +238,6 @@ export function CardsBody({
                   const isDragged = dragState?.sourcePath === row.path;
                   const isDropTarget =
                     dragState !== null &&
-                    !dragState.isFolder &&
                     Boolean(row.is_folder) &&
                     dragState.dropTargetPath === row.path;
                   return (
@@ -232,10 +245,13 @@ export function CardsBody({
                       key={row.path}
                       data-grid-card-key={row.path}
                       data-dragging-card={isDragged ? "true" : undefined}
+                      data-selected={selectedPaths.includes(row.path) ? "true" : undefined}
                       onPointerDown={(event) => handleCardPointerDown(row, event)}
-                      className={
-                        isDragged ? "relative h-full w-full opacity-25" : "relative h-full w-full"
-                      }
+                      className={cn(
+                        "relative h-full w-full",
+                        isDragged && "opacity-25",
+                        selectedPaths.includes(row.path) && "rounded-[var(--sat-radius-xl)] ring-2 ring-[var(--sat-accent-primary)]",
+                      )}
                       style={{ aspectRatio: "5 / 6" }}
                     >
                       {renderCardContent(row, isDropTarget)}
@@ -255,14 +271,13 @@ export function CardsBody({
           className={
             draggedRow.is_folder
               ? "pointer-events-none fixed left-0 top-0 z-50"
-              : "pointer-events-none fixed left-0 top-0 z-50 rounded-[var(--sat-radius-xl)] shadow-[var(--sat-shadow-lg)]"
+              : "pointer-events-none fixed left-0 top-0 z-50 rounded-[var(--sat-radius-xl)]"
           }
           style={{
             width: dragState.width,
             height: dragState.height,
             transform: `translate3d(${dragState.currentX - dragState.offsetX}px, ${dragState.currentY - dragState.offsetY}px, 0) rotate(${DRAG_TILT_DEG}deg) scale(${DRAG_SCALE})`,
             transformOrigin: "center center",
-            ...(draggedRow.is_folder ? { filter: "drop-shadow(var(--sat-shadow-lg))" } : {}),
           }}
         >
           {renderCardContent(draggedRow)}
@@ -277,49 +292,16 @@ export function CardsBody({
       >
         <DropdownMenuContent anchor={menuState?.anchorEl} align="end" sideOffset={4}>
           {menuState && (
-            <>
-              <DropdownMenuItem
-                onClick={() => {
-                  const target = menuState.row.path;
-                  setMenuState(null);
-                  openNote(target, "current");
-                }}
-              >
-                <Icon name="file-text" className="size-3.5" />
-                Open
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => {
-                  const target = menuState.row.path;
-                  setMenuState(null);
-                  openNote(target, "tab");
-                }}
-              >
-                <Icon name="link-new-tab" className="size-3.5" />
-                Open in new tab
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => {
-                  const target = menuState.row.path;
-                  setMenuState(null);
-                  openNote(target, "split");
-                }}
-              >
-                <Icon name="square-split-horizontal" className="size-3.5" />
-                Open to the right
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={() => {
-                  const target = menuState.row.path;
-                  setMenuState(null);
-                  void navigator.clipboard?.writeText(target);
-                }}
-              >
-                <Icon name="copy" className="size-3.5" />
-                Copy path
-              </DropdownMenuItem>
-            </>
+            <FolderEntryMenuItems
+              row={menuState.row}
+              folderRows={orderedRows.filter((item) => item.is_folder)}
+              closeMenu={() => setMenuState(null)}
+              openTarget={(target, mode) => openNote(target, mode)}
+              onRenameRow={onRenameRow}
+              onDuplicateRow={onDuplicateRow}
+              onMoveToFolder={onMoveToFolder}
+              onDeleteRow={onDeleteRow}
+            />
           )}
         </DropdownMenuContent>
       </DropdownMenu>

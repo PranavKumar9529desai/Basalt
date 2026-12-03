@@ -106,7 +106,7 @@ export function FolderCard({
         variant="ghost"
         data-card-surface="true"
         aria-label={`${label}, ${countLabel}`}
-        className="relative block h-full w-full gap-0 overflow-visible rounded-none border-0 bg-transparent p-0 text-left font-normal shadow-none hover:bg-transparent focus-visible:ring-2 focus-visible:ring-[var(--sat-accent-primary)] dark:hover:bg-transparent"
+        className="relative block h-full w-full gap-0 overflow-visible rounded-none border-0 bg-transparent p-0 text-left font-normal hover:bg-transparent focus-visible:ring-2 focus-visible:ring-[var(--sat-accent-primary)] dark:hover:bg-transparent"
         onClick={(event) => onOpen(row.path, event)}
       >
         <FolderShape
@@ -139,7 +139,7 @@ export function FolderCard({
                 data-folder-paper={index}
                 data-folder-preview-path={previewPath}
                 className={cn(
-                  "absolute inset-x-[10%] bottom-[8%] top-[12%] overflow-hidden rounded-[var(--sat-radius-lg)] border bg-[var(--sat-surface-3)] shadow-[var(--sat-shadow-md)] [transform:var(--paper-rest)] transition-[transform,border-color] duration-200 ease-out motion-reduce:transition-none",
+                  "absolute inset-x-[10%] bottom-[8%] top-[12%] overflow-hidden rounded-[var(--sat-radius-lg)] border bg-[var(--sat-surface-3)] [transform:var(--paper-rest)] transition-[transform,border-color] duration-200 ease-out motion-reduce:transition-none",
                   isDropTarget
                     ? "border-[var(--sat-accent-primary)] motion-safe:[transform:var(--paper-fan)]"
                     : "border-[var(--sat-layout-border)] motion-safe:group-hover:[transform:var(--paper-fan)]",
@@ -169,7 +169,7 @@ export function FolderCard({
           variant="ghost"
           size="icon-xs"
           aria-label={`New note in ${label}`}
-          className="border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]/90 text-[var(--sat-text-secondary)] shadow-sm backdrop-blur-sm hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
+          className="border-0 bg-transparent text-[var(--sat-text-muted)] hover:bg-transparent hover:text-[var(--sat-text-primary)]"
           onClick={(event) => {
             event.stopPropagation();
             void createNoteInFolder().catch(() => undefined);
@@ -182,7 +182,7 @@ export function FolderCard({
           variant="ghost"
           size="icon-xs"
           aria-label={`Actions for ${label}`}
-          className="border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]/90 text-[var(--sat-text-secondary)] shadow-sm backdrop-blur-sm hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
+          className="border-0 bg-transparent text-[var(--sat-text-muted)] hover:bg-transparent hover:text-[var(--sat-text-primary)]"
           onClick={(event) => {
             event.stopPropagation();
             onOpenMenu(row, event.currentTarget);

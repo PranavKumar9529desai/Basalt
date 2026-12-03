@@ -16,35 +16,23 @@ import { upsertFrontmatterProperty } from "../lib/frontmatter";
 import { useBaseTable } from "../hooks/useBaseTable";
 import { useBaseConfigActions } from "../hooks/useBaseConfigActions";
 import { useFolderBaseActions } from "../hooks/useFolderBaseActions";
+import { useFolderEntrySelection } from "../hooks/useFolderEntrySelection";
+import { useBaseTableKeyboard } from "../hooks/useBaseTableKeyboard";
 import { captureBasesClick, useNoteActions } from "../hooks/useNoteActions";
-import type { BaseCellValue, BaseGroup, BaseRow, BaseResult } from "../types";
+import type { BaseCellValue, BaseRow, BaseResult } from "../types";
 import { CellEditor } from "./CellEditor";
 import { BasesToolbar } from "./BasesToolbar";
 import { BasesStatusBar } from "./BasesStatusBar";
 import { TableBody } from "./TableBody";
 import { CardsBody } from "./CardsBody";
 import { ListBody } from "./ListBody";
+import { FolderSelectionBar } from "./FolderSelectionBar";
+import { groupedBaseRows } from "../lib/groupedItems";
+import { tabHistoryFlags } from "../lib/tabHistoryFlags";
 import { type BaseSort, sortBaseRows } from "./ListBody.helpers";
 import { KanbanBody } from "./KanbanBody";
 
 const ROW_HEIGHT = 28;
-
-type GroupedItem =
-  | { kind: "header"; group: BaseGroup; key: string }
-  | { kind: "row"; row: BaseRow; key: string };
-
-function tabHistoryFlags(tab: ViewProps["tab"]): {
-  canGoBack?: boolean;
-  canGoForward?: boolean;
-} {
-  if (typeof tab.historyIndex !== "number") return {};
-  const history =
-    "history" in tab && Array.isArray(tab.history) ? tab.history : undefined;
-  return {
-    canGoBack: tab.historyIndex > 0,
-    canGoForward: history ? tab.historyIndex < history.length - 1 : undefined,
-  };
-}
 
 export function BasesView({ tab }: ViewProps) {
   const [search, setSearch] = useState("");
@@ -59,6 +47,7 @@ export function BasesView({ tab }: ViewProps) {
     createNoteInFolder,
     createSubfolder,
     deleteEntry,
+    duplicateEntry,
     moveToFolder,
     patchFolderBase,
     resetFolderBase,
@@ -86,12 +75,49 @@ export function BasesView({ tab }: ViewProps) {
     column: BaseResult["columns"][number];
     value: string;
   } | null>(null);
+  const isVirtualFolder = isFolderUri(tab.path) && !result?.backing_base_path;
+  const foldersFirst = foldersFirstOverride ?? result?.folders_first ?? true;
+  const resultSort = result?.view_state.sort;
+  const activeSort = useMemo(
+    () => (isVirtualFolder && virtualSort ? virtualSort : (resultSort ?? [])),
+    [isVirtualFolder, virtualSort, resultSort],
+  );
+  const isManualSort = activeSort[0]?.property === "manual";
+  const displayRows = useMemo(() => {
+    if (isManualSort) {
+      return manualOrder ? orderItemsByPaths(visibleRows, manualOrder) : visibleRows;
+    }
+    if (!isVirtualFolder || (virtualSort === null && foldersFirstOverride === null)) {
+      return visibleRows;
+    }
+    return sortBaseRows(visibleRows, activeSort, foldersFirst);
+  }, [
+    isManualSort,
+    manualOrder,
+    isVirtualFolder,
+    virtualSort,
+    foldersFirstOverride,
+    activeSort,
+    foldersFirst,
+    visibleRows,
+  ]);
+  const entrySelection = useFolderEntrySelection({
+    rows: visibleRows,
+    orderedRows: displayRows,
+    tab,
+    deleteEntry,
+    refresh,
+    openPath: openNote,
+    onError: setNotice,
+  });
+  const { selectedPaths } = entrySelection;
   const navKey = `${tab.id}:${tab.path}:${tab.docEpoch ?? 0}`;
   const [prevNavKey, setPrevNavKey] = useState(navKey);
   if (prevNavKey !== navKey) {
     setPrevNavKey(navKey);
     setNotice(null);
     setSelection(null);
+    entrySelection.clear();
     setEditing(null);
     setLayoutOverride(null);
     setVirtualSort(null);
@@ -99,6 +125,7 @@ export function BasesView({ tab }: ViewProps) {
     setFoldersFirstOverride(null);
   }
   const scrollRef = useRef<HTMLDivElement>(null);
+  const selectionRootRef = useRef<HTMLElement>(null);
 
   const columns = useMemo(() => result?.columns ?? [], [result]);
   const gridTemplateColumns = columns
@@ -146,34 +173,8 @@ export function BasesView({ tab }: ViewProps) {
     }
   };
 
-  const isVirtualFolder = isFolderUri(tab.path) && !result?.backing_base_path;
   const historyFlags = tabHistoryFlags(tab);
   const viewType = layoutOverride ?? result?.view_type ?? "table";
-  const foldersFirst = foldersFirstOverride ?? result?.folders_first ?? true;
-  const resultSort = result?.view_state.sort;
-  const activeSort = useMemo(
-    () => (isVirtualFolder && virtualSort ? virtualSort : (resultSort ?? [])),
-    [isVirtualFolder, virtualSort, resultSort],
-  );
-  const isManualSort = activeSort[0]?.property === "manual";
-  const displayRows = useMemo(() => {
-    if (isManualSort) {
-      return manualOrder ? orderItemsByPaths(visibleRows, manualOrder) : visibleRows;
-    }
-    if (!isVirtualFolder || (virtualSort === null && foldersFirstOverride === null)) {
-      return visibleRows;
-    }
-    return sortBaseRows(visibleRows, activeSort, foldersFirst);
-  }, [
-    isManualSort,
-    manualOrder,
-    isVirtualFolder,
-    virtualSort,
-    foldersFirstOverride,
-    activeSort,
-    foldersFirst,
-    visibleRows,
-  ]);
 
   const handleLayoutChange = (nextType: "cards" | "list") => {
     setLayoutOverride(nextType);
@@ -266,34 +267,10 @@ export function BasesView({ tab }: ViewProps) {
   const imageProperty = typeof viewData.image === "string" ? viewData.image : undefined;
 
   // Table renders a flat row list; flatten groups into headers + rows.
-  const groupedItems = useMemo<GroupedItem[]>(() => {
-    if (viewType !== "table") return [];
-    const groups = result?.groups ?? [];
-    if (visibleRows.length === 0 || groups.length === 0) {
-      return visibleRows.map((row, index) => ({ kind: "row" as const, row, key: `row-${index}` }));
-    }
-    const byId = new Map(groups.map((group) => [group.id, group]));
-    const flat: GroupedItem[] = [];
-    let lastGroup: string | null | undefined;
-    let seenGroup = false;
-    visibleRows.forEach((row, index) => {
-      if (!seenGroup || row.group !== lastGroup) {
-        // Never silently drop a header when the engine omitted the group entry.
-        const id = row.group ?? "";
-        const fallback: BaseResult["groups"][number] = {
-          id,
-          label: id || "(Empty)",
-          count: visibleRows.filter((row) => row.group === id).length,
-          key: { type: "null" } as BaseResult["groups"][number]["key"],
-        };
-        flat.push({ kind: "header" as const, group: byId.get(id) ?? fallback, key: `group-${id}` });
-        lastGroup = row.group;
-        seenGroup = true;
-      }
-      flat.push({ kind: "row" as const, row, key: `row-${index}` });
-    });
-    return flat;
-  }, [viewType, visibleRows, result]);
+  const groupedItems = useMemo(
+    () => groupedBaseRows(viewType, visibleRows, result?.groups ?? []),
+    [viewType, visibleRows, result?.groups],
+  );
 
   const virtualizer = useVirtualizer({
     count: groupedItems.length,
@@ -302,44 +279,33 @@ export function BasesView({ tab }: ViewProps) {
     overscan: 8,
   });
 
-  useEventListener<KeyboardEvent>(scrollRef.current, "keydown", (event) => {
-    const target = event.target as HTMLElement | null;
-    if (
-      target?.isContentEditable ||
-      target?.matches("input, textarea, select")
-    ) {
-      return;
-    }
-    const rowIndexes = groupedItems
-      .map((item, index) => (item.kind === "row" ? index : -1))
-      .filter((index) => index >= 0);
-    if (rowIndexes.length === 0) return;
-    const current = selection === null ? -1 : rowIndexes.indexOf(selection);
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      const step = event.key === "ArrowDown" ? 1 : -1;
-      const next = Math.min(Math.max(current + step, 0), rowIndexes.length - 1);
-      const index = rowIndexes[next];
-      setSelection(index);
-      virtualizer.scrollToIndex(index, { align: "auto" });
-    } else if (event.key === "Enter") {
-      event.preventDefault();
-      const item = groupedItems[selection ?? rowIndexes[0]];
-      if (item?.kind === "row") onRowClick(item.row);
-    } else if (event.key === "Escape") {
-      setSelection(null);
-    }
+  useBaseTableKeyboard({
+    target: scrollRef.current,
+    items: groupedItems,
+    selectedIndex: selection,
+    onSelectIndex: setSelection,
+    onOpenRow: (row) => onRowClick(row),
+    scrollToIndex: (index) => virtualizer.scrollToIndex(index, { align: "auto" }),
+  });
+
+  useEventListener<KeyboardEvent>(selectionRootRef.current, "keydown", (event) => {
+    entrySelection.handleKeyDown(event);
   });
 
   const body =
     viewType === "cards" ? (
       <CardsBody
         rows={displayRows}
+        selectedPaths={selectedPaths}
+        onOpenRow={entrySelection.openRow}
         columns={columns}
         cardSize={typeof viewData.cardSize === "number" ? viewData.cardSize : undefined}
         imageProperty={imageProperty}
         imageAspectRatio={typeof viewData.imageAspectRatio === "number" ? viewData.imageAspectRatio : 1}
         onRefresh={refresh}
+        onRenameRow={(row) => void entrySelection.rename(row)}
+        onDeleteRow={(row) => void entrySelection.deleteRow(row)}
+        onDuplicateRow={(row) => void duplicateEntry(row.path).catch((err: unknown) => setNotice(String(err)))}
         allowReorder={isManualSort}
         onReorder={handleManualReorder}
         onMoveToFolder={(sourcePath, targetFolderPath) =>
@@ -347,16 +313,33 @@ export function BasesView({ tab }: ViewProps) {
             setNotice(String(err)),
           )
         }
+        onMoveSelectedToFolder={(sourcePaths, targetFolderPath) =>
+          void entrySelection.moveToFolder(sourcePaths, targetFolderPath)
+        }
       />
     ) : viewType === "list" ? (
       <ListBody
         rows={displayRows}
+        selectedPaths={selectedPaths}
+        onOpenRow={entrySelection.openRow}
         columns={columns}
         sort={activeSort}
         onSortColumn={(_columnId, nextSort) => handleSortChange(nextSort)}
-        onDeleteRow={(row) =>
-          void deleteEntry(row.path).catch((err: unknown) => setNotice(String(err)))
+        allowReorder={isManualSort}
+        onReorder={handleManualReorder}
+        onMoveToFolder={(sourcePath, targetFolderPath) =>
+          void moveToFolder(sourcePath, targetFolderPath).catch((err: unknown) =>
+            setNotice(String(err)),
+          )
         }
+        onMoveSelectedToFolder={(sourcePaths, targetFolderPath) =>
+          void entrySelection.moveToFolder(sourcePaths, targetFolderPath)
+        }
+        onDeleteRow={(row) =>
+          void entrySelection.deleteRow(row)
+        }
+        onRenameRow={(row) => void entrySelection.rename(row)}
+        onDuplicateRow={(row) => void duplicateEntry(row.path).catch((err: unknown) => setNotice(String(err)))}
       />
     ) : viewType === "kanban" ? (
       <KanbanBody result={result} visibleRows={displayRows} columns={columns} />
@@ -373,7 +356,9 @@ export function BasesView({ tab }: ViewProps) {
     );
 
   return (
-    <div
+    <section
+      ref={selectionRootRef}
+      aria-label="Base contents"
       className="flex h-full min-h-0 flex-col bg-[var(--sat-surface-1)]"
       onClickCapture={(event) => {
         captureBasesClick(tab.id, folderPaths, event.nativeEvent);
@@ -422,6 +407,16 @@ export function BasesView({ tab }: ViewProps) {
         <div className="shrink-0 border-b border-[var(--sat-state-warning)]/30 px-3 py-2 sat-type-compact text-[var(--sat-state-warning)]">
           {result.errors.length} row{result.errors.length === 1 ? "" : "s"} could not be read.
         </div>
+      )}
+
+      {selectedPaths.length > 0 && (
+        <FolderSelectionBar
+          selectedPaths={selectedPaths}
+          rows={visibleRows}
+          onMove={entrySelection.moveToFolder}
+          onDelete={() => void entrySelection.deleteSelected()}
+          onClear={entrySelection.clear}
+        />
       )}
 
       {loading && !result ? (
@@ -487,6 +482,6 @@ export function BasesView({ tab }: ViewProps) {
           onCancel={() => setEditing(null)}
         />
       )}
-    </div>
+    </section>
   );
 }

@@ -65,7 +65,6 @@ export function FolderShape({
         preserveAspectRatio="none"
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 z-10 size-full overflow-visible"
-        style={{ filter: "drop-shadow(var(--sat-shadow-md))" }}
       >
         <path
           d={BACK_PLATE_PATH}

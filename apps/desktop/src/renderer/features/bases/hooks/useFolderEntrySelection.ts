@@ -1,0 +1,146 @@
+import { useRef, useState } from "react";
+import type { MouseEvent as ReactMouseEvent } from "react";
+import { expectSuccess, queries } from "@workspace/platform";
+import {
+  basename,
+  basenameWithoutMd,
+  isBasePath,
+  isMarkdownPath,
+  folderUriFor,
+} from "@workspace/utils";
+import { useViewServices } from "@workspace/views";
+import type { BaseRow } from "../types";
+
+interface FolderEntrySelectionOptions {
+  rows: BaseRow[];
+  orderedRows: BaseRow[];
+  tab: { id: string; path: string };
+  deleteEntry: (path: string) => Promise<void>;
+  refresh: () => Promise<void>;
+  onError: (message: string) => void;
+  openPath: (path: string, event?: ReactMouseEvent) => void;
+}
+
+export function useFolderEntrySelection({
+  rows,
+  orderedRows,
+  tab,
+  deleteEntry,
+  refresh,
+  onError,
+  openPath,
+}: FolderEntrySelectionOptions) {
+  const services = useViewServices();
+  const [selectedPaths, setSelectedPaths] = useState<string[]>([]);
+  const anchorPath = useRef<string | null>(null);
+
+  const clear = () => {
+    setSelectedPaths([]);
+    anchorPath.current = null;
+  };
+
+  const openRow = (row: BaseRow, event?: ReactMouseEvent) => {
+    if (event && (event.metaKey || event.ctrlKey || event.shiftKey)) {
+      event.preventDefault();
+      const paths = orderedRows.map((item) => item.path);
+      if (event.shiftKey && anchorPath.current) {
+        const start = paths.indexOf(anchorPath.current);
+        const end = paths.indexOf(row.path);
+        if (start >= 0 && end >= 0) {
+          setSelectedPaths(paths.slice(Math.min(start, end), Math.max(start, end) + 1));
+          return;
+        }
+      }
+      anchorPath.current = row.path;
+      setSelectedPaths((current) => current.includes(row.path)
+        ? current.filter((path) => path !== row.path)
+        : [...current, row.path]);
+      return;
+    }
+    clear();
+    openPath(row.is_folder ? folderUriFor(row.path) : row.path, event);
+  };
+
+  const moveToFolder = async (sourcePaths: string[], folderPath: string) => {
+    try {
+      await queries.move_paths({
+        source_paths: sourcePaths,
+        destination_rel_path: folderPath || null,
+      }).then(expectSuccess);
+      clear();
+      await services.refreshVaultTree?.();
+      await refresh();
+    } catch (error) {
+      onError(String(error));
+    }
+  };
+
+  const deleteSelected = async () => {
+    if (!selectedPaths.length) return;
+    const hasNonEmptyFolder = rows.some((row) =>
+      selectedPaths.includes(row.path) && row.is_folder && (row.child_count ?? 0) > 0,
+    );
+    if (hasNonEmptyFolder && !window.confirm(`Delete ${selectedPaths.length} selected items, including non-empty folders?`)) return;
+    try {
+      await queries.delete_paths({ paths: selectedPaths }).then(expectSuccess);
+      clear();
+      await services.refreshVaultTree?.();
+      await refresh();
+    } catch (error) {
+      onError(String(error));
+    }
+  };
+
+  const rename = async (row: BaseRow) => {
+    const current = row.is_folder || !isMarkdownPath(row.path)
+      ? basename(row.path)
+      : basenameWithoutMd(row.path);
+    const next = window.prompt("Rename", current)?.trim();
+    if (!next || next === current) return;
+    try {
+      if (!row.is_folder && isMarkdownPath(row.path) && !isBasePath(row.path)) {
+        if (row.path === tab.path) await services.renameNote({ ...tab, path: row.path }, next);
+        else await queries.rename_note({ path: row.path, new_name: next }).then(expectSuccess);
+      } else {
+        await queries.rename_path({ path: row.path, new_name: next }).then(expectSuccess);
+      }
+      await services.refreshVaultTree?.();
+      await refresh();
+    } catch (error) {
+      onError(String(error));
+    }
+  };
+
+  const deleteRow = async (row: BaseRow) => {
+    if (row.is_folder && (row.child_count ?? 0) > 0 &&
+      !window.confirm(`Delete “${basename(row.path)}” and its contents?`)) return;
+    try {
+      await deleteEntry(row.path);
+    } catch (error) {
+      onError(String(error));
+    }
+  };
+
+  const handleKeyDown = (event: KeyboardEvent) => {
+    const target = event.target as HTMLElement | null;
+    if (target?.isContentEditable || target?.matches("input, textarea, select")) return;
+    if (event.key === "Escape" && selectedPaths.length > 0) {
+      event.preventDefault();
+      clear();
+    } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "a") {
+      event.preventDefault();
+      setSelectedPaths(orderedRows.map((row) => row.path));
+    } else if (event.key === "F2" && selectedPaths.length === 1) {
+      const row = rows.find((item) => item.path === selectedPaths[0]);
+      if (row) {
+        event.preventDefault();
+        void rename(row);
+      }
+    } else if ((event.key === "Delete" || event.key === "Backspace") && selectedPaths.length > 0) {
+      event.preventDefault();
+      void deleteSelected();
+    }
+  };
+
+  return { selectedPaths, clear, openRow, moveToFolder, deleteSelected, rename, deleteRow, handleKeyDown };
+}

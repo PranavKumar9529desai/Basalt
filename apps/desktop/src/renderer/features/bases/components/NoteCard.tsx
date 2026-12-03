@@ -73,17 +73,17 @@ export function NoteCard({
   return (
     <div
       data-note-card={row.path}
-      className="group relative flex h-full w-full flex-col overflow-hidden rounded-[var(--sat-radius-xl)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] shadow-[var(--sat-shadow-md)] transition-[transform,box-shadow] duration-150 ease-out hover:-translate-y-0.5 hover:shadow-[var(--sat-shadow-lg)] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+      className="group relative flex h-full w-full flex-col overflow-hidden rounded-[var(--sat-radius-lg)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] transition-[transform,border-color,background-color] duration-150 ease-out hover:-translate-y-0.5 hover:border-[var(--sat-text-muted)] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
       style={{ aspectRatio: "5 / 6" }}
     >
       <Button
         type="button"
         variant="ghost"
         data-card-surface="true"
-        className="flex min-h-0 flex-1 flex-col items-stretch justify-stretch gap-0 rounded-[var(--sat-radius-xl)] p-0 text-left font-normal hover:bg-transparent focus-visible:ring-inset dark:hover:bg-transparent"
+        className="flex min-h-0 flex-1 flex-col items-stretch justify-stretch gap-0 rounded-[var(--sat-radius-lg)] p-0 text-left font-normal hover:bg-transparent focus-visible:ring-inset dark:hover:bg-transparent"
         onClick={(event) => onOpen(row.path, event)}
       >
-        <span className="flex shrink-0 items-start gap-1.5 px-3 pb-1 pt-2.5 pr-8">
+        <span className="flex w-full shrink-0 items-start gap-1.5 bg-[var(--sat-surface-2)] px-3 pb-1 pt-2.5 pr-8">
           <CardIcon
             className="mt-0.5 size-3.5 shrink-0 text-[var(--sat-text-muted)]"
             size={14}
@@ -140,7 +140,7 @@ export function NoteCard({
         variant="ghost"
         size="icon-xs"
         aria-label={`Actions for ${title}`}
-        className="absolute right-1.5 top-1.5 z-10 size-6 rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]/90 text-[var(--sat-text-secondary)] opacity-0 shadow-sm backdrop-blur-sm transition-opacity hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none"
+        className="absolute right-1.5 top-1.5 z-10 size-6 rounded-sm bg-transparent text-[var(--sat-text-muted)] opacity-0 transition-opacity hover:bg-transparent hover:text-[var(--sat-text-primary)] group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none"
         onClick={(event) => {
           event.stopPropagation();
           onOpenMenu(row, event.currentTarget);

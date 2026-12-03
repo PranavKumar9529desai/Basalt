@@ -7,14 +7,18 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
-import { DisposableStore } from "@workspace/utils";
 import {
   advanceDragSession,
+  attachGridDragListeners,
+  clearClickSwallow,
   createPendingDragSession,
   isCardControlTarget,
   orderItemsByPaths,
-  samePathOrder,
+  resolveGridDropOutcome,
+  scheduleClickSwallow,
+  snapshotGridCards,
   type ActiveGridDrag,
+  type FolderDropZoneAxis,
   type GridDragItem,
 } from "../lib/gridDrag";
 
@@ -26,14 +30,18 @@ export interface UseGridCardDragOptions<T extends GridDragItem> {
   gridContainerRef: RefObject<HTMLElement | null>;
   fallbackWidth: number;
   fallbackHeight: number;
+  /**
+   * Manual order is active: a completed drag applies locally even without an
+   * `onReorder` owner. Supplying `onReorder` enables reorder drops in any sort
+   * mode so the owner can switch to manual order and persist the snapshot.
+   */
   allowReorder?: boolean;
   onReorder?: (orderedPaths: string[]) => void;
   onMoveToFolder?: (sourcePath: string, targetFolderPath: string) => void;
-}
-
-function swallowClickAfterDrag(event: MouseEvent): void {
-  event.preventDefault();
-  event.stopPropagation();
+  onMoveSelectedToFolder?: (sourcePaths: string[], targetFolderPath: string) => void;
+  selectedPaths?: string[];
+  /** Cards read the folder zone on both axes; list rows only across their height. */
+  folderZoneAxis?: FolderDropZoneAxis;
 }
 
 /**
@@ -48,6 +56,9 @@ export function useGridCardDrag<T extends GridDragItem>({
   allowReorder = false,
   onReorder,
   onMoveToFolder,
+  onMoveSelectedToFolder,
+  selectedPaths = [],
+  folderZoneAxis = "both",
 }: UseGridCardDragOptions<T>) {
   const [dragState, setDragState] = useState<ActiveGridDrag | null>(null);
   const [overrideOrder, setOverrideOrder] = useState<{ baseKey: string; paths: string[] } | null>(
@@ -59,16 +70,14 @@ export function useGridCardDrag<T extends GridDragItem>({
   onReorderRef.current = onReorder;
   const onMoveToFolderRef = useRef(onMoveToFolder);
   onMoveToFolderRef.current = onMoveToFolder;
+  const onMoveSelectedToFolderRef = useRef(onMoveSelectedToFolder);
+  onMoveSelectedToFolderRef.current = onMoveSelectedToFolder;
 
   useEffect(() => {
     return () => {
       sessionCleanupRef.current?.();
       sessionCleanupRef.current = null;
-      if (clickSwallowTimerRef.current !== null) {
-        clearTimeout(clickSwallowTimerRef.current);
-        clickSwallowTimerRef.current = null;
-      }
-      window.removeEventListener("click", swallowClickAfterDrag, true);
+      clearClickSwallow(clickSwallowTimerRef);
     };
   }, []);
 
@@ -90,13 +99,18 @@ export function useGridCardDrag<T extends GridDragItem>({
   const orderedPathsRef = useRef<string[]>([]);
   orderedPathsRef.current = orderedItems.map((item) => item.path);
 
+  const canReorder = allowReorder || onReorder !== undefined;
+
   const handleCardPointerDown = useCallback(
     (item: T, event: ReactPointerEvent<HTMLElement>) => {
       if (event.button !== 0 || isCardControlTarget(event.target, event.currentTarget)) return;
-      if (!allowReorder && (!onMoveToFolderRef.current || item.is_folder)) return;
+      if (!canReorder && !onMoveToFolderRef.current) return;
 
       sessionCleanupRef.current?.();
       const baseOrder = orderedPathsRef.current.slice();
+      const movingPaths = selectedPaths.includes(item.path)
+        ? selectedPaths.slice()
+        : [item.path];
       const session = createPendingDragSession(
         item,
         event.clientX,
@@ -105,6 +119,8 @@ export function useGridCardDrag<T extends GridDragItem>({
         fallbackWidth,
         fallbackHeight,
         baseOrder,
+        snapshotGridCards(gridContainerRef.current),
+        movingPaths,
       );
 
       const finishSession = () => {
@@ -116,56 +132,58 @@ export function useGridCardDrag<T extends GridDragItem>({
         const next = advanceDragSession(
           session,
           moveEvent,
-          gridContainerRef.current,
           itemsByPathRef.current,
-          allowReorder,
+          canReorder,
           Boolean(onMoveToFolderRef.current),
+          folderZoneAxis,
         );
         if (next) setDragState(next);
       };
 
       const onPointerUp = () => {
-        const { active, dropTargetPath, liveOrder } = session;
+        const wasActive = session.active;
         finishSession();
         setDragState(null);
-        if (!active) return;
+        if (!wasActive) return;
 
-        // Swallow the synthetic click emitted after pointerup so dropping does
-        // not also open the note or folder underneath the pointer.
-        window.addEventListener("click", swallowClickAfterDrag, { capture: true, once: true });
-        if (clickSwallowTimerRef.current !== null) clearTimeout(clickSwallowTimerRef.current);
-        clickSwallowTimerRef.current = setTimeout(() => {
-          clickSwallowTimerRef.current = null;
-          window.removeEventListener("click", swallowClickAfterDrag, true);
-        }, 0);
-
-        if (!session.isFolder && dropTargetPath) {
-          onMoveToFolderRef.current?.(session.sourcePath, dropTargetPath);
+        scheduleClickSwallow(clickSwallowTimerRef);
+        const outcome = resolveGridDropOutcome(session, baseOrder, canReorder);
+        if (!outcome) return;
+        if (outcome.kind === "move") {
+          if (outcome.paths.length > 1 && onMoveSelectedToFolderRef.current) {
+            onMoveSelectedToFolderRef.current(outcome.paths, outcome.targetFolderPath);
+          } else {
+            onMoveToFolderRef.current?.(session.sourcePath, outcome.targetFolderPath);
+          }
           return;
         }
-        if (allowReorder && !samePathOrder(liveOrder, baseOrder)) {
-          setOverrideOrder({ baseKey: itemsPropKey, paths: liveOrder });
-          onReorderRef.current?.(liveOrder);
+        if (allowReorder) {
+          setOverrideOrder({ baseKey: itemsPropKey, paths: outcome.nextOrder });
         }
+        onReorderRef.current?.(outcome.nextOrder);
       };
 
       const onCancel = () => {
         finishSession();
         setDragState(null);
       };
-      const disposables = new DisposableStore();
-      const listeners: Array<readonly [keyof WindowEventMap, EventListener]> = [
-        ["pointermove", onPointerMove as EventListener],
-        ["pointerup", onPointerUp],
-        ["pointercancel", onCancel],
-        ["blur", onCancel],
-        ["keydown", ((e: KeyboardEvent) => e.key === "Escape" && onCancel()) as EventListener],
-        ["selectstart", (e: Event) => session.active && e.preventDefault()],
-      ];
-      for (const [type, listener] of listeners) disposables.addEventListener(window, type, listener);
-      sessionCleanupRef.current = () => disposables.dispose();
+      sessionCleanupRef.current = attachGridDragListeners(
+        session,
+        onPointerMove,
+        onPointerUp,
+        onCancel,
+      );
     },
-    [allowReorder, fallbackHeight, fallbackWidth, gridContainerRef, itemsPropKey],
+    [
+      allowReorder,
+      canReorder,
+      fallbackHeight,
+      fallbackWidth,
+      folderZoneAxis,
+      gridContainerRef,
+      itemsPropKey,
+      selectedPaths,
+    ],
   );
 
   return { orderedItems, itemsByPath, dragState, handleCardPointerDown };

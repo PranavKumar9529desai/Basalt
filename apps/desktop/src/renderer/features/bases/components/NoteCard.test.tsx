@@ -298,12 +298,9 @@ describe("NoteCard", () => {
     expect(openNoteIpcMock).not.toHaveBeenCalled();
   });
 
-  it("renders typed icons and extension badges for PDF, canvas and base leaves without reading their bytes", () => {
+  it("renders typed icons and extension badges for PDF and base leaves without reading their bytes", () => {
     const { container: pdfContainer } = renderCard(
       makeRow("docs/paper.pdf", "paper"),
-    );
-    const { container: canvasContainer } = renderCard(
-      makeRow("maps/arch.canvas", "arch"),
     );
     const { container: baseContainer } = renderCard(
       makeRow("data/library.base", "library"),
@@ -314,22 +311,26 @@ describe("NoteCard", () => {
         ?.textContent,
     ).toBe("PDF");
     expect(
-      canvasContainer.querySelector('[data-asset-badge="canvas"] [data-asset-extension]')
-        ?.textContent,
-    ).toBe("CANVAS");
-    expect(
       baseContainer.querySelector('[data-asset-badge="base"] [data-asset-extension]')
         ?.textContent,
     ).toBe("BASE");
 
-    for (const container of [pdfContainer, canvasContainer, baseContainer]) {
+    for (const container of [pdfContainer, baseContainer]) {
       expect(container.querySelector("[data-asset-badge] svg")).not.toBeNull();
       expect(container.querySelector("[data-folder-blank]")).toBeNull();
     }
-    expect(
-      canvasContainer.querySelector('[data-registered-preview="canvas"]'),
-    ).toBeNull();
     expect(openNoteIpcMock).not.toHaveBeenCalled();
+  });
+
+  it("renders canvas files through the registered rich preview rather than an extension badge", async () => {
+    openNoteIpcMock.mockResolvedValue('{"nodes":[]}');
+    const { container } = renderCard(makeRow("maps/arch.canvas", "arch"));
+
+    await waitFor(() => {
+      expect(container.querySelector('[data-registered-preview="canvas"]')).not.toBeNull();
+    });
+    expect(container.querySelector("[data-asset-badge]")).toBeNull();
+    expect(openNoteIpcMock).toHaveBeenCalledWith({ path: "maps/arch.canvas" });
   });
 
   it("keeps dedicated previews for non-Markdown leaves through NotePreview", async () => {
