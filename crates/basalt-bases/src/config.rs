@@ -278,7 +278,7 @@ fn apply_view_lifecycle(config: &mut BaseConfig, patch: &BaseConfigPatch) -> Res
             .ok_or_else(|| shape("add_view.name must be a string"))?;
         let view_type = get(mapping, "type").and_then(Value::as_str)
             .ok_or_else(|| shape("add_view.type must be a string"))?;
-        if !matches!(view_type.to_ascii_lowercase().as_str(), "table" | "cards" | "list" | "kanban") {
+        if !crate::is_supported_view_type(view_type) {
             return Err(shape(format!("unsupported view type: {view_type}")));
         }
         if config.views.iter().any(|view| view.name == name) {

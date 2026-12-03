@@ -292,54 +292,39 @@ export function BasesView({ tab }: ViewProps) {
     entrySelection.handleKeyDown(event);
   });
 
+  const folderEntryProps = {
+    rows: displayRows,
+    selectedPaths,
+    onOpenRow: entrySelection.openRow,
+    columns,
+    allowReorder: isManualSort,
+    onReorder: handleManualReorder,
+    onRenameRow: (row: BaseRow) => void entrySelection.rename(row),
+    onDeleteRow: (row: BaseRow) => void entrySelection.deleteRow(row),
+    onDuplicateRow: (row: BaseRow) =>
+      void duplicateEntry(row.path).catch((err: unknown) => setNotice(String(err))),
+    onMoveToFolder: (sourcePath: string, targetFolderPath: string) =>
+      void moveToFolder(sourcePath, targetFolderPath).catch((err: unknown) =>
+        setNotice(String(err)),
+      ),
+    onMoveSelectedToFolder: (sourcePaths: string[], targetFolderPath: string) =>
+      void entrySelection.moveToFolder(sourcePaths, targetFolderPath),
+  };
+
   const body =
     viewType === "cards" ? (
       <CardsBody
-        rows={displayRows}
-        selectedPaths={selectedPaths}
-        onOpenRow={entrySelection.openRow}
-        columns={columns}
+        {...folderEntryProps}
         cardSize={typeof viewData.cardSize === "number" ? viewData.cardSize : undefined}
         imageProperty={imageProperty}
         imageAspectRatio={typeof viewData.imageAspectRatio === "number" ? viewData.imageAspectRatio : 1}
         onRefresh={refresh}
-        onRenameRow={(row) => void entrySelection.rename(row)}
-        onDeleteRow={(row) => void entrySelection.deleteRow(row)}
-        onDuplicateRow={(row) => void duplicateEntry(row.path).catch((err: unknown) => setNotice(String(err)))}
-        allowReorder={isManualSort}
-        onReorder={handleManualReorder}
-        onMoveToFolder={(sourcePath, targetFolderPath) =>
-          void moveToFolder(sourcePath, targetFolderPath).catch((err: unknown) =>
-            setNotice(String(err)),
-          )
-        }
-        onMoveSelectedToFolder={(sourcePaths, targetFolderPath) =>
-          void entrySelection.moveToFolder(sourcePaths, targetFolderPath)
-        }
       />
     ) : viewType === "list" ? (
       <ListBody
-        rows={displayRows}
-        selectedPaths={selectedPaths}
-        onOpenRow={entrySelection.openRow}
-        columns={columns}
+        {...folderEntryProps}
         sort={activeSort}
         onSortColumn={(_columnId, nextSort) => handleSortChange(nextSort)}
-        allowReorder={isManualSort}
-        onReorder={handleManualReorder}
-        onMoveToFolder={(sourcePath, targetFolderPath) =>
-          void moveToFolder(sourcePath, targetFolderPath).catch((err: unknown) =>
-            setNotice(String(err)),
-          )
-        }
-        onMoveSelectedToFolder={(sourcePaths, targetFolderPath) =>
-          void entrySelection.moveToFolder(sourcePaths, targetFolderPath)
-        }
-        onDeleteRow={(row) =>
-          void entrySelection.deleteRow(row)
-        }
-        onRenameRow={(row) => void entrySelection.rename(row)}
-        onDuplicateRow={(row) => void duplicateEntry(row.path).catch((err: unknown) => setNotice(String(err)))}
       />
     ) : viewType === "kanban" ? (
       <KanbanBody result={result} visibleRows={displayRows} columns={columns} />

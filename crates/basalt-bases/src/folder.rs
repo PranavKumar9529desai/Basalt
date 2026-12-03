@@ -30,6 +30,18 @@ pub struct FolderBaseSort {
     pub direction: FolderSortDirection,
 }
 
+impl FolderBaseSort {
+    pub(crate) fn to_base_sort(&self) -> crate::config::BaseSort {
+        crate::config::BaseSort {
+            property: self.property.clone(),
+            direction: match self.direction {
+                FolderSortDirection::Asc => crate::config::SortDirection::Asc,
+                FolderSortDirection::Desc => crate::config::SortDirection::Desc,
+            },
+        }
+    }
+}
+
 /// Persisted per-folder customization for a `folder base` (ADR-0121).
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, ts_rs::TS)]
 pub struct FolderBaseState {
@@ -61,6 +73,33 @@ impl FolderBaseState {
             return first.property == "manual";
         }
         self.sort.is_none() && self.manual_order.is_some()
+    }
+
+    pub(crate) fn manual_positions(&self) -> HashMap<&str, usize> {
+        self.manual_order
+            .as_deref()
+            .unwrap_or(&[])
+            .iter()
+            .enumerate()
+            .map(|(index, name)| (name.as_str(), index))
+            .collect()
+    }
+}
+
+pub(crate) fn compare_manual_names(
+    left_name: &str,
+    left_title: &str,
+    right_name: &str,
+    right_title: &str,
+    positions: &HashMap<&str, usize>,
+) -> std::cmp::Ordering {
+    match (positions.get(left_name), positions.get(right_name)) {
+        (Some(l), Some(r)) => l.cmp(r),
+        (Some(_), None) => std::cmp::Ordering::Less,
+        (None, Some(_)) => std::cmp::Ordering::Greater,
+        (None, None) => {
+            natural_cmp(left_title, right_title).then_with(|| natural_cmp(left_name, right_name))
+        }
     }
 }
 
@@ -431,23 +470,24 @@ fn collect_folder_candidates(
 }
 
 fn child_name_of(path: &str) -> &str {
-    path.rsplit('/').next().unwrap_or(path)
+    Path::new(path)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
 }
 
 fn title_of(path: &str) -> &str {
-    let base = child_name_of(path);
-    match base.rfind('.') {
-        Some(dot) if dot > 0 => &base[..dot],
-        _ => base,
-    }
+    Path::new(path)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
 }
 
 fn ext_of(path: &str) -> &str {
-    let base = child_name_of(path);
-    match base.rfind('.') {
-        Some(dot) if dot > 0 => &base[dot + 1..],
-        _ => "",
-    }
+    Path::new(path)
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
 }
 
 fn file_timestamps(path: &str, vault: &Vault, vault_root: Option<&Path>) -> (Option<u64>, Option<u64>) {
@@ -471,34 +511,28 @@ fn sort_preview_files(
         files.sort_by(|a, b| natural_cmp(a, b));
         return;
     };
-    let primary = state.sort.as_ref().and_then(|s| s.first());
-    let is_manual = primary.is_some_and(|s| s.property == "manual")
-        || (state.sort.is_none() && state.manual_order.is_some());
-    if is_manual {
-        let positions: HashMap<&str, usize> = state
-            .manual_order
-            .as_deref()
-            .unwrap_or(&[])
-            .iter()
-            .enumerate()
-            .map(|(index, name)| (name.as_str(), index))
-            .collect();
+    let sort_specs: Vec<crate::config::BaseSort> = state
+        .sort
+        .as_deref()
+        .unwrap_or(&[])
+        .iter()
+        .map(FolderBaseSort::to_base_sort)
+        .collect();
+    if state.is_manual_active(&sort_specs) {
+        let positions = state.manual_positions();
         files.sort_by(|a, b| {
-            let name_a = child_name_of(a);
-            let name_b = child_name_of(b);
-            match (positions.get(name_a), positions.get(name_b)) {
-                (Some(la), Some(rb)) => la.cmp(rb),
-                (Some(_), None) => std::cmp::Ordering::Less,
-                (None, Some(_)) => std::cmp::Ordering::Greater,
-                (None, None) => {
-                    natural_cmp(title_of(a), title_of(b)).then_with(|| natural_cmp(name_a, name_b))
-                }
-            }
+            compare_manual_names(
+                child_name_of(a),
+                title_of(a),
+                child_name_of(b),
+                title_of(b),
+                &positions,
+            )
         });
         return;
     }
 
-    let Some(sort_entry) = primary else {
+    let Some(sort_entry) = state.sort.as_ref().and_then(|s| s.first()) else {
         files.sort_by(|a, b| natural_cmp(a, b));
         return;
     };
@@ -545,70 +579,65 @@ fn sort_preview_files(
     }
 }
 
+#[derive(serde::Serialize)]
+struct ExportedSort<'a> {
+    property: &'a str,
+    direction: &'static str,
+}
+
+#[derive(serde::Serialize)]
+struct ExportedView<'a> {
+    name: &'static str,
+    #[serde(rename = "type")]
+    view_type: &'a str,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    sort: Vec<ExportedSort<'a>>,
+}
+
+#[derive(serde::Serialize)]
+struct ExportedFolderBase<'a> {
+    filters: String,
+    views: Vec<ExportedView<'a>>,
+}
+
 /// Render an Obsidian-compatible `.base` YAML document for a `folder base`.
 pub fn render_folder_base_yaml(
     folder_path: &str,
     state: &FolderBaseState,
 ) -> Result<String, BaseError> {
-    use serde_yaml_ng::{Mapping, Value};
-
     let normalized = normalize_folder_path(folder_path);
     let view_type = state
         .view_type
         .as_deref()
-        .filter(|vt| matches!(vt.to_ascii_lowercase().as_str(), "cards" | "list" | "table" | "kanban"))
+        .filter(|vt| crate::is_supported_view_type(vt))
         .unwrap_or("cards");
 
-    let mut view = Mapping::new();
-    view.insert(
-        Value::String("name".to_string()),
-        Value::String("Default view".to_string()),
-    );
-    view.insert(
-        Value::String("type".to_string()),
-        Value::String(view_type.to_string()),
-    );
-
-    if let Some(sort) = &state.sort {
-        let non_manual: Vec<Value> = sort
-            .iter()
-            .filter(|entry| entry.property != "manual")
-            .map(|entry| {
-                let mut m = Mapping::new();
-                m.insert(
-                    Value::String("property".to_string()),
-                    Value::String(entry.property.clone()),
-                );
-                m.insert(
-                    Value::String("direction".to_string()),
-                    Value::String(
-                        match entry.direction {
-                            FolderSortDirection::Asc => "ASC",
-                            FolderSortDirection::Desc => "DESC",
-                        }
-                        .to_string(),
-                    ),
-                );
-                Value::Mapping(m)
-            })
-            .collect();
-        if !non_manual.is_empty() {
-            view.insert(Value::String("sort".to_string()), Value::Sequence(non_manual));
-        }
-    }
+    let sort = state
+        .sort
+        .as_deref()
+        .unwrap_or(&[])
+        .iter()
+        .filter(|entry| entry.property != "manual")
+        .map(|entry| ExportedSort {
+            property: entry.property.as_str(),
+            direction: match entry.direction {
+                FolderSortDirection::Asc => "ASC",
+                FolderSortDirection::Desc => "DESC",
+            },
+        })
+        .collect();
 
     let escaped = normalized.replace('\\', "\\\\").replace('"', "\\\"");
-    let mut root = Mapping::new();
-    root.insert(
-        Value::String("filters".to_string()),
-        Value::String(format!("file.inFolder(\"{escaped}\")")),
-    );
-    root.insert(
-        Value::String("views".to_string()),
-        Value::Sequence(vec![Value::Mapping(view)]),
-    );
+    let doc = ExportedFolderBase {
+        filters: format!("file.inFolder(\"{escaped}\")"),
+        views: vec![ExportedView {
+            name: "Default view",
+            view_type,
+            sort,
+        }],
+    };
 
-    serde_yaml_ng::to_string(&Value::Mapping(root))
+    serde_yaml_ng::to_string(&doc)
         .map_err(|error| BaseError::Config(crate::config::BaseConfigError::Yaml(error.to_string())))
 }
 

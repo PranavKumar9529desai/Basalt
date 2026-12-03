@@ -40,6 +40,6 @@ pub use formula::{FormulaError, FormulaSet};
 pub use groups::BaseGroup;
 pub use new_item::{derive_new_item, frontmatter_yaml, plan_matches, NewItemPlan};
 pub use query::{
-    run_base, run_base_with_search, BaseError, BaseResult, BaseRow, BaseRowError, BaseViewState,
-    DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT,
+    is_supported_view_type, run_base, run_base_with_search, BaseError, BaseResult, BaseRow,
+    BaseRowError, BaseViewState, DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT,
 };

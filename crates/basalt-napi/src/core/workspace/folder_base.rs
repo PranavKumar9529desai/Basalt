@@ -8,7 +8,7 @@
 use std::collections::{HashMap, HashSet};
 
 use basalt_bases::{normalize_folder_path, FolderBaseSort, FolderBaseState};
-use redb::{ReadableTable, TableDefinition};
+use redb::ReadableTable;
 use serde::{Deserialize, Deserializer};
 
 use super::{WorkspaceDb, WorkspaceDbError, FOLDER_BASE_STATE_TABLE};
@@ -171,8 +171,6 @@ fn storage_err<E: std::fmt::Display>(error: E) -> WorkspaceDbError {
     WorkspaceDbError::Storage(error.to_string())
 }
 
-const _: TableDefinition<&str, &[u8]> = FOLDER_BASE_STATE_TABLE;
-
 impl WorkspaceDb {
     /// Load saved `folder base` state for `folder_path` (`""` for vault root).
     pub fn get_folder_base_state(
@@ -233,18 +231,17 @@ impl WorkspaceDb {
         patch: &FolderBaseStatePatch,
     ) -> Result<FolderBaseState, WorkspaceDbError> {
         let key = normalize_folder_path(&patch.path);
-        let existing: Option<FolderBaseState> = self.get_folder_base_state(&key)?;
-        let mut state = existing.unwrap_or_default();
-        patch.apply(&mut state);
-
         let mut write_txn = self.db.begin_write().map_err(storage_err)?;
         write_txn.set_durability(redb::Durability::Immediate);
-        {
+        let state = {
             let mut table = write_txn
                 .open_table(FOLDER_BASE_STATE_TABLE)
                 .map_err(storage_err)?;
+            let mut state = read_state_from_table(&table, &key)?.unwrap_or_default();
+            patch.apply(&mut state);
             write_or_delete_state(&mut table, &key, &state)?;
-        }
+            state
+        };
         write_txn.commit().map_err(storage_err)?;
         Ok(state)
     }

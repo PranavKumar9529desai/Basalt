@@ -1,4 +1,8 @@
-use basalt_bases::{normalize_folder_path, render_folder_base_yaml, FolderBaseState};
+use std::path::PathBuf;
+
+use basalt_bases::{
+    is_supported_view_type, normalize_folder_path, render_folder_base_yaml, FolderBaseState,
+};
 
 use crate::{
     app_state::AppState,
@@ -14,16 +18,19 @@ use crate::{
 
 use super::{save_base, to_app_error, SaveBaseResult};
 
-fn validate_folder_path(raw: &str, state: &AppState) -> AppResult<String> {
+fn validate_folder_path(raw: &str, state: &AppState) -> AppResult<(String, PathBuf, PathBuf)> {
     let normalized = normalize_folder_path(raw);
     let vault_root = canonical_vault_path(state)?;
-    if !normalized.is_empty() {
+    let folder_abs = if normalized.is_empty() {
+        vault_root.clone()
+    } else {
         let vp = basalt_types::VaultPath::new(&normalized)
             .map_err(|e| AppError::Validation(format!("invalid folder path: {e}")))?;
         let abs = vp.to_fs_path(&vault_root);
         ensure_inside_vault(&abs, &vault_root)?;
-    }
-    Ok(normalized)
+        abs
+    };
+    Ok((normalized, vault_root, folder_abs))
 }
 
 /// Patch persisted `folder base` state in `WorkspaceDb` without creating any `.base` file.
@@ -32,12 +39,9 @@ pub fn patch_folder_base(
     state: &AppState,
 ) -> AppResult<FolderBaseState> {
     let _session = state.session()?;
-    let normalized = validate_folder_path(&patch.path, state)?;
+    let (normalized, _, _) = validate_folder_path(&patch.path, state)?;
     if let Some(Some(view_type)) = &patch.view_type {
-        if !matches!(
-            view_type.to_ascii_lowercase().as_str(),
-            "cards" | "list" | "table" | "kanban"
-        ) {
+        if !is_supported_view_type(view_type) {
             return Err(AppError::Validation(format!(
                 "unsupported folder view type: {view_type}"
             )));
@@ -53,7 +57,7 @@ pub fn patch_folder_base(
 /// Clear a folder's `WorkspaceDb` customization row (`Reset to default`).
 pub fn reset_folder_base(path: String, state: &AppState) -> AppResult<SuccessResult> {
     let _session = state.session()?;
-    let normalized = validate_folder_path(&path, state)?;
+    let (normalized, _, _) = validate_folder_path(&path, state)?;
     let db = state
         .current_workspace_db()
         .ok_or_else(|| AppError::Other("workspace database unavailable".to_string()))?;
@@ -63,15 +67,7 @@ pub fn reset_folder_base(path: String, state: &AppState) -> AppResult<SuccessRes
 
 /// Explicitly export a `folder base` to an Obsidian-compatible `.base` file (`Save as .base`).
 pub fn save_folder_as_base(path: String, state: &AppState) -> AppResult<SaveBaseResult> {
-    let normalized = validate_folder_path(&path, state)?;
-    let vault_root = canonical_vault_path(state)?;
-    let folder_abs = if normalized.is_empty() {
-        vault_root.clone()
-    } else {
-        basalt_types::VaultPath::new(&normalized)
-            .map_err(|e| AppError::Validation(format!("invalid folder path: {e}")))?
-            .to_fs_path(&vault_root)
-    };
+    let (normalized, vault_root, folder_abs) = validate_folder_path(&path, state)?;
     if !folder_abs.is_dir() {
         return Err(AppError::Validation(format!(
             "folder not found: {normalized}"

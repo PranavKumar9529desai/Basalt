@@ -17,7 +17,7 @@ use serde_yaml_ng::Value as YamlValue;
 use crate::columns::{infer_columns, BaseColumn, ColumnKind};
 use crate::config::{BaseConfig, BaseSort, SortDirection};
 use crate::filter::{lower_expression, lower_filter, FilterError};
-use crate::folder::{FolderBaseState, FolderSortDirection};
+use crate::folder::{compare_manual_names, FolderBaseSort, FolderBaseState};
 use crate::formula::{FormulaError, FormulaSet};
 use crate::groups::{group_matched, BaseGroup, GroupError, GroupedResult};
 use crate::summaries::compute_summaries;
@@ -234,6 +234,14 @@ pub fn run_base_with_search(
     )
 }
 
+/// Whether `view_type` is one of the supported Bases view types (case-insensitive).
+pub fn is_supported_view_type(view_type: &str) -> bool {
+    view_type.eq_ignore_ascii_case("table")
+        || view_type.eq_ignore_ascii_case("cards")
+        || view_type.eq_ignore_ascii_case("list")
+        || view_type.eq_ignore_ascii_case("kanban")
+}
+
 fn compare_manual_rows(
     left_row: &PageRow,
     right_row: &PageRow,
@@ -243,18 +251,10 @@ fn compare_manual_rows(
 ) -> Ordering {
     let left_name = left_row.file_name();
     let right_name = right_row.file_name();
-    match (positions.get(left_name), positions.get(right_name)) {
-        (Some(l), Some(r)) => l.cmp(r),
-        (Some(_), None) => Ordering::Less,
-        (None, Some(_)) => Ordering::Greater,
-        (None, None) => {
-            let left_title = if left_is_folder { left_name } else { left_row.name() };
-            let right_title = if right_is_folder { right_name } else { right_row.name() };
-            natural_cmp(left_title, right_title)
-                .then_with(|| natural_cmp(left_name, right_name))
-                .then_with(|| left_row.path.cmp(&right_row.path))
-        }
-    }
+    let left_title = if left_is_folder { left_name } else { left_row.name() };
+    let right_title = if right_is_folder { right_name } else { right_row.name() };
+    compare_manual_names(left_name, left_title, right_name, right_title, positions)
+        .then_with(|| left_row.path.cmp(&right_row.path))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -279,10 +279,7 @@ pub(crate) fn evaluate_base(
         .unwrap_or_else(|| view.view_type.clone());
     // The same row pipeline powers every view; the renderer dispatches on this
     // type. Obsidian's table view is the default of the supported set.
-    if !matches!(
-        view_type.to_ascii_lowercase().as_str(),
-        "table" | "cards" | "list" | "kanban"
-    ) {
+    if !is_supported_view_type(&view_type) {
         return Err(BaseError::UnsupportedViewType(view.name.clone(), view_type));
     }
 
@@ -306,13 +303,7 @@ pub(crate) fn evaluate_base(
     let effective_sort_specs: Vec<BaseSort> = match folder_state.and_then(|s| s.sort.as_ref()) {
         Some(entries) if !entries.is_empty() => entries
             .iter()
-            .map(|entry| BaseSort {
-                property: entry.property.clone(),
-                direction: match entry.direction {
-                    FolderSortDirection::Asc => SortDirection::Asc,
-                    FolderSortDirection::Desc => SortDirection::Desc,
-                },
-            })
+            .map(FolderBaseSort::to_base_sort)
             .collect(),
         _ => view.sort.clone(),
     };
@@ -381,13 +372,9 @@ pub(crate) fn evaluate_base(
     }
 
     if is_manual_mode {
-        let positions: HashMap<&str, usize> = folder_state
-            .and_then(|s| s.manual_order.as_deref())
-            .unwrap_or(&[])
-            .iter()
-            .enumerate()
-            .map(|(index, name)| (name.as_str(), index))
-            .collect();
+        let positions = folder_state
+            .map(FolderBaseState::manual_positions)
+            .unwrap_or_default();
         matched.sort_by(|(_, left_row, _), (_, right_row, _)| {
             let left_is_folder = folder_summaries.contains_key(&left_row.path);
             let right_is_folder = folder_summaries.contains_key(&right_row.path);
