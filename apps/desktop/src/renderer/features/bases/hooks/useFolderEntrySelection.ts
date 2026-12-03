@@ -1,5 +1,8 @@
 import { useRef, useState } from "react";
-import type { MouseEvent as ReactMouseEvent } from "react";
+import type {
+  KeyboardEvent as ReactKeyboardEvent,
+  MouseEvent as ReactMouseEvent,
+} from "react";
 import { expectSuccess, queries } from "@workspace/platform";
 import {
   basename,
@@ -201,9 +204,9 @@ export function useFolderEntrySelection({
     await executeDeletePaths(paths);
   };
 
-  const handleKeyDown = (event: KeyboardEvent) => {
+  const handleKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (!selectionEnabled || dialog !== null) return;
-    const target = event.target as HTMLElement | null;
+    const target = event.target instanceof HTMLElement ? event.target : null;
     if (target?.isContentEditable || target?.matches("input, textarea, select")) return;
     if (event.key === "Escape" && selectedPaths.length > 0) {
       event.preventDefault();

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
-import { basename, isFolderUri, useEventListener } from "@workspace/utils";
+import { basename, isFolderUri } from "@workspace/utils";
 import type { ViewProps } from "@workspace/views";
 import { formatCell } from "../lib/formatCell";
 import { orderItemsByPaths } from "../lib/gridDrag";
@@ -121,8 +121,6 @@ export function BasesView({ tab }: ViewProps) {
     setManualOrder(null);
     setFoldersFirstOverride(null);
   }
-  const selectionRootRef = useRef<HTMLElement>(null);
-
   const columns = useMemo(() => result?.columns ?? [], [result]);
   const gridTemplateColumns = columns
     .map((column) => `minmax(${column.kind === "text" ? 180 : 120}px, 1fr)`)
@@ -242,33 +240,40 @@ export function BasesView({ tab }: ViewProps) {
   const viewData = result?.view_data ?? {};
   const imageProperty = typeof viewData.image === "string" ? viewData.image : undefined;
 
-  useEventListener<KeyboardEvent>(selectionRootRef.current, "keydown", (event) => {
-    if (isFolderEntrySurface) {
-      entrySelection.handleKeyDown(event);
-    }
-  });
-
-  const folderEntryProps = {
-    rows: displayRows,
-    columns,
-    selectedPaths: isFolderEntrySurface ? selectedPaths : [],
-    onOpenPath: openNote,
-    onOpenRow: entrySelection.openRow,
-    allowReorder: isFolderEntrySurface && isManualSort,
-    onReorder: isFolderEntrySurface ? handleManualReorder : undefined,
-    onRenameRow: (row: BaseRow) => entrySelection.rename(row),
-    onDeleteRow: (row: BaseRow) => void entrySelection.deleteRow(row),
-    onDuplicateRow: (row: BaseRow) =>
-      void duplicateEntry(row.path).catch((err: unknown) => setNotice(String(err))),
-    onMoveToFolder: (sourcePath: string, targetFolderPath: string) =>
-      void moveToFolder(sourcePath, targetFolderPath).catch((err: unknown) =>
-        setNotice(String(err)),
-      ),
-    onMoveSelectedToFolder: isFolderEntrySurface
-      ? (sourcePaths: string[], targetFolderPath: string) =>
-          void entrySelection.moveToFolder(sourcePaths, targetFolderPath)
-      : undefined,
-  };
+  const folderEntryProps = isFolderEntrySurface
+    ? {
+        rows: displayRows,
+        columns,
+        selectedPaths,
+        onOpenPath: openNote,
+        onOpenRow: entrySelection.openRow,
+        allowReorder: isManualSort,
+        onReorder: handleManualReorder,
+        onRenameRow: (row: BaseRow) => entrySelection.rename(row),
+        onDeleteRow: (row: BaseRow) => void entrySelection.deleteRow(row),
+        onDuplicateRow: (row: BaseRow) =>
+          void duplicateEntry(row.path).catch((err: unknown) => setNotice(String(err))),
+        onMoveToFolder: (sourcePath: string, targetFolderPath: string) =>
+          void moveToFolder(sourcePath, targetFolderPath).catch((err: unknown) =>
+            setNotice(String(err)),
+          ),
+        onMoveSelectedToFolder: (sourcePaths: string[], targetFolderPath: string) =>
+          void entrySelection.moveToFolder(sourcePaths, targetFolderPath),
+      }
+    : {
+        rows: displayRows,
+        columns,
+        selectedPaths: [],
+        onOpenPath: openNote,
+        onOpenRow: undefined,
+        allowReorder: false,
+        onReorder: undefined,
+        onRenameRow: undefined,
+        onDeleteRow: undefined,
+        onDuplicateRow: undefined,
+        onMoveToFolder: undefined,
+        onMoveSelectedToFolder: undefined,
+      };
 
   const body =
     viewType === "cards" ? (
@@ -301,12 +306,17 @@ export function BasesView({ tab }: ViewProps) {
     );
 
   return (
+    /* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- handles bubbling folder-entry shortcuts from interactive child cards and rows */
     <section
-      ref={selectionRootRef}
       aria-label="Base contents"
       className="flex h-full min-h-0 flex-col bg-[var(--sat-surface-1)]"
       onClickCapture={(event) => {
         captureBasesClick(tab.id, folderPaths, event.nativeEvent);
+      }}
+      onKeyDown={(event) => {
+        if (isFolderEntrySurface) {
+          entrySelection.handleKeyDown(event);
+        }
       }}
     >
       <BasesToolbar

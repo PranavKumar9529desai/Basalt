@@ -342,7 +342,6 @@ pub(crate) fn evaluate_base(
     let formulas = FormulaSet::compile(config.formulas())?;
     let view = select_view(&config, view_name)?;
     let overrides = apply_folder_overrides(view, folder_state)?;
-    let view_type = overrides.view_type;
 
     let page_size = if page_size == 0 {
         DEFAULT_PAGE_LIMIT
@@ -411,7 +410,9 @@ pub(crate) fn evaluate_base(
         let formula_names: Vec<String> = formulas.names().map(str::to_string).collect();
         matched.retain(|(_, row, scope)| {
             let values = searchable_values(row, scope, &formula_names);
-            tokens.iter().all(|token| values.iter().any(|value| value.contains(token)))
+            tokens
+                .iter()
+                .all(|token| values.iter().any(|value| value.contains(token)))
         });
     }
 
@@ -468,6 +469,50 @@ pub(crate) fn evaluate_base(
         });
     }
 
+    build_evaluated_result(EvaluatedResultInput {
+        config: &config,
+        view,
+        formulas: &formulas,
+        overrides,
+        this,
+        matched,
+        folder_summaries,
+        errors,
+        page,
+        page_size,
+        backing_base_path,
+    })
+}
+
+struct EvaluatedResultInput<'a> {
+    config: &'a BaseConfig,
+    view: &'a crate::config::BaseViewConfig,
+    formulas: &'a FormulaSet,
+    overrides: FolderOverrides,
+    this: PageRow,
+    matched: Vec<(Vec<Value>, PageRow, basalt_tables::Scope)>,
+    folder_summaries: HashMap<String, Option<FolderCandidateSummary>>,
+    errors: Vec<BaseRowError>,
+    page: usize,
+    page_size: usize,
+    backing_base_path: Option<String>,
+}
+
+fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult, BaseError> {
+    let EvaluatedResultInput {
+        config,
+        view,
+        formulas,
+        overrides,
+        this,
+        matched,
+        folder_summaries,
+        errors,
+        page,
+        page_size,
+        backing_base_path,
+    } = input;
+
     let total = matched.len();
     let limit = view.limit;
     let available = if limit > 0 { total.min(limit) } else { total };
@@ -495,7 +540,7 @@ pub(crate) fn evaluate_base(
     let has_more = end < page_rows;
 
     let (mut columns, mut all_properties) = infer_columns(
-        &config,
+        config,
         view.order.as_ref(),
         matched.iter().map(|(_, r, _)| r),
     );
@@ -535,7 +580,7 @@ pub(crate) fn evaluate_base(
         }
     }
     infer_kinds(&mut columns, &matched, &this);
-    let summaries = compute_summaries(&config, &view.summaries, &columns, limited, &this)?;
+    let summaries = compute_summaries(config, &view.summaries, &columns, limited, &this)?;
 
     let mut rows = Vec::with_capacity(end.saturating_sub(start));
     if start < end {
@@ -599,7 +644,7 @@ pub(crate) fn evaluate_base(
             limit: view.limit,
             filters: view.filters.clone(),
         },
-        view_type,
+        view_type: overrides.view_type,
         view_data,
         views: config
             .views()

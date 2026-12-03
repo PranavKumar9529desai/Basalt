@@ -992,4 +992,72 @@ describe("BasesView folder:// integration", () => {
     fireEvent.keyDown(grid, { key: "a", ctrlKey: true });
     expect(screen.queryByText(/selected/)).toBeNull();
   });
+
+  it("keeps folder selection and mutation props off in non-folder:// .base cards and list views", async () => {
+    runBaseMock.mockResolvedValue(folderBaseResult({ view_type: "cards" }));
+
+    const { container, rerender } = render(
+      <BasesView
+        paneId="pane-1"
+        tab={{
+          id: "tab-real-base-cards",
+          path: "projects/projects.base",
+          title: "projects",
+          viewType: "base",
+          docEpoch: 0,
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("alpha")).toBeInTheDocument();
+    });
+
+    // Cards view: no folder-entry mutations in menu, no selection on F2/Ctrl+click.
+    fireEvent.click(screen.getByRole("button", { name: "Actions for alpha" }));
+    expect(await screen.findByRole("menuitem", { name: "Open" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Rename" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Duplicate" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Move to…" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Open" }));
+    expect(openNote).toHaveBeenLastCalledWith("projects/alpha.md", { mode: "current" });
+
+    const alphaCard = container.querySelector('[data-note-card="projects/alpha.md"]') as HTMLElement;
+    fireEvent.keyDown(alphaCard, { key: "F2" });
+    expect(screen.queryByRole("textbox", { name: "New name" })).toBeNull();
+
+    // List view: also free of folder selection/mutation props (including Delete).
+    runBaseMock.mockResolvedValue(folderBaseResult({ view_type: "list" }));
+    rerender(
+      <BasesView
+        paneId="pane-1"
+        tab={{
+          id: "tab-real-base-list",
+          path: "projects/other.base",
+          title: "other",
+          viewType: "base",
+          docEpoch: 1,
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(container.querySelector('[data-row-path="projects/alpha.md"]')).toBeInTheDocument();
+    });
+
+    const alphaRow = container.querySelector(
+      '[data-row-path="projects/alpha.md"] [data-card-surface]',
+    ) as HTMLElement;
+    fireEvent.click(alphaRow, { ctrlKey: true });
+    expect(openNote).toHaveBeenLastCalledWith("projects/alpha.md", { mode: "tab" });
+    expect(screen.queryByText(/selected/)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Actions for alpha" }));
+    expect(await screen.findByRole("menuitem", { name: "Open" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Rename" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Duplicate" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Move to…" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
+  });
 });

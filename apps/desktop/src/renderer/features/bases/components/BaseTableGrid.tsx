@@ -52,8 +52,7 @@ export function BaseTableGrid({
     overscan: 8,
   });
 
-  useBaseTableKeyboard({
-    target: scrollRef.current,
+  const handleKeyDown = useBaseTableKeyboard({
     items: groupedItems,
     selectedIndex: selection,
     onSelectIndex: setSelection,
@@ -69,6 +68,7 @@ export function BaseTableGrid({
           tabIndex={0}
           role="grid"
           aria-label="Base results"
+          onKeyDown={handleKeyDown}
           className="h-full overflow-auto focus:outline-none"
         >
           <TableBody

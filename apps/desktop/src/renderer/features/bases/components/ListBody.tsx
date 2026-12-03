@@ -328,9 +328,13 @@ export function ListBody({
               onDuplicateRow={onDuplicateRow}
               onMoveToFolder={onMoveToFolder}
               onRevealFolder={(folderPath) => services.revealFolder?.(folderPath)}
-              onDeleteRow={(target) => {
-                void onDeleteRow?.(target);
-              }}
+              onDeleteRow={
+                onDeleteRow
+                  ? (target) => {
+                      void onDeleteRow(target);
+                    }
+                  : undefined
+              }
             />
           </DropdownMenuContent>
         )}
