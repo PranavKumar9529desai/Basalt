@@ -229,13 +229,15 @@ export function WorkspaceLayout({
       return (
         <div className="flex h-full min-h-0 flex-col">
           {!ctx.isStackedContent && renderTopBar(ctx.paneId)}
-          <LeafHeader
-            tab={tab}
-            canRename={Boolean(activeView?.canRename) && !tab.path.startsWith("folder://")}
-            canToggleMode={Boolean(activeView?.canToggleMode)}
-            renameNote={ws.renameNote}
-            onRevealFolder={ws.revealFolder}
-          />
+          {!tab.path.startsWith("folder://") && (
+            <LeafHeader
+              tab={tab}
+              canRename={Boolean(activeView?.canRename)}
+              canToggleMode={Boolean(activeView?.canToggleMode)}
+              renameNote={ws.renameNote}
+              onRevealFolder={ws.revealFolder}
+            />
+          )}
           <div
             className="relative flex min-h-0 flex-1 flex-col"
             data-basalt-pane-body=""

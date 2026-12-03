@@ -1,0 +1,208 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { commandService } from "@workspace/commands";
+import { installViewServices, type ViewServices } from "@workspace/views";
+import type { BaseResult } from "../types";
+import { FolderToolbar } from "./FolderToolbar";
+
+function makeResult(overrides: Partial<BaseResult> = {}): BaseResult {
+  return {
+    view: "Default view",
+    view_state: {
+      sort: [],
+      group_by: null,
+      order: ["file.name"],
+      limit: 0,
+      filters: null,
+    },
+    view_type: "cards",
+    view_data: {},
+    views: ["Default view"],
+    columns: [{ id: "file.name", name: "File name", kind: "text" }],
+    all_properties: ["file.name"],
+    property_kinds: { "file.name": "text" },
+    base_backlinks: 0,
+    rows: [],
+    summaries: {},
+    groups: [],
+    errors: [],
+    total: 12,
+    available: 12,
+    shown: 12,
+    page: 0,
+    page_size: 200,
+    has_more: false,
+    truncated: false,
+    ...overrides,
+  };
+}
+
+function renderFolderToolbar(
+  props: Partial<React.ComponentProps<typeof FolderToolbar>> = {},
+) {
+  return render(
+    <FolderToolbar
+      folderPath="projects/sub"
+      result={makeResult()}
+      search=""
+      onSearch={vi.fn()}
+      activeViewType="cards"
+      activeSort={[]}
+      foldersFirst
+      onNotice={vi.fn()}
+      {...props}
+    />,
+  );
+}
+
+describe("FolderToolbar", () => {
+  beforeEach(() => {
+    installViewServices({
+      openNote: vi.fn(),
+      revealFolder: vi.fn(),
+      openSearch: vi.fn(),
+    } as unknown as ViewServices);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it("places Back and Forward to the left of FolderBreadcrumbs on a single h-9 strip", () => {
+    const { container } = renderFolderToolbar();
+
+    const strip = container.querySelector(".h-9");
+    expect(strip).not.toBeNull();
+
+    const backButton = screen.getByRole("button", { name: "Back" });
+    const forwardButton = screen.getByRole("button", { name: "Forward" });
+    const breadcrumbs = screen.getByRole("navigation", {
+      name: "Folder breadcrumbs",
+    });
+    const itemCount = screen.getByText("12");
+    const newItemButton = screen.getByRole("button", { name: "New item" });
+    const viewSortButton = screen.getByRole("button", {
+      name: "View and sort",
+    });
+    const searchButton = screen.getByRole("button", {
+      name: "Search this view",
+    });
+    const moreButton = screen.getByRole("button", {
+      name: "More folder actions",
+    });
+
+    for (const el of [
+      backButton,
+      forwardButton,
+      breadcrumbs,
+      itemCount,
+      newItemButton,
+      viewSortButton,
+      searchButton,
+      moreButton,
+    ]) {
+      expect(strip?.contains(el)).toBe(true);
+    }
+
+    const FOLLOWING = Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(backButton.compareDocumentPosition(forwardButton) & FOLLOWING).toBe(
+      FOLLOWING,
+    );
+    expect(forwardButton.compareDocumentPosition(breadcrumbs) & FOLLOWING).toBe(
+      FOLLOWING,
+    );
+    expect(backButton).not.toHaveAttribute("title");
+    expect(forwardButton).not.toHaveAttribute("title");
+  });
+
+  it("disables Back and Forward when navigation is unavailable", () => {
+    const executeSpy = vi.spyOn(commandService, "execute");
+    renderFolderToolbar({ canGoBack: false, canGoForward: false });
+
+    const backButton = screen.getByRole("button", { name: "Back" });
+    const forwardButton = screen.getByRole("button", { name: "Forward" });
+
+    expect(backButton).toBeDisabled();
+    expect(forwardButton).toBeDisabled();
+
+    fireEvent.click(backButton);
+    fireEvent.click(forwardButton);
+    expect(executeSpy).not.toHaveBeenCalled();
+  });
+
+  it("executes tabs:navigate-back and tabs:navigate-forward when enabled via props", () => {
+    const executeSpy = vi
+      .spyOn(commandService, "execute")
+      .mockReturnValue(true);
+    renderFolderToolbar({ canGoBack: true, canGoForward: true });
+
+    const backButton = screen.getByRole("button", { name: "Back" });
+    const forwardButton = screen.getByRole("button", { name: "Forward" });
+
+    expect(backButton).toBeEnabled();
+    expect(forwardButton).toBeEnabled();
+
+    fireEvent.click(backButton);
+    expect(executeSpy).toHaveBeenCalledWith("tabs:navigate-back");
+
+    fireEvent.click(forwardButton);
+    expect(executeSpy).toHaveBeenCalledWith("tabs:navigate-forward");
+  });
+
+  it("derives availability from commandService when tab history props are omitted", () => {
+    const backAction = vi.fn();
+    const forwardAction = vi.fn();
+    const backDisp = commandService.register({
+      id: "tabs:navigate-back",
+      name: "Navigate Back",
+      category: "Tabs",
+      available: () => true,
+      action: backAction,
+    });
+    const forwardDisp = commandService.register({
+      id: "tabs:navigate-forward",
+      name: "Navigate Forward",
+      category: "Tabs",
+      available: () => false,
+      action: forwardAction,
+    });
+
+    try {
+      renderFolderToolbar();
+
+      const backButton = screen.getByRole("button", { name: "Back" });
+      const forwardButton = screen.getByRole("button", { name: "Forward" });
+
+      expect(backButton).toBeEnabled();
+      expect(forwardButton).toBeDisabled();
+
+      fireEvent.click(backButton);
+      expect(backAction).toHaveBeenCalledTimes(1);
+      expect(forwardAction).not.toHaveBeenCalled();
+    } finally {
+      backDisp.dispose();
+      forwardDisp.dispose();
+    }
+  });
+
+  it("invokes explicit onBack and onForward callbacks when provided", () => {
+    const onBack = vi.fn();
+    const onForward = vi.fn();
+    const executeSpy = vi.spyOn(commandService, "execute");
+
+    renderFolderToolbar({
+      canGoBack: true,
+      canGoForward: true,
+      onBack,
+      onForward,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.click(screen.getByRole("button", { name: "Forward" }));
+
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(onForward).toHaveBeenCalledTimes(1);
+    expect(executeSpy).not.toHaveBeenCalled();
+  });
+});
