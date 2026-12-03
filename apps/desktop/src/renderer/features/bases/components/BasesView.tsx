@@ -7,13 +7,14 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from "@workspace/ui/components/ui/context-menu";
-import { useEventListener } from "@workspace/utils";
+import { isFolderUri, useEventListener } from "@workspace/utils";
 import type { ViewProps } from "@workspace/views";
 import { formatCell } from "../lib/formatCell";
 import { isEditableColumn, isEditableNotePath } from "../lib/table";
 import { upsertFrontmatterProperty } from "../lib/frontmatter";
 import { useBaseTable } from "../hooks/useBaseTable";
 import { useBaseConfigActions } from "../hooks/useBaseConfigActions";
+import { useFolderBaseActions } from "../hooks/useFolderBaseActions";
 import { captureBasesClick, useNoteActions } from "../hooks/useNoteActions";
 import type { BaseCellValue, BaseGroup, BaseRow, BaseResult } from "../types";
 import { CellEditor } from "./CellEditor";
@@ -22,6 +23,7 @@ import { BasesStatusBar } from "./BasesStatusBar";
 import { TableBody } from "./TableBody";
 import { CardsBody } from "./CardsBody";
 import { ListBody } from "./ListBody";
+import { type BaseSort, sortBaseRows } from "./ListBody.helpers";
 import { KanbanBody } from "./KanbanBody";
 
 const ROW_HEIGHT = 28;
@@ -39,6 +41,12 @@ export function BasesView({ tab }: ViewProps) {
   }, [search]);
   const { result, error, loading, view, setView, page, setPage, refresh } = useBaseTable(tab, debouncedSearch);
   const { patch, newItem } = useBaseConfigActions(result?.backing_base_path ?? tab.path, view, refresh);
+  const {
+    createNoteInFolder,
+    createSubfolder,
+    deleteEntry,
+    navigateFolder,
+  } = useFolderBaseActions(tab.id, tab.path, refresh);
   const visibleRows = useMemo(() => result?.rows ?? [], [result]);
   const folderPaths = useMemo(
     () => new Set(visibleRows.filter((row) => row.is_folder).map((row) => row.path)),
@@ -51,6 +59,9 @@ export function BasesView({ tab }: ViewProps) {
   const { openNote, readNote, saveNote } = useNoteActions(noteScope);
   const [notice, setNotice] = useState<string | null>(null);
   const [selection, setSelection] = useState<number | null>(null);
+  const [layoutOverride, setLayoutOverride] = useState<"cards" | "list" | null>(null);
+  const [virtualSort, setVirtualSort] = useState<BaseSort[] | null>(null);
+  const [foldersFirst, setFoldersFirst] = useState(true);
   const [editing, setEditing] = useState<{
     row: BaseRow;
     column: BaseResult["columns"][number];
@@ -63,6 +74,8 @@ export function BasesView({ tab }: ViewProps) {
     setNotice(null);
     setSelection(null);
     setEditing(null);
+    setLayoutOverride(null);
+    setVirtualSort(null);
   }
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -112,7 +125,25 @@ export function BasesView({ tab }: ViewProps) {
     }
   };
 
-  const viewType = result?.view_type ?? "table";
+  const isVirtualFolder = isFolderUri(tab.path) && !result?.backing_base_path;
+  const viewType = layoutOverride ?? result?.view_type ?? "table";
+  const activeSort =
+    isVirtualFolder && virtualSort ? virtualSort : (result?.view_state.sort ?? []);
+  const displayRows = useMemo(() => {
+    if (!isVirtualFolder || (!virtualSort && foldersFirst)) return visibleRows;
+    return sortBaseRows(visibleRows, virtualSort ?? [], foldersFirst);
+  }, [isVirtualFolder, virtualSort, foldersFirst, visibleRows]);
+
+  const handleSortChange = (nextSort: BaseSort[]) => {
+    if (isVirtualFolder) {
+      setVirtualSort(nextSort);
+      return;
+    }
+    void patch({ sort: nextSort.length ? nextSort : null }).catch((err: unknown) =>
+      setNotice(String(err)),
+    );
+  };
+
   const viewData = result?.view_data ?? {};
   const imageProperty = typeof viewData.image === "string" ? viewData.image : undefined;
 
@@ -185,16 +216,24 @@ export function BasesView({ tab }: ViewProps) {
   const body =
     viewType === "cards" ? (
       <CardsBody
-        rows={visibleRows}
+        rows={displayRows}
         columns={columns}
         cardSize={typeof viewData.cardSize === "number" ? viewData.cardSize : undefined}
         imageProperty={imageProperty}
         imageAspectRatio={typeof viewData.imageAspectRatio === "number" ? viewData.imageAspectRatio : 1}
       />
     ) : viewType === "list" ? (
-      <ListBody rows={visibleRows} columns={columns} />
+      <ListBody
+        rows={displayRows}
+        columns={columns}
+        sort={activeSort}
+        onSortColumn={(_columnId, nextSort) => handleSortChange(nextSort)}
+        onDeleteRow={(row) =>
+          void deleteEntry(row.path).catch((err: unknown) => setNotice(String(err)))
+        }
+      />
     ) : viewType === "kanban" ? (
-      <KanbanBody result={result} visibleRows={visibleRows} columns={columns} />
+      <KanbanBody result={result} visibleRows={displayRows} columns={columns} />
     ) : (
       <TableBody
         items={groupedItems}
@@ -215,13 +254,27 @@ export function BasesView({ tab }: ViewProps) {
       }}
     >
       <BasesToolbar
+        path={tab.path}
         result={result}
         search={search}
         onSearch={setSearch}
-        onView={setView}
+        onView={(nextView) => {
+          setLayoutOverride(null);
+          setView(nextView);
+        }}
         onNotice={setNotice}
         patch={patch}
         newItem={newItem}
+        activeViewType={viewType}
+        onLayoutChange={setLayoutOverride}
+        activeSort={activeSort}
+        onSortChange={handleSortChange}
+        foldersFirst={foldersFirst}
+        onToggleFoldersFirst={() => setFoldersFirst((current) => !current)}
+        onNavigateFolder={navigateFolder}
+        onCreateNote={createNoteInFolder}
+        onCreateFolder={createSubfolder}
+        onRefresh={refresh}
       />
 
       {notice && (

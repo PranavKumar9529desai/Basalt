@@ -66,13 +66,44 @@ function folderBaseResult(overrides: Partial<BaseResult> = {}): BaseResult {
 describe("BasesView folder:// integration", () => {
   const openNote = vi.fn();
 
+  const origOffsetHeight = Object.getOwnPropertyDescriptor(
+    HTMLElement.prototype,
+    "offsetHeight",
+  );
+  const origOffsetWidth = Object.getOwnPropertyDescriptor(
+    HTMLElement.prototype,
+    "offsetWidth",
+  );
+
   beforeEach(() => {
     runBaseMock.mockReset();
     openNote.mockReset();
     installViewServices({ openNote } as unknown as ViewServices);
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+      configurable: true,
+      value: 400,
+    });
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+      configurable: true,
+      value: 800,
+    });
   });
 
   afterEach(() => {
+    if (origOffsetHeight) {
+      Object.defineProperty(
+        HTMLElement.prototype,
+        "offsetHeight",
+        origOffsetHeight,
+      );
+    }
+    if (origOffsetWidth) {
+      Object.defineProperty(
+        HTMLElement.prototype,
+        "offsetWidth",
+        origOffsetWidth,
+      );
+    }
     cleanup();
   });
 
@@ -180,5 +211,78 @@ describe("BasesView folder:// integration", () => {
         page: 0,
       }),
     );
+  });
+
+  it("switches folder base from Grid to List via toolbar and sorts via List column headers", async () => {
+    runBaseMock.mockResolvedValue(
+      folderBaseResult({
+        rows: [
+          {
+            path: "projects/sub",
+            cells: {
+              "file.name": { type: "text", value: "sub" },
+              "file.mtime": { type: "datetime", value: "2026-12-01T10:00:00" },
+            },
+            group: null,
+            is_folder: true,
+          },
+          {
+            path: "projects/alpha.md",
+            cells: {
+              "file.name": { type: "text", value: "alpha" },
+              "file.mtime": { type: "datetime", value: "2026-12-02T10:00:00" },
+            },
+            group: null,
+          },
+          {
+            path: "projects/beta.md",
+            cells: {
+              "file.name": { type: "text", value: "beta" },
+              "file.mtime": { type: "datetime", value: "2026-12-03T10:00:00" },
+            },
+            group: null,
+          },
+        ],
+        total: 3,
+        available: 3,
+        shown: 3,
+      }),
+    );
+
+    const { container } = render(
+      <BasesView
+        paneId="pane-1"
+        tab={{
+          id: "tab-folder-1",
+          path: "folder://projects",
+          title: "projects",
+          viewType: "base",
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("navigation", { name: "Folder breadcrumbs" })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "View and sort" }));
+    fireEvent.click(await screen.findByText("List"));
+
+    const titleHeader = await screen.findByRole("button", { name: /Sort by Title/i });
+    expect(screen.getByRole("button", { name: /Sort by Date modified/i })).toBeInTheDocument();
+
+    fireEvent.click(titleHeader);
+    expect(titleHeader).toHaveAttribute("data-sort-direction", "asc");
+    fireEvent.click(titleHeader);
+    expect(titleHeader).toHaveAttribute("data-sort-direction", "desc");
+
+    const rows = Array.from(container.querySelectorAll("[data-row-path]")).map((el) =>
+      el.getAttribute("data-row-path"),
+    );
+    expect(rows).toEqual([
+      "projects/sub",
+      "projects/beta.md",
+      "projects/alpha.md",
+    ]);
   });
 });

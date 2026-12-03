@@ -1,0 +1,241 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { installViewServices, type ViewServices } from "@workspace/views";
+import type { BaseResult, BaseRow } from "../types";
+import { ListBody } from "./ListBody";
+import { sortBaseRows } from "./ListBody.helpers";
+
+const SAMPLE_ROWS: BaseRow[] = [
+  {
+    path: "projects/sub",
+    cells: {
+      "file.name": { type: "text", value: "sub" },
+      "file.mtime": { type: "datetime", value: "2026-12-02T10:15:00" },
+      "file.ctime": { type: "datetime", value: "2026-12-01T09:00:00" },
+      status: { type: "text", value: "active" },
+    },
+    group: null,
+    is_folder: true,
+  },
+  {
+    path: "projects/alpha.md",
+    cells: {
+      "file.name": { type: "text", value: "alpha" },
+      "file.mtime": { type: "datetime", value: "2026-12-03T14:30:00" },
+      "file.ctime": { type: "datetime", value: "2026-11-28T08:00:00" },
+      status: { type: "text", value: "done" },
+    },
+    group: null,
+  },
+];
+
+describe("ListBody", () => {
+  const openNote = vi.fn();
+  const revealFolder = vi.fn();
+
+  const origOffsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
+  const origOffsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth");
+
+  beforeEach(() => {
+    openNote.mockReset();
+    revealFolder.mockReset();
+    installViewServices({ openNote, revealFolder } as unknown as ViewServices);
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+      configurable: true,
+      value: 400,
+    });
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+      configurable: true,
+      value: 800,
+    });
+  });
+
+  afterEach(() => {
+    if (origOffsetHeight) {
+      Object.defineProperty(HTMLElement.prototype, "offsetHeight", origOffsetHeight);
+    }
+    if (origOffsetWidth) {
+      Object.defineProperty(HTMLElement.prototype, "offsetWidth", origOffsetWidth);
+    }
+    cleanup();
+  });
+
+  it("renders default Title (3x flex), Date modified, and Date created columns plus custom properties", () => {
+    const columns: BaseResult["columns"] = [
+      { id: "file.name", name: "File name", kind: "text" },
+      { id: "status", name: "Status", kind: "text" },
+    ];
+
+    render(<ListBody rows={SAMPLE_ROWS} columns={columns} />);
+
+    const titleHeader = screen.getByRole("button", { name: /Sort by Title/i });
+    const modifiedHeader = screen.getByRole("button", { name: /Sort by Date modified/i });
+    const createdHeader = screen.getByRole("button", { name: /Sort by Date created/i });
+    const statusHeader = screen.getByRole("button", { name: /Sort by Status/i });
+
+    expect(titleHeader).toBeInTheDocument();
+    expect(modifiedHeader).toBeInTheDocument();
+    expect(createdHeader).toBeInTheDocument();
+    expect(statusHeader).toBeInTheDocument();
+
+    const headerGrid = titleHeader.parentElement as HTMLElement;
+    expect(headerGrid.style.gridTemplateColumns).toContain("3fr");
+
+    expect(screen.getByText("sub")).toBeInTheDocument();
+    expect(screen.getByText("alpha")).toBeInTheDocument();
+    expect(screen.getByText("active")).toBeInTheDocument();
+    expect(screen.getByText("done")).toBeInTheDocument();
+    expect(screen.getByText("2026-12-03 14:30")).toBeInTheDocument();
+    expect(screen.getByText("2026-11-28 08:00")).toBeInTheDocument();
+  });
+
+  it("distinguishes folder rows from note rows with icons and opens on click", () => {
+    render(
+      <ListBody
+        rows={SAMPLE_ROWS}
+        columns={[{ id: "file.name", name: "File name", kind: "text" }]}
+      />,
+    );
+
+    const folderRow = screen.getByText("sub").closest("[data-row-path]");
+    const noteRow = screen.getByText("alpha").closest("[data-row-path]");
+    expect(folderRow).toHaveAttribute("data-row-kind", "folder");
+    expect(noteRow).toHaveAttribute("data-row-kind", "note");
+
+    fireEvent.click(screen.getByText("alpha"));
+    expect(openNote).toHaveBeenCalledWith("projects/alpha.md", { mode: "current" });
+
+    fireEvent.click(screen.getByText("sub"), { ctrlKey: true });
+    expect(openNote).toHaveBeenCalledWith("folder://projects/sub", { mode: "tab" });
+  });
+
+  it("toggles column sort direction and shows directional chevron when header is clicked", () => {
+    const onSortColumn = vi.fn();
+    const { rerender } = render(
+      <ListBody
+        rows={SAMPLE_ROWS}
+        columns={[{ id: "file.name", name: "File name", kind: "text" }]}
+        sort={[{ property: "file.name", direction: "asc" }]}
+        onSortColumn={onSortColumn}
+      />,
+    );
+
+    const titleHeader = screen.getByRole("button", { name: /Sort by Title/i });
+    expect(titleHeader).toHaveAttribute("data-sort-direction", "asc");
+
+    fireEvent.click(titleHeader);
+    expect(onSortColumn).toHaveBeenCalledWith("file.name", [
+      { property: "file.name", direction: "desc" },
+    ]);
+
+    rerender(
+      <ListBody
+        rows={SAMPLE_ROWS}
+        columns={[{ id: "file.name", name: "File name", kind: "text" }]}
+        sort={[{ property: "file.mtime", direction: "desc" }]}
+        onSortColumn={onSortColumn}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: /Sort by Title/i })).not.toHaveAttribute(
+      "data-sort-direction",
+    );
+    expect(screen.getByRole("button", { name: /Sort by Date modified/i })).toHaveAttribute(
+      "data-sort-direction",
+      "desc",
+    );
+  });
+
+  it("opens a row action menu from the ... button without triggering row open", async () => {
+    render(
+      <ListBody
+        rows={SAMPLE_ROWS}
+        columns={[{ id: "file.name", name: "File name", kind: "text" }]}
+      />,
+    );
+
+    const menuButton = screen.getByRole("button", { name: "Actions for alpha" });
+    fireEvent.click(menuButton);
+
+    expect(openNote).not.toHaveBeenCalled();
+
+    const openInNewTab = await screen.findByText("Open in new tab");
+    fireEvent.click(openInNewTab);
+    expect(openNote).toHaveBeenCalledWith("projects/alpha.md", { mode: "tab" });
+  });
+
+  it("invokes onDeleteRow from the ... row menu and renders empty state when rows are empty", async () => {
+    const onDeleteRow = vi.fn();
+    const { rerender } = render(
+      <ListBody
+        rows={SAMPLE_ROWS}
+        columns={[{ id: "file.name", name: "File name", kind: "text" }]}
+        onDeleteRow={onDeleteRow}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Actions for alpha" }));
+    fireEvent.click(await screen.findByText("Delete"));
+    expect(onDeleteRow).toHaveBeenCalledWith(SAMPLE_ROWS[1]);
+
+    rerender(
+      <ListBody
+        rows={[]}
+        columns={[{ id: "file.name", name: "File name", kind: "text" }]}
+      />,
+    );
+    expect(screen.getByText("No results.")).toBeInTheDocument();
+  });
+
+  it("sorts rows with natural Title order, Date modified, and Folders first toggle", () => {
+    const rows: BaseRow[] = [
+      {
+        path: "notes/Note 10.md",
+        cells: {
+          "file.name": { type: "text", value: "Note 10" },
+          "file.mtime": { type: "datetime", value: "2026-12-01T10:00:00" },
+        },
+        group: null,
+      },
+      {
+        path: "notes/Note 2.md",
+        cells: {
+          "file.name": { type: "text", value: "Note 2" },
+          "file.mtime": { type: "datetime", value: "2026-12-03T10:00:00" },
+        },
+        group: null,
+      },
+      {
+        path: "notes/Zebra",
+        cells: {
+          "file.name": { type: "text", value: "Zebra" },
+          "file.mtime": { type: "datetime", value: "2026-11-30T10:00:00" },
+        },
+        group: null,
+        is_folder: true,
+      },
+    ];
+
+    const byTitleFoldersFirst = sortBaseRows(
+      rows,
+      [{ property: "file.name", direction: "asc" }],
+      true,
+    );
+    expect(byTitleFoldersFirst.map((r) => r.path)).toEqual([
+      "notes/Zebra",
+      "notes/Note 2.md",
+      "notes/Note 10.md",
+    ]);
+
+    const byMtimeDescMixed = sortBaseRows(
+      rows,
+      [{ property: "file.mtime", direction: "desc" }],
+      false,
+    );
+    expect(byMtimeDescMixed.map((r) => r.path)).toEqual([
+      "notes/Note 2.md",
+      "notes/Note 10.md",
+      "notes/Zebra",
+    ]);
+  });
+});
