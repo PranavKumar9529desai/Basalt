@@ -9,3 +9,4 @@
 | [0042](0042-kanban.md) | Byte-identical Obsidian kanban board leaf backed by basalt-kanban |
 | [0051](0051-calendar.md) | Calendar is a core marker + ICS-fence markdown leaf, not an .ics plugin |
 | [0115](115-rust-owned-base-config-patches.md) | Base view edits are Rust-owned typed patches; the renderer never writes YAML |
+| [0121](0121-folder-base-workspacedb-persistence.md) | Folder base customizations and manual order persist in WorkspaceDb, not auto-written `.base` files |
