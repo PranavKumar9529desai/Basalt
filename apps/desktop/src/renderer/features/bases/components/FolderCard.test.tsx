@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installViewServices, type ViewServices } from "@workspace/views";
 import type { BaseRow } from "../types";
-import { FolderCard } from "./FolderCard";
+import { FolderCard, type FolderCardProps } from "./FolderCard";
 
 const { createNoteMock } = vi.hoisted(() => ({ createNoteMock: vi.fn() }));
 
@@ -39,7 +39,10 @@ function folderRow(overrides: Partial<BaseRow> = {}): BaseRow {
   };
 }
 
-function renderFolder(row: BaseRow): {
+function renderFolder(
+  row: BaseRow,
+  extraProps: Partial<FolderCardProps> = {},
+): {
   container: HTMLElement;
   onOpen: ReturnType<typeof vi.fn>;
   onOpenMenu: ReturnType<typeof vi.fn>;
@@ -53,6 +56,7 @@ function renderFolder(row: BaseRow): {
       onOpen={onOpen}
       onOpenMenu={onOpenMenu}
       onRefresh={async () => undefined}
+      {...extraProps}
     />,
   );
   return { container, onOpen, onOpenMenu };
@@ -70,6 +74,40 @@ describe("FolderCard", () => {
 
   afterEach(() => {
     cleanup();
+  });
+
+  it("renders the SVG folder silhouette back plate and clipped frosted-glass pocket without an outer rectangular box", () => {
+    const { container } = renderFolder(
+      folderRow({
+        child_count: 2,
+        preview_children: ["projects/alpha.md", "projects/beta.md"],
+      }),
+    );
+
+    const cardButton = screen.getByRole("button", { name: "projects, 2 items" });
+    expect(cardButton.className).not.toContain("rounded-[var(--sat-radius-xl)]");
+    expect(cardButton.className).toContain("bg-transparent");
+
+    const backSvg = container.querySelector("svg[data-folder-back]");
+    expect(backSvg).not.toBeNull();
+    expect(backSvg?.querySelector("path")?.getAttribute("fill")).toBe(
+      "var(--sat-surface-2)",
+    );
+
+    const pocket = container.querySelector("[data-folder-pocket]");
+    expect(pocket).not.toBeNull();
+
+    const clipPath = pocket?.querySelector("clipPath");
+    expect(clipPath).not.toBeNull();
+    expect(clipPath?.getAttribute("clipPathUnits")).toBe("objectBoundingBox");
+
+    const glass = pocket?.querySelector("[data-folder-pocket-glass]") as HTMLElement | null;
+    expect(glass).not.toBeNull();
+    expect(glass?.style.backdropFilter).toContain("blur(16px)");
+    expect(glass?.style.clipPath).toContain(`#${clipPath?.getAttribute("id")}`);
+
+    const specularRim = pocket?.querySelector("[data-folder-specular-rim]");
+    expect(specularRim).not.toBeNull();
   });
 
   it("renders three real child previews with the folder name and item count", () => {
@@ -99,7 +137,7 @@ describe("FolderCard", () => {
     ).not.toBeNull();
   });
 
-  it("fills the remaining sheets with blanks when the folder has one child", () => {
+  it("fills the remaining sheets with blanks when the folder has fewer than three children", () => {
     const { container } = renderFolder(
       folderRow({
         child_count: 1,
@@ -122,7 +160,70 @@ describe("FolderCard", () => {
     expect(container.querySelectorAll("[data-note-preview-stub]")).toHaveLength(0);
   });
 
-  it("re-queries the base after creating a note inside the folder", async () => {
+  it("renders compact folder tiles for subfolder children and subfolder-only folders", () => {
+    const { container } = renderFolder(
+      folderRow({
+        child_count: 2,
+        preview_children: ["folder://projects/design", "projects/spec.md"],
+      }),
+    );
+
+    const tiles = container.querySelectorAll("[data-folder-folder-tile]");
+    expect(tiles).toHaveLength(1);
+    expect(tiles[0]?.textContent).toContain("design");
+    expect(container.querySelectorAll("[data-note-preview-stub]")).toHaveLength(1);
+    expect(container.querySelectorAll("[data-folder-blank]")).toHaveLength(1);
+
+    cleanup();
+
+    const { container: subsOnlyContainer } = renderFolder(
+      folderRow({
+        child_count: 2,
+        preview_children: [],
+      }),
+    );
+    expect(
+      subsOnlyContainer.querySelectorAll("[data-folder-folder-tile]"),
+    ).toHaveLength(2);
+    expect(
+      subsOnlyContainer.querySelectorAll("[data-folder-blank]"),
+    ).toHaveLength(1);
+  });
+
+  it("applies magnetic paper fan and pocket highlight when isDropTarget is true while respecting reduced motion", () => {
+    const { container } = renderFolder(
+      folderRow({
+        child_count: 3,
+        preview_children: [
+          "projects/alpha.md",
+          "projects/beta.md",
+          "projects/gamma.md",
+        ],
+      }),
+      { isDropTarget: true },
+    );
+
+    expect(
+      container.querySelector('[data-folder-card="projects"]')?.getAttribute(
+        "data-drop-target",
+      ),
+    ).toBe("true");
+
+    const backPath = container.querySelector("svg[data-folder-back] path");
+    expect(backPath?.getAttribute("stroke")).toBe("var(--sat-accent-primary)");
+
+    const specularRim = container.querySelector("[data-folder-specular-rim]");
+    expect(specularRim?.getAttribute("stroke")).toBe("var(--sat-accent-primary)");
+
+    const papers = Array.from(container.querySelectorAll("[data-folder-paper]"));
+    expect(papers).toHaveLength(3);
+    for (const paper of papers) {
+      expect(paper.className).toContain("motion-safe:[transform:var(--paper-fan)]");
+      expect(paper.className).toContain("motion-reduce:transition-none");
+    }
+  });
+
+  it("re-queries the base after creating a note inside the folder and supports onCreateNoteInFolder", async () => {
     const onRefresh = vi.fn(async () => undefined);
     const { container } = render(
       <FolderCard
@@ -139,6 +240,17 @@ describe("FolderCard", () => {
     await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
     expect(createNoteMock).toHaveBeenCalledWith({ parent: "projects" });
     expect(container.querySelector("[data-folder-card]")).not.toBeNull();
+
+    cleanup();
+
+    const onCreateNoteInFolder = vi.fn();
+    renderFolder(
+      folderRow({ child_count: 1, preview_children: ["projects/alpha.md"] }),
+      { onCreateNoteInFolder },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "New note in projects" }));
+    expect(onCreateNoteInFolder).toHaveBeenCalledTimes(1);
+    expect(createNoteMock).toHaveBeenCalledTimes(1);
   });
 
   it("routes a plain click in place and forwards Cmd/Ctrl for a new tab", () => {
