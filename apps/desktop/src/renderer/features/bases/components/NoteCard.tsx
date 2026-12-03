@@ -5,6 +5,7 @@ import { basenameWithoutMd } from "@workspace/ui";
 import { getViewServices, viewRegistry } from "@workspace/views";
 import { formatCell } from "../lib/formatCell";
 import type { BaseResult, BaseRow } from "../types";
+import { formatListCell } from "./ListBody.helpers";
 import { NotePreview } from "./NotePreview";
 
 const DEFAULT_NOTE_ICON = resolveIcon("file-text")!;
@@ -50,6 +51,8 @@ export function NoteCard({
   const viewType = viewRegistry.viewTypeForPath(row.path) ?? "markdown";
   const CardIcon = viewRegistry.get(viewType)?.icon ?? DEFAULT_NOTE_ICON;
 
+  const modifiedLabel = formatListCell(row.cells["file.mtime"]);
+
   const extraCells = columns
     .filter(
       (column) =>
@@ -65,42 +68,57 @@ export function NoteCard({
     .filter((entry) => entry.value !== "")
     .slice(0, 2);
 
+  const hasMeta = modifiedLabel !== "" || extraCells.length > 0;
+
   return (
     <div
       data-note-card={row.path}
-      className="group relative flex h-full w-full flex-col overflow-hidden rounded-[var(--sat-radius-xl)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] transition-colors hover:border-[var(--sat-accent-primary)] focus-within:border-[var(--sat-accent-primary)]"
+      className="group relative flex h-full w-full flex-col overflow-hidden rounded-[var(--sat-radius-xl)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] shadow-[var(--sat-shadow-md)] transition-[transform,border-color] duration-150 ease-out hover:-translate-y-0.5 hover:border-[var(--sat-accent-primary)] focus-within:border-[var(--sat-accent-primary)] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
       style={{ aspectRatio: "5 / 6" }}
     >
       <Button
         type="button"
         variant="ghost"
-        className="flex min-h-0 flex-1 flex-col items-stretch justify-stretch gap-0 rounded-none p-0 text-left font-normal hover:bg-transparent"
+        className="flex min-h-0 flex-1 flex-col items-stretch justify-stretch gap-0 rounded-none p-0 text-left font-normal hover:bg-transparent focus-visible:ring-inset dark:hover:bg-transparent"
         onClick={(event) => onOpen(row.path, event)}
       >
-        <div className="relative min-h-0 w-full flex-1 overflow-hidden bg-[var(--sat-surface-1)]">
+        <div
+          data-note-card-header=""
+          className="flex shrink-0 items-start gap-1.5 px-3 pb-1.5 pt-2.5"
+        >
+          <CardIcon
+            className="mt-0.5 size-3.5 shrink-0 text-[var(--sat-text-muted)]"
+            size={14}
+            aria-hidden="true"
+          />
+          <span className="line-clamp-2 min-w-0 flex-1 whitespace-normal sat-type-body font-bold leading-snug text-[var(--sat-text-primary)]">
+            {title}
+          </span>
+        </div>
+
+        <div className="relative min-h-0 w-full flex-1 overflow-hidden">
           <NotePreview
             path={row.path}
             mtime={mtime}
             cardWidth={cardWidth}
             coverImageSrc={coverImageSrc}
           />
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-5 bg-gradient-to-t from-[var(--sat-surface-1)]/80 to-transparent" />
         </div>
+      </Button>
 
-        <div className="flex shrink-0 flex-col gap-0.5 border-t border-[var(--sat-layout-border)]/60 bg-[var(--sat-surface-2)] px-2.5 py-2">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <CardIcon
-              className="size-3.5 shrink-0 text-[var(--sat-text-muted)]"
-              size={14}
-              aria-hidden="true"
-            />
-            <span className="min-w-0 flex-1 truncate sat-type-compact font-medium text-[var(--sat-text-primary)]">
-              {title}
+      {hasMeta && (
+        <div
+          data-note-card-meta=""
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-[1] flex flex-col gap-0.5 bg-gradient-to-t from-[var(--sat-surface-2)] via-[var(--sat-surface-2)]/85 to-transparent px-3 pb-2.5 pt-8 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none"
+        >
+          {modifiedLabel !== "" && (
+            <span className="sat-type-micro text-[var(--sat-text-muted)]">
+              {modifiedLabel}
             </span>
-          </div>
+          )}
 
           {extraCells.length > 0 && (
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 pl-5">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5">
               {extraCells.map((entry) => (
                 <span
                   key={entry.id}
@@ -117,7 +135,7 @@ export function NoteCard({
             </div>
           )}
         </div>
-      </Button>
+      )}
 
       <Button
         type="button"
