@@ -88,6 +88,9 @@ export function FolderToolbar({
   const currentSortProperty = primarySort?.property ?? "file.name";
   const currentDirection = primarySort?.direction ?? "asc";
   const isManualSort = currentSortProperty === "manual";
+  // Availability belongs to this folder's own tab, supplied by the rendering
+  // view (BasesView reads ViewProps.tab.history). The global command predicate
+  // describes the focused pane, which can be another tab entirely.
   const navButtons: Array<{
     label: string;
     icon: "chevron-left" | "chevron-right";
@@ -98,13 +101,13 @@ export function FolderToolbar({
       label: "Back",
       icon: "chevron-left",
       commandId: "tabs:navigate-back",
-      enabled: canGoBack ?? commandService.isAvailable("tabs:navigate-back"),
+      enabled: canGoBack === true,
     },
     {
       label: "Forward",
       icon: "chevron-right",
       commandId: "tabs:navigate-forward",
-      enabled: canGoForward ?? commandService.isAvailable("tabs:navigate-forward"),
+      enabled: canGoForward === true,
     },
   ];
 

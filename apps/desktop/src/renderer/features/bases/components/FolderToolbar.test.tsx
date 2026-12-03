@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commandService } from "@workspace/commands";
 import { installViewServices, type ViewServices } from "@workspace/views";
@@ -150,7 +156,7 @@ describe("FolderToolbar", () => {
     expect(executeSpy).toHaveBeenCalledWith("tabs:navigate-forward");
   });
 
-  it("derives availability from commandService when tab history props are omitted", () => {
+  it("keeps Back and Forward disabled when the owning tab supplies no history even if global commands claim availability", () => {
     const backAction = vi.fn();
     const forwardAction = vi.fn();
     const backDisp = commandService.register({
@@ -164,7 +170,7 @@ describe("FolderToolbar", () => {
       id: "tabs:navigate-forward",
       name: "Navigate Forward",
       category: "Tabs",
-      available: () => false,
+      available: () => true,
       action: forwardAction,
     });
 
@@ -174,16 +180,48 @@ describe("FolderToolbar", () => {
       const backButton = screen.getByRole("button", { name: "Back" });
       const forwardButton = screen.getByRole("button", { name: "Forward" });
 
-      expect(backButton).toBeEnabled();
+      expect(backButton).toBeDisabled();
       expect(forwardButton).toBeDisabled();
 
       fireEvent.click(backButton);
-      expect(backAction).toHaveBeenCalledTimes(1);
+      fireEvent.click(forwardButton);
+      expect(backAction).not.toHaveBeenCalled();
       expect(forwardAction).not.toHaveBeenCalled();
     } finally {
       backDisp.dispose();
       forwardDisp.dispose();
     }
+  });
+
+  it("keeps each folder tab's Back and Forward state independent when several tabs are open", () => {
+    const executeSpy = vi
+      .spyOn(commandService, "execute")
+      .mockReturnValue(true);
+
+    const { container: olderTab } = renderFolderToolbar({
+      canGoBack: false,
+      canGoForward: true,
+    });
+    const { container: newerTab } = renderFolderToolbar({
+      canGoBack: true,
+      canGoForward: false,
+    });
+
+    expect(within(olderTab).getByRole("button", { name: "Back" })).toBeDisabled();
+    expect(
+      within(olderTab).getByRole("button", { name: "Forward" }),
+    ).toBeEnabled();
+    expect(within(newerTab).getByRole("button", { name: "Back" })).toBeEnabled();
+    expect(
+      within(newerTab).getByRole("button", { name: "Forward" }),
+    ).toBeDisabled();
+
+    fireEvent.click(within(newerTab).getByRole("button", { name: "Back" }));
+    expect(executeSpy).toHaveBeenCalledWith("tabs:navigate-back");
+
+    fireEvent.click(within(olderTab).getByRole("button", { name: "Forward" }));
+    expect(executeSpy).toHaveBeenCalledWith("tabs:navigate-forward");
+    expect(executeSpy).toHaveBeenCalledTimes(2);
   });
 
   it("offers Manual in the View and sort menu and emits manual sort", async () => {

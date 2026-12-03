@@ -79,6 +79,20 @@ function registerPreviewStub(type: string, extensions: string[]) {
   });
 }
 
+function registerViewStub(
+  type: string,
+  extensions: string[],
+  dataMode: "text" | "binary" = "text",
+) {
+  viewRegistry.register({
+    type,
+    name: type,
+    extensions,
+    dataMode,
+    component: () => null,
+  });
+}
+
 function renderCard(
   row: BaseRow,
   options: {
@@ -114,6 +128,14 @@ describe("NoteCard", () => {
       resolveAsset: (target: string) => `asset://localhost/vault/${target}`,
     } as unknown as ViewServices);
 
+    // Production registers the binary asset leaf for these extensions; the
+    // registry's generic "asset" answer must not hide the concrete leaf kind.
+    registerViewStub(
+      "asset",
+      [".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg", ".pdf", ".mp4"],
+      "binary",
+    );
+    registerViewStub("base", [".base"]);
     registerPreviewStub("drawing", [".excalidraw", ".excalidraw.md"]);
     registerPreviewStub("kanban", [".kanban", ".kanban.md"]);
     registerPreviewStub("canvas", [".canvas"]);
@@ -264,17 +286,61 @@ describe("NoteCard", () => {
     expect(screen.getByText("Empty note")).toBeInTheDocument();
   });
 
+  it("renders image leaves as thumbnails through the canonical asset resolver without reading the note", () => {
+    const { container } = renderCard(makeRow("media/sketch.svg", "sketch"));
+
+    const thumbnail = container.querySelector(
+      '[data-note-preview="image"] img',
+    ) as HTMLImageElement | null;
+    expect(thumbnail).not.toBeNull();
+    expect(thumbnail?.src).toContain("asset://localhost/vault/media/sketch.svg");
+    expect(thumbnail?.getAttribute("loading")).toBe("lazy");
+    expect(openNoteIpcMock).not.toHaveBeenCalled();
+  });
+
+  it("renders typed icons and extension badges for PDF, canvas and base leaves without reading their bytes", () => {
+    const { container: pdfContainer } = renderCard(
+      makeRow("docs/paper.pdf", "paper"),
+    );
+    const { container: canvasContainer } = renderCard(
+      makeRow("maps/arch.canvas", "arch"),
+    );
+    const { container: baseContainer } = renderCard(
+      makeRow("data/library.base", "library"),
+    );
+
+    expect(
+      pdfContainer.querySelector('[data-asset-badge="pdf"] [data-asset-extension]')
+        ?.textContent,
+    ).toBe("PDF");
+    expect(
+      canvasContainer.querySelector('[data-asset-badge="canvas"] [data-asset-extension]')
+        ?.textContent,
+    ).toBe("CANVAS");
+    expect(
+      baseContainer.querySelector('[data-asset-badge="base"] [data-asset-extension]')
+        ?.textContent,
+    ).toBe("BASE");
+
+    for (const container of [pdfContainer, canvasContainer, baseContainer]) {
+      expect(container.querySelector("[data-asset-badge] svg")).not.toBeNull();
+      expect(container.querySelector("[data-folder-blank]")).toBeNull();
+    }
+    expect(
+      canvasContainer.querySelector('[data-registered-preview="canvas"]'),
+    ).toBeNull();
+    expect(openNoteIpcMock).not.toHaveBeenCalled();
+  });
+
   it("keeps dedicated previews for non-Markdown leaves through NotePreview", async () => {
     openNoteIpcMock.mockImplementation(async ({ path }: { path: string }) => `raw:${path}`);
 
     const { container } = renderCard(makeRow("boards/sprint.kanban.md", "sprint"));
-    renderCard(makeRow("maps/arch.canvas", "arch"));
     renderCard(makeRow("cal/schedule.calendar.md", "schedule"));
     renderCard(makeRow("sketch/diagram.excalidraw", "diagram"));
 
     await waitFor(() => {
       expect(container.querySelector('[data-registered-preview="kanban"]')).not.toBeNull();
-      expect(screen.getByText(/^canvas:/)).toBeInTheDocument();
       expect(screen.getByText(/^calendar:/)).toBeInTheDocument();
       expect(screen.getByText(/^drawing:/)).toBeInTheDocument();
     });

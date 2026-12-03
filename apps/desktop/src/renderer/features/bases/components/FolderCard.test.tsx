@@ -4,7 +4,22 @@ import { installViewServices, type ViewServices } from "@workspace/views";
 import type { BaseRow } from "../types";
 import { FolderCard, type FolderCardProps } from "./FolderCard";
 
-const { createNoteMock } = vi.hoisted(() => ({ createNoteMock: vi.fn() }));
+const { createNoteMock, openNoteMock } = vi.hoisted(() => ({
+  createNoteMock: vi.fn(),
+  openNoteMock: vi.fn(),
+}));
+
+vi.mock("../lib/markdownThumbnail", () => ({
+  mountMarkdownThumbnail: (
+    host: HTMLElement,
+    options: { doc: string },
+  ) => {
+    host.textContent = options.doc;
+    return () => {
+      host.textContent = "";
+    };
+  },
+}));
 
 vi.mock("@workspace/platform", async (importOriginal) => {
   const original = await importOriginal<typeof import("@workspace/platform")>();
@@ -12,6 +27,8 @@ vi.mock("@workspace/platform", async (importOriginal) => {
     ...original,
     queries: {
       ...original.queries,
+      open_note: (args: { path: string }) =>
+        openNoteMock(args).then((value: string) => ({ ok: true, value })),
       create_untitled_note: (args: unknown) =>
         createNoteMock(args).then(() => ({
           ok: true,
@@ -20,12 +37,6 @@ vi.mock("@workspace/platform", async (importOriginal) => {
     },
   };
 });
-
-vi.mock("./NotePreview", () => ({
-  NotePreview: ({ path }: { path: string }) => (
-    <div data-note-preview-stub={path} />
-  ),
-}));
 
 function folderRow(overrides: Partial<BaseRow> = {}): BaseRow {
   return {
@@ -66,6 +77,8 @@ describe("FolderCard", () => {
   beforeEach(() => {
     createNoteMock.mockReset();
     createNoteMock.mockResolvedValue(undefined);
+    openNoteMock.mockReset();
+    openNoteMock.mockResolvedValue("");
     installViewServices({
       openNote: vi.fn(),
       resolveAsset: (target: string) => `asset://localhost/vault/${target}`,
@@ -125,7 +138,7 @@ describe("FolderCard", () => {
     expect(screen.getByText("projects")).toBeInTheDocument();
     expect(screen.getByText("5 items")).toBeInTheDocument();
     expect(container.querySelectorAll("[data-folder-paper]")).toHaveLength(3);
-    expect(container.querySelectorAll("[data-note-preview-stub]")).toHaveLength(3);
+    expect(container.querySelectorAll("[data-note-preview]")).toHaveLength(3);
     expect(
       container.querySelector('[data-folder-preview-path="projects/alpha.md"]'),
     ).not.toBeNull();
@@ -135,6 +148,53 @@ describe("FolderCard", () => {
     expect(
       container.querySelector('[data-folder-preview-path="projects/gamma.md"]'),
     ).not.toBeNull();
+  });
+
+  it("shows image thumbnails and typed extension badges in the fanned preview sheets", () => {
+    const { container } = renderFolder(
+      folderRow({
+        child_count: 3,
+        preview_children: [
+          "projects/cover.webp",
+          "projects/paper.pdf",
+          "projects/library.base",
+        ],
+      }),
+    );
+
+    const thumbnail = container.querySelector(
+      '[data-folder-preview-path="projects/cover.webp"] img',
+    ) as HTMLImageElement | null;
+    expect(thumbnail).not.toBeNull();
+    expect(thumbnail?.src).toContain(
+      "asset://localhost/vault/projects/cover.webp",
+    );
+    expect(
+      container.querySelector(
+        '[data-folder-preview-path="projects/paper.pdf"] [data-asset-badge="pdf"] [data-asset-extension]',
+      )?.textContent,
+    ).toBe("PDF");
+    expect(
+      container.querySelector(
+        '[data-folder-preview-path="projects/library.base"] [data-asset-badge="base"] [data-asset-extension]',
+      )?.textContent,
+    ).toBe("BASE");
+    expect(container.querySelectorAll("[data-folder-blank]")).toHaveLength(0);
+
+    cleanup();
+
+    const { container: canvasContainer } = renderFolder(
+      folderRow({
+        child_count: 1,
+        preview_children: ["projects/board.canvas"],
+      }),
+    );
+    expect(
+      canvasContainer.querySelector(
+        '[data-asset-badge="canvas"] [data-asset-extension]',
+      )?.textContent,
+    ).toBe("CANVAS");
+    expect(openNoteMock).not.toHaveBeenCalled();
   });
 
   it("fills the remaining sheets with blanks when the folder has fewer than three children", () => {
@@ -147,7 +207,7 @@ describe("FolderCard", () => {
 
     expect(screen.getByText("1 item")).toBeInTheDocument();
     expect(container.querySelectorAll("[data-folder-paper]")).toHaveLength(3);
-    expect(container.querySelectorAll("[data-note-preview-stub]")).toHaveLength(1);
+    expect(container.querySelectorAll("[data-note-preview]")).toHaveLength(1);
     expect(container.querySelectorAll("[data-folder-blank]")).toHaveLength(2);
   });
 
@@ -157,7 +217,7 @@ describe("FolderCard", () => {
     expect(screen.getByText("Empty folder")).toBeInTheDocument();
     expect(container.querySelectorAll("[data-folder-paper]")).toHaveLength(1);
     expect(container.querySelectorAll("[data-folder-blank]")).toHaveLength(1);
-    expect(container.querySelectorAll("[data-note-preview-stub]")).toHaveLength(0);
+    expect(container.querySelectorAll("[data-note-preview]")).toHaveLength(0);
   });
 
   it("renders compact folder tiles for subfolder children and subfolder-only folders", () => {
@@ -171,7 +231,7 @@ describe("FolderCard", () => {
     const tiles = container.querySelectorAll("[data-folder-folder-tile]");
     expect(tiles).toHaveLength(1);
     expect(tiles[0]?.textContent).toContain("design");
-    expect(container.querySelectorAll("[data-note-preview-stub]")).toHaveLength(1);
+    expect(container.querySelectorAll("[data-note-preview]")).toHaveLength(1);
     expect(container.querySelectorAll("[data-folder-blank]")).toHaveLength(1);
 
     cleanup();

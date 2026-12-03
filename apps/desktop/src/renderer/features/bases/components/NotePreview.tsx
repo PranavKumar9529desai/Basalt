@@ -1,17 +1,42 @@
-import { createElement, Suspense, useEffect, useRef, useState } from "react";
+import {
+  createElement,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Icon, resolveIcon } from "@workspace/ui/components/icons";
 import { getViewServices, previewRegistry, viewRegistry } from "@workspace/views";
+import {
+  assetPreviewForPath,
+  type AssetBadgeDescriptor,
+  type AssetBadgeKind,
+} from "../lib/assetPreview";
 import {
   getCachedCardPreview,
   loadCardPreview,
   previewCacheKey,
-  resolveStaticCardKind,
   type LoadedCardPreview,
 } from "../lib/previewCache";
 
 const PREVIEW_VIRTUAL_WIDTH = 640;
 const DEFAULT_CARD_WIDTH = 220;
 const DEFAULT_FILE_ICON = resolveIcon("file-text")!;
+
+const BADGE_ICON_NAMES: Record<Exclude<AssetBadgeKind, "canvas" | "base">, string> = {
+  pdf: "file-text",
+  image: "photo",
+  asset: "paperclip",
+  file: "file-text",
+};
+
+function badgeIcon(kind: AssetBadgeKind) {
+  if (kind === "canvas" || kind === "base") {
+    return viewRegistry.get(kind)?.icon ?? DEFAULT_FILE_ICON;
+  }
+  return resolveIcon(BADGE_ICON_NAMES[kind]) ?? DEFAULT_FILE_ICON;
+}
 
 type MarkdownThumbnailModule = typeof import("../lib/markdownThumbnail");
 let loadedMarkdownModule: MarkdownThumbnailModule | null = null;
@@ -134,6 +159,25 @@ function StaticKindPlaceholder({
   );
 }
 
+function AssetBadgePlaceholder({ badge }: { badge: AssetBadgeDescriptor }) {
+  const IconComponent = badgeIcon(badge.kind);
+  return (
+    <div
+      data-note-preview={badge.kind}
+      data-asset-badge={badge.kind}
+      className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[var(--sat-surface-1)] p-3 text-[var(--sat-text-muted)]"
+    >
+      {createElement(IconComponent, { className: "size-6 opacity-60", size: 24 })}
+      <span
+        data-asset-extension=""
+        className="rounded-[var(--sat-radius-sm)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-1.5 py-0.5 sat-type-micro font-semibold text-[var(--sat-text-secondary)]"
+      >
+        {badge.label}
+      </span>
+    </div>
+  );
+}
+
 export interface NotePreviewProps {
   path: string;
   mtime: string;
@@ -147,17 +191,14 @@ export function NotePreview({
   cardWidth,
   coverImageSrc,
 }: NotePreviewProps) {
-  const staticKind = resolveStaticCardKind(path);
+  const assetPreview = useMemo(() => assetPreviewForPath(path), [path]);
   const cacheKey = previewCacheKey(path, mtime);
   const [loaded, setLoaded] = useState<LoadedCardPreview | null>(
     () => getCachedCardPreview(cacheKey) ?? null,
   );
 
   useEffect(() => {
-    if (coverImageSrc) return;
-    if (staticKind === "image" || staticKind === "asset" || staticKind === "file" || staticKind === "base") {
-      return;
-    }
+    if (coverImageSrc || assetPreview) return;
     const cached = getCachedCardPreview(cacheKey);
     if (cached) {
       setLoaded(cached);
@@ -170,7 +211,7 @@ export function NotePreview({
     return () => {
       cancelled = true;
     };
-  }, [path, mtime, cacheKey, coverImageSrc, staticKind]);
+  }, [path, mtime, cacheKey, coverImageSrc, assetPreview]);
 
   if (coverImageSrc) {
     return (
@@ -185,29 +226,33 @@ export function NotePreview({
     );
   }
 
-  if (staticKind === "image") {
+  if (assetPreview?.kind === "image") {
     const assetSrc = getViewServices()?.resolveAsset?.(path);
-    if (assetSrc) {
+    if (!assetSrc) {
       return (
-        <div data-note-preview="image" className="h-full w-full overflow-hidden">
-          <img
-            src={assetSrc}
-            alt=""
-            className="h-full w-full object-cover"
-            loading="lazy"
-          />
-        </div>
+        <AssetBadgePlaceholder
+          badge={{ kind: "image", label: assetPreview.label }}
+        />
       );
     }
-    return <StaticKindPlaceholder viewType="image" label="Image" />;
+    return (
+      <div
+        data-note-preview="image"
+        className="h-full w-full overflow-hidden bg-[var(--sat-surface-1)]"
+      >
+        <img
+          src={assetSrc}
+          alt=""
+          className="h-full w-full object-cover"
+          loading="lazy"
+          decoding="async"
+        />
+      </div>
+    );
   }
 
-  if (staticKind === "base") {
-    return <StaticKindPlaceholder viewType="base" label="Base" />;
-  }
-
-  if (staticKind === "asset" || staticKind === "file") {
-    return <StaticKindPlaceholder viewType={staticKind} label="File" />;
+  if (assetPreview?.kind === "badge") {
+    return <AssetBadgePlaceholder badge={assetPreview.badge} />;
   }
 
   if (!loaded) {
