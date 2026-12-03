@@ -314,4 +314,291 @@ describe("CardsBody", () => {
       mode: "tab",
     });
   });
+
+  it("wraps cards with data-grid-card-key and skips drag when pressing action buttons or below 6px threshold", () => {
+    openNoteIpcMock.mockResolvedValue("# Card");
+    const onReorder = vi.fn();
+
+    const rows = [
+      makeRow("projects/sub", "sub", {}, true),
+      makeRow("notes/alpha.md", "alpha"),
+    ];
+
+    const { container } = render(
+      <CardsBody
+        rows={rows}
+        columns={COLUMNS}
+        imageAspectRatio={1}
+        onRefresh={noRefresh}
+        onReorder={onReorder}
+      />,
+    );
+
+    const folderWrapper = container.querySelector(
+      '[data-grid-card-key="projects/sub"]',
+    ) as HTMLElement;
+    const noteWrapper = container.querySelector(
+      '[data-grid-card-key="notes/alpha.md"]',
+    ) as HTMLElement;
+    expect(folderWrapper).not.toBeNull();
+    expect(noteWrapper).not.toBeNull();
+    expect(folderWrapper.style.aspectRatio).toBe("5 / 6");
+    expect(noteWrapper.style.aspectRatio).toBe("5 / 6");
+    expect(
+      folderWrapper.querySelector('[data-folder-card="projects/sub"]'),
+    ).not.toBeNull();
+    expect(
+      noteWrapper.querySelector('[data-note-card="notes/alpha.md"]'),
+    ).not.toBeNull();
+
+    // Movement <= 6px does not activate drag or suppress click.
+    fireEvent.pointerDown(noteWrapper, { button: 0, clientX: 100, clientY: 100 });
+    fireEvent.pointerMove(window, { clientX: 104, clientY: 104 });
+    expect(container.querySelector("[data-drag-ghost]")).toBeNull();
+    fireEvent.pointerUp(window, { clientX: 104, clientY: 104 });
+    fireEvent.click(screen.getByText("alpha"));
+    expect(openNoteService).toHaveBeenCalledWith("notes/alpha.md", {
+      mode: "current",
+    });
+    expect(onReorder).not.toHaveBeenCalled();
+
+    // Dragging from the "..." action button does not start a card drag.
+    const menuButton = screen.getByRole("button", { name: "Actions for alpha" });
+    fireEvent.pointerDown(menuButton, { button: 0, clientX: 10, clientY: 10 });
+    fireEvent.pointerMove(window, { clientX: 80, clientY: 80 });
+    expect(container.querySelector("[data-drag-ghost]")).toBeNull();
+    fireEvent.pointerUp(window, { clientX: 80, clientY: 80 });
+  });
+
+  it("shows a tilted translate3d drag ghost, triggers live slot displacement, suppresses post-drag click, and calls onReorder", () => {
+    openNoteIpcMock.mockResolvedValue("# Card");
+    const onReorder = vi.fn();
+
+    const rows = [
+      makeRow("notes/a.md", "a"),
+      makeRow("notes/b.md", "b"),
+      makeRow("notes/c.md", "c"),
+    ];
+
+    const { container } = render(
+      <CardsBody
+        rows={rows}
+        columns={COLUMNS}
+        imageAspectRatio={1}
+        onRefresh={noRefresh}
+        onReorder={onReorder}
+      />,
+    );
+
+    const cardA = container.querySelector('[data-grid-card-key="notes/a.md"]') as HTMLElement;
+    const cardB = container.querySelector('[data-grid-card-key="notes/b.md"]') as HTMLElement;
+    const cardC = container.querySelector('[data-grid-card-key="notes/c.md"]') as HTMLElement;
+
+    const mockRect = (el: HTMLElement, left: number, top = 16) => {
+      el.getBoundingClientRect = () =>
+        ({
+          x: left,
+          y: top,
+          left,
+          top,
+          width: 220,
+          height: 264,
+          right: left + 220,
+          bottom: top + 264,
+          toJSON: () => ({}),
+        }) as DOMRect;
+    };
+
+    mockRect(cardA, 16);
+    mockRect(cardB, 252);
+    mockRect(cardC, 488);
+
+    // Start drag on cardA at (50, 50) -> move over cardB at (300, 60).
+    fireEvent.pointerDown(cardA, { button: 0, clientX: 50, clientY: 50 });
+    fireEvent.pointerMove(window, { clientX: 300, clientY: 60 });
+
+    const ghost = container.querySelector('[data-drag-ghost="notes/a.md"]') as HTMLElement;
+    expect(ghost).not.toBeNull();
+    expect(ghost.style.transform).toContain("translate3d(266px, 26px, 0)");
+    expect(ghost.style.transform).toContain("rotate(");
+    expect(cardA.getAttribute("data-dragging-card")).toBe("true");
+
+    // Live slot displacement moved cardB ahead of cardA in the rendered grid.
+    const liveKeys = Array.from(
+      container.querySelectorAll("[data-grid-card-key]"),
+    ).map((el) => el.getAttribute("data-grid-card-key"));
+    expect(liveKeys).toEqual(["notes/b.md", "notes/a.md", "notes/c.md"]);
+
+    fireEvent.pointerUp(window, { clientX: 300, clientY: 60 });
+
+    expect(container.querySelector("[data-drag-ghost]")).toBeNull();
+    expect(onReorder).toHaveBeenCalledTimes(1);
+    expect(onReorder).toHaveBeenCalledWith([
+      "notes/b.md",
+      "notes/a.md",
+      "notes/c.md",
+    ]);
+
+    // Synthetic click right after pointerup is suppressed.
+    fireEvent.click(cardA);
+    expect(openNoteService).not.toHaveBeenCalled();
+  });
+
+  it("highlights FolderCard with isDropTarget and calls onMoveToFolder when dropping a note onto a folder", () => {
+    openNoteIpcMock.mockResolvedValue("# Card");
+    const onReorder = vi.fn();
+    const onMoveToFolder = vi.fn();
+
+    const rows = [
+      makeRow("projects", "projects", {}, true),
+      makeRow("archive", "archive", {}, true),
+      makeRow("notes/alpha.md", "alpha"),
+    ];
+
+    const { container } = render(
+      <CardsBody
+        rows={rows}
+        columns={COLUMNS}
+        imageAspectRatio={1}
+        onRefresh={noRefresh}
+        onReorder={onReorder}
+        onMoveToFolder={onMoveToFolder}
+      />,
+    );
+
+    const folderProjects = container.querySelector(
+      '[data-grid-card-key="projects"]',
+    ) as HTMLElement;
+    const folderArchive = container.querySelector(
+      '[data-grid-card-key="archive"]',
+    ) as HTMLElement;
+    const noteAlpha = container.querySelector(
+      '[data-grid-card-key="notes/alpha.md"]',
+    ) as HTMLElement;
+
+    const mockRect = (el: HTMLElement, left: number, top = 16) => {
+      el.getBoundingClientRect = () =>
+        ({
+          x: left,
+          y: top,
+          left,
+          top,
+          width: 220,
+          height: 264,
+          right: left + 220,
+          bottom: top + 264,
+          toJSON: () => ({}),
+        }) as DOMRect;
+    };
+
+    mockRect(folderProjects, 16);
+    mockRect(folderArchive, 260);
+    mockRect(noteAlpha, 504);
+
+    // Drag noteAlpha over folderProjects -> activates magnetic drop target without displacing folder.
+    fireEvent.pointerDown(noteAlpha, { button: 0, clientX: 540, clientY: 60 });
+    fireEvent.pointerMove(window, { clientX: 100, clientY: 80 });
+
+    const projectsCard = container.querySelector(
+      '[data-folder-card="projects"]',
+    ) as HTMLElement;
+    expect(projectsCard.getAttribute("data-drop-target")).toBe("true");
+    expect(
+      Array.from(container.querySelectorAll("[data-grid-card-key]")).map((el) =>
+        el.getAttribute("data-grid-card-key"),
+      ),
+    ).toEqual(["projects", "archive", "notes/alpha.md"]);
+
+    fireEvent.pointerUp(window, { clientX: 100, clientY: 80 });
+
+    expect(onMoveToFolder).toHaveBeenCalledTimes(1);
+    expect(onMoveToFolder).toHaveBeenCalledWith("notes/alpha.md", "projects");
+    expect(onReorder).not.toHaveBeenCalled();
+    expect(projectsCard.getAttribute("data-drop-target")).toBeNull();
+
+    // Dragging a folder over another folder reorders instead of setting drop target.
+    fireEvent.pointerDown(folderProjects, { button: 0, clientX: 60, clientY: 60 });
+    fireEvent.pointerMove(window, { clientX: 300, clientY: 80 });
+    const archiveCard = container.querySelector(
+      '[data-folder-card="archive"]',
+    ) as HTMLElement;
+    expect(archiveCard.getAttribute("data-drop-target")).toBeNull();
+    fireEvent.pointerUp(window, { clientX: 300, clientY: 80 });
+    expect(onMoveToFolder).toHaveBeenCalledTimes(1);
+    expect(onReorder).toHaveBeenCalledWith([
+      "archive",
+      "projects",
+      "notes/alpha.md",
+    ]);
+  });
+
+  it("cancels drag on Escape and falls back gracefully when reorder/move callbacks are omitted", () => {
+    openNoteIpcMock.mockResolvedValue("# Card");
+
+    const rows = [
+      makeRow("projects", "projects", {}, true),
+      makeRow("notes/alpha.md", "alpha"),
+      makeRow("notes/beta.md", "beta"),
+    ];
+
+    const { container } = render(
+      <CardsBody
+        rows={rows}
+        columns={COLUMNS}
+        imageAspectRatio={1}
+        onRefresh={noRefresh}
+      />,
+    );
+
+    const folderProjects = container.querySelector(
+      '[data-grid-card-key="projects"]',
+    ) as HTMLElement;
+    const noteAlpha = container.querySelector(
+      '[data-grid-card-key="notes/alpha.md"]',
+    ) as HTMLElement;
+    const noteBeta = container.querySelector(
+      '[data-grid-card-key="notes/beta.md"]',
+    ) as HTMLElement;
+
+    const mockRect = (el: HTMLElement, left: number) => {
+      el.getBoundingClientRect = () =>
+        ({
+          x: left,
+          y: 16,
+          left,
+          top: 16,
+          width: 220,
+          height: 264,
+          right: left + 220,
+          bottom: 280,
+          toJSON: () => ({}),
+        }) as DOMRect;
+    };
+
+    mockRect(folderProjects, 16);
+    mockRect(noteAlpha, 260);
+    mockRect(noteBeta, 504);
+
+    // Drag noteAlpha over noteBeta, then cancel with Escape -> restores original order.
+    fireEvent.pointerDown(noteAlpha, { button: 0, clientX: 300, clientY: 50 });
+    fireEvent.pointerMove(window, { clientX: 540, clientY: 50 });
+    expect(container.querySelector("[data-drag-ghost]")).not.toBeNull();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(container.querySelector("[data-drag-ghost]")).toBeNull();
+    expect(
+      Array.from(container.querySelectorAll("[data-grid-card-key]")).map((el) =>
+        el.getAttribute("data-grid-card-key"),
+      ),
+    ).toEqual(["projects", "notes/alpha.md", "notes/beta.md"]);
+
+    // Dropping without onReorder / onMoveToFolder callbacks completes cleanly without errors.
+    fireEvent.pointerDown(noteAlpha, { button: 0, clientX: 300, clientY: 50 });
+    fireEvent.pointerMove(window, { clientX: 540, clientY: 50 });
+    fireEvent.pointerUp(window, { clientX: 540, clientY: 50 });
+    expect(
+      Array.from(container.querySelectorAll("[data-grid-card-key]")).map((el) =>
+        el.getAttribute("data-grid-card-key"),
+      ),
+    ).toEqual(["projects", "notes/beta.md", "notes/alpha.md"]);
+  });
 });
