@@ -124,36 +124,49 @@ describe("NoteCard", () => {
     cleanup();
   });
 
-  it("renders the title and muted type icon at the top of the page face above the preview with no bottom title strip", async () => {
+  it("renders the title and muted type icon inline inside the unified card face above the preview without a header box", async () => {
     openNoteIpcMock.mockResolvedValue("# First block\n\nBody paragraph");
 
-    const { container } = renderCard(makeRow("notes/sheet.md", "Paper Sheet"));
+    const row = makeRow("notes/sheet.md", "Paper Sheet");
+    const { container } = renderCard(row);
 
     const card = container.querySelector('[data-note-card="notes/sheet.md"]') as HTMLElement;
     expect(card).not.toBeNull();
+    expect(card.querySelector("[data-note-card-header]")).toBeNull();
 
     const titleEl = screen.getByText("Paper Sheet");
-    const headerEl = card.querySelector("[data-note-card-header]") as HTMLElement;
+    const openButton = titleEl.closest("button") as HTMLElement;
     const previewEl = card.querySelector("[data-note-preview]") as HTMLElement;
-    expect(headerEl).not.toBeNull();
+    expect(openButton).not.toBeNull();
     expect(previewEl).not.toBeNull();
-    expect(headerEl).toContainElement(titleEl);
+    expect(openButton).toContainElement(titleEl);
+    expect(openButton).toContainElement(previewEl);
 
-    // Title header precedes the preview in document order (inside the page face, not a footer).
+    // Title precedes the preview directly in the unified surface (no separate header container).
     expect(
-      headerEl.compareDocumentPosition(previewEl) & Node.DOCUMENT_POSITION_FOLLOWING,
+      titleEl.compareDocumentPosition(previewEl) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
     // Title uses bold sat-type-body with a 2-line clamp and muted 14px type icon.
-    expect(titleEl).toHaveClass("sat-type-body", "font-bold", "line-clamp-2");
-    const icon = headerEl.querySelector("svg");
+    expect(titleEl).toHaveClass(
+      "sat-type-body",
+      "font-bold",
+      "line-clamp-2",
+      "text-[var(--sat-text-primary)]",
+    );
+    const icon = openButton.querySelector("svg");
     expect(icon).not.toBeNull();
     expect(icon).toHaveAttribute("width", "14");
     expect(icon).toHaveAttribute("height", "14");
 
     // No permanent bottom border-t footer strip remains inside the open button.
-    const openButton = titleEl.closest("button") as HTMLElement;
     expect(openButton.querySelector(".border-t")).toBeNull();
+
+    // Clicking the card surface opens the note without triggering the action menu.
+    fireEvent.click(openButton);
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    expect(onOpen).toHaveBeenCalledWith("notes/sheet.md", expect.any(Object));
+    expect(onOpenMenu).not.toHaveBeenCalled();
 
     // The preview begins at the note's first block, directly under the title.
     await waitFor(() => {
@@ -166,7 +179,7 @@ describe("NoteCard", () => {
     expect(card.querySelector('[data-scaled-preview="true"]')).not.toBeNull();
   });
 
-  it("uses the 5:6 paper sheet silhouette with xl radius, hairline border, shadow lift, and hover raise", async () => {
+  it("uses a single 5:6 paper surface with quiet shadow elevation lift on hover and no accent border flash", async () => {
     openNoteIpcMock.mockResolvedValue("");
 
     const { container } = renderCard(makeRow("notes/silhouette.md", "Silhouette"));
@@ -177,13 +190,20 @@ describe("NoteCard", () => {
       "rounded-[var(--sat-radius-xl)]",
       "border",
       "border-[var(--sat-layout-border)]",
-      "bg-[var(--sat-surface-2)]",
+      "bg-[var(--sat-surface-1)]",
       "shadow-[var(--sat-shadow-md)]",
-      "hover:border-[var(--sat-accent-primary)]",
-      "focus-within:border-[var(--sat-accent-primary)]",
       "hover:-translate-y-0.5",
+      "hover:shadow-[var(--sat-shadow-lg)]",
       "motion-reduce:transition-none",
       "motion-reduce:hover:translate-y-0",
+    );
+    expect(card).not.toHaveClass("hover:border-[var(--sat-accent-primary)]");
+    expect(card).not.toHaveClass("focus-within:border-[var(--sat-accent-primary)]");
+
+    const openButton = screen.getByText("Silhouette").closest("button") as HTMLElement;
+    expect(openButton).toHaveClass(
+      "rounded-[var(--sat-radius-xl)]",
+      "focus-visible:ring-inset",
     );
 
     await waitFor(() => {

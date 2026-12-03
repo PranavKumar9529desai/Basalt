@@ -73,19 +73,16 @@ export function NoteCard({
   return (
     <div
       data-note-card={row.path}
-      className="group relative flex h-full w-full flex-col overflow-hidden rounded-[var(--sat-radius-xl)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] shadow-[var(--sat-shadow-md)] transition-[transform,border-color] duration-150 ease-out hover:-translate-y-0.5 hover:border-[var(--sat-accent-primary)] focus-within:border-[var(--sat-accent-primary)] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+      className="group relative flex h-full w-full flex-col overflow-hidden rounded-[var(--sat-radius-xl)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] shadow-[var(--sat-shadow-md)] transition-[transform,box-shadow] duration-150 ease-out hover:-translate-y-0.5 hover:shadow-[var(--sat-shadow-lg)] motion-reduce:transition-none motion-reduce:hover:translate-y-0"
       style={{ aspectRatio: "5 / 6" }}
     >
       <Button
         type="button"
         variant="ghost"
-        className="flex min-h-0 flex-1 flex-col items-stretch justify-stretch gap-0 rounded-none p-0 text-left font-normal hover:bg-transparent focus-visible:ring-inset dark:hover:bg-transparent"
+        className="flex min-h-0 flex-1 flex-col items-stretch justify-stretch gap-0 rounded-[var(--sat-radius-xl)] p-0 text-left font-normal hover:bg-transparent focus-visible:ring-inset dark:hover:bg-transparent"
         onClick={(event) => onOpen(row.path, event)}
       >
-        <div
-          data-note-card-header=""
-          className="flex shrink-0 items-start gap-1.5 px-3 pb-1.5 pt-2.5 pr-8"
-        >
+        <span className="flex shrink-0 items-start gap-1.5 px-3 pb-1 pt-2.5 pr-8">
           <CardIcon
             className="mt-0.5 size-3.5 shrink-0 text-[var(--sat-text-muted)]"
             size={14}
@@ -94,7 +91,7 @@ export function NoteCard({
           <span className="line-clamp-2 min-w-0 flex-1 whitespace-normal sat-type-body font-bold leading-snug text-[var(--sat-text-primary)]">
             {title}
           </span>
-        </div>
+        </span>
 
         <div className="relative min-h-0 w-full flex-1 overflow-hidden">
           <NotePreview
@@ -109,7 +106,7 @@ export function NoteCard({
       {hasMeta && (
         <div
           data-note-card-meta=""
-          className="pointer-events-none absolute inset-x-0 bottom-0 z-[1] flex flex-col gap-0.5 bg-gradient-to-t from-[var(--sat-surface-2)] via-[var(--sat-surface-2)]/85 to-transparent px-3 pb-2.5 pt-8 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-[1] flex flex-col gap-0.5 bg-gradient-to-t from-[var(--sat-surface-1)] via-[var(--sat-surface-1)]/85 to-transparent px-3 pb-2.5 pt-8 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none"
         >
           {modifiedLabel !== "" && (
             <span className="sat-type-micro text-[var(--sat-text-muted)]">
@@ -142,7 +139,7 @@ export function NoteCard({
         variant="ghost"
         size="icon-xs"
         aria-label={`Actions for ${title}`}
-        className="absolute right-1.5 top-1.5 z-10 size-6 rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]/90 text-[var(--sat-text-secondary)] opacity-0 shadow-sm backdrop-blur-sm transition-opacity hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] group-hover:opacity-100 group-focus-within:opacity-100"
+        className="absolute right-1.5 top-1.5 z-10 size-6 rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)]/90 text-[var(--sat-text-secondary)] opacity-0 shadow-sm backdrop-blur-sm transition-opacity hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)] group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none"
         onClick={(event) => {
           event.stopPropagation();
           onOpenMenu(row, event.currentTarget);
