@@ -7,7 +7,7 @@ use redb::{Database, ReadableTable, TableDefinition};
 use serde_json::Value;
 use thiserror::Error;
 
-const WORKSPACE_DB_VERSION: u64 = 4;
+const WORKSPACE_DB_VERSION: u64 = 5;
 const META_TABLE: TableDefinition<&str, u64> = TableDefinition::new("meta");
 const VALUES_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("workspace_values");
 const RECOVERY_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("workspace_recovery");
@@ -22,6 +22,10 @@ pub const FILE_MEMENTO_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::ne
 /// Per-tag user data (color, display, description, pin). One row per tag
 /// (ADR-056 §2.7: no sidecar, no whole-map rewrite).
 pub const TAG_RECORDS_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("tag_records");
+/// Per-folder `folder base` customization (`view_type`, `sort`, `folders_first`, `manual_order`).
+pub const FOLDER_BASE_STATE_TABLE: TableDefinition<&str, &[u8]> =
+    TableDefinition::new("folder_base_state");
+mod folder_base;
 mod named;
 mod onboarding_state;
 mod paths;
@@ -31,6 +35,7 @@ mod tag_records;
 mod theme;
 mod vault_settings;
 
+pub use folder_base::FolderBaseStatePatch;
 pub use named::NAMED_WORKSPACES_TABLE;
 pub use onboarding_state::OnboardingStateError;
 pub use paths::{normalize_workspace_path, normalize_workspace_paths};
@@ -178,6 +183,10 @@ impl WorkspaceDb {
         // v3 → v4 (ADR-108): per-tag records; older databases upgrade in place.
         write_txn
             .open_table(TAG_RECORDS_TABLE)
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        // v4 → v5 (ADR-0121): per-folder folder_base_state; older databases upgrade in place.
+        write_txn
+            .open_table(FOLDER_BASE_STATE_TABLE)
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         write_txn
             .commit()

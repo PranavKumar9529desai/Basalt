@@ -4,9 +4,18 @@ import { installViewServices, type ViewServices } from "@workspace/views";
 import type { BaseResult } from "../types";
 import { BasesView } from "./BasesView";
 
-const { runBaseMock, movePathsMock } = vi.hoisted(() => ({
+const {
+  runBaseMock,
+  movePathsMock,
+  patchFolderBaseMock,
+  resetFolderBaseMock,
+  saveFolderAsBaseMock,
+} = vi.hoisted(() => ({
   runBaseMock: vi.fn(),
   movePathsMock: vi.fn(),
+  patchFolderBaseMock: vi.fn(),
+  resetFolderBaseMock: vi.fn(),
+  saveFolderAsBaseMock: vi.fn(),
 }));
 
 vi.mock("@workspace/platform", async (importOriginal) => {
@@ -19,6 +28,12 @@ vi.mock("@workspace/platform", async (importOriginal) => {
         runBaseMock(args).then((value: unknown) => ({ ok: true, value })),
       move_paths: (args: unknown) =>
         movePathsMock(args).then(() => ({ ok: true, value: { success: true } })),
+      patch_folder_base: (args: unknown) =>
+        patchFolderBaseMock(args).then((value: unknown) => ({ ok: true, value })),
+      reset_folder_base: (args: unknown) =>
+        resetFolderBaseMock(args).then(() => ({ ok: true, value: { success: true } })),
+      save_folder_as_base: (args: unknown) =>
+        saveFolderAsBaseMock(args).then((value: unknown) => ({ ok: true, value })),
     },
   };
 });
@@ -84,6 +99,15 @@ describe("BasesView folder:// integration", () => {
     runBaseMock.mockReset();
     movePathsMock.mockReset();
     movePathsMock.mockResolvedValue(undefined);
+    patchFolderBaseMock.mockReset();
+    patchFolderBaseMock.mockResolvedValue({});
+    resetFolderBaseMock.mockReset();
+    resetFolderBaseMock.mockResolvedValue({ success: true });
+    saveFolderAsBaseMock.mockReset();
+    saveFolderAsBaseMock.mockResolvedValue({
+      path: "projects/projects.base",
+      saved: true,
+    });
     openNote.mockReset();
     refreshVaultTree.mockReset();
     installViewServices({
@@ -415,5 +439,193 @@ describe("BasesView folder:// integration", () => {
       expect(refreshVaultTree).toHaveBeenCalledTimes(1);
       expect(runBaseMock).toHaveBeenCalledTimes(2);
     });
+  });
+
+  it("persists layout, sort, folders_first, and manual_order to WorkspaceDb, and supports Reset and Save as .base", async () => {
+    runBaseMock
+      .mockResolvedValueOnce(
+        folderBaseResult({
+          view_type: "cards",
+          folders_first: true,
+          rows: [
+            {
+              path: "projects/sub",
+              cells: { "file.name": { type: "text", value: "sub" } },
+              group: null,
+              is_folder: true,
+              child_count: 2,
+              preview_children: ["projects/sub/z.md", "projects/sub/a.md"],
+            },
+            {
+              path: "projects/alpha.md",
+              cells: { "file.name": { type: "text", value: "alpha" } },
+              group: null,
+            },
+            {
+              path: "projects/beta.md",
+              cells: { "file.name": { type: "text", value: "beta" } },
+              group: null,
+            },
+          ],
+          total: 3,
+          available: 3,
+          shown: 3,
+        }),
+      )
+      .mockResolvedValue(folderBaseResult());
+
+    const { container } = render(
+      <BasesView
+        paneId="pane-1"
+        tab={{
+          id: "tab-folder-1",
+          path: "folder://projects",
+          title: "projects",
+          viewType: "base",
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("alpha")).toBeInTheDocument();
+    });
+
+    // Switch layout -> persists view_type: "list"
+    fireEvent.click(screen.getByRole("button", { name: "View and sort" }));
+    fireEvent.click(await screen.findByText("List"));
+    expect(patchFolderBaseMock).toHaveBeenCalledWith({
+      path: "projects",
+      view_type: "list",
+    });
+
+    // Toggle Folders first -> persists folders_first: false
+    fireEvent.click(screen.getByRole("button", { name: "View and sort" }));
+    fireEvent.click(await screen.findByText("Folders first"));
+    expect(patchFolderBaseMock).toHaveBeenCalledWith({
+      path: "projects",
+      folders_first: false,
+    });
+
+    // Switch back to Grid and Manual -> persists sort and immediate-child manual_order
+    if (!screen.queryByText("Grid")) {
+      fireEvent.click(screen.getByRole("button", { name: "View and sort" }));
+    }
+    fireEvent.click(await screen.findByText("Grid"));
+    if (!screen.queryByText("Manual")) {
+      fireEvent.click(screen.getByRole("button", { name: "View and sort" }));
+    }
+    fireEvent.click(await screen.findByText("Manual"));
+    expect(patchFolderBaseMock).toHaveBeenCalledWith({
+      path: "projects",
+      sort: [{ property: "manual", direction: "asc" }],
+      manual_order: ["alpha.md", "beta.md", "sub"],
+    });
+
+    // Drag alpha over beta -> persists updated child-name manual_order
+    const alphaCard = container.querySelector(
+      '[data-grid-card-key="projects/alpha.md"]',
+    ) as HTMLElement;
+    const betaCard = container.querySelector(
+      '[data-grid-card-key="projects/beta.md"]',
+    ) as HTMLElement;
+    const mockRect = (el: HTMLElement, left: number) => {
+      el.getBoundingClientRect = () =>
+        ({
+          x: left,
+          y: 16,
+          left,
+          top: 16,
+          width: 220,
+          height: 264,
+          right: left + 220,
+          bottom: 280,
+          toJSON: () => ({}),
+        }) as DOMRect;
+    };
+    mockRect(alphaCard, 16);
+    mockRect(betaCard, 260);
+
+    fireEvent.pointerDown(alphaCard, { button: 0, clientX: 60, clientY: 60 });
+    fireEvent.pointerMove(window, { clientX: 300, clientY: 60 });
+    fireEvent.pointerUp(window, { clientX: 300, clientY: 60 });
+
+    await waitFor(() => {
+      expect(patchFolderBaseMock).toHaveBeenCalledWith({
+        path: "projects",
+        manual_order: ["beta.md", "alpha.md", "sub"],
+      });
+    });
+
+    // Reset to default -> calls reset_folder_base and refreshes
+    fireEvent.click(screen.getByRole("button", { name: "View and sort" }));
+    fireEvent.click(await screen.findByText("Reset to default"));
+    await waitFor(() => {
+      expect(resetFolderBaseMock).toHaveBeenCalledWith({ path: "projects" });
+      expect(runBaseMock).toHaveBeenCalledTimes(2);
+    });
+
+    // Save as .base -> calls save_folder_as_base, refreshes vault tree & query
+    fireEvent.click(screen.getByRole("button", { name: "View and sort" }));
+    fireEvent.click(await screen.findByText("Save as .base"));
+    await waitFor(() => {
+      expect(saveFolderAsBaseMock).toHaveBeenCalledWith({ path: "projects" });
+      expect(refreshVaultTree).toHaveBeenCalledTimes(1);
+      expect(runBaseMock).toHaveBeenCalledTimes(3);
+    });
+  });
+
+  it("hydrates persisted WorkspaceDb layout, sort, folders_first, and preview_children from run_base", async () => {
+    runBaseMock.mockResolvedValue(
+      folderBaseResult({
+        view_type: "list",
+        view_state: {
+          sort: [{ property: "manual", direction: "asc" }],
+          group_by: null,
+          order: ["file.name"],
+          limit: 0,
+          filters: null,
+        },
+        folders_first: false,
+        manual_order: ["beta.md", "sub"],
+        rows: [
+          {
+            path: "projects/beta.md",
+            cells: { "file.name": { type: "text", value: "beta" } },
+            group: null,
+          },
+          {
+            path: "projects/sub",
+            cells: { "file.name": { type: "text", value: "sub" } },
+            group: null,
+            is_folder: true,
+            child_count: 2,
+            preview_children: ["projects/sub/z.md", "projects/sub/a.md"],
+          },
+        ],
+        total: 2,
+        available: 2,
+        shown: 2,
+      }),
+    );
+
+    const { container } = render(
+      <BasesView
+        paneId="pane-1"
+        tab={{
+          id: "tab-folder-2",
+          path: "folder://projects",
+          title: "projects",
+          viewType: "base",
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      const rows = Array.from(container.querySelectorAll("[data-row-path]")).map((el) =>
+        el.getAttribute("data-row-path"),
+      );
+      expect(rows).toEqual(["projects/beta.md", "projects/sub"]);
+    });
+    expect(screen.getByRole("button", { name: "View and sort" })).toHaveTextContent("List");
   });
 });

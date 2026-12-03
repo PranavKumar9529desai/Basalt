@@ -32,8 +32,9 @@ pub use config::{
 };
 pub use filter::{lower_expression, lower_filter, FilterError};
 pub use folder::{
-    folder_base_path, normalize_folder_path, run_folder_base, run_folder_base_with_search,
-    DEFAULT_FOLDER_BASE,
+    folder_base_path, normalize_folder_path, render_folder_base_yaml, run_folder_base,
+    run_folder_base_with_search, run_folder_base_with_state, FolderBaseEvaluation, FolderBaseSort,
+    FolderBaseState, FolderSortDirection, DEFAULT_FOLDER_BASE,
 };
 pub use formula::{FormulaError, FormulaSet};
 pub use groups::BaseGroup;

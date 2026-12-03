@@ -4,6 +4,7 @@
 //! or the search index; only the asset index is refreshed after a write.
 
 mod create;
+mod folder_state;
 mod new_item;
 mod open;
 mod patch;
@@ -14,6 +15,7 @@ mod write;
 mod tests;
 
 pub use create::{create_base, CreateBaseResult};
+pub use folder_state::{patch_folder_base, reset_folder_base, save_folder_as_base};
 pub use new_item::{create_base_item, CreateBaseItemResult};
 pub use open::open_base;
 pub use patch::patch_base;

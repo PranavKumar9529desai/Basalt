@@ -45,6 +45,8 @@ export interface FolderToolbarProps {
   onSortChange?: (sort: BaseSort[]) => void;
   foldersFirst: boolean;
   onToggleFoldersFirst?: () => void;
+  onResetToDefault?: () => Promise<void> | void;
+  onSaveAsBase?: () => Promise<void> | void;
   onNavigateFolder?: (folderUri: string, event?: ReactMouseEvent) => void;
   onCreateNote?: () => Promise<unknown> | void;
   onCreateFolder?: (name: string) => Promise<unknown> | void;
@@ -65,6 +67,8 @@ export function FolderToolbar({
   onSortChange,
   foldersFirst,
   onToggleFoldersFirst,
+  onResetToDefault,
+  onSaveAsBase,
   onNavigateFolder,
   onCreateNote,
   onCreateFolder,
@@ -83,6 +87,7 @@ export function FolderToolbar({
   const primarySort = activeSort[0];
   const currentSortProperty = primarySort?.property ?? "file.name";
   const currentDirection = primarySort?.direction ?? "asc";
+  const isManualSort = currentSortProperty === "manual";
   const navButtons: Array<{
     label: string;
     icon: "chevron-left" | "chevron-right";
@@ -335,11 +340,33 @@ export function FolderToolbar({
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuCheckboxItem
-                checked={foldersFirst}
+                checked={!isManualSort && foldersFirst}
+                disabled={isManualSort}
                 onClick={() => onToggleFoldersFirst?.()}
               >
                 Folders first
               </DropdownMenuCheckboxItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={() =>
+                  void Promise.resolve(onResetToDefault?.()).catch((error: unknown) =>
+                    onNotice(String(error)),
+                  )
+                }
+              >
+                <Icon name="rotate-ccw" size={14} />
+                <span>Reset to default</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() =>
+                  void Promise.resolve(onSaveAsBase?.()).catch((error: unknown) =>
+                    onNotice(String(error)),
+                  )
+                }
+              >
+                <Icon name="save" size={14} />
+                <span>Save as .base</span>
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
 

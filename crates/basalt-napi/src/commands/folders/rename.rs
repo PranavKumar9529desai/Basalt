@@ -129,6 +129,11 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
     // 2. Move the item.
     std::fs::rename(&old_abs, &new_abs)
         .map_err(|e| AppError::Io(format!("failed to rename '{}': {e}", old_abs.display())))?;
+    if let Some(db) = state.current_workspace_db() {
+        if let Err(error) = db.migrate_folder_base_move(&old_rel, &new_rel, is_folder) {
+            eprintln!("[folder_base] failed to migrate rename {old_rel} -> {new_rel}: {error}");
+        }
+    }
     if let Ok(session) = state.session() {
         session.invalidate_cached_note(&old_rel);
         for (old_d, _) in &descendants {

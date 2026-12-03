@@ -110,12 +110,14 @@ fn apply_delete_paths(raw_paths: Vec<String>, state: &AppState) -> AppResult<()>
     let mut self_write_paths: Vec<PathBuf> = Vec::new();
     let mut deleted_md_paths: Vec<String> = Vec::new();
     let mut deleted_notes: Vec<(String, String)> = Vec::new();
+    let mut deleted_entries: Vec<(String, bool)> = Vec::new();
     {
         let session = state.session()?;
         let vault = session.vault.read();
         for abs in &targets {
             let rel = relative_vault_path(abs, &vault_root)?;
             let is_dir = is_target_dir(abs, &rel, &vault);
+            deleted_entries.push((rel.clone(), is_dir));
             let mut note_paths = if is_dir {
                 vault.paths_under(&rel)
             } else if abs.extension().and_then(|ext| ext.to_str()) == Some("md") {
@@ -183,6 +185,13 @@ fn apply_delete_paths(raw_paths: Vec<String>, state: &AppState) -> AppResult<()>
         if let Some(db) = state.current_workspace_db() {
             if let Err(error) = db.record_deleted_files(&deleted_notes) {
                 eprintln!("[recovery] failed to record deletions: {error}");
+            }
+        }
+    }
+    if let Some(db) = state.current_workspace_db() {
+        for (rel, is_dir) in &deleted_entries {
+            if let Err(error) = db.prune_deleted_folder_base_entry(rel, *is_dir) {
+                eprintln!("[folder_base] failed to prune deleted {rel}: {error}");
             }
         }
     }

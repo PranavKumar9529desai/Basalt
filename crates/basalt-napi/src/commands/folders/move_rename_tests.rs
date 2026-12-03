@@ -170,3 +170,87 @@ fn rename_path_rejects_notes_and_invalid_names() {
     assert!(rename_path_impl(&folder_str, "..", &state).is_err());
     assert!(rename_path_impl(&folder_str, "   ", &state).is_err());
 }
+
+#[test]
+fn in_app_rename_and_move_migrate_workspacedb_folder_keys_and_manual_order() {
+    let (root, state) = temp_vault_with_folder();
+    state
+        .install_workspace_db(&root.to_string_lossy())
+        .expect("install workspace db");
+    std::fs::create_dir_all(root.join("Archive")).unwrap();
+
+    let db = state.current_workspace_db().unwrap();
+    db.patch_folder_base_state(&crate::workspace::FolderBaseStatePatch {
+        path: "".to_string(),
+        manual_order: Some(Some(vec![
+            "other.md".to_string(),
+            "Project".to_string(),
+            "c.md".to_string(),
+        ])),
+        ..Default::default()
+    })
+    .unwrap();
+    db.patch_folder_base_state(&crate::workspace::FolderBaseStatePatch {
+        path: "Project".to_string(),
+        view_type: Some(Some("list".to_string())),
+        manual_order: Some(Some(vec!["b.md".to_string(), "a.md".to_string()])),
+        ..Default::default()
+    })
+    .unwrap();
+
+    // Rename note inside Project -> updates Project's manual_order in place.
+    crate::commands::rename_note("Project/b.md".to_string(), "renamed".to_string(), &state)
+        .expect("rename note");
+    assert_eq!(
+        db.get_folder_base_state("Project")
+            .unwrap()
+            .unwrap()
+            .manual_order
+            .as_deref(),
+        Some(&["renamed.md".to_string(), "a.md".to_string()][..])
+    );
+
+    // Rename folder Project -> Docs -> migrates folder key and root manual_order entry.
+    rename_path_impl(
+        root.join("Project").to_string_lossy().as_ref(),
+        "Docs",
+        &state,
+    )
+    .expect("rename folder");
+    assert_eq!(db.get_folder_base_state("Project").unwrap(), None);
+    let docs_state = db.get_folder_base_state("Docs").unwrap().unwrap();
+    assert_eq!(docs_state.view_type.as_deref(), Some("list"));
+    assert_eq!(
+        docs_state.manual_order.as_deref(),
+        Some(&["renamed.md".to_string(), "a.md".to_string()][..])
+    );
+    assert_eq!(
+        db.get_folder_base_state("")
+            .unwrap()
+            .unwrap()
+            .manual_order
+            .as_deref(),
+        Some(&["other.md".to_string(), "Docs".to_string(), "c.md".to_string()][..])
+    );
+
+    // Move folder Docs into Archive -> migrates key to Archive/Docs and removes Docs from root manual_order.
+    crate::commands::move_paths(vec!["Docs".to_string()], Some("Archive".to_string()), &state)
+        .expect("move folder");
+    assert_eq!(db.get_folder_base_state("Docs").unwrap(), None);
+    assert_eq!(
+        db.get_folder_base_state("Archive/Docs")
+            .unwrap()
+            .unwrap()
+            .view_type
+            .as_deref(),
+        Some("list")
+    );
+    assert_eq!(
+        db.get_folder_base_state("")
+            .unwrap()
+            .unwrap()
+            .manual_order
+            .as_deref(),
+        Some(&["other.md".to_string(), "c.md".to_string()][..])
+    );
+}

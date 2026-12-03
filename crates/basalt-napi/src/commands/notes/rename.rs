@@ -143,6 +143,11 @@ fn rename_note_impl(
         rollback_self_writes(state, &self_write_paths);
         return Err(AppError::Io(format!("failed to rename: {e}")));
     }
+    if let Some(db) = state.current_workspace_db() {
+        if let Err(error) = db.migrate_folder_base_move(&old_rel, &new_rel, false) {
+            eprintln!("[folder_base] failed to migrate note rename {old_rel} -> {new_rel}: {error}");
+        }
+    }
 
     // A non-note document (`.base`, …) has no link graph and no search entry:
     // move its asset-index entry and stop. Running the note path would register

@@ -4,7 +4,9 @@ import { basename, folderPathFromUri, isFolderUri, joinPath } from "@workspace/u
 import { useViewServices } from "@workspace/views";
 import { useNoteActions } from "./useNoteActions";
 
-/** Vault mutations scoped to a `folder base` (new note, new subfolder, delete row). */
+type FolderBasePatchInput = Omit<Parameters<typeof queries.patch_folder_base>[0], "path">;
+
+/** Vault mutations and `WorkspaceDb` persistence scoped to a `folder base`. */
 export function useFolderBaseActions(
   tabId: string,
   path: string,
@@ -61,6 +63,28 @@ export function useFolderBaseActions(
     [services, refresh],
   );
 
+  const patchFolderBase = useCallback(
+    (patch: FolderBasePatchInput) =>
+      queries
+        .patch_folder_base({ path: parentFolder, ...patch })
+        .then(expectSuccess),
+    [parentFolder],
+  );
+
+  const resetFolderBase = useCallback(async () => {
+    await queries.reset_folder_base({ path: parentFolder }).then(expectSuccess);
+    await refresh();
+  }, [parentFolder, refresh]);
+
+  const saveFolderAsBase = useCallback(async () => {
+    const saved = await queries
+      .save_folder_as_base({ path: parentFolder })
+      .then(expectSuccess);
+    await services.refreshVaultTree?.();
+    await refresh();
+    return saved;
+  }, [parentFolder, services, refresh]);
+
   const navigateFolder = useCallback(
     (folderUri: string, event?: React.MouseEvent) => {
       const mode =
@@ -82,6 +106,9 @@ export function useFolderBaseActions(
     createSubfolder,
     deleteEntry,
     moveToFolder,
+    patchFolderBase,
+    resetFolderBase,
+    saveFolderAsBase,
     navigateFolder,
   };
 }

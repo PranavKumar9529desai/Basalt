@@ -66,8 +66,9 @@ pub use assets::{
     save_attachment,
 };
 pub use bases::{
-    create_base, create_base_item, open_base, patch_base, run_base, save_base, CreateBaseItemResult,
-    CreateBaseResult, SaveBaseResult,
+    create_base, create_base_item, open_base, patch_base, patch_folder_base, reset_folder_base,
+    run_base, save_base, save_folder_as_base, CreateBaseItemResult, CreateBaseResult,
+    SaveBaseResult,
 };
 pub use calendar::calendar_activity;
 pub use canvas::{canvas_anchor, create_untitled_canvas, open_canvas, save_canvas};

@@ -15,11 +15,13 @@ use serde::Serialize;
 use serde_yaml_ng::Value as YamlValue;
 
 use crate::columns::{infer_columns, BaseColumn, ColumnKind};
-use crate::config::{BaseConfig, SortDirection};
+use crate::config::{BaseConfig, BaseSort, SortDirection};
 use crate::filter::{lower_expression, lower_filter, FilterError};
+use crate::folder::{FolderBaseState, FolderSortDirection};
 use crate::formula::{FormulaError, FormulaSet};
 use crate::groups::{group_matched, BaseGroup, GroupError, GroupedResult};
 use crate::summaries::compute_summaries;
+use basalt_vault::tree::natural_cmp;
 
 /// Rows requested per page when the caller passes no explicit size.
 pub const DEFAULT_PAGE_LIMIT: usize = 100;
@@ -122,6 +124,14 @@ pub struct BaseResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub backing_base_path: Option<String>,
+    /// Whether folders sort before files in a folder base (defaults to `true` when omitted).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub folders_first: Option<bool>,
+    /// Persisted immediate-child-name manual order for a folder base, if any.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub manual_order: Option<Vec<String>>,
 }
 
 pub(crate) struct FolderCandidateSummary {
@@ -220,7 +230,31 @@ pub fn run_base_with_search(
         page_size,
         search,
         None,
+        None,
     )
+}
+
+fn compare_manual_rows(
+    left_row: &PageRow,
+    right_row: &PageRow,
+    left_is_folder: bool,
+    right_is_folder: bool,
+    positions: &HashMap<&str, usize>,
+) -> Ordering {
+    let left_name = left_row.file_name();
+    let right_name = right_row.file_name();
+    match (positions.get(left_name), positions.get(right_name)) {
+        (Some(l), Some(r)) => l.cmp(r),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => {
+            let left_title = if left_is_folder { left_name } else { left_row.name() };
+            let right_title = if right_is_folder { right_name } else { right_row.name() };
+            natural_cmp(left_title, right_title)
+                .then_with(|| natural_cmp(left_name, right_name))
+                .then_with(|| left_row.path.cmp(&right_row.path))
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -234,11 +268,15 @@ pub(crate) fn evaluate_base(
     page_size: usize,
     search: Option<&str>,
     backing_base_path: Option<String>,
+    folder_state: Option<&FolderBaseState>,
 ) -> Result<BaseResult, BaseError> {
     let config = BaseConfig::parse(source)?;
     let formulas = FormulaSet::compile(config.formulas())?;
     let view = select_view(&config, view_name)?;
-    let view_type = view.view_type.clone();
+    let view_type = folder_state
+        .and_then(|s| s.view_type.as_ref())
+        .cloned()
+        .unwrap_or_else(|| view.view_type.clone());
     // The same row pipeline powers every view; the renderer dispatches on this
     // type. Obsidian's table view is the default of the supported set.
     if !matches!(
@@ -265,16 +303,46 @@ pub(crate) fn evaluate_base(
         (None, None) => None,
     };
 
-    // A view with no explicit sort uses the documented `file.name ASC`.
-    let has_explicit_sort = !view.sort.is_empty();
-    let sort: Vec<(Expr, bool)> = if !has_explicit_sort {
-        vec![(lower_expression("file.name")?, true)]
+    let effective_sort_specs: Vec<BaseSort> = match folder_state.and_then(|s| s.sort.as_ref()) {
+        Some(entries) if !entries.is_empty() => entries
+            .iter()
+            .map(|entry| BaseSort {
+                property: entry.property.clone(),
+                direction: match entry.direction {
+                    FolderSortDirection::Asc => SortDirection::Asc,
+                    FolderSortDirection::Desc => SortDirection::Desc,
+                },
+            })
+            .collect(),
+        _ => view.sort.clone(),
+    };
+    let is_manual_mode =
+        folder_state.is_some_and(|state| state.is_manual_active(&effective_sort_specs));
+    let reported_sort = if is_manual_mode && effective_sort_specs.is_empty() {
+        vec![BaseSort {
+            property: "manual".to_string(),
+            direction: SortDirection::Asc,
+        }]
     } else {
-        view.sort
+        effective_sort_specs.clone()
+    };
+
+    // A view with no explicit sort uses the documented `file.name ASC`.
+    let has_explicit_sort = !effective_sort_specs.is_empty();
+    let sort: Vec<(String, Expr, bool)> = if is_manual_mode {
+        Vec::new()
+    } else if !has_explicit_sort {
+        vec![("file.name".to_string(), lower_expression("file.name")?, true)]
+    } else {
+        effective_sort_specs
             .iter()
             .map(|entry| {
                 let asc = matches!(entry.direction, SortDirection::Asc);
-                Ok((lower_expression(&entry.property)?, asc))
+                Ok((
+                    entry.property.clone(),
+                    lower_expression(&entry.property)?,
+                    asc,
+                ))
             })
             .collect::<Result<_, BaseError>>()?
     };
@@ -299,7 +367,7 @@ pub(crate) fn evaluate_base(
         }
         let keys = sort
             .iter()
-            .map(|(expr, _)| eval_with_scope(expr, &ctx, &scope))
+            .map(|(_, expr, _)| eval_with_scope(expr, &ctx, &scope))
             .collect();
         matched.push((keys, row, scope));
     }
@@ -312,26 +380,71 @@ pub(crate) fn evaluate_base(
         });
     }
 
-    matched.sort_by(|(left_keys, left_row, _), (right_keys, right_row, _)| {
-        let left_is_folder = folder_summaries.contains_key(&left_row.path);
-        let right_is_folder = folder_summaries.contains_key(&right_row.path);
-        if !has_explicit_sort {
-            let folder_ord = right_is_folder.cmp(&left_is_folder);
-            if folder_ord != Ordering::Equal {
-                return folder_ord;
+    if is_manual_mode {
+        let positions: HashMap<&str, usize> = folder_state
+            .and_then(|s| s.manual_order.as_deref())
+            .unwrap_or(&[])
+            .iter()
+            .enumerate()
+            .map(|(index, name)| (name.as_str(), index))
+            .collect();
+        matched.sort_by(|(_, left_row, _), (_, right_row, _)| {
+            let left_is_folder = folder_summaries.contains_key(&left_row.path);
+            let right_is_folder = folder_summaries.contains_key(&right_row.path);
+            compare_manual_rows(left_row, right_row, left_is_folder, right_is_folder, &positions)
+        });
+    } else {
+        let folders_first = match folder_state {
+            Some(state) => state.folders_first.unwrap_or(true),
+            None => !has_explicit_sort,
+        };
+        matched.sort_by(|(left_keys, left_row, _), (right_keys, right_row, _)| {
+            let left_is_folder = folder_summaries.contains_key(&left_row.path);
+            let right_is_folder = folder_summaries.contains_key(&right_row.path);
+            if folders_first {
+                let folder_ord = right_is_folder.cmp(&left_is_folder);
+                if folder_ord != Ordering::Equal {
+                    return folder_ord;
+                }
             }
-        }
-        for (index, (_, asc)) in sort.iter().enumerate() {
-            let ordering = compare_values(&left_keys[index], &right_keys[index], *asc);
-            if ordering != Ordering::Equal {
-                return ordering;
+            for (index, (prop, _, asc)) in sort.iter().enumerate() {
+                let ordering = if folder_state.is_some() && prop == "file.name" {
+                    let left_title = if left_is_folder {
+                        left_row.file_name()
+                    } else {
+                        left_row.name()
+                    };
+                    let right_title = if right_is_folder {
+                        right_row.file_name()
+                    } else {
+                        right_row.name()
+                    };
+                    let cmp = natural_cmp(left_title, right_title)
+                        .then_with(|| natural_cmp(left_row.file_name(), right_row.file_name()));
+                    if *asc { cmp } else { cmp.reverse() }
+                } else if folder_state.is_some()
+                    && prop == "file.ext"
+                    && (left_is_folder || right_is_folder)
+                {
+                    let folder_cmp = right_is_folder.cmp(&left_is_folder);
+                    if folder_cmp != Ordering::Equal {
+                        if *asc { folder_cmp } else { folder_cmp.reverse() }
+                    } else {
+                        compare_values(&left_keys[index], &right_keys[index], *asc)
+                    }
+                } else {
+                    compare_values(&left_keys[index], &right_keys[index], *asc)
+                };
+                if ordering != Ordering::Equal {
+                    return ordering;
+                }
             }
-        }
-        // Deterministic tie-break when two files share a name/value.
-        right_is_folder
-            .cmp(&left_is_folder)
-            .then_with(|| left_row.path.cmp(&right_row.path))
-    });
+            // Deterministic tie-break when two files share a name/value.
+            right_is_folder
+                .cmp(&left_is_folder)
+                .then_with(|| left_row.path.cmp(&right_row.path))
+        });
+    }
 
     let total = matched.len();
     let limit = view.limit;
@@ -458,7 +571,7 @@ pub(crate) fn evaluate_base(
     Ok(BaseResult {
         view: view.name.clone(),
         view_state: BaseViewState {
-            sort: view.sort.clone(),
+            sort: reported_sort,
             group_by: view.group_by.clone(),
             order: view.order.clone(),
             limit: view.limit,
@@ -487,6 +600,8 @@ pub(crate) fn evaluate_base(
         has_more,
         truncated,
         backing_base_path,
+        folders_first: folder_state.map(|s| s.folders_first.unwrap_or(true)),
+        manual_order: folder_state.and_then(|s| s.manual_order.clone()),
     })
 }
 

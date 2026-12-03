@@ -270,3 +270,116 @@ fn run_folder_base_rejects_missing_folder_and_vault_escape() {
     .unwrap_err();
     assert!(matches!(missing, AppError::Validation(_)));
 }
+
+#[test]
+fn folder_base_workspacedb_persistence_preview_reset_and_explicit_export() {
+    let (root, state) = temp_vault();
+    state
+        .install_workspace_db(&root.to_string_lossy())
+        .expect("install workspace db");
+
+    std::fs::create_dir_all(root.join("projects/sub")).unwrap();
+    std::fs::write(root.join("projects/one.md"), "# One").unwrap();
+    std::fs::write(root.join("projects/two.md"), "# Two").unwrap();
+    std::fs::write(root.join("projects/sub/a.md"), "# A").unwrap();
+    std::fs::write(root.join("projects/sub/z.md"), "# Z").unwrap();
+    {
+        let session = state.session().unwrap();
+        let mut vault = session.vault.write();
+        vault.add_note("projects/one.md", "# One");
+        vault.add_note("projects/two.md", "# Two");
+        vault.add_note("projects/sub/a.md", "# A");
+        vault.add_note("projects/sub/z.md", "# Z");
+    }
+
+    // Persist customization on root (`folder://`), `projects`, and `projects/sub` without writing any .base files.
+    let root_patch: crate::workspace::FolderBaseStatePatch = serde_json::from_value(serde_json::json!({
+        "path": "folder://",
+        "view_type": "list",
+        "folders_first": false,
+        "sort": [{ "property": "manual", "direction": "asc" }],
+        "manual_order": ["beta.md", "projects", "alpha.md"],
+    }))
+    .unwrap();
+    patch_folder_base(root_patch, &state).expect("patch root");
+
+    let sub_patch: crate::workspace::FolderBaseStatePatch = serde_json::from_value(serde_json::json!({
+        "path": "projects/sub",
+        "sort": [{ "property": "manual", "direction": "asc" }],
+        "manual_order": ["z.md", "missing.md", "a.md"],
+    }))
+    .unwrap();
+    patch_folder_base(sub_patch, &state).expect("patch sub");
+
+    let proj_patch: crate::workspace::FolderBaseStatePatch = serde_json::from_value(serde_json::json!({
+        "path": "projects",
+        "sort": [{ "property": "manual", "direction": "asc" }],
+        "manual_order": ["two.md", "gone.md", "sub"],
+    }))
+    .unwrap();
+    patch_folder_base(proj_patch, &state).expect("patch proj");
+
+    // Zero .base files created in the vault.
+    assert!(!root.join("projects/projects.base").exists());
+    assert!(!root.join("projects/sub/sub.base").exists());
+    assert!(!root.join("Untitled.base").exists());
+
+    // Root evaluation reflects saved state.
+    let root_res = run_base("folder://".to_string(), None, Some(0), Some(20), None, &state).unwrap();
+    assert_eq!(root_res.view_type, "list");
+    assert_eq!(root_res.folders_first, Some(false));
+    let root_paths: Vec<&str> = root_res.rows.iter().map(|r| r.path.as_str()).collect();
+    assert_eq!(root_paths, vec!["beta.md", "projects", "alpha.md"]);
+
+    // Projects evaluation lazily prunes "gone.md", appends untracked "one.md", and orders sub's preview_children.
+    let proj_res = run_base(
+        "folder://projects".to_string(),
+        None,
+        Some(0),
+        Some(20),
+        None,
+        &state,
+    )
+    .unwrap();
+    let proj_paths: Vec<&str> = proj_res.rows.iter().map(|r| r.path.as_str()).collect();
+    assert_eq!(
+        proj_paths,
+        vec!["projects/two.md", "projects/sub", "projects/one.md"]
+    );
+    assert_eq!(
+        proj_res.manual_order.as_deref(),
+        Some(&["two.md".to_string(), "sub".to_string()][..])
+    );
+    let sub_row = proj_res.rows.iter().find(|r| r.path == "projects/sub").unwrap();
+    assert_eq!(
+        sub_row.preview_children.as_deref(),
+        Some(&["projects/sub/z.md".to_string(), "projects/sub/a.md".to_string()][..])
+    );
+
+    // Lazy pruning persisted to WorkspaceDb.
+    let stored_proj = state
+        .current_workspace_db()
+        .unwrap()
+        .get_folder_base_state("projects")
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        stored_proj.manual_order.as_deref(),
+        Some(&["two.md".to_string(), "sub".to_string()][..])
+    );
+
+    // Explicit Save as .base exports valid YAML without "manual" sort.
+    let exported = save_folder_as_base("projects".to_string(), &state).expect("export");
+    assert!(exported.saved);
+    assert_eq!(exported.path, "projects/projects.base");
+    let yaml = std::fs::read_to_string(root.join("projects/projects.base")).unwrap();
+    assert!(!yaml.contains("manual"), "Obsidian .base export must omit Basalt-only manual sort: {yaml}");
+    assert!(yaml.contains("file.inFolder(\"projects\")"), "{yaml}");
+
+    // Reset to default clears WorkspaceDb entry.
+    reset_folder_base("folder://".to_string(), &state).expect("reset root");
+    let reset_res = run_base("folder://".to_string(), None, Some(0), Some(20), None, &state).unwrap();
+    assert_eq!(reset_res.view_type, "cards");
+    assert_eq!(reset_res.folders_first, Some(true));
+    assert_eq!(reset_res.manual_order, None);
+}

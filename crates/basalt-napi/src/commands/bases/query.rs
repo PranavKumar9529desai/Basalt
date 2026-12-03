@@ -87,9 +87,17 @@ pub fn run_folder_base(
         None => (None, None),
     };
 
+    let folder_state = state
+        .current_workspace_db()
+        .and_then(|db| db.get_folder_base_state(&normalized).ok().flatten());
+    let subfolder_states = state
+        .current_workspace_db()
+        .and_then(|db| db.load_subfolder_base_states(&normalized).ok())
+        .unwrap_or_default();
+
     let session = state.session()?;
     let vault = session.vault.read();
-    basalt_bases::run_folder_base_with_search(
+    let eval = basalt_bases::run_folder_base_with_state(
         &vault,
         Some(&vault_root),
         &normalized,
@@ -100,6 +108,21 @@ pub fn run_folder_base(
         page.unwrap_or(0),
         page_size.unwrap_or(0),
         search.as_deref(),
+        folder_state.as_ref(),
+        &subfolder_states,
     )
-    .map_err(to_app_error)
+    .map_err(to_app_error)?;
+    drop(vault);
+
+    if let Some(pruned) = eval.pruned_manual_order {
+        if let Some(db) = state.current_workspace_db() {
+            let _ = db.patch_folder_base_state(&crate::workspace::FolderBaseStatePatch {
+                path: normalized,
+                manual_order: Some(Some(pruned)),
+                ..Default::default()
+            });
+        }
+    }
+
+    Ok(eval.result)
 }

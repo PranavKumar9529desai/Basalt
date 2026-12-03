@@ -198,4 +198,30 @@ describe("FolderToolbar", () => {
       { property: "manual", direction: "asc" },
     ]);
   });
+
+  it("supports Reset to default and Save as .base in View and sort menu and disables Folders first in manual sort", async () => {
+    const onResetToDefault = vi.fn();
+    const onSaveAsBase = vi.fn();
+    renderFolderToolbar({
+      activeSort: [{ property: "manual", direction: "asc" }],
+      foldersFirst: true,
+      onResetToDefault,
+      onSaveAsBase,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "View and sort" }));
+
+    const foldersFirst = await screen.findByText("Folders first");
+    expect(foldersFirst.closest('[role="menuitemcheckbox"]')).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+
+    fireEvent.click(await screen.findByText("Reset to default"));
+    expect(onResetToDefault).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "View and sort" }));
+    fireEvent.click(await screen.findByText("Save as .base"));
+    expect(onSaveAsBase).toHaveBeenCalledTimes(1);
+  });
 });

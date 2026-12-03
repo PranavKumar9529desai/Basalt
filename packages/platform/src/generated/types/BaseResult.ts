@@ -62,4 +62,12 @@ shown: number, page: number, page_size: number, has_more: boolean, truncated: bo
 /**
  * Vault-relative path to `<folderName>.base` when a folder base is backed by a `.base` file.
  */
-backing_base_path?: string, };
+backing_base_path?: string, 
+/**
+ * Whether folders sort before files in a folder base (defaults to `true` when omitted).
+ */
+folders_first?: boolean, 
+/**
+ * Persisted immediate-child-name manual order for a folder base, if any.
+ */
+manual_order?: Array<string>, };

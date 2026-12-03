@@ -242,6 +242,9 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     sync_ep!("patch_base", PatchBaseArgs, commands::bases::SaveBaseResult, |st, a| {
         commands::patch_base(a.path, a.patch, st)
     }),
+    sync_ep!("patch_folder_base", crate::workspace::FolderBaseStatePatch, basalt_bases::FolderBaseState, |st, patch| {
+        commands::patch_folder_base(patch, st)
+    }),
     async_ep!("plan_obsidian_import", PlanObsidianImportArgs, commands::onboarding::ObsidianImportStatus, |st, a| {
         commands::plan_obsidian_import(st, a.force)
     }),
@@ -296,6 +299,9 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         commands::rename_path(a.path, a.new_name, st)
     }),
     sync_unit_ep!("reorganize_assets", commands::assets::ReorganizeResult, commands::reorganize_assets),
+    sync_ep!("reset_folder_base", PathArgs, SuccessResult, |st, a| {
+        commands::reset_folder_base(a.path, st)
+    }),
     sync_ep!("resolve_system_open_path", PathArgs, String, commands::resolve_system_open_path),
     sync_ep!("restore_recovery_version", RecoveryVersionArgs, (), |st, a| {
         commands::restore_recovery_version(a.path, a.timestamp.0, st)
@@ -328,6 +334,9 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     }),
     sync_ep!("save_file_memento", SaveFileMementoArgs, (), |st, a| {
         commands::save_file_memento(a.path, a.memento, st)
+    }),
+    sync_ep!("save_folder_as_base", PathArgs, commands::bases::SaveBaseResult, |st, a| {
+        commands::save_folder_as_base(a.path, st)
     }),
     sync_ep!("save_hotkeys", BookmarksArgs, (), |st, a| commands::save_hotkeys(st, a.data)),
     sync_ep!("save_kanban", SaveKanbanArgs, (), |st, a| {

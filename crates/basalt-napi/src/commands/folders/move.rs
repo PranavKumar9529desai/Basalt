@@ -117,6 +117,24 @@ pub fn move_paths(
             .map_err(|e| AppError::Io(format!("failed to move '{}': {e}", source.display())))?;
     }
 
+    if let Some(db) = state.current_workspace_db() {
+        for (source, destination_item) in &source_pairs {
+            if let (Ok(src_rel), Ok(dst_rel)) = (
+                VaultPath::from_fs_path(&vault_root, source),
+                VaultPath::from_fs_path(&vault_root, destination_item),
+            ) {
+                let is_dir = destination_item.is_dir();
+                if let Err(error) = db.migrate_folder_base_move(
+                    &src_rel.into_inner(),
+                    &dst_rel.into_inner(),
+                    is_dir,
+                ) {
+                    eprintln!("[folder_base] failed to migrate move: {error}");
+                }
+            }
+        }
+    }
+
     // Non-note files are vault assets (a `.base` included). The self-write
     // markers above suppress the watcher, so their index rows must be carried
     // to the new path here — by path key, never by re-reading the bytes as a

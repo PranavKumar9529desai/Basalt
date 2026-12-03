@@ -7,7 +7,7 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from "@workspace/ui/components/ui/context-menu";
-import { isFolderUri, useEventListener } from "@workspace/utils";
+import { basename, isFolderUri, useEventListener } from "@workspace/utils";
 import type { ViewProps } from "@workspace/views";
 import { formatCell } from "../lib/formatCell";
 import { orderItemsByPaths } from "../lib/gridDrag";
@@ -60,6 +60,9 @@ export function BasesView({ tab }: ViewProps) {
     createSubfolder,
     deleteEntry,
     moveToFolder,
+    patchFolderBase,
+    resetFolderBase,
+    saveFolderAsBase,
     navigateFolder,
   } = useFolderBaseActions(tab.id, tab.path, refresh);
   const visibleRows = useMemo(() => result?.rows ?? [], [result]);
@@ -77,7 +80,7 @@ export function BasesView({ tab }: ViewProps) {
   const [layoutOverride, setLayoutOverride] = useState<"cards" | "list" | null>(null);
   const [virtualSort, setVirtualSort] = useState<BaseSort[] | null>(null);
   const [manualOrder, setManualOrder] = useState<string[] | null>(null);
-  const [foldersFirst, setFoldersFirst] = useState(true);
+  const [foldersFirstOverride, setFoldersFirstOverride] = useState<boolean | null>(null);
   const [editing, setEditing] = useState<{
     row: BaseRow;
     column: BaseResult["columns"][number];
@@ -93,6 +96,7 @@ export function BasesView({ tab }: ViewProps) {
     setLayoutOverride(null);
     setVirtualSort(null);
     setManualOrder(null);
+    setFoldersFirstOverride(null);
   }
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -145,28 +149,117 @@ export function BasesView({ tab }: ViewProps) {
   const isVirtualFolder = isFolderUri(tab.path) && !result?.backing_base_path;
   const historyFlags = tabHistoryFlags(tab);
   const viewType = layoutOverride ?? result?.view_type ?? "table";
-  const activeSort =
-    isVirtualFolder && virtualSort ? virtualSort : (result?.view_state.sort ?? []);
+  const foldersFirst = foldersFirstOverride ?? result?.folders_first ?? true;
+  const resultSort = result?.view_state.sort;
+  const activeSort = useMemo(
+    () => (isVirtualFolder && virtualSort ? virtualSort : (resultSort ?? [])),
+    [isVirtualFolder, virtualSort, resultSort],
+  );
   const isManualSort = activeSort[0]?.property === "manual";
   const displayRows = useMemo(() => {
     if (isManualSort) {
       return manualOrder ? orderItemsByPaths(visibleRows, manualOrder) : visibleRows;
     }
-    if (!isVirtualFolder || (!virtualSort && foldersFirst)) return visibleRows;
-    return sortBaseRows(visibleRows, virtualSort ?? [], foldersFirst);
-  }, [isManualSort, manualOrder, isVirtualFolder, virtualSort, foldersFirst, visibleRows]);
+    if (!isVirtualFolder || (virtualSort === null && foldersFirstOverride === null)) {
+      return visibleRows;
+    }
+    return sortBaseRows(visibleRows, activeSort, foldersFirst);
+  }, [
+    isManualSort,
+    manualOrder,
+    isVirtualFolder,
+    virtualSort,
+    foldersFirstOverride,
+    activeSort,
+    foldersFirst,
+    visibleRows,
+  ]);
+
+  const handleLayoutChange = (nextType: "cards" | "list") => {
+    setLayoutOverride(nextType);
+    if (isVirtualFolder) {
+      void patchFolderBase({ view_type: nextType }).catch((err: unknown) =>
+        setNotice(String(err)),
+      );
+    }
+  };
 
   const handleSortChange = (nextSort: BaseSort[]) => {
-    if (nextSort[0]?.property === "manual" && !isManualSort) {
-      setManualOrder((current) => current ?? displayRows.map((row) => row.path));
+    const switchingToManual = nextSort[0]?.property === "manual" && !isManualSort;
+    let nextManualPaths = manualOrder;
+    if (switchingToManual && !nextManualPaths) {
+      if (result?.manual_order?.length) {
+        const byName = new Map(visibleRows.map((row) => [basename(row.path), row.path]));
+        nextManualPaths = result.manual_order
+          .map((name) => byName.get(name))
+          .filter((p): p is string => Boolean(p));
+        for (const row of visibleRows) {
+          if (!nextManualPaths.includes(row.path)) {
+            nextManualPaths.push(row.path);
+          }
+        }
+      } else {
+        nextManualPaths = displayRows.map((row) => row.path);
+      }
+      setManualOrder(nextManualPaths);
     }
     if (isVirtualFolder) {
       setVirtualSort(nextSort);
+      const patchPayload = switchingToManual
+        ? {
+            sort: nextSort,
+            manual_order: (nextManualPaths ?? []).map(basename),
+          }
+        : { sort: nextSort };
+      void patchFolderBase(patchPayload).catch((err: unknown) =>
+        setNotice(String(err)),
+      );
       return;
     }
     void patch({ sort: nextSort.length ? nextSort : null }).catch((err: unknown) =>
       setNotice(String(err)),
     );
+  };
+
+  const handleToggleFoldersFirst = () => {
+    const next = !foldersFirst;
+    setFoldersFirstOverride(next);
+    if (isVirtualFolder) {
+      void patchFolderBase({ folders_first: next }).catch((err: unknown) =>
+        setNotice(String(err)),
+      );
+    }
+  };
+
+  const handleManualReorder = (nextPaths: string[]) => {
+    setManualOrder(nextPaths);
+    if (!isVirtualFolder) return;
+    const childNames = nextPaths.map(basename);
+    if (!isManualSort) {
+      const manualSort: BaseSort[] = [{ property: "manual", direction: "asc" }];
+      setVirtualSort(manualSort);
+      void patchFolderBase({
+        sort: manualSort,
+        manual_order: childNames,
+      }).catch((err: unknown) => setNotice(String(err)));
+      return;
+    }
+    void patchFolderBase({ manual_order: childNames }).catch((err: unknown) =>
+      setNotice(String(err)),
+    );
+  };
+
+  const handleResetToDefault = async () => {
+    setLayoutOverride(null);
+    setVirtualSort(null);
+    setManualOrder(null);
+    setFoldersFirstOverride(null);
+    await resetFolderBase();
+  };
+
+  const handleSaveAsBase = async () => {
+    const saved = await saveFolderAsBase();
+    setNotice(`Saved ${saved.path}`);
   };
 
   const viewData = result?.view_data ?? {};
@@ -248,7 +341,7 @@ export function BasesView({ tab }: ViewProps) {
         imageAspectRatio={typeof viewData.imageAspectRatio === "number" ? viewData.imageAspectRatio : 1}
         onRefresh={refresh}
         allowReorder={isManualSort}
-        onReorder={setManualOrder}
+        onReorder={handleManualReorder}
         onMoveToFolder={(sourcePath, targetFolderPath) =>
           void moveToFolder(sourcePath, targetFolderPath).catch((err: unknown) =>
             setNotice(String(err)),
@@ -299,11 +392,13 @@ export function BasesView({ tab }: ViewProps) {
         patch={patch}
         newItem={newItem}
         activeViewType={viewType}
-        onLayoutChange={setLayoutOverride}
+        onLayoutChange={handleLayoutChange}
         activeSort={activeSort}
         onSortChange={handleSortChange}
         foldersFirst={foldersFirst}
-        onToggleFoldersFirst={() => setFoldersFirst((current) => !current)}
+        onToggleFoldersFirst={handleToggleFoldersFirst}
+        onResetToDefault={handleResetToDefault}
+        onSaveAsBase={handleSaveAsBase}
         onNavigateFolder={navigateFolder}
         onCreateNote={createNoteInFolder}
         onCreateFolder={createSubfolder}

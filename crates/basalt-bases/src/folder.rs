@@ -3,7 +3,7 @@
 //! Evaluates immediate notes, assets, and immediate subfolders inside one
 //! folder without touching disk unless a `<folderName>.base` already exists.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use basalt_tables::{build_page_row_full, PageRow};
@@ -14,6 +14,63 @@ use crate::query::{
     evaluate_base, this_row, BaseError, BaseResult, BaseRowError, CandidateRow,
     FolderCandidateSummary,
 };
+
+/// Sort direction for persisted folder base state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, ts_rs::TS)]
+#[serde(rename_all = "lowercase")]
+pub enum FolderSortDirection {
+    Asc,
+    Desc,
+}
+
+/// Sort entry persisted for a `folder base` in `WorkspaceDb`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, ts_rs::TS)]
+pub struct FolderBaseSort {
+    pub property: String,
+    pub direction: FolderSortDirection,
+}
+
+/// Persisted per-folder customization for a `folder base` (ADR-0121).
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, ts_rs::TS)]
+pub struct FolderBaseState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub view_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub sort: Option<Vec<FolderBaseSort>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub folders_first: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub manual_order: Option<Vec<String>>,
+}
+
+impl FolderBaseState {
+    /// Whether this folder state carries any non-default customization.
+    pub fn is_empty(&self) -> bool {
+        self.view_type.is_none()
+            && self.sort.is_none()
+            && self.folders_first.is_none()
+            && self.manual_order.is_none()
+    }
+
+    pub(crate) fn is_manual_active(&self, effective_sort: &[crate::config::BaseSort]) -> bool {
+        if let Some(first) = effective_sort.first() {
+            return first.property == "manual";
+        }
+        self.sort.is_none() && self.manual_order.is_some()
+    }
+}
+
+/// Output of evaluating a `folder base` with persisted `WorkspaceDb` state.
+#[derive(Debug, Clone)]
+pub struct FolderBaseEvaluation {
+    pub result: BaseResult,
+    /// Present when `manual_order` contained stale child names that were lazily pruned.
+    pub pruned_manual_order: Option<Vec<String>>,
+}
 
 /// Default virtual view used when a folder has no `<folderName>.base` on disk.
 pub const DEFAULT_FOLDER_BASE: &str = "views:\n  - name: Default view\n    type: cards\n";
@@ -82,6 +139,41 @@ pub fn run_folder_base_with_search(
     page_size: usize,
     search: Option<&str>,
 ) -> Result<BaseResult, BaseError> {
+    let empty_subs = HashMap::new();
+    let eval = run_folder_base_with_state(
+        vault,
+        vault_root,
+        folder_path,
+        source,
+        exclude_path,
+        backing_base_path,
+        view_name,
+        page,
+        page_size,
+        search,
+        None,
+        &empty_subs,
+    )?;
+    Ok(eval.result)
+}
+
+/// Evaluate a `folder base` using persisted `WorkspaceDb` state for the folder
+/// and its immediate subfolders (for `FolderCard` `preview_children` ordering).
+#[allow(clippy::too_many_arguments)]
+pub fn run_folder_base_with_state(
+    vault: &Vault,
+    vault_root: Option<&Path>,
+    folder_path: &str,
+    source: Option<&str>,
+    exclude_path: Option<&str>,
+    backing_base_path: Option<&str>,
+    view_name: Option<&str>,
+    page: usize,
+    page_size: usize,
+    search: Option<&str>,
+    folder_state: Option<&FolderBaseState>,
+    subfolder_states: &HashMap<String, FolderBaseState>,
+) -> Result<FolderBaseEvaluation, BaseError> {
     let normalized = normalize_folder_path(folder_path);
     let effective_source = source.unwrap_or(DEFAULT_FOLDER_BASE);
     let mut this = this_row(vault, backing_base_path);
@@ -91,10 +183,18 @@ pub fn run_folder_base_with_search(
         this.backlinks = vault.backlink_sources(&this.path);
     }
 
-    let (candidates, errors) =
-        collect_folder_candidates(vault, vault_root, &normalized, exclude_path);
+    let (candidates, errors) = collect_folder_candidates(
+        vault,
+        vault_root,
+        &normalized,
+        exclude_path,
+        subfolder_states,
+    );
 
-    evaluate_base(
+    let (effective_state, pruned_manual_order) =
+        prune_folder_state(folder_state, &candidates);
+
+    let result = evaluate_base(
         effective_source,
         view_name,
         this,
@@ -104,7 +204,36 @@ pub fn run_folder_base_with_search(
         page_size,
         search,
         backing_base_path.map(str::to_string),
-    )
+        Some(&effective_state),
+    )?;
+    Ok(FolderBaseEvaluation {
+        result,
+        pruned_manual_order,
+    })
+}
+
+fn prune_folder_state(
+    folder_state: Option<&FolderBaseState>,
+    candidates: &[CandidateRow],
+) -> (FolderBaseState, Option<Vec<String>>) {
+    let Some(state) = folder_state else {
+        return (FolderBaseState::default(), None);
+    };
+    let Some(order) = &state.manual_order else {
+        return (state.clone(), None);
+    };
+    let existing: HashSet<&str> = candidates.iter().map(|c| c.row.file_name()).collect();
+    let pruned: Vec<String> = order
+        .iter()
+        .filter(|name| existing.contains(name.as_str()))
+        .cloned()
+        .collect();
+    if pruned.len() == order.len() {
+        return (state.clone(), None);
+    }
+    let mut next = state.clone();
+    next.manual_order = Some(pruned.clone());
+    (next, Some(pruned))
 }
 
 fn is_hidden_segment(name: &str) -> bool {
@@ -181,6 +310,7 @@ fn collect_folder_candidates(
     vault_root: Option<&Path>,
     normalized_folder: &str,
     exclude_path: Option<&str>,
+    subfolder_states: &HashMap<String, FolderBaseState>,
 ) -> (Vec<CandidateRow>, Vec<BaseRowError>) {
     let prefix = if normalized_folder.is_empty() {
         String::new()
@@ -274,7 +404,12 @@ fn collect_folder_candidates(
     }
 
     for (subdir_path, mut contents) in subdirs {
-        contents.files.sort_by(|a, b| natural_cmp(a, b));
+        sort_preview_files(
+            &mut contents.files,
+            subfolder_states.get(&subdir_path),
+            vault,
+            vault_root,
+        );
         let child_count = (contents.files.len() + contents.subdirs.len()) as u32;
         contents.files.truncate(3);
         candidates.push(CandidateRow {
@@ -293,6 +428,188 @@ fn collect_folder_candidates(
     }
 
     (candidates, errors)
+}
+
+fn child_name_of(path: &str) -> &str {
+    path.rsplit('/').next().unwrap_or(path)
+}
+
+fn title_of(path: &str) -> &str {
+    let base = child_name_of(path);
+    match base.rfind('.') {
+        Some(dot) if dot > 0 => &base[..dot],
+        _ => base,
+    }
+}
+
+fn ext_of(path: &str) -> &str {
+    let base = child_name_of(path);
+    match base.rfind('.') {
+        Some(dot) if dot > 0 => &base[dot + 1..],
+        _ => "",
+    }
+}
+
+fn file_timestamps(path: &str, vault: &Vault, vault_root: Option<&Path>) -> (Option<u64>, Option<u64>) {
+    if let Some((mtime, ctime)) = vault.get_timestamps(path) {
+        if mtime.is_some() || ctime.is_some() {
+            return (mtime, ctime);
+        }
+    }
+    vault_root
+        .map(|root| path_timestamps(&root.join(path)))
+        .unwrap_or((None, None))
+}
+
+fn sort_preview_files(
+    files: &mut [String],
+    sub_state: Option<&FolderBaseState>,
+    vault: &Vault,
+    vault_root: Option<&Path>,
+) {
+    let Some(state) = sub_state else {
+        files.sort_by(|a, b| natural_cmp(a, b));
+        return;
+    };
+    let primary = state.sort.as_ref().and_then(|s| s.first());
+    let is_manual = primary.is_some_and(|s| s.property == "manual")
+        || (state.sort.is_none() && state.manual_order.is_some());
+    if is_manual {
+        let positions: HashMap<&str, usize> = state
+            .manual_order
+            .as_deref()
+            .unwrap_or(&[])
+            .iter()
+            .enumerate()
+            .map(|(index, name)| (name.as_str(), index))
+            .collect();
+        files.sort_by(|a, b| {
+            let name_a = child_name_of(a);
+            let name_b = child_name_of(b);
+            match (positions.get(name_a), positions.get(name_b)) {
+                (Some(la), Some(rb)) => la.cmp(rb),
+                (Some(_), None) => std::cmp::Ordering::Less,
+                (None, Some(_)) => std::cmp::Ordering::Greater,
+                (None, None) => {
+                    natural_cmp(title_of(a), title_of(b)).then_with(|| natural_cmp(name_a, name_b))
+                }
+            }
+        });
+        return;
+    }
+
+    let Some(sort_entry) = primary else {
+        files.sort_by(|a, b| natural_cmp(a, b));
+        return;
+    };
+    let asc = matches!(sort_entry.direction, FolderSortDirection::Asc);
+    match sort_entry.property.as_str() {
+        "file.name" => {
+            files.sort_by(|a, b| {
+                let cmp = natural_cmp(title_of(a), title_of(b))
+                    .then_with(|| natural_cmp(child_name_of(a), child_name_of(b)));
+                if asc { cmp } else { cmp.reverse() }
+            });
+        }
+        "file.ext" => {
+            files.sort_by(|a, b| {
+                let cmp = natural_cmp(ext_of(a), ext_of(b)).then_with(|| natural_cmp(a, b));
+                if asc { cmp } else { cmp.reverse() }
+            });
+        }
+        "file.mtime" | "file.ctime" => {
+            let use_mtime = sort_entry.property == "file.mtime";
+            let times: HashMap<String, Option<u64>> = files
+                .iter()
+                .map(|path| {
+                    let (mtime, ctime) = file_timestamps(path, vault, vault_root);
+                    (path.clone(), if use_mtime { mtime } else { ctime })
+                })
+                .collect();
+            files.sort_by(|a, b| {
+                let ta = times.get(a).copied().flatten();
+                let tb = times.get(b).copied().flatten();
+                match (ta, tb) {
+                    (None, None) => natural_cmp(a, b),
+                    (None, Some(_)) => std::cmp::Ordering::Greater,
+                    (Some(_), None) => std::cmp::Ordering::Less,
+                    (Some(va), Some(vb)) => {
+                        let cmp = va.cmp(&vb);
+                        let ord = if asc { cmp } else { cmp.reverse() };
+                        ord.then_with(|| natural_cmp(a, b))
+                    }
+                }
+            });
+        }
+        _ => files.sort_by(|a, b| natural_cmp(a, b)),
+    }
+}
+
+/// Render an Obsidian-compatible `.base` YAML document for a `folder base`.
+pub fn render_folder_base_yaml(
+    folder_path: &str,
+    state: &FolderBaseState,
+) -> Result<String, BaseError> {
+    use serde_yaml_ng::{Mapping, Value};
+
+    let normalized = normalize_folder_path(folder_path);
+    let view_type = state
+        .view_type
+        .as_deref()
+        .filter(|vt| matches!(vt.to_ascii_lowercase().as_str(), "cards" | "list" | "table" | "kanban"))
+        .unwrap_or("cards");
+
+    let mut view = Mapping::new();
+    view.insert(
+        Value::String("name".to_string()),
+        Value::String("Default view".to_string()),
+    );
+    view.insert(
+        Value::String("type".to_string()),
+        Value::String(view_type.to_string()),
+    );
+
+    if let Some(sort) = &state.sort {
+        let non_manual: Vec<Value> = sort
+            .iter()
+            .filter(|entry| entry.property != "manual")
+            .map(|entry| {
+                let mut m = Mapping::new();
+                m.insert(
+                    Value::String("property".to_string()),
+                    Value::String(entry.property.clone()),
+                );
+                m.insert(
+                    Value::String("direction".to_string()),
+                    Value::String(
+                        match entry.direction {
+                            FolderSortDirection::Asc => "ASC",
+                            FolderSortDirection::Desc => "DESC",
+                        }
+                        .to_string(),
+                    ),
+                );
+                Value::Mapping(m)
+            })
+            .collect();
+        if !non_manual.is_empty() {
+            view.insert(Value::String("sort".to_string()), Value::Sequence(non_manual));
+        }
+    }
+
+    let escaped = normalized.replace('\\', "\\\\").replace('"', "\\\"");
+    let mut root = Mapping::new();
+    root.insert(
+        Value::String("filters".to_string()),
+        Value::String(format!("file.inFolder(\"{escaped}\")")),
+    );
+    root.insert(
+        Value::String("views".to_string()),
+        Value::Sequence(vec![Value::Mapping(view)]),
+    );
+
+    serde_yaml_ng::to_string(&Value::Mapping(root))
+        .map_err(|error| BaseError::Config(crate::config::BaseConfigError::Yaml(error.to_string())))
 }
 
 #[cfg(test)]
@@ -560,5 +877,124 @@ mod tests {
         assert!(serialized.get("preview_children").is_none());
 
         let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn manual_order_interleaves_folders_and_notes_appends_untracked_naturally_and_prunes_missing() {
+        let mut vault = Vault::new();
+        vault.add_note("proj/zeta.md", "# Zeta");
+        vault.add_note("proj/note10.md", "# 10");
+        vault.add_note("proj/note2.md", "# 2");
+        vault.add_note("proj/sub-a/inner.md", "# Inner A");
+        vault.add_note("proj/sub-b/inner.md", "# Inner B");
+
+        let state = FolderBaseState {
+            view_type: Some("list".to_string()),
+            sort: Some(vec![FolderBaseSort {
+                property: "manual".to_string(),
+                direction: FolderSortDirection::Asc,
+            }]),
+            folders_first: Some(true),
+            manual_order: Some(vec![
+                "zeta.md".to_string(),
+                "deleted.md".to_string(),
+                "sub-b".to_string(),
+            ]),
+        };
+
+        let eval = run_folder_base_with_state(
+            &vault,
+            None,
+            "proj",
+            None,
+            None,
+            None,
+            None,
+            0,
+            50,
+            None,
+            Some(&state),
+            &HashMap::new(),
+        )
+        .unwrap();
+
+        assert_eq!(eval.result.view_type, "list");
+        assert_eq!(
+            eval.pruned_manual_order.as_deref(),
+            Some(&["zeta.md".to_string(), "sub-b".to_string()][..])
+        );
+        let paths: Vec<&str> = eval.result.rows.iter().map(|r| r.path.as_str()).collect();
+        // Tracked first in manual_order (zeta.md, sub-b), then untracked in natural title order (note2, note10, sub-a)
+        assert_eq!(
+            paths,
+            vec![
+                "proj/zeta.md",
+                "proj/sub-b",
+                "proj/note2.md",
+                "proj/note10.md",
+                "proj/sub-a",
+            ]
+        );
+    }
+
+    #[test]
+    fn preview_children_respects_subfolder_saved_order() {
+        let mut vault = Vault::new();
+        vault.add_note("root/docs/alpha.md", "# Alpha");
+        vault.add_note("root/docs/beta.md", "# Beta");
+        vault.add_note("root/docs/gamma.md", "# Gamma");
+        vault.add_note("root/docs/zeta.md", "# Zeta");
+        vault.add_note("root/docs/nested/child.md", "# Nested");
+
+        let mut subfolder_states = HashMap::new();
+        subfolder_states.insert(
+            "root/docs".to_string(),
+            FolderBaseState {
+                sort: Some(vec![FolderBaseSort {
+                    property: "manual".to_string(),
+                    direction: FolderSortDirection::Asc,
+                }]),
+                manual_order: Some(vec![
+                    "nested".to_string(),
+                    "zeta.md".to_string(),
+                    "gamma.md".to_string(),
+                ]),
+                ..Default::default()
+            },
+        );
+
+        let eval = run_folder_base_with_state(
+            &vault,
+            None,
+            "root",
+            None,
+            None,
+            None,
+            None,
+            0,
+            50,
+            None,
+            None,
+            &subfolder_states,
+        )
+        .unwrap();
+
+        let docs = eval
+            .result
+            .rows
+            .iter()
+            .find(|r| r.path == "root/docs")
+            .expect("docs row");
+        assert_eq!(
+            docs.preview_children.as_deref(),
+            Some(
+                [
+                    "root/docs/zeta.md".to_string(),
+                    "root/docs/gamma.md".to_string(),
+                    "root/docs/alpha.md".to_string(),
+                ]
+                .as_slice()
+            )
+        );
     }
 }

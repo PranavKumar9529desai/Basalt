@@ -21,6 +21,8 @@ interface ToolbarProps {
   onSortChange?: (sort: BaseSort[]) => void;
   foldersFirst?: boolean;
   onToggleFoldersFirst?: () => void;
+  onResetToDefault?: () => Promise<void> | void;
+  onSaveAsBase?: () => Promise<void> | void;
   onNavigateFolder?: (folderUri: string, event?: ReactMouseEvent) => void;
   onCreateNote?: () => Promise<unknown> | void;
   onCreateFolder?: (name: string) => Promise<unknown> | void;
@@ -44,6 +46,8 @@ export function BasesToolbar({
   onSortChange,
   foldersFirst = true,
   onToggleFoldersFirst,
+  onResetToDefault,
+  onSaveAsBase,
   onNavigateFolder,
   onCreateNote,
   onCreateFolder,
@@ -64,6 +68,8 @@ export function BasesToolbar({
         onSortChange={onSortChange}
         foldersFirst={foldersFirst}
         onToggleFoldersFirst={onToggleFoldersFirst}
+        onResetToDefault={onResetToDefault}
+        onSaveAsBase={onSaveAsBase}
         onNavigateFolder={onNavigateFolder}
         onCreateNote={onCreateNote}
         onCreateFolder={onCreateFolder}
