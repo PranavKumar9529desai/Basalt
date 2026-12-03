@@ -165,7 +165,7 @@ function AssetBadgePlaceholder({ badge }: { badge: AssetBadgeDescriptor }) {
     <div
       data-note-preview={badge.kind}
       data-asset-badge={badge.kind}
-      className="flex h-full w-full flex-col items-center justify-center gap-2 bg-[var(--sat-surface-1)] p-3 text-[var(--sat-text-muted)]"
+      className="flex h-full w-full flex-col items-center justify-center gap-2 p-3 text-[var(--sat-text-muted)]"
     >
       {createElement(IconComponent, { className: "size-6 opacity-60", size: 24 })}
       <span
@@ -238,7 +238,7 @@ export function NotePreview({
     return (
       <div
         data-note-preview="image"
-        className="h-full w-full overflow-hidden bg-[var(--sat-surface-1)]"
+        className="h-full w-full overflow-hidden"
       >
         <img
           src={assetSrc}
