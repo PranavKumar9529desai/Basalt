@@ -1,4 +1,5 @@
 import { useState, type MouseEvent as ReactMouseEvent } from "react";
+import { commandService } from "@workspace/commands";
 import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
@@ -12,6 +13,12 @@ import {
   DropdownMenuTrigger,
 } from "@workspace/ui/components/ui/dropdown-menu";
 import { Input } from "@workspace/ui/components/ui/input";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@workspace/ui/components/ui/tooltip";
+import { cn } from "@workspace/ui/lib/utils";
 import { basename } from "@workspace/utils";
 import { useViewServices } from "@workspace/views";
 import { useNoteActions } from "../hooks/useNoteActions";
@@ -42,6 +49,10 @@ export interface FolderToolbarProps {
   onCreateFolder?: (name: string) => Promise<unknown> | void;
   onRefresh?: () => Promise<void> | void;
   onNotice: (message: string) => void;
+  canGoBack?: boolean;
+  canGoForward?: boolean;
+  onBack?: () => void;
+  onForward?: () => void;
 }
 
 export function FolderToolbar({
@@ -60,6 +71,10 @@ export function FolderToolbar({
   onCreateFolder,
   onRefresh,
   onNotice,
+  canGoBack,
+  canGoForward,
+  onBack,
+  onForward,
 }: FolderToolbarProps) {
   const services = useViewServices();
   const { openNote } = useNoteActions();
@@ -71,6 +86,28 @@ export function FolderToolbar({
   const primarySort = activeSort[0];
   const currentSortProperty = primarySort?.property ?? "file.name";
   const currentDirection = primarySort?.direction ?? "asc";
+  const resolvedCanGoBack =
+    canGoBack ?? commandService.isAvailable("tabs:navigate-back");
+  const resolvedCanGoForward =
+    canGoForward ?? commandService.isAvailable("tabs:navigate-forward");
+
+  const handleBack = () => {
+    if (!resolvedCanGoBack) return;
+    if (onBack) {
+      onBack();
+      return;
+    }
+    commandService.execute("tabs:navigate-back");
+  };
+
+  const handleForward = () => {
+    if (!resolvedCanGoForward) return;
+    if (onForward) {
+      onForward();
+      return;
+    }
+    commandService.execute("tabs:navigate-forward");
+  };
 
   const handleNavigate = (folderUri: string, event?: ReactMouseEvent) => {
     if (onNavigateFolder) {
@@ -106,6 +143,55 @@ export function FolderToolbar({
   return (
     <div className="shrink-0">
       <div className="flex h-9 items-center gap-2 border-b border-[var(--sat-layout-border)] px-3">
+        <div className="flex shrink-0 items-center gap-1">
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Back"
+                  disabled={!resolvedCanGoBack}
+                  onClick={handleBack}
+                  className={cn(
+                    "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
+                    !resolvedCanGoBack && "opacity-40 pointer-events-none",
+                  )}
+                >
+                  <Icon name="chevron-left" size={14} />
+                </Button>
+              }
+            />
+            <TooltipContent side="bottom">
+              <span>Back</span>
+            </TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Forward"
+                  disabled={!resolvedCanGoForward}
+                  onClick={handleForward}
+                  className={cn(
+                    "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
+                    !resolvedCanGoForward && "opacity-40 pointer-events-none",
+                  )}
+                >
+                  <Icon name="chevron-right" size={14} />
+                </Button>
+              }
+            />
+            <TooltipContent side="bottom">
+              <span>Forward</span>
+            </TooltipContent>
+          </Tooltip>
+        </div>
+
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <FolderBreadcrumbs folderPath={folderPath} onNavigate={handleNavigate} />
           {!searchOpen && result && (
