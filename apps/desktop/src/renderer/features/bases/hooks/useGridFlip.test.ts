@@ -43,7 +43,7 @@ function FlipHarness({
   disabled?: boolean;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  useGridFlip({ containerRef, keys, orderKey, disabled });
+  useGridFlip({ containerRef, orderKey: orderKey ?? keys.join("\u0000"), disabled });
 
   return createElement(
     "div",

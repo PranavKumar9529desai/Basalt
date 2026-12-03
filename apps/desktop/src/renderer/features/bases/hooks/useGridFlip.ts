@@ -8,6 +8,8 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
+import { prefersReducedMotion } from "@workspace/ui/lib/reducedMotion";
+import { DisposableStore } from "@workspace/utils";
 
 export const GRID_FLIP_TRANSITION =
   "transform 280ms cubic-bezier(0.22, 1, 0.36, 1)";
@@ -22,8 +24,7 @@ interface CardPosition {
 /** Configuration for {@link useGridFlip}. */
 export interface UseGridFlipOptions {
   containerRef: RefObject<HTMLElement | null>;
-  keys?: readonly string[];
-  orderKey?: string;
+  orderKey: string;
   disabled?: boolean;
 }
 
@@ -63,14 +64,6 @@ export interface UseGridCardDragOptions<T extends GridDragItem> {
   onMoveToFolder?: (sourcePath: string, targetFolderPath: string) => void;
 }
 
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
-
 /** Parse the current CSS 2D translation (in px) from a computed transform string. */
 export function parseTransformTranslate(transform: string): { tx: number; ty: number } {
   if (!transform || transform === "none") return { tx: 0, ty: 0 };
@@ -90,21 +83,6 @@ function clearFlipStyles(elements: Iterable<HTMLElement>): void {
   }
 }
 
-function resetFlipTransform(el: HTMLElement): void {
-  el.style.transition = "none";
-  el.style.transform = "";
-}
-
-function applyInvertedTransform(el: HTMLElement, dx: number, dy: number): void {
-  el.style.transition = "none";
-  el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
-}
-
-function playFlipTransition(el: HTMLElement): void {
-  el.style.transition = GRID_FLIP_TRANSITION;
-  el.style.transform = "";
-}
-
 function swallowClickAfterDrag(event: MouseEvent): void {
   event.preventDefault();
   event.stopPropagation();
@@ -112,24 +90,22 @@ function swallowClickAfterDrag(event: MouseEvent): void {
 
 function isCardControlTarget(target: EventTarget | null, cardRoot: HTMLElement): boolean {
   if (!(target instanceof Element)) return false;
-  let el: Element | null = target;
-  while (el && el !== cardRoot) {
-    if (el.matches("input, textarea, select, a, [contenteditable='true'], [data-no-card-drag]")) {
-      return true;
-    }
-    if (el.tagName === "BUTTON" || el.getAttribute("role") === "button") {
-      // The card's primary open trigger is the first child of `[data-note-card]`
-      // or `[data-folder-card]`; sibling/nested buttons are action controls.
-      const parent = el.parentElement;
-      const isCardPrimaryButton =
-        parent !== null &&
-        (parent.hasAttribute("data-note-card") || parent.hasAttribute("data-folder-card")) &&
-        parent.firstElementChild === el;
-      if (!isCardPrimaryButton) return true;
-    }
-    el = el.parentElement;
-  }
-  return false;
+  const control = target.closest(
+    "input, textarea, select, a, [contenteditable='true'], [data-no-card-drag]",
+  );
+  if (control && control !== cardRoot && cardRoot.contains(control)) return true;
+
+  const button = target.closest("button, [role='button']");
+  if (!button || button === cardRoot || !cardRoot.contains(button)) return false;
+
+  // The card's primary open trigger is the first child of `[data-note-card]`
+  // or `[data-folder-card]`; sibling/nested buttons are action controls.
+  const parent = button.parentElement;
+  const isCardPrimaryButton =
+    parent !== null &&
+    (parent.hasAttribute("data-note-card") || parent.hasAttribute("data-folder-card")) &&
+    parent.firstElementChild === button;
+  return !isCardPrimaryButton;
 }
 
 function hitTestGridCard(
@@ -189,12 +165,11 @@ function samePathOrder(a: readonly string[], b: readonly string[]): boolean {
 
 /**
  * Animates `[data-grid-card-key]` elements inside `containerRef` in 2D using
- * FLIP whenever `orderKey` (or `keys`) changes, skipping cleanly when
+ * FLIP whenever `orderKey` changes, skipping cleanly when
  * `prefers-reduced-motion: reduce` is active.
  */
 export function useGridFlip({
   containerRef,
-  keys,
   orderKey,
   disabled = false,
 }: UseGridFlipOptions): void {
@@ -204,7 +179,6 @@ export function useGridFlip({
     new Map(),
   );
   const pendingRafRef = useRef<number | null>(null);
-  const serializedOrder = orderKey ?? (keys ? keys.join("\u0000") : "");
 
   useEffect(() => {
     const activeElements = activeElementsRef.current;
@@ -248,7 +222,8 @@ export function useGridFlip({
       if (el.isConnected) {
         inFlightOffsets.set(el, parseTransformTranslate(window.getComputedStyle(el).transform));
       }
-      resetFlipTransform(el);
+      el.style.setProperty("transition", "none");
+      el.style.setProperty("transform", "");
     }
     activeElementsRef.current.clear();
 
@@ -274,7 +249,8 @@ export function useGridFlip({
       const dy = prev.top + (inFlight?.ty ?? 0) - relTop;
 
       if (Math.abs(dx) > 0.01 || Math.abs(dy) > 0.01) {
-        applyInvertedTransform(el, dx, dy);
+        el.style.transition = "none";
+        el.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
         activeElementsRef.current.add(el);
         animated.push(el);
       }
@@ -288,7 +264,8 @@ export function useGridFlip({
       // Flush inverted transforms before enabling the transition.
       void container.offsetHeight;
       for (const el of animated) {
-        playFlipTransition(el);
+        el.style.transition = GRID_FLIP_TRANSITION;
+        el.style.transform = "";
         const onTransitionEnd = (event: TransitionEvent) => {
           if (event.target !== el || event.propertyName !== "transform") return;
           el.removeEventListener("transitionend", onTransitionEnd);
@@ -300,7 +277,7 @@ export function useGridFlip({
         transitionHandlersRef.current.set(el, onTransitionEnd);
       }
     });
-  }, [containerRef, serializedOrder, disabled]);
+  }, [containerRef, orderKey, disabled]);
 }
 
 /**
@@ -470,21 +447,20 @@ export function useGridCardDrag<T extends GridDragItem>({
         if (session.active) selectEvent.preventDefault();
       };
 
-      window.addEventListener("pointermove", onPointerMove);
-      window.addEventListener("pointerup", onPointerUp);
-      window.addEventListener("pointercancel", onCancel);
-      window.addEventListener("blur", onCancel);
-      window.addEventListener("keydown", onKeyDown);
-      window.addEventListener("selectstart", onSelectStart);
+      const disposables = new DisposableStore();
+      const listeners: Array<readonly [keyof WindowEventMap, EventListener]> = [
+        ["pointermove", onPointerMove as EventListener],
+        ["pointerup", onPointerUp],
+        ["pointercancel", onCancel],
+        ["blur", onCancel],
+        ["keydown", onKeyDown as EventListener],
+        ["selectstart", onSelectStart],
+      ];
+      for (const [type, listener] of listeners) {
+        disposables.addEventListener(window, type, listener);
+      }
 
-      sessionCleanupRef.current = () => {
-        window.removeEventListener("pointermove", onPointerMove);
-        window.removeEventListener("pointerup", onPointerUp);
-        window.removeEventListener("pointercancel", onCancel);
-        window.removeEventListener("blur", onCancel);
-        window.removeEventListener("keydown", onKeyDown);
-        window.removeEventListener("selectstart", onSelectStart);
-      };
+      sessionCleanupRef.current = () => disposables.dispose();
     },
     [fallbackHeight, fallbackWidth, gridContainerRef, itemsPropKey],
   );

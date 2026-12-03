@@ -86,27 +86,36 @@ export function FolderToolbar({
   const primarySort = activeSort[0];
   const currentSortProperty = primarySort?.property ?? "file.name";
   const currentDirection = primarySort?.direction ?? "asc";
-  const resolvedCanGoBack =
-    canGoBack ?? commandService.isAvailable("tabs:navigate-back");
-  const resolvedCanGoForward =
-    canGoForward ?? commandService.isAvailable("tabs:navigate-forward");
+  const navButtons: Array<{
+    label: string;
+    icon: "chevron-left" | "chevron-right";
+    commandId: "tabs:navigate-back" | "tabs:navigate-forward";
+    enabled: boolean;
+    onClick?: () => void;
+  }> = [
+    {
+      label: "Back",
+      icon: "chevron-left",
+      commandId: "tabs:navigate-back",
+      enabled: canGoBack ?? commandService.isAvailable("tabs:navigate-back"),
+      onClick: onBack,
+    },
+    {
+      label: "Forward",
+      icon: "chevron-right",
+      commandId: "tabs:navigate-forward",
+      enabled: canGoForward ?? commandService.isAvailable("tabs:navigate-forward"),
+      onClick: onForward,
+    },
+  ];
 
-  const handleBack = () => {
-    if (!resolvedCanGoBack) return;
-    if (onBack) {
-      onBack();
+  const handleHistoryNav = (entry: (typeof navButtons)[number]) => {
+    if (!entry.enabled) return;
+    if (entry.onClick) {
+      entry.onClick();
       return;
     }
-    commandService.execute("tabs:navigate-back");
-  };
-
-  const handleForward = () => {
-    if (!resolvedCanGoForward) return;
-    if (onForward) {
-      onForward();
-      return;
-    }
-    commandService.execute("tabs:navigate-forward");
+    commandService.execute(entry.commandId);
   };
 
   const handleNavigate = (folderUri: string, event?: ReactMouseEvent) => {
@@ -144,52 +153,31 @@ export function FolderToolbar({
     <div className="shrink-0">
       <div className="flex h-9 items-center gap-2 border-b border-[var(--sat-layout-border)] px-3">
         <div className="flex shrink-0 items-center gap-1">
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="Back"
-                  disabled={!resolvedCanGoBack}
-                  onClick={handleBack}
-                  className={cn(
-                    "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
-                    !resolvedCanGoBack && "opacity-40 pointer-events-none",
-                  )}
-                >
-                  <Icon name="chevron-left" size={14} />
-                </Button>
-              }
-            />
-            <TooltipContent side="bottom">
-              <span>Back</span>
-            </TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-xs"
-                  aria-label="Forward"
-                  disabled={!resolvedCanGoForward}
-                  onClick={handleForward}
-                  className={cn(
-                    "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
-                    !resolvedCanGoForward && "opacity-40 pointer-events-none",
-                  )}
-                >
-                  <Icon name="chevron-right" size={14} />
-                </Button>
-              }
-            />
-            <TooltipContent side="bottom">
-              <span>Forward</span>
-            </TooltipContent>
-          </Tooltip>
+          {navButtons.map((entry) => (
+            <Tooltip key={entry.label}>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={entry.label}
+                    disabled={!entry.enabled}
+                    onClick={() => handleHistoryNav(entry)}
+                    className={cn(
+                      "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
+                      !entry.enabled && "opacity-40 pointer-events-none",
+                    )}
+                  >
+                    <Icon name={entry.icon} size={14} />
+                  </Button>
+                }
+              />
+              <TooltipContent side="bottom">
+                <span>{entry.label}</span>
+              </TooltipContent>
+            </Tooltip>
+          ))}
         </div>
 
         <div className="flex min-w-0 flex-1 items-center gap-2">

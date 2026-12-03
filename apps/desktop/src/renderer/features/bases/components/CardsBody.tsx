@@ -4,7 +4,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type MouseEvent as ReactMouseEvent,
 } from "react";
 import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
 import { Icon } from "@workspace/ui/components/icons";
@@ -46,47 +45,6 @@ export interface CardsBodyProps {
   onRefresh: () => Promise<void>;
   onReorder?: (orderedPaths: string[]) => void;
   onMoveToFolder?: (sourcePath: string, targetFolderPath: string) => void;
-}
-
-function renderCardContent({
-  row,
-  columns,
-  cardWidth,
-  imageProperty,
-  isDropTarget,
-  onOpen,
-  onOpenMenu,
-  onRefresh,
-}: {
-  row: BaseRow;
-  columns: BaseResult["columns"];
-  cardWidth: number;
-  imageProperty?: string;
-  isDropTarget: boolean;
-  onOpen: (path: string, event?: ReactMouseEvent) => void;
-  onOpenMenu: (row: BaseRow, anchor: HTMLElement) => void;
-  onRefresh: () => Promise<void>;
-}) {
-  return row.is_folder ? (
-    <FolderCard
-      row={row}
-      cardWidth={cardWidth}
-      onOpen={onOpen}
-      onOpenMenu={onOpenMenu}
-      onRefresh={onRefresh}
-      isDropTarget={isDropTarget}
-    />
-  ) : (
-    <NoteCard
-      row={row}
-      columns={columns}
-      cardWidth={cardWidth}
-      mtime={previewVersionFor(row)}
-      imageProperty={imageProperty}
-      onOpen={onOpen}
-      onOpenMenu={onOpenMenu}
-    />
-  );
 }
 
 export function CardsBody({
@@ -208,6 +166,28 @@ export function CardsBody({
 
   const draggedRow = dragState !== null ? rowsByPath.get(dragState.sourcePath) : undefined;
 
+  const renderCardContent = (row: BaseRow, isDropTarget = false) =>
+    row.is_folder ? (
+      <FolderCard
+        row={row}
+        cardWidth={actualCardWidth}
+        onOpen={openNote}
+        onOpenMenu={handleOpenMenu}
+        onRefresh={onRefresh}
+        isDropTarget={isDropTarget}
+      />
+    ) : (
+      <NoteCard
+        row={row}
+        columns={columns}
+        cardWidth={actualCardWidth}
+        mtime={previewVersionFor(row)}
+        imageProperty={effectiveImageProperty}
+        onOpen={openNote}
+        onOpenMenu={handleOpenMenu}
+      />
+    );
+
   if (rows.length === 0) {
     return (
       <div className="p-4 sat-type-compact text-[var(--sat-text-muted)]">No results.</div>
@@ -254,16 +234,7 @@ export function CardsBody({
                       }
                       style={{ aspectRatio: "5 / 6" }}
                     >
-                      {renderCardContent({
-                        row,
-                        columns,
-                        cardWidth: actualCardWidth,
-                        imageProperty: effectiveImageProperty,
-                        isDropTarget,
-                        onOpen: openNote,
-                        onOpenMenu: handleOpenMenu,
-                        onRefresh,
-                      })}
+                      {renderCardContent(row, isDropTarget)}
                     </div>
                   );
                 })}
@@ -290,16 +261,7 @@ export function CardsBody({
             ...(draggedRow.is_folder ? { filter: "drop-shadow(var(--sat-shadow-lg))" } : {}),
           }}
         >
-          {renderCardContent({
-            row: draggedRow,
-            columns,
-            cardWidth: actualCardWidth,
-            imageProperty: effectiveImageProperty,
-            isDropTarget: false,
-            onOpen: openNote,
-            onOpenMenu: handleOpenMenu,
-            onRefresh,
-          })}
+          {renderCardContent(draggedRow)}
         </div>
       )}
 

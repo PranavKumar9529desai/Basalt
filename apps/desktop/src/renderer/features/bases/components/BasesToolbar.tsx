@@ -25,6 +25,8 @@ interface ToolbarProps {
   onCreateNote?: () => Promise<unknown> | void;
   onCreateFolder?: (name: string) => Promise<unknown> | void;
   onRefresh?: () => Promise<void> | void;
+  canGoBack?: boolean;
+  canGoForward?: boolean;
 }
 
 export function BasesToolbar({
@@ -46,6 +48,8 @@ export function BasesToolbar({
   onCreateNote,
   onCreateFolder,
   onRefresh,
+  canGoBack,
+  canGoForward,
 }: ToolbarProps) {
   if (path && isFolderUri(path)) {
     return (
@@ -65,6 +69,8 @@ export function BasesToolbar({
         onCreateFolder={onCreateFolder}
         onRefresh={onRefresh}
         onNotice={onNotice}
+        canGoBack={canGoBack}
+        canGoForward={canGoForward}
       />
     );
   }

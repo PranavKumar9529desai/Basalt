@@ -7,7 +7,7 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from "@workspace/ui/components/ui/context-menu";
-import { folderPathFromUri, isFolderUri, useEventListener } from "@workspace/utils";
+import { isFolderUri, useEventListener } from "@workspace/utils";
 import type { ViewProps } from "@workspace/views";
 import { formatCell } from "../lib/formatCell";
 import { isEditableColumn, isEditableNotePath } from "../lib/table";
@@ -19,7 +19,6 @@ import { captureBasesClick, useNoteActions } from "../hooks/useNoteActions";
 import type { BaseCellValue, BaseGroup, BaseRow, BaseResult } from "../types";
 import { CellEditor } from "./CellEditor";
 import { BasesToolbar } from "./BasesToolbar";
-import { FolderToolbar } from "./FolderToolbar";
 import { BasesStatusBar } from "./BasesStatusBar";
 import { TableBody } from "./TableBody";
 import { CardsBody } from "./CardsBody";
@@ -269,41 +268,31 @@ export function BasesView({ tab }: ViewProps) {
         captureBasesClick(tab.id, folderPaths, event.nativeEvent);
       }}
     >
-      {isFolderUri(tab.path) ? (
-        <FolderToolbar
-          folderPath={folderPathFromUri(tab.path)}
-          result={result}
-          search={search}
-          onSearch={setSearch}
-          activeViewType={viewType}
-          onLayoutChange={setLayoutOverride}
-          activeSort={activeSort}
-          onSortChange={handleSortChange}
-          foldersFirst={foldersFirst}
-          onToggleFoldersFirst={() => setFoldersFirst((current) => !current)}
-          onNavigateFolder={navigateFolder}
-          onCreateNote={createNoteInFolder}
-          onCreateFolder={createSubfolder}
-          onRefresh={refresh}
-          onNotice={setNotice}
-          canGoBack={historyFlags.canGoBack}
-          canGoForward={historyFlags.canGoForward}
-        />
-      ) : (
-        <BasesToolbar
-          path={tab.path}
-          result={result}
-          search={search}
-          onSearch={setSearch}
-          onView={(nextView) => {
-            setLayoutOverride(null);
-            setView(nextView);
-          }}
-          onNotice={setNotice}
-          patch={patch}
-          newItem={newItem}
-        />
-      )}
+      <BasesToolbar
+        path={tab.path}
+        result={result}
+        search={search}
+        onSearch={setSearch}
+        onView={(nextView) => {
+          setLayoutOverride(null);
+          setView(nextView);
+        }}
+        onNotice={setNotice}
+        patch={patch}
+        newItem={newItem}
+        activeViewType={viewType}
+        onLayoutChange={setLayoutOverride}
+        activeSort={activeSort}
+        onSortChange={handleSortChange}
+        foldersFirst={foldersFirst}
+        onToggleFoldersFirst={() => setFoldersFirst((current) => !current)}
+        onNavigateFolder={navigateFolder}
+        onCreateNote={createNoteInFolder}
+        onCreateFolder={createSubfolder}
+        onRefresh={refresh}
+        canGoBack={historyFlags.canGoBack}
+        canGoForward={historyFlags.canGoForward}
+      />
 
       {notice && (
         <div className="shrink-0 border-b border-[var(--sat-state-warning)]/30 px-3 py-1 sat-type-compact text-[var(--sat-state-warning)]">

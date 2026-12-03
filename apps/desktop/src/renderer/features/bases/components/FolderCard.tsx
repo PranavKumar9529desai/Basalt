@@ -27,8 +27,6 @@ const PAPER_FAN = [
   "translateY(-22px) translateX(9px) rotate(4.5deg)",
 ] as const;
 
-const NOOP_REFRESH = async () => undefined;
-
 type FolderPreviewSlot =
   | { kind: "file"; path: string }
   | { kind: "folder"; path: string | null }
@@ -38,8 +36,8 @@ function mtimeForChild(path: string): string {
   return previewVersionFor({ path, cells: {}, group: null });
 }
 
-function isFolderChild(path: string, folderPaths?: ReadonlySet<string>): boolean {
-  return isFolderUri(path) || path.endsWith("/") || Boolean(folderPaths?.has(path));
+function isFolderChild(path: string): boolean {
+  return isFolderUri(path) || path.endsWith("/");
 }
 
 function folderTileLabel(path: string | null): string {
@@ -52,13 +50,12 @@ function folderTileLabel(path: string | null): string {
 function buildPreviewSlots(
   previewChildren: readonly string[],
   childCount: number,
-  folderPaths?: ReadonlySet<string>,
 ): FolderPreviewSlot[] {
   if (childCount === 0) return [{ kind: "blank" }];
 
   const slots: FolderPreviewSlot[] = [];
   for (const child of previewChildren.slice(0, PREVIEW_SLOTS)) {
-    if (isFolderChild(child, folderPaths)) {
+    if (isFolderChild(child)) {
       slots.push({ kind: "folder", path: child });
     } else {
       slots.push({ kind: "file", path: child });
@@ -114,9 +111,7 @@ export interface FolderCardProps {
   cardWidth: number;
   onOpen: (path: string, event?: ReactMouseEvent) => void;
   onOpenMenu: (row: BaseRow, anchor: HTMLElement) => void;
-  onRefresh?: () => Promise<void>;
-  onCreateNoteInFolder?: () => void | Promise<unknown>;
-  folderPaths?: ReadonlySet<string>;
+  onRefresh: () => Promise<void>;
   isDropTarget?: boolean;
 }
 
@@ -126,14 +121,12 @@ export function FolderCard({
   onOpen,
   onOpenMenu,
   onRefresh,
-  onCreateNoteInFolder,
-  folderPaths,
   isDropTarget = false,
 }: FolderCardProps) {
   const { createNoteInFolder } = useFolderBaseActions(
     "",
     folderUriFor(row.path),
-    onRefresh ?? NOOP_REFRESH,
+    onRefresh,
   );
   const label = formatCell(row.cells["file.name"]) || basename(row.path) || row.path;
   const previewChildren = row.preview_children ?? [];
@@ -145,7 +138,7 @@ export function FolderCard({
       ? "1 item"
       : `${childCount} items`;
 
-  const slots = buildPreviewSlots(previewChildren, childCount, folderPaths);
+  const slots = buildPreviewSlots(previewChildren, childCount);
   const layers = slots.map((slot, index) => ({ slot, index })).reverse();
   const previewWidth = Math.max(80, Math.round(cardWidth * PREVIEW_WIDTH_RATIO));
 
@@ -178,17 +171,8 @@ export function FolderCard({
         >
           {layers.map(({ slot, index }) => {
             const previewPath =
-              slot.kind === "file"
-                ? slot.path
-                : slot.kind === "folder" && slot.path !== null
-                  ? slot.path
-                  : undefined;
-            const slotKey =
-              slot.kind === "file"
-                ? slot.path
-                : slot.kind === "folder"
-                  ? `folder-${slot.path ?? index}`
-                  : `blank-${index}`;
+              slot.kind === "blank" ? undefined : (slot.path ?? undefined);
+            const slotKey = `${slot.kind}-${previewPath ?? index}`;
             const style = {
               "--paper-rest": PAPER_REST[index],
               "--paper-fan": PAPER_FAN[index],
@@ -235,11 +219,7 @@ export function FolderCard({
           className="border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]/90 text-[var(--sat-text-secondary)] shadow-sm backdrop-blur-sm hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
           onClick={(event) => {
             event.stopPropagation();
-            if (onCreateNoteInFolder) {
-              void Promise.resolve(onCreateNoteInFolder()).catch(() => undefined);
-            } else {
-              void createNoteInFolder().catch(() => undefined);
-            }
+            void createNoteInFolder().catch(() => undefined);
           }}
         >
           <Icon name="plus" className="size-3.5" />

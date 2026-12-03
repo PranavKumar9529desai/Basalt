@@ -99,7 +99,6 @@ export function FolderShape({
           style={{
             clipPath: `url(#${pocketClipId})`,
             backdropFilter: "blur(16px)",
-            WebkitBackdropFilter: "blur(16px)",
             background: isDropTarget ? POCKET_GLASS_DROP : POCKET_GLASS_DEFAULT,
           }}
         />

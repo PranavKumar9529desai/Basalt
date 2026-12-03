@@ -223,16 +223,11 @@ describe("FolderCard", () => {
     }
   });
 
-  it("re-queries the base after creating a note inside the folder and supports onCreateNoteInFolder", async () => {
+  it("re-queries the base after creating a note inside the folder", async () => {
     const onRefresh = vi.fn(async () => undefined);
-    const { container } = render(
-      <FolderCard
-        row={folderRow({ child_count: 1, preview_children: ["projects/alpha.md"] })}
-        cardWidth={220}
-        onOpen={vi.fn()}
-        onOpenMenu={vi.fn()}
-        onRefresh={onRefresh}
-      />,
+    const { container } = renderFolder(
+      folderRow({ child_count: 1, preview_children: ["projects/alpha.md"] }),
+      { onRefresh },
     );
 
     fireEvent.click(screen.getByRole("button", { name: "New note in projects" }));
@@ -240,17 +235,6 @@ describe("FolderCard", () => {
     await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
     expect(createNoteMock).toHaveBeenCalledWith({ parent: "projects" });
     expect(container.querySelector("[data-folder-card]")).not.toBeNull();
-
-    cleanup();
-
-    const onCreateNoteInFolder = vi.fn();
-    renderFolder(
-      folderRow({ child_count: 1, preview_children: ["projects/alpha.md"] }),
-      { onCreateNoteInFolder },
-    );
-    fireEvent.click(screen.getByRole("button", { name: "New note in projects" }));
-    expect(onCreateNoteInFolder).toHaveBeenCalledTimes(1);
-    expect(createNoteMock).toHaveBeenCalledTimes(1);
   });
 
   it("routes a plain click in place and forwards Cmd/Ctrl for a new tab", () => {
