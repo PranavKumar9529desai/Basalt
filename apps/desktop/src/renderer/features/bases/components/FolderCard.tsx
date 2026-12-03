@@ -35,11 +35,11 @@ function BlankSheet() {
   return (
     <div
       data-folder-blank="true"
-      className="flex h-full w-full flex-col justify-center gap-2 bg-[var(--sat-surface-1)] px-3 opacity-50"
+      className="flex h-full w-full flex-col justify-center gap-2 bg-[var(--sat-surface-3)] px-3 opacity-50"
     >
-      <span className="h-1.5 w-3/4 rounded bg-[var(--sat-surface-3)]" />
-      <span className="h-1.5 w-full rounded bg-[var(--sat-surface-3)]" />
-      <span className="h-1.5 w-2/3 rounded bg-[var(--sat-surface-3)]" />
+      <span className="h-1.5 w-3/4 rounded bg-[var(--sat-surface-1)]" />
+      <span className="h-1.5 w-full rounded bg-[var(--sat-surface-1)]" />
+      <span className="h-1.5 w-2/3 rounded bg-[var(--sat-surface-1)]" />
     </div>
   );
 }
@@ -48,7 +48,7 @@ function FolderTile({ path }: { path: string | null }) {
   return (
     <div
       data-folder-folder-tile="true"
-      className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-[var(--sat-surface-1)] p-2 text-[var(--sat-text-muted)]"
+      className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-[var(--sat-surface-3)] p-2 text-[var(--sat-text-muted)]"
     >
       <Icon name="folder" className="size-5 shrink-0" />
       <span className="w-full truncate text-center sat-type-micro">
@@ -139,7 +139,7 @@ export function FolderCard({
                 data-folder-paper={index}
                 data-folder-preview-path={previewPath}
                 className={cn(
-                  "absolute inset-x-[10%] bottom-[8%] top-[12%] overflow-hidden rounded-[var(--sat-radius-lg)] border bg-[var(--sat-surface-1)] shadow-[var(--sat-shadow-md)] [transform:var(--paper-rest)] transition-[transform,border-color] duration-200 ease-out motion-reduce:transition-none",
+                  "absolute inset-x-[10%] bottom-[8%] top-[12%] overflow-hidden rounded-[var(--sat-radius-lg)] border bg-[var(--sat-surface-3)] shadow-[var(--sat-shadow-md)] [transform:var(--paper-rest)] transition-[transform,border-color] duration-200 ease-out motion-reduce:transition-none",
                   isDropTarget
                     ? "border-[var(--sat-accent-primary)] motion-safe:[transform:var(--paper-fan)]"
                     : "border-[var(--sat-layout-border)] motion-safe:group-hover:[transform:var(--paper-fan)]",
