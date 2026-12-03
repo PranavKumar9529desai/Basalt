@@ -36,12 +36,14 @@ export function CardsBody({
   cardSize,
   imageProperty,
   imageAspectRatio,
+  onRefresh,
 }: {
   rows: BaseRow[];
   columns: BaseResult["columns"];
   cardSize?: number;
   imageProperty?: string;
   imageAspectRatio: number;
+  onRefresh: () => Promise<void>;
 }) {
   const { openNote } = useNoteActions();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -74,14 +76,6 @@ export function CardsBody({
   const cardHeight = Math.round((actualCardWidth * 6) / 5);
   const rowStride = cardHeight + gridGap;
   const rowCount = Math.ceil(rows.length / columnCount);
-  const folderPaths = useMemo(
-    () =>
-      new Set(
-        rows.filter((row) => row.is_folder).map((row) => row.path),
-      ),
-    [rows],
-  );
-
   const observeElementRect = useCallback(
     (
       instance: Virtualizer<HTMLDivElement, Element>,
@@ -177,9 +171,9 @@ export function CardsBody({
                       key={row.path}
                       row={row}
                       cardWidth={actualCardWidth}
-                      folderPaths={folderPaths}
                       onOpen={openNote}
                       onOpenMenu={handleOpenMenu}
+                      onRefresh={onRefresh}
                     />
                   ) : (
                     <NoteCard

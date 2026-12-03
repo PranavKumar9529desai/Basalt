@@ -32,6 +32,8 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   };
 });
 
+const noRefresh = async () => undefined;
+
 const COLUMNS: BaseResult["columns"] = [
   { id: "file.name", name: "File name", kind: "text" },
   { id: "file.mtime", name: "Modified", kind: "date" },
@@ -133,6 +135,7 @@ describe("CardsBody", () => {
         rows={rows}
         columns={COLUMNS}
         imageAspectRatio={1}
+        onRefresh={noRefresh}
       />,
     );
 
@@ -175,6 +178,7 @@ describe("CardsBody", () => {
         rows={[makeRow("notes/blank.md", "blank")]}
         columns={COLUMNS}
         imageAspectRatio={1}
+        onRefresh={noRefresh}
       />,
     );
 
@@ -199,6 +203,7 @@ describe("CardsBody", () => {
         columns={COLUMNS}
         imageProperty="cover"
         imageAspectRatio={1.5}
+        onRefresh={noRefresh}
       />,
     );
 
@@ -223,6 +228,7 @@ describe("CardsBody", () => {
         rows={rows}
         columns={COLUMNS}
         imageAspectRatio={1}
+        onRefresh={noRefresh}
       />,
     );
 
@@ -249,7 +255,7 @@ describe("CardsBody", () => {
     });
 
     const { rerender } = render(
-      <CardsBody rows={[rowV1]} columns={COLUMNS} imageAspectRatio={1} />,
+      <CardsBody rows={[rowV1]} columns={COLUMNS} imageAspectRatio={1} onRefresh={noRefresh} />,
     );
 
     await waitFor(() => {
@@ -257,8 +263,8 @@ describe("CardsBody", () => {
     });
 
     // Unmount and remount with identical path + mtime -> cache hit, no new IPC.
-    rerender(<CardsBody rows={[]} columns={COLUMNS} imageAspectRatio={1} />);
-    rerender(<CardsBody rows={[rowV1]} columns={COLUMNS} imageAspectRatio={1} />);
+    rerender(<CardsBody rows={[]} columns={COLUMNS} imageAspectRatio={1} onRefresh={noRefresh} />);
+    rerender(<CardsBody rows={[rowV1]} columns={COLUMNS} imageAspectRatio={1} onRefresh={noRefresh} />);
 
     expect(openNoteIpcMock).toHaveBeenCalledTimes(1);
 
@@ -267,7 +273,7 @@ describe("CardsBody", () => {
     const rowV2 = makeRow("notes/cached.md", "cached", {
       "file.mtime": { type: "datetime", value: "2026-06-01T11:00:00Z" },
     });
-    rerender(<CardsBody rows={[rowV2]} columns={COLUMNS} imageAspectRatio={1} />);
+    rerender(<CardsBody rows={[rowV2]} columns={COLUMNS} imageAspectRatio={1} onRefresh={noRefresh} />);
 
     await waitFor(() => {
       expect(openNoteIpcMock).toHaveBeenCalledTimes(2);
@@ -282,6 +288,7 @@ describe("CardsBody", () => {
         rows={[makeRow("notes/alpha.md", "alpha")]}
         columns={COLUMNS}
         imageAspectRatio={1}
+        onRefresh={noRefresh}
       />,
     );
 

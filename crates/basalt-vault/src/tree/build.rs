@@ -298,7 +298,7 @@ fn insert_disk_dirs(node: &mut DirEntry, disk_path: &Path) {
     }
 }
 /// Case-insensitive natural ordering comparator matching JS `numeric: true, sensitivity: 'base'`.
-fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     let mut a_bytes = a.as_bytes();
     let mut b_bytes = b.as_bytes();
 

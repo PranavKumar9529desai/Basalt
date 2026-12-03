@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
 use basalt_tables::{build_page_row_full, PageRow};
-use basalt_vault::tree::path_timestamps;
+use basalt_vault::tree::{natural_cmp, path_timestamps};
 use basalt_vault::Vault;
 
 use crate::query::{
@@ -117,51 +117,6 @@ struct SubdirContents {
     ctime: Option<u64>,
     files: Vec<String>,
     subdirs: HashSet<String>,
-}
-
-/// Case-insensitive natural ordering comparator matching JS `numeric: true, sensitivity: 'base'`.
-fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
-    let mut a_bytes = a.as_bytes();
-    let mut b_bytes = b.as_bytes();
-
-    while !a_bytes.is_empty() && !b_bytes.is_empty() {
-        if a_bytes[0].is_ascii_digit() && b_bytes[0].is_ascii_digit() {
-            let a_end = a_bytes
-                .iter()
-                .position(|c| !c.is_ascii_digit())
-                .unwrap_or(a_bytes.len());
-            let b_end = b_bytes
-                .iter()
-                .position(|c| !c.is_ascii_digit())
-                .unwrap_or(b_bytes.len());
-            let a_num = std::str::from_utf8(&a_bytes[..a_end])
-                .unwrap_or("0")
-                .parse::<u64>()
-                .unwrap_or(0);
-            let b_num = std::str::from_utf8(&b_bytes[..b_end])
-                .unwrap_or("0")
-                .parse::<u64>()
-                .unwrap_or(0);
-            match a_num.cmp(&b_num) {
-                std::cmp::Ordering::Equal => {
-                    a_bytes = &a_bytes[a_end..];
-                    b_bytes = &b_bytes[b_end..];
-                }
-                ord => return ord,
-            }
-        } else {
-            let a_char = a_bytes[0].to_ascii_lowercase();
-            let b_char = b_bytes[0].to_ascii_lowercase();
-            match a_char.cmp(&b_char) {
-                std::cmp::Ordering::Equal => {
-                    a_bytes = &a_bytes[1..];
-                    b_bytes = &b_bytes[1..];
-                }
-                ord => return ord,
-            }
-        }
-    }
-    a_bytes.len().cmp(&b_bytes.len())
 }
 
 fn record_subdir_entry(

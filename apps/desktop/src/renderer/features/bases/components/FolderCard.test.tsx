@@ -1,8 +1,25 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installViewServices, type ViewServices } from "@workspace/views";
 import type { BaseRow } from "../types";
 import { FolderCard } from "./FolderCard";
+
+const { createNoteMock } = vi.hoisted(() => ({ createNoteMock: vi.fn() }));
+
+vi.mock("@workspace/platform", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@workspace/platform")>();
+  return {
+    ...original,
+    queries: {
+      ...original.queries,
+      create_untitled_note: (args: unknown) =>
+        createNoteMock(args).then(() => ({
+          ok: true,
+          value: { path: "projects/Untitled.md" },
+        })),
+    },
+  };
+});
 
 vi.mock("./NotePreview", () => ({
   NotePreview: ({ path }: { path: string }) => (
@@ -22,10 +39,7 @@ function folderRow(overrides: Partial<BaseRow> = {}): BaseRow {
   };
 }
 
-function renderFolder(
-  row: BaseRow,
-  folderPaths?: ReadonlySet<string>,
-): {
+function renderFolder(row: BaseRow): {
   container: HTMLElement;
   onOpen: ReturnType<typeof vi.fn>;
   onOpenMenu: ReturnType<typeof vi.fn>;
@@ -36,9 +50,9 @@ function renderFolder(
     <FolderCard
       row={row}
       cardWidth={220}
-      folderPaths={folderPaths}
       onOpen={onOpen}
       onOpenMenu={onOpenMenu}
+      onRefresh={async () => undefined}
     />,
   );
   return { container, onOpen, onOpenMenu };
@@ -46,6 +60,8 @@ function renderFolder(
 
 describe("FolderCard", () => {
   beforeEach(() => {
+    createNoteMock.mockReset();
+    createNoteMock.mockResolvedValue(undefined);
     installViewServices({
       openNote: vi.fn(),
       resolveAsset: (target: string) => `asset://localhost/vault/${target}`,
@@ -106,19 +122,23 @@ describe("FolderCard", () => {
     expect(container.querySelectorAll("[data-note-preview-stub]")).toHaveLength(0);
   });
 
-  it("renders a folder tile instead of a preview when a child is a folder", () => {
-    const { container } = renderFolder(
-      folderRow({
-        child_count: 1,
-        preview_children: ["projects/sub"],
-      }),
-      new Set(["projects/sub"]),
+  it("re-queries the base after creating a note inside the folder", async () => {
+    const onRefresh = vi.fn(async () => undefined);
+    const { container } = render(
+      <FolderCard
+        row={folderRow({ child_count: 1, preview_children: ["projects/alpha.md"] })}
+        cardWidth={220}
+        onOpen={vi.fn()}
+        onOpenMenu={vi.fn()}
+        onRefresh={onRefresh}
+      />,
     );
 
-    const tile = container.querySelector("[data-folder-folder-tile]");
-    expect(tile).not.toBeNull();
-    expect(tile?.textContent).toContain("sub");
-    expect(container.querySelectorAll("[data-note-preview-stub]")).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "New note in projects" }));
+
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+    expect(createNoteMock).toHaveBeenCalledWith({ parent: "projects" });
+    expect(container.querySelector("[data-folder-card]")).not.toBeNull();
   });
 
   it("routes a plain click in place and forwards Cmd/Ctrl for a new tab", () => {

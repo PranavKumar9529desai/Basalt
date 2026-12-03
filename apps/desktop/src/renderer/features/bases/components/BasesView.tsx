@@ -221,6 +221,7 @@ export function BasesView({ tab }: ViewProps) {
         cardSize={typeof viewData.cardSize === "number" ? viewData.cardSize : undefined}
         imageProperty={imageProperty}
         imageAspectRatio={typeof viewData.imageAspectRatio === "number" ? viewData.imageAspectRatio : 1}
+        onRefresh={refresh}
       />
     ) : viewType === "list" ? (
       <ListBody

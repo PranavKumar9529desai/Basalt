@@ -2,7 +2,7 @@ import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
 import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import { basename } from "@workspace/ui";
-import { folderUriFor, isFolderUri } from "@workspace/utils";
+import { folderUriFor } from "@workspace/utils";
 import { useFolderBaseActions } from "../hooks/useFolderBaseActions";
 import { formatCell } from "../lib/formatCell";
 import { previewVersionFor } from "../lib/previewCache";
@@ -24,14 +24,8 @@ const PAPER_FAN = [
   "translateY(-24px) rotate(3deg)",
 ] as const;
 
-const refreshTreeOnly = async () => {};
-
 function mtimeForChild(path: string): string {
   return previewVersionFor({ path, cells: {}, group: null });
-}
-
-function childName(path: string): string {
-  return basename(path) || path;
 }
 
 function BlankSheet() {
@@ -47,39 +41,25 @@ function BlankSheet() {
   );
 }
 
-function FolderTile({ path }: { path: string }) {
-  return (
-    <div
-      data-folder-folder-tile="true"
-      className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-[var(--sat-surface-1)] p-2 text-[var(--sat-text-muted)]"
-    >
-      <Icon name="folder" className="size-5 shrink-0" />
-      <span className="w-full truncate text-center sat-type-micro">
-        {childName(path)}
-      </span>
-    </div>
-  );
-}
-
 export interface FolderCardProps {
   row: BaseRow;
   cardWidth: number;
-  folderPaths?: ReadonlySet<string>;
   onOpen: (path: string, event?: ReactMouseEvent) => void;
   onOpenMenu: (row: BaseRow, anchor: HTMLElement) => void;
+  onRefresh: () => Promise<void>;
 }
 
 export function FolderCard({
   row,
   cardWidth,
-  folderPaths,
   onOpen,
   onOpenMenu,
+  onRefresh,
 }: FolderCardProps) {
   const { createNoteInFolder } = useFolderBaseActions(
     "",
     folderUriFor(row.path),
-    refreshTreeOnly,
+    onRefresh,
   );
   const label = formatCell(row.cells["file.name"]) || basename(row.path) || row.path;
   const previewChildren = row.preview_children ?? [];
@@ -123,8 +103,6 @@ export function FolderCard({
               transitionDelay: `${index * 35}ms`,
               zIndex: 30 - index,
             } as CSSProperties;
-            const folderChild =
-              child !== null && (isFolderUri(child) || Boolean(folderPaths?.has(child)));
             return (
               <div
                 key={child ?? `blank-${index}`}
@@ -135,8 +113,6 @@ export function FolderCard({
               >
                 {child === null ? (
                   <BlankSheet />
-                ) : folderChild ? (
-                  <FolderTile path={child} />
                 ) : (
                   <NotePreview
                     path={child}

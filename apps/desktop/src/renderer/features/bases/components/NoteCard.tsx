@@ -84,7 +84,7 @@ export function NoteCard({
       >
         <div
           data-note-card-header=""
-          className="flex shrink-0 items-start gap-1.5 px-3 pb-1.5 pt-2.5"
+          className="flex shrink-0 items-start gap-1.5 px-3 pb-1.5 pt-2.5 pr-8"
         >
           <CardIcon
             className="mt-0.5 size-3.5 shrink-0 text-[var(--sat-text-muted)]"
