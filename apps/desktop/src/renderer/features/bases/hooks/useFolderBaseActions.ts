@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { expectSuccess, queries } from "@workspace/platform";
-import { folderPathFromUri, isFolderUri } from "@workspace/utils";
+import { basename, folderPathFromUri, isFolderUri, joinPath } from "@workspace/utils";
 import { useViewServices } from "@workspace/views";
 import { useNoteActions } from "./useNoteActions";
 
@@ -45,6 +45,22 @@ export function useFolderBaseActions(
     [services, refresh],
   );
 
+  const moveToFolder = useCallback(
+    async (sourcePath: string, targetFolderPath: string) => {
+      const nextPath = joinPath(targetFolderPath, basename(sourcePath));
+      if (nextPath === sourcePath) return;
+      await queries
+        .move_paths({
+          source_paths: [sourcePath],
+          destination_rel_path: targetFolderPath || null,
+        })
+        .then(expectSuccess);
+      await services.refreshVaultTree?.();
+      await refresh();
+    },
+    [services, refresh],
+  );
+
   const navigateFolder = useCallback(
     (folderUri: string, event?: React.MouseEvent) => {
       const mode =
@@ -65,6 +81,7 @@ export function useFolderBaseActions(
     createNoteInFolder,
     createSubfolder,
     deleteEntry,
+    moveToFolder,
     navigateFolder,
   };
 }

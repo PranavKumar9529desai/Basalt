@@ -39,6 +39,21 @@ const COLUMNS: BaseResult["columns"] = [
   { id: "file.mtime", name: "Modified", kind: "date" },
 ];
 
+function mockCardRect(el: HTMLElement, left: number, top = 16) {
+  el.getBoundingClientRect = () =>
+    ({
+      x: left,
+      y: top,
+      left,
+      top,
+      width: 220,
+      height: 264,
+      right: left + 220,
+      bottom: top + 264,
+      toJSON: () => ({}),
+    }) as DOMRect;
+}
+
 function makeRow(
   path: string,
   name: string,
@@ -330,6 +345,7 @@ describe("CardsBody", () => {
         columns={COLUMNS}
         imageAspectRatio={1}
         onRefresh={noRefresh}
+        allowReorder
         onReorder={onReorder}
       />,
     );
@@ -386,6 +402,7 @@ describe("CardsBody", () => {
         columns={COLUMNS}
         imageAspectRatio={1}
         onRefresh={noRefresh}
+        allowReorder
         onReorder={onReorder}
       />,
     );
@@ -394,24 +411,9 @@ describe("CardsBody", () => {
     const cardB = container.querySelector('[data-grid-card-key="notes/b.md"]') as HTMLElement;
     const cardC = container.querySelector('[data-grid-card-key="notes/c.md"]') as HTMLElement;
 
-    const mockRect = (el: HTMLElement, left: number, top = 16) => {
-      el.getBoundingClientRect = () =>
-        ({
-          x: left,
-          y: top,
-          left,
-          top,
-          width: 220,
-          height: 264,
-          right: left + 220,
-          bottom: top + 264,
-          toJSON: () => ({}),
-        }) as DOMRect;
-    };
-
-    mockRect(cardA, 16);
-    mockRect(cardB, 252);
-    mockRect(cardC, 488);
+    mockCardRect(cardA, 16);
+    mockCardRect(cardB, 252);
+    mockCardRect(cardC, 488);
 
     // Start drag on cardA at (50, 50) -> move over cardB at (300, 60).
     fireEvent.pointerDown(cardA, { button: 0, clientX: 50, clientY: 50 });
@@ -461,6 +463,7 @@ describe("CardsBody", () => {
         columns={COLUMNS}
         imageAspectRatio={1}
         onRefresh={noRefresh}
+        allowReorder
         onReorder={onReorder}
         onMoveToFolder={onMoveToFolder}
       />,
@@ -476,24 +479,9 @@ describe("CardsBody", () => {
       '[data-grid-card-key="notes/alpha.md"]',
     ) as HTMLElement;
 
-    const mockRect = (el: HTMLElement, left: number, top = 16) => {
-      el.getBoundingClientRect = () =>
-        ({
-          x: left,
-          y: top,
-          left,
-          top,
-          width: 220,
-          height: 264,
-          right: left + 220,
-          bottom: top + 264,
-          toJSON: () => ({}),
-        }) as DOMRect;
-    };
-
-    mockRect(folderProjects, 16);
-    mockRect(folderArchive, 260);
-    mockRect(noteAlpha, 504);
+    mockCardRect(folderProjects, 16);
+    mockCardRect(folderArchive, 260);
+    mockCardRect(noteAlpha, 504);
 
     // Drag noteAlpha over folderProjects -> activates magnetic drop target without displacing folder.
     fireEvent.pointerDown(noteAlpha, { button: 0, clientX: 540, clientY: 60 });
@@ -547,6 +535,7 @@ describe("CardsBody", () => {
         columns={COLUMNS}
         imageAspectRatio={1}
         onRefresh={noRefresh}
+        allowReorder
       />,
     );
 
@@ -560,24 +549,9 @@ describe("CardsBody", () => {
       '[data-grid-card-key="notes/beta.md"]',
     ) as HTMLElement;
 
-    const mockRect = (el: HTMLElement, left: number) => {
-      el.getBoundingClientRect = () =>
-        ({
-          x: left,
-          y: 16,
-          left,
-          top: 16,
-          width: 220,
-          height: 264,
-          right: left + 220,
-          bottom: 280,
-          toJSON: () => ({}),
-        }) as DOMRect;
-    };
-
-    mockRect(folderProjects, 16);
-    mockRect(noteAlpha, 260);
-    mockRect(noteBeta, 504);
+    mockCardRect(folderProjects, 16);
+    mockCardRect(noteAlpha, 260);
+    mockCardRect(noteBeta, 504);
 
     // Drag noteAlpha over noteBeta, then cancel with Escape -> restores original order.
     fireEvent.pointerDown(noteAlpha, { button: 0, clientX: 300, clientY: 50 });
@@ -600,5 +574,64 @@ describe("CardsBody", () => {
         el.getAttribute("data-grid-card-key"),
       ),
     ).toEqual(["projects", "notes/beta.md", "notes/alpha.md"]);
+  });
+
+  it("keeps allowReorder disabled by default while still supporting drop onto FolderCard", () => {
+    openNoteIpcMock.mockResolvedValue("# Card");
+    const onReorder = vi.fn();
+    const onMoveToFolder = vi.fn();
+
+    const rows = [
+      makeRow("projects", "projects", {}, true),
+      makeRow("notes/alpha.md", "alpha"),
+      makeRow("notes/beta.md", "beta"),
+    ];
+
+    const { container } = render(
+      <CardsBody
+        rows={rows}
+        columns={COLUMNS}
+        imageAspectRatio={1}
+        onRefresh={noRefresh}
+        onReorder={onReorder}
+        onMoveToFolder={onMoveToFolder}
+      />,
+    );
+
+    const folderProjects = container.querySelector(
+      '[data-grid-card-key="projects"]',
+    ) as HTMLElement;
+    const noteAlpha = container.querySelector(
+      '[data-grid-card-key="notes/alpha.md"]',
+    ) as HTMLElement;
+    const noteBeta = container.querySelector(
+      '[data-grid-card-key="notes/beta.md"]',
+    ) as HTMLElement;
+
+    mockCardRect(folderProjects, 16);
+    mockCardRect(noteAlpha, 260);
+    mockCardRect(noteBeta, 504);
+
+    // Dragging noteAlpha over noteBeta does not reorder when allowReorder is false.
+    fireEvent.pointerDown(noteAlpha, { button: 0, clientX: 300, clientY: 50 });
+    fireEvent.pointerMove(window, { clientX: 540, clientY: 50 });
+    expect(
+      Array.from(container.querySelectorAll("[data-grid-card-key]")).map((el) =>
+        el.getAttribute("data-grid-card-key"),
+      ),
+    ).toEqual(["projects", "notes/alpha.md", "notes/beta.md"]);
+    fireEvent.pointerUp(window, { clientX: 540, clientY: 50 });
+    expect(onReorder).not.toHaveBeenCalled();
+
+    // Dragging noteAlpha over folderProjects still highlights and calls onMoveToFolder.
+    fireEvent.pointerDown(noteAlpha, { button: 0, clientX: 300, clientY: 50 });
+    fireEvent.pointerMove(window, { clientX: 100, clientY: 80 });
+    expect(
+      container.querySelector('[data-folder-card="projects"]')?.getAttribute(
+        "data-drop-target",
+      ),
+    ).toBe("true");
+    fireEvent.pointerUp(window, { clientX: 100, clientY: 80 });
+    expect(onMoveToFolder).toHaveBeenCalledWith("notes/alpha.md", "projects");
   });
 });

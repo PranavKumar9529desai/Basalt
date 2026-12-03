@@ -40,6 +40,19 @@ export function FolderShape({
   const rawId = useId();
   const pocketClipId = `folder-pocket-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
 
+  const outlinePathProps = {
+    stroke: isDropTarget
+      ? "var(--sat-accent-primary)"
+      : "var(--sat-layout-border)",
+    strokeWidth: isDropTarget ? 1.5 : 1,
+    vectorEffect: "non-scaling-stroke" as const,
+    className: cn(
+      "transition-colors duration-200 motion-reduce:transition-none",
+      !isDropTarget &&
+        "group-hover:stroke-[color-mix(in_srgb,var(--sat-layout-border)_60%,var(--sat-text-muted))] group-focus-within:stroke-[var(--sat-accent-primary)]",
+    ),
+  };
+
   return (
     <div
       data-folder-shape="true"
@@ -57,18 +70,7 @@ export function FolderShape({
         <path
           d={BACK_PLATE_PATH}
           fill="var(--sat-surface-2)"
-          stroke={
-            isDropTarget
-              ? "var(--sat-accent-primary)"
-              : "var(--sat-layout-border)"
-          }
-          strokeWidth={isDropTarget ? 1.5 : 1}
-          vectorEffect="non-scaling-stroke"
-          className={cn(
-            "transition-colors duration-200 motion-reduce:transition-none",
-            !isDropTarget &&
-              "group-hover:stroke-[color-mix(in_srgb,var(--sat-layout-border)_60%,var(--sat-text-muted))] group-focus-within:stroke-[var(--sat-accent-primary)]",
-          )}
+          {...outlinePathProps}
         />
       </svg>
 
@@ -78,7 +80,7 @@ export function FolderShape({
 
       <div
         data-folder-pocket="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 top-[55%] z-30"
+        className="pointer-events-none absolute inset-x-0 bottom-0 top-[55%] z-30 transition-transform duration-200 ease-out motion-safe:group-hover:[transform:translateY(2px)_rotate(-1deg)] motion-reduce:transform-none motion-reduce:transition-none"
       >
         <svg
           width="0"
@@ -113,18 +115,7 @@ export function FolderShape({
           <path
             d={POCKET_OUTLINE_PATH}
             fill="none"
-            stroke={
-              isDropTarget
-                ? "var(--sat-accent-primary)"
-                : "var(--sat-layout-border)"
-            }
-            strokeWidth={isDropTarget ? 1.5 : 1}
-            vectorEffect="non-scaling-stroke"
-            className={cn(
-              "transition-colors duration-200 motion-reduce:transition-none",
-              !isDropTarget &&
-                "group-hover:stroke-[color-mix(in_srgb,var(--sat-layout-border)_55%,var(--sat-text-muted))] group-focus-within:stroke-[var(--sat-accent-primary)]",
-            )}
+            {...outlinePathProps}
           />
           <path
             data-folder-specular-rim="true"

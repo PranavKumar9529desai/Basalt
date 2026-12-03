@@ -79,6 +79,7 @@ export function NoteCard({
       <Button
         type="button"
         variant="ghost"
+        data-card-surface="true"
         className="flex min-h-0 flex-1 flex-col items-stretch justify-stretch gap-0 rounded-[var(--sat-radius-xl)] p-0 text-left font-normal hover:bg-transparent focus-visible:ring-inset dark:hover:bg-transparent"
         onClick={(event) => onOpen(row.path, event)}
       >

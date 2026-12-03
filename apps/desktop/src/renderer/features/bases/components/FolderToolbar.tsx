@@ -31,6 +31,7 @@ const FOLDER_SORT_OPTIONS: Array<{ id: string; label: string }> = [
   { id: "file.mtime", label: "Last modified" },
   { id: "file.ctime", label: "Date created" },
   { id: "file.ext", label: "Kind" },
+  { id: "manual", label: "Manual" },
 ];
 
 export interface FolderToolbarProps {
@@ -51,8 +52,6 @@ export interface FolderToolbarProps {
   onNotice: (message: string) => void;
   canGoBack?: boolean;
   canGoForward?: boolean;
-  onBack?: () => void;
-  onForward?: () => void;
 }
 
 export function FolderToolbar({
@@ -73,8 +72,6 @@ export function FolderToolbar({
   onNotice,
   canGoBack,
   canGoForward,
-  onBack,
-  onForward,
 }: FolderToolbarProps) {
   const services = useViewServices();
   const { openNote } = useNoteActions();
@@ -91,30 +88,23 @@ export function FolderToolbar({
     icon: "chevron-left" | "chevron-right";
     commandId: "tabs:navigate-back" | "tabs:navigate-forward";
     enabled: boolean;
-    onClick?: () => void;
   }> = [
     {
       label: "Back",
       icon: "chevron-left",
       commandId: "tabs:navigate-back",
       enabled: canGoBack ?? commandService.isAvailable("tabs:navigate-back"),
-      onClick: onBack,
     },
     {
       label: "Forward",
       icon: "chevron-right",
       commandId: "tabs:navigate-forward",
       enabled: canGoForward ?? commandService.isAvailable("tabs:navigate-forward"),
-      onClick: onForward,
     },
   ];
 
   const handleHistoryNav = (entry: (typeof navButtons)[number]) => {
     if (!entry.enabled) return;
-    if (entry.onClick) {
-      entry.onClick();
-      return;
-    }
     commandService.execute(entry.commandId);
   };
 
@@ -151,7 +141,10 @@ export function FolderToolbar({
 
   return (
     <div className="shrink-0">
-      <div className="flex h-9 items-center gap-2 border-b border-[var(--sat-layout-border)] px-3">
+      <div
+        data-folder-toolbar="true"
+        className="flex h-9 items-center gap-2 border-b border-[var(--sat-layout-border)] px-3"
+      >
         <div className="flex shrink-0 items-center gap-1">
           {navButtons.map((entry) => (
             <Tooltip key={entry.label}>

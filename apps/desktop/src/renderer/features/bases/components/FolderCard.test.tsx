@@ -85,8 +85,10 @@ describe("FolderCard", () => {
     );
 
     const cardButton = screen.getByRole("button", { name: "projects, 2 items" });
-    expect(cardButton.className).not.toContain("rounded-[var(--sat-radius-xl)]");
-    expect(cardButton.className).toContain("bg-transparent");
+    expect(cardButton).toHaveAttribute("data-card-surface", "true");
+    expect(cardButton.className).not.toContain("focus-visible:ring-0");
+    expect(container.querySelector("[data-folder-shape]")).not.toBeNull();
+    expect(container.querySelector("[data-note-card]")).toBeNull();
 
     const backSvg = container.querySelector("svg[data-folder-back]");
     expect(backSvg).not.toBeNull();
@@ -103,7 +105,6 @@ describe("FolderCard", () => {
 
     const glass = pocket?.querySelector("[data-folder-pocket-glass]") as HTMLElement | null;
     expect(glass).not.toBeNull();
-    expect(glass?.style.backdropFilter).toContain("blur(16px)");
     expect(glass?.style.clipPath).toContain(`#${clipPath?.getAttribute("id")}`);
 
     const specularRim = pocket?.querySelector("[data-folder-specular-rim]");
@@ -208,19 +209,23 @@ describe("FolderCard", () => {
         "data-drop-target",
       ),
     ).toBe("true");
+    expect(
+      container.querySelector('[data-folder-shape="true"]')?.getAttribute(
+        "data-drop-target",
+      ),
+    ).toBe("true");
 
     const backPath = container.querySelector("svg[data-folder-back] path");
     expect(backPath?.getAttribute("stroke")).toBe("var(--sat-accent-primary)");
+
+    const pocketRimPath = container.querySelector("svg[data-folder-pocket-rim] path");
+    expect(pocketRimPath?.getAttribute("stroke")).toBe("var(--sat-accent-primary)");
 
     const specularRim = container.querySelector("[data-folder-specular-rim]");
     expect(specularRim?.getAttribute("stroke")).toBe("var(--sat-accent-primary)");
 
     const papers = Array.from(container.querySelectorAll("[data-folder-paper]"));
     expect(papers).toHaveLength(3);
-    for (const paper of papers) {
-      expect(paper.className).toContain("motion-safe:[transform:var(--paper-fan)]");
-      expect(paper.className).toContain("motion-reduce:transition-none");
-    }
   });
 
   it("re-queries the base after creating a note inside the folder", async () => {

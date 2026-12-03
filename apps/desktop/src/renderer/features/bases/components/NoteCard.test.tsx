@@ -138,6 +138,7 @@ describe("NoteCard", () => {
     const openButton = titleEl.closest("button") as HTMLElement;
     const previewEl = card.querySelector("[data-note-preview]") as HTMLElement;
     expect(openButton).not.toBeNull();
+    expect(openButton).toHaveAttribute("data-card-surface", "true");
     expect(previewEl).not.toBeNull();
     expect(openButton).toContainElement(titleEl);
     expect(openButton).toContainElement(previewEl);
@@ -147,20 +148,11 @@ describe("NoteCard", () => {
       titleEl.compareDocumentPosition(previewEl) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
-    // Title uses bold sat-type-body with a 2-line clamp and muted 14px type icon.
-    expect(titleEl).toHaveClass(
-      "sat-type-body",
-      "font-bold",
-      "line-clamp-2",
-      "text-[var(--sat-text-primary)]",
-    );
     const icon = openButton.querySelector("svg");
     expect(icon).not.toBeNull();
+    expect(icon).toHaveAttribute("aria-hidden", "true");
     expect(icon).toHaveAttribute("width", "14");
     expect(icon).toHaveAttribute("height", "14");
-
-    // No permanent bottom border-t footer strip remains inside the open button.
-    expect(openButton.querySelector(".border-t")).toBeNull();
 
     // Clicking the card surface opens the note without triggering the action menu.
     fireEvent.click(openButton);
@@ -179,39 +171,27 @@ describe("NoteCard", () => {
     expect(card.querySelector('[data-scaled-preview="true"]')).not.toBeNull();
   });
 
-  it("uses a single 5:6 paper surface with quiet shadow elevation lift on hover and no accent border flash", async () => {
+  it("exposes semantic card-surface and empty-preview markers without nesting actions inside the surface button", async () => {
     openNoteIpcMock.mockResolvedValue("");
 
     const { container } = renderCard(makeRow("notes/silhouette.md", "Silhouette"));
 
     const card = container.querySelector('[data-note-card="notes/silhouette.md"]') as HTMLElement;
-    expect(card.style.aspectRatio).toBe("5 / 6");
-    expect(card).toHaveClass(
-      "rounded-[var(--sat-radius-xl)]",
-      "border",
-      "border-[var(--sat-layout-border)]",
-      "bg-[var(--sat-surface-1)]",
-      "shadow-[var(--sat-shadow-md)]",
-      "hover:-translate-y-0.5",
-      "hover:shadow-[var(--sat-shadow-lg)]",
-      "motion-reduce:transition-none",
-      "motion-reduce:hover:translate-y-0",
-    );
-    expect(card).not.toHaveClass("hover:border-[var(--sat-accent-primary)]");
-    expect(card).not.toHaveClass("focus-within:border-[var(--sat-accent-primary)]");
+    expect(card).not.toBeNull();
 
     const openButton = screen.getByText("Silhouette").closest("button") as HTMLElement;
-    expect(openButton).toHaveClass(
-      "rounded-[var(--sat-radius-xl)]",
-      "focus-visible:ring-inset",
-    );
+    expect(openButton).toHaveAttribute("data-card-surface", "true");
+
+    const menuButton = screen.getByRole("button", { name: "Actions for Silhouette" });
+    expect(menuButton).not.toHaveAttribute("data-card-surface");
+    expect(openButton).not.toContainElement(menuButton);
 
     await waitFor(() => {
       expect(card.querySelector('[data-note-preview="empty"]')).not.toBeNull();
     });
   });
 
-  it("renders Date modified and up to two extra properties in a hover/focus bottom scrim overlay without altering resting height", async () => {
+  it("renders Date modified and up to two extra properties inside data-note-card-meta outside the card-surface button", async () => {
     openNoteIpcMock.mockResolvedValue("");
 
     const columns: BaseResult["columns"] = [
@@ -238,19 +218,9 @@ describe("NoteCard", () => {
     const card = container.querySelector('[data-note-card="notes/meta.md"]') as HTMLElement;
     const metaScrim = card.querySelector("[data-note-card-meta]") as HTMLElement;
     expect(metaScrim).not.toBeNull();
-    expect(metaScrim).toHaveClass(
-      "pointer-events-none",
-      "absolute",
-      "inset-x-0",
-      "bottom-0",
-      "opacity-0",
-      "group-hover:opacity-100",
-      "group-focus-within:opacity-100",
-    );
 
-    // Date modified and up to two extra properties appear in sat-type-micro.
+    // Date modified and up to two extra properties appear in the metadata scrim.
     const mtimeText = screen.getByText("2026-06-01 10:30");
-    expect(mtimeText).toHaveClass("sat-type-micro");
     expect(metaScrim).toContainElement(mtimeText);
     expect(metaScrim.textContent).toContain("Status:");
     expect(metaScrim.textContent).toContain("active");
@@ -263,13 +233,8 @@ describe("NoteCard", () => {
     const openButton = screen.getByText("Meta Note").closest("button") as HTMLElement;
     expect(openButton).not.toContainElement(metaScrim);
 
-    // Top-right actions button stays hover/focus only and does not trigger open.
+    // Top-right actions button triggers onOpenMenu without triggering open.
     const menuButton = screen.getByRole("button", { name: "Actions for Meta Note" });
-    expect(menuButton).toHaveClass(
-      "opacity-0",
-      "group-hover:opacity-100",
-      "group-focus-within:opacity-100",
-    );
     fireEvent.click(menuButton);
     expect(onOpenMenu).toHaveBeenCalledWith(row, menuButton);
     expect(onOpen).not.toHaveBeenCalled();

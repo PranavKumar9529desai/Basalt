@@ -2,11 +2,11 @@
 import { createElement, useRef } from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  GRID_FLIP_TRANSITION,
-  parseTransformTranslate,
-  useGridFlip,
-} from "./useGridFlip";
+import { parseTransformTranslate } from "../lib/gridDrag";
+import { useGridFlip } from "./useGridFlip";
+
+const EXPECTED_FLIP_TRANSITION =
+  "transform 280ms cubic-bezier(0.22, 1, 0.36, 1)";
 
 interface RectSpec {
   left: number;
@@ -175,11 +175,11 @@ describe("useGridFlip", () => {
 
     flushNextRaf();
 
-    expect(cardA.style.transition).toBe(GRID_FLIP_TRANSITION);
+    expect(cardA.style.transition).toBe(EXPECTED_FLIP_TRANSITION);
     expect(cardA.style.transform).toBe("");
-    expect(cardB.style.transition).toBe(GRID_FLIP_TRANSITION);
+    expect(cardB.style.transition).toBe(EXPECTED_FLIP_TRANSITION);
     expect(cardB.style.transform).toBe("");
-    expect(cardC.style.transition).toBe(GRID_FLIP_TRANSITION);
+    expect(cardC.style.transition).toBe(EXPECTED_FLIP_TRANSITION);
     expect(cardC.style.transform).toBe("");
 
     const transitionEvent = new Event("transitionend", { bubbles: false });
@@ -258,7 +258,7 @@ describe("useGridFlip", () => {
 
     const cardA = container.querySelector('[data-grid-card-key="a"]') as HTMLElement;
     flushNextRaf();
-    expect(cardA.style.transition).toBe(GRID_FLIP_TRANSITION);
+    expect(cardA.style.transition).toBe(EXPECTED_FLIP_TRANSITION);
 
     unmount();
 

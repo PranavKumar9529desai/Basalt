@@ -3,8 +3,9 @@ import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import { cn } from "@workspace/ui/lib/utils";
 import { basename } from "@workspace/ui";
-import { folderPathFromUri, folderUriFor, isFolderUri, normalizePath } from "@workspace/utils";
+import { folderUriFor } from "@workspace/utils";
 import { useFolderBaseActions } from "../hooks/useFolderBaseActions";
+import { buildPreviewSlots, folderTileLabel } from "../lib/folderSlots";
 import { formatCell } from "../lib/formatCell";
 import { previewVersionFor } from "../lib/previewCache";
 import type { BaseRow } from "../types";
@@ -13,7 +14,6 @@ import { NotePreview } from "./NotePreview";
 
 const RATIO = "5 / 6";
 const PREVIEW_WIDTH_RATIO = 0.8;
-const PREVIEW_SLOTS = 3;
 
 const PAPER_REST = [
   "translateY(0px) translateX(0px) rotate(0deg)",
@@ -27,56 +27,8 @@ const PAPER_FAN = [
   "translateY(-22px) translateX(9px) rotate(4.5deg)",
 ] as const;
 
-type FolderPreviewSlot =
-  | { kind: "file"; path: string }
-  | { kind: "folder"; path: string | null }
-  | { kind: "blank" };
-
 function mtimeForChild(path: string): string {
   return previewVersionFor({ path, cells: {}, group: null });
-}
-
-function isFolderChild(path: string): boolean {
-  return isFolderUri(path) || path.endsWith("/");
-}
-
-function folderTileLabel(path: string | null): string {
-  if (!path) return "Subfolder";
-  const resolved = isFolderUri(path) ? folderPathFromUri(path) : path;
-  const normalized = normalizePath(resolved);
-  return basename(normalized) || normalized || "Subfolder";
-}
-
-function buildPreviewSlots(
-  previewChildren: readonly string[],
-  childCount: number,
-): FolderPreviewSlot[] {
-  if (childCount === 0) return [{ kind: "blank" }];
-
-  const slots: FolderPreviewSlot[] = [];
-  for (const child of previewChildren.slice(0, PREVIEW_SLOTS)) {
-    if (isFolderChild(child)) {
-      slots.push({ kind: "folder", path: child });
-    } else {
-      slots.push({ kind: "file", path: child });
-    }
-  }
-
-  // `preview_children` lists immediate files only; if `child_count` exceeds them,
-  // the remaining immediate entries are subfolders.
-  const missingSubfolders = Math.max(
-    0,
-    Math.min(PREVIEW_SLOTS, childCount) - slots.length,
-  );
-  for (let i = 0; i < missingSubfolders; i += 1) {
-    slots.push({ kind: "folder", path: null });
-  }
-
-  while (slots.length < PREVIEW_SLOTS) {
-    slots.push({ kind: "blank" });
-  }
-
-  return slots;
 }
 
 function BlankSheet() {
@@ -152,8 +104,9 @@ export function FolderCard({
       <Button
         type="button"
         variant="ghost"
+        data-card-surface="true"
         aria-label={`${label}, ${countLabel}`}
-        className="relative block h-full w-full gap-0 overflow-visible rounded-none border-0 bg-transparent p-0 text-left font-normal shadow-none hover:bg-transparent focus-visible:border-transparent focus-visible:ring-0 dark:hover:bg-transparent"
+        className="relative block h-full w-full gap-0 overflow-visible rounded-none border-0 bg-transparent p-0 text-left font-normal shadow-none hover:bg-transparent focus-visible:ring-2 focus-visible:ring-[var(--sat-accent-primary)] dark:hover:bg-transparent"
         onClick={(event) => onOpen(row.path, event)}
       >
         <FolderShape
@@ -189,7 +142,7 @@ export function FolderCard({
                   "absolute inset-x-[10%] bottom-[8%] top-[12%] overflow-hidden rounded-[var(--sat-radius-lg)] border bg-[var(--sat-surface-1)] shadow-[var(--sat-shadow-md)] [transform:var(--paper-rest)] transition-[transform,border-color] duration-200 ease-out motion-reduce:transition-none",
                   isDropTarget
                     ? "border-[var(--sat-accent-primary)] motion-safe:[transform:var(--paper-fan)]"
-                    : "border-[var(--sat-layout-border)] motion-safe:group-hover:[transform:var(--paper-fan)] motion-reduce:group-hover:border-[var(--sat-accent-primary)]",
+                    : "border-[var(--sat-layout-border)] motion-safe:group-hover:[transform:var(--paper-fan)]",
                 )}
                 style={style}
               >

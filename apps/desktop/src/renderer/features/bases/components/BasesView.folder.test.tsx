@@ -4,8 +4,9 @@ import { installViewServices, type ViewServices } from "@workspace/views";
 import type { BaseResult } from "../types";
 import { BasesView } from "./BasesView";
 
-const { runBaseMock } = vi.hoisted(() => ({
+const { runBaseMock, movePathsMock } = vi.hoisted(() => ({
   runBaseMock: vi.fn(),
+  movePathsMock: vi.fn(),
 }));
 
 vi.mock("@workspace/platform", async (importOriginal) => {
@@ -13,8 +14,11 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   return {
     ...original,
     queries: {
+      ...original.queries,
       run_base: (args: unknown) =>
         runBaseMock(args).then((value: unknown) => ({ ok: true, value })),
+      move_paths: (args: unknown) =>
+        movePathsMock(args).then(() => ({ ok: true, value: { success: true } })),
     },
   };
 });
@@ -65,6 +69,7 @@ function folderBaseResult(overrides: Partial<BaseResult> = {}): BaseResult {
 
 describe("BasesView folder:// integration", () => {
   const openNote = vi.fn();
+  const refreshVaultTree = vi.fn(async () => undefined);
 
   const origOffsetHeight = Object.getOwnPropertyDescriptor(
     HTMLElement.prototype,
@@ -77,8 +82,14 @@ describe("BasesView folder:// integration", () => {
 
   beforeEach(() => {
     runBaseMock.mockReset();
+    movePathsMock.mockReset();
+    movePathsMock.mockResolvedValue(undefined);
     openNote.mockReset();
-    installViewServices({ openNote } as unknown as ViewServices);
+    refreshVaultTree.mockReset();
+    installViewServices({
+      openNote,
+      refreshVaultTree,
+    } as unknown as ViewServices);
     Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
       configurable: true,
       value: 400,
@@ -284,5 +295,125 @@ describe("BasesView folder:// integration", () => {
       "projects/beta.md",
       "projects/alpha.md",
     ]);
+  });
+
+  it("enables card drag-to-reorder only under Manual sort and moves notes onto FolderCard via move_paths", async () => {
+    const result = folderBaseResult({
+      rows: [
+        {
+          path: "projects/sub",
+          cells: { "file.name": { type: "text", value: "sub" } },
+          group: null,
+          is_folder: true,
+        },
+        {
+          path: "projects/alpha.md",
+          cells: { "file.name": { type: "text", value: "alpha" } },
+          group: null,
+        },
+        {
+          path: "projects/beta.md",
+          cells: { "file.name": { type: "text", value: "beta" } },
+          group: null,
+        },
+      ],
+      total: 3,
+      available: 3,
+      shown: 3,
+    });
+    runBaseMock.mockResolvedValue(result);
+
+    const { container } = render(
+      <BasesView
+        paneId="pane-1"
+        tab={{
+          id: "tab-folder-1",
+          path: "folder://projects",
+          title: "projects",
+          viewType: "base",
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(
+        container.querySelector('[data-grid-card-key="projects/alpha.md"]'),
+      ).not.toBeNull();
+    });
+
+    const mockRect = (el: HTMLElement, left: number) => {
+      el.getBoundingClientRect = () =>
+        ({
+          x: left,
+          y: 16,
+          left,
+          top: 16,
+          width: 220,
+          height: 264,
+          right: left + 220,
+          bottom: 280,
+          toJSON: () => ({}),
+        }) as DOMRect;
+    };
+
+    const folderCard = container.querySelector(
+      '[data-grid-card-key="projects/sub"]',
+    ) as HTMLElement;
+    const alphaCard = container.querySelector(
+      '[data-grid-card-key="projects/alpha.md"]',
+    ) as HTMLElement;
+    const betaCard = container.querySelector(
+      '[data-grid-card-key="projects/beta.md"]',
+    ) as HTMLElement;
+    mockRect(folderCard, 16);
+    mockRect(alphaCard, 260);
+    mockRect(betaCard, 504);
+
+    // Before Manual sort, dragging alpha over beta does not reorder.
+    fireEvent.pointerDown(alphaCard, { button: 0, clientX: 300, clientY: 60 });
+    fireEvent.pointerMove(window, { clientX: 540, clientY: 60 });
+    fireEvent.pointerUp(window, { clientX: 540, clientY: 60 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(
+      Array.from(container.querySelectorAll("[data-grid-card-key]")).map((el) =>
+        el.getAttribute("data-grid-card-key"),
+      ),
+    ).toEqual(["projects/sub", "projects/alpha.md", "projects/beta.md"]);
+
+    // Switch to Manual sort -> dragging alpha over beta reorders cards.
+    fireEvent.click(screen.getByRole("button", { name: "View and sort" }));
+    fireEvent.click(await screen.findByText("Manual"));
+
+    fireEvent.pointerDown(alphaCard, { button: 0, clientX: 300, clientY: 60 });
+    fireEvent.pointerMove(window, { clientX: 540, clientY: 60 });
+    fireEvent.pointerUp(window, { clientX: 540, clientY: 60 });
+    expect(
+      Array.from(container.querySelectorAll("[data-grid-card-key]")).map((el) =>
+        el.getAttribute("data-grid-card-key"),
+      ),
+    ).toEqual(["projects/sub", "projects/beta.md", "projects/alpha.md"]);
+
+    // Dragging alpha over FolderCard moves the note into the subfolder and refreshes.
+    const movedAlpha = container.querySelector(
+      '[data-grid-card-key="projects/alpha.md"]',
+    ) as HTMLElement;
+    const movedFolder = container.querySelector(
+      '[data-grid-card-key="projects/sub"]',
+    ) as HTMLElement;
+    mockRect(movedFolder, 16);
+    mockRect(movedAlpha, 504);
+
+    fireEvent.pointerDown(movedAlpha, { button: 0, clientX: 540, clientY: 60 });
+    fireEvent.pointerMove(window, { clientX: 100, clientY: 60 });
+    fireEvent.pointerUp(window, { clientX: 100, clientY: 60 });
+
+    await waitFor(() => {
+      expect(movePathsMock).toHaveBeenCalledWith({
+        source_paths: ["projects/alpha.md"],
+        destination_rel_path: "projects/sub",
+      });
+      expect(refreshVaultTree).toHaveBeenCalledTimes(1);
+      expect(runBaseMock).toHaveBeenCalledTimes(2);
+    });
   });
 });

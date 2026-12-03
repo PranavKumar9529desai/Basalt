@@ -13,7 +13,8 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@workspace/ui/components/ui/dropdown-menu";
-import { useGridCardDrag, useGridFlip } from "../hooks/useGridFlip";
+import { useGridCardDrag } from "../hooks/useGridCardDrag";
+import { useGridFlip } from "../hooks/useGridFlip";
 import { useNoteActions } from "../hooks/useNoteActions";
 import { previewVersionFor, subscribePreviewInvalidation } from "../lib/previewCache";
 import type { BaseResult, BaseRow } from "../types";
@@ -43,6 +44,7 @@ export interface CardsBodyProps {
   imageProperty?: string;
   imageAspectRatio: number;
   onRefresh: () => Promise<void>;
+  allowReorder?: boolean;
   onReorder?: (orderedPaths: string[]) => void;
   onMoveToFolder?: (sourcePath: string, targetFolderPath: string) => void;
 }
@@ -54,6 +56,7 @@ export function CardsBody({
   imageProperty,
   imageAspectRatio,
   onRefresh,
+  allowReorder = false,
   onReorder,
   onMoveToFolder,
 }: CardsBodyProps) {
@@ -95,6 +98,7 @@ export function CardsBody({
     gridContainerRef,
     fallbackWidth: actualCardWidth,
     fallbackHeight: cardHeight,
+    allowReorder,
     onReorder,
     onMoveToFolder,
   });

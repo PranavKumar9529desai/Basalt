@@ -69,10 +69,10 @@ describe("FolderToolbar", () => {
     vi.restoreAllMocks();
   });
 
-  it("places Back and Forward to the left of FolderBreadcrumbs on a single h-9 strip", () => {
+  it("places Back and Forward to the left of FolderBreadcrumbs inside data-folder-toolbar", () => {
     const { container } = renderFolderToolbar();
 
-    const strip = container.querySelector(".h-9");
+    const strip = container.querySelector('[data-folder-toolbar="true"]');
     expect(strip).not.toBeNull();
 
     const backButton = screen.getByRole("button", { name: "Back" });
@@ -186,23 +186,16 @@ describe("FolderToolbar", () => {
     }
   });
 
-  it("invokes explicit onBack and onForward callbacks when provided", () => {
-    const onBack = vi.fn();
-    const onForward = vi.fn();
-    const executeSpy = vi.spyOn(commandService, "execute");
+  it("offers Manual in the View and sort menu and emits manual sort", async () => {
+    const onSortChange = vi.fn();
+    renderFolderToolbar({ onSortChange });
 
-    renderFolderToolbar({
-      canGoBack: true,
-      canGoForward: true,
-      onBack,
-      onForward,
-    });
+    fireEvent.click(screen.getByRole("button", { name: "View and sort" }));
+    const manualItem = await screen.findByText("Manual");
+    fireEvent.click(manualItem);
 
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    fireEvent.click(screen.getByRole("button", { name: "Forward" }));
-
-    expect(onBack).toHaveBeenCalledTimes(1);
-    expect(onForward).toHaveBeenCalledTimes(1);
-    expect(executeSpy).not.toHaveBeenCalled();
+    expect(onSortChange).toHaveBeenCalledWith([
+      { property: "manual", direction: "asc" },
+    ]);
   });
 });
