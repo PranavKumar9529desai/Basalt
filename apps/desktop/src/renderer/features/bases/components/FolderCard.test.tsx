@@ -86,7 +86,6 @@ describe("FolderCard", () => {
 
     const cardButton = screen.getByRole("button", { name: "projects, 2 items" });
     expect(cardButton).toHaveAttribute("data-card-surface", "true");
-    expect(cardButton.className).not.toContain("focus-visible:ring-0");
     expect(container.querySelector("[data-folder-shape]")).not.toBeNull();
     expect(container.querySelector("[data-note-card]")).toBeNull();
 

@@ -9,40 +9,16 @@ import {
 } from "react";
 import { DisposableStore } from "@workspace/utils";
 import {
-  hitTestGridCard,
+  advanceDragSession,
+  createPendingDragSession,
   isCardControlTarget,
   orderItemsByPaths,
-  reorderPaths,
   samePathOrder,
+  type ActiveGridDrag,
+  type GridDragItem,
 } from "../lib/gridDrag";
 
-const DRAG_THRESHOLD_PX = 6;
-
-/** Minimal item shape required by {@link useGridCardDrag}. */
-export interface GridDragItem {
-  path: string;
-  is_folder?: boolean;
-}
-
-/** Snapshot of an active pointer drag over the card grid. */
-export interface ActiveGridDrag {
-  sourcePath: string;
-  isFolder: boolean;
-  currentX: number;
-  currentY: number;
-  offsetX: number;
-  offsetY: number;
-  width: number;
-  height: number;
-  dropTargetPath: string | null;
-  liveOrder: string[];
-}
-
-interface PendingDragSession extends Omit<ActiveGridDrag, "currentX" | "currentY"> {
-  startX: number;
-  startY: number;
-  active: boolean;
-}
+export type { ActiveGridDrag, GridDragItem } from "../lib/gridDrag";
 
 /** Options for {@link useGridCardDrag}. */
 export interface UseGridCardDragOptions<T extends GridDragItem> {
@@ -120,22 +96,16 @@ export function useGridCardDrag<T extends GridDragItem>({
       if (!allowReorder && (!onMoveToFolderRef.current || item.is_folder)) return;
 
       sessionCleanupRef.current?.();
-      const cardRect = event.currentTarget.getBoundingClientRect();
-      const hasCardRect = cardRect.width > 0 && cardRect.height > 0;
       const baseOrder = orderedPathsRef.current.slice();
-      const session: PendingDragSession = {
-        sourcePath: item.path,
-        isFolder: Boolean(item.is_folder),
-        startX: event.clientX,
-        startY: event.clientY,
-        offsetX: hasCardRect ? event.clientX - cardRect.left : event.clientX,
-        offsetY: hasCardRect ? event.clientY - cardRect.top : event.clientY,
-        width: hasCardRect ? cardRect.width : fallbackWidth,
-        height: hasCardRect ? cardRect.height : fallbackHeight,
-        active: false,
-        dropTargetPath: null,
-        liveOrder: baseOrder,
-      };
+      const session = createPendingDragSession(
+        item,
+        event.clientX,
+        event.clientY,
+        event.currentTarget.getBoundingClientRect(),
+        fallbackWidth,
+        fallbackHeight,
+        baseOrder,
+      );
 
       const finishSession = () => {
         sessionCleanupRef.current?.();
@@ -143,43 +113,15 @@ export function useGridCardDrag<T extends GridDragItem>({
       };
 
       const onPointerMove = (moveEvent: globalThis.PointerEvent) => {
-        if (!session.active) {
-          const dx = moveEvent.clientX - session.startX;
-          const dy = moveEvent.clientY - session.startY;
-          if (dx * dx + dy * dy <= DRAG_THRESHOLD_PX * DRAG_THRESHOLD_PX) return;
-          session.active = true;
-        }
-
-        const hoveredKey = hitTestGridCard(
+        const next = advanceDragSession(
+          session,
+          moveEvent,
           gridContainerRef.current,
-          session.sourcePath,
-          moveEvent.clientX,
-          moveEvent.clientY,
-          moveEvent.target,
+          itemsByPathRef.current,
+          allowReorder,
+          Boolean(onMoveToFolderRef.current),
         );
-        const hoveredItem = hoveredKey ? itemsByPathRef.current.get(hoveredKey) : undefined;
-
-        if (!session.isFolder && hoveredItem?.is_folder && onMoveToFolderRef.current) {
-          session.dropTargetPath = hoveredItem.path;
-        } else {
-          session.dropTargetPath = null;
-          if (allowReorder && hoveredItem) {
-            session.liveOrder = reorderPaths(session.liveOrder, session.sourcePath, hoveredItem.path);
-          }
-        }
-
-        setDragState({
-          sourcePath: session.sourcePath,
-          isFolder: session.isFolder,
-          currentX: moveEvent.clientX,
-          currentY: moveEvent.clientY,
-          offsetX: session.offsetX,
-          offsetY: session.offsetY,
-          width: session.width,
-          height: session.height,
-          dropTargetPath: session.dropTargetPath,
-          liveOrder: session.liveOrder,
-        });
+        if (next) setDragState(next);
       };
 
       const onPointerUp = () => {
@@ -211,26 +153,16 @@ export function useGridCardDrag<T extends GridDragItem>({
         finishSession();
         setDragState(null);
       };
-      const onKeyDown = (keyEvent: KeyboardEvent) => {
-        if (keyEvent.key === "Escape") onCancel();
-      };
-      const onSelectStart = (selectEvent: Event) => {
-        if (session.active) selectEvent.preventDefault();
-      };
-
       const disposables = new DisposableStore();
       const listeners: Array<readonly [keyof WindowEventMap, EventListener]> = [
         ["pointermove", onPointerMove as EventListener],
         ["pointerup", onPointerUp],
         ["pointercancel", onCancel],
         ["blur", onCancel],
-        ["keydown", onKeyDown as EventListener],
-        ["selectstart", onSelectStart],
+        ["keydown", ((e: KeyboardEvent) => e.key === "Escape" && onCancel()) as EventListener],
+        ["selectstart", (e: Event) => session.active && e.preventDefault()],
       ];
-      for (const [type, listener] of listeners) {
-        disposables.addEventListener(window, type, listener);
-      }
-
+      for (const [type, listener] of listeners) disposables.addEventListener(window, type, listener);
       sessionCleanupRef.current = () => disposables.dispose();
     },
     [allowReorder, fallbackHeight, fallbackWidth, gridContainerRef, itemsPropKey],

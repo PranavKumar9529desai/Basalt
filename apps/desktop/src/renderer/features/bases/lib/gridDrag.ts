@@ -111,3 +111,109 @@ export function orderItemsByPaths<T extends { path: string }>(
   }
   return next;
 }
+
+const DRAG_THRESHOLD_PX = 6;
+
+/** Minimal item shape required for grid drag sessions. */
+export interface GridDragItem {
+  path: string;
+  is_folder?: boolean;
+}
+
+/** Snapshot of an active pointer drag over the card grid. */
+export interface ActiveGridDrag {
+  sourcePath: string;
+  isFolder: boolean;
+  currentX: number;
+  currentY: number;
+  offsetX: number;
+  offsetY: number;
+  width: number;
+  height: number;
+  dropTargetPath: string | null;
+  liveOrder: string[];
+}
+
+/** Mutable drag session state before and during an active pointer drag. */
+export interface PendingDragSession extends Omit<ActiveGridDrag, "currentX" | "currentY"> {
+  startX: number;
+  startY: number;
+  active: boolean;
+}
+
+/** Initialize a pending drag session from the pointer-down geometry. */
+export function createPendingDragSession(
+  item: GridDragItem,
+  clientX: number,
+  clientY: number,
+  cardRect: DOMRect,
+  fallbackWidth: number,
+  fallbackHeight: number,
+  baseOrder: string[],
+): PendingDragSession {
+  const hasCardRect = cardRect.width > 0 && cardRect.height > 0;
+  return {
+    sourcePath: item.path,
+    isFolder: Boolean(item.is_folder),
+    startX: clientX,
+    startY: clientY,
+    offsetX: hasCardRect ? clientX - cardRect.left : clientX,
+    offsetY: hasCardRect ? clientY - cardRect.top : clientY,
+    width: hasCardRect ? cardRect.width : fallbackWidth,
+    height: hasCardRect ? cardRect.height : fallbackHeight,
+    active: false,
+    dropTargetPath: null,
+    liveOrder: baseOrder,
+  };
+}
+
+/**
+ * Advance a drag session on pointermove and return the updated active snapshot,
+ * or `null` if the pointer has not crossed the activation threshold yet.
+ */
+export function advanceDragSession<T extends GridDragItem>(
+  session: PendingDragSession,
+  moveEvent: PointerEvent,
+  gridContainer: HTMLElement | null,
+  itemsByPath: ReadonlyMap<string, T>,
+  allowReorder: boolean,
+  canMoveToFolder: boolean,
+): ActiveGridDrag | null {
+  if (!session.active) {
+    const dx = moveEvent.clientX - session.startX;
+    const dy = moveEvent.clientY - session.startY;
+    if (dx * dx + dy * dy <= DRAG_THRESHOLD_PX * DRAG_THRESHOLD_PX) return null;
+    session.active = true;
+  }
+
+  const hoveredKey = hitTestGridCard(
+    gridContainer,
+    session.sourcePath,
+    moveEvent.clientX,
+    moveEvent.clientY,
+    moveEvent.target,
+  );
+  const hoveredItem = hoveredKey ? itemsByPath.get(hoveredKey) : undefined;
+
+  if (!session.isFolder && hoveredItem?.is_folder && canMoveToFolder) {
+    session.dropTargetPath = hoveredItem.path;
+  } else {
+    session.dropTargetPath = null;
+    if (allowReorder && hoveredItem) {
+      session.liveOrder = reorderPaths(session.liveOrder, session.sourcePath, hoveredItem.path);
+    }
+  }
+
+  return {
+    sourcePath: session.sourcePath,
+    isFolder: session.isFolder,
+    currentX: moveEvent.clientX,
+    currentY: moveEvent.clientY,
+    offsetX: session.offsetX,
+    offsetY: session.offsetY,
+    width: session.width,
+    height: session.height,
+    dropTargetPath: session.dropTargetPath,
+    liveOrder: session.liveOrder,
+  };
+}
