@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { installViewServices, type ViewServices } from "@workspace/views";
 
 import type { BaseResult } from "../types";
 import { BasesToolbar } from "./BasesToolbar";
@@ -60,6 +61,9 @@ function renderToolbar(
 }
 
 describe("BasesToolbar menu actions", () => {
+  afterEach(() => {
+    cleanup();
+  });
   it("applies a row limit when a menu item is clicked", async () => {
     const patch = vi.fn(async () => {});
     renderToolbar(patch);
@@ -143,5 +147,146 @@ describe("BasesToolbar menu actions", () => {
         { property: "file.name", direction: "asc" },
       ],
     });
+  });
+});
+
+describe("BasesToolbar folder base header", () => {
+  const openNote = vi.fn();
+  const revealFolder = vi.fn();
+  const openSearch = vi.fn();
+
+  beforeEach(() => {
+    openNote.mockReset();
+    revealFolder.mockReset();
+    openSearch.mockReset();
+    installViewServices({
+      openNote,
+      revealFolder,
+      openSearch,
+    } as unknown as ViewServices);
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it("renders clickable breadcrumbs on the left and +, View/Sort, Search, and ... on the right", () => {
+    render(
+      <BasesToolbar
+        path="folder://projects/sub"
+        result={fixture({ view_type: "cards" })}
+        search=""
+        onSearch={vi.fn()}
+        onView={vi.fn()}
+        onNotice={vi.fn()}
+        patch={vi.fn(async () => {})}
+        newItem={vi.fn(async () => ({ matched: true, partial: false }))}
+        onNavigateFolder={vi.fn()}
+        onCreateNote={vi.fn(async () => {})}
+        onCreateFolder={vi.fn(async () => {})}
+        onLayoutChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("navigation", { name: "Folder breadcrumbs" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Vault" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "projects" })).toBeInTheDocument();
+    expect(screen.getByText("sub")).toHaveAttribute("aria-current", "page");
+
+    expect(screen.getByRole("button", { name: "New item" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "View and sort" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Search this view" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "More folder actions" })).toBeInTheDocument();
+  });
+
+  it("switches layout between Grid and List and updates sort from View/Sort menu", async () => {
+    const onLayoutChange = vi.fn();
+    const onSortChange = vi.fn();
+    render(
+      <BasesToolbar
+        path="folder://projects"
+        result={fixture({ view_type: "cards" })}
+        search=""
+        onSearch={vi.fn()}
+        onView={vi.fn()}
+        onNotice={vi.fn()}
+        patch={vi.fn(async () => {})}
+        newItem={vi.fn(async () => ({ matched: true, partial: false }))}
+        activeViewType="cards"
+        onLayoutChange={onLayoutChange}
+        onSortChange={onSortChange}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "View and sort" }));
+    fireEvent.click(await screen.findByText("List"));
+    expect(onLayoutChange).toHaveBeenCalledWith("list");
+
+    fireEvent.click(screen.getByRole("button", { name: "View and sort" }));
+    fireEvent.click(await screen.findByText("Last modified"));
+    expect(onSortChange).toHaveBeenCalledWith([
+      { property: "file.mtime", direction: "asc" },
+    ]);
+  });
+
+  it("creates a new note or subfolder from the + menu", async () => {
+    const onCreateNote = vi.fn(async () => {});
+    const onCreateFolder = vi.fn(async () => {});
+    render(
+      <BasesToolbar
+        path="folder://projects"
+        result={fixture({ view_type: "cards" })}
+        search=""
+        onSearch={vi.fn()}
+        onView={vi.fn()}
+        onNotice={vi.fn()}
+        patch={vi.fn(async () => {})}
+        newItem={vi.fn(async () => ({ matched: true, partial: false }))}
+        onCreateNote={onCreateNote}
+        onCreateFolder={onCreateFolder}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "New item" }));
+    fireEvent.click(await screen.findByText("New note"));
+    expect(onCreateNote).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "New item" }));
+    fireEvent.click(await screen.findByText("New folder"));
+    const input = screen.getByLabelText("Subfolder name");
+    fireEvent.change(input, { target: { value: "notes" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    expect(onCreateFolder).toHaveBeenCalledWith("notes");
+  });
+
+  it("toggles inline search and exposes folder actions in the ... More menu", async () => {
+    const onSearch = vi.fn();
+    const onRefresh = vi.fn();
+    render(
+      <BasesToolbar
+        path="folder://projects/sub"
+        result={fixture({ view_type: "cards", backing_base_path: "projects/sub/sub.base" })}
+        search=""
+        onSearch={onSearch}
+        onView={vi.fn()}
+        onNotice={vi.fn()}
+        patch={vi.fn(async () => {})}
+        newItem={vi.fn(async () => ({ matched: true, partial: false }))}
+        onRefresh={onRefresh}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Search this view" }));
+    const searchInput = screen.getByLabelText("Find in this view");
+    fireEvent.change(searchInput, { target: { value: "alpha" } });
+    expect(onSearch).toHaveBeenCalledWith("alpha");
+
+    fireEvent.click(screen.getByRole("button", { name: "More folder actions" }));
+    fireEvent.click(await screen.findByText("Reveal in file explorer"));
+    expect(revealFolder).toHaveBeenCalledWith("projects/sub");
+
+    fireEvent.click(screen.getByRole("button", { name: "More folder actions" }));
+    fireEvent.click(await screen.findByText("Open sub.base"));
+    expect(openNote).toHaveBeenCalledWith("projects/sub/sub.base", { mode: "current" });
   });
 });
