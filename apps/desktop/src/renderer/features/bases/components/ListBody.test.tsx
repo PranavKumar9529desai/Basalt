@@ -407,4 +407,32 @@ describe("ListBody", () => {
       "archive",
     ]);
   });
+
+  it("threads onOpenPath into row menu Open and exposes Duplicate for non-markdown files", async () => {
+    const onOpenPath = vi.fn();
+    const onDuplicateRow = vi.fn();
+    const rows = [
+      makeListRow("projects/sub", "sub", true),
+      makeListRow("assets/photo.png", "photo"),
+    ];
+
+    render(
+      <ListBody
+        rows={rows}
+        columns={[{ id: "file.name", name: "File name", kind: "text" }]}
+        onOpenPath={onOpenPath}
+        onDuplicateRow={onDuplicateRow}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Actions for photo" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Duplicate" }));
+    expect(onDuplicateRow).toHaveBeenCalledWith(rows[1]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Actions for sub" }));
+    expect(screen.queryByRole("menuitem", { name: "Duplicate" })).toBeNull();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Open" }));
+    expect(onOpenPath).toHaveBeenCalledWith("folder://projects/sub", "current");
+    expect(openNote).not.toHaveBeenCalled();
+  });
 });

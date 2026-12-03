@@ -17,11 +17,12 @@ use serde_yaml_ng::Value as YamlValue;
 use crate::columns::{infer_columns, BaseColumn, ColumnKind};
 use crate::config::{BaseConfig, BaseSort, SortDirection};
 use crate::filter::{lower_expression, lower_filter, FilterError};
-use crate::folder::{compare_manual_names, FolderBaseSort, FolderBaseState};
+use crate::folder_state::{
+    compare_manual_names, compare_natural_file_names, FolderBaseSort, FolderBaseState,
+};
 use crate::formula::{FormulaError, FormulaSet};
 use crate::groups::{group_matched, BaseGroup, GroupError, GroupedResult};
 use crate::summaries::compute_summaries;
-use basalt_vault::tree::natural_cmp;
 
 /// Rows requested per page when the caller passes no explicit size.
 pub const DEFAULT_PAGE_LIMIT: usize = 100;
@@ -242,6 +243,14 @@ pub fn is_supported_view_type(view_type: &str) -> bool {
         || view_type.eq_ignore_ascii_case("kanban")
 }
 
+fn row_display_title(row: &PageRow, is_folder: bool) -> &str {
+    if is_folder {
+        row.file_name()
+    } else {
+        basalt_types::stem_of(&row.path).unwrap_or_else(|| row.name())
+    }
+}
+
 fn compare_manual_rows(
     left_row: &PageRow,
     right_row: &PageRow,
@@ -249,12 +258,71 @@ fn compare_manual_rows(
     right_is_folder: bool,
     positions: &HashMap<&str, usize>,
 ) -> Ordering {
-    let left_name = left_row.file_name();
-    let right_name = right_row.file_name();
-    let left_title = if left_is_folder { left_name } else { left_row.name() };
-    let right_title = if right_is_folder { right_name } else { right_row.name() };
-    compare_manual_names(left_name, left_title, right_name, right_title, positions)
-        .then_with(|| left_row.path.cmp(&right_row.path))
+    compare_manual_names(
+        left_row.file_name(),
+        row_display_title(left_row, left_is_folder),
+        right_row.file_name(),
+        row_display_title(right_row, right_is_folder),
+        positions,
+    )
+    .then_with(|| left_row.path.cmp(&right_row.path))
+}
+
+struct FolderOverrides {
+    view_type: String,
+    effective_sort_specs: Vec<BaseSort>,
+    is_manual_mode: bool,
+    reported_sort: Vec<BaseSort>,
+    folders_first: bool,
+    reported_folders_first: Option<bool>,
+    manual_order: Option<Vec<String>>,
+}
+
+fn apply_folder_overrides(
+    view: &crate::config::BaseViewConfig,
+    folder_state: Option<&FolderBaseState>,
+) -> Result<FolderOverrides, BaseError> {
+    let view_type = folder_state
+        .and_then(|s| s.view_type.as_ref())
+        .cloned()
+        .unwrap_or_else(|| view.view_type.clone());
+    // The same row pipeline powers every view; the renderer dispatches on this
+    // type. Obsidian's table view is the default of the supported set.
+    if !is_supported_view_type(&view_type) {
+        return Err(BaseError::UnsupportedViewType(view.name.clone(), view_type));
+    }
+
+    let effective_sort_specs: Vec<BaseSort> = match folder_state.and_then(|s| s.sort.as_ref()) {
+        Some(entries) if !entries.is_empty() => {
+            entries.iter().map(FolderBaseSort::to_base_sort).collect()
+        }
+        _ => view.sort.clone(),
+    };
+    let is_manual_mode =
+        folder_state.is_some_and(|state| state.is_manual_active(&effective_sort_specs));
+    let reported_sort = if is_manual_mode && effective_sort_specs.is_empty() {
+        vec![BaseSort {
+            property: "manual".to_string(),
+            direction: SortDirection::Asc,
+        }]
+    } else {
+        effective_sort_specs.clone()
+    };
+    let has_explicit_sort = !effective_sort_specs.is_empty();
+    let folders_first = match folder_state {
+        Some(state) => state.folders_first.unwrap_or(true),
+        None => !has_explicit_sort,
+    };
+
+    Ok(FolderOverrides {
+        view_type,
+        effective_sort_specs,
+        is_manual_mode,
+        reported_sort,
+        folders_first,
+        reported_folders_first: folder_state.map(|s| s.folders_first.unwrap_or(true)),
+        manual_order: folder_state.and_then(|s| s.manual_order.clone()),
+    })
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -273,15 +341,8 @@ pub(crate) fn evaluate_base(
     let config = BaseConfig::parse(source)?;
     let formulas = FormulaSet::compile(config.formulas())?;
     let view = select_view(&config, view_name)?;
-    let view_type = folder_state
-        .and_then(|s| s.view_type.as_ref())
-        .cloned()
-        .unwrap_or_else(|| view.view_type.clone());
-    // The same row pipeline powers every view; the renderer dispatches on this
-    // type. Obsidian's table view is the default of the supported set.
-    if !is_supported_view_type(&view_type) {
-        return Err(BaseError::UnsupportedViewType(view.name.clone(), view_type));
-    }
+    let overrides = apply_folder_overrides(view, folder_state)?;
+    let view_type = overrides.view_type;
 
     let page_size = if page_size == 0 {
         DEFAULT_PAGE_LIMIT
@@ -300,32 +361,15 @@ pub(crate) fn evaluate_base(
         (None, None) => None,
     };
 
-    let effective_sort_specs: Vec<BaseSort> = match folder_state.and_then(|s| s.sort.as_ref()) {
-        Some(entries) if !entries.is_empty() => entries
-            .iter()
-            .map(FolderBaseSort::to_base_sort)
-            .collect(),
-        _ => view.sort.clone(),
-    };
-    let is_manual_mode =
-        folder_state.is_some_and(|state| state.is_manual_active(&effective_sort_specs));
-    let reported_sort = if is_manual_mode && effective_sort_specs.is_empty() {
-        vec![BaseSort {
-            property: "manual".to_string(),
-            direction: SortDirection::Asc,
-        }]
-    } else {
-        effective_sort_specs.clone()
-    };
-
     // A view with no explicit sort uses the documented `file.name ASC`.
-    let has_explicit_sort = !effective_sort_specs.is_empty();
-    let sort: Vec<(String, Expr, bool)> = if is_manual_mode {
+    let has_explicit_sort = !overrides.effective_sort_specs.is_empty();
+    let sort: Vec<(String, Expr, bool)> = if overrides.is_manual_mode {
         Vec::new()
     } else if !has_explicit_sort {
         vec![("file.name".to_string(), lower_expression("file.name")?, true)]
     } else {
-        effective_sort_specs
+        overrides
+            .effective_sort_specs
             .iter()
             .map(|entry| {
                 let asc = matches!(entry.direction, SortDirection::Asc);
@@ -371,7 +415,7 @@ pub(crate) fn evaluate_base(
         });
     }
 
-    if is_manual_mode {
+    if overrides.is_manual_mode {
         let positions = folder_state
             .map(FolderBaseState::manual_positions)
             .unwrap_or_default();
@@ -381,10 +425,7 @@ pub(crate) fn evaluate_base(
             compare_manual_rows(left_row, right_row, left_is_folder, right_is_folder, &positions)
         });
     } else {
-        let folders_first = match folder_state {
-            Some(state) => state.folders_first.unwrap_or(true),
-            None => !has_explicit_sort,
-        };
+        let folders_first = overrides.folders_first;
         matched.sort_by(|(left_keys, left_row, _), (right_keys, right_row, _)| {
             let left_is_folder = folder_summaries.contains_key(&left_row.path);
             let right_is_folder = folder_summaries.contains_key(&right_row.path);
@@ -396,18 +437,12 @@ pub(crate) fn evaluate_base(
             }
             for (index, (prop, _, asc)) in sort.iter().enumerate() {
                 let ordering = if folder_state.is_some() && prop == "file.name" {
-                    let left_title = if left_is_folder {
-                        left_row.file_name()
-                    } else {
-                        left_row.name()
-                    };
-                    let right_title = if right_is_folder {
-                        right_row.file_name()
-                    } else {
-                        right_row.name()
-                    };
-                    let cmp = natural_cmp(left_title, right_title)
-                        .then_with(|| natural_cmp(left_row.file_name(), right_row.file_name()));
+                    let cmp = compare_natural_file_names(
+                        row_display_title(left_row, left_is_folder),
+                        left_row.file_name(),
+                        row_display_title(right_row, right_is_folder),
+                        right_row.file_name(),
+                    );
                     if *asc { cmp } else { cmp.reverse() }
                 } else if folder_state.is_some()
                     && prop == "file.ext"
@@ -558,7 +593,7 @@ pub(crate) fn evaluate_base(
     Ok(BaseResult {
         view: view.name.clone(),
         view_state: BaseViewState {
-            sort: reported_sort,
+            sort: overrides.reported_sort,
             group_by: view.group_by.clone(),
             order: view.order.clone(),
             limit: view.limit,
@@ -587,8 +622,8 @@ pub(crate) fn evaluate_base(
         has_more,
         truncated,
         backing_base_path,
-        folders_first: folder_state.map(|s| s.folders_first.unwrap_or(true)),
-        manual_order: folder_state.and_then(|s| s.manual_order.clone()),
+        folders_first: overrides.reported_folders_first,
+        manual_order: overrides.manual_order,
     })
 }
 

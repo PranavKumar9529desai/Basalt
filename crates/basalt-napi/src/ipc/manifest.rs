@@ -94,6 +94,9 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     async_ep!("dispatch_plugin_event", DispatchPluginEventArgs, (), |st, a| {
         commands::dispatch_plugin_event(a.event, a.payload, st)
     }),
+    sync_ep!("duplicate_file", PathArgs, commands::DuplicateFileResult, |st, a| {
+        commands::duplicate_file(a.path, st)
+    }),
     sync_unit_ep!("flush_recovery_snapshots", usize, commands::flush_recovery_snapshots),
     sync_unit_ep!("get_asset_audit", basalt_vault::AssetAuditReport, commands::get_asset_audit),
     sync_unit_ep!("get_assets", Vec<basalt_types::AssetInfo>, commands::get_assets),

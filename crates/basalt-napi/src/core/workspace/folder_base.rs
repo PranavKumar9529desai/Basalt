@@ -97,7 +97,7 @@ fn read_state_from_table<T: ReadableTable<&'static str, &'static [u8]>>(
     match serde_json::from_slice::<FolderBaseState>(entry.value()) {
         Ok(state) => Ok(Some(state)),
         Err(error) => {
-            eprintln!("[folder_base] key {key:?} is malformed and ignored: {error}");
+            tracing::warn!(key = %key, %error, "malformed folder_base state in WorkspaceDb; ignoring");
             Ok(None)
         }
     }
@@ -218,8 +218,17 @@ impl WorkspaceDb {
             if rest.is_empty() || rest.contains('/') {
                 continue;
             }
-            if let Ok(state) = serde_json::from_slice::<FolderBaseState>(value.value()) {
-                out.insert(key_str.to_string(), state);
+            match serde_json::from_slice::<FolderBaseState>(value.value()) {
+                Ok(state) => {
+                    out.insert(key_str.to_string(), state);
+                }
+                Err(error) => {
+                    tracing::warn!(
+                        key = %key_str,
+                        %error,
+                        "malformed subfolder folder_base state in WorkspaceDb; ignoring"
+                    );
+                }
             }
         }
         Ok(out)
@@ -357,6 +366,41 @@ impl WorkspaceDb {
             let (parent, child_name) = split_parent_child(&key);
             update_parent_manual_order(&mut table, parent, |order| {
                 remove_from_manual_order(order, child_name)
+            })?;
+        }
+        write_txn.commit().map_err(storage_err)?;
+        Ok(())
+    }
+
+    /// Insert a duplicated sibling immediately after `src_rel` when the parent folder tracks `manual_order`.
+    pub fn insert_duplicate_in_folder_base(
+        &self,
+        src_rel: &str,
+        dst_rel: &str,
+    ) -> Result<(), WorkspaceDbError> {
+        let src_key = normalize_folder_path(src_rel);
+        let dst_key = normalize_folder_path(dst_rel);
+        let (src_parent, src_name) = split_parent_child(&src_key);
+        let (dst_parent, dst_name) = split_parent_child(&dst_key);
+        if src_parent != dst_parent || dst_name.is_empty() {
+            return Ok(());
+        }
+        let mut write_txn = self.db.begin_write().map_err(storage_err)?;
+        write_txn.set_durability(redb::Durability::Immediate);
+        {
+            let mut table = write_txn
+                .open_table(FOLDER_BASE_STATE_TABLE)
+                .map_err(storage_err)?;
+            update_parent_manual_order(&mut table, dst_parent, |order| {
+                if order.iter().any(|entry| entry == dst_name) {
+                    return false;
+                }
+                if let Some(pos) = order.iter().position(|entry| entry == src_name) {
+                    order.insert(pos + 1, dst_name.to_string());
+                } else {
+                    order.push(dst_name.to_string());
+                }
+                true
             })?;
         }
         write_txn.commit().map_err(storage_err)?;

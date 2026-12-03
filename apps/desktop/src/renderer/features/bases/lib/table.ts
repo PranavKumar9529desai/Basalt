@@ -1,5 +1,5 @@
-import { isBasePath, isMarkdownPath } from "@workspace/utils";
-import type { BaseCellValue, BaseResult } from "../types";
+import { basename, isBasePath, isMarkdownPath } from "@workspace/utils";
+import type { BaseCellValue, BaseResult, BaseRow } from "../types";
 import { formatCell } from "./formatCell";
 
 /** Token-AND search over a row's property values, like Obsidian's search. */
@@ -52,6 +52,42 @@ export function isEditableColumn(column: BaseResult["columns"][number]): boolean
 /** Properties only exist on notes — editing an asset would inject a YAML block into a file type that has none. */
 export function isEditableNotePath(path: string): boolean {
   return isMarkdownPath(path) && !isBasePath(path);
+}
+
+/** Parse edited cell text into a typed `BaseCellValue` matching the column kind. */
+export function parseEditedCellValue(
+  current: BaseCellValue | undefined,
+  columnKind: BaseResult["columns"][number]["kind"],
+  text: string,
+): BaseCellValue {
+  if (current?.type === "checkbox") {
+    return { type: "checkbox", value: text === "true" || text === "1" };
+  }
+  if (current?.type === "number" || columnKind === "number") {
+    const parsed = Number.parseFloat(text);
+    return Number.isFinite(parsed) ? { type: "number", value: parsed } : { type: "null" };
+  }
+  return { type: "text", value: text };
+}
+
+/** Merge persisted child-name `manual_order` with the current visible rows. */
+export function resolveManualPathOrder(
+  visibleRows: readonly BaseRow[],
+  savedManualOrder?: readonly string[],
+): string[] {
+  if (!savedManualOrder?.length) {
+    return visibleRows.map((row) => row.path);
+  }
+  const byName = new Map(visibleRows.map((row) => [basename(row.path), row.path]));
+  const ordered = savedManualOrder
+    .map((name) => byName.get(name))
+    .filter((path): path is string => Boolean(path));
+  for (const row of visibleRows) {
+    if (!ordered.includes(row.path)) {
+      ordered.push(row.path);
+    }
+  }
+  return ordered;
 }
 
 /** Export the current result as CSV: header row, then one row per result row. */

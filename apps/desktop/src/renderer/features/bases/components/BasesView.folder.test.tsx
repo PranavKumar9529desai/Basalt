@@ -10,12 +10,22 @@ const {
   patchFolderBaseMock,
   resetFolderBaseMock,
   saveFolderAsBaseMock,
+  renameNoteMock,
+  renamePathMock,
+  deleteFileMock,
+  deletePathsMock,
+  duplicateFileMock,
 } = vi.hoisted(() => ({
   runBaseMock: vi.fn(),
   movePathsMock: vi.fn(),
   patchFolderBaseMock: vi.fn(),
   resetFolderBaseMock: vi.fn(),
   saveFolderAsBaseMock: vi.fn(),
+  renameNoteMock: vi.fn(),
+  renamePathMock: vi.fn(),
+  deleteFileMock: vi.fn(),
+  deletePathsMock: vi.fn(),
+  duplicateFileMock: vi.fn(),
 }));
 
 vi.mock("@workspace/platform", async (importOriginal) => {
@@ -34,6 +44,16 @@ vi.mock("@workspace/platform", async (importOriginal) => {
         resetFolderBaseMock(args).then(() => ({ ok: true, value: { success: true } })),
       save_folder_as_base: (args: unknown) =>
         saveFolderAsBaseMock(args).then((value: unknown) => ({ ok: true, value })),
+      rename_note: (args: unknown) =>
+        renameNoteMock(args).then(() => ({ ok: true, value: {} })),
+      rename_path: (args: unknown) =>
+        renamePathMock(args).then(() => ({ ok: true, value: {} })),
+      delete_file: (args: unknown) =>
+        deleteFileMock(args).then(() => ({ ok: true, value: { success: true } })),
+      delete_paths: (args: unknown) =>
+        deletePathsMock(args).then(() => ({ ok: true, value: { success: true } })),
+      duplicate_file: (args: unknown) =>
+        duplicateFileMock(args).then((value: unknown) => ({ ok: true, value })),
     },
   };
 });
@@ -107,6 +127,19 @@ describe("BasesView folder:// integration", () => {
     saveFolderAsBaseMock.mockResolvedValue({
       path: "projects/projects.base",
       saved: true,
+    });
+    renameNoteMock.mockReset();
+    renameNoteMock.mockResolvedValue({});
+    renamePathMock.mockReset();
+    renamePathMock.mockResolvedValue({});
+    deleteFileMock.mockReset();
+    deleteFileMock.mockResolvedValue({ success: true });
+    deletePathsMock.mockReset();
+    deletePathsMock.mockResolvedValue({ success: true });
+    duplicateFileMock.mockReset();
+    duplicateFileMock.mockResolvedValue({
+      path: "projects/alpha copy.md",
+      name: "alpha copy.md",
     });
     openNote.mockReset();
     refreshVaultTree.mockReset();
@@ -752,5 +785,211 @@ describe("BasesView folder:// integration", () => {
       expect(rows).toEqual(["projects/beta.md", "projects/sub"]);
     });
     expect(screen.getByRole("button", { name: "View and sort" })).toHaveTextContent("List");
+  });
+
+  it("uses shadcn Dialogs for F2 rename and non-empty folder delete confirmation", async () => {
+    const promptSpy = vi.spyOn(window, "prompt").mockImplementation(() => null);
+    const confirmSpy = vi.spyOn(window, "confirm").mockImplementation(() => false);
+    runBaseMock.mockResolvedValue(
+      folderBaseResult({
+        rows: [
+          {
+            path: "projects/sub",
+            cells: { "file.name": { type: "text", value: "sub" } },
+            group: null,
+            is_folder: true,
+            child_count: 2,
+          },
+          {
+            path: "projects/alpha.md",
+            cells: { "file.name": { type: "text", value: "alpha" } },
+            group: null,
+          },
+        ],
+      }),
+    );
+
+    const { container } = render(
+      <BasesView
+        paneId="pane-1"
+        tab={{
+          id: "tab-folder-dialogs",
+          path: "folder://projects",
+          title: "projects",
+          viewType: "base",
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("alpha")).toBeInTheDocument();
+    });
+
+    // Select alpha and press F2 to open Rename dialog.
+    const alphaSurface = container.querySelector(
+      '[data-note-card="projects/alpha.md"] [data-card-surface]',
+    ) as HTMLElement;
+    fireEvent.click(alphaSurface, { ctrlKey: true });
+    fireEvent.keyDown(alphaSurface, { key: "F2" });
+
+    const input = await screen.findByRole("textbox", { name: "New name" });
+    expect(input).toHaveValue("alpha");
+    fireEvent.change(input, { target: { value: "alpha-v2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Rename" }));
+
+    await waitFor(() => {
+      expect(renameNoteMock).toHaveBeenCalledWith({
+        path: "projects/alpha.md",
+        new_name: "alpha-v2",
+      });
+    });
+
+    // Non-empty folder single delete opens confirmation dialog.
+    fireEvent.click(screen.getByRole("button", { name: "Actions for sub" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    expect(await screen.findByText(/Delete “sub”\?/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(deleteFileMock).not.toHaveBeenCalled();
+
+    // Multi-select delete including a non-empty folder opens confirmation dialog.
+    const subSurface = container.querySelector(
+      '[data-folder-card="projects/sub"] [data-card-surface]',
+    ) as HTMLElement;
+    fireEvent.click(subSurface, { shiftKey: true });
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(
+      await screen.findByText(/Delete 2 selected items\?/),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => {
+      expect(deletePathsMock).toHaveBeenCalledWith({
+        paths: ["projects/sub", "projects/alpha.md"],
+      });
+    });
+
+    expect(promptSpy).not.toHaveBeenCalled();
+    expect(confirmSpy).not.toHaveBeenCalled();
+    promptSpy.mockRestore();
+    confirmSpy.mockRestore();
+  });
+
+  it("duplicates any non-folder file and threads noteScope-aware openNote into card menus", async () => {
+    runBaseMock.mockResolvedValue(
+      folderBaseResult({
+        rows: [
+          {
+            path: "projects/sub",
+            cells: { "file.name": { type: "text", value: "sub" } },
+            group: null,
+            is_folder: true,
+          },
+          {
+            path: "projects/report.pdf",
+            cells: { "file.name": { type: "text", value: "report" } },
+            group: null,
+          },
+        ],
+      }),
+    );
+
+    render(
+      <BasesView
+        paneId="pane-1"
+        tab={{
+          id: "tab-folder-dup",
+          path: "folder://projects",
+          title: "projects",
+          viewType: "base",
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("report")).toBeInTheDocument();
+    });
+
+    // Non-markdown files expose Duplicate.
+    fireEvent.click(screen.getByRole("button", { name: "Actions for report" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Duplicate" }));
+    await waitFor(() => {
+      expect(duplicateFileMock).toHaveBeenCalledWith({
+        path: "projects/report.pdf",
+      });
+    });
+
+    // Folders do not expose Duplicate, and menu Open preserves sourceTabId via noteScope.
+    fireEvent.click(screen.getByRole("button", { name: "Actions for sub" }));
+    expect(screen.queryByRole("menuitem", { name: "Duplicate" })).toBeNull();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Open" }));
+    expect(openNote).toHaveBeenCalledWith("folder://projects/sub", {
+      mode: "current",
+      sourceTabId: "tab-folder-dup",
+    });
+  });
+
+  it("gates multi-selection and keyboard shortcuts off in real .base files and Table view", async () => {
+    runBaseMock.mockResolvedValue(
+      folderBaseResult({
+        view_type: "cards",
+        backing_base_path: undefined,
+      }),
+    );
+
+    const { container, rerender } = render(
+      <BasesView
+        paneId="pane-1"
+        tab={{
+          id: "tab-real-base",
+          path: "projects/projects.base",
+          title: "projects",
+          viewType: "base",
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("alpha")).toBeInTheDocument();
+    });
+
+    // Cmd/Ctrl-click in a real .base cards view opens in new tab rather than selecting.
+    const alphaSurface = container.querySelector(
+      '[data-note-card="projects/alpha.md"] [data-card-surface]',
+    ) as HTMLElement;
+    fireEvent.click(alphaSurface, { ctrlKey: true });
+    expect(openNote).toHaveBeenLastCalledWith("projects/alpha.md", {
+      mode: "tab",
+    });
+    expect(screen.queryByText(/selected/)).toBeNull();
+
+    fireEvent.keyDown(alphaSurface, { key: "a", ctrlKey: true });
+    expect(screen.queryByText(/selected/)).toBeNull();
+
+    // Table view in folder:// also gates selection shortcuts off.
+    runBaseMock.mockResolvedValue(
+      folderBaseResult({
+        view_type: "table",
+        backing_base_path: "projects/projects.base",
+      }),
+    );
+    rerender(
+      <BasesView
+        paneId="pane-1"
+        tab={{
+          id: "tab-folder-table",
+          path: "folder://projects",
+          title: "projects",
+          viewType: "base",
+          docEpoch: 1,
+        }}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole("grid", { name: "Base results" })).toBeInTheDocument();
+    });
+    const grid = screen.getByRole("grid", { name: "Base results" });
+    fireEvent.keyDown(grid, { key: "a", ctrlKey: true });
+    expect(screen.queryByText(/selected/)).toBeNull();
   });
 });

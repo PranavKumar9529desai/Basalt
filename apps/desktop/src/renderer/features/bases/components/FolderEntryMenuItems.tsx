@@ -4,7 +4,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@workspace/ui/components/ui/dropdown-menu";
-import { basename, dirname, folderUriFor, isBasePath, isMarkdownPath } from "@workspace/utils";
+import { basename, dirname, folderUriFor } from "@workspace/utils";
 import { canMovePathIntoFolder } from "../lib/gridDrag";
 import type { BaseRow } from "../types";
 
@@ -39,8 +39,7 @@ export function FolderEntryMenuItems({
         canMovePathIntoFolder(row.path, folder.path, Boolean(row.is_folder)),
       )
     : [];
-  const canDuplicate =
-    !row.is_folder && isMarkdownPath(row.path) && !isBasePath(row.path) && Boolean(onDuplicateRow);
+  const canDuplicate = !row.is_folder && Boolean(onDuplicateRow);
 
   return (
     <>
@@ -96,7 +95,7 @@ export function FolderEntryMenuItems({
           }}
         >
           <Icon name="copy" size={14} />
-          Duplicate note
+          Duplicate
         </DropdownMenuItem>
       )}
 

@@ -106,6 +106,8 @@ export const queries = {
     send(queryId("dismiss_obsidian_import"), ...args),
   dispatch_plugin_event: (...args: RequestArgs<CoreEndpoints["dispatch_plugin_event"]["args"]>) =>
     send(queryId("dispatch_plugin_event"), ...args),
+  duplicate_file: (...args: RequestArgs<CoreEndpoints["duplicate_file"]["args"]>) =>
+    send(queryId("duplicate_file"), ...args),
   flush_recovery_snapshots: (...args: RequestArgs<CoreEndpoints["flush_recovery_snapshots"]["args"]>) =>
     send(queryId("flush_recovery_snapshots"), ...args),
   get_asset_audit: (...args: RequestArgs<CoreEndpoints["get_asset_audit"]["args"]>) =>

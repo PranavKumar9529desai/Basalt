@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { expectSuccess, queries } from "@workspace/platform";
-import { basename, basenameWithoutMd, dirname, folderPathFromUri, isBasePath, isFolderUri, isMarkdownPath, joinPath } from "@workspace/utils";
+import { basename, folderPathFromUri, isFolderUri, joinPath } from "@workspace/utils";
 import { useViewServices } from "@workspace/views";
 import { useNoteActions } from "./useNoteActions";
 
@@ -13,7 +13,7 @@ export function useFolderBaseActions(
   refresh: () => Promise<void>,
 ) {
   const services = useViewServices();
-  const { openNote, readNote, saveNote } = useNoteActions();
+  const { openNote } = useNoteActions();
   const parentFolder = isFolderUri(path) ? folderPathFromUri(path) : "";
 
   const createNoteInFolder = useCallback(async () => {
@@ -47,22 +47,14 @@ export function useFolderBaseActions(
     [services, refresh],
   );
 
-  const duplicateEntry = useCallback(async (entryPath: string) => {
-    if (!isMarkdownPath(entryPath) || isBasePath(entryPath)) return;
-    const content = await readNote(entryPath);
-    const created = await queries.create_note({
-      name: `${basenameWithoutMd(entryPath)} copy`,
-      parent: dirname(entryPath) || null,
-    }).then(expectSuccess);
-    try {
-      await saveNote(created.path, content);
-    } catch (error) {
-      await queries.delete_file({ path: created.path }).then(expectSuccess);
-      throw error;
-    }
-    await services.refreshVaultTree?.();
-    await refresh();
-  }, [readNote, saveNote, services, refresh]);
+  const duplicateEntry = useCallback(
+    async (entryPath: string) => {
+      await queries.duplicate_file({ path: entryPath }).then(expectSuccess);
+      await services.refreshVaultTree?.();
+      await refresh();
+    },
+    [services, refresh],
+  );
 
   const moveToFolder = useCallback(
     async (sourcePath: string, targetFolderPath: string) => {

@@ -31,6 +31,7 @@ import type { DevConsoleArgs } from "./types/DevConsoleArgs";
 import type { DiffRecoveryArgs } from "./types/DiffRecoveryArgs";
 import type { DispatchPluginEventArgs } from "./types/DispatchPluginEventArgs";
 import type { DrawingPayload } from "./types/DrawingPayload";
+import type { DuplicateFileResult } from "./types/DuplicateFileResult";
 import type { EmptyArgs } from "./types/EmptyArgs";
 import type { EnabledArgs } from "./types/EnabledArgs";
 import type { EntryFacts } from "./types/EntryFacts";
@@ -140,6 +141,7 @@ export interface CoreEndpoints {
   diff_recovery_versions: { args: DiffRecoveryArgs; result: RecoveryDiff };
   dismiss_obsidian_import: { args: ExpectedGenerationArgs; result: void };
   dispatch_plugin_event: { args: DispatchPluginEventArgs; result: void };
+  duplicate_file: { args: PathArgs; result: DuplicateFileResult };
   flush_recovery_snapshots: { args: EmptyArgs; result: number };
   get_asset_audit: { args: EmptyArgs; result: AssetAuditReport };
   get_assets: { args: EmptyArgs; result: Array<AssetInfo> };

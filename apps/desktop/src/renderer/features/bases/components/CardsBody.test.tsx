@@ -839,4 +839,36 @@ describe("CardsBody", () => {
     fireEvent.click(dest);
     expect(onMoveToFolder).toHaveBeenCalledWith("notes/alpha.md", "projects");
   });
+
+  it("threads onOpenPath into card menu Open and shows Duplicate for any non-folder file", async () => {
+    openNoteIpcMock.mockResolvedValue("# Card");
+    const onOpenPath = vi.fn();
+    const onDuplicateRow = vi.fn();
+
+    const rows = [
+      makeRow("projects/sub", "sub", {}, true),
+      makeRow("assets/diagram.pdf", "diagram"),
+    ];
+
+    render(
+      <CardsBody
+        rows={rows}
+        columns={COLUMNS}
+        imageAspectRatio={1}
+        onRefresh={noRefresh}
+        onOpenPath={onOpenPath}
+        onDuplicateRow={onDuplicateRow}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Actions for diagram" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Duplicate" }));
+    expect(onDuplicateRow).toHaveBeenCalledWith(rows[1]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Actions for sub" }));
+    expect(screen.queryByRole("menuitem", { name: "Duplicate" })).toBeNull();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Open" }));
+    expect(onOpenPath).toHaveBeenCalledWith("folder://projects/sub", "current");
+    expect(openNoteService).not.toHaveBeenCalled();
+  });
 });

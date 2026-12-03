@@ -44,7 +44,7 @@ pub use dev::{dev_console, get_clock_anchor, write_dev_report};
 pub use hotkeys::{load_hotkeys, save_hotkeys};
 pub use query::run_query;
 
-pub use files::{open_note, save_note};
+pub use files::{duplicate_file, open_note, save_note, DuplicateFileResult};
 pub use notes::{
     autocomplete_tags, create_note, create_untitled_note, get_backlinks, get_tag_counts,
     get_tag_hygiene, get_tag_notes, get_tag_records, get_untagged_notes, plan_tag_rename,

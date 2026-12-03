@@ -50,6 +50,7 @@ export const queryEndpoints = [
   "diff_recovery_versions",
   "dismiss_obsidian_import",
   "dispatch_plugin_event",
+  "duplicate_file",
   "flush_recovery_snapshots",
   "get_asset_audit",
   "get_assets",

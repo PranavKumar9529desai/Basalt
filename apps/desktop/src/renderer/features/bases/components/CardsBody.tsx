@@ -7,6 +7,7 @@ import {
 } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
+import { folderUriFor, type LeafMode } from "@workspace/utils";
 import { cn } from "@workspace/ui/lib/utils";
 import {
   DropdownMenu,
@@ -49,6 +50,7 @@ export interface CardsBodyProps {
   onMoveToFolder?: (sourcePath: string, targetFolderPath: string) => void;
   onMoveSelectedToFolder?: (sourcePaths: string[], targetFolderPath: string) => void;
   selectedPaths?: string[];
+  onOpenPath?: (path: string, eventOrMode?: ReactMouseEvent | LeafMode) => void;
   onOpenRow?: (row: BaseRow, event?: ReactMouseEvent) => void;
   onRenameRow?: (row: BaseRow) => void;
   onDeleteRow?: (row: BaseRow) => void;
@@ -67,12 +69,14 @@ export function CardsBody({
   onMoveToFolder,
   onMoveSelectedToFolder,
   selectedPaths = [],
+  onOpenPath,
   onOpenRow,
   onRenameRow,
   onDeleteRow,
   onDuplicateRow,
 }: CardsBodyProps) {
-  const { openNote } = useNoteActions();
+  const { openNote: fallbackOpenNote } = useNoteActions();
+  const openPath = onOpenPath ?? fallbackOpenNote;
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridContainerRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(DEFAULT_VIEWPORT_WIDTH);
@@ -189,7 +193,9 @@ export function CardsBody({
       <FolderCard
         row={row}
         cardWidth={actualCardWidth}
-        onOpen={(_path, event) => onOpenRow ? onOpenRow(row, event) : openNote(row.path, event)}
+        onOpen={(_path, event) =>
+          onOpenRow ? onOpenRow(row, event) : openPath(folderUriFor(row.path), event)
+        }
         onOpenMenu={handleOpenMenu}
         onRefresh={onRefresh}
         isDropTarget={isDropTarget}
@@ -201,7 +207,9 @@ export function CardsBody({
         cardWidth={actualCardWidth}
         mtime={previewVersionFor(row)}
         imageProperty={effectiveImageProperty}
-        onOpen={(_path, event) => onOpenRow ? onOpenRow(row, event) : openNote(row.path, event)}
+        onOpen={(_path, event) =>
+          onOpenRow ? onOpenRow(row, event) : openPath(row.path, event)
+        }
         onOpenMenu={handleOpenMenu}
       />
     );
@@ -296,7 +304,7 @@ export function CardsBody({
               row={menuState.row}
               folderRows={orderedRows.filter((item) => item.is_folder)}
               closeMenu={() => setMenuState(null)}
-              openTarget={(target, mode) => openNote(target, mode)}
+              openTarget={(target, mode) => openPath(target, mode)}
               onRenameRow={onRenameRow}
               onDuplicateRow={onDuplicateRow}
               onMoveToFolder={onMoveToFolder}

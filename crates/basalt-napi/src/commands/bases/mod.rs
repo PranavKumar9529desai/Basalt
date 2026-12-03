@@ -22,13 +22,32 @@ pub use patch::patch_base;
 pub use query::{run_base, run_folder_base};
 pub use write::{save_base, SaveBaseResult};
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use crate::error::{AppError, AppResult};
+use crate::{
+    app_state::AppState,
+    commands::common::{canonical_vault_path, ensure_inside_vault},
+    error::{AppError, AppResult},
+};
 
 pub(super) const DEFAULT_BASE: &str = "views:\n  - name: Default view\n    type: table\n";
 
-pub(super) fn resolve_base_path(path: &str, state: &crate::app_state::AppState) -> AppResult<std::path::PathBuf> {
+pub(super) fn validate_folder_path(raw: &str, state: &AppState) -> AppResult<(String, PathBuf, PathBuf)> {
+    let normalized = basalt_bases::normalize_folder_path(raw);
+    let vault_root = canonical_vault_path(state)?;
+    let folder_abs = if normalized.is_empty() {
+        vault_root.clone()
+    } else {
+        let vp = basalt_types::VaultPath::new(&normalized)
+            .map_err(|e| AppError::Validation(format!("invalid folder path: {e}")))?;
+        let abs = vp.to_fs_path(&vault_root);
+        ensure_inside_vault(&abs, &vault_root)?;
+        abs
+    };
+    Ok((normalized, vault_root, folder_abs))
+}
+
+pub(super) fn resolve_base_path(path: &str, state: &AppState) -> AppResult<std::path::PathBuf> {
     if Path::new(path).extension().and_then(|e| e.to_str()) != Some("base") {
         return Err(AppError::Validation(
             "only .base files are supported".to_string(),

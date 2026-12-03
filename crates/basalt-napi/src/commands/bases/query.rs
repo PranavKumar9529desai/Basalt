@@ -1,10 +1,12 @@
+use std::collections::HashMap;
+
 use crate::{
     app_state::AppState,
-    commands::common::{canonical_vault_path, ensure_inside_vault},
+    commands::common::ensure_inside_vault,
     error::{AppError, AppResult},
 };
 
-use super::{resolve_base_path, to_app_error};
+use super::{resolve_base_path, to_app_error, validate_folder_path};
 
 /// Run a Base query in Rust and return one page (plus honest totals).
 pub fn run_base(
@@ -52,17 +54,7 @@ pub fn run_folder_base(
     search: Option<String>,
     state: &AppState,
 ) -> AppResult<basalt_bases::BaseResult> {
-    let normalized = basalt_bases::normalize_folder_path(&folder_path);
-    let vault_root = canonical_vault_path(state)?;
-    let folder_abs = if normalized.is_empty() {
-        vault_root.clone()
-    } else {
-        let vp = basalt_types::VaultPath::new(&normalized)
-            .map_err(|e| AppError::Validation(format!("invalid folder path: {e}")))?;
-        let abs = vp.to_fs_path(&vault_root);
-        ensure_inside_vault(&abs, &vault_root)?;
-        abs
-    };
+    let (normalized, vault_root, folder_abs) = validate_folder_path(&folder_path, state)?;
     if !folder_abs.is_dir() {
         return Err(AppError::Validation(format!(
             "folder not found: {normalized}"
@@ -87,13 +79,32 @@ pub fn run_folder_base(
         None => (None, None),
     };
 
-    let folder_state = state
-        .current_workspace_db()
-        .and_then(|db| db.get_folder_base_state(&normalized).ok().flatten());
-    let subfolder_states = state
-        .current_workspace_db()
-        .and_then(|db| db.load_subfolder_base_states(&normalized).ok())
-        .unwrap_or_default();
+    let workspace_db = state.current_workspace_db();
+    // When `<folderName>.base` exists on disk it is authoritative; bypass any stale `WorkspaceDb` overrides.
+    let folder_state = if backing_base_path.is_some() {
+        None
+    } else if let Some(db) = workspace_db.as_ref() {
+        match db.get_folder_base_state(&normalized) {
+            Ok(found) => found,
+            Err(error) => {
+                tracing::warn!(path = %normalized, %error, "failed to read folder_base state from WorkspaceDb");
+                None
+            }
+        }
+    } else {
+        None
+    };
+    let subfolder_states = if let Some(db) = workspace_db.as_ref() {
+        match db.load_subfolder_base_states(&normalized) {
+            Ok(states) => states,
+            Err(error) => {
+                tracing::warn!(path = %normalized, %error, "failed to load subfolder_base states from WorkspaceDb");
+                HashMap::new()
+            }
+        }
+    } else {
+        HashMap::new()
+    };
 
     let session = state.session()?;
     let vault = session.vault.read();
@@ -115,12 +126,14 @@ pub fn run_folder_base(
     drop(vault);
 
     if let Some(pruned) = eval.pruned_manual_order {
-        if let Some(db) = state.current_workspace_db() {
-            let _ = db.patch_folder_base_state(&crate::workspace::FolderBaseStatePatch {
-                path: normalized,
+        if let Some(db) = workspace_db {
+            if let Err(error) = db.patch_folder_base_state(&crate::workspace::FolderBaseStatePatch {
+                path: normalized.clone(),
                 manual_order: Some(Some(pruned)),
                 ..Default::default()
-            });
+            }) {
+                tracing::warn!(path = %normalized, %error, "failed to persist pruned folder manual_order to WorkspaceDb");
+            }
         }
     }
 

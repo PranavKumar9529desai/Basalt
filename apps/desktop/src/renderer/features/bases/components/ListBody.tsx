@@ -8,7 +8,7 @@ import {
   DropdownMenuContent,
 } from "@workspace/ui/components/ui/dropdown-menu";
 import { cn } from "@workspace/ui/lib/utils";
-import { folderUriFor } from "@workspace/utils";
+import { folderUriFor, type LeafMode } from "@workspace/utils";
 import { useViewServices } from "@workspace/views";
 import { useGridCardDrag } from "../hooks/useGridCardDrag";
 import { useNoteActions } from "../hooks/useNoteActions";
@@ -37,6 +37,7 @@ interface ListBodyProps {
   onMoveToFolder?: (sourcePath: string, targetFolderPath: string) => void;
   onMoveSelectedToFolder?: (sourcePaths: string[], targetFolderPath: string) => void;
   selectedPaths?: string[];
+  onOpenPath?: (path: string, eventOrMode?: ReactMouseEvent | LeafMode) => void;
   onOpenRow?: (row: BaseRow, event?: ReactMouseEvent) => void;
   onRenameRow?: (row: BaseRow) => void;
   onDuplicateRow?: (row: BaseRow) => void;
@@ -58,12 +59,14 @@ export function ListBody({
   onMoveToFolder,
   onMoveSelectedToFolder,
   selectedPaths = [],
+  onOpenPath,
   onOpenRow,
   onRenameRow,
   onDuplicateRow,
 }: ListBodyProps) {
   const services = useViewServices();
-  const { openNote } = useNoteActions();
+  const { openNote: fallbackOpenNote } = useNoteActions();
+  const openPath = onOpenPath ?? fallbackOpenNote;
   const parentRef = useRef<HTMLDivElement>(null);
   const rowsContainerRef = useRef<HTMLDivElement>(null);
   const [menuState, setMenuState] = useState<RowMenuState | null>(null);
@@ -213,7 +216,7 @@ export function ListBody({
                   variant="ghost"
                   data-card-surface="true"
                   aria-pressed={isSelected}
-                  onClick={(event) => onOpenRow ? onOpenRow(row, event) : openNote(openTargetFor(row), event)}
+                  onClick={(event) => onOpenRow ? onOpenRow(row, event) : openPath(openTargetFor(row), event)}
                   className="grid h-full w-full items-center justify-start rounded-none p-0 text-left font-normal hover:bg-transparent"
                   style={{
                     gridColumn: "1 / -2",
@@ -320,7 +323,7 @@ export function ListBody({
               row={menuState.row}
               folderRows={orderedRows.filter((item) => item.is_folder)}
               closeMenu={() => setMenuState(null)}
-              openTarget={(target, mode) => openNote(target, mode)}
+              openTarget={(target, mode) => openPath(target, mode)}
               onRenameRow={onRenameRow}
               onDuplicateRow={onDuplicateRow}
               onMoveToFolder={onMoveToFolder}

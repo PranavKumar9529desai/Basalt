@@ -1,37 +1,15 @@
-use std::path::PathBuf;
-
 use basalt_bases::{
-    is_supported_view_type, normalize_folder_path, render_folder_base_yaml, FolderBaseState,
+    is_supported_view_type, render_folder_base_yaml, FolderBaseState,
 };
 
 use crate::{
     app_state::AppState,
-    commands::{
-        args::SuccessResult,
-        common::{
-            canonical_vault_path, ensure_inside_vault, first_available_untitled_name,
-        },
-    },
+    commands::{args::SuccessResult, common::first_available_untitled_name},
     error::{AppError, AppResult},
     workspace::FolderBaseStatePatch,
 };
 
-use super::{save_base, to_app_error, SaveBaseResult};
-
-fn validate_folder_path(raw: &str, state: &AppState) -> AppResult<(String, PathBuf, PathBuf)> {
-    let normalized = normalize_folder_path(raw);
-    let vault_root = canonical_vault_path(state)?;
-    let folder_abs = if normalized.is_empty() {
-        vault_root.clone()
-    } else {
-        let vp = basalt_types::VaultPath::new(&normalized)
-            .map_err(|e| AppError::Validation(format!("invalid folder path: {e}")))?;
-        let abs = vp.to_fs_path(&vault_root);
-        ensure_inside_vault(&abs, &vault_root)?;
-        abs
-    };
-    Ok((normalized, vault_root, folder_abs))
-}
+use super::{save_base, to_app_error, validate_folder_path, SaveBaseResult};
 
 /// Patch persisted `folder base` state in `WorkspaceDb` without creating any `.base` file.
 pub fn patch_folder_base(
@@ -84,11 +62,22 @@ pub fn save_folder_as_base(path: String, state: &AppState) -> AppResult<SaveBase
         }
     };
 
-    let saved_state = state
-        .current_workspace_db()
-        .and_then(|db| db.get_folder_base_state(&normalized).ok().flatten())
-        .unwrap_or_default();
+    let saved_state = match state.current_workspace_db() {
+        Some(db) => match db.get_folder_base_state(&normalized) {
+            Ok(Some(found)) => found,
+            Ok(None) => FolderBaseState::default(),
+            Err(error) => {
+                tracing::warn!(path = %normalized, %error, "failed to read folder base state before export");
+                FolderBaseState::default()
+            }
+        },
+        None => FolderBaseState::default(),
+    };
 
     let yaml = render_folder_base_yaml(&normalized, &saved_state).map_err(to_app_error)?;
-    save_base(target_rel, yaml, state)
+    let saved = save_base(target_rel, yaml, state)?;
+    if let Some(db) = state.current_workspace_db() {
+        db.reset_folder_base_state(&normalized)?;
+    }
+    Ok(saved)
 }

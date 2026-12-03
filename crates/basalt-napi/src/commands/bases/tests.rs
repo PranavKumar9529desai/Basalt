@@ -368,13 +368,49 @@ fn folder_base_workspacedb_persistence_preview_reset_and_explicit_export() {
         Some(&["two.md".to_string(), "sub".to_string()][..])
     );
 
-    // Explicit Save as .base exports valid YAML without "manual" sort.
+    // Explicit Save as .base exports valid YAML without "manual" sort and clears WorkspaceDb overrides.
     let exported = save_folder_as_base("projects".to_string(), &state).expect("export");
     assert!(exported.saved);
     assert_eq!(exported.path, "projects/projects.base");
     let yaml = std::fs::read_to_string(root.join("projects/projects.base")).unwrap();
     assert!(!yaml.contains("manual"), "Obsidian .base export must omit Basalt-only manual sort: {yaml}");
     assert!(yaml.contains("file.inFolder(\"projects\")"), "{yaml}");
+    assert_eq!(
+        state
+            .current_workspace_db()
+            .unwrap()
+            .get_folder_base_state("projects")
+            .unwrap(),
+        None,
+        "save_folder_as_base must clear WorkspaceDb entry"
+    );
+
+    // Even if stale WorkspaceDb state exists alongside <folderName>.base, the .base file is authoritative.
+    patch_folder_base(
+        serde_json::from_value(serde_json::json!({
+            "path": "projects",
+            "view_type": "table",
+            "manual_order": ["one.md", "two.md"],
+        }))
+        .unwrap(),
+        &state,
+    )
+    .expect("patch stale state");
+    let backed_res = run_base(
+        "folder://projects".to_string(),
+        None,
+        Some(0),
+        Some(20),
+        None,
+        &state,
+    )
+    .unwrap();
+    assert_eq!(
+        backed_res.backing_base_path.as_deref(),
+        Some("projects/projects.base")
+    );
+    assert_eq!(backed_res.view_type, "cards");
+    assert_eq!(backed_res.manual_order, None);
 
     // Reset to default clears WorkspaceDb entry.
     reset_folder_base("folder://".to_string(), &state).expect("reset root");

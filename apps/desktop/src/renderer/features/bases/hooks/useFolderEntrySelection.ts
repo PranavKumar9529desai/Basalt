@@ -4,17 +4,19 @@ import { expectSuccess, queries } from "@workspace/platform";
 import {
   basename,
   basenameWithoutMd,
+  folderUriFor,
   isBasePath,
   isMarkdownPath,
-  folderUriFor,
 } from "@workspace/utils";
 import { useViewServices } from "@workspace/views";
+import type { FolderEntryDialogState } from "../components/FolderEntryDialogs";
 import type { BaseRow } from "../types";
 
 interface FolderEntrySelectionOptions {
   rows: BaseRow[];
   orderedRows: BaseRow[];
   tab: { id: string; path: string };
+  selectionEnabled?: boolean;
   deleteEntry: (path: string) => Promise<void>;
   refresh: () => Promise<void>;
   onError: (message: string) => void;
@@ -25,6 +27,7 @@ export function useFolderEntrySelection({
   rows,
   orderedRows,
   tab,
+  selectionEnabled = true,
   deleteEntry,
   refresh,
   onError,
@@ -32,15 +35,20 @@ export function useFolderEntrySelection({
 }: FolderEntrySelectionOptions) {
   const services = useViewServices();
   const [selectedPaths, setSelectedPaths] = useState<string[]>([]);
+  const [dialog, setDialog] = useState<FolderEntryDialogState>(null);
   const anchorPath = useRef<string | null>(null);
+
+  const effectiveSelectedPaths = selectionEnabled ? selectedPaths : [];
 
   const clear = () => {
     setSelectedPaths([]);
     anchorPath.current = null;
   };
 
+  const closeDialog = () => setDialog(null);
+
   const openRow = (row: BaseRow, event?: ReactMouseEvent) => {
-    if (event && (event.metaKey || event.ctrlKey || event.shiftKey)) {
+    if (selectionEnabled && event && (event.metaKey || event.ctrlKey || event.shiftKey)) {
       event.preventDefault();
       const paths = orderedRows.map((item) => item.path);
       if (event.shiftKey && anchorPath.current) {
@@ -52,21 +60,38 @@ export function useFolderEntrySelection({
         }
       }
       anchorPath.current = row.path;
-      setSelectedPaths((current) => current.includes(row.path)
-        ? current.filter((path) => path !== row.path)
-        : [...current, row.path]);
+      setSelectedPaths((current) =>
+        current.includes(row.path)
+          ? current.filter((path) => path !== row.path)
+          : [...current, row.path],
+      );
       return;
     }
-    clear();
+    if (selectionEnabled) {
+      clear();
+    }
     openPath(row.is_folder ? folderUriFor(row.path) : row.path, event);
   };
 
   const moveToFolder = async (sourcePaths: string[], folderPath: string) => {
     try {
-      await queries.move_paths({
-        source_paths: sourcePaths,
-        destination_rel_path: folderPath || null,
-      }).then(expectSuccess);
+      await queries
+        .move_paths({
+          source_paths: sourcePaths,
+          destination_rel_path: folderPath || null,
+        })
+        .then(expectSuccess);
+      clear();
+      await services.refreshVaultTree?.();
+      await refresh();
+    } catch (error) {
+      onError(String(error));
+    }
+  };
+
+  const executeDeletePaths = async (paths: string[]) => {
+    try {
+      await queries.delete_paths({ paths }).then(expectSuccess);
       clear();
       await services.refreshVaultTree?.();
       await refresh();
@@ -76,31 +101,62 @@ export function useFolderEntrySelection({
   };
 
   const deleteSelected = async () => {
-    if (!selectedPaths.length) return;
-    const hasNonEmptyFolder = rows.some((row) =>
-      selectedPaths.includes(row.path) && row.is_folder && (row.child_count ?? 0) > 0,
+    if (!selectionEnabled || !selectedPaths.length) return;
+    const nonEmptyFolders = rows.filter(
+      (row) =>
+        selectedPaths.includes(row.path) &&
+        row.is_folder &&
+        (row.child_count ?? 0) > 0,
     );
-    if (hasNonEmptyFolder && !window.confirm(`Delete ${selectedPaths.length} selected items, including non-empty folders?`)) return;
-    try {
-      await queries.delete_paths({ paths: selectedPaths }).then(expectSuccess);
-      clear();
-      await services.refreshVaultTree?.();
-      await refresh();
-    } catch (error) {
-      onError(String(error));
+    if (nonEmptyFolders.length > 0) {
+      const singleFolder = selectedPaths.length === 1 ? nonEmptyFolders[0] : undefined;
+      setDialog({
+        kind: "confirm-delete",
+        title: singleFolder
+          ? `Delete “${basename(singleFolder.path)}”?`
+          : `Delete ${selectedPaths.length} selected items?`,
+        description: singleFolder
+          ? "This folder is not empty. Deleting it will also delete all of its contents."
+          : "This selection includes non-empty folders. Deleting them will also delete all of their contents.",
+        paths: [...selectedPaths],
+      });
+      return;
     }
+    await executeDeletePaths(selectedPaths);
   };
 
-  const rename = async (row: BaseRow) => {
-    const current = row.is_folder || !isMarkdownPath(row.path)
-      ? basename(row.path)
-      : basenameWithoutMd(row.path);
-    const next = window.prompt("Rename", current)?.trim();
-    if (!next || next === current) return;
+  const rename = (row: BaseRow) => {
+    const current =
+      row.is_folder || !isMarkdownPath(row.path)
+        ? basename(row.path)
+        : basenameWithoutMd(row.path);
+    setDialog({
+      kind: "rename",
+      row,
+      currentName: current,
+      value: current,
+    });
+  };
+
+  const setRenameValue = (value: string) => {
+    setDialog((current) =>
+      current?.kind === "rename" ? { ...current, value } : current,
+    );
+  };
+
+  const submitRename = async () => {
+    if (dialog?.kind !== "rename") return;
+    const { row, currentName, value } = dialog;
+    setDialog(null);
+    const next = value.trim();
+    if (!next || next === currentName) return;
     try {
       if (!row.is_folder && isMarkdownPath(row.path) && !isBasePath(row.path)) {
-        if (row.path === tab.path) await services.renameNote({ ...tab, path: row.path }, next);
-        else await queries.rename_note({ path: row.path, new_name: next }).then(expectSuccess);
+        if (row.path === tab.path) {
+          await services.renameNote({ ...tab, path: row.path }, next);
+        } else {
+          await queries.rename_note({ path: row.path, new_name: next }).then(expectSuccess);
+        }
       } else {
         await queries.rename_path({ path: row.path, new_name: next }).then(expectSuccess);
       }
@@ -112,8 +168,17 @@ export function useFolderEntrySelection({
   };
 
   const deleteRow = async (row: BaseRow) => {
-    if (row.is_folder && (row.child_count ?? 0) > 0 &&
-      !window.confirm(`Delete “${basename(row.path)}” and its contents?`)) return;
+    if (row.is_folder && (row.child_count ?? 0) > 0) {
+      setDialog({
+        kind: "confirm-delete",
+        title: `Delete “${basename(row.path)}”?`,
+        description:
+          "This folder is not empty. Deleting it will also delete all of its contents.",
+        paths: [row.path],
+        singleRow: row,
+      });
+      return;
+    }
     try {
       await deleteEntry(row.path);
     } catch (error) {
@@ -121,7 +186,23 @@ export function useFolderEntrySelection({
     }
   };
 
+  const confirmDelete = async () => {
+    if (dialog?.kind !== "confirm-delete") return;
+    const { paths, singleRow } = dialog;
+    setDialog(null);
+    if (singleRow) {
+      try {
+        await deleteEntry(singleRow.path);
+      } catch (error) {
+        onError(String(error));
+      }
+      return;
+    }
+    await executeDeletePaths(paths);
+  };
+
   const handleKeyDown = (event: KeyboardEvent) => {
+    if (!selectionEnabled || dialog !== null) return;
     const target = event.target as HTMLElement | null;
     if (target?.isContentEditable || target?.matches("input, textarea, select")) return;
     if (event.key === "Escape" && selectedPaths.length > 0) {
@@ -134,7 +215,7 @@ export function useFolderEntrySelection({
       const row = rows.find((item) => item.path === selectedPaths[0]);
       if (row) {
         event.preventDefault();
-        void rename(row);
+        rename(row);
       }
     } else if ((event.key === "Delete" || event.key === "Backspace") && selectedPaths.length > 0) {
       event.preventDefault();
@@ -142,5 +223,19 @@ export function useFolderEntrySelection({
     }
   };
 
-  return { selectedPaths, clear, openRow, moveToFolder, deleteSelected, rename, deleteRow, handleKeyDown };
+  return {
+    selectedPaths: effectiveSelectedPaths,
+    dialog,
+    setRenameValue,
+    submitRename,
+    confirmDelete,
+    closeDialog,
+    clear,
+    openRow,
+    moveToFolder,
+    deleteSelected,
+    rename,
+    deleteRow,
+    handleKeyDown,
+  };
 }
