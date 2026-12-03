@@ -8,10 +8,11 @@ import { TASK_CHECKBOX_THEME, taskListPlugin } from "./input/task-list";
 import { LIVE_PREVIEW_THEME, livePreviewPlugin } from "./preview/live-preview";
 import { codeSyntaxHighlightingExtension } from "./syntax/code-highlight-style";
 import { frontmatterBlockWidgetGroup } from "./block-widgets/frontmatter-block";
+import { ensureTypographyStyle } from "./block-widgets/html-block";
 import { codeCardSpec, CODE_CARD_THEME } from "./block-widgets/code-card-widget";
 import { blockWidgetSpecsFacet } from "./block-widgets/registry";
 import { readingLinkHandler } from "./preview/links";
-import { renderModeReading } from "./preview/render-mode";
+import { previewBuildModeFacet, renderModeReading } from "./preview/render-mode";
 import type { EditorConfig } from "./types";
 import {
   linkTargetKindFacet,
@@ -73,9 +74,13 @@ interface ReadingSurfaceConfig {
   setFrontmatterCollapsed?: EditorConfig["setFrontmatterCollapsed"];
   openImageLightbox?: EditorConfig["openImageLightbox"];
   isIndexing?: EditorConfig["isIndexing"];
+  /** Miniature card thumbnail preset: forces non-interactive reading mode and
+   *  stubs heavy async blocks (DQL, tasks, Mermaid) as static placeholders. */
+  thumbnail?: boolean;
 }
 
 function readingCoreExtensions(config: ReadingSurfaceConfig): Extension[] {
+  ensureTypographyStyle();
   return [
     TASK_CHECKBOX_THEME,
     taskListPlugin,
@@ -92,6 +97,7 @@ function readingCoreExtensions(config: ReadingSurfaceConfig): Extension[] {
       getDrawingSvg: config.getDrawingSvg,
       resolveLinkTargetKind: config.resolveLinkTargetKind,
       isIndexing: config.isIndexing,
+      stubAsyncBlocks: config.thumbnail,
     }),
     // Reading view renders a fenced block as a padded `<pre>` card (Obsidian's
     // reading surface); live preview keeps the line-based code chrome.
@@ -119,6 +125,14 @@ export function readingExtensions(config: ReadingSurfaceConfig): Extension[] {
     ...livePreviewPlugin,
     ...readingCoreExtensions(config),
     EditorView.lineWrapping,
+    ...(config.thumbnail
+      ? [
+          previewBuildModeFacet.of("document"),
+          renderModeReading,
+          EditorState.readOnly.of(true),
+          EditorView.editable.of(false),
+        ]
+      : []),
   ];
 }
 

@@ -77,6 +77,7 @@ import {
   ensureTypographyStyle,
 } from "./block-widgets/html-block";
 import { builtinBlockLanguages } from "./syntax/block-languages";
+import { thumbnailBlockStubExtensions } from "./block-widgets/thumbnail-stubs";
 import {
   tableBlockSpec,
   TABLE_BLOCK_THEME,
@@ -156,13 +157,15 @@ export function commonBlockWidgetExtensions(
     | "getDrawingSvg"
     | "resolveLinkTargetKind"
     | "isIndexing"
-  > = {},
+  > & {
+    stubAsyncBlocks?: boolean;
+  } = {},
 ): Extension[] {
   // One capability bundle for every spec in this group. Frontmatter deps are
   // contributed by `frontmatterBlockWidgetGroup`; the facet merges both.
   const host: BlockHost = {
-    runQuery: config.runQuery,
-    runTasksQuery: config.runTasksQuery,
+    runQuery: config.stubAsyncBlocks ? undefined : config.runQuery,
+    runTasksQuery: config.stubAsyncBlocks ? undefined : config.runTasksQuery,
     openLink: config.onOpenLink,
     onToggleTask: config.onToggleTask,
     onEditTask: config.onEditTask,
@@ -171,6 +174,12 @@ export function commonBlockWidgetExtensions(
     linkTargetKind: config.resolveLinkTargetKind,
     isIndexing: config.isIndexing,
   };
+  const blockLanguageExtensions = config.stubAsyncBlocks
+    ? thumbnailBlockStubExtensions()
+    : builtinBlockLanguages().flatMap((language) => [
+        blockWidgetSpecsFacet.of(language.spec),
+        language.widget.theme,
+      ]);
   const exts: Extension[] = [
     // Sanitized HTML block widget + its theme.
     blockWidgetSpecsFacet.of(htmlBlockSpec),
@@ -185,11 +194,9 @@ export function commonBlockWidgetExtensions(
     // — on a surface that omits the runner, `fetch` returns null, the widget
     // mounts in the idle state and shows its "engine not available"
     // presentation. Gating on the capability would leave raw fences on
-    // canvas/embed surfaces, the regression ADR-099 §4 forbids.
-    ...builtinBlockLanguages().flatMap((language) => [
-      blockWidgetSpecsFacet.of(language.spec),
-      language.widget.theme,
-    ]),
+    // canvas/embed surfaces, the regression ADR-099 §4 forbids. Thumbnail mode
+    // swaps in static stubs to skip async IPC queries on scrolling card grids.
+    ...blockLanguageExtensions,
     blockWidgetSpecsFacet.of(mathBlockSpec),
     MATH_WIDGET_THEME,
     // Media embeds (image/audio/video/pdf): rendered media with beside-source

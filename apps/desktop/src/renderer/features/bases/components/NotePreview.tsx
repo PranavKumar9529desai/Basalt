@@ -1,0 +1,256 @@
+import { createElement, Suspense, useEffect, useRef, useState } from "react";
+import { Icon, resolveIcon } from "@workspace/ui/components/icons";
+import { getViewServices, previewRegistry, viewRegistry } from "@workspace/views";
+import {
+  getCachedCardPreview,
+  loadCardPreview,
+  previewCacheKey,
+  resolveStaticCardKind,
+  type LoadedCardPreview,
+} from "../lib/previewCache";
+
+const PREVIEW_VIRTUAL_WIDTH = 640;
+const DEFAULT_CARD_WIDTH = 220;
+const DEFAULT_FILE_ICON = resolveIcon("file-text")!;
+
+type MarkdownThumbnailModule = typeof import("../lib/markdownThumbnail");
+let loadedMarkdownModule: MarkdownThumbnailModule | null = null;
+let markdownModulePromise: Promise<MarkdownThumbnailModule> | null = null;
+
+function loadMarkdownThumbnailModule(): Promise<MarkdownThumbnailModule> {
+  if (loadedMarkdownModule) return Promise.resolve(loadedMarkdownModule);
+  markdownModulePromise ??= import("../lib/markdownThumbnail").then((mod) => {
+    loadedMarkdownModule = mod;
+    return mod;
+  });
+  return markdownModulePromise;
+}
+
+function ScaledFrame({
+  cardWidth,
+  children,
+}: {
+  cardWidth: number;
+  children: React.ReactNode;
+}) {
+  const effectiveWidth = Math.max(80, (cardWidth || DEFAULT_CARD_WIDTH) - 2);
+  const scale = effectiveWidth / PREVIEW_VIRTUAL_WIDTH;
+  const virtualHeight = Math.max(480, Math.ceil((effectiveWidth * 1.2) / scale));
+
+  return (
+    <div
+      data-scaled-preview="true"
+      className="pointer-events-none select-none overflow-hidden"
+      style={{
+        width: PREVIEW_VIRTUAL_WIDTH,
+        height: virtualHeight,
+        transform: `scale(${scale})`,
+        transformOrigin: "top left",
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+function MarkdownThumbnailHost({
+  doc,
+  cacheKey,
+  cardWidth,
+}: {
+  doc: string;
+  cacheKey: string;
+  cardWidth: number;
+}) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [mod, setMod] = useState<MarkdownThumbnailModule | null>(
+    () => loadedMarkdownModule,
+  );
+
+  useEffect(() => {
+    if (mod) return;
+    let cancelled = false;
+    void loadMarkdownThumbnailModule().then((loaded) => {
+      if (!cancelled) setMod(loaded);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [mod]);
+
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!el || !mod) return;
+    const services = getViewServices();
+    return mod.mountMarkdownThumbnail(el, {
+      doc,
+      cacheKey,
+      resolveAsset: services?.resolveAsset,
+      resolveLinkTargetKind: services?.findLinkTarget
+        ? (target) => services.findLinkTarget(target)?.type ?? "unresolved"
+        : undefined,
+    });
+  }, [mod, doc, cacheKey]);
+
+  return (
+    <ScaledFrame cardWidth={cardWidth}>
+      <div
+        ref={hostRef}
+        data-note-preview="markdown"
+        className="h-full w-full overflow-hidden text-[var(--sat-text-primary)]"
+      />
+    </ScaledFrame>
+  );
+}
+
+function EmptyNotePlaceholder() {
+  return (
+    <div
+      data-note-preview="empty"
+      className="flex h-full w-full flex-col items-center justify-center gap-1.5 p-4 text-[var(--sat-text-faint)]"
+    >
+      <Icon name="file-text" className="size-6 opacity-40" />
+      <span className="sat-type-micro">Empty note</span>
+    </div>
+  );
+}
+
+function StaticKindPlaceholder({
+  viewType,
+  label,
+}: {
+  viewType: string;
+  label: string;
+}) {
+  const IconComponent = viewRegistry.get(viewType)?.icon ?? DEFAULT_FILE_ICON;
+  return (
+    <div
+      data-note-preview={viewType}
+      className="flex h-full w-full flex-col items-center justify-center gap-1.5 p-4 text-[var(--sat-text-muted)]"
+    >
+      {createElement(IconComponent, { className: "size-6 opacity-50", size: 24 })}
+      <span className="sat-type-micro">{label}</span>
+    </div>
+  );
+}
+
+export interface NotePreviewProps {
+  path: string;
+  mtime: string;
+  cardWidth: number;
+  coverImageSrc?: string;
+}
+
+export function NotePreview({
+  path,
+  mtime,
+  cardWidth,
+  coverImageSrc,
+}: NotePreviewProps) {
+  const staticKind = resolveStaticCardKind(path);
+  const cacheKey = previewCacheKey(path, mtime);
+  const [loaded, setLoaded] = useState<LoadedCardPreview | null>(
+    () => getCachedCardPreview(cacheKey) ?? null,
+  );
+
+  useEffect(() => {
+    if (coverImageSrc) return;
+    if (staticKind === "image" || staticKind === "asset" || staticKind === "file" || staticKind === "base") {
+      return;
+    }
+    const cached = getCachedCardPreview(cacheKey);
+    if (cached) {
+      setLoaded(cached);
+      return;
+    }
+    let cancelled = false;
+    void loadCardPreview(path, mtime).then((result) => {
+      if (!cancelled) setLoaded(result);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [path, mtime, cacheKey, coverImageSrc, staticKind]);
+
+  if (coverImageSrc) {
+    return (
+      <div data-note-preview="cover" className="h-full w-full overflow-hidden">
+        <img
+          src={coverImageSrc}
+          alt=""
+          className="h-full w-full object-cover"
+          loading="lazy"
+        />
+      </div>
+    );
+  }
+
+  if (staticKind === "image") {
+    const assetSrc = getViewServices()?.resolveAsset?.(path);
+    if (assetSrc) {
+      return (
+        <div data-note-preview="image" className="h-full w-full overflow-hidden">
+          <img
+            src={assetSrc}
+            alt=""
+            className="h-full w-full object-cover"
+            loading="lazy"
+          />
+        </div>
+      );
+    }
+    return <StaticKindPlaceholder viewType="image" label="Image" />;
+  }
+
+  if (staticKind === "base") {
+    return <StaticKindPlaceholder viewType="base" label="Base" />;
+  }
+
+  if (staticKind === "asset" || staticKind === "file") {
+    return <StaticKindPlaceholder viewType={staticKind} label="File" />;
+  }
+
+  if (!loaded) {
+    return (
+      <div
+        data-note-preview="loading"
+        className="flex h-full w-full flex-col gap-2 p-3 opacity-40"
+      >
+        <div className="h-2.5 w-3/4 rounded bg-[var(--sat-surface-3)]" />
+        <div className="h-2 w-full rounded bg-[var(--sat-surface-3)]" />
+        <div className="h-2 w-5/6 rounded bg-[var(--sat-surface-3)]" />
+      </div>
+    );
+  }
+
+  const customPreview = previewRegistry.get(loaded.viewType);
+  if (customPreview) {
+    const CustomComponent = customPreview.component;
+    return (
+      <ScaledFrame cardWidth={cardWidth}>
+        <div
+          data-note-preview={loaded.viewType}
+          className="h-full w-full overflow-hidden bg-[var(--sat-surface-1)]"
+        >
+          <Suspense
+            fallback={<StaticKindPlaceholder viewType={loaded.viewType} label="Loading…" />}
+          >
+            <CustomComponent path={path} rawContent={loaded.rawContent} />
+          </Suspense>
+        </div>
+      </ScaledFrame>
+    );
+  }
+
+  if (loaded.isEmpty) {
+    return <EmptyNotePlaceholder />;
+  }
+
+  return (
+    <MarkdownThumbnailHost
+      doc={loaded.truncatedBody}
+      cacheKey={cacheKey}
+      cardWidth={cardWidth}
+    />
+  );
+}
