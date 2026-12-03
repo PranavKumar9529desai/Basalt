@@ -68,7 +68,7 @@ export function NoteCard({
   return (
     <div
       data-note-card={row.path}
-      className="group relative flex h-full w-full flex-col overflow-hidden rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] transition-colors hover:border-[var(--sat-accent-primary)] focus-within:border-[var(--sat-accent-primary)]"
+      className="group relative flex h-full w-full flex-col overflow-hidden rounded-[var(--sat-radius-xl)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] transition-colors hover:border-[var(--sat-accent-primary)] focus-within:border-[var(--sat-accent-primary)]"
       style={{ aspectRatio: "5 / 6" }}
     >
       <Button

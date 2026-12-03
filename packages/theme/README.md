@@ -107,7 +107,7 @@ their casing):
 | Prefix               | Source               | Purpose                                                                                                                          |
 | -------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | `--sat-palette-*`    | base                 | Raw palette values (hex colors incl. code syntax palette). Emitted but not consumed directly by components[^palette].            |
-| `--sat-radius-*`     | base                 | Border radius scale (`sm`,`md`,`lg`,`pill`)                                                                                      |
+| `--sat-radius-*`     | base                 | Border radius scale (`sm`,`md`,`lg`,`xl`,`pill`)                                                                                 |
 | `--sat-spacing-*`    | base                 | Spacing scale (`xs`,`sm`,`md`,`lg`,`xl`)                                                                                         |
 | `--sat-shadow-*`     | base                 | Box-shadow scale (`sm`,`md`,`lg`)                                                                                                |
 | `--sat-font-*`       | base + component     | Font stacks (`sans`, `mono`) and the prose role (`prose`, defaulting to sans) |

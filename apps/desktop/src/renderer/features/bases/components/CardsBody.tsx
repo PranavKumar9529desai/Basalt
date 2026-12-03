@@ -45,7 +45,7 @@ function FolderCardItem({
       type="button"
       variant="ghost"
       data-folder-card={row.path}
-      className="flex h-full w-full flex-col items-center justify-center gap-2 rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-3 text-center transition-colors hover:border-[var(--sat-accent-primary)] hover:bg-[var(--sat-surface-3)]"
+      className="flex h-full w-full flex-col items-center justify-center gap-2 rounded-[var(--sat-radius-xl)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-3 text-center transition-colors hover:border-[var(--sat-accent-primary)] hover:bg-[var(--sat-surface-3)]"
       style={{ aspectRatio: "5 / 6" }}
       onClick={(event) => onOpen(row.path, event)}
     >
