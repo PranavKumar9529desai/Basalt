@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { PaneId } from "../../features/tabs";
 const { hostCall, mockQueries } = vi.hoisted(() => {
   const hostCall = vi.fn<
     (endpoint: string, args?: unknown) => Promise<unknown>
@@ -181,6 +182,24 @@ describe("bench pane isolation", () => {
       expect(
         Object.values(state.tabs).filter((t) => t.path === "projects/Real.md"),
       ).toHaveLength(1);
+    } finally {
+      disposeBenchPane();
+    }
+  });
+
+  it("recovers when the restored active pane id is stale", async () => {
+    const { useTabsStore } = await import("../../features/tabs");
+    const { benchServices, disposeBenchPane } = await import("./services");
+    useTabsStore.getState().reset();
+    useTabsStore.setState({ activePaneId: "pane-missing" as PaneId });
+
+    try {
+      const path = await benchServices.openFixtureTab(
+        "bench-stale-pane.md",
+        "# Stale pane\n",
+      );
+      expect(path).toContain("bench-stale-pane");
+      expect(useTabsStore.getState().root.type).toBe("split");
     } finally {
       disposeBenchPane();
     }

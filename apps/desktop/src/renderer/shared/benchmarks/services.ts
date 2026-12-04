@@ -55,13 +55,23 @@ async function ensureBenchPane(): Promise<void> {
     store.activatePane(benchPaneId);
     return;
   }
-  const before = store.activePaneId;
-  originalPane = before;
+  const leaves = collectLeaves(store.root);
+  const activeIsLeaf = leaves.some((leaf) => leaf.id === store.activePaneId);
+  // Restored workspaces can persist an active pane that no longer exists (or
+  // point at a dock). Fall back to the first real leaf so a stale snapshot
+  // cannot block the whole suite.
+  const anchor = activeIsLeaf ? store.activePaneId : leaves[0]?.id;
+  if (!anchor) {
+    originalPane = null;
+    throw new Error("[benchmarks] workspace has no pane to split the bench pane into");
+  }
+  if (!activeIsLeaf) store.activatePane(anchor);
+  originalPane = anchor;
   // Split with an explicit empty anchor. Cloning the active tab would reopen
   // a user note/canvas/graph whenever a fixture tab closes; the anchor keeps
   // every bench mount isolated from the workspace's own documents.
   const after = store.splitEmptyPane("vertical");
-  if (after === null || after === before) {
+  if (after === null || after === anchor) {
     // Without this guard benchPaneId would alias the user's own pane and
     // disposeBenchPane would close it.
     originalPane = null;

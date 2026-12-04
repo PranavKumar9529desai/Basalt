@@ -111,12 +111,14 @@ pub fn run_folder_base_with_state(
         this.backlinks = vault.backlink_sources(&this.path);
     }
 
+    let include_backlinks = backing_base_path.is_some() && effective_source.contains("backlinks");
     let (candidates, errors) = collect_folder_candidates(
         vault,
         vault_root,
         &normalized,
         exclude_path,
         subfolder_states,
+        include_backlinks,
     );
 
     let (effective_state, pruned_manual_order) =
@@ -215,6 +217,7 @@ fn collect_folder_candidates(
     normalized_folder: &str,
     exclude_path: Option<&str>,
     subfolder_states: &HashMap<String, FolderBaseState>,
+    include_backlinks: bool,
 ) -> (Vec<CandidateRow>, Vec<BaseRowError>) {
     let prefix = if normalized_folder.is_empty() {
         String::new()
@@ -300,10 +303,13 @@ fn collect_folder_candidates(
         }
     }
 
-    let backlinks = vault.all_backlinks();
-    for candidate in &mut candidates {
-        if let Some(sources) = backlinks.get(&candidate.row.path) {
-            candidate.row.backlinks = sources.clone();
+    if include_backlinks && !candidates.is_empty() {
+        let backlinks =
+            vault.backlinks_for_paths(candidates.iter().map(|candidate| candidate.row.path.as_str()));
+        for candidate in &mut candidates {
+            if let Some(sources) = backlinks.get(&candidate.row.path) {
+                candidate.row.backlinks = sources.clone();
+            }
         }
     }
 

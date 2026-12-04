@@ -208,16 +208,16 @@ export const folderBaseBenchSpec: SurfaceSpec<
       settleMs: 50,
       reset: async (ctx) => {
         const root = activeBaseSection();
-        if (root.querySelector('[data-list-body]') || root.querySelector('[role="row"]')) {
+        const trigger = root.querySelector<HTMLElement>(
+          'button[aria-label="View and sort"]',
+        );
+        if ((trigger?.textContent ?? "").trim() === "List") {
           const afterSeq = getBasesRenderSeq();
           const settled = waitForBasesReady(ctx.leaf!.path, 15_000, {
             viewType: "cards",
             afterSeq,
           });
-          await openMenuAndClickItem(
-            root.querySelector<HTMLElement>('button[aria-label="View and sort"]'),
-            "Grid",
-          );
+          await openMenuAndClickItem(trigger, "Grid");
           await settled;
         }
       },

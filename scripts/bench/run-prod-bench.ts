@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "../..");
@@ -16,13 +17,35 @@ const value = (name: string): string | undefined => {
   return i >= 0 ? argv[i + 1] : undefined;
 };
 
+/** Fail before launch when a stale app still owns the CDP port. Otherwise
+ *  the packaged app silently loses the DevTools bind, the runner attaches to
+ *  the stale process, and `runBench` waits forever. */
+function assertPortFree(port: number): Promise<void> {
+  return new Promise((resolvePort, reject) => {
+    const probe = createServer();
+    probe.once("error", (error: NodeJS.ErrnoException) => {
+      reject(
+        new Error(
+          error.code === "EADDRINUSE"
+            ? `DevTools port ${port} is already in use; stop the stale app first`
+            : `cannot probe DevTools port ${port}: ${error.message}`,
+        ),
+      );
+    });
+    probe.once("listening", () => probe.close(() => resolvePort()));
+    probe.listen(port, "127.0.0.1");
+  });
+}
+
 const surface = value("bench") ?? "all";
 const label = value("label") ?? `prod-${surface}`;
 const timeout = Number(value("timeout") ?? 3_600_000);
+const port = Number(value("port") ?? 9222);
 const reportFile = value("report-file") ?? "benchmarks-summary.md";
 const vault = resolve(root, value("vault") ?? "target/prod-bench-vault");
 const tmp = resolve(root, value("tmp") ?? "target/prod-bench");
 const out = resolve(root, value("out") ?? `target/prod-bench/${label}`);
+await assertPortFree(port);
 
 mkdirSync(vault, { recursive: true });
 const welcome = resolve(vault, "Welcome.md");
@@ -45,7 +68,8 @@ const args = [
   "--label", label,
   "--binary", binary,
   "--arg", "--no-sandbox",
-  "--arg", "--remote-debugging-port=9222",
+  "--arg", `--remote-debugging-port=${port}`,
+  "--port", String(port),
   "--env", `WAYLAND_DISPLAY=${env.WAYLAND_DISPLAY}`,
   "--env", `XDG_SESSION_TYPE=${env.XDG_SESSION_TYPE}`,
   "--env", `ELECTRON_OZONE_PLATFORM_HINT=${env.ELECTRON_OZONE_PLATFORM_HINT}`,

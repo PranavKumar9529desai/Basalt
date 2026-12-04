@@ -31,6 +31,8 @@ import { tabHistoryFlags } from "../lib/tabHistoryFlags";
 import { type BaseSort, sortBaseRows } from "./ListBody.helpers";
 import { KanbanBody } from "./KanbanBody";
 
+const LOADING_SKELETON_DELAY_MS = 120;
+
 export function BasesView({ tab }: ViewProps) {
   const services = useViewServices();
   const [search, setSearch] = useState("");
@@ -40,6 +42,15 @@ export function BasesView({ tab }: ViewProps) {
     return () => clearTimeout(timer);
   }, [search]);
   const { result, error, loading, view, setView, page, setPage, refresh } = useBaseTable(tab, debouncedSearch);
+  const [showLoadingSkeleton, setShowLoadingSkeleton] = useState(false);
+  useEffect(() => {
+    if (!loading || result) {
+      setShowLoadingSkeleton(false);
+      return;
+    }
+    const timer = setTimeout(() => setShowLoadingSkeleton(true), LOADING_SKELETON_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [loading, result]);
   const { patch, newItem } = useBaseConfigActions(result?.backing_base_path ?? tab.path, view, refresh);
   const {
     createNoteInFolder,
@@ -252,7 +263,7 @@ export function BasesView({ tab }: ViewProps) {
       viewName: result.view,
       total: result.total,
     });
-  }, [loading, result, tab.path, displayRows.length, viewType]);
+  }, [loading, result, tab.path, displayRows, viewType]);
 
   const folderEntryProps = isFolderEntrySurface
     ? {
@@ -389,7 +400,11 @@ export function BasesView({ tab }: ViewProps) {
       )}
 
       {loading && !result ? (
-        <BasesLoadingState isFolder={isFolderUri(tab.path)} />
+        showLoadingSkeleton ? (
+          <BasesLoadingState isFolder={isFolderUri(tab.path)} />
+        ) : (
+          <div className="min-h-0 flex-1" />
+        )
       ) : viewType === "table" ? (
         body
       ) : (

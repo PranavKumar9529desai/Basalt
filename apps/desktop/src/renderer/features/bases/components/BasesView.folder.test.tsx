@@ -1066,7 +1066,7 @@ describe("BasesView folder:// integration", () => {
     expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
   });
 
-  it("renders a full-height skeleton without flashing a zero-row status bar while loading", async () => {
+  it("renders a full-height skeleton only after the delay threshold without flashing a zero-row status bar", async () => {
     let resolveLoad!: (value: ReturnType<typeof folderBaseResult>) => void;
     runBaseMock.mockImplementationOnce(
       () =>
@@ -1087,9 +1087,18 @@ describe("BasesView folder:// integration", () => {
       />,
     );
 
-    const loadingEl = container.querySelector('[data-bases-loading="folder"]');
-    expect(loadingEl).toBeInTheDocument();
-    expect(loadingEl).toHaveClass("flex-1");
+    // Sub-120ms reads resolve without flashing a skeleton or zero-row bar.
+    expect(container.querySelector('[data-bases-loading]')).toBeNull();
+    expect(screen.queryByText(/Showing 0 rows/)).not.toBeInTheDocument();
+
+    await waitFor(
+      () => {
+        const loadingEl = container.querySelector('[data-bases-loading="folder"]');
+        expect(loadingEl).toBeInTheDocument();
+        expect(loadingEl).toHaveClass("flex-1");
+      },
+      { timeout: 500 },
+    );
     expect(screen.queryByText(/Showing 0 rows/)).not.toBeInTheDocument();
 
     resolveLoad(folderBaseResult());

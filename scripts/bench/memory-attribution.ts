@@ -564,11 +564,38 @@ async function main() {
       );
       if (!binaryHasBench) throw new Error("runBench missing: build with VITE_BENCH=1");
       console.log(`[memory] starting bench:${cli.bench}`);
-      await cdp.evaluate(`window.runBench(${JSON.stringify(cli.bench)})`);
+      const benchStarted = cdp.evaluate(
+        `window.runBench(${JSON.stringify(cli.bench)})`,
+      );
+      // `bench-timeout` used to apply only after `runBench` resolved, so a
+      // dead app or a stuck suite hung the runner forever. Race the evaluate
+      // against child exit and the deadline so the run always fails loudly.
+      const benchOutcome = await Promise.race([
+        benchStarted.then(() => "finished" as const),
+        proc.exited.then((code) => `exit:${code}` as const),
+        new Promise<"timeout">((resolve) => {
+          setTimeout(() => resolve("timeout"), cli.benchTimeoutMs);
+        }),
+      ]);
+      if (benchOutcome === "timeout") {
+        throw new Error(
+          `benchmark ${cli.bench} evaluate did not return within ${Math.round(cli.benchTimeoutMs / 1000)}s`,
+        );
+      }
+      if (benchOutcome.startsWith("exit:")) {
+        throw new Error(
+          `app exited (${benchOutcome.slice("exit:".length)}) while benchmark ${cli.bench} was starting`,
+        );
+      }
       const deadline = Date.now() + cli.benchTimeoutMs;
       let finished = false;
       while (Date.now() < deadline) {
         await sleep(2000);
+        if (proc.exitCode !== null) {
+          throw new Error(
+            `app exited (${proc.exitCode}) before benchmark ${cli.bench} wrote its report`,
+          );
+        }
         let mtime = 0;
         try {
           mtime = statSync(watchedPath).mtimeMs;

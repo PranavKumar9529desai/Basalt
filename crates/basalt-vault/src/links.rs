@@ -179,19 +179,52 @@ impl Vault {
     pub fn all_backlinks(&self) -> HashMap<String, Vec<String>> {
         let mut targets: HashMap<String, Vec<NodeId>> = HashMap::new();
         for (id, path, _) in self.notes() {
-            for key in accepted_keys(path) {
-                targets.entry(key).or_default().push(id);
-            }
-            if let Some(meta) = self.metadata(path) {
-                for alias in &meta.aliases {
-                    targets
-                        .entry(normalize_link_target(alias))
-                        .or_default()
-                        .push(id);
-                }
+            self.index_backlink_targets(id, path, &mut targets);
+        }
+        self.collect_backlinks_for_targets(targets)
+    }
+
+    /// Backlinks for a bounded subset of note paths (e.g. one folder) in a
+    /// single pass, without allocating target keys for the entire vault.
+    pub fn backlinks_for_paths<'a>(
+        &self,
+        paths: impl IntoIterator<Item = &'a str>,
+    ) -> HashMap<String, Vec<String>> {
+        let mut targets: HashMap<String, Vec<NodeId>> = HashMap::new();
+        for path in paths {
+            if let Some(id) = self.arena.get_id(path) {
+                self.index_backlink_targets(id, path, &mut targets);
             }
         }
+        if targets.is_empty() {
+            return HashMap::new();
+        }
+        self.collect_backlinks_for_targets(targets)
+    }
 
+    fn index_backlink_targets(
+        &self,
+        id: NodeId,
+        path: &str,
+        targets: &mut HashMap<String, Vec<NodeId>>,
+    ) {
+        for key in accepted_keys(path) {
+            targets.entry(key).or_default().push(id);
+        }
+        if let Some(meta) = self.metadata(path) {
+            for alias in &meta.aliases {
+                targets
+                    .entry(normalize_link_target(alias))
+                    .or_default()
+                    .push(id);
+            }
+        }
+    }
+
+    fn collect_backlinks_for_targets(
+        &self,
+        targets: HashMap<String, Vec<NodeId>>,
+    ) -> HashMap<String, Vec<String>> {
         let mut out: HashMap<String, Vec<String>> = HashMap::new();
         for (string_id, raw) in self.arena.all_strings().enumerate() {
             let Some(ids) = targets.get(&normalize_link_target(raw)) else {

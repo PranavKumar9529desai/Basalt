@@ -71,7 +71,8 @@ export async function resetTraceRunIfNeeded(tierId: string): Promise<void> {
 function buildBaseYaml(folderPath: string): string {
   return [
     "filters:",
-    `  - file.inFolder("${folderPath}")`,
+    "  and:",
+    `    - file.inFolder("${folderPath}")`,
     "properties:",
     "  status:",
     "    displayName: Status",

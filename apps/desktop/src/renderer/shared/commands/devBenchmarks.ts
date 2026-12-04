@@ -37,7 +37,6 @@ import {
 } from "../benchmarks/editorBench";
 import { DesktopBenchHost } from "../benchmarks/host";
 import {
-  commandService,
   commandDeclaration,
   COMMAND_IDS,
   type CommandDeclaration,
@@ -423,11 +422,15 @@ export function devBenchmarkCommandDeclarations(): CommandDeclaration[] {
     });
   }
 
-  // Developer / console shortcut: run a single surface benchmark without dev:bench:all
+  // Developer / console shortcut: run a single surface benchmark without dev:bench:all.
+  // writeSummary is on because the packaged runner watches benchmarks-summary.md
+  // (the only file written at suite end, not at each phase boundary) as its
+  // completion signal.
   (window as unknown as { runBench?: (id: string) => void }).runBench = (
     id: string,
   ) => {
-    commandService.execute(`dev:bench:${id}`);
+    const entry = getBenchmarks().find((e) => e.id === id);
+    if (entry) guard(() => runBenchSuite([entry], { writeSummary: true }));
   };
 
   reg("dev:bench:all", () => {
