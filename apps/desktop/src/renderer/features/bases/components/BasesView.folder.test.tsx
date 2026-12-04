@@ -105,6 +105,7 @@ function folderBaseResult(overrides: Partial<BaseResult> = {}): BaseResult {
 describe("BasesView folder:// integration", () => {
   const openNote = vi.fn();
   const refreshVaultTree = vi.fn(async () => undefined);
+  const showNotice = vi.fn();
 
   const origOffsetHeight = Object.getOwnPropertyDescriptor(
     HTMLElement.prototype,
@@ -143,9 +144,11 @@ describe("BasesView folder:// integration", () => {
     });
     openNote.mockReset();
     refreshVaultTree.mockReset();
+    showNotice.mockReset();
     installViewServices({
       openNote,
       refreshVaultTree,
+      showNotice,
     } as unknown as ViewServices);
     Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
       configurable: true,
@@ -722,14 +725,16 @@ describe("BasesView folder:// integration", () => {
       expect(runBaseMock).toHaveBeenCalledTimes(2);
     });
 
-    // Save as .base -> calls save_folder_as_base, refreshes vault tree & query
+    // Save as .base -> calls save_folder_as_base, refreshes vault tree & query, and emits toast notice
     fireEvent.click(screen.getByRole("button", { name: "View and sort" }));
     fireEvent.click(await screen.findByText("Save as .base"));
     await waitFor(() => {
       expect(saveFolderAsBaseMock).toHaveBeenCalledWith({ path: "projects" });
       expect(refreshVaultTree).toHaveBeenCalledTimes(1);
       expect(runBaseMock).toHaveBeenCalledTimes(3);
+      expect(showNotice).toHaveBeenCalledWith("Saved projects/projects.base");
     });
+    expect(screen.queryByText("Saved projects/projects.base")).not.toBeInTheDocument();
   });
 
   it("hydrates persisted WorkspaceDb layout, sort, folders_first, and preview_children from run_base", async () => {

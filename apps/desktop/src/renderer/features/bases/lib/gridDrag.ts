@@ -325,6 +325,7 @@ export function advanceDragSession<T extends GridDragItem>(
     )
   ) {
     session.dropTargetPath = hoveredItem.path;
+    session.liveOrder = session.startOrder;
   } else {
     session.dropTargetPath = null;
     if (canReorder) {

@@ -139,29 +139,57 @@ pub fn move_paths(
     // markers above suppress the watcher, so their index rows must be carried
     // to the new path here — by path key, never by re-reading the bytes as a
     // note, which would put an image or a `.base` into the graph.
-    if let Ok(session) = state.session() {
-        let mut vault = session.vault.write();
-        for (source, destination_item) in &source_pairs {
-            if !destination_item.is_file() || basalt_types::is_note_path(source) {
-                continue;
-            }
-            let (Ok(src_rel), Ok(dst_rel)) = (
-                VaultPath::from_fs_path(&vault_root, source),
-                VaultPath::from_fs_path(&vault_root, destination_item),
-            ) else {
-                continue;
-            };
-            let dst_rel = dst_rel.into_inner();
-            if let Some(mut info) = vault.asset_index.remove(&src_rel.into_inner()) {
-                info.file_name = dst_rel.rsplit('/').next().unwrap_or(&dst_rel).to_string();
-                info.path = dst_rel;
-                vault.asset_index.upsert(info);
+        if let Ok(session) = state.session() {
+            let mut vault = session.vault.write();
+            for (source, destination_item) in &source_pairs {
+                let (Ok(src_rel), Ok(dst_rel)) = (
+                    VaultPath::from_fs_path(&vault_root, source),
+                    VaultPath::from_fs_path(&vault_root, destination_item),
+                ) else {
+                    continue;
+                };
+                let src_rel = src_rel.into_inner();
+                let dst_rel = dst_rel.into_inner();
+                if destination_item.is_file() && !basalt_types::is_note_path(destination_item) {
+                    if let Some(mut info) = vault.asset_index.remove(&src_rel) {
+                        info.file_name = dst_rel.rsplit('/').next().unwrap_or(&dst_rel).to_string();
+                        info.path = dst_rel;
+                        vault.asset_index.upsert(info);
+                    }
+                } else if destination_item.is_dir() {
+                    let prefix_rel = format!("{src_rel}/");
+                    let moved_assets: Vec<String> = vault
+                        .asset_index
+                        .iter()
+                        .filter(|asset| asset.path.starts_with(&prefix_rel))
+                        .map(|asset| asset.path.clone())
+                        .collect();
+                    for old_asset in moved_assets {
+                        if let Some(suffix) = old_asset.strip_prefix(&prefix_rel) {
+                            let new_asset = format!("{dst_rel}/{suffix}");
+                            if let Some(mut info) = vault.asset_index.remove(&old_asset) {
+                                info.file_name =
+                                    new_asset.rsplit('/').next().unwrap_or(&new_asset).to_string();
+                                info.path = new_asset;
+                                vault.asset_index.upsert(info);
+                            }
+                        }
+                    }
+                }
             }
         }
+
+    struct MovedNoteFile {
+        src_rel: String,
+        dst_rel: String,
+        content: Option<String>,
+        mtime: Option<u64>,
+        ctime: Option<u64>,
     }
 
-    // Pre-read all file content outside the vault write lock.
-    let mut file_ops: Vec<(String, String, Option<String>)> = Vec::new();
+    // Pre-read all file content outside the vault write lock. Check `dst`
+    // because `std::fs::rename` above already moved `src` -> `dst`.
+    let mut file_ops: Vec<MovedNoteFile> = Vec::new();
     for (src, dst) in &source_pairs {
         let src_rel = VaultPath::from_fs_path(&vault_root, src)
             .map(|v| v.into_inner())
@@ -170,10 +198,19 @@ pub fn move_paths(
             .map(|v| v.into_inner())
             .map_err(|e| AppError::Validation(e.to_string()))?;
 
-        if src.is_file() {
-            let content = std::fs::read_to_string(dst).ok();
-            file_ops.push((src_rel, dst_rel, content));
-        } else if src.is_dir() {
+        if dst.is_file() {
+            let content = basalt_types::is_note_path(dst)
+                .then(|| std::fs::read_to_string(dst).ok())
+                .flatten();
+            let (mtime, ctime) = basalt_vault::tree::path_timestamps(dst);
+            file_ops.push(MovedNoteFile {
+                src_rel,
+                dst_rel,
+                content,
+                mtime,
+                ctime,
+            });
+        } else if dst.is_dir() {
             let prefix_rel = format!("{src_rel}/");
             let session = state.session()?;
             let vault = session.vault.read();
@@ -184,8 +221,17 @@ pub fn move_paths(
                 if let Some(suffix) = old_path.strip_prefix(&prefix_rel) {
                     let new_path = format!("{dst_rel}/{suffix}");
                     let new_fs = dst.join(suffix);
-                    let content = std::fs::read_to_string(&new_fs).ok();
-                    file_ops.push((old_path, new_path, content));
+                    let content = basalt_types::is_note_path(&new_fs)
+                        .then(|| std::fs::read_to_string(&new_fs).ok())
+                        .flatten();
+                    let (mtime, ctime) = basalt_vault::tree::path_timestamps(&new_fs);
+                    file_ops.push(MovedNoteFile {
+                        src_rel: old_path,
+                        dst_rel: new_path,
+                        content,
+                        mtime,
+                        ctime,
+                    });
                 }
             }
         }
@@ -197,14 +243,18 @@ pub fn move_paths(
         let session = state.session()?;
         let mut vault = session.vault.write();
 
-        for (source_str, destination_str, content) in &file_ops {
-            vault.remove_note(source_str);
-            if let Some(c) = content {
-                vault.replace_path(source_str, destination_str);
-                vault.add_note(destination_str, c);
+        for op in &file_ops {
+            vault.remove_note(&op.src_rel);
+            if let Some(c) = &op.content {
+                vault.replace_path(&op.src_rel, &op.dst_rel);
+                vault.add_note(&op.dst_rel, c);
+                vault.set_timestamps(&op.dst_rel, op.mtime, op.ctime);
             }
         }
-        moved_md = file_ops; // all file_ops entries are .md by construction
+        moved_md = file_ops
+            .into_iter()
+            .map(|op| (op.src_rel, op.dst_rel, op.content))
+            .collect();
     }
 
     // The watcher is suppressed for self-moves — take over its index duty:

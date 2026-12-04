@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { basename, isFolderUri } from "@workspace/utils";
-import type { ViewProps } from "@workspace/views";
+import { useViewServices, type ViewProps } from "@workspace/views";
 import { formatCell } from "../lib/formatCell";
 import { orderItemsByPaths } from "../lib/gridDrag";
 import {
@@ -30,6 +30,7 @@ import { type BaseSort, sortBaseRows } from "./ListBody.helpers";
 import { KanbanBody } from "./KanbanBody";
 
 export function BasesView({ tab }: ViewProps) {
+  const services = useViewServices();
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   useEffect(() => {
@@ -234,7 +235,7 @@ export function BasesView({ tab }: ViewProps) {
     setManualOrder(null);
     setFoldersFirstOverride(null);
     const saved = await saveFolderAsBase();
-    setNotice(`Saved ${saved.path}`);
+    services.showNotice?.(`Saved ${saved.path}`);
   };
 
   const viewData = result?.view_data ?? {};

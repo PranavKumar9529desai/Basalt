@@ -10,3 +10,4 @@
 | [0051](0051-calendar.md) | Calendar is a core marker + ICS-fence markdown leaf, not an .ics plugin |
 | [0115](115-rust-owned-base-config-patches.md) | Base view edits are Rust-owned typed patches; the renderer never writes YAML |
 | [0121](0121-folder-base-workspacedb-persistence.md) | Folder base customizations and manual order persist in WorkspaceDb, not auto-written `.base` files |
+| [0124](0124-folder-base-architecture-and-dnd.md) | Folder base reuses `basalt-bases`/`BasesView` with tab-scoped history and pointer zone DnD (`move_paths` vs `manual` reorder) |

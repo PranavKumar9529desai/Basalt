@@ -78,12 +78,12 @@ export function NoteCard({
     >
       <Button
         type="button"
-        variant="ghost"
+        variant="sat-ghost"
         data-card-surface="true"
-        className="flex min-h-0 flex-1 flex-col items-stretch justify-stretch gap-0 rounded-[var(--sat-radius-lg)] p-0 text-left font-normal hover:bg-transparent focus-visible:ring-inset dark:hover:bg-transparent"
+        className="flex min-h-0 flex-1 flex-col items-stretch justify-stretch gap-0 rounded-[var(--sat-radius-lg)] bg-transparent p-0 text-left font-normal hover:bg-transparent focus-visible:ring-inset dark:hover:bg-transparent"
         onClick={(event) => onOpen(row.path, event)}
       >
-        <span className="flex w-full shrink-0 items-start gap-1.5 bg-[var(--sat-surface-2)] px-3 pb-1 pt-2.5 pr-8">
+        <span className="flex w-full shrink-0 items-start gap-1.5 px-3 pb-1 pt-2.5 pr-8">
           <CardIcon
             className="mt-0.5 size-3.5 shrink-0 text-[var(--sat-text-muted)]"
             size={14}

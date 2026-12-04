@@ -285,6 +285,9 @@ describe("FolderCard", () => {
 
     const papers = Array.from(container.querySelectorAll("[data-folder-paper]"));
     expect(papers).toHaveLength(3);
+    expect(
+      container.querySelector('[data-folder-drop-hint="true"]')?.textContent,
+    ).toBe("Move into folder");
   });
 
   it("re-queries the base after creating a note inside the folder", async () => {

@@ -7,7 +7,7 @@ const EDITOR_STATE_CACHE_LIMIT = 64;
 const editorStateCache = new PreviewLruCache<EditorState>(EDITOR_STATE_CACHE_LIMIT);
 
 const THUMBNAIL_EDITOR_THEME = EditorView.theme({
-  "&": {
+  "&.cm-editor": {
     height: "100%",
     width: "100%",
     backgroundColor: "transparent",

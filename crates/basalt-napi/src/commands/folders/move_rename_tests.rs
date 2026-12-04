@@ -253,4 +253,38 @@ fn in_app_rename_and_move_migrate_workspacedb_folder_keys_and_manual_order() {
             .as_deref(),
         Some(&["other.md".to_string(), "c.md".to_string()][..])
     );
+
+    // Move a single note out of Archive/Docs back into Archive -> updates vault cache immediately.
+    crate::commands::move_paths(
+        vec!["Archive/Docs/a.md".to_string()],
+        Some("Archive".to_string()),
+        &state,
+    )
+    .expect("move single note");
+
+    {
+        let session = state.session().unwrap();
+        let vault = session.vault.read();
+        let note_paths = vault.note_paths();
+        assert!(
+            !note_paths.iter().any(|p| p == "Archive/Docs/a.md"),
+            "old note path must be dropped from vault cache after move_paths"
+        );
+        assert!(
+            note_paths.iter().any(|p| p == "Archive/a.md"),
+            "new note path must be indexed in vault cache after move_paths"
+        );
+        assert!(
+            note_paths.iter().any(|p| p == "Archive/Docs/renamed.md"),
+            "moved folder descendant must be re-indexed under Archive/Docs"
+        );
+    }
+
+    // Re-moving from the stale pre-move path returns an error instead of touching a ghost entry.
+    assert!(crate::commands::move_paths(
+        vec!["Archive/Docs/a.md".to_string()],
+        Some("".to_string()),
+        &state,
+    )
+    .is_err());
 }

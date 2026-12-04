@@ -158,10 +158,15 @@ describe("NoteCard", () => {
 
     const titleEl = screen.getByText("Paper Sheet");
     const openButton = titleEl.closest("button") as HTMLElement;
+    const titleContainer = titleEl.parentElement as HTMLElement;
     const previewEl = card.querySelector("[data-note-preview]") as HTMLElement;
     expect(openButton).not.toBeNull();
     expect(openButton).toHaveAttribute("data-card-surface", "true");
+    // Title and preview must share the single card background without a distinct header or body surface.
+    expect(card.className).toContain("bg-[var(--sat-surface-2)]");
+    expect(titleContainer.className).not.toMatch(/\bbg-\[/);
     expect(previewEl).not.toBeNull();
+    expect(previewEl.className).not.toMatch(/\bbg-\[var\(--sat-surface-1\)\]/);
     expect(openButton).toContainElement(titleEl);
     expect(openButton).toContainElement(previewEl);
 

@@ -156,4 +156,6 @@ export interface ViewServices {
   subscribePluginExtensions?: (callback: () => void) => () => void;
   /** Dispatch an editor/workspace lifecycle event to the plugin event bus. */
   emitLifecycleEvent?: (eventName: string, payload: unknown) => void;
+  /** Show a transient workbench toast notification. */
+  showNotice?: (message: string, timeoutMs?: number) => void;
 }

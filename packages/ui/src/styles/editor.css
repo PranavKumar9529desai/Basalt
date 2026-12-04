@@ -18,6 +18,12 @@
   color: var(--sat-text-primary);
 }
 
+/* Card/thumbnail previews inherit their host card surface (`--sat-surface-2`
+   or `--sat-surface-3`) so title and body never split into two tones. */
+[data-note-preview] .cm-editor {
+  background-color: transparent;
+}
+
 /* ADR-061: Simulated selection layer must sit above line backgrounds */
 .cm-selectionLayer {
   z-index: 1 !important;

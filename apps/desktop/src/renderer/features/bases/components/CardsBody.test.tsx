@@ -200,6 +200,8 @@ describe("CardsBody", () => {
     await waitFor(() => {
       expect(card.querySelector(".cm-embed-media img")).not.toBeNull();
     });
+    const cmEditor = card.querySelector('[data-note-preview="markdown"] .cm-editor')!;
+    expect(getComputedStyle(cmEditor).backgroundColor).toBe("rgba(0, 0, 0, 0)");
     const media = card.querySelector(".cm-embed-media")!;
     expect(getComputedStyle(media).display).toBe("flex");
     expect(getComputedStyle(media).marginLeft).toBe("auto");

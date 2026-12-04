@@ -314,6 +314,9 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
           }
         : undefined,
       openInSystem: (path: string) => void openInSystem(path),
+      showNotice: (message: string, timeoutMs?: number) => {
+        usePluginsStore.getState().addNotice(message, timeoutMs);
+      },
       materializeRemoteImage: async (
         url: string,
         alt: string,

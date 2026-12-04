@@ -117,7 +117,16 @@ export function FolderCard({
                 {label}
               </div>
               <div className="truncate sat-type-micro text-[var(--sat-text-muted)]">
-                {countLabel}
+                {isDropTarget ? (
+                  <span
+                    data-folder-drop-hint="true"
+                    className="font-medium text-[var(--sat-accent-primary)]"
+                  >
+                    Move into folder
+                  </span>
+                ) : (
+                  countLabel
+                )}
               </div>
             </div>
           }

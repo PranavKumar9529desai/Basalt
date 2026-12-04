@@ -275,7 +275,7 @@ export function NotePreview({
       <ScaledFrame cardWidth={cardWidth}>
         <div
           data-note-preview={loaded.viewType}
-          className="h-full w-full overflow-hidden bg-[var(--sat-surface-1)]"
+          className="h-full w-full overflow-hidden"
         >
           <Suspense
             fallback={<StaticKindPlaceholder viewType={loaded.viewType} label="Loading…" />}
