@@ -570,6 +570,18 @@
     "icon": "gauge"
   },
   {
+    "id": "dev:bench:bases",
+    "name": "Run Bases (.base) Benchmark",
+    "category": "App",
+    "icon": "gauge"
+  },
+  {
+    "id": "dev:bench:folder-base",
+    "name": "Run Virtual Folder View Benchmark",
+    "category": "App",
+    "icon": "gauge"
+  },
+  {
     "id": "dev:bench:all",
     "name": "Run All Surface Benchmarks",
     "category": "App",

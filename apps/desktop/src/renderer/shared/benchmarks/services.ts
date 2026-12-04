@@ -13,7 +13,7 @@ import {
   queries,
   setIpcTimingListener,
 } from "@workspace/platform";
-import { isCanvasPath, isMarkdownPath } from "@workspace/ui";
+import { extensionOf, isCanvasPath, isMarkdownPath } from "@workspace/ui";
 import {
   benchTrace,
   type BenchServices,
@@ -86,9 +86,11 @@ export function disposeBenchPane(): void {
 /** Delete a fixture file leaked by a crashed prior run — create_note rejects
  *  existing names, so a stale `bench-*` would block the next run. */
 async function removeStaleFixture(name: string): Promise<void> {
-  const candidates = [name];
-  if (!isMarkdownPath(name)) {
-    candidates.push(`${name}.md`);
+  const clean = name.replace(/\/+$/, "");
+  const candidates = [clean];
+  const ext = extensionOf(clean);
+  if (!name.endsWith("/") && ext !== "base" && ext !== "canvas" && !isMarkdownPath(clean)) {
+    candidates.push(`${clean}.md`);
   }
   for (const onDisk of candidates) {
     try {
@@ -103,6 +105,15 @@ async function createFixtureOnDisk(
   content: string,
 ): Promise<string> {
   await removeStaleFixture(name);
+  if (name.endsWith("/")) {
+    const folderName = name.replace(/\/+$/, "");
+    await queries.create_folder({ name: folderName, parent: null }).then(expectSuccess);
+    return folderName;
+  }
+  if (extensionOf(name) === "base") {
+    const saved = await queries.save_base({ path: name, content }).then(expectSuccess);
+    return saved.path;
+  }
   // Canvas files are NOT notes: create_note forces the `.md` shell and
   // canonical_md_path whitelists only `.md`/`.excalidraw`. Instant-create
   // an untitled `.canvas` (returns the absolute path) and save_canvas writes
@@ -234,6 +245,14 @@ const SURFACE_TRACE_META: Record<string, { fileName: string; title: string }> =
     graph: {
       fileName: "graph-trace.md",
       title: "Graph — End-to-End Trace",
+    },
+    bases: {
+      fileName: "bases-trace.md",
+      title: "Bases — End-to-End Trace",
+    },
+    "folder-base": {
+      fileName: "folder-base-trace.md",
+      title: "Virtual Folder View — End-to-End Trace",
     },
   };
 

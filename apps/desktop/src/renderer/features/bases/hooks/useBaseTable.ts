@@ -5,6 +5,7 @@ import {
   viewStateRegistry,
   type ViewProps,
 } from "@workspace/views";
+import { markBasesStage } from "../lib/benchHook";
 import type { BaseViewState } from "../types";
 
 /** Rows requested per page; the engine caps this at 500. */
@@ -46,6 +47,7 @@ export function useBaseTable(tab: ViewProps["tab"], search: string) {
 
   const refresh = useCallback(async () => {
     setLoading(true);
+    markBasesStage("run_base.start");
     try {
       const next = await queries
         .run_base({
@@ -56,6 +58,7 @@ export function useBaseTable(tab: ViewProps["tab"], search: string) {
           search: search.trim() || null,
         })
         .then(expectSuccess);
+      markBasesStage("run_base.done");
       setResult(next);
       setError(null);
       if (page > 0 && page * next.page_size >= next.available) {

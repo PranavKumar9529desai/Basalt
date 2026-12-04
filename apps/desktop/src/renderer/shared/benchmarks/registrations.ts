@@ -120,4 +120,22 @@ export function registerBenchmarkEntries(): void {
       return editorIsolationBenchSpec;
     },
   });
+
+  registerBenchmark({
+    id: "bases",
+    name: "Bases (.base)",
+    load: async () => {
+      const { basesBenchSpec } = await import("../../features/bases/lib/benchmark");
+      return basesBenchSpec;
+    },
+  });
+
+  registerBenchmark({
+    id: "folder-base",
+    name: "Virtual folder view",
+    load: async () => {
+      const { folderBaseBenchSpec } = await import("../../features/bases/lib/benchmark");
+      return folderBaseBenchSpec;
+    },
+  });
 }

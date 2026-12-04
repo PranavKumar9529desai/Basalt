@@ -74,6 +74,16 @@ beforeEach(() => {
       files.set(String(payload.path), String(payload.content));
       return null;
     }
+    if (cmd === "save_base") {
+      const path = String(payload.path);
+      files.set(path, String(payload.content));
+      return { path, saved: true };
+    }
+    if (cmd === "create_folder") {
+      const path = String(payload.name);
+      files.set(path, "__dir__");
+      return { path, name: path };
+    }
     if (cmd === "create_note") {
       const raw = String(payload.name);
       const path = raw.endsWith(".md") ? raw : `${raw}.md`;
@@ -100,6 +110,24 @@ describe("benchServices.writeFixtureFile", () => {
     expect(path.endsWith(".canvas")).toBe(true);
     expect(path.endsWith(".canvas.md")).toBe(false);
     expect(files.get(path)).toBe(payload);
+  });
+
+  it("writes .base fixtures via save_base and creates folder fixtures without appending .md", async () => {
+    const { benchServices } = await import("./services");
+    const baseYaml = "views:\n  - type: table\n    name: Table\n";
+    const basePath = await benchServices.writeFixtureFile(
+      "bench-bases-50.base",
+      baseYaml,
+    );
+    expect(basePath).toBe("bench-bases-50.base");
+    expect(files.get(basePath)).toBe(baseYaml);
+
+    const folderPath = await benchServices.writeFixtureFile(
+      "bench-folder-50/",
+      "",
+    );
+    expect(folderPath).toBe("bench-folder-50");
+    expect(files.get(folderPath)).toBe("__dir__");
   });
 });
 

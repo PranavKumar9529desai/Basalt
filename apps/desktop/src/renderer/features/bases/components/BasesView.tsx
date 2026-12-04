@@ -3,6 +3,7 @@ import type { MouseEvent as ReactMouseEvent } from "react";
 import { basename, isFolderUri } from "@workspace/utils";
 import { useViewServices, type ViewProps } from "@workspace/views";
 import { formatCell } from "../lib/formatCell";
+import { notifyBasesBenchReady } from "../lib/benchHook";
 import { orderItemsByPaths } from "../lib/gridDrag";
 import {
   isEditableColumn,
@@ -18,6 +19,7 @@ import { useFolderEntrySelection } from "../hooks/useFolderEntrySelection";
 import { captureBasesClick, useNoteActions } from "../hooks/useNoteActions";
 import type { BaseRow, BaseResult } from "../types";
 import { CellEditor } from "./CellEditor";
+import { BasesLoadingState } from "./BasesLoadingState";
 import { BasesToolbar } from "./BasesToolbar";
 import { BasesStatusBar } from "./BasesStatusBar";
 import { BaseTableGrid } from "./BaseTableGrid";
@@ -241,6 +243,17 @@ export function BasesView({ tab }: ViewProps) {
   const viewData = result?.view_data ?? {};
   const imageProperty = typeof viewData.image === "string" ? viewData.image : undefined;
 
+  useEffect(() => {
+    if (loading || !result) return;
+    notifyBasesBenchReady({
+      path: tab.path,
+      rowCount: displayRows.length,
+      viewType,
+      viewName: result.view,
+      total: result.total,
+    });
+  }, [loading, result, tab.path, displayRows.length, viewType]);
+
   const folderEntryProps = isFolderEntrySurface
     ? {
         rows: displayRows,
@@ -376,20 +389,22 @@ export function BasesView({ tab }: ViewProps) {
       )}
 
       {loading && !result ? (
-        <div className="p-4 sat-type-compact text-[var(--sat-text-muted)]">Loading base…</div>
+        <BasesLoadingState isFolder={isFolderUri(tab.path)} />
       ) : viewType === "table" ? (
         body
       ) : (
         <div className="min-h-0 flex-1">{body}</div>
       )}
 
-      <BasesStatusBar
-        result={result}
-        loading={loading}
-        page={page}
-        onPage={setPage}
-        onRefresh={() => void refresh()}
-      />
+      {result && (
+        <BasesStatusBar
+          result={result}
+          loading={loading}
+          page={page}
+          onPage={setPage}
+          onRefresh={() => void refresh()}
+        />
+      )}
 
       {result && Object.keys(result.summaries).length > 0 && (
         <div

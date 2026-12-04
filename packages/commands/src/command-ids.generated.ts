@@ -102,6 +102,8 @@ export const COMMAND_IDS = [
   "dev:bench:editor-typing",
   "dev:bench:editor-layout",
   "dev:bench:editor-isolation",
+  "dev:bench:bases",
+  "dev:bench:folder-base",
   "dev:bench:all",
   "vault:pick-and-set",
   "graph:open",

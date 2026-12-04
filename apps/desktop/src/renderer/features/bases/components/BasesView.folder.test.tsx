@@ -1065,4 +1065,37 @@ describe("BasesView folder:// integration", () => {
     expect(screen.queryByRole("menuitem", { name: "Move to…" })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "Delete" })).toBeNull();
   });
+
+  it("renders a full-height skeleton without flashing a zero-row status bar while loading", async () => {
+    let resolveLoad!: (value: ReturnType<typeof folderBaseResult>) => void;
+    runBaseMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveLoad = resolve;
+        }),
+    );
+
+    const { container } = render(
+      <BasesView
+        paneId="pane-1"
+        tab={{
+          id: "tab-loading-folder",
+          path: "folder://projects",
+          title: "projects",
+          viewType: "base",
+        }}
+      />,
+    );
+
+    const loadingEl = container.querySelector('[data-bases-loading="folder"]');
+    expect(loadingEl).toBeInTheDocument();
+    expect(loadingEl).toHaveClass("flex-1");
+    expect(screen.queryByText(/Showing 0 rows/)).not.toBeInTheDocument();
+
+    resolveLoad(folderBaseResult());
+    await waitFor(() => {
+      expect(container.querySelector('[data-bases-loading]')).toBeNull();
+      expect(screen.getByText(/Showing 2 rows/)).toBeInTheDocument();
+    });
+  });
 });
