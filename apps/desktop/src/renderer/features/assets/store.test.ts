@@ -1,7 +1,14 @@
 import { basename } from "@workspace/utils";
-import { renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
-import { filterAssets, useAssetsStore, useFilteredAssets } from "./store";
+import { workingCopyRegistry } from "@workspace/views";
+import { act, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as assetIPC from "./lib/assetIPC";
+import {
+  filterAssets,
+  useAssetsActions,
+  useAssetsStore,
+  useFilteredAssets,
+} from "./store";
 import type { AssetInfo } from "./types";
 
 function sampleAsset(
@@ -95,5 +102,104 @@ describe("useFilteredAssets", () => {
     useAssetsStore.setState({ filter: "audio" });
     const { result } = renderHook(() => useFilteredAssets());
     expect(result.current.map((a) => a.file_name)).toEqual(["clip.mp3"]);
+  });
+});
+
+describe("useAssetsActions.runCleanup", () => {
+  beforeEach(() => {
+    workingCopyRegistry.clear();
+    vi.restoreAllMocks();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    workingCopyRegistry.clear();
+    vi.restoreAllMocks();
+  });
+
+  it("flushes dirty working copies before invoking cleanupAssets", async () => {
+    const order: string[] = [];
+    let dirty = true;
+    workingCopyRegistry.register({
+      id: "tab-1",
+      path: "notes/draft.md",
+      isDirty: () => dirty,
+      flush: async () => {
+        order.push("flush");
+        dirty = false;
+      },
+    });
+
+    const cleanupSpy = vi
+      .spyOn(assetIPC, "cleanupAssets")
+      .mockImplementation(async () => {
+        order.push("cleanupAssets");
+        return { orphans_deleted: 1, duplicates_deleted: 0 };
+      });
+    vi.spyOn(assetIPC, "fetchAssets").mockResolvedValue([]);
+    vi.spyOn(assetIPC, "fetchAssetAudit").mockResolvedValue({
+      orphan_count: 0,
+      duplicate_count: 0,
+      assets: [],
+    });
+
+    const { result } = renderHook(() => useAssetsActions());
+    await act(async () => {
+      await result.current.runCleanup();
+    });
+
+    expect(order).toEqual(["flush", "cleanupAssets"]);
+    expect(cleanupSpy).toHaveBeenCalledTimes(1);
+    expect(dirty).toBe(false);
+  });
+
+  it("fails closed and does not invoke cleanupAssets when a dirty copy fails to flush", async () => {
+    workingCopyRegistry.register({
+      id: "tab-err",
+      path: "boards/flow.canvas",
+      isDirty: () => true,
+      flush: async () => {
+        throw new Error("disk full");
+      },
+    });
+
+    const cleanupSpy = vi.spyOn(assetIPC, "cleanupAssets");
+    const { result } = renderHook(() => useAssetsActions());
+    await act(async () => {
+      await result.current.runCleanup();
+    });
+
+    expect(cleanupSpy).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when a working copy remains dirty after flush", async () => {
+    workingCopyRegistry.register({
+      id: "tab-still-dirty",
+      path: "views/items.base",
+      isDirty: () => true,
+      flush: async () => {},
+    });
+
+    const cleanupSpy = vi.spyOn(assetIPC, "cleanupAssets");
+    const { result } = renderHook(() => useAssetsActions());
+    await act(async () => {
+      await result.current.runCleanup();
+    });
+
+    expect(cleanupSpy).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when flushAllDirty rejects", async () => {
+    vi.spyOn(workingCopyRegistry, "flushAllDirty").mockRejectedValue(
+      new Error("registry failure"),
+    );
+
+    const cleanupSpy = vi.spyOn(assetIPC, "cleanupAssets");
+    const { result } = renderHook(() => useAssetsActions());
+    await act(async () => {
+      await result.current.runCleanup();
+    });
+
+    expect(cleanupSpy).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { RunOnceScheduler } from "@workspace/utils";
+import { workingCopyRegistry } from "@workspace/views";
 import { create } from "zustand";
 import type { AssetFilter, AssetInfo, AuditReport } from "./types";
 import {
@@ -202,6 +203,14 @@ export function useAssetsActions() {
 
   const runCleanup = useCallback(async () => {
     try {
+      const failedPaths = await workingCopyRegistry.flushAllDirty();
+      if (failedPaths.length > 0) {
+        console.error(
+          "[assets] cleanup aborted; failed to flush dirty working copies:",
+          failedPaths,
+        );
+        return;
+      }
       await cleanupAssets();
       // Refresh after cleanup to update the list.
       await refreshAssets();
