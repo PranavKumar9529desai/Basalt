@@ -86,7 +86,7 @@ export function PaletteVirtualList<T>({
       }
       // A reserved gutter keeps the list (and its rows) from shifting 10px
       // horizontally every time the result count crosses the scroll threshold.
-      className="overflow-y-auto px-2 basalt-slim-scroll [scrollbar-gutter:stable]"
+      className="overflow-y-auto overflow-x-hidden px-2 basalt-slim-scroll [scrollbar-gutter:stable]"
       style={{ maxHeight }}
     >
       <div

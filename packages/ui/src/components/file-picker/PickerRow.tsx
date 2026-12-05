@@ -43,7 +43,7 @@ export const PickerRow = memo(function PickerRow({
       variant="ghost"
       tabIndex={-1}
       className={[
-        "suggestion-item flex min-h-[42px] w-full items-center justify-start gap-2 rounded-lg border-0 px-3 py-2 text-left transition-colors",
+        "suggestion-item flex h-auto min-h-[42px] w-full items-center justify-start gap-2 rounded-lg border-0 px-3 py-2 text-left whitespace-normal transition-colors",
         isSelected
           ? "is-selected bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]"
           : "hover:bg-[var(--sat-surface-2)]",
