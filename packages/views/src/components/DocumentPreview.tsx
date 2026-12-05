@@ -1,0 +1,307 @@
+import {
+  createElement,
+  Suspense,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import { Icon, resolveIcon } from "@workspace/ui/components/icons";
+import {
+  buildLoadedPreview,
+  classifyPreviewEntry,
+  getCachedDocumentPreview,
+  loadDocumentPreview,
+  previewCacheKey,
+  type AssetBadgeDescriptor,
+  type AssetBadgeKind,
+  type LoadedDocumentPreview,
+} from "../lib/preview-cache";
+import { previewRegistry } from "../registry/preview-registry";
+import { viewRegistry } from "../registry/view-registry";
+import { useViewServices } from "../services/index";
+import type { DocumentKind } from "../types/entry";
+import type { PreviewVariant } from "../types/preview";
+
+const DEFAULT_FILE_ICON = resolveIcon("file-text")!;
+
+const BADGE_ICON_NAMES: Record<Exclude<AssetBadgeKind, "canvas" | "base">, string> = {
+  pdf: "file-text",
+  image: "photo",
+  asset: "paperclip",
+  file: "file-text",
+};
+
+function badgeIcon(kind: AssetBadgeKind) {
+  if (kind === "canvas" || kind === "base") {
+    return viewRegistry.get(kind)?.icon ?? DEFAULT_FILE_ICON;
+  }
+  return resolveIcon(BADGE_ICON_NAMES[kind]) ?? DEFAULT_FILE_ICON;
+}
+
+function EmptyNotePlaceholder({ variant }: { variant: PreviewVariant }) {
+  if (variant === "full") {
+    return (
+      <div
+        data-note-preview="empty"
+        className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]"
+      >
+        <Icon name="file-text" className="size-8 opacity-40" />
+        <span className="sat-type-compact">Empty note</span>
+      </div>
+    );
+  }
+  return (
+    <div
+      data-note-preview="empty"
+      className="flex h-full w-full flex-col items-center justify-center gap-1.5 p-4 text-[var(--sat-text-faint)]"
+    >
+      <Icon name="file-text" className="size-6 opacity-40" />
+      <span className="sat-type-micro">Empty note</span>
+    </div>
+  );
+}
+
+function StaticKindPlaceholder({
+  viewType,
+  label,
+}: {
+  viewType: string;
+  label: string;
+}) {
+  const IconComponent = viewRegistry.get(viewType)?.icon ?? DEFAULT_FILE_ICON;
+  return (
+    <div
+      data-note-preview={viewType}
+      className="flex h-full w-full flex-col items-center justify-center gap-1.5 p-4 text-[var(--sat-text-muted)]"
+    >
+      {createElement(IconComponent, { className: "size-6 opacity-50", size: 24 })}
+      <span className="sat-type-micro">{label}</span>
+    </div>
+  );
+}
+
+function AssetBadgePlaceholder({ badge }: { badge: AssetBadgeDescriptor }) {
+  const IconComponent = badgeIcon(badge.kind);
+  return (
+    <div
+      data-note-preview={badge.kind}
+      data-asset-badge={badge.kind}
+      className="flex h-full w-full flex-col items-center justify-center gap-2 p-3 text-[var(--sat-text-muted)]"
+    >
+      {createElement(IconComponent, { className: "size-6 opacity-60", size: 24 })}
+      <span
+        data-asset-extension=""
+        className="rounded-[var(--sat-radius-sm)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-1.5 py-0.5 sat-type-micro font-semibold text-[var(--sat-text-secondary)]"
+      >
+        {badge.label}
+      </span>
+    </div>
+  );
+}
+
+function LoadingPlaceholder({ variant }: { variant: PreviewVariant }) {
+  if (variant === "full") {
+    return (
+      <div
+        data-note-preview="loading"
+        className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]"
+      >
+        <Icon name="file-search" className="size-8 animate-pulse opacity-50" />
+        <span className="sat-type-compact">Loading preview…</span>
+      </div>
+    );
+  }
+  return (
+    <div
+      data-note-preview="loading"
+      className="flex h-full w-full flex-col gap-2 p-3 opacity-40"
+    >
+      <div className="h-2.5 w-3/4 rounded bg-[var(--sat-surface-3)]" />
+      <div className="h-2 w-full rounded bg-[var(--sat-surface-3)]" />
+      <div className="h-2 w-5/6 rounded bg-[var(--sat-surface-3)]" />
+    </div>
+  );
+}
+
+export interface DocumentPreviewFocus {
+  query?: string;
+  matchLine?: number;
+  matchText?: string;
+}
+
+export interface DocumentPreviewMarkdownProps {
+  path: string;
+  doc: string;
+  cacheKey: string;
+  variant: PreviewVariant;
+}
+
+export interface DocumentPreviewProps {
+  path: string;
+  variant?: PreviewVariant;
+  leafKind?: DocumentKind | null;
+  version?: string;
+  rawContent?: string | null;
+  coverImageSrc?: string;
+  focus?: DocumentPreviewFocus;
+  renderMarkdown?: (props: DocumentPreviewMarkdownProps) => ReactNode;
+}
+
+/**
+ * Single read-only preview surface for any vault entry across Search, Folder
+ * Bases, and future hover previews. Owns classification, caching, and adapter
+ * dispatch so document types behave consistently everywhere.
+ */
+export function DocumentPreview({
+  path,
+  variant = "compact",
+  leafKind,
+  version,
+  rawContent,
+  coverImageSrc,
+  focus,
+  renderMarkdown,
+}: DocumentPreviewProps) {
+  const services = useViewServices();
+  const classification = useMemo(
+    () => classifyPreviewEntry(path, leafKind),
+    [path, leafKind],
+  );
+  const cacheKey = previewCacheKey(path, version);
+
+  const callerLoaded = useMemo<LoadedDocumentPreview | null>(() => {
+    if (rawContent === undefined || rawContent === null) return null;
+    if (classification.kind !== "document") return null;
+    return buildLoadedPreview(classification.viewType, rawContent);
+  }, [rawContent, classification]);
+
+  const [asyncLoaded, setAsyncLoaded] = useState<LoadedDocumentPreview | null>(
+    () => getCachedDocumentPreview(cacheKey) ?? null,
+  );
+
+  useEffect(() => {
+    if (coverImageSrc || classification.kind !== "document" || callerLoaded) {
+      return;
+    }
+    const cached = getCachedDocumentPreview(cacheKey);
+    if (cached) {
+      setAsyncLoaded(cached);
+      return;
+    }
+    if (classification.viewType === "drawing") {
+      setAsyncLoaded(buildLoadedPreview("drawing", ""));
+      return;
+    }
+    let cancelled = false;
+    void loadDocumentPreview({ path, version, leafKind, services }).then(
+      (result) => {
+        if (!cancelled) setAsyncLoaded(result);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    path,
+    version,
+    leafKind,
+    cacheKey,
+    coverImageSrc,
+    classification,
+    callerLoaded,
+    services,
+  ]);
+
+  if (coverImageSrc) {
+    return (
+      <div data-note-preview="cover" className="h-full w-full overflow-hidden">
+        <img
+          src={coverImageSrc}
+          alt=""
+          className="h-full w-full object-cover"
+          loading="lazy"
+        />
+      </div>
+    );
+  }
+
+  if (classification.kind === "image") {
+    const assetSrc = services?.resolveAsset?.(path);
+    if (!assetSrc) {
+      return (
+        <AssetBadgePlaceholder
+          badge={{ kind: "image", label: classification.label }}
+        />
+      );
+    }
+    return (
+      <div
+        data-note-preview="image"
+        className="h-full w-full overflow-hidden"
+      >
+        <img
+          src={assetSrc}
+          alt=""
+          className="h-full w-full object-cover"
+          loading="lazy"
+          decoding="async"
+        />
+      </div>
+    );
+  }
+
+  if (classification.kind === "badge") {
+    return <AssetBadgePlaceholder badge={classification.badge} />;
+  }
+
+  const loaded = callerLoaded ?? asyncLoaded;
+  if (!loaded) {
+    return <LoadingPlaceholder variant={variant} />;
+  }
+
+  const customPreview = previewRegistry.get(loaded.viewType);
+  if (customPreview) {
+    const CustomComponent = customPreview.component;
+    return (
+      <div
+        data-note-preview={loaded.viewType}
+        className="h-full w-full overflow-hidden"
+      >
+        <Suspense
+          fallback={
+            <StaticKindPlaceholder viewType={loaded.viewType} label="Loading…" />
+          }
+        >
+          <CustomComponent
+            key={path}
+            path={path}
+            variant={variant}
+            query={focus?.query}
+            matchLine={focus?.matchLine}
+            matchText={focus?.matchText}
+            rawContent={loaded.rawContent}
+          />
+        </Suspense>
+      </div>
+    );
+  }
+
+  if (loaded.isEmpty) {
+    return <EmptyNotePlaceholder variant={variant} />;
+  }
+
+  const doc = variant === "compact" ? loaded.truncatedBody : loaded.rawContent;
+  if (renderMarkdown) {
+    return <>{renderMarkdown({ path, doc, cacheKey, variant })}</>;
+  }
+
+  return (
+    <pre
+      data-note-preview="markdown"
+      className="h-full w-full overflow-hidden whitespace-pre-wrap p-3 sat-type-micro text-[var(--sat-text-secondary)]"
+    >
+      {doc}
+    </pre>
+  );
+}

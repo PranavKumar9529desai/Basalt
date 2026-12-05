@@ -350,6 +350,10 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
           path,
         );
       },
+      readPreviewText: (path: string) =>
+        queries.open_note({ path }).then(expectSuccess),
+      classifyEntry: (path: string) =>
+        queries.classify_entry({ path }).then(expectSuccess),
       onToggleTask,
       onEditTask: editTaskRow,
       getPluginExtensions,

@@ -690,6 +690,14 @@ _Avoid_: read-only view, preview pane (the search surface is a `search preview`)
 The reserved render mode in which the preview engine emits no decorations and only code syntax highlighting colours raw markdown.
 _Avoid_: raw mode
 
+**document preview**:
+The single read-only preview surface for any vault entry — registered document views (drawing, canvas, kanban, calendar), markdown, inline images, or typed asset badges — rendered in either the `full` or `compact` `preview variant`.
+_Avoid_: card preview, search preview (as a separate implementation)
+
+**preview variant**:
+The presentation mode of a `document preview`: `full` for scrollable inspection with match context (such as search), or `compact` for miniature grid tiles (such as folder base cards).
+_Avoid_: preview mode, thumbnail, pane preview
+
 **inline mark**:
 A styled span over rendered content — strong, emphasis, inline code, wikilink, tag or footnote — that leaves the source bytes in the DOM; distinct from a `delimiter mark`, which is a tree node.
 _Avoid_: delimiter mark, mark (bare)

@@ -13,6 +13,7 @@ export type {
   PastedImageData,
   PreviewDescriptor,
   PreviewRenderProps,
+  PreviewVariant,
   RenameResult,
   ViewComponent,
   ViewDescriptor,
@@ -84,3 +85,30 @@ export {
   subscribeVaultRevision,
   useVaultRevision,
 } from "./lib/vaultRevision";
+
+export {
+  DocumentPreview,
+  type DocumentPreviewFocus,
+  type DocumentPreviewMarkdownProps,
+  type DocumentPreviewProps,
+} from "./components/DocumentPreview";
+
+export {
+  DEFAULT_PREVIEW_TRUNCATE_CHARS,
+  DEFAULT_PREVIEW_TRUNCATE_LINES,
+  PreviewLruCache,
+  buildLoadedPreview,
+  classifyPreviewEntry,
+  clearDocumentPreviewCache,
+  getCachedDocumentPreview,
+  getDocumentPreviewRevision,
+  loadDocumentPreview,
+  previewCacheKey,
+  subscribeDocumentPreviewInvalidation,
+  truncateMarkdownPreview,
+  type AssetBadgeDescriptor,
+  type AssetBadgeKind,
+  type LoadDocumentPreviewOptions,
+  type LoadedDocumentPreview,
+  type PreviewEntryClassification,
+} from "./lib/preview-cache";

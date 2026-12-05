@@ -9,6 +9,7 @@ import { parseKanbanPreview } from "../lib/parse-preview";
 import { CardPreview } from "./CardPreview";
 
 export interface KanbanPreviewProps {
+  variant?: "full" | "compact";
   query?: string;
   matchText?: string;
   /** Raw board markdown, loaded once by the shell (search store). */
@@ -29,6 +30,7 @@ function laneCards(lane: Lane): Card[] {
  * read, through the same Rust parser the leaf uses).
  */
 export function KanbanPreview({
+  variant = "full",
   query = "",
   matchText,
   rawContent,
@@ -74,6 +76,14 @@ export function KanbanPreview({
   const empty = rawContent != null && rawContent.trim() === "";
 
   if (error || empty) {
+    if (variant === "compact") {
+      return (
+        <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 p-3 text-[var(--sat-text-faint)]">
+          <Icon name="table-off" className="size-6 opacity-40" />
+          <span className="sat-type-micro">Empty board</span>
+        </div>
+      );
+    }
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]">
         <Icon name="table-off" className="size-8 opacity-40" />
@@ -83,10 +93,61 @@ export function KanbanPreview({
   }
 
   if (!board) {
+    if (variant === "compact") {
+      return (
+        <div className="flex h-full w-full items-center justify-center p-3 text-[var(--sat-text-muted)]">
+          <Icon name="layout-kanban" className="size-6 animate-pulse opacity-40" />
+        </div>
+      );
+    }
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]">
         <Icon name="layout-kanban" className="size-8 animate-pulse opacity-50" />
         <span className="sat-type-compact">Loading board preview…</span>
+      </div>
+    );
+  }
+
+  if (variant === "compact") {
+    const visibleLanes = board.lanes.slice(0, 3);
+    if (visibleLanes.length === 0) {
+      return (
+        <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 p-3 text-[var(--sat-text-faint)]">
+          <Icon name="table-off" className="size-6 opacity-40" />
+          <span className="sat-type-micro">Empty board</span>
+        </div>
+      );
+    }
+    return (
+      <div className="flex h-full w-full items-stretch gap-1.5 overflow-hidden p-2">
+        {visibleLanes.map((lane, laneIndex) => {
+          const cards = laneCards(lane);
+          return (
+            <section
+              key={`${laneIndex}:${lane.heading}`}
+              className="flex min-w-0 flex-1 flex-col overflow-hidden rounded border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]"
+            >
+              <header className="flex shrink-0 items-center justify-between gap-1 border-b border-[var(--sat-layout-border)] px-1.5 py-1 sat-type-micro">
+                <span className="min-w-0 truncate font-semibold text-[var(--sat-text-secondary)]">
+                  {lane.title}
+                </span>
+                <span className="shrink-0 tabular-nums text-[var(--sat-text-muted)]">
+                  {cards.length}
+                </span>
+              </header>
+              <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden p-1">
+                {cards.slice(0, 4).map((card) => (
+                  <div
+                    key={card.block_id ?? card.title_raw}
+                    className="truncate rounded-sm border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-1.5 py-0.5 sat-type-micro text-[var(--sat-text-primary)]"
+                  >
+                    {displayTitle(card)}
+                  </div>
+                ))}
+              </div>
+            </section>
+          );
+        })}
       </div>
     );
   }

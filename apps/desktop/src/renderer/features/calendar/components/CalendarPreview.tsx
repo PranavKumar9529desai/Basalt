@@ -11,6 +11,7 @@ import { parseCalendarPreview } from "../lib/parse-preview";
 import { MonthGrid } from "./MonthGrid";
 
 export interface CalendarPreviewProps {
+  variant?: "full" | "compact";
   query?: string;
   matchText?: string;
   /** Raw calendar note text, loaded once by the shell (search store). */
@@ -38,6 +39,7 @@ function groupByDay(events: CalendarEvent[]): Map<string, CalendarEvent[]> {
  * model is parsed from text the shell already read, by the leaf's own parser.
  */
 export function CalendarPreview({
+  variant = "full",
   query = "",
   matchText,
   rawContent,
@@ -79,6 +81,14 @@ export function CalendarPreview({
 
   const empty = rawContent != null && rawContent.trim() === "";
   if (error || empty) {
+    if (variant === "compact") {
+      return (
+        <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 p-3 text-[var(--sat-text-faint)]">
+          <Icon name="calendar-off" className="size-6 opacity-40" />
+          <span className="sat-type-micro">Empty calendar</span>
+        </div>
+      );
+    }
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]">
         <Icon name="calendar-off" className="size-8 opacity-40" />
@@ -88,10 +98,30 @@ export function CalendarPreview({
   }
 
   if (!model) {
+    if (variant === "compact") {
+      return (
+        <div className="flex h-full w-full items-center justify-center p-3 text-[var(--sat-text-muted)]">
+          <Icon name="calendar-month" className="size-6 animate-pulse opacity-40" />
+        </div>
+      );
+    }
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]">
         <Icon name="calendar-month" className="size-8 animate-pulse opacity-50" />
         <span className="sat-type-compact">Loading calendar preview…</span>
+      </div>
+    );
+  }
+
+  if (variant === "compact") {
+    return (
+      <div className="flex h-full w-full flex-col overflow-hidden p-2">
+        <div className="mb-1 flex shrink-0 items-center justify-between sat-type-micro text-[var(--sat-text-secondary)]">
+          <span className="truncate font-medium">{grid.label}</span>
+        </div>
+        <div className="min-h-0 flex-1 overflow-hidden">
+          <MonthGrid grid={grid} counts={dayCounts} focusedDay={null} />
+        </div>
       </div>
     );
   }

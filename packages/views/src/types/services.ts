@@ -5,6 +5,7 @@ import type {
 } from "@workspace/editor";
 import type { LeafMode } from "@workspace/utils";
 import type { PastedImageData, RenameResult } from "./view-props";
+import type { EntryFacts } from "./entry";
 export interface FileChangeItem {
   path: string;
   oldPath?: string;
@@ -141,6 +142,10 @@ export interface ViewServices {
   openInSystem?: (path: string) => void;
   /** Render a saved drawing file to an SVG string for ![[drawing]] embeds. */
   getDrawingSvg?: (path: string) => Promise<string | null>;
+  /** Read raw text of a vault document for read-only previews. */
+  readPreviewText?: (path: string) => Promise<string>;
+  /** Classify a vault entry's DocumentKind and ContentKind when not pre-supplied. */
+  classifyEntry?: (path: string) => Promise<EntryFacts>;
   /** Open search with a pre-filled query (tag pills, future operators). */
   openSearch?: (query: string) => void;
   /** Paste policy read at paste time. */

@@ -14,6 +14,7 @@ import { CanvasPreviewMap } from "./CanvasPreviewMap";
 const MAP_BOX = { width: 480, height: 240 };
 
 export interface CanvasPreviewProps {
+  variant?: "full" | "compact";
   query?: string;
   matchText?: string;
   /** Raw `.canvas` JSON, loaded once by the shell (search store). */
@@ -31,6 +32,7 @@ export interface CanvasPreviewProps {
  * repeat what the geometry shows and are editor chrome, not a preview.
  */
 export function CanvasPreview({
+  variant = "full",
   query = "",
   matchText,
   rawContent,
@@ -75,6 +77,13 @@ export function CanvasPreview({
   );
 
   if (loading) {
+    if (variant === "compact") {
+      return (
+        <div className="flex h-full w-full items-center justify-center p-3 text-[var(--sat-text-muted)]">
+          <Icon name="artboard" className="size-6 animate-pulse opacity-40" />
+        </div>
+      );
+    }
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]">
         <Icon name="artboard" className="size-8 animate-pulse opacity-50" />
@@ -86,6 +95,14 @@ export function CanvasPreview({
   const nodes = doc?.nodes ?? [];
 
   if (error || !doc || nodes.length === 0) {
+    if (variant === "compact") {
+      return (
+        <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 p-3 text-[var(--sat-text-faint)]">
+          <Icon name="artboard-off" className="size-6 opacity-40" />
+          <span className="sat-type-micro">Empty canvas</span>
+        </div>
+      );
+    }
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]">
         <Icon name="artboard-off" className="size-8 opacity-40" />
@@ -96,23 +113,24 @@ export function CanvasPreview({
 
   const map = buildCanvasPreviewMap(doc, {
     ...MAP_BOX,
-    focusId: matchedNodeId,
+    focusId: variant === "full" ? matchedNodeId : null,
   });
   // At fit scale the map's in-node labels drop below the legibility floor, so
   // the matched card's text is restated once — content, not a second header.
-  const matchedNode = matchedNodeId
-    ? nodes.find((node) => node.id === matchedNodeId)
-    : undefined;
+  const matchedNode =
+    variant === "full" && matchedNodeId
+      ? nodes.find((node) => node.id === matchedNodeId)
+      : undefined;
   const matchedLabel = matchedNode ? canvasNodeLabel(matchedNode, 240) : "";
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden">
       {map && (
-        <div className="min-h-0 flex-1">
+        <div className={variant === "compact" ? "min-h-0 flex-1 p-1.5" : "min-h-0 flex-1"}>
           <CanvasPreviewMap map={map} />
         </div>
       )}
-      {matchedLabel && (
+      {variant === "full" && matchedLabel && (
         <div className="shrink-0 border-t border-[var(--sat-layout-border)] px-3 py-2">
           <p className="line-clamp-2 sat-type-label leading-relaxed text-[var(--sat-text-secondary)]">
             <HighlightedText text={matchedLabel} query={query} />

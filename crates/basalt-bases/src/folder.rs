@@ -240,6 +240,7 @@ fn collect_folder_candidates(
                     row,
                     is_folder: false,
                     folder_summary: None,
+                    leaf_kind: meta.leaf_kind,
                 }),
                 Err(error) => errors.push(BaseRowError {
                     path: path.to_string(),
@@ -264,6 +265,7 @@ fn collect_folder_candidates(
                     row,
                     is_folder: false,
                     folder_summary: None,
+                    leaf_kind: basalt_vault::classify_document(Path::new(&asset.path), None),
                 }),
                 Err(error) => errors.push(BaseRowError {
                     path: asset.path.clone(),
@@ -334,6 +336,7 @@ fn collect_folder_candidates(
                 child_count,
                 preview_children: contents.files,
             }),
+            leaf_kind: None,
         });
     }
 

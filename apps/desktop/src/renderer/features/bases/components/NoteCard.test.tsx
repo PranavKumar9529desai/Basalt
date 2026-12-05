@@ -125,6 +125,7 @@ describe("NoteCard", () => {
     onOpenMenu.mockReset();
     installViewServices({
       openNote: vi.fn(),
+      readPreviewText: (path: string) => openNoteIpcMock({ path }),
       resolveAsset: (target: string) => `asset://localhost/vault/${target}`,
     } as unknown as ViewServices);
 

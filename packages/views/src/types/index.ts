@@ -24,7 +24,11 @@ export type {
 } from "./services";
 
 export type { PickerServices } from "./pickerServices";
-export type { PreviewDescriptor, PreviewRenderProps } from "./preview";
+export type {
+  PreviewDescriptor,
+  PreviewRenderProps,
+  PreviewVariant,
+} from "./preview";
 
 export {
   type AssociationMap,

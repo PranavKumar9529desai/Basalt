@@ -50,7 +50,8 @@ export function NoteCard({
 }: NoteCardProps) {
   const title = rowTitle(row);
   const coverImageSrc = cardImageSrc(row, imageProperty);
-  const viewType = viewRegistry.viewTypeForPath(row.path) ?? "markdown";
+  const viewType =
+    row.leaf_kind ?? viewRegistry.viewTypeForPath(row.path) ?? "markdown";
   const CardIcon = viewRegistry.get(viewType)?.icon ?? DEFAULT_NOTE_ICON;
 
   const modifiedLabel = formatListCell(row.cells["file.mtime"]);
@@ -102,6 +103,7 @@ export function NoteCard({
             path={row.path}
             mtime={mtime}
             cardWidth={cardWidth}
+            leafKind={row.leaf_kind ?? null}
             coverImageSrc={coverImageSrc}
           />
         </div>

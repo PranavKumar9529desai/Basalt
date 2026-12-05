@@ -7,6 +7,7 @@ import { HighlightedText } from "@workspace/ui/components/palette-shell";
 
 export interface DrawingPreviewProps {
   path: string;
+  variant?: "full" | "compact";
   query?: string;
   matchText?: string;
   matchLine?: number;
@@ -21,6 +22,7 @@ const previewCache = new Map<string, string>();
  */
 export function DrawingPreview({
   path,
+  variant = "full",
   matchText,
   query = "",
 }: DrawingPreviewProps) {
@@ -57,6 +59,13 @@ export function DrawingPreview({
   });
 
   if (loading) {
+    if (variant === "compact") {
+      return (
+        <div className="flex h-full w-full items-center justify-center p-3 text-[var(--sat-text-muted)]">
+          <Icon name="pencil" className="size-6 animate-pulse opacity-40" />
+        </div>
+      );
+    }
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]">
         <Icon name="pencil" className="size-8 animate-pulse opacity-50" />
@@ -66,6 +75,14 @@ export function DrawingPreview({
   }
 
   if (error || !svgHtml) {
+    if (variant === "compact") {
+      return (
+        <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 p-3 text-[var(--sat-text-faint)]">
+          <Icon name="photo-off" className="size-6 opacity-40" />
+          <span className="sat-type-micro">Empty drawing</span>
+        </div>
+      );
+    }
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-2 p-6 text-[var(--sat-text-muted)]">
         <Icon name="photo-off" className="size-8 opacity-40" />
@@ -78,7 +95,7 @@ export function DrawingPreview({
 
   return (
     <div className="relative flex h-full w-full flex-col overflow-hidden">
-      {matchText && (
+      {variant === "full" && matchText && (
         <div className="pointer-events-none absolute left-3 top-2 z-10 flex max-w-[min(100%,360px)] items-center gap-1 rounded border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]/90 px-2 py-0.5 sat-type-micro text-[var(--sat-text-secondary)] backdrop-blur-sm">
           <span className="text-[var(--sat-text-muted)]">Matched:</span>
           <span className="truncate font-semibold text-[var(--sat-text-primary)]">
@@ -87,7 +104,11 @@ export function DrawingPreview({
         </div>
       )}
       <div
-        className="flex flex-1 items-center justify-center overflow-hidden p-4 [&>svg]:max-h-full [&>svg]:max-w-full [&>svg]:h-auto [&>svg]:w-auto"
+        className={
+          variant === "compact"
+            ? "flex h-full w-full flex-1 items-center justify-center overflow-hidden p-2 [&>svg]:h-full [&>svg]:w-full"
+            : "flex flex-1 items-center justify-center overflow-hidden p-4 [&>svg]:max-h-full [&>svg]:max-w-full [&>svg]:h-auto [&>svg]:w-auto"
+        }
         // eslint-disable-next-line react/no-danger -- SVG comes from the native drawing exporter, never from note HTML
         dangerouslySetInnerHTML={{ __html: svgHtml }}
       />

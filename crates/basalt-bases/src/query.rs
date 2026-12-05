@@ -64,6 +64,10 @@ pub struct BaseRow {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub preview_children: Option<Vec<String>>,
+    /// Content-derived document surface (`markdown`, `drawing`, `canvas`, `kanban`, `calendar`) when known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub leaf_kind: Option<basalt_types::DocumentKind>,
 }
 
 /// A per-row failure. One malformed row never aborts the query.
@@ -144,6 +148,7 @@ pub(crate) struct CandidateRow {
     pub row: PageRow,
     pub is_folder: bool,
     pub folder_summary: Option<FolderCandidateSummary>,
+    pub leaf_kind: Option<basalt_types::DocumentKind>,
 }
 
 /// Run a Base query and return a single page.
@@ -186,6 +191,7 @@ pub fn run_base_with_search(
                 row,
                 is_folder: false,
                 folder_summary: None,
+                leaf_kind: meta.leaf_kind,
             }),
             Err(error) => errors.push(BaseRowError {
                 path: path.to_string(),
@@ -202,6 +208,7 @@ pub fn run_base_with_search(
                 row,
                 is_folder: false,
                 folder_summary: None,
+                leaf_kind: basalt_vault::classify_document(std::path::Path::new(&asset.path), None),
             }),
             Err(error) => errors.push(BaseRowError {
                 path: asset.path.clone(),
@@ -382,10 +389,13 @@ pub(crate) fn evaluate_base(
     };
 
     let mut folder_summaries: HashMap<String, Option<FolderCandidateSummary>> = HashMap::new();
+    let mut leaf_kinds: HashMap<String, basalt_types::DocumentKind> = HashMap::new();
     let mut matched: Vec<(Vec<Value>, PageRow, basalt_tables::Scope)> = Vec::new();
     for candidate in candidates {
         if candidate.is_folder {
             folder_summaries.insert(candidate.row.path.clone(), candidate.folder_summary);
+        } else if let Some(kind) = candidate.leaf_kind {
+            leaf_kinds.insert(candidate.row.path.clone(), kind);
         }
         let row = candidate.row;
         let ctx = EvalCtx::PageWithThis {
@@ -477,6 +487,7 @@ pub(crate) fn evaluate_base(
         this,
         matched,
         folder_summaries,
+        leaf_kinds,
         errors,
         page,
         page_size,
@@ -492,6 +503,7 @@ struct EvaluatedResultInput<'a> {
     this: PageRow,
     matched: Vec<(Vec<Value>, PageRow, basalt_tables::Scope)>,
     folder_summaries: HashMap<String, Option<FolderCandidateSummary>>,
+    leaf_kinds: HashMap<String, basalt_types::DocumentKind>,
     errors: Vec<BaseRowError>,
     page: usize,
     page_size: usize,
@@ -507,6 +519,7 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
         this,
         matched,
         folder_summaries,
+        leaf_kinds,
         errors,
         page,
         page_size,
@@ -625,6 +638,11 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
                 is_folder: if is_folder { Some(true) } else { None },
                 child_count,
                 preview_children,
+                leaf_kind: if is_folder {
+                    None
+                } else {
+                    leaf_kinds.get(&row.path).copied()
+                },
             });
         }
     }

@@ -1,7 +1,7 @@
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { readingExtensions, type LinkTargetKind } from "@workspace/editor";
-import { PreviewLruCache } from "./previewCache";
+import { PreviewLruCache } from "@workspace/views";
 
 const EDITOR_STATE_CACHE_LIMIT = 64;
 const editorStateCache = new PreviewLruCache<EditorState>(EDITOR_STATE_CACHE_LIMIT);
@@ -44,6 +44,7 @@ export interface MountMarkdownThumbnailOptions {
   doc: string;
   cacheKey: string;
   resolveAsset?: (target: string) => string | null;
+  getDrawingSvg?: (path: string) => Promise<string | null>;
   resolveLinkTargetKind?: (target: string) => LinkTargetKind;
 }
 
@@ -61,7 +62,7 @@ export function invalidateMarkdownThumbnailStatePath(path: string): void {
  */
 export function mountMarkdownThumbnail(
   parent: HTMLElement,
-  { doc, cacheKey, resolveAsset, resolveLinkTargetKind }: MountMarkdownThumbnailOptions,
+  { doc, cacheKey, resolveAsset, getDrawingSvg, resolveLinkTargetKind }: MountMarkdownThumbnailOptions,
 ): () => void {
   let state = editorStateCache.get(cacheKey);
   if (!state) {
@@ -71,6 +72,7 @@ export function mountMarkdownThumbnail(
         ...readingExtensions({
           thumbnail: true,
           resolveAsset,
+          getDrawingSvg,
           resolveLinkTargetKind,
         }),
         THUMBNAIL_EDITOR_THEME,

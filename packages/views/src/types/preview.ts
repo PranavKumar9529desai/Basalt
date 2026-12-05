@@ -1,7 +1,10 @@
 import type { ComponentType } from "react";
 
+export type PreviewVariant = "full" | "compact";
+
 export interface PreviewRenderProps {
   path: string;
+  variant?: PreviewVariant;
   query?: string;
   matchLine?: number;
   matchText?: string;

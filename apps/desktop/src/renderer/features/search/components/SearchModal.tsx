@@ -2,9 +2,9 @@ import { Icon } from "@workspace/ui/components/icons";
 import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
 import { PaletteShellHeader } from "@workspace/ui/components/palette-shell";
 import { basename } from "@workspace/ui";
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { previewRegistry, viewRegistry } from "@workspace/views";
+import { DocumentPreview } from "@workspace/views";
 import { leafModeOrDefault, type LeafMode } from "@workspace/utils";
 import { useSearchStore } from "../store";
 import { PreviewView } from "./PreviewView";
@@ -87,15 +87,6 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
       ),
     [listRows, searchSelectedIndex],
   );
-
-  const selectedViewType = selectedMatch
-    ? selectedMatch.file.leafKind && selectedMatch.file.leafKind !== "markdown"
-      ? selectedMatch.file.leafKind
-      : (viewRegistry.viewTypeForPath(selectedMatch.file.path) ??
-        selectedMatch.file.leafKind ??
-        "markdown")
-    : "markdown";
-  const customPreview = previewRegistry.get(selectedViewType);
 
   const virtualizer = useVirtualizer({
     count: listRows.length,
@@ -382,33 +373,26 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                 />
               ) : (
                 <div className="h-full w-full">
-                  {customPreview ? (
-                    <Suspense
-                      fallback={
-                        <SearchEmptyPane
-                          icon={<Icon name="file-search" className="size-8" />}
-                          text="Rendering preview…"
-                        />
-                      }
-                    >
-                      <customPreview.component
-                        key={selectedMatch.file.path}
+                  <DocumentPreview
+                    path={selectedMatch.file.path}
+                    variant="full"
+                    leafKind={selectedMatch.file.leafKind}
+                    rawContent={previewText}
+                    focus={{
+                      query: inputRef.current?.value ?? "",
+                      matchLine: selectedMatch.match.lineNumber,
+                      matchText: selectedMatch.match.text,
+                    }}
+                    renderMarkdown={() => (
+                      <PreviewView
+                        text={previewText}
                         path={selectedMatch.file.path}
-                        query={inputRef.current?.value ?? ""}
                         matchLine={selectedMatch.match.lineNumber}
-                        matchText={selectedMatch.match.text}
-                        rawContent={previewText}
+                        highlights={selectedMatch.match.highlights}
+                        deps={previewDeps}
                       />
-                    </Suspense>
-                  ) : (
-                    <PreviewView
-                      text={previewText}
-                      path={selectedMatch.file.path}
-                      matchLine={selectedMatch.match.lineNumber}
-                      highlights={selectedMatch.match.highlights}
-                      deps={previewDeps}
-                    />
-                  )}
+                    )}
+                  />
                 </div>
               )}
             </div>
