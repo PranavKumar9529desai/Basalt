@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { convertFileSrc } from "./index";
+import { convertFileSrc, hostCommands, trashPaths } from "./index";
 
 describe("convertFileSrc", () => {
   it("puts the path after the localhost authority sentinel", () => {
@@ -19,5 +19,19 @@ describe("convertFileSrc", () => {
     expect(convertFileSrc("C:/Users/alice/vault/a b.png")).toBe(
       "asset://localhost/C:/Users/alice/vault/a%20b.png",
     );
+  });
+});
+
+describe("trashPaths", () => {
+  it("dispatches host_trash_paths and unwraps success", async () => {
+    const spy = vi
+      .spyOn(hostCommands, "host_trash_paths")
+      .mockResolvedValue({ ok: true, value: { success: true } });
+
+    await expect(trashPaths(["a.md", "folder"])).resolves.toEqual({
+      success: true,
+    });
+    expect(spy).toHaveBeenCalledWith({ paths: ["a.md", "folder"] });
+    spy.mockRestore();
   });
 });

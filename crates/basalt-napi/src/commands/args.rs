@@ -238,6 +238,14 @@ pub struct PathsArgs {
 
 #[derive(Debug, Deserialize, ts_rs::TS)]
 #[serde(deny_unknown_fields)]
+pub struct FinalizeDeletePathsArgs {
+    pub plan_id: String,
+    #[serde(default)]
+    pub trashed_paths: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, ts_rs::TS)]
+#[serde(deny_unknown_fields)]
 pub struct ParentArgs {
     #[serde(default)]
     pub parent: Option<String>,

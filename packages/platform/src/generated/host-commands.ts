@@ -39,6 +39,8 @@ export const hostCommands = {
     send(hostCommandId("host_spellcheck_set_languages"), ...args),
   host_spellcheck_add_word: (...args: RequestArgs<HostEndpoints["host_spellcheck_add_word"]["args"]>) =>
     send(hostCommandId("host_spellcheck_add_word"), ...args),
+  host_trash_paths: (...args: RequestArgs<HostEndpoints["host_trash_paths"]["args"]>) =>
+    send(hostCommandId("host_trash_paths"), ...args),
   open_vault_dialog: (...args: RequestArgs<HostEndpoints["open_vault_dialog"]["args"]>) =>
     send(hostCommandId("open_vault_dialog"), ...args),
   open_in_system: (...args: RequestArgs<HostEndpoints["open_in_system"]["args"]>) =>
@@ -92,12 +94,8 @@ export const queries = {
     send(queryId("create_untitled_kanban"), ...args),
   create_untitled_note: (...args: RequestArgs<CoreEndpoints["create_untitled_note"]["args"]>) =>
     send(queryId("create_untitled_note"), ...args),
-  delete_file: (...args: RequestArgs<CoreEndpoints["delete_file"]["args"]>) =>
-    send(queryId("delete_file"), ...args),
   delete_named_workspace: (...args: RequestArgs<CoreEndpoints["delete_named_workspace"]["args"]>) =>
     send(queryId("delete_named_workspace"), ...args),
-  delete_paths: (...args: RequestArgs<CoreEndpoints["delete_paths"]["args"]>) =>
-    send(queryId("delete_paths"), ...args),
   dev_console: (...args: RequestArgs<CoreEndpoints["dev_console"]["args"]>) =>
     send(queryId("dev_console"), ...args),
   diff_recovery_versions: (...args: RequestArgs<CoreEndpoints["diff_recovery_versions"]["args"]>) =>
@@ -108,6 +106,8 @@ export const queries = {
     send(queryId("dispatch_plugin_event"), ...args),
   duplicate_file: (...args: RequestArgs<CoreEndpoints["duplicate_file"]["args"]>) =>
     send(queryId("duplicate_file"), ...args),
+  finalize_delete_paths: (...args: RequestArgs<CoreEndpoints["finalize_delete_paths"]["args"]>) =>
+    send(queryId("finalize_delete_paths"), ...args),
   flush_recovery_snapshots: (...args: RequestArgs<CoreEndpoints["flush_recovery_snapshots"]["args"]>) =>
     send(queryId("flush_recovery_snapshots"), ...args),
   get_asset_audit: (...args: RequestArgs<CoreEndpoints["get_asset_audit"]["args"]>) =>
@@ -208,6 +208,8 @@ export const queries = {
     send(queryId("plan_tag_rename"), ...args),
   plugin_ui_prompt_result: (...args: RequestArgs<CoreEndpoints["plugin_ui_prompt_result"]["args"]>) =>
     send(queryId("plugin_ui_prompt_result"), ...args),
+  prepare_delete_paths: (...args: RequestArgs<CoreEndpoints["prepare_delete_paths"]["args"]>) =>
+    send(queryId("prepare_delete_paths"), ...args),
   purge_expired_versions: (...args: RequestArgs<CoreEndpoints["purge_expired_versions"]["args"]>) =>
     send(queryId("purge_expired_versions"), ...args),
   read_calendar: (...args: RequestArgs<CoreEndpoints["read_calendar"]["args"]>) =>

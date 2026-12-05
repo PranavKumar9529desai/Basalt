@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess, queries, trashPaths } from "@workspace/platform";
 import { basename, folderPathFromUri, isFolderUri, joinPath } from "@workspace/utils";
 import { useViewServices, type ViewServices } from "@workspace/views";
 import { useNoteActions } from "./useNoteActions";
@@ -57,7 +57,7 @@ export function useFolderBaseActions(
 
   const deleteEntry = useCallback(
     async (entryPath: string) => {
-      await queries.delete_file({ path: entryPath }).then(expectSuccess);
+      await trashPaths([entryPath]);
       await services.refreshVaultTree?.();
       await refresh();
     },

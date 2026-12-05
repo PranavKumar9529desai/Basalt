@@ -63,7 +63,10 @@ pub use plugins::{
     set_plugin_enabled,
 };
 
-pub use folders::{create_folder, delete_file, delete_paths, move_paths, rename_path};
+pub use folders::{
+    create_folder, finalize_delete_paths, move_paths, prepare_delete_paths, rename_path,
+    PrepareDeleteResult,
+};
 
 pub use assets::{
     cleanup_assets, copy_attachment_from_path, get_asset_audit, get_assets, reorganize_assets,

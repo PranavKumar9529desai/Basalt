@@ -12,6 +12,7 @@ import {
   hostCommands,
   queries,
   setIpcTimingListener,
+  trashPaths,
 } from "@workspace/platform";
 import { extensionOf, isCanvasPath, isMarkdownPath } from "@workspace/ui";
 import {
@@ -104,7 +105,7 @@ async function removeStaleFixture(name: string): Promise<void> {
   }
   for (const onDisk of candidates) {
     try {
-      await queries.delete_paths({ paths: [onDisk] }).then(expectSuccess);
+      await trashPaths([onDisk]);
     } catch {
       // not present (or not a note) — nothing to clean
     }
@@ -172,7 +173,7 @@ export const benchServices: BenchServices = {
     if (tab) {
       useTabsStore.getState().closeTab(tab.id, { force: true });
     }
-    await queries.delete_paths({ paths: [path] }).then(expectSuccess);
+    await trashPaths([path]);
   },
 
   async openViewTab(viewType, title) {

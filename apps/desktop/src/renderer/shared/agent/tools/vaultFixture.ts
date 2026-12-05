@@ -7,7 +7,7 @@ import {
   isMarkdownPath,
   joinPath,
 } from "@workspace/utils";
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess, queries, trashPaths } from "@workspace/platform";
 import { workingCopyRegistry } from "@workspace/views";
 import { useTabsStore } from "../../../features/tabs";
 import { openNote, refreshTree } from "../../actions/workspaceActions";
@@ -191,7 +191,7 @@ export async function vaultFixture(args: {
       workingCopyRegistry.discardPath(p);
     }
     try {
-      await queries.delete_paths({ paths: [FIXTURE_DIR] }).then(expectSuccess);
+      await trashPaths([FIXTURE_DIR]);
     } catch {
       // Folder may already be absent.
     }
@@ -251,7 +251,7 @@ export async function vaultFixture(args: {
   }
   if (stale.length > 0) {
     try {
-      await queries.delete_paths({ paths: stale }).then(expectSuccess);
+      await trashPaths(stale);
     } catch {
       // File may already be absent.
     }

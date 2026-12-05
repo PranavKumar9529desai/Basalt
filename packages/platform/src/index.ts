@@ -197,6 +197,11 @@ export async function openPath(path: string): Promise<void> {
   window.open(`file://${path}`, "_blank", "noopener,noreferrer");
 }
 
+/** Move one or more vault-relative or absolute paths to the OS Trash. */
+export function trashPaths(paths: string[]): Promise<{ success: boolean }> {
+  return hostCommands.host_trash_paths({ paths }).then(expectSuccess);
+}
+
 /**
  * Ask the host for a `widget://` URL for one vault-relative `.html` asset.
  *

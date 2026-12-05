@@ -29,6 +29,7 @@ const HOST_COMMANDS: Record<HostEndpoint, true> = {
   host_spellcheck_get_languages: true,
   host_spellcheck_set_languages: true,
   host_spellcheck_add_word: true,
+  host_trash_paths: true,
   open_vault_dialog: true,
   open_in_system: true,
   flush_and_close: true,
@@ -72,6 +73,13 @@ interface ClipboardPayload {
   formats: string[];
   /** HTML flavour exceeded {@link PASTE_HTML_MAX_BYTES} and was dropped. */
   truncated: boolean;
+}
+
+function isNotFoundError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const record = err as { code?: unknown; message?: unknown };
+  if (record.code === 'ENOENT') return true;
+  return typeof record.message === 'string' && /\bENOENT\b/i.test(record.message);
 }
 
 /** Every text flavour of one clipboard read, for the paste normalizer. */
@@ -300,6 +308,41 @@ export async function handleHostCommand(
       const word = typeof args.word === 'string' ? args.word.trim() : '';
       if (!word) return false;
       return session.defaultSession.addWordToSpellCheckerDictionary(word);
+    }
+
+    case 'host_trash_paths': {
+      const paths = Array.isArray(args.paths)
+        ? args.paths.filter((p): p is string => typeof p === 'string')
+        : [];
+      const prepared = (await coreHost.call('prepare_delete_paths', { paths })) as {
+        plan_id: string;
+        targets: string[];
+      };
+      const trashedPaths: string[] = [];
+      let trashError: unknown = null;
+      try {
+        for (const absPath of prepared.targets) {
+          try {
+            await shell.trashItem(absPath);
+            trashedPaths.push(absPath);
+          } catch (err) {
+            if (isNotFoundError(err)) {
+              trashedPaths.push(absPath);
+            } else if (trashError === null) {
+              trashError = err;
+            }
+          }
+        }
+      } finally {
+        await coreHost.call('finalize_delete_paths', {
+          plan_id: prepared.plan_id,
+          trashed_paths: trashedPaths,
+        });
+      }
+      if (trashError !== null) {
+        throw trashError;
+      }
+      return { success: true };
     }
 
     case 'host_bench_session':

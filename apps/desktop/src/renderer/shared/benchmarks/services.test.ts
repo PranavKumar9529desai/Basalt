@@ -34,6 +34,8 @@ vi.mock("@workspace/platform", async (importOriginal) => {
     setIpcTimingListener: vi.fn(),
     hostCommands: { get_process_metrics: processMetricsMock },
     queries: mockQueries(),
+    trashPaths: (paths: string[]) =>
+      hostCall("host_trash_paths", { paths }).then(() => ({ success: true })),
   };
 });
 
@@ -61,10 +63,10 @@ beforeEach(() => {
   hostCall.mockReset();
   hostCall.mockImplementation(async (cmd: string, args?: unknown) => {
     const payload = (args ?? {}) as Record<string, unknown>;
-    if (cmd === "delete_paths") {
+    if (cmd === "host_trash_paths") {
       order.push("delete");
       for (const p of (payload.paths as string[]) ?? []) files.delete(p);
-      return true;
+      return { success: true };
     }
     if (cmd === "create_untitled_canvas") {
       const path = "Untitled.canvas";

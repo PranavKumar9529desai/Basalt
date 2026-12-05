@@ -1,4 +1,4 @@
-import { expectSuccess, queries } from "@workspace/platform";
+import { trashPaths } from "@workspace/platform";
 import { useCallback, useState } from "react";
 
 /**
@@ -88,11 +88,7 @@ export function useDeleteFlow({
     setIsLoading(true);
     setError(null);
     try {
-      if (paths.length === 1) {
-        await queries.delete_file({ path: paths[0] }).then(expectSuccess);
-      } else {
-        await queries.delete_paths({ paths }).then(expectSuccess);
-      }
+      await trashPaths(paths);
       return true;
     } catch (err) {
       setError(String(err));
