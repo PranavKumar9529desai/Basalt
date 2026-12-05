@@ -157,4 +157,58 @@ describe("useFileRecovery", () => {
     expect(result.current.restoreError).toBe("version not found");
     expect(result.current.isRestoring).toBe(false);
   });
+
+  it("merges .base, .canvas, .excalidraw, and deleted files from recovery store and restores non-md leaves", async () => {
+    serve(
+      baseHandlers({
+        suggest: (args?: unknown) => {
+          const query = (args as { query?: string } | undefined)?.query ?? "";
+          if (query === "tasks") return [];
+          return [
+            { path: "notes/a.md", title: "a", score: 0, indices: [] },
+            { path: "boards/flow.canvas", title: "flow", score: 0, indices: [] },
+          ];
+        },
+        list_recovery_files: () => [
+          "boards/flow.canvas",
+          "views/tasks.base",
+          "draw/arch.excalidraw",
+          "notes/deleted.md",
+        ],
+        get_recovery_version: () => "views:\n  - name: Grid\n    type: table\n",
+      }),
+    );
+
+    const { result } = setup(null);
+
+    await waitFor(() => expect(result.current.filesStatus).toBe("ready"));
+    expect(result.current.files).toEqual([
+      "notes/a.md",
+      "boards/flow.canvas",
+      "draw/arch.excalidraw",
+      "notes/deleted.md",
+      "views/tasks.base",
+    ]);
+
+    act(() => {
+      result.current.setQuery("tasks");
+    });
+    await waitFor(() => expect(result.current.filesStatus).toBe("ready"));
+    expect(result.current.files).toEqual(["views/tasks.base"]);
+
+    act(() => {
+      result.current.setSelectedPath("views/tasks.base");
+    });
+    await waitFor(() => expect(result.current.preview.status).toBe("ready"));
+
+    let restored: boolean | undefined;
+    await act(async () => {
+      restored = await result.current.restoreSelected();
+    });
+    expect(restored).toBe(true);
+    expect(hostCall).toHaveBeenCalledWith("restore_recovery_version", {
+      path: "views/tasks.base",
+      timestamp: "300",
+    });
+  });
 });

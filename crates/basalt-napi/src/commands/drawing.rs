@@ -148,6 +148,14 @@ fn save_drawing_blocking(
     if let Some(m) = meta {
         st.sync_note_to_db(&relative_path, &abs, &m);
     }
+    if let Err(error) = crate::commands::recovery::capture_recovery_version_on(
+        &st.workspace_db,
+        &relative_path,
+        &content,
+        crate::commands::recovery::REASON_EDITED,
+    ) {
+        eprintln!("[recovery] failed to capture {relative_path}: {error}");
+    }
     Ok(())
 }
 /// Create a new untitled `.excalidraw.md` file under the given parent directory.
@@ -272,5 +280,50 @@ mod tests {
     fn new_file_is_decided_by_extension() {
         assert!(may_write_drawing(Path::new("new.excalidraw.md"), None));
         assert!(!may_write_drawing(Path::new("new.md"), None));
+    }
+
+    #[test]
+    fn save_drawing_blocking_captures_recovery_version() {
+        let (root, state) = temp_vault();
+        state
+            .install_workspace_db(&root.to_string_lossy())
+            .expect("install workspace db");
+        let abs = root.join("diagram.excalidraw.md");
+        save_drawing_blocking(
+            abs.clone(),
+            "diagram.excalidraw.md".to_string(),
+            EMPTY_DRAWING_JSON.to_string(),
+            None,
+            WriteState::from_state(&state).unwrap(),
+        )
+        .unwrap();
+
+        let db = state.current_workspace_db().unwrap();
+        let versions = db.list_recovery_versions("diagram.excalidraw.md").unwrap();
+        assert_eq!(versions.len(), 1);
+        assert_eq!(
+            db.get_recovery_version("diagram.excalidraw.md", versions[0].timestamp)
+                .unwrap()
+                .as_deref(),
+            Some(std::fs::read_to_string(&abs).unwrap().as_str())
+        );
+
+        let raw_abs = root.join("sketch.excalidraw");
+        save_drawing_blocking(
+            raw_abs.clone(),
+            "sketch.excalidraw".to_string(),
+            EMPTY_DRAWING_JSON.to_string(),
+            Some(EMPTY_DRAWING_JSON.to_string()),
+            WriteState::from_state(&state).unwrap(),
+        )
+        .unwrap();
+        let raw_versions = db.list_recovery_versions("sketch.excalidraw").unwrap();
+        assert_eq!(raw_versions.len(), 1);
+        assert_eq!(
+            db.get_recovery_version("sketch.excalidraw", raw_versions[0].timestamp)
+                .unwrap()
+                .as_deref(),
+            Some(EMPTY_DRAWING_JSON)
+        );
     }
 }

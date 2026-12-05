@@ -366,3 +366,94 @@ fn rename_rewrites_markdown_style_links() {
         "See [b](renamedB.md).\n"
     );
 }
+
+#[test]
+fn rename_note_migrates_recovery_tables_for_all_text_leaves() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_path_buf();
+    let state = AppState::default();
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(
+        root.clone(),
+        state.generation_token(),
+    ));
+    std::fs::write(root.join("b.md"), "I am B.\n").unwrap();
+    std::fs::write(root.join("board.canvas"), "{}").unwrap();
+    std::fs::write(
+        root.join("diag.excalidraw.md"),
+        "---\nexcalidraw-plugin: parsed\n---\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("tasks.base"),
+        "views:\n  - name: G\n    type: table\n",
+    )
+    .unwrap();
+    {
+        let mut vault = session.vault.write();
+        vault.add_note("b.md", "I am B.\n");
+        vault.add_note("board.canvas", "{}");
+        vault.add_note(
+            "diag.excalidraw.md",
+            "---\nexcalidraw-plugin: parsed\n---\n",
+        );
+        if let Some(info) = basalt_vault::build_asset_info(&root.join("tasks.base"), &root) {
+            vault.upsert_asset(info);
+        }
+    }
+    *state.session.write() = Some(session);
+    state
+        .install_workspace_db(&root.to_string_lossy())
+        .expect("install workspace db");
+    let db = state.current_workspace_db().unwrap();
+    let t0 = 1_700_000_000_000u64;
+
+    for (old, new_stem, new_full, body) in [
+        ("b.md", "b_next", "b_next.md", "I am B.\n"),
+        ("board.canvas", "board_next", "board_next.canvas", "{}"),
+        (
+            "diag.excalidraw.md",
+            "diag_next",
+            "diag_next.excalidraw.md",
+            "---\nexcalidraw-plugin: parsed\n---\n",
+        ),
+        (
+            "tasks.base",
+            "tasks_next",
+            "tasks_next.base",
+            "views:\n  - name: G\n    type: table\n",
+        ),
+    ] {
+        db.capture_version(old, body, "edited", t0, false).unwrap();
+        assert_eq!(
+            db.capture_version(old, "queued edit", "edited", t0 + 1_000, false)
+                .unwrap(),
+            None
+        );
+
+        let res = rename_note_impl(old, new_stem, &state, None).unwrap();
+        assert_eq!(res.path, new_full);
+
+        assert!(db.list_recovery_versions(old).unwrap().is_empty());
+        assert_eq!(
+            db.get_recovery_version(new_full, t0).unwrap().as_deref(),
+            Some(body)
+        );
+    }
+
+    let files = db.list_recovery_files().unwrap();
+    let contents = db.all_recovery_contents().unwrap();
+    for old in ["b.md", "board.canvas", "diag.excalidraw.md", "tasks.base"] {
+        assert!(!files.contains(&old.to_string()));
+        assert!(!contents.iter().any(|(path, _)| path == old));
+    }
+    let pending = db.pending_paths().unwrap();
+    assert_eq!(
+        pending,
+        vec![
+            "b_next.md",
+            "board_next.canvas",
+            "diag_next.excalidraw.md",
+            "tasks_next.base",
+        ]
+    );
+}

@@ -4,6 +4,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
 import { formatAbsoluteTimestamp, formatSize, label } from "@workspace/ui";
+import { recoveryFileBadge } from "../../lib/recovery";
 import type { RecoveryListStatus, RecoveryVersion } from "../../types";
 
 const FILE_ROW_HEIGHT = 32;
@@ -224,17 +225,23 @@ function FileRow({
   selected: boolean;
   onSelect: (path: string) => void;
 }) {
+  const badge = recoveryFileBadge(path);
   return (
     <Button
       variant="ghost"
-      className={`h-8 w-full justify-start px-2 text-left sat-type-body text-[var(--sat-text-primary)] ${
+      className={`h-8 w-full justify-between gap-2 px-2 text-left sat-type-body text-[var(--sat-text-primary)] ${
         selected
           ? "bg-[var(--sat-surface-3)]"
           : "hover:bg-[var(--sat-surface-2)]"
       }`}
       onClick={() => onSelect(path)}
     >
-      <span className="truncate">{label(path)}</span>
+      <span className="min-w-0 truncate">{label(path)}</span>
+      {badge && (
+        <span className="shrink-0 rounded-[var(--sat-radius-sm)] bg-[var(--sat-surface-2)] px-1.5 py-0.5 sat-type-micro text-[var(--sat-text-muted)]">
+          {badge}
+        </span>
+      )}
     </Button>
   );
 }

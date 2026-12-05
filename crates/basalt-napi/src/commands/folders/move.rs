@@ -118,19 +118,24 @@ pub fn move_paths(
     }
 
     if let Some(db) = state.current_workspace_db() {
+        let mut recovery_renames: Vec<(String, String)> = Vec::new();
         for (source, destination_item) in &source_pairs {
             if let (Ok(src_rel), Ok(dst_rel)) = (
                 VaultPath::from_fs_path(&vault_root, source),
                 VaultPath::from_fs_path(&vault_root, destination_item),
             ) {
+                let src_rel = src_rel.into_inner();
+                let dst_rel = dst_rel.into_inner();
                 let is_dir = destination_item.is_dir();
-                if let Err(error) = db.migrate_folder_base_move(
-                    &src_rel.into_inner(),
-                    &dst_rel.into_inner(),
-                    is_dir,
-                ) {
+                if let Err(error) = db.migrate_folder_base_move(&src_rel, &dst_rel, is_dir) {
                     eprintln!("[folder_base] failed to migrate move: {error}");
                 }
+                recovery_renames.push((src_rel, dst_rel));
+            }
+        }
+        if !recovery_renames.is_empty() {
+            if let Err(error) = db.migrate_recovery_paths(&recovery_renames) {
+                eprintln!("[recovery] failed to migrate move: {error}");
             }
         }
     }

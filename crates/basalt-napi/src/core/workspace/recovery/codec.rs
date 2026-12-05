@@ -34,8 +34,20 @@ pub(super) fn version_key(path: &str, timestamp: u64) -> String {
     format!("{path}:{timestamp}")
 }
 
+pub(super) fn split_version_key(key: &str) -> Option<(&str, u64)> {
+    let (path, ts) = key.rsplit_once(':')?;
+    let timestamp = ts.parse().ok()?;
+    Some((path, timestamp))
+}
+
 pub(super) fn ts_index_key(timestamp: u64, path: &str) -> String {
     format!("{timestamp:019}{path}")
+}
+
+pub(super) fn rewrite_row_timestamp(raw: &mut [u8], new_ts: u64) {
+    if raw.len() >= ROW_HEADER_LEN && raw[0] == ROW_VERSION {
+        raw[2..10].copy_from_slice(&new_ts.to_be_bytes());
+    }
 }
 
 pub(super) fn encode_row(
@@ -88,6 +100,11 @@ pub(super) fn decode_row_header(value: &[u8]) -> Result<RowHeader, WorkspaceDbEr
 }
 
 pub(super) fn decode_row_body(value: &[u8]) -> Result<String, WorkspaceDbError> {
+    if value.len() < ROW_HEADER_LEN {
+        return Err(WorkspaceDbError::Storage(
+            "recovery row is shorter than header".to_string(),
+        ));
+    }
     String::from_utf8(value[ROW_HEADER_LEN..].to_vec())
         .map_err(|error| WorkspaceDbError::Storage(error.to_string()))
 }
@@ -193,12 +210,11 @@ pub(super) fn write_version(
 }
 
 pub(super) fn version_from_key_and_header(key: &str, header: &RowHeader) -> RecoveryVersion {
-    let key_ts = key
-        .rsplit_once(':')
-        .map(|(_, ts)| ts.to_string())
-        .unwrap_or_else(|| header.timestamp.to_string());
+    let timestamp = split_version_key(key)
+        .map(|(_, ts)| ts)
+        .unwrap_or(header.timestamp);
     RecoveryVersion {
-        timestamp: key_ts.parse().unwrap_or(header.timestamp),
+        timestamp,
         size_bytes: header.body_len as usize,
         reason: header.reason.to_string(),
         added_lines: header.added_lines,

@@ -42,8 +42,45 @@ pub fn save_base(path: String, content: String, state: &AppState) -> AppResult<S
         session.vault.write().upsert_asset(info);
     }
 
+    if let Err(error) = crate::commands::recovery::capture_recovery_version(
+        state,
+        &relative_path,
+        &content,
+        crate::commands::recovery::REASON_EDITED,
+    ) {
+        eprintln!("[recovery] failed to capture {relative_path}: {error}");
+    }
+
     Ok(SaveBaseResult {
         path: relative_path,
         saved: true,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::commands::common::tests::temp_vault;
+
+    #[test]
+    fn save_base_captures_recovery_version() {
+        let (root, state) = temp_vault();
+        state
+            .install_workspace_db(&root.to_string_lossy())
+            .expect("install workspace db");
+        let yaml = "views:\n  - name: Grid\n    type: table\n";
+        std::fs::write(root.join("tasks.base"), yaml).unwrap();
+
+        save_base("tasks.base".to_string(), yaml.to_string(), &state).unwrap();
+
+        let db = state.current_workspace_db().unwrap();
+        let versions = db.list_recovery_versions("tasks.base").unwrap();
+        assert_eq!(versions.len(), 1);
+        assert_eq!(
+            db.get_recovery_version("tasks.base", versions[0].timestamp)
+                .unwrap()
+                .as_deref(),
+            Some(yaml)
+        );
+    }
 }

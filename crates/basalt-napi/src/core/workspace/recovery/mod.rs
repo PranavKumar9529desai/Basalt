@@ -10,10 +10,28 @@ use serde::{Deserialize, Serialize};
 
 mod codec;
 mod legacy;
+mod migrate;
 mod timeline;
 
 #[cfg(test)]
 mod tests;
+
+/// True when `path` is an editable UTF-8 text leaf covered by File Recovery
+/// (`.md`, `.canvas`, `.excalidraw`, `.base`, including `.excalidraw.md`).
+#[must_use]
+pub fn is_recovery_text_leaf(path: &str) -> bool {
+    let file_name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    let Some((stem, ext)) = file_name.rsplit_once('.') else {
+        return false;
+    };
+    if stem.is_empty() {
+        return false;
+    }
+    ext.eq_ignore_ascii_case("md")
+        || ext.eq_ignore_ascii_case("canvas")
+        || ext.eq_ignore_ascii_case("excalidraw")
+        || ext.eq_ignore_ascii_case("base")
+}
 
 pub const FILE_RECOVERY_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("file_recovery");
 /// Per-note index: path → `{latest_ts, latest_size, count}`. Maintained inside

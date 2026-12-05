@@ -11,6 +11,7 @@ import {
 import { Switch } from "@workspace/ui/components/ui/switch";
 import { label } from "@workspace/ui";
 import { useFileRecovery } from "../hooks/useFileRecovery";
+import { recoveryFileBadge } from "../lib/recovery";
 import { FileRecoveryPreview } from "./FileRecoveryPreview";
 import { RecoveryColumn } from "./recovery/RecoveryColumn";
 
@@ -77,6 +78,7 @@ export function FileRecoveryModal({
   }, [preview]);
 
   const selectedName = selectedPath ? label(selectedPath) : "";
+  const selectedBadge = selectedPath ? recoveryFileBadge(selectedPath) : null;
   const restoreDisabled =
     (preview.status !== "ready" && preview.status !== "empty") ||
     isRestoring ||
@@ -106,9 +108,16 @@ export function FileRecoveryModal({
 
         <section className="flex min-h-0 min-w-0 flex-col">
           <div className="flex h-11 shrink-0 items-center gap-2 border-b border-[var(--sat-layout-border)] pr-2 pl-3">
-            <span className="min-w-0 flex-1 truncate sat-type-body text-[var(--sat-text-primary)]">
-              {selectedName}
-            </span>
+            <div className="flex min-w-0 flex-1 items-center gap-2">
+              <span className="min-w-0 truncate sat-type-body text-[var(--sat-text-primary)]">
+                {selectedName}
+              </span>
+              {selectedBadge && (
+                <span className="shrink-0 rounded-[var(--sat-radius-sm)] bg-[var(--sat-surface-2)] px-1.5 py-0.5 sat-type-micro text-[var(--sat-text-muted)]">
+                  {selectedBadge}
+                </span>
+              )}
+            </div>
 
             <label
               htmlFor="recovery-show-changes"
