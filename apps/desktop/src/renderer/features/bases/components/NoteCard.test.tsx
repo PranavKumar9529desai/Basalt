@@ -164,6 +164,8 @@ describe("NoteCard", () => {
     expect(openButton).toHaveAttribute("data-card-surface", "true");
     // Title and preview must share the single card background without a distinct header or body surface.
     expect(card.className).toContain("bg-[var(--sat-surface-2)]");
+    expect(card.className).toContain("hover:border-");
+    expect(card.className).not.toContain("ring-[3px]");
     expect(titleContainer.className).not.toMatch(/\bbg-\[/);
     expect(previewEl).not.toBeNull();
     expect(previewEl.className).not.toMatch(/\bbg-\[var\(--sat-surface-1\)\]/);
