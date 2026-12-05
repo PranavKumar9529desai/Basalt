@@ -320,6 +320,7 @@ export async function handleHostCommand(
       };
       const trashedPaths: string[] = [];
       let trashError: unknown = null;
+      let finalizeError: unknown = null;
       try {
         for (const absPath of prepared.targets) {
           try {
@@ -334,13 +335,23 @@ export async function handleHostCommand(
           }
         }
       } finally {
-        await coreHost.call('finalize_delete_paths', {
-          plan_id: prepared.plan_id,
-          trashed_paths: trashedPaths,
-        });
+        try {
+          await coreHost.call('finalize_delete_paths', {
+            plan_id: prepared.plan_id,
+            trashed_paths: trashedPaths,
+          });
+        } catch (err) {
+          finalizeError = err;
+        }
       }
       if (trashError !== null) {
+        if (finalizeError !== null) {
+          console.error('[host_trash_paths] finalize_delete_paths failed after trash error:', finalizeError);
+        }
         throw trashError;
+      }
+      if (finalizeError !== null) {
+        throw finalizeError;
       }
       return { success: true };
     }

@@ -138,4 +138,42 @@ describe("host_trash_paths dispatch", () => {
       trashed_paths: ["/vault/gone.md", "/vault/ok.md"],
     });
   });
+
+  it("throws the original shell.trashItem error when finalize_delete_paths also rejects", async () => {
+    mocks.call.mockReset();
+    mocks.trashItem.mockReset();
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    mocks.call
+      .mockResolvedValueOnce({
+        plan_id: "del-3",
+        targets: ["/vault/locked.md"],
+      })
+      .mockRejectedValueOnce(new Error("finalize failed"));
+    mocks.trashItem.mockRejectedValueOnce(new Error("EACCES: permission denied"));
+
+    try {
+      await expect(
+        handleHostCommand("host_trash_paths", { paths: ["locked.md"] }, null),
+      ).rejects.toThrow("EACCES: permission denied");
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it("propagates finalize_delete_paths error when shell.trashItem succeeds", async () => {
+    mocks.call.mockReset();
+    mocks.trashItem.mockReset();
+    mocks.call
+      .mockResolvedValueOnce({
+        plan_id: "del-4",
+        targets: ["/vault/ok.md"],
+      })
+      .mockRejectedValueOnce(new Error("finalize failed"));
+    mocks.trashItem.mockResolvedValueOnce(undefined);
+
+    await expect(
+      handleHostCommand("host_trash_paths", { paths: ["ok.md"] }, null),
+    ).rejects.toThrow("finalize failed");
+  });
 });
