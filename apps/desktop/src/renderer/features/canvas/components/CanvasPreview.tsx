@@ -148,7 +148,7 @@ export function CanvasPreview({
         fit="contain"
         variant={variant}
         align={align}
-        padding={variant === "compact" ? "compact" : "none"}
+        padding="compact"
         className="min-h-0 flex-1"
       >
         {(size) => {
@@ -156,7 +156,7 @@ export function CanvasPreview({
             ...resolveCanvasMapBox(size, variant),
             focusId: variant === "full" ? matchedNodeId : null,
           });
-          return map ? <CanvasPreviewMap map={map} /> : null;
+          return map ? <CanvasPreviewMap map={map} align={align} /> : null;
         }}
       </PreviewFrame>
       {variant === "full" && matchedLabel && (

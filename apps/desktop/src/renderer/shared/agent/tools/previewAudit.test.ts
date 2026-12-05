@@ -99,4 +99,33 @@ describe("previewAudit", () => {
     expect(result.ok).toBe(true);
     expect(result.inspected).toBe(1);
   });
+
+  it("flags broken-media, unexpected-empty, and folder-paper targets", () => {
+    document.body.innerHTML = `
+      <div data-folder-card="folder">
+        <div data-folder-paper="0" data-folder-preview-path="folder/empty.md">
+          <div data-note-preview="empty"></div>
+        </div>
+        <div data-folder-paper="1" data-folder-preview-path="folder/broken.md">
+          <div data-preview-frame="cover">
+            <img src="asset://localhost/missing.png" />
+          </div>
+        </div>
+      </div>
+    `;
+    const empty = document.querySelector('[data-note-preview="empty"]')!;
+    const frame = document.querySelector('[data-preview-frame="cover"]')!;
+    const img = document.querySelector("img")!;
+    mockRect(empty, { left: 0, top: 0, width: 160, height: 200 });
+    mockRect(frame, { left: 0, top: 0, width: 160, height: 200 });
+    mockRect(img, { left: 0, top: 0, width: 160, height: 200 });
+    Object.defineProperty(img, "complete", { value: true });
+    Object.defineProperty(img, "naturalWidth", { value: 0 });
+
+    const result = previewAudit({ scope: "cards", allowEmpty: false });
+    expect(result.ok).toBe(false);
+    expect(result.inspected).toBe(2);
+    expect(result.counts["unexpected-empty"]).toBe(1);
+    expect(result.counts["broken-media"]).toBe(1);
+  });
 });

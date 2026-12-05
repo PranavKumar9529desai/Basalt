@@ -95,7 +95,14 @@ export function PreviewFrame({
 
     const rect = el.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) {
-      update(rect.width, rect.height);
+      const style = getComputedStyle(el);
+      const padX =
+        (Number.parseFloat(style.paddingLeft) || 0) +
+        (Number.parseFloat(style.paddingRight) || 0);
+      const padY =
+        (Number.parseFloat(style.paddingTop) || 0) +
+        (Number.parseFloat(style.paddingBottom) || 0);
+      update(Math.max(0, rect.width - padX), Math.max(0, rect.height - padY));
     }
 
     const observer = new ResizeObserver((entries) => {
@@ -133,9 +140,11 @@ export function PreviewFrame({
   }
 
   if (fit === "page") {
+    const fallbackWidth =
+      widthHint && widthHint > 0 ? widthHint : DEFAULT_PAGE_WIDTH_HINT;
     const effectiveWidth = Math.max(
       80,
-      (measuredSize?.width ?? widthHint ?? DEFAULT_PAGE_WIDTH_HINT) - 2,
+      (measuredSize?.width ?? fallbackWidth) - 2,
     );
     const scale = effectiveWidth / virtualWidth;
     const virtualHeight = measuredSize?.height

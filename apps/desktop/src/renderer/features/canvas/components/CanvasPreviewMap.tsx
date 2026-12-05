@@ -1,7 +1,9 @@
+import type { PreviewAlign } from "@workspace/views";
 import type { CanvasPreviewMap } from "../lib/preview-map";
 
 export interface CanvasPreviewMapProps {
   map: CanvasPreviewMap;
+  align?: PreviewAlign;
 }
 
 /**
@@ -9,15 +11,14 @@ export interface CanvasPreviewMapProps {
  * it performs no arithmetic on positions — every coordinate, colour role and
  * stroke weight arrives pre-computed from `buildCanvasPreviewMap`.
  */
-export function CanvasPreviewMap({ map }: CanvasPreviewMapProps) {
+export function CanvasPreviewMap({ map, align = "center" }: CanvasPreviewMapProps) {
   return (
-    <div className="h-full w-full p-2">
-      <div className="h-full w-full overflow-hidden rounded bg-[var(--sat-surface-1)]">
-        <svg
-          viewBox={`${map.viewBox.x} ${map.viewBox.y} ${map.viewBox.width} ${map.viewBox.height}`}
-          preserveAspectRatio="xMidYMid meet"
-          className="h-full w-full"
-        >
+    <div className="h-full w-full overflow-hidden rounded bg-[var(--sat-surface-1)]">
+      <svg
+        viewBox={`${map.viewBox.x} ${map.viewBox.y} ${map.viewBox.width} ${map.viewBox.height}`}
+        preserveAspectRatio={align === "top" ? "xMidYMin meet" : "xMidYMid meet"}
+        className="h-full w-full"
+      >
           <title>{`Canvas map: ${map.cards} ${
             map.cards === 1 ? "card" : "cards"
           }, ${map.connections} ${
@@ -100,7 +101,6 @@ export function CanvasPreviewMap({ map }: CanvasPreviewMapProps) {
             />
           )}
         </svg>
-      </div>
     </div>
   );
 }

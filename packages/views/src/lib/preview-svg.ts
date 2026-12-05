@@ -5,12 +5,14 @@ export interface NormalizedPreviewSvg {
   intrinsicSize: PreviewSize | null;
 }
 
-const ROOT_SVG_TAG_RE = /<svg\b([^>]*)>/i;
+const ROOT_SVG_TAG_RE = /<svg\b([^>]*?)(\s*\/)?>/i;
 const VIEWBOX_RE = /\bviewBox\s*=\s*(?:"([^"]*)"|'([^']*)')/i;
-const WIDTH_ATTR_RE = /(?:^|\s)width\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i;
-const HEIGHT_ATTR_RE = /(?:^|\s)height\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i;
+const WIDTH_ATTR_RE = /(?:^|\s)width\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s/>]+))/i;
+const HEIGHT_ATTR_RE = /(?:^|\s)height\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s/>]+))/i;
 const STRIP_DIM_ATTRS_RE =
-  /\s+(?:width|height|preserveAspectRatio)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
+  /\s+(?:width|height|preserveAspectRatio)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s/>]+)/gi;
+const STRIP_VIEWBOX_ATTR_RE =
+  /\s+viewBox\s*=\s*(?:"[^"]*"|'[^']*'|[^\s/>]+)/gi;
 const NUMERIC_PX_RE = /^\s*(\d+(?:\.\d+)?)\s*(?:px)?\s*$/i;
 
 function parsePositiveNumber(raw: string | undefined): number | null {
@@ -52,11 +54,13 @@ export function normalizePreviewSvg(
   }
 
   const rawAttrs = tagMatch[1] ?? "";
+  const selfClosing = Boolean(tagMatch[2]);
   const viewBoxMatch = VIEWBOX_RE.exec(rawAttrs);
   const viewBoxValue = viewBoxMatch?.[1] ?? viewBoxMatch?.[2];
   let intrinsicSize = parseViewBoxSize(viewBoxValue);
 
   let synthesizedViewBox: string | null = null;
+  let stripBrokenViewBox = false;
   if (!intrinsicSize) {
     const widthMatch = WIDTH_ATTR_RE.exec(rawAttrs);
     const heightMatch = HEIGHT_ATTR_RE.exec(rawAttrs);
@@ -68,15 +72,18 @@ export function normalizePreviewSvg(
     );
     if (width !== null && height !== null) {
       intrinsicSize = { width, height };
-      if (!viewBoxMatch) {
-        synthesizedViewBox = `0 0 ${width} ${height}`;
-      }
+      synthesizedViewBox = `0 0 ${width} ${height}`;
+      stripBrokenViewBox = Boolean(viewBoxMatch);
     }
   }
 
-  // Strip fixed width/height/preserveAspectRatio from the root <svg> tag while
-  // leaving inner elements and hyphenated attributes like stroke-width intact.
-  const strippedAttrs = ` ${rawAttrs}`.replace(STRIP_DIM_ATTRS_RE, "").trim();
+  // Strip fixed width/height/preserveAspectRatio (and broken viewBox if
+  // replaced) from the root <svg> tag while leaving inner elements intact.
+  let strippedAttrs = ` ${rawAttrs}`.replace(STRIP_DIM_ATTRS_RE, "");
+  if (stripBrokenViewBox) {
+    strippedAttrs = strippedAttrs.replace(STRIP_VIEWBOX_ATTR_RE, "");
+  }
+  strippedAttrs = strippedAttrs.trim();
   const preserveAspectRatio = align === "top" ? "xMidYMin meet" : "xMidYMid meet";
 
   const extraAttrs = [
@@ -86,9 +93,10 @@ export function normalizePreviewSvg(
     .filter(Boolean)
     .join(" ");
 
+  const closing = selfClosing ? " />" : ">";
   const nextTag = strippedAttrs
-    ? `<svg ${strippedAttrs} ${extraAttrs}>`
-    : `<svg ${extraAttrs}>`;
+    ? `<svg ${strippedAttrs} ${extraAttrs}${closing}`
+    : `<svg ${extraAttrs}${closing}`;
 
   const normalized =
     svgHtml.slice(0, tagMatch.index) +

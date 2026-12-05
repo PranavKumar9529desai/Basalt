@@ -55,4 +55,21 @@ describe("normalizePreviewSvg", () => {
     const result = normalizePreviewSvg("<div>not svg</div>");
     expect(result).toEqual({ svgHtml: "<div>not svg</div>", intrinsicSize: null });
   });
+
+  it("handles self-closing <svg ... /> tags cleanly", () => {
+    const result = normalizePreviewSvg("<svg width=100 height=50/>");
+    expect(result.intrinsicSize).toEqual({ width: 100, height: 50 });
+    expect(result.svgHtml).toBe(
+      '<svg viewBox="0 0 100 50" preserveAspectRatio="xMidYMid meet" />',
+    );
+  });
+
+  it("replaces a degenerate viewBox=\"0 0 0 0\" using width and height", () => {
+    const result = normalizePreviewSvg(
+      '<svg viewBox="0 0 0 0" width="200" height="120"><rect /></svg>',
+    );
+    expect(result.intrinsicSize).toEqual({ width: 200, height: 120 });
+    expect(result.svgHtml).toContain('viewBox="0 0 200 120"');
+    expect(result.svgHtml).not.toContain('viewBox="0 0 0 0"');
+  });
 });

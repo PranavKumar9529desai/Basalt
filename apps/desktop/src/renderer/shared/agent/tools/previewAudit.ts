@@ -113,7 +113,8 @@ function collectTargets(
     if (searchDialog) {
       const previewEl =
         searchDialog.querySelector<HTMLElement>("[data-preview-frame]") ??
-        searchDialog.querySelector<HTMLElement>("[data-note-preview]");
+        searchDialog.querySelector<HTMLElement>("[data-note-preview]") ??
+        searchDialog.querySelector<HTMLElement>(".cm-editor");
       if (previewEl && isVisible(previewEl)) {
         targets.push({ path: "search-preview", root: previewEl });
       }
@@ -165,7 +166,14 @@ export function previewAudit({
     for (const svg of frame.querySelectorAll<SVGSVGElement>("svg")) {
       if (isUiIconSvg(svg)) continue;
       const svgRect = svg.getBoundingClientRect();
+      const vb = svg.viewBox?.baseVal;
+      const inScaledPreview = Boolean(svg.closest("[data-scaled-preview]"));
+      const naturallyThin =
+        Boolean(vb && vb.width > 0 && vb.height > 0) &&
+        (vb!.width / vb!.height > 8 || vb!.height / vb!.width > 8);
       if (
+        !inScaledPreview &&
+        !naturallyThin &&
         frameRect.width >= 80 &&
         frameRect.height >= 80 &&
         (svgRect.width <= 24 || svgRect.height <= 24)
@@ -177,17 +185,18 @@ export function previewAudit({
         );
       }
 
-      const vb = svg.viewBox?.baseVal;
-      if (vb && vb.width > 0 && vb.height > 0) {
+      if (vb && vb.width > 0 && vb.height > 0 && svgRect.width > 0 && svgRect.height > 0) {
         try {
           const bbox = svg.getBBox();
+          const pxPerUnit = Math.min(svgRect.width / vb.width, svgRect.height / vb.height);
+          const eps = pxPerUnit > 0 ? CLIP_EPSILON_PX / pxPerUnit : CLIP_EPSILON_PX;
           if (
             bbox.width > 0 &&
             bbox.height > 0 &&
-            (bbox.x < vb.x - CLIP_EPSILON_PX ||
-              bbox.y < vb.y - CLIP_EPSILON_PX ||
-              bbox.x + bbox.width > vb.x + vb.width + CLIP_EPSILON_PX ||
-              bbox.y + bbox.height > vb.y + vb.height + CLIP_EPSILON_PX)
+            (bbox.x < vb.x - eps ||
+              bbox.y < vb.y - eps ||
+              bbox.x + bbox.width > vb.x + vb.width + eps ||
+              bbox.y + bbox.height > vb.y + vb.height + eps)
           ) {
             record(
               "svg-viewbox-clip",
@@ -248,13 +257,14 @@ export function previewAudit({
       }
     }
 
-    // 4. Check broken images (ignore CodeMirror's src-less .cm-widgetBuffer spacers)
+    // 4. Check broken images (ignore CodeMirror's src-less .cm-widgetBuffer spacers
+    // and images that are still loading).
     for (const img of frame.querySelectorAll<HTMLImageElement>("img")) {
       if (img.classList.contains("cm-widgetBuffer") || !img.getAttribute("src")) {
         continue;
       }
       const rect = img.getBoundingClientRect();
-      if ((img.complete && img.naturalWidth === 0) || rect.width === 0 || rect.height === 0) {
+      if (img.complete && (img.naturalWidth === 0 || rect.width === 0 || rect.height === 0)) {
         record(
           "broken-media",
           path,
