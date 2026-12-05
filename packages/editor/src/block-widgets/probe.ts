@@ -228,7 +228,7 @@ export function handleBlockWidgetsNode(
     let span: { from: number; to: number } | null;
     if (spec.span) {
       try {
-        span = spec.span(source);
+        span = spec.span(source, host);
       } catch {
         disabledSpecs.add(spec);
         return { claimed: true, widgeted: false };

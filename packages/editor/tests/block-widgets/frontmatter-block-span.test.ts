@@ -69,6 +69,16 @@ describe("frontmatterBlockWidget strict span", () => {
     });
   }
 
+  it("declines malformed YAML when the host parser returns null", () => {
+    const parse = vi.fn(() => null);
+    expect(
+      frontmatterBlockWidget.span!(sourceFor("---\ntags:[a]\n---"), {
+        frontmatter: { parse },
+      }),
+    ).toBeNull();
+    expect(parse).toHaveBeenCalledExactlyOnceWith("---\ntags:[a]\n---\n");
+  });
+
   it("passes only the strict block to the parser", () => {
     const parse = vi.fn(() => ({ entries: [], diagnostics: [], blockSpan: null }));
     const ui = {

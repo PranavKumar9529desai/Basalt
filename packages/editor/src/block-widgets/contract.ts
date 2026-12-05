@@ -151,7 +151,10 @@ export interface BlockWidgetSpec<T = unknown> {
   /** Higher wins; ties keep registration order. */
   readonly precedence?: number;
   readonly claim: (probe: BlockProbe, host?: BlockHost) => boolean;
-  readonly span?: (source: BlockSource) => { from: number; to: number } | null;
+  readonly span?: (
+    source: BlockSource,
+    host?: BlockHost,
+  ) => { from: number; to: number } | null;
   /** Return `null` when no data source exists here (capability not injected):
    *  the widget still mounts with `state: {status:"idle"}` so reading mode and
    *  export render the spec's unavailable presentation. */

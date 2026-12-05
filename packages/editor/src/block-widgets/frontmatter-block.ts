@@ -20,7 +20,7 @@ export const frontmatterBlockWidget: BlockWidgetSpec = {
   // `yamlFrontmatterExtension` consumes to EOF, so a draft `---\ntitle: x`
   // produces a node covering the whole note. Without a closing delimiter the
   // block must stay raw and editable: an explicit `null` declines the node.
-  span: (source) => {
+  span: (source, host) => {
     // CodeMirror slices a closed YAMLFrontMatter node through the closer's
     // last character, omitting the newline `frontmatterBounds` requires after
     // a fence. Restoring that node-boundary newline decides the claim; capping
@@ -28,6 +28,13 @@ export const frontmatterBlockWidget: BlockWidgetSpec = {
     // hiding the note body.
     const bounds = frontmatterBounds(`${source.text}\n`);
     if (!bounds) return null;
+    // Malformed YAML cannot mount the Properties panel; decline the node so it
+    // stays raw editable source in Live Preview instead of an uneditable error
+    // box (reveal is "never").
+    const raw = `${source.text.slice(0, bounds.closeStart + 3)}\n`;
+    if (host?.frontmatter?.parse && !host.frontmatter.parse(raw)) {
+      return null;
+    }
     return {
       from: source.from,
       to: Math.min(source.to, source.from + bounds.closeStart + 3),
