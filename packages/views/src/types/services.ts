@@ -26,13 +26,24 @@ export interface ViewLinkTarget {
   name: string;
 }
 
+/** Mode for saving remote images referenced by pasted content. */
+export type PasteMediaFetchMode = "all" | "ai-only" | "off";
+
+/** Normalize legacy boolean (`true` -> `"all"`, `false` -> `"off"`) and string
+ *  modes into a canonical `PasteMediaFetchMode`, defaulting to `"all"`. */
+export function normalizePasteMediaFetch(value: unknown): PasteMediaFetchMode {
+  if (value === false || value === "off") return "off";
+  if (value === "ai-only") return "ai-only";
+  return "all";
+}
+
 /** Paste policy read at paste time — the shell reads the settings, the editor
  *  surface (which may not import the settings feature) only consumes it. */
 export interface PastePolicy {
   defaultPasteMode: "smart" | "keep-formatting" | "plain-text";
   pastedUrlMode: "smart" | "always" | "never";
   /** Save remote images a paste references into the vault (Files & links). */
-  pasteMediaFetch: boolean;
+  pasteMediaFetch: PasteMediaFetchMode;
   /** Label the paste chooser with the source page's vendor (Files & links). */
   pasteShowProvenance: boolean;
 }

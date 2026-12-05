@@ -8,7 +8,7 @@ import {
   type MaterializedPasteAsset,
 } from "@workspace/platform";
 import type { QueryResult, TaskQuery } from "@workspace/editor";
-import type { PastePolicy } from "@workspace/views";
+import { normalizePasteMediaFetch, type PastePolicy } from "@workspace/views";
 import { Transaction } from "@codemirror/state";
 import { isPasteCurrent } from "./pasteAsPicker";
 import type { LinkSuggestion, SaveStatus } from "../types";
@@ -413,7 +413,7 @@ export function createNoteIO({
             lane: "markdown",
             widgetUnsupported: false,
           });
-          if (getPastePolicy?.()?.pasteMediaFetch !== false) {
+          if (normalizePasteMediaFetch(getPastePolicy?.()?.pasteMediaFetch) !== "off") {
             void materializePastedAssets(
               token,
               result,
@@ -451,7 +451,7 @@ export function createNoteIO({
         });
         // Images are materialized after the Markdown upgrade lands: a slow
         // fetch must never delay the text the user pasted.
-        if (getPastePolicy?.()?.pasteMediaFetch !== false) {
+        if (normalizePasteMediaFetch(getPastePolicy?.()?.pasteMediaFetch) !== "off") {
           void materializePastedAssets(
             token,
             result,

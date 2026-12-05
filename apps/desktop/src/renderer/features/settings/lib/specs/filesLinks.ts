@@ -120,7 +120,12 @@ export const FILES_LINKS_SPECS: SettingItemSpec[] = [
     name: "Fetch images from pasted content",
     description:
       "Save images a paste links to into the attachment folder. Off keeps the remote URLs, which may expire.",
-    type: "toggle",
+    type: "dropdown",
+    options: [
+      { label: "All HTTPS hosts", value: "all" },
+      { label: "AI chats only", value: "ai-only" },
+      { label: "Off", value: "off" },
+    ],
     keywords: ["paste", "image", "media", "fetch", "download", "clipboard"],
   },
   {

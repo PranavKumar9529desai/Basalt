@@ -28,7 +28,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use basalt_media::{fetch_image, CancellationToken, FetchError, FetchedImage};
+use basalt_media::{
+    fetch_image_with_policy, CancellationToken, FetchError, FetchedImage, HostPolicy,
+};
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 
@@ -82,7 +84,20 @@ pub struct MaterializedAsset {
 
 /// A fetch used when the URL passed every cheap gate. Injected so tests never
 /// open a socket.
-type FetchFn<'f> = dyn Fn(&str, &CancellationToken) -> Result<FetchedImage, FetchError> + 'f;
+type FetchFn<'f> =
+    dyn Fn(&str, &CancellationToken, HostPolicy) -> Result<FetchedImage, FetchError> + 'f;
+
+fn host_policy_from_setting(value: Option<&serde_json::Value>) -> HostPolicy {
+    match value {
+        Some(serde_json::Value::Bool(false)) => HostPolicy::Off,
+        Some(serde_json::Value::String(s)) => match s.as_str() {
+            "off" => HostPolicy::Off,
+            "ai-only" => HostPolicy::AiChatsOnly,
+            _ => HostPolicy::AllHttps,
+        },
+        _ => HostPolicy::AllHttps,
+    }
+}
 
 /// What a URL is, before any I/O.
 enum Source {
@@ -207,26 +222,33 @@ fn process_asset(
                 Err(reason) => unchanged(Some(reason)),
             }
         }
-        Source::Remote => match fetch(&asset.url, cancel) {
-            // `fetched.script_untrusted` is deliberately not persisted: an
-            // SVG that reaches the vault is only ever rendered through `<img>`,
-            // where scripts and external refs are inert, and `asset://` now
-            // refuses markup outright. If an iframe surface ever claims `.svg`,
-            // that flag must be carried into the asset record first.
-            Ok(fetched) => match write_asset(&fetched.bytes, fetched.ext, note_path, state, cancel)
-            {
-                Ok(path) => MaterializedAsset {
-                    url: asset.url.clone(),
-                    path: Some(path),
-                    warning: None,
-                },
-                Err(reason) => unchanged(Some(reason)),
-            },
-            // The host allowlist is the fetcher's policy. A non-allowlisted
-            // host was never eligible, so the note keeps its URL silently.
-            Err(FetchError::HostNotAllowed(_)) => unchanged(None),
-            Err(error) => unchanged(Some(error.to_string())),
-        },
+        Source::Remote => {
+            let policy =
+                host_policy_from_setting(state.effective_settings().get("pasteMediaFetch"));
+            if policy == HostPolicy::Off {
+                return unchanged(None);
+            }
+            match fetch(&asset.url, cancel, policy) {
+                // `fetched.script_untrusted` is deliberately not persisted: an
+                // SVG that reaches the vault is only ever rendered through `<img>`,
+                // where scripts and external refs are inert, and `asset://` now
+                // refuses markup outright. If an iframe surface ever claims `.svg`,
+                // that flag must be carried into the asset record first.
+                Ok(fetched) => {
+                    match write_asset(&fetched.bytes, fetched.ext, note_path, state, cancel) {
+                        Ok(path) => MaterializedAsset {
+                            url: asset.url.clone(),
+                            path: Some(path),
+                            warning: None,
+                        },
+                        Err(reason) => unchanged(Some(reason)),
+                    }
+                }
+                // Under AiChatsOnly (non-allowlisted) or Off, the URL stays a silent pass-through.
+                Err(FetchError::HostNotAllowed(_) | FetchError::PolicyDisabled) => unchanged(None),
+                Err(error) => unchanged(Some(error.to_string())),
+            }
+        }
     }
 }
 
@@ -266,7 +288,7 @@ pub async fn materialize_paste_assets(
                     note_path.as_deref(),
                     crate::get_state(),
                     &cancel,
-                    &fetch_image,
+                    &fetch_image_with_policy,
                 )
             });
             handle.await.unwrap_or_else(|_| MaterializedAsset {
@@ -303,11 +325,19 @@ mod tests {
     }
 
     /// No network in tests: every remote assertion injects its own answer.
-    fn refuses(url: &str, _cancel: &CancellationToken) -> Result<FetchedImage, FetchError> {
+    fn refuses(
+        url: &str,
+        _cancel: &CancellationToken,
+        _policy: HostPolicy,
+    ) -> Result<FetchedImage, FetchError> {
         panic!("unexpected fetch of {url}")
     }
 
-    fn fetched_png(_url: &str, _cancel: &CancellationToken) -> Result<FetchedImage, FetchError> {
+    fn fetched_png(
+        _url: &str,
+        _cancel: &CancellationToken,
+        _policy: HostPolicy,
+    ) -> Result<FetchedImage, FetchError> {
         Ok(FetchedImage {
             bytes: PNG.to_vec(),
             ext: "png",
@@ -403,7 +433,7 @@ mod tests {
         let (_root, state) = temp_vault();
         let cancel = CancellationToken::new();
         let url = "https://example.com/tracker.png";
-        let deny = |_: &str, _: &CancellationToken| {
+        let deny = |_: &str, _: &CancellationToken, _: HostPolicy| {
             Err::<FetchedImage, _>(FetchError::HostNotAllowed("example.com".to_string()))
         };
 
@@ -437,8 +467,9 @@ mod tests {
         let (_root, state) = temp_vault();
         let cancel = CancellationToken::new();
         let url = "https://cdn.claudeusercontent.com/gone.png";
-        let fail =
-            |_: &str, _: &CancellationToken| Err::<FetchedImage, _>(FetchError::HttpStatus(404));
+        let fail = |_: &str, _: &CancellationToken, _: HostPolicy| {
+            Err::<FetchedImage, _>(FetchError::HttpStatus(404))
+        };
 
         let result = process_asset(&asset(url), None, &state, &cancel, &fail);
 
@@ -484,5 +515,98 @@ mod tests {
 
         assert!(result.path.is_none());
         assert!(!root.join("_attachments").exists());
+    }
+
+    #[test]
+    fn host_policy_from_setting_maps_modes_and_legacy_booleans() {
+        assert_eq!(host_policy_from_setting(None), HostPolicy::AllHttps);
+        assert_eq!(
+            host_policy_from_setting(Some(&serde_json::Value::Bool(true))),
+            HostPolicy::AllHttps
+        );
+        assert_eq!(
+            host_policy_from_setting(Some(&serde_json::json!("all"))),
+            HostPolicy::AllHttps
+        );
+        assert_eq!(
+            host_policy_from_setting(Some(&serde_json::json!("ai-only"))),
+            HostPolicy::AiChatsOnly
+        );
+        assert_eq!(
+            host_policy_from_setting(Some(&serde_json::Value::Bool(false))),
+            HostPolicy::Off
+        );
+        assert_eq!(
+            host_policy_from_setting(Some(&serde_json::json!("off"))),
+            HostPolicy::Off
+        );
+        assert_eq!(
+            host_policy_from_setting(Some(&serde_json::json!("unexpected"))),
+            HostPolicy::AllHttps
+        );
+    }
+
+    #[test]
+    fn paste_media_fetch_off_skips_remote_but_keeps_inline_data_uri() {
+        let (root, state) = temp_vault();
+        state.sync_vault_settings_cache("pasteMediaFetch".to_string(), serde_json::json!("off"));
+        let cancel = CancellationToken::new();
+
+        let remote = process_asset(
+            &asset("https://example.com/chart.png"),
+            None,
+            &state,
+            &cancel,
+            &refuses,
+        );
+        assert!(remote.path.is_none());
+        assert!(remote.warning.is_none());
+
+        let inline = process_asset(&asset(png_data_uri()), None, &state, &cancel, &refuses);
+        let path = inline.path.expect("inline png still materializes");
+        assert_eq!(std::fs::read(root.join(&path)).unwrap(), PNG);
+    }
+
+    #[test]
+    fn paste_media_fetch_ai_only_passes_ai_chats_only_policy() {
+        let (_root, state) = temp_vault();
+        state.sync_vault_settings_cache("pasteMediaFetch".to_string(), serde_json::json!("ai-only"));
+        let cancel = CancellationToken::new();
+        let check_policy = |_url: &str, _cancel: &CancellationToken, policy: HostPolicy| {
+            assert_eq!(policy, HostPolicy::AiChatsOnly);
+            Err::<FetchedImage, _>(FetchError::HostNotAllowed("example.com".to_string()))
+        };
+
+        let result = process_asset(
+            &asset("https://example.com/chart.png"),
+            None,
+            &state,
+            &cancel,
+            &check_policy,
+        );
+        assert!(result.path.is_none());
+        assert!(result.warning.is_none());
+    }
+
+    #[test]
+    fn paste_media_fetch_all_passes_all_https_and_writes_arbitrary_host() {
+        let (root, state) = temp_vault();
+        state.sync_vault_settings_cache("pasteMediaFetch".to_string(), serde_json::json!("all"));
+        let cancel = CancellationToken::new();
+        let fetch_all = |url: &str, cancel: &CancellationToken, policy: HostPolicy| {
+            assert_eq!(policy, HostPolicy::AllHttps);
+            fetched_png(url, cancel, policy)
+        };
+
+        let result = process_asset(
+            &asset("https://example.com/chart.png"),
+            None,
+            &state,
+            &cancel,
+            &fetch_all,
+        );
+        let path = result.path.expect("arbitrary https host is saved");
+        assert!(result.warning.is_none());
+        assert_eq!(std::fs::read(root.join(&path)).unwrap(), PNG);
     }
 }

@@ -8,6 +8,21 @@ use url::Url;
 
 use crate::FetchError;
 
+/// Controls which remote `https://` hosts [`crate::fetch_image_with_policy`]
+/// may connect to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum HostPolicy {
+    /// Allow any `https://` host, subject to all other security gates
+    /// (scheme, credentials, SSRF/private-IP blocking, DNS pinning,
+    /// redirect re-validation, size cap, and magic-byte sniffing).
+    #[default]
+    AllHttps,
+    /// Allow only the hardcoded AI-chat CDN suffix allowlist.
+    AiChatsOnly,
+    /// Disable all remote media fetching before any socket or DNS work.
+    Off,
+}
+
 /// Hardcoded suffix allowlist. A host matches only when it *is* the domain or
 /// ends with `.<domain>`, so `evil-claudeusercontent.com` and
 /// `claudeusercontent.com.evil.test` both fail.
@@ -30,21 +45,39 @@ pub(crate) struct TargetUrl {
 }
 
 impl TargetUrl {
-    pub(crate) fn parse(raw: &str, allow_http: bool) -> Result<Self, FetchError> {
+    pub(crate) fn parse_with_policy(
+        raw: &str,
+        allow_http: bool,
+        policy: HostPolicy,
+    ) -> Result<Self, FetchError> {
+        if policy == HostPolicy::Off {
+            return Err(FetchError::PolicyDisabled);
+        }
         let url = Url::parse(raw).map_err(|_| FetchError::InvalidUrl)?;
-        Self::from_url(url, allow_http)
+        Self::from_url(url, allow_http, policy)
     }
 
     /// Resolve a `Location` header against this URL, then re-run gates 1 and 2.
-    pub(crate) fn join(&self, location: &str, allow_http: bool) -> Result<Self, FetchError> {
+    pub(crate) fn join_with_policy(
+        &self,
+        location: &str,
+        allow_http: bool,
+        policy: HostPolicy,
+    ) -> Result<Self, FetchError> {
+        if policy == HostPolicy::Off {
+            return Err(FetchError::PolicyDisabled);
+        }
         let joined = self
             .url
             .join(location)
             .map_err(|_| FetchError::InvalidRedirect)?;
-        Self::from_url(joined, allow_http)
+        Self::from_url(joined, allow_http, policy)
     }
 
-    fn from_url(url: Url, allow_http: bool) -> Result<Self, FetchError> {
+    fn from_url(url: Url, allow_http: bool, policy: HostPolicy) -> Result<Self, FetchError> {
+        if policy == HostPolicy::Off {
+            return Err(FetchError::PolicyDisabled);
+        }
         let scheme = url.scheme();
         let scheme_allowed = scheme == "https" || (allow_http && scheme == "http");
         if !scheme_allowed {
@@ -54,7 +87,7 @@ impl TargetUrl {
             return Err(FetchError::Credentials);
         }
         let host = url.host_str().ok_or(FetchError::InvalidUrl)?;
-        if !host_is_allowed(host) {
+        if policy == HostPolicy::AiChatsOnly && !host_is_allowed(host) {
             return Err(FetchError::HostNotAllowed(host.to_owned()));
         }
         Ok(Self { url })
@@ -87,6 +120,10 @@ fn host_is_allowed(host: &str) -> bool {
 mod tests {
     use super::*;
 
+    fn parse_ai_only(raw: &str) -> Result<TargetUrl, FetchError> {
+        TargetUrl::parse_with_policy(raw, false, HostPolicy::AiChatsOnly)
+    }
+
     #[test]
     fn allowlisted_hosts_pass() {
         for host in [
@@ -99,7 +136,7 @@ mod tests {
         ] {
             let url = format!("https://{host}/img.png");
             assert!(
-                TargetUrl::parse(&url, false).is_ok(),
+                parse_ai_only(&url).is_ok(),
                 "{host} should be allowed"
             );
         }
@@ -119,7 +156,7 @@ mod tests {
             let url = format!("https://{host}/img.png");
             assert!(
                 matches!(
-                    TargetUrl::parse(&url, false),
+                    parse_ai_only(&url),
                     Err(FetchError::HostNotAllowed(_))
                 ),
                 "{host} should be rejected"
@@ -139,7 +176,7 @@ mod tests {
         ] {
             assert!(
                 matches!(
-                    TargetUrl::parse(raw, false),
+                    parse_ai_only(raw),
                     Err(FetchError::UnsupportedScheme(_))
                 ),
                 "{raw} should be rejected"
@@ -150,28 +187,32 @@ mod tests {
     #[test]
     fn credentials_are_rejected() {
         assert!(matches!(
-            TargetUrl::parse("https://user:pass@claudeusercontent.com/img.png", false),
+            parse_ai_only("https://user:pass@claudeusercontent.com/img.png"),
             Err(FetchError::Credentials)
         ));
         assert!(matches!(
-            TargetUrl::parse("https://user@claudeusercontent.com/img.png", false),
+            parse_ai_only("https://user@claudeusercontent.com/img.png"),
             Err(FetchError::Credentials)
         ));
     }
 
     #[test]
     fn redirects_resolve_relative_locations_against_the_current_hop() {
-        let base = TargetUrl::parse("https://a.claudeusercontent.com/a/b/img.png", false).unwrap();
+        let base = parse_ai_only("https://a.claudeusercontent.com/a/b/img.png").unwrap();
         assert_eq!(
-            base.join("/c.png", false).unwrap().as_str(),
+            base.join_with_policy("/c.png", false, HostPolicy::AiChatsOnly)
+                .unwrap()
+                .as_str(),
             "https://a.claudeusercontent.com/c.png"
         );
         assert_eq!(
-            base.join("sibling.png", false).unwrap().as_str(),
+            base.join_with_policy("sibling.png", false, HostPolicy::AiChatsOnly)
+                .unwrap()
+                .as_str(),
             "https://a.claudeusercontent.com/a/b/sibling.png"
         );
         assert_eq!(
-            base.join("//b.claudeusercontent.com/x.png", false)
+            base.join_with_policy("//b.claudeusercontent.com/x.png", false, HostPolicy::AiChatsOnly)
                 .unwrap()
                 .as_str(),
             "https://b.claudeusercontent.com/x.png"
@@ -180,23 +221,56 @@ mod tests {
 
     #[test]
     fn redirects_re_run_the_host_gate() {
-        let base = TargetUrl::parse("https://a.claudeusercontent.com/a.png", false).unwrap();
+        let base = parse_ai_only("https://a.claudeusercontent.com/a.png").unwrap();
         assert!(matches!(
-            base.join("https://evil.test/a.png", false),
+            base.join_with_policy("https://evil.test/a.png", false, HostPolicy::AiChatsOnly),
             Err(FetchError::HostNotAllowed(_))
         ));
         // A relative hop cannot leave the allowlisted host.
         assert_eq!(
-            base.join("../evil.test", false).unwrap().host(),
+            base.join_with_policy("../evil.test", false, HostPolicy::AiChatsOnly)
+                .unwrap()
+                .host(),
             "a.claudeusercontent.com"
         );
     }
 
     #[test]
+    fn all_https_allows_arbitrary_hosts_but_still_enforces_scheme_and_credentials() {
+        let ok = TargetUrl::parse_with_policy(
+            "https://cdn.example.com/photo.png",
+            false,
+            HostPolicy::AllHttps,
+        );
+        assert!(ok.is_ok());
+
+        assert!(matches!(
+            TargetUrl::parse_with_policy("http://cdn.example.com/photo.png", false, HostPolicy::AllHttps),
+            Err(FetchError::UnsupportedScheme(_))
+        ));
+        assert!(matches!(
+            TargetUrl::parse_with_policy("https://user:pass@cdn.example.com/photo.png", false, HostPolicy::AllHttps),
+            Err(FetchError::Credentials)
+        ));
+    }
+
+    #[test]
+    fn off_policy_rejects_even_allowlisted_hosts() {
+        assert!(matches!(
+            TargetUrl::parse_with_policy(
+                "https://claudeusercontent.com/img.png",
+                false,
+                HostPolicy::Off,
+            ),
+            Err(FetchError::PolicyDisabled)
+        ));
+    }
+
+    #[test]
     fn port_defaults_by_scheme() {
-        let url = TargetUrl::parse("https://claudeusercontent.com/a.png", false).unwrap();
+        let url = parse_ai_only("https://claudeusercontent.com/a.png").unwrap();
         assert_eq!(url.port(), 443);
-        let url = TargetUrl::parse("https://claudeusercontent.com:8443/a.png", false).unwrap();
+        let url = parse_ai_only("https://claudeusercontent.com:8443/a.png").unwrap();
         assert_eq!(url.port(), 8443);
     }
 }

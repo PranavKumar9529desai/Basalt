@@ -2,6 +2,11 @@
  * @workspace/views — public API barrel.
  */
 
+export {
+  normalizePasteMediaFetch,
+  type PasteMediaFetchMode,
+} from "./types/services";
+
 export type {
   FileChangeBatch,
   FileChangeItem,

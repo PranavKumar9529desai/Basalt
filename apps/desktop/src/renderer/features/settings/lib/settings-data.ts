@@ -1,3 +1,7 @@
+import {
+  normalizePasteMediaFetch,
+  type PasteMediaFetchMode,
+} from "@workspace/views";
 import { expectSuccess, queries, spellcheck } from "@workspace/platform";
 import { create } from "zustand";
 
@@ -191,7 +195,7 @@ const DEFAULTS = {
   pastedUrlMode: "smart" as "smart" | "always" | "never",
   /** Save images referenced by a paste into the vault (Files & links). Off
    *  keeps the remote URLs, which may expire. */
-  pasteMediaFetch: true as boolean,
+  pasteMediaFetch: "all" as PasteMediaFetchMode,
   /** Label the paste chooser with the source page's vendor (Files & links). */
   pasteShowProvenance: true as boolean,
   /** Global filter applied to all task queries (Tasks). */
@@ -354,6 +358,7 @@ export function initSettings(
 ) {
   // `DEFAULTS ⊕ app ⊕ vault` (ADR-030 §6): the vault tier wins per key.
   const merged = { ...DEFAULTS, ...global, ...vault };
+  merged.pasteMediaFetch = normalizePasteMediaFetch(merged.pasteMediaFetch);
   useSettingsStore.setState({ values: merged });
   const platform = spellcheck.platform();
   if (platform === "win32" || platform === "linux") {
@@ -367,8 +372,15 @@ export function initSettings(
 }
 /** Merge settings committed by a backend import into the live UI store. */
 export function mergeSettings(values: Record<string, unknown>) {
+  const normalized =
+    "pasteMediaFetch" in values
+      ? {
+          ...values,
+          pasteMediaFetch: normalizePasteMediaFetch(values.pasteMediaFetch),
+        }
+      : values;
   useSettingsStore.setState((state) => ({
-    values: { ...state.values, ...values },
+    values: { ...state.values, ...normalized },
   }));
 }
 
