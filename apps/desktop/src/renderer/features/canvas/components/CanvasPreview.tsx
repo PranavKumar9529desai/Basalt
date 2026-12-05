@@ -106,7 +106,7 @@ export function CanvasPreview({
   const matchedLabel = matchedNode ? canvasNodeLabel(matchedNode, 240) : "";
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--sat-surface-1)]">
+    <div className="flex h-full w-full flex-col overflow-hidden">
       {map && (
         <div className="min-h-0 flex-1">
           <CanvasPreviewMap map={map} />

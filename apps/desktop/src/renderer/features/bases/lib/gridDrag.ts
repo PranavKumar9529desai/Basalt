@@ -15,7 +15,9 @@ export type {
   GridCardHit,
   GridCardSnapshot,
   GridDragItem,
+  GridRect,
   PendingDragSession,
+  SettlingGridDrag,
   VirtualGridLayout,
 } from "./gridDragTypes";
 export {
@@ -123,6 +125,9 @@ export function createPendingDragSession(
   movingPaths: string[] = [item.path],
 ): PendingDragSession {
   const hasCardRect = cardRect.width > 0 && cardRect.height > 0;
+  const width = hasCardRect ? cardRect.width : fallbackWidth;
+  const height = hasCardRect ? cardRect.height : fallbackHeight;
+  const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
   return {
     sourcePath: item.path,
     isFolder: Boolean(item.is_folder),
@@ -131,8 +136,16 @@ export function createPendingDragSession(
     startY: clientY,
     offsetX: hasCardRect ? clientX - cardRect.left : clientX,
     offsetY: hasCardRect ? clientY - cardRect.top : clientY,
-    width: hasCardRect ? cardRect.width : fallbackWidth,
-    height: hasCardRect ? cardRect.height : fallbackHeight,
+    width,
+    height,
+    sourceRect: {
+      left: hasCardRect ? cardRect.left : Math.max(0, clientX - width / 2),
+      top: hasCardRect ? cardRect.top : Math.max(0, clientY - height / 2),
+      width,
+      height,
+    },
+    grabX: hasCardRect ? clamp01((clientX - cardRect.left) / width) : 0.5,
+    grabY: hasCardRect ? clamp01((clientY - cardRect.top) / height) : 0.5,
     active: false,
     dropTargetPath: null,
     startOrder: baseOrder,
@@ -175,6 +188,9 @@ function activeDragSnapshot(
     magneticY,
     width: session.width,
     height: session.height,
+    sourceRect: session.sourceRect,
+    grabX: session.grabX,
+    grabY: session.grabY,
     dropTargetPath: session.dropTargetPath,
     liveOrder: session.liveOrder,
   };

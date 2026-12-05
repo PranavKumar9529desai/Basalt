@@ -7,6 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
+import { prefersReducedMotion } from "@workspace/ui/lib/reducedMotion";
 import {
   advanceDragSession,
   attachGridDragListeners,
@@ -21,10 +22,15 @@ import {
   type ActiveGridDrag,
   type FolderDropZoneAxis,
   type GridDragItem,
+  type GridRect,
+  type PendingDragSession,
+  type SettlingGridDrag,
   type VirtualGridLayout,
 } from "../lib/gridDrag";
 
-export type { ActiveGridDrag, GridDragItem } from "../lib/gridDrag";
+const SETTLE_FALLBACK_MS = 240;
+
+export type { ActiveGridDrag, GridDragItem, SettlingGridDrag } from "../lib/gridDrag";
 
 /** Options for {@link useGridCardDrag}. */
 export interface UseGridCardDragOptions<T extends GridDragItem> {
@@ -67,18 +73,33 @@ export function useGridCardDrag<T extends GridDragItem>({
   folderZoneAxis = "both",
 }: UseGridCardDragOptions<T>) {
   const [dragState, setDragState] = useState<ActiveGridDrag | null>(null);
+  const [settlingDrag, setSettlingDrag] = useState<SettlingGridDrag | null>(null);
   const [overrideOrder, setOverrideOrder] = useState<{ baseKey: string; paths: string[] } | null>(
     null,
   );
   const sessionCleanupRef = useRef<(() => void) | null>(null);
   const autoScrollStopRef = useRef<(() => void) | null>(null);
   const clickSwallowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const settleRafRef = useRef<number | null>(null);
   const onReorderRef = useRef(onReorder);
   onReorderRef.current = onReorder;
   const onMoveToFolderRef = useRef(onMoveToFolder);
   onMoveToFolderRef.current = onMoveToFolder;
   const onMoveSelectedToFolderRef = useRef(onMoveSelectedToFolder);
   onMoveSelectedToFolderRef.current = onMoveSelectedToFolder;
+
+  const clearSettlingDrag = useCallback(() => {
+    if (settleRafRef.current !== null) {
+      cancelAnimationFrame(settleRafRef.current);
+      settleRafRef.current = null;
+    }
+    if (settleTimerRef.current !== null) {
+      clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = null;
+    }
+    setSettlingDrag(null);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -87,6 +108,14 @@ export function useGridCardDrag<T extends GridDragItem>({
       autoScrollStopRef.current?.();
       autoScrollStopRef.current = null;
       clearClickSwallow(clickSwallowTimerRef);
+      if (settleRafRef.current !== null) {
+        cancelAnimationFrame(settleRafRef.current);
+        settleRafRef.current = null;
+      }
+      if (settleTimerRef.current !== null) {
+        clearTimeout(settleTimerRef.current);
+        settleTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -130,6 +159,7 @@ export function useGridCardDrag<T extends GridDragItem>({
       if (!canReorder && !onMoveToFolderRef.current) return;
 
       sessionCleanupRef.current?.();
+      clearSettlingDrag();
       const baseOrder = orderedPathsRef.current.slice();
       const movingPaths = selectedPaths.includes(item.path)
         ? selectedPaths.slice()
@@ -148,6 +178,7 @@ export function useGridCardDrag<T extends GridDragItem>({
 
       let autoScrollRaf: number | null = null;
       let lastPointer = { clientX: event.clientX, clientY: event.clientY };
+      let lastActiveDrag: ActiveGridDrag | null = null;
 
       const stopAutoScroll = () => {
         if (autoScrollRaf !== null) {
@@ -181,7 +212,10 @@ export function useGridCardDrag<T extends GridDragItem>({
             folderZoneAxis,
             virtualLayoutRef.current,
           );
-          if (next) setDragState(next);
+          if (next) {
+            lastActiveDrag = next;
+            setDragState(next);
+          }
         }
         autoScrollRaf = requestAnimationFrame(stepAutoScroll);
       };
@@ -205,6 +239,7 @@ export function useGridCardDrag<T extends GridDragItem>({
           virtualLayoutRef.current,
         );
         if (next) {
+          lastActiveDrag = next;
           setDragState(next);
           const scrollEl = scrollContainerRef?.current;
           if (scrollEl && autoScrollRaf === null) {
@@ -216,16 +251,88 @@ export function useGridCardDrag<T extends GridDragItem>({
         }
       };
 
+      const beginFolderSettle = (
+        settledSession: PendingDragSession,
+        targetPathForRect: string,
+      ) => {
+        if (prefersReducedMotion()) return;
+        const fromX = lastActiveDrag
+          ? lastActiveDrag.currentX + lastActiveDrag.magneticX
+          : lastPointer.clientX;
+        const fromY = lastActiveDrag
+          ? lastActiveDrag.currentY + lastActiveDrag.magneticY
+          : lastPointer.clientY;
+        const readTargetRect = (): GridRect => {
+          const container = gridContainerRef.current;
+          if (container) {
+            const cells = container.querySelectorAll<HTMLElement>("[data-grid-card-key]");
+            for (const cell of cells) {
+              if (cell.dataset.gridCardKey === targetPathForRect) {
+                const rect = cell.getBoundingClientRect();
+                if (rect.width > 0 && rect.height > 0) {
+                  return {
+                    left: rect.left,
+                    top: rect.top,
+                    width: rect.width,
+                    height: rect.height,
+                  };
+                }
+              }
+            }
+          }
+          return settledSession.sourceRect;
+        };
+
+        const initialRect = readTargetRect();
+        setSettlingDrag({
+          sourcePath: settledSession.sourcePath,
+          isFolder: settledSession.isFolder,
+          movingCount: settledSession.movingCount,
+          fromX,
+          fromY,
+          grabX: settledSession.grabX,
+          grabY: settledSession.grabY,
+          targetRect: initialRect,
+        });
+        settleRafRef.current = requestAnimationFrame(() => {
+          settleRafRef.current = null;
+          const updatedRect = readTargetRect();
+          if (
+            updatedRect.left !== initialRect.left ||
+            updatedRect.top !== initialRect.top ||
+            updatedRect.width !== initialRect.width ||
+            updatedRect.height !== initialRect.height
+          ) {
+            setSettlingDrag((prev) =>
+              prev && prev.sourcePath === settledSession.sourcePath
+                ? { ...prev, targetRect: updatedRect }
+                : prev,
+            );
+          }
+        });
+        settleTimerRef.current = setTimeout(() => {
+          settleTimerRef.current = null;
+          setSettlingDrag(null);
+        }, SETTLE_FALLBACK_MS);
+      };
+
       const onPointerUp = () => {
         const wasActive = session.active;
         finishSession();
-        setDragState(null);
-        if (!wasActive) return;
+        if (!wasActive) {
+          setDragState(null);
+          return;
+        }
 
         scheduleClickSwallow(clickSwallowTimerRef);
         const outcome = resolveGridDropOutcome(session, baseOrder, canReorder);
-        if (!outcome) return;
+        if (!outcome) {
+          setDragState(null);
+          return;
+        }
         if (outcome.kind === "move") {
+          beginFolderSettle(session, outcome.targetFolderPath);
+          setDragState(null);
           if (outcome.paths.length > 1 && onMoveSelectedToFolderRef.current) {
             onMoveSelectedToFolderRef.current(outcome.paths, outcome.targetFolderPath);
           } else {
@@ -237,6 +344,7 @@ export function useGridCardDrag<T extends GridDragItem>({
           setOverrideOrder({ baseKey: itemsPropKey, paths: outcome.nextOrder });
         }
         onReorderRef.current?.(outcome.nextOrder);
+        setDragState(null);
       };
 
       const onCancel = () => {
@@ -253,6 +361,7 @@ export function useGridCardDrag<T extends GridDragItem>({
     [
       allowReorder,
       canReorder,
+      clearSettlingDrag,
       fallbackHeight,
       fallbackWidth,
       folderZoneAxis,
@@ -263,5 +372,12 @@ export function useGridCardDrag<T extends GridDragItem>({
     ],
   );
 
-  return { orderedItems, itemsByPath, dragState, handleCardPointerDown };
+  return {
+    orderedItems,
+    itemsByPath,
+    dragState,
+    settlingDrag,
+    clearSettlingDrag,
+    handleCardPointerDown,
+  };
 }

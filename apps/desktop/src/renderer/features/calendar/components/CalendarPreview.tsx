@@ -97,7 +97,7 @@ export function CalendarPreview({
   }
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--sat-surface-1)]">
+    <div className="flex h-full w-full flex-col overflow-hidden">
       <div className="flex-1 overflow-y-auto p-3 min-h-0">
         <div className="mb-1 flex items-center justify-between sat-type-label text-[var(--sat-text-secondary)]">
           <span className="font-medium">{grid.label}</span>

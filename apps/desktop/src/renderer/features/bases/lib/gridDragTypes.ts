@@ -34,6 +34,14 @@ export interface GridDragItem {
   is_folder?: boolean;
 }
 
+/** Viewport-relative bounding box for FLIP pickup and drop animations. */
+export interface GridRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
 /** Snapshot of an active pointer drag over the card grid. */
 export interface ActiveGridDrag {
   sourcePath: string;
@@ -47,8 +55,23 @@ export interface ActiveGridDrag {
   magneticY: number;
   width: number;
   height: number;
+  sourceRect: GridRect;
+  grabX: number;
+  grabY: number;
   dropTargetPath: string | null;
   liveOrder: string[];
+}
+
+/** Snapshot of a completed or cancelled drag animating back to its destination cell. */
+export interface SettlingGridDrag {
+  sourcePath: string;
+  isFolder: boolean;
+  movingCount: number;
+  fromX: number;
+  fromY: number;
+  grabX: number;
+  grabY: number;
+  targetRect: GridRect;
 }
 
 /** Mutable drag session state before and during an active pointer drag. */

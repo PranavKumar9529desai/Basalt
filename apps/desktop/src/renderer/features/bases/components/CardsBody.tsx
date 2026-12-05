@@ -10,7 +10,6 @@ import type { MouseEvent as ReactMouseEvent } from "react";
 import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
 import { basename, folderUriFor, type LeafMode } from "@workspace/utils";
 import { cn } from "@workspace/ui/lib/utils";
-import { Icon } from "@workspace/ui/components/icons";
 import { useViewServices } from "@workspace/views";
 import {
   DropdownMenu,
@@ -23,26 +22,17 @@ import { useGridCardDrag } from "../hooks/useGridCardDrag";
 import { useGridFlip } from "../hooks/useGridFlip";
 import { useNoteActions } from "../hooks/useNoteActions";
 import { formatCell } from "../lib/formatCell";
+import { computeCardGridLayout } from "../lib/gridLayout";
 import { previewVersionFor, subscribePreviewInvalidation } from "../lib/previewCache";
 import type { BaseResult, BaseRow } from "../types";
 import { ExternalDropOverlay } from "./ExternalDropOverlay";
 import { FolderCard } from "./FolderCard";
 import { FolderEntryMenuItems } from "./FolderEntryMenuItems";
+import { GridDragOverlay } from "./GridDragOverlay";
 import { NoteCard } from "./NoteCard";
 
-const DEFAULT_CARD_WIDTH = 220;
-const CARD_MIN_WIDTH = 140;
-const CARD_MAX_WIDTH = 800;
-const GRID_GAP = 16;
-const GRID_GAP_WITH_FOLDERS = 24;
-const GRID_PADDING = 16;
 const DEFAULT_VIEWPORT_WIDTH = 800;
 const DEFAULT_VIEWPORT_HEIGHT = 600;
-const DRAG_TILT_DEG = 2;
-const COMPACT_PAPER_WIDTH = 110;
-const COMPACT_PAPER_HEIGHT = 123;
-const COMPACT_PILL_WIDTH = 220;
-const COMPACT_PILL_HEIGHT = 40;
 const ARRIVAL_MS = 300;
 
 interface CardMenuState {
@@ -112,22 +102,14 @@ export function CardsBody({
     };
   }, []);
 
-  const targetCardWidth = Math.min(
-    Math.max(cardSize ?? DEFAULT_CARD_WIDTH, CARD_MIN_WIDTH),
-    CARD_MAX_WIDTH,
-  );
-  const innerWidth = Math.max(CARD_MIN_WIDTH, containerWidth - GRID_PADDING * 2);
-  const gridGap = rows.some((row) => row.is_folder) ? GRID_GAP_WITH_FOLDERS : GRID_GAP;
-  const columnCount = Math.max(
-    1,
-    Math.floor((innerWidth + gridGap) / (targetCardWidth + gridGap)),
-  );
-  const actualCardWidth = Math.max(
-    CARD_MIN_WIDTH,
-    (innerWidth - gridGap * (columnCount - 1)) / columnCount,
-  );
-  const cardHeight = Math.round((actualCardWidth * 6) / 5);
-  const rowStride = cardHeight + gridGap;
+  const {
+    columnCount,
+    cardWidth: actualCardWidth,
+    cardHeight,
+    rowStride,
+    gridGap,
+    gridPadding,
+  } = computeCardGridLayout(containerWidth, cardSize);
 
   const markArriving = useCallback((path: string) => {
     setArrivingPath(path);
@@ -171,6 +153,8 @@ export function CardsBody({
     orderedItems: orderedRows,
     itemsByPath: rowsByPath,
     dragState,
+    settlingDrag,
+    clearSettlingDrag,
     handleCardPointerDown,
   } = useGridCardDrag({
     items: rows,
@@ -181,8 +165,8 @@ export function CardsBody({
       itemWidth: actualCardWidth,
       itemHeight: cardHeight,
       gap: gridGap,
-      paddingInline: GRID_PADDING,
-      paddingTop: GRID_PADDING,
+      paddingInline: gridPadding,
+      paddingTop: gridPadding,
     },
     fallbackWidth: actualCardWidth,
     fallbackHeight: cardHeight,
@@ -239,8 +223,8 @@ export function CardsBody({
     getScrollElement: () => scrollRef.current,
     estimateSize: () => rowStride,
     overscan: 2,
-    paddingStart: GRID_PADDING,
-    paddingEnd: GRID_PADDING,
+    paddingStart: gridPadding,
+    paddingEnd: gridPadding,
     initialRect: { width: DEFAULT_VIEWPORT_WIDTH, height: DEFAULT_VIEWPORT_HEIGHT },
     observeElementRect,
   });
@@ -282,14 +266,11 @@ export function CardsBody({
     },
   });
 
-  const draggedRow = dragState !== null ? rowsByPath.get(dragState.sourcePath) : undefined;
+  const activeOverlayPath = (dragState ?? settlingDrag)?.sourcePath ?? null;
+  const draggedRow = activeOverlayPath !== null ? rowsByPath.get(activeOverlayPath) : undefined;
   const ghostLabel = draggedRow
     ? formatCell(draggedRow.cells["file.name"]) || basename(draggedRow.path)
     : "";
-  const dragGhostPill =
-    dragState !== null && (dragState.isFolder || dragState.movingCount > 1);
-  const ghostWidth = dragGhostPill ? COMPACT_PILL_WIDTH : COMPACT_PAPER_WIDTH;
-  const ghostHeight = dragGhostPill ? COMPACT_PILL_HEIGHT : COMPACT_PAPER_HEIGHT;
 
   const renderCardContent = (row: BaseRow, isDropTarget = false, tabIndex?: number) =>
     row.is_folder ? (
@@ -364,7 +345,7 @@ export function CardsBody({
                   className="absolute left-0 top-0 grid w-full"
                   style={{
                     transform: `translateY(${virtualRow.start}px)`,
-                    paddingInline: GRID_PADDING,
+                    paddingInline: gridPadding,
                     gap: gridGap,
                     gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))`,
                   }}
@@ -372,6 +353,7 @@ export function CardsBody({
                   {slice.map((row, columnIndex) => {
                     const itemIndex = startIndex + columnIndex;
                     const isDragged = dragState?.sourcePath === row.path;
+                    const isHiddenSlot = isDragged;
                     const isSelected = selectedPaths.includes(row.path);
                     const isDropTarget =
                       dragState !== null &&
@@ -389,16 +371,19 @@ export function CardsBody({
                         onPointerDown={(event) => handleCardPointerDown(row, event)}
                         className={cn(
                           "relative h-full w-full",
-                          isDragged && "opacity-25",
-                          isSelected && "rounded-[var(--sat-radius-xl)] ring-2 ring-[var(--sat-accent-primary)]",
+                          isHiddenSlot && "rounded-[var(--sat-radius-lg)] bg-[var(--sat-surface-2)]/45",
+                          isSelected &&
+                            "rounded-[var(--sat-radius-xl)] ring-1 ring-[color-mix(in_srgb,var(--sat-accent-primary)_55%,transparent)]",
                         )}
                         style={{ aspectRatio: "5 / 6" }}
                       >
-                        {renderCardContent(
-                          row,
-                          isDropTarget,
-                          cursor.tabIndexFor(row.path, itemIndex),
-                        )}
+                        <div className={cn("h-full w-full", isHiddenSlot && "pointer-events-none opacity-0")}>
+                          {renderCardContent(
+                            row,
+                            isDropTarget,
+                            cursor.tabIndexFor(row.path, itemIndex),
+                          )}
+                        </div>
                       </div>
                     );
                   })}
@@ -411,50 +396,12 @@ export function CardsBody({
         {externalDrop.isDragOver && <ExternalDropOverlay label={dropLabel} />}
       </div>
 
-      {dragState !== null && draggedRow !== undefined && (
-        <div
-          data-drag-ghost={dragState.sourcePath}
-          aria-hidden="true"
-          className={cn(
-            "pointer-events-none fixed left-0 top-0 z-50 flex overflow-hidden border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] shadow-lg",
-            dragGhostPill
-              ? "items-center gap-2 rounded-full px-3"
-              : "flex-col gap-1.5 rounded-[var(--sat-radius-md)] p-2",
-          )}
-          style={{
-            width: ghostWidth,
-            height: ghostHeight,
-            transform: `translate3d(${dragState.currentX + dragState.magneticX - ghostWidth / 2}px, ${dragState.currentY + dragState.magneticY - ghostHeight / 2}px, 0) rotate(${dragGhostPill ? 0 : DRAG_TILT_DEG}deg) scale(1.02)`,
-            transformOrigin: "center center",
-          }}
-        >
-          <div className="flex w-full min-w-0 items-center gap-1.5">
-            <Icon
-              name={draggedRow.is_folder ? "folder" : "file-text"}
-              size={14}
-              className="shrink-0 text-[var(--sat-text-muted)]"
-            />
-            <span className="truncate sat-type-micro font-medium text-[var(--sat-text-primary)]">
-              {ghostLabel}
-            </span>
-            {dragState.movingCount > 1 && (
-              <span
-                data-drag-count={dragState.movingCount}
-                className="ml-auto shrink-0 rounded-full bg-[var(--sat-accent-fill)] px-1.5 py-0.5 sat-type-micro tabular-nums text-[var(--sat-text-primary)]"
-              >
-                {dragState.movingCount}
-              </span>
-            )}
-          </div>
-          {!dragGhostPill && (
-            <div className="w-full space-y-1 opacity-50" aria-hidden="true">
-              <span className="block h-1 w-4/5 rounded bg-[var(--sat-surface-3)]" />
-              <span className="block h-1 w-full rounded bg-[var(--sat-surface-3)]" />
-              <span className="block h-1 w-2/3 rounded bg-[var(--sat-surface-3)]" />
-            </div>
-          )}
-        </div>
-      )}
+      <GridDragOverlay
+        dragState={dragState}
+        settlingDrag={settlingDrag}
+        label={ghostLabel}
+        onSettleComplete={clearSettlingDrag}
+      />
 
       <DropdownMenu
         open={menuState !== null}

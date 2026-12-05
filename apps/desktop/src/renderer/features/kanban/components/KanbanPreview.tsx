@@ -92,7 +92,7 @@ export function KanbanPreview({
   }
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden bg-[var(--sat-surface-1)] p-3">
+    <div className="flex h-full w-full flex-col overflow-hidden p-3">
       <div className="flex min-h-0 flex-1 items-stretch gap-3 overflow-x-auto pb-1">
         {board.lanes.map((lane, laneIndex) => {
           const cards = laneCards(lane);

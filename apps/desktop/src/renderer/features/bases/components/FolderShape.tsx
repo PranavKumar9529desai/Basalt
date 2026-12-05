@@ -176,11 +176,7 @@ export function FolderShape({
       : "var(--sat-layout-border)",
     strokeWidth: isDropTarget ? 1.5 : 1,
     vectorEffect: "non-scaling-stroke" as const,
-    className: cn(
-      "transition-colors duration-200 motion-reduce:transition-none",
-      !isDropTarget &&
-        "group-hover:stroke-[color-mix(in_srgb,var(--sat-layout-border)_60%,var(--sat-text-muted))] group-focus-within:stroke-[var(--sat-accent-primary)]",
-    ),
+    className: "transition-colors duration-200 motion-reduce:transition-none",
   };
 
   return (
@@ -265,11 +261,23 @@ export function FolderShape({
             stroke={
               isDropTarget
                 ? "var(--sat-accent-primary)"
-                : "color-mix(in srgb, var(--sat-surface-3) 70%, var(--sat-layout-border))"
+                : "color-mix(in srgb, var(--sat-text-primary) 18%, transparent)"
             }
-            strokeWidth={1.25}
+            strokeWidth={1.5}
             vectorEffect="non-scaling-stroke"
-            className="transition-colors duration-200 motion-reduce:transition-none"
+            style={
+              isDropTarget
+                ? undefined
+                : {
+                    filter:
+                      "drop-shadow(0 -1px 3px color-mix(in srgb, var(--sat-text-primary) 12%, transparent))",
+                  }
+            }
+            className={cn(
+              "transition-colors duration-200 motion-reduce:transition-none",
+              !isDropTarget &&
+                "[[data-theme-mode=light]_&]:stroke-[color-mix(in_srgb,var(--sat-surface-1)_85%,transparent)]",
+            )}
           />
         </svg>
 

@@ -162,7 +162,7 @@ export function FolderCard({
         data-card-surface="true"
         tabIndex={tabIndex}
         aria-label={`${label}, ${countLabel}`}
-        className="relative block h-full w-full gap-0 overflow-visible rounded-none border-0 bg-transparent p-0 text-left font-normal hover:bg-transparent focus-visible:ring-2 focus-visible:ring-[var(--sat-accent-primary)] dark:hover:bg-transparent"
+        className="relative block h-full w-full gap-0 overflow-visible rounded-none border-0 bg-transparent p-0 text-left font-normal hover:bg-transparent focus-visible:ring-1 focus-visible:ring-[color-mix(in_srgb,var(--sat-text-muted)_45%,transparent)] dark:hover:bg-transparent"
         onPointerDown={() => setIsPressed(true)}
         onPointerUp={() => setIsPressed(false)}
         onPointerLeave={() => setIsPressed(false)}

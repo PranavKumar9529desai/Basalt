@@ -1,3 +1,5 @@
+import { CARD_WIDTH, GRID_GAP } from "../lib/gridLayout";
+
 const CARD_SKELETON_COUNT = 8;
 const ROW_SKELETON_COUNT = 8;
 
@@ -19,9 +21,10 @@ export function BasesLoadingState({ isFolder }: BasesLoadingStateProps) {
       <span className="sr-only">Loading base…</span>
       {isFolder ? (
         <div
-          className="grid gap-4"
+          className="grid"
           style={{
-            gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))",
+            gap: GRID_GAP,
+            gridTemplateColumns: `repeat(auto-fill, minmax(${CARD_WIDTH}px, 1fr))`,
           }}
         >
           {Array.from({ length: CARD_SKELETON_COUNT }, (_, index) => (

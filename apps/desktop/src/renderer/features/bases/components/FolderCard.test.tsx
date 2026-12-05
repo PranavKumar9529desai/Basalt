@@ -136,6 +136,14 @@ describe("FolderCard", () => {
 
     const specularRim = pocket?.querySelector("[data-folder-specular-rim]");
     expect(specularRim).not.toBeNull();
+    expect(specularRim?.getAttribute("stroke")).toContain("--sat-text-primary");
+    expect(specularRim?.getAttribute("stroke-width")).toBe("1.5");
+
+    const backPath = container.querySelector("svg[data-folder-back] path");
+    expect(backPath?.getAttribute("stroke")).toBe("var(--sat-layout-border)");
+    expect(backPath?.getAttribute("class") ?? "").not.toContain(
+      "group-focus-within:stroke-[var(--sat-accent-primary)]",
+    );
   });
 
   it("renders three real child previews with the folder name and item count", () => {

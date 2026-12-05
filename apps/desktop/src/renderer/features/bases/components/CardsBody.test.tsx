@@ -425,7 +425,7 @@ describe("CardsBody", () => {
     fireEvent.pointerUp(window, { clientX: 80, clientY: 80 });
   });
 
-  it("shows a tilted translate3d drag ghost, triggers live slot displacement, suppresses post-drag click, and calls onReorder", () => {
+  it("morphs from sourceRect to a skeleton miniature, hides source slot, triggers live displacement, and calls onReorder", () => {
     openNoteIpcMock.mockResolvedValue("# Card");
     const onReorder = vi.fn();
 
@@ -460,10 +460,14 @@ describe("CardsBody", () => {
 
     const ghost = container.querySelector('[data-drag-ghost="notes/a.md"]') as HTMLElement;
     expect(ghost).not.toBeNull();
-    // Compact 110x123 paper ghost is centered on the pointer.
-    expect(ghost.style.transform).toContain("translate3d(245px, -1.5px, 0)");
-    expect(ghost.style.transform).toContain("rotate(");
+    // Initial mount frame matches sourceRect before collapsing to the miniature card.
+    expect(ghost.getAttribute("data-drag-phase")).toBe("pickup");
+    expect(ghost.style.transform).toContain("translate3d(16px, 16px, 0)");
+    expect(ghost.textContent).toBe("");
     expect(cardA.getAttribute("data-dragging-card")).toBe("true");
+    const hiddenWrapper = cardA.firstElementChild as HTMLElement;
+    expect(hiddenWrapper.className).toContain("opacity-0");
+    expect(hiddenWrapper.className).toContain("pointer-events-none");
 
     // Live slot displacement moved cardB ahead of cardA in the rendered grid.
     const liveKeys = Array.from(
@@ -473,7 +477,9 @@ describe("CardsBody", () => {
 
     fireEvent.pointerUp(window, { clientX: 300, clientY: 60 });
 
-    expect(container.querySelector("[data-drag-ghost]")).toBeNull();
+    // Reorder drops immediately unmount the mini-paper overlay (matching quiet.md).
+    expect(container.querySelector('[data-drag-ghost="notes/a.md"]')).toBeNull();
+
     expect(onReorder).toHaveBeenCalledTimes(1);
     expect(onReorder).toHaveBeenCalledWith([
       "notes/b.md",
@@ -484,6 +490,34 @@ describe("CardsBody", () => {
     // Synthetic click right after pointerup is suppressed.
     fireEvent.click(cardA);
     expect(openNoteService).not.toHaveBeenCalled();
+  });
+
+  it("keeps identical column count and gap whether a folder has subfolders or only notes", () => {
+    const notesOnly = [makeRow("notes/nested/a.md", "a")];
+    const withFolder = [{ ...makeRow("notes/sub", "sub"), is_folder: true }, makeRow("notes/a.md", "a")];
+
+    const notesView = render(
+      <CardsBody
+        rows={notesOnly}
+        columns={COLUMNS}
+        imageAspectRatio={1}
+        onRefresh={noRefresh}
+      />,
+    );
+    const mixedView = render(
+      <CardsBody
+        rows={withFolder}
+        columns={COLUMNS}
+        imageAspectRatio={1}
+        onRefresh={noRefresh}
+      />,
+    );
+
+    const notesRow = notesView.container.querySelector('[role="row"]') as HTMLElement;
+    const mixedRow = mixedView.container.querySelector('[role="row"]') as HTMLElement;
+    expect(notesRow.style.gridTemplateColumns).toBe(mixedRow.style.gridTemplateColumns);
+    expect(notesRow.style.gap).toBe("20px");
+    expect(mixedRow.style.gap).toBe("20px");
   });
 
   it("highlights FolderCard with isDropTarget and calls onMoveToFolder when dropping a note onto a folder", () => {
@@ -598,6 +632,7 @@ describe("CardsBody", () => {
     fireEvent.pointerMove(window, { clientX: 540, clientY: 50 });
     expect(container.querySelector("[data-drag-ghost]")).not.toBeNull();
     fireEvent.keyDown(window, { key: "Escape" });
+    expect(container.querySelector("[data-dragging-card]")).toBeNull();
     expect(container.querySelector("[data-drag-ghost]")).toBeNull();
     expect(
       Array.from(container.querySelectorAll("[data-grid-card-key]")).map((el) =>
