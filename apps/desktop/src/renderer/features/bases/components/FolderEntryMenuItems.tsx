@@ -10,7 +10,11 @@ import {
 } from "@workspace/ui/components/ui/dropdown-menu";
 import { dirname, folderUriFor } from "@workspace/utils";
 import { useViewServices } from "@workspace/views";
-import { folderMoveOptions, resolveMoveTargets } from "../lib/folderMove";
+import {
+  buildVaultFolderRows,
+  folderMoveOptions,
+  resolveMoveTargets,
+} from "../lib/folderMove";
 import type { BaseRow } from "../types";
 
 export interface FolderEntryMenuItemsProps {
@@ -231,6 +235,10 @@ export function FolderEntryMenu({
   sideOffset,
 }: FolderEntryMenuProps) {
   const services = useViewServices();
+  const candidateFolders = buildVaultFolderRows(
+    services.listFolders?.(),
+    folderRows,
+  );
 
   return (
     <DropdownMenu
@@ -249,7 +257,7 @@ export function FolderEntryMenu({
           <FolderEntryMenuItems
             key={target.row.path}
             row={target.row}
-            folderRows={folderRows}
+            folderRows={candidateFolders}
             closeMenu={onClose}
             openTarget={openTarget}
             onRenameRow={onRenameRow}

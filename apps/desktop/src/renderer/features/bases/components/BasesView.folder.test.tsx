@@ -380,7 +380,7 @@ describe("BasesView folder:// integration", () => {
     expect(screen.getByText("3 selected")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Move to…" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Move to…" }));
-    fireEvent.click(await screen.findByRole("option", { name: "sub" }));
+    fireEvent.click(await screen.findByRole("option", { name: "projects/sub" }));
     await waitFor(() => expect(movePathsMock).toHaveBeenCalledWith({
       source_paths: ["projects/alpha.md", "projects/beta.md", "projects/gamma.md"],
       destination_rel_path: "projects/sub",

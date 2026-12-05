@@ -7,7 +7,12 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@workspace/ui/components/ui/popover";
-import { folderMoveOptions, resolveMoveTargets } from "../lib/folderMove";
+import { useViewServices } from "@workspace/views";
+import {
+  buildVaultFolderRows,
+  folderMoveOptions,
+  resolveMoveTargets,
+} from "../lib/folderMove";
 import type { BaseRow } from "../types";
 
 export interface FolderToolbarSelection {
@@ -27,6 +32,7 @@ interface FolderSelectionControlsProps {
 export function FolderSelectionControls({
   selection,
 }: FolderSelectionControlsProps) {
+  const services = useViewServices();
   const [moveOpen, setMoveOpen] = useState(false);
 
   const selectedRows = useMemo(() => {
@@ -34,9 +40,14 @@ export function FolderSelectionControls({
     return selection.rows.filter((row) => selectedSet.has(row.path));
   }, [selection.rows, selection.selectedPaths]);
 
+  const candidateFolders = useMemo(
+    () => buildVaultFolderRows(services.listFolders?.(), selection.rows),
+    [services, selection.rows],
+  );
+
   const moveTargets = useMemo(
-    () => resolveMoveTargets(selectedRows, selection.rows),
-    [selectedRows, selection.rows],
+    () => resolveMoveTargets(selectedRows, candidateFolders),
+    [selectedRows, candidateFolders],
   );
 
   return (
@@ -77,7 +88,7 @@ export function FolderSelectionControls({
               <Icon name="folder" size={14} />
               <span>Move to…</span>
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-56 p-1.5">
+            <PopoverContent align="end" className="w-auto p-1.5">
               <FilterablePicker
                 options={folderMoveOptions(moveTargets)}
                 searchPlaceholder="Filter folders…"

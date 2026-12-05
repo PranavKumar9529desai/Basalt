@@ -145,7 +145,7 @@ export function FilterablePicker({
   return (
     <div
       data-filterable-picker="true"
-      className={cn("flex min-w-48 flex-col gap-1", className)}
+      className={cn("flex w-64 max-w-[calc(100vw-2rem)] flex-col gap-1", className)}
     >
       {showSearch && (
         <div className="px-0.5 pt-0.5">
@@ -202,7 +202,7 @@ export function FilterablePicker({
                 onMouseEnter={() => setActiveIndex(index)}
                 onClick={() => selectOption(option)}
                 className={cn(
-                  "h-7 w-full justify-start gap-2 rounded-[var(--sat-radius-sm)] px-2 sat-type-body font-normal text-[var(--sat-text-primary)]",
+                  "h-auto min-h-7 w-full items-start justify-start gap-2 rounded-[var(--sat-radius-sm)] px-2 py-1 text-left whitespace-normal sat-type-body font-normal text-[var(--sat-text-primary)]",
                   isActive && "bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]",
                 )}
               >
@@ -210,10 +210,10 @@ export function FilterablePicker({
                   <Icon
                     name={option.icon}
                     size={14}
-                    className="shrink-0 text-[var(--sat-text-muted)]"
+                    className="mt-0.5 shrink-0 text-[var(--sat-text-muted)]"
                   />
                 )}
-                <span className="min-w-0 truncate">{option.label}</span>
+                <span className="min-w-0 flex-1 break-words">{option.label}</span>
               </Button>
             );
           })

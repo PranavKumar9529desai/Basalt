@@ -78,6 +78,8 @@ export interface ViewServices {
   findLinkTarget: (name: string) => ViewLinkTarget | undefined;
   /** Reveal a folder in the File Explorer (open folder, select node, activate left dock). */
   revealFolder: (relPath: string) => void;
+  /** Return vault-relative paths for all folders in the vault. */
+  listFolders?: () => string[];
   /** Snapshot of every open tab id, across all panes. */
   getOpenTabIds: () => Set<string>;
   /** Snapshot of every open tab's note path. */

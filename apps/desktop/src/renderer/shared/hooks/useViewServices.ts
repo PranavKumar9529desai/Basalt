@@ -361,6 +361,11 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
       emitLifecycleEvent,
       findLinkTarget: resolveLink,
       revealFolder: ws.revealFolder,
+      listFolders: () =>
+        useVaultTreeStore
+          .getState()
+          .treeNodes.filter((node) => node.kind === "folder")
+          .map((node) => node.path),
       readPasteImage: async (): Promise<PastedImageData | null> => {
         const read = await clipboardService.readImage();
         if (!read) return null;
