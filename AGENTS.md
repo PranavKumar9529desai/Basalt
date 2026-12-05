@@ -110,15 +110,14 @@ Navigation is state-driven; exactly one route (`/`). 🚫 Never add a route for 
 ## 10. Token economy (every turn)
 
 - Batch independent tool calls into one turn. Sequential calls only when the next input depends on the previous output.
-- Targeted reads (`read path:120-180`), grep/glob/ast_grep for structure, LSP for definitions/references. Never re-read content already in context; never dump a large file to find one symbol.
+- Targeted reads (with line ranges), grep/glob for structure. Never re-read content already in context; never dump a large file to find one symbol.
 - One session per task. Start fresh or compact at a task boundary instead of running 300+ request threads.
-- Exploration runs on `opencode-go/beam-free` or a `scout` subagent, not the default model.
 - New detail goes into a lazy `docs/conventions/*` doc linked from §1 — this file and `CONVENTIONS.md` have byte caps enforced by `scripts/checks/check-context-docs.mjs`.
 
 ## 11. Git
 
 - 🚫 No `Co-Authored-By` or any auto-generated trailer in commit messages.
-- Commit only the change you made. Reviews are on request, except `/implement`, which runs `code-review` as its final step. `ponytail-review` is available on request.
+- Commit only the change you made. Reviews are on request.
 - Message convention: `type(scope): description` with `feat|fix|refactor|chore|docs|style|perf`.
 
 ## 12. Local skills
