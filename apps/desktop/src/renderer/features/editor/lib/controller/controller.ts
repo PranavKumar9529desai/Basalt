@@ -65,7 +65,20 @@ import { closeComposerStep, showComposerStep } from "../composerOverlay";
 import { EditorViewStateAdapter } from "../adapter/editorViewStateAdapter";
 import { PropertiesCollapseState } from "./propertiesCollapse";
 import { restoreFoldsInView } from "./foldRestore";
-import type { NoteIO, EditorControllerOptions } from "./types";
+import type {
+  EditorControllerOptions,
+  NoteIO,
+  SaveConflictCopyResult,
+} from "./types";
+import {
+  NoteCasTracker,
+  resolveOpenState,
+  runCasSave,
+  runReloadActiveFromDisk,
+  runReloadTabContent,
+  runSaveConflictCopy,
+  type CasSaveContext,
+} from "./saveCas";
 import { invalidateNoteCache } from "../noteIO";
 import {
   useEditorStatusStore,
@@ -161,6 +174,8 @@ export class EditorController {
   /** Unsaved edits, keyed by DOCUMENT: a doc is dirty regardless of which tab
    *  is showing it. */
   private dirtyDocs = new Set<string>();
+  private saveCas = new NoteCasTracker();
+  private readonly onConflictChange?: EditorControllerOptions["onConflictChange"];
 
   private caches(): DehydratedCaches<EditorState, EditHistoryMemento> {
     return {
@@ -285,6 +300,7 @@ export class EditorController {
     this.currentTab = options.currentTab;
     this.onDocumentReady = options.onDocumentReady;
     this.onTableCursorChange = options.onTableCursorChange;
+    this.onConflictChange = options.onConflictChange;
     this.isIndexing = options.isIndexing;
     this.editorSettings =
       options.services.getEditorSettings?.() ?? DEFAULT_EDITOR_SETTINGS;
@@ -851,7 +867,13 @@ export class EditorController {
     // view may still render a different one, and a background save must stay
     // silent.
     if (this.currentTab?.path === docKey) {
-      this.io.setSaveStatus(dirty ? "unsaved" : "saved");
+      this.io.setSaveStatus(
+        this.saveCas.hasConflict(docKey)
+          ? "conflict"
+          : dirty
+            ? "unsaved"
+            : "saved",
+      );
     }
   }
 
@@ -971,34 +993,13 @@ export class EditorController {
     }
   }
   reloadTabContent(path: string) {
-    if (this.appliedDoc?.docKey === path && this.view) {
-      const view = this.view;
-      void this.io
-        .readFile(path)
-        .then((text) => {
-          if (!this.view || this.appliedDoc?.docKey !== path) return;
-          if (view.state.doc.toString() !== text) {
-            view.dispatch({
-              changes: { from: 0, to: view.state.doc.length, insert: text },
-              annotations: [
-                Transaction.remote.of(true),
-                Transaction.addToHistory.of(false),
-              ],
-            });
-            this.cacheDoc(path, view.state);
-          }
-          this.dirtyDocs.delete(path);
-          this.projectDirty(path);
-          this.cancelScheduledSave(path);
-        })
-        .catch((err) => {
-          console.error("[EditorController] reloadTabContent failed:", err);
-        });
-      return;
-    }
-    // Background document: drop the cached copy so its next activation reads
-    // the file again (a dirty copy is kept for the conflict path).
-    if (!this.dirtyDocs.has(path)) this.docs.delete(path);
+    runReloadTabContent(
+      this.casSaveContext(),
+      path,
+      (p) => this.appliedDoc?.docKey === p,
+      () => this.view,
+      (p, c) => this.setConflictState(p, c),
+    );
   }
 
   /** Drop a document's cached state so its next open performs a real cold
@@ -1006,13 +1007,17 @@ export class EditorController {
    *  note-open bench relies on this to force every rep to cold-open). */
   discardCachedState(tabId: string) {
     const docKey = this.docKeyForTab(tabId);
-    if (docKey) this.docs.delete(docKey);
+    if (docKey) {
+      this.docs.delete(docKey);
+      this.saveCas.delete(docKey);
+    }
   }
 
   /** Drop a document's cached state by its own key (unambiguous: a tab id can
    *  have been repointed since the cache entry was written). */
   discardDocument(path: string) {
     this.docs.delete(path);
+    this.saveCas.delete(path);
     invalidateNoteCache(path);
   }
 
@@ -1101,7 +1106,11 @@ export class EditorController {
       benchTrace.mark("view.setState done");
       queueDocStats(this.services, this.paneId, cached.doc.toString());
       this.applySelectionStats(cached);
-      this.io.setSaveStatus(this.dirtyDocs.has(docKey) ? "unsaved" : "saved");
+      const conflicted = this.saveCas.hasConflict(docKey);
+      this.onConflictChange?.(conflicted);
+      this.io.setSaveStatus(
+        conflicted ? "conflict" : this.dirtyDocs.has(docKey) ? "unsaved" : "saved",
+      );
       this.onDocumentReady?.();
       setTimeout(() => this.services.emitLifecycleEvent?.("workspace:active-note-changed", {
         path: t.path,
@@ -1113,24 +1122,23 @@ export class EditorController {
       return;
     }
 
-    const liveText = editorControllerRegistry.getLatestDocText(
-      t.path,
-      this.paneId,
-    );
+    const liveText = editorControllerRegistry.getLatestDocText(t.path, this.paneId);
     const isLiveDirty = editorControllerRegistry.isPathDirty(t.path);
-
-    this.io.setSaveStatus(isLiveDirty ? "unsaved" : "saved");
+    const { readPromise, inheritedConflict } = resolveOpenState(
+      this.io,
+      docKey,
+      this.paneId,
+      this.saveCas,
+      liveText,
+      isLiveDirty,
+      this.onConflictChange,
+    );
     try {
       // Boot race: the parse runs synchronously inside EditorState.create
       // (an empty doc parses to null). Awaiting the WASM load first means no
       // frontmatter note ever renders in the dim fallback before its panel.
-      const [diskText] = await Promise.all([
-        liveText !== undefined
-          ? Promise.resolve(liveText)
-          : this.io.readFile(t.path),
-        initFrontmatterWasm(),
-      ]);
-      const text = liveText ?? diskText;
+      const [diskPayload] = await Promise.all([readPromise, initFrontmatterWasm()]);
+      const text = liveText ?? diskPayload.content;
       benchTrace.mark("readFile+wasm done");
       // The user may have switched tabs (or navigated this tab to another
       // document) while loading — only apply if this tab still names THIS
@@ -1145,6 +1153,14 @@ export class EditorController {
         (this.currentTab.docEpoch ?? 0) !== (t.docEpoch ?? 0)
       ) {
         return;
+      }
+      if (diskPayload.rev !== undefined) {
+        this.saveCas.setRev(docKey, diskPayload.rev);
+      }
+      if (liveText === undefined) {
+        this.saveCas.clearConflict(docKey);
+      } else if (inheritedConflict) {
+        this.saveCas.markConflict(docKey);
       }
       const validated = EditorViewStateAdapter.sanitize(
         Text.of(text.split("\n")),
@@ -1200,6 +1216,7 @@ export class EditorController {
       this.cacheDoc(to, state);
     }
     if (this.dirtyDocs.delete(from)) this.dirtyDocs.add(to);
+    this.saveCas.rekey(from, to);
     const rev = this.docRev.get(from);
     if (rev !== undefined) {
       this.docRev.delete(from);
@@ -1340,73 +1357,30 @@ export class EditorController {
     }
   }
 
-  async executeSave(path: string): Promise<void> {
-    // Two different questions, deliberately kept apart:
-    // - `showing`: is the VIEW rendering this document? Only then may the save
-    //   read `view.state` (during a repoint swap the store's current tab
-    //   already names the incoming document while the view still shows the
-    //   outgoing one — reading the view for the incoming document would write
-    //   one document's text over another's file).
-    // - `isActive`: is this document on screen? Only then does the save own the
-    //   status banner, the lint mirror-back and the backlink refresh (a
-    //   background save must stay silent).
-    const showing = this.appliedDoc?.docKey === path;
-    const state =
-      (showing ? this.view?.state : undefined) ?? this.docs.get(path);
-    if (!state) return;
-    const isActive = showing && this.currentTab?.path === path;
-
-    // Capture the live state NOW: a subsequent transaction must not let this
-    // save persist a newer doc than the one being written.
-    if (showing && this.view) this.cacheDoc(path, this.view.state);
-
-    const sent = state.doc.toString();
-    if (isActive) this.io.setSaveStatus("saving");
-    try {
-      const written = await this.io.saveFile(path, sent);
-      // The backend may apply save-time linting. Mirror the correction into
-      // whichever copy is canonical here — the live view, or the cached state
-      // for a background document — but only when nothing was typed since the
-      // save started. CM6 maps the cursor through the replacement; the lint
-      // joins undo history like any edit.
-      if (typeof written === "string" && written !== sent) {
-        if (isActive && this.view?.state.doc.toString() === sent) {
-          this.view.dispatch({
-            changes: {
-              from: 0,
-              to: this.view.state.doc.length,
-              insert: written,
-            },
-          });
-          this.cacheDoc(path, this.view.state);
-          this.cancelScheduledSave(path);
-        } else {
-          // Background document: the backend rewrote the bytes. Mirror that
-          // into the cached state, or the next keystroke saved from this cache
-          // would overwrite the corrected file with the pre-lint text.
-          const cached = this.docs.get(path);
-          if (cached && cached.doc.toString() === sent) {
-            this.cacheDoc(
-              path,
-              cached.update({
-                changes: { from: 0, to: cached.doc.length, insert: written },
-                annotations: [
-                  Transaction.remote.of(true),
-                  Transaction.addToHistory.of(false),
-                ],
-              }).state,
-            );
-          }
-        }
-      }
-      const hasConcurrentEdits =
-        isActive && this.view && this.view.state.doc.toString() !== sent;
-      if (!hasConcurrentEdits) {
+  private casSaveContext(): CasSaveContext {
+    return {
+      paneId: this.paneId,
+      io: this.io,
+      cas: this.saveCas,
+      getDocTarget: (path) => {
+        const showing = this.appliedDoc?.docKey === path;
+        const state = (showing ? this.view?.state : undefined) ?? this.docs.get(path);
+        if (!state) return null;
+        return { showing, isActive: showing && this.currentTab?.path === path, state, view: this.view };
+      },
+      cacheDoc: (path, state) => this.cacheDoc(path, state),
+      getCachedState: (path) => this.docs.get(path),
+      deleteCachedDoc: (path) => this.docs.delete(path),
+      isDirtyPath: (path) => this.dirtyDocs.has(path),
+      cancelScheduledSave: (path) => this.cancelScheduledSave(path),
+      markDirty: (path) => {
+        this.dirtyDocs.add(path);
+        this.projectDirty(path);
+      },
+      clearDirtyAfterResolution: (path, isActive, emitNoteSaved) => {
         this.dirtyDocs.delete(path);
         this.projectDirty(path);
         this.docAliases.delete(path);
-        // The debounce was armed for this document and it is now written:
-        // disarm it instead of repeating the same bytes 2s later.
         if (this.pendingSave?.docKey === path) {
           clearTimeout(this.saveTimer);
           this.saveTimer = undefined;
@@ -1415,20 +1389,41 @@ export class EditorController {
         if (this.paneId && editorControllerRegistry.has(this.paneId)) {
           editorControllerRegistry.cancelScheduledSave(path);
         }
-        this.services.emitLifecycleEvent?.("workspace:note-saved", {
-          path,
-        });
-        if (isActive) {
-          this.io.setSaveStatus("saved");
-        }
+        if (emitNoteSaved) this.services.emitLifecycleEvent?.("workspace:note-saved", { path });
+        if (isActive) this.io.setSaveStatus("saved");
         editorControllerRegistry.notifySaved(path);
-      } else if (isActive) {
-        this.io.setSaveStatus("unsaved");
-      }
-    } catch (err) {
-      console.error("[EditorView] save_file failed:", err);
-      this.io.setStatus(`Save error: ${String(err)}`);
-      if (isActive) this.io.setSaveStatus("unsaved");
+      },
+      onConflictChange: this.onConflictChange,
+    };
+  }
+
+  async executeSave(path: string, options?: { force?: boolean }): Promise<void> {
+    await runCasSave(this.casSaveContext(), path, options);
+  }
+
+  async keepMine(tabId: string): Promise<void> {
+    const docKey = this.docKeyForTab(tabId);
+    if (!docKey) return;
+    this.cancelScheduledSave(docKey);
+    await this.executeSave(docKey, { force: true });
+  }
+
+  async saveConflictCopy(tabId: string): Promise<SaveConflictCopyResult | null> {
+    const docKey = this.docKeyForTab(tabId);
+    return docKey ? runSaveConflictCopy(this.casSaveContext(), docKey) : null;
+  }
+
+  getBaselineRev = (path: string): string | undefined => this.saveCas.getRev(path);
+  syncBaselineRev = (path: string, rev: string): void => this.saveCas.setRev(path, rev);
+  hasConflict = (path: string): boolean => this.saveCas.hasConflict(path);
+
+  setConflictState(path: string, conflicted: boolean, statusMessage?: string): void {
+    if (conflicted) this.saveCas.markConflict(path);
+    else this.saveCas.clearConflict(path);
+    if (this.currentTab?.path === path) {
+      this.onConflictChange?.(conflicted);
+      this.io.setSaveStatus(conflicted ? "conflict" : this.dirtyDocs.has(path) ? "unsaved" : "saved");
+      if (statusMessage !== undefined) this.io.setStatus(statusMessage);
     }
   }
 
@@ -1566,28 +1561,16 @@ export class EditorController {
    * disk content, not a snapshot.
    */
   async reloadActiveFromDisk() {
-    const t = this.currentTab;
-    const view = this.view;
-    if (!t || !view) return;
-    try {
-      const text = await this.io.readFile(t.path);
-      const state = EditorState.create({
-        doc: text,
-        extensions: this.extensions,
-      });
-      this.cacheDoc(t.path, state);
-      view.setState(state);
-      this.appliedDoc = { tabId: t.id, docKey: t.path };
-      this.applyPendingMentionLinks(t.path);
-      this.onDocumentReady?.();
-      this.dirtyDocs.delete(t.path);
-      this.projectDirty(t.path);
-      this.io.setSaveStatus("saved");
-      this.io.setStatus(null);
-      this.cancelScheduledSave(t.path);
-    } catch (err) {
-      console.error("[EditorView] discardAndReload failed:", err);
-    }
+    await runReloadActiveFromDisk(
+      this.casSaveContext(),
+      this.currentTab,
+      this.view,
+      this.extensions,
+      (tabId, path) => Boolean(this.view && this.currentTab?.id === tabId && this.currentTab.path === path),
+      (tabId, docKey) => { this.appliedDoc = { tabId, docKey }; },
+      (path) => this.applyPendingMentionLinks(path),
+      this.onDocumentReady,
+    );
   }
 
   /**
@@ -1615,6 +1598,7 @@ export class EditorController {
       }
       this.docs.delete(docKey);
       this.docRev.delete(docKey);
+      this.saveCas.delete(docKey);
     }
     evictLruDocs(
       { docs: this.docs, dirty: this.dirtyDocs },

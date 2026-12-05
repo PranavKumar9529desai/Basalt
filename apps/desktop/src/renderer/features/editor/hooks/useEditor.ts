@@ -23,6 +23,7 @@ import {
   EditorController,
   type EditorControllerOptions,
 } from "../lib/controller";
+import { readNotePayload } from "../lib/controller/saveCas";
 import { decideReconcileAction } from "../lib/reconcile";
 import { editorControllerRegistry } from "../lib/registry";
 import { useTableCursorStore } from "../store";
@@ -70,6 +71,7 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
       currentTab: tab,
       setContextMenuState: setMenuState,
       onStatus: io.setStatus,
+      onConflictChange: setConflict,
       onTableCursorChange: useTableCursorStore.getState().setTableCursor,
       // Read lazily: a stale capture would keep widgets querying a partial
       // index for the pane's whole lifetime.
@@ -219,14 +221,17 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
       if (!change) return;
 
       if (change.kind === "deleted") {
-        ioRef.current.setStatus("! The open file was deleted from disk.");
-        io.setSaveStatus("conflict");
+        controller.setConflictState(
+          active.path,
+          true,
+          "! The open file was deleted from disk.",
+        );
         return;
       }
 
-      let diskText: string;
+      let diskPayload: { content: string; rev?: string };
       try {
-        diskText = await ioRef.current.readFile(active.path);
+        diskPayload = await readNotePayload(ioRef.current, active.path);
       } catch (err) {
         console.error("[EditorView] reconcile read failed:", err);
         return;
@@ -235,35 +240,44 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
       const currentDoc = controller.getCachedDocText(active.id);
       const action = decideReconcileAction(
         currentDoc,
-        diskText,
+        diskPayload.content,
         controller.isDirty(active.id),
       );
 
-      if (action === "ignore") return;
+      if (action === "ignore") {
+        if (diskPayload.rev !== undefined) {
+          controller.syncBaselineRev(active.path, diskPayload.rev);
+        }
+        return;
+      }
       if (action === "conflict") {
-        setConflict(true);
-        ioRef.current.setStatus(
-          "! File changed externally. Save or discard your changes.",
+        controller.setConflictState(
+          active.path,
+          true,
+          "! File changed externally. Keep mine, discard, or save a conflict copy.",
         );
         return;
       }
       // clean → reload from disk (the controller resets save status).
       await controller.reloadActiveFromDisk();
-      setConflict(false);
     });
   }, [controller, tabRef, ioRef, io, viewRef, servicesRef]);
 
   const handleKeepMine = useCallback(() => {
     const t = tabRef.current;
     if (!t) return;
-    setConflict(false);
-    void controller.saveTab(t.id);
+    void controller.keepMine(t.id);
   }, [controller, tabRef]);
 
   const handleDiscard = useCallback(async () => {
     await controller.reloadActiveFromDisk();
-    setConflict(false);
   }, [controller]);
+
+  const handleSaveConflictCopy = useCallback(async () => {
+    const t = tabRef.current;
+    if (!t) return;
+    await controller.saveConflictCopy(t.id);
+  }, [controller, tabRef]);
 
   return {
     controller,
@@ -276,5 +290,6 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
     handleReady,
     handleKeepMine,
     handleDiscard,
+    handleSaveConflictCopy,
   };
 }

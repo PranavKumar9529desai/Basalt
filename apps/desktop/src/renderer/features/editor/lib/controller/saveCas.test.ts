@@ -1,0 +1,217 @@
+import { EditorState } from "@codemirror/state";
+import { describe, expect, it, vi } from "vitest";
+import { editorControllerRegistry } from "../registry";
+import {
+  NoteCasTracker,
+  isConflictError,
+  readNotePayload,
+  runCasSave,
+  runSaveConflictCopy,
+  saveNotePayload,
+  type CasSaveContext,
+} from "./saveCas";
+import type { NoteIO } from "./types";
+
+function makeStubIO(overrides: Partial<NoteIO> = {}): NoteIO {
+  return {
+    readFile: vi.fn().mockResolvedValue("disk"),
+    readFileWithRev: vi.fn().mockResolvedValue({ content: "disk", rev: "rev-1" }),
+    saveFile: vi.fn().mockImplementation(async (_p, c) => c),
+    saveFileWithRev: vi.fn().mockImplementation(async (_p, c) => ({
+      content: c,
+      rev: `rev:${c}`,
+    })),
+    saveConflictCopy: vi.fn().mockResolvedValue({
+      path: "a conflict.md",
+      name: "a conflict.md",
+      rev: "rev-copy",
+    }),
+    setStatus: vi.fn(),
+    setSaveStatus: vi.fn(),
+    onFetchLinks: vi.fn().mockResolvedValue([]),
+    onFetchTags: vi.fn().mockResolvedValue([]),
+    runQuery: vi.fn().mockResolvedValue({ columns: [], rows: [], total: 0 }),
+    runTasksQuery: vi.fn().mockResolvedValue({ columns: [], rows: [], total: 0 }),
+    parseFrontmatter: () => null,
+    ...overrides,
+  };
+}
+
+function makeCasCtx(doc: string, io: NoteIO): {
+  ctx: CasSaveContext;
+  cas: NoteCasTracker;
+  stateRef: { current: EditorState };
+  dirty: Set<string>;
+  cancelScheduledSave: ReturnType<typeof vi.fn<(path: string) => void>>;
+  clearDirtyAfterResolution: ReturnType<
+    typeof vi.fn<(path: string, isActive: boolean, emitNoteSaved: boolean) => void>
+  >;
+  onConflictChange: ReturnType<typeof vi.fn<(conflict: boolean) => void>>;
+} {
+  const cas = new NoteCasTracker();
+  cas.setRev("a.md", "rev-1");
+  const stateRef = { current: EditorState.create({ doc }) };
+  const dirty = new Set(["a.md"]);
+  const cancelScheduledSave = vi.fn<(path: string) => void>();
+  const clearDirtyAfterResolution = vi.fn<
+    (path: string, isActive: boolean, emitNoteSaved: boolean) => void
+  >((path) => {
+    dirty.delete(path);
+  });
+  const onConflictChange = vi.fn<(conflict: boolean) => void>();
+
+  const ctx: CasSaveContext = {
+    paneId: "pane-pure",
+    io,
+    cas,
+    getDocTarget: () => ({
+      showing: false,
+      isActive: true,
+      state: stateRef.current,
+      view: null,
+    }),
+    cacheDoc: (_p, next) => {
+      stateRef.current = next;
+    },
+    getCachedState: () => stateRef.current,
+    deleteCachedDoc: vi.fn(),
+    isDirtyPath: (path) => dirty.has(path),
+    cancelScheduledSave,
+    markDirty: (path) => {
+      dirty.add(path);
+    },
+    clearDirtyAfterResolution,
+    onConflictChange,
+  };
+
+  return {
+    ctx,
+    cas,
+    stateRef,
+    dirty,
+    cancelScheduledSave,
+    clearDirtyAfterResolution,
+    onConflictChange,
+  };
+}
+
+describe("isConflictError", () => {
+  it("detects CONFLICT: errors across Error, SendError-shaped objects, and strings", () => {
+    expect(isConflictError(new Error("CONFLICT: note changed"))).toBe(true);
+    expect(
+      isConflictError({
+        failure: {
+          code: "request_failed",
+          endpoint: "save_note_with_rev",
+          message: "Error: CONFLICT: note changed on disk",
+        },
+      }),
+    ).toBe(true);
+    expect(isConflictError("CONFLICT: deleted on disk")).toBe(true);
+    expect(isConflictError(new Error("EACCES: permission denied"))).toBe(false);
+    expect(isConflictError(new Error("conflict in prose"))).toBe(false);
+  });
+});
+
+describe("NoteCasTracker", () => {
+  it("tracks baseline revs, conflicts, rekey, and deletion", () => {
+    const tracker = new NoteCasTracker();
+    tracker.setRev("a.md", "rev-1");
+    tracker.markConflict("a.md");
+    expect(tracker.getRev("a.md")).toBe("rev-1");
+    expect(tracker.hasConflict("a.md")).toBe(true);
+
+    tracker.rekey("a.md", "b.md");
+    expect(tracker.getRev("a.md")).toBeUndefined();
+    expect(tracker.hasConflict("a.md")).toBe(false);
+    expect(tracker.getRev("b.md")).toBe("rev-1");
+    expect(tracker.hasConflict("b.md")).toBe(true);
+
+    tracker.delete("b.md");
+    expect(tracker.getRev("b.md")).toBeUndefined();
+    expect(tracker.hasConflict("b.md")).toBe(false);
+  });
+});
+
+describe("saveCas helpers", () => {
+  it("falls back cleanly to legacy readFile/saveFile when CAS methods are absent", async () => {
+    const io = makeStubIO({
+      readFileWithRev: undefined,
+      saveFileWithRev: undefined,
+    });
+    await expect(readNotePayload(io, "a.md")).resolves.toEqual({
+      content: "disk",
+      rev: undefined,
+    });
+    await expect(saveNotePayload(io, "a.md", "next")).resolves.toEqual({
+      content: "next",
+      rev: undefined,
+    });
+  });
+
+  it("updates rev and mirrors post-lint content into cached state on runCasSave", async () => {
+    editorControllerRegistry.clear();
+    const io = makeStubIO({
+      saveFileWithRev: vi.fn().mockResolvedValue({
+        content: "linted",
+        rev: "rev-linted",
+      }),
+    });
+    const { ctx, cas, stateRef, clearDirtyAfterResolution } = makeCasCtx("unlinted  ", io);
+
+    await runCasSave(ctx, "a.md");
+
+    expect(io.saveFileWithRev).toHaveBeenCalledWith("a.md", "unlinted  ", {
+      expectedRev: "rev-1",
+      force: false,
+    });
+    expect(cas.getRev("a.md")).toBe("rev-linted");
+    expect(stateRef.current.doc.toString()).toBe("linted");
+    expect(clearDirtyAfterResolution).toHaveBeenCalledWith("a.md", true, true);
+  });
+
+  it("marks conflict without clearing dirty on CONFLICT: and leaves conflict untouched on other errors", async () => {
+    editorControllerRegistry.clear();
+    const io = makeStubIO({
+      saveFileWithRev: vi
+        .fn()
+        .mockRejectedValueOnce(new Error("CONFLICT: changed on disk"))
+        .mockRejectedValueOnce(new Error("EACCES: disk full")),
+    });
+    const { ctx, cas, dirty, cancelScheduledSave, onConflictChange } = makeCasCtx("mine", io);
+
+    await runCasSave(ctx, "a.md");
+    expect(cas.hasConflict("a.md")).toBe(true);
+    expect(dirty.has("a.md")).toBe(true);
+    expect(cancelScheduledSave).toHaveBeenCalledWith("a.md");
+    expect(onConflictChange).toHaveBeenLastCalledWith(true);
+    expect(io.setSaveStatus).toHaveBeenLastCalledWith("conflict");
+
+    cas.clearConflict("a.md");
+    await runCasSave(ctx, "a.md");
+    expect(cas.hasConflict("a.md")).toBe(false);
+    expect(io.setSaveStatus).toHaveBeenLastCalledWith("unsaved");
+    expect(io.setStatus).toHaveBeenLastCalledWith("Save error: Error: EACCES: disk full");
+  });
+
+  it("clears conflict without overwriting baseline rev on runSaveConflictCopy", async () => {
+    editorControllerRegistry.clear();
+    const io = makeStubIO();
+    const { ctx, cas, clearDirtyAfterResolution, onConflictChange } = makeCasCtx("unsaved draft", io);
+    cas.markConflict("a.md");
+
+    const result = await runSaveConflictCopy(ctx, "a.md");
+
+    expect(result).toEqual({
+      path: "a conflict.md",
+      name: "a conflict.md",
+      rev: "rev-copy",
+    });
+    expect(cas.hasConflict("a.md")).toBe(false);
+    expect(cas.getRev("a.md")).toBe("rev-1");
+    expect(clearDirtyAfterResolution).toHaveBeenCalledWith("a.md", true, false);
+    expect(onConflictChange).toHaveBeenLastCalledWith(false);
+    expect(io.setSaveStatus).toHaveBeenLastCalledWith("saved");
+    expect(io.setStatus).toHaveBeenLastCalledWith("Saved conflict copy: a conflict.md");
+  });
+});

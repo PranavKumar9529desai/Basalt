@@ -16,7 +16,7 @@ import type { LinkSuggestion, SaveStatus } from "../types";
 import { parseFrontmatter } from "./frontmatter";
 import { beginPaste, recordPasteOutcome } from "./pasteAsPicker";
 import { editorControllerRegistry } from "./registry";
-import type { NoteIO } from "./controller/types";
+import type { NoteIO, NoteReadResult, SaveNoteOptions } from "./controller/types";
 
 /**
  * Stateless note I/O service — the typed query wrappers behind `useNoteIO`,
@@ -55,23 +55,31 @@ function runTasksQueryOnce(query: TaskQuery): Promise<QueryResult> {
  * process without introducing a secondary in-memory cache above Rust Moka.
  */
 let readFlight: SingleFlight<string> | null = null;
-
-function noteReadFlight(): SingleFlight<string> {
-  return (readFlight ??= new SingleFlight<string>());
-}
+let readRevFlight: SingleFlight<NoteReadResult> | null = null;
 
 export function prefetchNote(path: string): Promise<string> {
   if (!path || path.startsWith("view://")) return Promise.resolve("");
-  return noteReadFlight().do(path, () =>
+  return (readFlight ??= new SingleFlight<string>()).do(path, () =>
     queries.open_note({ path }).then(expectSuccess),
+  );
+}
+
+export function readNoteWithRev(path: string): Promise<NoteReadResult> {
+  if (!path || path.startsWith("view://")) {
+    return Promise.resolve({ content: "", rev: "" });
+  }
+  return (readRevFlight ??= new SingleFlight<NoteReadResult>()).do(path, () =>
+    queries.open_note_with_rev({ path }).then(expectSuccess),
   );
 }
 
 export function invalidateNoteCache(path?: string): void {
   if (path) {
     readFlight?.forget(path);
+    readRevFlight?.forget(path);
   } else {
     readFlight?.clear();
+    readRevFlight?.clear();
   }
 }
 
@@ -264,10 +272,26 @@ export function createNoteIO({
     setSaveStatus,
 
     readFile: (path: string) => prefetchNote(path),
-
+    readFileWithRev: (path: string) => readNoteWithRev(path),
     saveFile: (path: string, content: string) => {
       invalidateNoteCache(path);
       return queries.save_note({ path, content }).then(expectSuccess);
+    },
+    saveFileWithRev: (path: string, content: string, options?: SaveNoteOptions) => {
+      invalidateNoteCache(path);
+      return queries
+        .save_note_with_rev({
+          path,
+          content,
+          expected_rev: options?.expectedRev ?? null,
+          force: options?.force ?? false,
+        })
+        .then(expectSuccess);
+    },
+    saveConflictCopy: async (path: string, content: string) => {
+      const saved = await queries.save_conflict_copy({ path, content }).then(expectSuccess);
+      void refreshTree?.();
+      return saved;
     },
 
     async onFetchLinks(query: string): Promise<LinkSuggestion[]> {

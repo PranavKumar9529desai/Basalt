@@ -7,10 +7,10 @@ use basalt_search::SearchState;
 use basalt_types::GenerationToken;
 use basalt_vault::{watcher::VaultWatcher, Vault};
 use parking_lot::{Mutex, RwLock};
-use std::collections::HashSet;
-use std::path::PathBuf;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct GraphSnapshotRevision {
@@ -69,6 +69,8 @@ pub struct VaultSession {
     pub(crate) graph_snapshot_build: Mutex<()>,
     /// High-performance in-memory text cache for fast note open and tab switching (<15µs).
     pub(crate) body_cache: moka::sync::Cache<String, Arc<str>>,
+    /// Per-canonical-path write locks serializing concurrent in-app writes to one note.
+    note_write_locks: Mutex<HashMap<PathBuf, Weak<Mutex<()>>>>,
 }
 impl VaultSession {
     pub fn new(path: PathBuf, token: GenerationToken) -> Self {
@@ -106,7 +108,21 @@ impl VaultSession {
                 .max_capacity(BODY_CACHE_MAX_BYTES)
                 .weigher(|_key, val: &Arc<str>| val.len().min(u32::MAX as usize) as u32)
                 .build(),
+            note_write_locks: Mutex::new(HashMap::new()),
         }
+    }
+
+    pub(crate) fn note_write_lock(&self, canonical_path: &Path) -> Arc<Mutex<()>> {
+        let mut locks = self.note_write_locks.lock();
+        if let Some(lock) = locks.get(canonical_path).and_then(Weak::upgrade) {
+            return lock;
+        }
+        if locks.len() >= 1024 {
+            locks.retain(|_, weak| weak.strong_count() > 0);
+        }
+        let lock = Arc::new(Mutex::new(()));
+        locks.insert(canonical_path.to_path_buf(), Arc::downgrade(&lock));
+        lock
     }
 
     #[inline]
@@ -234,5 +250,27 @@ mod tests {
             session.cached_graph_snapshot(session.graph_snapshot_revision(&changed_vault)),
             None
         );
+    }
+
+    #[test]
+    fn note_write_lock_shares_mutex_per_canonical_path_and_reclaims_dropped_entries() {
+        let session = VaultSession::new(
+            PathBuf::from("/vault"),
+            basalt_types::GenerationSource::new(0).token(),
+        );
+        let a1 = session.note_write_lock(Path::new("/vault/a.md"));
+        let a2 = session.note_write_lock(Path::new("/vault/a.md"));
+        let b1 = session.note_write_lock(Path::new("/vault/b.md"));
+
+        assert!(Arc::ptr_eq(&a1, &a2));
+        assert!(!Arc::ptr_eq(&a1, &b1));
+
+        let weak_a = Arc::downgrade(&a1);
+        drop(a1);
+        drop(a2);
+        assert!(weak_a.upgrade().is_none());
+
+        let a3 = session.note_write_lock(Path::new("/vault/a.md"));
+        assert_eq!(Arc::strong_count(&a3), 1);
     }
 }

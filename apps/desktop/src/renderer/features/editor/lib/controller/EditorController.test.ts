@@ -1,3 +1,4 @@
+import { undo } from "@codemirror/commands";
 import { EditorState } from "@codemirror/state";
 import { foldEffect, foldedRanges } from "@codemirror/language";
 import {
@@ -11,6 +12,7 @@ import type { ViewServices, ViewTabInfo } from "@workspace/views";
 import { describe, expect, it, vi } from "vitest";
 import { EditorController } from "./controller";
 import { openLinkedNote } from "./linkFetch";
+import { editorControllerRegistry } from "../registry";
 import type { EditorControllerOptions, NoteIO } from "./types";
 import { useEditorStatusStore } from "../../store/editorStatus";
 import { AUTOSAVE_DEBOUNCE_MS } from "../saveManager";
@@ -1105,5 +1107,287 @@ describe("EditorController", () => {
     const result = await controller.toggleTask(tabA.path, 10);
     expect(onToggleTask).toHaveBeenCalledWith(tabA.path, 10);
     expect(result).toBe("in_progress");
+  });
+});
+
+function makeCasPane(
+  paneId: string,
+  tab: ViewTabInfo,
+  ioOverrides: Partial<NoteIO> = {},
+  onConflictChange = vi.fn<(conflict: boolean) => void>(),
+) {
+  const { controller, io, services } = makeController(tab, {
+    readFileWithRev: vi.fn().mockResolvedValue({ content: "disk v1", rev: "rev-1" }),
+    saveFileWithRev: vi.fn().mockImplementation(async (_p, c) => ({
+      content: c,
+      rev: `rev:${c}`,
+    })),
+    saveConflictCopy: vi.fn().mockImplementation(async (p) => ({
+      path: p.replace(/\.md$/, " conflict.md"),
+      name: "a conflict.md",
+      rev: "rev-conflict-copy",
+    })),
+    ...ioOverrides,
+  });
+  const casController = new EditorController({
+    paneId,
+    io,
+    services,
+    keybindingService: {
+      registerAction: vi.fn(),
+      unregisterAction: vi.fn(),
+      setContext: vi.fn(),
+    } as unknown as EditorControllerOptions["keybindingService"],
+    currentTab: tab,
+    setContextMenuState: () => {},
+    onStatus: io.setStatus,
+    onConflictChange,
+  });
+  controller.destroy();
+  editorControllerRegistry.register(paneId, casController);
+
+  const parent = document.createElement("div");
+  document.body.appendChild(parent);
+  const view = new EditorView({ parent });
+  casController.setView(view);
+  return { controller: casController, io, view, parent, onConflictChange };
+}
+
+describe("EditorController per-note CAS and conflict actions", () => {
+  it("opens with rev, passes expectedRev on save, and updates rev for subsequent saves", async () => {
+    editorControllerRegistry.clear();
+    const { controller, io, view, parent } = makeCasPane("pane-cas-1", tabA);
+    try {
+      await vi.waitFor(() => expect(controller.getAppliedDocPath()).toBe(tabA.path));
+      expect(io.readFileWithRev).toHaveBeenCalledWith(tabA.path);
+      expect(controller.getBaselineRev(tabA.path)).toBe("rev-1");
+
+      view.dispatch({ changes: { from: view.state.doc.length, insert: " + edit1" } });
+      await controller.saveTab(tabA.id);
+      expect(io.saveFileWithRev).toHaveBeenNthCalledWith(1, tabA.path, "disk v1 + edit1", {
+        expectedRev: "rev-1",
+        force: false,
+      });
+      expect(controller.getBaselineRev(tabA.path)).toBe("rev:disk v1 + edit1");
+      expect(controller.isDirty(tabA.id)).toBe(false);
+
+      view.dispatch({ changes: { from: view.state.doc.length, insert: " + edit2" } });
+      await controller.saveTab(tabA.id);
+      expect(io.saveFileWithRev).toHaveBeenNthCalledWith(
+        2,
+        tabA.path,
+        "disk v1 + edit1 + edit2",
+        { expectedRev: "rev:disk v1 + edit1", force: false },
+      );
+    } finally {
+      controller.destroy();
+      parent.remove();
+      editorControllerRegistry.clear();
+    }
+  });
+
+  it("maintains post-lint rev continuity and marks tab clean after lint mirror-back", async () => {
+    editorControllerRegistry.clear();
+    const saveFileWithRev = vi
+      .fn()
+      .mockResolvedValueOnce({ content: "disk v1 linted", rev: "rev-linted" })
+      .mockResolvedValueOnce({ content: "disk v1 linted + more", rev: "rev-next" });
+    const { controller, io, view, parent } = makeCasPane("pane-cas-2", tabA, { saveFileWithRev });
+    try {
+      await vi.waitFor(() => expect(controller.getAppliedDocPath()).toBe(tabA.path));
+
+      view.dispatch({ changes: { from: view.state.doc.length, insert: "   " } });
+      await controller.saveTab(tabA.id);
+
+      expect(view.state.doc.toString()).toBe("disk v1 linted");
+      expect(controller.isDirty(tabA.id)).toBe(false);
+      expect(io.setSaveStatus).toHaveBeenLastCalledWith("saved");
+      expect(controller.getBaselineRev(tabA.path)).toBe("rev-linted");
+
+      view.dispatch({ changes: { from: view.state.doc.length, insert: " + more" } });
+      await controller.saveTab(tabA.id);
+      expect(saveFileWithRev).toHaveBeenNthCalledWith(
+        2,
+        tabA.path,
+        "disk v1 linted + more",
+        { expectedRev: "rev-linted", force: false },
+      );
+    } finally {
+      controller.destroy();
+      parent.remove();
+      editorControllerRegistry.clear();
+    }
+  });
+
+  it("surfaces conflict on CONFLICT: without losing unsaved edits or CM6 undo history, then resolves via Keep mine", async () => {
+    editorControllerRegistry.clear();
+    const saveFileWithRev = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("CONFLICT: note changed on disk before save: /v/a.md"))
+      .mockResolvedValueOnce({ content: "disk v1 mine", rev: "rev-forced" })
+      .mockResolvedValueOnce({ content: "disk v1", rev: "rev-after-undo" });
+    const { controller, io, view, parent, onConflictChange } = makeCasPane("pane-cas-3", tabA, {
+      saveFileWithRev,
+    });
+    try {
+      await vi.waitFor(() => expect(controller.getAppliedDocPath()).toBe(tabA.path));
+
+      view.dispatch({ changes: { from: view.state.doc.length, insert: " mine" } });
+      await controller.saveTab(tabA.id);
+
+      expect(onConflictChange).toHaveBeenLastCalledWith(true);
+      expect(io.setSaveStatus).toHaveBeenLastCalledWith("conflict");
+      expect(controller.hasConflict(tabA.path)).toBe(true);
+      expect(controller.isDirty(tabA.id)).toBe(true);
+      expect(view.state.doc.toString()).toBe("disk v1 mine");
+
+      await controller.keepMine(tabA.id);
+      expect(saveFileWithRev).toHaveBeenNthCalledWith(2, tabA.path, "disk v1 mine", {
+        expectedRev: "rev-1",
+        force: true,
+      });
+      expect(onConflictChange).toHaveBeenLastCalledWith(false);
+      expect(io.setSaveStatus).toHaveBeenLastCalledWith("saved");
+      expect(controller.hasConflict(tabA.path)).toBe(false);
+      expect(controller.getBaselineRev(tabA.path)).toBe("rev-forced");
+
+      expect(undo(view)).toBe(true);
+      expect(view.state.doc.toString()).toBe("disk v1");
+      await controller.saveTab(tabA.id);
+      expect(saveFileWithRev).toHaveBeenNthCalledWith(3, tabA.path, "disk v1", {
+        expectedRev: "rev-forced",
+        force: false,
+      });
+    } finally {
+      controller.destroy();
+      parent.remove();
+      editorControllerRegistry.clear();
+    }
+  });
+
+  it("resolves conflict via Discard by reloading disk content and rev", async () => {
+    editorControllerRegistry.clear();
+    const readFileWithRev = vi
+      .fn()
+      .mockResolvedValueOnce({ content: "disk v1", rev: "rev-1" })
+      .mockResolvedValueOnce({ content: "external v2", rev: "rev-ext-2" });
+    const saveFileWithRev = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("CONFLICT: note changed on disk before save: /v/a.md"))
+      .mockResolvedValueOnce({ content: "external v2 + new", rev: "rev-3" });
+    const { controller, io, view, parent, onConflictChange } = makeCasPane("pane-cas-4", tabA, {
+      readFileWithRev,
+      saveFileWithRev,
+    });
+    try {
+      await vi.waitFor(() => expect(controller.getAppliedDocPath()).toBe(tabA.path));
+
+      view.dispatch({ changes: { from: view.state.doc.length, insert: " local" } });
+      await controller.saveTab(tabA.id);
+      expect(controller.hasConflict(tabA.path)).toBe(true);
+
+      await controller.reloadActiveFromDisk();
+      expect(view.state.doc.toString()).toBe("external v2");
+      expect(controller.getBaselineRev(tabA.path)).toBe("rev-ext-2");
+      expect(controller.hasConflict(tabA.path)).toBe(false);
+      expect(controller.isDirty(tabA.id)).toBe(false);
+      expect(onConflictChange).toHaveBeenLastCalledWith(false);
+      expect(io.setSaveStatus).toHaveBeenLastCalledWith("saved");
+
+      view.dispatch({ changes: { from: view.state.doc.length, insert: " + new" } });
+      await controller.saveTab(tabA.id);
+      expect(saveFileWithRev).toHaveBeenNthCalledWith(2, tabA.path, "external v2 + new", {
+        expectedRev: "rev-ext-2",
+        force: false,
+      });
+    } finally {
+      controller.destroy();
+      parent.remove();
+      editorControllerRegistry.clear();
+    }
+  });
+
+  it("resolves conflict via Save conflict copy without clobbering disk, baseline rev, or CM6 undo history", async () => {
+    editorControllerRegistry.clear();
+    const saveFileWithRev = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("CONFLICT: note changed on disk before save: /v/a.md"));
+    const saveConflictCopy = vi.fn().mockResolvedValue({
+      path: "/v/a conflict.md",
+      name: "a conflict.md",
+      rev: "rev-copy",
+    });
+    const { controller, io, view, parent, onConflictChange } = makeCasPane("pane-cas-5", tabA, {
+      saveFileWithRev,
+      saveConflictCopy,
+    });
+    try {
+      await vi.waitFor(() => expect(controller.getAppliedDocPath()).toBe(tabA.path));
+
+      view.dispatch({ changes: { from: view.state.doc.length, insert: " draft" } });
+      await controller.saveTab(tabA.id);
+      expect(controller.hasConflict(tabA.path)).toBe(true);
+
+      const saved = await controller.saveConflictCopy(tabA.id);
+      expect(saved).toEqual({
+        path: "/v/a conflict.md",
+        name: "a conflict.md",
+        rev: "rev-copy",
+      });
+      expect(saveConflictCopy).toHaveBeenCalledWith(tabA.path, "disk v1 draft");
+      expect(saveFileWithRev).toHaveBeenCalledTimes(1);
+      expect(onConflictChange).toHaveBeenLastCalledWith(false);
+      expect(controller.hasConflict(tabA.path)).toBe(false);
+      expect(controller.isDirty(tabA.id)).toBe(false);
+      expect(io.setSaveStatus).toHaveBeenLastCalledWith("saved");
+      expect(io.setStatus).toHaveBeenLastCalledWith("Saved conflict copy: a conflict.md");
+      expect(controller.getBaselineRev(tabA.path)).toBe("rev-1");
+      expect(undo(view)).toBe(true);
+      expect(view.state.doc.toString()).toBe("disk v1");
+    } finally {
+      controller.destroy();
+      parent.remove();
+      editorControllerRegistry.clear();
+    }
+  });
+
+  it("shares baseline rev and conflict resolution across split panes for the same note", async () => {
+    editorControllerRegistry.clear();
+    const saveFileWithRev = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("CONFLICT: note changed on disk before save: /v/a.md"))
+      .mockResolvedValueOnce({ content: "disk v1 p1", rev: "rev-p1-forced" });
+    const pane1 = makeCasPane("pane-cas-sync-1", tabA, { saveFileWithRev });
+    let pane2: ReturnType<typeof makeCasPane> | null = null;
+    try {
+      await vi.waitFor(() => expect(pane1.controller.getAppliedDocPath()).toBe(tabA.path));
+      pane1.view.dispatch({ changes: { from: pane1.view.state.doc.length, insert: " p1" } });
+
+      const pane2Tab: ViewTabInfo = { id: "tab-a-2", path: tabA.path, title: "a" };
+      pane2 = makeCasPane("pane-cas-sync-2", pane2Tab, {
+        readFileWithRev: pane1.io.readFileWithRev,
+        saveFileWithRev,
+      });
+      await vi.waitFor(() => expect(pane2!.controller.getAppliedDocPath()).toBe(tabA.path));
+
+      expect(pane2.controller.getBaselineRev(tabA.path)).toBe("rev-1");
+      expect(pane2.io.readFileWithRev).toHaveBeenCalledTimes(1);
+
+      await pane1.controller.saveTab(tabA.id);
+      expect(pane1.controller.hasConflict(tabA.path)).toBe(true);
+      expect(pane2.controller.hasConflict(tabA.path)).toBe(true);
+      expect(pane2.onConflictChange).toHaveBeenLastCalledWith(true);
+
+      await pane1.controller.keepMine(tabA.id);
+      expect(pane2.controller.hasConflict(tabA.path)).toBe(false);
+      expect(pane2.controller.getBaselineRev(tabA.path)).toBe("rev-p1-forced");
+      expect(pane2.onConflictChange).toHaveBeenLastCalledWith(false);
+    } finally {
+      pane1.controller.destroy();
+      pane1.parent.remove();
+      pane2?.controller.destroy();
+      pane2?.parent.remove();
+      editorControllerRegistry.clear();
+    }
   });
 });

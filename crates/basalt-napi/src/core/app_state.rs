@@ -143,6 +143,11 @@ impl AppState {
             .ok_or(AppError::NoVault)
     }
 
+    /// Return the per-canonical-path write lock for serializing note writes.
+    pub(crate) fn note_write_lock(&self, canonical_path: &Path) -> Result<Arc<Mutex<()>>, AppError> {
+        Ok(self.session()?.note_write_lock(canonical_path))
+    }
+
     /// Replace the vault-tier cache wholesale (vault open / root switch).
     pub fn load_vault_settings_cache(
         &self,

@@ -188,6 +188,8 @@ export const queries = {
     send(queryId("open_daily_note"), ...args),
   open_note: (...args: RequestArgs<CoreEndpoints["open_note"]["args"]>) =>
     send(queryId("open_note"), ...args),
+  open_note_with_rev: (...args: RequestArgs<CoreEndpoints["open_note_with_rev"]["args"]>) =>
+    send(queryId("open_note_with_rev"), ...args),
   open_vault: (...args: RequestArgs<CoreEndpoints["open_vault"]["args"]>) =>
     send(queryId("open_vault"), ...args),
   parse_calendar_content: (...args: RequestArgs<CoreEndpoints["parse_calendar_content"]["args"]>) =>
@@ -254,6 +256,8 @@ export const queries = {
     send(queryId("save_calendar"), ...args),
   save_canvas: (...args: RequestArgs<CoreEndpoints["save_canvas"]["args"]>) =>
     send(queryId("save_canvas"), ...args),
+  save_conflict_copy: (...args: RequestArgs<CoreEndpoints["save_conflict_copy"]["args"]>) =>
+    send(queryId("save_conflict_copy"), ...args),
   save_drawing: (...args: RequestArgs<CoreEndpoints["save_drawing"]["args"]>) =>
     send(queryId("save_drawing"), ...args),
   save_file_memento: (...args: RequestArgs<CoreEndpoints["save_file_memento"]["args"]>) =>
@@ -268,6 +272,8 @@ export const queries = {
     send(queryId("save_named_workspace"), ...args),
   save_note: (...args: RequestArgs<CoreEndpoints["save_note"]["args"]>) =>
     send(queryId("save_note"), ...args),
+  save_note_with_rev: (...args: RequestArgs<CoreEndpoints["save_note_with_rev"]["args"]>) =>
+    send(queryId("save_note_with_rev"), ...args),
   save_workspace_snapshot: (...args: RequestArgs<CoreEndpoints["save_workspace_snapshot"]["args"]>) =>
     send(queryId("save_workspace_snapshot"), ...args),
   search_content: (...args: RequestArgs<CoreEndpoints["search_content"]["args"]>) =>
