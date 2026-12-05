@@ -57,19 +57,17 @@ describe("clipboardService OS reads stay off the permission-gated web API", () =
     expect(navReadText).not.toHaveBeenCalled();
   });
 
-  it("readImage maps RGBA + dimensions from the host without touching navigator.clipboard.read", async () => {
+  it("readImage maps encoded image + MIME from the host without touching navigator.clipboard.read", async () => {
     platformClipboard.readImage.mockResolvedValue({
       data: new Uint8Array([1, 2, 3, 4]),
-      width: 1,
-      height: 1,
+      mime: "image/png",
     });
     const { clipboardService } = await import("./clipboardService");
 
     await expect(clipboardService.readImage()).resolves.toEqual({
-      kind: "rgba",
+      kind: "encoded",
       data: new Uint8Array([1, 2, 3, 4]),
-      width: 1,
-      height: 1,
+      mime: "image/png",
     });
     expect(navRead).not.toHaveBeenCalled();
   });

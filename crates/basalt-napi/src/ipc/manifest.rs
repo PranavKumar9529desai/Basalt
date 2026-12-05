@@ -320,7 +320,7 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     }),
     async_ep!("run_query", QueryArgs, basalt_tables::QueryResult, |st, a| commands::run_query(a.dql, st)),
     sync_ep!("save_attachment", SaveAttachmentArgs, commands::assets::SaveAttachmentResult, |st, a| {
-        commands::save_attachment(a.name, a.data, a.note_path, a.rgba, st)
+        commands::save_attachment(a.name, a.data, a.note_path, st)
     }),
     sync_ep!("save_base", SaveNoteArgs, commands::bases::SaveBaseResult, |st, a| {
         commands::save_base(a.path, a.content, st)

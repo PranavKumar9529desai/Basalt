@@ -211,7 +211,6 @@ describe("@workspace/editor subpath contract — documented entry points", () =>
 
     // Paste extension (apps/desktop PasteAsPicker + controller types).
     const paste = await import("@workspace/editor/paste-extension");
-    expect(paste.RGBA_PASTE_DIMS_TYPE).toBeDefined();
     expect(paste.FORMAT_PASTE_MARKER).toBe("application/x-basalt-format-paste");
     expect(paste.cleanPaste).toBeTypeOf("function");
 

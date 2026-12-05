@@ -45,7 +45,6 @@ import {
 } from "@workspace/commands";
 import {
   FORMAT_PASTE_MARKER,
-  RGBA_PASTE_DIMS_TYPE,
   SOURCE_URL_PASTE_MARKER,
 } from "@workspace/editor/paste-extension";
 import { useRenameSignalStore } from "../../features/editor";
@@ -102,17 +101,9 @@ async function routePaste(format: boolean): Promise<void> {
   if (image) {
     dt.items.add(
       new File([image.data as unknown as BlobPart], "pasted-image.png", {
-        type: "image/png",
+        type: image.mime,
       }),
     );
-    // Plugin path (Linux): raw RGBA pixels — ride the dimensions out of band
-    // so the save boundary can re-encode a real PNG.
-    if (image.kind === "rgba") {
-      dt.setData(
-        RGBA_PASTE_DIMS_TYPE,
-        JSON.stringify({ width: image.width, height: image.height }),
-      );
-    }
   }
   if (!text && !payload?.html && !image) return;
   view.focus();

@@ -198,8 +198,8 @@ export async function handleHostCommand(
     }
 
     case 'host_clipboard_read_image': {
-      // Normalise to raw RGBA + dimensions, which is what the save boundary
-      // expects (ADR-041). Encoded bytes would force a decode/encode cycle.
+      // Return the encoded clipboard image bytes + MIME directly rather than
+      // decoding to a raw bitmap (nativeImage.toBitmap() outputs BGRA, not RGBA).
       try {
         const items = await clipboard.read();
         for (const item of items) {
@@ -207,13 +207,11 @@ export async function handleHostCommand(
           if (!mime) continue;
           const blob = await item.getType(mime);
           if (!(blob instanceof Blob)) continue;
-          const image = nativeImage.createFromBuffer(Buffer.from(await blob.arrayBuffer()));
-          const size = image.getSize();
-          if (size.width === 0 || size.height === 0) continue;
+          const bytes = Buffer.from(await blob.arrayBuffer());
+          if (bytes.length === 0) continue;
           return {
-            rgba: toBase64(image.toBitmap()),
-            width: size.width,
-            height: size.height,
+            data: toBase64(bytes),
+            mime,
           };
         }
       } catch {

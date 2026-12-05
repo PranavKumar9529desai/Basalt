@@ -5,15 +5,13 @@ mod commands;
 mod dates;
 mod pipeline;
 
-pub use commands::{copy_attachment_from_path, save_attachment, RgbaSize};
+pub use commands::{copy_attachment_from_path, save_attachment};
 pub(crate) use dates::file_mtime_date;
 // The one write path for binary assets: paste materialization calls it so
 // placement, naming, extension and content-hash dedupe stay in one place.
 pub(crate) use pipeline::save_attachment_impl;
 
 // Keep the pipeline internals nameable from the shared test module below.
-#[cfg(test)]
-use commands::encode_rgba_png;
 #[cfg(test)]
 use dates::current_date;
 #[cfg(test)]
@@ -216,59 +214,6 @@ mod tests {
         assert_eq!(b.path, "_attachments/b/pic.png");
         assert!(root.join("_attachments/a/pic.png").exists());
         assert!(root.join("_attachments/b/pic.png").exists());
-    }
-
-    #[test]
-    fn encode_rgba_png_writes_a_decodable_png() {
-        // 2x2 RGBA: 16 bytes, red+green+blue+white.
-        let rgba = [
-            255u8, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 255,
-        ];
-        let png = encode_rgba_png(&rgba, 2, 2).unwrap();
-
-        // Ground truth: the result must be a real, decodable PNG — encoding
-        // to a decodable file is the whole point of the RGBA→PNG seam.
-        assert!(
-            png.starts_with(b"\x89PNG\r\n\x1a\n"),
-            "RGBA-encoded bytes must be a real PNG, got {:?}",
-            &png[..8.min(png.len())]
-        );
-        let decoded = image::load_from_memory(&png).expect("PNG must decode");
-        assert_eq!(decoded.width(), 2);
-        assert_eq!(decoded.height(), 2);
-    }
-
-    #[test]
-    fn encode_rgba_png_rejects_size_mismatch() {
-        // 3 bytes of RGBA for a 2x2 image (expects 16) → must fail rather
-        // than silently write a corrupt attachment.
-        let err = encode_rgba_png(&[0u8, 0, 0], 2, 2).unwrap_err();
-        assert!(err.to_string().contains("expects 16 bytes"), "{err}");
-    }
-
-    #[test]
-    fn save_impl_writes_real_png_for_rgba_paste() {
-        let (root, state) = temp_vault();
-
-        // Simulate the Linux clipboard path: raw RGBA pixels with dims, named
-        // "pasted-image.png". The saved file must be a genuine PNG on disk.
-        let rgba = vec![0u8, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255]; // 2x2 black
-        let png = encode_rgba_png(&rgba, 2, 2).unwrap();
-        let res = save_attachment_impl(
-            "pasted-image.png",
-            &png,
-            None,
-            &legacy("flat", "{original_name}"),
-            &root,
-            &state,
-        )
-        .unwrap();
-
-        let written = std::fs::read(root.join(&res.path)).unwrap();
-        assert!(
-            written.starts_with(b"\x89PNG\r\n\x1a\n"),
-            "saved rgba-paste file must be a real PNG (regression: raw RGBA was written before)"
-        );
     }
 
     #[test]

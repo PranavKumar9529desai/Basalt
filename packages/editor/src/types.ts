@@ -101,15 +101,10 @@ export interface FrontmatterFetch {
  * Save a pasted/dropped image into the vault. The feature layer owns the IPC
  * call; this package stays pure. Returns the vault-relative path of the saved
  * file (e.g. `"_attachments/image.png"`) or `null` to cancel the insert.
- *
- * `rgba` carries raw-pixel dimensions when the clipboard delivered the image
- * as RGBA (host clipboard on Linux) instead of encoded bytes — the host must
- * re-encode to PNG at the save boundary or a corrupt file is written.
  */
 export type OnPasteImageFn = (
   data: Uint8Array,
   filename: string,
-  rgba?: { width: number; height: number },
 ) => Promise<string | null>;
 
 /**

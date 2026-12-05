@@ -98,12 +98,10 @@ export function remapSnapshotForPaste(
 // OS clipboard payload.
 
 export interface PastePayload {
-  /** First image on the clipboard. `size` is set only when the bytes are raw
-   *  RGBA pixels (native plugin path); encoded images carry their own. */
+  /** First encoded image on the clipboard, if any. */
   image: {
     bytes: Uint8Array;
     name: string;
-    size?: { width: number; height: number };
   } | null;
   /** `file://` URIs or OS file paths (file-manager copies). */
   uris: string[];
@@ -116,7 +114,6 @@ export interface PasteOsReader {
   readText(): Promise<string>;
   readImage(): Promise<{
     bytes: Uint8Array;
-    size?: { width: number; height: number };
   } | null>;
   readUriList(): Promise<string[]>;
 }
@@ -153,7 +150,6 @@ const nativePasteOsReader: PasteOsReader = {
     if (!image) return null;
     return {
       bytes: image.data,
-      size: { width: image.width, height: image.height },
     };
   },
   readUriList: webReadUriList,
@@ -215,8 +211,6 @@ export type ExternalContent =
       kind: "image";
       name: string;
       bytes: Uint8Array;
-      /** Present when `bytes` are raw RGBA pixels (native clipboard path). */
-      size?: { width: number; height: number };
     }
   | { kind: "path"; path: string };
 
@@ -253,7 +247,6 @@ function externalFromPastePayload(p: PastePayload): ExternalContent[] {
       kind: "image",
       name: p.image.name,
       bytes: p.image.bytes,
-      size: p.image.size,
     });
   }
   if (p.uris.length > 0) items.push({ kind: "uri", uris: p.uris });

@@ -233,11 +233,10 @@ function fromBase64(base64: string): Uint8Array {
   return bytes;
 }
 
-/** RGBA pixels plus dimensions, normalised by the host's clipboard. */
+/** Encoded image bytes plus MIME type read from the OS clipboard. */
 export interface ClipboardImage {
   data: Uint8Array;
-  width: number;
-  height: number;
+  mime: string;
 }
 
 export const clipboard = {
@@ -324,9 +323,8 @@ export const clipboard = {
       const raw = expectSuccess(await hostCommands.host_clipboard_read_image());
       if (!raw) return null;
       return {
-        data: fromBase64(raw.rgba),
-        width: raw.width,
-        height: raw.height,
+        data: fromBase64(raw.data),
+        mime: raw.mime,
       };
     }
     try {
@@ -336,24 +334,15 @@ export const clipboard = {
         "image/png",
         "image/jpeg",
         "image/gif",
+        "image/webp",
         "image/tiff",
         "image/bmp",
       ].find((t) => item.types.includes(t));
       if (!mime) return null;
-      const bitmap = await createImageBitmap(await item.getType(mime));
-      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return null;
-      ctx.drawImage(bitmap, 0, 0);
-      const pixels = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+      const blob = await item.getType(mime);
       return {
-        data: new Uint8Array(
-          pixels.buffer,
-          pixels.byteOffset,
-          pixels.byteLength,
-        ),
-        width: bitmap.width,
-        height: bitmap.height,
+        data: new Uint8Array(await blob.arrayBuffer()),
+        mime,
       };
     } catch {
       return null;

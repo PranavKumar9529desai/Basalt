@@ -406,9 +406,6 @@ pub struct SaveAttachmentArgs {
     pub data: Vec<u8>,
     #[serde(default)]
     pub note_path: Option<String>,
-    #[ts(optional)]
-    #[serde(default)]
-    pub rgba: Option<crate::commands::assets::save::RgbaSize>,
 }
 
 #[derive(Debug, Deserialize, ts_rs::TS)]

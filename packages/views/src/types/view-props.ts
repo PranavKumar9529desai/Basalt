@@ -55,12 +55,8 @@ export type RenameResult =
   | { ok: false; error: string };
 
 /** An image read from the OS clipboard for view paste fallbacks. */
-export type PastedImageData =
-  | { kind: "encoded"; mime: string; data: Uint8Array }
-  | {
-      kind: "rgba";
-      mime: string;
-      data: Uint8Array;
-      width: number;
-      height: number;
-    };
+export type PastedImageData = {
+  kind: "encoded";
+  mime: string;
+  data: Uint8Array;
+};

@@ -190,13 +190,12 @@ describe("readPastePayload", () => {
     const withImage: PasteOsReader = {
       ...os,
       async readImage() {
-        return { bytes: new Uint8Array([1, 2, 3]), size: { width: 2, height: 1 } };
+        return { bytes: new Uint8Array([1, 2, 3]) };
       },
     };
     const payload = await readPastePayload(null, withImage);
     expect(payload.text).toBe("fallback text");
     expect(payload.image?.bytes).toEqual(new Uint8Array([1, 2, 3]));
-    expect(payload.image?.size).toEqual({ width: 2, height: 1 });
     // text/uri-list needs the async Clipboard API (a permission prompt), so it
     // is only probed when nothing else was on the clipboard.
     expect(payload.uris).toEqual([]);

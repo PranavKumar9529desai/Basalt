@@ -9,12 +9,8 @@
 
 import { clipboard, type ClipboardPayload } from "@workspace/platform";
 
-/** Clipboard image contents. The host yields raw RGBA pixels plus dimensions,
- *  which must be re-encoded to PNG before saving (ADR-041). The `encoded`
- *  variant exists for callers that surface bytes straight from Chromium. */
-type ReadImageResult =
-  | { kind: "encoded"; mime: string; data: Uint8Array }
-  | { kind: "rgba"; data: Uint8Array; width: number; height: number };
+/** Clipboard image contents — encoded bytes + MIME read from the OS clipboard. */
+type ReadImageResult = { kind: "encoded"; mime: string; data: Uint8Array };
 
 /** The paste flavours the host read, captured for the dev agent tooling. */
 async function osReadPayload(): Promise<ClipboardPayload> {
@@ -44,7 +40,7 @@ async function osWriteHtml(html: string, fallback: string): Promise<void> {
 async function osReadImage(): Promise<ReadImageResult | null> {
   const image = await clipboard.readImage();
   if (!image) return null;
-  return { kind: "rgba", data: image.data, width: image.width, height: image.height };
+  return { kind: "encoded", mime: image.mime, data: image.data };
 }
 
 async function osWriteImage(data: Uint8Array | ArrayBuffer): Promise<void> {

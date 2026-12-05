@@ -69,50 +69,15 @@ export function hasPasteContent(
   return false;
 }
 
-/** Turn a clipboard read into a File Excalidraw's paste handler accepts.
- *  Encoded bytes pass through with their MIME; planar RGBA pixels are
- *  re-encoded to PNG via a canvas (Decision B — done feature-locally). */
+/** Turn a clipboard read into a File Excalidraw's paste handler accepts. */
 export async function buildImageFile(read: PastedImageData): Promise<File> {
-  if (read.kind === "encoded") {
-    return new File(
-      [read.data as unknown as BlobPart],
-      `pasted-image.${imageExtension(read.mime)}`,
-      {
-        type: read.mime,
-      },
-    );
-  }
-  return await encodeRgbaToPngFile(read.data, read.width, read.height);
-}
-
-async function encodeRgbaToPngFile(
-  rgba: Uint8Array,
-  width: number,
-  height: number,
-): Promise<File> {
-  const canvas = document.createElement("canvas");
-  const pixelCount = width * height;
-  if (rgba.length < pixelCount * 4) {
-    throw new Error("Clipboard RGBA buffer is shorter than its dimensions");
-  }
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext("2d");
-  if (!context) {
-    throw new Error(
-      "Canvas 2D context unavailable — cannot encode pasted image",
-    );
-  }
-  const imageData = context.createImageData(width, height);
-  imageData.data.set(rgba);
-  context.putImageData(imageData, 0, 0);
-  const blob = await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(
-      (b) => (b ? resolve(b) : reject(new Error("Canvas PNG encode failed"))),
-      "image/png",
-    );
-  });
-  return new File([blob], "pasted-image.png", { type: "image/png" });
+  return new File(
+    [read.data as unknown as BlobPart],
+    `pasted-image.${imageExtension(read.mime)}`,
+    {
+      type: read.mime,
+    },
+  );
 }
 
 /** Re-inject a File as a synthetic `paste` ClipboardEvent on `document` — the

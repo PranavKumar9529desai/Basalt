@@ -360,15 +360,7 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
       readPasteImage: async (): Promise<PastedImageData | null> => {
         const read = await clipboardService.readImage();
         if (!read) return null;
-        return read.kind === "encoded"
-          ? { kind: "encoded", mime: read.mime, data: read.data }
-          : {
-              kind: "rgba",
-              mime: "image/png",
-              data: read.data,
-              width: read.width,
-              height: read.height,
-            };
+        return { kind: "encoded", mime: read.mime, data: read.data };
       },
     }),
     [

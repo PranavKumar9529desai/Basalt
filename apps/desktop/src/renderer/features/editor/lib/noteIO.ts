@@ -333,7 +333,6 @@ export function createNoteIO({
     async onPasteImage(
       data: Uint8Array,
       filename: string,
-      rgba?: { width: number; height: number },
     ): Promise<string | null> {
       // A paste of raw bytes still owns the paste surface: the previous
       // paste's provenance and warnings must not survive it.
@@ -345,7 +344,6 @@ export function createNoteIO({
             name: filename,
             data: Array.from(data),
             note_path: notePath,
-            rgba: rgba ?? undefined,
           })
           .then(expectSuccess);
         void refreshTree?.();

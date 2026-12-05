@@ -23,7 +23,7 @@ export interface HostEndpoints {
   host_clipboard_write_html: { args: { html: string; fallback?: string }; result: void };
   host_clipboard_read_image: {
     args: Record<string, never>;
-    result: { rgba: string; width: number; height: number } | null;
+    result: { data: string; mime: string } | null;
   };
   host_clipboard_read_payload: {
     args: Record<string, never>;

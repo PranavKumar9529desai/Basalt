@@ -132,7 +132,7 @@ resolveAsset?, parseFrontmatter? }` — optional faceted callbacks. See
 | `/table-mutations`  | `insertRowAbove/insertRowBelow/deleteRow/insertColumnLeft/insertColumnRight/deleteColumn`      |
 | `/table-navigation` | `tablePositionAtCursor`                                                                        |
 | `/task-signifiers`  | `parseTaskSignifiers`, `cycleStatus`, `statusToCheckboxChar`, `statusFromCheckboxChar`         |
-| `/paste-extension`  | `cleanPaste`, `RGBA_PASTE_DIMS_TYPE`, `FORMAT_PASTE_MARKER`, `PasteRichChoice`                 |
+| `/paste-extension`  | `cleanPaste`, `FORMAT_PASTE_MARKER`, `PasteRichChoice`                                         |
 | `/live-preview`     | `livePreviewField`, `getBlockWidgetModel`                                                      |
 | `/types`            | `EditorConfig`, `FrontmatterModel`, `FetchLinksFn`, `FetchTagsFn`, paste/frontmatter types     |
 | `/active-editor`    | `findActiveMarkdownEditor`                                                                     |
