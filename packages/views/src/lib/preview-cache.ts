@@ -275,7 +275,8 @@ export function loadDocumentPreview({
   const cached = contentCache.get(key);
   if (cached) return Promise.resolve(cached);
 
-  const existing = inFlightLoads.get(key);
+  const inFlightKey = `${key}\0${leafKind ?? ""}`;
+  const existing = inFlightLoads.get(inFlightKey);
   if (existing) return existing;
 
   const classified = classifyPreviewEntry(path, leafKind);
@@ -328,9 +329,9 @@ export function loadDocumentPreview({
       };
     }
   })().finally(() => {
-    inFlightLoads.delete(key);
+    inFlightLoads.delete(inFlightKey);
   });
 
-  inFlightLoads.set(key, promise);
+  inFlightLoads.set(inFlightKey, promise);
   return promise;
 }

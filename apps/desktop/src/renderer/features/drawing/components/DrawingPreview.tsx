@@ -8,6 +8,7 @@ import { HighlightedText } from "@workspace/ui/components/palette-shell";
 export interface DrawingPreviewProps {
   path: string;
   variant?: "full" | "compact";
+  version?: string;
   query?: string;
   matchText?: string;
   matchLine?: number;
@@ -23,6 +24,7 @@ const previewCache = new Map<string, string>();
 export function DrawingPreview({
   path,
   variant = "full",
+  version = "",
   matchText,
   query = "",
 }: DrawingPreviewProps) {
@@ -38,9 +40,9 @@ export function DrawingPreview({
     return () => observer.disconnect();
   }, []);
 
-  // The cache key includes the theme mode: a light-mode and a dark-mode SVG
-  // of the same drawing are different values.
-  const cacheKey = `${themeMode}:${path}`;
+  // The cache key includes theme mode and version so edits on disk invalidate
+  // the rendered SVG.
+  const cacheKey = `${themeMode}:${path}:${version}`;
   const {
     value: svgHtml,
     loading,

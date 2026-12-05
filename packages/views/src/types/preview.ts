@@ -5,6 +5,7 @@ export type PreviewVariant = "full" | "compact";
 export interface PreviewRenderProps {
   path: string;
   variant?: PreviewVariant;
+  version?: string;
   query?: string;
   matchLine?: number;
   matchText?: string;

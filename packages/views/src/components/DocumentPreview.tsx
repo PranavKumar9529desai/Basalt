@@ -176,9 +176,13 @@ export function DocumentPreview({
     return buildLoadedPreview(classification.viewType, rawContent);
   }, [rawContent, classification]);
 
-  const [asyncLoaded, setAsyncLoaded] = useState<LoadedDocumentPreview | null>(
-    () => getCachedDocumentPreview(cacheKey) ?? null,
-  );
+  const [asyncLoaded, setAsyncLoaded] = useState<{
+    key: string;
+    value: LoadedDocumentPreview;
+  } | null>(() => {
+    const cached = getCachedDocumentPreview(cacheKey);
+    return cached ? { key: cacheKey, value: cached } : null;
+  });
 
   useEffect(() => {
     if (coverImageSrc || classification.kind !== "document" || callerLoaded) {
@@ -186,17 +190,17 @@ export function DocumentPreview({
     }
     const cached = getCachedDocumentPreview(cacheKey);
     if (cached) {
-      setAsyncLoaded(cached);
+      setAsyncLoaded({ key: cacheKey, value: cached });
       return;
     }
     if (classification.viewType === "drawing") {
-      setAsyncLoaded(buildLoadedPreview("drawing", ""));
+      setAsyncLoaded({ key: cacheKey, value: buildLoadedPreview("drawing", "") });
       return;
     }
     let cancelled = false;
     void loadDocumentPreview({ path, version, leafKind, services }).then(
       (result) => {
-        if (!cancelled) setAsyncLoaded(result);
+        if (!cancelled) setAsyncLoaded({ key: cacheKey, value: result });
       },
     );
     return () => {
@@ -255,7 +259,11 @@ export function DocumentPreview({
     return <AssetBadgePlaceholder badge={classification.badge} />;
   }
 
-  const loaded = callerLoaded ?? asyncLoaded;
+  const resolvedAsync =
+    asyncLoaded?.key === cacheKey
+      ? asyncLoaded.value
+      : (getCachedDocumentPreview(cacheKey) ?? null);
+  const loaded = callerLoaded ?? resolvedAsync;
   if (!loaded) {
     return <LoadingPlaceholder variant={variant} />;
   }
@@ -277,6 +285,7 @@ export function DocumentPreview({
             key={path}
             path={path}
             variant={variant}
+            version={version}
             query={focus?.query}
             matchLine={focus?.matchLine}
             matchText={focus?.matchText}

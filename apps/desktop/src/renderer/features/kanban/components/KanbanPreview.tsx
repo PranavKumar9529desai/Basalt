@@ -75,7 +75,9 @@ export function KanbanPreview({
 
   const empty = rawContent != null && rawContent.trim() === "";
 
-  if (error || empty) {
+  const visibleLanes = board?.lanes.slice(0, 3) ?? [];
+
+  if (error || empty || (board && variant === "compact" && visibleLanes.length === 0)) {
     if (variant === "compact") {
       return (
         <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 p-3 text-[var(--sat-text-faint)]">
@@ -109,15 +111,6 @@ export function KanbanPreview({
   }
 
   if (variant === "compact") {
-    const visibleLanes = board.lanes.slice(0, 3);
-    if (visibleLanes.length === 0) {
-      return (
-        <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 p-3 text-[var(--sat-text-faint)]">
-          <Icon name="table-off" className="size-6 opacity-40" />
-          <span className="sat-type-micro">Empty board</span>
-        </div>
-      );
-    }
     return (
       <div className="flex h-full w-full items-stretch gap-1.5 overflow-hidden p-2">
         {visibleLanes.map((lane, laneIndex) => {
