@@ -205,10 +205,11 @@ pub fn prepare_delete_paths(
             let rel = relative_vault_path(abs, &vault_root)?;
             let is_dir = is_target_dir(abs, &rel, &vault);
             let mut self_write_paths = Vec::new();
+            let mut seen_self_writes = HashSet::new();
             let mut text_leaves = Vec::new();
             let mut seen_leaves = HashSet::new();
 
-            if abs.symlink_metadata().is_ok() {
+            if abs.symlink_metadata().is_ok() && seen_self_writes.insert(abs.clone()) {
                 self_write_paths.push(abs.clone());
             }
             if is_dir {
@@ -219,10 +220,12 @@ pub fn prepare_delete_paths(
                     &mut text_leaves,
                     &mut seen_leaves,
                 )?;
+                self_write_paths.retain(|p| seen_self_writes.insert(p.clone()));
                 let prefix = format!("{rel}/");
                 for path in vault.paths_under(&rel) {
                     let note_abs = vault_root.join(&path);
-                    if note_abs.symlink_metadata().is_ok() {
+                    if note_abs.symlink_metadata().is_ok() && seen_self_writes.insert(note_abs.clone())
+                    {
                         self_write_paths.push(note_abs.clone());
                     }
                     if is_recovery_text_leaf(&path) && seen_leaves.insert(path.clone()) {
@@ -234,7 +237,9 @@ pub fn prepare_delete_paths(
                 for asset in vault.asset_index.all() {
                     if asset.path == rel || asset.path.starts_with(&prefix) {
                         let asset_abs = vault_root.join(&asset.path);
-                        if asset_abs.symlink_metadata().is_ok() {
+                        if asset_abs.symlink_metadata().is_ok()
+                            && seen_self_writes.insert(asset_abs.clone())
+                        {
                             self_write_paths.push(asset_abs);
                         }
                     }

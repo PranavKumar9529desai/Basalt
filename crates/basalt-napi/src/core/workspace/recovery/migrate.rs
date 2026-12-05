@@ -151,14 +151,14 @@ fn recompute_index_for_path(
         if !key_str.starts_with(&prefix) {
             break;
         }
-        if split_version_key(key_str).is_none_or(|(key_path, _)| key_path != path) {
+        let Some((key_path, row_ts)) = split_version_key(key_str) else {
+            continue;
+        };
+        if key_path != path {
             continue;
         }
         let header = decode_row_header(value.value())?;
         remaining += 1;
-        let row_ts = split_version_key(key_str)
-            .map(|(_, ts)| ts)
-            .unwrap_or(header.timestamp);
         if row_ts >= latest_ts {
             latest_ts = row_ts;
             latest_size = header.body_len;

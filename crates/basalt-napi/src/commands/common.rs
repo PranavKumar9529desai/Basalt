@@ -419,3 +419,29 @@ pub(crate) fn atomic_write_file(path: &Path, content: &str) -> std::io::Result<(
     temp.persist(path).map_err(|e| e.error)?;
     Ok(())
 }
+
+pub(crate) fn missing_restore_parents(file: &Path, vault_root: &Path) -> AppResult<Vec<PathBuf>> {
+    let parent = file
+        .parent()
+        .ok_or_else(|| AppError::Validation("restored file has no parent directory".to_string()))?;
+    let mut existing = parent;
+    while !existing.exists() {
+        existing = existing.parent().ok_or_else(|| {
+            AppError::Validation("restored file parent is outside the vault".to_string())
+        })?;
+    }
+    let existing =
+        basalt_types::path_utils::canonicalize(existing).map_err(AppError::InvalidVaultPath)?;
+    ensure_inside_vault(&existing, vault_root)?;
+
+    let mut to_create = Vec::new();
+    let mut curr = parent;
+    while curr != existing {
+        to_create.push(curr.to_path_buf());
+        curr = curr.parent().ok_or_else(|| {
+            AppError::Validation("restored file parent is outside the vault".to_string())
+        })?;
+    }
+    to_create.reverse();
+    Ok(to_create)
+}
