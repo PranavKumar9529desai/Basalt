@@ -10,6 +10,7 @@
  * Only `cdp.ts` speaks the protocol; this module composes its calls.
  */
 import type { Cdp } from "./cdp";
+import { editorPerfGate, type PerfGateContext } from "./editorPerfGate";
 
 type Args = Record<string, unknown>;
 
@@ -352,9 +353,18 @@ export async function reactProbe(cdp: Cdp, args: Args): Promise<unknown> {
 }
 
 /** Dispatch a cdp-runtime tool by catalog name. Called by `session.tryCall`. */
-export async function runCdpTool(name: string, cdp: Cdp, args: Args): Promise<unknown> {
+export async function runCdpTool(
+  name: string,
+  cdp: Cdp,
+  args: Args,
+  ctx?: PerfGateContext,
+): Promise<unknown> {
   if (name === "frame_probe") return frameProbe(cdp, args);
   if (name === "paint_probe") return paintProbe(cdp, args);
   if (name === "react_probe") return reactProbe(cdp, args);
+  if (name === "editor_perf_gate") {
+    if (!ctx) throw new Error("editor_perf_gate requires a session context");
+    return editorPerfGate(cdp, args, ctx);
+  }
   throw new Error(`"${name}" is not a CDP tool; its implementation lives in the renderer`);
 }

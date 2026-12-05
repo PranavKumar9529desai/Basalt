@@ -25,17 +25,20 @@ function attachedView() {
  * armed. Mirrors the `dev:lens` command body (attach + replay), so the two
  * paths cannot diverge.
  */
-export function lensArm(args: { on: boolean }): unknown {
+export function lensArm(args: { on: boolean; reset?: boolean }): unknown {
   if (args.on) {
     const view = attachedView();
     if (!view) throw new Error("lens_arm: no editor view; open a note, then retry");
     lens.attach(view);
     lens.replay.start();
+    if (args.reset === true) {
+      lens.reset();
+    }
   } else {
     lens.detach();
     lens.replay.stop();
   }
-  return { attached: lens.isAttached() };
+  return { attached: lens.isAttached(), reset: args.on && args.reset === true };
 }
 
 /** Divide the rebuild counters by the keystrokes Lens actually observed, so a

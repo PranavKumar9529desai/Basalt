@@ -4,7 +4,7 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { arg, flag } from "./args";
 import { connect } from "./cdp";
-import { readRuntimeMarker } from "./runtime";
+import { readRuntimeMarker, removeRuntimeMarker, type BasaltRuntimeMarker, isPidAlive } from "./runtime";
 import { waitForRegistry } from "./session";
 import {
   copyVaultReflink,
@@ -14,6 +14,7 @@ import {
   getBaseDevRuntimeDir,
   getAvailablePort,
   getDevInstanceLogPath,
+  isPortAvailable,
   readDevInstanceMarker,
   removeDevInstanceMarker,
   resolveDefaultSourceVault,
@@ -25,7 +26,6 @@ import {
   listAllDevRuntimeDirs,
   resolveActiveInstance,
 } from "./instance";
-import { isPidAlive } from "./runtime";
 
 /** Chromium V8 switch applied by Electron main before `app.whenReady()`.
  *  Agent dev instances are automated tooling, so GC stays available to the
@@ -45,12 +45,47 @@ function printTail(filePath: string, lineCount = 30): void {
   }
 }
 
+async function stopOrphanRuntime(
+  userDataDir: string,
+  runtime: BasaltRuntimeMarker,
+): Promise<void> {
+  if (isPidAlive(runtime.pid)) {
+    try {
+      process.kill(runtime.pid, "SIGTERM");
+    } catch {
+      // Ignore
+    }
+    const deadline = Date.now() + 3_000;
+    while (Date.now() < deadline) {
+      if (!isPidAlive(runtime.pid)) break;
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    if (isPidAlive(runtime.pid)) {
+      try {
+        process.kill(runtime.pid, "SIGKILL");
+      } catch {
+        // Ignore
+      }
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  }
+  removeRuntimeMarker(userDataDir, runtime.pid);
+  const portDeadline = Date.now() + 2_000;
+  while (Date.now() < portDeadline) {
+    const cdpFree = !runtime.cdpPort || (await isPortAvailable(runtime.cdpPort));
+    const viteFree = !runtime.vitePort || (await isPortAvailable(runtime.vitePort));
+    if (cdpFree && viteFree) break;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
+
 async function startDevInstance(): Promise<void> {
   const worktree = findWorktreeRoot(arg("worktree"));
   const slug =
     path.basename(worktree).toLowerCase().replace(/[^a-z0-9]/g, "-").replace(/-+/g, "-") ||
     "basalt";
   const instanceId = arg("id") ?? slug;
+  const replace = flag("replace");
 
   // Check collision
   const existing = readDevInstanceMarker(worktree, instanceId);
@@ -60,14 +95,43 @@ async function startDevInstance(): Promise<void> {
       (existing.wrapperPid && isPidAlive(existing.wrapperPid)) ||
       (existing.pgid && isPidAlive(Math.abs(existing.pgid)));
     if (isAlive) {
+      if (replace) {
+        console.log(`[agent:dev] Replacing active dev instance "${instanceId}"...`);
+        const stopRes = await stopDevInstance(existing, { force: true, keep: flag("keep") });
+        if (!stopRes.success) {
+          console.error(`[agent:dev] Error replacing "${instanceId}": ${stopRes.error}`);
+          process.exit(1);
+        }
+      } else {
+        console.error(
+          `[agent:dev] Error: Dev instance "${instanceId}" is already active in ${worktree}. ` +
+            `Use --replace to recycle it, --id for a distinct instance, or --stop --id ${instanceId}.`,
+        );
+        process.exit(1);
+      }
+    } else {
+      // Clean up stale marker
+      removeDevInstanceMarker(worktree, instanceId);
+    }
+  }
+
+  // Setup directories early to catch unmarked processes holding userDataDir
+  const runtimeDir = getBaseDevRuntimeDir(instanceId);
+  const userDataDir = path.join(runtimeDir, "user-data");
+  const activeRuntime = readRuntimeMarker(userDataDir);
+  if (activeRuntime && isPidAlive(activeRuntime.pid)) {
+    if (replace) {
+      console.log(
+        `[agent:dev] Stopping unmarked process (PID ${activeRuntime.pid}, mode ${activeRuntime.mode}) holding ${userDataDir}...`,
+      );
+      await stopOrphanRuntime(userDataDir, activeRuntime);
+    } else {
       console.error(
-        `[agent:dev] Error: Dev instance "${instanceId}" is already active in ${worktree}. ` +
-          `Use --id to start a distinct instance or stop the existing one with: bun run agent:dev --stop --id ${instanceId}`,
+        `[agent:dev] Error: Active process PID ${activeRuntime.pid} (mode ${activeRuntime.mode}) holds ${userDataDir}. ` +
+          `Run "bun run agent:dev --replace" to recycle it.`,
       );
       process.exit(1);
     }
-    // Clean up stale marker
-    removeDevInstanceMarker(worktree, instanceId);
   }
 
   // Allocate ports
@@ -77,9 +141,6 @@ async function startDevInstance(): Promise<void> {
     cdpPort = await getAvailablePort();
   }
 
-  // Setup directories
-  const runtimeDir = getBaseDevRuntimeDir(instanceId);
-  const userDataDir = path.join(runtimeDir, "user-data");
   const dataDir = path.join(runtimeDir, "data");
   const configDir = path.join(runtimeDir, "config");
   const cacheDir = path.join(runtimeDir, "cache");
@@ -242,14 +303,33 @@ async function handleStop(): Promise<void> {
   const worktree = findWorktreeRoot(arg("worktree"));
   const explicitId = arg("id");
   const resolution = resolveActiveInstance(worktree, explicitId);
+  const force = flag("force");
   if (!resolution.marker) {
+    const slug =
+      path.basename(worktree).toLowerCase().replace(/[^a-z0-9]/g, "-").replace(/-+/g, "-") ||
+      "basalt";
+    const fallbackId = explicitId ?? slug;
+    const fallbackUserData = path.join(getBaseDevRuntimeDir(fallbackId), "user-data");
+    const orphan = readRuntimeMarker(fallbackUserData);
+    if (orphan && isPidAlive(orphan.pid)) {
+      if (force) {
+        console.log(`[agent:dev] Stopping unmarked runtime PID ${orphan.pid} (${fallbackId})...`);
+        await stopOrphanRuntime(fallbackUserData, orphan);
+        console.log(`[agent:dev] Stopped unmarked runtime PID ${orphan.pid}.`);
+        return;
+      }
+      console.error(
+        `[agent:dev] Error: Unmarked runtime PID ${orphan.pid} (mode ${orphan.mode}) is running for "${fallbackId}". ` +
+          `Pass --stop --force or --replace to stop it.`,
+      );
+      process.exit(1);
+    }
     console.error(
       `[agent:dev] Error: ${resolution.error ?? `No active dev instance found in ${worktree}.`}`,
     );
     process.exit(1);
   }
 
-  const force = flag("force");
   const keep = flag("keep");
 
   console.log(`[agent:dev] Stopping dev instance "${resolution.marker.id}"...`);

@@ -1,6 +1,6 @@
 ---
 name: basalt-agent-tools
-description: "Inspect the running Basalt app from a terminal: agent:doctor, agent:list, agent:call, agent:profile, agent:witness. Use for app state, editor structure, CPU/DOM cost, and video for human review instead of writing CDP scripts or dumping the DOM."
+description: "Inspect and control the running Basalt app from a terminal: agent:dev --replace, agent:doctor, agent:list, agent:call, agent:screenshot, agent:profile, agent:witness. Use for app state, layout audits, editor structure/perf gates, CPU/DOM cost, and screenshots/video instead of writing CDP scripts or dumping the DOM."
 ---
 
 # Driving the running app with agent tools
@@ -22,11 +22,13 @@ replies never arrive. Freeze triage is a separate workflow (main-process
 ## Commands
 
 ```bash
-bun run agent:dev      # launch an isolated dev instance detached (or --stop, --status, --prune)
-bun run agent:doctor   # environment verdict; each red line names its fix
-bun run agent:list     # catalog + schemas (--json for machines)
+bun run agent:dev [--replace]  # launch or replace isolated dev instance (or --stop, --status, --prune)
+bun run agent:stop             # stop the active isolated dev instance
+bun run agent:doctor           # environment verdict; each red line names its fix
+bun run agent:list             # catalog + schemas (--json for machines)
 bun run agent:call <tool> '<json-args>'
-bun run agent:run <script.ts>   # several probes, one connection, one verdict
+bun run agent:run <script.ts>  # several probes, one connection, one verdict
+bun run agent:screenshot [--surface quick-switcher] [--out path.png]
 bun run agent:profile --tool cpu|dom|layout --ms 2000   # CDP cost capture
 bun run agent:witness --out /tmp/basalt-witness --seconds 5   # video for review
 ```
@@ -61,10 +63,14 @@ command — run it before hand-rolling that loop again.
 
 ## Current tools
 
-`app_state`, `list_tabs`, `note_open`, `tab_activate`, `tab_close`, `editor_state`
-(workspace shape and the active editor), `workspace_chrome` (measured region
-boxes, header slot order, dock-toggle host, tab width limits, leaf-title
-alignment), `tab_reflow_probe` (per-frame pill geometry around a tab close, open
+`app_state`, `ui_state` (open overlays, side dock state/widths, focused element),
+`list_tabs`, `note_open`, `tab_activate`, `tab_close`, `editor_state`,
+`quick_switcher`, `command_palette`, `command_execute` (run any registered command id),
+`vault_fixture` (seed/cleanup deterministic notes under `_agent_fixtures/`),
+`layout_audit` (programmatic horizontal overflow, bleed, zero-size control,
+overlapping row, and line-wrap counts on a named surface),
+`workspace_chrome` (measured region boxes, header slot order, dock-toggle host,
+tab width limits, leaf-title alignment), `tab_reflow_probe` (per-frame pill geometry around a tab close, open
 or reorder: displaced samples, change frames, survivor samples, closing-overlay
 lifetime and WAAPI counts — zero under reduced motion),
 `read_note` (the app's cached copy +
@@ -82,6 +88,10 @@ phase spans, and per-spec widget rebuild-vs-reuse),
 text + atomicity, overlapping replaces), `preview_reflow` (blurred-vs-focused
 layout geometry), `editor_select` (caret by line/column, focus/blur),
 `editor_move` (one real keypress, caret before/after in pixels),
+`editor_type` (real CM6 text insertion/paste/replace-line),
+`editor_scroll` (viewport scroll to top/middle/bottom/line/delta across N frames),
+`editor_dom_audit` (live CM6 height drift, widget leaks, focus traps, scroll overflow, preview overlaps),
+`editor_perf_gate` (compound typing-burst/fast-scroll/tab-switch/fold-toggle perf scorecard),
 `context_menu_open` (open the editor context menu through the editor's own
 handler — no pointer, no synthesized click), `vault_switch` (the orchestrated
 vault switch: flush, set_vault, rehydrate), `graph_open` and `graph_state`
@@ -152,12 +162,13 @@ is for the final visual sign-off.
 ### Seeing a surface, not just its state
 
 When the question is "what does this look like", open the surface with a tool and
-shoot it: `scripts/agent/screenshot.ts` owns `Page.captureScreenshot`, so a
-scenario is a few lines instead of a hand-written protocol script.
+shoot it: `bun run agent:screenshot --surface <name>` (or `scripts/agent/screenshot.ts`
+in scenarios) captures a cropped 2x PNG of any named surface in one call.
 
 ```bash
-bun run agent:call context_menu_open '{"selectWord":true}'
-bun run agent:run scripts/agent/scenarios/context-menu-shot.ts --out /tmp/menu.png
+bun run agent:call quick_switcher '{"open":true,"query":"long"}'
+bun run agent:call layout_audit '{"surface":"quick-switcher"}'
+bun run agent:screenshot --surface quick-switcher --out /tmp/quick-switcher.png
 ```
 
 The scenario is `context-menu-shot.ts` itself — it opens the menu through the

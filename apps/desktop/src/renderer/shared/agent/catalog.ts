@@ -5,11 +5,7 @@
  * docs check all read one table (see `scripts/agent/README.md`). Groups with
  * large schemas live in `toolSpecs/` and are composed here.
  */
-import { BASES_TOOL_SPECS } from "./toolSpecs/bases";
-import { CANVAS_TOOL_SPECS } from "./toolSpecs/canvas";
-import { GRAPH_TOOL_SPECS } from "./toolSpecs/graph";
-import { RECOVERY_TOOL_SPECS } from "./toolSpecs/recovery";
-import { TAB_MOTION_TOOL_SPECS } from "./toolSpecs/tabMotion";
+import { EXTRA_TOOL_SPECS } from "./toolSpecs";
 /** Where a tool executes: in the renderer, or in the CLI over CDP (metrics/tracing). */
 export type ToolRuntime = "renderer" | "cdp";
 
@@ -68,7 +64,6 @@ const debugWrite = (): ToolAnnotations => ({
 });
 
 export const AGENT_TOOLS: readonly AgentToolSpec[] = [
-  ...BASES_TOOL_SPECS,
   {
     name: "note_open",
     description:
@@ -374,6 +369,7 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
       type: "object",
       properties: {
         on: { type: "boolean", description: "true attaches, false detaches." },
+        reset: { type: "boolean", description: "Reset counters after attaching." },
       },
       required: ["on"],
       additionalProperties: false,
@@ -467,7 +463,6 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
     runtime: "renderer",
     mutating: false,
   },
-  ...TAB_MOTION_TOOL_SPECS,
   {
     name: "react_probe",
     description:
@@ -489,7 +484,5 @@ export const AGENT_TOOLS: readonly AgentToolSpec[] = [
     runtime: "cdp",
     mutating: false,
   },
-  ...CANVAS_TOOL_SPECS,
-  ...GRAPH_TOOL_SPECS,
-  ...RECOVERY_TOOL_SPECS,
+  ...EXTRA_TOOL_SPECS,
 ];

@@ -3,6 +3,7 @@
  * `agent:doctor | list | call | witness` — the one agent CLI door.
  * Agents use this instead of writing CDP: exit 0 usable, 1 tool failure, 2 env not ready.
  */
+import path from "node:path";
 import { connect, type Cdp } from "./cdp";
 import { arg, flag, positionals } from "./args";
 import { findActiveRuntime } from "./runtime";
@@ -13,6 +14,8 @@ import {
   resolveAgentPort,
   waitForRegistry,
 } from "./session";
+import { resolveArtifactPath } from "./instance";
+import { captureSurface, SCREENSHOT_SURFACES } from "./screenshot";
 import type { AgentToolSpec } from "../../apps/desktop/src/renderer/shared/agent/catalog";
 import {
   capStopMessage,
@@ -244,11 +247,77 @@ async function witness(): Promise<number> {
   }
 }
 
+async function screenshot(): Promise<number> {
+  const surface = arg("surface") ?? "window";
+  if (!(SCREENSHOT_SURFACES as readonly string[]).includes(surface)) {
+    console.error(
+      `agent:screenshot: unknown surface "${surface}"; valid: ${SCREENSHOT_SURFACES.join(", ")}`,
+    );
+    return 1;
+  }
+  const defaultScale = surface === "window" ? "1" : "2";
+  const scale = Number(arg("scale", defaultScale));
+  const margin = Number(arg("margin", "12"));
+  if (!Number.isFinite(scale) || scale <= 0) {
+    console.error("agent:screenshot: --scale must be a positive number");
+    return 1;
+  }
+  if (!Number.isFinite(margin) || margin < 0) {
+    console.error("agent:screenshot: --margin must be a non-negative number");
+    return 1;
+  }
+  const activeInstance = getActiveDevInstance(arg("instance"));
+  const out =
+    arg("out") ||
+    (activeInstance
+      ? path.join(activeInstance.artifactDir, `${surface}.png`)
+      : resolveArtifactPath(`screenshot-${surface}.png`));
+
+  const session = await openSession({ port: port() }).catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    return null;
+  });
+  if (!session) return 2;
+
+  try {
+    await session.cdp.send("Page.bringToFront").catch(() => undefined);
+    await session.cdp.evaluate(
+      `new Promise((resolve) => {
+        let done = false;
+        const fin = () => { if (!done) { done = true; resolve(true); } };
+        requestAnimationFrame(fin);
+        setTimeout(fin, 80);
+      })`,
+      { awaitPromise: true, timeoutMs: 2_000 },
+    );
+    const result = await captureSurface(session.cdp, surface, out, { scale, margin });
+    if (flag("json")) {
+      console.log(JSON.stringify({ ...result, surface, scale }, null, 2));
+    } else {
+      console.log(
+        `wrote ${result.path} (${result.bytes} B, ${Math.round(result.clip.width)}x${Math.round(result.clip.height)} @${scale}x, surface ${surface})`,
+      );
+    }
+    return 0;
+  } catch (error) {
+    console.error(`agent:screenshot: ${error instanceof Error ? error.message : String(error)}`);
+    return 1;
+  } finally {
+    session.close();
+  }
+}
+
 const command = process.argv[2];
-const runners: Record<string, () => Promise<number>> = { doctor, list, call, witness };
+const runners: Record<string, () => Promise<number>> = {
+  doctor,
+  list,
+  call,
+  screenshot,
+  witness,
+};
 const runner = command === undefined ? undefined : runners[command];
 if (!runner) {
-  console.error("usage: bun scripts/agent/ctl.ts <doctor|list|call|witness> [args]");
+  console.error("usage: bun scripts/agent/ctl.ts <doctor|list|call|screenshot|witness> [args]");
   process.exit(1);
 }
 process.exit(await runner());

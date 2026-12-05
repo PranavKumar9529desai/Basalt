@@ -61,10 +61,12 @@ descriptions.
 ## 60-second start
 
 ```bash
-bun run agent:dev         # start isolated dev instance detached (auto-discovered)
+bun run agent:dev [--replace] # start or replace isolated dev instance detached
+bun run agent:stop        # stop the active isolated dev instance
 bun run agent:doctor      # can I use the tools? exits 2 with the fix when it cannot
 bun run agent:list        # what can I call, with schemas (`--json` for machines)
 bun run agent:call app_state '{}'
+bun run agent:screenshot [--surface quick-switcher] [--out path.png]
 bun run agent:run scripts/agent/scenarios/editor-reveal.ts   # many probes, one verdict
 bun run agent:witness --out /tmp/basalt-witness --seconds 5   # video for a human to review
 ```
@@ -146,12 +148,23 @@ bun run agent:run scripts/agent/scenarios/editor-lens-probe.ts [--note path.md]
 ### Screenshots
 
 A picture is script-side protocol work — tools run inside the renderer and cannot
-capture their own frame. `./screenshot.ts` is the still-capture helper:
+capture their own frame. `./screenshot.ts` and `bun run agent:screenshot` own still capture:
+
+```bash
+bun run agent:screenshot --surface quick-switcher --out /tmp/quick-switcher.png
+```
 
 ```ts
-import { captureElement } from "../screenshot";
+import { captureElement, captureSurface } from "../screenshot";
 const shot = await captureElement(api.cdp, '[role="menu"]', "/tmp/menu.png", { scale: 2 });
 ```
+
+`scenarios/quick-switcher-wrap.ts` seeds a long-filename fixture via `vault_fixture`,
+opens Quick Switcher, runs `layout_audit`, and captures the cropped surface PNG.
+`scenarios/surface-layout-audit.ts` audits `workspace`, `tab-bar`, `quick-switcher`,
+`command-palette`, and `settings` for horizontal overflow, bleed, and overlapping rows.
+`scenarios/editor-perf-gate.ts` runs `editor_perf_gate` against a deterministic fixture
+(`large-markdown` or `heavy-widgets`) for `typing-burst` and `fast-scroll`.
 
 `scenarios/context-menu-shot.ts` is the shape to copy: open the surface with a tool
 (`context_menu_open`), assert the rows, capture, then close it again.
@@ -270,6 +283,16 @@ paste frame bytes or base64 into context.
 | `context_menu_open` | renderer | yes | open the editor context menu through the editor's own handler (debug) |
 | `vault_switch` | renderer | yes | switch the active vault through the orchestrated path; returns `{path, switched}` |
 | `graph_open` | renderer | yes | open/activate the Graph leaf through the tab store |
+| `quick_switcher` | renderer | yes | open or close the Quick Switcher overlay (`{open, query?}`) |
+| `command_palette` | renderer | yes | open or close the Command Palette overlay (`{open}`) |
+| `command_execute` | renderer | yes | execute a registered command id through `commandService` |
+| `ui_state` | renderer | no | read open overlays, modal flags, side dock state/widths, and active element |
+| `vault_fixture` | renderer | yes | seed, list, or clean up deterministic notes under `_agent_fixtures/` |
+| `layout_audit` | renderer | no | audit a mounted surface for horizontal overflow, bleed, zero-size controls, and row overlaps |
+| `editor_type` | renderer | yes | insert or replace text in the editor via CM6 input transactions |
+| `editor_scroll` | renderer | yes | scroll the editor to top/middle/bottom/line/delta across N frames |
+| `editor_dom_audit` | renderer | no | audit CM6 DOM for line height drift, leaked widgets, focus traps, overflow, and overlaps |
+| `editor_perf_gate` | cdp | yes | run an editor perf scenario and return frames, Chromium metrics, Lens, and DOM audit scorecard |
 | `graph_state` | renderer | no | mounted graph: node count, alpha, camera, render stats, node sampling (`sample`, `paths`, `revealed`), timelapse `progression` |
 | `graph_refit` | renderer | yes | fit the graph camera to node bounds after a rebuild |
 | `canvas_state` | renderer | no | active canvas scene: node count and a sample of file nodes (id, path, fileType) |

@@ -94,7 +94,7 @@ Full rules and examples: [`CONVENTIONS.md`](./CONVENTIONS.md) §5 and [`docs/con
 
 ## 7. Inspecting the running app
 
-Use the agent tool layer (`scripts/agent/README.md`), not CDP scripts or DOM dumps: `bun run agent:doctor`, then `agent:list` and `agent:call <tool> '<json>'`. Launch isolated dev instances with `bun run agent:dev` (see [`docs/conventions/agent-runtime-modes.md`](./docs/conventions/agent-runtime-modes.md)). Tools are dev/`VITE_BENCH=1` only. A verification only an eye or a throwaway script can answer is a missing probe: add the tool in the same change, and update `scripts/agent/README.md` plus the `basalt-agent-tools` skill — catalog, docs, and skill are one contract.
+Use the agent tool layer (`scripts/agent/README.md`), not CDP scripts or DOM dumps: `bun run agent:doctor`, `agent:list`, `agent:call <tool> '<json>'`, `agent:screenshot --surface <name>`, and `agent:run`. Launch or recycle isolated dev instances with `bun run agent:dev [--replace]` and `bun run agent:stop` (see [`docs/conventions/agent-runtime-modes.md`](./docs/conventions/agent-runtime-modes.md)). Tools are dev/`VITE_BENCH=1` only. A verification only an eye or a throwaway script can answer is a missing probe: add the tool in the same change, and update `scripts/agent/README.md` plus the `basalt-agent-tools` skill — catalog, docs, and skill are one contract.
 
 ## 8. Packaging & Windows invariants
 

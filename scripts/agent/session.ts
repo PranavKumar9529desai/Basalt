@@ -205,9 +205,38 @@ export async function openSession(options: OpenSessionOptions = {}): Promise<Ses
     // A cdp-runtime tool needs the protocol (Performance, Tracing), so it runs
     // here instead of inside the page. Its page half still goes through the
     // renderer's probe handle, one window, one call.
-    if (registry.info.tools.find((tool) => tool.name === name)?.runtime === "cdp") {
+    const spec = registry.info.tools.find((tool) => tool.name === name);
+    if (spec?.runtime === "cdp") {
+      if (spec.mutating && !registry.info.mutate) {
+        return {
+          ok: false,
+          tool: name,
+          ms: 0,
+          error: `"${name}" mutates app state; start the app with VITE_AGENT_MUTATE=1 to enable it`,
+        };
+      }
+      const callRenderer = async <T = unknown>(
+        toolName: string,
+        toolArgs: Record<string, unknown> = {},
+      ): Promise<T> => {
+        const expr = `window[${JSON.stringify(AGENT_REGISTRY_KEY)}].call(${JSON.stringify(
+          toolName,
+        )}, ${JSON.stringify(toolArgs)})`;
+        const res = await cdp.evaluate<AgentToolResult>(expr, { timeoutMs });
+        if (typeof res !== "object" || res === null || typeof res.ok !== "boolean") {
+          throw new AgentSessionError(
+            `registry returned a non-envelope for "${toolName}": ${JSON.stringify(res)}`,
+            false,
+          );
+        }
+        if (!res.ok) throw new Error(`${res.tool}: ${res.error ?? "unknown failure"}`);
+        return res.data as T;
+      };
       try {
-        const data = await runCdpTool(name, cdp, args);
+        const data = await runCdpTool(name, cdp, args, {
+          build: registry.info.build,
+          callRenderer,
+        });
         return { ok: true, tool: name, ms: Math.round(performance.now() - started), data };
       } catch (error) {
         return {

@@ -20,6 +20,9 @@ why these bugs take hours.
 | "Is the parse tree wrong / stale?" | the EditorLens panel's tile table (`lens.docView`) | cost |
 | "Is the note's markdown broken?" | `parseMarkdown` fixture in `packages/editor/tests` | anything runtime |
 | "Bytes of this note in memory?" | Rust side (`VaultDb`, note-open trace) | V8 numbers — CDP cannot see it |
+| "Reproduce typing/scroll in a large note?" | `agent:call editor_type` / `editor_scroll` (with `vault_fixture`) | aggregate CPU profile |
+| "Any height drift, leaked widgets, or focus traps?" | `agent:call editor_dom_audit` | per-frame timing |
+| "One-shot perf scorecard for a change?" | `agent:call editor_perf_gate` or `agent:run scripts/agent/scenarios/editor-perf-gate.ts` | line-by-line CPU hotspots |
 
 ## Order of operations
 

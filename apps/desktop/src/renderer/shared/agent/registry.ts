@@ -32,11 +32,23 @@ import { recoveryState } from "./tools/recovery";
 import { workspaceChrome } from "./tools/workspaceChrome";
 import { tabReflowProbe } from "./tools/tabReflow";
 import { install as installProbe } from "./tools/probe";
+import {
+  commandExecute,
+  commandPalette,
+  quickSwitcher,
+  uiState,
+} from "./tools/appControl";
+import { editorScroll, editorType } from "./tools/editorActions";
+import { editorDomAudit } from "./tools/editorDomAudit";
+import {
+  canvasState,
+  graphOpen,
+  graphRefit,
+  graphState,
+} from "./tools/graphCanvas";
+import { layoutAudit } from "./tools/layoutAudit";
+import { vaultFixture } from "./tools/vaultFixture";
 import { switchVaultOrchestrated } from "../session/vaultSwitch";
-import { commandService } from "@workspace/commands";
-import { graphBenchHandle } from "../../features/graph";
-import { useTabsStore } from "../../features/tabs";
-import { classifyFileType, getActiveCanvas } from "../../features/canvas";
 
 export interface AgentToolResult {
   ok: boolean;
@@ -68,9 +80,6 @@ declare global {
 }
 
 type ToolImpl = (args: Record<string, unknown>) => unknown | Promise<unknown>;
-
-/** How many file nodes `canvas_state` reports — a sample, not a full dump. */
-const CANVAS_FILE_SAMPLE = 10;
 
 /**
  * Implementations keyed by catalog name. Every entry delegates to an existing
@@ -173,7 +182,7 @@ const IMPLEMENTATIONS: Record<string, ToolImpl> = {
   lens_arm: (args) => {
     // No default: silently disarming on a missing flag would hide the caller's bug.
     if (typeof args.on !== "boolean") throw new Error("lens_arm requires a boolean `on`");
-    return lensArm({ on: args.on });
+    return lensArm({ on: args.on, reset: boolArg(args, "reset") });
   },
   context_menu_open: (args) =>
     contextMenuOpen({
@@ -182,95 +191,74 @@ const IMPLEMENTATIONS: Record<string, ToolImpl> = {
       column: numberArg(args, "column"),
       selectWord: typeof args.selectWord === "boolean" ? args.selectWord : undefined,
     }),
-  graph_open: async () => {
-    if (!commandService.execute("graph:open")) {
-      throw new Error("graph:open is unavailable");
-    }
-    const state = useTabsStore.getState();
-    const tabId = Object.keys(state.tabs).find(
-      (id) => state.tabs[id]?.viewType === "graph",
-    );
-    return { tabId: tabId ?? "", viewType: "graph" };
-  },
-  graph_state: async (args) => {
-    const handle = graphBenchHandle();
-    if (!handle) return { open: false };
-    const frame = handle.frame();
-    const requestedPaths = Array.isArray(args.paths)
-      ? args.paths.filter((p): p is string => typeof p === "string")
-      : [];
-    const sampleCount = numberArg(args, "sample") ?? 0;
-    const revealedOnly = boolArg(args, "revealed") ?? false;
-    const sample =
-      handle.sample && (requestedPaths.length > 0 || sampleCount > 0)
-        ? handle.sample(requestedPaths, sampleCount, revealedOnly)
-        : [];
-    let bounds: {
-      minX: number;
-      minY: number;
-      maxX: number;
-      maxY: number;
-    } | null = null;
-    if (frame) {
-      let minX = Number.POSITIVE_INFINITY;
-      let minY = Number.POSITIVE_INFINITY;
-      let maxX = Number.NEGATIVE_INFINITY;
-      let maxY = Number.NEGATIVE_INFINITY;
-      for (let i = 0; i < frame.nodeCount; i++) {
-        const x = frame.positions[i * 2];
-        const y = frame.positions[i * 2 + 1];
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
-      }
-      if (
-        Number.isFinite(minX) &&
-        Number.isFinite(minY) &&
-        Number.isFinite(maxX) &&
-        Number.isFinite(maxY)
-      ) {
-        bounds = { minX, minY, maxX, maxY };
-      }
-    }
-    return {
-      open: true,
-      nodeCount: frame?.nodeCount ?? 0,
-      alpha: frame?.alpha ?? null,
-      settled: handle.isSettled?.(0.002) ?? false,
-      view: handle.view(),
-      bounds,
-      sample,
-      progression: handle.progression?.() ?? null,
-      renderStats: handle.renderStats?.() ?? null,
-    };
-  },
-  graph_refit: async () => {
-    const handle = graphBenchHandle();
-    if (!handle?.refit) throw new Error("graph_refit requires a mounted graph");
-    handle.refit();
-    return { refit: true };
-  },
-  canvas_state: () => {
-    const handle = getActiveCanvas();
-    if (!handle) return { open: false };
-    const nodes = handle.scene.nodes;
-    const files = nodes
-      .filter((node) => node.type === "canvasFile")
-      .slice(0, CANVAS_FILE_SAMPLE)
-      .map((node) => {
-        const path = typeof node.data.file === "string" ? node.data.file : "";
-        return {
-          id: node.id,
-          path,
-          fileType:
-            typeof node.data.fileType === "string"
-              ? node.data.fileType
-              : classifyFileType(path),
-        };
-      });
-    return { open: true, nodeCount: nodes.length, files };
-  },
+  graph_open: () => graphOpen(),
+  quick_switcher: (args) =>
+    quickSwitcher({
+      open: boolArg(args, "open"),
+      query: stringArg(args, "query") || undefined,
+    }),
+  command_palette: (args) =>
+    commandPalette({ open: boolArg(args, "open") }),
+  command_execute: (args) =>
+    commandExecute({
+      id: stringArg(args, "id"),
+      args: Array.isArray(args.args) ? args.args : undefined,
+    }),
+  ui_state: () => uiState(),
+  vault_fixture: (args) =>
+    vaultFixture({
+      action: stringArg(args, "action") as "seed" | "cleanup" | "list",
+      preset: stringArg(args, "preset") || undefined,
+      name: typeof args.name === "string" ? args.name : undefined,
+      content: typeof args.content === "string" ? args.content : undefined,
+      lines: numberArg(args, "lines"),
+      open: boolArg(args, "open"),
+    }),
+  layout_audit: (args) =>
+    layoutAudit({
+      surface: stringArg(args, "surface"),
+      maxIssues: numberArg(args, "maxIssues"),
+    }),
+  editor_type: (args) =>
+    editorType({
+      path: stringArg(args, "path") || undefined,
+      text: typeof args.text === "string" ? args.text : "",
+      mode:
+        args.mode === "paste" || args.mode === "replace-line"
+          ? args.mode
+          : args.mode === "type" || args.mode === undefined
+            ? "type"
+            : (String(args.mode) as "type"),
+      perFrame: boolArg(args, "perFrame"),
+      replaceRange:
+        args.replaceRange && typeof args.replaceRange === "object"
+          ? {
+              from: Number((args.replaceRange as { from?: unknown }).from),
+              to: Number((args.replaceRange as { to?: unknown }).to),
+            }
+          : undefined,
+    }),
+  editor_scroll: (args) =>
+    editorScroll({
+      path: stringArg(args, "path") || undefined,
+      target: stringArg(args, "target"),
+      line: numberArg(args, "line"),
+      deltaPx: numberArg(args, "deltaPx"),
+      steps: numberArg(args, "steps"),
+    }),
+  editor_dom_audit: (args) =>
+    editorDomAudit({
+      path: stringArg(args, "path") || undefined,
+      maxDrifted: numberArg(args, "maxDrifted"),
+    }),
+  graph_state: (args) =>
+    graphState({
+      paths: args.paths,
+      sample: numberArg(args, "sample"),
+      revealed: boolArg(args, "revealed"),
+    }),
+  graph_refit: () => graphRefit(),
+  canvas_state: () => canvasState(),
   recovery_state: (args) =>
     recoveryState({
       path: stringArg(args, "path") || undefined,
