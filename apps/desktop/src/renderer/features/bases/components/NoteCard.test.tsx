@@ -358,4 +358,14 @@ describe("NoteCard", () => {
       "kanban:boards/sprint.kanban.md:raw:boards/sprint.kanban.md",
     );
   });
+
+  it("wraps card content in UnstyledButton without icon-button SVG sizing overrides", () => {
+    openNoteIpcMock.mockResolvedValue("");
+    const { container } = renderCard(makeRow("sketch/diagram.excalidraw", "diagram"));
+
+    const surface = container.querySelector<HTMLElement>('[data-card-surface="true"]');
+    expect(surface).not.toBeNull();
+    expect(surface?.getAttribute("data-slot")).toBe("unstyled-button");
+    expect(surface?.className).not.toContain("[&_svg:not([class*='size-'])]:size-4");
+  });
 });

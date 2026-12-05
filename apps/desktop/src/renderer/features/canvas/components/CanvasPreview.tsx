@@ -1,20 +1,42 @@
 import { Icon } from "@workspace/ui/components/icons";
 import { useMemo } from "react";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
-import { pickFocus } from "@workspace/views";
+import {
+  pickFocus,
+  PreviewFrame,
+  type PreviewAlign,
+  type PreviewSize,
+  type PreviewVariant,
+} from "@workspace/views";
 import { buildCanvasPreviewMap, canvasNodeLabel } from "../lib/preview-map";
 import type { CanvasDocument } from "../types";
 import { CanvasPreviewMap } from "./CanvasPreviewMap";
 
-/**
- * Nominal pane box used to fit the map and to normalise stroke widths. The SVG
- * scales itself (`preserveAspectRatio`), so a few px of drift only changes
- * stroke weight by the same ratio.
- */
-const MAP_BOX = { width: 480, height: 240 };
+const MIN_MAP_DIM = 120;
+const MAP_DIM_STEP = 16;
+
+function quantizeMapDim(value: number): number {
+  return Math.max(MIN_MAP_DIM, Math.round(value / MAP_DIM_STEP) * MAP_DIM_STEP);
+}
+
+function resolveCanvasMapBox(
+  size: PreviewSize | null,
+  variant: PreviewVariant,
+): PreviewSize {
+  if (!size) {
+    return variant === "compact"
+      ? { width: 320, height: 320 }
+      : { width: 480, height: 240 };
+  }
+  return {
+    width: quantizeMapDim(size.width),
+    height: quantizeMapDim(size.height),
+  };
+}
 
 export interface CanvasPreviewProps {
-  variant?: "full" | "compact";
+  variant?: PreviewVariant;
+  align?: PreviewAlign;
   query?: string;
   matchText?: string;
   /** Raw `.canvas` JSON, loaded once by the shell (search store). */
@@ -33,6 +55,7 @@ export interface CanvasPreviewProps {
  */
 export function CanvasPreview({
   variant = "full",
+  align,
   query = "",
   matchText,
   rawContent,
@@ -111,10 +134,6 @@ export function CanvasPreview({
     );
   }
 
-  const map = buildCanvasPreviewMap(doc, {
-    ...MAP_BOX,
-    focusId: variant === "full" ? matchedNodeId : null,
-  });
   // At fit scale the map's in-node labels drop below the legibility floor, so
   // the matched card's text is restated once — content, not a second header.
   const matchedNode =
@@ -125,11 +144,21 @@ export function CanvasPreview({
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden">
-      {map && (
-        <div className={variant === "compact" ? "min-h-0 flex-1 p-1.5" : "min-h-0 flex-1"}>
-          <CanvasPreviewMap map={map} />
-        </div>
-      )}
+      <PreviewFrame
+        fit="contain"
+        variant={variant}
+        align={align}
+        padding={variant === "compact" ? "compact" : "none"}
+        className="min-h-0 flex-1"
+      >
+        {(size) => {
+          const map = buildCanvasPreviewMap(doc, {
+            ...resolveCanvasMapBox(size, variant),
+            focusId: variant === "full" ? matchedNodeId : null,
+          });
+          return map ? <CanvasPreviewMap map={map} /> : null;
+        }}
+      </PreviewFrame>
       {variant === "full" && matchedLabel && (
         <div className="shrink-0 border-t border-[var(--sat-layout-border)] px-3 py-2">
           <p className="line-clamp-2 sat-type-label leading-relaxed text-[var(--sat-text-secondary)]">

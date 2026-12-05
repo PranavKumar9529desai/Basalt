@@ -25,8 +25,12 @@ export type {
 
 export type { PickerServices } from "./pickerServices";
 export type {
+  PreviewAlign,
   PreviewDescriptor,
+  PreviewFit,
+  PreviewPadding,
   PreviewRenderProps,
+  PreviewSize,
   PreviewVariant,
 } from "./preview";
 

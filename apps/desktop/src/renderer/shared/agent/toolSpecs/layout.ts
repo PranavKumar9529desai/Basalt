@@ -28,4 +28,30 @@ export const LAYOUT_TOOL_SPECS: readonly AgentToolSpec[] = [
     runtime: "renderer",
     mutating: false,
   },
+  {
+    name: "preview_audit",
+    description:
+      "Audit mounted document previews for SVG collapse, viewBox clipping, horizontal overflow, off-center media, and broken images. Returns {ok, inspected, counts, issues}. Do not use for UI chrome; use layout_audit.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        scope: {
+          type: "string",
+          enum: ["cards", "search", "all"],
+        },
+        path: { type: "string" },
+        allowEmpty: { type: "boolean" },
+        maxIssues: { type: "number", minimum: 1, maximum: 200 },
+      },
+      additionalProperties: false,
+    },
+    annotations: {
+      readOnlyHint: true,
+      consequentialHint: false,
+      untrustedContentHint: false,
+      debugging: true,
+    },
+    runtime: "renderer",
+    mutating: false,
+  },
 ];

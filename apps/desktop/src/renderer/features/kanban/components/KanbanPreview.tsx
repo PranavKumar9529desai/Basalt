@@ -1,6 +1,11 @@
 import { Icon } from "@workspace/ui/components/icons";
 import { useMemo } from "react";
-import { pickFocus, useParsedPreview } from "@workspace/views";
+import {
+  pickFocus,
+  PreviewFrame,
+  useParsedPreview,
+  type PreviewAlign,
+} from "@workspace/views";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
 import { cn } from "@workspace/ui/lib/utils";
 import type { Card, Lane } from "../types";
@@ -10,6 +15,7 @@ import { CardPreview } from "./CardPreview";
 
 export interface KanbanPreviewProps {
   variant?: "full" | "compact";
+  align?: PreviewAlign;
   query?: string;
   matchText?: string;
   /** Raw board markdown, loaded once by the shell (search store). */
@@ -31,6 +37,7 @@ function laneCards(lane: Lane): Card[] {
  */
 export function KanbanPreview({
   variant = "full",
+  align,
   query = "",
   matchText,
   rawContent,
@@ -112,41 +119,43 @@ export function KanbanPreview({
 
   if (variant === "compact") {
     return (
-      <div className="flex h-full w-full items-stretch gap-1.5 overflow-hidden p-2">
-        {visibleLanes.map((lane, laneIndex) => {
-          const cards = laneCards(lane);
-          return (
-            <section
-              key={`${laneIndex}:${lane.heading}`}
-              className="flex min-w-0 flex-1 flex-col overflow-hidden rounded border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]"
-            >
-              <header className="flex shrink-0 items-center justify-between gap-1 border-b border-[var(--sat-layout-border)] px-1.5 py-1 sat-type-micro">
-                <span className="min-w-0 truncate font-semibold text-[var(--sat-text-secondary)]">
-                  {lane.title}
-                </span>
-                <span className="shrink-0 tabular-nums text-[var(--sat-text-muted)]">
-                  {cards.length}
-                </span>
-              </header>
-              <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden p-1">
-                {cards.slice(0, 4).map((card) => (
-                  <div
-                    key={card.block_id ?? card.title_raw}
-                    className="truncate rounded-sm border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-1.5 py-0.5 sat-type-micro text-[var(--sat-text-primary)]"
-                  >
-                    {displayTitle(card)}
-                  </div>
-                ))}
-              </div>
-            </section>
-          );
-        })}
-      </div>
+      <PreviewFrame fit="fill" variant="compact" align={align}>
+        <div className="flex h-full w-full items-stretch gap-1.5 overflow-hidden">
+          {visibleLanes.map((lane, laneIndex) => {
+            const cards = laneCards(lane);
+            return (
+              <section
+                key={`${laneIndex}:${lane.heading}`}
+                className="flex min-w-0 flex-1 flex-col overflow-hidden rounded border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]"
+              >
+                <header className="flex shrink-0 items-center justify-between gap-1 border-b border-[var(--sat-layout-border)] px-1.5 py-1 sat-type-micro">
+                  <span className="min-w-0 truncate font-semibold text-[var(--sat-text-secondary)]">
+                    {lane.title}
+                  </span>
+                  <span className="shrink-0 tabular-nums text-[var(--sat-text-muted)]">
+                    {cards.length}
+                  </span>
+                </header>
+                <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden p-1">
+                  {cards.slice(0, 4).map((card) => (
+                    <div
+                      key={card.block_id ?? card.title_raw}
+                      className="truncate rounded-sm border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-1.5 py-0.5 sat-type-micro text-[var(--sat-text-primary)]"
+                    >
+                      {displayTitle(card)}
+                    </div>
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      </PreviewFrame>
     );
   }
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden p-3">
+    <PreviewFrame fit="fill" variant="full" align={align} padding="none" className="p-3">
       <div className="flex min-h-0 flex-1 items-stretch gap-3 overflow-x-auto pb-1">
         {board.lanes.map((lane, laneIndex) => {
           const cards = laneCards(lane);
@@ -206,6 +215,6 @@ export function KanbanPreview({
           );
         })}
       </div>
-    </div>
+    </PreviewFrame>
   );
 }

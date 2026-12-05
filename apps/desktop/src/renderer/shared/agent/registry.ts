@@ -47,6 +47,7 @@ import {
   graphState,
 } from "./tools/graphCanvas";
 import { layoutAudit } from "./tools/layoutAudit";
+import { previewAudit, type PreviewAuditScope } from "./tools/previewAudit";
 import { vaultFixture } from "./tools/vaultFixture";
 import { switchVaultOrchestrated } from "../session/vaultSwitch";
 
@@ -217,6 +218,16 @@ const IMPLEMENTATIONS: Record<string, ToolImpl> = {
   layout_audit: (args) =>
     layoutAudit({
       surface: stringArg(args, "surface"),
+      maxIssues: numberArg(args, "maxIssues"),
+    }),
+  preview_audit: (args) =>
+    previewAudit({
+      scope:
+        args.scope === "cards" || args.scope === "search" || args.scope === "all"
+          ? (args.scope as PreviewAuditScope)
+          : undefined,
+      path: stringArg(args, "path") || undefined,
+      allowEmpty: boolArg(args, "allowEmpty"),
       maxIssues: numberArg(args, "maxIssues"),
     }),
   editor_type: (args) =>

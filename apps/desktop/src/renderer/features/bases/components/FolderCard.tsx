@@ -4,7 +4,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 import { Icon } from "@workspace/ui/components/icons";
-import { Button } from "@workspace/ui/components/ui/button";
+import { Button, UnstyledButton } from "@workspace/ui/components/ui/button";
 import { cn } from "@workspace/ui/lib/utils";
 import { basename } from "@workspace/ui";
 import { useViewServices } from "@workspace/views";
@@ -156,13 +156,11 @@ export function FolderCard({
         externalDrop.handlers.onDrop(event);
       }}
     >
-      <Button
-        type="button"
-        variant="ghost"
+      <UnstyledButton
         data-card-surface="true"
         tabIndex={tabIndex}
         aria-label={`${label}, ${countLabel}`}
-        className="relative block h-full w-full gap-0 overflow-visible rounded-none border-0 bg-transparent p-0 text-left font-normal hover:bg-transparent focus-visible:ring-1 focus-visible:ring-[color-mix(in_srgb,var(--sat-text-muted)_45%,transparent)] dark:hover:bg-transparent"
+        className="relative block h-full w-full overflow-visible rounded-none border-0 bg-transparent p-0 text-left font-normal focus-visible:ring-1 focus-visible:ring-[color-mix(in_srgb,var(--sat-text-muted)_45%,transparent)]"
         onPointerDown={() => setIsPressed(true)}
         onPointerUp={() => setIsPressed(false)}
         onPointerLeave={() => setIsPressed(false)}
@@ -235,13 +233,14 @@ export function FolderCard({
                     path={slot.path}
                     mtime={mtimeForChild(slot.path)}
                     cardWidth={previewWidth}
+                    align="top"
                   />
                 )}
               </div>
             );
           })}
         </FolderShape>
-      </Button>
+      </UnstyledButton>
 
       <div className="absolute bottom-2.5 right-2.5 z-40 flex items-center gap-1 opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 motion-reduce:transition-none">
         <Button

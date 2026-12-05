@@ -69,6 +69,9 @@ command — run it before hand-rolling that loop again.
 `vault_fixture` (seed/cleanup deterministic notes under `_agent_fixtures/`),
 `layout_audit` (programmatic horizontal overflow, bleed, zero-size control,
 overlapping row, and line-wrap counts on a named surface),
+`preview_audit` (programmatic geometric audit of mounted document previews for
+SVG collapse, viewBox clipping, horizontal overflow, off-center media, and
+broken images),
 `workspace_chrome` (measured region boxes, header slot order, dock-toggle host,
 tab width limits, leaf-title alignment), `tab_reflow_probe` (per-frame pill geometry around a tab close, open
 or reorder: displaced samples, change frames, survivor samples, closing-overlay

@@ -698,6 +698,10 @@ _Avoid_: card preview, search preview (as a separate implementation)
 The presentation mode of a `document preview`: `full` for scrollable inspection with match context (such as search), or `compact` for miniature grid tiles (such as folder base cards).
 _Avoid_: preview mode, thumbnail, pane preview
 
+**preview frame**:
+The sizing and alignment container inside a `document preview` that fits arbitrary preview content into its host box (`contain`, `cover`, `page`, or `fill`), isolates SVG sizing, and observes container dimensions for geometry-driven renderers.
+_Avoid_: scaled frame, preview wrapper, preview box
+
 **inline mark**:
 A styled span over rendered content — strong, emphasis, inline code, wikilink, tag or footnote — that leaves the source bytes in the DOM; distinct from a `delimiter mark`, which is a tree node.
 _Avoid_: delimiter mark, mark (bare)

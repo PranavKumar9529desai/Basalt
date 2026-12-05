@@ -132,6 +132,27 @@ export function canvasNodeLabel(node: CanvasNode, maxChars?: number): string {
   return `${label.slice(0, maxChars - 1).trimEnd()}…`;
 }
 
+/** Extracts `(x, y)` pairs from `createCanvasBezier` SVG path commands (`M`/`L`/`Q`/`C`). */
+const PATH_COORD_RE = /(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g;
+
+function expandBoundsFromPath(
+  d: string,
+  bounds: { minX: number; minY: number; maxX: number; maxY: number },
+): void {
+  PATH_COORD_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = PATH_COORD_RE.exec(d)) !== null) {
+    const x = Number.parseFloat(match[1]!);
+    const y = Number.parseFloat(match[2]!);
+    if (Number.isFinite(x) && Number.isFinite(y)) {
+      if (x < bounds.minX) bounds.minX = x;
+      if (y < bounds.minY) bounds.minY = y;
+      if (x > bounds.maxX) bounds.maxX = x;
+      if (y > bounds.maxY) bounds.maxY = y;
+    }
+  }
+}
+
 /**
  * Build the reduced-geometry projection for a canvas document.
  *
@@ -144,17 +165,50 @@ export function buildCanvasPreviewMap(
   const nodes = doc?.nodes ?? [];
   if (nodes.length === 0) return null;
 
-  const minX = Math.min(...nodes.map((n) => n.x));
-  const minY = Math.min(...nodes.map((n) => n.y));
-  const maxX = Math.max(...nodes.map((n) => n.x + nodeWidth(n)));
-  const maxY = Math.max(...nodes.map((n) => n.y + nodeHeight(n)));
-  const width = Math.max(1, maxX - minX);
-  const height = Math.max(1, maxY - minY);
+  const obstacles = nodes.map((node) => ({
+    id: node.id,
+    x: node.x,
+    y: node.y,
+    width: nodeWidth(node),
+    height: nodeHeight(node),
+  }));
+
+  const rawEdges = (doc?.edges ?? []).flatMap((edge) => {
+    const from = nodes.find((n) => n.id === edge.fromNode);
+    const to = nodes.find((n) => n.id === edge.toNode);
+    if (!from || !to) return [];
+    const fromSide = edge.fromSide ?? "right";
+    const toSide = edge.toSide ?? "left";
+    // Parity with the leaf: `CanvasEdgeInner` falls back to the accent token
+    // (its `defaultEdgeOptions` stroke) when an edge carries no colour.
+    const stroke = resolveCanvasColor(edge.color, ACCENT);
+    // Parity with `mapper.ts`: an arrow only when `toEnd` is (default) "arrow".
+    const wantsArrow = (edge.toEnd ?? "arrow") === "arrow";
+    const { path } = createCanvasBezier(
+      { id: from.id, point: anchor(from, fromSide), side: fromSide },
+      { id: to.id, point: anchor(to, toSide), side: toSide },
+      obstacles,
+    );
+    return [{ key: edge.id, d: path, stroke, wantsArrow }];
+  });
+
+  const bounds = {
+    minX: Math.min(...nodes.map((n) => n.x)),
+    minY: Math.min(...nodes.map((n) => n.y)),
+    maxX: Math.max(...nodes.map((n) => n.x + nodeWidth(n))),
+    maxY: Math.max(...nodes.map((n) => n.y + nodeHeight(n))),
+  };
+  for (const edge of rawEdges) {
+    expandBoundsFromPath(edge.d, bounds);
+  }
+
+  const width = Math.max(1, bounds.maxX - bounds.minX);
+  const height = Math.max(1, bounds.maxY - bounds.minY);
   const pad = Math.max(width, height) * 0.02;
 
   const viewBox = {
-    x: round(minX - pad),
-    y: round(minY - pad),
+    x: round(bounds.minX - pad),
+    y: round(bounds.minY - pad),
     width: round(width + pad * 2),
     height: round(height + pad * 2),
   };
@@ -201,40 +255,13 @@ export function buildCanvasPreviewMap(
     };
   });
 
-  const obstacles = nodes.map((node) => ({
-    id: node.id,
-    x: node.x,
-    y: node.y,
-    width: nodeWidth(node),
-    height: nodeHeight(node),
+  const paths: PreviewPath[] = rawEdges.map((edge) => ({
+    key: edge.key,
+    d: edge.d,
+    stroke: edge.stroke,
+    strokeWidth: units(2),
+    markerId: edge.wantsArrow ? markerFor(edge.stroke) : null,
   }));
-
-  const paths: PreviewPath[] = (doc?.edges ?? []).flatMap((edge) => {
-    const from = nodes.find((n) => n.id === edge.fromNode);
-    const to = nodes.find((n) => n.id === edge.toNode);
-    if (!from || !to) return [];
-    const fromSide = edge.fromSide ?? "right";
-    const toSide = edge.toSide ?? "left";
-    // Parity with the leaf: `CanvasEdgeInner` falls back to the accent token
-    // (its `defaultEdgeOptions` stroke) when an edge carries no colour.
-    const stroke = resolveCanvasColor(edge.color, ACCENT);
-    // Parity with `mapper.ts`: an arrow only when `toEnd` is (default) "arrow".
-    const wantsArrow = (edge.toEnd ?? "arrow") === "arrow";
-    const { path } = createCanvasBezier(
-      { id: from.id, point: anchor(from, fromSide), side: fromSide },
-      { id: to.id, point: anchor(to, toSide), side: toSide },
-      obstacles,
-    );
-    return [
-      {
-        key: edge.id,
-        d: path,
-        stroke,
-        strokeWidth: units(2),
-        markerId: wantsArrow ? markerFor(stroke) : null,
-      },
-    ];
-  });
 
   const focused = options.focusId
     ? nodes.find((n) => n.id === options.focusId)

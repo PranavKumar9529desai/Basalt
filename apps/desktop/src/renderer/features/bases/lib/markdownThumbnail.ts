@@ -21,12 +21,16 @@ const THUMBNAIL_EDITOR_THEME = EditorView.theme({
   },
   ".cm-content": {
     padding: "0",
-    maxWidth: "none",
+    width: "100%",
+    maxWidth: "100%",
+    boxSizing: "border-box",
+    overflowX: "hidden",
     marginInline: "0",
   },
   ".cm-line": {
     lineHeight: "var(--sat-editor-line-height, 1.55)",
-    maxWidth: "none",
+    maxWidth: "100%",
+    overflowWrap: "anywhere",
   },
   ".cm-content .cm-embed-media": {
     display: "flex",
@@ -34,6 +38,27 @@ const THUMBNAIL_EDITOR_THEME = EditorView.theme({
     maxWidth: "100%",
     marginLeft: "auto",
     marginRight: "auto",
+  },
+  ".cm-content .cm-embed-media img, .cm-content .cm-embed-media video": {
+    maxWidth: "100%",
+    height: "auto",
+    maxHeight: "480px",
+  },
+  ".cm-content .cm-embed-media svg": {
+    maxWidth: "100%",
+    height: "auto",
+  },
+  ".cm-content .cm-table-widget": {
+    maxWidth: "100%",
+    overflow: "hidden",
+  },
+  ".cm-content table": {
+    maxWidth: "100%",
+  },
+  ".cm-content pre": {
+    maxWidth: "100%",
+    overflow: "hidden",
+    whiteSpace: "pre-wrap",
   },
   ".cm-gutters": {
     display: "none",

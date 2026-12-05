@@ -1,13 +1,19 @@
 import { Icon } from "@workspace/ui/components/icons";
-import { useCachedPreview } from "@workspace/views";
+import {
+  normalizePreviewSvg,
+  PreviewFrame,
+  useCachedPreview,
+  type PreviewAlign,
+} from "@workspace/views";
 import { expectSuccess, queries } from "@workspace/platform";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { detectTheme, getDrawingSvgPreview } from "../lib/export";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
 
 export interface DrawingPreviewProps {
   path: string;
   variant?: "full" | "compact";
+  align?: PreviewAlign;
   version?: string;
   query?: string;
   matchText?: string;
@@ -24,6 +30,7 @@ const previewCache = new Map<string, string>();
 export function DrawingPreview({
   path,
   variant = "full",
+  align,
   version = "",
   matchText,
   query = "",
@@ -60,6 +67,11 @@ export function DrawingPreview({
       ),
   });
 
+  const normalized = useMemo(
+    () => (svgHtml ? normalizePreviewSvg(svgHtml, align ?? "center") : null),
+    [svgHtml, align],
+  );
+
   if (loading) {
     if (variant === "compact") {
       return (
@@ -76,7 +88,7 @@ export function DrawingPreview({
     );
   }
 
-  if (error || !svgHtml) {
+  if (error || !normalized) {
     if (variant === "compact") {
       return (
         <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 p-3 text-[var(--sat-text-faint)]">
@@ -105,15 +117,19 @@ export function DrawingPreview({
           </span>
         </div>
       )}
-      <div
-        className={
-          variant === "compact"
-            ? "flex h-full w-full flex-1 items-center justify-center overflow-hidden p-2 [&>svg]:h-full [&>svg]:w-full"
-            : "flex flex-1 items-center justify-center overflow-hidden p-4 [&>svg]:max-h-full [&>svg]:max-w-full [&>svg]:h-auto [&>svg]:w-auto"
-        }
-        // eslint-disable-next-line react/no-danger -- SVG comes from the native drawing exporter, never from note HTML
-        dangerouslySetInnerHTML={{ __html: svgHtml }}
-      />
+      <PreviewFrame
+        fit="contain"
+        variant={variant}
+        align={align}
+        intrinsicSize={normalized.intrinsicSize}
+        className="min-h-0 flex-1"
+      >
+        <div
+          className="h-full w-full [&>svg]:block [&>svg]:h-full [&>svg]:w-full"
+          // eslint-disable-next-line react/no-danger -- SVG comes from the native drawing exporter, never from note HTML
+          dangerouslySetInnerHTML={{ __html: normalized.svgHtml }}
+        />
+      </PreviewFrame>
     </div>
   );
 }

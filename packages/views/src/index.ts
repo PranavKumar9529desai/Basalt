@@ -11,8 +11,12 @@ export type {
   FileChangeBatch,
   FileChangeItem,
   PastedImageData,
+  PreviewAlign,
   PreviewDescriptor,
+  PreviewFit,
+  PreviewPadding,
   PreviewRenderProps,
+  PreviewSize,
   PreviewVariant,
   RenameResult,
   ViewComponent,
@@ -92,6 +96,16 @@ export {
   type DocumentPreviewMarkdownProps,
   type DocumentPreviewProps,
 } from "./components/DocumentPreview";
+
+export {
+  PreviewFrame,
+  type PreviewFrameProps,
+} from "./components/PreviewFrame";
+
+export {
+  normalizePreviewSvg,
+  type NormalizedPreviewSvg,
+} from "./lib/preview-svg";
 
 export {
   DEFAULT_PREVIEW_TRUNCATE_CHARS,

@@ -2,11 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import {
   DocumentPreview,
   getViewServices,
+  PreviewFrame,
   type DocumentKind,
+  type PreviewAlign,
 } from "@workspace/views";
-
-const PREVIEW_VIRTUAL_WIDTH = 640;
-const DEFAULT_CARD_WIDTH = 220;
 
 type MarkdownThumbnailModule = typeof import("../lib/markdownThumbnail");
 let loadedMarkdownModule: MarkdownThumbnailModule | null = null;
@@ -21,41 +20,16 @@ function loadMarkdownThumbnailModule(): Promise<MarkdownThumbnailModule> {
   return markdownModulePromise;
 }
 
-function ScaledFrame({
-  cardWidth,
-  children,
-}: {
-  cardWidth: number;
-  children: React.ReactNode;
-}) {
-  const effectiveWidth = Math.max(80, (cardWidth || DEFAULT_CARD_WIDTH) - 2);
-  const scale = effectiveWidth / PREVIEW_VIRTUAL_WIDTH;
-  const virtualHeight = Math.max(480, Math.ceil((effectiveWidth * 1.2) / scale));
-
-  return (
-    <div
-      data-scaled-preview="true"
-      className="pointer-events-none select-none overflow-hidden"
-      style={{
-        width: PREVIEW_VIRTUAL_WIDTH,
-        height: virtualHeight,
-        transform: `scale(${scale})`,
-        transformOrigin: "top left",
-      }}
-    >
-      {children}
-    </div>
-  );
-}
-
 function MarkdownThumbnailHost({
   doc,
   cacheKey,
   cardWidth,
+  align,
 }: {
   doc: string;
   cacheKey: string;
   cardWidth: number;
+  align?: PreviewAlign;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const [mod, setMod] = useState<MarkdownThumbnailModule | null>(
@@ -89,13 +63,18 @@ function MarkdownThumbnailHost({
   }, [mod, doc, cacheKey]);
 
   return (
-    <ScaledFrame cardWidth={cardWidth}>
+    <PreviewFrame
+      fit="page"
+      variant="compact"
+      widthHint={cardWidth}
+      align={align}
+    >
       <div
         ref={hostRef}
         data-note-preview="markdown"
         className="h-full w-full overflow-hidden text-[var(--sat-text-primary)]"
       />
-    </ScaledFrame>
+    </PreviewFrame>
   );
 }
 
@@ -103,6 +82,7 @@ export interface NotePreviewProps {
   path: string;
   mtime: string;
   cardWidth: number;
+  align?: PreviewAlign;
   leafKind?: DocumentKind | null;
   coverImageSrc?: string;
 }
@@ -111,6 +91,7 @@ export function NotePreview({
   path,
   mtime,
   cardWidth,
+  align,
   leafKind,
   coverImageSrc,
 }: NotePreviewProps) {
@@ -118,11 +99,17 @@ export function NotePreview({
     <DocumentPreview
       path={path}
       variant="compact"
+      align={align}
       leafKind={leafKind}
       version={mtime}
       coverImageSrc={coverImageSrc}
       renderMarkdown={({ doc, cacheKey }) => (
-        <MarkdownThumbnailHost doc={doc} cacheKey={cacheKey} cardWidth={cardWidth} />
+        <MarkdownThumbnailHost
+          doc={doc}
+          cacheKey={cacheKey}
+          cardWidth={cardWidth}
+          align={align}
+        />
       )}
     />
   );

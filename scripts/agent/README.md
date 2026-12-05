@@ -289,6 +289,7 @@ paste frame bytes or base64 into context.
 | `ui_state` | renderer | no | read open overlays, modal flags, side dock state/widths, and active element |
 | `vault_fixture` | renderer | yes | seed, list, or clean up deterministic notes under `_agent_fixtures/` |
 | `layout_audit` | renderer | no | audit a mounted surface for horizontal overflow, bleed, zero-size controls, and row overlaps |
+| `preview_audit` | renderer | no | audit mounted document previews for SVG collapse, viewBox clipping, horizontal overflow, off-center media, and broken images |
 | `editor_type` | renderer | yes | insert or replace text in the editor via CM6 input transactions |
 | `editor_scroll` | renderer | yes | scroll the editor to top/middle/bottom/line/delta across N frames |
 | `editor_dom_audit` | renderer | no | audit CM6 DOM for line height drift, leaked widgets, focus traps, overflow, and overlaps |

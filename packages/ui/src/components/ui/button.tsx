@@ -60,4 +60,27 @@ function Button({
   );
 }
 
-export { Button, buttonVariants };
+/**
+ * Interactive button primitive without icon-button chrome (`[&_svg]` sizing,
+ * `inline-flex`, `whitespace-nowrap`, or padding). Use for rich clickable
+ * containers such as cards that embed SVGs, previews, or multi-line layouts.
+ */
+function UnstyledButton({
+  className,
+  type = "button",
+  ...props
+}: ButtonPrimitive.Props) {
+  return (
+    <ButtonPrimitive
+      data-slot="unstyled-button"
+      type={type}
+      className={cn(
+        "outline-hidden select-none focus-visible:ring-[length:var(--sat-focus-width)] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export { Button, UnstyledButton, buttonVariants };

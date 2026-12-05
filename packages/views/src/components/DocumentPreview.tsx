@@ -21,7 +21,8 @@ import { previewRegistry } from "../registry/preview-registry";
 import { viewRegistry } from "../registry/view-registry";
 import { useViewServices } from "../services/index";
 import type { DocumentKind } from "../types/entry";
-import type { PreviewVariant } from "../types/preview";
+import type { PreviewAlign, PreviewVariant } from "../types/preview";
+import { PreviewFrame } from "./PreviewFrame";
 
 const DEFAULT_FILE_ICON = resolveIcon("file-text")!;
 
@@ -140,6 +141,7 @@ export interface DocumentPreviewMarkdownProps {
 export interface DocumentPreviewProps {
   path: string;
   variant?: PreviewVariant;
+  align?: PreviewAlign;
   leafKind?: DocumentKind | null;
   version?: string;
   rawContent?: string | null;
@@ -156,6 +158,7 @@ export interface DocumentPreviewProps {
 export function DocumentPreview({
   path,
   variant = "compact",
+  align,
   leafKind,
   version,
   rawContent,
@@ -220,12 +223,9 @@ export function DocumentPreview({
   if (coverImageSrc) {
     return (
       <div data-note-preview="cover" className="h-full w-full overflow-hidden">
-        <img
-          src={coverImageSrc}
-          alt=""
-          className="h-full w-full object-cover"
-          loading="lazy"
-        />
+        <PreviewFrame fit="cover" variant={variant} align={align}>
+          <img src={coverImageSrc} alt="" loading="lazy" />
+        </PreviewFrame>
       </div>
     );
   }
@@ -244,13 +244,9 @@ export function DocumentPreview({
         data-note-preview="image"
         className="h-full w-full overflow-hidden"
       >
-        <img
-          src={assetSrc}
-          alt=""
-          className="h-full w-full object-cover"
-          loading="lazy"
-          decoding="async"
-        />
+        <PreviewFrame fit="cover" variant={variant} align={align}>
+          <img src={assetSrc} alt="" loading="lazy" decoding="async" />
+        </PreviewFrame>
       </div>
     );
   }
@@ -285,6 +281,7 @@ export function DocumentPreview({
             key={path}
             path={path}
             variant={variant}
+            align={align}
             version={version}
             query={focus?.query}
             matchLine={focus?.matchLine}

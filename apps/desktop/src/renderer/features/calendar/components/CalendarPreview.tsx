@@ -1,6 +1,11 @@
 import { Icon } from "@workspace/ui/components/icons";
 import { useMemo } from "react";
-import { pickFocus, useParsedPreview } from "@workspace/views";
+import {
+  pickFocus,
+  PreviewFrame,
+  useParsedPreview,
+  type PreviewAlign,
+} from "@workspace/views";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
 import { cn } from "@workspace/ui/lib/utils";
 import type { CalendarEvent } from "../types";
@@ -12,6 +17,7 @@ import { MonthGrid } from "./MonthGrid";
 
 export interface CalendarPreviewProps {
   variant?: "full" | "compact";
+  align?: PreviewAlign;
   query?: string;
   matchText?: string;
   /** Raw calendar note text, loaded once by the shell (search store). */
@@ -40,6 +46,7 @@ function groupByDay(events: CalendarEvent[]): Map<string, CalendarEvent[]> {
  */
 export function CalendarPreview({
   variant = "full",
+  align,
   query = "",
   matchText,
   rawContent,
@@ -115,19 +122,19 @@ export function CalendarPreview({
 
   if (variant === "compact") {
     return (
-      <div className="flex h-full w-full flex-col overflow-hidden p-2">
+      <PreviewFrame fit="fill" variant="compact" align={align}>
         <div className="mb-1 flex shrink-0 items-center justify-between sat-type-micro text-[var(--sat-text-secondary)]">
           <span className="truncate font-medium">{grid.label}</span>
         </div>
         <div className="min-h-0 flex-1 overflow-hidden">
           <MonthGrid grid={grid} counts={dayCounts} focusedDay={null} />
         </div>
-      </div>
+      </PreviewFrame>
     );
   }
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden">
+    <PreviewFrame fit="fill" variant="full" align={align} padding="none">
       <div className="flex-1 overflow-y-auto p-3 min-h-0">
         <div className="mb-1 flex items-center justify-between sat-type-label text-[var(--sat-text-secondary)]">
           <span className="font-medium">{grid.label}</span>
@@ -166,7 +173,7 @@ export function CalendarPreview({
           )}
         </div>
       </div>
-    </div>
+    </PreviewFrame>
   );
 }
 

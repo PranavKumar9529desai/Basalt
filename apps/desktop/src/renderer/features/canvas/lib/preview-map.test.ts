@@ -144,4 +144,18 @@ describe("buildCanvasPreviewMap", () => {
       JSON.stringify(buildCanvasPreviewMap(doc, BOX)),
     );
   });
+
+  it("expands viewBox to enclose outward-bowing left/right edge loops", () => {
+    const doc: CanvasDocument = {
+      nodes: [textNode("a", 0, 0, 100, 50), textNode("b", 0, 120, 100, 50)],
+      edges: [
+        { id: "left-loop", fromNode: "a", toNode: "b", fromSide: "left", toSide: "left" },
+        { id: "right-loop", fromNode: "a", toNode: "b", fromSide: "right", toSide: "right" },
+      ],
+    };
+    const map = buildCanvasPreviewMap(doc, BOX)!;
+    // Left edge bows well left of x=0; right edge bows well right of x=100.
+    expect(map.viewBox.x).toBeLessThan(-50);
+    expect(map.viewBox.x + map.viewBox.width).toBeGreaterThan(150);
+  });
 });
