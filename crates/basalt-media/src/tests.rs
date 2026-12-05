@@ -12,7 +12,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::fetch::{CancellationToken, MediaFetcher, TestConfig};
-use crate::FetchError;
+use crate::{FetchError, HostPolicy};
 
 const HOST: &str = "cdn.claudeusercontent.com";
 
@@ -241,7 +241,7 @@ fn host_outside_the_allowlist_never_reaches_the_server() {
 
     let url = format!("http://evil-claudeusercontent.com:{}/png", server.port);
     let err = MediaFetcher::for_tests(config)
-        .fetch(&url, &CancellationToken::new())
+        .fetch_with_policy(&url, &CancellationToken::new(), HostPolicy::AiChatsOnly)
         .expect_err("host must be rejected");
     assert!(matches!(err, FetchError::HostNotAllowed(_)), "{err:?}");
     assert_eq!(server.hits(), 0);
@@ -319,10 +319,16 @@ fn redirect_to_a_private_dns_host_is_rejected() {
 #[test]
 fn redirect_to_a_non_allowlisted_host_is_rejected() {
     let server = MockServer::start();
-    assert_err(
-        &server,
-        "redirect-evil",
-        |err| matches!(err, FetchError::HostNotAllowed(host) if host == "evil.test"),
+    let err = fetcher(&server)
+        .fetch_with_policy(
+            &server.url("redirect-evil"),
+            &CancellationToken::new(),
+            HostPolicy::AiChatsOnly,
+        )
+        .expect_err("redirect to evil.test must be rejected under AiChatsOnly");
+    assert!(
+        matches!(err, FetchError::HostNotAllowed(ref host) if host == "evil.test"),
+        "{err:?}"
     );
     assert_eq!(server.hits(), 1);
 }
@@ -477,4 +483,57 @@ fn request_carries_no_credentials_cookies_or_referer() {
             "request leaked `{forbidden}`:\n{log}"
         );
     }
+}
+
+#[test]
+fn all_https_policy_allows_arbitrary_host_and_verifies_image() {
+    let server = MockServer::start();
+    let mut config = seam(&server);
+    config.dns.insert(
+        "cdn.example.com".to_owned(),
+        vec![IpAddr::V4(Ipv4Addr::LOCALHOST)],
+    );
+
+    let url = format!("http://cdn.example.com:{}/png", server.port);
+    let image = MediaFetcher::for_tests(config)
+        .fetch_with_policy(&url, &CancellationToken::new(), HostPolicy::AllHttps)
+        .expect("arbitrary host should succeed under AllHttps");
+    assert_eq!(image.bytes, PNG);
+    assert_eq!(image.ext, "png");
+}
+
+#[test]
+fn all_https_policy_still_rejects_loopback_private_and_link_local_ips() {
+    let ips = [
+        IpAddr::V4(Ipv4Addr::LOCALHOST),
+        IpAddr::V4(Ipv4Addr::new(10, 0, 0, 1)),
+        IpAddr::V4(Ipv4Addr::new(169, 254, 169, 254)),
+        "::1".parse().unwrap(),
+        "::ffff:127.0.0.1".parse().unwrap(),
+    ];
+    for ip in ips {
+        let mut config = loopback_seam(vec![("cdn.example.com", vec![ip])]);
+        config.allow_loopback = false;
+        let err = MediaFetcher::for_tests(config)
+            .fetch_with_policy(
+                "http://cdn.example.com/png",
+                &CancellationToken::new(),
+                HostPolicy::AllHttps,
+            )
+            .expect_err("non-public IP must be rejected under AllHttps");
+        assert!(
+            matches!(err, FetchError::ForbiddenAddress(got) if got == ip),
+            "ip={ip} -> {err:?}"
+        );
+    }
+}
+
+#[test]
+fn off_policy_rejects_before_any_socket() {
+    let server = MockServer::start();
+    let err = fetcher(&server)
+        .fetch_with_policy(&server.url("png"), &CancellationToken::new(), HostPolicy::Off)
+        .expect_err("Off policy must reject");
+    assert!(matches!(err, FetchError::PolicyDisabled), "{err:?}");
+    assert_eq!(server.hits(), 0);
 }

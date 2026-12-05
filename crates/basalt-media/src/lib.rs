@@ -54,7 +54,8 @@ mod tests;
 
 use std::net::IpAddr;
 
-pub use fetch::{fetch_image, CancellationToken, FetchedImage};
+pub use fetch::{fetch_image, fetch_image_with_policy, CancellationToken, FetchedImage};
+pub use url::HostPolicy;
 
 /// Every way a guarded fetch can fail. None of these are retried internally:
 /// the caller decides whether a paste fails as a whole.
@@ -69,6 +70,9 @@ pub enum FetchError {
     /// Gate 2: host outside the hardcoded suffix allowlist.
     #[error("host `{0}` is not in the media allowlist")]
     HostNotAllowed(String),
+    /// Gate 2: remote media fetching is disabled by policy.
+    #[error("remote media fetch is disabled by policy")]
+    PolicyDisabled,
     /// Gate 6: userinfo in the URL (`https://user:pass@host/`).
     #[error("url must not carry credentials")]
     Credentials,

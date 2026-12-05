@@ -1,5 +1,8 @@
 import type { PastedImageData, ViewServices } from "@workspace/views";
-import { subscribeVaultRevision } from "@workspace/views";
+import {
+  normalizePasteMediaFetch,
+  subscribeVaultRevision,
+} from "@workspace/views";
 import {
   convertFileSrc,
   expectSuccess,
@@ -258,7 +261,7 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
       getPastePolicy: () => ({
         defaultPasteMode: getSetting("defaultPasteMode"),
         pastedUrlMode: getSetting("pastedUrlMode"),
-        pasteMediaFetch: getSetting("pasteMediaFetch"),
+        pasteMediaFetch: normalizePasteMediaFetch(getSetting("pasteMediaFetch")),
         pasteShowProvenance: getSetting("pasteShowProvenance"),
       }),
       getEditorSettings: () => ({

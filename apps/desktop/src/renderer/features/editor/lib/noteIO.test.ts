@@ -6,12 +6,16 @@ const queryMocks = vi.hoisted(() => ({
   save_note: vi.fn(),
   save_note_with_rev: vi.fn(),
   save_conflict_copy: vi.fn(),
+  normalize_paste: vi.fn(),
 }));
+
+const materializePasteAssetsMock = vi.hoisted(() => vi.fn().mockResolvedValue([]));
 
 vi.mock("@workspace/platform", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@workspace/platform")>();
   return {
     ...actual,
+    materializePasteAssets: materializePasteAssetsMock,
     queries: {
       ...actual.queries,
       ...queryMocks,
@@ -172,4 +176,41 @@ describe("noteIO CAS wrappers", () => {
     });
     expect(refreshTree).toHaveBeenCalledTimes(1);
   });
+});
+
+describe("noteIO pasteMediaFetch policy gating (#294)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    queryMocks.normalize_paste.mockResolvedValue({
+      ok: true,
+      value: {
+        markdown: "![img](https://example.com/a.png)",
+        lane: "markdown",
+        warnings: [],
+        assets: [{ url: "https://example.com/a.png", alt: "img" }],
+        islands: [],
+        artifact: null,
+      },
+    });
+  });
+
+  it.each([
+    { policy: "all" as const, expectedCalls: 1 },
+    { policy: "ai-only" as const, expectedCalls: 1 },
+    { policy: "off" as const, expectedCalls: 0 },
+    { policy: true as unknown as "all", expectedCalls: 1 },
+    { policy: false as unknown as "off", expectedCalls: 0 },
+  ])(
+    "gates materializePasteAssets for pasteMediaFetch=$policy",
+    async ({ policy, expectedCalls }) => {
+      const io = createNoteIO({
+        setStatus: vi.fn(),
+        setSaveStatus: vi.fn(),
+        getPastePolicy: () => ({ pasteMediaFetch: policy }),
+      });
+
+      await io.onPasteHtml!("<img src='https://example.com/a.png'>", null, "");
+      expect(materializePasteAssetsMock).toHaveBeenCalledTimes(expectedCalls);
+    },
+  );
 });

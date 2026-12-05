@@ -16,7 +16,7 @@ use ureq::http::{Response, StatusCode};
 use crate::net::{self, PinTable, PinnedResolver};
 use crate::sniff;
 use crate::url::TargetUrl;
-use crate::FetchError;
+use crate::{FetchError, HostPolicy};
 
 /// Gate 7: cap on *decompressed* body bytes.
 const MAX_BODY_BYTES: usize = 10 * 1024 * 1024;
@@ -189,16 +189,29 @@ impl MediaFetcher {
         self.allow_http
     }
 
+    #[cfg(test)]
     pub(crate) fn fetch(
         &self,
         raw_url: &str,
         cancel: &CancellationToken,
     ) -> Result<FetchedImage, FetchError> {
+        self.fetch_with_policy(raw_url, cancel, HostPolicy::AllHttps)
+    }
+
+    pub(crate) fn fetch_with_policy(
+        &self,
+        raw_url: &str,
+        cancel: &CancellationToken,
+        policy: HostPolicy,
+    ) -> Result<FetchedImage, FetchError> {
+        if policy == HostPolicy::Off {
+            return Err(FetchError::PolicyDisabled);
+        }
         let deadline = Instant::now() + self.limits.wall_clock;
         let _permit = self.acquire(deadline, cancel)?;
 
         // Gates 1 and 2 for the initial URL, before any DNS or socket.
-        let mut target = TargetUrl::parse(raw_url, self.allow_http())?;
+        let mut target = TargetUrl::parse_with_policy(raw_url, self.allow_http(), policy)?;
         let mut redirects = 0usize;
 
         loop {
@@ -220,7 +233,7 @@ impl MediaFetcher {
                 }
                 let location =
                     header(&response, LOCATION).ok_or(FetchError::RedirectWithoutLocation)?;
-                target = target.join(&location, self.allow_http())?;
+                target = target.join_with_policy(&location, self.allow_http(), policy)?;
                 redirects += 1;
                 continue;
             }
@@ -445,9 +458,20 @@ fn classify_io(err: std::io::Error, cancel: &CancellationToken, deadline: Instan
 /// concurrency limiter.
 static FETCHER: LazyLock<MediaFetcher> = LazyLock::new(MediaFetcher::new);
 
-/// Fetch one remote image through every gate.
+/// Fetch one remote image through every gate under [`HostPolicy::AllHttps`].
 ///
 /// Blocking: callers MUST run this off the napi async thread pool.
 pub fn fetch_image(url: &str, cancel: &CancellationToken) -> Result<FetchedImage, FetchError> {
-    FETCHER.fetch(url, cancel)
+    fetch_image_with_policy(url, cancel, HostPolicy::AllHttps)
+}
+
+/// Fetch one remote image through every gate under the given [`HostPolicy`].
+///
+/// Blocking: callers MUST run this off the napi async thread pool.
+pub fn fetch_image_with_policy(
+    url: &str,
+    cancel: &CancellationToken,
+    policy: HostPolicy,
+) -> Result<FetchedImage, FetchError> {
+    FETCHER.fetch_with_policy(url, cancel, policy)
 }
