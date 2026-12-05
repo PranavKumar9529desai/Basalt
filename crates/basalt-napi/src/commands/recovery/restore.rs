@@ -1,35 +1,14 @@
 //! Disk restore and index synchronization for non-`.md` text leaves
 //! (`.canvas`, `.excalidraw`, `.base`).
 
-use std::path::{Path, PathBuf};
-
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
 use super::super::common::{
     atomic_write_file, canonical_vault_path, ensure_inside_vault, index_upsert,
-    register_self_write, register_self_writes, relative_vault_path, resolve_vault_path,
-    rollback_self_write, rollback_self_writes,
+    missing_restore_parents, register_self_write, register_self_writes, relative_vault_path,
+    resolve_vault_path, rollback_self_write, rollback_self_writes,
 };
-
-fn missing_restore_parents(file: &Path, vault_root: &Path) -> AppResult<Vec<PathBuf>> {
-    let parent = file
-        .parent()
-        .ok_or_else(|| AppError::Validation("restored file has no parent directory".to_string()))?;
-    let mut to_create = Vec::new();
-    let mut curr = parent;
-    while !curr.exists() {
-        to_create.push(curr.to_path_buf());
-        curr = curr.parent().ok_or_else(|| {
-            AppError::Validation("restored file parent is outside the vault".to_string())
-        })?;
-    }
-    let existing =
-        basalt_types::path_utils::canonicalize(curr).map_err(AppError::InvalidVaultPath)?;
-    ensure_inside_vault(&existing, vault_root)?;
-    to_create.reverse();
-    Ok(to_create)
-}
 
 /// Write a restored `.canvas`, `.excalidraw`, or `.base` leaf atomically and
 /// synchronize vault, search, and asset indices without altering raw content.

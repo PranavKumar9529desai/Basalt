@@ -180,18 +180,6 @@ pub fn duplicate_file(path: String, state: &AppState) -> AppResult<DuplicateFile
     })
 }
 
-fn has_supported_note_extension(path: &str) -> bool {
-    Path::new(path)
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| {
-            matches!(
-                e.to_ascii_lowercase().as_str(),
-                "md" | "canvas" | "excalidraw" | "base"
-            )
-        })
-}
-
 fn canonical_lock_key(path: &Path, vault_root: &Path) -> AppResult<PathBuf> {
     if path.exists() {
         let canonical = basalt_types::path_utils::canonicalize(path)
@@ -223,11 +211,7 @@ fn canonical_lock_key(path: &Path, vault_root: &Path) -> AppResult<PathBuf> {
 fn resolve_note_target_path(path: &str, state: &AppState) -> AppResult<PathBuf> {
     let vault_root = canonical_vault_path(state)?;
     let abs = resolve_vault_path(path, state)?;
-    let ext = abs
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(str::to_ascii_lowercase);
-    if !matches!(ext.as_deref(), Some("md" | "canvas" | "excalidraw" | "base")) {
+    if !crate::core::workspace::is_recovery_text_leaf(path) {
         return Err(AppError::Validation(
             "only .md, .canvas, .excalidraw and .base files are supported".to_string(),
         ));
@@ -247,7 +231,7 @@ pub fn open_note(state: &AppState, args: crate::commands::args::PathArgs) -> App
     session.unlinked_search.next();
     let vault_root = canonical_vault_path(state)?;
     let rel_key = match basalt_types::VaultPath::new(&path) {
-        Ok(vp) if has_supported_note_extension(vp.as_str()) => vp.into_inner(),
+        Ok(vp) if crate::core::workspace::is_recovery_text_leaf(vp.as_str()) => vp.into_inner(),
         _ => {
             let abs = resolve_md_path(&path, state)?;
             relative_vault_path(&abs, &vault_root).unwrap_or_else(|_| path.replace('\\', "/"))
@@ -398,15 +382,6 @@ pub(crate) fn write_recovery_version(
     }
     let vault_root = super::common::canonical_vault_path(state)?;
     super::common::ensure_inside_vault(&abs, &vault_root)?;
-    let created_parents = missing_restore_parents(&abs, &vault_root)?;
-    if !created_parents.is_empty() {
-        register_self_writes(state, &created_parents);
-        for parent in &created_parents {
-            std::fs::create_dir_all(parent).map_err(|error| {
-                AppError::Io(format!("failed to create recovery folder: {error}"))
-            })?;
-        }
-    }
     write_note_resolved(abs, content, state, None)
 }
 
@@ -456,7 +431,7 @@ fn commit_note_bytes(
     let vault_root = canonical_vault_path(state)?;
     let relative_path = relative_vault_path(abs, &vault_root)?;
     if !abs.parent().is_some_and(Path::exists) {
-        let created_parents = missing_restore_parents(abs, &vault_root)?;
+        let created_parents = super::common::missing_restore_parents(abs, &vault_root)?;
         if !created_parents.is_empty() {
             register_self_writes(state, &created_parents);
             for parent in &created_parents {
@@ -510,31 +485,6 @@ fn commit_note_bytes(
 
     Ok(relative_path)
 }
-fn missing_restore_parents(file: &Path, vault_root: &Path) -> AppResult<Vec<std::path::PathBuf>> {
-    let parent = file
-        .parent()
-        .ok_or_else(|| AppError::Validation("restored note has no parent directory".to_string()))?;
-    let mut existing = parent;
-    while !existing.exists() {
-        existing = existing.parent().ok_or_else(|| {
-            AppError::Validation("restored note parent is outside the vault".to_string())
-        })?;
-    }
-    let existing =
-        basalt_types::path_utils::canonicalize(existing).map_err(AppError::InvalidVaultPath)?;
-    super::common::ensure_inside_vault(&existing, vault_root)?;
-
-    let mut to_create = Vec::new();
-    let mut curr = parent;
-    while curr != existing {
-        to_create.push(curr.to_path_buf());
-        curr = curr.parent().ok_or_else(|| {
-            AppError::Validation("restored note parent is outside the vault".to_string())
-        })?;
-    }
-    to_create.reverse();
-    Ok(to_create)
-}
 
 #[cfg(test)]
 mod tests {
@@ -545,7 +495,8 @@ mod tests {
         let vault = tempfile::tempdir().expect("tempdir");
         let file = vault.path().join("nested/folder/note.md");
 
-        let missing = missing_restore_parents(&file, vault.path()).expect("find missing parents");
+        let missing = crate::commands::common::missing_restore_parents(&file, vault.path())
+            .expect("find missing parents");
 
         assert_eq!(
             missing,

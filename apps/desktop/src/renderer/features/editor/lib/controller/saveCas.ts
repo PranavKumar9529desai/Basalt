@@ -16,18 +16,14 @@ import type {
 export const CONFLICT_ERROR_PREFIX = "CONFLICT:";
 
 export function isConflictError(err: unknown): boolean {
-  if (
-    typeof err === "object" &&
-    err !== null &&
-    "failure" in err &&
-    typeof (err as { failure?: unknown }).failure === "object" &&
-    (err as { failure?: { message?: unknown } }).failure !== null
-  ) {
-    const failureMessage = (err as { failure: { message?: unknown } }).failure
-      .message;
+  if (typeof err === "object" && err !== null && "failure" in err) {
+    const { failure } = err;
     if (
-      typeof failureMessage === "string" &&
-      failureMessage.includes(CONFLICT_ERROR_PREFIX)
+      typeof failure === "object" &&
+      failure !== null &&
+      "message" in failure &&
+      typeof failure.message === "string" &&
+      failure.message.includes(CONFLICT_ERROR_PREFIX)
     ) {
       return true;
     }
