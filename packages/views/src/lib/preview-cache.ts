@@ -98,7 +98,7 @@ function badge(kind: AssetBadgeKind, path: string): PreviewEntryClassification {
  * Single classification authority for any vault path across all preview surfaces.
  *
  * Registered rich views (drawing, canvas, kanban, calendar) and `leafKind`
- * always take precedence; binary images and non-text assets map to image or
+ * take precedence; binary images and non-text assets map to image or
  * typed badge descriptors without firing text-loading IPCs.
  */
 export function classifyPreviewEntry(

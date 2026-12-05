@@ -97,7 +97,7 @@ describe("KanbanPreview", () => {
     expect(container.querySelector(".ring-1")).toBeNull();
   });
 
-  it("focuses the card when the hit is a continuation line", async () => {
+  it("focuses the card and prioritizes matching continuation line", async () => {
     const board: KanbanBoard = {
       ...BOARD,
       lanes: BOARD.lanes.map((lane, index) =>
@@ -107,7 +107,14 @@ describe("KanbanPreview", () => {
               entries: lane.entries.map((entry) =>
                 typeof entry === "string"
                   ? entry
-                  : { ...entry, lines: ["see the design notes\n"] },
+                  : {
+                      ...entry,
+                      lines: [
+                        "first unrelated note\n",
+                        "second unrelated note\n",
+                        "see the design notes\n",
+                      ],
+                    },
               ),
             }
           : lane,
@@ -115,10 +122,34 @@ describe("KanbanPreview", () => {
     };
     hostCall.mockResolvedValue(board);
     const { container } = render(
-      <KanbanPreview rawContent="ignored" matchText="see the design notes" />,
+      <KanbanPreview
+        rawContent="ignored"
+        query="design"
+        matchText="see the design notes"
+      />,
     );
     expect(await screen.findByText("To Do")).toBeTruthy();
     expect(container.querySelector(".ring-1")).toBeTruthy();
+    expect(container.textContent).toContain("see the design notes");
+  });
+
+  it("renders compact mode in PreviewFrame fit=page with overflow lane badge", async () => {
+    const fourLanesBoard: KanbanBoard = {
+      ...BOARD,
+      lanes: [
+        ...BOARD.lanes,
+        { ...BOARD.lanes[1]!, heading: "## Review\n", title: "Review" },
+        { ...BOARD.lanes[1]!, heading: "## Archive\n", title: "Archive" },
+      ],
+    };
+    hostCall.mockResolvedValue(fourLanesBoard);
+    const { container } = render(
+      <KanbanPreview variant="compact" rawContent="ignored" />,
+    );
+    expect(await screen.findByText("To Do")).toBeTruthy();
+    expect(container.querySelector('[data-preview-frame="page"]')).toBeTruthy();
+    expect(screen.getByText("+1")).toBeTruthy();
+    expect(screen.queryByText("Archive")).toBeNull();
   });
 
   it("surfaces a parse failure instead of an empty board", async () => {

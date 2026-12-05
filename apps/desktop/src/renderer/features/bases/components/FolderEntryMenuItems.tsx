@@ -195,7 +195,7 @@ export function FolderEntryMenuItems({
   );
 }
 
-/** Resolve the three-dots trigger inside a card/row so context menus always anchor to it. */
+/** Resolve the three-dots trigger inside a card/row so context menus anchor to it. */
 export function resolveEntryMenuAnchor(container: HTMLElement): HTMLElement {
   return (
     container.querySelector<HTMLElement>('[data-entry-menu-trigger="true"]') ??

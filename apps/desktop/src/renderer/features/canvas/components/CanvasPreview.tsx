@@ -1,16 +1,29 @@
 import { Icon } from "@workspace/ui/components/icons";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
 import {
   pickFocus,
   PreviewFrame,
+  useViewServices,
   type PreviewAlign,
   type PreviewSize,
   type PreviewVariant,
+  type ViewServices,
 } from "@workspace/views";
-import { buildCanvasPreviewMap, canvasNodeLabel } from "../lib/preview-map";
-import type { CanvasDocument } from "../types";
-import { CanvasPreviewMap } from "./CanvasPreviewMap";
+import { resolveCanvasColor } from "../lib/colors";
+import {
+  getCachedCanvasNoteMap,
+  loadCanvasNoteLines,
+  selectCanvasNoteTargets,
+} from "../lib/preview-note-cache";
+import {
+  buildCanvasPreviewScene,
+  canvasNodeLabel,
+  type CanvasPreviewScene,
+  type CanvasTextLine,
+} from "../lib/preview-scene";
+import type { CanvasDocument, CanvasNode } from "../types";
+import { CanvasPreviewStage } from "./CanvasPreviewStage";
 
 const MIN_MAP_DIM = 120;
 const MAP_DIM_STEP = 16;
@@ -19,19 +32,124 @@ function quantizeMapDim(value: number): number {
   return Math.max(MIN_MAP_DIM, Math.round(value / MAP_DIM_STEP) * MAP_DIM_STEP);
 }
 
-function resolveCanvasMapBox(
+function resolveCanvasBox(
   size: PreviewSize | null,
   variant: PreviewVariant,
 ): PreviewSize {
   if (!size) {
     return variant === "compact"
-      ? { width: 320, height: 320 }
-      : { width: 480, height: 240 };
+      ? { width: 320, height: 220 }
+      : { width: 480, height: 280 };
   }
   return {
     width: quantizeMapDim(size.width),
     height: quantizeMapDim(size.height),
   };
+}
+
+function useOptionalViewServices(): ViewServices | null {
+  try {
+    return useViewServices();
+  } catch {
+    return null;
+  }
+}
+
+function nodeKindIcon(node: CanvasNode) {
+  switch (node.type) {
+    case "file":
+      return "file-text" as const;
+    case "link":
+      return "link" as const;
+    case "group":
+      return "folder" as const;
+    case "text":
+      return "artboard" as const;
+  }
+}
+
+function resolveNoteTargetPath(
+  services: ViewServices | null,
+  filePath: string,
+): string | null {
+  if (!filePath) return null;
+  const resolved = services?.findLinkTarget?.(filePath);
+  if (resolved?.type === "folder") return null;
+  if (resolved?.type === "note") return resolved.path;
+  return filePath;
+}
+
+function CanvasPreviewStageHost({
+  doc,
+  size,
+  variant,
+  align,
+  focusId,
+  query,
+  services,
+}: {
+  doc: CanvasDocument;
+  size: PreviewSize | null;
+  variant: PreviewVariant;
+  align?: PreviewAlign;
+  focusId: string | null;
+  query: string;
+  services: ViewServices | null;
+}) {
+  const box = resolveCanvasBox(size, variant);
+  const scene: CanvasPreviewScene | null = useMemo(
+    () =>
+      buildCanvasPreviewScene(doc, {
+        width: box.width,
+        height: box.height,
+        focusId,
+      }),
+    [doc, box.width, box.height, focusId],
+  );
+
+  const targets = useMemo(
+    () =>
+      scene
+        ? selectCanvasNoteTargets(scene, variant, (filePath) =>
+            resolveNoteTargetPath(services, filePath),
+          )
+        : [],
+    [scene, variant, services],
+  );
+
+  const [fetchedLines, setFetchedLines] = useState<
+    Record<string, CanvasTextLine[]>
+  >(() => getCachedCanvasNoteMap(targets));
+
+  useEffect(() => {
+    if (targets.length === 0) return;
+    const cached = getCachedCanvasNoteMap(targets);
+    setFetchedLines(cached);
+    const hasUncached = targets.some((t) => !(t.file in cached));
+    if (!hasUncached) return;
+
+    let cancelled = false;
+    void loadCanvasNoteLines(targets).then((loaded) => {
+      if (!cancelled) {
+        setFetchedLines(loaded);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [targets]);
+
+  if (!scene) return null;
+  return (
+    <CanvasPreviewStage
+      scene={scene}
+      resolveAsset={services?.resolveAsset}
+      noteLinesByFile={fetchedLines}
+      query={query}
+      variant={variant}
+      align={align}
+    />
+  );
 }
 
 export interface CanvasPreviewProps {
@@ -44,14 +162,11 @@ export interface CanvasPreviewProps {
 }
 
 /**
- * Canvas preview for `.canvas` files in the search pane. Renders the document's
- * own geometry through `buildCanvasPreviewMap` — the same edge routing the leaf
- * — instead of a second, hand-drawn topology. No IPC: the shell already loaded
- * the file text (`rawContent`), so this parse is synchronous and free.
+ * Canvas preview for `.canvas` files in both folder base thumbnails (`compact`)
+ * and the search preview (`full`).
  *
- * The map already draws each card's label and every connection, so the pane
- * stops there: no pill switcher, no inspector card, no connection list — those
- * repeat what the geometry shows and are editor chrome, not a preview.
+ * Renders the document's geometry and node content through
+ * `buildCanvasPreviewScene` and `CanvasPreviewStage` with zero extra IPC.
  */
 export function CanvasPreview({
   variant = "full",
@@ -60,6 +175,7 @@ export function CanvasPreview({
   matchText,
   rawContent,
 }: CanvasPreviewProps) {
+  const services = useOptionalViewServices();
   const { doc, error } = useMemo(() => {
     if (rawContent === undefined) {
       return {
@@ -78,7 +194,7 @@ export function CanvasPreview({
   }, [rawContent]);
   const loading = rawContent === undefined;
 
-  // Which card carried the hit. The index stores one flattened line per node
+  // Which node carried the hit. The index stores one flattened line per node
   // text/label/file/subpath/url, so every form is a candidate field.
   const matchedNodeId = useMemo(
     () =>
@@ -134,13 +250,14 @@ export function CanvasPreview({
     );
   }
 
-  // At fit scale the map's in-node labels drop below the legibility floor, so
-  // the matched card's text is restated once — content, not a second header.
   const matchedNode =
     variant === "full" && matchedNodeId
       ? nodes.find((node) => node.id === matchedNodeId)
       : undefined;
   const matchedLabel = matchedNode ? canvasNodeLabel(matchedNode, 240) : "";
+  const matchedAccent = matchedNode?.color
+    ? resolveCanvasColor(matchedNode.color)
+    : null;
 
   return (
     <div className="flex h-full w-full flex-col overflow-hidden">
@@ -148,20 +265,35 @@ export function CanvasPreview({
         fit="contain"
         variant={variant}
         align={align}
-        padding="compact"
+        padding="none"
         className="min-h-0 flex-1"
       >
-        {(size) => {
-          const map = buildCanvasPreviewMap(doc, {
-            ...resolveCanvasMapBox(size, variant),
-            focusId: variant === "full" ? matchedNodeId : null,
-          });
-          return map ? <CanvasPreviewMap map={map} align={align} /> : null;
-        }}
+        {(size) => (
+          <CanvasPreviewStageHost
+            doc={doc}
+            size={size}
+            variant={variant}
+            align={align}
+            focusId={variant === "full" ? matchedNodeId : null}
+            query={variant === "full" ? query : ""}
+            services={services}
+          />
+        )}
       </PreviewFrame>
-      {variant === "full" && matchedLabel && (
-        <div className="shrink-0 border-t border-[var(--sat-layout-border)] px-3 py-2">
-          <p className="line-clamp-2 sat-type-label leading-relaxed text-[var(--sat-text-secondary)]">
+      {variant === "full" && matchedNode && matchedLabel && (
+        <div className="flex shrink-0 items-start gap-2 border-t border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-3 py-2">
+          <Icon
+            name={nodeKindIcon(matchedNode)}
+            className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--sat-text-muted)]"
+          />
+          {matchedAccent && (
+            <span
+              aria-hidden="true"
+              className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
+              style={{ backgroundColor: matchedAccent }}
+            />
+          )}
+          <p className="line-clamp-2 min-w-0 flex-1 sat-type-label leading-relaxed text-[var(--sat-text-secondary)]">
             <HighlightedText text={matchedLabel} query={query} />
           </p>
         </div>

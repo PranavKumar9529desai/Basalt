@@ -1,24 +1,24 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CanvasPreview } from "./CanvasPreview";
-const { mockQueries } = vi.hoisted(() => ({
-  mockQueries: () => {
-    const hostCall = vi.fn<
-      (endpoint: string, args?: unknown) => Promise<unknown>
-    >(async () => []);
-    return new Proxy(
-      {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
-      {
-        get(_target, endpoint: string) {
-          return (...args: unknown[]) =>
-            hostCall(endpoint, ...args).then((value) => ({ ok: true, value }));
+const { mockQueries } = vi.hoisted(() => {
+  const hostCall = vi.fn<
+    (endpoint: string, args?: unknown) => Promise<unknown>
+  >(async () => "---\ntags: [arch]\n---\n## Linked Heading\nLinked note body");
+  return {
+    mockQueries: () =>
+      new Proxy(
+        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
+        {
+          get(_target, endpoint: string) {
+            return (...args: unknown[]) =>
+              hostCall(endpoint, ...args).then((value) => ({ ok: true, value }));
+          },
         },
-      },
-    );
-  },
-}));
+      ),
+  };
+});
 
-// The preview must never reach for IPC: the shell already loaded the file text.
 vi.mock("@workspace/platform", async (importOriginal) => {
   return {
     ...(await importOriginal<typeof import("@workspace/platform")>()),
@@ -29,25 +29,35 @@ vi.mock("@workspace/platform", async (importOriginal) => {
 const DOC = {
   nodes: [
     {
+      id: "grp",
+      type: "group",
+      x: -20,
+      y: -20,
+      width: 720,
+      height: 180,
+      label: "Flow",
+      color: "5",
+    },
+    {
       id: "a",
       type: "text",
       x: 0,
       y: 0,
       width: 240,
       height: 120,
-      text: "Signup",
+      text: "## Signup\n- [x] Verify email",
     },
     {
       id: "b",
-      type: "text",
+      type: "link",
       x: 420,
       y: 0,
       width: 240,
       height: 120,
-      text: "Home",
+      url: "https://basalt.dev/home",
     },
   ],
-  edges: [{ id: "e1", fromNode: "a", toNode: "b" }],
+  edges: [{ id: "e1", fromNode: "a", toNode: "b", label: "next" }],
 };
 
 describe("CanvasPreview", () => {
@@ -55,14 +65,31 @@ describe("CanvasPreview", () => {
     cleanup();
   });
 
-  it("draws the document's own geometry from the raw file text", () => {
+  it("renders rich node cards, group labels, edge labels, and focus callout in full mode", () => {
     const { container } = render(
       <CanvasPreview query="signup" rawContent={JSON.stringify(DOC)} />,
     );
 
-    // The matched card is ringed, and its label is the only one legible here.
-    expect(container.querySelectorAll("svg rect").length).toBe(3);
-    expect(container.querySelector("svg text")?.textContent).toBe("Signup");
+    expect(container.querySelector('[data-canvas-preview-stage="full"]')).toBeTruthy();
+    expect(container.querySelector('[data-canvas-focused="true"]')).toBeTruthy();
+    expect(container.textContent).toContain("Flow");
+    expect(container.textContent).toContain("Verify email");
+    expect(container.textContent).toContain("basalt.dev");
+    expect(container.textContent).toContain("next");
+  });
+
+  it("uses transparent backdrop in compact mode and renders without focus ring", () => {
+    const { container } = render(
+      <CanvasPreview
+        variant="compact"
+        matchText="signup"
+        rawContent={JSON.stringify(DOC)}
+      />,
+    );
+
+    const stage = container.querySelector('[data-canvas-preview-stage="compact"]');
+    expect(stage?.className).toContain("bg-transparent");
+    expect(container.querySelector('[data-canvas-focused="true"]')).toBeNull();
   });
 
   it("rings no card when the hit matches nothing on the board", () => {
@@ -73,12 +100,30 @@ describe("CanvasPreview", () => {
       />,
     );
 
-    // Two cards, no focus ring, and no card claimed as the match.
-    expect(container.querySelectorAll("svg rect").length).toBe(2);
+    expect(container.querySelector('[data-canvas-focused="true"]')).toBeNull();
   });
 
   it("reports unreadable documents instead of showing an empty board", () => {
     render(<CanvasPreview rawContent="{ not json" />);
     expect(screen.getByText("Failed to read canvas document.")).toBeTruthy();
+  });
+
+  it("loads and renders linked markdown file node text", async () => {
+    const docWithNote = {
+      nodes: [
+        {
+          id: "n1",
+          type: "file",
+          x: 0,
+          y: 0,
+          width: 320,
+          height: 240,
+          file: "z-architecture.md",
+        },
+      ],
+    };
+    render(<CanvasPreview rawContent={JSON.stringify(docWithNote)} />);
+    expect(await screen.findByText("Linked Heading")).toBeTruthy();
+    expect(screen.getByText("Linked note body")).toBeTruthy();
   });
 });
