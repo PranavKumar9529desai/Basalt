@@ -7,7 +7,7 @@ use basalt_drawing::parse_drawing_content;
 use basalt_parser::extract_metadata_with_frontmatter;
 use basalt_types::{
     encode_typed_pairs, is_canvas_path, is_drawing_path, is_md_path, is_office_doc_path,
-    is_pdf_path, is_searchable_path, mtime_secs, stem_of, AssetInfo, DocumentKind, FileMetadata,
+    is_pdf_path, is_searchable_path, stem_of, AssetInfo, DocumentKind, FileMetadata,
     FrontmatterPool, TypedValue, VaultPath,
 };
 use ignore::WalkBuilder;
@@ -17,10 +17,94 @@ use std::path::Path;
 
 use crate::leaf::classify_document;
 
+/// macOS `<sys/stat.h>` `SF_DATALESS` bit in `stat.st_flags`: marks a file as
+/// an evicted cloud placeholder (e.g. iCloud Drive with Optimize Mac Storage)
+/// whose data blocks are not locally resident.
+pub const SF_DATALESS: u32 = 0x4000_0000;
+
+/// Skip reason recorded on [`UnreadableDoc`] when a note/document is an
+/// evicted iCloud placeholder and its content read was deliberately skipped.
+pub const DATALESS_SKIP_REASON: &str = "icloud dataless placeholder";
+
+/// Returns `true` when `st_flags` carries [`SF_DATALESS`].
+#[inline]
+#[must_use]
+pub const fn is_dataless_flags(flags: u32) -> bool {
+    (flags & SF_DATALESS) != 0
+}
+
+/// Returns `true` when `meta` indicates a macOS dataless cloud placeholder.
+/// Always returns `false` on non-macOS targets.
+#[inline]
+#[must_use]
+pub fn is_dataless_metadata(meta: &std::fs::Metadata) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        is_dataless_flags(std::os::darwin::fs::MetadataExt::st_flags(meta))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = meta;
+        false
+    }
+}
+
+/// Inspect entry metadata via `symlink_metadata` first so macOS iCloud
+/// dataless placeholders are detected before following symlinks or opening
+/// file bytes. Returns `(metadata, is_dataless)`.
+fn inspect_entry_metadata<F>(abs_path: &Path, is_dataless: &F) -> Option<(std::fs::Metadata, bool)>
+where
+    F: Fn(&Path, &std::fs::Metadata) -> bool,
+{
+    let sym_meta = std::fs::symlink_metadata(abs_path).ok()?;
+    if is_dataless(abs_path, &sym_meta) {
+        return Some((sym_meta, true));
+    }
+    if sym_meta.file_type().is_symlink() {
+        let target_meta = std::fs::metadata(abs_path).ok()?;
+        let dataless = is_dataless(abs_path, &target_meta);
+        return Some((target_meta, dataless));
+    }
+    Some((sym_meta, false))
+}
+
+fn metadata_timestamps(meta: &std::fs::Metadata) -> (Option<u64>, Option<u64>) {
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs());
+    let ctime = meta
+        .created()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs());
+    (mtime, ctime)
+}
+
 /// Build an `AssetInfo` from a filesystem entry without synchronous content hashing.
 /// Content hashing is deferred to avoid cold indexing I/O stalls on large media files.
 pub fn build_asset_info(abs_path: &Path, vault_root: &Path) -> Option<AssetInfo> {
-    let meta = abs_path.metadata().ok()?;
+    build_asset_info_with(abs_path, vault_root, &|_, meta| is_dataless_metadata(meta))
+}
+
+fn build_asset_info_with<F>(
+    abs_path: &Path,
+    vault_root: &Path,
+    is_dataless: &F,
+) -> Option<AssetInfo>
+where
+    F: Fn(&Path, &std::fs::Metadata) -> bool,
+{
+    let (meta, _dataless) = inspect_entry_metadata(abs_path, is_dataless)?;
+    build_asset_info_from_meta(abs_path, vault_root, &meta)
+}
+
+fn build_asset_info_from_meta(
+    abs_path: &Path,
+    vault_root: &Path,
+    meta: &std::fs::Metadata,
+) -> Option<AssetInfo> {
     let path = VaultPath::from_fs_path(vault_root, abs_path)
         .ok()?
         .into_inner();
@@ -94,10 +178,12 @@ pub struct UnreadableDoc {
 #[derive(Default)]
 pub struct PreparedBatch {
     pub notes: Vec<PreparedNote>,
-    /// PDF/Office documents whose *text* could not be read — each one is still
-    /// present in `notes` with an empty body, so it stays searchable by name and
-    /// visible in the graph. Markdown-family files that are simply not text are
-    /// not listed: that is a normal skip, not a failure to report.
+    /// PDF/Office documents whose *text* could not be read, plus evicted
+    /// macOS iCloud placeholders (`SF_DATALESS`) whose contents were not read —
+    /// each one is still present in `notes` with an empty body, so it stays
+    /// searchable by name and visible in the graph/tree. Markdown-family files
+    /// that are simply not text are not listed: that is a normal skip, not a
+    /// failure to report.
     pub unreadable: Vec<UnreadableDoc>,
 }
 
@@ -105,16 +191,24 @@ pub struct PreparedBatch {
 /// (markdown, canvas, drawing, and PDF). Paths are joined to `vault_root` only
 /// for filesystem access and retained as canonical forward-slash identities.
 ///
-/// Unreadable paths are skipped. A recognised PDF/Office document is never
-/// dropped, though: it is still indexed (empty body) and *additionally*
-/// reported — one `[index] skipped …` line per document on stderr (this
-/// codebase's convention for non-fatal per-file failures, see `basalt-search`)
-/// plus an entry in [`PreparedBatch::unreadable`]. Losing the file from search
-/// and the graph would be a worse outcome than missing its text.
+/// Unreadable paths are skipped. A recognised PDF/Office document or an
+/// evicted iCloud placeholder (`SF_DATALESS`) is never dropped, though: it is
+/// still indexed (empty body) and *additionally* reported — one
+/// `[index] skipped …` line per document on stderr (this codebase's convention
+/// for non-fatal per-file failures, see `basalt-search`) plus an entry in
+/// [`PreparedBatch::unreadable`]. Losing the file from search and the graph
+/// would be a worse outcome than missing its text.
 pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> PreparedBatch {
+    prepare_note_batch_with(paths, vault_root, &|_, meta| is_dataless_metadata(meta))
+}
+
+fn prepare_note_batch_with<F>(paths: &[String], vault_root: &Path, is_dataless: &F) -> PreparedBatch
+where
+    F: Fn(&Path, &std::fs::Metadata) -> bool + Sync,
+{
     let prepared: Vec<(Option<PreparedNote>, Option<UnreadableDoc>)> = paths
         .par_iter()
-        .map(|path| prepare_one(path, vault_root))
+        .map(|path| prepare_one_with(path, vault_root, is_dataless))
         .collect();
 
     let mut batch = PreparedBatch {
@@ -137,103 +231,64 @@ pub fn prepare_note_batch(paths: &[String], vault_root: &Path) -> PreparedBatch 
     batch
 }
 
-/// Read and parse one path. The second value is `Some` only for a
-/// recognised document type that yielded no text.
-fn prepare_one(path: &str, vault_root: &Path) -> (Option<PreparedNote>, Option<UnreadableDoc>) {
-    // The inner closure keeps the original control flow: `None` is a silent skip
-    // (a file that is simply not text). A recognised document always produces a
-    // note — dropping it from the index because its *text* was unreadable would
-    // lose the file from search and the graph — with an optional skip reason
-    // carried alongside.
-    let body = || -> Option<(PreparedNote, Option<String>)> {
-        let title = stem_of(path).unwrap_or(path).to_string();
-        let abs_path = vault_root.join(path);
-        let path_ref = abs_path.as_path();
-        let (mtime, ctime) = crate::tree::path_timestamps(path_ref);
-        if is_canvas_path(path_ref) {
-            let content = std::fs::read_to_string(&abs_path).ok()?;
-            let extracted = extract_text_from_json(&content);
-            let content = extracted.join("\n");
-            Some((
-                PreparedNote {
-                    path: path.to_string(),
-                    meta: None,
-                    frontmatter: None,
-                    title,
-                    content,
-                    tags: String::new(),
-                    leaf_kind: Some(DocumentKind::Canvas),
-                    mtime,
-                    ctime,
-                },
-                None,
-            ))
-        } else if is_drawing_path(path_ref) && !is_md_path(path_ref) {
-            // Standalone `.excalidraw` — tracked as a note (tree/graph),
-            // extension-truth kind, no markdown parsing.
-            let content = std::fs::read_to_string(&abs_path).ok().unwrap_or_default();
-            let payload = parse_drawing_content(&content);
-            let content = payload.text_elements.join("\n");
-            Some((
-                PreparedNote {
-                    path: path.to_string(),
-                    meta: None,
-                    frontmatter: None,
-                    title,
-                    content,
-                    tags: String::new(),
-                    leaf_kind: Some(DocumentKind::Drawing),
-                    mtime,
-                    ctime,
-                },
-                None,
-            ))
-        } else if is_pdf_path(path_ref) || is_office_doc_path(path_ref) {
-            // ponytail: VaultDb mtimes + on-disk Tantivy index skip unchanged docs on warm boot/sync; dedicated text cache table only if non-Tantivy callers need raw text.
-            let (content, skip) = document_text(path_ref, &abs_path);
-            Some((
-                PreparedNote {
-                    path: path.to_string(),
-                    meta: None,
-                    frontmatter: None,
-                    title,
-                    content,
-                    tags: String::new(),
-                    leaf_kind: Some(DocumentKind::Markdown),
-                    mtime,
-                    ctime,
-                },
-                skip,
-            ))
-        } else {
-            let content = std::fs::read_to_string(&abs_path).ok()?;
-            let (mut meta, frontmatter) = extract_metadata_with_frontmatter(&content);
-            let kind = classify_document(path_ref, Some(&content));
-            meta.leaf_kind = kind;
-            let tags = meta.tags.join(" ");
-            let indexed_content = if kind == Some(DocumentKind::Drawing) {
-                parse_drawing_content(&content).text_elements.join("\n")
-            } else {
-                content
-            };
-            Some((
-                PreparedNote {
-                    path: path.to_string(),
-                    meta: Some(meta),
-                    frontmatter,
-                    title,
-                    content: indexed_content,
-                    tags,
-                    leaf_kind: kind,
-                    mtime,
-                    ctime,
-                },
-                None,
-            ))
-        }
+fn dataless_placeholder_note(
+    path: &str,
+    path_ref: &Path,
+    title: String,
+    mtime: Option<u64>,
+    ctime: Option<u64>,
+) -> PreparedNote {
+    let leaf_kind = if is_pdf_path(path_ref) || is_office_doc_path(path_ref) {
+        Some(DocumentKind::Markdown)
+    } else {
+        classify_document(path_ref, None)
     };
+    PreparedNote {
+        path: path.to_string(),
+        meta: None,
+        frontmatter: None,
+        title,
+        content: String::new(),
+        tags: String::new(),
+        leaf_kind,
+        mtime,
+        ctime,
+    }
+}
 
-    match body() {
+/// Inspect `symlink_metadata` first; if evicted (`SF_DATALESS`), return a
+/// lightweight placeholder without opening or reading file bytes. Otherwise
+/// read and parse the local file.
+fn prepare_one_with<F>(
+    path: &str,
+    vault_root: &Path,
+    is_dataless: &F,
+) -> (Option<PreparedNote>, Option<UnreadableDoc>)
+where
+    F: Fn(&Path, &std::fs::Metadata) -> bool,
+{
+    let title = stem_of(path).unwrap_or(path).to_string();
+    let abs_path = vault_root.join(path);
+    let path_ref = abs_path.as_path();
+
+    let Some((entry_meta, dataless)) = inspect_entry_metadata(path_ref, is_dataless) else {
+        return (None, None);
+    };
+    let (mtime, ctime) = metadata_timestamps(&entry_meta);
+
+    if dataless {
+        return (
+            Some(dataless_placeholder_note(
+                path, path_ref, title, mtime, ctime,
+            )),
+            Some(UnreadableDoc {
+                path: path.to_string(),
+                reason: DATALESS_SKIP_REASON.to_string(),
+            }),
+        );
+    }
+
+    match prepare_local_note(path, &abs_path, title, mtime, ctime, entry_meta.len()) {
         None => (None, None),
         Some((note, skip)) => (
             Some(note),
@@ -245,15 +300,103 @@ fn prepare_one(path: &str, vault_root: &Path) -> (Option<PreparedNote>, Option<U
     }
 }
 
+fn prepare_local_note(
+    path: &str,
+    abs_path: &Path,
+    title: String,
+    mtime: Option<u64>,
+    ctime: Option<u64>,
+    size_bytes: u64,
+) -> Option<(PreparedNote, Option<String>)> {
+    if is_canvas_path(abs_path) {
+        let content = std::fs::read_to_string(abs_path).ok()?;
+        let extracted = extract_text_from_json(&content);
+        let content = extracted.join("\n");
+        Some((
+            PreparedNote {
+                path: path.to_string(),
+                meta: None,
+                frontmatter: None,
+                title,
+                content,
+                tags: String::new(),
+                leaf_kind: Some(DocumentKind::Canvas),
+                mtime,
+                ctime,
+            },
+            None,
+        ))
+    } else if is_drawing_path(abs_path) && !is_md_path(abs_path) {
+        // Standalone `.excalidraw` — tracked as a note (tree/graph),
+        // extension-truth kind, no markdown parsing.
+        let content = std::fs::read_to_string(abs_path).ok().unwrap_or_default();
+        let payload = parse_drawing_content(&content);
+        let content = payload.text_elements.join("\n");
+        Some((
+            PreparedNote {
+                path: path.to_string(),
+                meta: None,
+                frontmatter: None,
+                title,
+                content,
+                tags: String::new(),
+                leaf_kind: Some(DocumentKind::Drawing),
+                mtime,
+                ctime,
+            },
+            None,
+        ))
+    } else if is_pdf_path(abs_path) || is_office_doc_path(abs_path) {
+        // ponytail: VaultDb mtimes + on-disk Tantivy index skip unchanged docs on warm boot/sync; dedicated text cache table only if non-Tantivy callers need raw text.
+        let (content, skip) = document_text(abs_path, abs_path, size_bytes);
+        Some((
+            PreparedNote {
+                path: path.to_string(),
+                meta: None,
+                frontmatter: None,
+                title,
+                content,
+                tags: String::new(),
+                leaf_kind: Some(DocumentKind::Markdown),
+                mtime,
+                ctime,
+            },
+            skip,
+        ))
+    } else {
+        let content = std::fs::read_to_string(abs_path).ok()?;
+        let (mut meta, frontmatter) = extract_metadata_with_frontmatter(&content);
+        let kind = classify_document(abs_path, Some(&content));
+        meta.leaf_kind = kind;
+        let tags = meta.tags.join(" ");
+        let indexed_content = if kind == Some(DocumentKind::Drawing) {
+            parse_drawing_content(&content).text_elements.join("\n")
+        } else {
+            content
+        };
+        Some((
+            PreparedNote {
+                path: path.to_string(),
+                meta: Some(meta),
+                frontmatter,
+                title,
+                content: indexed_content,
+                tags,
+                leaf_kind: kind,
+                mtime,
+                ctime,
+            },
+            None,
+        ))
+    }
+}
+
 /// Indexable text for a PDF/Office document, plus the reason it has none.
 ///
 /// The size gate stays here (before `fs::read`) so an over-cap document is never
 /// pulled into memory; `basalt_doc_text::extract` re-checks as a second gate.
-fn document_text(path: &Path, abs_path: &Path) -> (String, Option<String>) {
-    let within_cap = std::fs::metadata(abs_path)
-        .map(|m| m.len() <= basalt_doc_text::MAX_DOC_BYTES as u64)
-        .unwrap_or(false);
-    if !within_cap {
+fn document_text(path: &Path, abs_path: &Path, size_bytes: u64) -> (String, Option<String>) {
+    if size_bytes > basalt_doc_text::MAX_DOC_BYTES as u64 {
         return (String::new(), Some("over-cap (not read)".to_string()));
     }
     let Some(bytes) = std::fs::read(abs_path).ok() else {
@@ -280,6 +423,13 @@ fn relative_path(path: &Path, vault_root: &Path) -> Option<String> {
 
 /// Build a vault whose note and asset identities are relative to `path`.
 pub fn index_directory(path: &Path) -> Vault {
+    index_directory_with(path, &|_, meta| is_dataless_metadata(meta))
+}
+
+fn index_directory_with<F>(path: &Path, is_dataless: &F) -> Vault
+where
+    F: Fn(&Path, &std::fs::Metadata) -> bool + Sync,
+{
     let mut vault = Vault::new();
 
     let walker = WalkBuilder::new(path).build();
@@ -291,7 +441,7 @@ pub fn index_directory(path: &Path) -> Vault {
             if let Some(path_str) = relative_path(entry_path, path) {
                 if is_searchable_path(entry_path) {
                     note_files.push(path_str);
-                } else if let Some(info) = build_asset_info(entry_path, path) {
+                } else if let Some(info) = build_asset_info_with(entry_path, path, is_dataless) {
                     // Every other file: register in the asset index.
                     vault.asset_index.upsert(info);
                 }
@@ -301,7 +451,7 @@ pub fn index_directory(path: &Path) -> Vault {
 
     // Phase 1: Parallel map (Rayon) across pre-sorted relative note paths.
     note_files.sort_unstable();
-    let prepared = prepare_note_batch(&note_files, path);
+    let prepared = prepare_note_batch_with(&note_files, path, is_dataless);
 
     // Phase 2: Sequential deterministic reduce into vault arena & graph —
     // the leaf kind rides the metadata (ADR-044).
@@ -329,6 +479,20 @@ pub fn incremental_reindex(
     vault: &mut Vault,
     cached_mtimes: &HashMap<String, u64>,
 ) -> HashMap<String, u64> {
+    incremental_reindex_with(vault_path, vault, cached_mtimes, &|_, meta| {
+        is_dataless_metadata(meta)
+    })
+}
+
+fn incremental_reindex_with<F>(
+    vault_path: &Path,
+    vault: &mut Vault,
+    cached_mtimes: &HashMap<String, u64>,
+    is_dataless: &F,
+) -> HashMap<String, u64>
+where
+    F: Fn(&Path, &std::fs::Metadata) -> bool + Sync,
+{
     let mut new_mtimes: HashMap<String, u64> = HashMap::new();
 
     let mut notes_to_reindex: Vec<String> = Vec::new();
@@ -342,7 +506,11 @@ pub fn incremental_reindex(
             continue;
         };
 
-        let current_mtime = mtime_secs(abs_path).unwrap_or(0);
+        let entry_meta = inspect_entry_metadata(abs_path, is_dataless);
+        let current_mtime = entry_meta
+            .as_ref()
+            .and_then(|(meta, _)| metadata_timestamps(meta).0)
+            .unwrap_or(0);
         let cached_mtime = cached_mtimes.get(&path_str).copied().unwrap_or(0);
         new_mtimes.insert(path_str.clone(), current_mtime);
 
@@ -352,15 +520,17 @@ pub fn incremental_reindex(
             }
         } else if current_mtime > cached_mtime {
             // Non-note: register/update in asset index if modified.
-            if let Some(info) = build_asset_info(abs_path, vault_path) {
-                vault.asset_index.upsert(info);
+            if let Some((meta, _)) = entry_meta {
+                if let Some(info) = build_asset_info_from_meta(abs_path, vault_path, &meta) {
+                    vault.asset_index.upsert(info);
+                }
             }
         }
     }
 
     // Phase 1: Parallel map for modified notes (md, canvas, drawing).
     notes_to_reindex.sort_unstable();
-    let mut prepared = prepare_note_batch(&notes_to_reindex, vault_path);
+    let mut prepared = prepare_note_batch_with(&notes_to_reindex, vault_path, is_dataless);
 
     apply_incremental_updates(vault, &mut prepared.notes, &new_mtimes, cached_mtimes);
 
@@ -534,6 +704,7 @@ pub fn sync_incremental_updates_to_db(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use basalt_types::mtime_secs;
     use std::fs;
 
     fn unique_temp_dir(prefix: &str) -> std::path::PathBuf {
@@ -871,6 +1042,407 @@ mod tests {
         assert!(tree
             .iter()
             .any(|n| n.path == "attachments" && n.kind == crate::NodeKind::Folder));
+
+        fs::remove_dir_all(&temp_dir).unwrap();
+    }
+
+    #[test]
+    fn test_is_dataless_flags_detects_sf_dataless_bit() {
+        assert_eq!(SF_DATALESS, 0x4000_0000);
+        assert_eq!(DATALESS_SKIP_REASON, "icloud dataless placeholder");
+        assert!(is_dataless_flags(SF_DATALESS));
+        assert!(is_dataless_flags(SF_DATALESS | 0x0000_8002));
+        assert!(is_dataless_flags(u32::MAX));
+        assert!(!is_dataless_flags(0));
+        assert!(!is_dataless_flags(0x2000_0000));
+        assert!(!is_dataless_flags(0x8000_0000));
+        assert!(!is_dataless_flags(!SF_DATALESS));
+    }
+
+    #[test]
+    fn test_is_dataless_metadata_false_for_regular_local_file() {
+        let temp_dir = unique_temp_dir("basalt_test_dataless_meta");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).unwrap();
+        let file = temp_dir.join("local.md");
+        fs::write(&file, "# Local").unwrap();
+
+        let meta = fs::symlink_metadata(&file).unwrap();
+        assert!(!is_dataless_metadata(&meta));
+
+        fs::remove_dir_all(&temp_dir).unwrap();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn test_macos_st_flags_local_file_not_dataless() {
+        use std::os::darwin::fs::MetadataExt;
+
+        let temp_dir = unique_temp_dir("basalt_test_macos_dataless_meta");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).unwrap();
+        let file = temp_dir.join("local.md");
+        fs::write(&file, "# Local").unwrap();
+
+        let meta = fs::symlink_metadata(&file).unwrap();
+        assert_eq!(meta.st_flags() & SF_DATALESS, 0);
+        assert!(!is_dataless_metadata(&meta));
+
+        fs::remove_dir_all(&temp_dir).unwrap();
+    }
+
+    #[test]
+    fn test_build_asset_info_dataless_preserves_lightweight_entry_without_reading() {
+        let temp_dir = unique_temp_dir("basalt_test_asset_dataless");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(temp_dir.join("attachments")).unwrap();
+        let photo = temp_dir.join("attachments/photo.png");
+        let payload = b"fake png payload";
+        fs::write(&photo, payload).unwrap();
+
+        let info = build_asset_info_with(&photo, &temp_dir, &|_, _| true)
+            .expect("dataless asset must still produce AssetInfo");
+        assert_eq!(info.path, "attachments/photo.png");
+        assert_eq!(info.file_name, "photo.png");
+        assert_eq!(info.file_type, basalt_types::FileType::Image);
+        assert_eq!(info.mime_type, "image/png");
+        assert_eq!(info.size_bytes, payload.len() as u64);
+        assert!(info.content_hash.is_empty());
+        assert!(info.width.is_none());
+        assert!(info.height.is_none());
+        assert!(info.embeds_by.is_empty());
+        assert!(info.linked_by.is_empty());
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let locked = temp_dir.join("attachments/locked.png");
+            fs::write(&locked, payload).unwrap();
+            fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+            let locked_info = build_asset_info_with(&locked, &temp_dir, &|_, _| true)
+                .expect("dataless guard must inspect metadata without opening file");
+            assert_eq!(locked_info.path, "attachments/locked.png");
+            assert_eq!(locked_info.size_bytes, payload.len() as u64);
+            assert!(locked_info.content_hash.is_empty());
+            fs::set_permissions(&locked, fs::Permissions::from_mode(0o644)).unwrap();
+        }
+
+        fs::remove_dir_all(&temp_dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_build_asset_info_inspects_symlink_metadata_before_following() {
+        let temp_dir = unique_temp_dir("basalt_test_asset_symlink_dataless");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).unwrap();
+        let dangling = temp_dir.join("broken.png");
+        std::os::unix::fs::symlink(temp_dir.join("nonexistent_target.png"), &dangling).unwrap();
+
+        // When symlink_metadata itself is flagged dataless, we must not follow
+        // the symlink or drop the placeholder entry.
+        let dataless_info = build_asset_info_with(&dangling, &temp_dir, &|_, _| true)
+            .expect("dataless symlink metadata should preserve lightweight AssetInfo");
+        assert_eq!(dataless_info.path, "broken.png");
+        assert!(dataless_info.content_hash.is_empty());
+
+        // When not flagged dataless, symlinks still resolve target metadata (None if dangling).
+        assert!(build_asset_info_with(&dangling, &temp_dir, &|_, _| false).is_none());
+
+        fs::remove_dir_all(&temp_dir).unwrap();
+    }
+
+    #[test]
+    fn test_prepare_note_batch_skips_read_and_preserves_dataless_placeholders() {
+        let temp_dir = unique_temp_dir("basalt_test_prepare_dataless");
+        let _ = fs::remove_dir_all(&temp_dir);
+        for sub in ["notes", "boards", "drawings", "cal", "docs"] {
+            fs::create_dir_all(temp_dir.join(sub)).unwrap();
+        }
+
+        fs::write(
+            temp_dir.join("notes/evicted.md"),
+            "---\ntags: [secret]\n---\n# Secret [[other]]",
+        )
+        .unwrap();
+        fs::write(
+            temp_dir.join("boards/evicted.canvas"),
+            r#"{"nodes":[{"id":"1","type":"text","text":"Hidden Canvas Text","x":0,"y":0}]}"#,
+        )
+        .unwrap();
+        fs::write(
+            temp_dir.join("drawings/evicted.excalidraw"),
+            r#"{"type":"excalidraw","version":2,"elements":[{"type":"text","id":"t1","text":"Hidden Drawing Text","isDeleted":false}],"appState":{},"files":{}}"#,
+        )
+        .unwrap();
+        fs::write(
+            temp_dir.join("drawings/evicted.excalidraw.md"),
+            "---\nexcalidraw-plugin: parsed\n---\n# Excalidraw Data\n",
+        )
+        .unwrap();
+        fs::write(
+            temp_dir.join("boards/evicted.kanban.md"),
+            "---\nkanban-plugin: board\n---\n## To Do\n",
+        )
+        .unwrap();
+        fs::write(
+            temp_dir.join("cal/evicted.calendar.md"),
+            "---\ncalendar-plugin: calendar\n---\n",
+        )
+        .unwrap();
+        fs::write(temp_dir.join("docs/evicted.pdf"), b"%PDF-1.4").unwrap();
+        fs::write(temp_dir.join("docs/evicted.docx"), b"fake docx").unwrap();
+        // Invalid UTF-8 bytes prove `read_to_string` is never invoked when flagged dataless
+        // (normal prepare_one drops non-UTF-8 `.md` and `.canvas` files).
+        fs::write(
+            temp_dir.join("notes/binary_evicted.md"),
+            [0xff_u8, 0xfe, 0x00, 0x01],
+        )
+        .unwrap();
+        fs::write(
+            temp_dir.join("boards/binary_evicted.canvas"),
+            [0xff_u8, 0xfe],
+        )
+        .unwrap();
+
+        let paths = vec![
+            "notes/evicted.md".to_string(),
+            "boards/evicted.canvas".to_string(),
+            "drawings/evicted.excalidraw".to_string(),
+            "drawings/evicted.excalidraw.md".to_string(),
+            "boards/evicted.kanban.md".to_string(),
+            "cal/evicted.calendar.md".to_string(),
+            "docs/evicted.pdf".to_string(),
+            "docs/evicted.docx".to_string(),
+            "notes/binary_evicted.md".to_string(),
+            "boards/binary_evicted.canvas".to_string(),
+        ];
+
+        let batch = prepare_note_batch_with(&paths, &temp_dir, &|_, _| true);
+        assert_eq!(batch.notes.len(), paths.len(), "no placeholder dropped");
+        assert_eq!(batch.unreadable.len(), paths.len());
+        for doc in &batch.unreadable {
+            assert_eq!(doc.reason, DATALESS_SKIP_REASON);
+        }
+
+        for note in &batch.notes {
+            assert!(note.meta.is_none(), "dataless note must not parse metadata");
+            assert!(note.frontmatter.is_none());
+            assert!(note.content.is_empty(), "content must not be read");
+            assert!(note.tags.is_empty());
+            assert!(note.mtime.is_some(), "mtime comes from symlink_metadata");
+        }
+
+        let by_path = |p: &str| batch.notes.iter().find(|n| n.path == p).unwrap();
+        assert_eq!(by_path("notes/evicted.md").title, "evicted");
+        assert_eq!(
+            by_path("notes/evicted.md").leaf_kind,
+            Some(DocumentKind::Markdown)
+        );
+        assert_eq!(by_path("boards/evicted.canvas").title, "evicted");
+        assert_eq!(
+            by_path("boards/evicted.canvas").leaf_kind,
+            Some(DocumentKind::Canvas)
+        );
+        assert_eq!(by_path("drawings/evicted.excalidraw").title, "evicted");
+        assert_eq!(
+            by_path("drawings/evicted.excalidraw").leaf_kind,
+            Some(DocumentKind::Drawing)
+        );
+        assert_eq!(by_path("drawings/evicted.excalidraw.md").title, "evicted");
+        assert_eq!(
+            by_path("drawings/evicted.excalidraw.md").leaf_kind,
+            Some(DocumentKind::Drawing)
+        );
+        assert_eq!(
+            by_path("boards/evicted.kanban.md").leaf_kind,
+            Some(DocumentKind::Kanban)
+        );
+        assert_eq!(
+            by_path("cal/evicted.calendar.md").leaf_kind,
+            Some(DocumentKind::Calendar)
+        );
+        assert_eq!(
+            by_path("docs/evicted.pdf").leaf_kind,
+            Some(DocumentKind::Markdown)
+        );
+        assert_eq!(
+            by_path("docs/evicted.docx").leaf_kind,
+            Some(DocumentKind::Markdown)
+        );
+
+        fs::remove_dir_all(&temp_dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_prepare_one_dataless_never_opens_unreadable_file() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp_dir = unique_temp_dir("basalt_test_prepare_one_dataless_no_open");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).unwrap();
+        let locked = temp_dir.join("locked.md");
+        fs::write(&locked, "# Hidden").unwrap();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o000)).unwrap();
+
+        let (note, unreadable) = prepare_one_with("locked.md", &temp_dir, &|_, _| true);
+        let note = note.expect("dataless placeholder must preserve entry without opening");
+        assert_eq!(note.path, "locked.md");
+        assert_eq!(note.title, "locked");
+        assert_eq!(note.leaf_kind, Some(DocumentKind::Markdown));
+        assert!(note.content.is_empty());
+        assert!(note.meta.is_none());
+        let unreadable = unreadable.expect("dataless skip reason recorded");
+        assert_eq!(unreadable.path, "locked.md");
+        assert_eq!(unreadable.reason, DATALESS_SKIP_REASON);
+
+        // When non-dataless and the OS forbids reading (non-root), prepare_one fails to open.
+        if fs::File::open(&locked).is_err() {
+            let (non_dataless_note, non_dataless_unreadable) =
+                prepare_one_with("locked.md", &temp_dir, &|_, _| false);
+            assert!(non_dataless_note.is_none());
+            assert!(non_dataless_unreadable.is_none());
+        }
+
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o644)).unwrap();
+        fs::remove_dir_all(&temp_dir).unwrap();
+    }
+
+    #[test]
+    fn test_index_directory_preserves_evicted_notes_and_assets_in_vault_and_tree() {
+        let temp_dir = unique_temp_dir("basalt_test_index_dir_dataless");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(temp_dir.join("attachments")).unwrap();
+
+        fs::write(
+            temp_dir.join("local.md"),
+            "# Local\n#kept [[evicted]]\n![[evicted_photo.png]]",
+        )
+        .unwrap();
+        fs::write(
+            temp_dir.join("evicted.md"),
+            "# Should Not Be Read #secret\n[[hidden_link]]",
+        )
+        .unwrap();
+        fs::write(
+            temp_dir.join("evicted.canvas"),
+            r#"{"nodes":[{"id":"1","type":"text","text":"Hidden Canvas","x":0,"y":0}]}"#,
+        )
+        .unwrap();
+        fs::write(temp_dir.join("evicted.pdf"), b"%PDF-1.4 truncated").unwrap();
+        let evicted_photo = b"evicted image bytes";
+        fs::write(
+            temp_dir.join("attachments/evicted_photo.png"),
+            evicted_photo,
+        )
+        .unwrap();
+        fs::write(temp_dir.join("attachments/local.png"), b"local image bytes").unwrap();
+
+        let detector = |path: &Path, _meta: &std::fs::Metadata| {
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|name| name.contains("evicted"))
+        };
+        let vault = index_directory_with(&temp_dir, &detector);
+
+        let local_meta = vault.metadata("local.md").expect("local.md metadata");
+        assert!(local_meta.tags.iter().any(|t| t == "kept"));
+
+        let note_paths = vault.note_paths();
+        for expected in ["local.md", "evicted.md", "evicted.canvas", "evicted.pdf"] {
+            assert!(
+                note_paths.iter().any(|p| p == expected),
+                "evicted note {expected} must remain in vault note_paths"
+            );
+        }
+
+        let evicted_md = vault.metadata("evicted.md").expect("evicted.md metadata");
+        assert_eq!(evicted_md.leaf_kind, Some(DocumentKind::Markdown));
+        assert!(
+            evicted_md.tags.is_empty(),
+            "evicted note body must not be read for tags"
+        );
+        assert!(
+            evicted_md.links.is_empty(),
+            "evicted note body must not be read for links"
+        );
+        assert!(vault.get_mtime("evicted.md").is_some());
+
+        let evicted_canvas = vault
+            .metadata("evicted.canvas")
+            .expect("evicted.canvas metadata");
+        assert_eq!(evicted_canvas.leaf_kind, Some(DocumentKind::Canvas));
+
+        let evicted_asset = vault
+            .asset_index
+            .get("attachments/evicted_photo.png")
+            .expect("evicted asset must remain in asset_index");
+        assert_eq!(evicted_asset.size_bytes, evicted_photo.len() as u64);
+        assert!(evicted_asset.content_hash.is_empty());
+        assert_eq!(evicted_asset.embeds_by, vec!["local.md"]);
+
+        let tree = crate::build_flat_tree(&vault, &temp_dir);
+        for expected in [
+            "local.md",
+            "evicted.md",
+            "evicted.canvas",
+            "evicted.pdf",
+            "attachments/evicted_photo.png",
+            "attachments/local.png",
+        ] {
+            assert!(
+                tree.iter().any(|n| n.path == expected),
+                "tree must still include {expected}"
+            );
+        }
+
+        fs::remove_dir_all(&temp_dir).unwrap();
+    }
+
+    #[test]
+    fn test_incremental_reindex_preserves_evicted_files_without_reading() {
+        let temp_dir = unique_temp_dir("basalt_test_inc_reindex_dataless");
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(temp_dir.join("attachments")).unwrap();
+        fs::write(temp_dir.join("local.md"), "# Local\n#kept").unwrap();
+
+        let detector = |path: &Path, _meta: &std::fs::Metadata| {
+            path.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|name| name.contains("evicted"))
+        };
+        let mut vault = index_directory_with(&temp_dir, &detector);
+        let mut cached_mtimes = HashMap::new();
+        if let Some(mtime) = mtime_secs(&temp_dir.join("local.md")) {
+            cached_mtimes.insert("local.md".to_string(), mtime);
+        }
+
+        fs::write(temp_dir.join("evicted_new.md"), "# New\n#unread_tag").unwrap();
+        let asset_bytes = b"evicted png payload";
+        fs::write(temp_dir.join("attachments/evicted_new.png"), asset_bytes).unwrap();
+
+        let new_mtimes = incremental_reindex_with(&temp_dir, &mut vault, &cached_mtimes, &detector);
+
+        assert!(new_mtimes.contains_key("local.md"));
+        assert!(new_mtimes.contains_key("evicted_new.md"));
+        assert!(new_mtimes.contains_key("attachments/evicted_new.png"));
+
+        let evicted_meta = vault
+            .metadata("evicted_new.md")
+            .expect("evicted_new.md must be added as placeholder");
+        assert_eq!(evicted_meta.leaf_kind, Some(DocumentKind::Markdown));
+        assert!(
+            evicted_meta.tags.is_empty(),
+            "evicted_new.md must not be read during incremental reindex"
+        );
+
+        let asset = vault
+            .asset_index
+            .get("attachments/evicted_new.png")
+            .expect("evicted_new.png must be indexed");
+        assert!(asset.content_hash.is_empty());
+        assert_eq!(asset.size_bytes, asset_bytes.len() as u64);
 
         fs::remove_dir_all(&temp_dir).unwrap();
     }
