@@ -79,6 +79,14 @@ pub fn save_canvas(path: String, content: String, state: &AppState) -> AppResult
     if let Some(meta) = saved_meta {
         state.sync_note_to_db(&relative_path, &abs, &meta);
     }
+    if let Err(error) = crate::commands::recovery::capture_recovery_version(
+        state,
+        &relative_path,
+        &content,
+        crate::commands::recovery::REASON_EDITED,
+    ) {
+        eprintln!("[recovery] failed to capture {relative_path}: {error}");
+    }
     Ok(())
 }
 
@@ -145,6 +153,29 @@ mod tests {
         assert!(resolve_canvas_path("../outside.canvas", &state).is_err());
         assert!(
             resolve_canvas_path(&root.join("outside.canvas").to_string_lossy(), &state).is_err()
+        );
+    }
+
+    #[test]
+    fn save_canvas_captures_recovery_version() {
+        let (root, state) = temp_vault();
+        state
+            .install_workspace_db(&root.to_string_lossy())
+            .expect("install workspace db");
+        let canvas_path = root.join("board.canvas");
+        let body = r#"{"nodes":[],"edges":[]}"#;
+        std::fs::write(&canvas_path, "{}").unwrap();
+
+        save_canvas("board.canvas".to_string(), body.to_string(), &state).unwrap();
+
+        let db = state.current_workspace_db().unwrap();
+        let versions = db.list_recovery_versions("board.canvas").unwrap();
+        assert_eq!(versions.len(), 1);
+        assert_eq!(
+            db.get_recovery_version("board.canvas", versions[0].timestamp)
+                .unwrap()
+                .as_deref(),
+            Some(body)
         );
     }
 }

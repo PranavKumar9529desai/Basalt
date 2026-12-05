@@ -288,3 +288,116 @@ fn in_app_rename_and_move_migrate_workspacedb_folder_keys_and_manual_order() {
     )
     .is_err());
 }
+
+#[test]
+fn folder_rename_and_move_paths_migrate_recovery_tables_for_all_text_leaves() {
+    let (root, state) = temp_vault_with_folder();
+    state
+        .install_workspace_db(&root.to_string_lossy())
+        .expect("install workspace db");
+    std::fs::create_dir_all(root.join("Archive")).unwrap();
+    std::fs::write(root.join("Project/board.canvas"), "{}").unwrap();
+    std::fs::write(root.join("Project/sketch.excalidraw"), "{}").unwrap();
+    std::fs::write(root.join("Project/data.base"), "views: []\n").unwrap();
+    std::fs::write(root.join("single.canvas"), "{}").unwrap();
+    {
+        let session = state.session().unwrap();
+        let mut vault = session.vault.write();
+        vault.add_note("Project/board.canvas", "{}");
+        vault.add_note("Project/sketch.excalidraw", "{}");
+        vault.add_note("single.canvas", "{}");
+        if let Some(info) = basalt_vault::build_asset_info(&root.join("Project/data.base"), &root) {
+            vault.upsert_asset(info);
+        }
+    }
+
+    let db = state.current_workspace_db().unwrap();
+    let t0 = 1_700_000_000_000u64;
+    for (p, body) in [
+        ("Project/a.md", "a body"),
+        ("Project/board.canvas", "canvas body"),
+        ("Project/sketch.excalidraw", "excalidraw body"),
+        ("Project/data.base", "base body"),
+        ("single.canvas", "single body"),
+        ("Archive/board.canvas", "existing dest"),
+    ] {
+        db.capture_version(p, body, "edited", t0, false).unwrap();
+    }
+    db.capture_version("Project/data.base", "pending base", "edited", t0 + 100, false)
+        .unwrap();
+
+    // 1. Single non-.md rename_path migrates recovery.
+    rename_path_impl(
+        root.join("single.canvas").to_string_lossy().as_ref(),
+        "renamed_single",
+        &state,
+    )
+    .unwrap();
+    assert!(db.list_recovery_versions("single.canvas").unwrap().is_empty());
+    assert_eq!(
+        db.get_recovery_version("renamed_single.canvas", t0)
+            .unwrap()
+            .as_deref(),
+        Some("single body")
+    );
+
+    // 2. Folder rename_path migrates all descendants + pending mark.
+    rename_path_impl(
+        root.join("Project").to_string_lossy().as_ref(),
+        "Docs",
+        &state,
+    )
+    .unwrap();
+    for old in [
+        "Project/a.md",
+        "Project/board.canvas",
+        "Project/sketch.excalidraw",
+        "Project/data.base",
+    ] {
+        assert!(db.list_recovery_versions(old).unwrap().is_empty());
+    }
+    assert_eq!(
+        db.get_recovery_version("Docs/data.base", t0)
+            .unwrap()
+            .as_deref(),
+        Some("base body")
+    );
+    assert_eq!(db.pending_paths().unwrap(), vec!["Docs/data.base"]);
+
+    // 3. move_paths merges colliding destination file and moves folder prefix.
+    crate::commands::move_paths(
+        vec!["Docs/board.canvas".to_string()],
+        Some("Archive".to_string()),
+        &state,
+    )
+    .unwrap();
+    assert!(db.list_recovery_versions("Docs/board.canvas").unwrap().is_empty());
+    assert_eq!(
+        db.list_recovery_versions("Archive/board.canvas")
+            .unwrap()
+            .len(),
+        2
+    );
+
+    crate::commands::move_paths(vec!["Docs".to_string()], Some("Archive".to_string()), &state)
+        .unwrap();
+    assert_eq!(
+        db.get_recovery_version("Archive/Docs/a.md", t0)
+            .unwrap()
+            .as_deref(),
+        Some("a body")
+    );
+    assert_eq!(
+        db.get_recovery_version("Archive/Docs/sketch.excalidraw", t0)
+            .unwrap()
+            .as_deref(),
+        Some("excalidraw body")
+    );
+    assert_eq!(
+        db.get_recovery_version("Archive/Docs/data.base", t0)
+            .unwrap()
+            .as_deref(),
+        Some("base body")
+    );
+    assert_eq!(db.pending_paths().unwrap(), vec!["Archive/Docs/data.base"]);
+}

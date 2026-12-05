@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { expectSuccess, queries, suggestFiles } from "@workspace/platform";
-import { errorMessage } from "../lib/recovery";
+import { errorMessage, mergeRecoveryFiles } from "../lib/recovery";
 import type { RecoveryListStatus } from "../types";
 
 /** The vault is the search space; the cap only bounds a pathological vault. */
@@ -32,9 +32,10 @@ export interface RecoveryFiles {
 }
 
 /**
- * The left column's file search over the whole vault. Opening also flushes
- * throttled snapshots and reclaims expired ones so timelines reflect the
- * latest edit.
+ * The left column's file search over the whole vault plus all recovery-tracked
+ * text leaves (including `.base` files and deleted leaves). Opening also
+ * flushes throttled snapshots and reclaims expired ones so timelines reflect
+ * the latest edit.
  */
 export function useRecoveryFiles(
   open: boolean,
@@ -47,6 +48,7 @@ export function useRecoveryFiles(
   const [selectedPath, setSelectedPath] = useState("");
   const [nonce, setNonce] = useState(0);
   const seq = useRef(0);
+  const recoveryListPromiseRef = useRef<Promise<string[]>>(Promise.resolve([]));
 
   useEffect(() => {
     if (!open) {
@@ -55,16 +57,30 @@ export function useRecoveryFiles(
       setError(null);
       setQueryState("");
       setSelectedPath("");
+      recoveryListPromiseRef.current = Promise.resolve([]);
       return;
     }
     const current = ++seq.current;
     setStatus("loading");
     setError(null);
     setSelectedPath(initialPath ?? "");
-    void queryVault("")
-      .then((paths) => {
+
+    const flushAndList = Promise.allSettled([
+      queries.flush_recovery_snapshots().then(expectSuccess),
+      queries.purge_expired_versions().then(expectSuccess),
+    ]).then(() =>
+      queries
+        .list_recovery_files()
+        .then(expectSuccess)
+        .then((listed) => (Array.isArray(listed) ? listed : []))
+        .catch(() => [] as string[]),
+    );
+    recoveryListPromiseRef.current = flushAndList;
+
+    void Promise.all([queryVault(""), flushAndList])
+      .then(([suggested, listed]) => {
         if (current !== seq.current) return;
-        setFiles(paths);
+        setFiles(mergeRecoveryFiles(suggested, listed, ""));
         setStatus("ready");
       })
       .catch((caught: unknown) => {
@@ -72,10 +88,6 @@ export function useRecoveryFiles(
         setStatus("error");
         setError(errorMessage(caught));
       });
-    void Promise.allSettled([
-      queries.flush_recovery_snapshots().then(expectSuccess),
-      queries.purge_expired_versions().then(expectSuccess),
-    ]);
   }, [open, initialPath, nonce]);
 
   const setQuery = useCallback((value: string) => {
@@ -84,10 +96,10 @@ export function useRecoveryFiles(
     const current = ++seq.current;
     setStatus("loading");
     setError(null);
-    void queryVault(value)
-      .then((paths) => {
+    void Promise.all([queryVault(value), recoveryListPromiseRef.current])
+      .then(([suggested, listed]) => {
         if (current !== seq.current) return;
-        setFiles(paths);
+        setFiles(mergeRecoveryFiles(suggested, listed, value));
         setStatus("ready");
       })
       .catch((caught: unknown) => {

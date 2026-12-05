@@ -278,3 +278,104 @@ fn timestamp_crosses_ipc_as_a_decimal_string() {
     let decoded: RecoveryVersion = serde_json::from_value(encoded).unwrap();
     assert_eq!(decoded.timestamp, 1_763_489_946_123);
 }
+
+#[test]
+fn is_recovery_text_leaf_accepts_text_leaves_and_rejects_binaries() {
+    for path in [
+        "note.md",
+        "NOTES/DAILY.MD",
+        "board.canvas",
+        "Sub/FLOW.CANVAS",
+        "sketch.excalidraw",
+        "diag.excalidraw.md",
+        "Sub/ARCH.EXCALIDRAW.MD",
+        "views/tasks.base",
+        r"win\folder\item.BASE",
+    ] {
+        assert!(is_recovery_text_leaf(path), "expected text leaf: {path}");
+    }
+    for path in [
+        "",
+        "folder",
+        ".md",
+        ".base",
+        "folder/.canvas",
+        "img.png",
+        "doc.pdf",
+        "notes/readme.txt",
+        "data.json",
+    ] {
+        assert!(!is_recovery_text_leaf(path), "unexpected text leaf: {path}");
+    }
+}
+
+#[test]
+fn capture_delete_and_all_contents_cover_all_four_text_leaves_only() {
+    let (_dir, db) = open();
+    assert_eq!(capture(&db, "note.md", "md body", T0), Some(T0));
+    assert_eq!(capture(&db, "board.canvas", "{}", T0), Some(T0));
+    assert_eq!(
+        capture(&db, "sketch.excalidraw", "{\"elements\":[]}", T0),
+        Some(T0)
+    );
+    assert_eq!(
+        capture(&db, "diag.excalidraw.md", "# Excalidraw", T0),
+        Some(T0)
+    );
+    assert_eq!(capture(&db, "tasks.base", "views: []", T0), Some(T0));
+    assert_eq!(capture(&db, "photo.png", "binary", T0), None);
+    assert_eq!(capture(&db, "manual.pdf", "%PDF", T0), None);
+
+    db.record_deleted_files(&[
+        (
+            "deleted.base".to_string(),
+            "views:\n  - name: G\n".to_string(),
+        ),
+        ("ignored.png".to_string(), "pngbytes".to_string()),
+    ])
+    .unwrap();
+
+    let files = db.list_recovery_files().unwrap();
+    assert_eq!(
+        files,
+        vec![
+            "board.canvas",
+            "deleted.base",
+            "diag.excalidraw.md",
+            "note.md",
+            "sketch.excalidraw",
+            "tasks.base",
+        ]
+    );
+
+    let contents = db.all_recovery_contents().unwrap();
+    assert_eq!(contents.len(), 6);
+    assert!(contents.contains(&("board.canvas".to_string(), "{}".to_string())));
+    assert!(contents.contains(&("tasks.base".to_string(), "views: []".to_string())));
+    assert!(contents.contains(&(
+        "sketch.excalidraw".to_string(),
+        "{\"elements\":[]}".to_string()
+    )));
+}
+
+#[test]
+fn all_recovery_contents_skips_malformed_and_non_utf8_rows() {
+    let (_dir, db) = open();
+    capture(&db, "ok.canvas", "{\"nodes\":[]}", T0).unwrap();
+    let write_txn = db.db.begin_write().unwrap();
+    {
+        let mut rows = write_txn.open_table(FILE_RECOVERY_TABLE).unwrap();
+        rows.insert("bad.md:100", b"short".as_slice()).unwrap();
+        let mut bad_utf8 = encode_row(CODE_EDITED, 200, 0, "abc", (0, 0, false));
+        let len = bad_utf8.len();
+        bad_utf8[len - 1] = 0xFF;
+        rows.insert("utf8.base:200", bad_utf8.as_slice()).unwrap();
+    }
+    write_txn.commit().unwrap();
+
+    let contents = db.all_recovery_contents().unwrap();
+    assert_eq!(
+        contents,
+        vec![("ok.canvas".to_string(), "{\"nodes\":[]}".to_string())]
+    );
+}

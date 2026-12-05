@@ -37,7 +37,25 @@ export function FileRecoveryPreview({
 
   if (showDiff) {
     if (diff.status === "ready") {
-      if (diffLines.every((line) => line.kind === "equal")) return null;
+      if (diff.diff.truncated && diffLines.length === 0) {
+        return (
+          <div className="flex min-h-0 flex-1 items-center justify-center px-4 text-center">
+            <span
+              data-recovery-preview-body
+              className="sat-type-compact text-[var(--sat-text-muted)]"
+            >
+              Snapshot exceeds the 256 KB diff limit. Turn off Show changes to
+              preview or restore.
+            </span>
+          </div>
+        );
+      }
+      if (
+        !diff.diff.truncated &&
+        diffLines.every((line) => line.kind === "equal")
+      ) {
+        return null;
+      }
       const fromLabel = diffFrom
         ? formatAbsoluteTimestamp(Number(diffFrom))
         : "";
@@ -94,6 +112,11 @@ export function FileRecoveryPreview({
                   </span>
                 </div>
               ))}
+              {diff.diff.truncated && (
+                <div className="px-3 pt-2 sat-type-micro text-[var(--sat-text-muted)]">
+                  Diff truncated at 4,000 lines.
+                </div>
+              )}
             </div>
           </ScrollArea>
         </div>

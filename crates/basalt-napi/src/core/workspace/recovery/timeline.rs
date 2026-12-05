@@ -21,6 +21,9 @@ impl WorkspaceDb {
         now: u64,
         force: bool,
     ) -> Result<Option<u64>, WorkspaceDbError> {
+        if !is_recovery_text_leaf(path) {
+            return Ok(None);
+        }
         enum Outcome {
             Skip,
             Record(u64),
@@ -104,10 +107,14 @@ impl WorkspaceDb {
         })
     }
 
-    /// Capture the content of notes removed by a delete, in one transaction:
-    /// a folder delete must not pay a durable commit per note.
+    /// Capture the content of text leaves removed by a delete, in one transaction:
+    /// a folder delete must not pay a durable commit per file.
     pub fn record_deleted_files(&self, files: &[(String, String)]) -> Result<(), WorkspaceDbError> {
-        if files.is_empty() {
+        let leaf_files: Vec<&(String, String)> = files
+            .iter()
+            .filter(|(path, _)| is_recovery_text_leaf(path))
+            .collect();
+        if leaf_files.is_empty() {
             return Ok(());
         }
         let now = crate::commands::recovery::now_ms();
@@ -123,7 +130,7 @@ impl WorkspaceDb {
             let mut pending = txn
                 .open_table(FILE_RECOVERY_PENDING)
                 .map_err(storage_error)?;
-            for (path, content) in files {
+            for (path, content) in leaf_files {
                 let value = read_index(&index, path)?;
                 let stats = if value.latest_ts == 0 {
                     (0, 0, false)
@@ -255,6 +262,40 @@ impl WorkspaceDb {
             paths.push(key.value().to_string());
         }
         Ok(paths)
+    }
+
+    /// Decode every stored recovery snapshot as `(vault_relative_path, utf8_content)`.
+    ///
+    /// Fails closed with a storage error if the recovery table cannot be opened
+    /// or iterated, while skipping individual corrupt or non-UTF-8 rows.
+    pub fn all_recovery_contents(&self) -> Result<Vec<(String, String)>, WorkspaceDbError> {
+        let read_txn = self
+            .db
+            .begin_read()
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        let table = read_txn
+            .open_table(FILE_RECOVERY_TABLE)
+            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        let mut out = Vec::new();
+        for entry in table.iter().map_err(storage_error)? {
+            let (key, value) = entry.map_err(storage_error)?;
+            let raw_key = key.value();
+            let raw_val = value.value();
+            let path = split_version_key(raw_key)
+                .map(|(p, _)| p)
+                .unwrap_or(raw_key);
+            if let Err(error) = decode_row_header(raw_val) {
+                tracing::warn!(key = %raw_key, %error, "skipping malformed recovery row");
+                continue;
+            }
+            match decode_row_body(raw_val) {
+                Ok(content) => out.push((path.to_string(), content)),
+                Err(error) => {
+                    tracing::warn!(key = %raw_key, %error, "skipping non-utf8 recovery row");
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// Reclaim versions older than the cutoff via the age index.
