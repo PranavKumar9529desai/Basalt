@@ -239,6 +239,34 @@ export interface ClipboardImage {
   mime: string;
 }
 
+const IMAGE_MIME_EXTENSIONS: Record<string, string> = {
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/gif": "gif",
+  "image/bmp": "bmp",
+  "image/tiff": "tif",
+  "image/webp": "webp",
+  "image/avif": "avif",
+  "image/x-icon": "ico",
+  "image/svg+xml": "svg",
+};
+
+/** Map an image MIME type to a file extension, defaulting to `"png"`. */
+export function imageExtensionForMime(mime: string): string {
+  return IMAGE_MIME_EXTENSIONS[mime] ?? "png";
+}
+
+const PREFERRED_WEB_IMAGE_MIMES = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+  "image/avif",
+  "image/bmp",
+  "image/x-icon",
+  "image/svg+xml",
+] as const;
+
 export const clipboard = {
   /**
    * One read of every text flavour, for the paste normalizer.
@@ -329,21 +357,20 @@ export const clipboard = {
     }
     try {
       const items = await navigator.clipboard.read();
-      const item = items[0];
-      const mime = [
-        "image/png",
-        "image/jpeg",
-        "image/gif",
-        "image/webp",
-        "image/tiff",
-        "image/bmp",
-      ].find((t) => item.types.includes(t));
-      if (!mime) return null;
-      const blob = await item.getType(mime);
-      return {
-        data: new Uint8Array(await blob.arrayBuffer()),
-        mime,
-      };
+      for (const item of items) {
+        const mime =
+          PREFERRED_WEB_IMAGE_MIMES.find((t) => item.types.includes(t)) ??
+          item.types.find((t) => t.startsWith("image/"));
+        if (!mime) continue;
+        const blob = await item.getType(mime);
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        if (bytes.length === 0) continue;
+        return {
+          data: bytes,
+          mime,
+        };
+      }
+      return null;
     } catch {
       return null;
     }

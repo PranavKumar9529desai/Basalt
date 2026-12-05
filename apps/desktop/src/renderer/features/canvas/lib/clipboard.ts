@@ -12,7 +12,7 @@ import { mapToCanvasDocument, mapToXYFlow } from "./mapper";
 import { pathWithoutExt } from "@workspace/ui";
 import { kindForContent, classifyFileType, fileUriToPath } from "./nodeKinds";
 import type { CanvasScene } from "./scene";
-import { clipboard } from "@workspace/platform";
+import { clipboard, imageExtensionForMime } from "@workspace/platform";
 import type { MutableRefObject } from "react";
 export { classifyFileType, fileUriToPath };
 
@@ -114,6 +114,7 @@ export interface PasteOsReader {
   readText(): Promise<string>;
   readImage(): Promise<{
     bytes: Uint8Array;
+    mime?: string;
   } | null>;
   readUriList(): Promise<string[]>;
 }
@@ -150,6 +151,7 @@ const nativePasteOsReader: PasteOsReader = {
     if (!image) return null;
     return {
       bytes: image.data,
+      mime: image.mime,
     };
   },
   readUriList: webReadUriList,
@@ -191,7 +193,12 @@ export async function readPastePayload(
 
   const [image, text] = await Promise.all([os.readImage(), os.readText()]);
   return {
-    image: image ? { ...image, name: "pasted-image.png" } : null,
+    image: image
+      ? {
+          bytes: image.bytes,
+          name: `pasted-image.${imageExtensionForMime(image.mime ?? "image/png")}`,
+        }
+      : null,
     // Only a file-manager copy reaches this read; probing it on every paste
     // would make Chromium ask for clipboard permission each time.
     uris: image || text ? [] : await os.readUriList(),

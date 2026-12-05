@@ -6,12 +6,13 @@ const mocks = vi.hoisted(() => ({
   call: vi.fn(),
   openPath: vi.fn(),
   trashItem: vi.fn(),
+  clipboardRead: vi.fn(),
 }));
 
 vi.mock("electron", () => ({
   app: { isPackaged: true, getLocale: () => "en" },
   BrowserWindow: class {},
-  clipboard: {},
+  clipboard: { read: mocks.clipboardRead },
   ClipboardItem: class {},
   dialog: {},
   nativeImage: {},
@@ -175,5 +176,48 @@ describe("host_trash_paths dispatch", () => {
     await expect(
       handleHostCommand("host_trash_paths", { paths: ["ok.md"] }, null),
     ).rejects.toThrow("finalize failed");
+  });
+});
+
+describe("host_clipboard_read_image dispatch", () => {
+  it("prefers image/png over less-preferred image/* flavours", async () => {
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+    mocks.clipboardRead.mockResolvedValueOnce([
+      {
+        types: ["image/tiff", "image/png"],
+        getType: async (type: string) =>
+          type === "image/png"
+            ? new Blob([pngBytes], { type: "image/png" })
+            : new Blob([new Uint8Array([1, 2])], { type }),
+      },
+    ]);
+
+    await expect(
+      handleHostCommand("host_clipboard_read_image", {}, null),
+    ).resolves.toEqual({
+      data: Buffer.from(pngBytes).toString("base64"),
+      mime: "image/png",
+    });
+  });
+
+  it("skips empty image blobs and returns null when none are valid", async () => {
+    mocks.clipboardRead.mockResolvedValueOnce([
+      {
+        types: ["image/png"],
+        getType: async () => new Blob([], { type: "image/png" }),
+      },
+    ]);
+
+    await expect(
+      handleHostCommand("host_clipboard_read_image", {}, null),
+    ).resolves.toBeNull();
+  });
+
+  it("returns null when clipboard.read throws", async () => {
+    mocks.clipboardRead.mockRejectedValueOnce(new Error("clipboard busy"));
+
+    await expect(
+      handleHostCommand("host_clipboard_read_image", {}, null),
+    ).resolves.toBeNull();
   });
 });

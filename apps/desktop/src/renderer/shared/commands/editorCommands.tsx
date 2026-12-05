@@ -43,6 +43,7 @@ import {
   commandService,
   type CommandDeclaration,
 } from "@workspace/commands";
+import { imageExtensionForMime } from "@workspace/platform";
 import {
   FORMAT_PASTE_MARKER,
   SOURCE_URL_PASTE_MARKER,
@@ -100,9 +101,13 @@ async function routePaste(format: boolean): Promise<void> {
   if (format) dt.setData(FORMAT_PASTE_MARKER, "1");
   if (image) {
     dt.items.add(
-      new File([image.data as unknown as BlobPart], "pasted-image.png", {
-        type: image.mime,
-      }),
+      new File(
+        [image.data as unknown as BlobPart],
+        `pasted-image.${imageExtensionForMime(image.mime)}`,
+        {
+          type: image.mime,
+        },
+      ),
     );
   }
   if (!text && !payload?.html && !image) return;

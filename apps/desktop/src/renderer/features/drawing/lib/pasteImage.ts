@@ -1,3 +1,4 @@
+import { imageExtensionForMime } from "@workspace/platform";
 import type { PastedImageData } from "@workspace/views";
 
 /**
@@ -7,11 +8,11 @@ import type { PastedImageData } from "@workspace/views";
  * found no image in the event — which is what a paste from another app or a
  * file manager looks like, since those hand over no `dataTransfer` file.
  * When that happens we probe the OS clipboard through the workbench's reader
- * (the host's clipboard bridge, yielding RGBA + dimensions) and re-inject the
- * image as a *synthetic paste* into Excalidraw's own document-level paste
- * handler — the exact mechanism Excalidraw's `createPasteEvent` helper
- * exposes — so its proven insert pipeline (centering, dimension init,
- * selection, undo) runs unchanged.
+ * (the host's clipboard bridge, yielding encoded image bytes + MIME) and
+ * re-inject the image as a *synthetic paste* into Excalidraw's own
+ * document-level paste handler — the exact mechanism Excalidraw's
+ * `createPasteEvent` helper exposes — so its proven insert pipeline
+ * (centering, dimension init, selection, undo) runs unchanged.
  */
 
 /** Structural shape of Excalidraw's assembled `ClipboardData` — kept local so
@@ -21,21 +22,6 @@ interface ExcalidrawPasteData {
   files?: Record<string, unknown> | null;
   text?: string;
   spreadsheet?: unknown;
-}
-
-const IMAGE_EXTENSIONS: Record<string, string> = {
-  "image/png": "png",
-  "image/jpeg": "jpg",
-  "image/gif": "gif",
-  "image/bmp": "bmp",
-  "image/tiff": "tif",
-  "image/webp": "webp",
-  "image/avif": "avif",
-  "image/x-icon": "ico",
-};
-
-function imageExtension(mime: string): string {
-  return IMAGE_EXTENSIONS[mime] ?? "png";
 }
 
 /** True when the underlying ClipboardEvent already carries an image in its
@@ -73,7 +59,7 @@ export function hasPasteContent(
 export async function buildImageFile(read: PastedImageData): Promise<File> {
   return new File(
     [read.data as unknown as BlobPart],
-    `pasted-image.${imageExtension(read.mime)}`,
+    `pasted-image.${imageExtensionForMime(read.mime)}`,
     {
       type: read.mime,
     },

@@ -49,6 +49,24 @@ function fromBase64(data: string): Buffer {
   return Buffer.from(data, 'base64');
 }
 
+const PREFERRED_IMAGE_MIMES = [
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+  'image/avif',
+  'image/bmp',
+  'image/x-icon',
+  'image/svg+xml',
+] as const;
+
+function pickClipboardImageMime(types: readonly string[]): string | undefined {
+  return (
+    PREFERRED_IMAGE_MIMES.find((mime) => types.includes(mime)) ??
+    types.find((type) => type.startsWith('image/'))
+  );
+}
+
 /** Chromium records the page a copy came from in a raw OS clipboard format;
  *  Linux and macOS spell it differently. */
 const SOURCE_URL_FORMATS = ['chromium/x-source-url', 'org.chromium.source-url'] as const;
@@ -203,7 +221,7 @@ export async function handleHostCommand(
       try {
         const items = await clipboard.read();
         for (const item of items) {
-          const mime = item.types.find((type) => type.startsWith('image/'));
+          const mime = pickClipboardImageMime(item.types);
           if (!mime) continue;
           const blob = await item.getType(mime);
           if (!(blob instanceof Blob)) continue;

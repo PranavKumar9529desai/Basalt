@@ -38,7 +38,6 @@ futures = "0.3"
 dirs = "5.0"
 lru = "0.12"
 moka = { version = "0.12", default-features = false, features = ["sync"] }
-image = { version = "0.25", default-features = false, features = ["png"] }
 rayon = "1.11"
 ignore = "0.4.23"
 tempfile = "3"
