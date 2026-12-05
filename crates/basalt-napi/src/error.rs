@@ -40,6 +40,9 @@ pub enum AppError {
     /// A workspace database operation failed.
     #[error("workspace database error: {0}")]
     Workspace(String),
+    /// A note changed on disk since the caller's last observed revision.
+    #[error("CONFLICT: {0}")]
+    Conflict(String),
     /// Any other operational failure carrying a human-readable message.
     #[error("{0}")]
     Other(String),

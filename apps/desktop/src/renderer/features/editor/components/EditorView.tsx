@@ -35,6 +35,7 @@ export function EditorView({ tab, paneId }: ViewProps) {
     handleReady,
     handleKeepMine,
     handleDiscard,
+    handleSaveConflictCopy,
   } = useEditor(tab, paneId);
 
   const autoEditedTabIdsRef = useRef<Set<string>>(new Set());
@@ -88,7 +89,11 @@ export function EditorView({ tab, paneId }: ViewProps) {
           titleSlot,
         )}
       {conflict && (
-        <ConflictBanner onKeepMine={handleKeepMine} onDiscard={handleDiscard} />
+        <ConflictBanner
+          onKeepMine={handleKeepMine}
+          onDiscard={handleDiscard}
+          onSaveConflictCopy={handleSaveConflictCopy}
+        />
       )}
       <ScrollContainer>
         <Host

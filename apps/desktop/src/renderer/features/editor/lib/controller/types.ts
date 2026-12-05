@@ -11,6 +11,27 @@ import type { useKeybindingService } from "@workspace/keybindings";
 import type { ViewServices, ViewTabInfo } from "@workspace/views";
 import type { LinkSuggestion, SaveStatus } from "../../../vault/types";
 
+export interface NoteReadResult {
+  content: string;
+  rev: string;
+}
+
+export interface SaveNoteOptions {
+  expectedRev?: string | null;
+  force?: boolean;
+}
+
+export interface SaveNoteWithRevResult {
+  content: string;
+  rev: string;
+}
+
+export interface SaveConflictCopyResult {
+  path: string;
+  name: string;
+  rev: string;
+}
+
 /**
  * The note I/O surface the controller talks to — a structural subset of
  * `useNoteIO`'s return (the persistence paths plus the two setters that
@@ -20,9 +41,19 @@ import type { LinkSuggestion, SaveStatus } from "../../../vault/types";
  */
 export interface NoteIO {
   readFile: (path: string) => Promise<string>;
+  readFileWithRev?: (path: string) => Promise<NoteReadResult>;
   /** Save and return the exact text committed to disk — the backend may
    * apply save-time linting, so the written text can differ from `content`. */
   saveFile: (path: string, content: string) => Promise<string>;
+  saveFileWithRev?: (
+    path: string,
+    content: string,
+    options?: SaveNoteOptions,
+  ) => Promise<SaveNoteWithRevResult>;
+  saveConflictCopy?: (
+    path: string,
+    content: string,
+  ) => Promise<SaveConflictCopyResult>;
   setStatus: (status: string | null) => void;
   setSaveStatus: (status: SaveStatus) => void;
   onFetchLinks: (query: string) => Promise<LinkSuggestion[]>;
@@ -46,6 +77,7 @@ export interface EditorControllerOptions {
   currentTab: ViewTabInfo | null;
   setContextMenuState: (state: ContextMenuState | null) => void;
   onStatus: (status: string | null) => void;
+  onConflictChange?: (conflict: boolean) => void;
   /**
    * Vault indexing state, injected so block widgets hold their results while
    * the index is partial (ADR-038) and `packages/editor` stays app-free.

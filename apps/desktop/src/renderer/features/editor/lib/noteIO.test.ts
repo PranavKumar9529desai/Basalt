@@ -1,7 +1,32 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const queryMocks = vi.hoisted(() => ({
+  open_note: vi.fn(),
+  open_note_with_rev: vi.fn(),
+  save_note: vi.fn(),
+  save_note_with_rev: vi.fn(),
+  save_conflict_copy: vi.fn(),
+}));
+
+vi.mock("@workspace/platform", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@workspace/platform")>();
+  return {
+    ...actual,
+    queries: {
+      ...actual.queries,
+      ...queryMocks,
+    },
+  };
+});
 
 import type { AssetEmbedChange } from "./noteIO";
-import { assetEmbedChanges, replaceIslandSentinels } from "./noteIO";
+import {
+  assetEmbedChanges,
+  createNoteIO,
+  invalidateNoteCache,
+  readNoteWithRev,
+  replaceIslandSentinels,
+} from "./noteIO";
 
 /** Left-to-right application, so assertions compare document text, not offsets. */
 function apply(doc: string, changes: AssetEmbedChange[]): string {
@@ -79,5 +104,72 @@ describe("assetEmbedChanges", () => {
   it("ignores image-like text inside a link target without a matching URL", () => {
     const doc = "![a](image.png) and [x](https://cdn.claudeusercontent.com/chart.png)";
     expect(assetEmbedChanges(doc, path)).toEqual([]);
+  });
+});
+
+describe("noteIO CAS wrappers", () => {
+  beforeEach(() => {
+    invalidateNoteCache();
+    vi.clearAllMocks();
+  });
+
+  it("reads note with rev via open_note_with_rev and skips view:// tabs", async () => {
+    queryMocks.open_note_with_rev.mockResolvedValue({
+      ok: true,
+      value: { content: "hello", rev: "abc" },
+    });
+
+    await expect(readNoteWithRev("view://graph")).resolves.toEqual({
+      content: "",
+      rev: "",
+    });
+    expect(queryMocks.open_note_with_rev).not.toHaveBeenCalled();
+
+    await expect(readNoteWithRev("notes/a.md")).resolves.toEqual({
+      content: "hello",
+      rev: "abc",
+    });
+    expect(queryMocks.open_note_with_rev).toHaveBeenCalledWith({ path: "notes/a.md" });
+  });
+
+  it("passes expected_rev and force to save_note_with_rev and refreshes tree on saveConflictCopy", async () => {
+    const refreshTree = vi.fn().mockResolvedValue(undefined);
+    const io = createNoteIO({
+      setStatus: vi.fn(),
+      setSaveStatus: vi.fn(),
+      refreshTree,
+    });
+    queryMocks.save_note_with_rev.mockResolvedValue({
+      ok: true,
+      value: { content: "updated", rev: "rev-2" },
+    });
+    queryMocks.save_conflict_copy.mockResolvedValue({
+      ok: true,
+      value: { path: "notes/a conflict.md", name: "a conflict.md", rev: "rev-copy" },
+    });
+
+    const saved = await io.saveFileWithRev!("notes/a.md", "updated", {
+      expectedRev: "rev-1",
+      force: true,
+    });
+    expect(saved).toEqual({ content: "updated", rev: "rev-2" });
+    expect(queryMocks.save_note_with_rev).toHaveBeenCalledWith({
+      path: "notes/a.md",
+      content: "updated",
+      expected_rev: "rev-1",
+      force: true,
+    });
+
+    const copy = await io.saveConflictCopy!("notes/a.md", "draft");
+    expect(copy).toEqual({
+      path: "notes/a conflict.md",
+      name: "a conflict.md",
+      rev: "rev-copy",
+    });
+    expect(queryMocks.save_conflict_copy).toHaveBeenCalledWith({
+      path: "notes/a.md",
+      content: "draft",
+    });
+    expect(refreshTree).toHaveBeenCalledTimes(1);
   });
 });

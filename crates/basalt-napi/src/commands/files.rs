@@ -4,8 +4,9 @@
 //! Heavy mutations (create, rename, delete, move, assets) live in sibling
 //! modules: `notes`, `folders`, `assets`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
+use basalt_vault::asset_index::compute_md5;
 use serde::Serialize;
 
 use crate::app_state::AppState;
@@ -27,6 +28,35 @@ pub struct DuplicateFileResult {
     pub name: String,
 }
 
+/// Result of opening a note alongside its content MD5 revision (`rev`).
+#[derive(Debug, Serialize, ts_rs::TS)]
+pub struct OpenNoteResult {
+    /// Note UTF-8 contents.
+    pub content: String,
+    /// Deterministic MD5 hex digest of `content.as_bytes()`.
+    pub rev: String,
+}
+
+/// Result of a CAS note write, carrying the post-lint content and updated `rev`.
+#[derive(Debug, Serialize, ts_rs::TS)]
+pub struct SaveNoteResult {
+    /// Exact UTF-8 contents written to disk (may differ from input after linting).
+    pub content: String,
+    /// Deterministic MD5 hex digest of `content.as_bytes()`.
+    pub rev: String,
+}
+
+/// Result of saving a collision-safe `<stem> conflict[ N].md` sibling copy.
+#[derive(Debug, Serialize, ts_rs::TS)]
+pub struct SaveConflictCopyResult {
+    /// Vault-relative path of the conflict copy.
+    pub path: String,
+    /// Filename of the conflict copy.
+    pub name: String,
+    /// Deterministic MD5 hex digest of the conflict copy bytes.
+    pub rev: String,
+}
+
 fn split_stem_and_suffix(file_name: &str) -> (&str, &str) {
     let suffix = basalt_types::path_utils::leaf_suffix(file_name);
     if !suffix.is_empty() {
@@ -38,6 +68,33 @@ fn split_stem_and_suffix(file_name: &str) -> (&str, &str) {
         }
     }
     (file_name, "")
+}
+
+fn next_sibling_copy_path(
+    parent: &Path,
+    file_name: &str,
+    label: &str,
+    default_suffix: &str,
+) -> AppResult<(String, PathBuf)> {
+    let (stem, raw_suffix) = split_stem_and_suffix(file_name);
+    let suffix = if raw_suffix.is_empty() {
+        default_suffix
+    } else {
+        raw_suffix
+    };
+    let candidate_name = format!("{stem} {label}{suffix}");
+    let dst_abs = parent.join(&candidate_name);
+    if !dst_abs.exists() {
+        return Ok((candidate_name, dst_abs));
+    }
+    for index in 2u32..=9999 {
+        let next_name = format!("{stem} {label} {index}{suffix}");
+        let next_abs = parent.join(&next_name);
+        if !next_abs.exists() {
+            return Ok((next_name, next_abs));
+        }
+    }
+    Err(AppError::Other(format!("too many copies of '{file_name}'")))
 }
 
 /// Duplicate any vault file (Markdown, Canvas, `.base`, PDF, images, etc.) in the
@@ -64,26 +121,7 @@ pub fn duplicate_file(path: String, state: &AppState) -> AppResult<DuplicateFile
         .file_name()
         .and_then(|s| s.to_str())
         .ok_or_else(|| AppError::Validation("invalid file name".to_string()))?;
-    let (stem, suffix) = split_stem_and_suffix(file_name);
-
-    let mut candidate_name = format!("{stem} copy{suffix}");
-    let mut dst_abs = parent.join(&candidate_name);
-    if dst_abs.exists() {
-        let mut found = None;
-        for index in 2u32..=9999 {
-            let next_name = format!("{stem} copy {index}{suffix}");
-            let next_abs = parent.join(&next_name);
-            if !next_abs.exists() {
-                found = Some((next_name, next_abs));
-                break;
-            }
-        }
-        let (next_name, next_abs) = found.ok_or_else(|| {
-            AppError::Other(format!("too many copies of '{file_name}'"))
-        })?;
-        candidate_name = next_name;
-        dst_abs = next_abs;
-    }
+    let (candidate_name, dst_abs) = next_sibling_copy_path(parent, file_name, "copy", "")?;
 
     ensure_inside_vault(&dst_abs, &vault_root)?;
     let src_rel = relative_vault_path(&src_abs, &vault_root)?;
@@ -142,6 +180,61 @@ pub fn duplicate_file(path: String, state: &AppState) -> AppResult<DuplicateFile
     })
 }
 
+fn has_supported_note_extension(path: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| {
+            matches!(
+                e.to_ascii_lowercase().as_str(),
+                "md" | "canvas" | "excalidraw" | "base"
+            )
+        })
+}
+
+fn canonical_lock_key(path: &Path, vault_root: &Path) -> AppResult<PathBuf> {
+    if path.exists() {
+        let canonical = basalt_types::path_utils::canonicalize(path)
+            .map_err(|e| AppError::Io(format!("failed to resolve path: {e}")))?;
+        ensure_inside_vault(&canonical, vault_root)?;
+        return Ok(canonical);
+    }
+    let mut ancestor = path;
+    while std::fs::symlink_metadata(ancestor).is_err() {
+        ancestor = ancestor
+            .parent()
+            .ok_or_else(|| AppError::Validation("path is outside the current vault".to_string()))?;
+    }
+    let canonical_ancestor = basalt_types::path_utils::canonicalize(ancestor)
+        .map_err(|e| AppError::Io(format!("failed to validate path: {e}")))?;
+    let suffix = path
+        .strip_prefix(ancestor)
+        .map_err(|_| AppError::Validation("path is outside the current vault".to_string()))?;
+    let resolved = canonical_ancestor.join(suffix);
+    if resolved.starts_with(vault_root) {
+        Ok(resolved)
+    } else {
+        Err(AppError::Validation(
+            "path is outside the current vault".to_string(),
+        ))
+    }
+}
+
+fn resolve_note_target_path(path: &str, state: &AppState) -> AppResult<PathBuf> {
+    let vault_root = canonical_vault_path(state)?;
+    let abs = resolve_vault_path(path, state)?;
+    let ext = abs
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase);
+    if !matches!(ext.as_deref(), Some("md" | "canvas" | "excalidraw" | "base")) {
+        return Err(AppError::Validation(
+            "only .md, .canvas, .excalidraw and .base files are supported".to_string(),
+        ));
+    }
+    canonical_lock_key(&abs, &vault_root)
+}
+
 /// Read a markdown file from disk synchronously. Fast-path: canonicalizing and
 /// reading a markdown file takes <40µs on disk, so avoiding Tokio's spawn_blocking
 /// eliminates threadpool queueing and context-switch latency under background load.
@@ -152,11 +245,11 @@ pub fn open_note(state: &AppState, args: crate::commands::args::PathArgs) -> App
     }
     let session = state.session()?;
     session.unlinked_search.next();
-    let vault_root = canonical_vault_path(&state)?;
+    let vault_root = canonical_vault_path(state)?;
     let rel_key = match basalt_types::VaultPath::new(&path) {
-        Ok(vp) => vp.into_inner(),
-        Err(_) => {
-            let abs = resolve_md_path(&path, &state)?;
+        Ok(vp) if has_supported_note_extension(vp.as_str()) => vp.into_inner(),
+        _ => {
+            let abs = resolve_md_path(&path, state)?;
             relative_vault_path(&abs, &vault_root).unwrap_or_else(|_| path.replace('\\', "/"))
         }
     };
@@ -164,12 +257,22 @@ pub fn open_note(state: &AppState, args: crate::commands::args::PathArgs) -> App
         return Ok(cached);
     }
 
-    let abs = resolve_md_path(&path, &state)?;
+    let abs = resolve_md_path(&path, state)?;
     let content = std::fs::read_to_string(&abs)
         .map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
 
     session.cache_note(rel_key, &content);
     Ok(content)
+}
+
+/// Read a note together with its deterministic content MD5 revision (`rev`).
+pub fn open_note_with_rev(
+    state: &AppState,
+    args: crate::commands::args::PathArgs,
+) -> AppResult<OpenNoteResult> {
+    let content = open_note(state, args)?;
+    let rev = compute_md5(content.as_bytes());
+    Ok(OpenNoteResult { content, rev })
 }
 
 /// Write content to a markdown file and re-index it in the vault.
@@ -187,6 +290,85 @@ pub fn open_note(state: &AppState, args: crate::commands::args::PathArgs) -> App
 ///     than the app" — the contract graph view and plugins will rely on.
 pub fn save_note(path: String, content: String, state: &AppState) -> AppResult<String> {
     write_note(&path, &content, &state)
+}
+
+/// Save a note guarded by per-note `expected_rev` compare-and-swap.
+pub fn save_note_with_rev(
+    state: &AppState,
+    args: crate::commands::args::SaveNoteWithRevArgs,
+) -> AppResult<SaveNoteResult> {
+    let abs = resolve_note_target_path(&args.path, state)?;
+    if abs.is_dir() {
+        return Err(AppError::Validation(
+            "cannot save over a directory".to_string(),
+        ));
+    }
+    let vault_root = canonical_vault_path(state)?;
+    let relative_path = relative_vault_path(&abs, &vault_root)?;
+    let session = state.session()?;
+    let lock = session.note_write_lock(&abs);
+    let _guard = lock.lock();
+
+    if args.force != Some(true) {
+        let disk_rev = match std::fs::read(&abs) {
+            Ok(bytes) => Some(compute_md5(&bytes)),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+            Err(err) => return Err(AppError::Io(format!("failed to read file: {err}"))),
+        };
+        if args.expected_rev.as_deref() != disk_rev.as_deref() {
+            session.invalidate_cached_note(&relative_path);
+            let reason = match (args.expected_rev.is_some(), disk_rev.is_some()) {
+                (true, false) => format!("note was deleted on disk before save: {relative_path}"),
+                (false, true) => format!(
+                    "note already exists on disk without matching revision: {relative_path}"
+                ),
+                _ => format!("note changed on disk before save: {relative_path}"),
+            };
+            return Err(AppError::Conflict(reason));
+        }
+    }
+
+    let written = write_note_locked(&abs, &args.content, state, Some(super::recovery::REASON_EDITED))?;
+    let rev = compute_md5(written.as_bytes());
+    Ok(SaveNoteResult {
+        content: written,
+        rev,
+    })
+}
+
+/// Write unsaved editor content to a collision-safe `<stem> conflict[ N].md` sibling copy.
+pub fn save_conflict_copy(
+    state: &AppState,
+    args: crate::commands::args::SaveNoteArgs,
+) -> AppResult<SaveConflictCopyResult> {
+    let src_abs = resolve_note_target_path(&args.path, state)?;
+    if src_abs.is_dir() {
+        return Err(AppError::Validation(
+            "cannot save conflict copy of a directory".to_string(),
+        ));
+    }
+    let vault_root = canonical_vault_path(state)?;
+    let parent = src_abs
+        .parent()
+        .ok_or_else(|| AppError::Validation("invalid parent directory".to_string()))?;
+    let file_name = src_abs
+        .file_name()
+        .and_then(|s| s.to_str())
+        .ok_or_else(|| AppError::Validation("invalid file name".to_string()))?;
+
+    let session = state.session()?;
+    let lock = session.note_write_lock(&src_abs);
+    let _guard = lock.lock();
+
+    let (candidate_name, dst_abs) = next_sibling_copy_path(parent, file_name, "conflict", ".md")?;
+    ensure_inside_vault(&dst_abs, &vault_root)?;
+    let dst_rel = commit_note_bytes(&dst_abs, &args.content, state, None)?;
+    let rev = compute_md5(args.content.as_bytes());
+    Ok(SaveConflictCopyResult {
+        path: dst_rel,
+        name: candidate_name,
+        rev,
+    })
 }
 
 /// Overwrite an existing note (or create it at a resolved path).
@@ -229,58 +411,94 @@ pub(crate) fn write_recovery_version(
 }
 
 fn write_note_resolved(
-    abs: std::path::PathBuf,
+    abs: PathBuf,
     content: &str,
     state: &AppState,
     recovery_reason: Option<&str>,
 ) -> AppResult<String> {
-    let relative_path = relative_vault_path(&abs, &canonical_vault_path(state)?)?;
+    let vault_root = canonical_vault_path(state)?;
+    let key = canonical_lock_key(&abs, &vault_root)?;
+    let lock = state.note_write_lock(&key)?;
+    let _guard = lock.lock();
+    write_note_locked(&key, content, state, recovery_reason)
+}
 
-    register_self_write(state, &abs);
+fn lint_options_from_state(state: &AppState) -> LintOptions {
+    let settings = state.effective_settings();
+    let get = |name: &str| settings.get(name).and_then(|v| v.as_bool());
+    LintOptions {
+        trailing_whitespace: get("lintTrailingWhitespace").unwrap_or(false),
+        collapse_blank_lines: get("lintCollapseBlankLines").unwrap_or(false),
+        heading_spacing: get("lintHeadingSpacing").unwrap_or(false),
+        list_markers: get("lintListMarkers").unwrap_or(false),
+        yaml_sort: get("lintYamlSort").unwrap_or(false),
+    }
+}
 
-    let opts = {
-        let settings = state.effective_settings();
-        let get = |name: &str| settings.get(name).and_then(|v| v.as_bool());
-        LintOptions {
-            trailing_whitespace: get("lintTrailingWhitespace").unwrap_or(false),
-            collapse_blank_lines: get("lintCollapseBlankLines").unwrap_or(false),
-            heading_spacing: get("lintHeadingSpacing").unwrap_or(false),
-            list_markers: get("lintListMarkers").unwrap_or(false),
-            yaml_sort: get("lintYamlSort").unwrap_or(false),
-        }
-    };
+fn write_note_locked(
+    abs: &Path,
+    content: &str,
+    state: &AppState,
+    recovery_reason: Option<&str>,
+) -> AppResult<String> {
+    let opts = lint_options_from_state(state);
     let written = lint_note(content, &opts);
+    commit_note_bytes(abs, written.as_ref(), state, recovery_reason)?;
+    Ok(written.into_owned())
+}
+
+fn commit_note_bytes(
+    abs: &Path,
+    content: &str,
+    state: &AppState,
+    recovery_reason: Option<&str>,
+) -> AppResult<String> {
+    let vault_root = canonical_vault_path(state)?;
+    let relative_path = relative_vault_path(abs, &vault_root)?;
+    if !abs.parent().is_some_and(Path::exists) {
+        let created_parents = missing_restore_parents(abs, &vault_root)?;
+        if !created_parents.is_empty() {
+            register_self_writes(state, &created_parents);
+            for parent in &created_parents {
+                std::fs::create_dir_all(parent).map_err(|error| {
+                    AppError::Io(format!("failed to create note folder: {error}"))
+                })?;
+            }
+        }
+    }
+
+    register_self_write(state, abs);
 
     // Autosave path: write via a temp file in the same directory and rename.
     // `std::fs::write` truncates in place, so a crash or ENOSPC mid-write
     // would leave the note empty or half-written.
-    let write_result = super::common::atomic_write_file(&abs, written.as_ref());
+    let write_result = super::common::atomic_write_file(abs, content);
     let session = state.session()?;
     if let Err(error) = write_result {
-        session.self_writes.lock().remove(&abs);
+        rollback_self_write(state, abs);
         return Err(AppError::Io(format!("failed to write file: {error}")));
     }
 
     let saved_meta = {
         let mut vault = session.vault.write();
-        vault.add_note(&relative_path, &written);
+        vault.add_note(&relative_path, content);
         // Tree payloads carry mtime/ctime (the Modified sort reads them), so a
         // self-write updates them here; the watcher event for this path is
         // suppressed by the self-write marker.
-        let (mtime, ctime) = basalt_vault::tree::path_timestamps(&abs);
+        let (mtime, ctime) = basalt_vault::tree::path_timestamps(abs);
         vault.set_timestamps(&relative_path, mtime, ctime);
         vault.metadata(&relative_path).cloned()
     };
 
-    index_upsert(state, &relative_path, &written);
+    index_upsert(state, &relative_path, content);
     if let Some(meta) = saved_meta {
-        state.sync_note_to_db(&relative_path, &abs, &meta);
+        state.sync_note_to_db(&relative_path, abs, &meta);
     }
     if let Some(reason) = recovery_reason {
         if let Some(error) = crate::commands::recovery::capture_recovery_version(
             state,
             &relative_path,
-            written.as_ref(),
+            content,
             reason,
         )
         .err()
@@ -288,9 +506,9 @@ fn write_note_resolved(
             eprintln!("[recovery] failed to capture {relative_path}: {error}");
         }
     }
-    session.cache_note(relative_path, written.as_ref());
+    session.cache_note(relative_path.clone(), content);
 
-    Ok(written.into_owned())
+    Ok(relative_path)
 }
 fn missing_restore_parents(file: &Path, vault_root: &Path) -> AppResult<Vec<std::path::PathBuf>> {
     let parent = file
@@ -446,5 +664,383 @@ mod tests {
                 .as_slice()
             )
         );
+    }
+
+    #[test]
+    fn open_note_with_rev_computes_deterministic_md5_across_cache_and_stem_lookups() {
+        let (_root, state) = crate::commands::common::tests::temp_vault();
+
+        let opened = open_note_with_rev(
+            &state,
+            crate::commands::args::PathArgs {
+                path: "a.md".to_string(),
+            },
+        )
+        .expect("open_note_with_rev");
+        assert_eq!(opened.content, "See [[b]] and [[b#Heading]].\n");
+        assert_eq!(opened.rev, compute_md5(opened.content.as_bytes()));
+
+        // Served from session cache on repeat read and via stem-only lookup.
+        let cached = open_note_with_rev(
+            &state,
+            crate::commands::args::PathArgs {
+                path: "a".to_string(),
+            },
+        )
+        .expect("cached open_note_with_rev");
+        assert_eq!(cached.content, opened.content);
+        assert_eq!(cached.rev, opened.rev);
+
+        let virtual_tab = open_note_with_rev(
+            &state,
+            crate::commands::args::PathArgs {
+                path: "view://graph".to_string(),
+            },
+        )
+        .expect("virtual open_note_with_rev");
+        assert_eq!(virtual_tab.content, "");
+        assert_eq!(virtual_tab.rev, compute_md5(b""));
+    }
+
+    #[test]
+    fn save_note_with_rev_accepts_matching_rev_and_rejects_stale_or_missing_mismatches() {
+        let (root, state) = crate::commands::common::tests::temp_vault();
+        let initial = open_note_with_rev(
+            &state,
+            crate::commands::args::PathArgs {
+                path: "a.md".to_string(),
+            },
+        )
+        .expect("initial open");
+
+        let saved = save_note_with_rev(
+            &state,
+            crate::commands::args::SaveNoteWithRevArgs {
+                path: "a.md".to_string(),
+                content: "updated locally\n".to_string(),
+                expected_rev: Some(initial.rev.clone()),
+                force: None,
+            },
+        )
+        .expect("matching CAS save");
+        assert_eq!(saved.content, "updated locally\n");
+        assert_eq!(saved.rev, compute_md5(b"updated locally\n"));
+        assert_eq!(
+            std::fs::read_to_string(root.join("a.md")).unwrap(),
+            "updated locally\n"
+        );
+
+        // External write changes disk without updating caller's expected_rev.
+        std::fs::write(root.join("a.md"), "external disk edit\n").unwrap();
+
+        let err = save_note_with_rev(
+            &state,
+            crate::commands::args::SaveNoteWithRevArgs {
+                path: "a.md".to_string(),
+                content: "stale writer\n".to_string(),
+                expected_rev: Some(saved.rev.clone()),
+                force: Some(false),
+            },
+        )
+        .expect_err("stale rev must conflict");
+        assert!(matches!(err, AppError::Conflict(_)), "{err}");
+        assert!(err.to_string().starts_with("CONFLICT:"), "{err}");
+        assert_eq!(
+            std::fs::read_to_string(root.join("a.md")).unwrap(),
+            "external disk edit\n"
+        );
+
+        // Conflict invalidated stale body_cache, so open_note_with_rev reads disk.
+        let reloaded = open_note_with_rev(
+            &state,
+            crate::commands::args::PathArgs {
+                path: "a.md".to_string(),
+            },
+        )
+        .expect("reload after conflict");
+        assert_eq!(reloaded.content, "external disk edit\n");
+        assert_eq!(reloaded.rev, compute_md5(b"external disk edit\n"));
+
+        // Missing expected_rev on an existing file fails closed.
+        let missing_rev_err = save_note_with_rev(
+            &state,
+            crate::commands::args::SaveNoteWithRevArgs {
+                path: "a.md".to_string(),
+                content: "blind overwrite\n".to_string(),
+                expected_rev: None,
+                force: None,
+            },
+        )
+        .expect_err("none expected_rev on existing note must conflict");
+        assert!(matches!(missing_rev_err, AppError::Conflict(_)));
+
+        // Deleted file while caller expected an existing rev fails closed.
+        std::fs::remove_file(root.join("a.md")).unwrap();
+        let deleted_err = save_note_with_rev(
+            &state,
+            crate::commands::args::SaveNoteWithRevArgs {
+                path: "a.md".to_string(),
+                content: "recreate without force\n".to_string(),
+                expected_rev: Some(reloaded.rev),
+                force: None,
+            },
+        )
+        .expect_err("deleted note must conflict when expected_rev is Some");
+        assert!(matches!(deleted_err, AppError::Conflict(_)));
+        assert!(!root.join("a.md").exists());
+
+        // force: true recreates deleted file and refreshes rev + cache.
+        let forced = save_note_with_rev(
+            &state,
+            crate::commands::args::SaveNoteWithRevArgs {
+                path: "a.md".to_string(),
+                content: "forced win\n".to_string(),
+                expected_rev: Some("deadbeef".to_string()),
+                force: Some(true),
+            },
+        )
+        .expect("forced save succeeds");
+        assert_eq!(forced.rev, compute_md5(b"forced win\n"));
+        assert_eq!(
+            std::fs::read_to_string(root.join("a.md")).unwrap(),
+            "forced win\n"
+        );
+    }
+
+    #[test]
+    fn save_note_with_rev_preserves_post_lint_rev_continuity() {
+        let (root, state) = crate::commands::common::tests::temp_vault();
+        state
+            .config
+            .write()
+            .settings
+            .insert("lintTrailingWhitespace".into(), serde_json::json!(true));
+
+        let initial = open_note_with_rev(
+            &state,
+            crate::commands::args::PathArgs {
+                path: "a.md".to_string(),
+            },
+        )
+        .expect("initial open");
+
+        let pre_lint = "hello   \nworld \n";
+        let first_save = save_note_with_rev(
+            &state,
+            crate::commands::args::SaveNoteWithRevArgs {
+                path: "a.md".to_string(),
+                content: pre_lint.to_string(),
+                expected_rev: Some(initial.rev),
+                force: None,
+            },
+        )
+        .expect("first linted save");
+
+        assert_ne!(first_save.content, pre_lint);
+        assert_eq!(first_save.rev, compute_md5(first_save.content.as_bytes()));
+        assert_eq!(
+            std::fs::read_to_string(root.join("a.md")).unwrap(),
+            first_save.content
+        );
+
+        // Pre-lint hash must NOT match disk.
+        let pre_lint_err = save_note_with_rev(
+            &state,
+            crate::commands::args::SaveNoteWithRevArgs {
+                path: "a.md".to_string(),
+                content: "next".to_string(),
+                expected_rev: Some(compute_md5(pre_lint.as_bytes())),
+                force: None,
+            },
+        )
+        .expect_err("pre-lint hash must fail CAS");
+        assert!(matches!(pre_lint_err, AppError::Conflict(_)));
+
+        // Post-lint rev returned by first_save succeeds immediately on follow-up save.
+        let second_save = save_note_with_rev(
+            &state,
+            crate::commands::args::SaveNoteWithRevArgs {
+                path: "a.md".to_string(),
+                content: "second edit\n".to_string(),
+                expected_rev: Some(first_save.rev),
+                force: None,
+            },
+        )
+        .expect("follow-up save with post-lint rev");
+        assert_eq!(second_save.rev, compute_md5(b"second edit\n"));
+    }
+
+    #[test]
+    fn per_path_write_mutex_serializes_concurrent_cas_and_legacy_writes() {
+        let (root, state) = crate::commands::common::tests::temp_vault();
+        let state = std::sync::Arc::new(state);
+        let initial = open_note_with_rev(
+            &state,
+            crate::commands::args::PathArgs {
+                path: "a.md".to_string(),
+            },
+        )
+        .expect("initial open");
+
+        let threads = 8usize;
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(threads));
+        let mut handles = Vec::with_capacity(threads);
+        for idx in 0..threads {
+            let st = std::sync::Arc::clone(&state);
+            let bar = std::sync::Arc::clone(&barrier);
+            let rev = initial.rev.clone();
+            handles.push(std::thread::spawn(move || {
+                bar.wait();
+                save_note_with_rev(
+                    &st,
+                    crate::commands::args::SaveNoteWithRevArgs {
+                        path: "a.md".to_string(),
+                        content: format!("writer-{idx}\n"),
+                        expected_rev: Some(rev),
+                        force: None,
+                    },
+                )
+            }));
+        }
+
+        let mut winners = Vec::new();
+        let mut conflicts = 0usize;
+        for handle in handles {
+            match handle.join().unwrap() {
+                Ok(res) => winners.push(res),
+                Err(AppError::Conflict(_)) => conflicts += 1,
+                Err(other) => panic!("unexpected error: {other}"),
+            }
+        }
+        assert_eq!(winners.len(), 1, "exactly one CAS writer wins");
+        assert_eq!(conflicts, threads - 1, "all other CAS writers conflict");
+        assert_eq!(
+            std::fs::read_to_string(root.join("a.md")).unwrap(),
+            winners[0].content
+        );
+
+        // Concurrent legacy save_note calls also serialize cleanly with coherent cache.
+        let legacy_barrier = std::sync::Arc::new(std::sync::Barrier::new(threads));
+        let mut legacy_handles = Vec::with_capacity(threads);
+        for idx in 0..threads {
+            let st = std::sync::Arc::clone(&state);
+            let bar = std::sync::Arc::clone(&legacy_barrier);
+            legacy_handles.push(std::thread::spawn(move || {
+                bar.wait();
+                save_note("b.md".to_string(), format!("legacy-{idx}\n"), &st).unwrap()
+            }));
+        }
+        for handle in legacy_handles {
+            let _ = handle.join().unwrap();
+        }
+        let disk_b = std::fs::read_to_string(root.join("b.md")).unwrap();
+        let reopened_b = open_note_with_rev(
+            &state,
+            crate::commands::args::PathArgs {
+                path: "b.md".to_string(),
+            },
+        )
+        .unwrap();
+        assert_eq!(reopened_b.content, disk_b);
+        assert_eq!(reopened_b.rev, compute_md5(disk_b.as_bytes()));
+    }
+
+    #[test]
+    fn save_conflict_copy_creates_collision_safe_siblings_and_handles_compound_and_deleted_notes() {
+        let (root, state) = crate::commands::common::tests::temp_vault();
+        std::fs::create_dir_all(root.join("docs")).unwrap();
+        std::fs::write(root.join("docs/note.md"), "disk v2").unwrap();
+        std::fs::write(root.join("docs/sketch.excalidraw.md"), "sketch disk").unwrap();
+
+        let first = save_conflict_copy(
+            &state,
+            crate::commands::args::SaveNoteArgs {
+                path: "docs/note.md".to_string(),
+                content: "my unsaved 1".to_string(),
+            },
+        )
+        .expect("first conflict copy");
+        assert_eq!(first.path, "docs/note conflict.md");
+        assert_eq!(first.name, "note conflict.md");
+        assert_eq!(first.rev, compute_md5(b"my unsaved 1"));
+        assert_eq!(
+            std::fs::read_to_string(root.join("docs/note conflict.md")).unwrap(),
+            "my unsaved 1"
+        );
+        assert_eq!(
+            std::fs::read_to_string(root.join("docs/note.md")).unwrap(),
+            "disk v2"
+        );
+
+        let second = save_conflict_copy(
+            &state,
+            crate::commands::args::SaveNoteArgs {
+                path: "docs/note.md".to_string(),
+                content: "my unsaved 2".to_string(),
+            },
+        )
+        .expect("second conflict copy");
+        assert_eq!(second.path, "docs/note conflict 2.md");
+        assert_eq!(second.name, "note conflict 2.md");
+
+        let excalidraw = save_conflict_copy(
+            &state,
+            crate::commands::args::SaveNoteArgs {
+                path: "docs/sketch.excalidraw.md".to_string(),
+                content: "sketch mine".to_string(),
+            },
+        )
+        .expect("excalidraw conflict copy");
+        assert_eq!(excalidraw.path, "docs/sketch conflict.excalidraw.md");
+
+        // Deleted source file still produces a conflict copy.
+        std::fs::remove_file(root.join("docs/note.md")).unwrap();
+        let third = save_conflict_copy(
+            &state,
+            crate::commands::args::SaveNoteArgs {
+                path: "docs/note.md".to_string(),
+                content: "rescued draft".to_string(),
+            },
+        )
+        .expect("conflict copy when original deleted");
+        assert_eq!(third.path, "docs/note conflict 3.md");
+        assert_eq!(
+            open_note_with_rev(
+                &state,
+                crate::commands::args::PathArgs {
+                    path: third.path.clone(),
+                },
+            )
+            .unwrap()
+            .rev,
+            third.rev
+        );
+
+        // Concurrent conflict copies serialize on the source lock with zero clobbering.
+        let state = std::sync::Arc::new(state);
+        let threads = 4usize;
+        let barrier = std::sync::Arc::new(std::sync::Barrier::new(threads));
+        let mut handles = Vec::with_capacity(threads);
+        for idx in 0..threads {
+            let st = std::sync::Arc::clone(&state);
+            let bar = std::sync::Arc::clone(&barrier);
+            handles.push(std::thread::spawn(move || {
+                bar.wait();
+                save_conflict_copy(
+                    &st,
+                    crate::commands::args::SaveNoteArgs {
+                        path: "docs/note.md".to_string(),
+                        content: format!("race-{idx}"),
+                    },
+                )
+                .unwrap()
+            }));
+        }
+        let mut paths = std::collections::HashSet::new();
+        for handle in handles {
+            let res = handle.join().unwrap();
+            assert!(paths.insert(res.path), "duplicate conflict copy path");
+        }
+        assert_eq!(paths.len(), threads);
     }
 }

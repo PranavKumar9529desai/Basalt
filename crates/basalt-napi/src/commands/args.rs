@@ -218,6 +218,19 @@ pub struct SaveNoteArgs {
 
 #[derive(Debug, Deserialize, ts_rs::TS)]
 #[serde(deny_unknown_fields)]
+pub struct SaveNoteWithRevArgs {
+    pub path: String,
+    pub content: String,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub expected_rev: Option<String>,
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    pub force: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, ts_rs::TS)]
+#[serde(deny_unknown_fields)]
 pub struct PathsArgs {
     #[serde(default)]
     pub paths: Vec<String>,
@@ -643,5 +656,43 @@ mod tests {
         let error =
             parse::<PrefixArgs>(serde_json::json!({ "prefix": "a", "extra": 1 })).unwrap_err();
         assert!(error.to_string().contains("extra"), "{error}");
+    }
+
+    #[test]
+    fn save_note_with_rev_args_accepts_optional_cas_fields_and_rejects_unknown() {
+        let minimal: SaveNoteWithRevArgs =
+            parse(serde_json::json!({ "path": "a.md", "content": "hi" })).unwrap();
+        assert_eq!(minimal.path, "a.md");
+        assert_eq!(minimal.content, "hi");
+        assert_eq!(minimal.expected_rev, None);
+        assert_eq!(minimal.force, None);
+
+        let full: SaveNoteWithRevArgs = parse(serde_json::json!({
+            "path": "a.md",
+            "content": "hi",
+            "expected_rev": "abc123",
+            "force": true
+        }))
+        .unwrap();
+        assert_eq!(full.expected_rev.as_deref(), Some("abc123"));
+        assert_eq!(full.force, Some(true));
+
+        let nullable: SaveNoteWithRevArgs = parse(serde_json::json!({
+            "path": "a.md",
+            "content": "hi",
+            "expected_rev": null,
+            "force": null
+        }))
+        .unwrap();
+        assert_eq!(nullable.expected_rev, None);
+        assert_eq!(nullable.force, None);
+
+        let err = parse::<SaveNoteWithRevArgs>(serde_json::json!({
+            "path": "a.md",
+            "content": "hi",
+            "unknown": 1
+        }))
+        .unwrap_err();
+        assert!(err.to_string().contains("unknown"), "{err}");
     }
 }

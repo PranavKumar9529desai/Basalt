@@ -12,9 +12,9 @@ use crate::commands::args::{
     PluginUiPromptResultArgs, PrefixArgs, QueryArgs, RecoveryVersionArgs, RenamePathArgs,
     RunBaseArgs, RunPluginCommandArgs, SaveAttachmentArgs, SaveCalendarArgs, SaveDrawingArgs,
     SaveFileMementoArgs, SaveKanbanArgs, SaveNamedWorkspaceArgs, SaveNoteArgs,
-    SaveWorkspaceSnapshotArgs, SearchContentArgs, SearchFilesArgs, SerializeDrawingArgs,
-    SetSettingArgs, SetSnippetEnabledArgs, SuccessResult, SuggestArgs, TagDeleteArgs, TagNotesArgs,
-    TagRenameArgs, ToggleTaskArgs, WriteDevReportArgs,
+    SaveNoteWithRevArgs, SaveWorkspaceSnapshotArgs, SearchContentArgs, SearchFilesArgs,
+    SerializeDrawingArgs, SetSettingArgs, SetSnippetEnabledArgs, SuccessResult, SuggestArgs,
+    TagDeleteArgs, TagNotesArgs, TagRenameArgs, ToggleTaskArgs, WriteDevReportArgs,
 };
 use crate::{async_ep, bulk_async_ep, bulk_sync_ep, sync_ep, sync_unit_ep, traced_text_ep};
 
@@ -232,6 +232,7 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         commands::open_daily_note(a.parent, a.name, a.content, st)
     }),
     traced_text_ep!("open_note", "read_file", PathArgs, commands::open_note),
+    sync_ep!("open_note_with_rev", PathArgs, commands::OpenNoteResult, commands::open_note_with_rev),
     async_ep!("open_vault", PathArgs, commands::boot::BootResult, |st, a| commands::set_vault(a.path, st)),
     sync_ep!("parse_calendar_content", ContentArgs, basalt_calendar::CalendarModel, |_st, a| {
         commands::parse_calendar_content(a.content)
@@ -332,6 +333,7 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     sync_ep!("save_canvas", SaveNoteArgs, (), |st, a| {
         commands::save_canvas(a.path, a.content, st)
     }),
+    sync_ep!("save_conflict_copy", SaveNoteArgs, commands::SaveConflictCopyResult, commands::save_conflict_copy),
     async_ep!("save_drawing", SaveDrawingArgs, (), |st, a| {
         commands::save_drawing(a.path, a.data_json, a.raw_markdown, st)
     }),
@@ -349,6 +351,7 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         commands::save_named_workspace(a.name, a.value, st)
     }),
     sync_ep!("save_note", SaveNoteArgs, String, |st, a| commands::save_note(a.path, a.content, st)),
+    sync_ep!("save_note_with_rev", SaveNoteWithRevArgs, commands::SaveNoteResult, commands::save_note_with_rev),
     sync_ep!("save_workspace_snapshot", SaveWorkspaceSnapshotArgs, SuccessResult, commands::save_workspace_snapshot),
     async_ep!("search_content", SearchContentArgs, basalt_types::SearchContentResult, |st, a| async move {
         let options = a.options.and_then(|v| serde_json::from_value(v).ok());
