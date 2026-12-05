@@ -1,12 +1,13 @@
+import { useMemo, useState } from "react";
+import { FilterablePicker } from "@workspace/ui/components/filterable-picker";
 import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@workspace/ui/components/ui/dropdown-menu";
-import { basename } from "@workspace/utils";
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@workspace/ui/components/ui/popover";
+import { folderMoveOptions, resolveMoveTargets } from "../lib/folderMove";
 import type { BaseRow } from "../types";
 
 export interface FolderToolbarSelection {
@@ -26,8 +27,16 @@ interface FolderSelectionControlsProps {
 export function FolderSelectionControls({
   selection,
 }: FolderSelectionControlsProps) {
-  const moveTargets = selection.rows.filter(
-    (row) => row.is_folder && !selection.selectedPaths.includes(row.path),
+  const [moveOpen, setMoveOpen] = useState(false);
+
+  const selectedRows = useMemo(() => {
+    const selectedSet = new Set(selection.selectedPaths);
+    return selection.rows.filter((row) => selectedSet.has(row.path));
+  }, [selection.rows, selection.selectedPaths]);
+
+  const moveTargets = useMemo(
+    () => resolveMoveTargets(selectedRows, selection.rows),
+    [selectedRows, selection.rows],
   );
 
   return (
@@ -54,8 +63,8 @@ export function FolderSelectionControls({
           </Button>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <DropdownMenu>
-            <DropdownMenuTrigger
+          <Popover open={moveOpen} onOpenChange={setMoveOpen}>
+            <PopoverTrigger
               render={
                 <Button
                   type="button"
@@ -67,19 +76,20 @@ export function FolderSelectionControls({
             >
               <Icon name="folder" size={14} />
               <span>Move to…</span>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-48">
-              {moveTargets.map((row) => (
-                <DropdownMenuItem
-                  key={row.path}
-                  onClick={() => selection.onMove([...selection.selectedPaths], row.path)}
-                >
-                  <Icon name="folder" size={14} />
-                  <span className="truncate">{basename(row.path)}</span>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-56 p-1.5">
+              <FilterablePicker
+                options={folderMoveOptions(moveTargets)}
+                searchPlaceholder="Filter folders…"
+                emptyMessage="No folders match"
+                onEscape={() => setMoveOpen(false)}
+                onSelect={(option) => {
+                  setMoveOpen(false);
+                  selection.onMove([...selection.selectedPaths], option.id);
+                }}
+              />
+            </PopoverContent>
+          </Popover>
           <Button
             type="button"
             variant="ghost"

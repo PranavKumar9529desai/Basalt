@@ -1,7 +1,8 @@
 import { useCallback } from "react";
 import { expectSuccess, queries, trashPaths } from "@workspace/platform";
-import { basename, folderPathFromUri, isFolderUri, joinPath } from "@workspace/utils";
+import { folderPathFromUri, isFolderUri } from "@workspace/utils";
 import { useViewServices, type ViewServices } from "@workspace/views";
+import { moveEntriesToFolder } from "../lib/folderMove";
 import { useNoteActions } from "./useNoteActions";
 
 type FolderBasePatchInput = Omit<Parameters<typeof queries.patch_folder_base>[0], "path">;
@@ -75,14 +76,8 @@ export function useFolderBaseActions(
 
   const moveToFolder = useCallback(
     async (sourcePath: string, targetFolderPath: string) => {
-      const nextPath = joinPath(targetFolderPath, basename(sourcePath));
-      if (nextPath === sourcePath) return;
-      await queries
-        .move_paths({
-          source_paths: [sourcePath],
-          destination_rel_path: targetFolderPath || null,
-        })
-        .then(expectSuccess);
+      const moved = await moveEntriesToFolder([sourcePath], targetFolderPath);
+      if (!moved) return;
       await services.refreshVaultTree?.();
       await refresh();
     },

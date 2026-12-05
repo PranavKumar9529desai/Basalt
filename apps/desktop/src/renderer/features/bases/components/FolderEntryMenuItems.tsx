@@ -1,11 +1,17 @@
-import { useState } from "react";
+import { FilterablePicker } from "@workspace/ui/components/filterable-picker";
 import { Icon } from "@workspace/ui/components/icons";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
 } from "@workspace/ui/components/ui/dropdown-menu";
-import { basename, dirname, folderUriFor } from "@workspace/utils";
-import { canMovePathIntoFolder } from "../lib/gridDrag";
+import { dirname, folderUriFor } from "@workspace/utils";
+import { useViewServices } from "@workspace/views";
+import { folderMoveOptions, resolveMoveTargets } from "../lib/folderMove";
 import type { BaseRow } from "../types";
 
 export interface FolderEntryMenuItemsProps {
@@ -32,12 +38,9 @@ export function FolderEntryMenuItems({
   onRevealFolder,
   onDeleteRow,
 }: FolderEntryMenuItemsProps) {
-  const [moveMenuOpen, setMoveMenuOpen] = useState(false);
   const targetUri = row.is_folder ? folderUriFor(row.path) : row.path;
   const moveTargets = onMoveToFolder
-    ? folderRows.filter((folder) =>
-        canMovePathIntoFolder(row.path, folder.path, Boolean(row.is_folder)),
-      )
+    ? resolveMoveTargets([row], folderRows)
     : [];
   const canDuplicate = !row.is_folder && Boolean(onDuplicateRow);
 
@@ -56,35 +59,23 @@ export function FolderEntryMenuItems({
       )}
 
       {moveTargets.length > 0 && onMoveToFolder && (
-        <>
-          <DropdownMenuItem
-            closeOnClick={false}
-            aria-expanded={moveMenuOpen}
-            onClick={() => setMoveMenuOpen((prev) => !prev)}
-          >
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger openOnHover={false}>
             <Icon name="folder" size={14} />
             Move to…
-            <Icon
-              name={moveMenuOpen ? "chevron-down" : "chevron-right"}
-              size={14}
-              className="ml-auto"
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="p-1.5">
+            <FilterablePicker
+              options={folderMoveOptions(moveTargets)}
+              searchPlaceholder="Filter folders…"
+              emptyMessage="No folders match"
+              onSelect={(option) => {
+                closeMenu();
+                onMoveToFolder(row.path, option.id);
+              }}
             />
-          </DropdownMenuItem>
-          {moveMenuOpen &&
-            moveTargets.map((folder) => (
-              <DropdownMenuItem
-                key={folder.path}
-                className="pl-6"
-                onClick={() => {
-                  closeMenu();
-                  onMoveToFolder(row.path, folder.path);
-                }}
-              >
-                <Icon name="folder" size={14} />
-                {basename(folder.path) || folder.path}
-              </DropdownMenuItem>
-            ))}
-        </>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
       )}
 
       {canDuplicate && onDuplicateRow && (
@@ -171,5 +162,74 @@ export function FolderEntryMenuItems({
         </>
       )}
     </>
+  );
+}
+
+export interface FolderEntryMenuTarget {
+  row: BaseRow;
+  anchor: HTMLElement;
+}
+
+export interface FolderEntryMenuProps {
+  target: FolderEntryMenuTarget | null;
+  folderRows: readonly BaseRow[];
+  onClose: () => void;
+  openTarget: (path: string, mode: "current" | "tab" | "split") => void;
+  onRenameRow?: (row: BaseRow) => void;
+  onDuplicateRow?: (row: BaseRow) => void;
+  onMoveToFolder?: (sourcePath: string, targetFolderPath: string) => void;
+  onDeleteRow?: (row: BaseRow) => void;
+  side?: "top" | "bottom" | "left" | "right";
+  sideOffset?: number;
+}
+
+/** Shared entry dropdown menu shell for both `CardsBody` and `ListBody`. */
+export function FolderEntryMenu({
+  target,
+  folderRows,
+  onClose,
+  openTarget,
+  onRenameRow,
+  onDuplicateRow,
+  onMoveToFolder,
+  onDeleteRow,
+  side,
+  sideOffset,
+}: FolderEntryMenuProps) {
+  const services = useViewServices();
+
+  return (
+    <DropdownMenu
+      open={target !== null}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      {target && (
+        <DropdownMenuContent
+          anchor={target.anchor}
+          align="end"
+          side={side}
+          sideOffset={sideOffset}
+        >
+          <FolderEntryMenuItems
+            key={target.row.path}
+            row={target.row}
+            folderRows={folderRows}
+            closeMenu={onClose}
+            openTarget={openTarget}
+            onRenameRow={onRenameRow}
+            onDuplicateRow={onDuplicateRow}
+            onMoveToFolder={onMoveToFolder}
+            onRevealFolder={
+              services.revealFolder
+                ? (folderPath) => services.revealFolder?.(folderPath)
+                : undefined
+            }
+            onDeleteRow={onDeleteRow}
+          />
+        </DropdownMenuContent>
+      )}
+    </DropdownMenu>
   );
 }

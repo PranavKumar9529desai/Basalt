@@ -102,7 +102,7 @@ export function FolderBreadcrumbs({
             >
               …
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="min-w-40">
+            <DropdownMenuContent align="start" className="max-h-64 min-w-40">
               {hiddenCrumbs.map((crumb) => (
                 <DropdownMenuItem
                   key={crumb.path}

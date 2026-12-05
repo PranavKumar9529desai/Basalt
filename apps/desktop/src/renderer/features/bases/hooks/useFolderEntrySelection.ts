@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
@@ -13,6 +13,7 @@ import {
 } from "@workspace/utils";
 import { useViewServices } from "@workspace/views";
 import type { FolderEntryDialogState } from "../components/FolderEntryDialogs";
+import { moveEntriesToFolder } from "../lib/folderMove";
 import type { BaseRow } from "../types";
 
 interface FolderEntrySelectionOptions {
@@ -42,6 +43,12 @@ export function useFolderEntrySelection({
   const anchorPath = useRef<string | null>(null);
 
   const effectiveSelectedPaths = selectionEnabled ? selectedPaths : [];
+
+  useEffect(() => {
+    if (selectionEnabled) return;
+    setSelectedPaths([]);
+    anchorPath.current = null;
+  }, [selectionEnabled]);
 
   const clear = () => {
     setSelectedPaths([]);
@@ -103,13 +110,9 @@ export function useFolderEntrySelection({
 
   const moveToFolder = async (sourcePaths: string[], folderPath: string) => {
     try {
-      await queries
-        .move_paths({
-          source_paths: sourcePaths,
-          destination_rel_path: folderPath || null,
-        })
-        .then(expectSuccess);
+      const moved = await moveEntriesToFolder(sourcePaths, folderPath);
       clear();
+      if (!moved) return;
       await services.refreshVaultTree?.();
       await refresh();
     } catch (error) {

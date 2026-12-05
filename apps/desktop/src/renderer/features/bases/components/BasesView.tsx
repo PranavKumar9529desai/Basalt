@@ -379,7 +379,7 @@ export function BasesView({ tab }: ViewProps) {
           isFolderEntrySurface && selectedPaths.length > 0
             ? {
                 selectedPaths,
-                rows: visibleRows,
+                rows: displayRows,
                 onMove: (sourcePaths, folderPath) =>
                   void entrySelection.moveToFolder(sourcePaths, folderPath),
                 onDelete: () => void entrySelection.deleteSelected(),

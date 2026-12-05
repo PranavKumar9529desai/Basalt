@@ -11,10 +11,6 @@ import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
 import { basename, folderUriFor, type LeafMode } from "@workspace/utils";
 import { cn } from "@workspace/ui/lib/utils";
 import { useViewServices } from "@workspace/views";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-} from "@workspace/ui/components/ui/dropdown-menu";
 import { createUntitledNoteInFolder } from "../hooks/useFolderBaseActions";
 import { useExternalFileDrop } from "../hooks/useExternalFileDrop";
 import { useFolderCursor } from "../hooks/useFolderCursor";
@@ -27,18 +23,13 @@ import { previewVersionFor, subscribePreviewInvalidation } from "../lib/previewC
 import type { BaseResult, BaseRow } from "../types";
 import { ExternalDropOverlay } from "./ExternalDropOverlay";
 import { FolderCard } from "./FolderCard";
-import { FolderEntryMenuItems } from "./FolderEntryMenuItems";
+import { FolderEntryMenu, type FolderEntryMenuTarget } from "./FolderEntryMenuItems";
 import { GridDragOverlay } from "./GridDragOverlay";
 import { NoteCard } from "./NoteCard";
 
 const DEFAULT_VIEWPORT_WIDTH = 800;
 const DEFAULT_VIEWPORT_HEIGHT = 600;
 const ARRIVAL_MS = 300;
-
-interface CardMenuState {
-  row: BaseRow;
-  anchorEl: HTMLElement;
-}
 
 export interface CardsBodyProps {
   rows: BaseRow[];
@@ -87,7 +78,7 @@ export function CardsBody({
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridContainerRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(DEFAULT_VIEWPORT_WIDTH);
-  const [menuState, setMenuState] = useState<CardMenuState | null>(null);
+  const [menuState, setMenuState] = useState<FolderEntryMenuTarget | null>(null);
   const [arrivingPath, setArrivingPath] = useState<string | null>(null);
   const [, setInvalidationTick] = useState(0);
   const arrivalTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -238,8 +229,8 @@ export function CardsBody({
     [imageAspectRatio, imageProperty],
   );
 
-  const handleOpenMenu = useCallback((row: BaseRow, anchorEl: HTMLElement) => {
-    setMenuState({ row, anchorEl });
+  const handleOpenMenu = useCallback((row: BaseRow, anchor: HTMLElement) => {
+    setMenuState({ row, anchor });
   }, []);
 
   const orderedPaths = useMemo(
@@ -403,27 +394,17 @@ export function CardsBody({
         onSettleComplete={clearSettlingDrag}
       />
 
-      <DropdownMenu
-        open={menuState !== null}
-        onOpenChange={(open) => {
-          if (!open) setMenuState(null);
-        }}
-      >
-        <DropdownMenuContent anchor={menuState?.anchorEl} align="end" sideOffset={4}>
-          {menuState && (
-            <FolderEntryMenuItems
-              row={menuState.row}
-              folderRows={orderedRows.filter((item) => item.is_folder)}
-              closeMenu={() => setMenuState(null)}
-              openTarget={(target, mode) => openPath(target, mode)}
-              onRenameRow={onRenameRow}
-              onDuplicateRow={onDuplicateRow}
-              onMoveToFolder={onMoveToFolder}
-              onDeleteRow={onDeleteRow}
-            />
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <FolderEntryMenu
+        target={menuState}
+        folderRows={orderedRows.filter((item) => item.is_folder)}
+        onClose={() => setMenuState(null)}
+        openTarget={(target, mode) => openPath(target, mode)}
+        onRenameRow={onRenameRow}
+        onDuplicateRow={onDuplicateRow}
+        onMoveToFolder={onMoveToFolder}
+        onDeleteRow={onDeleteRow}
+        sideOffset={4}
+      />
     </>
   );
 }

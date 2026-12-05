@@ -266,7 +266,7 @@ describe("FolderToolbar", () => {
     expect(onSelectAll).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("button", { name: /Move to…/ }));
-    const moveItem = await screen.findByRole("menuitem", { name: "sub" });
+    const moveItem = await screen.findByRole("option", { name: "sub" });
     fireEvent.click(moveItem);
     expect(onMove).toHaveBeenCalledWith(["notes/alpha.md"], "projects/sub");
 

@@ -263,7 +263,10 @@ export function FolderToolbar({
                     onKeyDown={(event) => {
                       if (event.key === "Enter") {
                         event.preventDefault();
+                        event.stopPropagation();
                         handleCreateFolder();
+                      } else if (event.key !== "Escape") {
+                        event.stopPropagation();
                       }
                     }}
                     placeholder="Folder name"

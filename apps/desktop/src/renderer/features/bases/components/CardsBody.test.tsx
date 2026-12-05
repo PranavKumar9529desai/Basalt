@@ -888,8 +888,10 @@ describe("CardsBody", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Actions for alpha" }));
     const moveTrigger = await screen.findByRole("menuitem", { name: /Move to…/i });
+    expect(moveTrigger).toHaveAttribute("aria-haspopup", "menu");
+    fireEvent.mouseDown(moveTrigger);
     fireEvent.click(moveTrigger);
-    const dest = await screen.findByRole("menuitem", { name: "projects" });
+    const dest = await screen.findByRole("option", { name: "projects" });
     fireEvent.click(dest);
     expect(onMoveToFolder).toHaveBeenCalledWith("notes/alpha.md", "projects");
   });

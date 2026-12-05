@@ -4,10 +4,6 @@ import type { MouseEvent as ReactMouseEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-} from "@workspace/ui/components/ui/dropdown-menu";
 import { cn } from "@workspace/ui/lib/utils";
 import { folderUriFor, type LeafMode } from "@workspace/utils";
 import { useViewServices } from "@workspace/views";
@@ -17,7 +13,7 @@ import { useGridCardDrag } from "../hooks/useGridCardDrag";
 import { useNoteActions } from "../hooks/useNoteActions";
 import type { BaseResult, BaseRow } from "../types";
 import { ExternalDropOverlay } from "./ExternalDropOverlay";
-import { FolderEntryMenuItems } from "./FolderEntryMenuItems";
+import { FolderEntryMenu, type FolderEntryMenuTarget } from "./FolderEntryMenuItems";
 import {
   type BaseSort,
   formatListCell,
@@ -52,11 +48,6 @@ interface ListBodyProps {
   onDuplicateRow?: (row: BaseRow) => void;
 }
 
-interface RowMenuState {
-  row: BaseRow;
-  anchor: HTMLElement;
-}
-
 export function ListBody({
   rows,
   columns,
@@ -81,7 +72,7 @@ export function ListBody({
   const openPath = onOpenPath ?? fallbackOpenNote;
   const parentRef = useRef<HTMLDivElement>(null);
   const rowsContainerRef = useRef<HTMLDivElement>(null);
-  const [menuState, setMenuState] = useState<RowMenuState | null>(null);
+  const [menuState, setMenuState] = useState<FolderEntryMenuTarget | null>(null);
   const refresh = onRefresh ?? (async () => undefined);
   const externalDrop = useExternalFileDrop({
     folderPath,
@@ -391,38 +382,23 @@ export function ListBody({
       )}
 
       {/* Single shared row menu avoids per-row portals/listeners (CONVENTIONS §7). */}
-      <DropdownMenu
-        open={Boolean(menuState)}
-        onOpenChange={(open) => {
-          if (!open) setMenuState(null);
-        }}
-      >
-        {menuState && (
-          <DropdownMenuContent
-            anchor={menuState.anchor}
-            align="end"
-            side="bottom"
-          >
-            <FolderEntryMenuItems
-              row={menuState.row}
-              folderRows={orderedRows.filter((item) => item.is_folder)}
-              closeMenu={() => setMenuState(null)}
-              openTarget={(target, mode) => openPath(target, mode)}
-              onRenameRow={onRenameRow}
-              onDuplicateRow={onDuplicateRow}
-              onMoveToFolder={onMoveToFolder}
-              onRevealFolder={(folderPath) => services.revealFolder?.(folderPath)}
-              onDeleteRow={
-                onDeleteRow
-                  ? (target) => {
-                      void onDeleteRow(target);
-                    }
-                  : undefined
+      <FolderEntryMenu
+        target={menuState}
+        folderRows={orderedRows.filter((item) => item.is_folder)}
+        onClose={() => setMenuState(null)}
+        openTarget={(target, mode) => openPath(target, mode)}
+        onRenameRow={onRenameRow}
+        onDuplicateRow={onDuplicateRow}
+        onMoveToFolder={onMoveToFolder}
+        onDeleteRow={
+          onDeleteRow
+            ? (target) => {
+                void onDeleteRow(target);
               }
-            />
-          </DropdownMenuContent>
-        )}
-      </DropdownMenu>
+            : undefined
+        }
+        side="bottom"
+      />
     </div>
   );
 }

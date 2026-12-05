@@ -17,6 +17,7 @@
     "./components/lightbox": "./src/components/lightbox/index.ts",
     "./components/palette-shell": "./src/components/palette-shell/index.ts",
     "./components/file-picker": "./src/components/file-picker/index.ts",
+    "./components/filterable-picker": "./src/components/filterable-picker/index.ts",
     "./components/command-palette": "./src/components/command-palette/index.ts",
     "./components/indexing-toast": "./src/components/indexing-toast/index.ts",
     "./components/brand": "./src/components/brand/index.ts",
