@@ -1,5 +1,5 @@
 import { Icon } from "@workspace/ui/components/icons";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
 import {
   pickFocus,
@@ -10,17 +10,13 @@ import {
   type PreviewVariant,
   type ViewServices,
 } from "@workspace/views";
+import { useCanvasNoteLines } from "../hooks/useCanvasNoteLines";
 import { resolveCanvasColor } from "../lib/colors";
-import {
-  getCachedCanvasNoteMap,
-  loadCanvasNoteLines,
-  selectCanvasNoteTargets,
-} from "../lib/preview-note-cache";
 import {
   buildCanvasPreviewScene,
   canvasNodeLabel,
+  selectCanvasNoteTargets,
   type CanvasPreviewScene,
-  type CanvasTextLine,
 } from "../lib/preview-scene";
 import type { CanvasDocument, CanvasNode } from "../types";
 import { CanvasPreviewStage } from "./CanvasPreviewStage";
@@ -117,34 +113,14 @@ function CanvasPreviewStageHost({
     [scene, variant, services],
   );
 
-  const [fetchedLines, setFetchedLines] = useState<
-    Record<string, CanvasTextLine[]>
-  >(() => getCachedCanvasNoteMap(targets));
-
-  useEffect(() => {
-    if (targets.length === 0) return;
-    const cached = getCachedCanvasNoteMap(targets);
-    setFetchedLines(cached);
-    const hasUncached = targets.some((t) => !(t.file in cached));
-    if (!hasUncached) return;
-
-    let cancelled = false;
-    void loadCanvasNoteLines(targets).then((loaded) => {
-      if (!cancelled) {
-        setFetchedLines(loaded);
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [targets]);
+  const noteLines = useCanvasNoteLines(targets, services);
 
   if (!scene) return null;
   return (
     <CanvasPreviewStage
       scene={scene}
       resolveAsset={services?.resolveAsset}
-      noteLinesByFile={fetchedLines}
+      noteLinesByFile={noteLines}
       query={query}
       variant={variant}
       align={align}
@@ -166,7 +142,8 @@ export interface CanvasPreviewProps {
  * and the search preview (`full`).
  *
  * Renders the document's geometry and node content through
- * `buildCanvasPreviewScene` and `CanvasPreviewStage` with zero extra IPC.
+ * `buildCanvasPreviewScene` and `CanvasPreviewStage`, loading bounded excerpts
+ * for legible linked `.md` nodes via `@workspace/views`'s preview cache.
  */
 export function CanvasPreview({
   variant = "full",

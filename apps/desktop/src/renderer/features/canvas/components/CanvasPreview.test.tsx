@@ -1,30 +1,34 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  clearDocumentPreviewCache,
+  installViewServices,
+  type ViewServices,
+} from "@workspace/views";
 import { CanvasPreview } from "./CanvasPreview";
-const { mockQueries } = vi.hoisted(() => {
-  const hostCall = vi.fn<
-    (endpoint: string, args?: unknown) => Promise<unknown>
-  >(async () => "---\ntags: [arch]\n---\n## Linked Heading\nLinked note body");
-  return {
-    mockQueries: () =>
-      new Proxy(
-        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
-        {
-          get(_target, endpoint: string) {
-            return (...args: unknown[]) =>
-              hostCall(endpoint, ...args).then((value) => ({ ok: true, value }));
-          },
-        },
-      ),
-  };
-});
 
-vi.mock("@workspace/platform", async (importOriginal) => {
+function makeTestViewServices(
+  overrides: Partial<ViewServices>,
+): ViewServices {
   return {
-    ...(await importOriginal<typeof import("@workspace/platform")>()),
-    queries: mockQueries(),
+    openNote: async () => null,
+    markTabDirty: () => {},
+    findLinkTarget: () => undefined,
+    revealFolder: () => {},
+    getOpenTabIds: () => new Set(),
+    getOpenTabPaths: () => new Set(),
+    getTabInfo: () => null,
+    onTabStructureChanged: () => () => {},
+    persistGraphState: () => {},
+    getGraphState: () => null,
+    vaultPath: "/vault",
+    renameNote: async () => ({
+      ok: false,
+      error: "unused",
+    }),
+    ...overrides,
   };
-});
+}
 
 const DOC = {
   nodes: [
@@ -63,6 +67,7 @@ const DOC = {
 describe("CanvasPreview", () => {
   afterEach(() => {
     cleanup();
+    clearDocumentPreviewCache();
   });
 
   it("renders rich node cards, group labels, edge labels, and focus callout in full mode", () => {
@@ -109,6 +114,12 @@ describe("CanvasPreview", () => {
   });
 
   it("loads and renders linked markdown file node text", async () => {
+    installViewServices(
+      makeTestViewServices({
+        readPreviewText: async () =>
+          "---\ntags: [arch]\n---\n## Linked Heading\nLinked note body",
+      }),
+    );
     const docWithNote = {
       nodes: [
         {

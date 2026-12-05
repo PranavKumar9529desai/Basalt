@@ -401,3 +401,27 @@ function mapBoard(
 ): KanbanBoard {
   return { ...board, lanes: mapLanes(board.lanes) };
 }
+
+/** Select up to `maxLines` non-empty continuation lines, prioritizing matches for `query`. */
+export function selectContinuationLines(
+  lines: string[],
+  query: string,
+  maxLines: number,
+): { visible: string[]; hiddenCount: number } {
+  if (maxLines <= 0 || lines.length === 0) {
+    return { visible: [], hiddenCount: lines.length };
+  }
+  const trimmed = lines.map((line) => line.trim()).filter(Boolean);
+  if (trimmed.length === 0) {
+    return { visible: [], hiddenCount: 0 };
+  }
+  const needle = query.trim().toLowerCase();
+  const ordered = needle
+    ? [
+        ...trimmed.filter((line) => line.toLowerCase().includes(needle)),
+        ...trimmed.filter((line) => !line.toLowerCase().includes(needle)),
+      ]
+    : trimmed;
+  const visible = ordered.slice(0, maxLines);
+  return { visible, hiddenCount: Math.max(0, trimmed.length - visible.length) };
+}

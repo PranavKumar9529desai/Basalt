@@ -20,6 +20,10 @@ export interface CanvasPreviewStageProps {
   align?: PreviewAlign;
 }
 
+function PreviewHighlight({ text, query }: { text: string; query: string }) {
+  return query ? <HighlightedText text={text} query={query} /> : text;
+}
+
 function TextLinesView({
   lines,
   query,
@@ -30,11 +34,7 @@ function TextLinesView({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-hidden p-2.5">
       {lines.map((line, index) => {
-        const content = query ? (
-          <HighlightedText text={line.text} query={query} />
-        ) : (
-          line.text
-        );
+        const content = <PreviewHighlight text={line.text} query={query} />;
 
         if (line.kind === "heading") {
           return (
@@ -157,7 +157,7 @@ function FileCardBody({
           className="h-3.5 w-3.5 shrink-0 text-[var(--sat-text-muted)]"
         />
         <span className="min-w-0 flex-1 truncate sat-type-label font-medium text-[var(--sat-text-primary)]">
-          {query ? <HighlightedText text={card.stem} query={query} /> : card.stem}
+          <PreviewHighlight text={card.stem} query={query} />
         </span>
         {card.subpath && (
           <span className="shrink-0 truncate rounded bg-[var(--sat-surface-3)] px-1 py-px sat-type-micro text-[var(--sat-text-muted)]">
@@ -205,11 +205,7 @@ function LinkCardBody({
           className="h-3.5 w-3.5 shrink-0 text-[var(--sat-accent-primary)]"
         />
         <span className="min-w-0 flex-1 truncate sat-type-label font-medium text-[var(--sat-text-primary)]">
-          {query ? (
-            <HighlightedText text={card.domain} query={query} />
-          ) : (
-            card.domain
-          )}
+          <PreviewHighlight text={card.domain} query={query} />
         </span>
       </div>
       {!simplified && (
@@ -329,11 +325,7 @@ export function CanvasPreviewStage({
                     className="inline-block rounded-t-md px-2 py-0.5 sat-type-body font-medium text-[var(--sat-text-primary)]"
                     style={{ backgroundColor: group.borderColor }}
                   >
-                    {query ? (
-                      <HighlightedText text={group.label} query={query} />
-                    ) : (
-                      group.label
-                    )}
+                    <PreviewHighlight text={group.label} query={query} />
                   </span>
                 </div>
               )}
@@ -427,11 +419,7 @@ export function CanvasPreviewStage({
                     top: edge.labelY - minY,
                   }}
                 >
-                  {query ? (
-                    <HighlightedText text={edge.label} query={query} />
-                  ) : (
-                    edge.label
-                  )}
+                  <PreviewHighlight text={edge.label} query={query} />
                 </div>
               ),
           )}

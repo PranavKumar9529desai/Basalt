@@ -9,7 +9,7 @@ import { Icon } from "@workspace/ui/components/icons";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
 import { cn } from "@workspace/ui/lib/utils";
 import type { Card as CardModel } from "../types";
-import { displayTitle } from "../lib/board";
+import { displayTitle, selectContinuationLines } from "../lib/board";
 
 export interface CardPreviewProps {
   card: CardModel;
@@ -21,29 +21,6 @@ export interface CardPreviewProps {
   query?: string;
   /** Number of continuation lines to render inline (0 keeps only `+N`). */
   maxContinuationLines?: number;
-}
-
-function selectContinuationLines(
-  lines: string[],
-  query: string,
-  maxLines: number,
-): { visible: string[]; hiddenCount: number } {
-  if (maxLines <= 0 || lines.length === 0) {
-    return { visible: [], hiddenCount: lines.length };
-  }
-  const trimmed = lines.map((line) => line.trim()).filter(Boolean);
-  if (trimmed.length === 0) {
-    return { visible: [], hiddenCount: 0 };
-  }
-  const needle = query.trim().toLowerCase();
-  const ordered = needle
-    ? [
-        ...trimmed.filter((line) => line.toLowerCase().includes(needle)),
-        ...trimmed.filter((line) => !line.toLowerCase().includes(needle)),
-      ]
-    : trimmed;
-  const visible = ordered.slice(0, maxLines);
-  return { visible, hiddenCount: Math.max(0, trimmed.length - visible.length) };
 }
 
 export function CardPreview({

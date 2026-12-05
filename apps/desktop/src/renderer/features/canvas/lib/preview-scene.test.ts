@@ -4,8 +4,8 @@ import {
   CANVAS_EDGE_ANCHOR_OFFSET,
   classifyCanvasTextLines,
   LARGE_CANVAS_NODE_THRESHOLD,
+  selectCanvasNoteTargets,
 } from "./preview-scene";
-import { selectCanvasNoteTargets } from "./preview-note-cache";
 import type { CanvasDocument } from "../types";
 
 const BOX = { width: 400, height: 300 };
@@ -27,7 +27,7 @@ describe("classifyCanvasTextLines", () => {
       ].join("\n"),
     );
     expect(lines).toEqual([
-      { kind: "heading", level: 2, text: "Architecture" },
+      { kind: "heading", text: "Architecture" },
       { kind: "task", checked: true, text: "Ship the spec" },
       { kind: "task", checked: false, text: "Wire preview" },
       { kind: "bullet", text: "Bullet with link" },
@@ -41,7 +41,7 @@ describe("classifyCanvasTextLines", () => {
       "---\ntags: [a, b]\n---\n## Real Heading\nBody text",
     );
     expect(lines).toEqual([
-      { kind: "heading", level: 2, text: "Real Heading" },
+      { kind: "heading", text: "Real Heading" },
       { kind: "text", text: "Body text" },
     ]);
   });
@@ -143,7 +143,6 @@ describe("buildCanvasPreviewScene", () => {
     expect(fileCard).toMatchObject({
       kind: "file",
       stem: "diagram",
-      ext: "png",
       subpath: "#hero",
       mediaKind: "image",
       focused: false,

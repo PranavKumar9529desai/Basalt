@@ -1,3 +1,4 @@
+import { splitLeadingFrontmatter } from "@workspace/editor/pure";
 import { classifyMediaExtension, extensionOf, stemOf } from "@workspace/ui";
 import { basename } from "@workspace/utils";
 import { createCanvasBezier } from "./bezier";
@@ -15,7 +16,10 @@ export const LARGE_CANVAS_NODE_THRESHOLD = 80;
 
 const MAX_TEXT_LINES = 10;
 const GROUP_LABEL_HEADROOM = 28;
-const FRONTMATTER_RE = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/;
+const COMPACT_MAX_NOTE_FETCHES = 4;
+const FULL_MAX_NOTE_FETCHES = 10;
+const MIN_LEGIBLE_CARD_WIDTH_PX = 48;
+const MIN_LEGIBLE_CARD_HEIGHT_PX = 36;
 const BORDER = "var(--sat-layout-border)";
 const ACCENT = "var(--sat-accent-fill)";
 
@@ -25,7 +29,6 @@ export interface CanvasTextLine {
   kind: CanvasTextLineKind;
   text: string;
   checked?: boolean;
-  level?: number;
 }
 
 export type CanvasFileMediaKind =
@@ -66,7 +69,6 @@ export interface CanvasPreviewFileCard extends CanvasPreviewCardBase {
   kind: "file";
   file: string;
   stem: string;
-  ext: string;
   subpath?: string;
   mediaKind: CanvasFileMediaKind;
 }
@@ -163,7 +165,7 @@ export function classifyCanvasTextLines(
   text: string,
   maxLines = MAX_TEXT_LINES,
 ): CanvasTextLine[] {
-  const body = text.replace(FRONTMATTER_RE, "");
+  const { body } = splitLeadingFrontmatter(text);
   const result: CanvasTextLine[] = [];
   for (const rawLine of body.split("\n")) {
     if (result.length >= maxLines) break;
@@ -176,7 +178,6 @@ export function classifyCanvasTextLines(
       if (cleaned) {
         result.push({
           kind: "heading",
-          level: headingMatch[1]!.length,
           text: cleaned,
         });
       }
@@ -407,13 +408,11 @@ export function buildCanvasPreviewScene(
         lines: classifyCanvasTextLines(node.text, simplified ? 1 : MAX_TEXT_LINES),
       });
     } else if (node.type === "file") {
-      const ext = extensionOf(node.file);
       cards.push({
         ...base,
         kind: "file",
         file: node.file,
         stem: stemOf(node.file) || basename(node.file) || node.file,
-        ext,
         subpath: node.subpath,
         mediaKind: classifyFileKind(node.file),
       });
@@ -453,4 +452,45 @@ export function buildCanvasPreviewScene(
     cardsCount: cards.length,
     connectionsCount: edges.length,
   };
+}
+
+export interface CanvasNoteTarget {
+  file: string;
+  resolvedPath: string;
+}
+
+/**
+ * Select the most legible `.md` `file` cards in a scene for bounded preview
+ * loading. Skips simplified (`> 80` node) canvases and tiny illegible boxes.
+ */
+export function selectCanvasNoteTargets(
+  scene: CanvasPreviewScene,
+  variant: "compact" | "full",
+  resolvePath: (filePath: string) => string | null,
+): CanvasNoteTarget[] {
+  if (scene.simplified) return [];
+  const cap =
+    variant === "compact" ? COMPACT_MAX_NOTE_FETCHES : FULL_MAX_NOTE_FETCHES;
+
+  const candidates = scene.cards
+    .filter(
+      (card): card is CanvasPreviewFileCard =>
+        card.kind === "file" &&
+        card.mediaKind === "note" &&
+        card.width * scene.scale >= MIN_LEGIBLE_CARD_WIDTH_PX &&
+        card.height * scene.scale >= MIN_LEGIBLE_CARD_HEIGHT_PX,
+    )
+    .sort((a, b) => b.width * b.height - a.width * a.height);
+
+  const seen = new Set<string>();
+  const targets: CanvasNoteTarget[] = [];
+  for (const card of candidates) {
+    if (targets.length >= cap) break;
+    if (seen.has(card.file)) continue;
+    const resolvedPath = resolvePath(card.file);
+    if (!resolvedPath) continue;
+    seen.add(card.file);
+    targets.push({ file: card.file, resolvedPath });
+  }
+  return targets;
 }
