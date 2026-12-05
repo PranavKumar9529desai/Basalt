@@ -14,8 +14,7 @@ use crate::error::{AppError, AppResult};
 
 use super::common::{
     canonical_vault_path, ensure_inside_vault, index_remove, prune_nested_paths,
-    register_self_writes, relative_vault_path, resolve_parent_dir, resolve_vault_path,
-    rollback_self_writes,
+    register_self_writes, relative_vault_path, resolve_parent_dir, rollback_self_writes,
 };
 use basalt_types::path_utils::resolve_creation_path;
 
@@ -75,7 +74,7 @@ pub fn create_folder(
     relative_vault_path(&folder_path, &vault_root)
 }
 fn is_target_dir(abs: &std::path::Path, rel: &str, vault: &basalt_vault::Vault) -> bool {
-    if abs.is_dir() {
+    if std::fs::symlink_metadata(abs).is_ok_and(|m| m.file_type().is_dir()) {
         return true;
     }
     let prefix = format!("{rel}/");
@@ -104,7 +103,10 @@ struct PendingTarget {
 
 struct PendingDeletePlan {
     targets: Vec<PendingTarget>,
+    created_at: std::time::Instant,
 }
+
+const PENDING_DELETE_PLAN_TTL: std::time::Duration = std::time::Duration::from_secs(300);
 
 static PENDING_DELETE_PLANS: OnceLock<Mutex<HashMap<String, PendingDeletePlan>>> = OnceLock::new();
 static NEXT_PLAN_ID: AtomicU64 = AtomicU64::new(1);
@@ -113,21 +115,55 @@ fn pending_delete_plans() -> &'static Mutex<HashMap<String, PendingDeletePlan>> 
     PENDING_DELETE_PLANS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-fn resolve_canonical_delete_target(
-    raw: &str,
-    vault_root: &Path,
-    state: &AppState,
-) -> AppResult<PathBuf> {
-    let abs = resolve_vault_path(raw, state)
-        .map_err(|e| AppError::Io(format!("invalid path '{raw}': {e}")))?;
-    if abs.exists() {
-        let canonical = basalt_types::path_utils::canonicalize(&abs)
-            .map_err(|e| AppError::Io(format!("failed to canonicalize path '{raw}': {e}")))?;
-        ensure_inside_vault(&canonical, vault_root)?;
-        Ok(canonical)
+fn prune_expired_plans(
+    plans: &mut HashMap<String, PendingDeletePlan>,
+    now: std::time::Instant,
+    ttl: std::time::Duration,
+) {
+    plans.retain(|_, plan| now.saturating_duration_since(plan.created_at) < ttl);
+}
+
+fn resolve_canonical_delete_target(raw: &str, vault_root: &Path) -> AppResult<PathBuf> {
+    let relative = match basalt_types::VaultPath::new(raw) {
+        Ok(v) => v,
+        Err(_) => basalt_types::VaultPath::from_fs_path(vault_root, Path::new(raw))
+            .map_err(|e| AppError::Validation(format!("invalid path '{raw}': {e}")))?,
+    };
+    let candidate = relative.to_fs_path(vault_root);
+    let abs = if std::fs::symlink_metadata(&candidate).is_ok() {
+        candidate
+    } else if candidate.extension().is_none()
+        && std::fs::symlink_metadata(candidate.with_extension("md")).is_ok()
+    {
+        candidate.with_extension("md")
     } else {
-        ensure_inside_vault(&abs, vault_root)?;
-        Ok(abs)
+        candidate
+    };
+    match std::fs::symlink_metadata(&abs) {
+        Ok(meta) if meta.file_type().is_symlink() => {
+            let parent = abs
+                .parent()
+                .ok_or_else(|| AppError::Io(format!("invalid symlink path '{raw}': no parent")))?;
+            let file_name = abs.file_name().ok_or_else(|| {
+                AppError::Io(format!("invalid symlink path '{raw}': no file name"))
+            })?;
+            let canonical_parent = basalt_types::path_utils::canonicalize(parent).map_err(|e| {
+                AppError::Io(format!("failed to canonicalize parent of '{raw}': {e}"))
+            })?;
+            let target = canonical_parent.join(file_name);
+            ensure_inside_vault(&target, vault_root)?;
+            Ok(target)
+        }
+        Ok(_) => {
+            let canonical = basalt_types::path_utils::canonicalize(&abs)
+                .map_err(|e| AppError::Io(format!("failed to canonicalize path '{raw}': {e}")))?;
+            ensure_inside_vault(&canonical, vault_root)?;
+            Ok(canonical)
+        }
+        Err(_) => {
+            ensure_inside_vault(&abs, vault_root)?;
+            Ok(abs)
+        }
     }
 }
 
@@ -190,7 +226,7 @@ pub fn prepare_delete_paths(
     let vault_root = canonical_vault_path(state)?;
     let mut canonical: Vec<PathBuf> = Vec::with_capacity(raw_paths.len());
     for raw in &raw_paths {
-        canonical.push(resolve_canonical_delete_target(raw, &vault_root, state)?);
+        canonical.push(resolve_canonical_delete_target(raw, &vault_root)?);
     }
 
     let mut targets = prune_nested_paths(canonical);
@@ -270,14 +306,17 @@ pub fn prepare_delete_paths(
         .map(|t| t.target_key.clone())
         .collect();
     let plan_id = format!("del-{}", NEXT_PLAN_ID.fetch_add(1, Ordering::Relaxed));
+    let now = std::time::Instant::now();
     {
         let mut guard = pending_delete_plans()
             .lock()
             .map_err(|_| AppError::LockPoisoned("pending_delete_plans"))?;
+        prune_expired_plans(&mut guard, now, PENDING_DELETE_PLAN_TTL);
         guard.insert(
             plan_id.clone(),
             PendingDeletePlan {
                 targets: pending_targets,
+                created_at: now,
             },
         );
     }
@@ -339,9 +378,9 @@ pub fn finalize_delete_paths(
         }
     }
 
+    let session = state.session()?;
     let mut removed_index_paths: HashSet<String> = HashSet::new();
     {
-        let session = state.session()?;
         let mut vault = session.vault.write();
         for target in &trashed_targets {
             if target.is_dir {
@@ -372,9 +411,11 @@ pub fn finalize_delete_paths(
         removed_index_paths.insert(path.clone());
     }
     for path in &removed_index_paths {
+        session.invalidate_cached_note(path);
         index_remove(state, path);
         state.remove_note_from_db(path);
     }
+    state.invalidate_tree_cache();
 
     Ok(())
 }
@@ -556,5 +597,125 @@ mod tests {
         let err = super::finalize_delete_paths("missing-plan".to_string(), vec![], &state)
             .unwrap_err();
         assert!(matches!(err, crate::error::AppError::Validation(_)));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_prepare_delete_symlink_does_not_follow_target_or_directory() {
+        use std::os::unix::fs::symlink;
+        use std::sync::Arc;
+
+        let dir = tempfile::tempdir().unwrap();
+        let vault_root = basalt_types::path_utils::canonicalize(dir.path()).unwrap();
+        std::fs::write(vault_root.join("real.md"), "# Real").unwrap();
+        std::fs::create_dir_all(vault_root.join("real_dir")).unwrap();
+        std::fs::write(vault_root.join("real_dir/child.md"), "# Child").unwrap();
+        symlink(vault_root.join("real.md"), vault_root.join("link.md")).unwrap();
+        symlink(vault_root.join("real_dir"), vault_root.join("link_dir")).unwrap();
+
+        let state = Arc::new(crate::app_state::AppState::default());
+        let session = Arc::new(crate::core::session::VaultSession::new(
+            vault_root.clone(),
+            state.generation_token(),
+        ));
+        session.vault.write().add_note("real.md", "# Real");
+        session
+            .vault
+            .write()
+            .add_note("real_dir/child.md", "# Child");
+        *state.session.write() = Some(session.clone());
+
+        let prepared = super::prepare_delete_paths(
+            vec!["link.md".to_string(), "link_dir".to_string()],
+            &state,
+        )
+        .unwrap();
+
+        let expected_link_note = vault_root.join("link.md").to_string_lossy().into_owned();
+        let expected_link_dir = vault_root.join("link_dir").to_string_lossy().into_owned();
+        assert_eq!(prepared.targets.len(), 2);
+        assert!(prepared.targets.contains(&expected_link_note));
+        assert!(prepared.targets.contains(&expected_link_dir));
+        assert!(!prepared
+            .targets
+            .contains(&vault_root.join("real.md").to_string_lossy().into_owned()));
+        assert!(!prepared
+            .targets
+            .contains(&vault_root.join("real_dir").to_string_lossy().into_owned()));
+
+        let sw = session.self_writes.lock();
+        assert!(sw.contains(&vault_root.join("link.md")));
+        assert!(sw.contains(&vault_root.join("link_dir")));
+        assert!(!sw.contains(&vault_root.join("real_dir/child.md")));
+        drop(sw);
+
+        super::finalize_delete_paths(prepared.plan_id, prepared.targets, &state).unwrap();
+        assert!(session.vault.read().metadata("real.md").is_some());
+        assert!(session.vault.read().metadata("real_dir/child.md").is_some());
+    }
+
+    #[test]
+    fn test_finalize_delete_invalidates_cached_note() {
+        use std::sync::Arc;
+
+        let dir = tempfile::tempdir().unwrap();
+        let vault_root = basalt_types::path_utils::canonicalize(dir.path()).unwrap();
+        std::fs::write(vault_root.join("cached.md"), "# Cached").unwrap();
+
+        let state = Arc::new(crate::app_state::AppState::default());
+        let session = Arc::new(crate::core::session::VaultSession::new(
+            vault_root,
+            state.generation_token(),
+        ));
+        session.vault.write().add_note("cached.md", "# Cached");
+        session.cache_note("cached.md".to_string(), "# Cached");
+        assert!(session.get_cached_note("cached.md").is_some());
+        *state.session.write() = Some(session.clone());
+
+        let prepared =
+            super::prepare_delete_paths(vec!["cached.md".to_string()], &state).unwrap();
+        super::finalize_delete_paths(prepared.plan_id, prepared.targets, &state).unwrap();
+
+        assert!(
+            session.get_cached_note("cached.md").is_none(),
+            "deleted note must be evicted from the Moka note cache"
+        );
+    }
+
+    #[test]
+    fn test_prune_expired_plans_evicts_at_or_beyond_ttl() {
+        use std::collections::HashMap;
+        use std::time::{Duration, Instant};
+
+        let now = Instant::now();
+        let ttl = Duration::from_secs(300);
+        let mut plans = HashMap::new();
+        plans.insert(
+            "expired-beyond".to_string(),
+            super::PendingDeletePlan {
+                targets: Vec::new(),
+                created_at: now - Duration::from_secs(301),
+            },
+        );
+        plans.insert(
+            "expired-exact".to_string(),
+            super::PendingDeletePlan {
+                targets: Vec::new(),
+                created_at: now - ttl,
+            },
+        );
+        plans.insert(
+            "fresh".to_string(),
+            super::PendingDeletePlan {
+                targets: Vec::new(),
+                created_at: now - Duration::from_secs(299),
+            },
+        );
+
+        super::prune_expired_plans(&mut plans, now, ttl);
+
+        assert!(!plans.contains_key("expired-beyond"));
+        assert!(!plans.contains_key("expired-exact"));
+        assert!(plans.contains_key("fresh"));
     }
 }
