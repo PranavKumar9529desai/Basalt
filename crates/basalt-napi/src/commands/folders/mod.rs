@@ -151,7 +151,9 @@ fn resolve_canonical_delete_target(raw: &str, vault_root: &Path) -> AppResult<Pa
                 AppError::Io(format!("failed to canonicalize parent of '{raw}': {e}"))
             })?;
             let target = canonical_parent.join(file_name);
-            ensure_inside_vault(&target, vault_root)?;
+            // The link itself is what gets trashed; its target is never touched,
+            // so only the directory that holds the link must be inside the vault.
+            ensure_inside_vault(&canonical_parent, vault_root)?;
             Ok(target)
         }
         Ok(_) => {
@@ -652,6 +654,35 @@ mod tests {
         super::finalize_delete_paths(prepared.plan_id, prepared.targets, &state).unwrap();
         assert!(session.vault.read().metadata("real.md").is_some());
         assert!(session.vault.read().metadata("real_dir/child.md").is_some());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_prepare_delete_allows_symlink_pointing_outside_vault() {
+        use std::os::unix::fs::symlink;
+        use std::sync::Arc;
+
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let vault_root = basalt_types::path_utils::canonicalize(dir.path()).unwrap();
+        let outside_file = outside.path().join("external.md");
+        std::fs::write(&outside_file, "# External").unwrap();
+        symlink(&outside_file, vault_root.join("escape.md")).unwrap();
+
+        let state = Arc::new(crate::app_state::AppState::default());
+        let session = Arc::new(crate::core::session::VaultSession::new(
+            vault_root.clone(),
+            state.generation_token(),
+        ));
+        *state.session.write() = Some(session);
+
+        let prepared =
+            super::prepare_delete_paths(vec!["escape.md".to_string()], &state).unwrap();
+        assert_eq!(
+            prepared.targets,
+            vec![vault_root.join("escape.md").to_string_lossy().into_owned()]
+        );
+        assert!(outside_file.exists(), "link target must never be touched");
     }
 
     #[test]
