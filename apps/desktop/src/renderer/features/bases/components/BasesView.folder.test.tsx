@@ -12,8 +12,7 @@ const {
   saveFolderAsBaseMock,
   renameNoteMock,
   renamePathMock,
-  deleteFileMock,
-  deletePathsMock,
+  trashPathsMock,
   duplicateFileMock,
 } = vi.hoisted(() => ({
   runBaseMock: vi.fn(),
@@ -23,8 +22,7 @@ const {
   saveFolderAsBaseMock: vi.fn(),
   renameNoteMock: vi.fn(),
   renamePathMock: vi.fn(),
-  deleteFileMock: vi.fn(),
-  deletePathsMock: vi.fn(),
+  trashPathsMock: vi.fn(),
   duplicateFileMock: vi.fn(),
 }));
 
@@ -32,6 +30,8 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   const original = await importOriginal<typeof import("@workspace/platform")>();
   return {
     ...original,
+    trashPaths: (paths: string[]) =>
+      trashPathsMock(paths).then(() => ({ success: true })),
     queries: {
       ...original.queries,
       run_base: (args: unknown) =>
@@ -48,10 +48,6 @@ vi.mock("@workspace/platform", async (importOriginal) => {
         renameNoteMock(args).then(() => ({ ok: true, value: {} })),
       rename_path: (args: unknown) =>
         renamePathMock(args).then(() => ({ ok: true, value: {} })),
-      delete_file: (args: unknown) =>
-        deleteFileMock(args).then(() => ({ ok: true, value: { success: true } })),
-      delete_paths: (args: unknown) =>
-        deletePathsMock(args).then(() => ({ ok: true, value: { success: true } })),
       duplicate_file: (args: unknown) =>
         duplicateFileMock(args).then((value: unknown) => ({ ok: true, value })),
     },
@@ -133,10 +129,8 @@ describe("BasesView folder:// integration", () => {
     renameNoteMock.mockResolvedValue({});
     renamePathMock.mockReset();
     renamePathMock.mockResolvedValue({});
-    deleteFileMock.mockReset();
-    deleteFileMock.mockResolvedValue({ success: true });
-    deletePathsMock.mockReset();
-    deletePathsMock.mockResolvedValue({ success: true });
+    trashPathsMock.mockReset();
+    trashPathsMock.mockResolvedValue({ success: true });
     duplicateFileMock.mockReset();
     duplicateFileMock.mockResolvedValue({
       path: "projects/alpha copy.md",
@@ -855,7 +849,7 @@ describe("BasesView folder:// integration", () => {
     expect(await screen.findByText(/Delete “sub”\?/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(deleteFileMock).not.toHaveBeenCalled();
+    expect(trashPathsMock).not.toHaveBeenCalled();
 
     // Multi-select delete including a non-empty folder opens confirmation dialog.
     const subSurface = container.querySelector(
@@ -868,9 +862,10 @@ describe("BasesView folder:// integration", () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
     await waitFor(() => {
-      expect(deletePathsMock).toHaveBeenCalledWith({
-        paths: ["projects/sub", "projects/alpha.md"],
-      });
+      expect(trashPathsMock).toHaveBeenCalledWith([
+        "projects/sub",
+        "projects/alpha.md",
+      ]);
     });
 
     expect(promptSpy).not.toHaveBeenCalled();

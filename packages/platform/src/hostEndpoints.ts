@@ -41,6 +41,7 @@ export interface HostEndpoints {
     result: string[];
   };
   host_spellcheck_add_word: { args: { word: string }; result: boolean };
+  host_trash_paths: { args: { paths: string[] }; result: { success: boolean } };
   open_vault_dialog: { args: { title?: string }; result: string | null };
   open_in_system: { args: { path: string }; result: string | void };
   flush_and_close: { args: Record<string, never>; result: void };

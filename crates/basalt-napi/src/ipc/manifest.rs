@@ -4,7 +4,7 @@ use crate::commands::args::{
     ApplyObsidianImportArgs, BookmarksArgs, CalendarActivityArgs, CanvasAnchorArgs, ContentArgs,
     CopyAttachmentFromPathArgs, CountResult, CreateBaseItemArgs, CreateEntryArgs,
     CreateNewVaultArgs, DevConsoleArgs, DiffRecoveryArgs, DispatchPluginEventArgs, EmptyArgs,
-    EnabledArgs, ExpectedGenerationArgs, IdArgs, JsonValue, LineArgs,
+    EnabledArgs, ExpectedGenerationArgs, FinalizeDeletePathsArgs, IdArgs, JsonValue, LineArgs,
     MaterializePasteArtifactArgs, MaterializePasteAssetsArgs, MovePathsArgs, NameArgs,
     NormalizePasteArgs, NormalizePasteResult, OpenDailyNoteArgs, ParentArgs, PasteArtifact,
     PasteArtifactResult,
@@ -72,16 +72,8 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     sync_ep!("create_untitled_note", ParentArgs, commands::notes::CreateNoteResult, |st, a| {
         commands::create_untitled_note(a.parent, st)
     }),
-    sync_ep!("delete_file", PathArgs, SuccessResult, |st, a| {
-        commands::delete_file(a.path, st)?;
-        Ok(SuccessResult { success: true })
-    }),
     sync_ep!("delete_named_workspace", NameArgs, bool, |st, a| {
         commands::delete_named_workspace(a.name, st)
-    }),
-    sync_ep!("delete_paths", PathsArgs, SuccessResult, |st, a| {
-        commands::delete_paths(a.paths, st)?;
-        Ok(SuccessResult { success: true })
     }),
     sync_ep!("dev_console", DevConsoleArgs, (), |_st, a| {
         commands::dev_console(a.msg);
@@ -96,6 +88,10 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     }),
     sync_ep!("duplicate_file", PathArgs, commands::DuplicateFileResult, |st, a| {
         commands::duplicate_file(a.path, st)
+    }),
+    sync_ep!("finalize_delete_paths", FinalizeDeletePathsArgs, SuccessResult, |st, a| {
+        commands::finalize_delete_paths(a.plan_id, a.trashed_paths, st)?;
+        Ok(SuccessResult { success: true })
     }),
     sync_unit_ep!("flush_recovery_snapshots", usize, commands::flush_recovery_snapshots),
     sync_unit_ep!("get_asset_audit", basalt_vault::AssetAuditReport, commands::get_asset_audit),
@@ -257,6 +253,9 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     }),
     sync_ep!("plugin_ui_prompt_result", PluginUiPromptResultArgs, (), |st, a| {
         commands::plugin_ui_prompt_result(a.prompt_id.0, a.value, st)
+    }),
+    sync_ep!("prepare_delete_paths", PathsArgs, commands::PrepareDeleteResult, |st, a| {
+        commands::prepare_delete_paths(a.paths, st)
     }),
     sync_unit_ep!("purge_expired_versions", usize, commands::purge_expired_versions),
     sync_ep!("read_calendar", PathArgs, basalt_calendar::CalendarModel, |st, a| {

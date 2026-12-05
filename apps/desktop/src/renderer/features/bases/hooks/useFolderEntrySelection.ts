@@ -3,7 +3,7 @@ import type {
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
 } from "react";
-import { expectSuccess, queries } from "@workspace/platform";
+import { expectSuccess, queries, trashPaths } from "@workspace/platform";
 import {
   basename,
   basenameWithoutMd,
@@ -119,7 +119,7 @@ export function useFolderEntrySelection({
 
   const executeDeletePaths = async (paths: string[]) => {
     try {
-      await queries.delete_paths({ paths }).then(expectSuccess);
+      await trashPaths(paths);
       clear();
       await services.refreshVaultTree?.();
       await refresh();

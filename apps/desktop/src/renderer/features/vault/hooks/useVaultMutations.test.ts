@@ -9,6 +9,8 @@ vi.mock("@workspace/platform", async (importOriginal) => {
     ...(await importOriginal<typeof import("@workspace/platform")>()),
     hostCommands: { open_vault_dialog: vi.fn() },
     queries: mockQueries(),
+    trashPaths: (paths: string[]) =>
+      hostCall("host_trash_paths", { paths }).then(() => ({ success: true })),
   };
 });
 vi.mock("@tanstack/react-router", () => ({
@@ -149,15 +151,15 @@ describe("useVaultMutations", () => {
         ok = await result.current.confirmDelete();
       });
       expect(ok).toBe(true);
-      expect(vi.mocked(hostCall)).toHaveBeenCalledWith("delete_file", {
-        path: "a.md",
+      expect(vi.mocked(hostCall)).toHaveBeenCalledWith("host_trash_paths", {
+        paths: ["a.md"],
       });
       expect(result.current.pendingDeletePaths).toEqual([]);
       expect(result.current.isDeleteConfirmOpen).toBe(false);
       expect(result.current.pendingDeleteName).toBe("");
     });
 
-    it("deletes multiple paths via delete_paths", async () => {
+    it("deletes multiple paths via host_trash_paths", async () => {
       const { result } = setup();
       act(() =>
         result.current.requestDeleteMany([
@@ -170,7 +172,7 @@ describe("useVaultMutations", () => {
         ok = await result.current.confirmDelete();
       });
       expect(ok).toBe(true);
-      expect(vi.mocked(hostCall)).toHaveBeenCalledWith("delete_paths", {
+      expect(vi.mocked(hostCall)).toHaveBeenCalledWith("host_trash_paths", {
         paths: ["a.md", "b.md"],
       });
     });

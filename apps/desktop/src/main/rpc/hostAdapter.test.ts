@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import type { BrowserWindow } from "electron";
 
-const mocks = vi.hoisted(() => ({ handle: vi.fn(), call: vi.fn(), openPath: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  handle: vi.fn(),
+  call: vi.fn(),
+  openPath: vi.fn(),
+  trashItem: vi.fn(),
+}));
 
 vi.mock("electron", () => ({
   app: { isPackaged: true, getLocale: () => "en" },
@@ -11,7 +16,7 @@ vi.mock("electron", () => ({
   dialog: {},
   nativeImage: {},
   session: { defaultSession: {} },
-  shell: { openPath: mocks.openPath },
+  shell: { openPath: mocks.openPath, trashItem: mocks.trashItem },
 }));
 vi.mock("../lifecycle", () => ({ handleFlushAndClose: vi.fn() }));
 vi.mock("../coreHost", () => ({ coreHost: { activeVaultPath: null, call: mocks.call } }));
@@ -76,5 +81,61 @@ describe("open_in_system dispatch", () => {
       handleHostCommand("open_in_system", { path: "run.sh" }, null),
     ).rejects.toThrow("refusing to open executable-capable file");
     expect(mocks.openPath).not.toHaveBeenCalled();
+  });
+});
+
+describe("host_trash_paths dispatch", () => {
+  it("prepares, trashes via shell.trashItem, and finalizes", async () => {
+    mocks.call.mockReset();
+    mocks.trashItem.mockReset();
+    mocks.call
+      .mockResolvedValueOnce({
+        plan_id: "del-1",
+        targets: ["/vault/b.md", "/vault/a.md"],
+      })
+      .mockResolvedValueOnce({ success: true });
+    mocks.trashItem.mockResolvedValue(undefined);
+
+    await expect(
+      handleHostCommand("host_trash_paths", { paths: ["a.md", "b.md"] }, null),
+    ).resolves.toEqual({ success: true });
+
+    expect(mocks.call).toHaveBeenNthCalledWith(1, "prepare_delete_paths", {
+      paths: ["a.md", "b.md"],
+    });
+    expect(mocks.trashItem).toHaveBeenNthCalledWith(1, "/vault/b.md");
+    expect(mocks.trashItem).toHaveBeenNthCalledWith(2, "/vault/a.md");
+    expect(mocks.call).toHaveBeenNthCalledWith(2, "finalize_delete_paths", {
+      plan_id: "del-1",
+      trashed_paths: ["/vault/b.md", "/vault/a.md"],
+    });
+  });
+
+  it("treats ENOENT as already-trashed and finalizes partial failures before rethrowing", async () => {
+    mocks.call.mockReset();
+    mocks.trashItem.mockReset();
+    mocks.call
+      .mockResolvedValueOnce({
+        plan_id: "del-2",
+        targets: ["/vault/gone.md", "/vault/locked.md", "/vault/ok.md"],
+      })
+      .mockResolvedValueOnce({ success: true });
+    mocks.trashItem
+      .mockRejectedValueOnce(Object.assign(new Error("missing"), { code: "ENOENT" }))
+      .mockRejectedValueOnce(new Error("EACCES: permission denied"))
+      .mockResolvedValueOnce(undefined);
+
+    await expect(
+      handleHostCommand(
+        "host_trash_paths",
+        { paths: ["gone.md", "locked.md", "ok.md"] },
+        null,
+      ),
+    ).rejects.toThrow("EACCES: permission denied");
+
+    expect(mocks.call).toHaveBeenNthCalledWith(2, "finalize_delete_paths", {
+      plan_id: "del-2",
+      trashed_paths: ["/vault/gone.md", "/vault/ok.md"],
+    });
   });
 });
