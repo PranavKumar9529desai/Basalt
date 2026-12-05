@@ -1,13 +1,12 @@
+import { useState } from "react";
 import { FilterablePicker } from "@workspace/ui/components/filterable-picker";
 import { Icon } from "@workspace/ui/components/icons";
+import { Button } from "@workspace/ui/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
 } from "@workspace/ui/components/ui/dropdown-menu";
 import { dirname, folderUriFor } from "@workspace/utils";
 import { useViewServices } from "@workspace/views";
@@ -38,11 +37,47 @@ export function FolderEntryMenuItems({
   onRevealFolder,
   onDeleteRow,
 }: FolderEntryMenuItemsProps) {
+  const [moveViewOpen, setMoveViewOpen] = useState(false);
   const targetUri = row.is_folder ? folderUriFor(row.path) : row.path;
   const moveTargets = onMoveToFolder
     ? resolveMoveTargets([row], folderRows)
     : [];
   const canDuplicate = !row.is_folder && Boolean(onDuplicateRow);
+
+  if (moveViewOpen && moveTargets.length > 0 && onMoveToFolder) {
+    return (
+      <div
+        data-folder-move-view="true"
+        className="flex flex-col gap-1"
+      >
+        <div className="flex items-center gap-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            aria-label="Back to actions"
+            onClick={() => setMoveViewOpen(false)}
+            className="h-6 px-1.5 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
+          >
+            <Icon name="chevron-left" size={14} />
+            <span>Move to…</span>
+          </Button>
+        </div>
+        <FilterablePicker
+          options={folderMoveOptions(moveTargets)}
+          searchPlaceholder="Filter folders…"
+          listLabel="Destination folders"
+          emptyMessage="No folders match"
+          onEscape={() => setMoveViewOpen(false)}
+          onArrowLeft={() => setMoveViewOpen(false)}
+          onSelect={(option) => {
+            closeMenu();
+            onMoveToFolder(row.path, option.id);
+          }}
+        />
+      </div>
+    );
+  }
 
   return (
     <>
@@ -59,23 +94,14 @@ export function FolderEntryMenuItems({
       )}
 
       {moveTargets.length > 0 && onMoveToFolder && (
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger openOnHover={false}>
-            <Icon name="folder" size={14} />
-            Move to…
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent className="p-1.5">
-            <FilterablePicker
-              options={folderMoveOptions(moveTargets)}
-              searchPlaceholder="Filter folders…"
-              emptyMessage="No folders match"
-              onSelect={(option) => {
-                closeMenu();
-                onMoveToFolder(row.path, option.id);
-              }}
-            />
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
+        <DropdownMenuItem
+          closeOnClick={false}
+          onClick={() => setMoveViewOpen(true)}
+        >
+          <Icon name="folder" size={14} />
+          Move to…
+          <Icon name="chevron-right" size={14} className="ml-auto" />
+        </DropdownMenuItem>
       )}
 
       {canDuplicate && onDuplicateRow && (
@@ -162,6 +188,14 @@ export function FolderEntryMenuItems({
         </>
       )}
     </>
+  );
+}
+
+/** Resolve the three-dots trigger inside a card/row so context menus always anchor to it. */
+export function resolveEntryMenuAnchor(container: HTMLElement): HTMLElement {
+  return (
+    container.querySelector<HTMLElement>('[data-entry-menu-trigger="true"]') ??
+    container
   );
 }
 

@@ -23,7 +23,11 @@ import { previewVersionFor, subscribePreviewInvalidation } from "../lib/previewC
 import type { BaseResult, BaseRow } from "../types";
 import { ExternalDropOverlay } from "./ExternalDropOverlay";
 import { FolderCard } from "./FolderCard";
-import { FolderEntryMenu, type FolderEntryMenuTarget } from "./FolderEntryMenuItems";
+import {
+  FolderEntryMenu,
+  resolveEntryMenuAnchor,
+  type FolderEntryMenuTarget,
+} from "./FolderEntryMenuItems";
 import { GridDragOverlay } from "./GridDragOverlay";
 import { NoteCard } from "./NoteCard";
 
@@ -355,11 +359,18 @@ export function CardsBody({
                       <div
                         key={row.path}
                         role="gridcell"
+                        tabIndex={-1}
                         aria-selected={isSelected}
                         data-grid-card-key={row.path}
                         data-dragging-card={isDragged ? "true" : undefined}
                         data-selected={isSelected ? "true" : undefined}
                         onPointerDown={(event) => handleCardPointerDown(row, event)}
+                        onContextMenu={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          const anchor = resolveEntryMenuAnchor(event.currentTarget);
+                          setTimeout(() => setMenuState({ row, anchor }), 0);
+                        }}
                         className={cn(
                           "relative h-full w-full",
                           isHiddenSlot && "rounded-[var(--sat-radius-lg)] bg-[var(--sat-surface-2)]/45",

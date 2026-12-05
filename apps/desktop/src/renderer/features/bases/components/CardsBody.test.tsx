@@ -888,12 +888,18 @@ describe("CardsBody", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Actions for alpha" }));
     const moveTrigger = await screen.findByRole("menuitem", { name: /Move to…/i });
-    expect(moveTrigger).toHaveAttribute("aria-haspopup", "menu");
-    fireEvent.mouseDown(moveTrigger);
     fireEvent.click(moveTrigger);
+    expect(screen.queryByRole("menuitem", { name: "Rename" })).toBeNull();
     const dest = await screen.findByRole("option", { name: "projects" });
     fireEvent.click(dest);
     expect(onMoveToFolder).toHaveBeenCalledWith("notes/alpha.md", "projects");
+
+    const alphaCard = screen
+      .getByRole("button", { name: "Actions for alpha" })
+      .closest('[data-grid-card-key="notes/alpha.md"]');
+    expect(alphaCard).not.toBeNull();
+    fireEvent.contextMenu(alphaCard!, { clientX: 120, clientY: 160 });
+    expect(await screen.findByRole("menuitem", { name: /Move to…/i })).toBeInTheDocument();
   });
 
   it("moves a roving keyboard cursor with arrows, extends with Shift, and opens with Enter", async () => {

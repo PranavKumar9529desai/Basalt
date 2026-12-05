@@ -144,6 +144,7 @@ export function NoteCard({
         type="button"
         variant="ghost"
         size="icon-xs"
+        data-entry-menu-trigger="true"
         aria-label={`Actions for ${title}`}
         className="absolute right-2 top-2 z-10 size-6 rounded-full border border-[var(--sat-layout-border)] bg-[color-mix(in_srgb,var(--sat-surface-2)_90%,transparent)] text-[var(--sat-text-muted)] opacity-0 shadow-xs backdrop-blur-sm transition-[opacity,background-color,color,transform] duration-150 hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none"
         onClick={(event) => {

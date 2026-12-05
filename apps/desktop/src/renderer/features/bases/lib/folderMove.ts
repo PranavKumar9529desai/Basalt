@@ -32,16 +32,14 @@ export function resolveMoveTargets(
   candidateFolders: readonly BaseRow[],
 ): BaseRow[] {
   if (sources.length === 0) return [];
+  const sourcePaths = sources.map((source) => source.path);
   return candidateFolders.filter((folder) => {
     if (!folder.is_folder) return false;
     const allAllowed = sources.every((source) =>
       canMovePathIntoFolder(source.path, folder.path, Boolean(source.is_folder)),
     );
     if (!allAllowed) return false;
-    return filterMovablePaths(
-      sources.map((source) => source.path),
-      folder.path,
-    ).length > 0;
+    return filterMovablePaths(sourcePaths, folder.path).length > 0;
   });
 }
 

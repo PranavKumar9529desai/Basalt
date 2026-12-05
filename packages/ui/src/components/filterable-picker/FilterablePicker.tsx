@@ -7,13 +7,9 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-/* eslint-disable jsx-a11y/prefer-tag-over-role -- custom styled listbox/option rows with icons and truncation have no native select/option equivalent */
 import { cn } from "../../lib/utils";
-/* eslint-disable jsx-a11y/prefer-tag-over-role -- custom styled listbox/option rows with icons and truncation have no native select/option equivalent */
 import { Icon } from "../icons";
-/* eslint-disable jsx-a11y/prefer-tag-over-role -- custom styled listbox/option rows with icons and truncation have no native select/option equivalent */
 import { Button } from "../ui/button";
-/* eslint-disable jsx-a11y/prefer-tag-over-role -- custom styled listbox/option rows with icons and truncation have no native select/option equivalent */
 import { Input } from "../ui/input";
 import type { FilterablePickerProps, PickerOption } from "./types";
 
@@ -29,10 +25,12 @@ export function FilterablePicker({
   onSelect,
   emptyMessage = "No matching items",
   searchPlaceholder = "Filter…",
+  listLabel = "Options",
   filterThreshold = DEFAULT_FILTER_THRESHOLD,
   maxHeightClassName = "max-h-64",
   autoFocus = true,
   onEscape,
+  onArrowLeft,
   className,
 }: FilterablePickerProps) {
   const [query, setQuery] = useState("");
@@ -85,7 +83,7 @@ export function FilterablePicker({
       event.preventDefault();
       event.stopPropagation();
       if (filtered.length > 0) {
-        setActiveIndex((prev) => (prev + 1) % filtered.length);
+        setActiveIndex((prev) => (Math.min(prev, filtered.length - 1) + 1) % filtered.length);
       }
       return;
     }
@@ -93,7 +91,9 @@ export function FilterablePicker({
       event.preventDefault();
       event.stopPropagation();
       if (filtered.length > 0) {
-        setActiveIndex((prev) => (prev - 1 + filtered.length) % filtered.length);
+        setActiveIndex(
+          (prev) => (Math.min(prev, filtered.length - 1) - 1 + filtered.length) % filtered.length,
+        );
       }
       return;
     }
@@ -109,7 +109,7 @@ export function FilterablePicker({
       if (filtered.length > 0) setActiveIndex(filtered.length - 1);
       return;
     }
-    if (event.key === "Enter") {
+    if (event.key === "Enter" || (event.key === " " && !showSearch)) {
       if (clampedIndex >= 0 && filtered[clampedIndex]) {
         event.preventDefault();
         event.stopPropagation();
@@ -130,10 +130,16 @@ export function FilterablePicker({
       }
       return;
     }
-    // Keep typing inside the search input from triggering parent Menu typeahead.
-    if (showSearch) {
-      event.stopPropagation();
+    // Let ArrowLeft bubble unless caller handles it (e.g., drill-down back).
+    if (event.key === "ArrowLeft") {
+      if (onArrowLeft) {
+        event.preventDefault();
+        event.stopPropagation();
+        onArrowLeft();
+      }
+      return;
     }
+    event.stopPropagation();
   };
 
   return (
@@ -167,7 +173,7 @@ export function FilterablePicker({
         id={listId}
         role="listbox"
         tabIndex={showSearch ? -1 : 0}
-        aria-label={searchPlaceholder}
+        aria-label={listLabel}
         onKeyDown={handleKeyDown}
         data-filterable-picker-list="true"
         className={cn(
@@ -189,6 +195,7 @@ export function FilterablePicker({
                 type="button"
                 role="option"
                 variant="ghost"
+                tabIndex={-1}
                 aria-selected={isActive}
                 data-picker-index={index}
                 data-active={isActive ? "true" : undefined}

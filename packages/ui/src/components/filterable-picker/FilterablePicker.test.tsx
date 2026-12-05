@@ -18,12 +18,40 @@ describe("FilterablePicker", () => {
   });
 
   it("hides search input below filterThreshold and renders bounded scrollable list", () => {
-    render(<FilterablePicker options={makeOptions(4)} onSelect={vi.fn()} />);
+    render(
+      <FilterablePicker
+        options={makeOptions(4)}
+        onSelect={vi.fn()}
+        listLabel="Destination folders"
+      />,
+    );
     expect(screen.queryByRole("textbox")).toBeNull();
-    const list = screen.getByRole("listbox");
+    const list = screen.getByRole("listbox", { name: "Destination folders" });
     expect(list.className).toContain("max-h-64");
     expect(list.className).toContain("overflow-y-auto");
-    expect(screen.getAllByRole("option")).toHaveLength(4);
+    const options = screen.getAllByRole("option");
+    expect(options).toHaveLength(4);
+    expect(options[0]?.getAttribute("tabindex")).toBe("-1");
+  });
+
+  it("supports keyboard navigation, Space selection, and ArrowLeft passthrough without search", () => {
+    const onSelect = vi.fn();
+    const onParentKeyDown = vi.fn();
+    document.addEventListener("keydown", onParentKeyDown);
+    try {
+      render(<FilterablePicker options={makeOptions(3)} onSelect={onSelect} />);
+      const list = screen.getByRole("listbox");
+      fireEvent.keyDown(list, { key: "ArrowUp" });
+      fireEvent.keyDown(list, { key: " " });
+      expect(onSelect).toHaveBeenCalledTimes(1);
+      expect(onSelect.mock.calls[0]?.[0].id).toBe("folder-2");
+      expect(onParentKeyDown).not.toHaveBeenCalled();
+
+      fireEvent.keyDown(list, { key: "ArrowLeft" });
+      expect(onParentKeyDown).toHaveBeenCalledTimes(1);
+    } finally {
+      document.removeEventListener("keydown", onParentKeyDown);
+    }
   });
 
   it("shows search input above filterThreshold, filters options, and shows empty state", () => {

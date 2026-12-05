@@ -261,6 +261,7 @@ export function FolderCard({
           type="button"
           variant="ghost"
           size="icon-xs"
+          data-entry-menu-trigger="true"
           aria-label={`Actions for ${label}`}
           className={ACTION_PILL_CLASS}
           onClick={(event) => {

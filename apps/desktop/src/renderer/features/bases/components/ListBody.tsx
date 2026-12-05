@@ -13,7 +13,11 @@ import { useGridCardDrag } from "../hooks/useGridCardDrag";
 import { useNoteActions } from "../hooks/useNoteActions";
 import type { BaseResult, BaseRow } from "../types";
 import { ExternalDropOverlay } from "./ExternalDropOverlay";
-import { FolderEntryMenu, type FolderEntryMenuTarget } from "./FolderEntryMenuItems";
+import {
+  FolderEntryMenu,
+  resolveEntryMenuAnchor,
+  type FolderEntryMenuTarget,
+} from "./FolderEntryMenuItems";
 import {
   type BaseSort,
   formatListCell,
@@ -241,6 +245,7 @@ export function ListBody({
             <div
               key={item.key}
               role="option"
+              tabIndex={-1}
               aria-selected={isSelected}
               data-row-path={row.path}
               data-row-kind={row.is_folder ? "folder" : "note"}
@@ -248,6 +253,12 @@ export function ListBody({
               data-dragging-row={isDragged ? "true" : undefined}
               data-drop-target={isDropTarget ? "true" : undefined}
               onPointerDown={(event) => handleCardPointerDown(row, event)}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                const anchor = resolveEntryMenuAnchor(event.currentTarget);
+                setTimeout(() => setMenuState({ row, anchor }), 0);
+              }}
               className={cn(
                 "group absolute left-0 top-0 w-full transition-colors",
                 isDragged && "opacity-25",
@@ -327,6 +338,7 @@ export function ListBody({
                     type="button"
                     variant="ghost"
                     size="icon-xs"
+                    data-entry-menu-trigger="true"
                     aria-label={`Actions for ${title}`}
                     onClick={(event) => {
                       event.stopPropagation();

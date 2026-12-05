@@ -81,6 +81,7 @@ export function FolderSelectionControls({
               <FilterablePicker
                 options={folderMoveOptions(moveTargets)}
                 searchPlaceholder="Filter folders…"
+                listLabel="Destination folders"
                 emptyMessage="No folders match"
                 onEscape={() => setMoveOpen(false)}
                 onSelect={(option) => {
