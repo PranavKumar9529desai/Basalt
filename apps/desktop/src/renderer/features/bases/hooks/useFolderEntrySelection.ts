@@ -48,6 +48,31 @@ export function useFolderEntrySelection({
     anchorPath.current = null;
   };
 
+  const selectAll = () => {
+    const paths = orderedRows.map((row) => row.path);
+    setSelectedPaths(paths);
+    anchorPath.current = paths[0] ?? null;
+  };
+
+  const extendSelectionTo = (path: string, fromPath?: string) => {
+    if (!selectionEnabled) return;
+    const paths = orderedRows.map((row) => row.path);
+    const end = paths.indexOf(path);
+    if (end < 0) return;
+    const anchor =
+      anchorPath.current && paths.includes(anchorPath.current)
+        ? anchorPath.current
+        : (selectedPaths[0] ?? fromPath ?? path);
+    const start = paths.indexOf(anchor);
+    if (start < 0) {
+      anchorPath.current = path;
+      setSelectedPaths([path]);
+      return;
+    }
+    anchorPath.current = anchor;
+    setSelectedPaths(paths.slice(Math.min(start, end), Math.max(start, end) + 1));
+  };
+
   const closeDialog = () => setDialog(null);
 
   const openRow = (row: BaseRow, event?: ReactMouseEvent) => {
@@ -213,7 +238,7 @@ export function useFolderEntrySelection({
       clear();
     } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "a") {
       event.preventDefault();
-      setSelectedPaths(orderedRows.map((row) => row.path));
+      selectAll();
     } else if (event.key === "F2" && selectedPaths.length === 1) {
       const row = rows.find((item) => item.path === selectedPaths[0]);
       if (row) {
@@ -234,6 +259,8 @@ export function useFolderEntrySelection({
     confirmDelete,
     closeDialog,
     clear,
+    selectAll,
+    extendSelectionTo,
     openRow,
     moveToFolder,
     deleteSelected,

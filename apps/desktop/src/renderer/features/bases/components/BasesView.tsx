@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
-import { basename, isFolderUri } from "@workspace/utils";
+import { basename, folderPathFromUri, isFolderUri } from "@workspace/utils";
 import { useViewServices, type ViewProps } from "@workspace/views";
 import { formatCell } from "../lib/formatCell";
 import { notifyBasesBenchReady } from "../lib/benchHook";
@@ -26,7 +26,6 @@ import { BaseTableGrid } from "./BaseTableGrid";
 import { CardsBody } from "./CardsBody";
 import { ListBody } from "./ListBody";
 import { FolderEntryDialogs } from "./FolderEntryDialogs";
-import { FolderSelectionBar } from "./FolderSelectionBar";
 import { tabHistoryFlags } from "../lib/tabHistoryFlags";
 import { type BaseSort, sortBaseRows } from "./ListBody.helpers";
 import { KanbanBody } from "./KanbanBody";
@@ -269,7 +268,10 @@ export function BasesView({ tab }: ViewProps) {
     ? {
         rows: displayRows,
         columns,
+        folderPath: isFolderUri(tab.path) ? folderPathFromUri(tab.path) : undefined,
+        onRefresh: refresh,
         selectedPaths,
+        onExtendSelection: entrySelection.extendSelectionTo,
         onOpenPath: openNote,
         onOpenRow: entrySelection.openRow,
         allowReorder: isManualSort,
@@ -288,7 +290,10 @@ export function BasesView({ tab }: ViewProps) {
     : {
         rows: displayRows,
         columns,
+        folderPath: undefined,
+        onRefresh: refresh,
         selectedPaths: [],
+        onExtendSelection: undefined,
         onOpenPath: openNote,
         onOpenRow: undefined,
         allowReorder: false,
@@ -370,6 +375,19 @@ export function BasesView({ tab }: ViewProps) {
         onRefresh={refresh}
         canGoBack={historyFlags.canGoBack}
         canGoForward={historyFlags.canGoForward}
+        selection={
+          isFolderEntrySurface && selectedPaths.length > 0
+            ? {
+                selectedPaths,
+                rows: visibleRows,
+                onMove: (sourcePaths, folderPath) =>
+                  void entrySelection.moveToFolder(sourcePaths, folderPath),
+                onDelete: () => void entrySelection.deleteSelected(),
+                onClear: entrySelection.clear,
+                onSelectAll: entrySelection.selectAll,
+              }
+            : undefined
+        }
       />
 
       {notice && (
@@ -387,16 +405,6 @@ export function BasesView({ tab }: ViewProps) {
         <div className="shrink-0 border-b border-[var(--sat-state-warning)]/30 px-3 py-2 sat-type-compact text-[var(--sat-state-warning)]">
           {result.errors.length} row{result.errors.length === 1 ? "" : "s"} could not be read.
         </div>
-      )}
-
-      {isFolderEntrySurface && selectedPaths.length > 0 && (
-        <FolderSelectionBar
-          selectedPaths={selectedPaths}
-          rows={visibleRows}
-          onMove={entrySelection.moveToFolder}
-          onDelete={() => void entrySelection.deleteSelected()}
-          onClear={entrySelection.clear}
-        />
       )}
 
       {loading && !result ? (

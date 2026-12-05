@@ -11,6 +11,7 @@ import {
   advanceDragSession,
   attachGridDragListeners,
   clearClickSwallow,
+  computeEdgeScrollVelocity,
   createPendingDragSession,
   isCardControlTarget,
   orderItemsByPaths,
@@ -20,6 +21,7 @@ import {
   type ActiveGridDrag,
   type FolderDropZoneAxis,
   type GridDragItem,
+  type VirtualGridLayout,
 } from "../lib/gridDrag";
 
 export type { ActiveGridDrag, GridDragItem } from "../lib/gridDrag";
@@ -28,6 +30,8 @@ export type { ActiveGridDrag, GridDragItem } from "../lib/gridDrag";
 export interface UseGridCardDragOptions<T extends GridDragItem> {
   items: readonly T[];
   gridContainerRef: RefObject<HTMLElement | null>;
+  scrollContainerRef?: RefObject<HTMLElement | null>;
+  virtualLayout?: Omit<VirtualGridLayout, "getOrigin">;
   fallbackWidth: number;
   fallbackHeight: number;
   /**
@@ -51,6 +55,8 @@ export interface UseGridCardDragOptions<T extends GridDragItem> {
 export function useGridCardDrag<T extends GridDragItem>({
   items,
   gridContainerRef,
+  scrollContainerRef,
+  virtualLayout,
   fallbackWidth,
   fallbackHeight,
   allowReorder = false,
@@ -65,6 +71,7 @@ export function useGridCardDrag<T extends GridDragItem>({
     null,
   );
   const sessionCleanupRef = useRef<(() => void) | null>(null);
+  const autoScrollStopRef = useRef<(() => void) | null>(null);
   const clickSwallowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onReorderRef = useRef(onReorder);
   onReorderRef.current = onReorder;
@@ -77,6 +84,8 @@ export function useGridCardDrag<T extends GridDragItem>({
     return () => {
       sessionCleanupRef.current?.();
       sessionCleanupRef.current = null;
+      autoScrollStopRef.current?.();
+      autoScrollStopRef.current = null;
       clearClickSwallow(clickSwallowTimerRef);
     };
   }, []);
@@ -99,6 +108,20 @@ export function useGridCardDrag<T extends GridDragItem>({
   const orderedPathsRef = useRef<string[]>([]);
   orderedPathsRef.current = orderedItems.map((item) => item.path);
 
+  const virtualLayoutRef = useRef<VirtualGridLayout | undefined>(undefined);
+  virtualLayoutRef.current =
+    virtualLayout && scrollContainerRef
+      ? {
+          ...virtualLayout,
+          getOrigin: () => {
+            const el = scrollContainerRef.current;
+            if (!el) return { left: 0, top: 0, scrollTop: 0 };
+            const rect = el.getBoundingClientRect();
+            return { left: rect.left, top: rect.top, scrollTop: el.scrollTop };
+          },
+        }
+      : undefined;
+
   const canReorder = allowReorder || onReorder !== undefined;
 
   const handleCardPointerDown = useCallback(
@@ -119,16 +142,59 @@ export function useGridCardDrag<T extends GridDragItem>({
         fallbackWidth,
         fallbackHeight,
         baseOrder,
-        snapshotGridCards(gridContainerRef.current),
+        virtualLayoutRef.current ? [] : snapshotGridCards(gridContainerRef.current),
         movingPaths,
       );
 
+      let autoScrollRaf: number | null = null;
+      let lastPointer = { clientX: event.clientX, clientY: event.clientY };
+
+      const stopAutoScroll = () => {
+        if (autoScrollRaf !== null) {
+          cancelAnimationFrame(autoScrollRaf);
+          autoScrollRaf = null;
+        }
+      };
+      autoScrollStopRef.current?.();
+      autoScrollStopRef.current = stopAutoScroll;
+
+      const stepAutoScroll = () => {
+        autoScrollRaf = null;
+        const scrollEl = scrollContainerRef?.current;
+        if (!scrollEl || !session.active) return;
+        const rect = scrollEl.getBoundingClientRect();
+        const velocity = computeEdgeScrollVelocity(
+          lastPointer.clientY,
+          rect.top,
+          rect.bottom,
+        );
+        if (velocity === 0) return;
+        const prevTop = scrollEl.scrollTop;
+        scrollEl.scrollTop += velocity;
+        if (scrollEl.scrollTop !== prevTop) {
+          const next = advanceDragSession(
+            session,
+            lastPointer,
+            itemsByPathRef.current,
+            canReorder,
+            Boolean(onMoveToFolderRef.current),
+            folderZoneAxis,
+            virtualLayoutRef.current,
+          );
+          if (next) setDragState(next);
+        }
+        autoScrollRaf = requestAnimationFrame(stepAutoScroll);
+      };
+
       const finishSession = () => {
+        stopAutoScroll();
+        autoScrollStopRef.current = null;
         sessionCleanupRef.current?.();
         sessionCleanupRef.current = null;
       };
 
       const onPointerMove = (moveEvent: globalThis.PointerEvent) => {
+        lastPointer = { clientX: moveEvent.clientX, clientY: moveEvent.clientY };
         const next = advanceDragSession(
           session,
           moveEvent,
@@ -136,8 +202,18 @@ export function useGridCardDrag<T extends GridDragItem>({
           canReorder,
           Boolean(onMoveToFolderRef.current),
           folderZoneAxis,
+          virtualLayoutRef.current,
         );
-        if (next) setDragState(next);
+        if (next) {
+          setDragState(next);
+          const scrollEl = scrollContainerRef?.current;
+          if (scrollEl && autoScrollRaf === null) {
+            const rect = scrollEl.getBoundingClientRect();
+            if (computeEdgeScrollVelocity(moveEvent.clientY, rect.top, rect.bottom) !== 0) {
+              autoScrollRaf = requestAnimationFrame(stepAutoScroll);
+            }
+          }
+        }
       };
 
       const onPointerUp = () => {
@@ -182,6 +258,7 @@ export function useGridCardDrag<T extends GridDragItem>({
       folderZoneAxis,
       gridContainerRef,
       itemsPropKey,
+      scrollContainerRef,
       selectedPaths,
     ],
   );

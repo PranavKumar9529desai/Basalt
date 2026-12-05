@@ -2,7 +2,7 @@ import type { MouseEvent as ReactMouseEvent } from "react";
 import type { BaseConfigPatch } from "@workspace/platform";
 import { folderPathFromUri, isFolderUri } from "@workspace/utils";
 import type { BaseResult } from "../types";
-import { FolderToolbar } from "./FolderToolbar";
+import { FolderToolbar, type FolderToolbarSelection } from "./FolderToolbar";
 import { StandardBasesToolbar } from "./BasesToolbar.standard";
 import type { BaseSort } from "./ListBody.helpers";
 
@@ -29,6 +29,7 @@ interface ToolbarProps {
   onRefresh?: () => Promise<void> | void;
   canGoBack?: boolean;
   canGoForward?: boolean;
+  selection?: FolderToolbarSelection;
 }
 
 export function BasesToolbar({
@@ -54,6 +55,7 @@ export function BasesToolbar({
   onRefresh,
   canGoBack,
   canGoForward,
+  selection,
 }: ToolbarProps) {
   if (path && isFolderUri(path)) {
     return (
@@ -77,6 +79,7 @@ export function BasesToolbar({
         onNotice={onNotice}
         canGoBack={canGoBack}
         canGoForward={canGoForward}
+        selection={selection}
       />
     );
   }

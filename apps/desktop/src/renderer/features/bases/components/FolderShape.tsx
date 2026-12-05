@@ -1,29 +1,131 @@
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, type ReactNode } from "react";
 import { cn } from "@workspace/ui/lib/utils";
 
-const BACK_PLATE_PATH =
-  "M 1 16 Q 1 4 13 4 L 72 4 C 84 4 86 22 98 22 L 185 22 Q 199 22 199 36 L 199 224 Q 199 239 184 239 L 16 239 Q 1 239 1 224 Z";
+const DEFAULT_WIDTH = 200;
+const DEFAULT_HEIGHT = 240;
 
-const POCKET_OUTLINE_PATH =
-  "M 1 15 Q 1 1 15 1 L 64 1 C 76 1 82 9 94 9 L 185 9 Q 199 9 199 23 L 199 92 Q 199 107 184 107 L 16 107 Q 1 107 1 92 Z";
+export interface FolderPaths {
+  width: number;
+  height: number;
+  pocketHeight: number;
+  backPlate: string;
+  pocketOutline: string;
+  pocketTopRim: string;
+  pocketClip: string;
+}
 
-const POCKET_TOP_RIM_PATH =
-  "M 1 15 Q 1 1 15 1 L 64 1 C 76 1 82 9 94 9 L 185 9 Q 199 9 199 23";
+function fmt(value: number): string {
+  return Number(value.toFixed(4)).toString();
+}
 
-// Normalized objectBoundingBox projection of POCKET_OUTLINE_PATH (200 x 108).
-const POCKET_CLIP_PATH =
-  "M 0.005 0.1389 Q 0.005 0.0093 0.075 0.0093 L 0.32 0.0093 C 0.38 0.0093 0.41 0.0833 0.47 0.0833 L 0.925 0.0833 Q 0.995 0.0833 0.995 0.213 L 0.995 0.8519 Q 0.995 0.9907 0.92 0.9907 L 0.08 0.9907 Q 0.005 0.9907 0.005 0.8519 Z";
+/**
+ * Generates pixel-accurate SVG paths for a folder card's backplate, front pocket,
+ * and normalized `objectBoundingBox` clip path so corner radii stay circular at any width.
+ */
+export function buildFolderPaths(
+  rawWidth = DEFAULT_WIDTH,
+  rawHeight = DEFAULT_HEIGHT,
+): FolderPaths {
+  const width = Math.max(120, Math.round(rawWidth));
+  const height = Math.max(144, Math.round(rawHeight));
+  const inset = 1;
+  const radius = Math.min(15, Math.max(8, Math.round(width * 0.075)));
+  const tabRadius = Math.min(12, Math.max(6, radius - 3));
+  const tabTop = inset + 3;
+  const tabDrop = Math.min(20, Math.max(14, Math.round(height * 0.075)));
+  const shoulderTop = tabTop + tabDrop;
+  const tabEnd = Math.round(width * 0.36);
+  const shoulderEnd = Math.round(width * 0.49);
+  const shoulderMid1 = tabEnd + Math.round((shoulderEnd - tabEnd) * 0.46);
+  const shoulderMid2 = tabEnd + Math.round((shoulderEnd - tabEnd) * 0.54);
+
+  const right = width - inset;
+  const bottom = height - inset;
+
+  const backPlate = [
+    `M ${inset} ${inset + radius}`,
+    `Q ${inset} ${tabTop} ${inset + tabRadius} ${tabTop}`,
+    `L ${tabEnd} ${tabTop}`,
+    `C ${shoulderMid1} ${tabTop} ${shoulderMid2} ${shoulderTop} ${shoulderEnd} ${shoulderTop}`,
+    `L ${right - radius} ${shoulderTop}`,
+    `Q ${right} ${shoulderTop} ${right} ${shoulderTop + radius}`,
+    `L ${right} ${bottom - radius}`,
+    `Q ${right} ${bottom} ${right - radius} ${bottom}`,
+    `L ${inset + radius} ${bottom}`,
+    `Q ${inset} ${bottom} ${inset} ${bottom - radius}`,
+    "Z",
+  ].join(" ");
+
+  const pocketHeight = Math.max(64, Math.round(height * 0.45));
+  const pocketNotch = Math.min(10, Math.max(6, Math.round(pocketHeight * 0.075)));
+  const pocketRadius = Math.min(15, Math.max(8, Math.round(pocketHeight * 0.14)));
+  const pocketTabEnd = Math.round(width * 0.32);
+  const pocketShoulderEnd = Math.round(width * 0.47);
+  const pocketMid1 = pocketTabEnd + Math.round((pocketShoulderEnd - pocketTabEnd) * 0.4);
+  const pocketMid2 = pocketTabEnd + Math.round((pocketShoulderEnd - pocketTabEnd) * 0.6);
+  const pocketShoulderTop = inset + pocketNotch;
+  const pocketBottom = pocketHeight - inset;
+
+  const pocketTopRim = [
+    `M ${inset} ${inset + pocketRadius}`,
+    `Q ${inset} ${inset} ${inset + pocketRadius} ${inset}`,
+    `L ${pocketTabEnd} ${inset}`,
+    `C ${pocketMid1} ${inset} ${pocketMid2} ${pocketShoulderTop} ${pocketShoulderEnd} ${pocketShoulderTop}`,
+    `L ${right - pocketRadius} ${pocketShoulderTop}`,
+    `Q ${right} ${pocketShoulderTop} ${right} ${pocketShoulderTop + pocketRadius}`,
+  ].join(" ");
+
+  const pocketOutline = [
+    pocketTopRim,
+    `L ${right} ${pocketBottom - pocketRadius}`,
+    `Q ${right} ${pocketBottom} ${right - pocketRadius} ${pocketBottom}`,
+    `L ${inset + pocketRadius} ${pocketBottom}`,
+    `Q ${inset} ${pocketBottom} ${inset} ${pocketBottom - pocketRadius}`,
+    "Z",
+  ].join(" ");
+
+  const nx = (x: number) => fmt(x / width);
+  const ny = (y: number) => fmt(y / pocketHeight);
+
+  const pocketClip = [
+    `M ${nx(inset)} ${ny(inset + pocketRadius)}`,
+    `Q ${nx(inset)} ${ny(inset)} ${nx(inset + pocketRadius)} ${ny(inset)}`,
+    `L ${nx(pocketTabEnd)} ${ny(inset)}`,
+    `C ${nx(pocketMid1)} ${ny(inset)} ${nx(pocketMid2)} ${ny(pocketShoulderTop)} ${nx(pocketShoulderEnd)} ${ny(pocketShoulderTop)}`,
+    `L ${nx(right - pocketRadius)} ${ny(pocketShoulderTop)}`,
+    `Q ${nx(right)} ${ny(pocketShoulderTop)} ${nx(right)} ${ny(pocketShoulderTop + pocketRadius)}`,
+    `L ${nx(right)} ${ny(pocketBottom - pocketRadius)}`,
+    `Q ${nx(right)} ${ny(pocketBottom)} ${nx(right - pocketRadius)} ${ny(pocketBottom)}`,
+    `L ${nx(inset + pocketRadius)} ${ny(pocketBottom)}`,
+    `Q ${nx(inset)} ${ny(pocketBottom)} ${nx(inset)} ${ny(pocketBottom - pocketRadius)}`,
+    "Z",
+  ].join(" ");
+
+  return {
+    width,
+    height,
+    pocketHeight,
+    backPlate,
+    pocketOutline,
+    pocketTopRim,
+    pocketClip,
+  };
+}
 
 const POCKET_GLASS_DEFAULT =
-  "linear-gradient(180deg, color-mix(in srgb, var(--sat-surface-3) 76%, transparent) 0%, color-mix(in srgb, var(--sat-surface-2) 86%, transparent) 100%)";
+  "linear-gradient(180deg, color-mix(in srgb, var(--sat-surface-3) 78%, transparent) 0%, color-mix(in srgb, var(--sat-surface-2) 97%, transparent) 42%, color-mix(in srgb, var(--sat-surface-2) 98%, transparent) 100%)";
 
 const POCKET_GLASS_DROP =
-  "linear-gradient(180deg, color-mix(in srgb, var(--sat-accent-primary) 16%, color-mix(in srgb, var(--sat-surface-3) 78%, transparent)) 0%, color-mix(in srgb, var(--sat-accent-primary) 10%, color-mix(in srgb, var(--sat-surface-2) 88%, transparent)) 100%)";
+  "linear-gradient(180deg, color-mix(in srgb, var(--sat-accent-primary) 16%, color-mix(in srgb, var(--sat-surface-3) 80%, transparent)) 0%, color-mix(in srgb, var(--sat-accent-primary) 12%, color-mix(in srgb, var(--sat-surface-2) 97%, transparent)) 42%, color-mix(in srgb, var(--sat-accent-primary) 10%, color-mix(in srgb, var(--sat-surface-2) 98%, transparent)) 100%)";
 
 export interface FolderShapeProps {
   children?: ReactNode;
   pocketContent?: ReactNode;
+  width?: number;
+  height?: number;
   isDropTarget?: boolean;
+  isPressed?: boolean;
+  isArriving?: boolean;
   className?: string;
 }
 
@@ -34,11 +136,39 @@ export interface FolderShapeProps {
 export function FolderShape({
   children,
   pocketContent,
+  width = DEFAULT_WIDTH,
+  height = DEFAULT_HEIGHT,
   isDropTarget = false,
+  isPressed = false,
+  isArriving = false,
   className,
 }: FolderShapeProps) {
   const rawId = useId();
   const pocketClipId = `folder-pocket-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const shapeRef = useRef<HTMLDivElement>(null);
+
+  const paths = useMemo(() => buildFolderPaths(width, height), [width, height]);
+
+  useEffect(() => {
+    if (!isArriving) return;
+    const el = shapeRef.current;
+    if (!el || typeof el.animate !== "function") return;
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches
+    ) {
+      return;
+    }
+    const animation = el.animate(
+      [
+        { transform: "translateY(0px) scale(1)" },
+        { transform: "translateY(3px) scale(0.985)" },
+        { transform: "translateY(0px) scale(1)" },
+      ],
+      { duration: 260, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+    );
+    return () => animation.cancel();
+  }, [isArriving]);
 
   const outlinePathProps = {
     stroke: isDropTarget
@@ -55,19 +185,25 @@ export function FolderShape({
 
   return (
     <div
+      ref={shapeRef}
       data-folder-shape="true"
       data-drop-target={isDropTarget ? "true" : undefined}
-      className={cn("relative h-full w-full select-none", className)}
+      data-pressed={isPressed ? "true" : undefined}
+      data-arriving={isArriving ? "true" : undefined}
+      className={cn(
+        "relative h-full w-full select-none transition-transform duration-150 ease-out motion-reduce:transform-none motion-reduce:transition-none",
+        isPressed && "motion-safe:translate-y-0.5 motion-safe:scale-[0.992]",
+        className,
+      )}
     >
       <svg
         data-folder-back="true"
-        viewBox="0 0 200 240"
-        preserveAspectRatio="none"
+        viewBox={`0 0 ${paths.width} ${paths.height}`}
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 z-10 size-full overflow-visible"
       >
         <path
-          d={BACK_PLATE_PATH}
+          d={paths.backPlate}
           fill="var(--sat-surface-2)"
           {...outlinePathProps}
         />
@@ -79,7 +215,14 @@ export function FolderShape({
 
       <div
         data-folder-pocket="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 top-[55%] z-30 transition-transform duration-200 ease-out motion-safe:group-hover:[transform:translateY(2px)_rotate(-1deg)] motion-reduce:transform-none motion-reduce:transition-none"
+        className={cn(
+          "pointer-events-none absolute inset-x-0 bottom-0 top-[55%] z-30 transition-transform duration-200 ease-out motion-reduce:transform-none motion-reduce:transition-none",
+          isDropTarget
+            ? "motion-safe:[transform:translateY(5px)_rotate(-1.6deg)]"
+            : isPressed
+              ? "motion-safe:[transform:translateY(3px)]"
+              : "motion-safe:group-hover:[transform:translateY(2px)_rotate(-1deg)]",
+        )}
       >
         <svg
           width="0"
@@ -89,7 +232,7 @@ export function FolderShape({
         >
           <defs>
             <clipPath id={pocketClipId} clipPathUnits="objectBoundingBox">
-              <path d={POCKET_CLIP_PATH} />
+              <path d={paths.pocketClip} />
             </clipPath>
           </defs>
         </svg>
@@ -106,19 +249,18 @@ export function FolderShape({
 
         <svg
           data-folder-pocket-rim="true"
-          viewBox="0 0 200 108"
-          preserveAspectRatio="none"
+          viewBox={`0 0 ${paths.width} ${paths.pocketHeight}`}
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 size-full overflow-visible"
         >
           <path
-            d={POCKET_OUTLINE_PATH}
+            d={paths.pocketOutline}
             fill="none"
             {...outlinePathProps}
           />
           <path
             data-folder-specular-rim="true"
-            d={POCKET_TOP_RIM_PATH}
+            d={paths.pocketTopRim}
             fill="none"
             stroke={
               isDropTarget

@@ -35,6 +35,7 @@ export interface NoteCardProps {
   imageProperty?: string;
   onOpen: (path: string, event?: ReactMouseEvent) => void;
   onOpenMenu: (row: BaseRow, anchor: HTMLElement) => void;
+  tabIndex?: number;
 }
 
 export function NoteCard({
@@ -45,6 +46,7 @@ export function NoteCard({
   imageProperty,
   onOpen,
   onOpenMenu,
+  tabIndex,
 }: NoteCardProps) {
   const title = rowTitle(row);
   const coverImageSrc = cardImageSrc(row, imageProperty);
@@ -80,6 +82,7 @@ export function NoteCard({
         type="button"
         variant="sat-ghost"
         data-card-surface="true"
+        tabIndex={tabIndex}
         className="flex min-h-0 flex-1 flex-col items-stretch justify-stretch gap-0 rounded-[var(--sat-radius-lg)] bg-transparent p-0 text-left font-normal hover:bg-transparent focus-visible:ring-inset dark:hover:bg-transparent"
         onClick={(event) => onOpen(row.path, event)}
       >
@@ -140,7 +143,7 @@ export function NoteCard({
         variant="ghost"
         size="icon-xs"
         aria-label={`Actions for ${title}`}
-        className="absolute right-1.5 top-1.5 z-10 size-6 rounded-sm bg-transparent text-[var(--sat-text-muted)] opacity-0 transition-opacity hover:bg-transparent hover:text-[var(--sat-text-primary)] group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none"
+        className="absolute right-2 top-2 z-10 size-6 rounded-full border border-[var(--sat-layout-border)] bg-[color-mix(in_srgb,var(--sat-surface-2)_90%,transparent)] text-[var(--sat-text-muted)] opacity-0 shadow-xs backdrop-blur-sm transition-[opacity,background-color,color,transform] duration-150 hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] group-hover:opacity-100 group-focus-within:opacity-100 motion-reduce:transition-none"
         onClick={(event) => {
           event.stopPropagation();
           onOpenMenu(row, event.currentTarget);

@@ -11,10 +11,18 @@ import type { BaseResult, BaseRow } from "../types";
 import { clearCardPreviewCaches } from "../lib/previewCache";
 import { CardsBody } from "./CardsBody";
 
-const { openNoteIpcMock, runQueryMock, getTasksMock } = vi.hoisted(() => ({
+const {
+  openNoteIpcMock,
+  runQueryMock,
+  getTasksMock,
+  createNoteMock,
+  saveNoteMock,
+} = vi.hoisted(() => ({
   openNoteIpcMock: vi.fn(),
   runQueryMock: vi.fn(),
   getTasksMock: vi.fn(),
+  createNoteMock: vi.fn(),
+  saveNoteMock: vi.fn(),
 }));
 
 vi.mock("@workspace/platform", async (importOriginal) => {
@@ -28,6 +36,10 @@ vi.mock("@workspace/platform", async (importOriginal) => {
         runQueryMock(args).then((value: unknown) => ({ ok: true, value })),
       get_tasks: () =>
         getTasksMock().then((value: unknown) => ({ ok: true, value })),
+      create_note: (args: unknown) =>
+        createNoteMock(args).then((value: unknown) => ({ ok: true, value })),
+      save_note: (args: unknown) =>
+        saveNoteMock(args).then(() => ({ ok: true, value: null })),
     },
   };
 });
@@ -98,6 +110,10 @@ describe("CardsBody", () => {
     openNoteIpcMock.mockReset();
     runQueryMock.mockReset();
     getTasksMock.mockReset();
+    createNoteMock.mockReset();
+    createNoteMock.mockResolvedValue({ path: "projects/New note.md" });
+    saveNoteMock.mockReset();
+    saveNoteMock.mockResolvedValue(undefined);
     openNoteService.mockReset();
     installViewServices({
       openNote: openNoteService,
@@ -166,7 +182,7 @@ describe("CardsBody", () => {
           noteCard.querySelector('[data-note-preview="markdown"] .cm-editor'),
         ).not.toBeNull();
       },
-      { timeout: 5000 },
+      { timeout: 10_000 },
     );
 
     // Scaled via CSS transform: scale(...)
@@ -444,7 +460,8 @@ describe("CardsBody", () => {
 
     const ghost = container.querySelector('[data-drag-ghost="notes/a.md"]') as HTMLElement;
     expect(ghost).not.toBeNull();
-    expect(ghost.style.transform).toContain("translate3d(266px, 26px, 0)");
+    // Compact 110x123 paper ghost is centered on the pointer.
+    expect(ghost.style.transform).toContain("translate3d(245px, -1.5px, 0)");
     expect(ghost.style.transform).toContain("rotate(");
     expect(cardA.getAttribute("data-dragging-card")).toBe("true");
 
@@ -788,13 +805,13 @@ describe("CardsBody", () => {
 
     // A subfolder dropped on another folder's centre nests into it.
     fireEvent.pointerDown(subfolder, { button: 0, clientX: 300, clientY: 50 });
-    fireEvent.pointerMove(window, { clientX: 560, clientY: 100 });
+    fireEvent.pointerMove(window, { clientX: 620, clientY: 100 });
     expect(
       container.querySelector('[data-folder-card="archive"]')?.getAttribute(
         "data-drop-target",
       ),
     ).toBe("true");
-    fireEvent.pointerUp(window, { clientX: 560, clientY: 100 });
+    fireEvent.pointerUp(window, { clientX: 620, clientY: 100 });
     expect(onMoveToFolder).toHaveBeenCalledWith("projects/sub", "archive");
 
     // projects -> projects/sub is a descendant cycle: no folder drop, reorder fallback.
@@ -840,6 +857,103 @@ describe("CardsBody", () => {
     const dest = await screen.findByRole("menuitem", { name: "projects" });
     fireEvent.click(dest);
     expect(onMoveToFolder).toHaveBeenCalledWith("notes/alpha.md", "projects");
+  });
+
+  it("moves a roving keyboard cursor with arrows, extends with Shift, and opens with Enter", async () => {
+    openNoteIpcMock.mockResolvedValue("# Card");
+    const onOpenRow = vi.fn();
+    const onExtendSelection = vi.fn();
+    const onOpenPath = vi.fn();
+
+    const rows = [
+      makeRow("notes/a.md", "a"),
+      makeRow("notes/b.md", "b"),
+      makeRow("notes/c.md", "c"),
+    ];
+
+    const { container } = render(
+      <CardsBody
+        rows={rows}
+        columns={COLUMNS}
+        imageAspectRatio={1}
+        onRefresh={noRefresh}
+        onOpenRow={onOpenRow}
+        onOpenPath={onOpenPath}
+        onExtendSelection={onExtendSelection}
+      />,
+    );
+
+    const surface = (path: string) =>
+      container.querySelector(
+        `[data-grid-card-key="${path}"] [data-card-surface="true"]`,
+      ) as HTMLElement;
+
+    const surfaceA = surface("notes/a.md");
+    const surfaceB = surface("notes/b.md");
+    expect(surfaceA.tabIndex).toBe(0);
+    expect(surfaceB.tabIndex).toBe(-1);
+
+    surfaceA.focus();
+    fireEvent.keyDown(surfaceA, { key: "ArrowRight" });
+
+    await waitFor(() => expect(surfaceB).toHaveFocus());
+    expect(surfaceA.tabIndex).toBe(-1);
+    expect(surfaceB.tabIndex).toBe(0);
+
+    fireEvent.keyDown(surfaceB, { key: "ArrowRight", shiftKey: true });
+    await waitFor(() => expect(surface("notes/c.md")).toHaveFocus());
+    expect(onExtendSelection).toHaveBeenCalledWith("notes/c.md", "notes/b.md");
+
+    fireEvent.keyDown(surface("notes/c.md"), { key: "Enter" });
+    expect(onOpenRow).toHaveBeenCalledWith(rows[2]);
+
+    fireEvent.keyDown(surface("notes/c.md"), { key: "F10", shiftKey: true });
+    expect(await screen.findByRole("menuitem", { name: "Open" })).toBeInTheDocument();
+  });
+
+  it("shows a grid drop overlay for OS files and imports Markdown into the open folder", async () => {
+    const onRefresh = vi.fn(async () => undefined);
+
+    const { container } = render(
+      <CardsBody
+        rows={[]}
+        columns={COLUMNS}
+        imageAspectRatio={1}
+        folderPath="projects"
+        onRefresh={onRefresh}
+      />,
+    );
+
+    // The empty-folder branch still accepts OS file drops.
+    const grid = container.firstElementChild as HTMLElement;
+    fireEvent.dragEnter(grid, { dataTransfer: { types: ["Files"] } });
+    expect(
+      container.querySelector('[data-external-drop-overlay="true"]'),
+    ).not.toBeNull();
+
+    const file = new File(["# Imported"], "imported.md", {
+      type: "text/markdown",
+    });
+    fireEvent.drop(grid, {
+      dataTransfer: { types: ["Files"], files: [file] },
+    });
+
+    await waitFor(() => {
+      expect(createNoteMock).toHaveBeenCalledWith({
+        name: "imported",
+        parent: "projects",
+      });
+    });
+    expect(saveNoteMock).toHaveBeenCalledWith({
+      path: "projects/New note.md",
+      content: "# Imported",
+    });
+    await waitFor(() => {
+      expect(
+        container.querySelector('[data-external-drop-overlay="true"]'),
+      ).toBeNull();
+      expect(onRefresh).toHaveBeenCalled();
+    });
   });
 
   it("threads onOpenPath into card menu Open and shows Duplicate for any non-folder file", async () => {

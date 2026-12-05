@@ -1,10 +1,24 @@
 import { useCallback } from "react";
 import { expectSuccess, queries } from "@workspace/platform";
 import { basename, folderPathFromUri, isFolderUri, joinPath } from "@workspace/utils";
-import { useViewServices } from "@workspace/views";
+import { useViewServices, type ViewServices } from "@workspace/views";
 import { useNoteActions } from "./useNoteActions";
 
 type FolderBasePatchInput = Omit<Parameters<typeof queries.patch_folder_base>[0], "path">;
+
+export async function createUntitledNoteInFolder(
+  targetFolder: string,
+  services: Pick<ViewServices, "refreshVaultTree" | "openNote">,
+  refresh: () => Promise<void>,
+) {
+  const created = await queries
+    .create_untitled_note({ parent: targetFolder || null })
+    .then(expectSuccess);
+  await services.refreshVaultTree?.();
+  await refresh();
+  void services.openNote(created.path, { mode: "current" });
+  return created;
+}
 
 /** Vault mutations and `WorkspaceDb` persistence scoped to a `folder base`. */
 export function useFolderBaseActions(
@@ -16,15 +30,18 @@ export function useFolderBaseActions(
   const { openNote } = useNoteActions();
   const parentFolder = isFolderUri(path) ? folderPathFromUri(path) : "";
 
-  const createNoteInFolder = useCallback(async () => {
-    const created = await queries
-      .create_untitled_note({ parent: parentFolder || null })
-      .then(expectSuccess);
-    await services.refreshVaultTree?.();
-    await refresh();
-    openNote(created.path, "current");
-    return created;
-  }, [parentFolder, services, refresh, openNote]);
+  const createNoteInFolder = useCallback(
+    async (targetFolder = parentFolder) => {
+      const created = await queries
+        .create_untitled_note({ parent: targetFolder || null })
+        .then(expectSuccess);
+      await services.refreshVaultTree?.();
+      await refresh();
+      openNote(created.path, "current");
+      return created;
+    },
+    [parentFolder, services, refresh, openNote],
+  );
 
   const createSubfolder = useCallback(
     async (name: string) => {

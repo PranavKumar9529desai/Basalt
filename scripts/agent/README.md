@@ -124,6 +124,11 @@ so a screenshot is the final artifact, not a witness video.
 asserts the command palette opens, proving the declared default keybinding
 reaches the registry on a live instance. Run it after changing command
 declaration or keybinding authority.
+`scenarios/folder-interaction-probe.ts` exercises the folder base on a live
+instance: it drops a Markdown file into an empty nested folder and asserts the
+overlay plus the imported bytes, then checks narrow breadcrumb collapse, the
+roving keyboard cursor, the in-place selection toolbar, and Shift+F10. Run it
+against `bun run agent:dev` with `--folder DSA`.
 `scenarios/editor-lens-probe.ts` is the permanent Lens coverage probe. It arms
 Lens on the live view, types one real keystroke and asserts the shared snapshot
 is readable through both `lens_state` and `lens_widgets`: rebuild counters, the
@@ -152,6 +157,8 @@ const shot = await captureElement(api.cdp, '[role="menu"]', "/tmp/menu.png", { s
 (`context_menu_open`), assert the rows, capture, then close it again.
 `scenarios/tag-search-shot.ts` does the same for the search modal and asserts it
 rendered rows instead of the error state (`--query "tag:mainframe/jcl"`).
+`scenarios/folder-view-shot.ts` opens a folder base, asserts its tab and a
+non-empty query, and captures the window (`--folder Daily --out <path>`).
 `scenarios/file-picker-smoke.ts` opens the quick switcher and both canvas file
 pickers, types, navigates, confirms, and asserts the resulting file node through
 `canvas_state`; it also writes screenshots of the two picker surfaces.

@@ -1,140 +1,43 @@
-import { DisposableStore, normalizePath } from "@workspace/utils";
+import { normalizePath } from "@workspace/utils";
+import { hitTestGridCard, hitTestVirtualGrid, nearestGridCardPath, nearestVirtualGridCardPath } from "./gridDragGeometry";
+import type {
+  ActiveGridDrag,
+  FolderDropZoneAxis,
+  GridCardSnapshot,
+  GridDragItem,
+  PendingDragSession,
+  VirtualGridLayout,
+} from "./gridDragTypes";
 
-const CARD_CONTROL_SELECTOR = [
-  'button:not([data-card-surface="true"])',
-  "a",
-  "input",
-  "textarea",
-  "select",
-  "[contenteditable='true']",
-  '[role="button"]:not([data-card-surface="true"])',
-  "[data-card-no-drag]",
-].join(", ");
+export type {
+  ActiveGridDrag,
+  FolderDropZoneAxis,
+  GridCardHit,
+  GridCardSnapshot,
+  GridDragItem,
+  PendingDragSession,
+  VirtualGridLayout,
+} from "./gridDragTypes";
+export {
+  computeEdgeScrollVelocity,
+  computeVirtualSlotRect,
+  hitTestGridCard,
+  hitTestVirtualGrid,
+  nearestGridCardPath,
+  nearestVirtualGridCardPath,
+} from "./gridDragGeometry";
+export {
+  attachGridDragListeners,
+  clearClickSwallow,
+  isCardControlTarget,
+  parseTransformTranslate,
+  scheduleClickSwallow,
+  snapshotGridCards,
+} from "./gridDragDom";
 
-/** Parse the current CSS 2D translation (in px) from a computed transform string. */
-export function parseTransformTranslate(transform: string): { tx: number; ty: number } {
-  if (!transform || transform === "none") return { tx: 0, ty: 0 };
-  const match = /^(matrix|matrix3d)\(([^)]+)\)$/.exec(transform);
-  if (!match) return { tx: 0, ty: 0 };
-  const parts = match[2].split(",").map((value) => Number.parseFloat(value.trim()));
-  const [xi, yi] = match[1] === "matrix" ? [4, 5] : [12, 13];
-  const tx = parts[xi];
-  const ty = parts[yi];
-  return Number.isFinite(tx) && Number.isFinite(ty) ? { tx, ty } : { tx: 0, ty: 0 };
-}
-
-/** Return true when `target` is an interactive control inside `cardRoot` rather than the card surface. */
-export function isCardControlTarget(target: EventTarget | null, cardRoot: HTMLElement): boolean {
-  if (!(target instanceof Element)) return false;
-  const control = target.closest(CARD_CONTROL_SELECTOR);
-  return control !== null && control !== cardRoot && cardRoot.contains(control);
-}
-
-const FOLDER_INNER_ZONE_RATIO = 0.6;
-
-/** Settled card geometry captured at drag start, before live displacement moves slots. */
-export interface GridCardSnapshot {
-  path: string;
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-}
-
-/** Axis the folder inner zone spans: cards use both axes, list rows only height. */
-export type FolderDropZoneAxis = "both" | "vertical";
-
-/** Card under the pointer with the folder drop-zone verdict for that point. */
-export interface GridCardHit {
-  path: string;
-  inFolderZone: boolean;
-}
-
-/** Snapshot every rendered card slot, compensating for active FLIP transforms. */
-export function snapshotGridCards(container: HTMLElement | null): GridCardSnapshot[] {
-  if (!container) return [];
-  const cards: GridCardSnapshot[] = [];
-  for (const card of container.querySelectorAll<HTMLElement>("[data-grid-card-key]")) {
-    const path = card.dataset.gridCardKey;
-    if (!path) continue;
-    const rect = card.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) continue;
-    const { tx, ty } = parseTransformTranslate(window.getComputedStyle(card).transform);
-    cards.push({
-      path,
-      left: rect.left - tx,
-      top: rect.top - ty,
-      width: rect.width,
-      height: rect.height,
-    });
-  }
-  return cards;
-}
-
-function inFolderInnerZone(
-  card: GridCardSnapshot,
-  clientX: number,
-  clientY: number,
-  axis: FolderDropZoneAxis,
-): boolean {
-  const insetX = axis === "vertical" ? 0 : (card.width * (1 - FOLDER_INNER_ZONE_RATIO)) / 2;
-  const insetY = (card.height * (1 - FOLDER_INNER_ZONE_RATIO)) / 2;
-  return (
-    clientX >= card.left + insetX &&
-    clientX <= card.left + card.width - insetX &&
-    clientY >= card.top + insetY &&
-    clientY <= card.top + card.height - insetY
-  );
-}
-
-/** Hit-test the snapshot slot under the pointer. */
-export function hitTestGridCard(
-  cards: readonly GridCardSnapshot[],
-  clientX: number,
-  clientY: number,
-  axis: FolderDropZoneAxis = "both",
-): GridCardHit | null {
-  for (const card of cards) {
-    if (
-      clientX >= card.left &&
-      clientX <= card.left + card.width &&
-      clientY >= card.top &&
-      clientY <= card.top + card.height
-    ) {
-      return {
-        path: card.path,
-        inFolderZone: inFolderInnerZone(card, clientX, clientY, axis),
-      };
-    }
-  }
-  return null;
-}
-
-function distanceSquaredToCard(card: GridCardSnapshot, clientX: number, clientY: number): number {
-  const dx = Math.max(card.left - clientX, 0, clientX - (card.left + card.width));
-  const dy = Math.max(card.top - clientY, 0, clientY - (card.top + card.height));
-  return dx * dx + dy * dy;
-}
-
-/** Nearest card slot that the source can be reordered past, used for gaps. */
-export function nearestGridCardPath(
-  cards: readonly GridCardSnapshot[],
-  sourcePath: string,
-  clientX: number,
-  clientY: number,
-): string | null {
-  let nearest: string | null = null;
-  let nearestDistance = Number.POSITIVE_INFINITY;
-  for (const card of cards) {
-    if (card.path === sourcePath) continue;
-    const distance = distanceSquaredToCard(card, clientX, clientY);
-    if (distance < nearestDistance) {
-      nearestDistance = distance;
-      nearest = card.path;
-    }
-  }
-  return nearest;
-}
+const MAGNETIC_PULL_RATIO = 0.45;
+const MAGNETIC_PULL_MAX_PX = 28;
+const DRAG_THRESHOLD_PX = 6;
 
 /** Reject moving a folder into itself or one of its descendants. */
 export function canMovePathIntoFolder(
@@ -207,38 +110,6 @@ export function orderItemsByPaths<T extends { path: string }>(
   return next;
 }
 
-const DRAG_THRESHOLD_PX = 6;
-
-/** Minimal item shape required for grid drag sessions. */
-export interface GridDragItem {
-  path: string;
-  is_folder?: boolean;
-}
-
-/** Snapshot of an active pointer drag over the card grid. */
-export interface ActiveGridDrag {
-  sourcePath: string;
-  isFolder: boolean;
-  currentX: number;
-  currentY: number;
-  offsetX: number;
-  offsetY: number;
-  width: number;
-  height: number;
-  dropTargetPath: string | null;
-  liveOrder: string[];
-}
-
-/** Mutable drag session state before and during an active pointer drag. */
-export interface PendingDragSession extends Omit<ActiveGridDrag, "currentX" | "currentY"> {
-  startX: number;
-  startY: number;
-  startOrder: string[];
-  active: boolean;
-  cards: readonly GridCardSnapshot[];
-  movingPaths: string[];
-}
-
 /** Initialize a pending drag session from the pointer-down geometry. */
 export function createPendingDragSession(
   item: GridDragItem,
@@ -255,6 +126,7 @@ export function createPendingDragSession(
   return {
     sourcePath: item.path,
     isFolder: Boolean(item.is_folder),
+    movingCount: movingPaths.length,
     startX: clientX,
     startY: clientY,
     offsetX: hasCardRect ? clientX - cardRect.left : clientX,
@@ -270,18 +142,37 @@ export function createPendingDragSession(
   };
 }
 
+function clampMagnetic(delta: number): number {
+  const scaled = delta * MAGNETIC_PULL_RATIO;
+  return Math.max(-MAGNETIC_PULL_MAX_PX, Math.min(MAGNETIC_PULL_MAX_PX, scaled));
+}
+
 function activeDragSnapshot(
   session: PendingDragSession,
   clientX: number,
   clientY: number,
+  targetSlot?: GridCardSnapshot,
+  folderZoneAxis: FolderDropZoneAxis = "both",
 ): ActiveGridDrag {
+  let magneticX = 0;
+  let magneticY = 0;
+  if (session.dropTargetPath && targetSlot) {
+    const pocketCenterX = targetSlot.left + targetSlot.width / 2;
+    const pocketCenterY =
+      targetSlot.top + targetSlot.height * (folderZoneAxis === "vertical" ? 0.5 : 0.72);
+    magneticX = clampMagnetic(pocketCenterX - clientX);
+    magneticY = clampMagnetic(pocketCenterY - clientY);
+  }
   return {
     sourcePath: session.sourcePath,
     isFolder: session.isFolder,
+    movingCount: session.movingPaths.length,
     currentX: clientX,
     currentY: clientY,
     offsetX: session.offsetX,
     offsetY: session.offsetY,
+    magneticX,
+    magneticY,
     width: session.width,
     height: session.height,
     dropTargetPath: session.dropTargetPath,
@@ -295,11 +186,12 @@ function activeDragSnapshot(
  */
 export function advanceDragSession<T extends GridDragItem>(
   session: PendingDragSession,
-  moveEvent: PointerEvent,
+  moveEvent: Pick<PointerEvent, "clientX" | "clientY">,
   itemsByPath: ReadonlyMap<string, T>,
   canReorder: boolean,
   canMoveToFolder: boolean,
   folderZoneAxis: FolderDropZoneAxis = "both",
+  virtualLayout?: VirtualGridLayout,
 ): ActiveGridDrag | null {
   if (!session.active) {
     const dx = moveEvent.clientX - session.startX;
@@ -308,7 +200,22 @@ export function advanceDragSession<T extends GridDragItem>(
     session.active = true;
   }
 
-  const hit = hitTestGridCard(session.cards, moveEvent.clientX, moveEvent.clientY, folderZoneAxis);
+  const origin = virtualLayout?.getOrigin();
+  const virtualHit =
+    virtualLayout && origin
+      ? hitTestVirtualGrid(
+          session.startOrder,
+          virtualLayout,
+          origin,
+          moveEvent.clientX,
+          moveEvent.clientY,
+          folderZoneAxis,
+        )
+      : null;
+  const hit = virtualHit
+    ? virtualHit.hit
+    : hitTestGridCard(session.cards, moveEvent.clientX, moveEvent.clientY, folderZoneAxis);
+
   if (hit?.path === session.sourcePath) {
     session.dropTargetPath = null;
     session.liveOrder = session.startOrder;
@@ -326,69 +233,45 @@ export function advanceDragSession<T extends GridDragItem>(
   ) {
     session.dropTargetPath = hoveredItem.path;
     session.liveOrder = session.startOrder;
-  } else {
-    session.dropTargetPath = null;
-    if (canReorder) {
-      const targetPath =
-        hoveredItem?.path ??
-        nearestGridCardPath(session.cards, session.sourcePath, moveEvent.clientX, moveEvent.clientY);
-      if (targetPath) {
-        session.liveOrder = session.movingPaths.length > 1
+    const targetSlot =
+      virtualHit?.slot ?? session.cards.find((card) => card.path === hoveredItem.path);
+    return activeDragSnapshot(
+      session,
+      moveEvent.clientX,
+      moveEvent.clientY,
+      targetSlot,
+      folderZoneAxis,
+    );
+  }
+
+  session.dropTargetPath = null;
+  if (canReorder) {
+    const targetPath =
+      hoveredItem?.path ??
+      (virtualLayout && origin
+        ? nearestVirtualGridCardPath(
+            session.startOrder,
+            session.sourcePath,
+            virtualLayout,
+            origin,
+            moveEvent.clientX,
+            moveEvent.clientY,
+          )
+        : nearestGridCardPath(
+            session.cards,
+            session.sourcePath,
+            moveEvent.clientX,
+            moveEvent.clientY,
+          ));
+    if (targetPath) {
+      session.liveOrder =
+        session.movingPaths.length > 1
           ? reorderSelectedPaths(session.startOrder, session.movingPaths, targetPath)
           : reorderPaths(session.startOrder, session.sourcePath, targetPath);
-      }
     }
   }
 
   return activeDragSnapshot(session, moveEvent.clientX, moveEvent.clientY);
-}
-
-/** Attach global window listeners for an active or pending grid drag session. */
-export function attachGridDragListeners(
-  session: PendingDragSession,
-  onMove: (event: PointerEvent) => void,
-  onUp: () => void,
-  onCancel: () => void,
-): () => void {
-  const disposables = new DisposableStore();
-  const listeners: Array<readonly [keyof WindowEventMap, EventListener]> = [
-    ["pointermove", onMove as EventListener],
-    ["pointerup", onUp],
-    ["pointercancel", onCancel],
-    ["blur", onCancel],
-    ["keydown", ((e: KeyboardEvent) => e.key === "Escape" && onCancel()) as EventListener],
-    ["selectstart", (e: Event) => session.active && e.preventDefault()],
-  ];
-  for (const [type, listener] of listeners) disposables.addEventListener(window, type, listener);
-  return () => disposables.dispose();
-}
-
-function swallowClickAfterDrag(event: MouseEvent): void {
-  event.preventDefault();
-  event.stopPropagation();
-}
-
-/** Suppress the synthetic click emitted right after a completed drag release. */
-export function scheduleClickSwallow(
-  timerRef: { current: ReturnType<typeof setTimeout> | null },
-): void {
-  window.addEventListener("click", swallowClickAfterDrag, { capture: true, once: true });
-  if (timerRef.current !== null) clearTimeout(timerRef.current);
-  timerRef.current = setTimeout(() => {
-    timerRef.current = null;
-    window.removeEventListener("click", swallowClickAfterDrag, true);
-  }, 0);
-}
-
-/** Clear any pending post-drag click-swallow listener and timer on unmount. */
-export function clearClickSwallow(
-  timerRef: { current: ReturnType<typeof setTimeout> | null },
-): void {
-  if (timerRef.current !== null) {
-    clearTimeout(timerRef.current);
-    timerRef.current = null;
-  }
-  window.removeEventListener("click", swallowClickAfterDrag, true);
 }
 
 /** Resolve whether a completed drag session moved items into a folder or reordered slots. */

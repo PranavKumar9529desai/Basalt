@@ -1,10 +1,15 @@
-import type { CSSProperties, MouseEvent as ReactMouseEvent } from "react";
+import {
+  useState,
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import { cn } from "@workspace/ui/lib/utils";
 import { basename } from "@workspace/ui";
-import { folderUriFor } from "@workspace/utils";
-import { useFolderBaseActions } from "../hooks/useFolderBaseActions";
+import { useViewServices } from "@workspace/views";
+import { createUntitledNoteInFolder } from "../hooks/useFolderBaseActions";
+import { useExternalFileDrop } from "../hooks/useExternalFileDrop";
 import { buildPreviewSlots, folderTileLabel } from "../lib/folderSlots";
 import { formatCell } from "../lib/formatCell";
 import { previewVersionFor } from "../lib/previewCache";
@@ -26,6 +31,15 @@ const PAPER_FAN = [
   "translateY(-18px) translateX(-9px) rotate(-5deg)",
   "translateY(-22px) translateX(9px) rotate(4.5deg)",
 ] as const;
+
+const PAPER_DROP_FAN = [
+  "translateY(-16px) translateX(-3px) rotate(-2deg)",
+  "translateY(-26px) translateX(-12px) rotate(-6.5deg)",
+  "translateY(-30px) translateX(12px) rotate(6deg)",
+] as const;
+
+const ACTION_PILL_CLASS =
+  "size-6 rounded-full border border-[var(--sat-layout-border)] bg-[color-mix(in_srgb,var(--sat-surface-2)_90%,transparent)] text-[var(--sat-text-muted)] shadow-xs backdrop-blur-sm transition-[background-color,color,transform] duration-150 hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] motion-reduce:transition-none";
 
 function mtimeForChild(path: string): string {
   return previewVersionFor({ path, cells: {}, group: null });
@@ -64,7 +78,10 @@ export interface FolderCardProps {
   onOpen: (path: string, event?: ReactMouseEvent) => void;
   onOpenMenu: (row: BaseRow, anchor: HTMLElement) => void;
   onRefresh: () => Promise<void>;
+  onCreateNoteInFolder?: (folderPath: string) => void | Promise<void>;
   isDropTarget?: boolean;
+  isArriving?: boolean;
+  tabIndex?: number;
 }
 
 export function FolderCard({
@@ -73,13 +90,19 @@ export function FolderCard({
   onOpen,
   onOpenMenu,
   onRefresh,
+  onCreateNoteInFolder,
   isDropTarget = false,
+  isArriving = false,
+  tabIndex,
 }: FolderCardProps) {
-  const { createNoteInFolder } = useFolderBaseActions(
-    "",
-    folderUriFor(row.path),
-    onRefresh,
-  );
+  const services = useViewServices();
+  const [isPressed, setIsPressed] = useState(false);
+  const externalDrop = useExternalFileDrop({
+    folderPath: row.path,
+    refresh: onRefresh,
+  });
+  const showDropTarget = isDropTarget || externalDrop.isDragOver;
+
   const label = formatCell(row.cells["file.name"]) || basename(row.path) || row.path;
   const previewChildren = row.preview_children ?? [];
   const childCount = row.child_count ?? previewChildren.length;
@@ -93,31 +116,79 @@ export function FolderCard({
   const slots = buildPreviewSlots(previewChildren, childCount);
   const layers = slots.map((slot, index) => ({ slot, index })).reverse();
   const previewWidth = Math.max(80, Math.round(cardWidth * PREVIEW_WIDTH_RATIO));
+  const cardHeight = Math.round((cardWidth * 6) / 5);
+
+  const handleCreateNote = () => {
+    if (onCreateNoteInFolder) {
+      void Promise.resolve(onCreateNoteInFolder(row.path)).catch(() => undefined);
+      return;
+    }
+    void createUntitledNoteInFolder(row.path, services, onRefresh).catch(
+      () => undefined,
+    );
+  };
 
   return (
     <div
       data-folder-card={row.path}
       data-drop-target={isDropTarget ? "true" : undefined}
-      className="group relative h-full w-full"
+      data-external-drop-target={externalDrop.isDragOver ? "true" : undefined}
+      className={cn(
+        "group relative h-full w-full rounded-[var(--sat-radius-xl)] transition-shadow",
+        externalDrop.isDragOver &&
+          "ring-2 ring-[var(--sat-accent-primary)] ring-offset-2 ring-offset-[var(--sat-surface-1)]",
+      )}
       style={{ aspectRatio: RATIO }}
+      onDragEnter={(event) => {
+        event.stopPropagation();
+        externalDrop.handlers.onDragEnter(event);
+      }}
+      onDragOver={(event) => {
+        event.stopPropagation();
+        externalDrop.handlers.onDragOver(event);
+      }}
+      onDragLeave={(event) => {
+        event.stopPropagation();
+        externalDrop.handlers.onDragLeave(event);
+      }}
+      onDrop={(event) => {
+        event.stopPropagation();
+        externalDrop.handlers.onDrop(event);
+      }}
     >
       <Button
         type="button"
         variant="ghost"
         data-card-surface="true"
+        tabIndex={tabIndex}
         aria-label={`${label}, ${countLabel}`}
         className="relative block h-full w-full gap-0 overflow-visible rounded-none border-0 bg-transparent p-0 text-left font-normal hover:bg-transparent focus-visible:ring-2 focus-visible:ring-[var(--sat-accent-primary)] dark:hover:bg-transparent"
+        onPointerDown={() => setIsPressed(true)}
+        onPointerUp={() => setIsPressed(false)}
+        onPointerLeave={() => setIsPressed(false)}
+        onPointerCancel={() => setIsPressed(false)}
         onClick={(event) => onOpen(row.path, event)}
       >
         <FolderShape
-          isDropTarget={isDropTarget}
+          width={cardWidth}
+          height={cardHeight}
+          isDropTarget={showDropTarget}
+          isPressed={isPressed}
+          isArriving={isArriving}
           pocketContent={
             <div className="flex h-full w-full flex-col justify-end px-3.5 pb-3 pr-16">
               <div className="line-clamp-1 sat-type-compact font-medium text-[var(--sat-text-primary)]">
                 {label}
               </div>
               <div className="truncate sat-type-micro text-[var(--sat-text-muted)]">
-                {isDropTarget ? (
+                {externalDrop.isDragOver ? (
+                  <span
+                    data-folder-drop-hint="true"
+                    className="font-medium text-[var(--sat-accent-primary)]"
+                  >
+                    Drop files to import
+                  </span>
+                ) : isDropTarget ? (
                   <span
                     data-folder-drop-hint="true"
                     className="font-medium text-[var(--sat-accent-primary)]"
@@ -137,7 +208,7 @@ export function FolderCard({
             const slotKey = `${slot.kind}-${previewPath ?? index}`;
             const style = {
               "--paper-rest": PAPER_REST[index],
-              "--paper-fan": PAPER_FAN[index],
+              "--paper-fan": showDropTarget ? PAPER_DROP_FAN[index] : PAPER_FAN[index],
               transitionDelay: `${index * 35}ms`,
               zIndex: 30 - index,
             } as CSSProperties;
@@ -149,7 +220,7 @@ export function FolderCard({
                 data-folder-preview-path={previewPath}
                 className={cn(
                   "absolute inset-x-[10%] bottom-[8%] top-[12%] overflow-hidden rounded-[var(--sat-radius-lg)] border bg-[var(--sat-surface-3)] [transform:var(--paper-rest)] transition-[transform,border-color] duration-200 ease-out motion-reduce:transition-none",
-                  isDropTarget
+                  showDropTarget
                     ? "border-[var(--sat-accent-primary)] motion-safe:[transform:var(--paper-fan)]"
                     : "border-[var(--sat-layout-border)] motion-safe:group-hover:[transform:var(--paper-fan)]",
                 )}
@@ -178,10 +249,10 @@ export function FolderCard({
           variant="ghost"
           size="icon-xs"
           aria-label={`New note in ${label}`}
-          className="border-0 bg-transparent text-[var(--sat-text-muted)] hover:bg-transparent hover:text-[var(--sat-text-primary)]"
+          className={ACTION_PILL_CLASS}
           onClick={(event) => {
             event.stopPropagation();
-            void createNoteInFolder().catch(() => undefined);
+            handleCreateNote();
           }}
         >
           <Icon name="plus" className="size-3.5" />
@@ -191,7 +262,7 @@ export function FolderCard({
           variant="ghost"
           size="icon-xs"
           aria-label={`Actions for ${label}`}
-          className="border-0 bg-transparent text-[var(--sat-text-muted)] hover:bg-transparent hover:text-[var(--sat-text-primary)]"
+          className={ACTION_PILL_CLASS}
           onClick={(event) => {
             event.stopPropagation();
             onOpenMenu(row, event.currentTarget);

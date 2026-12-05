@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installViewServices, type ViewServices } from "@workspace/views";
 import type { BaseResult, BaseRow } from "../types";
@@ -289,12 +289,12 @@ describe("ListBody", () => {
     const alpha = container.querySelector('[data-row-path="notes/alpha.md"]') as HTMLElement;
     const beta = container.querySelector('[data-row-path="notes/beta.md"]') as HTMLElement;
     const gamma = container.querySelector('[data-row-path="notes/gamma.md"]') as HTMLElement;
-    mockRowRect(alpha, 0);
-    mockRowRect(beta, 32);
-    mockRowRect(gamma, 64);
+    mockRowRect(alpha, 32);
+    mockRowRect(beta, 64);
+    mockRowRect(gamma, 96);
 
-    fireEvent.pointerDown(alpha, { button: 0, clientX: 100, clientY: 10 });
-    fireEvent.pointerMove(window, { clientX: 100, clientY: 40 });
+    fireEvent.pointerDown(alpha, { button: 0, clientX: 100, clientY: 42 });
+    fireEvent.pointerMove(window, { clientX: 100, clientY: 72 });
 
     expect(container.querySelector('[data-drag-ghost="notes/alpha.md"]')).not.toBeNull();
     const dragged = container.querySelector(
@@ -303,7 +303,7 @@ describe("ListBody", () => {
     expect(dragged.getAttribute("data-dragging-row")).toBe("true");
     expect(dragged.style.height).toBe("32px");
 
-    fireEvent.pointerUp(window, { clientX: 100, clientY: 40 });
+    fireEvent.pointerUp(window, { clientX: 100, clientY: 72 });
 
     expect(container.querySelector("[data-drag-ghost]")).toBeNull();
     expect(onReorder).toHaveBeenCalledWith([
@@ -335,25 +335,25 @@ describe("ListBody", () => {
     const folder = container.querySelector('[data-row-path="projects"]') as HTMLElement;
     const alpha = container.querySelector('[data-row-path="notes/alpha.md"]') as HTMLElement;
     const beta = container.querySelector('[data-row-path="notes/beta.md"]') as HTMLElement;
-    mockRowRect(folder, 0);
-    mockRowRect(alpha, 32);
-    mockRowRect(beta, 64);
+    mockRowRect(folder, 32);
+    mockRowRect(alpha, 64);
+    mockRowRect(beta, 96);
 
-    // Centre of the 32px folder row (y=16) is inside the inner 60% zone.
-    fireEvent.pointerDown(beta, { button: 0, clientX: 100, clientY: 74 });
-    fireEvent.pointerMove(window, { clientX: 100, clientY: 16 });
+    // Centre of the 32px folder row (y=48) is inside the inner 60% zone.
+    fireEvent.pointerDown(beta, { button: 0, clientX: 100, clientY: 106 });
+    fireEvent.pointerMove(window, { clientX: 100, clientY: 48 });
     expect(folder.getAttribute("data-drop-target")).toBe("true");
-    fireEvent.pointerUp(window, { clientX: 100, clientY: 16 });
+    fireEvent.pointerUp(window, { clientX: 100, clientY: 48 });
     expect(onMoveToFolder).toHaveBeenCalledWith("notes/beta.md", "projects");
     expect(onReorder).not.toHaveBeenCalled();
 
-    // y=2 is in the folder row's top outer band, so beta reorders past projects.
-    fireEvent.pointerDown(beta, { button: 0, clientX: 100, clientY: 74 });
-    fireEvent.pointerMove(window, { clientX: 100, clientY: 2 });
+    // y=34 is in the folder row's top outer band, so beta reorders past projects.
+    fireEvent.pointerDown(beta, { button: 0, clientX: 100, clientY: 106 });
+    fireEvent.pointerMove(window, { clientX: 100, clientY: 34 });
     expect(
       container.querySelector('[data-row-path="projects"]')?.getAttribute("data-drop-target"),
     ).toBeNull();
-    fireEvent.pointerUp(window, { clientX: 100, clientY: 2 });
+    fireEvent.pointerUp(window, { clientX: 100, clientY: 34 });
 
     expect(onMoveToFolder).toHaveBeenCalledTimes(1);
     expect(onReorder).toHaveBeenCalledWith([
@@ -385,20 +385,20 @@ describe("ListBody", () => {
     const projects = container.querySelector('[data-row-path="projects"]') as HTMLElement;
     const subfolder = container.querySelector('[data-row-path="projects/sub"]') as HTMLElement;
     const archive = container.querySelector('[data-row-path="archive"]') as HTMLElement;
-    mockRowRect(projects, 0);
-    mockRowRect(subfolder, 32);
-    mockRowRect(archive, 64);
+    mockRowRect(projects, 32);
+    mockRowRect(subfolder, 64);
+    mockRowRect(archive, 96);
 
-    fireEvent.pointerDown(subfolder, { button: 0, clientX: 100, clientY: 42 });
-    fireEvent.pointerMove(window, { clientX: 100, clientY: 80 });
+    fireEvent.pointerDown(subfolder, { button: 0, clientX: 100, clientY: 74 });
+    fireEvent.pointerMove(window, { clientX: 100, clientY: 112 });
     expect(archive.getAttribute("data-drop-target")).toBe("true");
-    fireEvent.pointerUp(window, { clientX: 100, clientY: 80 });
+    fireEvent.pointerUp(window, { clientX: 100, clientY: 112 });
     expect(onMoveToFolder).toHaveBeenCalledWith("projects/sub", "archive");
 
-    fireEvent.pointerDown(projects, { button: 0, clientX: 100, clientY: 10 });
-    fireEvent.pointerMove(window, { clientX: 100, clientY: 48 });
+    fireEvent.pointerDown(projects, { button: 0, clientX: 100, clientY: 42 });
+    fireEvent.pointerMove(window, { clientX: 100, clientY: 80 });
     expect(subfolder.getAttribute("data-drop-target")).toBeNull();
-    fireEvent.pointerUp(window, { clientX: 100, clientY: 48 });
+    fireEvent.pointerUp(window, { clientX: 100, clientY: 80 });
 
     expect(onMoveToFolder).toHaveBeenCalledTimes(1);
     expect(onReorder).toHaveBeenCalledWith([
@@ -434,5 +434,51 @@ describe("ListBody", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Open" }));
     expect(onOpenPath).toHaveBeenCalledWith("folder://projects/sub", "current");
     expect(openNote).not.toHaveBeenCalled();
+  });
+
+  it("exposes a listbox roving cursor that opens rows with Enter and extends with Shift+Arrow", async () => {
+    const onOpenRow = vi.fn();
+    const onExtendSelection = vi.fn();
+    const rows = [
+      makeListRow("notes/alpha.md", "alpha"),
+      makeListRow("notes/beta.md", "beta"),
+    ];
+
+    const { container } = render(
+      <ListBody
+        rows={rows}
+        columns={[{ id: "file.name", name: "File name", kind: "text" }]}
+        onOpenRow={onOpenRow}
+        onExtendSelection={onExtendSelection}
+      />,
+    );
+
+    expect(screen.getByRole("listbox", { name: "Folder contents" })).not.toBeNull();
+    const surface = (path: string) =>
+      container.querySelector(
+        `[data-row-path="${path}"] [data-card-surface="true"]`,
+      ) as HTMLElement;
+
+    const alpha = surface("notes/alpha.md");
+    const beta = surface("notes/beta.md");
+    expect(alpha.tabIndex).toBe(0);
+    expect(beta.tabIndex).toBe(-1);
+
+    alpha.focus();
+    fireEvent.keyDown(alpha, { key: "ArrowDown" });
+
+    await waitFor(() => expect(beta).toHaveFocus());
+    expect(alpha.tabIndex).toBe(-1);
+    expect(beta.tabIndex).toBe(0);
+
+    fireEvent.keyDown(beta, { key: "ArrowUp", shiftKey: true });
+    await waitFor(() => expect(alpha).toHaveFocus());
+    expect(onExtendSelection).toHaveBeenCalledWith(
+      "notes/alpha.md",
+      "notes/beta.md",
+    );
+
+    fireEvent.keyDown(alpha, { key: "Enter" });
+    expect(onOpenRow).toHaveBeenCalledWith(rows[0]);
   });
 });

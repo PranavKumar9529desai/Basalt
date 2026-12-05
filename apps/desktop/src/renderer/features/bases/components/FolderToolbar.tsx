@@ -24,7 +24,13 @@ import { useViewServices } from "@workspace/views";
 import { useNoteActions } from "../hooks/useNoteActions";
 import type { BaseResult } from "../types";
 import { FolderBreadcrumbs } from "./FolderBreadcrumbs";
+import {
+  FolderSelectionControls,
+  type FolderToolbarSelection,
+} from "./FolderSelectionControls";
 import { type BaseSort, nextColumnSort } from "./ListBody.helpers";
+
+export type { FolderToolbarSelection } from "./FolderSelectionControls";
 
 const FOLDER_SORT_OPTIONS: Array<{ id: string; label: string }> = [
   { id: "file.name", label: "Title" },
@@ -54,6 +60,7 @@ export interface FolderToolbarProps {
   onNotice: (message: string) => void;
   canGoBack?: boolean;
   canGoForward?: boolean;
+  selection?: FolderToolbarSelection;
 }
 
 export function FolderToolbar({
@@ -76,6 +83,7 @@ export function FolderToolbar({
   onNotice,
   canGoBack,
   canGoForward,
+  selection,
 }: FolderToolbarProps) {
   const services = useViewServices();
   const { openNote } = useNoteActions();
@@ -146,6 +154,10 @@ export function FolderToolbar({
     const rest = activeSort.filter((entry) => entry.property !== currentSortProperty);
     onSortChange?.([{ property: currentSortProperty, direction }, ...rest]);
   };
+
+  if (selection && selection.selectedPaths.length > 0) {
+    return <FolderSelectionControls selection={selection} />;
+  }
 
   return (
     <div className="shrink-0">

@@ -224,6 +224,59 @@ describe("FolderToolbar", () => {
     expect(executeSpy).toHaveBeenCalledTimes(2);
   });
 
+  it("morphs in place into batch selection controls without stacking a second bar", async () => {
+    const onClear = vi.fn();
+    const onSelectAll = vi.fn();
+    const onDelete = vi.fn();
+    const onMove = vi.fn();
+
+    const { container } = renderFolderToolbar({
+      selection: {
+        selectedPaths: ["notes/alpha.md"],
+        rows: [
+          {
+            path: "projects/sub",
+            cells: { "file.name": { type: "text", value: "sub" } },
+            group: null,
+            is_folder: true,
+          },
+          {
+            path: "notes/alpha.md",
+            cells: { "file.name": { type: "text", value: "alpha" } },
+            group: null,
+          },
+        ],
+        onMove,
+        onDelete,
+        onClear,
+        onSelectAll,
+      },
+    });
+
+    expect(container.querySelectorAll('[data-folder-toolbar="true"]')).toHaveLength(1);
+    expect(
+      container.querySelector('[data-folder-toolbar-selection="true"]'),
+    ).not.toBeNull();
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("navigation", { name: "Folder breadcrumbs" }),
+    ).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Select all" }));
+    expect(onSelectAll).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: /Move to…/ }));
+    const moveItem = await screen.findByRole("menuitem", { name: "sub" });
+    fireEvent.click(moveItem);
+    expect(onMove).toHaveBeenCalledWith(["notes/alpha.md"], "projects/sub");
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    expect(onDelete).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(onClear).toHaveBeenCalledTimes(1);
+  });
+
   it("offers Manual in the View and sort menu and emits manual sort", async () => {
     const onSortChange = vi.fn();
     renderFolderToolbar({ onSortChange });

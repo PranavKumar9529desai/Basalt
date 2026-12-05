@@ -4,10 +4,14 @@ import { installViewServices, type ViewServices } from "@workspace/views";
 import type { BaseRow } from "../types";
 import { FolderCard, type FolderCardProps } from "./FolderCard";
 
-const { createNoteMock, openNoteMock } = vi.hoisted(() => ({
-  createNoteMock: vi.fn(),
-  openNoteMock: vi.fn(),
-}));
+const { createNoteMock, openNoteMock, importNoteMock, saveNoteMock } = vi.hoisted(
+  () => ({
+    createNoteMock: vi.fn(),
+    openNoteMock: vi.fn(),
+    importNoteMock: vi.fn(),
+    saveNoteMock: vi.fn(),
+  }),
+);
 
 vi.mock("../lib/markdownThumbnail", () => ({
   mountMarkdownThumbnail: (
@@ -34,6 +38,13 @@ vi.mock("@workspace/platform", async (importOriginal) => {
           ok: true,
           value: { path: "projects/Untitled.md" },
         })),
+      create_note: (args: unknown) =>
+        importNoteMock(args).then(() => ({
+          ok: true,
+          value: { path: "projects/dropped.md" },
+        })),
+      save_note: (args: unknown) =>
+        saveNoteMock(args).then(() => ({ ok: true, value: null })),
     },
   };
 });
@@ -77,6 +88,10 @@ describe("FolderCard", () => {
   beforeEach(() => {
     createNoteMock.mockReset();
     createNoteMock.mockResolvedValue(undefined);
+    importNoteMock.mockReset();
+    importNoteMock.mockResolvedValue(undefined);
+    saveNoteMock.mockReset();
+    saveNoteMock.mockResolvedValue(undefined);
     openNoteMock.mockReset();
     openNoteMock.mockResolvedValue("");
     installViewServices({
@@ -302,6 +317,39 @@ describe("FolderCard", () => {
     await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
     expect(createNoteMock).toHaveBeenCalledWith({ parent: "projects" });
     expect(container.querySelector("[data-folder-card]")).not.toBeNull();
+  });
+
+  it("accepts OS file drops and imports Markdown into the folder", async () => {
+    const onRefresh = vi.fn(async () => undefined);
+    const { container } = renderFolder(folderRow(), { onRefresh });
+
+    const card = container.querySelector(
+      '[data-folder-card="projects"]',
+    ) as HTMLElement;
+    fireEvent.dragEnter(card, { dataTransfer: { types: ["Files"] } });
+
+    expect(card.getAttribute("data-external-drop-target")).toBe("true");
+    expect(screen.getByText("Drop files to import")).toBeInTheDocument();
+
+    const file = new File(["# Dropped"], "dropped.md", {
+      type: "text/markdown",
+    });
+    fireEvent.drop(card, {
+      dataTransfer: { types: ["Files"], files: [file] },
+    });
+
+    await waitFor(() => {
+      expect(importNoteMock).toHaveBeenCalledWith({
+        name: "dropped",
+        parent: "projects",
+      });
+    });
+    expect(saveNoteMock).toHaveBeenCalledWith({
+      path: "projects/dropped.md",
+      content: "# Dropped",
+    });
+    expect(onRefresh).toHaveBeenCalled();
+    expect(card.getAttribute("data-external-drop-target")).toBeNull();
   });
 
   it("routes a plain click in place and forwards Cmd/Ctrl for a new tab", () => {

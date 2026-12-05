@@ -470,6 +470,14 @@ _Avoid_: source mode, block source, data-bag
 The per-view bag of layout options and unrecognised keys kept verbatim so a base file round-trips settings the typed config does not consume.
 _Avoid_: view config, metadata bag
 
+**folder base**:
+A `base view` scoped to a single folder's immediate notes and subfolders; powered by the Bases query engine with per-folder customizations persisted in `WorkspaceDb` rather than auto-writing `.base` files into the vault.
+_Avoid_: folder leaf, folder page
+
+**manual order**:
+A per-folder custom item sequence persisted in `WorkspaceDb` by immediate child name, interleaving folders and notes when active and appending untracked items at the end.
+_Avoid_: custom order, pinned order
+
 ## Knowledge model
 
 **graph**:

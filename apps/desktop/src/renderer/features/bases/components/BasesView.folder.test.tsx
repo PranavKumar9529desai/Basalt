@@ -570,13 +570,13 @@ describe("BasesView folder:// integration", () => {
       slot.getBoundingClientRect = () => rect;
       return root;
     };
-    const folder = row("projects/sub", 0);
-    const alpha = row("projects/alpha.md", 32);
-    row("projects/beta.md", 64);
+    const folder = row("projects/sub", 32);
+    const alpha = row("projects/alpha.md", 64);
+    row("projects/beta.md", 96);
 
-    fireEvent.pointerDown(alpha, { button: 0, clientX: 100, clientY: 42 });
-    fireEvent.pointerMove(window, { clientX: 100, clientY: 80 });
-    fireEvent.pointerUp(window, { clientX: 100, clientY: 80 });
+    fireEvent.pointerDown(alpha, { button: 0, clientX: 100, clientY: 74 });
+    fireEvent.pointerMove(window, { clientX: 100, clientY: 112 });
+    fireEvent.pointerUp(window, { clientX: 100, clientY: 112 });
 
     await waitFor(() => {
       expect(patchFolderBaseMock).toHaveBeenCalledWith({
@@ -589,10 +589,10 @@ describe("BasesView folder:// integration", () => {
     const reorderedBeta = container.querySelector(
       '[data-row-path="projects/beta.md"]',
     ) as HTMLElement;
-    fireEvent.pointerDown(reorderedBeta, { button: 0, clientX: 100, clientY: 74 });
-    fireEvent.pointerMove(window, { clientX: 100, clientY: 16 });
+    fireEvent.pointerDown(reorderedBeta, { button: 0, clientX: 100, clientY: 106 });
+    fireEvent.pointerMove(window, { clientX: 100, clientY: 48 });
     expect(folder).toHaveAttribute("data-drop-target", "true");
-    fireEvent.pointerUp(window, { clientX: 100, clientY: 16 });
+    fireEvent.pointerUp(window, { clientX: 100, clientY: 48 });
 
     await waitFor(() => {
       expect(movePathsMock).toHaveBeenCalledWith({
