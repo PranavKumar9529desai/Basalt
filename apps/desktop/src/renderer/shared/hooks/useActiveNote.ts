@@ -18,8 +18,8 @@ function toActiveNote(tab: TabModel | null): ActiveNote | null {
  * The active note, derived from the tabs store — the single owner of which
  * pane and tab are active. Returns null when no tab is open.
  */
-export function useActiveNote(): ActiveNote | null {
-  const tab = useTabsStore(selectActiveTab);
+export function useActiveNote(enabled = true): ActiveNote | null {
+  const tab = useTabsStore((s) => (enabled ? selectActiveTab(s) : null));
   return useMemo(() => toActiveNote(tab), [tab]);
 }
 

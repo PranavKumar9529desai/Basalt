@@ -1,3 +1,4 @@
+import { useDeferredValue } from "react";
 import { commandService } from "@workspace/commands";
 import { sashBorder } from "@workspace/ui/components/sash";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -17,9 +18,11 @@ import { useActiveNote } from "../shared/hooks/useActiveNote";
 export function StatusBar() {
   const statusBarMap = usePluginsStore((s) => s.statusBarItems);
   const statusBarItems = Object.values(statusBarMap);
-  const activeNote = useActiveNote();
-  const docStats = useEditorStatusStore((s) => s.docStats);
-  const selectionStats = useEditorStatusStore((s) => s.selectionStats);
+  const activeNote = useDeferredValue(useActiveNote());
+  const docStats = useDeferredValue(useEditorStatusStore((s) => s.docStats));
+  const selectionStats = useDeferredValue(
+    useEditorStatusStore((s) => s.selectionStats),
+  );
   // Selection counts override document totals while a selection is live.
   const stats = selectionStats ?? docStats;
 

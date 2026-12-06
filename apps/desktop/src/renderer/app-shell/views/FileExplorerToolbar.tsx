@@ -13,7 +13,7 @@ import {
   TooltipTrigger,
 } from "@workspace/ui/components/ui/tooltip";
 import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect } from "react";
 import {
   setSetting,
   useSetting,
@@ -24,8 +24,8 @@ import {
   createUntitledLeaf,
   revealFolder,
 } from "../../shared/actions/workspaceActions";
-import { useActiveNote } from "../../shared/hooks/useActiveNote";
-import { useTabsStore } from "../../features/tabs";
+import { getActiveNote } from "../../shared/hooks/useActiveNote";
+import { selectActiveTab, useTabsStore } from "../../features/tabs";
 
 export interface FileExplorerToolbarProps {
   onNewFolder?: () => void;
@@ -34,7 +34,6 @@ export interface FileExplorerToolbarProps {
 export function FileExplorerToolbar({
   onNewFolder,
 }: FileExplorerToolbarProps = {}) {
-  const activeNotePath = useActiveNote()?.path ?? null;
   const isAnyFolderOpen = useVaultTreeStore((s) => s.openFolders.size > 0);
   const expandAll = useCallback(() => {
     const { treeNodes, setOpenFolders } = useVaultTreeStore.getState();
@@ -54,20 +53,34 @@ export function FileExplorerToolbar({
   );
 
   const revealActiveFile = useCallback(() => {
-    if (!activeNotePath) return;
-    revealFolder(activeNotePath);
-  }, [activeNotePath]);
+    const path = getActiveNote()?.path;
+    if (!path) return;
+    revealFolder(path);
+  }, []);
 
-  // Ref-read so the effect fires on navigation only.
-  const revealRef = useRef(revealActiveFile);
   useEffect(() => {
-    revealRef.current = revealActiveFile;
-  }, [revealActiveFile]);
-  useEffect(() => {
-    if (!autoReveal || !activeNotePath || leftDockCollapsed) return;
-    const reveal = setTimeout(() => revealRef.current(), 0);
-    return () => clearTimeout(reveal);
-  }, [autoReveal, activeNotePath, leftDockCollapsed]);
+    if (!autoReveal || leftDockCollapsed) return;
+    let lastPath = selectActiveTab(useTabsStore.getState())?.path ?? null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const schedule = () => {
+      if (timer !== null) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        revealActiveFile();
+      }, 0);
+    };
+    schedule();
+    const unsub = useTabsStore.subscribe((state) => {
+      const nextPath = selectActiveTab(state)?.path ?? null;
+      if (nextPath === lastPath) return;
+      lastPath = nextPath;
+      if (nextPath) schedule();
+    });
+    return () => {
+      unsub();
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [autoReveal, leftDockCollapsed, revealActiveFile]);
 
   const handleNewFolder = useCallback(() => {
     if (onNewFolder) {

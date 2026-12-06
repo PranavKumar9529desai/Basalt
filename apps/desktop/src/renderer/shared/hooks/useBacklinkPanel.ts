@@ -12,7 +12,7 @@
  *  - **Intent**: unlinked mentions additionally require the user to expand
  *    their accordion, and the flag resets on every note switch.
  */
-import { useEffect, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { useActiveNote } from "./useActiveNote";
 import { useBacklinksStore } from "../stores/backlinksStore";
 import { useDockTabContext, useTabsStore } from "../../features/tabs";
@@ -58,7 +58,6 @@ export interface BacklinkPanel {
 }
 
 export function useBacklinkPanel(): BacklinkPanel {
-  const activeNote = useActiveNote();
   const treeNodes = useVaultTreeStore((s) => s.treeNodes);
   const byPath = useBacklinksStore((s) => s.byPath);
   const pending = useBacklinksStore((s) => s.pending);
@@ -78,8 +77,9 @@ export function useBacklinkPanel(): BacklinkPanel {
     return group ? group.activeTabId === dockTab.tabId : true;
   });
   const isVisible = isDockOpen && isTabActive;
+  const activeNote = useActiveNote(isVisible);
 
-  const livePath = activeNote?.path ?? null;
+  const livePath = useDeferredValue(activeNote?.path ?? null);
   const liveBacklinks = livePath
     ? (byPath[livePath] ?? NO_BACKLINKS)
     : NO_BACKLINKS;

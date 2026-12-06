@@ -11,7 +11,7 @@
  */
 import { expectSuccess, queries } from "@workspace/platform";
 import { pathWithoutExt } from "@workspace/ui";
-import { useEffect, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { useActiveNote } from "./useActiveNote";
 import { useOutgoingLinksStore } from "../stores/outgoingLinksStore";
 import { useDockTabContext, useTabsStore } from "../../features/tabs";
@@ -61,7 +61,6 @@ export interface OutgoingPanel {
 }
 
 export function useOutgoingPanel(): OutgoingPanel {
-  const activeNote = useActiveNote();
   const byPath = useOutgoingLinksStore((s) => s.byPath);
   const pending = useOutgoingLinksStore((s) => s.pending);
   const failed = useOutgoingLinksStore((s) => s.failed);
@@ -81,8 +80,9 @@ export function useOutgoingPanel(): OutgoingPanel {
     return group ? group.activeTabId === dockTab.tabId : true;
   });
   const isVisible = isDockOpen && isTabActive;
+  const activeNote = useActiveNote(isVisible);
 
-  const livePath = activeNote?.path ?? null;
+  const livePath = useDeferredValue(activeNote?.path ?? null);
   const liveLinks = livePath ? (byPath[livePath] ?? NO_LINKS) : NO_LINKS;
 
   useEffect(() => {

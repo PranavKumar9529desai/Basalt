@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useMemo } from "react";
+import { Suspense, useCallback, useDeferredValue, useMemo } from "react";
 import {
   FileTreeContextMenu,
   FileTreeSkeleton,
@@ -43,7 +43,10 @@ export function FileExplorerView() {
     refreshTree,
   } = useVaultTree();
   const vaultPath = useViewServices().vaultPath;
-  const activeNote = useActiveNote();
+  const leftDockCollapsed = useTabsStore(
+    (s) => s.docks.left?.collapsed ?? false,
+  );
+  const activeNote = useDeferredValue(useActiveNote(!leftDockCollapsed));
   const closeTab = useTabsStore((s) => s.closeTab);
   const mutations = useVaultMutations({
     onSwitchVault: switchVaultOrchestrated,

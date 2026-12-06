@@ -828,7 +828,12 @@ export class EditorController {
       if (this.appliedDoc) {
         this.cacheDoc(this.appliedDoc.docKey, this.view.state);
       }
-      this.services.setTabViewState?.(this.currentTab.id, vs);
+      const outgoingId = this.currentTab.id;
+      queueMicrotask(() => {
+        if (this.view) {
+          this.services.setTabViewState?.(outgoingId, vs);
+        }
+      });
     }
     this.currentTab = tab;
   }
@@ -1286,11 +1291,11 @@ export class EditorController {
     this.restoreFolds(t.path);
     const memScroll = this.scrollRef.get(t.id);
     if (typeof memScroll === "number") {
-      view.scrollDOM.scrollTop = memScroll;
+      EditorViewStateAdapter.restoreScrollTop(view, memScroll);
     } else if (validated) {
       EditorViewStateAdapter.restoreScroll(view, validated.scroll);
     } else {
-      view.scrollDOM.scrollTop = 0;
+      EditorViewStateAdapter.restoreScrollTop(view, 0);
     }
   }
 
