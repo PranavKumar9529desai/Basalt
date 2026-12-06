@@ -16,6 +16,7 @@ import { parseCalendarPreview } from "../lib/parse-preview";
 import { MonthGrid } from "./MonthGrid";
 
 export interface CalendarPreviewProps {
+  path?: string;
   variant?: "full" | "compact";
   align?: PreviewAlign;
   query?: string;
@@ -45,6 +46,7 @@ function groupByDay(events: CalendarEvent[]): Map<string, CalendarEvent[]> {
  * model is parsed from text the shell already read, by the leaf's own parser.
  */
 export function CalendarPreview({
+  path,
   variant = "full",
   align,
   query = "",
@@ -55,6 +57,7 @@ export function CalendarPreview({
     rawContent,
     parseCalendarPreview,
     "Failed to read calendar events.",
+    path ? { path, viewType: "calendar", variant } : undefined,
   );
 
   const events = useMemo(

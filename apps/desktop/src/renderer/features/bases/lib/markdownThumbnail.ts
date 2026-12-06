@@ -87,6 +87,52 @@ export function invalidateMarkdownThumbnailStatePath(path: string): void {
   editorStateCache.invalidatePath(path);
 }
 
+const COLD_MOUNT_FRAME_BUDGET_MS = 8;
+const pendingColdMounts: Array<() => void> = [];
+let coldMountRafId: number | null = null;
+let currentFrameUsedMs = 0;
+let currentFrameResetScheduled = false;
+
+function resetFrameBudgetLater(): void {
+  if (currentFrameResetScheduled) return;
+  currentFrameResetScheduled = true;
+  requestAnimationFrame(() => {
+    currentFrameUsedMs = 0;
+    currentFrameResetScheduled = false;
+  });
+}
+
+function flushColdMounts(): void {
+  coldMountRafId = null;
+  const frameStart = performance.now();
+  while (pendingColdMounts.length > 0) {
+    const task = pendingColdMounts.shift();
+    task?.();
+    if (performance.now() - frameStart >= COLD_MOUNT_FRAME_BUDGET_MS) {
+      break;
+    }
+  }
+  if (pendingColdMounts.length > 0) {
+    coldMountRafId = requestAnimationFrame(flushColdMounts);
+  }
+}
+
+function enqueueColdMount(task: () => void): () => void {
+  let cancelled = false;
+  const wrapped = () => {
+    if (!cancelled) task();
+  };
+  pendingColdMounts.push(wrapped);
+  if (coldMountRafId === null) {
+    coldMountRafId = requestAnimationFrame(flushColdMounts);
+  }
+  return () => {
+    cancelled = true;
+    const idx = pendingColdMounts.indexOf(wrapped);
+    if (idx !== -1) pendingColdMounts.splice(idx, 1);
+  };
+}
+
 /**
  * Mount a non-interactive read-only CodeMirror thumbnail using `readingExtensions`
  * with `thumbnail: true` (heavy async blocks stubbed, no background IPC).
@@ -95,36 +141,70 @@ export function mountMarkdownThumbnail(
   parent: HTMLElement,
   { doc, cacheKey, resolveAsset, getDrawingSvg, resolveLinkTargetKind }: MountMarkdownThumbnailOptions,
 ): () => void {
-  let state = editorStateCache.get(cacheKey);
-  const cached = Boolean(state);
-  if (!state) {
-    state = EditorState.create({
-      doc,
-      extensions: [
-        ...readingExtensions({
-          thumbnail: true,
-          resolveAsset,
-          getDrawingSvg,
-          resolveLinkTargetKind,
-        }),
-        THUMBNAIL_EDITOR_THEME,
-      ],
+  const cachedState = editorStateCache.get(cacheKey);
+  if (cachedState) {
+    const view = new EditorView({ state: cachedState, parent });
+    const rafId = requestAnimationFrame(() => {
+      emitPreviewEvent({
+        stage: "settled",
+        path: cacheKey,
+        viewType: "markdown",
+        variant: "compact",
+        cached: true,
+      });
     });
-    editorStateCache.set(cacheKey, state);
+    return () => {
+      cancelAnimationFrame(rafId);
+      view.destroy();
+    };
   }
 
-  const view = new EditorView({ state, parent });
-  const rafId = requestAnimationFrame(() => {
-    emitPreviewEvent({
-      stage: "settled",
-      path: cacheKey,
-      viewType: "markdown",
-      variant: "compact",
-      cached,
+  let view: EditorView | null = null;
+  let settledRafId: number | null = null;
+  let cancelQueued: (() => void) | null = null;
+
+  const mountCold = () => {
+    const t0 = performance.now();
+    let state = editorStateCache.get(cacheKey);
+    const cached = Boolean(state);
+    if (!state) {
+      state = EditorState.create({
+        doc,
+        extensions: [
+          ...readingExtensions({
+            thumbnail: true,
+            resolveAsset,
+            getDrawingSvg,
+            resolveLinkTargetKind,
+          }),
+          THUMBNAIL_EDITOR_THEME,
+        ],
+      });
+      editorStateCache.set(cacheKey, state);
+    }
+    view = new EditorView({ state, parent });
+    currentFrameUsedMs += performance.now() - t0;
+    settledRafId = requestAnimationFrame(() => {
+      emitPreviewEvent({
+        stage: "settled",
+        path: cacheKey,
+        viewType: "markdown",
+        variant: "compact",
+        cached,
+      });
     });
-  });
+  };
+
+  resetFrameBudgetLater();
+  if (currentFrameUsedMs < COLD_MOUNT_FRAME_BUDGET_MS) {
+    mountCold();
+  } else {
+    cancelQueued = enqueueColdMount(mountCold);
+  }
+
   return () => {
-    cancelAnimationFrame(rafId);
-    view.destroy();
+    cancelQueued?.();
+    if (settledRafId !== null) cancelAnimationFrame(settledRafId);
+    view?.destroy();
   };
 }

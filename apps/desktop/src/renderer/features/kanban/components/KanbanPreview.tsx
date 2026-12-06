@@ -18,6 +18,7 @@ const COMPACT_MAX_LANES = 3;
 const COMPACT_MAX_CARDS_PER_LANE = 5;
 
 export interface KanbanPreviewProps {
+  path?: string;
   variant?: "full" | "compact";
   align?: PreviewAlign;
   query?: string;
@@ -46,6 +47,7 @@ function scrollIntoViewIfSupported(el: HTMLElement | null): void {
  * search highlighting and auto-scrolls the matched lane/card into view.
  */
 export function KanbanPreview({
+  path,
   variant = "full",
   align,
   query = "",
@@ -59,6 +61,7 @@ export function KanbanPreview({
     rawContent,
     parseKanbanPreview,
     "Failed to read kanban board.",
+    path ? { path, viewType: "kanban", variant } : undefined,
   );
 
   // The index stores lane titles, card titles and every continuation line, so

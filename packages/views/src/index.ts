@@ -126,3 +126,13 @@ export {
   type LoadedDocumentPreview,
   type PreviewEntryClassification,
 } from "./lib/preview-cache";
+
+export {
+  emitPreviewEvent,
+  registerPreviewCacheReset,
+  resetAllPreviewCaches,
+  setPreviewObserver,
+  type PreviewObserver,
+  type PreviewTraceEvent,
+  type PreviewTraceStage,
+} from "./lib/preview-trace";

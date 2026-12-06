@@ -7,6 +7,7 @@ import {
 } from "@workspace/ui";
 import { viewRegistry } from "../registry/view-registry";
 import { getViewServices, subscribeViewServices } from "../services/index";
+import { registerPreviewCacheReset } from "./preview-trace";
 import type { DocumentKind } from "../types/entry";
 import type { ViewServices } from "../types/services";
 
@@ -48,9 +49,13 @@ export class PreviewLruCache<V> {
     this.limit = Math.max(1, limit);
   }
 
+  has(key: string): boolean {
+    return this.map.has(key);
+  }
+
   get(key: string): V | undefined {
-    const hit = this.map.get(key);
-    if (hit === undefined) return undefined;
+    if (!this.map.has(key)) return undefined;
+    const hit = this.map.get(key) as V;
     // Promote on hit so eviction removes the least-recently-used entry.
     this.map.delete(key);
     this.map.set(key, hit);
@@ -167,6 +172,7 @@ export function truncateMarkdownPreview(
 }
 
 const contentCache = new PreviewLruCache<LoadedDocumentPreview>(CONTENT_CACHE_LIMIT);
+const parsedPreviewCache = new PreviewLruCache<unknown>(CONTENT_CACHE_LIMIT);
 const inFlightLoads = new Map<string, Promise<LoadedDocumentPreview>>();
 const pathRevisions = new Map<string, number>();
 let globalCacheEpoch = 0;
@@ -197,6 +203,7 @@ function bindServicesInvalidation(): void {
     unsubFileChanged = services.onFileChanged((batch) => {
       if (batch.truncated) {
         contentCache.clear();
+        parsedPreviewCache.clear();
         pathRevisions.clear();
         globalCacheEpoch += 1;
         notifyInvalidation();
@@ -205,6 +212,7 @@ function bindServicesInvalidation(): void {
       if (batch.paths.size === 0) return;
       for (const path of batch.paths) {
         contentCache.invalidatePath(path);
+        parsedPreviewCache.invalidatePath(path);
         pathRevisions.set(path, (pathRevisions.get(path) ?? 0) + 1);
       }
       notifyInvalidation();
@@ -234,11 +242,22 @@ export function getCachedDocumentPreview(
   return contentCache.get(key);
 }
 
+export function getCachedParsedPreview<T>(key: string): T | undefined {
+  return parsedPreviewCache.get(key) as T | undefined;
+}
+
+export function setCachedParsedPreview<T>(key: string, value: T): void {
+  parsedPreviewCache.set(key, value);
+}
+
 export function clearDocumentPreviewCache(): void {
   contentCache.clear();
+  parsedPreviewCache.clear();
   pathRevisions.clear();
   globalCacheEpoch += 1;
 }
+
+registerPreviewCacheReset(clearDocumentPreviewCache);
 
 export function buildLoadedPreview(
   viewType: string,

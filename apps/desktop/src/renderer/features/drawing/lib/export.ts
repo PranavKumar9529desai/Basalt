@@ -132,6 +132,34 @@ export async function exportSceneToBlob(
   );
 }
 
+const MAX_CONCURRENT_SVG_EXPORTS = 2;
+let activeSvgExports = 0;
+const svgExportWaiters: Array<() => void> = [];
+
+function acquireSvgExportSlot(): Promise<void> {
+  if (activeSvgExports < MAX_CONCURRENT_SVG_EXPORTS) {
+    activeSvgExports += 1;
+    return Promise.resolve();
+  }
+  return new Promise((resolve) => {
+    svgExportWaiters.push(resolve);
+  });
+}
+
+function releaseSvgExportSlot(): void {
+  const next = svgExportWaiters.shift();
+  if (next) {
+    // Yield a frame/task when draining queued exports so already-settled cards paint.
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => next());
+    } else {
+      setTimeout(next, 0);
+    }
+    return;
+  }
+  activeSvgExports = Math.max(0, activeSvgExports - 1);
+}
+
 /**
  * Render a saved drawing file to an SVG string for in-note embeds
  * (`![[drawing]]`). Loads the scene via the same `read_drawing` command
@@ -155,12 +183,17 @@ export async function getDrawingSvgPreview(
     };
     const elements = (scene.elements ?? []).filter((e) => !e.isDeleted);
     if (elements.length === 0) return null;
-    const currentTheme = detectTheme();
-    const svg = await exportSceneToSvg(elements, scene.appState, scene.files, {
-      background: "none",
-      theme: currentTheme,
-    });
-    return new XMLSerializer().serializeToString(svg);
+    await acquireSvgExportSlot();
+    try {
+      const currentTheme = detectTheme();
+      const svg = await exportSceneToSvg(elements, scene.appState, scene.files, {
+        background: "none",
+        theme: currentTheme,
+      });
+      return new XMLSerializer().serializeToString(svg);
+    } finally {
+      releaseSvgExportSlot();
+    }
   } catch (err) {
     console.error("Failed to render drawing preview:", err);
     return null;

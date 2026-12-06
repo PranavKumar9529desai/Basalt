@@ -1,4 +1,10 @@
 import { useEffect, useState } from "react";
+import {
+  getCachedParsedPreview,
+  setCachedParsedPreview,
+} from "../lib/preview-cache";
+import { emitPreviewEvent } from "../lib/preview-trace";
+import type { PreviewVariant } from "../types/preview";
 
 export interface ParsedPreviewState<T> {
   value: T | null;
@@ -19,13 +25,58 @@ export function useParsedPreview<T>(
   rawContent: string | null | undefined,
   parse: (content: string) => Promise<T>,
   errorMessage: string,
+  trace?: { path: string; viewType: string; variant: PreviewVariant },
 ): ParsedPreviewState<T> {
-  const [state, setState] = useState<ParsedPreviewState<T>>({
-    value: null,
-    error: null,
+  const tracePath = trace?.path;
+  const traceViewType = trace?.viewType;
+  const traceVariant = trace?.variant;
+  const cacheKey =
+    tracePath && traceViewType && rawContent !== undefined && rawContent !== null
+      ? `${tracePath}\0${traceViewType}\0${rawContent}`
+      : null;
+
+  const [state, setState] = useState<ParsedPreviewState<T>>(() => {
+    if (cacheKey) {
+      const cached = getCachedParsedPreview<T>(cacheKey);
+      if (cached !== undefined) return { value: cached, error: null };
+    }
+    return { value: null, error: null };
   });
 
   useEffect(() => {
+    if (rawContent === undefined || rawContent === null || rawContent.trim() === "") {
+      setState((prev) =>
+        prev.value === null && prev.error === null
+          ? prev
+          : { value: null, error: null },
+      );
+      return;
+    }
+
+    if (cacheKey) {
+      const cached = getCachedParsedPreview<T>(cacheKey);
+      if (cached !== undefined) {
+        setState({ value: cached, error: null });
+        if (tracePath && traceViewType && traceVariant) {
+          emitPreviewEvent({
+            stage: "parse",
+            path: tracePath,
+            viewType: traceViewType,
+            variant: traceVariant,
+            cached: true,
+            bytes: rawContent.length,
+          });
+          emitPreviewEvent({
+            stage: "settled",
+            path: tracePath,
+            viewType: traceViewType,
+            variant: traceVariant,
+          });
+        }
+        return;
+      }
+    }
+
     // Reset first: a previous document's model or error must never describe the
     // one being parsed (stale cards flash, stale errors hide a good parse).
     setState((prev) =>
@@ -33,20 +84,50 @@ export function useParsedPreview<T>(
         ? prev
         : { value: null, error: null },
     );
-    if (rawContent === undefined || rawContent === null) return;
-    if (rawContent.trim() === "") return;
     let cancelled = false;
+    const t0 = performance.now();
     parse(rawContent)
       .then((value) => {
-        if (!cancelled) setState({ value, error: null });
+        if (!cancelled) {
+          if (cacheKey) setCachedParsedPreview(cacheKey, value);
+          if (tracePath && traceViewType && traceVariant) {
+            emitPreviewEvent({
+              stage: "parse",
+              path: tracePath,
+              viewType: traceViewType,
+              variant: traceVariant,
+              cached: false,
+              durationMs: performance.now() - t0,
+              bytes: rawContent.length,
+            });
+            emitPreviewEvent({
+              stage: "settled",
+              path: tracePath,
+              viewType: traceViewType,
+              variant: traceVariant,
+            });
+          }
+          setState({ value, error: null });
+        }
       })
       .catch(() => {
-        if (!cancelled) setState({ value: null, error: errorMessage });
+        if (!cancelled) {
+          if (tracePath && traceViewType && traceVariant) {
+            emitPreviewEvent({
+              stage: "settled",
+              path: tracePath,
+              viewType: traceViewType,
+              variant: traceVariant,
+              reason: "error",
+            });
+          }
+          setState({ value: null, error: errorMessage });
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [rawContent, parse, errorMessage]);
+  }, [rawContent, parse, errorMessage, cacheKey, tracePath, traceViewType, traceVariant]);
 
   return state;
 }

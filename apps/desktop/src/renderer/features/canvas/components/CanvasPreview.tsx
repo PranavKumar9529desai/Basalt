@@ -1,7 +1,8 @@
 import { Icon } from "@workspace/ui/components/icons";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
 import {
+  emitPreviewEvent,
   pickFocus,
   PreviewFrame,
   useViewServices,
@@ -129,6 +130,7 @@ function CanvasPreviewStageHost({
 }
 
 export interface CanvasPreviewProps {
+  path?: string;
   variant?: PreviewVariant;
   align?: PreviewAlign;
   query?: string;
@@ -146,6 +148,7 @@ export interface CanvasPreviewProps {
  * for legible linked `.md` nodes via `@workspace/views`'s preview cache.
  */
 export function CanvasPreview({
+  path,
   variant = "full",
   align,
   query = "",
@@ -170,6 +173,17 @@ export function CanvasPreview({
     }
   }, [rawContent]);
   const loading = rawContent === undefined;
+
+  useEffect(() => {
+    if (!loading && path) {
+      emitPreviewEvent({
+        stage: "settled",
+        path,
+        viewType: "canvas",
+        variant,
+      });
+    }
+  }, [loading, path, variant]);
 
   // Which node carried the hit. The index stores one flattened line per node
   // text/label/file/subpath/url, so every form is a candidate field.

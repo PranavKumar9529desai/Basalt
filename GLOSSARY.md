@@ -718,6 +718,10 @@ _Avoid_: preview mode, thumbnail, pane preview
 The sizing and alignment container inside a `document preview` that fits arbitrary preview content into its host box (`contain`, `cover`, `page`, or `fill`), isolates SVG sizing, and observes container dimensions for geometry-driven renderers.
 _Avoid_: scaled frame, preview wrapper, preview box
 
+**preview adapter**:
+A leaf-registered component in `previewRegistry` (`DrawingPreview`, `KanbanPreview`, `CanvasPreview`, `CalendarPreview`) that renders a domain-specific `document preview` for both `compact` and `full` variants inside `DocumentPreview`.
+_Avoid_: card renderer, thumbnail widget
+
 **inline mark**:
 A styled span over rendered content — strong, emphasis, inline code, wikilink, tag or footnote — that leaves the source bytes in the DOM; distinct from a `delimiter mark`, which is a tree node.
 _Avoid_: delimiter mark, mark (bare)

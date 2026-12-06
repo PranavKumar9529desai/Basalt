@@ -17,6 +17,7 @@ import {
   type AssetBadgeKind,
   type LoadedDocumentPreview,
 } from "../lib/preview-cache";
+import { emitPreviewEvent } from "../lib/preview-trace";
 import { previewRegistry } from "../registry/preview-registry";
 import { viewRegistry } from "../registry/view-registry";
 import { useViewServices } from "../services/index";
@@ -193,6 +194,14 @@ export function DocumentPreview({
     }
     const cached = getCachedDocumentPreview(cacheKey);
     if (cached) {
+      emitPreviewEvent({
+        stage: "load",
+        path,
+        viewType: cached.viewType,
+        variant,
+        cached: true,
+        bytes: cached.rawContent.length,
+      });
       setAsyncLoaded({ key: cacheKey, value: cached });
       return;
     }
@@ -201,9 +210,21 @@ export function DocumentPreview({
       return;
     }
     let cancelled = false;
+    const t0 = performance.now();
     void loadDocumentPreview({ path, version, leafKind, services }).then(
       (result) => {
-        if (!cancelled) setAsyncLoaded({ key: cacheKey, value: result });
+        if (!cancelled) {
+          emitPreviewEvent({
+            stage: "load",
+            path,
+            viewType: result.viewType,
+            variant,
+            cached: false,
+            durationMs: performance.now() - t0,
+            bytes: result.rawContent.length,
+          });
+          setAsyncLoaded({ key: cacheKey, value: result });
+        }
       },
     );
     return () => {
@@ -218,6 +239,7 @@ export function DocumentPreview({
     classification,
     callerLoaded,
     services,
+    variant,
   ]);
 
   if (coverImageSrc) {
@@ -245,7 +267,29 @@ export function DocumentPreview({
         className="h-full w-full overflow-hidden"
       >
         <PreviewFrame fit="cover" variant={variant} align={align}>
-          <img src={assetSrc} alt="" loading="lazy" decoding="async" />
+          <img
+            src={assetSrc}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            onLoad={() =>
+              emitPreviewEvent({
+                stage: "settled",
+                path,
+                viewType: "image",
+                variant,
+              })
+            }
+            onError={() =>
+              emitPreviewEvent({
+                stage: "settled",
+                path,
+                viewType: "image",
+                variant,
+                reason: "error",
+              })
+            }
+          />
         </PreviewFrame>
       </div>
     );

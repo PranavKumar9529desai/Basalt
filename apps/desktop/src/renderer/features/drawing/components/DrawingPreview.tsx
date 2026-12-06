@@ -3,12 +3,14 @@ import {
   emitPreviewEvent,
   normalizePreviewSvg,
   PreviewFrame,
+  PreviewLruCache,
   registerPreviewCacheReset,
   useCachedPreview,
+  type NormalizedPreviewSvg,
   type PreviewAlign,
 } from "@workspace/views";
 import { expectSuccess, queries } from "@workspace/platform";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { detectTheme, getDrawingSvgPreview } from "../lib/export";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
 
@@ -23,7 +25,7 @@ export interface DrawingPreviewProps {
   rawContent?: string;
 }
 
-const previewCache = new Map<string, string>();
+const previewCache = new PreviewLruCache<NormalizedPreviewSvg | null>(200);
 registerPreviewCacheReset(() => {
   previewCache.clear();
 });
@@ -54,28 +56,26 @@ export function DrawingPreview({
 
   // The cache key includes theme mode and version so edits on disk invalidate
   // the rendered SVG.
-  const cacheKey = `${themeMode}:${path}:${version}`;
+  const effectiveAlign = align ?? "center";
+  const cacheKey = `${themeMode}:${effectiveAlign}:${path}:${version}`;
   const {
-    value: svgHtml,
+    value: normalized,
     loading,
     error,
-  } = useCachedPreview<string>(cacheKey, {
+  } = useCachedPreview<NormalizedPreviewSvg>(cacheKey, {
     cache: previewCache,
-    debounceMs: 60,
+    debounceMs: variant === "compact" ? 0 : 60,
     label: "[DrawingPreview] Failed to render SVG preview",
     errorMessage: "Failed to load drawing preview.",
     emptyMessage: "Empty drawing or no visible elements.",
-    load: () =>
-      getDrawingSvgPreview(
+    load: async () => {
+      const svg = await getDrawingSvgPreview(
         (p) => queries.read_drawing({ path: p }).then(expectSuccess),
         path,
-      ),
+      );
+      return svg ? normalizePreviewSvg(svg, effectiveAlign) : null;
+    },
   });
-
-  const normalized = useMemo(
-    () => (svgHtml ? normalizePreviewSvg(svgHtml, align ?? "center") : null),
-    [svgHtml, align],
-  );
 
   useEffect(() => {
     if (!loading && (normalized || error)) {
