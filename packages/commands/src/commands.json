@@ -582,6 +582,12 @@
     "icon": "gauge"
   },
   {
+    "id": "dev:bench:document-preview",
+    "name": "Run Document Preview Benchmark",
+    "category": "App",
+    "icon": "gauge"
+  },
+  {
     "id": "dev:bench:all",
     "name": "Run All Surface Benchmarks",
     "category": "App",
