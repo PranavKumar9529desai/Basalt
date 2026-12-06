@@ -7,6 +7,7 @@ use basalt_types::{ContextLine, Highlight, LineMatch};
 #[derive(Clone)]
 pub struct TermMatcher {
     ac: AhoCorasick,
+    multi_term: bool,
 }
 
 impl TermMatcher {
@@ -16,12 +17,13 @@ impl TermMatcher {
         if query_terms.is_empty() {
             return None;
         }
+        let multi_term = query_terms.len() > 1;
         AhoCorasick::builder()
             .ascii_case_insensitive(!case_sensitive)
             .match_kind(aho_corasick::MatchKind::LeftmostLongest)
             .build(query_terms)
             .ok()
-            .map(|ac| TermMatcher { ac })
+            .map(|ac| TermMatcher { ac, multi_term })
     }
 }
 
@@ -85,21 +87,32 @@ pub fn extract_file_matches(
 
         // Compute raw character highlight ranges.
         // For pure ASCII lines, byte offsets are identically equal to character offsets.
-        let raw_highlights: Vec<Highlight> = if line.is_ascii() {
-            ac.find_iter(line)
-                .map(|m| Highlight {
-                    start: m.start(),
-                    end: m.end(),
-                })
-                .collect()
-        } else {
-            ac.find_iter(line)
-                .map(|m| Highlight {
-                    start: line[..m.start()].encode_utf16().count(),
-                    end: line[..m.end()].encode_utf16().count(),
-                })
-                .collect()
-        };
+        let is_ascii = line.is_ascii();
+        let multi_term = matcher.multi_term;
+        let raw_highlights: Vec<Highlight> = ac
+            .find_iter(line)
+            .filter(|m| {
+                !multi_term
+                    || m.start() == 0
+                    || line[..m.start()]
+                        .chars()
+                        .next_back()
+                        .is_none_or(|c| !is_word_char(c))
+            })
+            .map(|m| {
+                if is_ascii {
+                    Highlight {
+                        start: m.start(),
+                        end: m.end(),
+                    }
+                } else {
+                    Highlight {
+                        start: line[..m.start()].encode_utf16().count(),
+                        end: line[..m.end()].encode_utf16().count(),
+                    }
+                }
+            })
+            .collect();
 
         if raw_highlights.is_empty() {
             continue;
@@ -491,5 +504,20 @@ mod tests {
         assert_eq!(matches[0].line_number, 501);
         let h = &matches[0].highlights[0];
         assert_eq!(char_sub(&matches[0].text, h.start, h.end), "NEEDLE");
+    }
+
+    #[test]
+    fn test_multi_term_skips_mid_word_noise() {
+        let body = "title: How does the FastApi run\nUse x to see what other are doing";
+        let m = TermMatcher::new_case(&["how", "does", "the"], false).unwrap();
+        let matches = extract_file_matches(body, &m, 5, 0);
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].line_number, 1);
+        let words: Vec<String> = matches[0]
+            .highlights
+            .iter()
+            .map(|h| char_sub(&matches[0].text, h.start, h.end))
+            .collect();
+        assert_eq!(words, vec!["How", "does", "the"]);
     }
 }

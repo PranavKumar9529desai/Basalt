@@ -21,7 +21,23 @@ export function buildDecorations(
       class: "cm-search-match-line",
     }).range(line.from),
   );
+  const lineText = line.text;
+  const merged: Highlight[] = [];
   for (const h of [...highlights].sort((a, b) => a.start - b.start)) {
+    const start = Math.max(0, h.start);
+    const end = Math.min(lineText.length, h.end);
+    if (start >= end) continue;
+    const prev = merged[merged.length - 1];
+    if (
+      prev &&
+      (start <= prev.end || /^\s+$/.test(lineText.slice(prev.end, start)))
+    ) {
+      prev.end = Math.max(prev.end, end);
+    } else {
+      merged.push({ start, end });
+    }
+  }
+  for (const h of merged) {
     const from = line.from + h.start;
     const to = line.from + h.end;
     if (from >= line.from && to <= line.to && from < to) {
