@@ -9,8 +9,6 @@ import {
 import type { MarkdownTabViewState } from "../../../tabs/types";
 
 const scrollRestoreTokens = new WeakMap<EditorView, number>();
-const SCROLL_MEASURE_KEY = { key: "basalt-scroll-restore" };
-const SCROLL_VERIFY_KEY = { key: "basalt-scroll-verify" };
 
 function nextScrollToken(view: EditorView): number {
   const next = (scrollRestoreTokens.get(view) ?? 0) + 1;
@@ -177,29 +175,21 @@ export class EditorViewStateAdapter {
   }
 
   /**
-   * Applies a pixel scrollTop inside CodeMirror's measure cycle so setting
-   * `scrollTop` right after `view.setState()` does not force synchronous layout.
+   * Applies a pixel scrollTop synchronously, cancelling any pending
+   * dual-anchor verification from a previous tab.
    */
   static restoreScrollTop(view: EditorView, top: number): void {
     if (!view.scrollDOM) return;
-    const token = nextScrollToken(view);
-    if (typeof view.requestMeasure !== "function") {
+    nextScrollToken(view);
+    if (view.scrollDOM.scrollTop !== top) {
       view.scrollDOM.scrollTop = top;
-      return;
     }
-    view.requestMeasure({
-      key: SCROLL_MEASURE_KEY,
-      read: () => null,
-      write: () => {
-        if (scrollRestoreTokens.get(view) !== token || !view.scrollDOM) return;
-        view.scrollDOM.scrollTop = top;
-      },
-    });
   }
 
   /**
    * Restores scroll position using Dual-Anchor verification.
-   * Attempts pixel-exact scrollTop first, and re-anchors to line if height shifts occurred.
+   * Applies pixel-exact scrollTop first, and re-anchors to line on the next
+   * frame if height shifts occurred.
    */
   static restoreScroll(
     view: EditorView,
@@ -208,60 +198,45 @@ export class EditorViewStateAdapter {
     if (!view.scrollDOM) return;
 
     const token = nextScrollToken(view);
-    if (typeof view.requestMeasure !== "function") {
+    if (view.scrollDOM.scrollTop !== scroll.top) {
       view.scrollDOM.scrollTop = scroll.top;
+    }
+
+    if (
+      scroll.top === 0 &&
+      scroll.anchorLine <= 1 &&
+      scroll.anchorOffset === 0
+    ) {
       return;
     }
 
-    // Batched inside CodeMirror's requestMeasure pipeline so scrollTop writes
-    // follow view.setState() without forcing synchronous layout.
-    view.requestMeasure({
-      key: SCROLL_MEASURE_KEY,
-      read: () => null,
-      write: () => {
-        if (scrollRestoreTokens.get(view) !== token || !view.scrollDOM) return;
-        view.scrollDOM.scrollTop = scroll.top;
-
-        view.requestMeasure({
-          key: SCROLL_VERIFY_KEY,
-          read: () => {
-            if (
-              scrollRestoreTokens.get(view) !== token ||
-              !view.scrollDOM ||
-              view.state.doc.lines === 0
-            ) {
-              return null;
-            }
-            const targetLineNum = Math.max(
-              1,
-              Math.min(scroll.anchorLine, view.state.doc.lines),
-            );
-            const targetLine = view.state.doc.line(targetLineNum);
-            try {
-              const block = view.lineBlockAt(targetLine.from);
-              const currentTop = view.scrollDOM.scrollTop;
-              const currentOffset = Math.max(0, currentTop - block.top);
-              const drift = Math.abs(currentOffset - scroll.anchorOffset);
-              if (drift > 24) {
-                return Math.max(0, block.top + scroll.anchorOffset);
-              }
-            } catch {
-              // Fallback: keep pixel offset
-            }
-            return null;
-          },
-          write: (adjustedTop) => {
-            if (
-              adjustedTop === null ||
-              scrollRestoreTokens.get(view) !== token ||
-              !view.scrollDOM
-            ) {
-              return;
-            }
-            view.scrollDOM.scrollTop = adjustedTop;
-          },
-        });
-      },
+    requestAnimationFrame(() => {
+      if (
+        scrollRestoreTokens.get(view) !== token ||
+        !view.scrollDOM ||
+        view.state.doc.lines === 0
+      ) {
+        return;
+      }
+      const targetLineNum = Math.max(
+        1,
+        Math.min(scroll.anchorLine, view.state.doc.lines),
+      );
+      const targetLine = view.state.doc.line(targetLineNum);
+      try {
+        const block = view.lineBlockAt(targetLine.from);
+        const currentTop = view.scrollDOM.scrollTop;
+        const currentOffset = Math.max(0, currentTop - block.top);
+        const drift = Math.abs(currentOffset - scroll.anchorOffset);
+        if (drift > 24) {
+          view.scrollDOM.scrollTop = Math.max(
+            0,
+            block.top + scroll.anchorOffset,
+          );
+        }
+      } catch {
+        // Fallback: keep pixel offset
+      }
     });
   }
 }
