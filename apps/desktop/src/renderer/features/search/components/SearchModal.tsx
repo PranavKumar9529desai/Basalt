@@ -372,7 +372,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
                   text="Loading preview…"
                 />
               ) : (
-                <div className="h-full w-full">
+                <div className="absolute inset-0">
                   <DocumentPreview
                     path={selectedMatch.file.path}
                     variant="full"

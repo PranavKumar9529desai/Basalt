@@ -285,8 +285,9 @@
     "deleteToken": "color-mix(in srgb, var(--sat-state-danger) 34%, transparent)"
   },
   "find": {
-    "match": "color-mix(in srgb, var(--sat-accent-fill) 24%, transparent)",
-    "matchActive": "color-mix(in srgb, var(--sat-accent-fill) 44%, transparent)",
-    "matchActiveBorder": "{accent.primary}"
+    "match": "color-mix(in srgb, var(--sat-accent-yellow) 12%, transparent)",
+    "matchActive": "color-mix(in srgb, var(--sat-accent-yellow) 22%, transparent)",
+    "matchActiveBorder": "color-mix(in srgb, var(--sat-accent-yellow) 72%, transparent)",
+    "matchLine": "color-mix(in srgb, var(--sat-surface-4) 32%, transparent)"
   }
 }

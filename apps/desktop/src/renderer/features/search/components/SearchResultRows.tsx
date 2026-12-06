@@ -4,6 +4,26 @@ import { cn } from "@workspace/ui/lib/utils";
 
 import type { FileMatch, Highlight, LineMatch } from "../types";
 
+/** Window a snippet around its first highlight so the hit stays visible in narrow rows. */
+function windowSnippet(
+  text: string,
+  highlights: Highlight[],
+): { text: string; highlights: Highlight[] } {
+  const first = highlights[0];
+  if (!first || first.start <= 36) {
+    return { text, highlights };
+  }
+  const start = Math.max(0, first.start - 24);
+  const prefix = start > 0 ? "…" : "";
+  const shift = prefix.length - start;
+  return {
+    text: `${prefix}${text.slice(start)}`,
+    highlights: highlights
+      .map((h) => ({ start: h.start + shift, end: h.end + shift }))
+      .filter((h) => h.end > prefix.length),
+  };
+}
+
 function HighlightSpans({
   text,
   highlights,
@@ -13,25 +33,29 @@ function HighlightSpans({
   highlights: Highlight[];
   markClassName: string;
 }) {
+  const windowed = useMemo(
+    () => windowSnippet(text, highlights),
+    [text, highlights],
+  );
   const parts: React.ReactNode[] = [];
   let cursor = 0;
-  for (const h of highlights) {
-    const start = Math.max(cursor, Math.min(h.start, text.length));
-    const end = Math.max(start, Math.min(h.end, text.length));
+  for (const h of windowed.highlights) {
+    const start = Math.max(cursor, Math.min(h.start, windowed.text.length));
+    const end = Math.max(start, Math.min(h.end, windowed.text.length));
     if (start > cursor) {
-      parts.push(text.slice(cursor, start));
+      parts.push(windowed.text.slice(cursor, start));
     }
     if (end > start) {
       parts.push(
         <span key={start} className={markClassName}>
-          {text.slice(start, end)}
+          {windowed.text.slice(start, end)}
         </span>,
       );
     }
     cursor = end;
   }
-  if (cursor < text.length) {
-    parts.push(text.slice(cursor));
+  if (cursor < windowed.text.length) {
+    parts.push(windowed.text.slice(cursor));
   }
   return <>{parts}</>;
 }
@@ -160,7 +184,7 @@ export const MatchRow = memo(function MatchRow({
       >
         <span
           className={cn(
-            "w-5 shrink-0 text-right font-mono sat-type-micro tabular-nums text-[var(--sat-text-muted)] transition-opacity duration-100",
+            "w-8 shrink-0 text-right font-mono sat-type-micro tabular-nums text-[var(--sat-text-muted)] transition-opacity duration-100",
             selected ? "opacity-80" : "opacity-50",
           )}
         >

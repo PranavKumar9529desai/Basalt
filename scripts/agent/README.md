@@ -283,6 +283,7 @@ paste frame bytes or base64 into context.
 | `context_menu_open` | renderer | yes | open the editor context menu through the editor's own handler (debug) |
 | `vault_switch` | renderer | yes | switch the active vault through the orchestrated path; returns `{path, switched}` |
 | `graph_open` | renderer | yes | open/activate the Graph leaf through the tab store |
+| `search_modal` | renderer | yes | open or close the Search Vault modal (`{open, query?, selectedIndex?}`) |
 | `quick_switcher` | renderer | yes | open or close the Quick Switcher overlay (`{open, query?}`) |
 | `command_palette` | renderer | yes | open or close the Command Palette overlay (`{open}`) |
 | `command_execute` | renderer | yes | execute a registered command id through `commandService` |

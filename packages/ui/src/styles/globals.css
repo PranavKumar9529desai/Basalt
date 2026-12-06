@@ -312,9 +312,10 @@
   --sat-diff-delete-bg: color-mix(in srgb, var(--sat-state-danger) 14%, transparent);
   --sat-diff-insert-token: color-mix(in srgb, var(--sat-state-success) 34%, transparent);
   --sat-diff-delete-token: color-mix(in srgb, var(--sat-state-danger) 34%, transparent);
-  --sat-find-match: color-mix(in srgb, var(--sat-accent-fill) 24%, transparent);
-  --sat-find-match-active: color-mix(in srgb, var(--sat-accent-fill) 44%, transparent);
-  --sat-find-match-active-border: var(--sat-accent-primary);
+  --sat-find-match: color-mix(in srgb, var(--sat-accent-yellow) 12%, transparent);
+  --sat-find-match-active: color-mix(in srgb, var(--sat-accent-yellow) 22%, transparent);
+  --sat-find-match-active-border: color-mix(in srgb, var(--sat-accent-yellow) 72%, transparent);
+  --sat-find-match-line: color-mix(in srgb, var(--sat-surface-4) 32%, transparent);
   /* shadcn bridge vars */
   --background: var(--sat-surface-1);
   --foreground: var(--sat-text-primary);
@@ -478,7 +479,6 @@
   --sat-callout-bug-border: var(--sat-accent-red);
   --sat-callout-example-border: var(--sat-accent-purple);
   --sat-callout-quote-border: var(--sat-text-muted);
-  --sat-find-match-active-border: var(--sat-accent-primary);
 }
 
 

@@ -1,5 +1,5 @@
 /**
- * App-control tools: `quick_switcher`, `command_palette`, `command_execute`, and `ui_state`.
+ * App-control tools: `search_modal`, `quick_switcher`, `command_palette`, `command_execute`, and `ui_state`.
  */
 import { commandService } from "@workspace/commands";
 import { useCommandPaletteStore, useLightboxStore } from "../../../features/editor";
@@ -13,6 +13,39 @@ import { useTabsStore } from "../../../features/tabs";
 import { useTaskModalStore } from "../../../features/tasks";
 import { useTemplatePickerStore } from "../../../features/templates";
 import { useVaultModalStore } from "../../../features/vault";
+
+export async function searchModal(args: {
+  open?: boolean;
+  query?: string;
+  selectedIndex?: number;
+}): Promise<unknown> {
+  const open = args.open ?? true;
+  const store = useSearchStore.getState();
+  if (open) {
+    const query = args.query ?? "";
+    if (query) {
+      await store.openSearchWithQuery(query);
+    } else if (!store.isSearchOpen) {
+      store.openSearch();
+    }
+    const target =
+      typeof args.selectedIndex === "number" && args.selectedIndex > 0
+        ? Math.floor(args.selectedIndex)
+        : 0;
+    for (let i = 0; i < target; i++) {
+      useSearchStore.getState().searchSelectNext();
+    }
+    const s = useSearchStore.getState();
+    return {
+      open: true,
+      query: s.searchQuery,
+      selectedIndex: s.searchSelectedIndex,
+      totalHits: s.searchTotalHits,
+    };
+  }
+  store.closeSearch();
+  return { open: false, query: "", selectedIndex: 0, totalHits: 0 };
+}
 
 export async function quickSwitcher(args: {
   open?: boolean;

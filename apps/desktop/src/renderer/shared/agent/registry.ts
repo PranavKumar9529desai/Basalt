@@ -36,6 +36,7 @@ import {
   commandExecute,
   commandPalette,
   quickSwitcher,
+  searchModal,
   uiState,
 } from "./tools/appControl";
 import { editorScroll, editorType } from "./tools/editorActions";
@@ -193,6 +194,12 @@ const IMPLEMENTATIONS: Record<string, ToolImpl> = {
       selectWord: typeof args.selectWord === "boolean" ? args.selectWord : undefined,
     }),
   graph_open: () => graphOpen(),
+  search_modal: (args) =>
+    searchModal({
+      open: boolArg(args, "open"),
+      query: stringArg(args, "query") || undefined,
+      selectedIndex: numberArg(args, "selectedIndex"),
+    }),
   quick_switcher: (args) =>
     quickSwitcher({
       open: boolArg(args, "open"),

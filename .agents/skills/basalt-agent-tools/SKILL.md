@@ -68,7 +68,7 @@ command — run it before hand-rolling that loop again.
 
 `app_state`, `ui_state` (open overlays, side dock state/widths, focused element),
 `list_tabs`, `note_open`, `tab_activate`, `tab_close`, `editor_state`,
-`quick_switcher`, `command_palette`, `command_execute` (run any registered command id),
+`search_modal`, `quick_switcher`, `command_palette`, `command_execute` (run any registered command id),
 `vault_fixture` (seed/cleanup deterministic notes under `_agent_fixtures/`),
 `layout_audit` (programmatic horizontal overflow, bleed, zero-size control,
 overlapping row, and line-wrap counts on a named surface),

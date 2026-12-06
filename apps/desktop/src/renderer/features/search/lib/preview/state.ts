@@ -4,7 +4,7 @@
 
 import type { Extension } from "@codemirror/state";
 import { EditorState } from "@codemirror/state";
-import { EditorView } from "@codemirror/view";
+import { EditorView, scrollPastEnd } from "@codemirror/view";
 import { languages } from "@codemirror/language-data";
 import { readingExtensions } from "@workspace/editor";
 import { extensionOf, isMarkdownPath } from "@workspace/ui";
@@ -48,20 +48,19 @@ function makeState(text: string, path: string, deps: PreviewDeps): EditorState {
             border: "none",
             color: "var(--sat-text-muted)",
           },
-          // Matched line: 2px accent left rail, no full-line background slab.
+          // Active match line: subtle elevated wash, no left border bar.
           ".cm-search-match-line": {
-            boxShadow: "inset 2px 0 0 var(--sat-accent-fill)",
+            backgroundColor: "var(--sat-find-match-line)",
           },
-          // Query-hit marks: tight word-hugging pill, primary text stays
-          // readable. Inside a tag pill the pill keeps its own background
-          // and the hit renders as bold accent text — never an opaque block.
+          // Query-hit marks: luminous amber pill with crisp border and bright text.
           ".cm-search-match-inline": {
-            backgroundColor:
-              "color-mix(in srgb, var(--sat-accent-fill) 28%, transparent)",
+            backgroundColor: "var(--sat-find-match-active)",
             color: "var(--sat-text-primary)",
+            border: "1px solid var(--sat-find-match-active-border)",
+            fontWeight: "600",
             borderRadius: "3px",
-            padding: "0 2px",
-            margin: "0 -2px",
+            padding: "0 3px",
+            margin: "0 -1px",
           },
           ".cm-live-tag .cm-search-match-inline": {
             backgroundColor: "transparent",
@@ -71,6 +70,7 @@ function makeState(text: string, path: string, deps: PreviewDeps): EditorState {
         },
         { dark: true },
       ),
+      scrollPastEnd(),
       matchDecoField,
     ],
   });
