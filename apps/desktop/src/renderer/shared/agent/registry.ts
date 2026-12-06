@@ -197,7 +197,7 @@ const IMPLEMENTATIONS: Record<string, ToolImpl> = {
   search_modal: (args) =>
     searchModal({
       open: boolArg(args, "open"),
-      query: stringArg(args, "query") || undefined,
+      query: typeof args.query === "string" ? args.query : undefined,
       selectedIndex: numberArg(args, "selectedIndex"),
     }),
   quick_switcher: (args) =>

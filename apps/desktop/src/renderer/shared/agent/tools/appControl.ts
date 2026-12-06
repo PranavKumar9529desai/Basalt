@@ -22,25 +22,33 @@ export async function searchModal(args: {
   const open = args.open ?? true;
   const store = useSearchStore.getState();
   if (open) {
-    const query = args.query ?? "";
-    if (query) {
-      await store.openSearchWithQuery(query);
+    if (args.query !== undefined) {
+      if (args.query === "") {
+        store.openSearch();
+      } else {
+        await store.openSearchWithQuery(args.query);
+      }
     } else if (!store.isSearchOpen) {
       store.openSearch();
     }
-    const target =
-      typeof args.selectedIndex === "number" && args.selectedIndex > 0
-        ? Math.floor(args.selectedIndex)
-        : 0;
-    for (let i = 0; i < target; i++) {
-      useSearchStore.getState().searchSelectNext();
+    if (typeof args.selectedIndex === "number" && Number.isFinite(args.selectedIndex)) {
+      const results = useSearchStore.getState().searchResults;
+      const totalRows = results.reduce((acc, f) => acc + f.matches.length, 0);
+      const target =
+        totalRows > 0
+          ? Math.max(0, Math.min(Math.floor(args.selectedIndex), totalRows - 1))
+          : 0;
+      useSearchStore.setState({ searchSelectedIndex: 0 });
+      for (let i = 0; i < target; i++) {
+        useSearchStore.getState().searchSelectNext();
+      }
     }
     const s = useSearchStore.getState();
     return {
       open: true,
       query: s.searchQuery,
       selectedIndex: s.searchSelectedIndex,
-      totalHits: s.searchTotalHits,
+      totalHits: s.searchResults.length === 0 ? 0 : s.searchTotalHits,
     };
   }
   store.closeSearch();

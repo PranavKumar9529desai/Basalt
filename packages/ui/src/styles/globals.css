@@ -315,7 +315,7 @@
   --sat-find-match: color-mix(in srgb, var(--sat-accent-yellow) 12%, transparent);
   --sat-find-match-active: color-mix(in srgb, var(--sat-accent-yellow) 22%, transparent);
   --sat-find-match-active-border: color-mix(in srgb, var(--sat-accent-yellow) 72%, transparent);
-  --sat-find-match-line: color-mix(in srgb, var(--sat-surface-4) 32%, transparent);
+  --sat-find-match-line: color-mix(in srgb, var(--sat-text-primary) 5%, transparent);
   /* shadcn bridge vars */
   --background: var(--sat-surface-1);
   --foreground: var(--sat-text-primary);

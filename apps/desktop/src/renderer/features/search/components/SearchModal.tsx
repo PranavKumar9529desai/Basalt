@@ -27,6 +27,7 @@ interface SearchModalProps {
 
 export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
   const isSearchOpen = useSearchStore((s) => s.isSearchOpen);
+  const searchQuery = useSearchStore((s) => s.searchQuery);
   const closeSearch = useSearchStore((s) => s.closeSearch);
   const runSearch = useSearchStore((s) => s.runSearch);
   const searchResults = useSearchStore((s) => s.searchResults);
@@ -129,15 +130,18 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
   }, [selectedMatch?.file.path, previewPath, previewText, loadPreview]);
 
   useEffect(() => {
+    if (!isSearchOpen) return;
+    if (inputRef.current && inputRef.current.value !== searchQuery) {
+      inputRef.current.value = searchQuery;
+    }
+    setActiveQuery(searchQuery);
+  }, [isSearchOpen, searchQuery]);
+
+  useEffect(() => {
     if (isSearchOpen) {
       setTimeout(() => {
         if (inputRef.current) {
           inputRef.current.focus();
-          const currentQuery = useSearchStore.getState().searchQuery;
-          if (inputRef.current.value !== currentQuery) {
-            inputRef.current.value = currentQuery;
-          }
-          setActiveQuery(currentQuery);
         }
       }, 0);
     }
@@ -352,7 +356,7 @@ export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
               aria-live="polite"
               aria-label="Search preview"
               onKeyDown={(e) => handleSearchKeys(e, 2)}
-              className="overflow-y-auto flex-1 min-h-0 relative basalt-slim-scroll focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]"
+              className="overflow-hidden flex-1 min-h-0 relative focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]"
             >
               {previewError ? (
                 <SearchEmptyPane

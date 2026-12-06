@@ -107,22 +107,8 @@ export function PreviewView({
         const v = viewRef.current;
         if (v !== view || !v.scrollDOM.isConnected || !v.state.doc.length) return;
         const target = Math.min(scrollTargetRef.current, v.state.doc.length);
-        v.requestMeasure({
-          read() {
-            const block = v.lineBlockAt(target);
-            return {
-              top: block.top,
-              height: block.height,
-              viewportH: v.scrollDOM.clientHeight,
-            };
-          },
-          write({ top, height, viewportH }) {
-            if (viewportH <= 0) return;
-            v.scrollDOM.scrollTop = Math.max(
-              0,
-              top + height / 2 - viewportH / 2,
-            );
-          },
+        v.dispatch({
+          effects: [EditorView.scrollIntoView(target, { y: "center" })],
         });
       });
     }

@@ -65,6 +65,9 @@ function makeState(text: string, path: string, deps: PreviewDeps): EditorState {
           ".cm-live-tag .cm-search-match-inline": {
             backgroundColor: "transparent",
             color: "inherit",
+            border: "none",
+            padding: "0",
+            margin: "0",
             fontWeight: "700",
           },
         },

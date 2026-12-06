@@ -288,6 +288,6 @@
     "match": "color-mix(in srgb, var(--sat-accent-yellow) 12%, transparent)",
     "matchActive": "color-mix(in srgb, var(--sat-accent-yellow) 22%, transparent)",
     "matchActiveBorder": "color-mix(in srgb, var(--sat-accent-yellow) 72%, transparent)",
-    "matchLine": "color-mix(in srgb, var(--sat-surface-4) 32%, transparent)"
+    "matchLine": "color-mix(in srgb, var(--sat-text-primary) 5%, transparent)"
   }
 }

@@ -9,18 +9,30 @@ function windowSnippet(
   text: string,
   highlights: Highlight[],
 ): { text: string; highlights: Highlight[] } {
-  const first = highlights[0];
+  const valid = highlights
+    .filter((h) => h.start < h.end && h.start < text.length && h.end > 0)
+    .sort((a, b) => a.start - b.start);
+  const first = valid[0];
   if (!first || first.start <= 36) {
-    return { text, highlights };
+    return { text, highlights: valid };
   }
-  const start = Math.max(0, first.start - 24);
+  let start = Math.max(0, first.start - 24);
+  if (start > 0) {
+    const code = text.charCodeAt(start);
+    if (code >= 0xdc00 && code <= 0xdfff) {
+      start -= 1;
+    }
+  }
   const prefix = start > 0 ? "…" : "";
   const shift = prefix.length - start;
   return {
     text: `${prefix}${text.slice(start)}`,
-    highlights: highlights
-      .map((h) => ({ start: h.start + shift, end: h.end + shift }))
-      .filter((h) => h.end > prefix.length),
+    highlights: valid
+      .map((h) => ({
+        start: Math.max(prefix.length, h.start + shift),
+        end: h.end + shift,
+      }))
+      .filter((h) => h.end > h.start),
   };
 }
 
