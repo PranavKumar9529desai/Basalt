@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import {
   CalendarView as CalendarGrid,
   resolveWeekStart,
@@ -17,6 +18,23 @@ export function CalendarView() {
 
   const weekStartSetting = useSetting("calendarWeekStart");
   const showWeekNumbers = useSetting("calendarShowWeekNumbers");
+  const { setYear, setMonth, openDate } = calendar;
+
+  const handleMonthChange = useCallback(
+    (y: number, m: number) => {
+      setYear(y);
+      setMonth(m);
+    },
+    [setYear, setMonth],
+  );
+  const handleSelectDay = useCallback(
+    (date: Date) => void openDate(date),
+    [openDate],
+  );
+  const handleSelectWeek = useCallback(
+    (weekStart: Date) => void openPeriodicNoteAt("weekly", weekStart, openNote),
+    [],
+  );
 
   return (
     <CalendarGrid
@@ -25,14 +43,9 @@ export function CalendarView() {
       activityMap={calendar.activityMap}
       weekStartsOn={resolveWeekStart(weekStartSetting, navigator.language)}
       showWeekNumbers={showWeekNumbers}
-      onMonthChange={(y, m) => {
-        calendar.setYear(y);
-        calendar.setMonth(m);
-      }}
-      onSelectDay={(date) => void calendar.openDate(date)}
-      onSelectWeek={(weekStart) =>
-        void openPeriodicNoteAt("weekly", weekStart, openNote)
-      }
+      onMonthChange={handleMonthChange}
+      onSelectDay={handleSelectDay}
+      onSelectWeek={handleSelectWeek}
     />
   );
 }

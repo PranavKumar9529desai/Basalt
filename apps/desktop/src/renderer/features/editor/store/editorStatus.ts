@@ -19,13 +19,38 @@ export interface EditorStatusStore {
   selectionStats: SelectionStats | null;
   setDocStats: (stats: SelectionStats | null) => void;
   setSelectionStats: (stats: SelectionStats | null) => void;
+  clearStats: () => void;
 }
 
 export const useEditorStatusStore = create<EditorStatusStore>()((set) => ({
   docStats: null,
   selectionStats: null,
-  setDocStats: (stats) => set({ docStats: stats }),
-  setSelectionStats: (stats) => set({ selectionStats: stats }),
+  setDocStats: (stats) =>
+    set((s) =>
+      s.docStats === stats ||
+      (s.docStats !== null &&
+        stats !== null &&
+        s.docStats.words === stats.words &&
+        s.docStats.characters === stats.characters)
+        ? s
+        : { docStats: stats },
+    ),
+  setSelectionStats: (stats) =>
+    set((s) =>
+      s.selectionStats === stats ||
+      (s.selectionStats !== null &&
+        stats !== null &&
+        s.selectionStats.words === stats.words &&
+        s.selectionStats.characters === stats.characters)
+        ? s
+        : { selectionStats: stats },
+    ),
+  clearStats: () =>
+    set((s) =>
+      s.docStats === null && s.selectionStats === null
+        ? s
+        : { docStats: null, selectionStats: null },
+    ),
 }));
 
 /**

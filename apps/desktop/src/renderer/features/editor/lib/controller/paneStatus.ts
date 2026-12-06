@@ -88,10 +88,12 @@ export function publishSelectionStats(
 export function queueDocStats(
   services: ViewServices,
   paneId: string | undefined,
-  text: string,
+  textOrGetter: string | (() => string),
 ): void {
   const update = () => {
     if (!paneIsActive(services, paneId)) return;
+    const text =
+      typeof textOrGetter === "function" ? textOrGetter() : textOrGetter;
     requestDocumentStats(text, (stats) => {
       if (paneIsActive(services, paneId)) useEditorStatusStore.getState().setDocStats(stats);
     });
@@ -108,6 +110,6 @@ export function publishStatusStats(
   applySelection: (state: EditorState) => void,
 ): void {
   if (!paneIsActive(services, paneId)) return;
-  queueDocStats(services, paneId, state.doc.toString());
+  queueDocStats(services, paneId, () => state.doc.toString());
   applySelection(state);
 }

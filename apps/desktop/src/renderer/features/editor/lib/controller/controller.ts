@@ -829,11 +829,11 @@ export class EditorController {
         this.cacheDoc(this.appliedDoc.docKey, this.view.state);
       }
       const outgoingId = this.currentTab.id;
-      queueMicrotask(() => {
+      setTimeout(() => {
         if (this.view) {
           this.services.setTabViewState?.(outgoingId, vs);
         }
-      });
+      }, 0);
     }
     this.currentTab = tab;
   }
@@ -1078,9 +1078,7 @@ export class EditorController {
     // A different note is about to render: clear the counts the status bar
     // showed for the outgoing one so they cannot describe the wrong note.
     if (paneIsActive(this.services, this.paneId)) {
-      const status = useEditorStatusStore.getState();
-      status.setDocStats(null);
-      status.setSelectionStats(null);
+      useEditorStatusStore.getState().clearStats();
     }
     if (outgoing && outgoing !== docKey && this.dirtyDocs.has(outgoing)) {
       if (this.view) this.cacheDoc(outgoing, this.view.state);
@@ -1111,7 +1109,7 @@ export class EditorController {
       this.applyTabViewState(t);
       this.cacheDoc(docKey, view.state);
       benchTrace.mark("view.setState done");
-      queueDocStats(this.services, this.paneId, cached.doc.toString());
+      queueDocStats(this.services, this.paneId, () => cached.doc.toString());
       this.applySelectionStats(cached);
       const conflicted = this.saveCas.hasConflict(docKey);
       this.onConflictChange?.(conflicted);
@@ -1170,12 +1168,13 @@ export class EditorController {
         this.saveCas.markConflict(docKey);
       }
       const effectiveViewState = t.viewState ?? diskPayload.viewState;
+      const doc = Text.of(text.split(/\r\n?|\n/));
       const validated = EditorViewStateAdapter.sanitize(
-        Text.of(text.split("\n")),
+        doc,
         effectiveViewState,
       );
       let state = EditorState.create({
-        doc: text,
+        doc,
         selection:
           !t.line && !t.subpath
             ? EditorSelection.single(

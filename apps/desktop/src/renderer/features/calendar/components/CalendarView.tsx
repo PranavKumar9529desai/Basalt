@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import { memo, useMemo, type ComponentProps } from "react";
 import type { DayButton } from "react-day-picker";
 import {
   Calendar,
@@ -112,7 +112,37 @@ export interface CalendarViewProps {
  * Presentational: all data + actions arrive as props from the shared
  * useCalendar orchestration hook (ADR-011 wiring).
  */
-export function CalendarView({
+function StableWeekNumberHeader() {
+  return (
+    <th className="p-0">
+      <div className="flex h-7 w-8 items-center justify-center sat-type-micro font-semibold text-[var(--sat-text-muted)]">
+        Wk
+      </div>
+    </th>
+  );
+}
+
+const CALENDAR_CLASS_NAMES = {
+  root: "w-full",
+  months: "w-full flex flex-col gap-2",
+  month: "w-full flex flex-col gap-2",
+  month_caption:
+    "h-7 sat-type-compact font-semibold text-[var(--sat-text-primary)] px-7",
+  nav: "h-7",
+  button_previous:
+    "size-6 p-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
+  button_next:
+    "size-6 p-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
+  weekdays:
+    "flex w-full justify-between sat-type-micro text-[var(--sat-text-muted)]",
+  weekday:
+    "flex-1 text-center font-normal uppercase sat-type-micro text-[var(--sat-text-muted)]",
+  week: "flex w-full mt-0.5",
+  day: "flex-1 aspect-square p-0",
+  week_number: "sat-type-micro text-[var(--sat-text-muted)] opacity-60",
+};
+
+export const CalendarView = memo(function CalendarView({
   year,
   month,
   activityMap,
@@ -122,7 +152,40 @@ export function CalendarView({
   onSelectDay,
   onSelectWeek,
 }: CalendarViewProps) {
-  const selectedMonth = new Date(year, month - 1, 1);
+  const selectedMonth = useMemo(() => new Date(year, month - 1, 1), [year, month]);
+  const components = useMemo(
+    () => ({
+      DayButton: (props: ComponentProps<typeof DayButton>) => (
+        <CalendarDay
+          {...props}
+          activity={activityMap[isoKey(props.day.date)]}
+        />
+      ),
+      WeekNumberHeader: StableWeekNumberHeader,
+      WeekNumber: ({
+        week,
+      }: {
+        week: { weekNumber: number; days: Array<{ date: Date }> };
+      }) => (
+        <th className="p-0">
+          <ToolbarIconButton
+            label={`Open weekly note (W${week.weekNumber})`}
+            render={
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                onClick={() => onSelectWeek?.(week.days[0].date)}
+                className="h-7 w-8 p-0 sat-type-micro text-[var(--sat-text-muted)] opacity-60 hover:bg-[var(--sat-surface-3)] hover:opacity-100"
+              >
+                W{week.weekNumber}
+              </Button>
+            }
+          />
+        </th>
+      ),
+    }),
+    [activityMap, onSelectWeek],
+  );
 
   return (
     <div className="flex h-full flex-col overflow-y-auto bg-[var(--sat-surface-2)] p-2">
@@ -137,58 +200,9 @@ export function CalendarView({
         showWeekNumber={showWeekNumbers}
         weekStartsOn={weekStartsOn}
         className="w-full p-0 [--cell-size:1.625rem] [--cell-radius:var(--sat-radius-sm)]"
-        classNames={{
-          root: "w-full",
-          months: "w-full flex flex-col gap-2",
-          month: "w-full flex flex-col gap-2",
-          month_caption:
-            "h-7 sat-type-compact font-semibold text-[var(--sat-text-primary)] px-7",
-          nav: "h-7",
-          button_previous:
-            "size-6 p-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
-          button_next:
-            "size-6 p-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
-          weekdays:
-            "flex w-full justify-between sat-type-micro text-[var(--sat-text-muted)]",
-          weekday:
-            "flex-1 text-center font-normal uppercase sat-type-micro text-[var(--sat-text-muted)]",
-          week: "flex w-full mt-0.5",
-          day: "flex-1 aspect-square p-0",
-          week_number: "sat-type-micro text-[var(--sat-text-muted)] opacity-60",
-        }}
-        components={{
-          DayButton: (props) => (
-            <CalendarDay
-              {...props}
-              activity={activityMap[isoKey(props.day.date)]}
-            />
-          ),
-          WeekNumberHeader: () => (
-            <th className="p-0">
-              <div className="flex h-7 w-8 items-center justify-center sat-type-micro font-semibold text-[var(--sat-text-muted)]">
-                Wk
-              </div>
-            </th>
-          ),
-          WeekNumber: ({ week }) => (
-            <th className="p-0">
-              <ToolbarIconButton
-                label={`Open weekly note (W${week.weekNumber})`}
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    onClick={() => onSelectWeek?.(week.days[0].date)}
-                    className="h-7 w-8 p-0 sat-type-micro text-[var(--sat-text-muted)] opacity-60 hover:bg-[var(--sat-surface-3)] hover:opacity-100"
-                  >
-                    W{week.weekNumber}
-                  </Button>
-                }
-              />
-            </th>
-          ),
-        }}
+        classNames={CALENDAR_CLASS_NAMES}
+        components={components}
       />
     </div>
   );
-}
+});

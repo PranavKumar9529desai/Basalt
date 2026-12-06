@@ -9,6 +9,7 @@ import {
 import type { MarkdownTabViewState } from "../../../tabs/types";
 
 const scrollRestoreTokens = new WeakMap<EditorView, number>();
+const lastKnownScrollTop = new WeakMap<EditorView, number>();
 
 function nextScrollToken(view: EditorView): number {
   const next = (scrollRestoreTokens.get(view) ?? 0) + 1;
@@ -49,6 +50,7 @@ export class EditorViewStateAdapter {
     const scrollTop = view.scrollDOM
       ? Math.max(0, view.scrollDOM.scrollTop)
       : 0;
+    lastKnownScrollTop.set(view, scrollTop);
 
     let anchorLine = 1;
     let anchorOffset = 0;
@@ -177,13 +179,16 @@ export class EditorViewStateAdapter {
   /**
    * Applies a pixel scrollTop synchronously, cancelling any pending
    * dual-anchor verification from a previous tab.
+   * Skips touching `scrollDOM.scrollTop` when the last captured/restored
+   * position is already `top`, avoiding a forced synchronous layout read
+   * immediately after `view.setState()`.
    */
   static restoreScrollTop(view: EditorView, top: number): void {
     if (!view.scrollDOM) return;
     nextScrollToken(view);
-    if (view.scrollDOM.scrollTop !== top) {
-      view.scrollDOM.scrollTop = top;
-    }
+    if (lastKnownScrollTop.get(view) === top) return;
+    view.scrollDOM.scrollTop = top;
+    lastKnownScrollTop.set(view, top);
   }
 
   /**
@@ -198,8 +203,9 @@ export class EditorViewStateAdapter {
     if (!view.scrollDOM) return;
 
     const token = nextScrollToken(view);
-    if (view.scrollDOM.scrollTop !== scroll.top) {
+    if (lastKnownScrollTop.get(view) !== scroll.top) {
       view.scrollDOM.scrollTop = scroll.top;
+      lastKnownScrollTop.set(view, scroll.top);
     }
 
     if (

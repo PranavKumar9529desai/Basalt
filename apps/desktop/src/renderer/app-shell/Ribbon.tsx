@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { commandService } from "@workspace/commands";
 import { BasaltMark } from "@workspace/ui/components/brand";
 import { Icon, BacklinksViewIcon, CalendarViewIcon, CanvasViewIcon, GraphViewIcon, TagsViewIcon } from "@workspace/ui/components/icons";
@@ -9,30 +10,27 @@ import { useTabsStore } from "../features/tabs";
 import { isMacPlatform } from "./WindowControls";
 import { DockToggleIcon } from "./DockControl";
 
-export function Ribbon() {
+export const Ribbon = memo(function Ribbon() {
   const openSearch = useSearchStore((s) => s.openSearch);
   const openSettings = useSettingsModalStore((s) => s.open);
   const openGraph = useTabsStore((s) => s.openView);
   const leftCollapsed = useTabsStore((s) => s.docks.left?.collapsed ?? false);
-  const rightDock = useTabsStore((s) => s.docks.right);
-  const dockSetCollapsed = useTabsStore((s) => s.dockSetCollapsed);
-  const dockOpenView = useTabsStore((s) => s.dockOpenView);
-  const dockOpen = !leftCollapsed;
-  const onToggleDock = () => dockSetCollapsed("left", !leftCollapsed);
-  const rightCollapsed = rightDock?.collapsed ?? true;
-
-  // Active right-dock view (e.g. "tags", "backlinks", "calendar") — the
-  // ribbon highlights the item matching it, and re-clicking it collapses
-  // the dock (Obsidian parity). Structural: derives viewType from the
-  // dock's own activeTabId, never from a hardcoded view name.
-  const activeRightViewType = (() => {
-    if (rightCollapsed || !rightDock) return null;
+  const rightCollapsed = useTabsStore((s) => s.docks.right?.collapsed ?? true);
+  // Active right-dock view (e.g. "tags", "backlinks", "calendar") — narrow
+  // primitive selector so unrelated dock changes don't re-render the ribbon.
+  const activeRightViewType = useTabsStore((s) => {
+    const rightDock = s.docks.right;
+    if (!rightDock || rightDock.collapsed) return null;
     for (const group of rightDock.groups) {
       const tab = group.activeTabId ? rightDock.tabs[group.activeTabId] : null;
       if (tab) return tab.viewType;
     }
     return null;
-  })();
+  });
+  const dockSetCollapsed = useTabsStore((s) => s.dockSetCollapsed);
+  const dockOpenView = useTabsStore((s) => s.dockOpenView);
+  const dockOpen = !leftCollapsed;
+  const onToggleDock = () => dockSetCollapsed("left", !leftCollapsed);
   const toggleRightDockView = (viewType: "backlinks" | "tags" | "calendar") => {
     if (!rightCollapsed && activeRightViewType === viewType) {
       dockSetCollapsed("right", true);
@@ -157,4 +155,4 @@ export function Ribbon() {
       activeId={activeId}
     />
   );
-}
+});

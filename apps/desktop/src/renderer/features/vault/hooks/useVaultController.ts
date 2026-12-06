@@ -21,7 +21,6 @@ import type { CopyAsFormat } from "../lib/copyActions";
 import { parseInlineName, resolveRenameName } from "../lib/names";
 import { parentContextFor } from "../lib/parentContext";
 import type { RenameTarget, VaultNoteController } from "../lib/types";
-import { useVaultNode } from "./useVaultNode";
 import { findVaultNode } from "../lib/findNode";
 
 
@@ -122,19 +121,17 @@ export function useVaultController(
   } = options;
 
   const [focusedNode, setFocusedNode] = useState<FlatTreeNode | null>(null);
-  const indexedNode = useVaultNode(editor.selected?.path);
-  const selectedNode = useMemo(
-    () =>
-      indexedNode ?? treeNodes.find((n) => n.path === editor.selected?.path),
-    [indexedNode, treeNodes, editor.selected],
-  );
   const deriveParentContext = useCallback(
     (target?: FlatTreeNode) => {
+      const selectedPath = editor.selected?.path;
+      const selectedNode = selectedPath
+        ? findVaultNode(selectedPath, treeNodes)
+        : undefined;
       const node = target ?? focusedNode ?? selectedNode;
       if (!node) return { parentPath: "", depth: 0 };
       return parentContextFor(node);
     },
-    [focusedNode, selectedNode],
+    [focusedNode, editor, treeNodes],
   );
 
   const deriveParentContextFromMenuTarget = useCallback(() => {

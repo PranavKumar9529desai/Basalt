@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useDeferredValue, useMemo } from "react";
+import { Suspense, useCallback, useMemo } from "react";
 import {
   FileTreeContextMenu,
   FileTreeSkeleton,
@@ -24,7 +24,7 @@ import {
   openNote,
   renameEntry,
 } from "../../shared/actions/workspaceActions";
-import { useActiveNote } from "../../shared/hooks/useActiveNote";
+import { getActiveNote } from "../../shared/hooks/useActiveNote";
 import { switchVaultOrchestrated } from "../../shared/session";
 import { FileExplorerToolbar } from "./FileExplorerToolbar";
 import { FileTreeContainer } from "./FileTreeContainer";
@@ -43,10 +43,6 @@ export function FileExplorerView() {
     refreshTree,
   } = useVaultTree();
   const vaultPath = useViewServices().vaultPath;
-  const leftDockCollapsed = useTabsStore(
-    (s) => s.docks.left?.collapsed ?? false,
-  );
-  const activeNote = useDeferredValue(useActiveNote(!leftDockCollapsed));
   const closeTab = useTabsStore((s) => s.closeTab);
   const mutations = useVaultMutations({
     onSwitchVault: switchVaultOrchestrated,
@@ -74,13 +70,14 @@ export function FileExplorerView() {
 
   const editor = useMemo(
     () => ({
-      selected: activeNote
-        ? { name: activeNote.name, path: activeNote.path }
-        : null,
+      get selected() {
+        const active = getActiveNote();
+        return active ? { name: active.name, path: active.path } : null;
+      },
       loadNote,
       closeNote,
     }),
-    [activeNote, loadNote, closeNote],
+    [loadNote, closeNote],
   );
 
   const onFileOpen = useCallback((node: FlatTreeNode, mode: LeafMode) => {
