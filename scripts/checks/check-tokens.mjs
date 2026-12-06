@@ -34,6 +34,7 @@ const EXTENSIONS = new Set([".ts", ".tsx", ".css"]);
 const SKIP_DIRS = new Set([
   "node_modules",
   "dist",
+  "dist-bench",
   "dist-packages",
   "target",
   ".git",

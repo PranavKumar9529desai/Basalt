@@ -1,0 +1,13 @@
+extends: ./electron-builder.yml
+files:
+  - "!dist/renderer/**/*"
+  - dist/main/**/*
+  - dist/preload/**/*
+  - dist/core/**/*
+  - from: dist-bench/renderer
+    to: dist/renderer
+  - package.json
+  - "!node_modules/**/*"
+linux:
+  target:
+    - dir

@@ -38,7 +38,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 /** V8 flag requested through `BASALT_V8_FLAGS`; main applies it as the
  *  `js-flags` switch before `ready` so renderer `global.gc()` is available to
@@ -68,6 +68,8 @@ type Cli = {
   tiers: string[];
   /** Milliseconds to wait for a slow suite (canvas is >900 s at 1000 cards). */
   benchTimeoutMs: number;
+  /** Inactivity watchdog per phase/tier heartbeat (0 disables). */
+  phaseTimeoutMs: number;
   /** Report file watched for completion; the summary unless a surface writes its own. */
   reportFile: string;
   gc: boolean;
@@ -136,6 +138,7 @@ function parseCli(): Cli {
     bench: get("bench") ?? null,
     tiers: getAll("tier"),
     benchTimeoutMs: Number(get("bench-timeout") ?? 900_000),
+    phaseTimeoutMs: Number(get("phase-timeout") ?? 60_000),
     reportFile: get("report-file") ?? DEFAULT_REPORT_FILE,
     gc: !argv.includes("--no-gc"),
     keep: argv.includes("--keep"),
@@ -336,10 +339,21 @@ async function collectGarbage(cdp: Cdp) {
   await sleep(1000);
 }
 
-/** Blocks until the spawned app's own stdout matches `pattern`. */
+function tailLog(path: string, lines = 20): string {
+  try {
+    const content = readFileSync(path, "utf8").trimEnd();
+    if (!content) return "(empty app.log)";
+    return content.split("\n").slice(-lines).join("\n");
+  } catch {
+    return "(app.log unreadable)";
+  }
+}
+
+/** Blocks until the spawned app's own stdout matches `pattern` or it exits. */
 async function waitForLog(
   path: string,
   pattern: RegExp,
+  proc: { exitCode: number | null },
   timeoutMs = 900_000,
 ): Promise<void> {
   const start = Date.now();
@@ -347,9 +361,14 @@ async function waitForLog(
     try {
       if (pattern.test(readFileSync(path, "utf8"))) return;
     } catch {}
+    if (proc.exitCode !== null) {
+      throw new Error(
+        `app exited (${proc.exitCode}) before log pattern ${pattern}\n${tailLog(path)}`,
+      );
+    }
     await sleep(250);
   }
-  throw new Error(`log pattern ${pattern} not seen in ${path}`);
+  throw new Error(`log pattern ${pattern} not seen in ${path}\n${tailLog(path)}`);
 }
 
 async function fetchProcessRoles(port: number): Promise<Map<number, string>> {
@@ -370,6 +389,29 @@ async function fetchProcessRoles(port: number): Promise<Map<number, string>> {
 }
 
 async function openFirstNote(cdp: Cdp): Promise<boolean> {
+  const openedViaAgent = await cdp
+    .evaluate<boolean>(`(async () => {
+      const agent = window.__basaltAgent;
+      if (!agent || typeof agent.call !== "function") return false;
+      for (const q of ["Bench", "Welcome", "a", "e", ""]) {
+        const res = await agent.call("search", { query: q, limit: 1 });
+        const hits = Array.isArray(res?.data?.results) ? res.data.results : [];
+        if (hits.length > 0 && hits[0]?.path) {
+          const opened = await agent.call("note_open", { path: hits[0].path });
+          if (opened?.ok) return true;
+        }
+      }
+      return false;
+    })()`)
+    .catch(() => false);
+  if (openedViaAgent) {
+    await sleep(300);
+    const editors = await cdp.evaluate<number>(
+      "document.querySelectorAll('.cm-editor').length",
+    );
+    if ((editors ?? 0) > 0) return true;
+  }
+
   await cdp.send("Input.dispatchKeyEvent", {
     type: "keyDown",
     modifiers: 2,
@@ -536,6 +578,21 @@ async function main() {
     stderr: appLogFd,
   });
   const rootPid = proc.pid;
+  const killProcessGroup = () => {
+    try {
+      process.kill(-rootPid, "SIGTERM");
+    } catch {
+      try {
+        proc.kill();
+      } catch {}
+    }
+  };
+  const onSignal = (sig: NodeJS.Signals) => {
+    killProcessGroup();
+    process.exit(sig === "SIGINT" ? 130 : 143);
+  };
+  process.once("SIGINT", onSignal);
+  process.once("SIGTERM", onSignal);
   const startedAt = new Date().toISOString();
   console.log(`[memory] launched ${cli.label} pid=${rootPid} vault=${vault}`);
   if (cli.args.length) {
@@ -555,7 +612,7 @@ async function main() {
 
     if (cli.waitLog) {
       console.log(`[memory] waiting for app log: /${cli.waitLog}/`);
-      await waitForLog(appLog, new RegExp(cli.waitLog, "m"));
+      await waitForLog(appLog, new RegExp(cli.waitLog, "m"), proc);
       console.log("[memory] app log marker seen");
     }
 
@@ -616,15 +673,45 @@ async function main() {
           `app exited (${benchOutcome.slice("exit:".length)}) while benchmark ${cli.bench} was starting`,
         );
       }
-      const deadline = Date.now() + cli.benchTimeoutMs;
+      const benchLaunchAt = Date.now();
+      const deadline = benchLaunchAt + cli.benchTimeoutMs;
+      const progressPath = join(dirname(watchedPath), "bench-progress.json");
+      let lastProgressAt = benchLaunchAt;
+      let lastProgressSeq = -1;
+      let lastProgressState: {
+        surface?: string | null;
+        tier?: string | null;
+        phase?: string | null;
+        event?: string;
+      } = {};
       let finished = false;
       while (Date.now() < deadline) {
-        await sleep(2000);
+        await sleep(1000);
         if (proc.exitCode !== null) {
           throw new Error(
-            `app exited (${proc.exitCode}) before benchmark ${cli.bench} wrote its report`,
+            `app exited (${proc.exitCode}) before benchmark ${cli.bench} wrote its report\n${tailLog(appLog)}`,
           );
         }
+        try {
+          const pStat = statSync(progressPath);
+          if (pStat.mtimeMs >= benchLaunchAt - 500) {
+            const parsed = JSON.parse(readFileSync(progressPath, "utf8")) as {
+              seq?: number;
+              event?: string;
+              surface?: string | null;
+              tier?: string | null;
+              phase?: string | null;
+            };
+            if (typeof parsed.seq === "number" && parsed.seq !== lastProgressSeq) {
+              lastProgressSeq = parsed.seq;
+              lastProgressAt = Date.now();
+              lastProgressState = parsed;
+              console.log(
+                `[memory] progress surface=${parsed.surface ?? "?"} tier=${parsed.tier ?? "-"} phase=${parsed.phase ?? "-"} event=${parsed.event ?? "?"}`,
+              );
+            }
+          }
+        } catch {}
         let mtime = 0;
         try {
           mtime = statSync(watchedPath).mtimeMs;
@@ -632,6 +719,19 @@ async function main() {
         if (mtime > benchBefore) {
           finished = true;
           break;
+        }
+        if (
+          cli.phaseTimeoutMs > 0 &&
+          Date.now() - lastProgressAt > cli.phaseTimeoutMs
+        ) {
+          const stalledFor = Math.round((Date.now() - lastProgressAt) / 1000);
+          throw new Error(
+            `benchmark ${cli.bench} stalled for ${stalledFor}s ` +
+              `(surface=${lastProgressState.surface ?? "?"}, ` +
+              `tier=${lastProgressState.tier ?? "-"}, ` +
+              `phase=${lastProgressState.phase ?? "-"}, ` +
+              `lastEvent=${lastProgressState.event ?? "none"})\n${tailLog(appLog)}`,
+          );
         }
       }
       if (!finished) {
@@ -774,18 +874,14 @@ async function main() {
     // exited clean with no report. Re-throw after cleanup instead.
     failure = err;
   } finally {
+    process.removeListener("SIGINT", onSignal);
+    process.removeListener("SIGTERM", onSignal);
     try {
       closeSync(appLogFd);
     } catch {}
     cdp?.ws.close();
     if (!cli.keep) {
-      try {
-        process.kill(-rootPid, "SIGTERM");
-      } catch {
-        try {
-          proc.kill();
-        } catch {}
-      }
+      killProcessGroup();
       await sleep(1000);
     }
   }

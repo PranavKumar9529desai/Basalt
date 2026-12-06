@@ -211,7 +211,13 @@ async function bootApplication() {
   // `src/main` directory, which does not exist on an installed machine.
   // `app.getAppPath()` is the asar root in a packaged build, and the Vite
   // build's output root in dev — the same base `loadFile` used before.
-  const rendererRoot = path.join(app.getAppPath(), 'dist/renderer');
+  const rendererSubdir =
+    !app.isPackaged &&
+    (process.env.VITE_BENCH === '1') &&
+    fs.existsSync(path.join(app.getAppPath(), 'dist-bench/renderer/index.html'))
+      ? 'dist-bench/renderer'
+      : 'dist/renderer';
+  const rendererRoot = path.join(app.getAppPath(), rendererSubdir);
   setupAppProtocol(rendererRoot);
   // Sandboxed widgets: `frame-ancestors` names the app origin in production and
   // the Vite origin in dev, since the widget is framed by whichever document is

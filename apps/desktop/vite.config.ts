@@ -130,9 +130,11 @@ export default defineConfig(async ({ command, mode }) => {
     },
 
     build: {
-      // Emitted into the package's own `dist/`, next to `dist/main` and
-      // `dist/preload`, so electron-builder ships `dist/**` unchanged.
-      outDir: fileURLToPath(new URL("./dist/renderer", import.meta.url)),
+      // Emitted into `dist-bench/renderer` for VITE_BENCH=1 so benchmark
+      // builds never overwrite `dist/renderer` or break production chunk tests.
+      outDir: fileURLToPath(
+        new URL(benchBuild ? "./dist-bench/renderer" : "./dist/renderer", import.meta.url),
+      ),
       emptyOutDir: true,
       // Off: measured on the Chromium-152 webview 2026-10-10, interleaved 3+3
       // A/B, no difference in `nav: responseEnd -> js_entry` (229.7 vs 229.4 ms)

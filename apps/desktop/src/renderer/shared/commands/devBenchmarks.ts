@@ -117,14 +117,47 @@ export async function runBenchSuite(
   };
 
   let currentEntryId: string | null = null;
+  let currentTier: string | null = null;
+  let currentPhase: string | null = null;
+  let progressSeq = 0;
+  const emitProgressFile = (
+    event: string,
+    surface: string | null,
+    tier: string | null,
+    phase: string | null,
+  ) => {
+    progressSeq += 1;
+    enqueueReport(
+      "bench-progress.json",
+      JSON.stringify({
+        seq: progressSeq,
+        event,
+        surface,
+        tier,
+        phase,
+        updatedAt: new Date().toISOString(),
+      }),
+    );
+  };
   const host = new DesktopBenchHost({
     onEntryBegin: (entry) => {
       currentEntryId = entry.id;
+      currentTier = null;
+      currentPhase = null;
+      emitProgressFile("surface-start", entry.id, null, null);
       resolveActiveController()?.io.setStatus(`Bench ${entry.name} running…`);
     },
     onEntryFinish: (id) => flushSurfaceTrace(id),
   });
   const onProgress = (update: ProgressUpdate) => {
+    if (update.tier !== undefined) currentTier = update.tier;
+    if (update.phase !== undefined) currentPhase = update.phase;
+    emitProgressFile(
+      update.event,
+      currentEntryId,
+      update.tier ?? currentTier,
+      update.phase ?? currentPhase,
+    );
     if (update.event !== "phase-end" || !update.row || !currentEntryId) return;
     const id = currentEntryId;
     const rows = partials.get(id) ?? [];
@@ -138,6 +171,7 @@ export async function runBenchSuite(
     );
   };
 
+  emitProgressFile("session-start", entries[0]?.id ?? null, null, null);
   const session = new BenchmarkSession(benchServices, {
     environment: host,
     onProgress,

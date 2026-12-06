@@ -14,6 +14,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
     "build:renderer": "tsc --noEmit && vite build && bun ../../scripts/agent/check-docs.ts --bundle",
+    "build:renderer:bench": "tsc --noEmit && vite build",
     "build:main": "bun build src/main/index.ts --target=node --format=cjs --outfile=dist/main/index.cjs --external=electron",
     "build:preload": "bun build src/preload/index.ts --target=node --format=cjs --outfile=dist/preload/index.cjs --external=electron",
     "build:host": "bun run build:main && bun run build:preload && bun run build:core",
@@ -25,6 +26,7 @@
     "build:bench:host": "bun run build:bench:main && bun run build:prod:preload && bun run build:prod:core",
     "package": "electron-builder",
     "package:linux": "electron-builder --linux AppImage",
+    "package:linux:bench": "electron-builder --config electron-builder.bench.yml --linux dir",
     "package:deb": "electron-builder --linux deb",
     "build:core": "bun build src/core/index.ts --target=node --format=cjs --outfile=dist/core/index.cjs --external=electron",
     "build:prod:core": "bun build src/core/index.ts --target=node --format=cjs --outfile=dist/core/index.cjs --external=electron --minify"

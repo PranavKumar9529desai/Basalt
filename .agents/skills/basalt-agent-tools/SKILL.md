@@ -6,7 +6,10 @@ description: "Inspect and control the running Basalt app from a terminal: agent:
 # Driving the running app with agent tools
 
 The app exposes named tools over the DevTools port. Use them instead of writing
-CDP code. Full contract: `scripts/agent/README.md`.
+CDP code. Full contract: `scripts/agent/README.md`. Both `dev` and `VITE_BENCH=1`
+packaged builds expose `window.__basaltAgent`; isolate failing benchmark surfaces
+with `agent:dev` / `agent:call` or `bench:prod -- --bench <surface> --tier <id>`
+after checking `bun run bench:doctor` (see `scripts/bench/README.md`).
 
 ## When to use this
 

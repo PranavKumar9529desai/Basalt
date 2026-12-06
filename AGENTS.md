@@ -16,6 +16,7 @@
 | file layout / where a module belongs | [`docs/conventions/file-org.md`](./docs/conventions/file-org.md) |
 | path or format helpers | [`docs/conventions/shared-utils.md`](./docs/conventions/shared-utils.md) |
 | tests | [`docs/conventions/testing.md`](./docs/conventions/testing.md) |
+| running packaged benchmarks / 25k vaults | [`scripts/bench/README.md`](./scripts/bench/README.md) |
 | performance work / falsification probes | [`docs/conventions/performance-work.md`](./docs/conventions/performance-work.md) |
 | naming a concept, domain vocabulary | [`GLOSSARY.md`](./GLOSSARY.md) |
 | dev instances / agent runtime modes | [`docs/conventions/agent-runtime-modes.md`](./docs/conventions/agent-runtime-modes.md) |
@@ -47,6 +48,12 @@ bun run lint:rust              # cargo clippy -D warnings + cargo test
 cd apps/desktop && bun run typecheck
 bun run build:debug:quick      # fast debug build
 bun run build:debug:quick:bench  # same, with benchmark commands (VITE_BENCH=1)
+bun run build:bench            # unpacked VITE_BENCH=1 packaged binary
+bun run build:bench:fast       # fast TS/renderer refresh for bench binary
+bun run bench:doctor           # pre-flight check for packaged bench runs
+bun run bench:prod             # run packaged bench (25k vault, phase watchdog)
+bun run bench:editor-isolation # canonical 25k editor-isolation archive run
+bun run bench:scorecard        # paired scorecard generator/checker
 bun run build:app              # production build (release Rust + Linux package)
 bun run build:wasm             # graph_sim + frontmatter WASM
 bun run agent:doctor           # is the agent tool layer usable?
@@ -88,7 +95,7 @@ Full rules and examples: [`CONVENTIONS.md`](./CONVENTIONS.md) §5 and [`docs/con
 ## 6. Performance
 
 - Heavy compute (parsing, search, indexing) → Rust in `crates/`. Virtualize long lists. Batch `invoke()` calls. Lazy-load non-critical panels.
-- Benchmark and compare at ≥25k notes; small-vault numbers are not evidence.
+- Benchmark and compare at ≥25k notes (`bun run bench:prod`, `scripts/bench/fixture-vault.ts`); small-vault numbers are not evidence.
 - Note switching never awaits disk writes, indexing, or redb syncs — write-behind cache. Analytical queries reject terms under 3 characters and bound disk scans.
 - Editor slowness: palette commands `dev:watchdog`, `dev:watchdog-report`, `dev:editor-benchmark`, `dev:editor-benchmark-isolation` (registered in `shared/commands/devBenchmarks.ts`).
 
