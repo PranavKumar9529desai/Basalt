@@ -3,8 +3,9 @@
 **Decision (TL;DR):** Split workspace and interior state into four strict tiers—Rust canonical engine (`WorkspaceDb` + Moka caches + Rust-sorted zero-I/O vault tree + Moka-backed async link queries + fused `open_note_bundle`), headless `DisposableStore`-backed `WorkspaceRuntime` (with app-lifetime theme sync and process-static `WorkbenchServices`/`pickerServices`), scoped per-leaf vanilla Zustand stores via static React Context DI (TkDodo pattern, unifying Graph onto `TabModel.viewState`), and outside-React 60fps engines—while renaming `WorkspaceShell`/`WorkspaceLayout` to `AppShell`/`Workspace` and deleting all shallow pass-through layers (`ws`, `useWorkspace`, `usePublishVaultUi`, `workspacePort`, `useGraphPersistedStatesStore`, dead `ThemeContext`).
 
 - **Date:** 2026-12-06
-- **Status:** proposed
+- **Status:** accepted
 - **Cost claims:** yes
+- **Verification archive:** docs/benchmarks/2026-12-06-adr-0126-25k/
 - **Implementation spec:** [`docs/workspace-state-architecture-spec.md`](../../workspace-state-architecture-spec.md)
 - **Supersedes / refines:** ADR-0077 (`WorkspaceShell` naming & shell-mounted persistence), ADR-0056 (`workspace_snapshot` + `file_view_state` single Rust/TS persistence seam)
 
