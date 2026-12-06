@@ -5,6 +5,7 @@ import type {
   LegacyFlatPane,
   TabId,
   TabModel,
+  TabRuntimeState,
   PaneId,
   LayoutNode,
   TabGroup,
@@ -26,7 +27,7 @@ import {
   healLayoutTree,
 } from "../lib/layoutTree";
 import { restoredViewType } from "../lib/restoreViewType";
-import { createEmptyTabModel } from "../lib/emptyTab";
+import { createEmptyTabModel, createEmptyTabRuntime } from "../lib/emptyTab";
 import { newTabId } from "../lib/ids";
 import { HISTORY_LIMIT } from "../lib/tabEntry";
 
@@ -117,13 +118,7 @@ function hydrateTab(tab: SerializedTab, clearViewPins: boolean): TabModel {
       clearViewPins && tab.path.startsWith("view://")
         ? false
         : tab.isPinned === true,
-    // Dirty state lives in the working-copy registry (ADR-090), not the
-    // workspace snapshot; the controller replants it after hydration.
-    isDirty: false,
     createdAt: tab.createdAt,
-    // MRU is session-only: a restored workspace starts with no active time
-    // and the first tab/pane focus re-establishes it.
-    lastAccessedAt: 0,
     history,
     historyIndex,
     viewState: tab.viewState,
@@ -132,14 +127,22 @@ function hydrateTab(tab: SerializedTab, clearViewPins: boolean): TabModel {
 
 /** Deferred marks every tab the user cannot currently see (Obsidian mounts
  * only visible leaves); hidden tabs mount on activation. */
-function markDeferred(root: LayoutNode, tabs: Record<TabId, TabModel>): void {
+function buildInitialRuntime(
+  root: LayoutNode,
+  tabs: Record<TabId, TabModel>,
+): Record<TabId, TabRuntimeState> {
   const visible = new Set<TabId>();
   for (const leaf of collectLeaves(root)) {
     if (leaf.tabGroup.activeTabId) visible.add(leaf.tabGroup.activeTabId);
   }
-  for (const tab of Object.values(tabs)) {
-    tab.isDeferred = !visible.has(tab.id);
+  const runtime: Record<TabId, TabRuntimeState> = {};
+  for (const id of Object.keys(tabs) as TabId[]) {
+    runtime[id] = {
+      ...createEmptyTabRuntime(0),
+      isDeferred: !visible.has(id),
+    };
   }
+  return runtime;
 }
 
 export interface PersistenceSlice {
@@ -153,7 +156,7 @@ export const createPersistenceSlice: StateCreator<
   [],
   PersistenceSlice
 > = (set, get) => ({
-  toWorkspaceSnapshot: () => {
+  toWorkspaceSnapshot: (harvestedViewStates) => {
     const state = get();
     const serializedTabs = Object.values(state.tabs).map((tab) => ({
       id: tab.id,
@@ -165,7 +168,9 @@ export const createPersistenceSlice: StateCreator<
       createdAt: tab.createdAt,
       history: tab.history,
       historyIndex: tab.historyIndex,
-      viewState: tab.viewState,
+      viewState:
+        (harvestedViewStates?.[tab.id] as TabModel["viewState"] | undefined) ??
+        tab.viewState,
     }));
 
     const docks: Partial<Record<"left" | "right", SerializedDockState>> = {};
@@ -251,8 +256,13 @@ export const createPersistenceSlice: StateCreator<
           ? snapshot.activePaneId
           : (collectLeaves(root)[0]?.id ?? (ROOT_PANE_ID as PaneId));
 
-      markDeferred(root, prunedTabs);
-      set({ tabs: prunedTabs, root, activePaneId, docks });
+      set({
+        tabs: prunedTabs,
+        tabRuntime: buildInitialRuntime(root, prunedTabs),
+        root,
+        activePaneId,
+        docks,
+      });
       return;
     }
 
@@ -281,10 +291,10 @@ export const createPersistenceSlice: StateCreator<
     const leaf = createLeaf(tabIds);
     leaf.tabGroup.activeTabId = pane.activeTabId;
     const root = withEmptyLeaves(leaf, tabs);
-    markDeferred(root, tabs);
 
     set({
       tabs,
+      tabRuntime: buildInitialRuntime(root, tabs),
       root,
       activePaneId: root.id,
       docks,

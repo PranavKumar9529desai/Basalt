@@ -11,7 +11,11 @@ import {
 import { listTemplateNames } from "./templateNames";
 import { expandTemplate } from "./expand-template";
 import { splitTemplateFrontmatter } from "./split-frontmatter";
-import { rankTemplatesByRecents, useTemplatePickerStore } from "../store";
+import {
+  rankTemplatesByRecents,
+  useTemplatePickerStore,
+  useTemplateRecentsStore,
+} from "../store";
 
 /**
  * Read a template and insert its expanded content into the active editor.
@@ -24,7 +28,7 @@ import { rankTemplatesByRecents, useTemplatePickerStore } from "../store";
  * the body is inserted at the cursor.
  */
 export async function insertTemplate(name: string): Promise<void> {
-  useTemplatePickerStore.getState().recordRecent(name);
+  useTemplateRecentsStore.getState().recordRecent(name);
   const view = findActiveMarkdownEditor();
   if (!view) return; // nothing to insert into — command stays silent
 
@@ -73,7 +77,7 @@ export function createTemplatePaletteStep(): CommandPaletteStep {
     emptyText: "No templates found.",
     loadItems: async () => {
       const names = await listTemplateNames();
-      const recents = useTemplatePickerStore.getState().recentTemplates;
+      const recents = useTemplateRecentsStore.getState().recentTemplates;
       const recentSet = new Set(recents.filter((n) => names.includes(n)));
       const sorted = rankTemplatesByRecents(names, recents);
 

@@ -4,15 +4,16 @@ use crate::commands::args::{
     ApplyObsidianImportArgs, BookmarksArgs, CalendarActivityArgs, CanvasAnchorArgs, ContentArgs,
     CopyAttachmentFromPathArgs, CountResult, CreateBaseItemArgs, CreateEntryArgs,
     CreateNewVaultArgs, DevConsoleArgs, DiffRecoveryArgs, DispatchPluginEventArgs, EmptyArgs,
-    EnabledArgs, ExpectedGenerationArgs, FinalizeDeletePathsArgs, IdArgs, JsonValue, LineArgs,
+    EnabledArgs, ExpectedGenerationArgs, FinalizeDeletePathsArgs, GetVaultTreeArgs, IdArgs,
+    JsonValue, LineArgs,
     MaterializePasteArtifactArgs, MaterializePasteAssetsArgs, MovePathsArgs, NameArgs,
     NormalizePasteArgs, NormalizePasteResult, OpenDailyNoteArgs, ParentArgs, PasteArtifact,
     PasteArtifactResult,
     PasteAsset, PasteIsland, PasteLane, PatchBaseArgs, PathArgs, PathsArgs, PlanObsidianImportArgs,
     PluginUiPromptResultArgs, PrefixArgs, QueryArgs, RecoveryVersionArgs, RenamePathArgs,
     RunBaseArgs, RunPluginCommandArgs, SaveAttachmentArgs, SaveCalendarArgs, SaveDrawingArgs,
-    SaveFileMementoArgs, SaveKanbanArgs, SaveNamedWorkspaceArgs, SaveNoteArgs,
-    SaveNoteWithRevArgs, SaveWorkspaceSnapshotArgs, SearchContentArgs, SearchFilesArgs,
+    SaveFileViewStateArgs, SaveKanbanArgs, SaveNamedWorkspaceArgs, SaveNoteArgs,
+    SaveNoteWithRevArgs, SaveWorkspaceStateArgs, SearchContentArgs, SearchFilesArgs,
     SerializeDrawingArgs, SetSettingArgs, SetSnippetEnabledArgs, SuccessResult, SuggestArgs,
     TagDeleteArgs, TagNotesArgs, TagRenameArgs, ToggleTaskArgs, WriteDevReportArgs,
 };
@@ -96,15 +97,19 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     sync_unit_ep!("flush_recovery_snapshots", usize, commands::flush_recovery_snapshots),
     sync_unit_ep!("get_asset_audit", basalt_vault::AssetAuditReport, commands::get_asset_audit),
     sync_unit_ep!("get_assets", Vec<basalt_types::AssetInfo>, commands::get_assets),
-    sync_ep!("get_backlinks", PathArgs, Vec<basalt_vault::BacklinkContext>, |st, a| commands::get_backlinks(a.path, st)),
+    async_ep!("get_backlinks", PathArgs, Vec<basalt_vault::BacklinkContext>, |st, a| {
+        commands::get_backlinks_async(a.path, st)
+    }),
     sync_unit_ep!("get_clock_anchor", commands::dev::ClockAnchor, |_st| {
         Ok::<_, crate::error::AppError>(commands::get_clock_anchor())
     }),
     sync_unit_ep!("get_default_vault_parent", Option<String>, |_st| Ok::<_, crate::error::AppError>(commands::get_default_vault_parent())),
-    sync_ep!("get_file_memento", PathArgs, Option<JsonValue>, |st, a| {
-        commands::get_file_memento(a.path, st).map(|opt| opt.map(JsonValue))
+    sync_ep!("get_file_view_state", PathArgs, Option<String>, |st, a| {
+        commands::get_file_view_state(a.path, st)
     }),
-    sync_ep!("get_outgoing_links", PathArgs, Vec<basalt_vault::OutgoingLink>, |st, a| commands::get_outgoing_links(a.path, st)),
+    async_ep!("get_outgoing_links", PathArgs, Vec<basalt_vault::OutgoingLink>, |st, a| {
+        commands::get_outgoing_links_async(a.path, st)
+    }),
     sync_ep!("get_outgoing_unlinked_mentions", PathArgs, Vec<basalt_vault::OutgoingUnlinkedMatch>, |st, a| commands::get_outgoing_unlinked_mentions(a.path, st)),
     sync_ep!("get_recovery_version", RecoveryVersionArgs, Option<String>, |st, a| {
         commands::get_recovery_version(a.path, a.timestamp.0, st)
@@ -228,6 +233,7 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         commands::open_daily_note(a.parent, a.name, a.content, st)
     }),
     traced_text_ep!("open_note", "read_file", PathArgs, commands::open_note),
+    sync_ep!("open_note_bundle", PathArgs, commands::OpenNoteBundleResult, commands::open_note_bundle),
     sync_ep!("open_note_with_rev", PathArgs, commands::OpenNoteResult, commands::open_note_with_rev),
     async_ep!("open_vault", PathArgs, commands::boot::BootResult, |st, a| commands::set_vault(a.path, st)),
     sync_ep!("parse_calendar_content", ContentArgs, basalt_calendar::CalendarModel, |_st, a| {
@@ -336,8 +342,8 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     async_ep!("save_drawing", SaveDrawingArgs, (), |st, a| {
         commands::save_drawing(a.path, a.data_json, a.raw_markdown, st)
     }),
-    sync_ep!("save_file_memento", SaveFileMementoArgs, (), |st, a| {
-        commands::save_file_memento(a.path, a.memento, st)
+    async_ep!("save_file_view_state", SaveFileViewStateArgs, (), |st, a| {
+        commands::save_file_view_state(a.path, a.state, st)
     }),
     sync_ep!("save_folder_as_base", PathArgs, commands::bases::SaveBaseResult, |st, a| {
         commands::save_folder_as_base(a.path, st)
@@ -351,7 +357,7 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     }),
     sync_ep!("save_note", SaveNoteArgs, String, |st, a| commands::save_note(a.path, a.content, st)),
     sync_ep!("save_note_with_rev", SaveNoteWithRevArgs, commands::SaveNoteResult, commands::save_note_with_rev),
-    sync_ep!("save_workspace_snapshot", SaveWorkspaceSnapshotArgs, SuccessResult, commands::save_workspace_snapshot),
+    async_ep!("save_workspace_state", SaveWorkspaceStateArgs, SuccessResult, commands::save_workspace_state),
     async_ep!("search_content", SearchContentArgs, basalt_types::SearchContentResult, |st, a| async move {
         let options = a.options.and_then(|v| serde_json::from_value(v).ok());
         commands::search_content(st, a.query, a.limit, options).await
@@ -403,7 +409,7 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
 #[rustfmt::skip]
 pub static BULK_ENDPOINTS: &[BulkEndpointSpec] = &[
     bulk_async_ep!("get_graph", crate::commands::get_graph),
-    bulk_sync_ep!("get_vault_tree", crate::commands::get_vault_tree),
+    bulk_sync_ep!("get_vault_tree", GetVaultTreeArgs, crate::commands::get_vault_tree),
 ];
 
 pub fn find_bulk(name: &str) -> Option<&'static BulkEndpointSpec> {

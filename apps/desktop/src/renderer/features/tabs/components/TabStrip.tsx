@@ -63,14 +63,25 @@ export function TabStrip({
     }),
   );
 
-  // Select ONLY the tab records for this specific pane's tabIds (ADR-088)
-  const tabRefs = useTabsStore(
+  // Select ONLY the tab records and dirty flags for this pane (ADR-088).
+  // Kept as two separate `useShallow` arrays so no wrapper objects are allocated
+  // inside the selector.
+  const tabModels = useTabsStore(
     useShallow((s) => {
       const leaf = findLeaf(s.root, paneId ?? s.activePaneId);
       const ids = leaf?.tabGroup.tabIds ?? [];
       return ids
         .map((id) => s.tabs[id])
         .filter((t): t is NonNullable<typeof t> => Boolean(t));
+    }),
+  );
+  const dirtyFlags = useTabsStore(
+    useShallow((s) => {
+      const leaf = findLeaf(s.root, paneId ?? s.activePaneId);
+      const ids = leaf?.tabGroup.tabIds ?? [];
+      return ids.flatMap((id) =>
+        s.tabs[id] ? [Boolean(s.tabRuntime[id]?.isDirty)] : [],
+      );
     }),
   );
   const toggleStackedTabs = useTabsStore((s) => s.toggleStackedTabs);
@@ -94,7 +105,8 @@ export function TabStrip({
   const hoverTarget = tabDnD.dragState?.hoverTarget ?? null;
   const tabStripTabs = useMemo(
     () =>
-      tabRefs.map((tab) => {
+      tabModels.map((tab, idx) => {
+        const isDirty = dirtyFlags[idx] ?? false;
         const pathViewType = tab.path.startsWith("view://")
           ? tab.path.slice("view://".length)
           : null;
@@ -112,7 +124,7 @@ export function TabStrip({
           isFile: pathViewType === null && !tab.path.startsWith("folder://"),
           icon: ViewIcon ? <ViewIcon size={14} stroke={2} /> : undefined,
           menuIcon: ViewIcon ? <ViewIcon size={14} stroke={2} /> : undefined,
-          isDirty: tab.isDirty,
+          isDirty,
           isPinned: tab.isPinned,
           canClose: true,
           dropEdge:
@@ -123,7 +135,7 @@ export function TabStrip({
               : undefined,
         };
       }),
-    [tabRefs, activeTabId, hoverTarget, resolvedPaneId],
+    [tabModels, dirtyFlags, activeTabId, hoverTarget, resolvedPaneId],
   );
   const onTabPointerDown = useCallback(
     (tabId: string, event: PointerEvent<HTMLElement>) => {

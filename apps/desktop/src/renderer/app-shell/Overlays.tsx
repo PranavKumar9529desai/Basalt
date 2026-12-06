@@ -1,11 +1,6 @@
 import { basename } from "@workspace/ui";
 import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import { RecoveryToast } from "@workspace/ui/components/recovery-toast";
-import {
-  FileTreeContextMenu,
-  type CopyAsFormat,
-  type FileTreeContextTargetKind,
-} from "@workspace/ui/components/file-tree";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import type { OpenNoteOptions } from "@workspace/views";
 import type { PreviewDeps } from "../features/search";
@@ -31,15 +26,22 @@ import {
   PluginNoticeContainer,
   PluginPromptDialog,
 } from "../features/plugins";
-import { IndexingProgressToast, useIndexingStore, useVaultModalStore } from "../features/vault";
+import {
+  IndexingProgressToast,
+  useIndexingStore,
+  useVaultExplorerStore,
+  useVaultModalStore,
+} from "../features/vault";
 import { ObsidianImportPrompt } from "../features/onboarding";
 import { mergeSettings, useSetting } from "../features/settings";
 import { useRecentsStore } from "../features/tabs";
-import { useBookmarksStore } from "../features/bookmarks";
 import { CommunityPluginProvider } from "../shared";
 import { clipboardService } from "../shared/services/clipboardService";
 import { openInSystem } from "../shared/actions/openEntry";
-import { refreshTree } from "../shared/actions/workspaceActions";
+import {
+  confirmDeleteEntries,
+  refreshTree,
+} from "../shared/actions/workspaceActions";
 // Overlay modals are lazy (ADR-043 move 3): none are visible at first paint,
 // so their code (search UI, settings UI, dialog primitives) must not be in
 // the startup bundle. Chunks load from disk in ~1ms on first open; we also
@@ -117,37 +119,6 @@ interface TaskModalProps {
 }
 
 interface OverlaysProps {
-  contextMenu: {
-    isOpen: boolean;
-    menuState: {
-      anchor: { x: number; y: number } | null;
-      target: {
-        kind: FileTreeContextTargetKind;
-        node?: { path: string; name?: string; kind?: string } | null;
-      } | null;
-    };
-    closeMenu: () => void;
-  };
-  mutations: {
-    isDeleteConfirmOpen: boolean;
-    setDeleteConfirmOpen: (open: boolean) => void;
-    pendingDeletePaths: string[];
-    pendingDeleteName: string;
-    isLoading: boolean;
-  };
-  controller: {
-    isMultiSelectContextMenu: boolean;
-    canPasteToMenuTarget: boolean;
-    onMenuNewNote: () => void;
-    onMenuNewFolder: () => void;
-    onMenuCut: () => void;
-    onMenuPaste: () => Promise<void>;
-    onMenuRename: () => void;
-    onMenuDelete: () => void;
-    onCopyPath: () => Promise<void>;
-    onCopyAs: (format: CopyAsFormat) => Promise<void>;
-  };
-  onConfirmDelete: () => void;
   onSearchOpen: (
     path: string,
     lineOrOptions?: number | OpenNoteOptions,
@@ -159,10 +130,6 @@ interface OverlaysProps {
 }
 
 export function Overlays({
-  contextMenu,
-  mutations,
-  controller,
-  onConfirmDelete,
   onSearchOpen,
   onCreateNote,
   previewDeps,
@@ -214,15 +181,17 @@ export function Overlays({
     [],
   );
 
-  const targetNode = contextMenu.menuState.target?.node;
-  const isTargetBookmarked = useBookmarksStore((s) =>
-    targetNode ? s.isPathBookmarked(targetNode.path) : false,
+  const isDeleteConfirmOpen = useVaultExplorerStore(
+    (s) => s.isDeleteConfirmOpen,
   );
-  const handleBookmarkTarget = useCallback(() => {
-    if (!targetNode) return;
-    const type = targetNode.kind === "folder" ? "folder" : "file";
-    void useBookmarksStore.getState().toggleBookmarkPath(targetNode.path, type);
-  }, [targetNode]);
+  const setDeleteConfirmOpen = useVaultExplorerStore(
+    (s) => s.setDeleteConfirmOpen,
+  );
+  const pendingDeletePaths = useVaultExplorerStore(
+    (s) => s.pendingDeletePaths,
+  );
+  const pendingDeleteName = useVaultExplorerStore((s) => s.pendingDeleteName);
+  const isDeleting = useVaultExplorerStore((s) => s.isDeleting);
   const indexingSettled = useIndexingStore(
     (state) => !state.isIndexing || state.isComplete,
   );
@@ -244,44 +213,23 @@ export function Overlays({
   }, [recoveredPath]);
   return (
     <>
-      <FileTreeContextMenu
-        open={contextMenu.isOpen}
-        anchor={contextMenu.menuState.anchor}
-        targetKind={contextMenu.menuState.target?.kind ?? null}
-        isMultiSelect={controller.isMultiSelectContextMenu}
-        canPaste={controller.canPasteToMenuTarget}
-        onOpenChange={(open) => {
-          if (!open) contextMenu.closeMenu();
-        }}
-        onNewNote={controller.onMenuNewNote}
-        onNewFolder={controller.onMenuNewFolder}
-        onCut={controller.onMenuCut}
-        onPaste={controller.onMenuPaste}
-        onRename={controller.onMenuRename}
-        onDelete={controller.onMenuDelete}
-        onCopyPath={controller.onCopyPath}
-        onCopyAs={controller.onCopyAs}
-        onBookmark={targetNode?.path ? handleBookmarkTarget : undefined}
-        isBookmarked={isTargetBookmarked}
-      />
-
       <ConfirmDialog
-        open={mutations.isDeleteConfirmOpen}
-        onOpenChange={mutations.setDeleteConfirmOpen}
+        open={isDeleteConfirmOpen}
+        onOpenChange={setDeleteConfirmOpen}
         title={
-          mutations.pendingDeletePaths.length > 1
+          pendingDeletePaths.length > 1
             ? "Delete selected items"
             : "Delete note"
         }
         description={
-          mutations.pendingDeletePaths.length > 1
-            ? `Permanently delete ${mutations.pendingDeletePaths.length} selected items? This cannot be undone.`
-            : `Permanently delete "${mutations.pendingDeleteName}"? This cannot be undone.`
+          pendingDeletePaths.length > 1
+            ? `Permanently delete ${pendingDeletePaths.length} selected items? This cannot be undone.`
+            : `Permanently delete "${pendingDeleteName}"? This cannot be undone.`
         }
         confirmLabel="Delete"
         variant="destructive"
-        onConfirm={onConfirmDelete}
-        isLoading={mutations.isLoading}
+        onConfirm={() => void confirmDeleteEntries()}
+        isLoading={isDeleting}
       />
 
       <Suspense fallback={null}>

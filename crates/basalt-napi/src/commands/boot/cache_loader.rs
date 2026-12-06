@@ -89,10 +89,15 @@ pub(super) fn spawn_background_cache_load(
                 );
                 // Sidebar from redb — stale-while-revalidate: the mtime sync
                 // above keeps redb honest, and file-change events refresh it.
+                let sort_order = state.effective_file_sort_order();
                 let (tree, graph_revision) = {
                     let vault = session.vault.read();
                     (
-                        basalt_vault::build_flat_tree_warm(&vault, Path::new(&vault_path)),
+                        basalt_vault::build_flat_tree_warm_sorted(
+                            &vault,
+                            Path::new(&vault_path),
+                            sort_order,
+                        ),
                         vault.graph_revision(),
                     )
                 };
@@ -101,6 +106,8 @@ pub(super) fn spawn_background_cache_load(
                     &vault_path,
                     basalt_vault::encode_flat_tree_binary(&tree),
                     graph_revision,
+                    sort_order,
+                    true,
                 );
                 // Readiness may fire before the mtime-sync replay. That is
                 // safe: assets are not hydrated here, so the asset index is
@@ -117,7 +124,21 @@ pub(super) fn spawn_background_cache_load(
                 if session.token != token || session.token.is_stale() {
                     return;
                 }
-                let tree = fast_scan_flat_tree(Path::new(&vault_path));
+                let sort_order = state.effective_file_sort_order();
+                let tree = basalt_vault::sort_flat_tree(
+                    fast_scan_flat_tree(Path::new(&vault_path)),
+                    sort_order,
+                );
+                let empty_dirs: Vec<String> = tree
+                    .iter()
+                    .filter(|n| n.kind == basalt_vault::NodeKind::Folder && n.child_count == 0)
+                    .map(|n| n.path.clone())
+                    .collect();
+                let graph_revision = {
+                    let mut vault = session.vault.write();
+                    vault.set_empty_dirs(empty_dirs);
+                    vault.graph_revision()
+                };
                     let paths: Vec<String> = tree
                         .iter()
                         .filter(|n| n.kind == basalt_vault::NodeKind::File)
@@ -129,7 +150,9 @@ pub(super) fn spawn_background_cache_load(
                         &token,
                         &vault_path,
                         basalt_vault::encode_flat_tree_binary(&tree),
-                        session.vault.read().graph_revision(),
+                        graph_revision,
+                        sort_order,
+                        true,
                     );
                     // Settle the stage BEFORE the indexer bumps the generation:
                     // publish_ready is generation-guarded, so publishing after

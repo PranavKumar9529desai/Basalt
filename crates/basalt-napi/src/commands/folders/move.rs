@@ -130,6 +130,14 @@ pub fn move_paths(
                 if let Err(error) = db.migrate_folder_base_move(&src_rel, &dst_rel, is_dir) {
                     eprintln!("[folder_base] failed to migrate move: {error}");
                 }
+                let rekey_res = if is_dir {
+                    db.rekey_file_view_state_prefix(&src_rel, &dst_rel)
+                } else {
+                    db.rekey_file_view_state(&src_rel, &dst_rel)
+                };
+                if let Err(error) = rekey_res {
+                    eprintln!("[view_state] failed to rekey move {src_rel} -> {dst_rel}: {error}");
+                }
                 recovery_renames.push((src_rel, dst_rel));
             }
         }
@@ -155,6 +163,15 @@ pub fn move_paths(
                 };
                 let src_rel = src_rel.into_inner();
                 let dst_rel = dst_rel.into_inner();
+                if let Some(parent) = std::path::Path::new(&src_rel)
+                    .parent()
+                    .and_then(|p| p.to_str())
+                    .filter(|p| !p.is_empty())
+                {
+                    if vault_root.join(parent).is_dir() {
+                        vault.add_empty_dir(parent);
+                    }
+                }
                 if destination_item.is_file() && !basalt_types::is_note_path(destination_item) {
                     if let Some(mut info) = vault.asset_index.remove(&src_rel) {
                         info.file_name = dst_rel.rsplit('/').next().unwrap_or(&dst_rel).to_string();
@@ -162,6 +179,7 @@ pub fn move_paths(
                         vault.asset_index.upsert(info);
                     }
                 } else if destination_item.is_dir() {
+                    vault.rekey_empty_dir_prefix(&src_rel, &dst_rel);
                     let prefix_rel = format!("{src_rel}/");
                     let moved_assets: Vec<String> = vault
                         .asset_index
@@ -249,6 +267,7 @@ pub fn move_paths(
         let mut vault = session.vault.write();
 
         for op in &file_ops {
+            session.invalidate_cached_note(&op.src_rel);
             vault.remove_note(&op.src_rel);
             if let Some(c) = &op.content {
                 vault.replace_path(&op.src_rel, &op.dst_rel);

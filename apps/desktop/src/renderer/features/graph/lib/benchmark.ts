@@ -153,11 +153,9 @@ export const graphBenchSpec: SurfaceSpec<GraphBenchHandle, unknown> = {
     // deterministic snapshot immediately, not one queued 1000 ms behind a
     // debounce that the next tier would race. Bench-only code path.
     const snapshot = await queries.get_workspace_snapshot().then(expectSuccess);
-    const graphStates = { ...snapshot.graphStates };
-    delete graphStates["view://graph"];
     await queries
-      .save_workspace_snapshot({
-        snapshot: { ...snapshot, graphStates },
+      .save_workspace_state({
+        snapshot,
       })
       .then(expectSuccess);
   },

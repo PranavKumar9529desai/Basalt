@@ -55,8 +55,8 @@ describe("tabs core slice", () => {
         title: "intro",
         viewType: "markdown",
         isPinned: false,
-        isDirty: false,
       });
+      expect(store.getState().tabRuntime[id]?.isDirty).toBe(false);
       expect(activeGroup(store)?.activeTabId).toBe(id);
     });
 
@@ -72,7 +72,7 @@ describe("tabs core slice", () => {
         path: "dir/new.md",
         renameOnOpen: true,
       });
-      expect(store.getState().tabs[id].renameOnOpen).toBe(true);
+      expect(store.getState().tabRuntime[id]?.renameOnOpen).toBe(true);
     });
 
     it("clears renameOnOpen without bumping persistVersion", () => {
@@ -82,11 +82,11 @@ describe("tabs core slice", () => {
       });
       const versionBefore = store.getState().persistVersion;
       store.getState().clearRenameOnOpen(id);
-      expect(store.getState().tabs[id].renameOnOpen).toBeUndefined();
+      expect(store.getState().tabRuntime[id]?.renameOnOpen).toBeUndefined();
       expect(store.getState().persistVersion).toBe(versionBefore);
       // Idempotent when already cleared.
       store.getState().clearRenameOnOpen(id);
-      expect(store.getState().tabs[id].renameOnOpen).toBeUndefined();
+      expect(store.getState().tabRuntime[id]?.renameOnOpen).toBeUndefined();
     });
 
     it("inserts the new tab immediately after the active tab", () => {
@@ -209,12 +209,12 @@ describe("tabs core slice", () => {
       store.getState().navigateBack(id);
       expect(store.getState().tabs[id].viewType).toBe("canvas");
       expect(store.getState().tabs[id].path).toBe("board.canvas");
-      expect(store.getState().tabs[id].docEpoch).toBe(3);
+      expect(store.getState().tabRuntime[id]?.docEpoch).toBe(3);
 
       store.getState().navigateBack(id);
       expect(store.getState().tabs[id].viewType).toBe("markdown");
       expect(store.getState().tabs[id].path).toBe("note.md");
-      expect(store.getState().tabs[id].docEpoch).toBe(4);
+      expect(store.getState().tabRuntime[id]?.docEpoch).toBe(4);
     });
 
     it("skips a pinned active tab and targets the most recent unpinned leaf", () => {
@@ -257,11 +257,11 @@ describe("tabs core slice", () => {
 
     it("re-applies renameOnOpen when an existing tab is reopened with the flag", () => {
       const id = store.getState().openTab({ path: "new.md" });
-      expect(store.getState().tabs[id].renameOnOpen).toBeUndefined();
+      expect(store.getState().tabRuntime[id]?.renameOnOpen).toBeUndefined();
       store
         .getState()
         .navigateActiveTab({ path: "new.md", renameOnOpen: true });
-      expect(store.getState().tabs[id].renameOnOpen).toBe(true);
+      expect(store.getState().tabRuntime[id]?.renameOnOpen).toBe(true);
     });
 
   });
@@ -372,9 +372,9 @@ describe("tabs core slice", () => {
     it("flips dirty state", () => {
       const id = store.getState().openTab({ path: "a.md" });
       store.getState().markTabDirty(id, true);
-      expect(store.getState().tabs[id].isDirty).toBe(true);
+      expect(store.getState().tabRuntime[id]?.isDirty).toBe(true);
       store.getState().markTabDirty(id, false);
-      expect(store.getState().tabs[id].isDirty).toBe(false);
+      expect(store.getState().tabRuntime[id]?.isDirty).toBe(false);
     });
 
     it("synchronizes dirty state across tabs sharing the same path (ADR-016)", () => {
@@ -387,12 +387,12 @@ describe("tabs core slice", () => {
       expect(matching.length).toBe(2);
 
       store.getState().markTabDirty(id1, true);
-      expect(store.getState().tabs[matching[0].id].isDirty).toBe(true);
-      expect(store.getState().tabs[matching[1].id].isDirty).toBe(true);
+      expect(store.getState().tabRuntime[matching[0].id]?.isDirty).toBe(true);
+      expect(store.getState().tabRuntime[matching[1].id]?.isDirty).toBe(true);
 
       store.getState().markTabDirty(matching[1].id, false);
-      expect(store.getState().tabs[matching[0].id].isDirty).toBe(false);
-      expect(store.getState().tabs[matching[1].id].isDirty).toBe(false);
+      expect(store.getState().tabRuntime[matching[0].id]?.isDirty).toBe(false);
+      expect(store.getState().tabRuntime[matching[1].id]?.isDirty).toBe(false);
     });
   });
 

@@ -29,8 +29,10 @@ import { KanbanSettings } from "./KanbanSettings";
 
 export const KanbanView = memo(function KanbanView({ tab }: ViewProps) {
   const { board, isLoaded, applyMutation } = useKanbanBoard({ tab });
-  const { laneWidth, newCardPosition, hideDates, hideTags } =
-    useBoardPrefsStore();
+  const laneWidth = useBoardPrefsStore((s) => s.laneWidth);
+  const newCardPosition = useBoardPrefsStore((s) => s.newCardPosition);
+  const hideDates = useBoardPrefsStore((s) => s.hideDates);
+  const hideTags = useBoardPrefsStore((s) => s.hideTags);
   const dnd = useKanbanDnd({ board, applyMutation });
   // Just-created lane: Board reveals it, opens its header editor, then clears
   // the flag via onFreshConsumed.

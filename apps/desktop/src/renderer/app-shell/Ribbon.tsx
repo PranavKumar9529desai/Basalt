@@ -9,26 +9,16 @@ import { useTabsStore } from "../features/tabs";
 import { isMacPlatform } from "./WindowControls";
 import { DockToggleIcon } from "./DockControl";
 
-interface RibbonProps {
-  dockOpen: boolean;
-  onToggleDock: () => void;
-}
-
-/**
- * The ribbon — the far-left vertical bar of the workspace. Mirrors Obsidian's
- * ribbon: quick-access actions that stay visible even when the docks are
- * collapsed (Backlinks toggles right, Search opens, Settings opens).
- *
- * The file-tree toggle is the first (topmost) item here, taking the
- * top-left corner position of the workspace.
- */
-export function Ribbon({ dockOpen, onToggleDock }: RibbonProps) {
+export function Ribbon() {
   const openSearch = useSearchStore((s) => s.openSearch);
   const openSettings = useSettingsModalStore((s) => s.open);
   const openGraph = useTabsStore((s) => s.openView);
+  const leftCollapsed = useTabsStore((s) => s.docks.left?.collapsed ?? false);
   const rightDock = useTabsStore((s) => s.docks.right);
   const dockSetCollapsed = useTabsStore((s) => s.dockSetCollapsed);
   const dockOpenView = useTabsStore((s) => s.dockOpenView);
+  const dockOpen = !leftCollapsed;
+  const onToggleDock = () => dockSetCollapsed("left", !leftCollapsed);
   const rightCollapsed = rightDock?.collapsed ?? true;
 
   // Active right-dock view (e.g. "tags", "backlinks", "calendar") — the

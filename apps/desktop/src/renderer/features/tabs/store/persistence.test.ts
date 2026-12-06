@@ -140,7 +140,7 @@ describe("tabs persistence", () => {
     expect(activeGroup(store)?.tabIds).toEqual([a, b]);
     expect(activeGroup(store)?.activeTabId).toBe(a);
     // Restored tabs start clean; the editor controller replants the flag.
-    expect(s.tabs[a]?.isDirty).toBe(false);
+    expect(s.tabRuntime[a]?.isDirty).toBe(false);
     expect(s.tabs[a]?.path).toBe("a.md");
     // Layout tree is restored
     expect(s.root).toBeDefined();
@@ -311,7 +311,7 @@ describe("tabs persistence", () => {
     store.getState().hydrateFromWorkspaceSnapshot(snapshot);
     // Uncommitted bytes are flushed on quit (working-copy registry); the
     // restored tab itself is clean because the buffer is not in the snapshot.
-    expect(store.getState().tabs["tab:dirty.md"]?.isDirty).toBe(false);
+    expect(store.getState().tabRuntime["tab:dirty.md"]?.isDirty).toBe(false);
     expect(store.getState().tabs["tab:dirty.md"]?.path).toBe("dirty.md");
   });
 

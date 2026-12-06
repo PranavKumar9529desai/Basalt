@@ -103,6 +103,8 @@ export interface BlockHost {
   readonly getDrawingSvg?: (path: string) => Promise<string | null>;
   readonly linkTargetKind?: (target: string) => LinkTargetKind;
   readonly isIndexing?: () => boolean;
+  readonly isMermaidTrusted?: () => boolean;
+  readonly trustMermaidVault?: () => void;
 }
 
 export interface BlockUi<T> {

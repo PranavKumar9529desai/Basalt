@@ -1,8 +1,7 @@
 import { declareForTest } from "./testUtils";
 import { commandService } from "@workspace/commands";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useGraphControlsStore } from "../../features/graph";
-import { findLeaf, useTabsStore } from "../../features/tabs";
+import { findLeaf, useTabsStore, type TabModel } from "../../features/tabs";
 import { workspaceCommandDeclarations } from "./workspaceCommands";
 const { mockQueries } = vi.hoisted(() => ({
   mockQueries: () => {
@@ -28,17 +27,16 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   };
 });
 
-function activeTabViewType(): string | undefined {
+function activeTab(): TabModel | undefined {
   const state = useTabsStore.getState();
   const leaf = findLeaf(state.root, state.activePaneId);
   const activeId = leaf?.tabGroup.activeTabId;
-  return activeId ? state.tabs[activeId]?.viewType : undefined;
+  return activeId ? state.tabs[activeId] : undefined;
 }
 
 describe("local graph command", () => {
   beforeEach(() => {
     useTabsStore.getState().reset();
-    useGraphControlsStore.getState().resetControls();
     declareForTest(workspaceCommandDeclarations());
   });
 
@@ -49,10 +47,13 @@ describe("local graph command", () => {
 
     expect(commandService.execute("graph:open-local")).toBe(true);
 
-    expect(activeTabViewType()).toBe("graph");
-    const controls = useGraphControlsStore.getState();
-    expect(controls.local).toBe(true);
-    expect(controls.localRoot).toBe("notes/Alpha.md");
+    const tab = activeTab();
+    expect(tab?.viewType).toBe("graph");
+    expect(tab?.viewState).toEqual({
+      type: "graph",
+      local: true,
+      localRoot: "notes/Alpha.md",
+    });
   });
 
   it("graph:open-local is unavailable without an active note", () => {
@@ -69,6 +70,6 @@ describe("local graph command", () => {
     useTabsStore.getState().openView("graph", { title: "Graph" });
 
     expect(commandService.isAvailable("graph:open-local")).toBe(false);
-    expect(useGraphControlsStore.getState().local).toBe(false);
+    expect(activeTab()?.viewState).toBeUndefined();
   });
 });

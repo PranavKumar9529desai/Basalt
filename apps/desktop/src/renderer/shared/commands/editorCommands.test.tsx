@@ -114,9 +114,7 @@ describe("editor:find / editor:replace", () => {
           viewType: "markdown",
           viewMode: "reading",
           isPinned: false,
-          isDirty: false,
           createdAt: Date.now(),
-          lastAccessedAt: Date.now(),
         },
       },
       root: {
@@ -154,9 +152,7 @@ describe("editor:find / editor:replace", () => {
           viewType: "markdown",
           viewMode: "reading",
           isPinned: false,
-          isDirty: false,
           createdAt: Date.now(),
-          lastAccessedAt: Date.now(),
         },
       },
       root: {

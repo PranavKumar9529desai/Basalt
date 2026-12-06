@@ -19,15 +19,32 @@ import {
   useSetting,
   type FileSortOrder,
 } from "../../features/settings";
-import { SORT_OPTIONS } from "../../features/vault";
-import { useVaultTree, useVaultWorkspace } from "../../shared";
+import { SORT_OPTIONS, useVaultExplorerStore, useVaultTreeStore } from "../../features/vault";
+import {
+  createUntitledLeaf,
+  revealFolder,
+} from "../../shared/actions/workspaceActions";
 import { useActiveNote } from "../../shared/hooks/useActiveNote";
 import { useTabsStore } from "../../features/tabs";
 
-export function FileExplorerToolbar() {
-  const controller = useVaultWorkspace((s) => s?.controller);
+export interface FileExplorerToolbarProps {
+  onNewFolder?: () => void;
+}
+
+export function FileExplorerToolbar({
+  onNewFolder,
+}: FileExplorerToolbarProps = {}) {
   const activeNotePath = useActiveNote()?.path ?? null;
-  const { openFolders, expandAll, collapseAll } = useVaultTree();
+  const isAnyFolderOpen = useVaultTreeStore((s) => s.openFolders.size > 0);
+  const expandAll = useCallback(() => {
+    const { treeNodes, setOpenFolders } = useVaultTreeStore.getState();
+    setOpenFolders(
+      new Set(treeNodes.filter((n) => n.kind === "folder").map((n) => n.path)),
+    );
+  }, []);
+  const collapseAll = useCallback(() => {
+    useVaultTreeStore.getState().setOpenFolders(new Set());
+  }, []);
 
   const currentSortOrder = (useSetting("fileSortOrder") ??
     "name-asc") as FileSortOrder;
@@ -38,12 +55,10 @@ export function FileExplorerToolbar() {
 
   const revealActiveFile = useCallback(() => {
     if (!activeNotePath) return;
-    controller?.selectNode(activeNotePath);
-  }, [activeNotePath, controller]);
+    revealFolder(activeNotePath);
+  }, [activeNotePath]);
 
-  // Ref-read so the effect fires on navigation only: re-running `selectNode`
-  // when the controller identity changed fed the shell render back into
-  // itself ("Maximum update depth exceeded").
+  // Ref-read so the effect fires on navigation only.
   const revealRef = useRef(revealActiveFile);
   useEffect(() => {
     revealRef.current = revealActiveFile;
@@ -54,10 +69,19 @@ export function FileExplorerToolbar() {
     return () => clearTimeout(reveal);
   }, [autoReveal, activeNotePath, leftDockCollapsed]);
 
-  // The toolbar is inert until the shell has published the controller.
-  if (!controller) return null;
-
-  const isAnyFolderOpen = openFolders.size > 0;
+  const handleNewFolder = useCallback(() => {
+    if (onNewFolder) {
+      onNewFolder();
+      return;
+    }
+    useVaultExplorerStore.getState().setGhostNode({
+      id: "__ghost__",
+      name: "",
+      isFolder: true,
+      depth: 0,
+      isEditing: true,
+    });
+  }, [onNewFolder]);
 
   return (
     <div className="flex items-center justify-center gap-0.5">
@@ -65,14 +89,14 @@ export function FileExplorerToolbar() {
         className="h-6 w-7"
         label="New note"
         icon={<Icon name="file-plus" size={16} stroke={2} />}
-        onClick={controller.createNoteInstant}
+        onClick={() => void createUntitledLeaf("note")}
       />
 
       <ToolbarIconButton
         className="h-6 w-7"
         label="New folder"
         icon={<Icon name="folder-plus" size={16} stroke={2} />}
-        onClick={controller.startFolderInline}
+        onClick={handleNewFolder}
       />
 
       <DropdownMenu>

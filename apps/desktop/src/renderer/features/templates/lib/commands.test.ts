@@ -5,7 +5,7 @@ import {
   defineCommands,
   type CommandDeclarationServices,
 } from "@workspace/commands";
-import { useTemplatePickerStore } from "../store";
+import { useTemplateRecentsStore } from "../store";
 import { templateCommandDeclarations } from "./commands";
 
 const { hostCall, mockQueries } = vi.hoisted(() => {
@@ -44,7 +44,7 @@ vi.mock("@workspace/platform", async (importOriginal) => {
 
 describe("templates command palette step", () => {
   beforeEach(() => {
-    useTemplatePickerStore.getState().clearRecents();
+    useTemplateRecentsStore.getState().clearRecents();
     vi.clearAllMocks();
     defineCommands(templateCommandDeclarations(), testCommandServices);
   });
@@ -62,7 +62,7 @@ describe("templates command palette step", () => {
       "daily.md",
       "bug.md",
     ]);
-    useTemplatePickerStore.getState().recordRecent("daily.md");
+    useTemplateRecentsStore.getState().recordRecent("daily.md");
 
     const step = commandService.getPaletteStep("templates:insert");
     const items = await step!.loadItems();

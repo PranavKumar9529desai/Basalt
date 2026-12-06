@@ -2,7 +2,7 @@
  * Per-pane top bar.
  *
  * Deliberately a component rather than a callback that closes over the dock
- * collapse state: `WorkspaceLayout` hands `renderView` to every memoized
+ * collapse state: `Workspace` hands `renderView` to every memoized
  * `PaneRenderer`, so anything that callback closes over becomes a prop of every
  * pane. Closing over dock state meant toggling a dock changed `renderView`'s
  * identity and re-rendered the whole pane tree. The header itself stays a pure
@@ -12,7 +12,7 @@
 import { Icon } from "@workspace/ui/components/icons";
 import { useCallback } from "react";
 import { commandService } from "@workspace/commands";
-import { TabStrip } from "../features/tabs";
+import { bandEdgePaneIds, TabStrip } from "../features/tabs";
 import type { PaneId } from "../features/tabs";
 import { useTabsStore } from "../features/tabs";
 import { isMarkdownPath } from "@workspace/ui";
@@ -28,9 +28,7 @@ export interface PaneTopBarProps {
   paneId: string;
   onSelectTab: (tabId: string) => void;
   onCloseTab: (tabId: string) => void;
-  /** This pane is the leftmost cell of the band (`bandEdgePaneIds`). */
   isTopLeft?: boolean;
-  /** This pane is the rightmost cell of the band (`bandEdgePaneIds`). */
   isTopRight?: boolean;
 }
 
@@ -54,9 +52,17 @@ export function PaneTopBar({
   paneId,
   onSelectTab,
   onCloseTab,
-  isTopLeft = false,
-  isTopRight = false,
+  isTopLeft: propIsTopLeft,
+  isTopRight: propIsTopRight,
 }: PaneTopBarProps) {
+  const storeIsTopLeft = useTabsStore(
+    (s) => bandEdgePaneIds(s.root).left === paneId,
+  );
+  const storeIsTopRight = useTabsStore(
+    (s) => bandEdgePaneIds(s.root).right === paneId,
+  );
+  const isTopLeft = propIsTopLeft ?? storeIsTopLeft;
+  const isTopRight = propIsTopRight ?? storeIsTopRight;
   const handleTabPointerDown = useCallback((tabId: string) => {
     const tab = useTabsStore.getState().tabs[tabId];
     if (tab?.path && isMarkdownPath(tab.path)) {

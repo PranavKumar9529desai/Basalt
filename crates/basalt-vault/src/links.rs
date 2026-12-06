@@ -117,6 +117,14 @@ pub struct OutgoingLink {
     pub target_line: Option<u32>,
 }
 
+#[derive(Debug, Clone)]
+pub struct OutgoingLinksPlan {
+    pub path: String,
+    pub raw_edges: Vec<String>,
+    pub edge_keys: HashSet<String>,
+    pub resolved_edges: HashMap<String, (Option<String>, bool)>,
+}
+
 /// One plain-text occurrence in the source note that names another note —
 /// the outgoing panel's "Unlinked mentions" row.
 #[derive(Debug, Clone, Serialize, ts_rs::TS)]
@@ -271,14 +279,32 @@ impl Vault {
         path: &str,
         vault_root: Option<&Path>,
     ) -> Vec<BacklinkContext> {
-        let meta = self.metadata(path);
-        let aliases: &[CompactString] = meta.map_or(&[][..], |m| m.aliases.as_slice());
+        self.backlink_contexts_with_reader(path, &|src| read_note_with_root(src, vault_root))
+    }
 
-        let sources = self.backlink_sources(path);
+    /// Extract candidate source paths and aliases under a read lock so callers
+    /// can drop `&Vault` before performing any cached/disk body reads.
+    pub fn backlink_sources_and_aliases(&self, path: &str) -> (Vec<String>, Vec<CompactString>) {
+        let aliases = self
+            .metadata(path)
+            .map_or_else(Vec::new, |m| m.aliases.to_vec());
+        (self.backlink_sources(path), aliases)
+    }
+
+    /// Compute backlink contexts from pre-extracted sources/aliases without holding `&Vault`.
+    pub fn compute_backlink_contexts<F>(
+        path: &str,
+        sources: &[String],
+        aliases: &[CompactString],
+        read_note: &F,
+    ) -> Vec<BacklinkContext>
+    where
+        F: Fn(&str) -> Option<String> + Sync,
+    {
         let mut results: Vec<BacklinkContext> = sources
             .par_iter()
             .filter_map(|src| {
-                let content = read_note_with_root(src, vault_root)?;
+                let content = read_note(src)?;
                 let mentions = mention_lines(&content, path, aliases);
                 let name = Path::new(src)
                     .file_name()
@@ -294,6 +320,20 @@ impl Vault {
             .collect();
         results.sort_unstable_by(|a, b| a.path.cmp(&b.path));
         results
+    }
+
+    /// Like [`Vault::backlink_contexts_with_root`], using a caller-supplied reader
+    /// (e.g. an in-memory body cache backed by disk) to avoid redundant I/O.
+    pub fn backlink_contexts_with_reader<F>(
+        &self,
+        path: &str,
+        read_note: &F,
+    ) -> Vec<BacklinkContext>
+    where
+        F: Fn(&str) -> Option<String> + Sync,
+    {
+        let (sources, aliases) = self.backlink_sources_and_aliases(path);
+        Self::compute_backlink_contexts(path, &sources, &aliases, read_note)
     }
     /// Collect all forward links from notes whose target does not resolve to any existing note.
     /// Returns: HashMap<source_abs_path, HashMap<target, count>>
@@ -413,24 +453,23 @@ impl Vault {
         path: &str,
         vault_root: Option<&Path>,
     ) -> Vec<OutgoingLink> {
-        let Some(meta) = self.metadata(path) else {
-            return Vec::new();
-        };
-        let raw_edges: Vec<&str> = meta
+        self.outgoing_links_with_reader(path, &mut |target| {
+            read_note_with_root(target, vault_root)
+        })
+    }
+
+    /// Pre-resolved outgoing-link metadata for [`Vault::resolve_outgoing_links_plan`].
+    pub fn prepare_outgoing_links(&self, path: &str) -> Option<OutgoingLinksPlan> {
+        let meta = self.metadata(path)?;
+        let raw_edges: Vec<String> = meta
             .links
             .iter()
             .chain(meta.embeds.iter())
-            .map(|s| s.as_str())
+            .map(|s| s.to_string())
             .collect();
         let edge_keys: HashSet<String> =
             raw_edges.iter().map(|t| normalize_link_target(t)).collect();
 
-        // One pass over all notes: each note claims the edge spellings its
-        // link keys or declared aliases can name. Ordering mirrors the
-        // renderer's canonical resolver (`VaultTreeIndex`): best LinkRank,
-        // then shallowest path, then path order; declared aliases sit after
-        // every file spelling. Editor link clicks use the same key order, so
-        // the panel and the editor open the same target.
         let mut claims: HashMap<String, (u8, u8, u16, String)> = HashMap::new();
         let mut claim = |key: String, note_path: &str, kind: u8, rank: u8| {
             let depth = note_path.split('/').count() as u16;
@@ -460,35 +499,60 @@ impl Vault {
             }
         }
 
-        // Anchored rows need the target's own content; notes resolve through
-        // the claim map, embed targets fall back to the asset index.
         let source_dir = Path::new(path)
             .parent()
             .and_then(|p| p.to_str())
             .filter(|p| !p.is_empty());
-        let mut asset_by_norm: HashMap<String, Option<String>> = HashMap::new();
-        let mut resolve = |raw: &str| -> Option<String> {
+        let mut resolved_edges: HashMap<String, (Option<String>, bool)> = HashMap::new();
+        for raw in &raw_edges {
             let norm = normalize_link_target(raw);
-            if let Some((_, _, _, claimed)) = claims.get(&norm) {
-                return Some(claimed.clone());
+            if resolved_edges.contains_key(&norm) {
+                continue;
             }
-            asset_by_norm
-                .entry(norm)
-                .or_insert_with(|| {
-                    self.asset_index
-                        .resolve_asset(raw, source_dir)
-                        .map(|asset| asset.path.clone())
-                })
-                .clone()
+            if let Some((_, _, _, claimed)) = claims.get(&norm) {
+                resolved_edges.insert(norm, (Some(claimed.clone()), true));
+            } else {
+                let asset = self
+                    .asset_index
+                    .resolve_asset(raw, source_dir)
+                    .map(|asset| asset.path.clone());
+                resolved_edges.insert(norm, (asset, false));
+            }
+        }
+
+        Some(OutgoingLinksPlan {
+            path: path.to_string(),
+            raw_edges,
+            edge_keys,
+            resolved_edges,
+        })
+    }
+
+    /// Resolve an [`OutgoingLinksPlan`] against note contents without holding `&Vault`.
+    pub fn resolve_outgoing_links_plan<F>(
+        plan: OutgoingLinksPlan,
+        read_note: &mut F,
+    ) -> Vec<OutgoingLink>
+    where
+        F: FnMut(&str) -> Option<String>,
+    {
+        let OutgoingLinksPlan {
+            path,
+            raw_edges,
+            edge_keys,
+            resolved_edges,
+        } = plan;
+        let resolve = |raw: &str| -> (Option<String>, bool) {
+            let norm = normalize_link_target(raw);
+            resolved_edges
+                .get(&norm)
+                .cloned()
+                .unwrap_or((None, false))
         };
 
-        let content = read_note_with_root(path, vault_root);
+        let content = read_note(&path);
         let body_start = content.as_deref().map(body_start_line).unwrap_or(1);
 
-        // Body lines inside a fenced code block are examples: the parser never
-        // turned their `[[...]]` into edges, so their occurrences contribute
-        // nothing here either. Frontmatter lines ARE scanned — property links
-        // need their authored anchor, which `metadata.links` strips.
         let fences: Vec<(usize, usize)> = match content.as_deref() {
             Some(content) => {
                 let body_byte = body_start_byte_offset(content, body_start);
@@ -524,7 +588,6 @@ impl Vault {
         let mut seen: HashSet<String> = HashSet::new();
         let mut rows: Vec<OutgoingLink> = Vec::new();
 
-        // Frontmatter-only rows first (no body occurrence, so no position).
         let occ_norms: HashSet<String> = occs
             .iter()
             .map(|(target, _, _, _)| normalize_link_target(target))
@@ -534,7 +597,7 @@ impl Vault {
             if occ_norms.contains(&norm) {
                 continue;
             }
-            let resolved = resolve(edge);
+            let (resolved, _) = resolve(edge);
             let key = format!("{}#", resolved.as_deref().unwrap_or(norm.as_str()));
             if !seen.insert(key) {
                 continue;
@@ -546,21 +609,20 @@ impl Vault {
                 .filter(|p| !p.is_empty())
                 .map(str::to_string);
             rows.push(OutgoingLink {
-                raw_target: (*edge).to_string(),
+                raw_target: edge.clone(),
                 subpath: String::new(),
                 resolved_path: resolved,
                 subpath_kind: OutgoingSubpathKind::None,
-                display: (*edge).to_string(),
+                display: edge.clone(),
                 subtext,
                 target_line: None,
             });
         }
 
-        // Anchored rows share one content read per resolved target.
         let mut content_cache: HashMap<String, Option<String>> = HashMap::new();
         for (raw_target, subpath, _, _) in &occs {
             let norm = normalize_link_target(raw_target);
-            let resolved = resolve(raw_target);
+            let (resolved, is_note) = resolve(raw_target);
             let key = format!(
                 "{}#{}",
                 resolved.as_deref().unwrap_or(norm.as_str()),
@@ -569,19 +631,32 @@ impl Vault {
             if !seen.insert(key) {
                 continue;
             }
-            let is_note = claims
-                .get(&norm)
-                .is_some_and(|(_, _, _, p)| Some(p.as_str()) == resolved.as_deref());
             rows.push(outgoing_row(
                 raw_target,
                 subpath,
                 resolved,
                 is_note,
                 &mut content_cache,
-                vault_root,
+                read_note,
             ));
         }
         rows
+    }
+
+    /// Like [`Vault::outgoing_links_with_root`], using a caller-supplied reader
+    /// (e.g. an in-memory body cache backed by disk) to avoid redundant I/O.
+    pub fn outgoing_links_with_reader<F>(
+        &self,
+        path: &str,
+        read_note: &mut F,
+    ) -> Vec<OutgoingLink>
+    where
+        F: FnMut(&str) -> Option<String>,
+    {
+        let Some(plan) = self.prepare_outgoing_links(path) else {
+            return Vec::new();
+        };
+        Self::resolve_outgoing_links_plan(plan, read_note)
     }
 
     /// Plain-text occurrences in `path` naming another note (its basename or
@@ -740,14 +815,17 @@ fn body_start_byte_offset(content: &str, body_start: usize) -> usize {
 /// resolved path as subtext (nested folders only); anchored rows show the
 /// anchor, falling back to the raw spelling when the target carries no such
 /// heading or block.
-fn outgoing_row(
+fn outgoing_row<F>(
     raw_target: &str,
     subpath: &str,
     resolved: Option<String>,
     resolved_is_note: bool,
     content_cache: &mut HashMap<String, Option<String>>,
-    vault_root: Option<&Path>,
-) -> OutgoingLink {
+    read_note: &mut F,
+) -> OutgoingLink
+where
+    F: FnMut(&str) -> Option<String>,
+{
     let Some(resolved) = resolved else {
         return OutgoingLink {
             raw_target: raw_target.to_string(),
@@ -783,7 +861,7 @@ fn outgoing_row(
         .then(|| {
             content_cache
                 .entry(resolved.clone())
-                .or_insert_with(|| read_note_with_root(&resolved, vault_root))
+                .or_insert_with(|| read_note(&resolved))
                 .clone()
         })
         .flatten()

@@ -1,4 +1,4 @@
-import type { TabId, TabModel } from "../types";
+import type { TabId, TabModel, TabRuntimeState } from "../types";
 
 /** Address of the placeholder view Obsidian calls "New tab". */
 export const EMPTY_TAB_PATH = "view://empty";
@@ -22,9 +22,7 @@ export function createEmptyTabModel(
     viewType: EMPTY_VIEW_TYPE,
     viewMode: "edit",
     isPinned: false,
-    isDirty: false,
     createdAt: timestamp,
-    lastAccessedAt: timestamp,
     history: [
       {
         path: EMPTY_TAB_PATH,
@@ -35,6 +33,15 @@ export function createEmptyTabModel(
       },
     ],
     historyIndex: 0,
+  };
+}
+
+export function createEmptyTabRuntime(
+  timestamp = Date.now(),
+): TabRuntimeState {
+  return {
+    isDirty: false,
+    lastAccessedAt: timestamp,
     docEpoch: 0,
   };
 }

@@ -7,16 +7,28 @@
  * notes never subscribes to anything, and cannot re-render when unrelated
  * workspace state changes.
  */
-import { expectSuccess, queries } from "@workspace/platform";
-import { isMarkdownPath, label } from "@workspace/ui";
-import { dirname, folderPathFromUri, folderUriFor, isFolderUri } from "@workspace/utils";
-import type { OpenNoteOptions } from "@workspace/views";
-import { refreshVaultTree, useVaultTreeStore } from "../../features/vault";
-import type { CreateNoteResult } from "../../features/vault";
+import { expectSuccess, queries, trashPaths } from "@workspace/platform";
+import { basename, isMarkdownPath, label } from "@workspace/ui";
+import {
+  dirname,
+  folderPathFromUri,
+  folderUriFor,
+  isFolderUri,
+  joinPath,
+  segmentsOf,
+} from "@workspace/utils";
+import type { OpenNoteOptions, RenameResult } from "@workspace/views";
+import {
+  refreshVaultTree,
+  useVaultExplorerStore,
+  useVaultTreeStore,
+  type CreateNoteResult,
+} from "../../features/vault";
 import { useTabsStore, type LeafViewState } from "../../features/tabs";
 import { openInSystem, routeEntry } from "./openEntry";
 import { editorControllerRegistry, prefetchNote } from "../../features/editor";
-import { getVaultWorkspace } from "../../features/vault";
+import { resolveActiveTab } from "./activeEditor";
+import { repointPaths, type PathMove } from "./repointPaths";
 
 /**
  * Monotonic intent counter: only the newest in-place open may repoint a tab
@@ -66,9 +78,14 @@ export async function openNote(
   // layer owns; the tabs feature cannot read editor state.
   const isDirty = isFolder ? false : editorControllerRegistry.isPathDirty(targetPath);
   const existingTab = Object.values(tabs.tabs).find((t) => t.path === targetPath);
+  const knownLeafKind = treeIndex.byPath.get(targetPath)?.leafKind;
+  // Only markdown loads via `open_note_bundle` (which returns viewState);
+  // canvas, drawing, kanban, and base still need `get_file_view_state`.
+  const bundleHandlesViewState = knownLeafKind === "markdown";
   let viewState = existingTab?.viewState;
   if (
     !viewState &&
+    !bundleHandlesViewState &&
     !isDirty &&
     !line &&
     !subpath &&
@@ -76,19 +93,20 @@ export async function openNote(
     !isFolder
   ) {
     try {
-      const memento = await queries
-        .get_file_memento({ path: targetPath })
+      const raw = await queries
+        .get_file_view_state({ path: targetPath })
         .then(expectSuccess);
+      const parsed: unknown = raw ? JSON.parse(raw) : null;
       if (
-        memento &&
-        typeof memento === "object" &&
-        "type" in memento &&
-        typeof memento.type === "string"
+        parsed &&
+        typeof parsed === "object" &&
+        "type" in parsed &&
+        typeof (parsed as { type: unknown }).type === "string"
       ) {
-        viewState = memento as LeafViewState;
+        viewState = parsed as LeafViewState;
       }
     } catch {
-      // Fallback: no memento
+      // Fallback: no view state
     }
   }
 
@@ -125,14 +143,206 @@ export function findLinkTarget(name: string, sourcePath?: string) {
 
 /** Reveal a path in the file explorer: select it and expand the left dock. */
 export function revealFolder(relPath: string): void {
-  // Expansion lives in the store so revealing works before the shell publishes
-  // its controller; selectNode repeats it for the mounted case.
   const parent = dirname(relPath);
   if (parent) useVaultTreeStore.getState().openFolder(parent);
-  getVaultWorkspace()?.controller.selectNode(relPath);
+  useVaultExplorerStore.getState().selectOne(relPath);
   useTabsStore
     .getState()
     .dockOpenView("left", "file-explorer", { expand: true });
+}
+
+export type UntitledLeafKind =
+  | "note"
+  | "canvas"
+  | "drawing"
+  | "kanban"
+  | "calendar";
+
+const UNTITLED_ENDPOINTS: Record<
+  UntitledLeafKind,
+  | "create_untitled_note"
+  | "create_untitled_canvas"
+  | "create_untitled_drawing"
+  | "create_untitled_kanban"
+  | "create_untitled_calendar"
+> = {
+  note: "create_untitled_note",
+  canvas: "create_untitled_canvas",
+  drawing: "create_untitled_drawing",
+  kanban: "create_untitled_kanban",
+  calendar: "create_untitled_calendar",
+};
+
+function resolveSelectedParentFolder(): string | undefined {
+  const { selectedIds } = useVaultExplorerStore.getState();
+  const { treeIndex } = useVaultTreeStore.getState();
+  for (const id of selectedIds) {
+    const node = treeIndex.byPath.get(id);
+    if (!node) continue;
+    return node.kind === "folder" ? node.path : dirname(node.path);
+  }
+  return undefined;
+}
+
+export async function createUntitledLeaf(kind: UntitledLeafKind): Promise<void> {
+  const parent = resolveSelectedParentFolder();
+  const endpoint = UNTITLED_ENDPOINTS[kind];
+  const created = await queries[endpoint]({ parent: parent ?? null }).then(
+    expectSuccess,
+  );
+  if (!created) return;
+  if (parent) useVaultTreeStore.getState().openFolder(parent);
+  await refreshVaultTree();
+  await openNote(created.path, {
+    renameOnOpen: true,
+    mode: "tab",
+  });
+}
+
+interface RenameNodeResult {
+  path: string;
+  name: string;
+  updated_files: string[];
+  moved?: Array<[string, string]>;
+}
+
+async function renameAndRepoint(
+  oldPath: string,
+  invokeRename: () => Promise<RenameNodeResult>,
+): Promise<RenameResult> {
+  try {
+    let result!: RenameNodeResult;
+    await repointPaths(async () => {
+      result = await invokeRename();
+      const moves: PathMove[] = [{ from: oldPath, to: result.path }];
+      if (result.moved) {
+        moves.push(...result.moved.map(([from, to]) => ({ from, to })));
+      }
+      return moves;
+    }, refreshVaultTree);
+    return { ok: true, path: result.path };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return { ok: false, error: message };
+  }
+}
+
+export async function renameEntry(
+  target: { path: string; name: string; isFolder: boolean },
+  newName: string,
+): Promise<RenameResult> {
+  const isNote = !target.isFolder && isMarkdownPath(target.name);
+  const result = await renameAndRepoint(target.path, () =>
+    isNote
+      ? queries.rename_note({ path: target.path, new_name: newName }).then(expectSuccess)
+      : queries.rename_path({ path: target.path, new_name: newName }).then(expectSuccess),
+  );
+  if (result.ok && target.isFolder) {
+    useVaultTreeStore.getState().openFolder(result.path);
+  }
+  return result;
+}
+
+export async function renameTabNote(
+  tab: { id: string; path: string },
+  newName: string,
+): Promise<RenameResult> {
+  return renameAndRepoint(tab.path, () =>
+    queries.rename_note({ path: tab.path, new_name: newName }).then(expectSuccess),
+  );
+}
+
+export async function moveEntries(
+  sourcePaths: string[],
+  destinationPath: string,
+): Promise<boolean> {
+  const moves: PathMove[] = [];
+  for (const tab of Object.values(useTabsStore.getState().tabs)) {
+    const source = sourcePaths.find((path) => {
+      const from = segmentsOf(path);
+      const tabSegments = segmentsOf(tab.path);
+      return (
+        from.length > 0 &&
+        from.length <= tabSegments.length &&
+        from.every((segment, index) => tabSegments[index] === segment)
+      );
+    });
+    if (!source) continue;
+    const suffix =
+      segmentsOf(tab.path).slice(segmentsOf(source).length).join("/") ||
+      basename(source);
+    moves.push({
+      from: tab.path,
+      to: joinPath(destinationPath, suffix),
+    });
+  }
+  let moved = false;
+  await repointPaths(async () => {
+    await queries
+      .move_paths({
+        source_paths: sourcePaths,
+        destination_rel_path: destinationPath || null,
+      })
+      .then(expectSuccess);
+    moved = true;
+    return moves;
+  }, refreshVaultTree);
+  return moved;
+}
+
+export function requestDeleteActiveOrSelected(): void {
+  const { selectedIds } = useVaultExplorerStore.getState();
+  const { treeIndex } = useVaultTreeStore.getState();
+  const selectedItems: Array<{ path: string; name: string }> = [];
+  for (const id of selectedIds) {
+    const node = treeIndex.byPath.get(id);
+    if (node) selectedItems.push({ path: node.path, name: node.name });
+  }
+  if (selectedItems.length > 0) {
+    const displayName =
+      selectedItems.length > 1
+        ? `${selectedItems.length} items`
+        : selectedItems[0]!.name;
+    useVaultExplorerStore.getState().requestDelete(
+      selectedItems.map((i) => i.path),
+      displayName,
+    );
+    return;
+  }
+  const active = resolveActiveTab();
+  if (active?.path && !active.path.startsWith("view://")) {
+    useVaultExplorerStore
+      .getState()
+      .requestDelete([active.path], basename(active.path));
+  }
+}
+
+export async function confirmDeleteEntries(): Promise<boolean> {
+  const explorer = useVaultExplorerStore.getState();
+  const paths = [...explorer.pendingDeletePaths];
+  if (paths.length === 0) return false;
+  explorer.setIsDeleting(true);
+  try {
+    await trashPaths(paths);
+    await refreshVaultTree();
+    const state = useTabsStore.getState();
+    for (const tab of Object.values(state.tabs)) {
+      const tabPath = isFolderUri(tab.path)
+        ? folderPathFromUri(tab.path)
+        : tab.path;
+      if (
+        paths.some((p) => tabPath === p || tabPath.startsWith(`${p}/`))
+      ) {
+        state.closeTab(tab.id, { force: true });
+      }
+    }
+    return true;
+  } catch (err) {
+    console.error("[workspaceActions] delete failed:", err);
+    return false;
+  } finally {
+    useVaultExplorerStore.getState().clearDeleteConfirm();
+  }
 }
 
 /** Re-fetch the vault tree from Rust (coalesced across callers). */

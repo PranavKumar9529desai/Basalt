@@ -98,13 +98,11 @@ export interface ViewServices {
    *  settled). Link resolution is read fresh from the tree, so surfaces that
    *  baked a resolution into a decoration must re-derive it. */
   onVaultTreeChanged?: (handler: () => void) => () => void;
-  /** Persist one graph tab's view state in the workspace snapshot. */
-  persistGraphState: (tabPath: string, state: unknown | null) => void;
-  /** Read one graph tab's state from the boot-hydrated workspace snapshot. */
-  getGraphState: (tabPath: string) => unknown;
   /** Update a tab's persisted view state (scroll, cursor, folds, viewport). */
   setTabViewState?: (tabId: string, state: unknown) => void;
-  /** Persist a per-file editor memento (Obsidian's `save_file_memento`). */
+  /** Schedule a debounced workspace persistence write (used by view leaves). */
+  scheduleWorkspaceSave?: () => void;
+  /** Persist a per-file editor view state. */
   persistFileViewState?: (path: string, state: unknown) => void;
   /** Imperative active-note read for editor callbacks. */
   getActiveNote?: () => { path: string; name: string } | null;
@@ -162,6 +160,10 @@ export interface ViewServices {
   ) => () => void;
   /** Toggle a ```tasks``` row's checkbox at (path, line). */
   onToggleTask?: TaskRowActionFn;
+  /** Whether Mermaid diagrams are trusted in the active vault. */
+  isMermaidTrusted?: () => boolean;
+  /** Persist Mermaid trust for the active vault. */
+  trustMermaidVault?: () => void;
   /** Open the task-edit modal for a ```tasks``` row at (path, line). */
   onEditTask?: TaskRowActionFn;
   /** Re-scan the vault tree. App-initiated writes (paste attachments) do not

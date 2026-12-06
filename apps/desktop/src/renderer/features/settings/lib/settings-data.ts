@@ -4,6 +4,7 @@ import {
 } from "@workspace/views";
 import { expectSuccess, queries, spellcheck } from "@workspace/platform";
 import { create } from "zustand";
+import { subscribeWithSelector } from "zustand/middleware";
 
 /**
  * Typed settings store — the single source of truth for all user preferences.
@@ -52,6 +53,7 @@ const DEFAULTS = {
   fileAssociations: {} as Record<string, string>,
   fileSortOrder: "name-asc" as FileSortOrder,
   autoRevealActiveFile: false as boolean,
+  mermaidVaultTrust: false as boolean,
   /** How attachments are organized under the attachment folder. */
   attachmentOrganization: "flat" as
     | "flat"
@@ -264,6 +266,7 @@ const VAULT_SCOPED_SETTING_KEYS = new Set<string>([
   "templateFolder",
   "weeklyNotesEnabled",
   "enabledPlugins",
+  "mermaidVaultTrust",
 ]);
 
 /** Scope of a setting key; keys not in the vault map are app-scoped. */
@@ -284,12 +287,14 @@ interface SettingsStore {
  * - `useSetting()` subscribes a component to a single key.
  * - `setSetting()` writes to both the store and the Rust backend.
  */
-export const useSettingsStore = create<SettingsStore>()((set) => ({
-  values: { ...DEFAULTS },
+export const useSettingsStore = create<SettingsStore>()(
+  subscribeWithSelector((set) => ({
+    values: { ...DEFAULTS },
 
-  set: (key, value) =>
-    set((state) => ({ values: { ...state.values, [key]: value } })),
-}));
+    set: (key, value) =>
+      set((state) => ({ values: { ...state.values, [key]: value } })),
+  })),
+);
 
 /**
  * Select a single setting value. The component re-renders only when

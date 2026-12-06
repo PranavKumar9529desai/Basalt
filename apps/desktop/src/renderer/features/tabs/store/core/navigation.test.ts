@@ -76,13 +76,13 @@ describe("tabs navigation slice", () => {
     expect(tab.historyIndex).toBe(0);
     // A path change mints a new document epoch; the editor cache keys validity
     // on this, not on the (path-snapshot) tab id.
-    expect(tab.docEpoch).toBe(2);
+    expect(store.getState().tabRuntime[activeTabId]?.docEpoch).toBe(2);
 
     // Navigating back when at beginning is a no-op
     store.getState().navigateBack(activeTabId);
     tab = store.getState().tabs[activeTabId];
     expect(tab.historyIndex).toBe(0);
-    expect(tab.docEpoch).toBe(2);
+    expect(store.getState().tabRuntime[activeTabId]?.docEpoch).toBe(2);
 
     // Navigate Forward
     store.getState().navigateForward(activeTabId);
@@ -90,13 +90,13 @@ describe("tabs navigation slice", () => {
     expect(tab.path).toBe("notes/B.md");
     expect(tab.title).toBe("Note B");
     expect(tab.historyIndex).toBe(1);
-    expect(tab.docEpoch).toBe(3);
+    expect(store.getState().tabRuntime[activeTabId]?.docEpoch).toBe(3);
 
     // Navigating forward when at end is a no-op
     store.getState().navigateForward(activeTabId);
     tab = store.getState().tabs[activeTabId];
     expect(tab.historyIndex).toBe(1);
-    expect(tab.docEpoch).toBe(3);
+    expect(store.getState().tabRuntime[activeTabId]?.docEpoch).toBe(3);
   });
 
   it("jumps to a specific history index with navigateToHistoryIndex", () => {

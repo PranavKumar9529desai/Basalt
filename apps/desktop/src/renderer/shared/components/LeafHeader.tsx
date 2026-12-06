@@ -24,7 +24,7 @@ import {
 import { LeafHeaderTitle } from "./LeafHeaderTitle";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useRenameSignalStore } from "../../features/editor";
-import { findLeaf, findLeafByTab, useTabsStore } from "../../features/tabs";
+import { findLeaf, findLeafByTab, useProjectedTab, useTabsStore, type TabId } from "../../features/tabs";
 /**
  * Per-leaf chrome row above the leaf content — the ⋮ overflow menu every
  * workbench pane gets (Obsidian's tab header actions). Generic by design:
@@ -64,7 +64,7 @@ export function LeafHeader({
   const forwardBtnRef = useRef<HTMLButtonElement>(null);
 
   // Pin, viewMode & history state read reactively from the live tab (ADR-088)
-  const liveTab = useTabsStore((s) => s.tabs[tab.id]);
+  const liveTab = useProjectedTab(tab.id as TabId);
   const isPinned = liveTab?.isPinned ?? false;
   const viewMode = liveTab?.viewMode ?? "edit";
   const clearRenameOnOpen = useTabsStore((s) => s.clearRenameOnOpen);

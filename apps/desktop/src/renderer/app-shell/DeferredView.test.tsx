@@ -13,9 +13,14 @@ describe("DeferredView", () => {
           title: "Delayed Note",
           viewType: "markdown",
           isPinned: false,
+          createdAt: Date.now(),
+        },
+      },
+      tabRuntime: {
+        "tab-1": {
           isDirty: false,
           isDeferred: true,
-          createdAt: Date.now(),
+          docEpoch: 0,
           lastAccessedAt: Date.now(),
         },
       },
@@ -36,6 +41,6 @@ describe("DeferredView", () => {
     const button = screen.getByRole("button", { name: "Load View" });
     fireEvent.click(button);
 
-    expect(useTabsStore.getState().tabs["tab-1"]?.isDeferred).toBe(false);
+    expect(useTabsStore.getState().tabRuntime["tab-1"]?.isDeferred).toBe(false);
   });
 });

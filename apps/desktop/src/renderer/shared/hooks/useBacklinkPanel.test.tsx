@@ -26,7 +26,7 @@ const {
   useBacklinkMentionsMock: vi.fn(),
 }));
 
-vi.mock("../../features/backlinks", () => ({
+vi.mock("../stores/backlinksStore", () => ({
   useBacklinksStore: (
     selector: (state: {
       byPath: Record<string, BacklinkEntry[]>;

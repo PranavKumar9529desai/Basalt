@@ -1,3 +1,4 @@
+import { clearMermaidCache } from "@workspace/editor";
 import { type BootResult, useVaultTreeStore } from "../../features/vault";
 import { initSettings, applyThemeBundle } from "../../features/settings";
 import { restoreTabWorkspace, useRecentsStore } from "../../features/tabs";
@@ -5,7 +6,10 @@ import {
   initWorkspaceSnapshot,
   triggerWorkspaceSave,
   withHydrationLock,
-} from "../hooks/workspacePersistence";
+} from "../services/workspacePersistence";
+import { disposeWorkspaceRuntime, startWorkspaceRuntime } from "./workspaceRuntime";
+import { useSessionStore } from "./sessionStore";
+import { clearAssetUrlCache } from "./workbenchServices";
 import { initWorkspacePins } from "../../features/editor";
 import { appEventBridge } from "../events";
 
@@ -28,6 +32,12 @@ function hydrateStep(name: string, run: () => void): void {
 }
 
 export function bootstrapSession(boot: BootResult): void {
+  // Always tear down any prior runtime first (covers createNewVault, reindexVault, etc.).
+  disposeWorkspaceRuntime();
+  clearAssetUrlCache();
+  clearMermaidCache();
+  useSessionStore.getState().setVaultPath(boot.vault_path ?? null);
+
   withHydrationLock(() => {
     // 1. Settings state (theme, font, user prefs)
     hydrateStep("settings", () => {
@@ -79,5 +89,9 @@ export function bootstrapSession(boot: BootResult): void {
     hydrateStep("theme bundle", () => {
       applyThemeBundle(boot.theme_bundle);
     });
+
+    if (boot.vault_path) {
+      startWorkspaceRuntime(boot);
+    }
   });
 }

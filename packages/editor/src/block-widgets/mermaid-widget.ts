@@ -9,8 +9,6 @@ import { claimBlockLanguage } from "../syntax/block-language-data";
 // Mermaid Vault Trust Sandbox (Obsidian mermaid-vault-trust)
 // ---------------------------------------------------------------------------
 
-export const MERMAID_VAULT_TRUST_KEY = "mermaid-vault-trust";
-
 /**
  * Broadcast after anything that changes how diagrams must look (vault trust,
  * theme, base font). Every mounted editor listens and rebuilds; the widget
@@ -23,44 +21,6 @@ export const MERMAID_APPEARANCE_EVENT = "basalt:mermaid-appearance";
 function notifyAppearanceChanged(): void {
   if (typeof document === "undefined") return;
   document.dispatchEvent(new Event(MERMAID_APPEARANCE_EVENT));
-}
-
-/** Check if Mermaid diagrams are trusted in the current vault.
- *  Untrusted vaults display an .is-guarded banner blocking rendering to
- *  prevent SVG script injection / XSS. */
-export function isMermaidVaultTrusted(vaultId?: string): boolean {
-  if (typeof localStorage === "undefined") return false;
-  try {
-    const raw = vaultId
-      ? (localStorage.getItem(`${vaultId}-${MERMAID_VAULT_TRUST_KEY}`) ??
-        localStorage.getItem(MERMAID_VAULT_TRUST_KEY))
-      : localStorage.getItem(MERMAID_VAULT_TRUST_KEY);
-    if (!raw) return false;
-    return raw === "true" || JSON.parse(raw) === true;
-  } catch {
-    return false;
-  }
-}
-
-/** Set vault trust for Mermaid rendering. Bumps the diagram identity so every
- *  editor pane remounts its diagrams on the next rebuild. */
-export function setMermaidVaultTrust(trusted: boolean, vaultId?: string): void {
-  if (typeof localStorage !== "undefined") {
-    try {
-      const key = vaultId
-        ? `${vaultId}-${MERMAID_VAULT_TRUST_KEY}`
-        : MERMAID_VAULT_TRUST_KEY;
-      if (trusted) {
-        localStorage.setItem(key, "true");
-      } else {
-        localStorage.removeItem(key);
-      }
-    } catch {
-      // LocalStorage quota or access error
-    }
-  }
-  clearMermaidCache();
-  notifyAppearanceChanged();
 }
 
 // ---------------------------------------------------------------------------
@@ -112,8 +72,12 @@ export function clearMermaidCache(): void {
   diagramHeightCache.clear();
 }
 
-function diagramKey(text: string): string {
-  return `${diagramCacheVersion}:${currentMermaidTheme()}:${isMermaidVaultTrusted()}:${text}`;
+function diagramKey(text: string, trusted: boolean): string {
+  return `${diagramCacheVersion}:${currentMermaidTheme()}:${trusted}:${text}`;
+}
+
+function heightKey(text: string): string {
+  return `${diagramCacheVersion}:${currentMermaidTheme()}:${text}`;
 }
 
 /** Concrete font family stacks for Canvas 2D text measurement. */
@@ -174,14 +138,14 @@ export const mermaidBlockSpec: BlockWidgetSpec<void> = {
   claim: (probe) => claimBlockLanguage("mermaid", probe),
   // No data source: the request exists purely to carry the identity (theme +
   // trust + cache version + source), so a change of any of them remounts.
-  fetch: (source) => ({
-    key: `mermaid:${diagramKey(source.body)}`,
+  fetch: (source, host) => ({
+    key: `mermaid:${diagramKey(source.body, host.isMermaidTrusted?.() ?? false)}`,
     load: async () => undefined,
   }),
   mount(source, ui) {
     rebuildStats.toDom += 1;
     const text = source.body;
-    const trusted = isMermaidVaultTrusted();
+    const trusted = ui.host.isMermaidTrusted?.() ?? false;
 
     const container = document.createElement("div");
     let mounted: Mounted | null = null;
@@ -196,7 +160,7 @@ export const mermaidBlockSpec: BlockWidgetSpec<void> = {
         if (!container.isConnected) return;
         if (container.querySelector(".cm-mermaid-loading")) return;
         const height = container.offsetHeight;
-        if (height > 0) diagramHeightCache.set(diagramKey(text), height);
+        if (height > 0) diagramHeightCache.set(heightKey(text), height);
       });
     };
 
@@ -286,7 +250,9 @@ export const mermaidBlockSpec: BlockWidgetSpec<void> = {
       trustBtn.addEventListener("click", (event) => {
         event.stopPropagation();
         event.preventDefault();
-        setMermaidVaultTrust(true);
+        ui.host.trustMermaidVault?.();
+        clearMermaidCache();
+        notifyAppearanceChanged();
       });
       actions.appendChild(trustBtn);
       header.appendChild(actions);
@@ -329,6 +295,6 @@ export const mermaidBlockSpec: BlockWidgetSpec<void> = {
   // CM sizes an off-screen block before any DOM exists; use the height the
   // last mount learned for this exact diagram + appearance.
   height: (source) =>
-    diagramHeightCache.get(diagramKey(source.body)) ?? MERMAID_DEFAULT_HEIGHT,
+    diagramHeightCache.get(heightKey(source.body)) ?? MERMAID_DEFAULT_HEIGHT,
   events: "own",
 };

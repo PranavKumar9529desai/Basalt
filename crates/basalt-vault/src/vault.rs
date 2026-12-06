@@ -9,7 +9,7 @@ use basalt_types::{
     FrontmatterPool, TagKey, TypedValue, VaultChange, VaultChangeKind,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -84,6 +84,10 @@ pub struct Vault {
     /// New path -> old path for the next `add_note_metadata` in a rename/move.
     #[serde(skip)]
     pending_replacements: HashMap<String, String>,
+    /// Known vault-relative directory paths (including empty folders) so warm
+    /// tree builds stay zero-I/O while preserving empty folders.
+    #[serde(skip)]
+    empty_dirs: HashSet<String>,
 }
 
 impl Vault {
@@ -100,6 +104,79 @@ impl Vault {
             change_sink: ChangeSink::default(),
             tag_index: crate::tag_index::TagIndex::default(),
             pending_replacements: HashMap::new(),
+            empty_dirs: HashSet::new(),
+        }
+    }
+
+    pub fn empty_dirs(&self) -> impl Iterator<Item = &str> {
+        self.empty_dirs.iter().map(String::as_str)
+    }
+
+    pub fn set_empty_dirs<I>(&mut self, dirs: I) -> bool
+    where
+        I: IntoIterator<Item = String>,
+    {
+        let next: HashSet<String> = dirs
+            .into_iter()
+            .map(|d| d.trim_matches('/').to_string())
+            .filter(|d| !d.is_empty())
+            .collect();
+        if next != self.empty_dirs {
+            self.empty_dirs = next;
+            self.structure_revision = self.structure_revision.wrapping_add(1);
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn add_empty_dir(&mut self, rel: &str) {
+        let trimmed = rel.trim_matches('/');
+        if !trimmed.is_empty() && self.empty_dirs.insert(trimmed.to_string()) {
+            self.structure_revision = self.structure_revision.wrapping_add(1);
+        }
+    }
+
+    pub fn remove_empty_dir_prefix(&mut self, prefix: &str) {
+        let trimmed = prefix.trim_matches('/');
+        if trimmed.is_empty() {
+            return;
+        }
+        let slash = format!("{trimmed}/");
+        let before = self.empty_dirs.len();
+        self.empty_dirs
+            .retain(|d| d != trimmed && !d.starts_with(&slash));
+        if self.empty_dirs.len() != before {
+            self.structure_revision = self.structure_revision.wrapping_add(1);
+        }
+    }
+
+    pub fn rekey_empty_dir_prefix(&mut self, old_prefix: &str, new_prefix: &str) {
+        let old_trimmed = old_prefix.trim_matches('/');
+        let new_trimmed = new_prefix.trim_matches('/');
+        if old_trimmed.is_empty() || new_trimmed.is_empty() || old_trimmed == new_trimmed {
+            return;
+        }
+        let old_slash = format!("{old_trimmed}/");
+        let mut changed = false;
+        let updated: HashSet<String> = self
+            .empty_dirs
+            .drain()
+            .map(|d| {
+                if d == old_trimmed {
+                    changed = true;
+                    new_trimmed.to_string()
+                } else if let Some(rest) = d.strip_prefix(&old_slash) {
+                    changed = true;
+                    format!("{new_trimmed}/{rest}")
+                } else {
+                    d
+                }
+            })
+            .collect();
+        self.empty_dirs = updated;
+        if changed {
+            self.structure_revision = self.structure_revision.wrapping_add(1);
         }
     }
 

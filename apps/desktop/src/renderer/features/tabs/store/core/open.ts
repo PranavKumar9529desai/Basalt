@@ -16,7 +16,8 @@ import {
   splitLeaf,
 } from "../../lib/layoutTree";
 import { newTabId } from "../../lib/ids";
-import { createEmptyTabModel, isEmptyTab } from "../../lib/emptyTab";
+import { createEmptyTabModel, createEmptyTabRuntime, isEmptyTab } from "../../lib/emptyTab";
+import { DEFAULT_TAB_RUNTIME, pruneTabRuntime } from "../../lib/tabRuntime";
 import {
   cloneTabForSplit,
   historyEntryFor,
@@ -26,6 +27,17 @@ import {
 
 function nowMs() {
   return Date.now();
+}
+
+function applyTabEntry(
+  s: TabsState,
+  tabId: TabId,
+  next: { model: TabModel; runtime: TabsState["tabRuntime"][TabId] },
+) {
+  return {
+    tabs: { ...s.tabs, [tabId]: next.model },
+    tabRuntime: { ...s.tabRuntime, [tabId]: next.runtime },
+  };
 }
 
 /**
@@ -63,18 +75,20 @@ function reconcileIncoming(
   set((s) => {
     const existing = s.tabs[tabId];
     if (!existing) return s;
+    const existingRuntime = s.tabRuntime[tabId] ?? DEFAULT_TAB_RUNTIME;
     let updated = existing;
-    if (typeof note.line === "number" && existing.line !== note.line) {
-      updated = { ...updated, line: note.line };
+    let updatedRuntime = existingRuntime;
+    if (typeof note.line === "number" && existingRuntime.line !== note.line) {
+      updatedRuntime = { ...updatedRuntime, line: note.line };
     }
-    if (note.subpath && existing.subpath !== note.subpath) {
-      updated = { ...updated, subpath: note.subpath };
+    if (note.subpath && existingRuntime.subpath !== note.subpath) {
+      updatedRuntime = { ...updatedRuntime, subpath: note.subpath };
     }
-    if (note.focusOnOpen && !existing.focusOnOpen) {
-      updated = { ...updated, focusOnOpen: true };
+    if (note.focusOnOpen && !existingRuntime.focusOnOpen) {
+      updatedRuntime = { ...updatedRuntime, focusOnOpen: true };
     }
-    if (note.renameOnOpen && !existing.renameOnOpen) {
-      updated = { ...updated, renameOnOpen: true };
+    if (note.renameOnOpen && !existingRuntime.renameOnOpen) {
+      updatedRuntime = { ...updatedRuntime, renameOnOpen: true };
     }
     if (note.viewType && note.viewType !== existing.viewType) {
       updated = { ...updated, viewType: note.viewType };
@@ -85,27 +99,33 @@ function reconcileIncoming(
     if (activate) {
       const leaf = findLeafByTab(s.root, tabId);
       if (leaf) {
-        updated = { ...updated, lastAccessedAt: nowMs(), isDeferred: false };
+        updatedRuntime = {
+          ...updatedRuntime,
+          lastAccessedAt: nowMs(),
+          isDeferred: false,
+        };
         return {
           root: mapLeaf(s.root, leaf.id, (l) => ({
             ...l,
             tabGroup: { ...l.tabGroup, activeTabId: tabId },
           })),
           activePaneId: leaf.id,
-          tabs: {
-            ...s.tabs,
-            [tabId]: updated,
-          },
+          ...(updated !== existing
+            ? { tabs: { ...s.tabs, [tabId]: updated } }
+            : {}),
+          tabRuntime: { ...s.tabRuntime, [tabId]: updatedRuntime },
           persistVersion: s.persistVersion + 1,
         };
       }
     }
-    if (updated === existing) return s;
+    if (updated === existing && updatedRuntime === existingRuntime) return s;
     return {
-      tabs: {
-        ...s.tabs,
-        [tabId]: updated,
-      },
+      ...(updated !== existing
+        ? { tabs: { ...s.tabs, [tabId]: updated } }
+        : {}),
+      ...(updatedRuntime !== existingRuntime
+        ? { tabRuntime: { ...s.tabRuntime, [tabId]: updatedRuntime } }
+        : {}),
     };
   });
 }
@@ -138,7 +158,8 @@ function resolveNavigationLeaf(state: TabsState): {
     )
     .sort(
       (a, b) =>
-        (b.tab?.lastAccessedAt ?? 0) - (a.tab?.lastAccessedAt ?? 0),
+        (state.tabRuntime[b.tab?.id ?? ""]?.lastAccessedAt ?? 0) -
+        (state.tabRuntime[a.tab?.id ?? ""]?.lastAccessedAt ?? 0),
     );
   const winner = candidates[0];
   if (!winner?.tab) return null;
@@ -188,10 +209,11 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
         const current = s.tabs[empty.id];
         if (!current) return s;
         return {
-          tabs: {
-            ...s.tabs,
-            [empty.id]: repointedTab(current, entry, note, timestamp),
-          },
+          ...applyTabEntry(
+            s,
+            empty.id,
+            repointedTab(current, s.tabRuntime[empty.id], entry, note, timestamp),
+          ),
           root: activate
             ? mapLeaf(s.root, paneId, (leaf) => ({
                 ...leaf,
@@ -207,7 +229,9 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
 
     const tabId = newTabId();
     set((s) => {
-      const tabs = { ...s.tabs, [tabId]: newTabModel(tabId, note, timestamp) };
+      const created = newTabModel(tabId, note, timestamp);
+      const tabs = { ...s.tabs, [tabId]: created.model };
+      const tabRuntime = { ...s.tabRuntime, [tabId]: created.runtime };
       const root = mapLeaf(s.root, paneId, (leaf) => {
         const group = leaf.tabGroup;
         const index = insertAfterActive(group.tabIds, group.activeTabId);
@@ -227,6 +251,7 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
       });
       return {
         tabs,
+        tabRuntime,
         root,
         activePaneId: paneId,
         persistVersion: s.persistVersion + 1,
@@ -240,11 +265,12 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
     const source = state.tabs[tabId];
     const leaf = source ? findLeafByTab(state.root, tabId) : null;
     if (!source || !leaf) return null;
-    const clone = cloneTabForSplit(source);
+    const { model: clone, runtime: cloneRuntime } = cloneTabForSplit(source);
     const tabIds = leaf.tabGroup.tabIds;
     const index = tabIds.indexOf(tabId) + 1;
     set((current) => ({
       tabs: { ...current.tabs, [clone.id]: clone },
+      tabRuntime: { ...current.tabRuntime, [clone.id]: cloneRuntime },
       root: mapLeaf(current.root, leaf.id, (target) => ({
         ...target,
         tabGroup: {
@@ -280,7 +306,11 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
       set((s) => {
         const tabs = { ...s.tabs };
         delete tabs[existing.id];
-        return { tabs, persistVersion: s.persistVersion + 1 };
+        return {
+          tabs,
+          tabRuntime: pruneTabRuntime(s.tabRuntime, tabs),
+          persistVersion: s.persistVersion + 1,
+        };
       });
       state = get();
     }
@@ -299,10 +329,11 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
       const current = s.tabs[target.tabId];
       if (!current) return s;
       return {
-        tabs: {
-          ...s.tabs,
-          [target.tabId]: repointedTab(current, entry, note, timestamp),
-        },
+        ...applyTabEntry(
+          s,
+          target.tabId,
+          repointedTab(current, s.tabRuntime[target.tabId], entry, note, timestamp),
+        ),
         activePaneId: leaf.id,
         persistVersion: s.persistVersion + 1,
       };
@@ -322,10 +353,11 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
       const target = s.tabs[tabId];
       if (!target) return s;
       return {
-        tabs: {
-          ...s.tabs,
-          [tabId]: repointedTab(target, entry, note, timestamp),
-        },
+        ...applyTabEntry(
+          s,
+          tabId,
+          repointedTab(target, s.tabRuntime[tabId], entry, note, timestamp),
+        ),
         root: mapLeaf(s.root, leaf.id, (l) => ({
           ...l,
           tabGroup: { ...l.tabGroup, activeTabId: tabId },
@@ -357,10 +389,7 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
         },
       }));
       return {
-        tabs: {
-          ...state.tabs,
-          [tabId]: newTabModel(tabId, note, timestamp),
-        },
+        ...applyTabEntry(state, tabId, newTabModel(tabId, note, timestamp)),
         root,
         activePaneId: split.newLeafId,
         persistVersion: state.persistVersion + 1,
@@ -401,6 +430,10 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
           ...s.tabs,
           [tabId]: createEmptyTabModel(tabId, timestamp),
         },
+        tabRuntime: {
+          ...s.tabRuntime,
+          [tabId]: createEmptyTabRuntime(timestamp),
+        },
         root: mapLeaf(s.root, targetPane, (current) => ({
           ...current,
           tabGroup: {
@@ -420,19 +453,24 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
     if (viewType === "empty") return get().newEmptyTab();
     const activate = options?.activate ?? true;
     const path = options?.path ?? `view://${viewType}`;
-    const existing = Object.values(get().tabs).find((tab) => tab.path === path);
-    if (existing) {
-      // A tab the tree no longer references is invisible to every pane;
-      // drop it so this open can attach a fresh one (graph-open regression).
-      if (!findLeafByTab(get().root, existing.id)) {
-        set((state) => {
-          const tabs = { ...state.tabs };
-          delete tabs[existing.id];
-          return { tabs, persistVersion: state.persistVersion + 1 };
-        });
-      } else {
-        if (activate) get().activateTab(existing.id);
-        return existing.id;
+    const reuse = options?.mode !== "new-tab";
+    if (reuse) {
+      const existing = Object.values(get().tabs).find((tab) => tab.path === path);
+      if (existing) {
+        if (!findLeafByTab(get().root, existing.id)) {
+          set((state) => {
+            const tabs = { ...state.tabs };
+            delete tabs[existing.id];
+            return {
+              tabs,
+              tabRuntime: pruneTabRuntime(state.tabRuntime, tabs),
+              persistVersion: state.persistVersion + 1,
+            };
+          });
+        } else {
+          if (activate) get().activateTab(existing.id);
+          return existing.id;
+        }
       }
     }
 
@@ -442,6 +480,7 @@ export const createOpenSlice: StateCreator<TabsState, [], [], OpenSlice> = (
         path,
         title,
         viewType,
+        viewState: options?.viewState,
         focusOnOpen: false,
       },
       { activate },

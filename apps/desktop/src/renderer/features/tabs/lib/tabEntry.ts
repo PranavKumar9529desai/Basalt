@@ -1,5 +1,6 @@
 import { isFolderUri } from "@workspace/utils";
 import { viewRegistry, viewStateRegistry } from "@workspace/views";
+import { emitOutgoingFileViewState } from "./viewStateExit";
 import type {
   LeafViewState,
   MarkdownTabViewState,
@@ -8,7 +9,9 @@ import type {
   OpenableTabInput,
   TabId,
   TabModel,
+  TabRuntimeState,
 } from "../types";
+import { DEFAULT_TAB_RUNTIME } from "./tabRuntime";
 import { label, newTabId } from "./ids";
 
 export const HISTORY_LIMIT = 20;
@@ -78,8 +81,12 @@ function historyTruncated(
   };
 }
 
-function docEpochFor(tab: TabModel, nextPath: string): number {
-  const current = tab.docEpoch ?? 0;
+function docEpochFor(
+  tab: TabModel,
+  runtime: TabRuntimeState | undefined,
+  nextPath: string,
+): number {
+  const current = runtime?.docEpoch ?? 0;
   return nextPath === tab.path ? current : current + 1;
 }
 
@@ -100,6 +107,11 @@ function harvestViewState(tabId: TabId): LeafViewState | undefined {
   return asViewState(viewStateRegistry.harvest(tabId));
 }
 
+export interface TabTransitionResult {
+  model: TabModel;
+  runtime: TabRuntimeState;
+}
+
 /**
  * Repoint a tab to the entry of a new open in one transition.
  *
@@ -110,11 +122,14 @@ function harvestViewState(tabId: TabId): LeafViewState | undefined {
  */
 export function repointedTab(
   tab: TabModel,
+  runtime: TabRuntimeState | undefined,
   entry: NavigationHistoryEntry,
   input: OpenableTabInput,
   timestamp: number,
-): TabModel {
+): TabTransitionResult {
+  const baseRuntime = runtime ?? DEFAULT_TAB_RUNTIME;
   const outgoingViewState = harvestViewState(tab.id) ?? tab.viewState;
+  emitOutgoingFileViewState(tab.path, outgoingViewState);
   const history = tab.history ? [...tab.history] : [];
   const currentIndex = tab.historyIndex ?? Math.max(0, history.length - 1);
   if (history[currentIndex]) {
@@ -130,34 +145,43 @@ export function repointedTab(
   ];
   const trimmed = historyTruncated(next, next.length - 1);
   return {
-    ...tab,
-    path: entry.path,
-    title: entry.title,
-    viewType: entry.viewType,
-    viewMode: viewModeFor(input, tab, samePath),
-    line: entry.line,
-    subpath: entry.subpath,
-    focusOnOpen: input.focusOnOpen,
-    renameOnOpen: input.renameOnOpen,
-    isDirty: input.isDirty ?? (samePath ? tab.isDirty : false),
-    viewState: input.viewState ?? entry.viewState,
-    history: trimmed.history,
-    historyIndex: trimmed.index,
-    docEpoch: docEpochFor(tab, entry.path),
-    lastAccessedAt: timestamp,
+    model: {
+      ...tab,
+      path: entry.path,
+      title: entry.title,
+      viewType: entry.viewType,
+      viewMode: viewModeFor(input, tab, samePath),
+      viewState: input.viewState ?? entry.viewState,
+      history: trimmed.history,
+      historyIndex: trimmed.index,
+    },
+    runtime: {
+      ...baseRuntime,
+      isDirty: input.isDirty ?? (samePath ? baseRuntime.isDirty : false),
+      isDeferred: false,
+      docEpoch: docEpochFor(tab, baseRuntime, entry.path),
+      lastAccessedAt: timestamp,
+      line: entry.line,
+      subpath: entry.subpath,
+      focusOnOpen: input.focusOnOpen,
+      renameOnOpen: input.renameOnOpen,
+    },
   };
 }
 
 /** Apply an existing history entry (back/forward) without pushing a new one. */
 export function appliedHistoryEntry(
   tab: TabModel,
+  runtime: TabRuntimeState | undefined,
   index: number,
   timestamp: number,
-): TabModel {
+): TabTransitionResult {
+  const baseRuntime = runtime ?? DEFAULT_TAB_RUNTIME;
   const history = tab.history;
   const entry = history?.[index];
-  if (!history || !entry) return tab;
+  if (!history || !entry) return { model: tab, runtime: baseRuntime };
   const outgoingViewState = harvestViewState(tab.id) ?? tab.viewState;
+  emitOutgoingFileViewState(tab.path, outgoingViewState);
   const currentIndex = tab.historyIndex ?? Math.max(0, history.length - 1);
   const outgoing = [...history];
   if (outgoing[currentIndex]) {
@@ -169,21 +193,27 @@ export function appliedHistoryEntry(
   const samePath = entry.path === tab.path;
   const trimmed = historyTruncated(outgoing, index);
   return {
-    ...tab,
-    path: entry.path,
-    title: entry.title,
-    viewType: entry.viewType,
-    viewMode: entry.viewMode ?? (samePath ? tab.viewMode : "edit"),
-    line: entry.line,
-    subpath: entry.subpath,
-    focusOnOpen: undefined,
-    renameOnOpen: undefined,
-    isDirty: samePath ? tab.isDirty : false,
-    viewState: entry.viewState,
-    history: trimmed.history,
-    historyIndex: trimmed.index,
-    docEpoch: docEpochFor(tab, entry.path),
-    lastAccessedAt: timestamp,
+    model: {
+      ...tab,
+      path: entry.path,
+      title: entry.title,
+      viewType: entry.viewType,
+      viewMode: entry.viewMode ?? (samePath ? tab.viewMode : "edit"),
+      viewState: entry.viewState,
+      history: trimmed.history,
+      historyIndex: trimmed.index,
+    },
+    runtime: {
+      ...baseRuntime,
+      isDirty: samePath ? baseRuntime.isDirty : false,
+      isDeferred: false,
+      docEpoch: docEpochFor(tab, baseRuntime, entry.path),
+      lastAccessedAt: timestamp,
+      line: entry.line,
+      subpath: entry.subpath,
+      focusOnOpen: undefined,
+      renameOnOpen: undefined,
+    },
   };
 }
 
@@ -191,57 +221,67 @@ export function newTabModel(
   id: TabId,
   input: OpenableTabInput,
   timestamp: number,
-): TabModel {
+): TabTransitionResult {
   const entry = historyEntryFor(input, timestamp, undefined, false);
   return {
-    id,
-    path: input.path,
-    title: titleFor(input),
-    viewType: entry.viewType,
-    viewMode: entry.viewMode ?? "edit",
-    isPinned: false,
-    isDirty: input.isDirty ?? false,
-    createdAt: timestamp,
-    lastAccessedAt: timestamp,
-    history: [entry],
-    historyIndex: 0,
-    docEpoch: 0,
-    line: input.line,
-    subpath: input.subpath,
-    focusOnOpen: input.focusOnOpen,
-    renameOnOpen: input.renameOnOpen,
-    viewState: input.viewState,
+    model: {
+      id,
+      path: input.path,
+      title: titleFor(input),
+      viewType: entry.viewType,
+      viewMode: entry.viewMode ?? "edit",
+      isPinned: false,
+      createdAt: timestamp,
+      history: [entry],
+      historyIndex: 0,
+      viewState: input.viewState,
+    },
+    runtime: {
+      isDirty: input.isDirty ?? false,
+      isDeferred: false,
+      docEpoch: 0,
+      lastAccessedAt: timestamp,
+      line: input.line,
+      subpath: input.subpath,
+      focusOnOpen: input.focusOnOpen,
+      renameOnOpen: input.renameOnOpen,
+    },
   };
 }
 
 /** Split duplicates the active view into a fresh tab: same path, new id,
  * clean buffer, and an independent history cursor. */
-export function cloneTabForSplit(sourceTab: TabModel): TabModel {
+export function cloneTabForSplit(sourceTab: TabModel): TabTransitionResult {
   const cloneId = newTabId();
   const timestamp = Date.now();
   return {
-    ...sourceTab,
-    id: cloneId,
-    isPinned: false,
-    isDirty: false,
-    createdAt: timestamp,
-    lastAccessedAt: timestamp,
-    history: sourceTab.history
-      ? sourceTab.history.map((entry) => ({ ...entry }))
-      : [
-          {
-            path: sourceTab.path,
-            title: sourceTab.title,
-            viewType: sourceTab.viewType,
-            viewMode: sourceTab.viewMode ?? "edit",
-            timestamp,
-          },
-        ],
-    historyIndex: sourceTab.historyIndex ?? 0,
-    docEpoch: 0,
-    line: undefined,
-    subpath: undefined,
-    focusOnOpen: undefined,
-    renameOnOpen: undefined,
+    model: {
+      ...sourceTab,
+      id: cloneId,
+      isPinned: false,
+      createdAt: timestamp,
+      history: sourceTab.history
+        ? sourceTab.history.map((entry) => ({ ...entry }))
+        : [
+            {
+              path: sourceTab.path,
+              title: sourceTab.title,
+              viewType: sourceTab.viewType,
+              viewMode: sourceTab.viewMode ?? "edit",
+              timestamp,
+            },
+          ],
+      historyIndex: sourceTab.historyIndex ?? 0,
+    },
+    runtime: {
+      isDirty: false,
+      isDeferred: false,
+      docEpoch: 0,
+      lastAccessedAt: timestamp,
+      line: undefined,
+      subpath: undefined,
+      focusOnOpen: undefined,
+      renameOnOpen: undefined,
+    },
   };
 }

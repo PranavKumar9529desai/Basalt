@@ -3,7 +3,6 @@
  * "camelCase") is applied on the Rust side — keep both sides in sync.
  */
 import type { DocumentKind } from "@workspace/views";
-import type { PersistedGraphState } from "../graph/types";
 
 /**
  * A consolidated, typed snapshot of the vault's workspace.
@@ -14,7 +13,6 @@ export interface WorkspaceSnapshot {
   tabs?: unknown;
   pinnedCommands?: string[];
   treeExpandedFolders?: string[];
-  graphStates?: Record<string, PersistedGraphState | undefined>;
   recentTemplates?: string[];
   recentFiles?: string[];
 }
@@ -33,6 +31,15 @@ export interface SortOption {
   id: FileSortOrder;
   label: string;
 }
+
+export const SORT_OPTIONS: readonly SortOption[] = [
+  { id: "name-asc", label: "File name (A to Z)" },
+  { id: "name-desc", label: "File name (Z to A)" },
+  { id: "mtime-desc", label: "Modified time (new to old)" },
+  { id: "mtime-asc", label: "Modified time (old to new)" },
+  { id: "ctime-desc", label: "Created time (new to old)" },
+  { id: "ctime-asc", label: "Created time (old to new)" },
+] as const;
 
 /**
  * One wikilink spelling a node answers to, ranked by the Rust resolver

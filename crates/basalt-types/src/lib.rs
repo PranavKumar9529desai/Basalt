@@ -78,7 +78,4 @@ pub use value::{
     yaml_to_typed_pairs, DurationUnitSetter, DurationValue, TypedValue,
 };
 pub use wikilink::{wikilink_target, wikilink_target_owned};
-pub use workspace::{
-    GraphCamera, GraphColorGroup, GraphColorMode, PersistedGraphState, TabsWorkspaceSnapshot,
-    WorkspaceSnapshot,
-};
+pub use workspace::{FileSortOrder, TabsWorkspaceSnapshot, WorkspaceSnapshot};

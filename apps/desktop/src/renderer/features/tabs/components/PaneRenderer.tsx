@@ -1,7 +1,9 @@
-import { memo, useCallback, type ReactNode } from "react";
+import { memo, useCallback, useMemo, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import type { ViewTabInfo } from "@workspace/views";
-import type { LeafNode, PaneId, TabModel } from "../types";
+import type { LeafNode, PaneId, TabModel, TabRuntimeState, TabWithRuntime } from "../types";
+import { projectTabModel } from "../lib/tabRuntime";
+import { useProjectedTab } from "../hooks/useProjectedTab";
 import { useTabsStore } from "../store";
 import { findNode } from "../lib/layoutTree";
 import { useTabDnDActions } from "../hooks/useTabDnD";
@@ -74,10 +76,11 @@ const LeafPane = memo(function LeafPane({
   const activatePane = useTabsStore((state) => state.activatePane);
   const activateTab = useTabsStore((state) => state.activateTab);
   const closeTab = useTabsStore((state) => state.closeTab);
-  // Only this leaf's own tab models: subscribing to the whole map re-rendered
-  // every pane whenever any tab anywhere changed.
+  // Only this leaf's own tab models & runtimes: select store references
+  // separately so `useShallow` compares stable object identities without
+  // allocating wrapper objects on every store notification.
   const tabIds = node.tabGroup.tabIds;
-  const tabs = useTabsStore(
+  const tabModels = useTabsStore(
     useShallow(
       useCallback(
         (state: { tabs: Record<string, TabModel> }) => {
@@ -92,11 +95,30 @@ const LeafPane = memo(function LeafPane({
       ),
     ),
   );
+  const tabRuntimes = useTabsStore(
+    useShallow(
+      useCallback(
+        (state: { tabRuntime: Record<string, TabRuntimeState> }) => {
+          const own: Record<string, TabRuntimeState | undefined> = {};
+          for (const id of tabIds) {
+            own[id] = state.tabRuntime[id];
+          }
+          return own;
+        },
+        [tabIds],
+      ),
+    ),
+  );
+  const tabs = useMemo(() => {
+    const projected: Record<string, TabWithRuntime> = {};
+    for (const [id, model] of Object.entries(tabModels)) {
+      projected[id] = projectTabModel(model, tabRuntimes[id]);
+    }
+    return projected;
+  }, [tabModels, tabRuntimes]);
   const isStacked = Boolean(node.tabGroup.isStacked);
   const activeTabId = node.tabGroup.activeTabId;
-  const activeTab = useTabsStore((state) =>
-    activeTabId ? (state.tabs[activeTabId] ?? null) : null,
-  );
+  const activeTab = useProjectedTab(activeTabId);
 
   // The node prop carries this leaf's own tab group (root is the source of
   // truth in ADR-043), so each pane renders ITS active tab — never another

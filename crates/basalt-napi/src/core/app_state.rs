@@ -21,11 +21,16 @@ pub fn republish_tree_cache(state: &AppState, vault_path: &str) {
         Ok(s) => s,
         Err(_) => return,
     };
+    let sort_order = state.effective_file_sort_order();
     let tree = {
         let vault = session.vault.read();
         if vault.note_count() > 0 {
             Some((
-                basalt_vault::build_flat_tree_warm(&vault, std::path::Path::new(vault_path)),
+                basalt_vault::build_flat_tree_warm_sorted(
+                    &vault,
+                    std::path::Path::new(vault_path),
+                    sort_order,
+                ),
                 vault.graph_revision(),
             ))
         } else {
@@ -40,15 +45,18 @@ pub fn republish_tree_cache(state: &AppState, vault_path: &str) {
         vault_path,
         basalt_vault::encode_flat_tree_binary(&tree),
         graph_revision,
+        sort_order,
+        true,
     );
 }
 
 /// Generation-keyed pre-encoded binary flat tree and the vault graph revision
-/// from which its file/folder inventory was derived.
+/// and sort order from which its file/folder inventory was derived.
 pub type CachedTree = basalt_types::GenerationKeyed<(
     String,
     std::sync::Arc<[u8]>,
     basalt_vault::VaultGraphRevision,
+    basalt_types::FileSortOrder,
 )>;
 
 /// Boot readiness (ADR-038): one generation-stamped state replacing the
@@ -177,6 +185,13 @@ impl AppState {
             return Some(value.clone());
         }
         self.config.read().settings.get(key).cloned()
+    }
+
+    #[must_use]
+    pub fn effective_file_sort_order(&self) -> basalt_types::FileSortOrder {
+        self.effective_setting("fileSortOrder")
+            .and_then(|v| v.as_str().map(basalt_types::FileSortOrder::from_setting_str))
+            .unwrap_or_default()
     }
 
     /// Effective settings map: app values over defaults, then vault overrides.
@@ -359,18 +374,22 @@ impl AppState {
         vault_path: &str,
         bytes: impl Into<std::sync::Arc<[u8]>>,
         source_graph_revision: impl Into<basalt_vault::VaultGraphRevision>,
+        sort_order: basalt_types::FileSortOrder,
+        bump_graph_tree_revision: bool,
     ) {
         if token.is_stale() {
             return;
         }
         let mut guard = self.cached_tree.lock();
-        if let Some(session) = self
-            .session
-            .read()
-            .as_ref()
-            .filter(|session| session.path == Path::new(vault_path))
-        {
-            session.bump_graph_tree_revision();
+        if bump_graph_tree_revision {
+            if let Some(session) = self
+                .session
+                .read()
+                .as_ref()
+                .filter(|session| session.path == Path::new(vault_path))
+            {
+                session.bump_graph_tree_revision();
+            }
         }
         *guard = Some(basalt_types::GenerationKeyed::new(
             token,
@@ -378,6 +397,7 @@ impl AppState {
                 vault_path.to_string(),
                 bytes.into(),
                 source_graph_revision.into(),
+                sort_order,
             ),
         ));
     }
@@ -385,9 +405,10 @@ impl AppState {
     /// Retrieve the pre-encoded flat tree published for the CURRENT generation.
     pub fn cached_tree_bytes(&self, vault_path: &str) -> Option<std::sync::Arc<[u8]>> {
         let current_token = self.generation_token();
+        let expected_sort = self.effective_file_sort_order();
         let guard = self.cached_tree.lock();
-        let (cached_path, bytes, _) = guard.as_ref()?.get(&current_token)?;
-        if cached_path == vault_path {
+        let (cached_path, bytes, _, cached_sort) = guard.as_ref()?.get(&current_token)?;
+        if cached_path == vault_path && *cached_sort == expected_sort {
             Some(std::sync::Arc::clone(bytes))
         } else {
             None

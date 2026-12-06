@@ -13,7 +13,7 @@ import "@workspace/ui/styles/typography.css";
 import "@workspace/ui/styles/editor.css";
 import "@workspace/ui/styles/obsidian-bridge.css";
 import "@workspace/ui/styles/sash.css";
-import { ThemeProvider } from "./app-shell/ThemeProvider";
+import { startThemeSync } from "./shared/session/themeSync";
 import { AppearanceEffects } from "./features/settings";
 import { ttiMark } from "./app-shell/tti";
 import { appEventBridge } from "./shared/events";
@@ -127,6 +127,8 @@ declare module "@tanstack/react-router" {
   }
 }
 
+startThemeSync();
+
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement, {
   onCaughtError: (err, info) => {
     console.error("[React:caught]", err, info.componentStack);
@@ -136,9 +138,7 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement, {
   },
 }).render(
   <React.StrictMode>
-    <ThemeProvider>
-      <AppearanceEffects />
-      <RouterProvider router={router} />
-    </ThemeProvider>
+    <AppearanceEffects />
+    <RouterProvider router={router} />
   </React.StrictMode>,
 );

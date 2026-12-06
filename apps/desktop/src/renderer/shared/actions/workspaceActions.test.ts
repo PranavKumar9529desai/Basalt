@@ -14,7 +14,7 @@ vi.mock("@workspace/platform", async (importOriginal) => {
         ok: true,
         value: { document: "markdown", content: "text" },
       })),
-      get_file_memento: vi.fn(async () => ({ ok: true, value: null })),
+      get_file_view_state: vi.fn(async () => ({ ok: true, value: null })),
     },
   };
 });

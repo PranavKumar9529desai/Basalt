@@ -1,7 +1,1 @@
-export { WorkspaceShell } from "./WorkspaceShell";
-
-
-
-
-
-
+export { AppShell } from "./AppShell";

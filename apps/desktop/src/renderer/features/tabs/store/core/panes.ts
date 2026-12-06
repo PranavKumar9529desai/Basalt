@@ -1,6 +1,8 @@
+import { viewStateRegistry } from "@workspace/views";
 import type { StateCreator } from "zustand";
 import type { TabId } from "../../types";
 import type { TabsState } from "../types";
+import { emitOutgoingFileViewState } from "../../lib/viewStateExit";
 import {
   collectLeaves,
   findLeaf,
@@ -13,7 +15,8 @@ import {
   splitLeaf,
 } from "../../lib/layoutTree";
 import { cloneTabForSplit } from "../../lib/tabEntry";
-import { createEmptyTabModel } from "../../lib/emptyTab";
+import { createEmptyTabModel, createEmptyTabRuntime } from "../../lib/emptyTab";
+import { DEFAULT_TAB_RUNTIME, pruneTabRuntime } from "../../lib/tabRuntime";
 import { newTabId } from "../../lib/ids";
 import {
   appendClosedTabs,
@@ -207,6 +210,7 @@ export const createPanesSlice: StateCreator<TabsState, [], [], PanesSlice> = (
     if (split.newLeafId === state.activePaneId) return null;
     set((current) => ({
       tabs: { ...current.tabs, [anchorId]: anchor },
+      tabRuntime: { ...current.tabRuntime, [anchorId]: createEmptyTabRuntime() },
       root: split.root,
       activePaneId: split.newLeafId,
       persistVersion: current.persistVersion + 1,
@@ -227,11 +231,13 @@ export const createPanesSlice: StateCreator<TabsState, [], [], PanesSlice> = (
 
     set((state) => {
       let tabs = state.tabs;
+      let tabRuntime = state.tabRuntime;
       let newTabIds: TabId[] = [];
 
       if (sourceTab) {
-        const clone = cloneTabForSplit(sourceTab);
+        const { model: clone, runtime: cloneRuntime } = cloneTabForSplit(sourceTab);
         tabs = { ...state.tabs, [clone.id]: clone };
+        tabRuntime = { ...state.tabRuntime, [clone.id]: cloneRuntime };
         newTabIds = [clone.id];
       }
 
@@ -243,6 +249,7 @@ export const createPanesSlice: StateCreator<TabsState, [], [], PanesSlice> = (
       );
       return {
         tabs,
+        tabRuntime,
         root: result.root,
         activePaneId: result.newLeafId,
         persistVersion: state.persistVersion + 1,
@@ -265,11 +272,18 @@ export const createPanesSlice: StateCreator<TabsState, [], [], PanesSlice> = (
       const closedTabs = appendClosedTabs(
         state.closedTabs,
         targetLeaf
-          ? closedTabRecords(state.tabs, targetLeaf.tabGroup.tabIds)
+          ? closedTabRecords(state.tabs, state.tabRuntime, targetLeaf.tabGroup.tabIds)
           : [],
       );
       if (targetLeaf) {
-        for (const tabId of targetLeaf.tabGroup.tabIds) delete tabs[tabId];
+        for (const tabId of targetLeaf.tabGroup.tabIds) {
+          const closing = state.tabs[tabId];
+          if (closing) {
+            const vs = viewStateRegistry.harvest(tabId) ?? closing.viewState;
+            emitOutgoingFileViewState(closing.path, vs);
+          }
+          delete tabs[tabId];
+        }
       }
 
       // If the active pane closed, activate the first remaining leaf.
@@ -281,6 +295,7 @@ export const createPanesSlice: StateCreator<TabsState, [], [], PanesSlice> = (
 
       return {
         tabs,
+        tabRuntime: pruneTabRuntime(state.tabRuntime, tabs),
         closedTabs,
         root: newRoot,
         activePaneId,
@@ -294,20 +309,23 @@ export const createPanesSlice: StateCreator<TabsState, [], [], PanesSlice> = (
       const leaf = findLeaf(state.root, paneId);
       const activeTabId = leaf?.tabGroup.activeTabId;
       const activeTab = activeTabId ? state.tabs[activeTabId] : undefined;
+      const activeRuntime = activeTabId
+        ? (state.tabRuntime[activeTabId] ?? DEFAULT_TAB_RUNTIME)
+        : undefined;
       const timestamp = nowMs();
       // Focusing a pane makes its active tab the most recent navigation
       // candidate (Obsidian updates activeTime on setActiveLeaf).
-      const touch =
-        activeTab && timestamp - activeTab.lastAccessedAt >= 1000
+      const touchRuntime =
+        activeTab && activeRuntime && timestamp - activeRuntime.lastAccessedAt >= 1000
           ? {
-              ...state.tabs,
-              [activeTab.id]: { ...activeTab, lastAccessedAt: timestamp },
+              ...state.tabRuntime,
+              [activeTab.id]: { ...activeRuntime, lastAccessedAt: timestamp },
             }
-          : state.tabs;
-      if (state.activePaneId === paneId && touch === state.tabs) return state;
+          : state.tabRuntime;
+      if (state.activePaneId === paneId && touchRuntime === state.tabRuntime) return state;
       return {
         activePaneId: paneId,
-        ...(touch !== state.tabs ? { tabs: touch } : {}),
+        ...(touchRuntime !== state.tabRuntime ? { tabRuntime: touchRuntime } : {}),
       };
     });
   },

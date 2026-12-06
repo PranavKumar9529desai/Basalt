@@ -5,8 +5,8 @@ import {
   useVaultTreeStore,
 } from "../../features/vault";
 import { useVaultTagsStore } from "../../features/tags";
-import { useBacklinksStore } from "../../features/backlinks";
-import { useOutgoingLinksStore } from "../../features/outgoing-links";
+import { useBacklinksStore } from "../stores/backlinksStore";
+import { useOutgoingLinksStore } from "../stores/outgoingLinksStore";
 import { refreshAssets, useAssetsStore } from "../../features/assets";
 import type {
   VaultChangeIngress,

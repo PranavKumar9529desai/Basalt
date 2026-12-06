@@ -17,7 +17,6 @@ import {
 import { calloutRingBox } from "../../src/preview/callout-chrome";
 import { enclosingCallout, outermostCallout } from "../../src/preview/callouts";
 import { renderModeFacet } from "../../src/preview/render-mode";
-import { setMermaidVaultTrust } from "../../src/block-widgets/mermaid-widget";
 import type { EditorConfig } from "../../src/types";
 
 /**
@@ -70,20 +69,9 @@ function teardown(view: EditorView): void {
   view.dom.remove();
 }
 
-beforeEach(() => {
-  // Mermaid renders a trust banner (and no source chip) in an untrusted vault.
-  const store = new Map<string, string>();
-  vi.stubGlobal("localStorage", {
-    getItem: (key: string) => store.get(key) ?? null,
-    setItem: (key: string, value: string) => void store.set(key, String(value)),
-    removeItem: (key: string) => void store.delete(key),
-    clear: () => void store.clear(),
-  });
-  setMermaidVaultTrust(true);
-});
+beforeEach(() => {});
 
 afterEach(() => {
-  setMermaidVaultTrust(false);
   vi.unstubAllGlobals();
 });
 

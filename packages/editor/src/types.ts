@@ -281,6 +281,10 @@ export interface EditorConfig {
   isFrontmatterCollapsed?: () => boolean;
   /** Persist a Properties block toggle. The widget updates its own DOM first. */
   setFrontmatterCollapsed?: (collapsed: boolean) => void;
+  /** Whether Mermaid diagrams are trusted in the active vault. */
+  isMermaidTrusted?: () => boolean;
+  /** Persist Mermaid trust for the active vault. */
+  trustMermaidVault?: () => void;
   /**
    * Execute a DQL query against the vault and return its result. Injected
    * so `packages/editor` stays pure; the feature layer routes it to the

@@ -13,10 +13,9 @@ import { TabStrip } from "@workspace/ui/components/tabs";
 import { TooltipProvider } from "@workspace/ui/components/ui/tooltip";
 import { viewRegistry, type ViewProps } from "@workspace/views";
 import { useTabsStore } from "../features/tabs";
-import type { UseVaultMutationsReturn } from "../features/vault";
 import { CaptionInset, RightDockControl } from "./DockControl";
 import { PaneTopBar } from "./PaneTopBar";
-import { WorkspaceLayout } from "./WorkspaceLayout";
+import { Workspace } from "./Workspace";
 
 const { mockQueries } = vi.hoisted(() => ({
   mockQueries: () => {
@@ -211,43 +210,6 @@ describe("workspace edge chrome ownership", () => {
       component: ({ tab }: ViewProps) => <div data-stub-leaf={tab.path} />,
     });
 
-    const mutations: UseVaultMutationsReturn = {
-      ghostNode: null,
-      createNoteInline: vi.fn(),
-      createFolderInline: vi.fn(),
-      clearGhost: vi.fn(),
-      renamingNode: null,
-      startRename: vi.fn(),
-      clearRename: vi.fn(),
-      createNote: vi.fn(async () => null),
-      createUntitledNote: vi.fn(async () => null),
-      createUntitledCanvas: vi.fn(async () => null),
-      createUntitledDrawing: vi.fn(async () => null),
-      createUntitledKanban: vi.fn(async () => null),
-      createUntitledCalendar: vi.fn(async () => null),
-      createFolder: vi.fn(async () => null),
-      movePaths: vi.fn(async () => true),
-      isDeleteConfirmOpen: false,
-      setDeleteConfirmOpen: vi.fn(),
-      pendingDeletePaths: [],
-      pendingDeletePath: null,
-      pendingDeleteNames: [],
-      pendingDeleteName: "",
-      requestDelete: vi.fn(),
-      requestDeleteMany: vi.fn(),
-      confirmDelete: vi.fn(async () => true),
-      isIndexing: false,
-      status: null,
-      setStatus: vi.fn(),
-      pickAndSetVault: vi.fn(async () => undefined),
-      reindexVault: vi.fn(async () => undefined),
-      createNewVault: vi.fn(async () => true),
-      getDefaultVaultParent: vi.fn(async () => null),
-      pickVaultParent: vi.fn(async () => null),
-      error: null,
-      isLoading: false,
-    };
-
     useTabsStore.getState().openTab({
       path: "notes/alpha.md",
       title: "alpha",
@@ -256,7 +218,7 @@ describe("workspace edge chrome ownership", () => {
 
     const { container } = render(
       <TooltipProvider>
-        <WorkspaceLayout vaultPath="/vault" mutations={mutations} />
+        <Workspace vaultPath="/vault" />
       </TooltipProvider>,
     );
 

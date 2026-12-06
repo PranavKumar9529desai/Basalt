@@ -168,7 +168,7 @@ describe("openClose slice", () => {
 
     expect(id).toBe(a);
     expect(updates).toBe(1);
-    expect(store.getState().tabs[a].line).toBe(7);
+    expect(store.getState().tabRuntime[a]?.line).toBe(7);
     const leaf = findLeafByTab(store.getState().root, a);
     expect(leaf?.tabGroup.activeTabId).toBe(a);
     expect(store.getState().activePaneId).toBe(leaf?.id);

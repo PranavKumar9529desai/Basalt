@@ -14,7 +14,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { useActiveNote } from "./useActiveNote";
-import { useBacklinksStore } from "../../features/backlinks";
+import { useBacklinksStore } from "../stores/backlinksStore";
 import { useDockTabContext, useTabsStore } from "../../features/tabs";
 import type { BacklinkEntry, BacklinkMention } from "../../features/vault";
 import { useVaultTreeStore } from "../../features/vault";

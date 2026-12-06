@@ -136,6 +136,14 @@ pub(super) fn rename_attachments_for_note(
         }
     }
 
+    if let Some(db) = state.current_workspace_db() {
+        for (old_rel, new_rel) in &pairs {
+            if let Err(error) = db.rekey_file_view_state(old_rel, new_rel) {
+                eprintln!("[view_state] failed to rekey attachment {old_rel} -> {new_rel}: {error}");
+            }
+        }
+    }
+
     // Rewrite embed targets in every note referencing a moved asset.
     crate::commands::common::rewrite_moved_asset_embeds(state, &vault_root, &pairs)?;
 

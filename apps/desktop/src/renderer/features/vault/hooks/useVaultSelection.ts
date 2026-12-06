@@ -1,5 +1,6 @@
 import type { FileNode } from "@workspace/ui/components/file-tree";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo } from "react";
+import { useVaultExplorerStore } from "../store/explorer";
 import type { FlatTreeNode } from "../types";
 
 export interface VaultSelectionApi {
@@ -21,28 +22,14 @@ export interface VaultSelectionApi {
 }
 
 export function useVaultSelectionState(): VaultSelectionApi {
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [anchorId, setAnchorId] = useState<string | null>(null);
-  const [focusedId, setFocusedId] = useState<string | null>(null);
-
-  const clearSelection = useCallback(() => {
-    setSelectedIds(new Set());
-    setAnchorId(null);
-  }, []);
-
-  const setSelection = useCallback((ids: Set<string>) => {
-    setSelectedIds(new Set(ids));
-  }, []);
-
-  const selectOne = useCallback((id: string) => {
-    // Reveal targets the already-selected row on every navigation; rewriting
-    // the same set would re-render the shell for no change.
-    setSelectedIds((prev) =>
-      prev.size === 1 && prev.has(id) ? prev : new Set([id]),
-    );
-    setAnchorId((prev) => (prev === id ? prev : id));
-    setFocusedId((prev) => (prev === id ? prev : id));
-  }, []);
+  const selectedIds = useVaultExplorerStore((s) => s.selectedIds);
+  const anchorId = useVaultExplorerStore((s) => s.anchorId);
+  const focusedId = useVaultExplorerStore((s) => s.focusedId);
+  const setSelection = useVaultExplorerStore((s) => s.setSelection);
+  const selectOne = useVaultExplorerStore((s) => s.selectOne);
+  const clearSelection = useVaultExplorerStore((s) => s.clearSelection);
+  const setAnchorId = useVaultExplorerStore((s) => s.setAnchorId);
+  const setFocusedId = useVaultExplorerStore((s) => s.setFocusedId);
 
   const handleSelect = useCallback(
     (
@@ -86,10 +73,10 @@ export function useVaultSelectionState(): VaultSelectionApi {
       }
 
       setFocusedId(clickedId);
-      setSelectedIds(next);
+      setSelection(next);
       if (!isShift && !isToggle) setAnchorId(clickedId);
     },
-    [anchorId, selectedIds],
+    [anchorId, selectedIds, setFocusedId, setSelection, setAnchorId],
   );
 
   return useMemo(

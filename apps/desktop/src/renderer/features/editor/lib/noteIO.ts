@@ -68,9 +68,15 @@ export function readNoteWithRev(path: string): Promise<NoteReadResult> {
   if (!path || path.startsWith("view://")) {
     return Promise.resolve({ content: "", rev: "" });
   }
-  return (readRevFlight ??= new SingleFlight<NoteReadResult>()).do(path, () =>
-    queries.open_note_with_rev({ path }).then(expectSuccess),
-  );
+  return (readRevFlight ??= new SingleFlight<NoteReadResult>()).do(path, async () => {
+    const bundle = await queries.open_note_bundle({ path }).then(expectSuccess);
+    if (!bundle.viewState) return { content: bundle.content, rev: bundle.rev };
+    try {
+      return { content: bundle.content, rev: bundle.rev, viewState: JSON.parse(bundle.viewState) };
+    } catch {
+      return { content: bundle.content, rev: bundle.rev };
+    }
+  });
 }
 
 export function invalidateNoteCache(path?: string): void {

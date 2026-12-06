@@ -1,0 +1,117 @@
+/**
+ * AppShell — Unified Entry Layout Shell (ADR-077 / ADR-0126).
+ *
+ * Consumes boot data from the route loader, manages TTI frame
+ * instrumentation and deferred preloads, and mounts either VaultSplash
+ * or the keyed `<Workspace />`. Zero store subscriptions.
+ */
+
+import { useEffect } from "react";
+import { useLoaderData } from "@tanstack/react-router";
+import { useVaultMutations, VaultSplash, type BootResult } from "../features/vault";
+import { switchVaultOrchestrated } from "../shared/session";
+import { runBootContributions } from "./contributions";
+import { scheduleDeferredPreloads } from "./deferred";
+import { forceLayoutFlush, ttiMark, writeTtiReport } from "./tti";
+import { VaultTransitionOverlay } from "./VaultTransitionOverlay";
+import { WindowControls } from "./WindowControls";
+import { Workspace } from "./Workspace";
+import "./registrations";
+
+export interface AppShellProps {
+  boot?: BootResult;
+}
+
+function VaultSplashView() {
+  const {
+    isIndexing,
+    status,
+    pickAndSetVault,
+    createNewVault,
+    getDefaultVaultParent,
+    pickVaultParent,
+  } = useVaultMutations({ onSwitchVault: switchVaultOrchestrated });
+
+  return (
+    <div className="relative flex h-screen w-full flex-col">
+      <div
+        aria-hidden="true"
+        className="basalt-drag-region absolute inset-x-0 top-0 z-30 h-[var(--sat-chrome-header-height)]"
+      />
+      <div className="absolute right-0 top-0 z-40 flex h-[var(--sat-chrome-header-height)] items-center">
+        <WindowControls />
+      </div>
+      <VaultSplash
+        isIndexing={isIndexing}
+        status={status}
+        onOpenVault={pickAndSetVault}
+        onCreateVaultSubmit={createNewVault}
+        onPickParentPath={pickVaultParent}
+        getDefaultParentPath={getDefaultVaultParent}
+      />
+      <VaultTransitionOverlay />
+    </div>
+  );
+}
+
+export function AppShell({ boot: propBoot }: AppShellProps = {}) {
+  const loaderData = useLoaderData({ strict: false }) as
+    | { boot?: BootResult }
+    | undefined;
+  const boot = propBoot ?? loaderData?.boot;
+
+  useEffect(() => {
+    runBootContributions();
+  }, []);
+
+  useEffect(() => {
+    if (!boot) return;
+
+    ttiMark("mount_effect");
+    ttiMark("show_resolved");
+
+    let probe1 = 0;
+    let probe2 = 0;
+    probe1 = window.setTimeout(() => {
+      ttiMark("frame1_task0");
+      probe2 = window.setTimeout(() => ttiMark("frame1_task1"), 0);
+    }, 0);
+
+    const rafIds: number[] = [];
+    let frame = 0;
+    const step = () => {
+      ttiMark(`raf_frame${frame + 1}`);
+      if (frame === 0) {
+        ttiMark("frame1_start");
+        forceLayoutFlush();
+        ttiMark("frame1_layout");
+        ttiMark("workspace_painted");
+
+        scheduleDeferredPreloads();
+        void writeTtiReport({
+          status: boot.status,
+          note_count: boot.note_count,
+          timings: boot.timings,
+        });
+      }
+    };
+    rafIds.push(requestAnimationFrame(step));
+
+    return () => {
+      window.clearTimeout(probe1);
+      window.clearTimeout(probe2);
+      for (const id of rafIds) cancelAnimationFrame(id);
+    };
+  }, [boot]);
+
+  if (!boot || !boot.vault_path) {
+    return <VaultSplashView />;
+  }
+
+  return (
+    <>
+      <Workspace key={boot.vault_path} vaultPath={boot.vault_path} />
+      <VaultTransitionOverlay />
+    </>
+  );
+}

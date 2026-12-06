@@ -8,7 +8,7 @@ import {
 import { bootstrapSession } from "../shared/session/bootstrapSession";
 import { reconcileRestoredTabs } from "../shared/session/reconcileRestoredTabs";
 import { ttiMark } from "../app-shell/tti";
-import { WorkspaceShell } from "../app-shell";
+import { AppShell } from "../app-shell";
 import { decodeBinaryTree, useVaultTreeStore } from "../features/vault";
 import type { BootResult, FlatTreeNode } from "../features/vault";
 
@@ -33,7 +33,7 @@ async function loadTreeSeed(
     ? await earlyRawPromise
     : null;
   if (!raw) {
-    const outcome = await bulk.get_vault_tree();
+    const outcome = await bulk.get_vault_tree({});
     if (!outcome.ok) {
       throw new Error(
         `[bootstrap] ${outcome.error.code}: ${outcome.error.message}`,
@@ -85,5 +85,5 @@ export const Route = createFileRoute("/")({
     };
   },
 
-  component: WorkspaceShell,
+  component: AppShell,
 });

@@ -14,8 +14,6 @@ function makeServices(overrides: Partial<ViewServices> = {}): ViewServices {
     getOpenTabPaths: () => new Set(),
     getTabInfo: () => null,
     onTabStructureChanged: () => () => {},
-    persistGraphState: () => {},
-    getGraphState: () => undefined,
     vaultPath: null,
     renameNote: vi
       .fn()

@@ -11,7 +11,6 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { EditorState } from "@codemirror/state";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import { createBasaltGrammar } from "../../src/syntax/registry";
-import { setMermaidVaultTrust } from "../../src/block-widgets/mermaid-widget";
 import {
   renderCalloutAt,
   type SpikeCallout,
@@ -32,19 +31,9 @@ function render(doc: string): SpikeCallout {
   return result!;
 }
 
-beforeEach(() => {
-  const store = new Map<string, string>();
-  vi.stubGlobal("localStorage", {
-    getItem: (key: string) => store.get(key) ?? null,
-    setItem: (key: string, value: string) => void store.set(key, String(value)),
-    removeItem: (key: string) => void store.delete(key),
-    clear: () => void store.clear(),
-  });
-  setMermaidVaultTrust(true);
-});
+beforeEach(() => {});
 
 afterEach(() => {
-  setMermaidVaultTrust(false);
   vi.unstubAllGlobals();
 });
 

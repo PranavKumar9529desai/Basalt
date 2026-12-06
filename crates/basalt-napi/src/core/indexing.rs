@@ -435,6 +435,7 @@ pub fn start_background_mtime_sync(
     let vault_arc = Arc::clone(&session.vault);
     let search_arc = Arc::clone(&session.search);
     let vault_db_arc = Arc::clone(&session.vault_db);
+    let change_publisher = Arc::clone(&session.change_publisher);
     let is_cancelled = Arc::clone(&session.is_cancelled);
     let session_token = session.token.clone();
 
@@ -460,7 +461,9 @@ pub fn start_background_mtime_sync(
             // cost of the warm background lane and used to be serial.
             struct MtimeCollector {
                 local: Vec<(String, u64)>,
+                local_dirs: Vec<String>,
                 shared: Arc<std::sync::Mutex<Vec<(String, u64)>>>,
+                shared_dirs: Arc<std::sync::Mutex<Vec<String>>>,
                 cancelled: Arc<std::sync::atomic::AtomicBool>,
                 is_cancelled: Arc<std::sync::atomic::AtomicBool>,
                 token: GenerationToken,
@@ -473,6 +476,11 @@ pub fn start_background_mtime_sync(
                     if !self.local.is_empty() {
                         if let Ok(mut shared) = self.shared.lock() {
                             shared.append(&mut self.local);
+                        }
+                    }
+                    if !self.local_dirs.is_empty() {
+                        if let Ok(mut shared_dirs) = self.shared_dirs.lock() {
+                            shared_dirs.append(&mut self.local_dirs);
                         }
                     }
                 }
@@ -498,6 +506,14 @@ pub fn start_background_mtime_sync(
                                 let current_mtime = mtime_secs(path).unwrap_or(0);
                                 self.local.push((vp.into_inner(), current_mtime));
                             }
+                        } else if entry.depth() > 0 && entry.file_type().is_some_and(|ft| ft.is_dir()) {
+                            let path = entry.path();
+                            let vault_path = VaultPath::from_fs_path(&self.canonical_root, path)
+                                .or_else(|_| VaultPath::from_fs_path(&self.vault_root, path))
+                                .ok();
+                            if let Some(vp) = vault_path {
+                                self.local_dirs.push(vp.into_inner());
+                            }
                         }
                     }
                     WalkState::Continue
@@ -505,6 +521,7 @@ pub fn start_background_mtime_sync(
             }
             struct MtimeBuilder {
                 shared: Arc<std::sync::Mutex<Vec<(String, u64)>>>,
+                shared_dirs: Arc<std::sync::Mutex<Vec<String>>>,
                 cancelled: Arc<std::sync::atomic::AtomicBool>,
                 is_cancelled: Arc<std::sync::atomic::AtomicBool>,
                 token: GenerationToken,
@@ -516,7 +533,9 @@ pub fn start_background_mtime_sync(
                 fn build(&mut self) -> Box<dyn ParallelVisitor + 's> {
                     Box::new(MtimeCollector {
                         local: Vec::new(),
+                        local_dirs: Vec::new(),
                         shared: Arc::clone(&self.shared),
+                        shared_dirs: Arc::clone(&self.shared_dirs),
                         cancelled: Arc::clone(&self.cancelled),
                         is_cancelled: Arc::clone(&self.is_cancelled),
                         token: self.token.clone(),
@@ -527,11 +546,18 @@ pub fn start_background_mtime_sync(
                 }
             }
             let shared = Arc::new(std::sync::Mutex::new(Vec::new()));
+            let shared_dirs = Arc::new(std::sync::Mutex::new(Vec::new()));
             let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
             WalkBuilder::new(vault_root)
+                .filter_entry(|e| {
+                    e.depth() == 0
+                        || !(e.file_name().to_string_lossy() == "node_modules"
+                            && e.file_type().is_some_and(|t| t.is_dir()))
+                })
                 .build_parallel()
                 .visit(&mut MtimeBuilder {
                     shared: Arc::clone(&shared),
+                    shared_dirs: Arc::clone(&shared_dirs),
                     cancelled: Arc::clone(&cancelled),
                     is_cancelled: Arc::clone(&is_cancelled),
                     token: token.clone(),
@@ -608,11 +634,35 @@ pub fn start_background_mtime_sync(
 
             // Assets ride the same generation: a lost asset index (warm boot) reads as
             // stale even when every mtime matches.
+            let dirs_changed = {
+                let mut dirs = shared_dirs.lock().unwrap_or_else(|e| e.into_inner());
+                let disk_dirs = std::mem::take(&mut *dirs);
+                vault_arc.write().set_empty_dirs(disk_dirs)
+            };
+
             let assets_synced = {
                 let vault_guard = vault_arc.read();
                 assets_in_sync(&vault_guard, &disk_files)
             };
             if stale_paths.is_empty() && !has_deletions && !needs_tantivy_reindex && assets_synced {
+                if dirs_changed
+                    && !is_cancelled.load(Ordering::Relaxed)
+                    && token.is_current()
+                    && session_token.is_current()
+                {
+                    let state = crate::get_state();
+                    crate::app_state::republish_tree_cache(state, &vault_path);
+                    change_publisher.record_external(vec![basalt_types::VaultChange {
+                        path: String::new(),
+                        old_path: None,
+                        kind: basalt_types::VaultChangeKind::Modified,
+                        mtime: None,
+                        tags_changed: false,
+                        links_changed: false,
+                        assets_changed: false,
+                        structural: true,
+                    }]);
+                }
                 return;
             }
 
@@ -723,13 +773,25 @@ pub fn start_background_mtime_sync(
                     }
                 }
             }
-            if (!stale_paths.is_empty() || has_deletions || assets_changed)
+            if (!stale_paths.is_empty() || has_deletions || assets_changed || dirs_changed)
                 && !is_cancelled.load(Ordering::Relaxed)
                 && token.is_current()
                 && session_token.is_current()
             {
                 let state = crate::get_state();
                 crate::app_state::republish_tree_cache(state, &vault_path);
+                if dirs_changed {
+                    change_publisher.record_external(vec![basalt_types::VaultChange {
+                        path: String::new(),
+                        old_path: None,
+                        kind: basalt_types::VaultChangeKind::Modified,
+                        mtime: None,
+                        tags_changed: false,
+                        links_changed: false,
+                        assets_changed: false,
+                        structural: true,
+                    }]);
+                }
             }
 
             if (!tantivy_paths.is_empty() || has_deletions)

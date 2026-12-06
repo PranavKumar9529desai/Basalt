@@ -3,6 +3,7 @@ import { useRouter } from "@tanstack/react-router";
 import type { FileNode } from "@workspace/ui/components/file-tree";
 import { useCallback, useMemo, useState } from "react";
 import { useDeleteFlow } from "../lib/deleteFlow";
+import { useVaultExplorerStore } from "../store/explorer";
 import type { CreateNoteResult } from "../types";
 
 type UntitledEndpoint =
@@ -81,8 +82,10 @@ export function useVaultMutations({
   onSwitchVault,
 }: UseVaultMutationsOptions): UseVaultMutationsReturn {
   const router = useRouter();
-  const [ghostNode, setGhostNode] = useState<GhostNode | null>(null);
-  const [renamingNode, setRenamingNode] = useState<GhostNode | null>(null);
+  const ghostNode = useVaultExplorerStore((s) => s.ghostNode);
+  const setGhostNode = useVaultExplorerStore((s) => s.setGhostNode);
+  const renamingNode = useVaultExplorerStore((s) => s.renamingNode);
+  const setRenamingNode = useVaultExplorerStore((s) => s.setRenamingNode);
 
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -202,7 +205,7 @@ export function useVaultMutations({
       });
       setError(null);
     },
-    [],
+    [setGhostNode],
   );
 
   const createFolderInline = useCallback(
@@ -217,21 +220,21 @@ export function useVaultMutations({
       });
       setError(null);
     },
-    [],
+    [setGhostNode],
   );
 
   const clearGhost = useCallback(() => {
     setGhostNode(null);
-  }, []);
+  }, [setGhostNode]);
 
   const startRename = useCallback((node: GhostNode) => {
     setRenamingNode({ ...node, isEditing: true });
     setError(null);
-  }, []);
+  }, [setRenamingNode]);
 
   const clearRename = useCallback(() => {
     setRenamingNode(null);
-  }, []);
+  }, [setRenamingNode]);
 
   const createNote = useCallback(
     async (name: string, parent?: string): Promise<CreateNoteResult | null> => {

@@ -7,11 +7,9 @@ use crate::app_state::AppState;
 use crate::error::AppResult;
 
 use super::common::{
-    canonical_vault_path, first_available_untitled_name, resolve_md_path, resolve_parent_dir,
-    write_markdown_note,
+    first_available_untitled_name, resolve_md_path, resolve_parent_dir, write_markdown_note,
 };
 use basalt_types::path_utils::resolve_creation_path;
-use basalt_vault::BacklinkContext;
 pub mod rename;
 mod rename_attachments;
 pub mod tag_browse;
@@ -39,27 +37,84 @@ pub struct RenameNoteResult {
 /// (line number + excerpt) inside each one. Resolution matches Obsidian: bare
 /// name, vault-relative path, `.md` variants, arbitrary casing, and declared
 /// aliases all count.
-pub fn get_backlinks(path: String, state: &AppState) -> AppResult<Vec<BacklinkContext>> {
-    if path.starts_with("view://") {
+pub fn get_backlinks_with_session(
+    path: String,
+    session: &std::sync::Arc<crate::core::session::VaultSession>,
+    abs: &std::path::Path,
+) -> AppResult<Vec<basalt_vault::BacklinkContext>> {
+    let vault_root = &session.path;
+    let rel_path = basalt_types::VaultPath::from_fs_path(vault_root, abs)
+        .map(|v| v.into_inner())
+        .unwrap_or_else(|_| path.clone());
+    let abs_str = abs.to_string_lossy().into_owned();
+    let (link_revision, body_revision, sources, aliases, fallback_sources, fallback_aliases) = {
+        let vault = session.vault.read();
+        let link_rev = vault.graph_revision().link_revision;
+        let body_rev = session.body_revision();
+        let (srcs, als) = vault.backlink_sources_and_aliases(&rel_path);
+        let fallback = if srcs.is_empty() && rel_path != abs_str {
+            Some(vault.backlink_sources_and_aliases(&abs_str))
+        } else {
+            None
+        };
+        (link_rev, body_rev, srcs, als, fallback.as_ref().map(|f| f.0.clone()), fallback.map(|f| f.1))
+    };
+    let cache_key = (link_revision, body_revision, rel_path.clone());
+    if let Some(cached) = session.backlinks_cache.get(&cache_key) {
+        return Ok(cached);
+    }
+
+    let mut contexts = basalt_vault::Vault::compute_backlink_contexts(
+        &rel_path,
+        &sources,
+        &aliases,
+        &|p| session.read_note_cached_or_disk(p),
+    );
+    if contexts.is_empty() && rel_path != abs_str {
+        if let (Some(fb_srcs), Some(fb_als)) = (fallback_sources, fallback_aliases) {
+            contexts = basalt_vault::Vault::compute_backlink_contexts(
+                &abs_str,
+                &fb_srcs,
+                &fb_als,
+                &|p| session.read_note_cached_or_disk(p),
+            );
+        }
+    }
+    session.backlinks_cache.insert(cache_key, contexts.clone());
+    Ok(contexts)
+}
+
+pub fn get_backlinks_async(
+    path: String,
+    state: &AppState,
+) -> impl std::future::Future<Output = AppResult<Vec<basalt_vault::BacklinkContext>>> + 'static {
+    let prepared = if path.starts_with("view://") {
+        Ok(None)
+    } else {
+        resolve_md_path(&path, state)
+            .and_then(|abs| state.session().map(|session| Some((session, abs))))
+    };
+    async move {
+        let Some((session, abs)) = prepared? else {
+            return Ok(Vec::new());
+        };
+        tokio::task::spawn_blocking(move || get_backlinks_with_session(path, &session, &abs))
+            .await
+            .map_err(|e| crate::error::AppError::Io(e.to_string()))?
+    }
+}
+
+pub fn get_backlinks(
+    path: String,
+    state: &AppState,
+) -> AppResult<Vec<basalt_vault::BacklinkContext>> {
+    if let Some(rest) = path.strip_prefix("view://") {
+        let _ = rest;
         return Ok(Vec::new());
     }
     let abs = resolve_md_path(&path, &state)?;
-    let vault_root = canonical_vault_path(&state)?;
-    let rel_path = basalt_types::VaultPath::from_fs_path(&vault_root, &abs)
-        .map(|v| v.into_inner())
-        .unwrap_or_else(|_| path.clone());
     let session = state.session()?;
-    let vault = session.vault.read();
-
-    let abs_str = abs.to_str().unwrap_or_default();
-    let contexts = vault.backlink_contexts_with_root(&rel_path, Some(&vault_root));
-    if contexts.is_empty() && rel_path != abs_str {
-        let legacy = vault.backlink_contexts_with_root(abs_str, Some(&vault_root));
-        if !legacy.is_empty() {
-            return Ok(legacy);
-        }
-    }
-    Ok(contexts)
+    get_backlinks_with_session(path, &session, &abs)
 }
 
 #[derive(Serialize)]

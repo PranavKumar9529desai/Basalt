@@ -29,6 +29,7 @@ pub(crate) struct WriteState {
     /// Recovery store, so off-main-thread writers capture versions too.
     pub(crate) workspace_db: Arc<RwLock<Option<crate::workspace::WorkspaceDb>>>,
     pub(crate) body_cache: moka::sync::Cache<String, std::sync::Arc<str>>,
+    pub(crate) body_revision: Arc<std::sync::atomic::AtomicU64>,
     pub(crate) vault_path: PathBuf,
 }
 
@@ -41,6 +42,7 @@ impl WriteState {
             vault_db: Arc::clone(&session.vault_db),
             workspace_db: Arc::clone(&session.workspace_db),
             body_cache: session.body_cache.clone(),
+            body_revision: Arc::clone(&session.body_revision),
             vault_path: session.path.clone(),
         }
     }

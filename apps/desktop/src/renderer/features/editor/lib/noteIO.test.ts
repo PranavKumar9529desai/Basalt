@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const queryMocks = vi.hoisted(() => ({
   open_note: vi.fn(),
-  open_note_with_rev: vi.fn(),
+  open_note_bundle: vi.fn(),
   save_note: vi.fn(),
   save_note_with_rev: vi.fn(),
   save_conflict_copy: vi.fn(),
@@ -117,23 +117,23 @@ describe("noteIO CAS wrappers", () => {
     vi.clearAllMocks();
   });
 
-  it("reads note with rev via open_note_with_rev and skips view:// tabs", async () => {
-    queryMocks.open_note_with_rev.mockResolvedValue({
+  it("reads note with rev via open_note_bundle and skips view:// tabs", async () => {
+    queryMocks.open_note_bundle.mockResolvedValue({
       ok: true,
-      value: { content: "hello", rev: "abc" },
+      value: { content: "hello", rev: "abc", viewState: null },
     });
 
     await expect(readNoteWithRev("view://graph")).resolves.toEqual({
       content: "",
       rev: "",
     });
-    expect(queryMocks.open_note_with_rev).not.toHaveBeenCalled();
+    expect(queryMocks.open_note_bundle).not.toHaveBeenCalled();
 
     await expect(readNoteWithRev("notes/a.md")).resolves.toEqual({
       content: "hello",
       rev: "abc",
     });
-    expect(queryMocks.open_note_with_rev).toHaveBeenCalledWith({ path: "notes/a.md" });
+    expect(queryMocks.open_note_bundle).toHaveBeenCalledWith({ path: "notes/a.md" });
   });
 
   it("passes expected_rev and force to save_note_with_rev and refreshes tree on saveConflictCopy", async () => {

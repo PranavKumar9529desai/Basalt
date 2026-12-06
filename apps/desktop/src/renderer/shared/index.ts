@@ -5,24 +5,12 @@
 export { registerBenchmarkEntries } from "./benchmarks/registrations";
 
 export { CommunityPluginProvider } from "./components/CommunityPluginProvider";
-export { useViewServices } from "./hooks/useViewServices";
-export { useShellPickerServices } from "./hooks/useShellPickerServices";
-export { useShellCommands } from "./hooks/useShellCommands";
 export { LeafHeader } from "./components/LeafHeader";
 export { useCalendar } from "./hooks/useCalendar";
 export {  openPeriodicNoteAt } from "./hooks/usePeriodicNotes";
-export { 
-  startEditorContextSync,
-} from "./actions/activeEditor";
 
-export { useWorkspace } from "./hooks/useWorkspace";
 export { useVaultTree } from "../features/vault";
-export {
-  useActiveNoteTab,
-  usePublishVaultUi,
-  useRecentsTracking,
-} from "./hooks/workspaceShellHooks";
-export { useVaultWorkspace } from "../features/vault";
+export { useActiveNoteTab } from "./hooks/workspaceShellHooks";
 
 export { useBacklinkPanel } from "./hooks/useBacklinkPanel";
 export { useOutgoingPanel } from "./hooks/useOutgoingPanel";

@@ -9,15 +9,28 @@
 import { bulk } from "@workspace/platform";
 import { decodeBinaryTree } from "./binaryTree";
 import { useVaultTreeStore } from "../store";
+import type { FileSortOrder } from "../types";
+
+export interface RefreshVaultTreeOptions {
+  sortOrder?: FileSortOrder;
+  sortOnly?: boolean;
+}
 
 let inFlight: Promise<void> | null = null;
-let pending = false;
+let pending: RefreshVaultTreeOptions | null = null;
 
-async function readOnce(): Promise<void> {
+async function readOnce(options: RefreshVaultTreeOptions): Promise<void> {
+  const args = options.sortOrder ? { sortOrder: options.sortOrder } : {};
   for (let attempt = 0; attempt < 2; attempt++) {
-    const outcome = await bulk.get_vault_tree();
+    const outcome = await bulk.get_vault_tree(args);
     if (outcome.ok) {
-      useVaultTreeStore.getState().setTreeNodes(decodeBinaryTree(outcome.value));
+      const nodes = decodeBinaryTree(outcome.value);
+      const store = useVaultTreeStore.getState();
+      if (options.sortOnly) {
+        store.setSortedTreeNodes(nodes);
+      } else {
+        store.setTreeNodes(nodes);
+      }
       return;
     }
     if (outcome.error.code === "stale_generation") continue;
@@ -30,24 +43,34 @@ async function readOnce(): Promise<void> {
   }
 }
 
-export async function refreshVaultTree(): Promise<void> {
+export async function refreshVaultTree(
+  options: RefreshVaultTreeOptions = {},
+): Promise<void> {
   if (inFlight) {
-    // A watcher event can arrive while a scan is in progress. Remember it and
-    // let the current request perform one follow-up scan instead of queueing
-    // an unbounded series of identical IPC calls.
-    pending = true;
+    // Coalesce concurrent requests, preserving non-sortOnly if either request is structural.
+    pending = {
+      sortOrder: options.sortOrder ?? pending?.sortOrder,
+      sortOnly: Boolean(options.sortOnly && (pending ? pending.sortOnly : true)),
+    };
     return inFlight;
   }
 
+  let currentOptions: RefreshVaultTreeOptions | null = options;
   const run = async () => {
-    do {
-      pending = false;
+    while (currentOptions) {
+      const next = currentOptions;
+      currentOptions = null;
+      pending = null;
       try {
-        await readOnce();
+        await readOnce(next);
       } catch (err) {
         console.error("[vaultTree] get_vault_tree failed:", err);
       }
-    } while (pending);
+      if (pending) {
+        currentOptions = pending;
+        pending = null;
+      }
+    }
   };
 
   const request = run();

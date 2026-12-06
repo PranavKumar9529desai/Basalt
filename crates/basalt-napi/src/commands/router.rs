@@ -54,10 +54,11 @@ pub fn cached_binary(cmd: &str) -> napi::Result<Option<std::sync::Arc<[u8]>>> {
     let (static_cmd, out) = match cmd {
         "get_vault_tree" => {
             let vault = session.vault.read();
+            let sort_order = state.effective_file_sort_order();
             (
                 "get_vault_tree",
                 session
-                    .cached_tree(&state.cached_tree, &vault)
+                    .cached_tree(&state.cached_tree, &vault, Some(sort_order))
                     .map(|(_, bytes)| bytes),
             )
         }

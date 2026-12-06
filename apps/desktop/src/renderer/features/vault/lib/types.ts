@@ -17,7 +17,7 @@ interface NoteSelection {
 }
 
 /** A tree item chosen for renaming — cross-feature rename is delegated to the
- *  caller (shared/useWorkspace) via `onRenameNode`: it decides notes vs
+ *  caller (`shared/actions/workspaceActions`) via `onRenameNode`: it decides notes vs
  *  folders/attachments, refreshes the tree, and repoints open tabs. */
 export interface RenameTarget {
   path: string;

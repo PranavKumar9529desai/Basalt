@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { advanceGeneration } from "@workspace/platform";
 import { editorControllerRegistry } from "../../features/editor";
-import { flushWorkspaceSaveNow } from "../hooks/workspacePersistence";
+import { flushWorkspaceSaveNow } from "../services/workspacePersistence";
 import { switchVaultOrchestrated, useVaultSwitchStore } from "./vaultSwitch";
 import { workingCopyRegistry } from "@workspace/views";
 const { hostCall, mockQueries } = vi.hoisted(() => {
@@ -34,8 +34,12 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   };
 });
 
-vi.mock("../hooks/workspacePersistence", () => ({
+vi.mock("../services/workspacePersistence", () => ({
   flushWorkspaceSaveNow: vi.fn(),
+  workspacePersistence: {
+    pause: vi.fn(),
+    resume: vi.fn(),
+  },
 }));
 
 describe("switchVaultOrchestrated", () => {

@@ -6,7 +6,10 @@ import {
   queries,
 } from "@workspace/platform";
 import { editorControllerRegistry } from "../../features/editor";
-import { flushWorkspaceSaveNow } from "../hooks/workspacePersistence";
+import {
+  flushWorkspaceSaveNow,
+  workspacePersistence,
+} from "../services/workspacePersistence";
 import { invalidateRouter } from "../services/routerInvalidator";
 import { workingCopyRegistry } from "@workspace/views";
 
@@ -69,7 +72,8 @@ export async function switchVaultOrchestrated(
       editorControllerRegistry.flushAllDirty(),
       workingCopyRegistry.flushAllDirty(),
     ]);
-    await flushWorkspaceSaveNow();
+    await flushWorkspaceSaveNow({ immediate: true });
+    workspacePersistence.pause();
 
     store.setStatus("Loading vault cache…");
     await queries.set_vault({ path: targetPath }).then(expectSuccess);
@@ -80,6 +84,7 @@ export async function switchVaultOrchestrated(
 
     return true;
   } catch (err) {
+    workspacePersistence.resume();
     console.error("[vaultSwitch] Failed to switch vault:", err);
     return false;
   } finally {

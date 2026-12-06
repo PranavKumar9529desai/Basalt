@@ -14,7 +14,7 @@ vi.mock("@workspace/platform", async (importOriginal) => ({
 vi.mock("../../features/editor", () => ({
   editorControllerRegistry: { flushAllDirty: mocks.flushAllDirty },
 }));
-vi.mock("../hooks/workspacePersistence", () => ({
+vi.mock("../services/workspacePersistence", () => ({
   flushWorkspaceSaveNow: mocks.flushWorkspaceSaveNow,
 }));
 vi.mock("@workspace/views", () => ({

@@ -24,8 +24,6 @@ const makeServices = (): ViewServices => {
     getOpenTabPaths: () => new Set(),
     getTabInfo: () => null,
     onTabStructureChanged: () => () => {},
-    persistGraphState: () => {},
-    getGraphState: () => undefined,
     vaultPath: null,
     renameNote: async () => ({ ok: true, path: "n.md" }),
   };

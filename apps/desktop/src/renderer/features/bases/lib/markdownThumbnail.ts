@@ -1,7 +1,11 @@
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { readingExtensions, type LinkTargetKind } from "@workspace/editor";
-import { PreviewLruCache } from "@workspace/views";
+import {
+  emitPreviewEvent,
+  PreviewLruCache,
+  registerPreviewCacheReset,
+} from "@workspace/views";
 
 const EDITOR_STATE_CACHE_LIMIT = 64;
 const editorStateCache = new PreviewLruCache<EditorState>(EDITOR_STATE_CACHE_LIMIT);
@@ -77,6 +81,8 @@ export function clearMarkdownThumbnailStateCache(): void {
   editorStateCache.clear();
 }
 
+registerPreviewCacheReset(clearMarkdownThumbnailStateCache);
+
 export function invalidateMarkdownThumbnailStatePath(path: string): void {
   editorStateCache.invalidatePath(path);
 }
@@ -90,6 +96,7 @@ export function mountMarkdownThumbnail(
   { doc, cacheKey, resolveAsset, getDrawingSvg, resolveLinkTargetKind }: MountMarkdownThumbnailOptions,
 ): () => void {
   let state = editorStateCache.get(cacheKey);
+  const cached = Boolean(state);
   if (!state) {
     state = EditorState.create({
       doc,
@@ -107,7 +114,17 @@ export function mountMarkdownThumbnail(
   }
 
   const view = new EditorView({ state, parent });
+  const rafId = requestAnimationFrame(() => {
+    emitPreviewEvent({
+      stage: "settled",
+      path: cacheKey,
+      viewType: "markdown",
+      variant: "compact",
+      cached,
+    });
+  });
   return () => {
+    cancelAnimationFrame(rafId);
     view.destroy();
   };
 }

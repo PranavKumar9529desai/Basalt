@@ -10,9 +10,7 @@ function tab(id: string, path: string, over: Partial<TabModel> = {}): TabModel {
     title: path,
     viewType: "markdown",
     isPinned: false,
-    isDirty: false,
     createdAt: 1,
-    lastAccessedAt: 1,
     ...over,
   };
 }

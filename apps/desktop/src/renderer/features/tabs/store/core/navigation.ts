@@ -37,14 +37,20 @@ export const createNavigationSlice: StateCreator<
       if (!tab || !tab.history || (tab.historyIndex ?? 0) <= 0) {
         return state;
       }
+      const next = appliedHistoryEntry(
+        tab,
+        state.tabRuntime[tabId],
+        (tab.historyIndex ?? 0) - 1,
+        nowMs(),
+      );
       return {
         tabs: {
           ...state.tabs,
-          [tabId]: appliedHistoryEntry(
-            tab,
-            (tab.historyIndex ?? 0) - 1,
-            nowMs(),
-          ),
+          [tabId]: next.model,
+        },
+        tabRuntime: {
+          ...state.tabRuntime,
+          [tabId]: next.runtime,
         },
         persistVersion: state.persistVersion + 1,
       };
@@ -63,14 +69,20 @@ export const createNavigationSlice: StateCreator<
       ) {
         return state;
       }
+      const next = appliedHistoryEntry(
+        tab,
+        state.tabRuntime[tabId],
+        (tab.historyIndex ?? 0) + 1,
+        nowMs(),
+      );
       return {
         tabs: {
           ...state.tabs,
-          [tabId]: appliedHistoryEntry(
-            tab,
-            (tab.historyIndex ?? 0) + 1,
-            nowMs(),
-          ),
+          [tabId]: next.model,
+        },
+        tabRuntime: {
+          ...state.tabRuntime,
+          [tabId]: next.runtime,
         },
         persistVersion: state.persistVersion + 1,
       };
@@ -84,10 +96,20 @@ export const createNavigationSlice: StateCreator<
         return state;
       }
       if (tab.historyIndex === index) return state;
+      const next = appliedHistoryEntry(
+        tab,
+        state.tabRuntime[tabId],
+        index,
+        nowMs(),
+      );
       return {
         tabs: {
           ...state.tabs,
-          [tabId]: appliedHistoryEntry(tab, index, nowMs()),
+          [tabId]: next.model,
+        },
+        tabRuntime: {
+          ...state.tabRuntime,
+          [tabId]: next.runtime,
         },
         persistVersion: state.persistVersion + 1,
       };

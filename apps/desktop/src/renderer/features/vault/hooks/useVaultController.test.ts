@@ -2,11 +2,13 @@ import { renderHook, act } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FileNode } from "@workspace/ui/components/file-tree";
 
+import { useVaultExplorerStore } from "../store/explorer";
 import { useVaultController } from "./useVaultController";
 import type { UseVaultControllerOptions } from "./useVaultController";
 import { mouse, node, makeMutations } from "./testUtils";
 
 function setup(opts: Partial<UseVaultControllerOptions> = {}) {
+  useVaultExplorerStore.getState().resetExplorer();
   const mutations = opts.mutations ?? makeMutations();
   const editor = opts.editor ?? {
     selected: null,

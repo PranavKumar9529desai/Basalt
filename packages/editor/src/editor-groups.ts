@@ -157,6 +157,8 @@ export function commonBlockWidgetExtensions(
     | "getDrawingSvg"
     | "resolveLinkTargetKind"
     | "isIndexing"
+    | "isMermaidTrusted"
+    | "trustMermaidVault"
   > & {
     stubAsyncBlocks?: boolean;
   } = {},
@@ -173,6 +175,8 @@ export function commonBlockWidgetExtensions(
     getDrawingSvg: config.getDrawingSvg,
     linkTargetKind: config.resolveLinkTargetKind,
     isIndexing: config.isIndexing,
+    isMermaidTrusted: config.isMermaidTrusted,
+    trustMermaidVault: config.trustMermaidVault,
   };
   const blockLanguageExtensions = config.stubAsyncBlocks
     ? thumbnailBlockStubExtensions()

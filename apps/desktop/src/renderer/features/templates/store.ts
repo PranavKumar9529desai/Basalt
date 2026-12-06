@@ -1,11 +1,32 @@
 import { create } from "zustand";
+import { subscribeWithSelector } from "zustand/middleware";
 import { listTemplateNames } from "./lib/templateNames";
+
+interface TemplateRecentsStore {
+  recentTemplates: string[];
+  recordRecent: (name: string) => void;
+  clearRecents: () => void;
+  setRecents: (names: string[]) => void;
+}
+
+export const useTemplateRecentsStore = create<TemplateRecentsStore>()(
+  subscribeWithSelector((set) => ({
+    recentTemplates: [],
+    recordRecent: (name: string) => {
+      set((state) => {
+        const filtered = state.recentTemplates.filter((n) => n !== name);
+        return { recentTemplates: [name, ...filtered].slice(0, 10) };
+      });
+    },
+    clearRecents: () => set({ recentTemplates: [] }),
+    setRecents: (names: string[]) => set({ recentTemplates: [...names] }),
+  })),
+);
 
 interface TemplatePickerStore {
   isOpen: boolean;
   /** Template file names from the template folder (sorted, e.g. `meeting.md`). */
   templates: string[];
-  recentTemplates: string[];
   query: string;
   selectedIndex: number;
   isLoading: boolean;
@@ -15,15 +36,12 @@ interface TemplatePickerStore {
   setQuery: (query: string) => void;
   selectNext: () => void;
   selectPrev: () => void;
-  recordRecent: (name: string) => void;
-  clearRecents: () => void;
 }
 
 export const useTemplatePickerStore = create<TemplatePickerStore>()(
   (set, get) => ({
     isOpen: false,
     templates: [],
-    recentTemplates: [],
     query: "",
     selectedIndex: 0,
     isLoading: false,
@@ -35,7 +53,10 @@ export const useTemplatePickerStore = create<TemplatePickerStore>()(
         set({ isLoading: true, error: null });
         try {
           const names = await listTemplateNames();
-          const templates = rankTemplatesByRecents(names, get().recentTemplates);
+          const templates = rankTemplatesByRecents(
+            names,
+            useTemplateRecentsStore.getState().recentTemplates,
+          );
           set({ templates, isLoading: false });
         } catch (err) {
           set({ isLoading: false, error: String(err) });
@@ -55,13 +76,6 @@ export const useTemplatePickerStore = create<TemplatePickerStore>()(
       if (count > 0)
         set({ selectedIndex: (selectedIndex - 1 + count) % count });
     },
-    recordRecent: (name: string) => {
-      set((state) => {
-        const filtered = state.recentTemplates.filter((n) => n !== name);
-        return { recentTemplates: [name, ...filtered].slice(0, 10) };
-      });
-    },
-    clearRecents: () => set({ recentTemplates: [] }),
   }),
 );
 

@@ -12,14 +12,20 @@ export type { DockTabContextValue } from "./lib/dockTabContext";
 export { useDockDnd } from "./hooks/useDockDnd";
 export { useDockSash } from "./hooks/useDockSash";
 export { getTabByPath, selectActiveTab } from "./store/selectors";
+export { projectTab, projectTabModel } from "./lib/tabRuntime";
+export { useProjectedTab } from "./hooks/useProjectedTab";
 export { useTabsStore } from "./store";
 export type { TabsState } from "./store";
 export { useRecentsStore } from "./store/recents";
+export { registerFileViewStateExitListener } from "./lib/viewStateExit";
 export { DockRecentFiles } from "./components/DockRecentFiles";
 
 
 export type {
+  TabId,
   TabModel,
+  TabRuntimeState,
+  TabWithRuntime,
   LeafNode,
   PaneId,
   DockGroupState,

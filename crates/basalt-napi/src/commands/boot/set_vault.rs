@@ -51,10 +51,11 @@ fn warm_switch_from_cache(
             }
         };
     let session = state.session()?;
+    let sort_order = state.effective_file_sort_order();
     let (tree, graph_revision) = {
         let vault = session.vault.read();
         (
-            basalt_vault::build_flat_tree_warm(&vault, Path::new(vault_path)),
+            basalt_vault::build_flat_tree_warm_sorted(&vault, Path::new(vault_path), sort_order),
             vault.graph_revision(),
         )
     };
@@ -65,6 +66,8 @@ fn warm_switch_from_cache(
         vault_path,
         basalt_vault::encode_flat_tree_binary(&tree),
         graph_revision,
+        sort_order,
+        true,
     );
 
     // Search install: nucleo seeds from the vault just loaded; the mtime sync
@@ -117,6 +120,18 @@ async fn perform_set_vault(
     generation: u64,
 ) -> AppResult<BootResult> {
     let vault_path = root.to_string_lossy().to_string();
+
+    // Probe VaultDb BEFORE swapping state.session or cancelling the active
+    // session's watcher so a Busy target DB fails cleanly without side effects.
+    let has_cache = match basalt_vault::VaultDb::probe(&crate::cache::db_path(&vault_path)) {
+        basalt_vault::VaultDbProbe::Busy => {
+            return Err(AppError::Other(
+                "vault database is in use by another session".to_string(),
+            ))
+        }
+        basalt_vault::VaultDbProbe::Ready => true,
+        basalt_vault::VaultDbProbe::Invalid => false,
+    };
 
     // 1. Prepare new VaultSession completely
     let new_session = Arc::new(crate::core::session::VaultSession::new(
@@ -193,26 +208,6 @@ async fn perform_set_vault(
     // Re-boot the plugin host for the newly selected vault.
     crate::core::plugins::dispatch_boot(state, &vault_path);
 
-    // ADR-046: Two-tier set_vault — branch on cache state. The probe returns
-    // the cached count (unused here — the switch reports the tree-derived
-    // count), so only presence/validity matters.
-    //
-    // Probing BEFORE the walk is what keeps the walk off the warm path: a
-    // warm switch builds its tree from redb (`warm_switch_from_cache`) and
-    // never touches the filesystem, where it used to join a full
-    // `fast_scan_flat_tree` on the command thread while the cache loader
-    // rebuilt the identical tree from redb in the background.
-    // A cache locked by a live handle is healthy, not missing. Cold-indexing
-    // over it would fight that owner, so refuse the switch instead.
-    let has_cache = match basalt_vault::VaultDb::probe(&crate::cache::db_path(&vault_path)) {
-        basalt_vault::VaultDbProbe::Busy => {
-            return Err(AppError::Other(
-                "vault database is in use by another session".to_string(),
-            ))
-        }
-        basalt_vault::VaultDbProbe::Ready => true,
-        basalt_vault::VaultDbProbe::Invalid => false,
-    };
     let warm = if has_cache {
         Some(warm_switch_from_cache(state, token, &vault_path)?)
     } else {
@@ -275,13 +270,29 @@ async fn perform_set_vault(
         None | Some(None) => {
             // No cache to read from, so the tree must come from disk. This is
             // the one path that walks on a vault switch.
-            let tree = fast_scan_flat_tree(Path::new(&vault_path));
+            let sort_order = state.effective_file_sort_order();
+            let tree = basalt_vault::sort_flat_tree(
+                fast_scan_flat_tree(Path::new(&vault_path)),
+                sort_order,
+            );
+            let empty_dirs: Vec<String> = tree
+                .iter()
+                .filter(|n| n.kind == basalt_vault::NodeKind::Folder && n.child_count == 0)
+                .map(|n| n.path.clone())
+                .collect();
+            let graph_revision = {
+                let mut vault = new_session.vault.write();
+                vault.set_empty_dirs(empty_dirs);
+                vault.graph_revision()
+            };
 
             state.publish_tree_bytes(
                 token,
                 &vault_path,
                 basalt_vault::encode_flat_tree_binary(&tree),
-                new_session.vault.read().graph_revision(),
+                graph_revision,
+                sort_order,
+                true,
             );
 
             let paths: Vec<String> = tree

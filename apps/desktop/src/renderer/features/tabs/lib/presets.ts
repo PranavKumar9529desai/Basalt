@@ -5,6 +5,7 @@ import type {
   PaneId,
   TabId,
   TabModel,
+  TabRuntimeState,
 } from "../types";
 import { collectLeaves, createLeaf, createSplit, findLeaf } from "./layoutTree";
 import { cloneTabForSplit } from "./tabEntry";
@@ -30,6 +31,7 @@ export interface ComputePresetResult {
     right?: DockState;
   };
   newTabs?: Record<TabId, TabModel>;
+  newTabRuntime?: Record<TabId, TabRuntimeState>;
 }
 
 function activateViewInDock(dock: DockState, viewType: string): DockState {
@@ -76,6 +78,7 @@ export function computeLayoutPreset({
   let newRoot: LayoutNode;
   let newActivePaneId: PaneId;
   const newTabs: Record<TabId, TabModel> = {};
+  const newTabRuntime: Record<TabId, TabRuntimeState> = {};
 
   const updatedDocks = {
     left: docks?.left ? { ...docks.left } : undefined,
@@ -134,8 +137,9 @@ export function computeLayoutPreset({
         const sourceTabId = activeTabId ?? allTabIds[0];
         const sourceTab = sourceTabId ? tabs[sourceTabId] : null;
         if (sourceTab) {
-          const clonedTab = cloneTabForSplit(sourceTab);
+          const { model: clonedTab, runtime: clonedRuntime } = cloneTabForSplit(sourceTab);
           newTabs[clonedTab.id] = clonedTab;
+          newTabRuntime[clonedTab.id] = clonedRuntime;
 
           leaf1 = createLeaf([sourceTab.id]);
           leaf1.tabGroup.activeTabId = sourceTab.id;
@@ -192,8 +196,9 @@ export function computeLayoutPreset({
         const sourceTabId = activeTabId ?? allTabIds[0];
         const sourceTab = sourceTabId ? tabs[sourceTabId] : null;
         if (sourceTab) {
-          const clonedTab = cloneTabForSplit(sourceTab);
+          const { model: clonedTab, runtime: clonedRuntime } = cloneTabForSplit(sourceTab);
           newTabs[clonedTab.id] = clonedTab;
+          newTabRuntime[clonedTab.id] = clonedRuntime;
 
           leaf1 = createLeaf([sourceTab.id]);
           leaf1.tabGroup.activeTabId = sourceTab.id;
@@ -244,5 +249,7 @@ export function computeLayoutPreset({
     activePaneId: newActivePaneId,
     docks: updatedDocks,
     newTabs: Object.keys(newTabs).length > 0 ? newTabs : undefined,
+    newTabRuntime:
+      Object.keys(newTabRuntime).length > 0 ? newTabRuntime : undefined,
   };
 }

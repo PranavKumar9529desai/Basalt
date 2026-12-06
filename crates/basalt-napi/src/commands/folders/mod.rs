@@ -71,7 +71,12 @@ pub fn create_folder(
     std::fs::create_dir_all(&folder_path)
         .map_err(|e| AppError::Io(format!("failed to create folder: {e}")))?;
 
-    relative_vault_path(&folder_path, &vault_root)
+    let rel = relative_vault_path(&folder_path, &vault_root)?;
+    if let Ok(session) = state.session() {
+        session.vault.write().add_empty_dir(&rel);
+    }
+    state.invalidate_tree_cache();
+    Ok(rel)
 }
 fn is_target_dir(abs: &std::path::Path, rel: &str, vault: &basalt_vault::Vault) -> bool {
     if std::fs::symlink_metadata(abs).is_ok_and(|m| m.file_type().is_dir()) {
@@ -370,12 +375,28 @@ pub fn finalize_delete_paths(
     }
 
     if let Some(db) = state.current_workspace_db() {
+        let mut deleted_files: Vec<String> = Vec::new();
         for target in &trashed_targets {
             if let Err(error) = db.prune_deleted_folder_base_entry(&target.rel_path, target.is_dir) {
                 eprintln!(
                     "[folder_base] failed to prune deleted {}: {error}",
                     target.rel_path
                 );
+            }
+            if target.is_dir {
+                if let Err(error) = db.delete_file_view_state_prefix(&target.rel_path) {
+                    eprintln!(
+                        "[view_state] failed to prune deleted folder {}: {error}",
+                        target.rel_path
+                    );
+                }
+            } else {
+                deleted_files.push(target.rel_path.clone());
+            }
+        }
+        if !deleted_files.is_empty() {
+            if let Err(error) = db.delete_file_view_states(&deleted_files) {
+                eprintln!("[view_state] failed to prune deleted files: {error}");
             }
         }
     }
@@ -386,6 +407,7 @@ pub fn finalize_delete_paths(
         let mut vault = session.vault.write();
         for target in &trashed_targets {
             if target.is_dir {
+                vault.remove_empty_dir_prefix(&target.rel_path);
                 for path in vault.paths_under(&target.rel_path) {
                     vault.remove_note(&path);
                     removed_index_paths.insert(path);
@@ -405,6 +427,15 @@ pub fn finalize_delete_paths(
                 vault.remove_note(&target.rel_path);
                 vault.remove_asset(&target.rel_path);
                 removed_index_paths.insert(target.rel_path.clone());
+            }
+            if let Some(parent) = std::path::Path::new(&target.rel_path)
+                .parent()
+                .and_then(|p| p.to_str())
+                .filter(|p| !p.is_empty())
+            {
+                if session.path.join(parent).is_dir() {
+                    vault.add_empty_dir(parent);
+                }
             }
         }
     }

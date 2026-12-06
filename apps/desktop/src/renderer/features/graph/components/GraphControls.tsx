@@ -13,7 +13,7 @@ import {
 } from "@workspace/ui/components/ui/accordion";
 import type { GraphColorGroup } from "../types";
 import { readThemeColors } from "../lib/themeColors";
-import { useGraphControlsStore } from "../store";
+import { useGraphLeafStore } from "../store/graphLeafStore";
 
 function ToggleRow({
   checked,
@@ -157,44 +157,44 @@ export interface GraphControlsProps {
 }
 
 export const GraphControls: FC<GraphControlsProps> = ({ onAnimate }) => {
-  const query = useGraphControlsStore((s) => s.query);
-  const local = useGraphControlsStore((s) => s.local);
-  const localDepth = useGraphControlsStore((s) => s.localDepth);
-  const showOrphans = useGraphControlsStore((s) => s.showOrphans);
-  const showTags = useGraphControlsStore((s) => s.showTags);
-  const showAttach = useGraphControlsStore((s) => s.showAttach);
-  const hideUnresolved = useGraphControlsStore((s) => s.hideUnresolved);
-  const showArrows = useGraphControlsStore((s) => s.showArrows);
-  const colorGroups = useGraphControlsStore((s) => s.colorGroups);
-  const localForelinks = useGraphControlsStore((s) => s.localForelinks);
-  const localBacklinks = useGraphControlsStore((s) => s.localBacklinks);
-  const localInterlinks = useGraphControlsStore((s) => s.localInterlinks);
-  const nodeSizeMult = useGraphControlsStore((s) => s.nodeSizeMult);
-  const lineSizeMult = useGraphControlsStore((s) => s.lineSizeMult);
-  const textFadeMult = useGraphControlsStore((s) => s.textFadeMult);
-  const repelStrength = useGraphControlsStore((s) => s.repelStrength);
-  const linkDistance = useGraphControlsStore((s) => s.linkDistance);
-  const linkStrength = useGraphControlsStore((s) => s.linkStrength);
-  const centerStrength = useGraphControlsStore((s) => s.centerStrength);
+  const query = useGraphLeafStore((s) => s.query);
+  const local = useGraphLeafStore((s) => s.local);
+  const localDepth = useGraphLeafStore((s) => s.localDepth);
+  const showOrphans = useGraphLeafStore((s) => s.showOrphans);
+  const showTags = useGraphLeafStore((s) => s.showTags);
+  const showAttach = useGraphLeafStore((s) => s.showAttach);
+  const hideUnresolved = useGraphLeafStore((s) => s.hideUnresolved);
+  const showArrows = useGraphLeafStore((s) => s.showArrows);
+  const colorGroups = useGraphLeafStore((s) => s.colorGroups);
+  const localForelinks = useGraphLeafStore((s) => s.localForelinks);
+  const localBacklinks = useGraphLeafStore((s) => s.localBacklinks);
+  const localInterlinks = useGraphLeafStore((s) => s.localInterlinks);
+  const nodeSizeMult = useGraphLeafStore((s) => s.nodeSizeMult);
+  const lineSizeMult = useGraphLeafStore((s) => s.lineSizeMult);
+  const textFadeMult = useGraphLeafStore((s) => s.textFadeMult);
+  const repelStrength = useGraphLeafStore((s) => s.repelStrength);
+  const linkDistance = useGraphLeafStore((s) => s.linkDistance);
+  const linkStrength = useGraphLeafStore((s) => s.linkStrength);
+  const centerStrength = useGraphLeafStore((s) => s.centerStrength);
 
-  const setQuery = useGraphControlsStore((s) => s.setQuery);
-  const setLocalDepth = useGraphControlsStore((s) => s.setLocalDepth);
-  const setShowOrphans = useGraphControlsStore((s) => s.setShowOrphans);
-  const setShowTags = useGraphControlsStore((s) => s.setShowTags);
-  const setShowAttach = useGraphControlsStore((s) => s.setShowAttach);
-  const setHideUnresolved = useGraphControlsStore((s) => s.setHideUnresolved);
-  const setShowArrows = useGraphControlsStore((s) => s.setShowArrows);
-  const setColorGroups = useGraphControlsStore((s) => s.setColorGroups);
-  const setLocalForelinks = useGraphControlsStore((s) => s.setLocalForelinks);
-  const setLocalBacklinks = useGraphControlsStore((s) => s.setLocalBacklinks);
-  const setLocalInterlinks = useGraphControlsStore((s) => s.setLocalInterlinks);
-  const setNodeSizeMult = useGraphControlsStore((s) => s.setNodeSizeMult);
-  const setLineSizeMult = useGraphControlsStore((s) => s.setLineSizeMult);
-  const setTextFadeMult = useGraphControlsStore((s) => s.setTextFadeMult);
-  const setRepelStrength = useGraphControlsStore((s) => s.setRepelStrength);
-  const setLinkDistance = useGraphControlsStore((s) => s.setLinkDistance);
-  const setLinkStrength = useGraphControlsStore((s) => s.setLinkStrength);
-  const setCenterStrength = useGraphControlsStore((s) => s.setCenterStrength);
+  const setQuery = useGraphLeafStore((s) => s.setQuery);
+  const setLocalDepth = useGraphLeafStore((s) => s.setLocalDepth);
+  const setShowOrphans = useGraphLeafStore((s) => s.setShowOrphans);
+  const setShowTags = useGraphLeafStore((s) => s.setShowTags);
+  const setShowAttach = useGraphLeafStore((s) => s.setShowAttach);
+  const setHideUnresolved = useGraphLeafStore((s) => s.setHideUnresolved);
+  const setShowArrows = useGraphLeafStore((s) => s.setShowArrows);
+  const setColorGroups = useGraphLeafStore((s) => s.setColorGroups);
+  const setLocalForelinks = useGraphLeafStore((s) => s.setLocalForelinks);
+  const setLocalBacklinks = useGraphLeafStore((s) => s.setLocalBacklinks);
+  const setLocalInterlinks = useGraphLeafStore((s) => s.setLocalInterlinks);
+  const setNodeSizeMult = useGraphLeafStore((s) => s.setNodeSizeMult);
+  const setLineSizeMult = useGraphLeafStore((s) => s.setLineSizeMult);
+  const setTextFadeMult = useGraphLeafStore((s) => s.setTextFadeMult);
+  const setRepelStrength = useGraphLeafStore((s) => s.setRepelStrength);
+  const setLinkDistance = useGraphLeafStore((s) => s.setLinkDistance);
+  const setLinkStrength = useGraphLeafStore((s) => s.setLinkStrength);
+  const setCenterStrength = useGraphLeafStore((s) => s.setCenterStrength);
   const moveGroup = (from: number, to: number) => {
     if (from === to || from < 0 || from >= colorGroups.length) return;
     const next = [...colorGroups];

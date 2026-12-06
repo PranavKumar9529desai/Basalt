@@ -14,6 +14,7 @@ import type { LinkSuggestion, SaveStatus } from "../../../vault/types";
 export interface NoteReadResult {
   content: string;
   rev: string;
+  viewState?: unknown;
 }
 
 export interface SaveNoteOptions {

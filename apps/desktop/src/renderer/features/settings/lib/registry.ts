@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { create } from "zustand";
 import type { SettingSectionDef, SettingsGroup } from "../types";
 
@@ -73,10 +74,14 @@ function sortSections(
 /** React hook: all registered sections in nav order. */
 function useSections(): SettingSectionDef[] {
   const sections = useSettingsRegistry((s) => s.sections);
-  return sortSections(sections);
+  return useMemo(() => sortSections(sections), [sections]);
 }
 
 /** Sections visible now — `isEnabled` predicates evaluated. */
 export function useEnabledSections(): SettingSectionDef[] {
-  return useSections().filter((s) => (s.isEnabled ? s.isEnabled() : true));
+  const sorted = useSections();
+  return useMemo(
+    () => sorted.filter((s) => (s.isEnabled ? s.isEnabled() : true)),
+    [sorted],
+  );
 }

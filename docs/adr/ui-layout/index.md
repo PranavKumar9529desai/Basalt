@@ -14,3 +14,4 @@
 | [0118](0118-tab-strip-motion.md) | One measured-FLIP path for open, close and reorder; 140 ms, rapid-close width freeze, strip-local module, no store intent |
 | [0120](0120-shared-reflow-player.md) | One shared measured-FLIP player for the tab strip and keyed lists; fixed membership policy, no public list interface yet |
 | [0125](0125-unified-card-preview-surface.md) | Unified `--sat-surface-2` card previews with transparent thumbnail editors, static asset badges, and `ViewServices.showNotice` toasts |
+| [0126](0126-workspace-state-architecture.md) | Four-tier workspace state architecture: Rust `WorkspaceDb` + Moka + sorted tree, headless `WorkspaceRuntime` (`DisposableStore`), `AppShell`/`Workspace` rename, TkDodo per-leaf stores, `TabModel`/`tabRuntime` split |

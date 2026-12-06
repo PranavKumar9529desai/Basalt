@@ -442,6 +442,8 @@ export class EditorController {
     return createEditorExtensionGroups({
       settings: this.editorSettings,
       isIndexing: this.isIndexing,
+      isMermaidTrusted: this.services.isMermaidTrusted,
+      trustMermaidVault: this.services.trustMermaidVault,
       onFetchLinks: this.io.onFetchLinks,
       onFetchTags: this.io.onFetchTags,
       onHoverLink: (hover) => this.hoverPopoverManager.show(hover),
@@ -1162,9 +1164,10 @@ export class EditorController {
       } else if (inheritedConflict) {
         this.saveCas.markConflict(docKey);
       }
+      const effectiveViewState = t.viewState ?? diskPayload.viewState;
       const validated = EditorViewStateAdapter.sanitize(
         Text.of(text.split("\n")),
-        t.viewState,
+        effectiveViewState,
       );
       let state = EditorState.create({
         doc: text,
@@ -1183,7 +1186,7 @@ export class EditorController {
       if (isLiveDirty) this.dirtyDocs.add(docKey);
       view.setState(state);
       this.appliedDoc = { tabId: t.id, docKey };
-      this.applyTabViewState(t);
+      this.applyTabViewState(t, diskPayload.viewState);
       benchTrace.mark("view.setState done");
       queueDocStats(this.services, this.paneId, text);
       this.applySelectionStats(state);
@@ -1245,15 +1248,16 @@ export class EditorController {
 
   /** Apply tab-scoped view state to the live view. Never touches `docs`: the
    *  document is already the right one, only the presentation differs per tab. */
-  private applyTabViewState(t: ViewTabInfo) {
+  private applyTabViewState(t: ViewTabInfo, fallbackViewState?: unknown) {
     const view = this.view;
     if (!view) return;
+    const rawViewState = t.viewState ?? fallbackViewState;
     const validated =
-      t.viewState &&
-      typeof t.viewState === "object" &&
-      "type" in t.viewState &&
-      t.viewState.type === "markdown"
-        ? EditorViewStateAdapter.sanitize(view.state.doc, t.viewState)
+      rawViewState &&
+      typeof rawViewState === "object" &&
+      "type" in rawViewState &&
+      rawViewState.type === "markdown"
+        ? EditorViewStateAdapter.sanitize(view.state.doc, rawViewState)
         : null;
 
     // Seed the per-document authorities BEFORE restoring. showTab pre-applied

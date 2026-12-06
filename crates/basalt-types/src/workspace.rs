@@ -1,95 +1,33 @@
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize, ts_rs::TS)]
+#[serde(rename_all = "kebab-case")]
+pub enum FileSortOrder {
+    #[default]
+    NameAsc,
+    NameDesc,
+    MtimeDesc,
+    MtimeAsc,
+    CtimeDesc,
+    CtimeAsc,
+}
+
+impl FileSortOrder {
+    #[must_use]
+    pub fn from_setting_str(s: &str) -> Self {
+        match s {
+            "name-desc" => Self::NameDesc,
+            "mtime-desc" => Self::MtimeDesc,
+            "mtime-asc" => Self::MtimeAsc,
+            "ctime-desc" => Self::CtimeDesc,
+            "ctime-asc" => Self::CtimeAsc,
+            _ => Self::NameAsc,
+        }
+    }
+}
 
 fn default_version() -> u32 {
     1
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default, ts_rs::TS)]
-#[serde(rename_all = "camelCase")]
-pub struct PersistedGraphState {
-    pub query: String,
-    pub local: bool,
-    pub local_depth: u32,
-    pub local_root: Option<String>,
-    pub show_orphans: bool,
-    pub show_folders: bool,
-    pub show_attach: bool,
-    #[ts(as = "Option<GraphColorMode>", optional)]
-    #[serde(default)]
-    pub color_mode: GraphColorMode,
-    pub controls_open: bool,
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub local_forelinks: Option<bool>,
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub local_backlinks: Option<bool>,
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub local_interlinks: Option<bool>,
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub show_tags: Option<bool>,
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub hide_unresolved: Option<bool>,
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub show_arrows: Option<bool>,
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub color_groups: Option<Vec<GraphColorGroup>>,
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub node_size_mult: Option<f64>,
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub line_size_mult: Option<f64>,
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text_fade_mult: Option<f64>,
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub repel_strength: Option<f64>,
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub link_distance: Option<f64>,
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub link_strength: Option<f64>,
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub center_strength: Option<f64>,
-    #[ts(optional)]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub camera: Option<GraphCamera>,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default, ts_rs::TS)]
-#[serde(rename_all = "camelCase")]
-pub struct GraphColorGroup {
-    pub id: String,
-    pub query: String,
-    pub color: String,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default, ts_rs::TS)]
-#[serde(rename_all = "camelCase")]
-pub struct GraphCamera {
-    pub scale: f64,
-    pub ox: f64,
-    pub oy: f64,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Default, ts_rs::TS)]
-#[serde(rename_all = "lowercase")]
-pub enum GraphColorMode {
-    #[default]
-    Single,
-    Tag,
-    Folder,
-    Cluster,
 }
 
 /// Serialized tabs, split layout, and docks in the shape shared with TypeScript.
@@ -143,10 +81,6 @@ pub struct WorkspaceSnapshot {
     #[serde(default)]
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tree_expanded_folders: Vec<String>,
-    #[ts(as = "Option<HashMap<String, PersistedGraphState>>", optional)]
-    #[serde(default)]
-    #[serde(skip_serializing_if = "HashMap::is_empty")]
-    pub graph_states: HashMap<String, PersistedGraphState>,
     #[ts(as = "Option<Vec<String>>", optional)]
     #[serde(default)]
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -164,7 +98,6 @@ impl Default for WorkspaceSnapshot {
             tabs: None,
             pinned_commands: Vec::new(),
             tree_expanded_folders: Vec::new(),
-            graph_states: HashMap::new(),
             recent_templates: Vec::new(),
             recent_files: Vec::new(),
         }
@@ -182,30 +115,11 @@ mod tests {
         assert!(snapshot.tabs.is_none());
         assert!(snapshot.pinned_commands.is_empty());
         assert!(snapshot.tree_expanded_folders.is_empty());
-        assert!(snapshot.graph_states.is_empty());
         assert!(snapshot.recent_templates.is_empty());
     }
 
     #[test]
     fn roundtrip_serialization() {
-        let mut graph_states = HashMap::new();
-        graph_states.insert(
-            "view://graph".to_string(),
-            serde_json::from_value(serde_json::json!({
-                "query": "tag:notes",
-                "local": false,
-                "localDepth": 2,
-                "localRoot": null,
-                "showOrphans": true,
-                "showFolders": false,
-                "showAttach": false,
-                "colorMode": "single",
-                "controlsOpen": true,
-                "camera": { "scale": 1.0, "ox": 0.0, "oy": 0.0 }
-            }))
-            .expect("graph state"),
-        );
-
         let snapshot = WorkspaceSnapshot {
             version: 1,
             tabs: Some(
@@ -216,7 +130,6 @@ mod tests {
             ),
             pinned_commands: vec!["cmd-1".to_string(), "cmd-2".to_string()],
             tree_expanded_folders: vec!["notes".to_string()],
-            graph_states,
             recent_templates: vec!["meeting.md".to_string()],
             recent_files: vec!["file-1.md".to_string()],
         };
@@ -224,7 +137,6 @@ mod tests {
         let json = serde_json::to_string(&snapshot).expect("serialize");
         assert!(json.contains("\"pinnedCommands\""));
         assert!(json.contains("\"treeExpandedFolders\""));
-        assert!(json.contains("\"graphStates\""));
         assert!(json.contains("\"recentTemplates\""));
         assert!(json.contains("\"recentFiles\""));
 

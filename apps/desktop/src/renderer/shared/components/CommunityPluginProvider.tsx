@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import { CommunityPluginContext } from "../../features/settings";
 import { usePlugins } from "../../features/plugins";
@@ -10,9 +10,13 @@ import { usePlugins } from "../../features/plugins";
  * app-shell mounts it around the settings modal.
  */
 export function CommunityPluginProvider({ children }: { children: ReactNode }) {
-  const roster = usePlugins();
+  const { plugins, isLoading, error, loadPlugins, togglePlugin } = usePlugins();
+  const value = useMemo(
+    () => ({ plugins, isLoading, error, loadPlugins, togglePlugin }),
+    [plugins, isLoading, error, loadPlugins, togglePlugin],
+  );
   return (
-    <CommunityPluginContext.Provider value={roster}>
+    <CommunityPluginContext.Provider value={value}>
       {children}
     </CommunityPluginContext.Provider>
   );

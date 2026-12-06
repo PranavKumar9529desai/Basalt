@@ -19,8 +19,6 @@ function makeTestViewServices(
     getOpenTabPaths: () => new Set(),
     getTabInfo: () => null,
     onTabStructureChanged: () => () => {},
-    persistGraphState: () => {},
-    getGraphState: () => null,
     vaultPath: "/vault",
     renameNote: async () => ({
       ok: false,

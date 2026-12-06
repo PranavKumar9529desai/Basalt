@@ -37,6 +37,15 @@ pub struct OpenNoteResult {
     pub rev: String,
 }
 
+/// Fused note open payload: content + MD5 `rev` + persisted per-file view state.
+#[derive(Debug, Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenNoteBundleResult {
+    pub content: String,
+    pub rev: String,
+    pub view_state: Option<String>,
+}
+
 /// Result of a CAS note write, carrying the post-lint content and updated `rev`.
 #[derive(Debug, Serialize, ts_rs::TS)]
 pub struct SaveNoteResult {
@@ -257,6 +266,24 @@ pub fn open_note_with_rev(
     let content = open_note(state, args)?;
     let rev = compute_md5(content.as_bytes());
     Ok(OpenNoteResult { content, rev })
+}
+
+/// Read note content, MD5 `rev`, and Moka-cached per-file view state in one IPC call.
+pub fn open_note_bundle(
+    state: &AppState,
+    args: crate::commands::args::PathArgs,
+) -> AppResult<OpenNoteBundleResult> {
+    let path = args.path.clone();
+    let content = open_note(state, args)?;
+    let rev = compute_md5(content.as_bytes());
+    let view_state = crate::commands::workspace::get_file_view_state(path, state)
+        .ok()
+        .flatten();
+    Ok(OpenNoteBundleResult {
+        content,
+        rev,
+        view_state,
+    })
 }
 
 /// Write content to a markdown file and re-index it in the vault.
@@ -482,6 +509,7 @@ fn commit_note_bytes(
         }
     }
     session.cache_note(relative_path.clone(), content);
+    session.bump_body_revision();
 
     Ok(relative_path)
 }

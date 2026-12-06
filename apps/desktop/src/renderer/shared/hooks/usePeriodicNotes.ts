@@ -184,7 +184,7 @@ export async function navigatePeriodicNote(
   let nodes = treeNodes;
   if (!nodes || nodes.length === 0) {
     try {
-      const outcome = await bulk.get_vault_tree();
+      const outcome = await bulk.get_vault_tree({});
       if (!outcome.ok) {
         console.error("[periodic] get_vault_tree failed:", outcome.error);
         return false;

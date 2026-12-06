@@ -1,7 +1,9 @@
 import { expectSuccess, hostCommands } from "@workspace/platform";
 import { editorControllerRegistry } from "../../features/editor";
-import { flushWorkspaceSaveNow } from "../hooks/workspacePersistence";
-import type { FlushVerdict } from "../services/workspaceSnapshotWriter";
+import {
+  flushWorkspaceSaveNow,
+  type FlushVerdict,
+} from "../services/workspacePersistence";
 import { workingCopyRegistry } from "@workspace/views";
 
 /**

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { rankTemplatesByRecents, useTemplatePickerStore } from "./store";
+import { rankTemplatesByRecents, useTemplateRecentsStore } from "./store";
 
 describe("rankTemplatesByRecents", () => {
   it("places recent templates at the top in recent order, remaining alphabetically", () => {
@@ -16,19 +16,19 @@ describe("rankTemplatesByRecents", () => {
   });
 });
 
-describe("useTemplatePickerStore recents", () => {
+describe("useTemplateRecentsStore", () => {
   it("records recent templates and caps at 10 items", () => {
-    useTemplatePickerStore.getState().clearRecents();
-    expect(useTemplatePickerStore.getState().recentTemplates).toEqual([]);
+    useTemplateRecentsStore.getState().clearRecents();
+    expect(useTemplateRecentsStore.getState().recentTemplates).toEqual([]);
 
-    useTemplatePickerStore.getState().recordRecent("t1.md");
-    useTemplatePickerStore.getState().recordRecent("t2.md");
-    expect(useTemplatePickerStore.getState().recentTemplates).toEqual(["t2.md", "t1.md"]);
+    useTemplateRecentsStore.getState().recordRecent("t1.md");
+    useTemplateRecentsStore.getState().recordRecent("t2.md");
+    expect(useTemplateRecentsStore.getState().recentTemplates).toEqual(["t2.md", "t1.md"]);
 
     for (let i = 3; i <= 15; i++) {
-      useTemplatePickerStore.getState().recordRecent(`t${i}.md`);
+      useTemplateRecentsStore.getState().recordRecent(`t${i}.md`);
     }
-    const recents = useTemplatePickerStore.getState().recentTemplates;
+    const recents = useTemplateRecentsStore.getState().recentTemplates;
     expect(recents).toHaveLength(10);
     expect(recents[0]).toBe("t15.md");
   });

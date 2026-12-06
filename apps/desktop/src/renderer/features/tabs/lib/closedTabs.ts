@@ -1,4 +1,9 @@
-import type { LeafViewState, NoteViewMode, TabModel } from "../types";
+import type {
+  LeafViewState,
+  NoteViewMode,
+  TabModel,
+  TabRuntimeState,
+} from "../types";
 import { isEmptyTab } from "./emptyTab";
 import { asViewState } from "./tabEntry";
 
@@ -19,6 +24,7 @@ export interface ClosedTab {
 
 export function closedTabFrom(
   tab: TabModel,
+  runtime?: TabRuntimeState,
   harvestedViewState?: unknown,
 ): ClosedTab | null {
   if (isEmptyTab(tab)) return null;
@@ -29,8 +35,8 @@ export function closedTabFrom(
     viewMode: tab.viewMode,
     viewState: asViewState(harvestedViewState) ?? tab.viewState,
     isPinned: tab.isPinned,
-    ...(tab.line !== undefined ? { line: tab.line } : {}),
-    ...(tab.subpath !== undefined ? { subpath: tab.subpath } : {}),
+    ...(runtime?.line !== undefined ? { line: runtime.line } : {}),
+    ...(runtime?.subpath !== undefined ? { subpath: runtime.subpath } : {}),
   };
 }
 
@@ -44,11 +50,13 @@ export function appendClosedTabs(
 
 export function closedTabRecords(
   tabs: Readonly<Record<string, TabModel>>,
+  tabRuntime: Readonly<Record<string, TabRuntimeState>>,
   ids: readonly string[],
 ): ClosedTab[] {
   return ids.flatMap((id) => {
     const tab = tabs[id];
-    const record = tab ? closedTabFrom(tab) : null;
+    if (!tab) return [];
+    const record = closedTabFrom(tab, tabRuntime[id]);
     return record ? [record] : [];
   });
 }

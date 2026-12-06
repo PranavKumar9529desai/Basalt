@@ -1,5 +1,6 @@
 import { trashPaths } from "@workspace/platform";
 import { useCallback, useState } from "react";
+import { useVaultExplorerStore } from "../store/explorer";
 
 /**
  * Note-deletion flow: confirmation staging (single + bulk) and the actual
@@ -39,41 +40,41 @@ export function useDeleteFlow({
   setIsLoading,
   setError,
 }: DeleteFlowCallbacks): DeleteFlowState {
-  const [isDeleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
+  const isDeleteConfirmOpen = useVaultExplorerStore((s) => s.isDeleteConfirmOpen);
+  const setDeleteConfirmOpen = useVaultExplorerStore((s) => s.setDeleteConfirmOpen);
+  const pendingDeletePaths = useVaultExplorerStore((s) => s.pendingDeletePaths);
+  const pendingDeleteName = useVaultExplorerStore((s) => s.pendingDeleteName);
+  const requestDeleteStore = useVaultExplorerStore((s) => s.requestDelete);
+  const clearDeleteConfirm = useVaultExplorerStore((s) => s.clearDeleteConfirm);
   const [pendingDeletePath, setPendingDeletePath] = useState<string | null>(
-    null,
-  );
-  const [pendingDeletePaths, setPendingDeletePaths] = useState<string[]>([]);
-  const [pendingDeleteName, setPendingDeleteName] = useState<string | null>(
     null,
   );
   const [pendingDeleteNames, setPendingDeleteNames] = useState<string[]>([]);
 
   const requestDelete = useCallback(
     (path: string, name: string) => {
-      setPendingDeletePaths([path]);
+      requestDeleteStore([path], name);
       setPendingDeleteNames([name]);
       setPendingDeletePath(path);
-      setPendingDeleteName(name);
-      setDeleteConfirmOpen(true);
       setError(null);
     },
-    [setError],
+    [requestDeleteStore, setError],
   );
 
   const requestDeleteMany = useCallback(
     (items: Array<{ path: string; name: string }>) => {
       if (items.length === 0) return;
-      setPendingDeletePaths(items.map((item) => item.path));
+      const displayName =
+        items.length === 1 ? items[0]!.name : `${items.length} items`;
+      requestDeleteStore(
+        items.map((item) => item.path),
+        displayName,
+      );
       setPendingDeleteNames(items.map((item) => item.name));
       setPendingDeletePath(items[0]?.path ?? null);
-      setPendingDeleteName(
-        items.length === 1 ? items[0].name : `${items.length} items`,
-      );
-      setDeleteConfirmOpen(true);
       setError(null);
     },
-    [setError],
+    [requestDeleteStore, setError],
   );
 
   const confirmDelete = useCallback(async (): Promise<boolean> => {
@@ -94,14 +95,12 @@ export function useDeleteFlow({
       setError(String(err));
       return false;
     } finally {
-      setDeleteConfirmOpen(false);
-      setPendingDeletePaths([]);
+      clearDeleteConfirm();
       setPendingDeleteNames([]);
       setPendingDeletePath(null);
-      setPendingDeleteName(null);
       setIsLoading(false);
     }
-  }, [pendingDeletePath, pendingDeletePaths, setIsLoading, setError]);
+  }, [pendingDeletePath, pendingDeletePaths, setIsLoading, setError, clearDeleteConfirm]);
 
   return {
     isDeleteConfirmOpen,
@@ -110,7 +109,7 @@ export function useDeleteFlow({
     pendingDeletePath,
     pendingDeleteNames,
     pendingDeleteName:
-      pendingDeleteName ??
+      pendingDeleteName ||
       (pendingDeleteNames.length > 1
         ? `${pendingDeleteNames.length} items`
         : (pendingDeleteNames[0] ?? "")),

@@ -120,8 +120,8 @@ export const queries = {
     send(queryId("get_clock_anchor"), ...args),
   get_default_vault_parent: (...args: RequestArgs<CoreEndpoints["get_default_vault_parent"]["args"]>) =>
     send(queryId("get_default_vault_parent"), ...args),
-  get_file_memento: (...args: RequestArgs<CoreEndpoints["get_file_memento"]["args"]>) =>
-    send(queryId("get_file_memento"), ...args),
+  get_file_view_state: (...args: RequestArgs<CoreEndpoints["get_file_view_state"]["args"]>) =>
+    send(queryId("get_file_view_state"), ...args),
   get_outgoing_links: (...args: RequestArgs<CoreEndpoints["get_outgoing_links"]["args"]>) =>
     send(queryId("get_outgoing_links"), ...args),
   get_outgoing_unlinked_mentions: (...args: RequestArgs<CoreEndpoints["get_outgoing_unlinked_mentions"]["args"]>) =>
@@ -188,6 +188,8 @@ export const queries = {
     send(queryId("open_daily_note"), ...args),
   open_note: (...args: RequestArgs<CoreEndpoints["open_note"]["args"]>) =>
     send(queryId("open_note"), ...args),
+  open_note_bundle: (...args: RequestArgs<CoreEndpoints["open_note_bundle"]["args"]>) =>
+    send(queryId("open_note_bundle"), ...args),
   open_note_with_rev: (...args: RequestArgs<CoreEndpoints["open_note_with_rev"]["args"]>) =>
     send(queryId("open_note_with_rev"), ...args),
   open_vault: (...args: RequestArgs<CoreEndpoints["open_vault"]["args"]>) =>
@@ -262,8 +264,8 @@ export const queries = {
     send(queryId("save_conflict_copy"), ...args),
   save_drawing: (...args: RequestArgs<CoreEndpoints["save_drawing"]["args"]>) =>
     send(queryId("save_drawing"), ...args),
-  save_file_memento: (...args: RequestArgs<CoreEndpoints["save_file_memento"]["args"]>) =>
-    send(queryId("save_file_memento"), ...args),
+  save_file_view_state: (...args: RequestArgs<CoreEndpoints["save_file_view_state"]["args"]>) =>
+    send(queryId("save_file_view_state"), ...args),
   save_folder_as_base: (...args: RequestArgs<CoreEndpoints["save_folder_as_base"]["args"]>) =>
     send(queryId("save_folder_as_base"), ...args),
   save_hotkeys: (...args: RequestArgs<CoreEndpoints["save_hotkeys"]["args"]>) =>
@@ -276,8 +278,8 @@ export const queries = {
     send(queryId("save_note"), ...args),
   save_note_with_rev: (...args: RequestArgs<CoreEndpoints["save_note_with_rev"]["args"]>) =>
     send(queryId("save_note_with_rev"), ...args),
-  save_workspace_snapshot: (...args: RequestArgs<CoreEndpoints["save_workspace_snapshot"]["args"]>) =>
-    send(queryId("save_workspace_snapshot"), ...args),
+  save_workspace_state: (...args: RequestArgs<CoreEndpoints["save_workspace_state"]["args"]>) =>
+    send(queryId("save_workspace_state"), ...args),
   search_content: (...args: RequestArgs<CoreEndpoints["search_content"]["args"]>) =>
     send(queryId("search_content"), ...args),
   search_files: (...args: RequestArgs<CoreEndpoints["search_files"]["args"]>) =>

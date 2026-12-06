@@ -64,11 +64,18 @@ pub struct VaultSession {
     pub graph_tree_revision: std::sync::atomic::AtomicU64,
     /// Absolute revision for `vault://batch-file-changed` (ADR-107).
     pub data_revision: Arc<AtomicU64>,
+    /// Monotonic revision bumped on note body writes/removals so link query caches
+    /// never serve stale line numbers, excerpts, or anchors after prose edits.
+    pub body_revision: Arc<AtomicU64>,
     pub change_publisher: Arc<crate::core::change::ChangePublisher>,
     graph_snapshot_cache: Mutex<Option<(GraphSnapshotRevision, Arc<[u8]>)>>,
     pub(crate) graph_snapshot_build: Mutex<()>,
     /// High-performance in-memory text cache for fast note open and tab switching (<15µs).
     pub(crate) body_cache: moka::sync::Cache<String, Arc<str>>,
+    /// Revision-keyed backlink query cache (`(link_revision, body_revision, rel_path)`).
+    pub(crate) backlinks_cache: moka::sync::Cache<(u64, u64, String), Vec<basalt_vault::BacklinkContext>>,
+    /// Revision-keyed outgoing-link query cache (`(link_revision, body_revision, rel_path)`).
+    pub(crate) outgoing_links_cache: moka::sync::Cache<(u64, u64, String), Vec<basalt_vault::OutgoingLink>>,
     /// Per-canonical-path write locks serializing concurrent in-app writes to one note.
     note_write_locks: Mutex<HashMap<PathBuf, Weak<Mutex<()>>>>,
 }
@@ -101,12 +108,19 @@ impl VaultSession {
             unlinked_search: CancelSeq::default(),
             graph_tree_revision: std::sync::atomic::AtomicU64::new(0),
             data_revision,
+            body_revision: Arc::new(AtomicU64::new(0)),
             change_publisher,
             graph_snapshot_cache: Mutex::new(None),
             graph_snapshot_build: Mutex::new(()),
             body_cache: moka::sync::Cache::builder()
                 .max_capacity(BODY_CACHE_MAX_BYTES)
                 .weigher(|_key, val: &Arc<str>| val.len().min(u32::MAX as usize) as u32)
+                .build(),
+            backlinks_cache: moka::sync::Cache::builder()
+                .max_capacity(256)
+                .build(),
+            outgoing_links_cache: moka::sync::Cache::builder()
+                .max_capacity(256)
                 .build(),
             note_write_locks: Mutex::new(HashMap::new()),
         }
@@ -130,6 +144,23 @@ impl VaultSession {
         self.body_cache.get(path).map(|c| (*c).to_string())
     }
 
+    pub(crate) fn read_note_cached_or_disk(&self, path: &str) -> Option<String> {
+        let rel_key = basalt_types::VaultPath::from_fs_path(&self.path, Path::new(path))
+            .map(|v| v.into_inner())
+            .unwrap_or_else(|_| path.to_string());
+        if let Some(cached) = self.get_cached_note(&rel_key) {
+            return Some(cached);
+        }
+        let target = if Path::new(path).is_absolute() {
+            PathBuf::from(path)
+        } else {
+            self.path.join(path)
+        };
+        let content = std::fs::read_to_string(target).ok()?;
+        self.cache_note(rel_key, &content);
+        Some(content)
+    }
+
     #[inline]
     pub(crate) fn cache_note(&self, path: String, content: &str) {
         if content.len() <= BODY_CACHE_MAX_NOTE_BYTES {
@@ -142,6 +173,17 @@ impl VaultSession {
     #[inline]
     pub(crate) fn invalidate_cached_note(&self, path: &str) {
         self.body_cache.invalidate(path);
+        self.bump_body_revision();
+    }
+
+    #[inline]
+    pub(crate) fn body_revision(&self) -> u64 {
+        self.body_revision.load(Ordering::Acquire)
+    }
+
+    #[inline]
+    pub(crate) fn bump_body_revision(&self) {
+        self.body_revision.fetch_add(1, Ordering::AcqRel);
     }
     pub(crate) fn cached_graph_snapshot(
         &self,
@@ -176,13 +218,15 @@ impl VaultSession {
         &self,
         cache: &Mutex<Option<crate::app_state::CachedTree>>,
         vault: &Vault,
+        sort_order: Option<basalt_types::FileSortOrder>,
     ) -> Option<(u64, Arc<[u8]>)> {
         let guard = cache.lock();
-        let (vault_path, bytes, source_revision) = guard.as_ref()?.get(&self.token)?;
+        let (vault_path, bytes, source_revision, cached_sort) = guard.as_ref()?.get(&self.token)?;
         // The tree payload reads the path set, leaf kind, and timestamps — not
         // links, tags, or assets (ADR-107 revision split).
         if vault_path != self.path.to_string_lossy().as_ref()
             || vault.graph_revision().note_revision != source_revision.note_revision
+            || sort_order.is_some_and(|expected| expected != *cached_sort)
         {
             return None;
         }

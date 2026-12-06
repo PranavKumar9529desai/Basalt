@@ -35,14 +35,15 @@ function tabsOf(state: TabsState, leaf: LeafNode): TabRow[] {
   for (const tabId of leaf.tabGroup.tabIds) {
     const tab = (state.tabs as Record<string, TabModel | undefined>)[tabId];
     if (!tab) continue;
+    const runtime = state.tabRuntime[tabId];
     rows.push({
       id: tab.id,
       path: tab.path,
       title: tab.title,
       viewType: tab.viewType,
-      dirty: tab.isDirty,
+      dirty: runtime?.isDirty === true,
       active: tabId === activeTabId,
-      deferred: tab.isDeferred === true,
+      deferred: runtime?.isDeferred === true,
       pinned: tab.isPinned,
       empty: tab.viewType === "empty",
     });
@@ -194,7 +195,7 @@ export function editorState(): unknown {
         )
       : 0,
     dirty: path ? editorControllerRegistry.isPathDirty(path) : false,
-    deferred: tab?.isDeferred === true,
+    deferred: tab ? useTabsStore.getState().tabRuntime[tab.id]?.isDeferred === true : false,
     viewType: tab?.viewType ?? null,
     hasEditor: Boolean(view),
   };

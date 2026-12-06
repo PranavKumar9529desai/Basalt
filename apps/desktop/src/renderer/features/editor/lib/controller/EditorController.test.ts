@@ -95,8 +95,6 @@ function makeStubServices(overrides: Partial<ViewServices> = {}): ViewServices {
     getOpenTabPaths: () => new Set(),
     getTabInfo: () => null,
     onTabStructureChanged: () => () => {},
-    persistGraphState: () => {},
-    getGraphState: () => undefined,
     renameNote: vi.fn(),
     emitLifecycleEvent: vi.fn(),
     ...overrides,

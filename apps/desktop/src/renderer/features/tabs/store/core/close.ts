@@ -1,5 +1,4 @@
 import type { StateCreator } from "zustand";
-import { expectSuccess, queries } from "@workspace/platform";
 import { viewStateRegistry } from "@workspace/views";
 import type { TabsState } from "../types";
 import {
@@ -11,7 +10,9 @@ import {
   removeLeaf,
 } from "../../lib/layoutTree";
 import { newTabId } from "../../lib/ids";
-import { createEmptyTabModel, isEmptyTab } from "../../lib/emptyTab";
+import { createEmptyTabModel, createEmptyTabRuntime, isEmptyTab } from "../../lib/emptyTab";
+import { pruneTabRuntime } from "../../lib/tabRuntime";
+import { emitOutgoingFileViewState } from "../../lib/viewStateExit";
 import {
   appendClosedTabs,
   closedTabFrom,
@@ -22,9 +23,10 @@ import {
 function recordClosedTabIds(
   closedTabs: TabsState["closedTabs"],
   tabs: TabsState["tabs"],
+  tabRuntime: TabsState["tabRuntime"],
   ids: readonly string[],
 ): TabsState["closedTabs"] {
-  return appendClosedTabs(closedTabs, closedTabRecords(tabs, ids));
+  return appendClosedTabs(closedTabs, closedTabRecords(tabs, tabRuntime, ids));
 }
 
 export interface CloseSlice {
@@ -41,22 +43,19 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
   closeTab: (tabId, options) => {
     const force = options?.force ?? true;
     const currentTab = get().tabs[tabId];
+    const currentRuntime = get().tabRuntime[tabId];
     if (!currentTab) return;
     const harvested = viewStateRegistry.harvest(tabId);
     const vs = harvested ?? currentTab.viewState;
-    const record = closedTabFrom(currentTab, harvested);
-    if (force || !currentTab.isDirty) {
-      if (vs && currentTab.path && !currentTab.path.startsWith("view://")) {
-        void queries
-          .save_file_memento({ path: currentTab.path, memento: vs })
-          .then(expectSuccess);
-      }
+    const record = closedTabFrom(currentTab, currentRuntime, harvested);
+    if (force || !currentRuntime?.isDirty) {
+      emitOutgoingFileViewState(currentTab.path, vs);
     }
 
     set((state) => {
       const tab = state.tabs[tabId];
       if (!tab) return state;
-      if (!force && tab.isDirty) return state;
+      if (!force && state.tabRuntime[tabId]?.isDirty) return state;
       const tabs = { ...state.tabs };
       delete tabs[tabId];
       const closedTabs = record
@@ -79,6 +78,10 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
         tabs[emptyId] = createEmptyTabModel(emptyId);
         return {
           tabs,
+          tabRuntime: {
+            ...pruneTabRuntime(state.tabRuntime, tabs),
+            [emptyId]: createEmptyTabRuntime(),
+          },
           closedTabs,
           root: mapLeaf(state.root, leaf.id, (l) => ({
             ...l,
@@ -105,6 +108,7 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
             : state.activePaneId;
         return {
           tabs,
+          tabRuntime: pruneTabRuntime(state.tabRuntime, tabs),
           closedTabs,
           root: newRoot,
           activePaneId,
@@ -120,6 +124,7 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
 
       return {
         tabs,
+        tabRuntime: pruneTabRuntime(state.tabRuntime, tabs),
         closedTabs,
         root: mapLeaf(state.root, leaf.id, (l) => ({
           ...l,
@@ -161,16 +166,25 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
       const keepSet = new Set(keepIds);
       const tabs = { ...state.tabs };
       for (const candidateId of group.tabIds) {
-        if (!keepSet.has(candidateId)) delete tabs[candidateId];
+        if (!keepSet.has(candidateId)) {
+          const closing = state.tabs[candidateId];
+          if (closing) {
+            const vs = viewStateRegistry.harvest(candidateId) ?? closing.viewState;
+            emitOutgoingFileViewState(closing.path, vs);
+          }
+          delete tabs[candidateId];
+        }
       }
       const closedTabs = recordClosedTabIds(
         state.closedTabs,
         state.tabs,
+        state.tabRuntime,
         group.tabIds.filter((id) => !keepSet.has(id)),
       );
 
       return {
         tabs,
+        tabRuntime: pruneTabRuntime(state.tabRuntime, tabs),
         closedTabs,
         root: mapLeaf(state.root, leaf.id, (l) => ({
           ...l,
@@ -200,16 +214,25 @@ export const createCloseSlice: StateCreator<TabsState, [], [], CloseSlice> = (
 
       const tabs = { ...state.tabs };
       for (const candidateId of leaf.tabGroup.tabIds) {
-        if (!keepSet.has(candidateId)) delete tabs[candidateId];
+        if (!keepSet.has(candidateId)) {
+          const closing = state.tabs[candidateId];
+          if (closing) {
+            const vs = viewStateRegistry.harvest(candidateId) ?? closing.viewState;
+            emitOutgoingFileViewState(closing.path, vs);
+          }
+          delete tabs[candidateId];
+        }
       }
       const closedTabs = recordClosedTabIds(
         state.closedTabs,
         state.tabs,
+        state.tabRuntime,
         leaf.tabGroup.tabIds.filter((id) => !keepSet.has(id)),
       );
 
       return {
         tabs,
+        tabRuntime: pruneTabRuntime(state.tabRuntime, tabs),
         closedTabs,
         root: mapLeaf(state.root, leaf.id, (l) => ({
           ...l,

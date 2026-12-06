@@ -72,8 +72,52 @@ fn normalize_vault_path(path: &str, state: &AppState) -> AppResult<String> {
     }
 }
 
-/// Unique outgoing links of a note, resolved, in first-occurrence order —
-/// the outgoing-links dock panel's "Links" section.
+pub fn get_outgoing_links_with_session(
+    rel_path: String,
+    session: &std::sync::Arc<crate::core::session::VaultSession>,
+) -> AppResult<Vec<basalt_vault::OutgoingLink>> {
+    let (link_revision, body_revision, plan) = {
+        let vault = session.vault.read();
+        (
+            vault.graph_revision().link_revision,
+            session.body_revision(),
+            vault.prepare_outgoing_links(&rel_path),
+        )
+    };
+    let cache_key = (link_revision, body_revision, rel_path);
+    if let Some(cached) = session.outgoing_links_cache.get(&cache_key) {
+        return Ok(cached);
+    }
+    let links = match plan {
+        Some(plan) => basalt_vault::Vault::resolve_outgoing_links_plan(plan, &mut |p| {
+            session.read_note_cached_or_disk(p)
+        }),
+        None => Vec::new(),
+    };
+    session.outgoing_links_cache.insert(cache_key, links.clone());
+    Ok(links)
+}
+
+pub fn get_outgoing_links_async(
+    path: String,
+    state: &AppState,
+) -> impl std::future::Future<Output = AppResult<Vec<basalt_vault::OutgoingLink>>> + 'static {
+    let prepared = if path.starts_with("view://") {
+        Ok(None)
+    } else {
+        normalize_vault_path(&path, state)
+            .and_then(|rel_path| state.session().map(|session| Some((rel_path, session))))
+    };
+    async move {
+        let Some((rel_path, session)) = prepared? else {
+            return Ok(Vec::new());
+        };
+        tokio::task::spawn_blocking(move || get_outgoing_links_with_session(rel_path, &session))
+            .await
+            .map_err(|e| crate::error::AppError::Io(e.to_string()))?
+    }
+}
+
 pub fn get_outgoing_links(
     path: String,
     state: &AppState,
@@ -81,11 +125,9 @@ pub fn get_outgoing_links(
     if path.starts_with("view://") {
         return Ok(Vec::new());
     }
-    let rel_path = normalize_vault_path(&path, &state)?;
+    let rel_path = normalize_vault_path(&path, state)?;
     let session = state.session()?;
-    let vault_root = session.path.clone();
-    let vault = session.vault.read();
-    Ok(vault.outgoing_links_with_root(&rel_path, Some(&vault_root)))
+    get_outgoing_links_with_session(rel_path, &session)
 }
 
 /// Plain-text occurrences of other notes' names or aliases in a note — the

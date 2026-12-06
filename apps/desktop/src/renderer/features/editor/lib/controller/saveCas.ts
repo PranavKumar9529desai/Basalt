@@ -35,7 +35,7 @@ export function isConflictError(err: unknown): boolean {
 export async function readNotePayload(
   io: NoteIO,
   path: string,
-): Promise<{ content: string; rev?: string }> {
+): Promise<{ content: string; rev?: string; viewState?: unknown }> {
   if (io.readFileWithRev) {
     return io.readFileWithRev(path);
   }
@@ -51,7 +51,7 @@ export function resolveOpenState(
   isLiveDirty: boolean,
   onConflictChange?: (conflict: boolean) => void,
 ): {
-  readPromise: Promise<{ content: string; rev?: string }>;
+  readPromise: Promise<{ content: string; rev?: string; viewState?: unknown }>;
   inheritedConflict: boolean;
 } {
   const inheritedRev =

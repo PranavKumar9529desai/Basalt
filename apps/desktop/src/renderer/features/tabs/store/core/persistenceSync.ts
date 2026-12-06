@@ -2,7 +2,7 @@ import type { StateCreator } from "zustand";
 import type { TabId, TabModel, LayoutNode } from "../../types";
 import type { TabsState } from "../types";
 import { createLeaf } from "../../lib/layoutTree";
-import { createEmptyTabModel } from "../../lib/emptyTab";
+import { createEmptyTabModel, createEmptyTabRuntime } from "../../lib/emptyTab";
 import { newTabId } from "../../lib/ids";
 
 function buildInitialState() {
@@ -10,6 +10,7 @@ function buildInitialState() {
   const leaf = createLeaf([tabId]);
   return {
     tabs: { [tabId]: createEmptyTabModel(tabId) } as Record<TabId, TabModel>,
+    tabRuntime: { [tabId]: createEmptyTabRuntime() },
     root: leaf as LayoutNode,
     activePaneId: leaf.id,
     closedTabs: [],
@@ -44,7 +45,7 @@ export const createPersistenceSyncSlice: StateCreator<
       // Dirty bytes live only in the buffer, and a stale tree cannot tell a
       // deleted file from a transient read miss. The editor's own delete
       // reconciliation owns that buffer; only clean, never-written tabs go.
-      if (tab.isDirty) continue;
+      if (get().tabRuntime[tab.id]?.isDirty) continue;
       if (existing.has(tab.path)) continue;
       get().closeTab(tab.id);
     }

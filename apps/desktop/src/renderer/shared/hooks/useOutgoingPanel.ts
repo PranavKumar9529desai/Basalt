@@ -13,7 +13,7 @@ import { expectSuccess, queries } from "@workspace/platform";
 import { pathWithoutExt } from "@workspace/ui";
 import { useEffect, useRef, useState } from "react";
 import { useActiveNote } from "./useActiveNote";
-import { useOutgoingLinksStore } from "../../features/outgoing-links";
+import { useOutgoingLinksStore } from "../stores/outgoingLinksStore";
 import { useDockTabContext, useTabsStore } from "../../features/tabs";
 import type {
   OutgoingLinkEntry,

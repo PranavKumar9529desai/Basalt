@@ -128,9 +128,9 @@ describe("restoreTabWorkspace", () => {
     useTabsStore.getState().reset();
     restoreTabWorkspace({ workspace: { version: 1, tabs: snap } });
 
-    const { tabs } = useTabsStore.getState();
-    expect(tabs["tab-1"]?.isDeferred).toBe(false);
-    expect(tabs["tab-2"]?.isDeferred).toBe(true);
+    const { tabRuntime } = useTabsStore.getState();
+    expect(tabRuntime["tab-1"]?.isDeferred).toBe(false);
+    expect(tabRuntime["tab-2"]?.isDeferred).toBe(true);
   });
 
   it("marks active tabs in ALL visible split panes as isDeferred: false", () => {
@@ -175,10 +175,10 @@ describe("restoreTabWorkspace", () => {
     useTabsStore.getState().reset();
     restoreTabWorkspace({ workspace: { version: 1, tabs: snap as never } });
 
-    const { tabs } = useTabsStore.getState();
-    expect(tabs["tab-1"]?.isDeferred).toBe(false);
-    expect(tabs["tab-2"]?.isDeferred).toBe(true);
-    expect(tabs["tab-3"]?.isDeferred).toBe(false);
-    expect(tabs["tab-4"]?.isDeferred).toBe(true);
+    const { tabRuntime } = useTabsStore.getState();
+    expect(tabRuntime["tab-1"]?.isDeferred).toBe(false);
+    expect(tabRuntime["tab-2"]?.isDeferred).toBe(true);
+    expect(tabRuntime["tab-3"]?.isDeferred).toBe(false);
+    expect(tabRuntime["tab-4"]?.isDeferred).toBe(true);
   });
 });

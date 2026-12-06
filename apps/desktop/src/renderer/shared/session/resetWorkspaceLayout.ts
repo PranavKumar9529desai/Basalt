@@ -30,9 +30,9 @@ export async function resetWorkspaceLayout(): Promise<void> {
 
   const { tabs: _dropped, ...rest } = snapshot ?? { version: 1 };
   await queries
-    .save_workspace_snapshot({
+    .save_workspace_state({
       snapshot: rest as Parameters<
-        typeof queries.save_workspace_snapshot
+        typeof queries.save_workspace_state
       >[0]["snapshot"],
       immediate: true,
     })

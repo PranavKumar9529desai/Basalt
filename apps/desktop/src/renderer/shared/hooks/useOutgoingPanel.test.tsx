@@ -35,7 +35,7 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   };
 });
 
-vi.mock("../../features/outgoing-links", () => ({
+vi.mock("../stores/outgoingLinksStore", () => ({
   useOutgoingLinksStore: (
     selector: (state: {
       byPath: Record<string, OutgoingLinkEntry[]>;

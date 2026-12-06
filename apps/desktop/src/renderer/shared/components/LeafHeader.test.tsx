@@ -143,9 +143,7 @@ describe("LeafHeader", () => {
           title: "B.md",
           viewType: "markdown",
           isPinned: true,
-          isDirty: false,
           createdAt: 100,
-          lastAccessedAt: 100,
           history: [
             {
               path: "Notes/A.md",

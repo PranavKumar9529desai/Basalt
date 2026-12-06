@@ -3,8 +3,10 @@
 // import surface for other layers (see AGENTS.md).
 export { Graph } from "./components/Graph";
 export {
-  useGraphControlsStore,
-  useGraphPersistedStatesStore,
-} from "./store";
+  createGraphLeafStore,
+  GraphLeafContext,
+  useGraphLeafStore,
+} from "./store/graphLeafStore";
+export { graphLeafRegistry } from "./lib/graphLeafRegistry";
 export { graphBenchHandle } from "./lib/benchState";
 export type { GraphBenchHandle } from "./lib/benchState";

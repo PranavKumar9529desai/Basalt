@@ -34,8 +34,10 @@ const GROUPS: SettingsGroup[] = [
  */
 export function SettingsNav() {
   const sections = useEnabledSections();
-  const { activeSection, setActiveSection, searchQuery, setSearchQuery } =
-    useSettingsModalStore();
+  const activeSection = useSettingsModalStore((s) => s.activeSection);
+  const setActiveSection = useSettingsModalStore((s) => s.setActiveSection);
+  const searchQuery = useSettingsModalStore((s) => s.searchQuery);
+  const setSearchQuery = useSettingsModalStore((s) => s.setSearchQuery);
 
   const q = searchQuery.trim().toLowerCase();
 

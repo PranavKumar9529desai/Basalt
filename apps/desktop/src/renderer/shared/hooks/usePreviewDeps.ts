@@ -1,29 +1,15 @@
-/**
- * usePreviewDeps — the reading-mode dependency bag for the search preview
- * (features/search PreviewDeps, ADR-022 full reading-mode parity).
- *
- * Composed in shared/ because it wires four owners no single feature may
- * import: editor (parseFrontmatter), search (run_query / get_tasks IPC),
- * vault+workspace (findLinkTarget/openNote/revealFolder, resolveAsset), and the OS opener.
- * Previously composed inline in app-shell/Shell.tsx — orchestration, so it
- * belongs here.
- *
- * The identity contract inherited from the shell: `parseFrontmatter` is a
- * stable module fn and the rest are stable callbacks, so the bag identity is
- * stable across renders.
- */
-import { expectSuccess, queries } from "@workspace/platform";
-import { openUrl } from "@workspace/platform";
+import { expectSuccess, openUrl, queries } from "@workspace/platform";
 import { useMemo } from "react";
 import type { ViewServices } from "@workspace/views";
 import { parseFrontmatter } from "../../features/editor";
 import type { PreviewDeps } from "../../features/search";
-import type { WorkspaceShellState } from "../types/workspaceShellState";
-export function usePreviewDeps(
-  ws: WorkspaceShellState,
-  viewServices: ViewServices,
-): PreviewDeps {
-  const { findLinkTarget, openNote, revealFolder } = ws;
+import {
+  findLinkTarget,
+  openNote,
+  revealFolder,
+} from "../actions/workspaceActions";
+
+export function usePreviewDeps(viewServices: ViewServices): PreviewDeps {
   return useMemo<PreviewDeps>(
     () => ({
       parseFrontmatter,
@@ -37,18 +23,12 @@ export function usePreviewDeps(
         const target = findLinkTarget(name);
         if (!target) return;
         if (target.type === "folder") revealFolder(target.path);
-        else openNote(target.path);
+        else void openNote(target.path);
       },
       openExternalLink: (url: string) => {
         void openUrl(url);
       },
     }),
-    [
-      viewServices.resolveAsset,
-      viewServices.getDrawingSvg,
-      findLinkTarget,
-      revealFolder,
-      openNote,
-    ],
+    [viewServices.resolveAsset, viewServices.getDrawingSvg],
   );
 }

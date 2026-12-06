@@ -75,6 +75,7 @@ function errorRow(id: string, error: string): StatRow {
 }
 
 export interface BenchSuiteOptions {
+  tierFilter?: readonly string[];
   /** Persist each surface's `bench-<id>.md`. */
   writeFile?: boolean;
   /** Persist `benchmarks-summary.md` and `benchmarks-latest.json`. */
@@ -142,6 +143,7 @@ export async function runBenchSuite(
     onProgress,
     reps: import.meta.env.DEV ? 2 : undefined,
     manageTrace: true,
+    ...(options.tierFilter ? { tierFilter: options.tierFilter } : {}),
   });
 
   let sections: BenchmarkSection[] = [];
@@ -426,11 +428,20 @@ export function devBenchmarkCommandDeclarations(): CommandDeclaration[] {
   // writeSummary is on because the packaged runner watches benchmarks-summary.md
   // (the only file written at suite end, not at each phase boundary) as its
   // completion signal.
-  (window as unknown as { runBench?: (id: string) => void }).runBench = (
-    id: string,
-  ) => {
+  (
+    window as unknown as {
+      runBench?: (id: string, opts?: { tierFilter?: readonly string[] }) => void;
+    }
+  ).runBench = (id: string, opts?: { tierFilter?: readonly string[] }) => {
     const entry = getBenchmarks().find((e) => e.id === id);
-    if (entry) guard(() => runBenchSuite([entry], { writeSummary: true }));
+    if (entry) {
+      guard(() =>
+        runBenchSuite([entry], {
+          writeSummary: true,
+          ...(opts?.tierFilter ? { tierFilter: opts.tierFilter } : {}),
+        }),
+      );
+    }
   };
 
   reg("dev:bench:all", () => {

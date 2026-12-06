@@ -1,21 +1,15 @@
 // The real vault note-link graph, rendered as a full workbench leaf. Feeds
 // `get_graph` to the wasm force graph (lib/graphWorker), then draws on a WebGL2
 // canvas (packages/graph) with Obsidian-style interactions + controls.
-// Since ADR-043 §3 the logic lives in features/graph/lib/: this component is
-// JSX + store wiring only — the engine (useGraphEngine) owns the renderer,
-// worker, data store, subset rebuild, draw loop and event surface; persistence
-// is usePersistedGraphState. State is centralized in useGraphControlsStore.
+// State lives per-leaf in `GraphLeafStore` (provided via `GraphLeafContext`);
+// persistence flows through `viewStateRegistry` and `tab.viewState`.
 import { Icon } from "@workspace/ui/components/icons";
 import { Spinner } from "@workspace/ui/components/ui/spinner";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { RunOnceScheduler } from "@workspace/utils";
-import { useViewServices, type ViewProps } from "@workspace/views";
-import { commandDeclaration, COMMANDS } from "@workspace/commands";
-import {
-  commandContributionHost,
-  featureOwnerId,
-} from "@workspace/keybindings";
+import { RunOnceScheduler, type LeafMode } from "@workspace/utils";
+import { useViewServices, viewStateRegistry, type ViewProps } from "@workspace/views";
 import { Button } from "@workspace/ui/components/ui/button";
+import { useStore, type StoreApi } from "zustand";
 import { GraphControls } from "./GraphControls";
 import { GraphContextMenu } from "./GraphContextMenu";
 import {
@@ -23,12 +17,35 @@ import {
   type GraphEngineControls,
 } from "../hooks/use-graph-engine";
 import { MIN_SCALE } from "../lib/geometry";
-import { usePersistedGraphState } from "../lib/persistedState";
-import { useGraphControlsStore } from "../store";
-import type { LeafMode } from "@workspace/utils";
+import { graphLeafRegistry } from "../lib/graphLeafRegistry";
+import {
+  createGraphLeafStore,
+  GraphLeafContext,
+  type GraphControlsData,
+  type GraphLeafState,
+} from "../store/graphLeafStore";
 
-export function Graph({ tab }: ViewProps) {
+export function Graph(props: ViewProps) {
+  return <GraphLeaf key={props.tab.id} {...props} />;
+}
+
+function GraphLeaf({ tab }: ViewProps) {
   const services = useViewServices();
+  const initialViewState =
+    tab.viewState &&
+    typeof tab.viewState === "object" &&
+    "type" in tab.viewState &&
+    tab.viewState.type === "graph"
+      ? (tab.viewState as Partial<GraphControlsData> & {
+          camera?: { scale: number; ox: number; oy: number };
+        })
+      : undefined;
+  const storeRef = useRef<StoreApi<GraphLeafState> | null>(null);
+  if (!storeRef.current) {
+    storeRef.current = createGraphLeafStore(initialViewState);
+  }
+  const store = storeRef.current;
+
   const [activeNotePath, setActiveNotePath] = useState(
     () => services.getActiveNote?.()?.path ?? null,
   );
@@ -46,22 +63,21 @@ export function Graph({ tab }: ViewProps) {
     else services.openNote(target?.path ?? path, { mode });
   };
 
-  const controlsOpen = useGraphControlsStore((s) => s.controlsOpen);
-  const setControlsOpen = useGraphControlsStore((s) => s.setControlsOpen);
-  const resetControls = useGraphControlsStore((s) => s.resetControls);
-  const local = useGraphControlsStore((s) => s.local);
-  const setQuery = useGraphControlsStore((s) => s.setQuery);
-  const setControls = useGraphControlsStore((s) => s.setControls);
-  const setLocal = useGraphControlsStore((s) => s.setLocal);
-  const setLocalRoot = useGraphControlsStore((s) => s.setLocalRoot);
-  const setLocalDepth = useGraphControlsStore((s) => s.setLocalDepth);
+  const controlsOpen = useStore(store, (s) => s.controlsOpen);
+  const setControlsOpen = useStore(store, (s) => s.setControlsOpen);
+  const resetControls = useStore(store, (s) => s.resetControls);
+  const local = useStore(store, (s) => s.local);
+  const setQuery = useStore(store, (s) => s.setQuery);
+  const setLocal = useStore(store, (s) => s.setLocal);
+  const setLocalRoot = useStore(store, (s) => s.setLocalRoot);
+  const setLocalDepth = useStore(store, (s) => s.setLocalDepth);
 
   const controlsRef = useRef<GraphEngineControls>({
-    ...useGraphControlsStore.getState(),
+    ...store.getState(),
     activeNotePath: activeNotePath ?? null,
   });
   controlsRef.current = {
-    ...useGraphControlsStore.getState(),
+    ...store.getState(),
     activeNotePath: activeNotePath ?? null,
   };
 
@@ -97,102 +113,66 @@ export function Graph({ tab }: ViewProps) {
     onFileChanged: services.onVaultLinksChanged,
   });
 
-  usePersistedGraphState(
-    tab.path,
-    viewRef,
-    (saved) => {
-      setControls({
-        query: saved.query ?? "",
-        local: false,
-        localDepth: Math.max(1, Math.min(5, saved.localDepth ?? 1)),
-        localRoot: null,
-        showOrphans: saved.showOrphans ?? true,
-        showTags: saved.showTags ?? false,
-        showFolders: saved.showFolders ?? false,
-        showAttach: saved.showAttach ?? false,
-        hideUnresolved: saved.hideUnresolved ?? false,
-        showArrows: saved.showArrows ?? false,
-        repelStrength:
-          saved.repelStrength && saved.repelStrength > 0
-            ? saved.repelStrength
-            : 10,
-        linkDistance:
-          saved.linkDistance && saved.linkDistance >= 30
-            ? saved.linkDistance
-            : 250,
-        linkStrength:
-          saved.linkStrength && saved.linkStrength > 0 ? saved.linkStrength : 1,
-        centerStrength:
-          saved.centerStrength && saved.centerStrength > 0
-            ? saved.centerStrength
-            : 0.52,
-        controlsOpen: saved.controlsOpen ?? true,
-        colorGroups: saved.colorGroups ?? [],
-        localForelinks: saved.localForelinks ?? true,
-        localBacklinks: saved.localBacklinks ?? true,
-        localInterlinks: saved.localInterlinks ?? false,
-        nodeSizeMult: saved.nodeSizeMult ?? 1,
-        lineSizeMult: saved.lineSizeMult ?? 1,
-        textFadeMult: saved.textFadeMult ?? 0,
-      });
-      if (saved.camera) {
-        if (saved.camera.scale > MIN_SCALE * 1.5) {
-          viewRef.current = { ...saved.camera, placed: true };
-          syncCamera();
-        } else {
-          viewRef.current.placed = false;
-        }
-      }
-    },
-    services.persistGraphState,
-    services.getGraphState,
-  );
-
-  // A restored snapshot deliberately clears local mode. Reapply the one-shot
-  // `graph:open-local` intent after the restore effect has run, so the leaf
-  // opens scoped to the note that was active when the command fired.
+  const initialCameraRef = useRef(initialViewState?.camera);
   useEffect(() => {
-    const pending = useGraphControlsStore
-      .getState()
-      .consumePendingLocalRoot();
-    if (pending !== null) {
-      useGraphControlsStore.getState().setControls({
-        local: true,
-        localRoot: pending,
-      });
+    const cam = initialCameraRef.current;
+    if (
+      cam &&
+      Number.isFinite(cam.scale) &&
+      cam.scale > MIN_SCALE * 1.5 &&
+      Number.isFinite(cam.ox) &&
+      Number.isFinite(cam.oy)
+    ) {
+      viewRef.current = { ...cam, placed: true };
+      syncCamera();
     }
-  }, []);
+  }, [viewRef, syncCamera]);
 
   useEffect(() => {
-    const registration = commandContributionHost.apply(
-      featureOwnerId("graph"),
-      [
-        commandDeclaration("graph:animate", {
-          available: () => true,
-          action: () => startProgression(),
-        }),
-        commandDeclaration("graph:animate:radial", {
-          available: () => true,
-          action: () => startRadialProgression(),
-        }),
-      ],
-      {
-        manifest: COMMANDS.filter(
-          (entry) =>
-            entry.id === "graph:animate" || entry.id === "graph:animate:radial",
-        ),
-      },
-    );
-    return () => registration.dispose();
-  }, [startProgression, startRadialProgression]);
+    const capture = () => ({
+      ...store.getState().toViewState(),
+      ...(viewRef.current.placed
+        ? {
+            camera: {
+              scale: viewRef.current.scale,
+              ox: viewRef.current.ox,
+              oy: viewRef.current.oy,
+            },
+          }
+        : {}),
+    });
+    const viewReg = viewStateRegistry.register(tab.id, {
+      getViewState: capture,
+    });
+    const scheduler = new RunOnceScheduler(() => {
+      services.scheduleWorkspaceSave?.();
+    }, 400);
+    const unsub = store.subscribe(() => {
+      scheduler.schedule();
+    });
+    return () => {
+      unsub();
+      scheduler.dispose();
+      services.setTabViewState?.(tab.id, capture());
+      viewReg.dispose();
+    };
+  }, [tab.id, store, viewRef, services]);
+
+  useEffect(() => {
+    return graphLeafRegistry.register(tab.id, {
+      startProgression,
+      startRadialProgression,
+    }).dispose;
+  }, [tab.id, startProgression, startRadialProgression]);
 
   const rebuildScheduler = useMemo(
     () => new RunOnceScheduler(() => rebuild(), 120),
     [rebuild],
   );
+  useEffect(() => () => rebuildScheduler.dispose(), [rebuildScheduler]);
 
   useEffect(() => {
-    return useGraphControlsStore.subscribe((state, prev) => {
+    return store.subscribe((state, prev) => {
       // Update the ref before any consumer reads it: the old split
       // subscriptions recolored from the previous controls.
       controlsRef.current = {
@@ -241,6 +221,7 @@ export function Graph({ tab }: ViewProps) {
       }
     });
   }, [
+    store,
     activeNotePath,
     updateForces,
     recolor,
@@ -249,10 +230,10 @@ export function Graph({ tab }: ViewProps) {
   ]);
 
   useEffect(() => {
-    if (useGraphControlsStore.getState().local && activeNotePath) {
+    if (store.getState().local && activeNotePath) {
       rebuildScheduler.schedule();
     }
-  }, [activeNotePath, rebuildScheduler]);
+  }, [store, activeNotePath, rebuildScheduler]);
 
   const handleMenuOpen = (full: number) => {
     const path = pathsRef.current[full];
@@ -279,11 +260,12 @@ export function Graph({ tab }: ViewProps) {
     const path = pathsRef.current[full];
     if (path) setLocalRoot(path);
     setLocal(true);
-    setLocalDepth(Math.min(useGraphControlsStore.getState().localDepth + 1, 4));
+    setLocalDepth(Math.min(store.getState().localDepth + 1, 4));
     closeMenu();
   };
 
   return (
+    <GraphLeafContext.Provider value={store}>
     <div
       style={{
         display: "flex",
@@ -451,5 +433,6 @@ export function Graph({ tab }: ViewProps) {
         />
       </div>
     </div>
+    </GraphLeafContext.Provider>
   );
 }

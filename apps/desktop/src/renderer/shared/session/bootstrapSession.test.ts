@@ -4,7 +4,7 @@ import { bootstrapSession } from "./bootstrapSession";
 import { getSetting } from "../../features/settings";
 import { useTabsStore, useRecentsStore } from "../../features/tabs";
 import { getPinnedCommands, setPinnedCommands } from "@workspace/commands";
-import * as WorkspacePersistence from "../hooks/workspacePersistence";
+import * as WorkspacePersistence from "../services/workspacePersistence";
 import * as EditorPins from "../../features/editor";
 
 describe("bootstrapSession", () => {

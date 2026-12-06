@@ -50,7 +50,7 @@ describe("resetWorkspaceLayout", () => {
 
     await resetWorkspaceLayout();
 
-    expect(hostCall).toHaveBeenCalledWith("save_workspace_snapshot", {
+    expect(hostCall).toHaveBeenCalledWith("save_workspace_state", {
       immediate: true,
       snapshot: {
         version: 1,
@@ -70,7 +70,7 @@ describe("resetWorkspaceLayout", () => {
 
     await expect(resetWorkspaceLayout()).resolves.toBeUndefined();
 
-    expect(hostCall).toHaveBeenCalledWith("save_workspace_snapshot", {
+    expect(hostCall).toHaveBeenCalledWith("save_workspace_state", {
       immediate: true,
       snapshot: { version: 1 },
     });

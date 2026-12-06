@@ -136,12 +136,27 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
         if let Err(error) = db.migrate_recovery_paths(&[(old_rel.clone(), new_rel.clone())]) {
             eprintln!("[recovery] failed to migrate rename {old_rel} -> {new_rel}: {error}");
         }
+        let rekey_res = if is_folder {
+            db.rekey_file_view_state_prefix(&old_rel, &new_rel)
+        } else {
+            db.rekey_file_view_state(&old_rel, &new_rel)
+        };
+        if let Err(error) = rekey_res {
+            eprintln!("[view_state] failed to rekey rename {old_rel} -> {new_rel}: {error}");
+        }
     }
     if let Ok(session) = state.session() {
         session.invalidate_cached_note(&old_rel);
         for (old_d, _) in &descendants {
             session.invalidate_cached_note(old_d);
         }
+    }
+
+    if is_folder {
+        if let Ok(session) = state.session() {
+            session.vault.write().rekey_empty_dir_prefix(&old_rel, &new_rel);
+        }
+        state.invalidate_tree_cache();
     }
 
     if !is_folder {
@@ -231,6 +246,7 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
             vault.add_note(new_d, content);
         }
         for (disk, next) in &rewritten {
+            session.invalidate_cached_note(disk);
             if !descendants.iter().any(|(_, d)| d == disk) {
                 vault.add_note(disk, next);
             }

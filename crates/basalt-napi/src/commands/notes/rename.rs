@@ -150,6 +150,9 @@ fn rename_note_impl(
         if let Err(error) = db.migrate_recovery_paths(&[(old_rel.clone(), new_rel.clone())]) {
             eprintln!("[recovery] failed to migrate note rename {old_rel} -> {new_rel}: {error}");
         }
+        if let Err(error) = db.rekey_file_view_state(&old_rel, &new_rel) {
+            eprintln!("[view_state] failed to rekey note rename {old_rel} -> {new_rel}: {error}");
+        }
     }
 
     // A non-note document (`.base`, …) has no link graph and no search entry:

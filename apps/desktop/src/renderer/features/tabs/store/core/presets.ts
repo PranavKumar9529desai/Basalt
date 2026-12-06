@@ -31,6 +31,9 @@ export const createPresetsSlice: StateCreator<
         ...(result.docks.right ? { right: result.docks.right } : {}),
       },
       tabs: result.newTabs ? { ...state.tabs, ...result.newTabs } : state.tabs,
+      tabRuntime: result.newTabRuntime
+        ? { ...state.tabRuntime, ...result.newTabRuntime }
+        : state.tabRuntime,
       persistVersion: state.persistVersion + 1,
     }));
   },

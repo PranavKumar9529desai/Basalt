@@ -94,6 +94,7 @@ export function readThemeColors(): ThemeColors {
     return Number.isFinite(value) ? value : 1;
   };
   const backgroundRgb = resolve("--sat-graph-background", "#101514");
+  const light = luminance(backgroundRgb) > 0.5;
   const colors: ThemeColors = {
     note: resolve("--sat-graph-node", "#8a8f9e"),
     attachment: resolve("--sat-graph-attachment", "#f59e0b"),
@@ -109,9 +110,9 @@ export function readThemeColors(): ThemeColors {
       resolve("--sat-graph-series-6", "#f43f5e"),
     ],
     edge: resolve("--sat-graph-edge", "#737c94"),
-    label: resolveCss("--sat-graph-label", "#f2f4f8"),
+    label: resolveCss("--sat-graph-label", light ? "#1f2328" : "#f2f4f8"),
     labelAlpha: resolveOpacity("--sat-graph-label-opacity", "1"),
-    light: luminance(backgroundRgb) > 0.5,
+    light,
     hoverFill: resolve("--sat-graph-hover-fill", "#ff6a00"),
     hoverRing: resolve("--sat-graph-hover-ring", "#94d5ff"),
   };

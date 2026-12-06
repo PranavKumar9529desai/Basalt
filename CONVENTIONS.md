@@ -79,21 +79,22 @@ Downward only, no exception: `packages/` → `features/` → `shared/` → `app-
 
 A hand-written `addEventListener`/`removeEventListener` pair is acceptable only when the listener must attach synchronously inside `pointerdown` (drag gestures). `{ once: true }` is exempt — the browser detaches it.
 
-**`shared/` mirrors `features/`:** `actions/`, `hooks/`, `services/`, `components/`, `types/`, plus `commands/`, `events/`, `session/`, `gestures/`, `file-dnd/`, `benchmarks/`. Only `index.ts` sits at the root. A file's folder answers "what kind of thing is this", not "which feature mentioned it first".
+**`shared/` mirrors `features/`:** `actions/`, `hooks/`, `services/`, `stores/`, `components/`, `types/`, plus `commands/`, `events/`, `session/`, `gestures/`, `file-dnd/`, `benchmarks/`. Only `index.ts` sits at the root. A file's folder answers "what kind of thing is this", not "which feature mentioned it first".
 
 ## 3. State Management
 
 Decision tree: local UI state → `useState`; shared UI state → Zustand; server/data state → `invoke()` in hooks; vault-derived reads → the owning feature store fed by `AppEventBridge` (ADR-107); heavy derived state → `useMemo` in the hook.
 
-- One store per feature, not one per slice. Store exports actions + selectors; components never call `set()`.
+- One store per feature, not one per slice; per-leaf multi-instance views use `createStore` + a React Context holding the store ref (TkDodo pattern, e.g. `GraphLeafContext`). Store exports actions + selectors; components never call `set()`.
 - Read with selectors: `useTabsStore(s => s.tabs)`, never object destructuring.
+- Vault-scoped caches (`graph/layoutCache`, Rust Moka `body_cache` / link caches) clear or re-key on vault switch; theme caches clear via `clearThemeCache()`. `basalt.theme` in `localStorage` (`index.html` pre-paint bootstrap) is a disposable cache only, synced from `config.json`.
 - 🚫 Never create a store that mirrors another store's state (`editorSessionsStore` was deleted for this).
 - 🚫 No sync-store-to-UI effect copying hook state into a store. Pass data through props or read the hook at a shared parent.
 
 **Persistence:** Basalt has native transactional storage (`WorkspaceDb`, `VaultDb`).
 
 - 🚫 Never use webview `localStorage`/`sessionStorage` for workspace state, preferences, pins, bookmarks, or layout. Chromium may wipe it, it does not travel with the vault, and it has no ACID guarantees.
-- Vault-scoped state (tabs, panes, docks, tree expansion, pinned commands) persists to `WorkspaceDb` (`.basalt/workspace.redb`) via `save_workspace_snapshot` (ADR-056).
+- Vault-scoped state (tabs, panes, docks, tree expansion, pinned commands) persists to `WorkspaceDb` (`.basalt/workspace.redb`) via `save_workspace_state` (ADR-056 / ADR-126).
 - Global app state (theme, known vaults) persists to `app_data_dir()/config.json`.
 - Vault-interoperable metadata persists as `.basalt/bookmarks.json` / `.obsidian/bookmarks.json` and `.basalt/hotkeys.json` / `.obsidian/hotkeys.json`.
 

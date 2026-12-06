@@ -9,7 +9,7 @@ const bootPromise = queries
 
 const treePromise = bootPromise
   .then((boot) =>
-    boot?.vault_path ? bulk.get_vault_tree().then(expectSuccess) : null,
+    boot?.vault_path ? bulk.get_vault_tree({}).then(expectSuccess) : null,
   )
   .catch(() => null);
 

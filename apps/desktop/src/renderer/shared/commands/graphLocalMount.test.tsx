@@ -2,8 +2,8 @@ import { declareForTest } from "./testUtils";
 import { render, waitFor } from "@testing-library/react";
 import { commandService } from "@workspace/commands";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { Graph, useGraphControlsStore } from "../../features/graph";
-import { useTabsStore } from "../../features/tabs";
+import { Graph } from "../../features/graph";
+import { findLeaf, useTabsStore } from "../../features/tabs";
 import { workspaceCommandDeclarations } from "./workspaceCommands";
 const { mockQueries } = vi.hoisted(() => ({
   mockQueries: () => {
@@ -37,8 +37,7 @@ const { services, engine } = vi.hoisted(() => ({
     openNote: vi.fn(),
     revealFolder: vi.fn(),
     vaultPath: "/vault",
-    getGraphState: () => ({ query: "", localDepth: 2, controlsOpen: false }),
-    persistGraphState: vi.fn(),
+    setTabViewState: vi.fn(),
   },
   engine: {
     glRef: { current: null },
@@ -69,7 +68,10 @@ const { services, engine } = vi.hoisted(() => ({
 
 vi.mock("@workspace/views", () => ({
   useViewServices: () => services,
-  viewStateRegistry: { harvest: () => undefined },
+  viewStateRegistry: {
+    harvest: () => undefined,
+    register: () => ({ dispose: () => {} }),
+  },
   viewRegistry: { viewTypeForPath: () => "markdown" },
 }));
 vi.mock("../../features/graph/hooks/use-graph-engine", () => ({
@@ -93,21 +95,39 @@ describe("Graph local-root intent", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useTabsStore.getState().reset();
-    useGraphControlsStore.getState().resetControls();
     declareForTest(workspaceCommandDeclarations());
   });
 
-  it("keeps graph:open-local's root after the leaf restores its saved state", async () => {
+  it("opens a local graph tab with initial viewState without clobbering existing graph tabs", async () => {
     useTabsStore
       .getState()
       .openTab({ path: "notes/Alpha.md", viewType: "markdown" });
     expect(commandService.execute("graph:open-local")).toBe(true);
 
-    render(<Graph tab={GRAPH_TAB} paneId="graph-pane" />);
+    const state = useTabsStore.getState();
+    const leaf = findLeaf(state.root, state.activePaneId);
+    const activeTab = leaf?.tabGroup.activeTabId
+      ? state.tabs[leaf.tabGroup.activeTabId]
+      : undefined;
+    expect(activeTab?.viewType).toBe("graph");
+    expect(activeTab?.viewState).toEqual({
+      type: "graph",
+      local: true,
+      localRoot: "notes/Alpha.md",
+    });
 
-    await waitFor(() =>
-      expect(useGraphControlsStore.getState().local).toBe(true),
+    const { unmount } = render(
+      <Graph tab={activeTab ?? GRAPH_TAB} paneId="graph-pane" />,
     );
-    expect(useGraphControlsStore.getState().localRoot).toBe("notes/Alpha.md");
+    await waitFor(() => expect(services.setTabViewState).not.toHaveBeenCalled());
+    unmount();
+    expect(services.setTabViewState).toHaveBeenCalledWith(
+      activeTab?.id,
+      expect.objectContaining({
+        type: "graph",
+        local: true,
+        localRoot: "notes/Alpha.md",
+      }),
+    );
   });
 });

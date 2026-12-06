@@ -100,16 +100,25 @@ pub fn reindex_vault(state: &AppState) -> AppResult<()> {
 /// index (repeat calls, structural changes) and walks disk only while the
 /// index is still empty (cold vault indexing in flight); every fallback
 /// republishes so the next call is served from the cache.
-pub fn get_vault_tree(state: &AppState) -> AppResult<Arc<[u8]>> {
+pub fn get_vault_tree(
+    state: &AppState,
+    args: crate::commands::args::GetVaultTreeArgs,
+) -> AppResult<Arc<[u8]>> {
     let session = state.session()?;
     let vault_path = session.path.to_string_lossy().to_string();
+    let sort_order = args
+        .sort_order
+        .unwrap_or_else(|| state.effective_file_sort_order());
 
     let vault = session.vault.read();
-    if let Some((_, bytes)) = session.cached_tree(&state.cached_tree, &vault) {
+    if let Some((_, bytes)) = session.cached_tree(&state.cached_tree, &vault, Some(sort_order)) {
         return Ok(bytes);
     }
+    let has_inventory_cache = session
+        .cached_tree(&state.cached_tree, &vault, None)
+        .is_some();
     let tree = if vault.note_count() > 0 {
-        basalt_vault::build_flat_tree(&vault, Path::new(&vault_path))
+        basalt_vault::build_flat_tree_warm_sorted(&vault, Path::new(&vault_path), sort_order)
     } else {
         let mut tree = fast_scan_flat_tree(Path::new(&vault_path));
         for node in &mut tree {
@@ -117,20 +126,21 @@ pub fn get_vault_tree(state: &AppState) -> AppResult<Arc<[u8]>> {
                 node.leaf_kind = vault.metadata(&node.path).and_then(|m| m.leaf_kind);
             }
         }
-        tree
+        basalt_vault::sort_flat_tree(tree, sort_order)
     };
     let source_graph_revision = vault.graph_revision();
     drop(vault);
 
     let bytes: Arc<[u8]> = basalt_vault::encode_flat_tree_binary(&tree).into();
     // Republish so the next refresh serves bytes instead of re-deriving rows
-    // (ADR-038 invariant 5). Guarded inside: a vault switch mid-derive must
-    // not poison the cache with the old vault's bytes.
+    // (ADR-038 invariant 5). Sort-only rebuilds preserve `graph_tree_revision`.
     state.publish_tree_bytes(
         &session.token,
         &vault_path,
         Arc::clone(&bytes),
         source_graph_revision,
+        sort_order,
+        !has_inventory_cache,
     );
     Ok(bytes)
 }

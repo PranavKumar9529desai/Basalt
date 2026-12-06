@@ -1,7 +1,9 @@
 import { Icon } from "@workspace/ui/components/icons";
 import {
+  emitPreviewEvent,
   normalizePreviewSvg,
   PreviewFrame,
+  registerPreviewCacheReset,
   useCachedPreview,
   type PreviewAlign,
 } from "@workspace/views";
@@ -22,6 +24,9 @@ export interface DrawingPreviewProps {
 }
 
 const previewCache = new Map<string, string>();
+registerPreviewCacheReset(() => {
+  previewCache.clear();
+});
 
 /**
  * Rich vector SVG preview for Excalidraw drawings (.excalidraw and .excalidraw.md)
@@ -71,6 +76,17 @@ export function DrawingPreview({
     () => (svgHtml ? normalizePreviewSvg(svgHtml, align ?? "center") : null),
     [svgHtml, align],
   );
+
+  useEffect(() => {
+    if (!loading && (normalized || error)) {
+      emitPreviewEvent({
+        stage: "settled",
+        path,
+        viewType: "drawing",
+        variant,
+      });
+    }
+  }, [loading, normalized, error, path, variant]);
 
   if (loading) {
     if (variant === "compact") {

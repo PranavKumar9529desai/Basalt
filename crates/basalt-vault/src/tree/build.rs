@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use basalt_types::{DocumentKind, VaultPath};
+use basalt_types::{DocumentKind, FileSortOrder, VaultPath};
 use ignore::WalkBuilder;
 
 use crate::leaf::classify_document;
@@ -68,19 +68,36 @@ pub fn path_timestamps(path: &Path) -> (Option<u64>, Option<u64>) {
 /// Guaranteed <10ms latency on 25k notes. Used during warm boot, background
 /// publish, and graph snapshot generation (ADR-038 / ADR-052).
 pub fn build_flat_tree_warm(vault: &Vault, vault_root: &Path) -> Vec<FlatTreeNode> {
-    build_flat_tree_impl(vault, vault_root, false)
+    build_flat_tree_impl(vault, vault_root, false, FileSortOrder::NameAsc)
+}
+
+pub fn build_flat_tree_warm_sorted(
+    vault: &Vault,
+    vault_root: &Path,
+    sort_order: FileSortOrder,
+) -> Vec<FlatTreeNode> {
+    build_flat_tree_impl(vault, vault_root, false, sort_order)
 }
 
 /// Walk every active document path from `Vault` metadata, build a sorted
 /// directory tree in memory, then emit a pre-order DFS flat array.
 pub fn build_flat_tree(vault: &Vault, vault_root: &Path) -> Vec<FlatTreeNode> {
-    build_flat_tree_impl(vault, vault_root, true)
+    build_flat_tree_impl(vault, vault_root, true, FileSortOrder::NameAsc)
+}
+
+pub fn build_flat_tree_sorted(
+    vault: &Vault,
+    vault_root: &Path,
+    sort_order: FileSortOrder,
+) -> Vec<FlatTreeNode> {
+    build_flat_tree_impl(vault, vault_root, true, sort_order)
 }
 
 fn build_flat_tree_impl(
     vault: &Vault,
     vault_root: &Path,
     scan_empty_dirs: bool,
+    sort_order: FileSortOrder,
 ) -> Vec<FlatTreeNode> {
     let root_name = vault_root
         .file_name()
@@ -130,10 +147,17 @@ fn build_flat_tree_impl(
     // Include on-disk directories too, so empty folders are visible.
     if scan_empty_dirs && vault_root.is_dir() {
         insert_disk_dirs(&mut root, vault_root);
+    } else {
+        for dir in vault.empty_dirs() {
+            let parts: Vec<&str> = dir.split('/').filter(|s| !s.is_empty()).collect();
+            if !parts.is_empty() {
+                insert_entry(&mut root, &parts, false, None, None, None);
+            }
+        }
     }
 
     let mut out = Vec::new();
-    flatten_children(&root, "", 0, &mut out);
+    flatten_children(&root, "", 0, sort_order, &mut out);
     out
 }
 
@@ -201,7 +225,7 @@ pub fn fast_scan_flat_tree(vault_root: &Path) -> Vec<FlatTreeNode> {
         }
     }
     let mut out = Vec::new();
-    flatten_children(&root, "", 0, &mut out);
+    flatten_children(&root, "", 0, FileSortOrder::NameAsc, &mut out);
     out
 }
 /// Recursively insert `parts` (the segments of a relative path) under `node`.
@@ -342,12 +366,129 @@ pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
     a_bytes.len().cmp(&b_bytes.len())
 }
 
-fn flatten_children(node: &DirEntry, parent_rel: &str, depth: u32, out: &mut Vec<FlatTreeNode>) {
+fn compare_entries(
+    name_a: &str,
+    mtime_a: Option<u64>,
+    ctime_a: Option<u64>,
+    name_b: &str,
+    mtime_b: Option<u64>,
+    ctime_b: Option<u64>,
+    sort_order: FileSortOrder,
+) -> std::cmp::Ordering {
+    // Explicit ASCII case-insensitive natural comparator (documented parity contract).
+    match sort_order {
+        FileSortOrder::NameAsc => natural_cmp(name_a, name_b),
+        FileSortOrder::NameDesc => natural_cmp(name_b, name_a),
+        FileSortOrder::MtimeDesc => mtime_b
+            .unwrap_or(0)
+            .cmp(&mtime_a.unwrap_or(0))
+            .then_with(|| natural_cmp(name_a, name_b)),
+        FileSortOrder::MtimeAsc => mtime_a
+            .unwrap_or(0)
+            .cmp(&mtime_b.unwrap_or(0))
+            .then_with(|| natural_cmp(name_a, name_b)),
+        FileSortOrder::CtimeDesc => ctime_b
+            .unwrap_or(0)
+            .cmp(&ctime_a.unwrap_or(0))
+            .then_with(|| natural_cmp(name_a, name_b)),
+        FileSortOrder::CtimeAsc => ctime_a
+            .unwrap_or(0)
+            .cmp(&ctime_b.unwrap_or(0))
+            .then_with(|| natural_cmp(name_a, name_b)),
+    }
+}
+
+pub fn sort_flat_tree(nodes: Vec<FlatTreeNode>, sort_order: FileSortOrder) -> Vec<FlatTreeNode> {
+    if nodes.len() <= 1 || sort_order == FileSortOrder::NameAsc {
+        return nodes;
+    }
+    let mut by_parent: std::collections::HashMap<String, Vec<FlatTreeNode>> =
+        std::collections::HashMap::new();
+    for node in nodes {
+        let parent = node
+            .path
+            .rsplit_once('/')
+            .map(|(p, _)| p.to_string())
+            .unwrap_or_default();
+        by_parent.entry(parent).or_default().push(node);
+    }
+    fn emit(
+        parent: &str,
+        by_parent: &mut std::collections::HashMap<String, Vec<FlatTreeNode>>,
+        sort_order: FileSortOrder,
+        out: &mut Vec<FlatTreeNode>,
+    ) {
+        let Some(mut children) = by_parent.remove(parent) else {
+            return;
+        };
+        let (mut folders, mut files): (Vec<_>, Vec<_>) =
+            children.drain(..).partition(|n| n.kind == NodeKind::Folder);
+        folders.sort_by(|a, b| {
+            compare_entries(
+                &a.name,
+                a.mtime,
+                a.ctime,
+                &b.name,
+                b.mtime,
+                b.ctime,
+                sort_order,
+            )
+        });
+        files.sort_by(|a, b| {
+            compare_entries(
+                &a.name,
+                a.mtime,
+                a.ctime,
+                &b.name,
+                b.mtime,
+                b.ctime,
+                sort_order,
+            )
+        });
+        for folder in folders {
+            let path = folder.path.clone();
+            out.push(folder);
+            emit(&path, by_parent, sort_order, out);
+        }
+        out.extend(files);
+    }
+    let mut out = Vec::new();
+    emit("", &mut by_parent, sort_order, &mut out);
+    out
+}
+
+fn flatten_children(
+    node: &DirEntry,
+    parent_rel: &str,
+    depth: u32,
+    sort_order: FileSortOrder,
+    out: &mut Vec<FlatTreeNode>,
+) {
     let (mut folders, mut files): (Vec<&DirEntry>, Vec<&DirEntry>) =
         node.children.values().partition(|c| !c.is_file);
 
-    folders.sort_by(|a, b| natural_cmp(&a.name, &b.name));
-    files.sort_by(|a, b| natural_cmp(&a.name, &b.name));
+    folders.sort_by(|a, b| {
+        compare_entries(
+            &a.name,
+            a.mtime,
+            a.ctime,
+            &b.name,
+            b.mtime,
+            b.ctime,
+            sort_order,
+        )
+    });
+    files.sort_by(|a, b| {
+        compare_entries(
+            &a.name,
+            a.mtime,
+            a.ctime,
+            &b.name,
+            b.mtime,
+            b.ctime,
+            sort_order,
+        )
+    });
     for folder in folders {
         let rel_path = if parent_rel.is_empty() {
             folder.name.clone()
@@ -364,7 +505,7 @@ fn flatten_children(node: &DirEntry, parent_rel: &str, depth: u32, out: &mut Vec
             mtime: folder.mtime,
             ctime: folder.ctime,
         });
-        flatten_children(folder, &rel_path, depth + 1, out);
+        flatten_children(folder, &rel_path, depth + 1, sort_order, out);
     }
 
     for file in files {

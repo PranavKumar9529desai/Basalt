@@ -1,13 +1,26 @@
 import { use, useCallback } from "react";
 import { useLoaderData } from "@tanstack/react-router";
-import type { FlatTreeNode } from "../../features/vault";
-import { FileTree } from "../../features/vault";
-import { useVaultTree, useVaultWorkspace } from "../../shared";
-import { FileDragGhost, useFileDrag } from "../../shared/file-dnd";
 import { isMarkdownPath } from "@workspace/ui";
 import { prefetchNote } from "../../features/editor";
+import {
+  FileTree,
+  useVaultExplorerStore,
+  useVaultTree,
+  type FlatTreeNode,
+  type UseVaultControllerReturn,
+  type UseVaultMutationsReturn,
+} from "../../features/vault";
+import { FileDragGhost, useFileDrag } from "../../shared/file-dnd";
 
-export function FileTreeContainer() {
+interface FileTreeContainerProps {
+  controller: UseVaultControllerReturn;
+  mutations: UseVaultMutationsReturn;
+}
+
+export function FileTreeContainer({
+  controller,
+  mutations,
+}: FileTreeContainerProps) {
   const data = useLoaderData({ strict: false }) as
     | { treePromise?: Promise<FlatTreeNode[]> }
     | undefined;
@@ -17,9 +30,7 @@ export function FileTreeContainer() {
   }
 
   const { visibleNodes, openFolders } = useVaultTree();
-  const controller = useVaultWorkspace((s) => s?.controller);
-  const mutations = useVaultWorkspace((s) => s?.mutations);
-  const selectedIds = useVaultWorkspace((s) => s?.selection.selectedIds);
+  const selectedIds = useVaultExplorerStore((s) => s.selectedIds);
   const { isDraggingFile, handleFilePointerDown } = useFileDrag();
   const handleDragStart = useCallback(
     (node: FlatTreeNode, e: React.PointerEvent) => {
@@ -30,7 +41,7 @@ export function FileTreeContainer() {
     },
     [handleFilePointerDown],
   );
-  if (!controller || !mutations || !selectedIds) return null;
+
   return (
     <>
       <FileTree

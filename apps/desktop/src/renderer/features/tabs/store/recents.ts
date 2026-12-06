@@ -1,5 +1,6 @@
 import { migrateLegacyVaultPath } from "@workspace/ui";
 import { create } from "zustand";
+import { subscribeWithSelector } from "zustand/middleware";
 import {
   collectRecentPath,
   DEFAULT_RECENT_QUOTAS,
@@ -45,7 +46,8 @@ export function pruneRecentPaths(
   return paths.filter((p) => existing.has(p));
 }
 
-export const useRecentsStore = create<RecentFilesState>()((set) => ({
+export const useRecentsStore = create<RecentFilesState>()(
+  subscribeWithSelector((set) => ({
   paths: [],
   setRecents: (paths) =>
     set({
@@ -80,4 +82,5 @@ export const useRecentsStore = create<RecentFilesState>()((set) => ({
       if (s.paths.length === 0) return s;
       return { paths: [] };
     }),
-}));
+  })),
+);

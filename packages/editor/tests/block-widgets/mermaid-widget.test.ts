@@ -4,11 +4,8 @@ import type { Extension } from "@codemirror/state";
 import { markdown, markdownLanguage } from "@codemirror/lang-markdown";
 import {
   MERMAID_APPEARANCE_EVENT,
-  MERMAID_VAULT_TRUST_KEY,
   clearMermaidCache,
-  isMermaidVaultTrusted,
   mermaidBlockSpec,
-  setMermaidVaultTrust,
 } from "../../src/block-widgets/mermaid-widget";
 import {
   blockHostFacet,
@@ -34,21 +31,12 @@ function mount(over: Partial<BlockSource> = {}, host: BlockHost = {}) {
   return { ...args, mounted };
 }
 
-function stubTrustStorage() {
-  const store = new Map<string, string>();
-  vi.stubGlobal("localStorage", {
-    getItem: (k: string) => store.get(k) ?? null,
-    setItem: (k: string, v: string) => void store.set(k, String(v)),
-    removeItem: (k: string) => void store.delete(k),
-    clear: () => void store.clear(),
-  });
-}
+const trustedHost: BlockHost = { isMermaidTrusted: () => true };
 
 describe("mermaidBlockSpec", () => {
   beforeEach(() => {
     clearMermaidCache();
     vi.clearAllMocks();
-    stubTrustStorage();
     document.documentElement.dataset.themeMode = "dark";
   });
 
@@ -90,8 +78,7 @@ describe("mermaidBlockSpec", () => {
   });
 
   it("renders SVG once the diagram runtime loads", async () => {
-    localStorage.setItem(MERMAID_VAULT_TRUST_KEY, "true");
-    const { mounted } = mount();
+    const { mounted } = mount({}, trustedHost);
     expect(mounted.el.classList.contains("cm-mermaid-container")).toBe(true);
     // Pele is a lazy module: a placeholder shows first, then the SVG.
     expect(mounted.el.querySelector(".cm-mermaid-loading")).not.toBeNull();
@@ -104,8 +91,7 @@ describe("mermaidBlockSpec", () => {
   });
 
   it("reports a diagram it cannot render instead of loading a second engine", async () => {
-    localStorage.setItem(MERMAID_VAULT_TRUST_KEY, "true");
-    const { mounted } = mount({ body: "unknownDiagramType\n  foo" });
+    const { mounted } = mount({ body: "unknownDiagramType\n  foo" }, trustedHost);
 
     await vi.waitFor(() => {
       const text =
@@ -119,8 +105,7 @@ describe("mermaidBlockSpec", () => {
   });
 
   it("surfaces the renderer's parse error text", async () => {
-    localStorage.setItem(MERMAID_VAULT_TRUST_KEY, "true");
-    const { mounted } = mount({ body: "flowchart LR\n  A-->" });
+    const { mounted } = mount({ body: "flowchart LR\n  A-->" }, trustedHost);
 
     await vi.waitFor(() => {
       expect(
@@ -131,13 +116,12 @@ describe("mermaidBlockSpec", () => {
   });
 
   it("opens internal note links from diagram labels", async () => {
-    localStorage.setItem(MERMAID_VAULT_TRUST_KEY, "true");
     const openLink = vi.fn();
     const { mounted } = mount(
       {
         body: "flowchart LR\n  A[Target Note]:::internal-link --> B[Other]",
       },
-      { openLink },
+      { ...trustedHost, openLink },
     );
 
     await vi.waitFor(() => {
@@ -153,7 +137,6 @@ describe("mermaidBlockSpec", () => {
   });
 
   it("renders graph TD with subgraphs in vertical top-down layout (Obsidian parity)", async () => {
-    localStorage.setItem(MERMAID_VAULT_TRUST_KEY, "true");
     const code = `graph TD
     subgraph Linux World
         L1["#!/bin/bash"] --> L2["systemd-run"]
@@ -163,7 +146,10 @@ describe("mermaidBlockSpec", () => {
         M1["//JOB"] --> M2["//EXEC"]
         M2 --> M3["//DD"]
     end`;
-    const { mounted } = mount({ body: code, text: "```mermaid\n" + code + "\n```" });
+    const { mounted } = mount(
+      { body: code, text: "```mermaid\n" + code + "\n```" },
+      trustedHost,
+    );
 
     await vi.waitFor(() => {
       expect(mounted.el.querySelector(".cm-mermaid-svg svg")).not.toBeNull();
@@ -202,40 +188,45 @@ describe("mermaidBlockSpec", () => {
   it("trusting the vault broadcasts a rebuild instead of refreshing in place", () => {
     const onAppearance = vi.fn();
     document.addEventListener(MERMAID_APPEARANCE_EVENT, onAppearance);
-    const { mounted } = mount();
-    const before = mermaidBlockSpec.fetch!(makeSource(), {})!.key;
+    let trusted = false;
+    const host: BlockHost = {
+      isMermaidTrusted: () => trusted,
+      trustMermaidVault: () => {
+        trusted = true;
+      },
+    };
+    const { mounted } = mount({}, host);
+    const before = mermaidBlockSpec.fetch!(makeSource(), host)!.key;
 
     mounted.el.querySelector<HTMLButtonElement>(".mermaid-guard-btn")!.click();
 
-    expect(isMermaidVaultTrusted()).toBe(true);
-    expect(localStorage.getItem(MERMAID_VAULT_TRUST_KEY)).toBe("true");
+    expect(trusted).toBe(true);
     // The guard still shows the old markup: the widget never mutates itself.
     expect(mounted.el.classList.contains("is-guarded")).toBe(true);
     // Identity moved, so the rebuild that follows the event remounts it.
-    expect(mermaidBlockSpec.fetch!(makeSource(), {})!.key).not.toBe(before);
+    expect(mermaidBlockSpec.fetch!(makeSource(), host)!.key).not.toBe(before);
     expect(onAppearance).toHaveBeenCalledTimes(1);
     document.removeEventListener(MERMAID_APPEARANCE_EVENT, onAppearance);
     mounted.el.remove();
   });
 
   it("revoking trust bumps the identity", () => {
-    localStorage.setItem(MERMAID_VAULT_TRUST_KEY, "true");
-    const trustedKey = mermaidBlockSpec.fetch!(makeSource(), {})!.key;
-    setMermaidVaultTrust(false);
-    expect(isMermaidVaultTrusted()).toBe(false);
-    expect(mermaidBlockSpec.fetch!(makeSource(), {})!.key).not.toBe(trustedKey);
+    let trusted = true;
+    const host: BlockHost = { isMermaidTrusted: () => trusted };
+    const trustedKey = mermaidBlockSpec.fetch!(makeSource(), host)!.key;
+    trusted = false;
+    expect(mermaidBlockSpec.fetch!(makeSource(), host)!.key).not.toBe(trustedKey);
   });
 
   it("renders the code toggle in live mode only", () => {
-    localStorage.setItem(MERMAID_VAULT_TRUST_KEY, "true");
-    const live = makeUi();
+    const live = makeUi(undefined, trustedHost);
     expect(
       mermaidBlockSpec
         .mount(makeSource(undefined, { mode: "live" }), live.ui)
         .el.querySelector(".cm-code-btn-toggle"),
     ).not.toBeNull();
 
-    const reading = makeUi();
+    const reading = makeUi(undefined, trustedHost);
     expect(
       mermaidBlockSpec
         .mount(makeSource(undefined, { mode: "reading" }), reading.ui)
@@ -244,9 +235,8 @@ describe("mermaidBlockSpec", () => {
   });
 
   it("mounts two identical diagrams independently (no module widget set)", async () => {
-    localStorage.setItem(MERMAID_VAULT_TRUST_KEY, "true");
-    const a = mount();
-    const b = mount();
+    const a = mount({}, trustedHost);
+    const b = mount({}, trustedHost);
     expect(a.mounted.el).not.toBe(b.mounted.el);
     await vi.waitFor(() => {
       expect(a.mounted.el.querySelector("svg")).not.toBeNull();
@@ -260,7 +250,6 @@ describe("mermaidBlockSpec", () => {
 describe("mermaid block in the live-preview build", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    stubTrustStorage();
     document.documentElement.dataset.themeMode = "dark";
   });
 

@@ -1,7 +1,10 @@
 import { create } from "zustand";
+import { subscribeWithSelector } from "zustand/middleware";
 import { RunOnceScheduler, segmentsOf } from "@workspace/utils";
 import { VaultTreeIndex } from "../lib/treeIndex";
+import { filterVisibleTreeNodes } from "../lib/visibleNodes";
 import type {
+  FileSortOrder,
   FlatTreeNode,
   IndexingCompletePayload,
   IndexingProgressPayload,
@@ -113,8 +116,10 @@ export const useIndexingStore = create<IndexingState>((set, get) => ({
 export interface VaultTreeState {
   treeNodes: FlatTreeNode[];
   treeIndex: VaultTreeIndex;
+  visibleNodes: FlatTreeNode[];
   openFolders: Set<string>;
   setTreeNodes: (nodes: FlatTreeNode[]) => void;
+  setSortedTreeNodes: (nodes: FlatTreeNode[]) => void;
   setOpenFolders: (folders: string[] | Set<string>) => void;
   toggleFolder: (path: string) => void;
   openFolder: (path: string) => void;
@@ -128,6 +133,12 @@ export interface VaultTreeState {
   reset: () => void;
 }
 
+let activeSortOrder: FileSortOrder = "name-asc";
+
+export function setActiveVaultSortOrder(sortOrder: FileSortOrder): void {
+  activeSortOrder = sortOrder;
+}
+
 const treeRefreshScheduler = new RunOnceScheduler(() => {
   // Lazy import: `refreshTree` reads this store, so a static import would
   // close an import cycle (import/no-cycle) for no benefit — the module is
@@ -137,16 +148,25 @@ const treeRefreshScheduler = new RunOnceScheduler(() => {
   );
 }, 200);
 
-export const useVaultTreeStore = create<VaultTreeState>((set, get) => ({
+export const useVaultTreeStore = create<VaultTreeState>()(
+  subscribeWithSelector((set, get) => ({
   treeNodes: [],
   treeIndex: VaultTreeIndex.empty(),
+  visibleNodes: [],
   openFolders: new Set<string>(),
 
   setTreeNodes: (treeNodes) =>
-    set({
+    set((state) => ({
       treeNodes,
       treeIndex: VaultTreeIndex.from(treeNodes),
-    }),
+      visibleNodes: filterVisibleTreeNodes(treeNodes, state.openFolders),
+    })),
+
+  setSortedTreeNodes: (treeNodes) =>
+    set((state) => ({
+      treeNodes,
+      visibleNodes: filterVisibleTreeNodes(treeNodes, state.openFolders),
+    })),
 
   setOpenFolders: (folders) =>
     set((state) => {
@@ -158,7 +178,10 @@ export const useVaultTreeStore = create<VaultTreeState>((set, get) => ({
       ) {
         return state;
       }
-      return { openFolders: next };
+      return {
+        openFolders: next,
+        visibleNodes: filterVisibleTreeNodes(state.treeNodes, next),
+      };
     }),
 
   toggleFolder: (path) =>
@@ -169,7 +192,10 @@ export const useVaultTreeStore = create<VaultTreeState>((set, get) => ({
       } else {
         next.add(path);
       }
-      return { openFolders: next };
+      return {
+        openFolders: next,
+        visibleNodes: filterVisibleTreeNodes(state.treeNodes, next),
+      };
     }),
 
   openFolder: (path) =>
@@ -187,7 +213,12 @@ export const useVaultTreeStore = create<VaultTreeState>((set, get) => ({
         next ??= new Set(state.openFolders);
         next.add(acc);
       }
-      return next ? { openFolders: next } : state;
+      return next
+        ? {
+            openFolders: next,
+            visibleNodes: filterVisibleTreeNodes(state.treeNodes, next),
+          }
+        : state;
     }),
 
   applyVaultChanges: (batch) => {
@@ -219,7 +250,18 @@ export const useVaultTreeStore = create<VaultTreeState>((set, get) => ({
       next ??= nodes.slice();
       next[i] = { ...node, mtime };
     }
-    if (next) set({ treeNodes: next });
+    if (next) {
+      set((state) => ({
+        treeNodes: next,
+        visibleNodes: filterVisibleTreeNodes(next, state.openFolders),
+      }));
+      if (
+        activeSortOrder.startsWith("mtime-") ||
+        activeSortOrder.startsWith("ctime-")
+      ) {
+        treeRefreshScheduler.schedule();
+      }
+    }
   },
 
   reset: () => {
@@ -227,6 +269,7 @@ export const useVaultTreeStore = create<VaultTreeState>((set, get) => ({
     set({
       treeNodes: [],
       treeIndex: VaultTreeIndex.empty(),
+      visibleNodes: [],
     });
   },
 
@@ -234,6 +277,8 @@ export const useVaultTreeStore = create<VaultTreeState>((set, get) => ({
     set({
       treeNodes: [],
       treeIndex: VaultTreeIndex.empty(),
+      visibleNodes: [],
       openFolders: new Set(),
     }),
-}));
+  })),
+);

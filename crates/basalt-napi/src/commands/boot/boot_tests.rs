@@ -140,7 +140,14 @@ fn repeat_publish_for_the_same_generation_is_a_no_op() {
 fn tree_bytes_are_a_cache_not_a_handoff() {
     let state = AppState::default();
     let token = state.generation_token();
-    state.publish_tree_bytes(&token, "/vault", vec![1, 2, 3], (0, 0));
+    state.publish_tree_bytes(
+        &token,
+        "/vault",
+        vec![1, 2, 3],
+        (0, 0),
+        basalt_types::FileSortOrder::NameAsc,
+        true,
+    );
 
     assert_eq!(
         state.cached_tree_bytes("/vault").map(|b| b.to_vec()),
@@ -158,7 +165,14 @@ fn tree_bytes_are_a_cache_not_a_handoff() {
 fn stale_generation_tree_bytes_are_not_served() {
     let state = AppState::default();
     let token0 = state.generation_token();
-    state.publish_tree_bytes(&token0, "/vault", vec![9], (0, 0));
+    state.publish_tree_bytes(
+        &token0,
+        "/vault",
+        vec![9],
+        (0, 0),
+        basalt_types::FileSortOrder::NameAsc,
+        true,
+    );
     let token1 = state.generation_source.bump();
 
     assert_eq!(
@@ -168,10 +182,24 @@ fn stale_generation_tree_bytes_are_not_served() {
     );
 
     // A superseded lane cannot poison the cache for the newer generation.
-    state.publish_tree_bytes(&token0, "/vault", vec![7], (0, 0));
+    state.publish_tree_bytes(
+        &token0,
+        "/vault",
+        vec![7],
+        (0, 0),
+        basalt_types::FileSortOrder::NameAsc,
+        true,
+    );
     assert_eq!(state.cached_tree_bytes("/vault").map(|b| b.to_vec()), None);
 
-    state.publish_tree_bytes(&token1, "/vault", vec![8], (0, 0));
+    state.publish_tree_bytes(
+        &token1,
+        "/vault",
+        vec![8],
+        (0, 0),
+        basalt_types::FileSortOrder::NameAsc,
+        true,
+    );
     assert_eq!(
         state.cached_tree_bytes("/vault").map(|b| b.to_vec()),
         Some(vec![8])
@@ -225,7 +253,14 @@ fn boot_stage_enum_starts_empty() {
 fn invalidating_the_tree_cache_forces_a_rebuild() {
     let state = AppState::default();
     let token = state.generation_token();
-    state.publish_tree_bytes(&token, "/vault", vec![1, 2, 3], (0, 0));
+    state.publish_tree_bytes(
+        &token,
+        "/vault",
+        vec![1, 2, 3],
+        (0, 0),
+        basalt_types::FileSortOrder::NameAsc,
+        true,
+    );
     assert!(state.cached_tree_bytes("/vault").is_some());
 
     state.invalidate_tree_cache();
@@ -246,7 +281,14 @@ fn session_generation_remains_current_across_indexing_jobs() {
     *state.session.write() = Some(session.clone());
 
     // Cache tree is published for the session
-    state.publish_tree_bytes(&session_token, "/test-vault", vec![42], (0, 0));
+    state.publish_tree_bytes(
+        &session_token,
+        "/test-vault",
+        vec![42],
+        (0, 0),
+        basalt_types::FileSortOrder::NameAsc,
+        true,
+    );
     assert_eq!(
         state.cached_tree_bytes("/test-vault").map(|b| b.to_vec()),
         Some(vec![42])
@@ -289,14 +331,29 @@ fn graph_tree_cache_is_rejected_after_vault_graph_changes() {
     *state.session.write() = Some(session.clone());
     let source_revision = session.vault.read().graph_revision();
 
-    state.publish_tree_bytes(&token, "/vault", vec![1], source_revision);
+    state.publish_tree_bytes(
+        &token,
+        "/vault",
+        vec![1],
+        source_revision,
+        basalt_types::FileSortOrder::NameAsc,
+        true,
+    );
     assert!(session
-        .cached_tree(&state.cached_tree, &session.vault.read())
+        .cached_tree(
+            &state.cached_tree,
+            &session.vault.read(),
+            Some(basalt_types::FileSortOrder::NameAsc)
+        )
         .is_some());
 
     session.vault.write().add_note("new.md", "# new note");
     assert!(session
-        .cached_tree(&state.cached_tree, &session.vault.read())
+        .cached_tree(
+            &state.cached_tree,
+            &session.vault.read(),
+            Some(basalt_types::FileSortOrder::NameAsc)
+        )
         .is_none());
 }
 

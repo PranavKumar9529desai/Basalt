@@ -3,6 +3,7 @@ import type {
   LegacyFlatPaneId,
   TabId,
   TabModel,
+  TabRuntimeState,
   NoteViewMode,
   TabsWorkspaceSnapshot,
   PaneId,
@@ -30,6 +31,7 @@ interface OpenTabOptions {
 
 export interface TabsState {
   tabs: Record<TabId, TabModel>;
+  tabRuntime: Record<TabId, TabRuntimeState>;
   /**
    * Monotonically increasing version counter bumped on workspace mutations
    * that must be persisted. Dirty state remains ephemeral because the editor
@@ -74,7 +76,13 @@ export interface TabsState {
   newEmptyTab: (paneId?: PaneId) => TabId;
   openView: (
     viewType: string,
-    options?: { title?: string; path?: string; activate?: boolean },
+    options?: {
+      title?: string;
+      path?: string;
+      activate?: boolean;
+      viewState?: LeafViewState;
+      mode?: "reuse" | "new-tab";
+    },
   ) => TabId;
   activateTab: (tabId: TabId) => void;
   /** Open an independent second view of a tab in the same pane, next to the
@@ -203,7 +211,9 @@ export interface TabsState {
   applyLayoutPreset: (presetId: LayoutPresetId) => void;
 
   setTabViewState: (tabId: TabId, viewState: LeafViewState) => void;
-  toWorkspaceSnapshot: () => TabsWorkspaceSnapshot;
+  toWorkspaceSnapshot: (
+    harvestedViewStates?: Record<string, unknown>,
+  ) => TabsWorkspaceSnapshot;
   hydrateFromWorkspaceSnapshot: (snapshot: TabsWorkspaceSnapshot) => void;
   reset: () => void;
 }

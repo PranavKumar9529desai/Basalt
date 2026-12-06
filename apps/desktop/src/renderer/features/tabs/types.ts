@@ -82,6 +82,33 @@ export interface DrawingTabViewState {
   zoom: number;
 }
 
+export interface GraphTabViewState {
+  type: "graph";
+  query?: string;
+  local?: boolean;
+  localDepth?: number;
+  localRoot?: string | null;
+  showOrphans?: boolean;
+  showTags?: boolean;
+  showFolders?: boolean;
+  showAttach?: boolean;
+  hideUnresolved?: boolean;
+  showArrows?: boolean;
+  repelStrength?: number;
+  linkDistance?: number;
+  linkStrength?: number;
+  centerStrength?: number;
+  controlsOpen?: boolean;
+  colorGroups?: Array<{ id: string; query: string; color: string }>;
+  localForelinks?: boolean;
+  localBacklinks?: boolean;
+  localInterlinks?: boolean;
+  nodeSizeMult?: number;
+  lineSizeMult?: number;
+  textFadeMult?: number;
+  camera?: { scale: number; ox: number; oy: number };
+}
+
 export interface GenericTabViewState {
   type: string;
   [key: string]: unknown;
@@ -92,39 +119,13 @@ export type LeafViewState =
   | CanvasTabViewState
   | KanbanTabViewState
   | DrawingTabViewState
+  | GraphTabViewState
   | GenericTabViewState;
 
-export interface TabModel {
-  id: TabId;
-  path: string;
-  title: string;
-  /** Registered view type that renders this tab's content. */
-  viewType: string;
-  /** Presentation mode for Markdown leaves; ignored by non-Markdown leaves. */
-  viewMode?: NoteViewMode;
-  isPinned: boolean;
+export interface TabRuntimeState {
   isDirty: boolean;
-  createdAt: number;
   lastAccessedAt: number;
-  /** Per-tab navigation history stack (Obsidian parity). */
-  history?: NavigationHistoryEntry[];
-  /** Current index in the history stack. */
-  historyIndex?: number;
-  /**
-   * Which DOCUMENT this tab currently names, as a monotonically minted number
-   * (session-scoped, never persisted).
-   *
-   * History navigation repoints the same tab id to a different document, and
-   * a rename repoints the same id to the same document at a new path, so the
-   * id can NOT answer "is the cached EditorState still mine?". This is the
-   * token that can: it is minted in the exact `set()` that rewrites `path`,
-   * and compared for equality — never diffed, never refreshed by another
-   * subsystem.
-   *
-   * Scope: per tab, in-memory only. It is NOT a cross-pane or durable document
-   * id (each pane caches its own copy, other layers key by path). Rename/move
-   * keeps it (same document, new path) so undo/dirty survive.
-   */
+  /** Which DOCUMENT this tab currently names (session-scoped, never persisted). */
   docEpoch?: number;
   /** Transient: line to reveal once on open. Not persisted. */
   line?: number;
@@ -136,9 +137,27 @@ export interface TabModel {
   renameOnOpen?: boolean;
   /** Whether this tab view is currently deferred until focused (Obsidian parity). */
   isDeferred?: boolean;
+}
+
+export interface TabModel {
+  id: TabId;
+  path: string;
+  title: string;
+  /** Registered view type that renders this tab's content. */
+  viewType: string;
+  /** Presentation mode for Markdown leaves; ignored by non-Markdown leaves. */
+  viewMode?: NoteViewMode;
+  isPinned: boolean;
+  createdAt: number;
+  /** Per-tab navigation history stack (Obsidian parity). */
+  history?: NavigationHistoryEntry[];
+  /** Current index in the history stack. */
+  historyIndex?: number;
   /** Opaque viewstate persisted across sessions (scroll, cursor, folds, viewport). */
   viewState?: LeafViewState;
 }
+
+export type TabWithRuntime = TabModel & TabRuntimeState;
 
 export interface LegacyFlatPane {
   id: LegacyFlatPaneId;

@@ -1545,7 +1545,7 @@ const noDirectVaultReads = {
  * Only local UI contexts that do not carry vault/workspace data are allowed.
  */
 const LOCAL_CONTEXT_ALLOWLIST = [
-  "/app-shell/ThemeProvider.tsx",
+  "/features/graph/store/graphLeafStore.ts",
   "/features/tabs/lib/dockTabContext.ts",
   "/features/canvas/lib/CanvasContext.ts",
   "/features/settings/lib/communityPluginContext.ts",

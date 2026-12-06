@@ -6,10 +6,12 @@ export { VaultSplash } from "./components/VaultSplash";
 export { IndexingProgressToast } from "./components/IndexingProgressToast";
 
 export { 
+  setActiveVaultSortOrder,
   useVaultModalStore,
   useIndexingStore,
   useVaultTreeStore,
 } from "./store";
+export { useVaultExplorerStore } from "./store/explorer";
 
 
 
@@ -21,14 +23,6 @@ export type { UseVaultMutationsReturn } from "./hooks/useVaultMutations";
 export type { CreateNoteResult } from "./types";
 export { useVaultMutations } from "./hooks/useVaultMutations";
 export { useVaultTree } from "./hooks/useVaultTree";
-export {
-  useVaultWorkspace,
-  getVaultWorkspace,
-  installVaultWorkspace,
-  clearVaultWorkspace,
-  subscribeVaultWorkspace,
-  type VaultWorkspacePort,
-} from "./lib/workspacePort";
 export { useVaultNode } from "./hooks/useVaultNode";
 export { useVaultSwitcher } from "./hooks/useVaultSwitcher";
 export { findVaultNode } from "./lib/findNode";
@@ -39,8 +33,7 @@ export { refreshVaultTree } from "./lib/refreshTree";
 
 export { copyPathsAs } from "./lib/copyActions";
 
-export {  SORT_OPTIONS } from "./lib/sortTree";
-export type {  FileSortOrder } from "./lib/sortTree";
+export { SORT_OPTIONS, type FileSortOrder } from "./types";
 export type { 
   BacklinkMention,
   BacklinkEntry,

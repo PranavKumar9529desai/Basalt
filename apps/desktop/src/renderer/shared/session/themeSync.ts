@@ -1,0 +1,88 @@
+import { defaultThemeId, type ThemeId, themes } from "@workspace/theme/manifest";
+import { applyThemeAttributes } from "@workspace/ui/lib/theme";
+import { shallow } from "zustand/shallow";
+import { applyContrastLevel, useSettingsStore } from "../../features/settings";
+
+const STORAGE_KEY = "basalt.theme";
+
+function resolveInitialTheme(): ThemeId {
+  const docTheme =
+    typeof document !== "undefined"
+      ? (document.documentElement.getAttribute("data-theme") as ThemeId | null)
+      : null;
+  if (docTheme && themes.some((t) => t.id === docTheme)) return docTheme;
+  if (typeof window !== "undefined") {
+    const prefersDark = window.matchMedia?.(
+      "(prefers-color-scheme: dark)",
+    ).matches;
+    if (prefersDark && themes.some((t) => t.mode === "dark")) {
+      return "dark" as ThemeId;
+    }
+  }
+  return defaultThemeId;
+}
+
+const initialThemeId = resolveInitialTheme();
+
+function applyThemeToDocument(themeId: ThemeId, contrastLevel: number): void {
+  if (typeof document === "undefined") return;
+  applyThemeAttributes(document.documentElement, themeId);
+  applyContrastLevel(themeId, contrastLevel);
+  try {
+    window.localStorage.setItem(STORAGE_KEY, themeId);
+  } catch {
+    /* ignore storage quota/security errors */
+  }
+  // Dynamic import keeps heavy editor chunk out of root entry (CONVENTIONS.md §2.5).
+  if (!document.querySelector(".cm-editor")) return;
+  void import("@workspace/editor").then((m) => {
+    m.clearMermaidCache();
+    m.clearMathCache();
+    document.dispatchEvent(new Event(m.MERMAID_APPEARANCE_EVENT));
+  });
+}
+
+function readThemeAndContrast(values: Record<string, unknown>): {
+  themeId: ThemeId;
+  contrastLevel: number;
+} {
+  const storeTheme = values.theme;
+  const themeId: ThemeId =
+    typeof storeTheme === "string" && themes.some((t) => t.id === storeTheme)
+      ? (storeTheme as ThemeId)
+      : initialThemeId;
+  const contrastLevel = Number(values.themeContrast ?? 0);
+  return { themeId, contrastLevel };
+}
+
+let started = false;
+
+/**
+ * App-lifetime theme DOM synchronization (`main.tsx`).
+ * Runs before first paint and keeps `data-theme`, contrast tokens, and
+ * `localStorage["basalt.theme"]` synced even on `no_vault` (`VaultSplash`).
+ */
+export function startThemeSync(): () => void {
+  const current = readThemeAndContrast(useSettingsStore.getState().values);
+  applyThemeToDocument(current.themeId, current.contrastLevel);
+
+  if (started) {
+    return () => {};
+  }
+  started = true;
+
+  const unsubscribe = useSettingsStore.subscribe(
+    (s) => [s.values.theme, s.values.themeContrast] as const,
+    ([nextTheme, nextContrast], [prevTheme, prevContrast]) => {
+      if (nextTheme === prevTheme && nextContrast === prevContrast) return;
+      const next = readThemeAndContrast(useSettingsStore.getState().values);
+      applyThemeToDocument(next.themeId, next.contrastLevel);
+    },
+    { equalityFn: shallow },
+  );
+
+  return () => {
+    started = false;
+    unsubscribe();
+  };
+}

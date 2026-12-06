@@ -45,12 +45,14 @@ pub use hotkeys::{load_hotkeys, save_hotkeys};
 pub use query::run_query;
 
 pub use files::{
-    duplicate_file, open_note, open_note_with_rev, save_conflict_copy, save_note,
-    save_note_with_rev, DuplicateFileResult, OpenNoteResult, SaveConflictCopyResult,
+    duplicate_file, open_note, open_note_bundle, open_note_with_rev, save_conflict_copy, save_note,
+    save_note_with_rev, DuplicateFileResult, OpenNoteBundleResult, OpenNoteResult,
+    SaveConflictCopyResult,
     SaveNoteResult,
 };
 pub use notes::{
-    autocomplete_tags, create_note, create_untitled_note, get_backlinks, get_tag_counts,
+    autocomplete_tags, create_note, create_untitled_note, get_backlinks, get_backlinks_async,
+    get_tag_counts,
     get_tag_hygiene, get_tag_notes, get_tag_records, get_untagged_notes, plan_tag_rename,
     rename_note, set_tag_record, tag_delete, tag_rename, undo_tag_rename,
 };
@@ -90,7 +92,8 @@ pub use event_calendar::{
 pub use fonts::get_system_fonts;
 pub use kanban::{create_untitled_kanban, parse_kanban_content, read_kanban, save_kanban};
 pub use links::{
-    get_outgoing_links, get_outgoing_unlinked_mentions, get_unlinked_mentions, get_unresolved_links,
+    get_outgoing_links, get_outgoing_links_async, get_outgoing_unlinked_mentions,
+    get_unlinked_mentions, get_unresolved_links,
 };
 pub use recovery::{
     diff_recovery_versions, flush_recovery_snapshots, get_recovery_version, list_recovery_files,
@@ -107,7 +110,6 @@ pub use vault::{
 };
 pub use vault_registry::{list_vaults, remove_vault};
 pub use workspace::{
-    delete_named_workspace, get_file_memento, get_workspace_snapshot, list_named_workspaces,
-    load_named_workspace, save_file_memento, save_named_workspace, save_workspace_snapshot,
-    save_workspace_snapshot_with_durability,
+    delete_named_workspace, get_file_view_state, get_workspace_snapshot, list_named_workspaces,
+    load_named_workspace, save_file_view_state, save_named_workspace, save_workspace_state,
 };

@@ -42,7 +42,7 @@ describe("useVaultTree refreshTree", () => {
     });
 
     expect(bulkMock).toHaveBeenCalledOnce();
-    expect(bulkMock).toHaveBeenCalledWith();
+    expect(bulkMock).toHaveBeenCalledWith({});
   });
 
   it("keeps the current tree when the typed bulk read fails", async () => {
@@ -162,7 +162,7 @@ describe("useVaultTree visibleNodes & depth-bounded traversal (ADR-071)", () => 
   });
 
   it("shows only depth-0 nodes when all folders are closed", () => {
-    useVaultTreeStore.setState({ treeNodes: NESTED_TEST_TREE });
+    useVaultTreeStore.getState().setTreeNodes(NESTED_TEST_TREE);
     const { result } = renderHook(() => useVaultTree());
     expect(result.current.visibleNodes.map((n) => n.path)).toEqual([
       "folder-a",
@@ -171,7 +171,7 @@ describe("useVaultTree visibleNodes & depth-bounded traversal (ADR-071)", () => 
   });
 
   it("expands folder children while keeping closed subfolders collapsed", () => {
-    useVaultTreeStore.setState({ treeNodes: NESTED_TEST_TREE });
+    useVaultTreeStore.getState().setTreeNodes(NESTED_TEST_TREE);
     const { result } = renderHook(() => useVaultTree());
 
     act(() => {
@@ -187,7 +187,7 @@ describe("useVaultTree visibleNodes & depth-bounded traversal (ADR-071)", () => 
   });
 
   it("preserves nested folder expansion state across parent close and reopen", () => {
-    useVaultTreeStore.setState({ treeNodes: NESTED_TEST_TREE });
+    useVaultTreeStore.getState().setTreeNodes(NESTED_TEST_TREE);
     const { result } = renderHook(() => useVaultTree());
 
     // Open folder-a and folder-b

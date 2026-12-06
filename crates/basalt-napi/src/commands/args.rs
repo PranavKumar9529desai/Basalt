@@ -151,10 +151,29 @@ pub struct DiffRecoveryArgs {
     pub newer_timestamp: WireU64,
 }
 
+#[derive(Debug, Default, Deserialize, ts_rs::TS)]
+#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
+pub struct GetVaultTreeArgs {
+    #[serde(default)]
+    #[ts(as = "Option<basalt_types::FileSortOrder>", optional)]
+    pub sort_order: Option<basalt_types::FileSortOrder>,
+}
+
 #[derive(Debug, Deserialize, ts_rs::TS)]
 #[serde(deny_unknown_fields)]
-pub struct SaveWorkspaceSnapshotArgs {
+pub struct FileViewStateEntry {
+    pub path: String,
+    pub state: String,
+}
+
+#[derive(Debug, Deserialize, ts_rs::TS)]
+#[serde(deny_unknown_fields)]
+pub struct SaveWorkspaceStateArgs {
     pub snapshot: basalt_types::WorkspaceSnapshot,
+    #[serde(default)]
+    #[ts(as = "Option<Vec<FileViewStateEntry>>", optional)]
+    pub file_view_states: Vec<FileViewStateEntry>,
     #[serde(default)]
     #[ts(as = "Option<bool>", optional)]
     pub immediate: bool,
@@ -351,11 +370,9 @@ pub struct RecoveryVersionArgs {
 
 #[derive(Debug, Deserialize, ts_rs::TS)]
 #[serde(deny_unknown_fields)]
-pub struct SaveFileMementoArgs {
+pub struct SaveFileViewStateArgs {
     pub path: String,
-    #[serde(default)]
-    #[ts(type = "unknown")]
-    pub memento: Value,
+    pub state: String,
 }
 
 #[derive(Debug, Deserialize, ts_rs::TS)]

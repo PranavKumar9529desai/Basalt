@@ -2,12 +2,12 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use basalt_types::{PersistedGraphState, TabsWorkspaceSnapshot, WorkspaceSnapshot};
+use basalt_types::{TabsWorkspaceSnapshot, WorkspaceSnapshot};
 use redb::{Database, ReadableTable, TableDefinition};
 use serde_json::Value;
 use thiserror::Error;
 
-const WORKSPACE_DB_VERSION: u64 = 5;
+const WORKSPACE_DB_VERSION: u64 = 6;
 const META_TABLE: TableDefinition<&str, u64> = TableDefinition::new("meta");
 const VALUES_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("workspace_values");
 const RECOVERY_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("workspace_recovery");
@@ -18,7 +18,6 @@ const VAULT_SETTINGS_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new(
 const ONBOARDING_STATE_TABLE: TableDefinition<&str, &[u8]> =
     TableDefinition::new("onboarding_state");
 pub const THEME_BUNDLE_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("theme_bundle");
-pub const FILE_MEMENTO_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("file_memento");
 /// Per-tag user data (color, display, description, pin). One row per tag
 /// (ADR-056 §2.7: no sidecar, no whole-map rewrite).
 pub const TAG_RECORDS_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("tag_records");
@@ -34,6 +33,7 @@ mod recovery;
 mod tag_records;
 mod theme;
 mod vault_settings;
+mod view_state;
 
 pub use folder_base::FolderBaseStatePatch;
 pub use named::NAMED_WORKSPACES_TABLE;
@@ -48,6 +48,7 @@ pub use recovery::{
 pub use tag_records::{TagRecord, TagRecordPatch};
 pub use theme::{SnippetMeta, ThemeBundle};
 pub use vault_settings::VaultSettingsError;
+pub use view_state::FILE_VIEW_STATE_TABLE;
 
 #[derive(Debug, Error)]
 pub enum WorkspaceDbError {
@@ -64,6 +65,8 @@ pub enum WorkspaceDbError {
 #[derive(Clone)]
 pub struct WorkspaceDb {
     db: Arc<Database>,
+    view_state_cache: moka::sync::Cache<String, Option<Arc<[u8]>>>,
+    view_state_write_lock: Arc<parking_lot::Mutex<()>>,
 }
 
 impl WorkspaceDb {
@@ -113,7 +116,11 @@ impl WorkspaceDb {
         } else {
             Database::create(path).map_err(|error| WorkspaceDbError::Storage(error.to_string()))?
         };
-        let db = Self { db: Arc::new(db) };
+        let db = Self {
+            db: Arc::new(db),
+            view_state_cache: view_state::new_view_state_cache(),
+            view_state_write_lock: Arc::new(parking_lot::Mutex::new(())),
+        };
         db.initialize_schema()?;
         db.backfill_legacy_recovery_rows()?;
         Ok(db)
@@ -177,9 +184,8 @@ impl WorkspaceDb {
         write_txn
             .open_table(THEME_BUNDLE_TABLE)
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
-        write_txn
-            .open_table(FILE_MEMENTO_TABLE)
-            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
+        // v5 → v6 (ADR-0126): rename file_memento → file_view_state in place.
+        view_state::migrate_legacy_file_memento(&write_txn)?;
         // v3 → v4 (ADR-108): per-tag records; older databases upgrade in place.
         write_txn
             .open_table(TAG_RECORDS_TABLE)
@@ -292,79 +298,7 @@ impl WorkspaceDb {
         snapshot: &WorkspaceSnapshot,
         immediate: bool,
     ) -> Result<(), WorkspaceDbError> {
-        let encoded = serde_json::to_vec(snapshot)?;
-        let mut write_txn = self
-            .db
-            .begin_write()
-            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
-        if immediate {
-            write_txn.set_durability(redb::Durability::Immediate);
-        } else {
-            write_txn.set_durability(redb::Durability::Eventual);
-        }
-        {
-            let mut table = write_txn
-                .open_table(SNAPSHOT_TABLE)
-                .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
-
-            // Preserve the prior live snapshot in recovery before overwriting it
-            if let Some(prev) = table
-                .get("live")
-                .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?
-            {
-                let mut recovery = write_txn
-                    .open_table(SNAPSHOT_RECOVERY_TABLE)
-                    .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
-                recovery
-                    .insert("last_known_good", prev.value())
-                    .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
-            }
-
-            table
-                .insert("live", encoded.as_slice())
-                .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
-        }
-        write_txn
-            .commit()
-            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
-        Ok(())
-    }
-
-    pub fn save_file_memento(&self, path: &str, memento: &[u8]) -> Result<(), WorkspaceDbError> {
-        let mut write_txn = self
-            .db
-            .begin_write()
-            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
-        write_txn.set_durability(redb::Durability::Eventual);
-        {
-            let mut table = write_txn
-                .open_table(FILE_MEMENTO_TABLE)
-                .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
-            table
-                .insert(path, memento)
-                .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
-        }
-        write_txn
-            .commit()
-            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
-        Ok(())
-    }
-
-    pub fn get_file_memento(&self, path: &str) -> Result<Option<Vec<u8>>, WorkspaceDbError> {
-        let read_txn = self
-            .db
-            .begin_read()
-            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
-        let table = read_txn
-            .open_table(FILE_MEMENTO_TABLE)
-            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
-        let Some(entry) = table
-            .get(path)
-            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?
-        else {
-            return Ok(None);
-        };
-        Ok(Some(entry.value().to_vec()))
+        self.save_workspace_state(snapshot, &[], immediate)
     }
 
     pub fn migrate_legacy_values(&self, map: &HashMap<String, Value>) -> WorkspaceSnapshot {
@@ -383,13 +317,6 @@ impl WorkspaceDb {
                 .iter()
                 .filter_map(|v| v.as_str().map(String::from))
                 .collect();
-        }
-        for (key, value) in map {
-            if let Some(tab_path) = key.strip_prefix("graphState:") {
-                if let Ok(state) = serde_json::from_value::<PersistedGraphState>(value.clone()) {
-                    snapshot.graph_states.insert(tab_path.to_string(), state);
-                }
-            }
         }
         snapshot
     }
@@ -515,22 +442,6 @@ impl WorkspaceDb {
 mod tests {
     use super::*;
 
-    fn test_graph_state() -> PersistedGraphState {
-        serde_json::from_value(serde_json::json!({
-            "query": "tag:notes",
-            "local": false,
-            "localDepth": 2,
-            "localRoot": null,
-            "showOrphans": true,
-            "showFolders": false,
-            "showAttach": false,
-            "colorMode": "single",
-            "controlsOpen": true,
-            "camera": { "scale": 1.5, "ox": 0.0, "oy": 0.0 }
-        }))
-        .expect("graph state")
-    }
-
     #[test]
     fn workspace_values_survive_reopen() {
         let dir = tempfile::tempdir().expect("tempdir");
@@ -642,9 +553,6 @@ mod tests {
         let path = dir.path().join("workspace.redb");
         let db = WorkspaceDb::open_or_create(&path).expect("open");
 
-        let mut graph_states = HashMap::new();
-        graph_states.insert("note.md".to_string(), test_graph_state());
-
         let snapshot = WorkspaceSnapshot {
             version: 1,
             tabs: Some(
@@ -655,7 +563,6 @@ mod tests {
             ),
             pinned_commands: vec!["pin-1".to_string()],
             tree_expanded_folders: vec!["folderA".to_string()],
-            graph_states,
             ..Default::default()
         };
 
@@ -683,11 +590,6 @@ mod tests {
             .expect("set pins");
         db.set("treeExpandedFolders", &serde_json::json!(["dir1"]))
             .expect("set folders");
-        db.set(
-            "graphState:daily.md",
-            &serde_json::to_value(test_graph_state()).unwrap(),
-        )
-        .expect("set graph");
 
         // load_snapshot() should be None initially because SNAPSHOT_TABLE hasn't been written
         assert_eq!(db.load_snapshot().expect("direct"), None);
@@ -700,10 +602,6 @@ mod tests {
         );
         assert_eq!(migrated.pinned_commands, vec!["cmd1", "cmd2"]);
         assert_eq!(migrated.tree_expanded_folders, vec!["dir1"]);
-        assert_eq!(
-            migrated.graph_states.get("daily.md"),
-            Some(&test_graph_state())
-        );
 
         // After migration, SNAPSHOT_TABLE is now populated
         assert!(db.load_snapshot().expect("direct").is_some());
@@ -756,31 +654,90 @@ mod tests {
     }
 
     #[test]
-    fn file_memento_roundtrip_and_durability() {
+    fn file_view_state_roundtrip_rekey_and_delete() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("workspace.redb");
         let db = WorkspaceDb::open_or_create(&path).expect("open");
 
-        let memento = serde_json::json!({
-            "type": "markdown",
-            "scroll": { "top": 142, "anchorLine": 12, "anchorOffset": 4 },
-            "selection": { "anchor": 250, "head": 250 },
-            "folds": { "lines": 50, "folds": [{ "from": 5, "to": 10 }] }
-        });
-        let bytes = serde_json::to_vec(&memento).expect("to_vec");
+        let state_json = br#"{"type":"markdown","scroll":{"top":142},"selection":{"anchor":250,"head":250}}"#;
+        assert_eq!(
+            db.get_file_view_state("non_existent.md").expect("get"),
+            None
+        );
 
-        // Non-existent path returns None
-        assert_eq!(db.get_file_memento("non_existent.md").expect("get"), None);
+        db.save_file_view_state("Notes/Daily.md", state_json)
+            .expect("save_file_view_state");
+        assert_eq!(
+            db.get_file_view_state("Notes/Daily.md")
+                .expect("get_file_view_state")
+                .as_deref(),
+            Some(state_json.as_slice())
+        );
 
-        // Save and load
-        db.save_file_memento("Notes/Daily.md", &bytes)
-            .expect("save_file_memento");
-        let loaded_bytes = db
-            .get_file_memento("Notes/Daily.md")
-            .expect("get_file_memento")
-            .expect("some");
-        let loaded_memento: serde_json::Value =
-            serde_json::from_slice(&loaded_bytes).expect("from_slice");
-        assert_eq!(loaded_memento, memento);
+        // Single-file rekey
+        db.rekey_file_view_state("Notes/Daily.md", "Notes/Journal.md")
+            .expect("rekey");
+        assert_eq!(
+            db.get_file_view_state("Notes/Daily.md").expect("old gone"),
+            None
+        );
+        assert_eq!(
+            db.get_file_view_state("Notes/Journal.md")
+                .expect("new present")
+                .as_deref(),
+            Some(state_json.as_slice())
+        );
+
+        // Folder-prefix rekey
+        db.rekey_file_view_state_prefix("Notes", "Archive/Notes")
+            .expect("rekey prefix");
+        assert_eq!(
+            db.get_file_view_state("Notes/Journal.md")
+                .expect("old prefix gone"),
+            None
+        );
+        assert_eq!(
+            db.get_file_view_state("Archive/Notes/Journal.md")
+                .expect("new prefix present")
+                .as_deref(),
+            Some(state_json.as_slice())
+        );
+
+        // Delete
+        db.delete_file_view_state_prefix("Archive")
+            .expect("delete prefix");
+        assert_eq!(
+            db.get_file_view_state("Archive/Notes/Journal.md")
+                .expect("deleted"),
+            None
+        );
+    }
+
+    #[test]
+    fn migrates_legacy_file_memento_table_to_file_view_state() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let path = dir.path().join("legacy.redb");
+        {
+            let raw = Database::create(&path).expect("create");
+            let write_txn = raw.begin_write().expect("begin");
+            {
+                let mut meta = write_txn.open_table(META_TABLE).expect("meta");
+                meta.insert("version", 5).expect("v5");
+                let mut old = write_txn
+                    .open_table(view_state::LEGACY_FILE_MEMENTO_TABLE)
+                    .expect("legacy");
+                old.insert("legacy.md", br#"{"type":"markdown"}"#.as_slice())
+                    .expect("insert");
+            }
+            write_txn.commit().expect("commit");
+        }
+
+        let db = WorkspaceDb::open_or_create(&path).expect("migrate");
+        assert_eq!(
+            db.get_file_view_state("legacy.md")
+                .expect("migrated")
+                .as_deref(),
+            Some(br#"{"type":"markdown"}"#.as_slice())
+        );
     }
 }

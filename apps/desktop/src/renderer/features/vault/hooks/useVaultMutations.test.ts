@@ -2,6 +2,7 @@ import { renderHook, act } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CreateNoteResult } from "../types";
 
+import { useVaultExplorerStore } from "../store/explorer";
 import { useVaultMutations } from "./useVaultMutations";
 
 vi.mock("@workspace/platform", async (importOriginal) => {
@@ -54,6 +55,7 @@ function setup() {
 describe("useVaultMutations", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    useVaultExplorerStore.getState().resetExplorer();
   });
 
   it("starts with empty initial state", () => {

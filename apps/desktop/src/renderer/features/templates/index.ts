@@ -10,7 +10,7 @@ export {
   formatDate,
 } from "./lib/date-format";
 
-export { useTemplatePickerStore } from "./store";
+export { useTemplatePickerStore, useTemplateRecentsStore } from "./store";
 
 
 export * from "./periodic";

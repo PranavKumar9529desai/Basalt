@@ -1,6 +1,7 @@
 import type { StateCreator } from "zustand";
 import type { TabsState } from "../types";
 import { findLeafByTab, mapLeaf } from "../../lib/layoutTree";
+import { DEFAULT_TAB_RUNTIME } from "../../lib/tabRuntime";
 
 function nowMs() {
   return Date.now();
@@ -27,19 +28,20 @@ export const createActivateSlice: StateCreator<
       if (!tab) return state;
       const leaf = findLeafByTab(state.root, tabId);
       if (!leaf) return state;
+      const runtime = state.tabRuntime[tabId] ?? DEFAULT_TAB_RUNTIME;
       if (
         state.activePaneId === leaf.id &&
         leaf.tabGroup.activeTabId === tabId &&
-        !tab.isDeferred
+        !runtime.isDeferred
       ) {
         // Re-selecting the active tab still refreshes its MRU timestamp, at
         // most once a second so a click does not rewrite the workspace.
         const timestamp = nowMs();
-        if (timestamp - tab.lastAccessedAt < 1000) return state;
+        if (timestamp - runtime.lastAccessedAt < 1000) return state;
         return {
-          tabs: {
-            ...state.tabs,
-            [tabId]: { ...tab, lastAccessedAt: timestamp },
+          tabRuntime: {
+            ...state.tabRuntime,
+            [tabId]: { ...runtime, lastAccessedAt: timestamp },
           },
         };
       }
@@ -49,9 +51,9 @@ export const createActivateSlice: StateCreator<
           tabGroup: { ...l.tabGroup, activeTabId: tabId },
         })),
         activePaneId: leaf.id,
-        tabs: {
-          ...state.tabs,
-          [tabId]: { ...tab, lastAccessedAt: nowMs(), isDeferred: false },
+        tabRuntime: {
+          ...state.tabRuntime,
+          [tabId]: { ...runtime, lastAccessedAt: nowMs(), isDeferred: false },
         },
         persistVersion: state.persistVersion + 1,
       };
@@ -59,12 +61,12 @@ export const createActivateSlice: StateCreator<
   },
   loadIfDeferred: (tabId) => {
     set((state) => {
-      const tab = state.tabs[tabId];
-      if (!tab || !tab.isDeferred) return state;
+      const runtime = state.tabRuntime[tabId];
+      if (!state.tabs[tabId] || !runtime?.isDeferred) return state;
       return {
-        tabs: {
-          ...state.tabs,
-          [tabId]: { ...tab, isDeferred: false },
+        tabRuntime: {
+          ...state.tabRuntime,
+          [tabId]: { ...runtime, isDeferred: false },
         },
       };
     });
@@ -75,35 +77,37 @@ export const createActivateSlice: StateCreator<
       const targetTab = state.tabs[tabId];
       if (!targetTab) return state;
       const targetPath = targetTab.path;
+      const currentRuntime = state.tabRuntime[tabId] ?? DEFAULT_TAB_RUNTIME;
       if (!targetPath) {
-        if (targetTab.isDirty === isDirty) return state;
+        if (currentRuntime.isDirty === isDirty) return state;
         return {
-          tabs: {
-            ...state.tabs,
-            [tabId]: { ...targetTab, isDirty },
+          tabRuntime: {
+            ...state.tabRuntime,
+            [tabId]: { ...currentRuntime, isDirty },
           },
         };
       }
       let changed = false;
-      const nextTabs = { ...state.tabs };
+      const nextRuntime = { ...state.tabRuntime };
       for (const [id, tab] of Object.entries(state.tabs)) {
-        if (tab.path === targetPath && tab.isDirty !== isDirty) {
-          nextTabs[id] = { ...tab, isDirty };
+        const runtime = state.tabRuntime[id] ?? DEFAULT_TAB_RUNTIME;
+        if (tab.path === targetPath && runtime.isDirty !== isDirty) {
+          nextRuntime[id] = { ...runtime, isDirty };
           changed = true;
         }
       }
-      return changed ? { tabs: nextTabs } : state;
+      return changed ? { tabRuntime: nextRuntime } : state;
     });
   },
 
   clearRenameOnOpen: (tabId) => {
     set((state) => {
-      const targetTab = state.tabs[tabId];
-      if (!targetTab?.renameOnOpen) return state;
+      const targetRuntime = state.tabRuntime[tabId];
+      if (!state.tabs[tabId] || !targetRuntime?.renameOnOpen) return state;
       return {
-        tabs: {
-          ...state.tabs,
-          [tabId]: { ...targetTab, renameOnOpen: undefined },
+        tabRuntime: {
+          ...state.tabRuntime,
+          [tabId]: { ...targetRuntime, renameOnOpen: undefined },
         },
       };
     });

@@ -40,6 +40,7 @@ import type { FileResult } from "./types/FileResult";
 import type { FinalizeDeletePathsArgs } from "./types/FinalizeDeletePathsArgs";
 import type { FolderBaseState } from "./types/FolderBaseState";
 import type { FolderBaseStatePatch } from "./types/FolderBaseStatePatch";
+import type { GetVaultTreeArgs } from "./types/GetVaultTreeArgs";
 import type { IdArgs } from "./types/IdArgs";
 import type { JsonValue } from "./types/JsonValue";
 import type { KanbanBoard } from "./types/KanbanBoard";
@@ -53,6 +54,7 @@ import type { NormalizePasteArgs } from "./types/NormalizePasteArgs";
 import type { NormalizePasteResult } from "./types/NormalizePasteResult";
 import type { ObsidianImportStatus } from "./types/ObsidianImportStatus";
 import type { OpenDailyNoteArgs } from "./types/OpenDailyNoteArgs";
+import type { OpenNoteBundleResult } from "./types/OpenNoteBundleResult";
 import type { OpenNoteResult } from "./types/OpenNoteResult";
 import type { OutgoingLink } from "./types/OutgoingLink";
 import type { OutgoingUnlinkedMatch } from "./types/OutgoingUnlinkedMatch";
@@ -85,13 +87,13 @@ import type { SaveBaseResult } from "./types/SaveBaseResult";
 import type { SaveCalendarArgs } from "./types/SaveCalendarArgs";
 import type { SaveConflictCopyResult } from "./types/SaveConflictCopyResult";
 import type { SaveDrawingArgs } from "./types/SaveDrawingArgs";
-import type { SaveFileMementoArgs } from "./types/SaveFileMementoArgs";
+import type { SaveFileViewStateArgs } from "./types/SaveFileViewStateArgs";
 import type { SaveKanbanArgs } from "./types/SaveKanbanArgs";
 import type { SaveNamedWorkspaceArgs } from "./types/SaveNamedWorkspaceArgs";
 import type { SaveNoteArgs } from "./types/SaveNoteArgs";
 import type { SaveNoteResult } from "./types/SaveNoteResult";
 import type { SaveNoteWithRevArgs } from "./types/SaveNoteWithRevArgs";
-import type { SaveWorkspaceSnapshotArgs } from "./types/SaveWorkspaceSnapshotArgs";
+import type { SaveWorkspaceStateArgs } from "./types/SaveWorkspaceStateArgs";
 import type { SearchContentArgs } from "./types/SearchContentArgs";
 import type { SearchContentResult } from "./types/SearchContentResult";
 import type { SearchFilesArgs } from "./types/SearchFilesArgs";
@@ -153,7 +155,7 @@ export interface CoreEndpoints {
   get_backlinks: { args: PathArgs; result: Array<BacklinkContext> };
   get_clock_anchor: { args: EmptyArgs; result: ClockAnchor };
   get_default_vault_parent: { args: EmptyArgs; result: string | null };
-  get_file_memento: { args: PathArgs; result: JsonValue | null };
+  get_file_view_state: { args: PathArgs; result: string | null };
   get_outgoing_links: { args: PathArgs; result: Array<OutgoingLink> };
   get_outgoing_unlinked_mentions: { args: PathArgs; result: Array<OutgoingUnlinkedMatch> };
   get_recovery_version: { args: RecoveryVersionArgs; result: string | null };
@@ -187,6 +189,7 @@ export interface CoreEndpoints {
   open_canvas: { args: PathArgs; result: string };
   open_daily_note: { args: OpenDailyNoteArgs; result: CreateNoteResult };
   open_note: { args: PathArgs; result: string };
+  open_note_bundle: { args: PathArgs; result: OpenNoteBundleResult };
   open_note_with_rev: { args: PathArgs; result: OpenNoteResult };
   open_vault: { args: PathArgs; result: BootResult };
   parse_calendar_content: { args: ContentArgs; result: CalendarModel };
@@ -224,14 +227,14 @@ export interface CoreEndpoints {
   save_canvas: { args: SaveNoteArgs; result: void };
   save_conflict_copy: { args: SaveNoteArgs; result: SaveConflictCopyResult };
   save_drawing: { args: SaveDrawingArgs; result: void };
-  save_file_memento: { args: SaveFileMementoArgs; result: void };
+  save_file_view_state: { args: SaveFileViewStateArgs; result: void };
   save_folder_as_base: { args: PathArgs; result: SaveBaseResult };
   save_hotkeys: { args: BookmarksArgs; result: void };
   save_kanban: { args: SaveKanbanArgs; result: void };
   save_named_workspace: { args: SaveNamedWorkspaceArgs; result: void };
   save_note: { args: SaveNoteArgs; result: string };
   save_note_with_rev: { args: SaveNoteWithRevArgs; result: SaveNoteResult };
-  save_workspace_snapshot: { args: SaveWorkspaceSnapshotArgs; result: SuccessResult };
+  save_workspace_state: { args: SaveWorkspaceStateArgs; result: SuccessResult };
   search_content: { args: SearchContentArgs; result: SearchContentResult };
   search_files: { args: SearchFilesArgs; result: Array<FileResult> };
   serialize_drawing: { args: SerializeDrawingArgs; result: string };
@@ -254,7 +257,7 @@ export type QueryEndpoint = keyof CoreEndpoints;
 
 export interface BulkEndpoints {
   get_graph: { args: EmptyArgs; result: Uint8Array };
-  get_vault_tree: { args: EmptyArgs; result: Uint8Array };
+  get_vault_tree: { args: GetVaultTreeArgs; result: Uint8Array };
 }
 
 export type BulkEndpoint = keyof BulkEndpoints;

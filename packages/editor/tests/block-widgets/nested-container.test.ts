@@ -17,7 +17,6 @@ import {
   forceCompleteParse,
 } from "../_helpers/force-complete-parse";
 import { buildPreviewState } from "../../src/preview/collector";
-import { setMermaidVaultTrust } from "../../src/block-widgets/mermaid-widget";
 import type { BlockSource } from "../../src/block-widgets/registry";
 import type { QueryResult } from "../../src/block-widgets/query-types";
 import type { EditorConfig } from "../../src/types";
@@ -107,20 +106,9 @@ function commitTableCell(
   cell!.dispatchEvent(new FocusEvent("blur"));
 }
 
-beforeEach(() => {
-  // Mermaid renders a trust banner (no diagram) in an untrusted vault.
-  const store = new Map<string, string>();
-  vi.stubGlobal("localStorage", {
-    getItem: (key: string) => store.get(key) ?? null,
-    setItem: (key: string, value: string) => void store.set(key, String(value)),
-    removeItem: (key: string) => void store.delete(key),
-    clear: () => void store.clear(),
-  });
-  setMermaidVaultTrust(true);
-});
+beforeEach(() => {});
 
 afterEach(() => {
-  setMermaidVaultTrust(false);
   vi.unstubAllGlobals();
 });
 

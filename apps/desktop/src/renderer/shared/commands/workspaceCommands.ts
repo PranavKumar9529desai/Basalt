@@ -4,7 +4,7 @@ import {
 } from "@workspace/commands";
 import { isNotePath } from "@workspace/utils";
 import { useBookmarksStore } from "../../features/bookmarks";
-import { useGraphControlsStore } from "../../features/graph";
+import { graphLeafRegistry } from "../../features/graph";
 import { adjacentPane, findLeaf, useTabsStore } from "../../features/tabs";
 import { useSearchStore } from "../../features/search";
 import { useVaultModalStore } from "../../features/vault";
@@ -162,10 +162,23 @@ export function workspaceCommandDeclarations(): CommandDeclaration[] {
       action: () => {
         const path = activeNotePath();
         if (!path) return;
-        useGraphControlsStore.getState().setLocalRoot(path);
-        useGraphControlsStore.getState().setLocal(true);
-        useGraphControlsStore.getState().setPendingLocalRoot(path);
-        useTabsStore.getState().openView("graph", { title: "Graph" });
+        useTabsStore.getState().openView("graph", {
+          title: "Graph",
+          viewState: { type: "graph", local: true, localRoot: path },
+          mode: "new-tab",
+        });
+      },
+    }),
+    commandDeclaration("graph:animate", {
+      available: () => graphLeafRegistry.get(resolveActiveTab()?.id) !== undefined,
+      action: () => {
+        graphLeafRegistry.get(resolveActiveTab()?.id)?.startProgression();
+      },
+    }),
+    commandDeclaration("graph:animate:radial", {
+      available: () => graphLeafRegistry.get(resolveActiveTab()?.id) !== undefined,
+      action: () => {
+        graphLeafRegistry.get(resolveActiveTab()?.id)?.startRadialProgression();
       },
     }),
     commandDeclaration("editor:toggle-view-mode", {

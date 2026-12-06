@@ -93,7 +93,7 @@ vi.mock("../../features/tags", () => ({
   },
 }));
 
-vi.mock("../../features/backlinks", () => ({
+vi.mock("../stores/backlinksStore", () => ({
   useBacklinksStore: {
     getState: () => ({
       apply: stores.applyLinks,
@@ -103,7 +103,7 @@ vi.mock("../../features/backlinks", () => ({
   },
 }));
 
-vi.mock("../../features/outgoing-links", () => ({
+vi.mock("../stores/outgoingLinksStore", () => ({
   useOutgoingLinksStore: {
     getState: () => ({
       apply: stores.applyOutgoing,

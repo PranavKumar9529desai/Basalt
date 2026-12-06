@@ -1,6 +1,6 @@
 import { Fragment, useRef } from "react";
 import type { ReactNode } from "react";
-import type { PaneId, TabId, TabModel } from "../types";
+import type { PaneId, TabId, TabWithRuntime } from "../types";
 import { useSlidingTabs } from "../hooks/useSlidingTabs";
 import { StackedTabSpine } from "./StackedTabSpine";
 
@@ -8,8 +8,8 @@ interface StackedTabsContainerProps {
   paneId: PaneId;
   tabIds: TabId[];
   activeTabId: TabId | null;
-  tabs: Record<TabId, TabModel>;
-  renderTab: (tab: TabModel, activeTabId: TabId | null) => ReactNode;
+  tabs: Record<TabId, TabWithRuntime>;
+  renderTab: (tab: TabWithRuntime, activeTabId: TabId | null) => ReactNode;
   onSelectTab: (tabId: TabId) => void;
   onCloseTab: (tabId: TabId) => void;
   header?: ReactNode;

@@ -60,6 +60,7 @@ struct ClassifiedBatch {
     removals: Vec<String>,
     asset_upserts: Vec<(String, PathBuf)>,
     asset_removals: Vec<String>,
+    dir_upserts: Vec<String>,
     plugin_events: Vec<(String, String)>,
     needs_tree_refresh: bool,
 }
@@ -72,6 +73,7 @@ fn classify_batch_paths(
     let mut removals = Vec::new();
     let mut asset_upserts = Vec::new();
     let mut asset_removals = Vec::new();
+    let mut dir_upserts = Vec::new();
     let mut plugin_events = Vec::new();
     let mut needs_tree_refresh = false;
 
@@ -89,7 +91,9 @@ fn classify_batch_paths(
         }
 
         let exists = abs_path.exists();
-        if is_searchable_path(Path::new(path_str)) {
+        if exists && abs_path.is_dir() {
+            dir_upserts.push(path_str.to_string());
+        } else if is_searchable_path(Path::new(path_str)) {
             if exists {
                 upsert_paths.push(path_str.to_string());
             } else {
@@ -121,6 +125,7 @@ fn classify_batch_paths(
         removals,
         asset_upserts,
         asset_removals,
+        dir_upserts,
         plugin_events,
         needs_tree_refresh,
     }
@@ -138,6 +143,7 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
 
     let has_notes = !prepared_notes.is_empty() || !classified.removals.is_empty();
     let has_assets = !classified.asset_upserts.is_empty() || !classified.asset_removals.is_empty();
+    let has_dirs = !classified.dir_upserts.is_empty();
 
     // Per-note relevance, captured before the vault is mutated. A batch-wide
     // flag would mark every note as a tag/link change when one note changed.
@@ -161,11 +167,14 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
     };
     let links_changed = note_deltas.iter().any(|delta| delta.2);
 
-    if has_notes || has_assets {
+    if has_notes || has_assets || has_dirs {
         {
             let mut vault = ctx.write_state.vault.write();
             let _app_guard = ctx.change_publisher.suspend_app();
             vault.begin_note_batch();
+            for dir in &classified.dir_upserts {
+                vault.add_empty_dir(dir);
+            }
             for note in &mut prepared_notes {
                 let meta = note.take_resolved_metadata(vault.frontmatter_pool_mut());
                 if note.mtime.is_some() || note.ctime.is_some() {
@@ -175,6 +184,15 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             }
             for path in &classified.removals {
                 vault.remove_note(path);
+                if let Some(parent) = std::path::Path::new(path)
+                    .parent()
+                    .and_then(|p| p.to_str())
+                    .filter(|p| !p.is_empty())
+                {
+                    if ctx.write_state.vault_path.join(parent).is_dir() {
+                        vault.add_empty_dir(parent);
+                    }
+                }
             }
             for (_rel_path, abs_path) in &classified.asset_upserts {
                 if let Some(info) =
@@ -185,6 +203,16 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             }
             for path in &classified.asset_removals {
                 vault.remove_asset(path);
+                vault.remove_empty_dir_prefix(path);
+                if let Some(parent) = std::path::Path::new(path)
+                    .parent()
+                    .and_then(|p| p.to_str())
+                    .filter(|p| !p.is_empty())
+                {
+                    if ctx.write_state.vault_path.join(parent).is_dir() {
+                        vault.add_empty_dir(parent);
+                    }
+                }
             }
             vault.end_note_batch();
             // Late replay. Notes are applied before asset rows in this batch,
@@ -204,6 +232,25 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             }
             for path in &classified.removals {
                 ctx.write_state.body_cache.invalidate(path);
+            }
+            ctx.write_state
+                .body_revision
+                .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        }
+        if !classified.removals.is_empty() || !classified.asset_removals.is_empty() {
+            if let Some(db) = ctx.write_state.workspace_db.read().clone() {
+                let mut removed_paths =
+                    Vec::with_capacity(classified.removals.len() + classified.asset_removals.len());
+                removed_paths.extend(classified.removals.iter().cloned());
+                removed_paths.extend(classified.asset_removals.iter().cloned());
+                if let Err(error) = db.delete_file_view_states(&removed_paths) {
+                    eprintln!("[view_state] failed to evict watcher removals: {error}");
+                }
+                for path in &classified.asset_removals {
+                    if let Err(error) = db.delete_file_view_state_prefix(path) {
+                        eprintln!("[view_state] failed to evict removed prefix {path}: {error}");
+                    }
+                }
             }
         }
         if has_notes {
@@ -295,6 +342,18 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             structural: false,
         });
     }
+    for dir in &classified.dir_upserts {
+        changes.push(basalt_types::VaultChange {
+            path: dir.clone(),
+            old_path: None,
+            kind: basalt_types::VaultChangeKind::Created,
+            mtime: None,
+            tags_changed: false,
+            links_changed: false,
+            assets_changed: false,
+            structural: true,
+        });
+    }
     for path in &classified.asset_removals {
         changes.push(basalt_types::VaultChange {
             path: path.clone(),
@@ -304,7 +363,7 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             tags_changed: false,
             links_changed: false,
             assets_changed: true,
-            structural: false,
+            structural: true,
         });
     }
     ctx.change_publisher.record_external(changes);

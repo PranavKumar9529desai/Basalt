@@ -15,22 +15,48 @@ pub fn get_workspace_snapshot(state: &AppState) -> AppResult<WorkspaceSnapshot> 
     Ok(db.load_snapshot_or_recover()?)
 }
 
-pub fn save_workspace_snapshot(
+fn resolve_workspace_db_for_write(state: &AppState) -> AppResult<(String, crate::workspace::WorkspaceDb)> {
+    let vault_path = state.vault_path_str().ok_or(AppError::NoVault)?;
+    let db = match state.current_workspace_db() {
+        Some(db) => db,
+        None => {
+            state.install_workspace_db(&vault_path)?;
+            state
+                .current_workspace_db()
+                .ok_or_else(|| AppError::Other("workspace database unavailable".to_string()))?
+        }
+    };
+    Ok((vault_path, db))
+}
+
+pub async fn save_workspace_state(
     state: &AppState,
-    args: crate::commands::args::SaveWorkspaceSnapshotArgs,
+    args: crate::commands::args::SaveWorkspaceStateArgs,
 ) -> AppResult<crate::commands::args::SuccessResult> {
-    save_workspace_snapshot_with_durability(args.snapshot, args.immediate, state)?;
+    let (vault_path, db) = resolve_workspace_db_for_write(state)?;
+    tokio::task::spawn_blocking(move || {
+        save_workspace_state_impl(
+            &vault_path,
+            &db,
+            args.snapshot,
+            args.file_view_states,
+            args.immediate,
+        )
+    })
+    .await
+    .map_err(|e| AppError::Other(format!("save_workspace_state task failed: {e}")))??;
     Ok(crate::commands::args::SuccessResult { success: true })
 }
 
-pub fn save_workspace_snapshot_with_durability(
+pub fn save_workspace_state_impl(
+    vault_path: &str,
+    db: &crate::workspace::WorkspaceDb,
     mut snapshot: WorkspaceSnapshot,
+    file_view_states: Vec<crate::commands::args::FileViewStateEntry>,
     immediate: bool,
-    state: &AppState,
 ) -> AppResult<()> {
-    let vault_path = state.vault_path_str().ok_or(AppError::NoVault)?;
+    let vault_p = Path::new(vault_path);
 
-    let vault_p = Path::new(&vault_path);
     if let Some(tabs) = &mut snapshot.tabs {
         for tab in &mut tabs.tabs {
             crate::workspace::normalize_workspace_paths(vault_p, tab);
@@ -47,56 +73,37 @@ pub fn save_workspace_snapshot_with_durability(
             crate::workspace::normalize_workspace_paths(vault_p, value);
         }
     }
-    for graph_state in snapshot.graph_states.values_mut() {
-        if let Some(local_root) = &mut graph_state.local_root {
-            crate::workspace::normalize_workspace_path(vault_p, local_root);
-        }
-    }
     for path in &mut snapshot.recent_files {
         crate::workspace::normalize_workspace_path(vault_p, path);
     }
 
-    let db = match state.current_workspace_db() {
-        Some(db) => db,
-        None => {
-            state.install_workspace_db(&vault_path)?;
-            state
-                .current_workspace_db()
-                .ok_or_else(|| AppError::Other("workspace database unavailable".to_string()))?
-        }
-    };
-    db.save_snapshot_with_durability(&snapshot, immediate)?;
+    let mut normalized_view_states = Vec::with_capacity(file_view_states.len());
+    for mut entry in file_view_states {
+        crate::workspace::normalize_workspace_path(vault_p, &mut entry.path);
+        normalized_view_states.push((entry.path, entry.state.into_bytes()));
+    }
+
+    db.save_workspace_state(&snapshot, &normalized_view_states, immediate)?;
     Ok(())
 }
 
-pub fn save_file_memento(
+pub async fn save_file_view_state(
     path: String,
-    memento: serde_json::Value,
+    view_state: String,
     state: &AppState,
 ) -> AppResult<()> {
-    let vault_path = state.vault_path_str().ok_or(AppError::NoVault)?;
-    let mut normalized_path = path;
-    crate::workspace::normalize_workspace_path(Path::new(&vault_path), &mut normalized_path);
-
-    let db = match state.current_workspace_db() {
-        Some(db) => db,
-        None => {
-            state.install_workspace_db(&vault_path)?;
-            state
-                .current_workspace_db()
-                .ok_or_else(|| AppError::Other("workspace database unavailable".to_string()))?
-        }
-    };
-    let encoded = serde_json::to_vec(&memento).map_err(|e| AppError::Other(e.to_string()))?;
-    db.save_file_memento(&normalized_path, &encoded)
-        .map_err(|e| AppError::Other(e.to_string()))?;
-    Ok(())
+    let (vault_path, db) = resolve_workspace_db_for_write(state)?;
+    tokio::task::spawn_blocking(move || {
+        let mut normalized_path = path;
+        crate::workspace::normalize_workspace_path(Path::new(&vault_path), &mut normalized_path);
+        db.save_file_view_state(&normalized_path, view_state.as_bytes())
+            .map_err(|e| AppError::Other(e.to_string()))
+    })
+    .await
+    .map_err(|e| AppError::Other(format!("save_file_view_state task failed: {e}")))?
 }
 
-pub fn get_file_memento(
-    path: String,
-    state: &AppState,
-) -> AppResult<Option<serde_json::Value>> {
+pub fn get_file_view_state(path: String, state: &AppState) -> AppResult<Option<String>> {
     let vault_path = state.vault_path_str().ok_or(AppError::NoVault)?;
     let mut normalized_path = path;
     crate::workspace::normalize_workspace_path(Path::new(&vault_path), &mut normalized_path);
@@ -106,14 +113,14 @@ pub fn get_file_memento(
         None => open_workspace_db(&vault_path)?,
     };
     let Some(bytes) = db
-        .get_file_memento(&normalized_path)
+        .get_file_view_state(&normalized_path)
         .map_err(|e| AppError::Other(e.to_string()))?
     else {
         return Ok(None);
     };
-    let val: serde_json::Value =
-        serde_json::from_slice(&bytes).map_err(|e| AppError::Other(e.to_string()))?;
-    Ok(Some(val))
+    let raw = String::from_utf8(bytes.to_vec())
+        .map_err(|e| AppError::Other(format!("invalid UTF-8 in file view state: {e}")))?;
+    Ok(Some(raw))
 }
 
 pub fn save_named_workspace(
