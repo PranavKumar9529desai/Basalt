@@ -55,7 +55,7 @@ export class EditorViewStateAdapter {
     let anchorLine = 1;
     let anchorOffset = 0;
 
-    if (view.scrollDOM && doc.lines > 0) {
+    if (view.scrollDOM && doc.lines > 0 && scrollTop > 0) {
       try {
         const topBlock = view.lineBlockAtHeight(scrollTop);
         const line = doc.lineAt(

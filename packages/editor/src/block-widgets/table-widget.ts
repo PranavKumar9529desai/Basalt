@@ -1,3 +1,4 @@
+import type { BlockUi } from "./contract";
 import type { BlockSource, BlockWidgetSpec } from "./registry";
 import { internalBlockCapabilities } from "./registry";
 import { insertRowBelow, updateCellText } from "../tables/rows";
@@ -48,6 +49,25 @@ interface ParsedTable {
 const tableParseCache = createBoundedCache<ParsedTable>(256, {
   contentKeyed: true,
 });
+
+interface CachedTableDom {
+  el: HTMLElement;
+  host: BlockUi<unknown>["host"];
+  rebind: (nextSource: BlockSource, nextUi: BlockUi<unknown>) => void;
+  update: (nextSource: BlockSource) => void;
+}
+
+const TABLE_DOM_CACHE_LIMIT = 24;
+const tableDomCache = new Map<string, CachedTableDom>();
+
+function cacheTableDom(key: string, entry: CachedTableDom): void {
+  if (tableDomCache.has(key)) tableDomCache.delete(key);
+  tableDomCache.set(key, entry);
+  if (tableDomCache.size > TABLE_DOM_CACHE_LIMIT) {
+    const oldest = tableDomCache.keys().next().value;
+    if (oldest !== undefined) tableDomCache.delete(oldest);
+  }
+}
 
 function tableModel(source: BlockSource): TableBlockModel | null {
   const raw = source.content;
@@ -102,23 +122,37 @@ export const tableBlockSpec: BlockWidgetSpec = {
   reveal: "never",
   theme: [TABLE_BLOCK_THEME, tableRawModeField],
   mount: (source, ui) => {
+    const cacheKey = `${source.mode}\0${source.prefix}\0${source.content}`;
+    if (!pendingTableFocus) {
+      const cached = tableDomCache.get(cacheKey);
+      if (cached && !cached.el.isConnected && cached.host === ui.host) {
+        tableDomCache.delete(cacheKey);
+        tableDomCache.set(cacheKey, cached);
+        cached.rebind(source, ui);
+        return {
+          el: cached.el,
+          update: cached.update,
+        };
+      }
+    }
+
     const model = tableModel(source);
     const wrapper = document.createElement("div");
     wrapper.className = "cm-table-block";
     if (!model) return { el: wrapper };
 
-    const capabilities = internalBlockCapabilities(ui);
-    // The table text is unchanged under DOM reuse, so the block length is a
-    // constant; the kernel maps it to the live absolute span.
-    const blockLength = source.to - source.from;
+    let activeSource = source;
+    let activeUi = ui;
+    const capabilities = { ...internalBlockCapabilities(ui) };
     const commit = (nextTableText: string): void => {
+      const blockLength = activeSource.to - activeSource.from;
       let to = blockLength;
       let content = nextTableText;
       // One line beyond the span, read through the kernel's capability. The
       // TBLFM comment is a continuation line inside a container (`> <!-- …`),
-      // so project it before matching and re-prefix it through `source.write`.
-      const nextLine = ui.lineAt(blockLength + 1);
-      const nextText = projectLine(source.prefix, nextLine.text);
+      // so project it before matching and re-prefix it through `activeSource.write`.
+      const nextLine = activeUi.lineAt(blockLength + 1);
+      const nextText = projectLine(activeSource.prefix, nextLine.text);
       if (/^\s*<!--\s*TBLFM:/.test(nextText)) {
         const evaluated = evaluateTableFormulas(
           `${nextTableText}\n${nextText}`,
@@ -128,7 +162,7 @@ export const tableBlockSpec: BlockWidgetSpec = {
           content = evaluated.text;
         }
       }
-      ui.edit({ from: 0, to, insert: source.write(content) });
+      activeUi.edit({ from: 0, to, insert: activeSource.write(content) });
     };
 
     const cbs: TableRenderCallbacks = {
@@ -221,13 +255,27 @@ export const tableBlockSpec: BlockWidgetSpec = {
       }, 10);
     }
 
+    const update = (nextSource: BlockSource) => {
+      // Same content ⇒ same DOM; only the span moved.
+      activeSource = nextSource;
+      model.from = nextSource.from;
+      model.to = nextSource.to;
+    };
+
+    cacheTableDom(cacheKey, {
+      el: wrapper,
+      host: ui.host,
+      rebind(nextSource, nextUi) {
+        activeUi = nextUi;
+        Object.assign(capabilities, internalBlockCapabilities(nextUi));
+        update(nextSource);
+      },
+      update,
+    });
+
     return {
       el: wrapper,
-      update(nextSource) {
-        // Same content ⇒ same DOM; only the span moved.
-        model.from = nextSource.from;
-        model.to = nextSource.to;
-      },
+      update,
     };
   },
 };
