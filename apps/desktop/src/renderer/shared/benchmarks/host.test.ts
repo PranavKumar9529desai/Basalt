@@ -37,6 +37,22 @@ describe("settleBenchHost", () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it("falls back when requestAnimationFrame is suppressed by the compositor", async () => {
+    vi.useFakeTimers();
+    const cancel = vi.fn();
+    vi.stubGlobal("requestAnimationFrame", () => 42);
+    vi.stubGlobal("cancelAnimationFrame", cancel);
+    try {
+      const pending = settleBenchHost();
+      await vi.advanceTimersByTimeAsync(200);
+      await pending;
+      expect(cancel).toHaveBeenCalledWith(42);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe("DesktopBenchHost", () => {

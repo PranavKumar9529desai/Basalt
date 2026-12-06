@@ -17,6 +17,16 @@ const value = (name: string): string | undefined => {
   return i >= 0 ? argv[i + 1] : undefined;
 };
 
+const values = (name: string): string[] => {
+  const out: string[] = [];
+  for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i] === `--${name}` && argv[i + 1] !== undefined) {
+      out.push(argv[i + 1]!);
+    }
+  }
+  return out;
+};
+
 /** Fail before launch when a stale app still owns the CDP port. Otherwise
  *  the packaged app silently loses the DevTools bind, the runner attaches to
  *  the stale process, and `runBench` waits forever. */
@@ -38,6 +48,7 @@ function assertPortFree(port: number): Promise<void> {
 }
 
 const surface = value("bench") ?? "all";
+const tiers = values("tier");
 const label = value("label") ?? `prod-${surface}`;
 const timeout = Number(value("timeout") ?? 3_600_000);
 const port = Number(value("port") ?? 9222);
@@ -57,10 +68,20 @@ mkdirSync(tmp, { recursive: true });
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 env.TMPDIR = tmp;
-env.WAYLAND_DISPLAY = env.WAYLAND_DISPLAY ?? "wayland-1";
-env.XDG_SESSION_TYPE = env.XDG_SESSION_TYPE ?? "wayland";
-env.ELECTRON_OZONE_PLATFORM_HINT =
-  env.ELECTRON_OZONE_PLATFORM_HINT ?? "wayland";
+// Native Wayland suppresses `wl_surface.frame` on unfocused/off-screen windows,
+// stalling `requestAnimationFrame` in `settleBenchHost` and `frame()`. Prefer
+// XWayland (`x11`) whenever `DISPLAY` is available unless explicitly overridden.
+if (env.DISPLAY) {
+  env.ELECTRON_OZONE_PLATFORM_HINT = env.ELECTRON_OZONE_PLATFORM_HINT ?? "x11";
+  if (env.ELECTRON_OZONE_PLATFORM_HINT === "x11") {
+    env.XDG_SESSION_TYPE = "x11";
+  }
+} else {
+  env.WAYLAND_DISPLAY = env.WAYLAND_DISPLAY ?? "wayland-1";
+  env.XDG_SESSION_TYPE = env.XDG_SESSION_TYPE ?? "wayland";
+  env.ELECTRON_OZONE_PLATFORM_HINT =
+    env.ELECTRON_OZONE_PLATFORM_HINT ?? "wayland";
+}
 
 const args = [
   resolve(root, "scripts/bench/memory-attribution.ts"),
@@ -70,10 +91,11 @@ const args = [
   "--arg", "--no-sandbox",
   "--arg", `--remote-debugging-port=${port}`,
   "--port", String(port),
-  "--env", `WAYLAND_DISPLAY=${env.WAYLAND_DISPLAY}`,
-  "--env", `XDG_SESSION_TYPE=${env.XDG_SESSION_TYPE}`,
+  ...(env.WAYLAND_DISPLAY ? ["--env", `WAYLAND_DISPLAY=${env.WAYLAND_DISPLAY}`] : []),
+  ...(env.XDG_SESSION_TYPE ? ["--env", `XDG_SESSION_TYPE=${env.XDG_SESSION_TYPE}`] : []),
   "--env", `ELECTRON_OZONE_PLATFORM_HINT=${env.ELECTRON_OZONE_PLATFORM_HINT}`,
   "--bench", surface,
+  ...tiers.flatMap((tier) => ["--tier", tier]),
   "--report-file", reportFile,
   "--out", out,
   "--wait-log", String.raw`^\[index\] complete$`,

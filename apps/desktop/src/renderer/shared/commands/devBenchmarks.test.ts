@@ -175,4 +175,15 @@ describe("runBenchSuite", () => {
     expect(commandService.isAvailable("dev:bench:alpha")).toBe(true);
     expect(commandService.isAvailable("dev:bench:boom")).toBe(true);
   });
+
+  it("supports window.runBench('all') and throws on unknown surface ids", async () => {
+    const runBench = (window as unknown as { runBench?: (id: string) => void }).runBench;
+    expect(typeof runBench).toBe("function");
+    expect(() => runBench?.("missing-surface")).toThrow("Unknown benchmark surface: missing-surface");
+
+    runBench?.("all");
+    await vi.waitFor(() => {
+      expect(reports().has("benchmarks-summary.md")).toBe(true);
+    });
+  });
 });

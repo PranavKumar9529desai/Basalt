@@ -65,6 +65,7 @@ type Cli = {
   settle: number;
   seconds: number;
   bench: string | null;
+  tiers: string[];
   /** Milliseconds to wait for a slow suite (canvas is >900 s at 1000 cards). */
   benchTimeoutMs: number;
   /** Report file watched for completion; the summary unless a surface writes its own. */
@@ -91,6 +92,15 @@ function parseCli(): Cli {
   const get = (name: string): string | undefined => {
     const i = argv.indexOf(`--${name}`);
     return i >= 0 ? argv[i + 1] : undefined;
+  };
+  const getAll = (name: string): string[] => {
+    const out: string[] = [];
+    for (let i = 0; i < argv.length; i += 1) {
+      if (argv[i] === `--${name}` && argv[i + 1] !== undefined) {
+        out.push(argv[i + 1]!);
+      }
+    }
+    return out;
   };
   const vault = get("vault");
   if (!vault) throw new Error("--vault is required");
@@ -124,6 +134,7 @@ function parseCli(): Cli {
     settle: Number(get("settle") ?? 4),
     seconds: Number(get("seconds") ?? 5),
     bench: get("bench") ?? null,
+    tiers: getAll("tier"),
     benchTimeoutMs: Number(get("bench-timeout") ?? 900_000),
     reportFile: get("report-file") ?? DEFAULT_REPORT_FILE,
     gc: !argv.includes("--no-gc"),
@@ -495,13 +506,29 @@ async function main() {
   // children. Inherited here it boots Electron as plain Node, where `app` is
   // undefined and the renderer never starts. agent:dev sanitizes it too.
   delete env.ELECTRON_RUN_AS_NODE;
+  // Native Wayland compositors gate `wl_surface.frame` on window visibility/focus,
+  // stalling `requestAnimationFrame` in `settleBenchHost` and `frame()` even with
+  // `--disable-background-timer-throttling`. Prefer XWayland/X11 when `DISPLAY`
+  // is present unless the caller explicitly pinned `wayland` or `--ozone-platform`.
+  const spawnArgs = [...cli.args];
+  if (
+    cli.antiThrottle &&
+    process.platform === "linux" &&
+    env.DISPLAY &&
+    env.ELECTRON_OZONE_PLATFORM_HINT !== "wayland" &&
+    !spawnArgs.some((a) => a.startsWith("--ozone-platform"))
+  ) {
+    env.ELECTRON_OZONE_PLATFORM_HINT = "x11";
+    env.XDG_SESSION_TYPE = "x11";
+    spawnArgs.push("--ozone-platform=x11");
+  }
   // Derive the watched path from the app's own report directory and reject a
   // disagreeing override before launch — otherwise a finished report is
   // mistaken for a watchdog timeout.
   const watchedPath = join(assertReportDirConsistent(env), cli.reportFile);
   const appLog = join(outDir, "app.log");
   const appLogFd = openSync(appLog, "w");
-  const proc = Bun.spawn([cli.binary, ...cli.args], {
+  const proc = Bun.spawn([cli.binary, ...spawnArgs], {
     env,
     cwd: resolve("."),
     detached: true,
@@ -564,8 +591,10 @@ async function main() {
       );
       if (!binaryHasBench) throw new Error("runBench missing: build with VITE_BENCH=1");
       console.log(`[memory] starting bench:${cli.bench}`);
+      const benchOpts =
+        cli.tiers.length > 0 ? `, ${JSON.stringify({ tierFilter: cli.tiers })}` : "";
       const benchStarted = cdp.evaluate(
-        `window.runBench(${JSON.stringify(cli.bench)})`,
+        `window.runBench(${JSON.stringify(cli.bench)}${benchOpts})`,
       );
       // `bench-timeout` used to apply only after `runBench` resolved, so a
       // dead app or a stuck suite hung the runner forever. Race the evaluate

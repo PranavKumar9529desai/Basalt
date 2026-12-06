@@ -17,7 +17,24 @@ export interface DesktopBenchHostOptions {
 function nextFrame(): Promise<void> {
   return new Promise<void>((resolve) => {
     if (typeof requestAnimationFrame === "function") {
-      requestAnimationFrame(() => resolve());
+      let settled = false;
+      let id = 0;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve();
+      };
+      // Wayland / unmapped windows can suppress `wl_surface.frame` callbacks
+      // even with `--disable-background-timer-throttling`; bound the settle
+      // wait so `onSessionStart` and `quiesce` cannot deadlock.
+      const timer = setTimeout(() => {
+        if (typeof cancelAnimationFrame === "function") {
+          cancelAnimationFrame(id);
+        }
+        done();
+      }, 100);
+      id = requestAnimationFrame(done);
     } else {
       setTimeout(resolve, 0);
     }

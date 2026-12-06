@@ -433,15 +433,16 @@ export function devBenchmarkCommandDeclarations(): CommandDeclaration[] {
       runBench?: (id: string, opts?: { tierFilter?: readonly string[] }) => void;
     }
   ).runBench = (id: string, opts?: { tierFilter?: readonly string[] }) => {
-    const entry = getBenchmarks().find((e) => e.id === id);
-    if (entry) {
-      guard(() =>
-        runBenchSuite([entry], {
-          writeSummary: true,
-          ...(opts?.tierFilter ? { tierFilter: opts.tierFilter } : {}),
-        }),
-      );
+    const suite = id === "all" ? getBenchmarks() : getBenchmarks().filter((e) => e.id === id);
+    if (suite.length === 0) {
+      throw new Error(`Unknown benchmark surface: ${id}`);
     }
+    guard(() =>
+      runBenchSuite(suite, {
+        writeSummary: true,
+        ...(opts?.tierFilter ? { tierFilter: opts.tierFilter } : {}),
+      }),
+    );
   };
 
   reg("dev:bench:all", () => {
