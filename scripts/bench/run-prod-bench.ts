@@ -212,13 +212,14 @@ const out = resolve(root, value("out") ?? `target/prod-bench/${label}`);
 mkdirSync(out, { recursive: true });
 
 // Native Wayland suppresses `wl_surface.frame` on unfocused/off-screen windows,
-// stalling `requestAnimationFrame` in `settleBenchHost` and `frame()`. Prefer
-// XWayland (`x11`) whenever `DISPLAY` is available unless explicitly overridden.
-if (env.DISPLAY) {
-  env.ELECTRON_OZONE_PLATFORM_HINT = env.ELECTRON_OZONE_PLATFORM_HINT ?? "x11";
-  if (env.ELECTRON_OZONE_PLATFORM_HINT === "x11") {
-    env.XDG_SESSION_TYPE = "x11";
-  }
+// stalling `requestAnimationFrame` in `settleBenchHost` and `frame()`. Force
+// XWayland (`x11`) whenever `DISPLAY` is available (overriding parent-shell
+// `ELECTRON_OZONE_PLATFORM_HINT=wayland` / `OZONE_PLATFORM=wayland`) unless
+// `BASALT_BENCH_WAYLAND=1` is set.
+if (env.DISPLAY && env.BASALT_BENCH_WAYLAND !== "1") {
+  env.ELECTRON_OZONE_PLATFORM_HINT = "x11";
+  env.OZONE_PLATFORM = "x11";
+  env.XDG_SESSION_TYPE = "x11";
 } else {
   env.WAYLAND_DISPLAY = env.WAYLAND_DISPLAY ?? "wayland-1";
   env.XDG_SESSION_TYPE = env.XDG_SESSION_TYPE ?? "wayland";
@@ -242,6 +243,7 @@ const args = [
   "--port", String(port),
   ...(env.WAYLAND_DISPLAY ? ["--env", `WAYLAND_DISPLAY=${env.WAYLAND_DISPLAY}`] : []),
   ...(env.XDG_SESSION_TYPE ? ["--env", `XDG_SESSION_TYPE=${env.XDG_SESSION_TYPE}`] : []),
+  ...(env.OZONE_PLATFORM ? ["--env", `OZONE_PLATFORM=${env.OZONE_PLATFORM}`] : []),
   "--env", `ELECTRON_OZONE_PLATFORM_HINT=${env.ELECTRON_OZONE_PLATFORM_HINT}`,
   "--bench", surface,
   ...tiers.flatMap((tier) => ["--tier", tier]),

@@ -550,17 +550,19 @@ async function main() {
   delete env.ELECTRON_RUN_AS_NODE;
   // Native Wayland compositors gate `wl_surface.frame` on window visibility/focus,
   // stalling `requestAnimationFrame` in `settleBenchHost` and `frame()` even with
-  // `--disable-background-timer-throttling`. Prefer XWayland/X11 when `DISPLAY`
-  // is present unless the caller explicitly pinned `wayland` or `--ozone-platform`.
+  // `--disable-background-timer-throttling`. Force XWayland/X11 when `DISPLAY`
+  // is present (overriding parent-shell `wayland` defaults) unless
+  // `BASALT_BENCH_WAYLAND=1` or `--ozone-platform` is explicitly set.
   const spawnArgs = [...cli.args];
   if (
     cli.antiThrottle &&
     process.platform === "linux" &&
     env.DISPLAY &&
-    env.ELECTRON_OZONE_PLATFORM_HINT !== "wayland" &&
+    env.BASALT_BENCH_WAYLAND !== "1" &&
     !spawnArgs.some((a) => a.startsWith("--ozone-platform"))
   ) {
     env.ELECTRON_OZONE_PLATFORM_HINT = "x11";
+    env.OZONE_PLATFORM = "x11";
     env.XDG_SESSION_TYPE = "x11";
     spawnArgs.push("--ozone-platform=x11");
   }
