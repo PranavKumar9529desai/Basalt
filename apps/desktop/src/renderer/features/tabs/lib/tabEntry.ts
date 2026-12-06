@@ -107,6 +107,27 @@ function harvestViewState(tabId: TabId): LeafViewState | undefined {
   return asViewState(viewStateRegistry.harvest(tabId));
 }
 
+/**
+ * Snapshot the live view state of a tab that is about to lose the active slot
+ * of its pane so its viewport/camera survives unmounting.
+ */
+export function captureDeactivatedTabViewState(
+  tabs: Record<TabId, TabModel>,
+  outgoingTabId: TabId | null | undefined,
+  incomingTabId?: TabId | null,
+): Record<TabId, TabModel> {
+  if (!outgoingTabId || outgoingTabId === incomingTabId) return tabs;
+  const outgoing = tabs[outgoingTabId];
+  if (!outgoing) return tabs;
+  const harvested = harvestViewState(outgoingTabId);
+  if (!harvested) return tabs;
+  emitOutgoingFileViewState(outgoing.path, harvested);
+  return {
+    ...tabs,
+    [outgoingTabId]: { ...outgoing, viewState: harvested },
+  };
+}
+
 export interface TabTransitionResult {
   model: TabModel;
   runtime: TabRuntimeState;

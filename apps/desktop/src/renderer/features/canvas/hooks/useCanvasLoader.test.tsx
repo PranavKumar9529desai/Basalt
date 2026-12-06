@@ -128,4 +128,54 @@ describe("useCanvasLoader", () => {
     expect(hostCall).toHaveBeenCalledTimes(1);
     expect(fitView).toHaveBeenCalledOnce();
   });
+
+  it("skips fitView on load when tab.viewState is already set", async () => {
+    const payload = JSON.stringify({
+      nodes: [{ id: "n1", type: "text", text: "one", x: 0, y: 0, width: 100, height: 80 }],
+      edges: [],
+    });
+    hostCall.mockResolvedValue(payload);
+
+    const fitView = vi.fn();
+    const markLoaded = vi.fn();
+    const tab = {
+      id: "t2",
+      path: "saved.canvas",
+      title: "saved.canvas",
+      viewType: "canvas",
+      viewState: { type: "canvas", pan: { x: 120, y: -40 }, zoom: 1.5 },
+    } as unknown as ViewTabInfo;
+
+    function Harness({ instance }: { instance: ReactFlowInstance }) {
+      const [nodes, setNodes] = useState<CanvasXYNode[]>([]);
+      const nodesRef = useRef<CanvasXYNode[]>([]);
+      const edgesRef = useRef<Edge[]>([]);
+      const loadedRef = useRef(false);
+      const [, setEdges] = useState<Edge[]>([]);
+
+      useCanvasLoader({
+        tab,
+        reactFlowInstance: instance,
+        nodes,
+        nodesRef,
+        edgesRef,
+        setNodes,
+        setEdges,
+        loadedRef,
+        markLoaded,
+      });
+
+      return null;
+    }
+
+    const readyPromise = waitForCanvasReady("saved.canvas", 1, 1000);
+    const instance = { fitView } as unknown as ReactFlowInstance;
+    await act(async () => {
+      render(<Harness instance={instance} />);
+      await new Promise((r) => setTimeout(r, 20));
+    });
+
+    await expect(readyPromise).resolves.toBeUndefined();
+    expect(fitView).not.toHaveBeenCalled();
+  });
 });

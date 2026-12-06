@@ -345,9 +345,6 @@ previewRegistry.register({
   component: CalendarPreview,
 });
 
-// Preload the tiny (~41 KB total) preview adapter chunks right after first paint
-// so folder views for Canvas/Kanban/Calendar never trigger React's ~300ms
-// Suspense fallback hold on cold chunk resolution.
 if (typeof window !== "undefined") {
   setTimeout(() => {
     void import("../features/drawing/components/DrawingPreview");

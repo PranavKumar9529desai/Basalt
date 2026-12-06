@@ -14,7 +14,7 @@ import {
   removeLeaf,
   splitLeaf,
 } from "../../lib/layoutTree";
-import { cloneTabForSplit } from "../../lib/tabEntry";
+import { captureDeactivatedTabViewState, cloneTabForSplit } from "../../lib/tabEntry";
 import { createEmptyTabModel, createEmptyTabRuntime } from "../../lib/emptyTab";
 import { DEFAULT_TAB_RUNTIME, pruneTabRuntime } from "../../lib/tabRuntime";
 import { newTabId } from "../../lib/ids";
@@ -138,11 +138,20 @@ export const createPanesSlice: StateCreator<TabsState, [], [], PanesSlice> = (
         ...l,
         tabGroup: { ...l.tabGroup, tabIds: targetNext, activeTabId: tabId },
       }));
+      let nextTabs = captureDeactivatedTabViewState(
+        state.tabs,
+        targetLeaf.tabGroup.activeTabId,
+        tabId,
+      );
+      if (sourceLeaf?.tabGroup.activeTabId === tabId) {
+        nextTabs = captureDeactivatedTabViewState(nextTabs, tabId);
+      }
+      const movedTab = nextTabs[tabId] ?? tab;
       return {
         root,
         tabs: {
-          ...state.tabs,
-          [tabId]: { ...tab, lastAccessedAt: nowMs() },
+          ...nextTabs,
+          [tabId]: { ...movedTab, lastAccessedAt: nowMs() },
         },
         activePaneId: targetLeaf.id,
         persistVersion: state.persistVersion + 1,

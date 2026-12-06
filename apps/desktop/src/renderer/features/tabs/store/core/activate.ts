@@ -1,6 +1,7 @@
 import type { StateCreator } from "zustand";
 import type { TabsState } from "../types";
 import { findLeafByTab, mapLeaf } from "../../lib/layoutTree";
+import { captureDeactivatedTabViewState } from "../../lib/tabEntry";
 import { DEFAULT_TAB_RUNTIME } from "../../lib/tabRuntime";
 
 function nowMs() {
@@ -45,12 +46,18 @@ export const createActivateSlice: StateCreator<
           },
         };
       }
+      const tabs = captureDeactivatedTabViewState(
+        state.tabs,
+        leaf.tabGroup.activeTabId,
+        tabId,
+      );
       return {
         root: mapLeaf(state.root, leaf.id, (l) => ({
           ...l,
           tabGroup: { ...l.tabGroup, activeTabId: tabId },
         })),
         activePaneId: leaf.id,
+        ...(tabs !== state.tabs ? { tabs } : {}),
         tabRuntime: {
           ...state.tabRuntime,
           [tabId]: { ...runtime, lastAccessedAt: nowMs(), isDeferred: false },

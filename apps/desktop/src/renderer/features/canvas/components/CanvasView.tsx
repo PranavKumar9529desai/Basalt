@@ -79,7 +79,7 @@ function CanvasFlow({ tab, paneId }: ViewProps) {
     }).dispose;
   }, [reactFlowInstance, tab.id]);
 
-  useEffect(() => {
+  const defaultViewport = useMemo(() => {
     const vs = tab.viewState;
     if (
       vs &&
@@ -96,9 +96,16 @@ function CanvasFlow({ tab, paneId }: ViewProps) {
       "zoom" in vs &&
       typeof vs.zoom === "number"
     ) {
-      reactFlowInstance.setViewport({ x: vs.pan.x, y: vs.pan.y, zoom: vs.zoom });
+      return { x: vs.pan.x, y: vs.pan.y, zoom: vs.zoom };
     }
-  }, [reactFlowInstance, tab.viewState]);
+    return undefined;
+  }, [tab.viewState]);
+
+  useEffect(() => {
+    if (defaultViewport) {
+      reactFlowInstance.setViewport(defaultViewport);
+    }
+  }, [reactFlowInstance, defaultViewport]);
 
 
   const handleContextMenu = useCallback(
@@ -176,7 +183,8 @@ function CanvasFlow({ tab, paneId }: ViewProps) {
           snapToGrid={true}
           snapGrid={[12, 12]}
           deleteKeyCode={["Backspace", "Delete"]}
-          fitView={!tab.viewState}
+          defaultViewport={defaultViewport}
+          fitView={!defaultViewport && tab.line === undefined}
           minZoom={0.1}
           maxZoom={4}
         >

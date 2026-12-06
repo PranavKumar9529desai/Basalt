@@ -128,7 +128,7 @@ export function useCanvasLoader({
     readyRafRef.current = requestAnimationFrame(() => {
       readyRafRef.current = null;
       markCanvasStage("initial mount");
-      if (nodes.length > 0) {
+      if (nodes.length > 0 && !tab.viewState && tab.line === undefined) {
         reactFlowRef.current.fitView({ padding: 0.2, duration: 200 });
         markCanvasStage("fitView");
       }
@@ -136,5 +136,5 @@ export function useCanvasLoader({
         notifyCanvasBenchReady(pending.path, nodes.length);
       }
     });
-  }, [tab.path, nodes]);
+  }, [tab.path, tab.viewState, tab.line, nodes]);
 }
