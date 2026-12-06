@@ -4,5 +4,9 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+basalt-canvas = { path = "../basalt-canvas" }
+basalt-drawing = { path = "../basalt-drawing" }
+basalt-kanban = { path = "../basalt-kanban" }
+basalt-types = { path = "../basalt-types" }
 flate2 = "1"
 pdf-extract = "0.12.1"

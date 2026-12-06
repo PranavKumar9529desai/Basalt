@@ -20,6 +20,9 @@
 //! so skips are data the indexer can count and surface.
 
 mod office;
+mod project;
+
+pub use project::{project, Extraction, Source, TextUnit};
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;

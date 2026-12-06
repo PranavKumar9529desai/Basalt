@@ -48,14 +48,20 @@ function makeState(text: string, path: string, deps: PreviewDeps): EditorState {
             border: "none",
             color: "var(--sat-text-muted)",
           },
-          // Query-hit marks: translucent accent wash, primary text stays
+          // Matched line: 2px accent left rail, no full-line background slab.
+          ".cm-search-match-line": {
+            boxShadow: "inset 2px 0 0 var(--sat-accent-fill)",
+          },
+          // Query-hit marks: tight word-hugging pill, primary text stays
           // readable. Inside a tag pill the pill keeps its own background
           // and the hit renders as bold accent text — never an opaque block.
           ".cm-search-match-inline": {
             backgroundColor:
               "color-mix(in srgb, var(--sat-accent-fill) 28%, transparent)",
             color: "var(--sat-text-primary)",
-            borderRadius: "2px",
+            borderRadius: "3px",
+            padding: "0 2px",
+            margin: "0 -2px",
           },
           ".cm-live-tag .cm-search-match-inline": {
             backgroundColor: "transparent",

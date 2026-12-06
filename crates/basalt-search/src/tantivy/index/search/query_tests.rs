@@ -730,7 +730,11 @@ Token gamma_hit is in storage.
         // Match 0 MUST be the Title match
         assert_eq!(doc.matches[0].heading.as_deref(), Some("Title"));
         assert_eq!(doc.matches[0].text, "CroPia new Agent Architecture");
-        assert_eq!(doc.matches[0].line_number, 1);
+        assert_eq!(doc.matches[0].line_number, 0);
+        assert_eq!(
+            doc.matches[0].anchor,
+            Some(basalt_types::SearchAnchor::Title)
+        );
         assert!(!doc.matches[0].highlights.is_empty());
 
         // Match 1 is the secondary body match

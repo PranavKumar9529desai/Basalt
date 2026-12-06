@@ -230,8 +230,9 @@ impl TantivyIndex {
                 // prepend a title match entry if the title matches query terms.
                 let title_matches = matches_fn(&title);
                 if let Some(mut title_match) = title_matches.into_iter().next() {
-                    title_match.line_number = 1;
+                    title_match.line_number = 0;
                     title_match.heading = Some("Title".to_string());
+                    title_match.anchor = Some(basalt_types::SearchAnchor::Title);
                     matches.insert(0, title_match);
                 }
             }

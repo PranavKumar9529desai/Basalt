@@ -12,15 +12,13 @@ export function buildDecorations(
   matchLine: number,
   highlights: Highlight[],
 ): DecorationSet {
+  if (matchLine <= 0) return Decoration.none;
   const ranges: Range<Decoration>[] = [];
   const lineNo = Math.max(1, Math.min(matchLine, doc.lines));
   const line = doc.line(lineNo);
   ranges.push(
     Decoration.line({
-      attributes: {
-        style:
-          "background: color-mix(in srgb, var(--sat-accent-fill) 12%, transparent);",
-      },
+      class: "cm-search-match-line",
     }).range(line.from),
   );
   for (const h of [...highlights].sort((a, b) => a.start - b.start)) {

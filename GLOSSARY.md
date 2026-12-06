@@ -539,6 +539,22 @@ _Avoid_: autocomplete scanner
 The session-owned engine pairing the `full-text index` with the `quick-switcher index` and enforcing the idle-commit policy; it must be installed before any search command is callable.
 _Avoid_: search engine as a synonym for Tantivy alone
 
+**text extractor**:
+The single stage that projects any vault leaf—built-in or plugin—into verbatim text units tagged with their `search anchor`, used identically by boot and watcher indexing.
+_Avoid_: document projector, per-kind body preparer
+
+**query matcher**:
+The single text-matching ruleset shared between the `full-text index`, backend snippet highlighting, and live cross-leaf highlighting, supporting both search-query and exact-phrase modes with UTF-16 ranges.
+_Avoid_: snippet matcher, fuzzy highlight fallback
+
+**search anchor**:
+The typed, leaf-native address of a search hit—title, frontmatter property, source line, PDF page/line, canvas node/edge, drawing element, kanban card/lane, or plugin entity id—never overloaded onto `lineNumber`.
+_Avoid_: synthetic line 1, line-0 placeholder
+
+**leaf search target**:
+The per-leaf adapter contract (`reveal(focus)` and `highlight(matcher)`) that lets search preview, tab opening, and cross-leaf highlighting locate and mark hits in any leaf without string-guessing.
+_Avoid_: pickFocus, preview-focus heuristic
+
 **zero-AST metadata scan**:
 The Rust byte-level extraction of frontmatter, links, embeds, tags and tasks with no CommonMark AST; it feeds the `vault index` and search with opaque strings, not tree nodes.
 _Avoid_: full AST parse on the index path, Rust AST parse

@@ -33,7 +33,8 @@ pub use frontmatter::{
 pub use frontmatter_bounds::{frontmatter_bounds, has_frontmatter_opener, FrontmatterBounds};
 pub use metadata::{FileMetadata, Span};
 pub use search::{
-    ContextLine, FileMatch, FileResult, Highlight, LineMatch, SearchContentResult, SearchOptions,
+    ContextLine, FileMatch, FileResult, Highlight, LeafType, LineMatch, SearchAnchor,
+    SearchContentResult, SearchOptions,
 };
 pub use tag::{TagError, TagKey, TagPattern, TagSegment};
 pub use task::{

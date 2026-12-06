@@ -382,4 +382,63 @@ mod result {
         assert_eq!(count_bad, 0);
         assert!(results_bad.is_empty());
     }
+
+    /// Phase 1 behavioral probes (Issue #318 / ADR-0127):
+    /// These tests pin the exact bugs we are fixing in Phases 2-4.
+    /// Currently they assert the *broken* behavior; as each phase lands,
+    /// they flip to assert the fixed contract.
+    #[test]
+    fn probe_d1_d2_title_hit_collides_with_line_1_body_hit() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        idx.update_document(
+            "tables test suite.md",
+            "tables test suite",
+            "# Interactive Tables Test Suite\nThis note contains various Markdown tables.",
+            "",
+            Some(basalt_types::DocumentKind::Markdown),
+        )
+        .unwrap();
+        idx.commit().unwrap();
+
+        let (results, _) = idx
+            .search_with_options("test", 10, basalt_types::SearchOptions::default())
+            .unwrap();
+        assert_eq!(results.len(), 1);
+        let matches = &results[0].matches;
+        // Fixed D1/D2: title hit has Anchor::Title (line_number 0), body line 1 has Anchor::Line { line: 1 }.
+        assert_eq!(
+            matches.iter().filter(|m| m.line_number == 1).count(),
+            1,
+            "only body line 1 has line_number == 1"
+        );
+        assert_eq!(
+            matches[0].anchor,
+            Some(basalt_types::SearchAnchor::Title),
+            "first match is Anchor::Title"
+        );
+    }
+
+    #[test]
+    fn probe_d7_emoji_prefix_emits_utf16_offset() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        idx.update_document(
+            "emoji.md",
+            "emoji",
+            "🎉 test",
+            "",
+            Some(basalt_types::DocumentKind::Markdown),
+        )
+        .unwrap();
+        idx.commit().unwrap();
+
+        let (results, _) = idx
+            .search_with_options("test", 10, basalt_types::SearchOptions::default())
+            .unwrap();
+        assert_eq!(results.len(), 1);
+        let h = &results[0].matches[0].highlights[0];
+        // Fixed D7: "🎉" is 2 UTF-16 code units, so "test" starts at UTF-16 offset 3.
+        assert_eq!(h.start, 3, "emits UTF-16 offset 3");
+    }
 }

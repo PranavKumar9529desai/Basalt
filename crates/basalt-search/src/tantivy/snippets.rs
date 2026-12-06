@@ -93,12 +93,10 @@ pub fn extract_file_matches(
                 })
                 .collect()
         } else {
-            let char_byte: Vec<usize> = line.char_indices().map(|(b, _)| b).collect();
-            let byte_to_char = |b: usize| -> usize { char_byte.partition_point(|&cb| cb < b) };
             ac.find_iter(line)
                 .map(|m| Highlight {
-                    start: byte_to_char(m.start()),
-                    end: byte_to_char(m.end()),
+                    start: line[..m.start()].encode_utf16().count(),
+                    end: line[..m.end()].encode_utf16().count(),
                 })
                 .collect()
         };
@@ -245,6 +243,9 @@ fn build_line_match(
         context_before,
         context_after,
         heading: heading.map(|h| h.to_string()),
+        anchor: Some(basalt_types::SearchAnchor::Line {
+            line: line_no as u32,
+        }),
     }
 }
 

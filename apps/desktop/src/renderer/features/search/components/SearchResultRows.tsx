@@ -2,7 +2,39 @@ import { memo, useMemo, type CSSProperties } from "react";
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
 import { cn } from "@workspace/ui/lib/utils";
 
-import type { FileMatch, LineMatch } from "../types";
+import type { FileMatch, Highlight, LineMatch } from "../types";
+
+function HighlightSpans({
+  text,
+  highlights,
+  markClassName,
+}: {
+  text: string;
+  highlights: Highlight[];
+  markClassName: string;
+}) {
+  const parts: React.ReactNode[] = [];
+  let cursor = 0;
+  for (const h of highlights) {
+    const start = Math.max(cursor, Math.min(h.start, text.length));
+    const end = Math.max(start, Math.min(h.end, text.length));
+    if (start > cursor) {
+      parts.push(text.slice(cursor, start));
+    }
+    if (end > start) {
+      parts.push(
+        <span key={start} className={markClassName}>
+          {text.slice(start, end)}
+        </span>,
+      );
+    }
+    cursor = end;
+  }
+  if (cursor < text.length) {
+    parts.push(text.slice(cursor));
+  }
+  return <>{parts}</>;
+}
 
 /** Absolute position for a virtualized row inside the list's fixed container. */
 function rowStyle(top: number): CSSProperties {
@@ -139,11 +171,21 @@ export const MatchRow = memo(function MatchRow({
               : "text-[var(--sat-text-muted)]",
           )}
         >
-          <HighlightedText
-            text={propertyOnly ? "Matched by tag or property" : cleaned || match.text}
-            query={query}
-            markClassName="text-[var(--sat-text-primary)] font-semibold"
-          />
+          {propertyOnly ? (
+            "Matched by tag or property"
+          ) : match.highlights.length > 0 ? (
+            <HighlightSpans
+              text={match.text}
+              highlights={match.highlights}
+              markClassName="text-[var(--sat-text-primary)] font-semibold"
+            />
+          ) : (
+            <HighlightedText
+              text={cleaned || match.text}
+              query={query}
+              markClassName="text-[var(--sat-text-primary)] font-semibold"
+            />
+          )}
         </span>
       </div>
     </div>

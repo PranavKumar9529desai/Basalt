@@ -2,6 +2,49 @@ use serde::{Deserialize, Serialize};
 
 use crate::DocumentKind;
 
+/// Open leaf classification for search indexing, extraction, and reveal targets.
+/// Unlike [`DocumentKind`], this includes `Pdf`, `Office`, and plugin-defined `Custom` leaves.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, ts_rs::TS)]
+#[serde(tag = "kind", content = "id", rename_all = "camelCase")]
+pub enum LeafType {
+    Markdown,
+    Drawing,
+    Canvas,
+    Kanban,
+    Calendar,
+    Pdf,
+    Office,
+    Custom(String),
+}
+
+impl From<DocumentKind> for LeafType {
+    fn from(kind: DocumentKind) -> Self {
+        match kind {
+            DocumentKind::Markdown => Self::Markdown,
+            DocumentKind::Drawing => Self::Drawing,
+            DocumentKind::Canvas => Self::Canvas,
+            DocumentKind::Kanban => Self::Kanban,
+            DocumentKind::Calendar => Self::Calendar,
+        }
+    }
+}
+
+/// Typed, leaf-native address of a search hit (ADR-0127).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum SearchAnchor {
+    Title,
+    Property { key: String },
+    Line { line: u32 },
+    Page { page: u32, line: u32 },
+    Node { id: String },
+    Edge { id: String },
+    Element { id: String },
+    Card { id: String },
+    Lane { id: String },
+    Custom { leaf: String, id: String },
+}
+
 /// A highlighted range within a line's text.
 /// `start`/`end` are CHARACTER offsets (Unicode scalar values) into
 /// `LineMatch::text`, so the TS frontend can slice with `String.prototype.slice`
@@ -40,6 +83,10 @@ pub struct LineMatch {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heading: Option<String>,
+    /// Typed, leaf-native address of this hit (ADR-0127).
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub anchor: Option<SearchAnchor>,
 }
 
 /// One file with at least one matching line (LazyVim-style grep grouping).
