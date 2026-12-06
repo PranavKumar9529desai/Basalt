@@ -66,23 +66,39 @@ export function attachScrollHeader(
   // with the title, not with indented body lines).
   let resizeObserver: ResizeObserver | null = null;
   let observedGutter: Element | null = null;
+  let lastWidth = -1;
+  const applyGutterWidth = (width: number) => {
+    if (width === lastWidth) return;
+    lastWidth = width;
+    sizer!.style.setProperty(GUTTER_WIDTH_PROP, `${width}px`);
+    sizer!.classList.toggle(HAS_GUTTER_CLASS, width > 0);
+  };
   const syncGutter = () => {
     if (!container) return;
     const gutter = container.querySelector<HTMLElement>(
       ":scope > .cm-gutters",
     );
-    if (gutter !== observedGutter) {
-      resizeObserver?.disconnect();
-      resizeObserver = null;
-      observedGutter = gutter;
-      if (gutter && typeof ResizeObserver !== "undefined") {
-        resizeObserver = new ResizeObserver(syncGutter);
-        resizeObserver.observe(gutter);
-      }
+    if (gutter === observedGutter) return;
+    resizeObserver?.disconnect();
+    resizeObserver = null;
+    observedGutter = gutter;
+    if (!gutter) {
+      applyGutterWidth(0);
+      return;
     }
-    const width = gutter?.getBoundingClientRect().width ?? 0;
-    sizer!.style.setProperty(GUTTER_WIDTH_PROP, `${width}px`);
-    sizer!.classList.toggle(HAS_GUTTER_CLASS, width > 0);
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        const width =
+          entry?.borderBoxSize?.[0]?.inlineSize ??
+          entry?.contentRect?.width ??
+          gutter.getBoundingClientRect().width;
+        applyGutterWidth(width);
+      });
+      resizeObserver.observe(gutter);
+    } else {
+      applyGutterWidth(gutter.getBoundingClientRect().width);
+    }
   };
   // CM replaces its gutter node on every `setState`; watch the container so
   // the width variable follows the new gutter.
