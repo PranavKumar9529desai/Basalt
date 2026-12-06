@@ -1,10 +1,18 @@
-//! Deep CodeMirror extension for unified search & cross-leaf highlighting (ADR-0127).
-//!
-//! Renders a 2px accent left rail on matched lines and tight word-hugging
-//! pills on matched spans.
+/**
+ * Deep CodeMirror extension for unified search & cross-leaf highlighting (ADR-0127).
+ *
+ * Renders a 2px accent left rail on matched lines and tight word-hugging
+ * pills on matched spans.
+ */
 
-import { Range, StateEffect, StateField } from "@codemirror/state";
-import { Decoration, EditorView, type DecorationSet } from "@codemirror/view";
+import { Range, StateEffect, StateField, type Text } from "@codemirror/state";
+import {
+  Decoration,
+  EditorView,
+  ViewPlugin,
+  type DecorationSet,
+  type ViewUpdate,
+} from "@codemirror/view";
 
 export interface MatchSpan {
   start: number;
@@ -27,47 +35,47 @@ interface HighlightState {
   decorations: DecorationSet;
 }
 
-function buildMatchDecorations(
-  view: EditorView | null,
-  doc: import("@codemirror/state").Text,
+function buildRevealDecorations(
+  doc: Text,
   focus: RevealFocus | null,
+): DecorationSet {
+  if (!focus || focus.line <= 0 || doc.lines <= 0) {
+    return Decoration.none;
+  }
+  const ranges: Range<Decoration>[] = [];
+  const lineNo = Math.max(1, Math.min(focus.line, doc.lines));
+  const line = doc.line(lineNo);
+  ranges.push(Decoration.line({ class: "cm-search-match-line" }).range(line.from));
+  for (const h of [...focus.highlights].sort((a, b) => a.start - b.start)) {
+    const from = line.from + h.start;
+    const to = line.from + h.end;
+    if (from >= line.from && to <= line.to && from < to) {
+      ranges.push(
+        Decoration.mark({ class: "cm-search-match-inline" }).range(from, to),
+      );
+    }
+  }
+  return Decoration.set(ranges, true);
+}
+
+function buildViewportMatcherDecorations(
+  view: EditorView,
   matcher: TextMatcherFn | null,
 ): DecorationSet {
+  if (!matcher || view.state.doc.length === 0) return Decoration.none;
   const ranges: Range<Decoration>[] = [];
-
-  if (focus && focus.line > 0 && doc.lines > 0) {
-    const lineNo = Math.max(1, Math.min(focus.line, doc.lines));
-    const line = doc.line(lineNo);
-    ranges.push(
-      Decoration.line({ class: "cm-search-match-line" }).range(line.from),
-    );
-    for (const h of [...focus.highlights].sort((a, b) => a.start - b.start)) {
-      const from = line.from + h.start;
-      const to = line.from + h.end;
-      if (from >= line.from && to <= line.to && from < to) {
+  for (const vr of view.visibleRanges) {
+    const slice = view.state.doc.sliceString(vr.from, vr.to);
+    for (const h of matcher(slice)) {
+      const from = vr.from + h.start;
+      const to = vr.from + h.end;
+      if (from >= vr.from && to <= vr.to && from < to) {
         ranges.push(
           Decoration.mark({ class: "cm-search-match-inline" }).range(from, to),
         );
       }
     }
   }
-
-  if (matcher && doc.length > 0) {
-    const visibleRanges = view?.visibleRanges ?? [{ from: 0, to: Math.min(doc.length, 20_000) }];
-    for (const vr of visibleRanges) {
-      const slice = doc.sliceString(vr.from, vr.to);
-      for (const h of matcher(slice)) {
-        const from = vr.from + h.start;
-        const to = vr.from + h.end;
-        if (from >= vr.from && to <= vr.to && from < to) {
-          ranges.push(
-            Decoration.mark({ class: "cm-search-match-inline" }).range(from, to),
-          );
-        }
-      }
-    }
-  }
-
   return Decoration.set(ranges, true);
 }
 
@@ -80,27 +88,47 @@ export const matchHighlightField = StateField.define<HighlightState>({
   update(state, tr) {
     let focus = state.focus;
     let matcher = state.matcher;
-    let changed = tr.docChanged;
+    let focusChanged = tr.docChanged;
 
     for (const e of tr.effects) {
       if (e.is(setRevealFocus)) {
         focus = e.value;
-        changed = true;
+        focusChanged = true;
       } else if (e.is(setCrossLeafMatcher)) {
         matcher = e.value;
-        changed = true;
       }
     }
 
-    if (!changed) return state;
+    if (!focusChanged && matcher === state.matcher) return state;
     return {
       focus,
       matcher,
-      decorations: buildMatchDecorations(null, tr.state.doc, focus, matcher),
+      decorations: buildRevealDecorations(tr.state.doc, focus),
     };
   },
   provide: (f) => EditorView.decorations.from(f, (s) => s.decorations),
 });
+
+export const crossLeafHighlightPlugin = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) {
+      const matcher = view.state.field(matchHighlightField, false)?.matcher ?? null;
+      this.decorations = buildViewportMatcherDecorations(view, matcher);
+    }
+    update(update: ViewUpdate) {
+      const matcherChanged = update.transactions.some((tr) =>
+        tr.effects.some((e) => e.is(setCrossLeafMatcher)),
+      );
+      if (update.docChanged || update.viewportChanged || matcherChanged) {
+        const matcher =
+          update.state.field(matchHighlightField, false)?.matcher ?? null;
+        this.decorations = buildViewportMatcherDecorations(update.view, matcher);
+      }
+    }
+  },
+  { decorations: (v) => v.decorations },
+);
 
 export const matchHighlightTheme = EditorView.baseTheme({
   ".cm-search-match-line": {
@@ -122,5 +150,5 @@ export const matchHighlightTheme = EditorView.baseTheme({
 });
 
 export function matchHighlightExtension() {
-  return [matchHighlightField, matchHighlightTheme];
+  return [matchHighlightField, crossLeafHighlightPlugin, matchHighlightTheme];
 }

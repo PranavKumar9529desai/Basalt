@@ -21,6 +21,18 @@ interface ContextLine {
   text: string;
 }
 
+export type SearchAnchor =
+  | { kind: "title" }
+  | { kind: "property"; key: string }
+  | { kind: "line"; line: number }
+  | { kind: "page"; page: number; line: number }
+  | { kind: "node"; id: string }
+  | { kind: "edge"; id: string }
+  | { kind: "element"; id: string }
+  | { kind: "card"; id: string }
+  | { kind: "lane"; id: string }
+  | { kind: "custom"; leaf: string; id: string };
+
 /** A single line that contains one or more query-term matches. */
 export interface LineMatch {
   lineNumber: number;
@@ -30,6 +42,8 @@ export interface LineMatch {
   contextAfter: ContextLine[];
   /** Enclosing section heading if present. */
   heading?: string;
+  /** Typed, leaf-native address of this hit (ADR-0127). */
+  anchor?: SearchAnchor;
 }
 
 /** One file with at least one matching line (LazyVim-style grep grouping). */

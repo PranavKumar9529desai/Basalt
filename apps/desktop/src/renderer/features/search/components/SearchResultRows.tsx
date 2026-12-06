@@ -125,7 +125,10 @@ export const MatchRow = memo(function MatchRow({
   query?: string;
 }) {
   const cleaned = useMemo(() => cleanMarkdownSnippet(match.text), [match.text]);
-  const propertyOnly = match.lineNumber === 0;
+  const isTitleHit = match.anchor?.kind === "title";
+  const propertyOnly =
+    !isTitleHit &&
+    (match.anchor?.kind === "property" || match.lineNumber === 0);
   return (
     <div
       id={optionId}
@@ -161,7 +164,7 @@ export const MatchRow = memo(function MatchRow({
             selected ? "opacity-80" : "opacity-50",
           )}
         >
-          {propertyOnly ? "•" : match.lineNumber}
+          {isTitleHit ? "Title" : propertyOnly ? "•" : match.lineNumber}
         </span>
         <span
           className={cn(

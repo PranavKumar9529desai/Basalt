@@ -46,9 +46,8 @@ pub enum SearchAnchor {
 }
 
 /// A highlighted range within a line's text.
-/// `start`/`end` are CHARACTER offsets (Unicode scalar values) into
-/// `LineMatch::text`, so the TS frontend can slice with `String.prototype.slice`
-/// correctly for all BMP text (byte offsets would corrupt multi-byte content).
+/// `start`/`end` are **UTF-16 code-unit offsets** into `LineMatch::text`,
+/// matching JavaScript `String.prototype.slice` and CodeMirror positions.
 #[derive(Debug, Clone, Serialize, Deserialize, ts_rs::TS)]
 pub struct Highlight {
     pub start: usize,

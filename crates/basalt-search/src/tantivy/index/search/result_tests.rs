@@ -383,10 +383,9 @@ mod result {
         assert!(results_bad.is_empty());
     }
 
-    /// Phase 1 behavioral probes (Issue #318 / ADR-0127):
-    /// These tests pin the exact bugs we are fixing in Phases 2-4.
-    /// Currently they assert the *broken* behavior; as each phase lands,
-    /// they flip to assert the fixed contract.
+    /// Behavioral probes (Issue #318 / ADR-0127):
+    /// Title hits use Anchor::Title (never colliding with line 1) and
+    /// highlight offsets use UTF-16 code units.
     #[test]
     fn probe_d1_d2_title_hit_collides_with_line_1_body_hit() {
         let dir = tempfile::tempdir().unwrap();

@@ -1,8 +1,10 @@
-//! Leaf Search Target registry (ADR-0127).
-//!
-//! Every leaf type (Markdown, Canvas, Kanban, Drawing, Calendar, PDF, Plugin)
-//! registers a `LeafSearchTarget` on mount so search preview, tab opening,
-//! and cross-leaf highlighting share one uniform interface.
+/**
+ * Leaf Search Target registry (ADR-0127).
+ *
+ * Every leaf type (Markdown, Canvas, Kanban, Drawing, Calendar, PDF, Plugin)
+ * registers a `LeafSearchTarget` on mount so search preview, tab opening,
+ * and cross-leaf highlighting share one uniform interface.
+ */
 
 export interface SearchRange {
   start: number;

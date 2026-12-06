@@ -323,10 +323,23 @@ pub fn extract_regex_matches(
 /// left with zero LineMatches.
 pub fn retain_whole_word_highlights(matches: &mut Vec<LineMatch>) {
     for m in matches.iter_mut() {
+        let mut utf16_to_char = Vec::new();
         let chars: Vec<char> = m.text.chars().collect();
+        for (ci, ch) in chars.iter().enumerate() {
+            for _ in 0..ch.len_utf16() {
+                utf16_to_char.push(ci);
+            }
+        }
         m.highlights.retain(|h| {
-            let before_ok = h.start == 0 || !is_word_char(chars[h.start - 1]);
-            let after_ok = h.end >= chars.len() || !is_word_char(chars[h.end]);
+            let before_ok = h.start == 0
+                || utf16_to_char
+                    .get(h.start.saturating_sub(1))
+                    .and_then(|&ci| chars.get(ci))
+                    .map_or(true, |&c| !is_word_char(c));
+            let after_ok = utf16_to_char
+                .get(h.end)
+                .and_then(|&ci| chars.get(ci))
+                .map_or(true, |&c| !is_word_char(c));
             before_ok && after_ok
         });
     }

@@ -236,19 +236,23 @@ impl Matcher {
     }
 
     fn find_literal(&self, text: &str, needle: &str) -> Vec<Highlight> {
-        let haystack = if self.case_sensitive {
-            text.to_string()
-        } else {
-            text.to_lowercase()
-        };
+        if !self.case_sensitive {
+            let Ok(re) = RegexBuilder::new(&regex::escape(needle))
+                .case_insensitive(true)
+                .build()
+            else {
+                return Vec::new();
+            };
+            return self.find_regex(text, &re);
+        }
         let mut out = Vec::new();
         let mut search_from = 0;
-        while let Some(rel) = haystack[search_from..].find(needle) {
+        while let Some(rel) = text[search_from..].find(needle) {
             let byte_start = search_from + rel;
             let byte_end = byte_start + needle.len();
             let boundary_ok = !self.whole_word
-                || (is_word_boundary_before(&haystack, byte_start)
-                    && is_word_boundary_after(&haystack, byte_end));
+                || (is_word_boundary_before(text, byte_start)
+                    && is_word_boundary_after(text, byte_end));
             if boundary_ok {
                 out.push(Highlight {
                     start: byte_to_utf16(text, byte_start),
