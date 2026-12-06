@@ -58,8 +58,10 @@ describe("InlineTitle", () => {
   });
 
   it("auto-enters edit mode with the name selected when autoEdit (note creation)", () => {
+    const clearRenameOnOpen = vi.fn();
     const services = makeServices({
       getTabInfo: () => ({ path: tab.path, title: "Note" }),
+      clearRenameOnOpen,
     });
     render(<InlineTitle tab={tab} services={services} autoEdit />);
     const input = screen.getByRole("textbox") as HTMLInputElement;
@@ -67,6 +69,7 @@ describe("InlineTitle", () => {
     expect(document.activeElement).toBe(input);
     expect(input.selectionStart).toBe(0);
     expect(input.selectionEnd).toBe(4);
+    expect(clearRenameOnOpen).toHaveBeenCalledWith(tab.id);
   });
 
   it("commits a rename on Enter and returns to display mode", async () => {

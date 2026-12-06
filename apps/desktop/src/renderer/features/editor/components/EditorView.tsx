@@ -1,6 +1,6 @@
 import { attachScrollHeader } from "@workspace/editor";
 import { viewStateRegistry, type ViewProps } from "@workspace/views";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { InlineTitle } from "./InlineTitle";
 import { ConflictBanner } from "./ConflictBanner";
@@ -38,7 +38,6 @@ export function EditorView({ tab, paneId }: ViewProps) {
     handleSaveConflictCopy,
   } = useEditor(tab, paneId);
 
-  const autoEditedTabIdsRef = useRef<Set<string>>(new Set());
   // The title host lives inside CodeMirror's scroller (attachScrollHeader), so
   // it exists only after the view mounts. Holding it in state lets a portal
   // render into it — one reconciler, no secondary root to unmount.
@@ -65,10 +64,6 @@ export function EditorView({ tab, paneId }: ViewProps) {
     };
   }, [view]);
 
-  const autoEdit =
-    tab.renameOnOpen && !autoEditedTabIdsRef.current.has(tab.id);
-  if (tab.renameOnOpen) autoEditedTabIdsRef.current.add(tab.id);
-
   useEffect(() => {
     if (!view) return;
     controller.setMode(tab.viewMode ?? "edit");
@@ -82,7 +77,7 @@ export function EditorView({ tab, paneId }: ViewProps) {
             key={tab.id}
             tab={tab}
             services={services}
-            autoEdit={autoEdit}
+            autoEdit={Boolean(tab.renameOnOpen)}
             renameEpoch={renameEpoch}
             onSubmit={controller.focusBodyFromTitle}
           />,

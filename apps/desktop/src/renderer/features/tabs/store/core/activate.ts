@@ -10,6 +10,7 @@ export interface ActivateSlice {
   activateTab: TabsState["activateTab"];
   loadIfDeferred: TabsState["loadIfDeferred"];
   markTabDirty: TabsState["markTabDirty"];
+  clearRenameOnOpen: TabsState["clearRenameOnOpen"];
   setTabTitle: TabsState["setTabTitle"];
   setTabViewMode: TabsState["setTabViewMode"];
 }
@@ -92,6 +93,19 @@ export const createActivateSlice: StateCreator<
         }
       }
       return changed ? { tabs: nextTabs } : state;
+    });
+  },
+
+  clearRenameOnOpen: (tabId) => {
+    set((state) => {
+      const targetTab = state.tabs[tabId];
+      if (!targetTab?.renameOnOpen) return state;
+      return {
+        tabs: {
+          ...state.tabs,
+          [tabId]: { ...targetTab, renameOnOpen: undefined },
+        },
+      };
     });
   },
 

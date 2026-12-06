@@ -72,6 +72,7 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
   // workspace object itself.
   const resolveLink = ws.findLinkTarget;
   const markTabDirty = useTabsStore((s) => s.markTabDirty);
+  const clearRenameOnOpen = useTabsStore((s) => s.clearRenameOnOpen);
 
   const getOpenTabIds = useCallback(
     () => new Set(Object.keys(useTabsStore.getState().tabs)),
@@ -204,6 +205,7 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
     () => ({
       openNote: ws.openNote,
       markTabDirty,
+      clearRenameOnOpen,
       getActiveNote,
       onActiveNoteChanged,
       isActiveEditorPane,
@@ -375,6 +377,7 @@ export function useViewServices(ws: WorkspaceShellState): ViewServices {
     [
       ws.openNote,
       markTabDirty,
+      clearRenameOnOpen,
       getOpenTabIds,
       getOpenTabPaths,
       getTabInfo,

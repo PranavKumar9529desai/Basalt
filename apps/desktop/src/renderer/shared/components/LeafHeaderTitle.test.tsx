@@ -165,4 +165,76 @@ describe("LeafHeaderTitle", () => {
     expect(await screen.findByText("File already exists")).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Note title" })).toBeInTheDocument();
   });
+
+  it("does not enter edit mode for markdown tabs with renameOnOpen", () => {
+    const onConsume = vi.fn();
+    render(
+      <LeafHeaderTitle
+        tab={{ ...tab, renameOnOpen: true }}
+        nameStem="Report"
+        displayTitle="Report"
+        canEdit={true}
+        onConsumeRenameOnOpen={onConsume}
+      />,
+    );
+
+    expect(screen.queryByRole("textbox", { name: "Note title" })).not.toBeInTheDocument();
+    expect(onConsume).not.toHaveBeenCalled();
+  });
+
+  it("auto-edits non-markdown tabs with renameOnOpen once and consumes the flag", () => {
+    const onConsume = vi.fn();
+    const canvasTab: ViewTabInfo = {
+      id: "tab:Work/Board.canvas",
+      path: "Work/Board.canvas",
+      title: "Board.canvas",
+      renameOnOpen: true,
+    };
+    const { rerender } = render(
+      <LeafHeaderTitle
+        tab={canvasTab}
+        nameStem="Board"
+        displayTitle="Board"
+        canEdit={true}
+        onConsumeRenameOnOpen={onConsume}
+      />,
+    );
+
+    expect(screen.getByRole("textbox", { name: "Note title" })).toHaveFocus();
+    expect(onConsume).toHaveBeenCalledTimes(1);
+    expect(onConsume).toHaveBeenCalledWith(canvasTab.id);
+
+    // Switching away and back after consumption must not re-enter edit mode.
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Note title" }), {
+      key: "Escape",
+    });
+    rerender(
+      <LeafHeaderTitle
+        tab={{
+          id: "tab:Work/Other.canvas",
+          path: "Work/Other.canvas",
+          title: "Other.canvas",
+          renameOnOpen: true,
+        }}
+        nameStem="Other"
+        displayTitle="Other"
+        canEdit={true}
+        onConsumeRenameOnOpen={onConsume}
+      />,
+    );
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Note title" }), {
+      key: "Escape",
+    });
+    rerender(
+      <LeafHeaderTitle
+        tab={{ ...canvasTab, renameOnOpen: undefined }}
+        nameStem="Board"
+        displayTitle="Board"
+        canEdit={true}
+        onConsumeRenameOnOpen={onConsume}
+      />,
+    );
+
+    expect(screen.queryByRole("textbox", { name: "Note title" })).not.toBeInTheDocument();
+  });
 });

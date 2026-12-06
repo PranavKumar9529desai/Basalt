@@ -67,6 +67,7 @@ export function LeafHeader({
   const liveTab = useTabsStore((s) => s.tabs[tab.id]);
   const isPinned = liveTab?.isPinned ?? false;
   const viewMode = liveTab?.viewMode ?? "edit";
+  const clearRenameOnOpen = useTabsStore((s) => s.clearRenameOnOpen);
   const isActive = useTabsStore(
     useCallback(
       (s) => findLeaf(s.root, s.activePaneId)?.tabGroup.activeTabId === tab.id,
@@ -311,6 +312,7 @@ export function LeafHeader({
           isActive={isActive}
           renameNote={renameNote}
           onRevealFolder={onRevealFolder}
+          onConsumeRenameOnOpen={clearRenameOnOpen}
         />
       </div>
 

@@ -82,6 +82,8 @@ export interface TabsState {
   duplicateTab: (tabId: TabId) => TabId | null;
   loadIfDeferred: (tabId: TabId) => void;
   markTabDirty: (tabId: TabId, isDirty: boolean) => void;
+  /** Clear the transient `renameOnOpen` intent once the owning rename surface consumes it. */
+  clearRenameOnOpen: (tabId: TabId) => void;
   setTabTitle: (tabId: TabId, title: string) => void;
   setTabViewMode: (tabId: TabId, mode: NoteViewMode) => void;
   pinTab: (tabId: TabId) => void;

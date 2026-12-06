@@ -99,11 +99,12 @@ export function InlineTitle({
     };
   }, [tab.id, tab.path, servicesRef]);
 
-  // On mount: honor the creation-time rename intent (select-all title edit).
+  // On mount: honor creation-time rename intent and clear the store flag.
   useEffect(() => {
-    if (autoEdit) startEdit(liveStem);
-    // Mount-only by design: `renameOnOpen` fires once per tab, and the leaf
-    // tracks which tab ids already auto-edited.
+    if (autoEdit) {
+      startEdit(liveStem);
+      servicesRef.current.clearRenameOnOpen?.(tab.id);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once-per-tab auto-edit; re-running would reopen a renamed note
   }, []);
 

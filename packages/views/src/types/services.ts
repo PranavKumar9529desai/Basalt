@@ -74,6 +74,8 @@ export interface ViewServices {
   openNote: (path: string, options?: OpenNoteOptions) => Promise<string | null>;
   /** Flip a tab's dirty flag in the tabs store. */
   markTabDirty: (tabId: string, dirty: boolean) => void;
+  /** Clear the transient `renameOnOpen` flag once the owning rename surface consumes it. */
+  clearRenameOnOpen?: (tabId: string) => void;
   /** Resolve a link target (note or folder) by name. Folders take precedence. */
   findLinkTarget: (name: string) => ViewLinkTarget | undefined;
   /** Reveal a folder in the File Explorer (open folder, select node, activate left dock). */

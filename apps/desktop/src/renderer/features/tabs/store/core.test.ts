@@ -75,6 +75,20 @@ describe("tabs core slice", () => {
       expect(store.getState().tabs[id].renameOnOpen).toBe(true);
     });
 
+    it("clears renameOnOpen without bumping persistVersion", () => {
+      const id = store.getState().openTab({
+        path: "dir/new.md",
+        renameOnOpen: true,
+      });
+      const versionBefore = store.getState().persistVersion;
+      store.getState().clearRenameOnOpen(id);
+      expect(store.getState().tabs[id].renameOnOpen).toBeUndefined();
+      expect(store.getState().persistVersion).toBe(versionBefore);
+      // Idempotent when already cleared.
+      store.getState().clearRenameOnOpen(id);
+      expect(store.getState().tabs[id].renameOnOpen).toBeUndefined();
+    });
+
     it("inserts the new tab immediately after the active tab", () => {
       const a = store.getState().openTab({ path: "a.md" });
       const c = store.getState().openTab({ path: "c.md" });

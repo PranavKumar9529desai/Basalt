@@ -23,6 +23,7 @@ export interface LeafHeaderTitleProps {
   isActive?: boolean;
   renameNote?: (info: { id: string; path: string }, next: string) => Promise<RenameResult>;
   onRevealFolder?: (relPath: string) => void;
+  onConsumeRenameOnOpen?: (tabId: string) => void;
 }
 
 /** Centered leaf title that doubles as the inline rename surface (F2 / click). */
@@ -35,16 +36,17 @@ export function LeafHeaderTitle({
   isActive = true,
   renameNote,
   onRevealFolder,
+  onConsumeRenameOnOpen,
 }: LeafHeaderTitleProps) {
 // Inline title rename for file-backed leaves. Markdown leaves allow header rename
-  // on direct click, while F2 routes to InlineTitle so dual editors never open simultaneously.
+  // on direct click, while F2 and creation-time rename route to InlineTitle so dual
+  // editors never open simultaneously.
   const [mode, setMode] = useState<"display" | "edit">("display");
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const sourceStemRef = useRef("");
-  const lastAutoEditId = useRef<string | null>(null);
 
   const startEdit = (stem: string) => {
     sourceStemRef.current = stem;
@@ -53,15 +55,16 @@ export function LeafHeaderTitle({
     setMode("edit");
   };
 
-  // Creation-time rename intent, once per tab id.
+  // Creation-time rename intent for non-markdown leaves; consume the flag so
+  // switching tabs or remounting the header does not re-enter edit mode.
   useEffect(() => {
-    if (!canEdit) return;
-    if (tab.renameOnOpen && lastAutoEditId.current !== tab.id) {
-      lastAutoEditId.current = tab.id;
+    if (!canEdit || isMarkdownPath(tab.path)) return;
+    if (tab.renameOnOpen) {
       startEdit(nameStem);
+      onConsumeRenameOnOpen?.(tab.id);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per tab id by design; startEdit is a stable local setter
-  }, [tab.id, canEdit]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- triggered by tab.renameOnOpen; startEdit/onConsumeRenameOnOpen are stable
+  }, [tab.id, tab.path, tab.renameOnOpen, canEdit]);
 
   // External rename intent (F2 / ⋮ menu) — a fresh signal has a higher seq
   // than the one observed at mount, so tab switches never re-enter edit mode.
