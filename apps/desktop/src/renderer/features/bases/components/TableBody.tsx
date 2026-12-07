@@ -270,7 +270,7 @@ export function TableBody({
                     data-cell={column.id}
                     data-selected={inRange ? "true" : undefined}
                     className={cn(
-                      "group/cell flex h-full min-w-0 items-center border-r border-[var(--sat-layout-border)]/30 px-3 last:border-r-0",
+                      "group/cell flex h-full min-w-0 items-center overflow-hidden border-r border-[var(--sat-layout-border)]/30 px-3 last:border-r-0",
                       inRange && "bg-[var(--sat-accent-fill)]/15",
                       isFocused &&
                         "ring-1 ring-inset ring-[var(--sat-accent-primary)]",
