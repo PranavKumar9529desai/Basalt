@@ -17,3 +17,12 @@ export type { AssetKind, AssetSurface } from "./lib/media";
 // Single utility surface: `@workspace/ui` and `@workspace/utils` resolve to
 // the same symbols, so feature code imports whichever reads best.
 export * from "@workspace/utils";
+
+export { SearchablePicker } from "./components/searchable-picker";
+export type {
+  SearchablePickerFooterAction,
+  SearchablePickerMode,
+  SearchablePickerOption,
+  SearchablePickerProps,
+  SearchablePickerSubView,
+} from "./components/searchable-picker";

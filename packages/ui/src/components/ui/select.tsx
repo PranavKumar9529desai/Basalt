@@ -58,14 +58,18 @@ function SelectPortal(props: SelectPrimitive.Portal.Props) {
   return <SelectPrimitive.Portal data-slot="select-portal" {...props} />;
 }
 
+const DEFAULT_COLLISION_PADDING = 12;
+
 function SelectPositioner({
   className,
+  collisionPadding = DEFAULT_COLLISION_PADDING,
   ...props
 }: SelectPrimitive.Positioner.Props) {
   return (
     <SelectPrimitive.Positioner
       data-slot="select-positioner"
-      className={cn(className)}
+      collisionPadding={collisionPadding}
+      className={cn("isolate z-50", className)}
       {...props}
     />
   );
@@ -80,13 +84,46 @@ function SelectPopup({
     <SelectPrimitive.Popup
       data-slot="select-popup"
       className={cn(
-        "z-50 min-w-[160px] rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-1 shadow-2xl",
+        "z-50 max-h-[min(var(--available-height),calc(100vh-1.5rem))] min-w-[160px] max-w-[calc(100vw-1.5rem)] overflow-x-hidden overflow-y-auto overscroll-contain rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-1 shadow-2xl",
         className,
       )}
       {...props}
     >
       {children}
     </SelectPrimitive.Popup>
+  );
+}
+
+function SelectContent({
+  className,
+  align = "start",
+  alignOffset,
+  side,
+  sideOffset = 4,
+  collisionPadding = DEFAULT_COLLISION_PADDING,
+  anchor,
+  children,
+  ...props
+}: SelectPrimitive.Popup.Props &
+  Pick<
+    SelectPrimitive.Positioner.Props,
+    "align" | "alignOffset" | "side" | "sideOffset" | "collisionPadding" | "anchor"
+  >) {
+  return (
+    <SelectPortal>
+      <SelectPositioner
+        align={align}
+        alignOffset={alignOffset}
+        side={side}
+        sideOffset={sideOffset}
+        collisionPadding={collisionPadding}
+        anchor={anchor}
+      >
+        <SelectPopup className={className} {...props}>
+          {children}
+        </SelectPopup>
+      </SelectPositioner>
+    </SelectPortal>
   );
 }
 
@@ -142,6 +179,7 @@ const Select = {
   Portal: SelectPortal,
   Positioner: SelectPositioner,
   Popup: SelectPopup,
+  Content: SelectContent,
   List: SelectList,
   Item: SelectItem,
   ItemText: SelectItemText,
@@ -157,6 +195,7 @@ export {
   SelectPortal,
   SelectPositioner,
   SelectPopup,
+  SelectContent,
   SelectList,
   SelectItem,
   SelectItemText,
