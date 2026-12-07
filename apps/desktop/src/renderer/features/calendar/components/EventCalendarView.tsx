@@ -25,7 +25,9 @@ import timeGridPlugin from "@fullcalendar/timegrid";
 import { useViewServices, type ViewProps } from "@workspace/views";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Checkbox } from "@workspace/ui/components/ui/checkbox";
+import { Icon } from "@workspace/ui/components/icons";
 import { Input } from "@workspace/ui/components/ui/input";
+import { Label } from "@workspace/ui/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/ui/tabs";
 import { useEventCalendar } from "../hooks/useEventCalendar";
 import {
@@ -88,6 +90,12 @@ export const EventCalendarView = memo(function EventCalendarView({
   const [form, setForm] = useState<EventDraft>(EMPTY_DRAFT);
   const [query, setQuery] = useState("");
   const [hideDone, setHideDone] = useState(false);
+  const [periodTitle, setPeriodTitle] = useState(() =>
+    new Intl.DateTimeFormat(undefined, {
+      month: "long",
+      year: "numeric",
+    }).format(new Date()),
+  );
 
   const fcEvents = useMemo(() => {
     if (!model) return [];
@@ -221,48 +229,91 @@ export const EventCalendarView = memo(function EventCalendarView({
       ref={setLeafEl}
       tabIndex={-1}
     >
-      <div className="event-calendar-bar">
-        <Input
-          ref={searchRef}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Filter events…  (/)"
-          className="event-calendar-filter"
-          aria-label="Filter events"
-        />
-        <div className="event-calendar-hide-done sat-type-label">
-          <Checkbox.Root
-            checked={hideDone}
-            onCheckedChange={(v: boolean) => setHideDone(v)}
-            aria-label="Hide completed events"
-          >
-            <Checkbox.Indicator />
-          </Checkbox.Root>
-          Hide done
+      <header className="event-calendar-header">
+        <div className="event-calendar-header-left">
+          <h2 className="event-calendar-title sat-type-title">{periodTitle}</h2>
+          <div className="event-calendar-nav">
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="outline"
+              aria-label="Previous period"
+              onClick={() => apiRef.current?.prev()}
+            >
+              <Icon name="chevron-left" size={14} />
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => apiRef.current?.today()}
+            >
+              Today
+            </Button>
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="outline"
+              aria-label="Next period"
+              onClick={() => apiRef.current?.next()}
+            >
+              <Icon name="chevron-right" size={14} />
+            </Button>
+          </div>
         </div>
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          onClick={() =>
-            openCreate(
-              formatLocalDateTime(apiRef.current?.view.currentStart ?? new Date()),
-              false,
-            )
-          }
-        >
-          New event
-        </Button>
-        <Tabs value={view} onValueChange={(v) => switchView(v as ViewId)}>
-          <TabsList>
-            {VIEW_TABS.map((t) => (
-              <TabsTrigger key={t.id} value={t.id}>
-                {t.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-      </div>
+
+        <div className="event-calendar-header-right">
+          <div className="event-calendar-search">
+            <Icon
+              name="search"
+              size={13}
+              className="event-calendar-search-icon"
+            />
+            <Input
+              ref={searchRef}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Filter events… (/)"
+              className="event-calendar-filter"
+              aria-label="Filter events"
+            />
+          </div>
+          <div className="event-calendar-hide-done">
+            <Checkbox.Root
+              id="event-calendar-hide-done"
+              checked={hideDone}
+              onCheckedChange={(v: boolean) => setHideDone(v)}
+              aria-label="Hide completed events"
+            >
+              <Checkbox.Indicator />
+            </Checkbox.Root>
+            <Label htmlFor="event-calendar-hide-done">Hide done</Label>
+          </div>
+          <Tabs value={view} onValueChange={(v) => switchView(v as ViewId)}>
+            <TabsList>
+              {VIEW_TABS.map((t) => (
+                <TabsTrigger key={t.id} value={t.id}>
+                  {t.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+          <Button
+            type="button"
+            size="sm"
+            variant="default"
+            onClick={() =>
+              openCreate(
+                formatLocalDateTime(apiRef.current?.view.currentStart ?? new Date()),
+                false,
+              )
+            }
+          >
+            <Icon name="plus" size={14} />
+            New event
+          </Button>
+        </div>
+      </header>
       <div className="event-calendar-grid">
         <FullCalendar
           ref={(ref: { getApi: () => CalendarApi } | null) => {
@@ -275,17 +326,8 @@ export const EventCalendarView = memo(function EventCalendarView({
             interactionPlugin,
           ]}
           initialView="dayGridMonth"
-          headerToolbar={{
-            left: "prev,next today",
-            center: "title",
-            right: "",
-          }}
-          buttonText={{
-            dayGridMonth: "Month",
-            timeGridWeek: "Week",
-            timeGridDay: "Day",
-            listWeek: "Agenda",
-          }}
+          headerToolbar={false}
+          datesSet={(arg) => setPeriodTitle(arg.view.title)}
           height="100%"
           events={fcEvents}
           editable
