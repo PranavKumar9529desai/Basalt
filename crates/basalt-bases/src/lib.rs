@@ -22,6 +22,7 @@ mod folder;
 mod folder_state;
 mod formula;
 mod groups;
+mod mutator;
 mod new_item;
 mod query;
 mod summaries;
@@ -42,6 +43,10 @@ pub use folder_state::{
 };
 pub use formula::{FormulaError, FormulaSet};
 pub use groups::BaseGroup;
+pub use mutator::{
+    mutate_frontmatter_property, resolve_mutable_property_key, MutatorError, NotePropertyEdit,
+    PropertyMutationOp, PropertyUndoPayload,
+};
 pub use new_item::{derive_new_item, frontmatter_yaml, plan_matches, NewItemPlan};
 pub use query::{
     is_supported_view_type, run_base, run_base_window, run_base_with_search, BaseError,
