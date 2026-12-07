@@ -12,7 +12,8 @@ use super::common::{
 use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 use basalt_calendar::{
-    is_calendar_content, parse_calendar, preserve_unknown_lines, serialize_calendar, CalendarModel,
+    is_calendar_content, parse_calendar, preserve_unknown_lines, serialize_calendar,
+    validate_calendar_model, CalendarError, CalendarModel,
 };
 use basalt_types::VaultPath;
 /// Parse calendar text into the structured model without touching disk.
@@ -41,13 +42,14 @@ fn read_calendar_impl(path: &str, state: &AppState) -> AppResult<CalendarModel> 
     let abs = resolve_vault_path(path, state)?;
     let content = std::fs::read_to_string(&abs)
         .map_err(|e| AppError::Io(format!("failed to read calendar: {e}")))?;
-    if !is_calendar_content(&content) {
-        return Err(AppError::Validation(
+    parse_calendar(&content).map_err(|e| match e {
+        CalendarError::MissingFrontmatter
+        | CalendarError::UnterminatedFrontmatter
+        | CalendarError::MissingMarker => AppError::Validation(
             "not a calendar (missing the calendar-plugin marker)".to_string(),
-        ));
-    }
-    parse_calendar(&content)
-        .map_err(|e| AppError::Validation(format!("calendar did not parse structurally: {e:?}")))
+        ),
+        other => AppError::Validation(format!("calendar did not parse structurally: {other:?}")),
+    })
 }
 
 /// Serialize the calendar model and write it atomically to disk,
@@ -72,6 +74,8 @@ fn save_calendar_impl(path: &str, mut model: CalendarModel, state: &AppState) ->
             "refusing to save a non-calendar model over a calendar note".to_string(),
         ));
     }
+    validate_calendar_model(&model)
+        .map_err(|e| AppError::Validation(format!("invalid calendar model: {e}")))?;
 
     // `raw_lines` never crosses IPC; re-attach from disk so leaf edits can't
     // drop ATTENDEE/RRULE.
@@ -214,5 +218,27 @@ mod tests {
         ));
         let second = create_untitled_calendar_impl(None, &state).expect("second create");
         assert_eq!(second.path, "Calendars/Untitled 1.md");
+    }
+
+    #[test]
+    fn save_preserves_valarm_and_rejects_invalid_timestamp() {
+        let (root, state) = temp_vault();
+        let abs = root.join("events.md");
+        let note = "---\ncalendar-plugin: calendar\n---\n\n```ics\nBEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:1\nDTSTART:20260926T100000\nSUMMARY:Sync\nATTENDEE:mailto:a@x.com\nATTENDEE:mailto:b@x.com\nBEGIN:VALARM\nACTION:DISPLAY\nDESCRIPTION:Ping\nEND:VALARM\nEND:VEVENT\nEND:VCALENDAR\n```\n";
+        std::fs::write(&abs, note).unwrap();
+
+        let mut model = read_calendar_impl("events.md", &state).unwrap();
+        model.events[0].start = "2026-09-26T15:45".to_string();
+        save_calendar_impl("events.md", model.clone(), &state).unwrap();
+
+        let saved = std::fs::read_to_string(&abs).unwrap();
+        assert!(saved.contains("DTSTART:20260926T154500"));
+        assert!(saved.contains("ATTENDEE:mailto:a@x.com"));
+        assert!(saved.contains("ATTENDEE:mailto:b@x.com"));
+        assert!(saved.contains("BEGIN:VALARM"));
+
+        model.events[0].start = "bad".to_string();
+        let err = save_calendar_impl("events.md", model, &state).expect_err("must reject");
+        assert!(matches!(err, AppError::Validation(_)));
     }
 }

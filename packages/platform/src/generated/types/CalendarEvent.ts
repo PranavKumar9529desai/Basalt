@@ -10,4 +10,16 @@ status?: string,
  * `X-BASALT-COLOR` token the leaf paints the event chip with.
  * Non-standard on purpose: other ICS readers ignore it, we round-trip it.
  */
-color?: string, };
+color?: string, 
+/**
+ * ICS `PRIORITY` (1 = highest, 5 = medium, 9 = lowest).
+ */
+priority?: number, 
+/**
+ * ICS `LOCATION` display text (unescaped in the model, escaped on serialize).
+ */
+location?: string, 
+/**
+ * `X-BASALT-NOTE` vault-relative path to a linked note.
+ */
+linked_note?: string, };

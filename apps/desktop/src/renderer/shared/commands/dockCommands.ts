@@ -13,9 +13,13 @@ const DOCK_VIEWS = [
   { type: "outgoing-links", side: "right" },
   { type: "tags", side: "right" },
   { type: "assets", side: "right" },
-  { type: "calendar", side: "right" },
+  { type: "daily-calendar", commandSuffix: "calendar", side: "right" },
   { type: "editor-lens", side: "right" },
-] as const;
+] as const satisfies ReadonlyArray<{
+  type: string;
+  commandSuffix?: string;
+  side: "left" | "right";
+}>;
 
 export function dockCommandDeclarations(): CommandDeclaration[] {
   const store = () => useTabsStore.getState();
@@ -54,9 +58,10 @@ export function dockCommandDeclarations(): CommandDeclaration[] {
   ];
 
   for (const view of DOCK_VIEWS) {
+    const commandType = "commandSuffix" in view && view.commandSuffix ? view.commandSuffix : view.type;
     declarations.push(
       commandDeclaration(
-        `dock:open-${view.type}` as CommandDeclaration["id"],
+        `dock:open-${commandType}` as CommandDeclaration["id"],
         {
           available: () => true,
           action: () => {

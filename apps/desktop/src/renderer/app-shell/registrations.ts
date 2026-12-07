@@ -68,13 +68,6 @@ function MarkdownLeaf(props: ViewProps) {
   return createElement(Markdown, props);
 }
 
-function CalendarUnified(props?: ViewProps) {
-  if (props?.tab?.path && !props.tab.path.startsWith("view://")) {
-    return createElement(EventCalendar, props);
-  }
-  return createElement(CalendarView);
-}
-
 // Graph is the only leaf that pulls in WebGL + a wasm force-sim worker — keep
 // it out of the startup bundle (ADR-005: lazy-load non-critical panels).
 const Graph = lazy(() =>
@@ -316,14 +309,23 @@ viewRegistry.register({
 });
 
 viewRegistry.register({
+  type: "daily-calendar",
+  name: "Calendar",
+  icon: CalendarViewIcon,
+  placement: "dock",
+  side: "right",
+  component: CalendarView,
+});
+
+viewRegistry.register({
   type: "calendar",
   name: "Calendar",
   icon: CalendarViewIcon,
-  placement: "both",
-  side: "right",
+  placement: "pane",
   extensions: [...LEAF_EXTENSIONS.calendar],
   dataMode: "text",
-  component: CalendarUnified,
+  component: EventCalendar,
+  canRename: true,
 });
 // Rich previews for the search modal. Every document kind declares one: a
 // missing entry silently degrades to raw markdown, which is how calendar notes

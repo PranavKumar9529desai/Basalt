@@ -42,6 +42,8 @@ export type { ToggleTaskArgs } from "./generated/types/ToggleTaskArgs";
 export type { TaskLineResult } from "./generated/types/TaskLineResult";
 export type { WorkspaceSnapshot } from "./generated/types/WorkspaceSnapshot";
 export type { BootResult } from "./generated/types/BootResult";
+export type { CalendarEvent } from "./generated/types/CalendarEvent";
+export type { CalendarModel } from "./generated/types/CalendarModel";
 
 const bridge = getPlatformBridge();
 

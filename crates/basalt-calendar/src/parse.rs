@@ -9,8 +9,6 @@
 //! Line endings normalize to `\n` on parse (the editor writes `\n`
 //! everywhere); the first save after an `.ics` import rewrites any `\r\n`.
 
-use std::collections::HashMap;
-
 use basalt_types::{frontmatter_bounds, has_frontmatter_opener};
 
 use crate::types::{frontmatter_has_calendar_marker, CalendarEvent, CalendarModel};
@@ -30,6 +28,8 @@ pub enum CalendarError {
     MissingIcsBlock,
     /// The fenced block has no `BEGIN:VCALENDAR`/`END:VCALENDAR` shell.
     MalformedVcalendar,
+    /// An event has an invalid `start` or `end` ISO timestamp.
+    InvalidTimestamp(String),
 }
 
 impl std::fmt::Display for CalendarError {
@@ -40,6 +40,7 @@ impl std::fmt::Display for CalendarError {
             Self::MissingMarker => write!(f, "missing calendar marker"),
             Self::MissingIcsBlock => write!(f, "missing ics block"),
             Self::MalformedVcalendar => write!(f, "malformed vcalendar shell"),
+            Self::InvalidTimestamp(ts) => write!(f, "invalid timestamp: {ts}"),
         }
     }
 }
@@ -124,7 +125,7 @@ pub fn parse_calendar(content: &str) -> CalendarResult<CalendarModel> {
 
     Ok(CalendarModel {
         frontmatter: Some(frontmatter),
-        events: parse_vevents(inner),
+        events: parse_vevents_from_lines(&unfolded),
         shell_lines,
         prefix: remainder[..fence_start].to_string(),
         suffix,
@@ -148,12 +149,26 @@ pub(crate) fn unfold(raw: &str) -> Vec<String> {
 }
 
 fn unescape(value: &str) -> String {
-    value
-        .replace("\\N", "\n")
-        .replace("\\n", "\n")
-        .replace("\\,", ",")
-        .replace("\\;", ";")
-        .replace("\\\\", "\\")
+    let mut out = String::with_capacity(value.len());
+    let mut chars = value.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            match chars.next() {
+                Some('n' | 'N') => out.push('\n'),
+                Some(',') => out.push(','),
+                Some(';') => out.push(';'),
+                Some('\\') => out.push('\\'),
+                Some(other) => {
+                    out.push('\\');
+                    out.push(other);
+                }
+                None => out.push('\\'),
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
 
 /// Property name before any `;PARAM=` segment.
@@ -191,89 +206,130 @@ fn to_iso(value: &str, all_day: bool) -> String {
     v.to_string()
 }
 
-const KNOWN: &[&str] = &[
-    "UID",
-    "DTSTART",
-    "DTEND",
-    "SUMMARY",
-    "DESCRIPTION",
-    "STATUS",
-    "X-BASALT-COLOR",
-];
+#[derive(Default)]
+struct EventBuilder {
+    uid: Option<String>,
+    dtstart: Option<(String, String)>,
+    dtend: Option<String>,
+    summary: Option<String>,
+    description: Option<String>,
+    status: Option<String>,
+    color: Option<String>,
+    priority: Option<u8>,
+    location: Option<String>,
+    linked_note: Option<String>,
+    raw_lines: Vec<String>,
+}
+
+impl EventBuilder {
+    fn push_property(&mut self, line: &str) {
+        let Some((name, value)) = prop_name(line) else {
+            return;
+        };
+        let left = line
+            .split_once(':')
+            .map(|(l, _)| l)
+            .unwrap_or_default();
+
+        match name {
+            "UID" if self.uid.is_none() => self.uid = Some(unescape(value)),
+            "DTSTART" if self.dtstart.is_none() => {
+                self.dtstart = Some((left.to_string(), value.to_string()));
+            }
+            "DTEND" if self.dtend.is_none() => self.dtend = Some(value.to_string()),
+            "SUMMARY" if self.summary.is_none() => self.summary = Some(unescape(value)),
+            "DESCRIPTION" if self.description.is_none() => {
+                self.description = Some(unescape(value));
+            }
+            "STATUS" if self.status.is_none() => {
+                let s = value.trim().to_string();
+                self.status = if s.is_empty() { None } else { Some(s) };
+            }
+            "X-BASALT-COLOR" if self.color.is_none() => {
+                let s = value.trim().to_string();
+                self.color = if s.is_empty() { None } else { Some(s) };
+            }
+            "PRIORITY" if self.priority.is_none() => {
+                self.priority = value.trim().parse::<u8>().ok().filter(|&p| (1..=9).contains(&p));
+            }
+            "LOCATION" if self.location.is_none() => {
+                let s = unescape(value);
+                self.location = if s.is_empty() { None } else { Some(s) };
+            }
+            "X-BASALT-NOTE" if self.linked_note.is_none() => {
+                let s = unescape(value).trim().to_string();
+                self.linked_note = if s.is_empty() { None } else { Some(s) };
+            }
+            _ => self.raw_lines.push(line.to_string()),
+        }
+    }
+
+    fn build(self) -> Option<CalendarEvent> {
+        let uid = self.uid?;
+        let (start_left, start_val) = self.dtstart?;
+        let all_day = is_date_value(&start_left)
+            || (!start_val.contains('T') && start_val.len() == 8);
+        let end = self.dtend.map(|v| to_iso(&v, all_day));
+        Some(CalendarEvent {
+            uid,
+            title: self.summary.unwrap_or_default(),
+            start: to_iso(&start_val, all_day),
+            end,
+            all_day,
+            description: self.description.unwrap_or_default(),
+            status: self.status,
+            color: self.color,
+            priority: self.priority,
+            location: self.location,
+            linked_note: self.linked_note,
+            raw_lines: self.raw_lines,
+        })
+    }
+}
 
 /// Parse all `VEVENT` blocks from raw `VCALENDAR` text. Events without `UID`
-/// or `DTSTART` are skipped; missing `DTEND` defaults to 1h (timed) / 1 day
-/// (all-day).
+/// or `DTSTART` are skipped; missing `DTEND` stays `None`.
 pub fn parse_vevents(raw: &str) -> Vec<CalendarEvent> {
-    let mut events = Vec::new();
-    let mut current: Option<HashMap<String, (String, String)>> = None;
+    parse_vevents_from_lines(&unfold(raw))
+}
 
-    for line in unfold(raw) {
-        if line == "BEGIN:VEVENT" {
-            current = Some(HashMap::new());
-        } else if line == "END:VEVENT" {
-            if let Some(block) = current.take() {
-                let ids = (block.get("UID"), block.get("DTSTART"));
-                if let (Some((_, uid)), Some((start_left, start_val))) = ids {
-                    let all_day = is_date_value(start_left)
-                        || (!start_val.contains('T') && start_val.len() == 8);
-                    let title = block
-                        .get("SUMMARY")
-                        .map(|(_, v)| unescape(v))
-                        .unwrap_or_default();
-                    let description = block
-                        .get("DESCRIPTION")
-                        .map(|(_, v)| unescape(v))
-                        .unwrap_or_default();
-                    let end = block
-                        .get("DTEND")
-                        .map(|(_, v)| to_iso(v, all_day))
-                        .or_else(|| {
-                            // ponytail: string arithmetic on ISO dates; real date math if recurrence lands
-                            if all_day {
-                                Some(start_val.to_string())
-                            } else {
-                                start_val
-                                    .split_once('T')
-                                    .map(|(d, _)| format!("{d}T000000+1h"))
-                            }
-                        });
-                    let status = block
-                        .get("STATUS")
-                        .map(|(_, v)| v.trim().to_string())
-                        .filter(|s| !s.is_empty());
-                    let color = block
-                        .get("X-BASALT-COLOR")
-                        .map(|(_, v)| v.trim().to_string())
-                        .filter(|s| !s.is_empty());
-                    let raw_lines = block
-                        .iter()
-                        .filter(|(k, _)| !KNOWN.contains(&k.as_str()))
-                        .map(|(_, (left, value))| format!("{left}:{value}"))
-                        .collect();
-                    events.push(CalendarEvent {
-                        uid: unescape(uid),
-                        title,
-                        start: to_iso(start_val, all_day),
-                        end,
-                        all_day,
-                        description,
-                        status,
-                        color,
-                        raw_lines,
-                    });
-                }
+fn parse_vevents_from_lines(lines: &[String]) -> Vec<CalendarEvent> {
+    let mut events = Vec::new();
+    let mut current: Option<EventBuilder> = None;
+    let mut sub_depth: usize = 0;
+
+    for line in lines {
+        if current.is_none() {
+            if line == "BEGIN:VEVENT" {
+                current = Some(EventBuilder::default());
+                sub_depth = 0;
             }
-        } else if let Some(block) = current.as_mut() {
-            if let Some((name, value)) = prop_name(&line) {
-                let left = line
-                    .split_once(':')
-                    .map(|(l, _)| l.to_string())
-                    .unwrap_or_default();
-                block
-                    .entry(name.to_string())
-                    .or_insert((left, value.to_string()));
+            continue;
+        }
+
+        if sub_depth > 0 {
+            if let Some(builder) = current.as_mut() {
+                builder.raw_lines.push(line.clone());
             }
+            if line.starts_with("BEGIN:") {
+                sub_depth += 1;
+            } else if line.starts_with("END:") {
+                sub_depth -= 1;
+            }
+            continue;
+        }
+
+        if line == "END:VEVENT" {
+            if let Some(event) = current.take().and_then(EventBuilder::build) {
+                events.push(event);
+            }
+        } else if line.starts_with("BEGIN:") {
+            sub_depth = 1;
+            if let Some(builder) = current.as_mut() {
+                builder.raw_lines.push(line.clone());
+            }
+        } else if let Some(builder) = current.as_mut() {
+            builder.push_property(line);
         }
     }
     events
@@ -398,5 +454,45 @@ mod tests {
             parse_calendar(&cases[1]),
             Err(CalendarError::UnterminatedFrontmatter)
         );
+    }
+
+    #[test]
+    fn missing_dtend_stays_none_and_round_trips() {
+        let note = "---\ncalendar-plugin: calendar\n---\n\n```ics\nBEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:t1\nDTSTART:20260926T103000\nSUMMARY:Timed no end\nEND:VEVENT\nBEGIN:VEVENT\nUID:a1\nDTSTART;VALUE=DATE:20260927\nSUMMARY:All-day no end\nEND:VEVENT\nEND:VCALENDAR\n```\n";
+        let model = parse_calendar(note).unwrap();
+        assert_eq!(model.events[0].end, None);
+        assert_eq!(model.events[1].end, None);
+        assert!(model.events[1].all_day);
+        assert_eq!(serialize_calendar(&model), note);
+    }
+
+    #[test]
+    fn repeated_props_and_valarm_round_trip_deterministically() {
+        let note = "---\ncalendar-plugin: calendar\n---\n\n```ics\nBEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:u1\nDTSTART:20260926T100000\nSUMMARY:Standup\nDESCRIPTION:Daily check-in\nATTENDEE:mailto:a@x.com\nATTENDEE:mailto:b@x.com\nCATEGORIES:work\nCATEGORIES:team\nBEGIN:VALARM\nACTION:DISPLAY\nDESCRIPTION:Reminder\nTRIGGER:-PT15M\nEND:VALARM\nEND:VEVENT\nEND:VCALENDAR\n```\n";
+        let model = parse_calendar(note).unwrap();
+        assert_eq!(model.events[0].description, "Daily check-in");
+        let serialized = serialize_calendar(&model);
+        assert_eq!(serialized, note);
+        assert_eq!(serialize_calendar(&parse_calendar(&serialized).unwrap()), note);
+    }
+
+    #[test]
+    fn unescape_preserves_escaped_backslash_before_n() {
+        let raw = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:u\nDTSTART:20260926T100000\nSUMMARY:C:\\\\notes\\nline2\nEND:VEVENT\nEND:VCALENDAR\n";
+        let events = parse_vevents(raw);
+        assert_eq!(events[0].title, "C:\\notes\nline2");
+    }
+
+    #[test]
+    fn priority_location_and_linked_note_round_trip() {
+        let note = "---\ncalendar-plugin: calendar\n---\n\n```ics\nBEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:u1\nDTSTART:20260926T100000\nSUMMARY:Review\nLOCATION:Room 4B\\, HQ\nPRIORITY:1\nX-BASALT-NOTE:Projects/Launch.md\nEND:VEVENT\nEND:VCALENDAR\n```\n";
+        let model = parse_calendar(note).unwrap();
+        assert_eq!(model.events[0].priority, Some(1));
+        assert_eq!(model.events[0].location.as_deref(), Some("Room 4B, HQ"));
+        assert_eq!(
+            model.events[0].linked_note.as_deref(),
+            Some("Projects/Launch.md")
+        );
+        assert_eq!(serialize_calendar(&model), note);
     }
 }

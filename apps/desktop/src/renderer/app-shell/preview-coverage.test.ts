@@ -52,7 +52,8 @@ const SAMPLE_DOCS: Record<
   },
   calendar: {
     path: "cal/schedule.md",
-    rawContent: "---\ncalendar: true\n---\n",
+    rawContent:
+      "---\ncalendar-plugin: calendar\n---\n\n```ics\nBEGIN:VCALENDAR\nVERSION:2.0\nEND:VCALENDAR\n```\n",
   },
 };
 

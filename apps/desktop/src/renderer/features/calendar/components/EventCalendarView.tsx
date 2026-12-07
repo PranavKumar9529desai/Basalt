@@ -1,11 +1,9 @@
 /**
  * EventCalendarView — the `calendar` leaf (core Markdown feature).
  *
- * Ported from the former calendar plugin `ui/App.tsx`: FullCalendar
- * month/week/day/agenda over the `read_calendar`/`save_calendar` model, with
- * the view switch as shadcn `Tabs` and the create/edit form as a shadcn
- * `Dialog`. Colors resolve through `--sat-*` tokens in the colocated CSS —
- * never `App.css`, never hard-coded hex.
+ * Thin UI shell over `useEventCalendar` and `calendarEngine`: FullCalendar
+ * month/week/day/agenda over `read_calendar`/`save_calendar`, with the view
+ * switch as shadcn `Tabs` and the create/edit form as a shadcn `Dialog`.
  */
 
 import { memo, useMemo, useRef, useState } from "react";
@@ -24,30 +22,28 @@ import type {
 } from "@fullcalendar/core";
 import listPlugin from "@fullcalendar/list";
 import timeGridPlugin from "@fullcalendar/timegrid";
-import type { ViewProps } from "@workspace/views";
+import { useViewServices, type ViewProps } from "@workspace/views";
+import { Button } from "@workspace/ui/components/ui/button";
 import { Checkbox } from "@workspace/ui/components/ui/checkbox";
 import { Input } from "@workspace/ui/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/ui/tabs";
-import {
-  EMPTY_FORM,
-  EventFormDialog,
-  EVENT_COLORS,
-  type EventDialogTarget,
-  type EventFormState,
-} from "./EventFormDialog";
 import { useEventCalendar } from "../hooks/useEventCalendar";
 import {
-  addEvent,
-  createEvent,
+  createEventFromDraft,
   deleteEvent,
-  editEvent,
-  isDone,
-  moveEvent,
-  setColor,
-  setDone,
-  visibleEvents,
-} from "../lib/events";
-import type { CalendarEvent } from "../types";
+  draftForCreate,
+  draftFromEvent,
+  EMPTY_DRAFT,
+  formatLocalDateTime,
+  moveOrResizeEvent,
+  toFullCalendarEvents,
+  toggleEventDone,
+  updateEventFromDraft,
+  type EventDraft,
+} from "../lib/calendarEngine";
+import { EventFormDialog, type EventDialogTarget } from "./EventFormDialog";
+import "./EventCalendarView.css";
+
 type ViewId = "dayGridMonth" | "timeGridWeek" | "timeGridDay" | "listWeek";
 
 const VIEW_TABS: { id: ViewId; label: string }[] = [
@@ -64,221 +60,167 @@ const VIEW_BY_KEY: Record<string, ViewId> = {
   a: "listWeek",
 };
 
-function colorToken(id: string | undefined): string | undefined {
-  return EVENT_COLORS.find((c) => c.id === id)?.token;
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return true;
+  if (target.isContentEditable || target.closest("[contenteditable='true']")) {
+    return true;
+  }
+  return false;
 }
-
-const pad2 = (n: number): string => String(n).padStart(2, "0");
-
-/** `2026-09-26T10:00:00` -> `2026-09-26T10:00` for `<input type=datetime-local>`. */
-const toLocalInput = (iso: string): string =>
-  iso.length >= 16 ? iso.slice(0, 16) : iso;
-
-/** `<input type=datetime-local>` back to the model's ISO shape. */
-const fromLocalInput = (value: string, allDay: boolean): string =>
-  allDay ? value.slice(0, 10) : value.length === 16 ? `${value}:00` : value;
-
-const toLocalDay = (d: Date): string =>
-  `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-
-const toLocalDateTime = (d: Date): string =>
-  `${toLocalDay(d)}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 
 export const EventCalendarView = memo(function EventCalendarView({
   tab,
 }: ViewProps) {
+  let openNote: ((path: string) => Promise<string | null>) | undefined;
+  try {
+    openNote = useViewServices().openNote;
+  } catch {
+    // Services may be omitted in isolated unit tests.
+  }
+
   const { model, isLoaded, applyMutation } = useEventCalendar({ tab });
+  const [leafEl, setLeafEl] = useState<HTMLDivElement | null>(null);
   const apiRef = useRef<CalendarApi | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const [view, setView] = useState<ViewId>("dayGridMonth");
   const [dialog, setDialog] = useState<EventDialogTarget>(null);
-  const [form, setForm] = useState<EventFormState>(EMPTY_FORM);
+  const [form, setForm] = useState<EventDraft>(EMPTY_DRAFT);
   const [query, setQuery] = useState("");
   const [hideDone, setHideDone] = useState(false);
 
   const fcEvents = useMemo(() => {
     if (!model) return [];
-    return visibleEvents(model, query, hideDone).map((e) => ({
-      id: e.uid,
-      title: e.title,
-      start: e.start,
-      end: e.end,
-      allDay: e.allDay,
-      classNames: isDone(e) ? ["event-calendar-done"] : [],
-      backgroundColor: colorToken(e.color),
-      borderColor: colorToken(e.color),
-      extendedProps: { description: e.description ?? "", done: isDone(e) },
-    }));
+    return toFullCalendarEvents(model, query, hideDone);
   }, [model, query, hideDone]);
 
-  if (!isLoaded) {
-    return (
-      <div className="event-calendar-leaf">
-        <div className="event-calendar-empty">Loading calendar…</div>
-      </div>
-    );
-  }
+  const editingEvent = useMemo(() => {
+    if (!model || dialog?.mode !== "edit") return null;
+    return model.events.find((e) => e.uid === dialog.uid) ?? null;
+  }, [model, dialog]);
 
-  if (!model) {
-    return (
-      <div className="event-calendar-leaf">
-        <div className="event-calendar-empty">
-          Couldn&apos;t load this calendar.
-        </div>
-      </div>
-    );
-  }
-
-  const openCreate = (date: string, timed: boolean, endDate?: string) => {
-    setForm({
-      ...EMPTY_FORM,
-      date: timed ? toLocalInput(date) : `${date.slice(0, 10)}T09:00`,
-      endDate: endDate ? toLocalInput(endDate) : "",
-      allDay: !timed,
-    });
+  const openCreate = (dateIso: string, allDay: boolean, endDateIso?: string) => {
+    setForm(draftForCreate(dateIso, allDay, endDateIso));
     setDialog({ mode: "create" });
   };
-  const openEdit = (event: CalendarEvent) => {
-    setForm({
-      title: event.title,
-      date: toLocalInput(event.start),
-      endDate: event.end ? toLocalInput(event.end) : "",
-      allDay: event.allDay,
-      description: event.description ?? "",
-      color: event.color,
-    });
-    setDialog({ mode: "edit", event });
-  };
-
-  const submitDialog = () => {
-    if (!dialog || form.title.trim().length === 0) return;
-    const start = fromLocalInput(form.date, form.allDay);
-    const end = form.endDate
-      ? fromLocalInput(form.endDate, form.allDay)
-      : undefined;
-    if (dialog.mode === "edit") {
-      const uid = dialog.event.uid;
-      applyMutation((m) =>
-        setColor(
-          editEvent(m, uid, {
-            title: form.title.trim(),
-            start,
-            end,
-            allDay: form.allDay,
-            description: form.description,
-          }),
-          uid,
-          form.color,
-        ),
-      );
-    } else {
-      applyMutation((m) =>
-        addEvent(
-          m,
-          createEvent({
-            title: form.title.trim(),
-            start,
-            end,
-            allDay: form.allDay,
-            description: form.description,
-          }),
-        ),
-      );
-    }
-    setDialog(null);
-  };
-
-  const handleToggleDone = () => {
-    if (dialog?.mode !== "edit") return;
-    const { event } = dialog;
-    applyMutation((m) => setDone(m, event.uid, !isDone(event)));
-  };
-
-  const handleDelete = () => {
-    if (!dialog || dialog.mode !== "edit") return;
-    const uid = dialog.event.uid;
-    applyMutation((m) => deleteEvent(m, uid));
-    setDialog(null);
-  };
-
-  const onDateClick = (arg: DateClickArg) => {
-    openCreate(arg.dateStr, !arg.allDay);
-  };
-
-  const onEventClick = (arg: EventClickArg) => {
-    const found = model.events.find((e) => e.uid === arg.event.id);
-    if (found) openEdit(found);
-  };
-  const moveTo = (arg: EventDropArg | EventResizeDoneArg) => {
-    const { id, start, end, allDay } = arg.event;
-    if (!start) return arg.revert();
-    const shape = (d: Date) => (allDay ? toLocalDay(d) : toLocalDateTime(d));
-    applyMutation((m) =>
-      moveEvent(m, id, {
-        start: shape(start),
-        end: end ? shape(end) : undefined,
-      }),
-    );
-  };
-  const onEventDrop = (arg: EventDropArg | EventResizeDoneArg) => moveTo(arg);
 
   const switchView = (next: ViewId) => {
     setView(next);
     apiRef.current?.changeView(next);
   };
 
-  // Google/Notion muscle memory: T today, M/W/D/A views, arrows navigate,
-  // N new event, H toggle hide-completed, / focuses search.
-  // Reader sees the latest handlers through useEffectEvent inside the hook, so
-  // this subscription is established once.
-  useEventListener<KeyboardEvent>(
-    typeof document === "undefined" ? null : document,
-    "keydown",
-    (ev) => {
-      const target = ev.target as HTMLElement | null;
-      if (target && /^(INPUT|TEXTAREA)$/.test(target.tagName)) return;
-      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
-      const api = apiRef.current;
-      const nextView = VIEW_BY_KEY[ev.key];
-      if (nextView) {
-        switchView(nextView);
-      } else {
-        switch (ev.key) {
-          case "t":
-            api?.today();
-            break;
-          case "ArrowLeft":
-            api?.prev();
-            break;
-          case "ArrowRight":
-            api?.next();
-            break;
-          case "n":
-            openCreate(
-              toLocalDateTime(api?.view.currentStart ?? new Date()),
-              true,
-            );
-            break;
-          case "/":
-            searchRef.current?.focus();
-            break;
-          case "h":
-            setHideDone((v) => !v);
-            break;
-          default:
-            return;
-        }
+  // Scope keyboard shortcuts to this leaf container when it owns focus and no
+  // dialog or editable surface is active.
+  useEventListener<KeyboardEvent>(leafEl, "keydown", (ev) => {
+    if (dialog !== null) return;
+    if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    if (isEditableElement(ev.target)) return;
+
+    const api = apiRef.current;
+    const nextView = VIEW_BY_KEY[ev.key];
+    if (nextView) {
+      switchView(nextView);
+    } else {
+      switch (ev.key) {
+        case "t":
+          api?.today();
+          break;
+        case "ArrowLeft":
+          api?.prev();
+          break;
+        case "ArrowRight":
+          api?.next();
+          break;
+        case "n":
+          openCreate(
+            formatLocalDateTime(api?.view.currentStart ?? new Date()),
+            false,
+          );
+          break;
+        case "/":
+          searchRef.current?.focus();
+          break;
+        case "h":
+          setHideDone((v) => !v);
+          break;
+        default:
+          return;
       }
-      ev.preventDefault();
-    },
-  );
+    }
+    ev.preventDefault();
+  });
+
+  if (!isLoaded) {
+    return (
+      <div className="event-calendar-leaf" ref={setLeafEl} tabIndex={-1}>
+        <div className="event-calendar-empty sat-type-label">
+          Loading calendar…
+        </div>
+      </div>
+    );
+  }
+
+  if (!model) {
+    return (
+      <div className="event-calendar-leaf" ref={setLeafEl} tabIndex={-1}>
+        <div className="event-calendar-empty sat-type-label">
+          Couldn&apos;t load this calendar.
+        </div>
+      </div>
+    );
+  }
+
+  const submitDialog = () => {
+    if (!dialog || form.title.trim().length === 0) return;
+    if (dialog.mode === "edit") {
+      const uid = dialog.uid;
+      applyMutation((m) => updateEventFromDraft(m, uid, form));
+    } else {
+      applyMutation((m) => createEventFromDraft(m, form));
+    }
+    setDialog(null);
+  };
+
+  const handleToggleDone = () => {
+    if (dialog?.mode !== "edit") return;
+    const uid = dialog.uid;
+    applyMutation((m) => toggleEventDone(m, uid));
+  };
+
+  const handleDelete = () => {
+    if (dialog?.mode !== "edit") return;
+    const uid = dialog.uid;
+    applyMutation((m) => deleteEvent(m, uid));
+    setDialog(null);
+  };
+
+  const onDateClick = (arg: DateClickArg) => {
+    openCreate(arg.dateStr, arg.allDay);
+  };
 
   const onSelectRange = (arg: DateSelectArg) => {
     openCreate(arg.startStr, arg.allDay, arg.endStr);
   };
 
+  const onEventClick = (arg: EventClickArg) => {
+    const found = model.events.find((e) => e.uid === arg.event.id);
+    if (!found) return;
+    setForm(draftFromEvent(found));
+    setDialog({ mode: "edit", uid: found.uid });
+  };
+
+  const onMoveOrResize = (arg: EventDropArg | EventResizeDoneArg) => {
+    const { id, start, end, allDay } = arg.event;
+    if (!start) return arg.revert();
+    applyMutation((m) => moveOrResizeEvent(m, id, start, end, allDay));
+  };
+
   return (
-    <div className="event-calendar-leaf">
+    <div
+      className="event-calendar-leaf sat-type-body"
+      ref={setLeafEl}
+      tabIndex={-1}
+    >
       <div className="event-calendar-bar">
         <Input
           ref={searchRef}
@@ -288,7 +230,7 @@ export const EventCalendarView = memo(function EventCalendarView({
           className="event-calendar-filter"
           aria-label="Filter events"
         />
-        <div className="event-calendar-hide-done">
+        <div className="event-calendar-hide-done sat-type-label">
           <Checkbox.Root
             checked={hideDone}
             onCheckedChange={(v: boolean) => setHideDone(v)}
@@ -298,6 +240,19 @@ export const EventCalendarView = memo(function EventCalendarView({
           </Checkbox.Root>
           Hide done
         </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          onClick={() =>
+            openCreate(
+              formatLocalDateTime(apiRef.current?.view.currentStart ?? new Date()),
+              false,
+            )
+          }
+        >
+          New event
+        </Button>
         <Tabs value={view} onValueChange={(v) => switchView(v as ViewId)}>
           <TabsList>
             {VIEW_TABS.map((t) => (
@@ -341,18 +296,27 @@ export const EventCalendarView = memo(function EventCalendarView({
           dateClick={onDateClick}
           select={onSelectRange}
           eventClick={onEventClick}
-          eventDrop={onEventDrop}
-          eventResize={onEventDrop}
+          eventDrop={onMoveOrResize}
+          eventResize={onMoveOrResize}
         />
       </div>
 
       <EventFormDialog
         dialog={dialog}
+        editingEvent={editingEvent}
         form={form}
         setForm={setForm}
         onSubmit={submitDialog}
         onDelete={handleDelete}
         onToggleDone={handleToggleDone}
+        onOpenLinkedNote={
+          openNote
+            ? (path) => {
+                setDialog(null);
+                void openNote(path);
+              }
+            : undefined
+        }
         onClose={() => setDialog(null)}
       />
     </div>

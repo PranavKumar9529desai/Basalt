@@ -60,6 +60,18 @@ pub struct CalendarEvent {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub color: Option<String>,
+    /// ICS `PRIORITY` (1 = highest, 5 = medium, 9 = lowest).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub priority: Option<u8>,
+    /// ICS `LOCATION` display text (unescaped in the model, escaped on serialize).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub location: Option<String>,
+    /// `X-BASALT-NOTE` vault-relative path to a linked note.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub linked_note: Option<String>,
     #[serde(skip)]
     pub raw_lines: Vec<String>,
 }

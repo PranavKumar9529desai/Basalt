@@ -16,8 +16,9 @@ export const Ribbon = memo(function Ribbon() {
   const openGraph = useTabsStore((s) => s.openView);
   const leftCollapsed = useTabsStore((s) => s.docks.left?.collapsed ?? false);
   const rightCollapsed = useTabsStore((s) => s.docks.right?.collapsed ?? true);
-  // Active right-dock view (e.g. "tags", "backlinks", "calendar") — narrow
-  // primitive selector so unrelated dock changes don't re-render the ribbon.
+  // Active right-dock view (e.g. "tags", "backlinks", "daily-calendar") —
+  // narrow primitive selector so unrelated dock changes don't re-render the
+  // ribbon.
   const activeRightViewType = useTabsStore((s) => {
     const rightDock = s.docks.right;
     if (!rightDock || rightDock.collapsed) return null;
@@ -31,7 +32,9 @@ export const Ribbon = memo(function Ribbon() {
   const dockOpenView = useTabsStore((s) => s.dockOpenView);
   const dockOpen = !leftCollapsed;
   const onToggleDock = () => dockSetCollapsed("left", !leftCollapsed);
-  const toggleRightDockView = (viewType: "backlinks" | "tags" | "calendar") => {
+  const toggleRightDockView = (
+    viewType: "backlinks" | "tags" | "daily-calendar",
+  ) => {
     if (!rightCollapsed && activeRightViewType === viewType) {
       dockSetCollapsed("right", true);
       return;
@@ -83,10 +86,10 @@ export const Ribbon = memo(function Ribbon() {
       onClick: () => commandService.execute("dailies:open-today"),
     },
     {
-      id: "calendar",
+      id: "daily-calendar",
       icon: <CalendarViewIcon size={16} />,
       label: "Open calendar",
-      onClick: () => toggleRightDockView("calendar"),
+      onClick: () => toggleRightDockView("daily-calendar"),
     },
     {
       id: "drawing",
@@ -99,6 +102,12 @@ export const Ribbon = memo(function Ribbon() {
       icon: <Icon name="layout-kanban" size={16} stroke={2} />,
       label: "New board",
       onClick: () => commandService.execute("kanban:create-board"),
+    },
+    {
+      id: "new-calendar",
+      icon: <Icon name="calendar-plus" size={16} stroke={2} />,
+      label: "New calendar",
+      onClick: () => commandService.execute("calendar:new"),
     },
   ];
 

@@ -36,7 +36,7 @@ export function sanitizeDockState(state: SerializedDockState): DockState {
   for (const [id, tab] of Object.entries(state.tabs)) {
     tabs[id as DockTabId] = {
       id: id as DockTabId,
-      viewType: tab.viewType,
+      viewType: tab.viewType === "calendar" ? "daily-calendar" : tab.viewType,
       pinned: Boolean(tab.pinned),
       state: tab.state,
     };

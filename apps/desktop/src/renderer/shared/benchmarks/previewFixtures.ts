@@ -74,11 +74,27 @@ function makeKanbanNote(index: number): string {
 }
 
 function makeCalendarNote(index: number): string {
-  const lines = ["---", "calendar-plugin: true", "---", "", `# Schedule ${index}`, ""];
+  const lines = [
+    "---",
+    "calendar-plugin: calendar",
+    "---",
+    "",
+    "```ics",
+    "BEGIN:VCALENDAR",
+    "VERSION:2.0",
+    "PRODID:-//Basalt//Calendar//EN",
+  ];
   for (let e = 0; e < 45; e += 1) {
     const day = String((e % 28) + 1).padStart(2, "0");
-    lines.push(`- 2026-05-${day} Event ${index}-${e}`);
+    lines.push(
+      "BEGIN:VEVENT",
+      `UID:bench-${index}-${e}`,
+      `DTSTART;VALUE=DATE:202605${day}`,
+      `SUMMARY:Event ${index}-${e}`,
+      "END:VEVENT",
+    );
   }
+  lines.push("END:VCALENDAR", "```", "");
   return lines.join("\n");
 }
 

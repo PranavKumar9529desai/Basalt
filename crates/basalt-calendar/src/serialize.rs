@@ -7,6 +7,7 @@
 //! (`ATTENDEE`, `RRULE`, shell content) in position. Line endings emit `\n`
 //! unconditionally (the editor writes `\n` everywhere).
 
+use crate::parse::{CalendarError, CalendarResult};
 use crate::types::{CalendarEvent, CalendarModel};
 
 fn escape(value: &str) -> String {
@@ -17,14 +18,69 @@ fn escape(value: &str) -> String {
         .replace(';', "\\;")
 }
 
-/// ISO from the webview → floating local ICS value. Total: short or
-/// malformed input degrades to midnight instead of panicking on slicing.
-fn from_iso(iso: &str, all_day: bool) -> String {
-    if all_day {
-        return iso.get(0..10).unwrap_or("1970-01-01").replace('-', "");
+fn is_valid_date_prefix(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() >= 10
+        && b[0..4].iter().all(u8::is_ascii_digit)
+        && b[4] == b'-'
+        && b[5..7].iter().all(u8::is_ascii_digit)
+        && b[7] == b'-'
+        && b[8..10].iter().all(u8::is_ascii_digit)
+}
+
+fn is_valid_time_slice(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() >= 5
+        && b[0..2].iter().all(u8::is_ascii_digit)
+        && b[2] == b':'
+        && b[3..5].iter().all(u8::is_ascii_digit)
+        && (b.len() == 5
+            || (b.len() >= 8 && b[5] == b':' && b[6..8].iter().all(u8::is_ascii_digit)))
+}
+
+fn validate_iso_timestamp(iso: &str, all_day: bool) -> CalendarResult<()> {
+    if !is_valid_date_prefix(iso) {
+        return Err(CalendarError::InvalidTimestamp(iso.to_string()));
     }
-    let date = iso.get(0..10).unwrap_or("1970-01-01").replace('-', "");
-    let time = iso.get(11..19).unwrap_or("00:00:00").replace(':', "");
+    if all_day || iso.len() == 10 {
+        return Ok(());
+    }
+    if iso.as_bytes().get(10) != Some(&b'T') || !is_valid_time_slice(&iso[11..]) {
+        return Err(CalendarError::InvalidTimestamp(iso.to_string()));
+    }
+    Ok(())
+}
+
+/// Validate that every event's `start` and optional `end` timestamps are
+/// well-formed ISO dates/datetimes before serializing to disk.
+pub fn validate_calendar_model(model: &CalendarModel) -> CalendarResult<()> {
+    for event in &model.events {
+        validate_iso_timestamp(&event.start, event.all_day)?;
+        if let Some(end) = &event.end {
+            validate_iso_timestamp(end, event.all_day)?;
+        }
+    }
+    Ok(())
+}
+
+/// ISO from the webview → floating local ICS value. Supports `YYYY-MM-DD`,
+/// `YYYY-MM-DDTHH:MM`, and `YYYY-MM-DDTHH:MM:SS` cleanly.
+fn from_iso(iso: &str, all_day: bool) -> String {
+    let date = iso
+        .get(0..10)
+        .filter(|d| is_valid_date_prefix(d))
+        .unwrap_or("1970-01-01")
+        .replace('-', "");
+    if all_day {
+        return date;
+    }
+    let time = if let Some(hms) = iso.get(11..19).filter(|t| is_valid_time_slice(t)) {
+        hms.replace(':', "")
+    } else if let Some(hm) = iso.get(11..16).filter(|t| is_valid_time_slice(t)) {
+        format!("{}00", hm.replace(':', ""))
+    } else {
+        "000000".to_string()
+    };
     format!("{date}T{time}")
 }
 
@@ -61,8 +117,9 @@ fn write_events(out: &mut String, events: &[CalendarEvent]) {
                 "DTSTART;VALUE=DATE:{}\n",
                 from_iso(&e.start, true)
             ));
-            let end = e.end.clone().unwrap_or_else(|| e.start.clone());
-            out.push_str(&format!("DTEND;VALUE=DATE:{}\n", from_iso(&end, true)));
+            if let Some(end) = &e.end {
+                out.push_str(&format!("DTEND;VALUE=DATE:{}\n", from_iso(end, true)));
+            }
         } else {
             out.push_str(&format!("DTSTART:{}\n", from_iso(&e.start, false)));
             if let Some(end) = &e.end {
@@ -75,11 +132,26 @@ fn write_events(out: &mut String, events: &[CalendarEvent]) {
         if !e.description.is_empty() {
             out.push_str(&format!("DESCRIPTION:{}\n", escape(&e.description)));
         }
+        if let Some(location) = &e.location {
+            if !location.is_empty() {
+                out.push_str(&format!("LOCATION:{}\n", escape(location)));
+            }
+        }
+        if let Some(priority) = e.priority {
+            if (1..=9).contains(&priority) {
+                out.push_str(&format!("PRIORITY:{priority}\n"));
+            }
+        }
         if let Some(status) = &e.status {
             out.push_str(&format!("STATUS:{}\n", status));
         }
         if let Some(color) = &e.color {
             out.push_str(&format!("X-BASALT-COLOR:{}\n", color));
+        }
+        if let Some(linked_note) = &e.linked_note {
+            if !linked_note.is_empty() {
+                out.push_str(&format!("X-BASALT-NOTE:{}\n", escape(linked_note)));
+            }
         }
         for raw in &e.raw_lines {
             out.push_str(raw);
@@ -134,11 +206,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn from_iso_short_input_guard() {
+    fn from_iso_handles_16_char_and_19_char_datetimes() {
         assert_eq!(from_iso("2026", false), "19700101T000000");
         assert_eq!(from_iso("", true), "19700101");
         assert_eq!(from_iso("2026-09-26", true), "20260926");
-        assert_eq!(from_iso("2026-09-26T10:00:00", false), "20260926T100000");
+        assert_eq!(from_iso("2026-09-26T14:30", false), "20260926T143000");
+        assert_eq!(from_iso("2026-09-26T14:30:45", false), "20260926T143045");
+    }
+
+    #[test]
+    fn validate_calendar_model_rejects_malformed_timestamps() {
+        let mut model = crate::parse::parse_calendar(
+            "---\ncalendar-plugin: calendar\n---\n\n```ics\nBEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:u1\nDTSTART:20260926T100000\nSUMMARY:Ok\nEND:VEVENT\nEND:VCALENDAR\n```\n",
+        )
+        .unwrap();
+        assert!(validate_calendar_model(&model).is_ok());
+        model.events[0].start = "not-a-date".to_string();
+        assert!(matches!(
+            validate_calendar_model(&model),
+            Err(CalendarError::InvalidTimestamp(_))
+        ));
     }
 
     #[test]

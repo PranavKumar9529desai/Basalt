@@ -15,7 +15,8 @@ pub mod serialize;
 pub mod types;
 pub use parse::{parse_calendar, parse_vevents, CalendarError, CalendarResult};
 pub use serialize::{
-    create_untitled_calendar, preserve_unknown_lines, serialize_calendar, wrap_raw_vcalendar,
+    create_untitled_calendar, preserve_unknown_lines, serialize_calendar, validate_calendar_model,
+    wrap_raw_vcalendar,
 };
 pub use types::{frontmatter_has_calendar_marker, CalendarEvent, CalendarModel};
 
