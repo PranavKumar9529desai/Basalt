@@ -329,7 +329,9 @@ describe("BasesView folder:// integration", () => {
       expect(screen.getByRole("navigation", { name: "Folder breadcrumbs" })).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "View and sort" }));
+    fireEvent.click(screen.getByRole("button", { name: "View switcher" }));
+    fireEvent.click(await screen.findByText("Configure view"));
+    fireEvent.click(screen.getByRole("button", { name: "Layout selector" }));
     fireEvent.click(await screen.findByText("List"));
 
     const titleHeader = await screen.findByRole("button", { name: /Sort by Title/i });
@@ -646,7 +648,9 @@ describe("BasesView folder:// integration", () => {
     });
 
     // Switch layout -> persists view_type: "list"
-    fireEvent.click(screen.getByRole("button", { name: "View and sort" }));
+    fireEvent.click(screen.getByRole("button", { name: "View switcher" }));
+    fireEvent.click(await screen.findByText("Configure view"));
+    fireEvent.click(screen.getByRole("button", { name: "Layout selector" }));
     fireEvent.click(await screen.findByText("List"));
     expect(patchFolderBaseMock).toHaveBeenCalledWith({
       path: "projects",
@@ -654,21 +658,19 @@ describe("BasesView folder:// integration", () => {
     });
 
     // Toggle Folders first -> persists folders_first: false
-    fireEvent.click(screen.getByRole("button", { name: "View and sort" }));
-    fireEvent.click(await screen.findByText("Folders first"));
+    fireEvent.click(screen.getByRole("button", { name: "Sort" }));
+    fireEvent.click(await screen.findByText(/Folders first/));
     expect(patchFolderBaseMock).toHaveBeenCalledWith({
       path: "projects",
       folders_first: false,
     });
 
-    // Switch back to Grid and Manual -> persists sort and immediate-child manual_order
-    if (!screen.queryByText("Grid")) {
-      fireEvent.click(screen.getByRole("button", { name: "View and sort" }));
-    }
-    fireEvent.click(await screen.findByText("Grid"));
-    if (!screen.queryByText("Manual")) {
-      fireEvent.click(screen.getByRole("button", { name: "View and sort" }));
-    }
+    // Switch back to Cards and Manual -> persists sort and immediate-child manual_order
+    fireEvent.click(screen.getByRole("button", { name: "View switcher" }));
+    fireEvent.click(await screen.findByText("Configure view"));
+    fireEvent.click(screen.getByRole("button", { name: "Layout selector" }));
+    fireEvent.click(await screen.findByText("Cards"));
+    fireEvent.click(screen.getByRole("button", { name: "Sort" }));
     fireEvent.click(await screen.findByText("Manual"));
     expect(patchFolderBaseMock).toHaveBeenCalledWith({
       path: "projects",
@@ -712,7 +714,7 @@ describe("BasesView folder:// integration", () => {
     });
 
     // Reset to default -> calls reset_folder_base and refreshes
-    fireEvent.click(screen.getByRole("button", { name: "View and sort" }));
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     fireEvent.click(await screen.findByText("Reset to default"));
     await waitFor(() => {
       expect(resetFolderBaseMock).toHaveBeenCalledWith({ path: "projects" });
@@ -720,7 +722,7 @@ describe("BasesView folder:// integration", () => {
     });
 
     // Save as .base -> calls save_folder_as_base, refreshes vault tree & query, and emits toast notice
-    fireEvent.click(screen.getByRole("button", { name: "View and sort" }));
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     fireEvent.click(await screen.findByText("Save as .base"));
     await waitFor(() => {
       expect(saveFolderAsBaseMock).toHaveBeenCalledWith({ path: "projects" });
@@ -783,7 +785,7 @@ describe("BasesView folder:// integration", () => {
       );
       expect(rows).toEqual(["projects/beta.md", "projects/sub"]);
     });
-    expect(screen.getByRole("button", { name: "View and sort" })).toHaveTextContent("List");
+    expect(screen.getByRole("navigation", { name: "Folder breadcrumbs" })).toBeInTheDocument();
   });
 
   it("uses shadcn Dialogs for F2 rename and non-empty folder delete confirmation", async () => {
@@ -1099,7 +1101,7 @@ describe("BasesView folder:// integration", () => {
     resolveLoad(folderBaseResult());
     await waitFor(() => {
       expect(container.querySelector('[data-bases-loading]')).toBeNull();
-      expect(screen.getByText(/Showing 2 rows/)).toBeInTheDocument();
+      expect(screen.getByText("2 results")).toBeInTheDocument();
     });
   });
 });

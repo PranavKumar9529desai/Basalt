@@ -1,8 +1,6 @@
-import {
-  expectSuccess,
-  queries,
-  type BaseConfigPatch,
-} from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
+import type { BaseResult, ExtendedBaseConfigPatch, SaveBaseResult } from "../types";
+import { patchBaseAndQuery } from "./commands";
 
 export interface CreatedBaseItem {
   path: string;
@@ -13,7 +11,7 @@ export interface CreatedBaseItem {
 
 /** The view a patch targets: caller-supplied wins; deletes target none. */
 export function patchViewField(
-  patch: BaseConfigPatch,
+  patch: ExtendedBaseConfigPatch,
   view: string | undefined,
 ): string | undefined {
   if (patch.view !== undefined) return patch.view;
@@ -24,7 +22,7 @@ export function patchViewField(
 export function patchBase(
   path: string,
   view: string | undefined,
-  patch: BaseConfigPatch,
+  patch: ExtendedBaseConfigPatch,
 ) {
   return queries
     .patch_base({
@@ -32,6 +30,21 @@ export function patchBase(
       patch: { ...patch, view: patchViewField(patch, view) },
     })
     .then(expectSuccess);
+}
+
+export function patchBaseWithResult(
+  path: string,
+  view: string | undefined,
+  patch: ExtendedBaseConfigPatch,
+  count?: number | null,
+  search?: string | null,
+): Promise<[SaveBaseResult, BaseResult | null]> {
+  return patchBaseAndQuery({
+    path,
+    patch: { ...patch, view: patchViewField(patch, view) },
+    count: count ?? null,
+    search: search ?? null,
+  });
 }
 
 export function createItem(path: string, view: string | undefined) {

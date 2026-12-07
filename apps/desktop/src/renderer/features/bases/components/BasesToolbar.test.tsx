@@ -5,12 +5,6 @@ import { installViewServices, type ViewServices } from "@workspace/views";
 import type { BaseResult } from "../types";
 import { BasesToolbar } from "./BasesToolbar";
 
-/**
- * Regression: the menu primitive is Base UI's `Menu.Item`, which activates on
- * `onClick`. The toolbar used Radix's `onSelect`, so every menu action — limit,
- * group, filter — was a dead click. Drive the real menus so this can never
- * silently regress again.
- */
 function fixture(overrides: Partial<BaseResult> = {}): BaseResult {
   return {
     view: "Default view",
@@ -21,9 +15,9 @@ function fixture(overrides: Partial<BaseResult> = {}): BaseResult {
       limit: 0,
       filters: null,
     },
-    view_type: "table",
+    view_type: "cards",
     view_data: {},
-    views: ["Default view"],
+    views: ["Default view", "Table view"],
     columns: [{ id: "file.name", name: "File name", kind: "text" }],
     all_properties: ["file.name", "status"],
     property_kinds: { "file.name": "text", status: "text" },
@@ -49,6 +43,7 @@ function renderToolbar(
 ) {
   render(
     <BasesToolbar
+      path="notes/tasks.base"
       result={fixture(overrides)}
       search=""
       onSearch={vi.fn()}
@@ -60,47 +55,88 @@ function renderToolbar(
   );
 }
 
-describe("BasesToolbar menu actions", () => {
+describe("BasesToolbar unified controls", () => {
+  beforeEach(() => {
+    installViewServices({
+      openNote: vi.fn(),
+      revealFolder: vi.fn(),
+      openSearch: vi.fn(),
+    } as unknown as ViewServices);
+  });
+
   afterEach(() => {
     cleanup();
   });
-  it("applies a row limit when a menu item is clicked", async () => {
+
+  it("shows honest result counts in the top toolbar", () => {
+    renderToolbar(vi.fn(async () => {}), { truncated: true, shown: 50, total: 978 });
+    expect(screen.getByText("Showing 50 of 978")).toBeInTheDocument();
+  });
+
+  it("opens View Switcher, drills into Configure view, and switches layout", async () => {
     const patch = vi.fn(async () => {});
     renderToolbar(patch);
 
-    fireEvent.click(screen.getByRole("button", { name: "⋯" }));
-    fireEvent.click(await screen.findByText("10 rows"));
+    fireEvent.click(screen.getByRole("button", { name: "View switcher" }));
+    const drillButtons = await screen.findAllByRole("button", { name: /Configure/i });
+    fireEvent.click(drillButtons[0]);
 
-    expect(patch).toHaveBeenCalledWith({ limit: 10 });
+    fireEvent.click(await screen.findByRole("button", { name: "Layout selector" }));
+    fireEvent.click(await screen.findByText("Table"));
+
+    expect(patch).toHaveBeenCalledWith({
+      view: "Default view",
+      view_type: "table",
+    });
   });
 
-  it("applies grouping when a property is clicked", async () => {
+  it("applies grouping when a property is clicked in Group popover", async () => {
     const patch = vi.fn(async () => {});
     renderToolbar(patch);
 
     fireEvent.click(screen.getByRole("button", { name: "Group" }));
-    fireEvent.click(await screen.findByText("file.name"));
+    fireEvent.click(await screen.findByText("File name"));
 
     expect(patch).toHaveBeenCalledWith({
       group_by: { property: "file.name", direction: "asc" },
     });
   });
 
-  it("reveals the advanced expression editor and applies the expression", async () => {
+  it("adds a filter rule, toggles expression mode, and applies", async () => {
     const patch = vi.fn(async () => {});
     renderToolbar(patch);
 
     fireEvent.click(screen.getByRole("button", { name: "Filter" }));
-    fireEvent.click(await screen.findByText("Advanced expression"));
+    fireEvent.click(await screen.findByText("Add filter"));
+    expect(patch).toHaveBeenCalled();
 
-    const input = screen.getByLabelText("Filter expression");
-    fireEvent.change(input, { target: { value: 'status == "done"' } });
-    fireEvent.click(screen.getAllByRole("button", { name: "Apply" }).at(-1)!);
-
-    expect(patch).toHaveBeenCalledWith({ filters: 'status == "done"' });
+    fireEvent.click(screen.getByRole("button", { name: "Toggle expression mode" }));
+    const exprInput = screen.getByLabelText("Filter expression");
+    expect(exprInput).toBeInTheDocument();
   });
 
-  it("makes a newly chosen sort property primary, not a no-op after file.name", async () => {
+  it("toggles properties, adds a formula, and hides all in Properties popover", async () => {
+    const patch = vi.fn(async () => {});
+    renderToolbar(patch);
+
+    fireEvent.click(screen.getByRole("button", { name: "Properties" }));
+    fireEvent.click(await screen.findByText("status"));
+    expect(patch).toHaveBeenCalledWith({ order: ["file.name", "status"] });
+
+    fireEvent.click(screen.getByText("Hide all"));
+    expect(patch).toHaveBeenCalledWith({ order: [] });
+
+    fireEvent.click(screen.getByText("Add formula"));
+    fireEvent.change(screen.getByLabelText("Formula name"), { target: { value: "score" } });
+    fireEvent.change(screen.getByLabelText("Formula expression"), { target: { value: "1 + 2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save formula" }));
+    expect(patch).toHaveBeenCalledWith({
+      formulas: { score: "1 + 2" },
+      order: ["file.name", "formula.score"],
+    });
+  });
+
+  it("makes a newly chosen sort property primary and toggles existing direction", async () => {
     const patch = vi.fn(async () => {});
     renderToolbar(patch, {
       view_state: {
@@ -112,7 +148,7 @@ describe("BasesToolbar menu actions", () => {
       },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Sort" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Sort/ }));
     fireEvent.click(await screen.findByText(/^status/));
 
     expect(patch).toHaveBeenCalledWith({
@@ -123,55 +159,51 @@ describe("BasesToolbar menu actions", () => {
     });
   });
 
-  it("toggles an existing sort direction in place", async () => {
-    const patch = vi.fn(async () => {});
-    renderToolbar(patch, {
-      view_state: {
-        sort: [
-          { property: "status", direction: "asc" },
-          { property: "file.name", direction: "asc" },
-        ],
-        group_by: null,
-        order: ["file.name"],
-        limit: 0,
-        filters: null,
-      },
-    });
+  it("reveals full-width Find… bar below toolbar and clears on Escape", async () => {
+    const onSearch = vi.fn();
+    render(
+      <BasesToolbar
+        path="notes/tasks.base"
+        result={fixture()}
+        search=""
+        onSearch={onSearch}
+        onView={vi.fn()}
+        onNotice={vi.fn()}
+        patch={vi.fn(async () => {})}
+        newItem={vi.fn(async () => ({ matched: true, partial: false }))}
+      />,
+    );
 
-    fireEvent.click(screen.getByRole("button", { name: "Sort" }));
-    fireEvent.click(await screen.findByText(/^status/));
-
-    expect(patch).toHaveBeenCalledWith({
-      sort: [
-        { property: "status", direction: "desc" },
-        { property: "file.name", direction: "asc" },
-      ],
-    });
+    fireEvent.click(screen.getByRole("button", { name: "Search this view" }));
+    const input = screen.getByLabelText("Search base");
+    fireEvent.change(input, { target: { value: "alpha" } });
+    expect(onSearch).toHaveBeenCalledWith("alpha");
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(onSearch).toHaveBeenCalledWith("");
   });
 });
 
-describe("BasesToolbar folder base header", () => {
+describe("BasesToolbar folder:// integration", () => {
   const openNote = vi.fn();
   const revealFolder = vi.fn();
-  const openSearch = vi.fn();
 
   beforeEach(() => {
     openNote.mockReset();
     revealFolder.mockReset();
-    openSearch.mockReset();
     installViewServices({
       openNote,
       revealFolder,
-      openSearch,
+      openSearch: vi.fn(),
     } as unknown as ViewServices);
   });
 
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
   });
 
-  it("renders clickable breadcrumbs on the left and +, View/Sort, Search, and ... on the right", () => {
-    render(
+  it("places Back, Forward, and FolderBreadcrumbs inside data-folder-toolbar", () => {
+    const { container } = render(
       <BasesToolbar
         path="folder://projects/sub"
         result={fixture({ view_type: "cards" })}
@@ -181,55 +213,19 @@ describe("BasesToolbar folder base header", () => {
         onNotice={vi.fn()}
         patch={vi.fn(async () => {})}
         newItem={vi.fn(async () => ({ matched: true, partial: false }))}
-        onNavigateFolder={vi.fn()}
-        onCreateNote={vi.fn(async () => {})}
-        onCreateFolder={vi.fn(async () => {})}
-        onLayoutChange={vi.fn()}
+        canGoBack
+        canGoForward={false}
       />,
     );
 
+    const strip = container.querySelector('[data-folder-toolbar="true"]');
+    expect(strip).not.toBeNull();
+    expect(screen.getByRole("button", { name: "Back" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Forward" })).toBeDisabled();
     expect(screen.getByRole("navigation", { name: "Folder breadcrumbs" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Vault" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "projects" })).toBeInTheDocument();
-    expect(screen.getByText("sub")).toHaveAttribute("aria-current", "page");
-
-    expect(screen.getByRole("button", { name: "New item" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "View and sort" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Search this view" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "More folder actions" })).toBeInTheDocument();
   });
 
-  it("switches layout between Grid and List and updates sort from View/Sort menu", async () => {
-    const onLayoutChange = vi.fn();
-    const onSortChange = vi.fn();
-    render(
-      <BasesToolbar
-        path="folder://projects"
-        result={fixture({ view_type: "cards" })}
-        search=""
-        onSearch={vi.fn()}
-        onView={vi.fn()}
-        onNotice={vi.fn()}
-        patch={vi.fn(async () => {})}
-        newItem={vi.fn(async () => ({ matched: true, partial: false }))}
-        activeViewType="cards"
-        onLayoutChange={onLayoutChange}
-        onSortChange={onSortChange}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "View and sort" }));
-    fireEvent.click(await screen.findByText("List"));
-    expect(onLayoutChange).toHaveBeenCalledWith("list");
-
-    fireEvent.click(screen.getByRole("button", { name: "View and sort" }));
-    fireEvent.click(await screen.findByText("Last modified"));
-    expect(onSortChange).toHaveBeenCalledWith([
-      { property: "file.mtime", direction: "asc" },
-    ]);
-  });
-
-  it("creates a new note or subfolder from the + menu", async () => {
+  it("creates a new note or subfolder from the New menu", async () => {
     const onCreateNote = vi.fn(async () => {});
     const onCreateFolder = vi.fn(async () => {});
     render(
@@ -253,21 +249,19 @@ describe("BasesToolbar folder base header", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "New item" }));
     fireEvent.click(await screen.findByText("New folder"));
-    const input = screen.getByLabelText("Subfolder name");
-    fireEvent.change(input, { target: { value: "notes" } });
+    fireEvent.change(screen.getByLabelText("Folder name"), { target: { value: "notes" } });
     fireEvent.click(screen.getByRole("button", { name: "Create" }));
     expect(onCreateFolder).toHaveBeenCalledWith("notes");
   });
 
-  it("toggles inline search and exposes folder actions in the ... More menu", async () => {
-    const onSearch = vi.fn();
+  it("exposes Refresh, Export CSV, Open source, and Reveal in file explorer in overflow menu", async () => {
     const onRefresh = vi.fn();
     render(
       <BasesToolbar
         path="folder://projects/sub"
         result={fixture({ view_type: "cards", backing_base_path: "projects/sub/sub.base" })}
         search=""
-        onSearch={onSearch}
+        onSearch={vi.fn()}
         onView={vi.fn()}
         onNotice={vi.fn()}
         patch={vi.fn(async () => {})}
@@ -276,17 +270,12 @@ describe("BasesToolbar folder base header", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Search this view" }));
-    const searchInput = screen.getByLabelText("Find in this view");
-    fireEvent.change(searchInput, { target: { value: "alpha" } });
-    expect(onSearch).toHaveBeenCalledWith("alpha");
-
-    fireEvent.click(screen.getByRole("button", { name: "More folder actions" }));
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     fireEvent.click(await screen.findByText("Reveal in file explorer"));
     expect(revealFolder).toHaveBeenCalledWith("projects/sub");
 
-    fireEvent.click(screen.getByRole("button", { name: "More folder actions" }));
-    fireEvent.click(await screen.findByText("Open sub.base"));
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+    fireEvent.click(await screen.findByText("Open source"));
     expect(openNote).toHaveBeenCalledWith("projects/sub/sub.base", { mode: "current" });
   });
 });

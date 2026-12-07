@@ -1,20 +1,25 @@
 import { useCallback } from "react";
-import type { BaseConfigPatch } from "@workspace/platform";
 import { openBasePath } from "../lib/commands";
-import { createItem, patchBase } from "../lib/patch";
+import { createItem, patchBaseWithResult } from "../lib/patch";
+import type { BaseResult, ExtendedBaseConfigPatch } from "../types";
 
 /** Toolbar mutations: every edit goes through the Rust config patcher. */
 export function useBaseConfigActions(
   path: string,
   view: string | undefined,
   refresh: () => Promise<void>,
+  onQueryResult?: (result: BaseResult) => void,
 ) {
   const patch = useCallback(
-    async (change: BaseConfigPatch) => {
-      await patchBase(path, view, change);
+    async (change: ExtendedBaseConfigPatch) => {
+      const [, nextResult] = await patchBaseWithResult(path, view, change);
+      if (nextResult && onQueryResult) {
+        onQueryResult(nextResult);
+        return;
+      }
       await refresh();
     },
-    [path, view, refresh],
+    [path, view, refresh, onQueryResult],
   );
 
   const newItem = useCallback(async () => {

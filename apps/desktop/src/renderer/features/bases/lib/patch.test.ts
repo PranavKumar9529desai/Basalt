@@ -13,4 +13,10 @@ describe("patchViewField", () => {
   it("falls back to the current view for ordinary edits", () => {
     expect(patchViewField({ limit: 10 }, "One")).toBe("One");
   });
+
+  it("preserves explicit view on duplicate_view", () => {
+    expect(
+      patchViewField({ duplicate_view: { from: "One", to: "One copy" }, view: "One copy" }, "One"),
+    ).toBe("One copy");
+  });
 });

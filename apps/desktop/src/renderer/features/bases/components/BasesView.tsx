@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
-import { basename, folderPathFromUri, isFolderUri } from "@workspace/utils";
+import { basename, folderPathFromUri, isFolderUri, useEventListener } from "@workspace/utils";
 import { useViewServices, type ViewProps } from "@workspace/views";
 import { formatCell } from "../lib/formatCell";
 import { notifyBasesBenchReady } from "../lib/benchHook";
@@ -17,11 +17,10 @@ import { useBaseConfigActions } from "../hooks/useBaseConfigActions";
 import { useFolderBaseActions } from "../hooks/useFolderBaseActions";
 import { useFolderEntrySelection } from "../hooks/useFolderEntrySelection";
 import { captureBasesClick, useNoteActions } from "../hooks/useNoteActions";
-import type { BaseRow, BaseResult } from "../types";
+import type { BaseLayoutId, BaseRow, BaseResult } from "../types";
 import { CellEditor } from "./CellEditor";
 import { BasesLoadingState } from "./BasesLoadingState";
 import { BasesToolbar } from "./BasesToolbar";
-import { BasesStatusBar } from "./BasesStatusBar";
 import { BaseTableGrid } from "./BaseTableGrid";
 import { CardsBody } from "./CardsBody";
 import { ListBody } from "./ListBody";
@@ -40,7 +39,7 @@ export function BasesView({ tab }: ViewProps) {
     const timer = setTimeout(() => setDebouncedSearch(search), 150);
     return () => clearTimeout(timer);
   }, [search]);
-  const { result, error, loading, view, setView, page, setPage, refresh } = useBaseTable(tab, debouncedSearch);
+  const { result, error, loading, view, setView, refresh } = useBaseTable(tab, debouncedSearch);
   const [showLoadingSkeleton, setShowLoadingSkeleton] = useState(false);
   useEffect(() => {
     if (!loading || result) {
@@ -73,7 +72,7 @@ export function BasesView({ tab }: ViewProps) {
   );
   const { openNote, readNote, saveNote } = useNoteActions(noteScope);
   const [notice, setNotice] = useState<string | null>(null);
-  const [layoutOverride, setLayoutOverride] = useState<"cards" | "list" | null>(null);
+  const [layoutOverride, setLayoutOverride] = useState<BaseLayoutId | null>(null);
   const [virtualSort, setVirtualSort] = useState<BaseSort[] | null>(null);
   const [manualOrder, setManualOrder] = useState<string[] | null>(null);
   const [foldersFirstOverride, setFoldersFirstOverride] = useState<boolean | null>(null);
@@ -83,7 +82,7 @@ export function BasesView({ tab }: ViewProps) {
     value: string;
   } | null>(null);
   const isVirtualFolder = isFolderUri(tab.path) && !result?.backing_base_path;
-  const viewType = layoutOverride ?? result?.view_type ?? "table";
+  const viewType = layoutOverride ?? result?.view_type ?? "cards";
   const isFolderEntrySurface = isFolderUri(tab.path) && (viewType === "cards" || viewType === "list");
   const foldersFirst = foldersFirstOverride ?? result?.folders_first ?? true;
   const resultSort = result?.view_state.sort;
@@ -173,14 +172,37 @@ export function BasesView({ tab }: ViewProps) {
 
   const historyFlags = tabHistoryFlags(tab);
 
-  const handleLayoutChange = (nextType: "cards" | "list") => {
+  const handleLayoutChange = (nextType: BaseLayoutId) => {
     setLayoutOverride(nextType);
-    if (isVirtualFolder) {
+    if (isVirtualFolder && (nextType === "cards" || nextType === "list")) {
       void patchFolderBase({ view_type: nextType }).catch((err: unknown) =>
         setNotice(String(err)),
       );
     }
   };
+
+  useEventListener(window, "keydown", (event) => {
+    if (!(event instanceof KeyboardEvent)) return;
+    if (!(event.metaKey || event.ctrlKey) || !event.shiftKey) return;
+    if (event.key !== "PageUp" && event.key !== "PageDown") return;
+    const views = result?.views ?? [];
+    if (views.length <= 1) return;
+    const target = event.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.isContentEditable)
+    ) {
+      return;
+    }
+    event.preventDefault();
+    const currentIdx = Math.max(0, views.indexOf(result?.view ?? views[0]));
+    const delta = event.key === "PageDown" ? 1 : -1;
+    const nextIdx = (currentIdx + delta + views.length) % views.length;
+    setLayoutOverride(null);
+    setView(views[nextIdx]);
+  });
 
   const handleSortChange = (nextSort: BaseSort[]) => {
     const switchingToManual = nextSort[0]?.property === "manual" && !isManualSort;
@@ -417,16 +439,6 @@ export function BasesView({ tab }: ViewProps) {
         body
       ) : (
         <div className="min-h-0 flex-1">{body}</div>
-      )}
-
-      {result && (
-        <BasesStatusBar
-          result={result}
-          loading={loading}
-          page={page}
-          onPage={setPage}
-          onRefresh={() => void refresh()}
-        />
       )}
 
       {result && Object.keys(result.summaries).length > 0 && (
