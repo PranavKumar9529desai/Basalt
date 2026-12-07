@@ -388,7 +388,15 @@ An emoji marker on a task line — priority, date, recurrence, id or dependency.
 A note whose frontmatter declares it a board.
 
 **daily note**:
-A dated note opened from the calendar or by command.
+A dated note opened from the `daily-note calendar` or by command.
+
+**daily-note calendar**:
+The right-dock mini-calendar view (`daily-calendar`) that surfaces daily-note activity and opens daily or weekly notes. Distinct from the `calendar leaf`.
+_Avoid_: full calendar, event calendar
+
+**calendar leaf**:
+The full-pane Month / Week / Day / Events scheduler leaf (`calendar`) backed by a `calendar-plugin: calendar` note holding a fenced `ics` block. Distinct from the `daily-note calendar`.
+_Avoid_: daily-note calendar, dock calendar
 
 ## Query model
 

@@ -50,7 +50,7 @@ const VIEW_TABS: { id: ViewId; label: string }[] = [
   { id: "dayGridMonth", label: "Month" },
   { id: "timeGridWeek", label: "Week" },
   { id: "timeGridDay", label: "Day" },
-  { id: "listWeek", label: "Agenda" },
+  { id: "listWeek", label: "Events" },
 ];
 
 const VIEW_BY_KEY: Record<string, ViewId> = {
@@ -276,9 +276,13 @@ export const EventCalendarView = memo(function EventCalendarView({
 
         <div className="event-calendar-header-center">
           <Tabs value={view} onValueChange={(v) => switchView(v as ViewId)}>
-            <TabsList>
+            <TabsList className="event-calendar-view-tabs">
               {VIEW_TABS.map((t) => (
-                <TabsTrigger key={t.id} value={t.id}>
+                <TabsTrigger
+                  key={t.id}
+                  value={t.id}
+                  className="event-calendar-view-tab"
+                >
                   {t.label}
                 </TabsTrigger>
               ))}
