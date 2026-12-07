@@ -1,7 +1,6 @@
 # Native Features ADRs
 
 | ADR | Decision |
-| ADR | Decision |
 | --- | --- |
 | [0008](0008-instant-note-creation.md) | Notes are created instantly with generated names; folders keep the inline-name input |
 | [0020](0020-dql-engine.md) | Rust DQL engine: written-order commands, full expression grammar, groups/FLATTEN, push-down + top-K execution |
@@ -11,3 +10,4 @@
 | [0115](115-rust-owned-base-config-patches.md) | Base view edits are Rust-owned typed patches; the renderer never writes YAML |
 | [0121](0121-folder-base-workspacedb-persistence.md) | Folder base customizations and manual order persist in WorkspaceDb, not auto-written `.base` files |
 | [0124](0124-folder-base-architecture-and-dnd.md) | Folder base reuses `basalt-bases`/`BasesView` with tab-scoped history and pointer zone DnD (`move_paths` vs `manual` reorder) |
+| [0128](0128-bases-cached-query-and-unified-surface.md) | Proposed: `VaultSession` staged `base query session` + viewport windowing, canonical Rust `base property mutator`, and unified Card-default Base surface |

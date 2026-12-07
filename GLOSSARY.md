@@ -46,24 +46,6 @@ _Avoid_: editor type, content kind (a separate text-versus-binary classification
 A side-dock panel, in the VS Code sense, distinct from a leaf.
 _Avoid_: panel, sidebar tab
 
-**base file**:
-A vault file holding named database views and their configuration. It is a vault asset, not a note or a dock view.
-
-**base view**:
-One named configuration inside a base file. A base file may hold several; the first is the default. A base view chooses a presentation such as table, cards, list, or kanban.
-
-**base leaf**:
-The leaf that renders a base file. A base leaf shows one base view at a time.
-
-**base property**:
-A column candidate available to a base view, drawn from the file surface or from properties present in the vault.
-
-**base result**:
-The rows, columns, groups, summaries, and honest counts produced for one base view.
-
-**config patch**:
-A typed, explicit description of a change to one base view. An omitted field leaves the setting unchanged; an explicit null clears it.
-
 **sash**:
 The divider between workspace regions — either an interactive resize handle on a split or side dock, or a static chrome boundary (ribbon edge, tab strip rule, active-tab outline, status bar).
 
@@ -434,16 +416,40 @@ _Avoid_: SQL engine, search engine
 A vault asset in the Bases YAML format declaring views, filters and formulas; it is never a note and never enters the graph or search index.
 _Avoid_: base document, Obsidian base, base token
 
+**base leaf**:
+The leaf that renders a base file or a `folder base`, showing one `base view` at a time.
+_Avoid_: folder leaf, base panel
+
 **base view**:
-One named view entry of a base file — table, cards, list or kanban — with its own filter, sort, group, summaries and layout data-bag; the first view in document order is the default.
+One named view entry of a base file — `cards` (default), `table`, `list`, or `kanban` — with its own filter, sort, group, summaries and layout data-bag; the first view in document order is the default.
 _Avoid_: dock view, leaf view
 
+**base layout definition**:
+A declarative layout adapter (`cards`, `table`, `list`, `kanban`) declaring its identity, configurable view-option descriptors and renderer behind one Base controller seam.
+_Avoid_: layout switch, view type branch
+
 **base property**:
-A frontmatter key exposed as a Bases column, addressed by a stable property id such as `file.name` or `formula.total`, optionally with a display name.
+A column or card field candidate available to a base view, drawn from the 14 built-in `file.*` properties, vault-wide frontmatter properties or `formula.*` definitions, optionally with a display name.
 _Avoid_: Properties widget, YAML key
 
+**base result**:
+The viewport row window, columns, groups, summaries, vault property catalog and honest counts produced for one `base view`.
+_Avoid_: base page, table dump
+
+**base query session**:
+A `VaultSession`-owned cached query pipeline for an active base view that updates incrementally on vault changes and serves viewport row windows on demand without manual pagination.
+_Avoid_: paged base query, query cache, full-vault rescan
+
+**base property mutator**:
+The canonical Rust frontmatter mutation surface that applies single-note or batch typed property edits with key-scoped undo and open-tab coordination.
+_Avoid_: frontmatter string splitter, cell editor writer
+
+**config patch**:
+A typed, explicit description of a change to a base file or one of its views — including global/view filters, layout type, data-bag options, formulas and property metadata — applied atomically by Rust; an omitted field leaves a setting unchanged and an explicit null clears it.
+_Avoid_: YAML patcher, toolbar state write
+
 **column kind**:
-The coarse rendered type of a Bases column — text, number, date, bool, link, list or other — inferred from sampled result rows.
+The coarse rendered type of a Bases column — text, number, date, bool, link, list or other — inferred from property values.
 _Avoid_: cell type, column type, query column
 
 **base formula**:
@@ -451,11 +457,11 @@ A named expression in a base file, lowered through the shared DQL expression pip
 _Avoid_: table formula, TBLFM formula
 
 **base filter**:
-A base or view row-selection expression — a string or a recursive and/or/not tree — lowered into the shared DQL AST; its flattened rules also drive the new-item plan.
+A base (`All views`) or view (`This view`) row-selection expression — a string or a recursive `and`/`or`/`not` (NOR) tree — lowered into the shared DQL AST; its flattened rules also drive new-item creation and drag-adoption.
 _Avoid_: search filter, source filter
 
 **base sort**:
-A per-view property and direction ordering result rows, with empty values last.
+A per-view property and direction ordering result rows, with empty values always sorted last regardless of direction.
 _Avoid_: search sort order
 
 **base group**:
@@ -463,7 +469,7 @@ Single-level bucketing of result rows by one property's value, with an explicit 
 _Avoid_: tag group, group-by command
 
 **base summary**:
-A per-column footer aggregate over the column's `values`, either a built-in aggregate or a formula from the base's summary map.
+A per-column footer aggregate over the column's `values`, either a built-in aggregate formula or a custom formula from the base's summary map.
 _Avoid_: query summary, table total
 
 **view config**:
@@ -475,12 +481,12 @@ The raw YAML text of a base file, preserved byte-for-byte across parse and save 
 _Avoid_: source mode, block source, data-bag
 
 **data-bag**:
-The per-view bag of layout options and unrecognised keys kept verbatim so a base file round-trips settings the typed config does not consume.
+The per-view bag of layout options (`cardSize`, `image`, `imageFit`, `imageAspectRatio`, `rowHeight`, `columnSize`) and unrecognised keys kept verbatim so a base file round-trips settings the typed config does not consume.
 _Avoid_: view config, metadata bag
 
 **folder base**:
-A `base view` scoped to a single folder's immediate notes and subfolders; powered by the Bases query engine with per-folder customizations persisted in `WorkspaceDb` rather than auto-writing `.base` files into the vault.
-_Avoid_: folder leaf, folder page
+A folder-scoped source mode of the unified `base leaf` showing a single folder's immediate notes, assets and subfolders — defaulting to `cards` ("Card view") — with per-folder customizations persisted in `WorkspaceDb` rather than auto-writing `.base` files into the vault.
+_Avoid_: folder leaf, folder page, folder view, Grid
 
 **manual order**:
 A per-folder custom item sequence persisted in `WorkspaceDb` by immediate child name, interleaving folders and notes when active and appending untracked items at the end.
@@ -592,6 +598,10 @@ _Avoid_: importer, chooser, file dialog
 **quick switcher**:
 The app-wide file picker for opening a vault path. It ranks notes with the quick-switcher index and prioritises recent paths when the query is empty.
 _Avoid_: go-to-file dialog, file search modal
+
+**searchable picker**:
+The bounded, collision-padded popover picker with integrated search/create input, optional multi-select checkboxes, drill-down sub-views and pinned footer actions shared across Bases and workspace menus.
+_Avoid_: unbounded dropdown, ad-hoc filter menu
 
 ## Editor architecture
 
