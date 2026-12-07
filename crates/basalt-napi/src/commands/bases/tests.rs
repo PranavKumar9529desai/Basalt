@@ -565,3 +565,173 @@ fn patch_base_refreshes_session_cache_and_returns_updated_initial_window() {
         .iter()
         .any(|c| c.id == "status" && c.name == "Workflow"));
 }
+
+#[test]
+fn mutate_base_properties_batch_updates_notes_vault_and_returns_key_scoped_undo() {
+    let (root, state) = temp_vault();
+    std::fs::write(
+        root.join("alpha.md"),
+        "---\n# comment\nstatus: done\ntags:\n  - work\n---\n# Alpha\nBody #inline-tag\n",
+    )
+    .unwrap();
+    {
+        let session = state.session().unwrap();
+        let content = std::fs::read_to_string(root.join("alpha.md")).unwrap();
+        session.vault.write().add_note("alpha.md", &content);
+    }
+
+    let res = mutate_base_properties(
+        vec![
+            NotePropertyMutation {
+                path: "alpha.md".to_string(),
+                property: "file.tags".to_string(),
+                op: basalt_bases::PropertyMutationOp::ListAdd {
+                    item: basalt_types::TypedValue::Text {
+                        value: "urgent".to_string(),
+                    },
+                },
+            },
+            NotePropertyMutation {
+                path: "beta.md".to_string(),
+                property: "status".to_string(),
+                op: basalt_bases::PropertyMutationOp::Set {
+                    value: basalt_types::TypedValue::Text {
+                        value: "done".to_string(),
+                    },
+                },
+            },
+        ],
+        &state,
+    )
+    .expect("batch mutate");
+
+    assert_eq!(res.applied, 2);
+    assert_eq!(res.undo_entries.len(), 2);
+    assert_eq!(res.body_tags_read_only.len(), 1);
+    assert_eq!(res.body_tags_read_only[0].path, "alpha.md");
+    assert_eq!(
+        res.body_tags_read_only[0].tags,
+        vec!["inline-tag".to_string()]
+    );
+
+    let alpha_disk = std::fs::read_to_string(root.join("alpha.md")).unwrap();
+    assert_eq!(
+        alpha_disk,
+        "---\n# comment\nstatus: done\ntags:\n  - work\n  - urgent\n---\n# Alpha\nBody #inline-tag\n"
+    );
+    let beta_disk = std::fs::read_to_string(root.join("beta.md")).unwrap();
+    assert_eq!(beta_disk, "---\nstatus: done\n---\n# Beta");
+
+    // Key-scoped undo restores beta.md `status` to `todo` even after an unrelated edit.
+    std::fs::write(root.join("beta.md"), "---\nstatus: done\npriority: 2\n---\n# Beta").unwrap();
+    let beta_undo = res
+        .undo_entries
+        .iter()
+        .find(|u| u.path == "beta.md")
+        .unwrap();
+    let undo_op = match &beta_undo.previous_value {
+        Some(v) => basalt_bases::PropertyMutationOp::Set { value: v.clone() },
+        None => basalt_bases::PropertyMutationOp::Clear,
+    };
+    mutate_base_properties(
+        vec![NotePropertyMutation {
+            path: beta_undo.path.clone(),
+            property: beta_undo.key.clone(),
+            op: undo_op,
+        }],
+        &state,
+    )
+    .expect("undo");
+    assert_eq!(
+        std::fs::read_to_string(root.join("beta.md")).unwrap(),
+        "---\nstatus: todo\npriority: 2\n---\n# Beta"
+    );
+}
+
+#[test]
+fn mutate_base_properties_is_atomic_on_validation_failure() {
+    let (root, state) = temp_vault();
+    let before_alpha = std::fs::read_to_string(root.join("alpha.md")).unwrap();
+
+    let err = mutate_base_properties(
+        vec![
+            NotePropertyMutation {
+                path: "alpha.md".to_string(),
+                property: "status".to_string(),
+                op: basalt_bases::PropertyMutationOp::Set {
+                    value: basalt_types::TypedValue::Text {
+                        value: "archived".to_string(),
+                    },
+                },
+            },
+            NotePropertyMutation {
+                path: "beta.md".to_string(),
+                property: "file.name".to_string(),
+                op: basalt_bases::PropertyMutationOp::Set {
+                    value: basalt_types::TypedValue::Text {
+                        value: "nope".to_string(),
+                    },
+                },
+            },
+        ],
+        &state,
+    )
+    .unwrap_err();
+
+    assert!(matches!(err, AppError::Validation(_)));
+    assert_eq!(
+        std::fs::read_to_string(root.join("alpha.md")).unwrap(),
+        before_alpha
+    );
+}
+
+#[test]
+fn manifest_registers_run_base_window_patch_base_and_query_and_mutate_base_properties() {
+    let (_root, state) = temp_vault();
+    let created = create_base(None, &state).expect("create");
+    let rt = tokio::runtime::Runtime::new().unwrap();
+
+    let win_spec = crate::ipc::manifest::find("run_base_window").expect("run_base_window");
+    let window_res = rt
+        .block_on((win_spec.handler)(
+            &state,
+            serde_json::json!({
+                "path": created.path,
+                "offset": 0,
+                "count": 10
+            }),
+        ))
+        .expect("run_base_window");
+    assert_eq!(window_res["total"], 3);
+
+    let patch_spec =
+        crate::ipc::manifest::find("patch_base_and_query").expect("patch_base_and_query");
+    let patched_res = rt
+        .block_on((patch_spec.handler)(
+            &state,
+            serde_json::json!({
+                "path": created.path,
+                "patch": { "view_type": "table", "limit": 1 },
+                "count": 10
+            }),
+        ))
+        .expect("patch_base_and_query");
+    assert_eq!(patched_res["saved"]["saved"], true);
+    assert_eq!(patched_res["result"]["view_type"], "table");
+
+    let mut_spec =
+        crate::ipc::manifest::find("mutate_base_properties").expect("mutate_base_properties");
+    let mut_res = rt
+        .block_on((mut_spec.handler)(
+            &state,
+            serde_json::json!({
+                "mutations": [{
+                    "path": "alpha.md",
+                    "property": "rating",
+                    "op": { "op": "set", "value": { "type": "number", "value": 5.0 } }
+                }]
+            }),
+        ))
+        .expect("mutate_base_properties");
+    assert_eq!(mut_res["applied"], 1);
+}

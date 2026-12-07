@@ -185,6 +185,9 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         commands::move_paths(a.source_paths, a.destination_rel_path, st)?;
         Ok(SuccessResult { success: true })
     }),
+    sync_ep!("mutate_base_properties", commands::bases::MutateBasePropertiesArgs, commands::bases::MutateBasePropertiesResult, |st, a| {
+        commands::bases::mutate_base_properties(a.mutations, st)
+    }),
     sync_ep!("normalize_paste", NormalizePasteArgs, NormalizePasteResult, |_st, a| {
         let input = basalt_paste::PasteInput {
             html: a.html,
@@ -247,6 +250,9 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     }),
     sync_ep!("patch_base", PatchBaseArgs, commands::bases::SaveBaseResult, |st, a| {
         commands::patch_base(a.path, a.patch, st)
+    }),
+    sync_ep!("patch_base_and_query", commands::bases::PatchBaseAndQueryArgs, commands::bases::PatchBaseAndQueryResult, |st, a| {
+        commands::bases::patch_base_and_query(a.path, a.patch, a.count, a.search, st)
     }),
     sync_ep!("patch_folder_base", crate::workspace::FolderBaseStatePatch, basalt_bases::FolderBaseState, |st, patch| {
         commands::patch_folder_base(patch, st)
@@ -320,6 +326,9 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     }),
     sync_ep!("run_base", RunBaseArgs, basalt_bases::BaseResult, |st, a| {
         commands::run_base(a.path, a.view, a.page, a.page_size, a.search, st)
+    }),
+    sync_ep!("run_base_window", commands::bases::RunBaseWindowArgs, basalt_bases::BaseResult, |st, a| {
+        commands::bases::run_base_window(a.path, a.view, a.offset, a.count, a.search, st)
     }),
     async_ep!("run_plugin_command", RunPluginCommandArgs, (), |st, a| {
         commands::run_plugin_command(a.command_id, st)

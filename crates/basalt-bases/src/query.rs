@@ -999,6 +999,13 @@ fn search_tokens(search: Option<&str>) -> Option<Vec<String>> {
     }
 }
 
+fn formula_map_from_scope(scope: &basalt_tables::Scope) -> Option<Vec<(String, Value)>> {
+    match scope.get("formula") {
+        Some(Value::Object(entries)) => Some(entries),
+        _ => None,
+    }
+}
+
 fn searchable_values(
     row: &PageRow,
     scope: &basalt_tables::Scope,
@@ -1008,8 +1015,18 @@ fn searchable_values(
     for property in &row.frontmatter {
         parts.push(Value::from_typed(&property.value).to_text());
     }
+    let formula_entries = formula_map_from_scope(scope);
     for name in formula_names {
-        if let Some(value) = scope.get(name) {
+        if let Some(value) = formula_entries
+            .as_deref()
+            .and_then(|entries| {
+                entries
+                    .iter()
+                    .find(|(k, _)| k == name)
+                    .map(|(_, v)| v.clone())
+            })
+            .or_else(|| scope.get(name))
+        {
             parts.push(value.to_text());
         }
     }
@@ -1806,12 +1823,15 @@ fn row_scope(formula_values: &[(String, TypedValue)]) -> basalt_tables::Scope {
     if formula_values.is_empty() {
         return basalt_tables::Scope::default();
     }
-    let names: Vec<String> = formula_values.iter().map(|(k, _)| k.clone()).collect();
-    let vals: Vec<Value> = formula_values
+    let pairs: Vec<(String, Value)> = formula_values
         .iter()
-        .map(|(_, v)| Value::from_typed(v))
+        .map(|(k, v)| (k.clone(), Value::from_typed(v)))
         .collect();
-    basalt_tables::Scope::bind(&basalt_tables::Scope::default(), &names, &vals)
+    basalt_tables::Scope::bind(
+        &basalt_tables::Scope::default(),
+        &["formula".to_string()],
+        &[Value::Object(pairs)],
+    )
 }
 
 fn evaluate_candidate(
@@ -1828,13 +1848,21 @@ fn evaluate_candidate(
         .as_ref()
         .is_none_or(|expr| eval_with_scope(expr, &ctx, &scope).truthy());
     let (formula_values, sort_keys, search_values) = if passes_filter {
+        let formula_entries = formula_map_from_scope(&scope);
         let fvals: Vec<(String, TypedValue)> = stage1
             .formula_names
             .iter()
             .filter_map(|name| {
-                scope
-                    .get(name)
-                    .map(|v| (name.clone(), v.clone().to_typed()))
+                formula_entries
+                    .as_deref()
+                    .and_then(|entries| {
+                        entries
+                            .iter()
+                            .find(|(k, _)| k == name)
+                            .map(|(_, v)| v.clone())
+                    })
+                    .or_else(|| scope.get(name))
+                    .map(|v| (name.clone(), v.to_typed()))
             })
             .collect();
         let keys = stage1
@@ -2584,5 +2612,36 @@ mod tests {
         let after_delete = session.window(0, 50).unwrap();
         assert_eq!(after_delete.total, 1);
         assert_eq!(after_delete.rows[0].path, "notes/beta.md");
+    }
+
+    #[test]
+    fn query_session_window_evaluates_formulas_and_searches_them() {
+        let vault = vault();
+        let source = "formulas:\n  score: rating * 2\n  label: if(rating >= 3, \"high-priority\", \"low\")\nviews:\n  - name: Cards\n    type: cards\n    order: [file.name, formula.score, formula.label]\n";
+        let mut session = BaseQuerySession::new(&vault, source, None, None, None).unwrap();
+        let res = session.window(0, 50).unwrap();
+        let alpha = res
+            .rows
+            .iter()
+            .find(|r| r.path == "notes/alpha.md")
+            .expect("alpha row");
+        assert_eq!(
+            alpha.cells.get("formula.score"),
+            Some(&TypedValue::Number { value: 6.0 })
+        );
+        assert_eq!(
+            alpha.cells.get("formula.label"),
+            Some(&TypedValue::Text {
+                value: "high-priority".to_string()
+            })
+        );
+
+        // Search matches computed formula output too.
+        session
+            .sync_with_vault(&vault, source, None, None, Some("high-priority"))
+            .unwrap();
+        let searched = session.window(0, 50).unwrap();
+        assert_eq!(searched.total, 1);
+        assert_eq!(searched.rows[0].path, "notes/alpha.md");
     }
 }
