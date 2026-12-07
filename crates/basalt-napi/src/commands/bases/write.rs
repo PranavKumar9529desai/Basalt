@@ -181,7 +181,12 @@ pub fn mutate_base_properties(
         if let Err(err) = atomic_write_file(&w.abs_path, &w.updated) {
             for prev_idx in written_indices {
                 let prev = &writes[prev_idx];
-                let _ = atomic_write_file(&prev.abs_path, &prev.original);
+                if let Err(rollback_err) = atomic_write_file(&prev.abs_path, &prev.original) {
+                    eprintln!(
+                        "[bases] failed to roll back '{}': {rollback_err}",
+                        prev.rel_path
+                    );
+                }
             }
             rollback_self_writes(state, &abs_paths);
             return Err(AppError::Io(format!(

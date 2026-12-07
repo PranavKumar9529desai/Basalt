@@ -13,6 +13,26 @@ export type BaseConfigPatch = {
  */
 view?: string, filters?: PatchValue, sort?: PatchValue, group_by?: PatchValue, group_order?: PatchValue, order?: PatchValue, limit?: PatchValue, summaries?: PatchValue, 
 /**
+ * Set or clear top-level `filters` (`All views`).
+ */
+global_filters?: PatchValue, 
+/**
+ * Switch the target view's layout type (`cards` | `table` | `list` | `kanban`).
+ */
+view_type?: string, 
+/**
+ * Merge or clear per-view layout options (`cardSize`, `rowHeight`, `image`, `foldersFirst`, `limit`, ...).
+ */
+view_data?: PatchValue, 
+/**
+ * Merge, delete (`null` entry), or clear (`null`) top-level `formulas`.
+ */
+formulas?: PatchValue, 
+/**
+ * Merge, delete (`null` entry), or clear (`null`) top-level `properties` (`displayName`, `summary`, ...).
+ */
+properties?: PatchValue, 
+/**
  * Add a view when set. `name`/`type` are required.
  */
 add_view?: unknown, 
@@ -23,4 +43,12 @@ rename_view?: unknown,
 /**
  * Delete a named view. The last view cannot be deleted.
  */
-delete_view?: string, };
+delete_view?: string, 
+/**
+ * Duplicate a view (`"name"` or `{ "from": name, "to"?: name }`).
+ */
+duplicate_view?: unknown, 
+/**
+ * Reorder views to match this exact list of view names.
+ */
+reorder_views?: Array<string>, };

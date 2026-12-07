@@ -178,6 +178,8 @@ export const queries = {
     send(queryId("materialize_paste_assets"), ...args),
   move_paths: (...args: RequestArgs<CoreEndpoints["move_paths"]["args"]>) =>
     send(queryId("move_paths"), ...args),
+  mutate_base_properties: (...args: RequestArgs<CoreEndpoints["mutate_base_properties"]["args"]>) =>
+    send(queryId("mutate_base_properties"), ...args),
   normalize_paste: (...args: RequestArgs<CoreEndpoints["normalize_paste"]["args"]>) =>
     send(queryId("normalize_paste"), ...args),
   open_base: (...args: RequestArgs<CoreEndpoints["open_base"]["args"]>) =>
@@ -202,6 +204,8 @@ export const queries = {
     send(queryId("parse_kanban_content"), ...args),
   patch_base: (...args: RequestArgs<CoreEndpoints["patch_base"]["args"]>) =>
     send(queryId("patch_base"), ...args),
+  patch_base_and_query: (...args: RequestArgs<CoreEndpoints["patch_base_and_query"]["args"]>) =>
+    send(queryId("patch_base_and_query"), ...args),
   patch_folder_base: (...args: RequestArgs<CoreEndpoints["patch_folder_base"]["args"]>) =>
     send(queryId("patch_folder_base"), ...args),
   plan_obsidian_import: (...args: RequestArgs<CoreEndpoints["plan_obsidian_import"]["args"]>) =>
@@ -246,6 +250,8 @@ export const queries = {
     send(queryId("revert_obsidian_import"), ...args),
   run_base: (...args: RequestArgs<CoreEndpoints["run_base"]["args"]>) =>
     send(queryId("run_base"), ...args),
+  run_base_window: (...args: RequestArgs<CoreEndpoints["run_base_window"]["args"]>) =>
+    send(queryId("run_base_window"), ...args),
   run_plugin_command: (...args: RequestArgs<CoreEndpoints["run_plugin_command"]["args"]>) =>
     send(queryId("run_plugin_command"), ...args),
   run_query: (...args: RequestArgs<CoreEndpoints["run_query"]["args"]>) =>

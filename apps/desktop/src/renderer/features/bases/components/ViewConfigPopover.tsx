@@ -455,7 +455,7 @@ export function ViewConfigPopover({
             </div>
 
             <div className="flex flex-col border-t border-[var(--sat-layout-border)] pt-1">
-              {currentLayout.options.map(renderOptionField)}
+              {currentLayout.getViewOptions().map(renderOptionField)}
             </div>
           </div>
         )}

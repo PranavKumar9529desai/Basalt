@@ -271,6 +271,10 @@ export const workbenchServices: ViewServices = {
     return next;
   },
   onEditTask: editTaskRow,
+  flushNoteIfDirty: (path) => editorControllerRegistry.flushPathIfDirty(path),
+  reloadNote: (path) => {
+    editorControllerRegistry.reloadPath(path);
+  },
   getPluginExtensions: () => {
     const rt = pluginRuntime();
     if (!rt) return [];

@@ -160,6 +160,10 @@ export interface ViewServices {
   ) => () => void;
   /** Toggle a ```tasks``` row's checkbox at (path, line). */
   onToggleTask?: TaskRowActionFn;
+  /** Flush any unsaved editor buffer for `path` before an out-of-band disk write. */
+  flushNoteIfDirty?: (path: string) => Promise<void>;
+  /** Reload an open editor tab for `path` after an out-of-band disk write. */
+  reloadNote?: (path: string) => void;
   /** Whether Mermaid diagrams are trusted in the active vault. */
   isMermaidTrusted?: () => boolean;
   /** Persist Mermaid trust for the active vault. */

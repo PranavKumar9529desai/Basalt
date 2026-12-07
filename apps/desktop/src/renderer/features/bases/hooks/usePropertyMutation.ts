@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import type { RefObject } from "react";
-import { useEventListener } from "@workspace/utils";
+import { basename, useEventListener } from "@workspace/utils";
 import { useViewServices } from "@workspace/views";
 import {
   mutateBaseProperties,
@@ -10,11 +10,13 @@ import {
   type PropertyUndoPayload,
 } from "../lib/commands";
 import { isMutableProperty } from "../lib/formatCell";
+import type { BaseCellValue, BaseRow } from "../types";
 
 const MAX_UNDO_DEPTH = 50;
 
 export interface UsePropertyMutationOptions {
   containerRef?: RefObject<HTMLElement | null>;
+  rows?: readonly BaseRow[];
   onRefresh?: () => Promise<void>;
   onNotice?: (message: string | null) => void;
 }
@@ -36,22 +38,54 @@ export interface PropertyMutationActions {
   resetHistory: () => void;
 }
 
-function syncOpenTabs(
+function getAffectedOpenPaths(
+  mutatedPaths: readonly string[],
+  services: ReturnType<typeof useViewServices>,
+): string[] {
+  const openPaths = services.getOpenTabPaths?.();
+  if (!openPaths || openPaths.size === 0) return [];
+  return Array.from(new Set(mutatedPaths)).filter((path) => openPaths.has(path));
+}
+
+async function flushAffectedOpenTabs(
+  mutatedPaths: readonly string[],
+  services: ReturnType<typeof useViewServices>,
+): Promise<void> {
+  if (!services.flushNoteIfDirty) return;
+  const affected = getAffectedOpenPaths(mutatedPaths, services);
+  if (affected.length === 0) return;
+  await Promise.all(affected.map((path) => services.flushNoteIfDirty?.(path)));
+}
+
+function reloadAffectedOpenTabs(
   mutatedPaths: readonly string[],
   services: ReturnType<typeof useViewServices>,
 ): void {
-  const openPaths = services.getOpenTabPaths?.();
-  if (!openPaths || openPaths.size === 0) return;
-  const affectedOpenPaths = Array.from(new Set(mutatedPaths)).filter((path) =>
-    openPaths.has(path),
-  );
-  if (affectedOpenPaths.length === 0) return;
-  for (const path of affectedOpenPaths) {
-    window.dispatchEvent(new CustomEvent("basalt:reload-note", { detail: { path } }));
+  if (!services.reloadNote) return;
+  const affected = getAffectedOpenPaths(mutatedPaths, services);
+  for (const path of affected) {
+    services.reloadNote(path);
   }
-  services.emitLifecycleEvent?.("base:property-mutated", {
-    paths: affectedOpenPaths,
-  });
+}
+
+function isEmptyCellValue(value: BaseCellValue | null | undefined): boolean {
+  return value == null || value.type === "null";
+}
+
+function cellValuesEqual(
+  a: BaseCellValue | null | undefined,
+  b: BaseCellValue | null | undefined,
+): boolean {
+  if (isEmptyCellValue(a) && isEmptyCellValue(b)) return true;
+  if (isEmptyCellValue(a) || isEmptyCellValue(b)) return false;
+  if (a!.type !== b!.type) return false;
+  if (a!.type === "list" && b!.type === "list") {
+    return (
+      a!.items.length === b!.items.length &&
+      a!.items.every((item, idx) => cellValuesEqual(item, b!.items[idx]))
+    );
+  }
+  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 /**
@@ -60,12 +94,15 @@ function syncOpenTabs(
  */
 export function usePropertyMutation({
   containerRef,
+  rows,
   onRefresh,
   onNotice,
 }: UsePropertyMutationOptions = {}): PropertyMutationActions {
   const services = useViewServices();
   const undoStackRef = useRef<PropertyUndoPayload[][]>([]);
   const redoStackRef = useRef<PropertyUndoPayload[][]>([]);
+  const latestRowsRef = useRef<readonly BaseRow[] | undefined>(rows);
+  latestRowsRef.current = rows;
   const [undoCount, setUndoCount] = useState(0);
   const [redoCount, setRedoCount] = useState(0);
   const [isMutating, setIsMutating] = useState(false);
@@ -88,6 +125,8 @@ export function usePropertyMutation({
       if (mutations.length === 0) return null;
       setIsMutating(true);
       try {
+        const mutatedPaths = mutations.map((entry) => entry.path);
+        await flushAffectedOpenTabs(mutatedPaths, services);
         const result = await mutateBaseProperties({ mutations });
         if (result.undoEntries.length > 0) {
           undoStackRef.current = [
@@ -103,10 +142,7 @@ export function usePropertyMutation({
             `Updated frontmatter tags (${count} note${count === 1 ? "" : "s"} also contain read-only inline #tags in the note body).`,
           );
         }
-        syncOpenTabs(
-          mutations.map((entry) => entry.path),
-          services,
-        );
+        reloadAffectedOpenTabs(mutatedPaths, services);
         await onRefresh?.();
         return result;
       } catch (err) {
@@ -119,77 +155,68 @@ export function usePropertyMutation({
     [onNotice, onRefresh, services, syncStackCounts],
   );
 
-  const undo = useCallback(async (): Promise<boolean> => {
-    const entries = undoStackRef.current.pop();
-    if (!entries || entries.length === 0) return false;
-    setIsMutating(true);
-    try {
-      const inverseMutations: NotePropertyMutation[] = [...entries]
-        .reverse()
-        .map((entry) => ({
-          path: entry.path,
-          property: entry.key,
-          op:
-            entry.previousValue != null
-              ? { op: "set", value: entry.previousValue }
-              : { op: "clear" },
-        }));
-      await mutateBaseProperties({ mutations: inverseMutations });
-      redoStackRef.current = [
-        ...redoStackRef.current.slice(-(MAX_UNDO_DEPTH - 1)),
-        entries,
-      ];
-      syncStackCounts();
-      syncOpenTabs(
-        entries.map((entry) => entry.path),
-        services,
-      );
-      await onRefresh?.();
-      return true;
-    } catch (err) {
-      undoStackRef.current.push(entries);
-      syncStackCounts();
-      onNotice?.(err instanceof Error ? err.message : String(err));
-      return false;
-    } finally {
-      setIsMutating(false);
-    }
-  }, [onNotice, onRefresh, services, syncStackCounts]);
+  const applyHistoryStep = useCallback(
+    async (direction: "undo" | "redo"): Promise<boolean> => {
+      const sourceStack = direction === "undo" ? undoStackRef : redoStackRef;
+      const targetStack = direction === "undo" ? redoStackRef : undoStackRef;
+      const entries = sourceStack.current[sourceStack.current.length - 1];
+      if (!entries || entries.length === 0) return false;
 
-  const redo = useCallback(async (): Promise<boolean> => {
-    const entries = redoStackRef.current.pop();
-    if (!entries || entries.length === 0) return false;
-    setIsMutating(true);
-    try {
-      const forwardMutations: NotePropertyMutation[] = entries.map((entry) => ({
-        path: entry.path,
-        property: entry.key,
-        op:
-          entry.newValue != null
-            ? { op: "set", value: entry.newValue }
-            : { op: "clear" },
-      }));
-      await mutateBaseProperties({ mutations: forwardMutations });
-      undoStackRef.current = [
-        ...undoStackRef.current.slice(-(MAX_UNDO_DEPTH - 1)),
-        entries,
-      ];
-      syncStackCounts();
-      syncOpenTabs(
-        entries.map((entry) => entry.path),
-        services,
-      );
-      await onRefresh?.();
-      return true;
-    } catch (err) {
-      redoStackRef.current.push(entries);
-      syncStackCounts();
-      onNotice?.(err instanceof Error ? err.message : String(err));
-      return false;
-    } finally {
-      setIsMutating(false);
-    }
-  }, [onNotice, onRefresh, services, syncStackCounts]);
+      const currentRows = latestRowsRef.current;
+      if (currentRows) {
+        for (const entry of entries) {
+          const row = currentRows.find((r) => r.path === entry.path);
+          if (!row) continue;
+          const expected = direction === "undo" ? entry.newValue : entry.previousValue;
+          if (!cellValuesEqual(row.cells[entry.key], expected)) {
+            onNotice?.(
+              `Cannot ${direction} "${entry.key}" on ${basename(entry.path)}: property was modified elsewhere.`,
+            );
+            return false;
+          }
+        }
+      }
+
+      sourceStack.current.pop();
+      setIsMutating(true);
+      try {
+        const orderedEntries = direction === "undo" ? [...entries].reverse() : entries;
+        const mutations: NotePropertyMutation[] = orderedEntries.map((entry) => {
+          const targetValue = direction === "undo" ? entry.previousValue : entry.newValue;
+          return {
+            path: entry.path,
+            property: entry.key,
+            op:
+              targetValue != null
+                ? { op: "set", value: targetValue }
+                : { op: "clear" },
+          };
+        });
+        const mutatedPaths = entries.map((entry) => entry.path);
+        await flushAffectedOpenTabs(mutatedPaths, services);
+        await mutateBaseProperties({ mutations });
+        targetStack.current = [
+          ...targetStack.current.slice(-(MAX_UNDO_DEPTH - 1)),
+          entries,
+        ];
+        syncStackCounts();
+        reloadAffectedOpenTabs(mutatedPaths, services);
+        await onRefresh?.();
+        return true;
+      } catch (err) {
+        sourceStack.current.push(entries);
+        syncStackCounts();
+        onNotice?.(err instanceof Error ? err.message : String(err));
+        return false;
+      } finally {
+        setIsMutating(false);
+      }
+    },
+    [onNotice, onRefresh, services, syncStackCounts],
+  );
+
+  const undo = useCallback(() => applyHistoryStep("undo"), [applyHistoryStep]);
+  const redo = useCallback(() => applyHistoryStep("redo"), [applyHistoryStep]);
 
   useEventListener(window, "keydown", (event) => {
     if (!containerRef || !(event instanceof KeyboardEvent)) return;

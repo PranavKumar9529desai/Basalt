@@ -3,6 +3,7 @@ import type {
   BaseCellValue,
   BaseLayoutDefinition,
   BaseLayoutId,
+  BaseLayoutOptionField,
   BaseResult,
   BaseRow,
   FilterConjunction,
@@ -38,37 +39,34 @@ export const BUILTIN_FILE_PROPERTIES: readonly BuiltinPropertyMeta[] = [
 const LIMIT_OPTION = { key: "limit", label: "Limit", kind: "number", min: 0, max: 10000, step: 10, placeholder: "No limit" } as const;
 const FOLDERS_FIRST_OPTION = { key: "foldersFirst", label: "Folders first", kind: "toggle", folderOnly: true } as const;
 
+const CARDS_OPTIONS: readonly BaseLayoutOptionField[] = [
+  { key: "cardSize", label: "Card size", kind: "number", min: 120, max: 480, step: 20, placeholder: "240" },
+  { key: "image", label: "Image property", kind: "property", placeholder: "None" },
+  { key: "imageFit", label: "Image fit", kind: "select", options: [{ value: "cover", label: "Cover" }, { value: "contain", label: "Contain" }] },
+  { key: "imageAspectRatio", label: "Image aspect ratio", kind: "number", min: 0.25, max: 3, step: 0.25, placeholder: "1" },
+  FOLDERS_FIRST_OPTION,
+  LIMIT_OPTION,
+];
+
+const TABLE_OPTIONS: readonly BaseLayoutOptionField[] = [
+  {
+    key: "rowHeight",
+    label: "Row height",
+    kind: "select",
+    options: [{ value: "short", label: "Short" }, { value: "medium", label: "Medium" }, { value: "tall", label: "Tall" }, { value: "extratall", label: "Extra tall" }],
+  },
+  LIMIT_OPTION,
+];
+
+const LIST_OPTIONS: readonly BaseLayoutOptionField[] = [FOLDERS_FIRST_OPTION, LIMIT_OPTION];
+const KANBAN_OPTIONS: readonly BaseLayoutOptionField[] = [LIMIT_OPTION];
+
 /** Declarative `base layout definition` registry (Cards default). */
 export const BASE_LAYOUT_DEFINITIONS: readonly BaseLayoutDefinition[] = [
-  {
-    id: "cards",
-    label: "Cards",
-    icon: "layout-grid",
-    options: [
-      { key: "cardSize", label: "Card size", kind: "number", min: 120, max: 480, step: 20, placeholder: "240" },
-      { key: "image", label: "Image property", kind: "property", placeholder: "None" },
-      { key: "imageFit", label: "Image fit", kind: "select", options: [{ value: "cover", label: "Cover" }, { value: "contain", label: "Contain" }] },
-      { key: "imageAspectRatio", label: "Image aspect ratio", kind: "number", min: 0.25, max: 3, step: 0.25, placeholder: "1" },
-      FOLDERS_FIRST_OPTION,
-      LIMIT_OPTION,
-    ],
-  },
-  {
-    id: "table",
-    label: "Table",
-    icon: "table",
-    options: [
-      {
-        key: "rowHeight",
-        label: "Row height",
-        kind: "select",
-        options: [{ value: "short", label: "Short" }, { value: "medium", label: "Medium" }, { value: "tall", label: "Tall" }, { value: "extratall", label: "Extra tall" }],
-      },
-      LIMIT_OPTION,
-    ],
-  },
-  { id: "list", label: "List", icon: "list", options: [FOLDERS_FIRST_OPTION, LIMIT_OPTION] },
-  { id: "kanban", label: "Kanban", icon: "kanban", options: [LIMIT_OPTION] },
+  { id: "cards", label: "Cards", icon: "layout-grid", getViewOptions: () => CARDS_OPTIONS },
+  { id: "table", label: "Table", icon: "table", getViewOptions: () => TABLE_OPTIONS },
+  { id: "list", label: "List", icon: "list", getViewOptions: () => LIST_OPTIONS },
+  { id: "kanban", label: "Kanban", icon: "kanban", getViewOptions: () => KANBAN_OPTIONS },
 ];
 
 export function getLayoutDefinition(viewType?: string): BaseLayoutDefinition {

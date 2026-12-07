@@ -36,6 +36,8 @@ vi.mock("@workspace/platform", async (importOriginal) => {
       ...original.queries,
       run_base: (args: unknown) =>
         runBaseMock(args).then((value: unknown) => ({ ok: true, value })),
+      run_base_window: (args: unknown) =>
+        runBaseMock(args).then((value: unknown) => ({ ok: true, value })),
       move_paths: (args: unknown) =>
         movePathsMock(args).then(() => ({ ok: true, value: { success: true } })),
       patch_folder_base: (args: unknown) =>
@@ -272,7 +274,7 @@ describe("BasesView folder:// integration", () => {
       expect.objectContaining({
         path: "folder://projects/sub",
         view: null,
-        page: 0,
+        offset: 0,
       }),
     );
   });
