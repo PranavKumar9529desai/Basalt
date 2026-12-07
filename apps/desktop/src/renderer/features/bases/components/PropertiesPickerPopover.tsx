@@ -39,7 +39,7 @@ const SUMMARY_AGGREGATES = [
   "Unchecked",
 ] as const;
 
-function iconForProperty(id: string, result: BaseResult | null): IconName {
+function iconForProperty(id: string, result: BaseResult | null): IconName | undefined {
   if (id.startsWith("formula.")) return "calculator";
   const kind =
     result?.property_kinds[id] ??
@@ -56,7 +56,7 @@ function iconForProperty(id: string, result: BaseResult | null): IconName {
     case "list":
       return "list";
     default:
-      return "typography";
+      return undefined;
   }
 }
 
@@ -143,11 +143,12 @@ export function PropertiesPickerPopover({
       <PopoverTrigger
         render={
           <Button type="button" variant="ghost" size="xs">
+            <Icon name="sliders-horizontal" size={13} />
             <span>Properties</span>
           </Button>
         }
       />
-      <PopoverContent align="end" className="w-72 p-1.5">
+      <PopoverContent align="end" className="p-1.5">
         {mode === "list" && (
           <SearchablePicker
             mode="multi"

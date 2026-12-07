@@ -15,6 +15,11 @@ import {
   PopoverTrigger,
 } from "@workspace/ui/components/ui/popover";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@workspace/ui/components/ui/tooltip";
+import {
   BASE_LAYOUT_DEFINITIONS,
   collectAvailableProperties,
   formatPropertyLabel,
@@ -120,8 +125,8 @@ export function ViewConfigPopover({
     if (field.folderOnly && !isFolder) return null;
     if (field.kind === "toggle") {
       return (
-        <div key={field.key} className="flex items-center justify-between gap-2 py-1">
-          <span className="sat-type-compact text-[var(--sat-text-secondary)]">{field.label}</span>
+        <div key={field.key} className="flex items-center justify-between gap-3 py-1">
+          <span className="shrink-0 whitespace-nowrap sat-type-compact text-[var(--sat-text-secondary)]">{field.label}</span>
           <Button
             type="button"
             variant={foldersFirst ? "secondary" : "ghost"}
@@ -141,20 +146,33 @@ export function ViewConfigPopover({
     if (field.kind === "select" && field.options) {
       const currentVal = String(viewData[field.key] ?? field.options[0]?.value ?? "");
       return (
-        <div key={field.key} className="flex items-center justify-between gap-2 py-1">
-          <span className="sat-type-compact text-[var(--sat-text-secondary)]">{field.label}</span>
-          <div className="flex items-center gap-1">
-            {field.options.map((opt) => (
-              <Button
-                key={opt.value}
-                type="button"
-                variant={currentVal === opt.value ? "secondary" : "ghost"}
-                size="xs"
-                onClick={() => run({ view: targetView || currentView, view_data: { [field.key]: opt.value } })}
-              >
-                {opt.label}
-              </Button>
-            ))}
+        <div key={field.key} className="flex items-center justify-between gap-3 py-1">
+          <span className="shrink-0 whitespace-nowrap sat-type-compact text-[var(--sat-text-secondary)]">{field.label}</span>
+          <div className="inline-flex items-center gap-0.5 rounded-[var(--sat-radius-sm)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-0.5">
+            {field.options.map((opt) => {
+              const active = currentVal === opt.value;
+              const button = (
+                <Button
+                  key={opt.value}
+                  type="button"
+                  variant={active ? "secondary" : "ghost"}
+                  size={opt.icon ? "icon-xs" : "xs"}
+                  aria-label={opt.label}
+                  aria-pressed={active}
+                  className={opt.icon ? "h-6 w-7" : "h-6 px-2"}
+                  onClick={() => run({ view: targetView || currentView, view_data: { [field.key]: opt.value } })}
+                >
+                  {opt.icon ? <Icon name={opt.icon} size={14} /> : opt.label}
+                </Button>
+              );
+              if (!opt.icon) return button;
+              return (
+                <Tooltip key={opt.value}>
+                  <TooltipTrigger render={button} />
+                  <TooltipContent>{opt.label}</TooltipContent>
+                </Tooltip>
+              );
+            })}
           </div>
         </div>
       );
@@ -162,14 +180,23 @@ export function ViewConfigPopover({
     if (field.kind === "property") {
       const currentProp = typeof viewData[field.key] === "string" ? viewData[field.key] : "";
       return (
-        <div key={field.key} className="flex items-center justify-between gap-2 py-1">
-          <span className="sat-type-compact text-[var(--sat-text-secondary)]">{field.label}</span>
+        <div key={field.key} className="flex items-center justify-between gap-3 py-1">
+          <span className="shrink-0 whitespace-nowrap sat-type-compact text-[var(--sat-text-secondary)]">{field.label}</span>
           <Popover open={imagePickerOpen} onOpenChange={setImagePickerOpen}>
-            <PopoverTrigger render={<Button type="button" variant="outline" size="xs" />}>
-              <span>{currentProp ? formatPropertyLabel(String(currentProp), result) : field.placeholder ?? "None"}</span>
-              <Icon name="chevron-down" size={12} />
+            <PopoverTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  className="h-7 w-36 justify-between"
+                />
+              }
+            >
+              <span className="truncate">{currentProp ? formatPropertyLabel(String(currentProp), result) : field.placeholder ?? "None"}</span>
+              <Icon name="chevron-down" size={12} className="shrink-0" />
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-56 p-1.5">
+            <PopoverContent align="end" className="p-1.5">
               <SearchablePicker
                 options={[{ id: "", label: "None" }, ...availableProps.map((prop) => ({ id: prop, label: formatPropertyLabel(prop, result) }))]}
                 selectedId={String(currentProp)}
@@ -188,8 +215,8 @@ export function ViewConfigPopover({
     }
     const rawVal = field.key === "limit" ? result?.view_state.limit || "" : viewData[field.key] ?? "";
     return (
-      <div key={field.key} className="flex items-center justify-between gap-2 py-1">
-        <label htmlFor={`view-opt-${field.key}`} className="sat-type-compact text-[var(--sat-text-secondary)]">
+      <div key={field.key} className="flex items-center justify-between gap-3 py-1">
+        <label htmlFor={`view-opt-${field.key}`} className="shrink-0 whitespace-nowrap sat-type-compact text-[var(--sat-text-secondary)]">
           {field.label}
         </label>
         <Input
@@ -200,7 +227,7 @@ export function ViewConfigPopover({
           step={field.step}
           defaultValue={String(rawVal)}
           placeholder={field.placeholder}
-          className="h-7 w-24 sat-type-compact"
+          className="h-7 w-36 sat-type-compact"
           onBlur={(event) => {
             const parsed = Number.parseFloat(event.target.value);
             const nextVal = Number.isFinite(parsed) && parsed > 0 ? parsed : null;
@@ -231,7 +258,7 @@ export function ViewConfigPopover({
         <span className="max-w-36 truncate">{currentView}</span>
         <Icon name="chevron-down" size={12} />
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-72 p-1.5">
+      <PopoverContent align="start" className="p-1.5">
         {mode === "list" && (
           <SearchablePicker
             options={views.map((viewName) => ({
@@ -332,8 +359,8 @@ export function ViewConfigPopover({
         )}
 
         {mode === "configure" && (
-          <div className="flex flex-col gap-2 p-1">
-            <div className="flex items-center justify-between gap-1 border-b border-[var(--sat-layout-border)] pb-1">
+          <div className="flex w-[264px] flex-col gap-2 p-1">
+            <div className="flex items-center justify-between gap-1 border-b border-[var(--sat-layout-border)] pb-1.5">
               <Button
                 type="button"
                 variant="ghost"
@@ -397,10 +424,10 @@ export function ViewConfigPopover({
             </div>
 
             {!isVirtualFolder && (
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-3 py-0.5">
                 <label
                   htmlFor="configure-view-name"
-                  className="sat-type-compact text-[var(--sat-text-secondary)]"
+                  className="shrink-0 whitespace-nowrap sat-type-compact text-[var(--sat-text-secondary)]"
                 >
                   Name
                 </label>
@@ -413,13 +440,13 @@ export function ViewConfigPopover({
                   onKeyDown={(event) => {
                     if (event.key === "Enter") commitRename();
                   }}
-                  className="h-7 w-40 sat-type-compact"
+                  className="h-7 w-36 sat-type-compact"
                 />
               </div>
             )}
 
-            <div className="flex items-center justify-between gap-2">
-              <span className="sat-type-compact text-[var(--sat-text-secondary)]">
+            <div className="flex items-center justify-between gap-3 py-0.5">
+              <span className="shrink-0 whitespace-nowrap sat-type-compact text-[var(--sat-text-secondary)]">
                 Layout
               </span>
               <Popover open={layoutPickerOpen} onOpenChange={setLayoutPickerOpen}>
@@ -430,14 +457,17 @@ export function ViewConfigPopover({
                       variant="outline"
                       size="xs"
                       aria-label="Layout selector"
+                      className="h-7 w-36 justify-between"
                     />
                   }
                 >
-                  <Icon name={currentLayout.icon} size={12} />
-                  <span>{currentLayout.label}</span>
-                  <Icon name="chevron-down" size={12} />
+                  <span className="flex min-w-0 items-center gap-1.5 truncate">
+                    <Icon name={currentLayout.icon} size={12} className="shrink-0" />
+                    <span className="truncate">{currentLayout.label}</span>
+                  </span>
+                  <Icon name="chevron-down" size={12} className="shrink-0" />
                 </PopoverTrigger>
-                <PopoverContent align="end" className="w-48 p-1.5">
+                <PopoverContent align="end" className="p-1.5">
                   <SearchablePicker
                     options={BASE_LAYOUT_DEFINITIONS.map((def) => ({
                       id: def.id,
@@ -454,7 +484,7 @@ export function ViewConfigPopover({
               </Popover>
             </div>
 
-            <div className="flex flex-col border-t border-[var(--sat-layout-border)] pt-1">
+            <div className="flex flex-col gap-0.5 border-t border-[var(--sat-layout-border)] pt-1.5">
               {currentLayout.getViewOptions().map(renderOptionField)}
             </div>
           </div>

@@ -53,7 +53,12 @@ const TABLE_OPTIONS: readonly BaseLayoutOptionField[] = [
     key: "rowHeight",
     label: "Row height",
     kind: "select",
-    options: [{ value: "short", label: "Short" }, { value: "medium", label: "Medium" }, { value: "tall", label: "Tall" }, { value: "extratall", label: "Extra tall" }],
+    options: [
+      { value: "short", label: "Short", icon: "row-height-short" },
+      { value: "medium", label: "Medium", icon: "row-height-medium" },
+      { value: "tall", label: "Tall", icon: "row-height-tall" },
+      { value: "extratall", label: "Extra tall", icon: "row-height-extra-tall" },
+    ],
   },
   LIMIT_OPTION,
 ];

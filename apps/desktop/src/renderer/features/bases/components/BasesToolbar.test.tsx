@@ -61,6 +61,7 @@ describe("BasesToolbar unified controls", () => {
       openNote: vi.fn(),
       revealFolder: vi.fn(),
       openSearch: vi.fn(),
+      listFolders: () => ["projects", "projects/basalt", "notes"],
     } as unknown as ViewServices);
   });
 
@@ -194,6 +195,7 @@ describe("BasesToolbar folder:// integration", () => {
       openNote,
       revealFolder,
       openSearch: vi.fn(),
+      listFolders: () => ["projects", "projects/basalt", "notes"],
     } as unknown as ViewServices);
   });
 
@@ -277,5 +279,44 @@ describe("BasesToolbar folder:// integration", () => {
     fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     fireEvent.click(await screen.findByText("Open source"));
     expect(openNote).toHaveBeenCalledWith("projects/sub/sub.base", { mode: "current" });
+  });
+
+  it("shows folder auto-suggestions in Filter value input and commits on click", async () => {
+    const patch = vi.fn(async () => {});
+    renderToolbar(patch, {
+      columns: [{ id: "file.folder", name: "folder", kind: "text" }],
+      all_properties: ["file.folder", "file.name"],
+      property_kinds: { "file.folder": "text", "file.name": "text" },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add filter" }));
+    const valueInput = await screen.findByRole("combobox", { name: "Filter value" });
+    fireEvent.click(valueInput);
+
+    const suggestion = await screen.findByRole("option", { name: "projects/basalt" });
+    fireEvent.click(suggestion);
+
+    expect(patch).toHaveBeenCalledWith({
+      filters: { and: ['file.folder == "projects/basalt"'] },
+    });
+  });
+
+  it("renders Row height icon buttons in Configure view for Table layout", async () => {
+    const patch = vi.fn(async () => {});
+    renderToolbar(patch, { view_type: "table" });
+
+    fireEvent.click(screen.getByRole("button", { name: "View switcher" }));
+    const drillButtons = await screen.findAllByRole("button", { name: /Configure/i });
+    fireEvent.click(drillButtons[0]);
+
+    for (const label of ["Short", "Medium", "Tall", "Extra tall"]) {
+      expect(await screen.findByRole("button", { name: label })).toBeInTheDocument();
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Tall" }));
+    expect(patch).toHaveBeenCalledWith({
+      view: "Default view",
+      view_data: { rowHeight: "tall" },
+    });
   });
 });

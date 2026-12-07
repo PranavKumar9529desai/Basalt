@@ -48,7 +48,7 @@ export interface BaseLayoutOptionField {
   key: string;
   label: string;
   kind: BaseLayoutOptionKind;
-  options?: ReadonlyArray<{ value: string; label: string }>;
+  options?: ReadonlyArray<{ value: string; label: string; icon?: IconName }>;
   folderOnly?: boolean;
   min?: number;
   max?: number;

@@ -70,6 +70,7 @@ export function SortPopover({
       <PopoverTrigger
         render={
           <Button type="button" variant="ghost" size="xs">
+            <Icon name="sort" size={13} />
             <span>Sort</span>
             {activeSort.length > 0 && (
               <span className="sat-type-micro text-[var(--sat-text-muted)]">
@@ -79,7 +80,7 @@ export function SortPopover({
           </Button>
         }
       />
-      <PopoverContent align="end" className="w-64 p-1.5">
+      <PopoverContent align="end" className="p-1.5">
         {activeSort.length > 0 && (
           <div className="flex flex-col gap-1 border-b border-[var(--sat-layout-border)] pb-1.5">
             {activeSort.map((entry) => (
@@ -190,6 +191,7 @@ export function GroupPopover({ result, patch, onNotice }: GroupPopoverProps) {
       <PopoverTrigger
         render={
           <Button type="button" variant="ghost" size="xs">
+            <Icon name="layers" size={13} />
             <span>Group</span>
             {group && (
               <span className="sat-type-micro text-[var(--sat-text-muted)]">
@@ -199,7 +201,7 @@ export function GroupPopover({ result, patch, onNotice }: GroupPopoverProps) {
           </Button>
         }
       />
-      <PopoverContent align="end" className="w-64 p-1.5">
+      <PopoverContent align="end" className="p-1.5">
         <SearchablePicker
           options={availableProps.map((id) => ({
             id,

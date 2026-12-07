@@ -2,6 +2,7 @@ import { useState, type MouseEvent as ReactMouseEvent } from "react";
 import { commandService } from "@workspace/commands";
 import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
+import { InputClearButton } from "@workspace/ui/components/ui/input-clear-button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -382,33 +383,36 @@ export function BasesToolbar({
       </div>
 
       {(searchOpen || search.length > 0) && (
-        <div className="flex items-center gap-1.5 border-t border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-3 py-1">
-          <Icon name="search" size={13} className="text-[var(--sat-text-faint)]" />
-          <Input
-            aria-label="Search base"
-            placeholder="Find…"
-            value={search}
-            onChange={(event) => onSearch(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
+        <div className="border-t border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-3 py-1.5">
+          <div className="relative flex w-full items-center">
+            <Icon
+              name="search"
+              size={13}
+              className="pointer-events-none absolute left-2.5 text-[var(--sat-text-muted)]"
+            />
+            <Input
+              aria-label="Search base"
+              placeholder="Find…"
+              value={search}
+              onChange={(event) => onSearch(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  onSearch("");
+                  setSearchOpen(false);
+                }
+              }}
+              className="h-7 w-full pr-7 pl-7 sat-type-compact"
+            />
+            <InputClearButton
+              size="sm"
+              label="Clear search"
+              className="right-1.5"
+              onClick={() => {
                 onSearch("");
                 setSearchOpen(false);
-              }
-            }}
-            className="h-7 flex-1 border-none bg-transparent px-1 sat-type-compact shadow-none focus-visible:ring-0"
-          />
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label="Clear search"
-            onClick={() => {
-              onSearch("");
-              setSearchOpen(false);
-            }}
-          >
-            <Icon name="close" size={12} />
-          </Button>
+              }}
+            />
+          </div>
         </div>
       )}
     </div>

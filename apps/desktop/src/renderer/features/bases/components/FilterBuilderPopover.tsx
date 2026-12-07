@@ -29,6 +29,7 @@ import {
   updateFilterNode,
   validateFilterExpression,
 } from "../lib/table";
+import { FilterValueInput } from "./FilterValueInput";
 import type {
   BaseResult,
   ExtendedBaseConfigPatch,
@@ -219,7 +220,7 @@ function FilterGroupEditor({
                   </Button>
                 }
               />
-              <PopoverContent align="start" className="w-56 p-1.5">
+              <PopoverContent align="start" className="p-1.5">
                 <SearchablePicker
                   options={availableProps.map((id) => ({ id, label: formatPropertyLabel(id, result) }))}
                   selectedId={node.property}
@@ -264,15 +265,29 @@ function FilterGroupEditor({
             </DropdownMenu>
 
             {activeOp?.needsValue !== false && (
-              <Input
-                aria-label="Filter value"
+              <FilterValueInput
+                property={node.property}
+                operator={node.operator}
                 value={node.value}
-                placeholder="Value…"
-                onChange={(event) => {
-                  const val = event.target.value;
-                  onChange(updateFilterNode(rootGroup, node.id, () => ({ ...node, value: val })), true);
-                }}
-                className="h-7 min-w-20 flex-1 sat-type-compact"
+                result={result}
+                onChange={(val) =>
+                  onChange(
+                    updateFilterNode(rootGroup, node.id, () => ({
+                      ...node,
+                      value: val,
+                    })),
+                    true,
+                  )
+                }
+                onCommit={(val) =>
+                  onChange(
+                    updateFilterNode(rootGroup, node.id, () => ({
+                      ...node,
+                      value: val,
+                    })),
+                    false,
+                  )
+                }
               />
             )}
 
@@ -374,6 +389,7 @@ export function FilterBuilderPopover({ result, patch, onNotice }: FilterBuilderP
       <PopoverTrigger
         render={
           <Button type="button" variant="ghost" size="xs">
+            <Icon name="filter" size={13} />
             <span>Filter</span>
             {activeCount > 0 && (
               <span className="sat-type-micro text-[var(--sat-text-muted)]">({activeCount})</span>
@@ -381,7 +397,7 @@ export function FilterBuilderPopover({ result, patch, onNotice }: FilterBuilderP
           </Button>
         }
       />
-      <PopoverContent align="end" className="w-[420px] max-w-[calc(100vw-24px)] p-2.5">
+      <PopoverContent align="end" className="min-w-[300px] max-w-[calc(100vw-24px)] p-2.5">
         <div className="flex flex-col gap-2">
           <div className="flex flex-col gap-1 border-b border-[var(--sat-layout-border)] pb-2">
             <Button

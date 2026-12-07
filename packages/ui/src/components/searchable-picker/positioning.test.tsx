@@ -32,6 +32,8 @@ describe("viewport-safe positioning primitives", () => {
     expect(popup).toBeTruthy();
     expect(popup?.className).toContain("overflow-y-auto");
     expect(popup?.className).toContain("max-h-");
+    expect(popup?.className).toContain("w-auto");
+    expect(popup?.className).not.toContain("w-72");
   });
 
   it("DropdownMenuContent applies bounded max-height and scrollable overflow", () => {
