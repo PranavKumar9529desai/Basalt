@@ -83,19 +83,19 @@ pub struct BaseViewConfig {
     pub data: Mapping,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, ts_rs::TS)]
 pub struct BaseSort {
     pub property: String,
     pub direction: SortDirection,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, ts_rs::TS)]
 pub struct BaseGroupBy {
     pub property: String,
     pub direction: SortDirection,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, ts_rs::TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, ts_rs::TS)]
 #[serde(rename_all = "lowercase")]
 pub enum SortDirection {
     Asc,
@@ -126,6 +126,21 @@ pub struct BaseConfigPatch {
     pub limit: PatchValue,
     #[ts(as = "Option<PatchValue>", optional)]
     pub summaries: PatchValue,
+    /// Set or clear top-level `filters` (`All views`).
+    #[ts(as = "Option<PatchValue>", optional)]
+    pub global_filters: PatchValue,
+    /// Switch the target view's layout type (`cards` | `table` | `list` | `kanban`).
+    #[ts(optional)]
+    pub view_type: Option<String>,
+    /// Merge or clear per-view layout options (`cardSize`, `rowHeight`, `image`, `foldersFirst`, `limit`, ...).
+    #[ts(as = "Option<PatchValue>", optional)]
+    pub view_data: PatchValue,
+    /// Merge, delete (`null` entry), or clear (`null`) top-level `formulas`.
+    #[ts(as = "Option<PatchValue>", optional)]
+    pub formulas: PatchValue,
+    /// Merge, delete (`null` entry), or clear (`null`) top-level `properties` (`displayName`, `summary`, ...).
+    #[ts(as = "Option<PatchValue>", optional)]
+    pub properties: PatchValue,
     /// Add a view when set. `name`/`type` are required.
     #[ts(optional, type = "unknown")]
     pub add_view: Option<Value>,
@@ -135,6 +150,12 @@ pub struct BaseConfigPatch {
     /// Delete a named view. The last view cannot be deleted.
     #[ts(optional)]
     pub delete_view: Option<String>,
+    /// Duplicate a view (`"name"` or `{ "from": name, "to"?: name }`).
+    #[ts(optional, type = "unknown")]
+    pub duplicate_view: Option<Value>,
+    /// Reorder views to match this exact list of view names.
+    #[ts(optional)]
+    pub reorder_views: Option<Vec<String>>,
 }
 
 /// Distinguishes an omitted field from an explicit JSON/YAML `null`, which
@@ -148,11 +169,32 @@ pub enum PatchValue {
 }
 
 impl PatchValue {
-    fn value(&self) -> Option<&Value> {
+    pub(crate) fn value(&self) -> Option<&Value> {
         match self {
             Self::Missing => None,
             Self::Set(value) => Some(value),
         }
+    }
+}
+
+impl BaseConfigPatch {
+    /// Effective view name to query after this patch is applied.
+    pub fn target_view(&self) -> Option<String> {
+        if let Some(deleted) = &self.delete_view {
+            if self.view.as_deref() == Some(deleted.as_str()) {
+                return None;
+            }
+        }
+        if let Some(rename) = self.rename_view.as_ref().and_then(Value::as_mapping) {
+            let from = get(rename, "from").and_then(Value::as_str);
+            let to = get(rename, "to").and_then(Value::as_str);
+            if let (Some(from), Some(to)) = (from, to) {
+                if self.view.as_deref() == Some(from) {
+                    return Some(to.to_string());
+                }
+            }
+        }
+        self.view.clone()
     }
 }
 
@@ -247,6 +289,7 @@ impl BaseConfig {
     pub fn patch(&self, patch: &BaseConfigPatch) -> Result<String, BaseConfigError> {
         let mut next = self.clone();
         apply_view_lifecycle(&mut next, patch)?;
+        apply_global_fields(&mut next, patch)?;
         let index = match &patch.view {
             Some(name) => next
                 .views
@@ -271,12 +314,19 @@ fn duplicate_view(name: &str) -> BaseConfigError {
 
 /// Apply the add/rename/delete part of a config patch. Settings are applied
 /// separately so each function stays within the Rust size budget.
-fn apply_view_lifecycle(config: &mut BaseConfig, patch: &BaseConfigPatch) -> Result<(), BaseConfigError> {
+fn apply_view_lifecycle(
+    config: &mut BaseConfig,
+    patch: &BaseConfigPatch,
+) -> Result<(), BaseConfigError> {
     if let Some(new_view) = &patch.add_view {
-        let mapping = new_view.as_mapping().ok_or_else(|| shape("add_view must be an object"))?;
-        let name = get(mapping, "name").and_then(Value::as_str)
+        let mapping = new_view
+            .as_mapping()
+            .ok_or_else(|| shape("add_view must be an object"))?;
+        let name = get(mapping, "name")
+            .and_then(Value::as_str)
             .ok_or_else(|| shape("add_view.name must be a string"))?;
-        let view_type = get(mapping, "type").and_then(Value::as_str)
+        let view_type = get(mapping, "type")
+            .and_then(Value::as_str)
             .ok_or_else(|| shape("add_view.type must be a string"))?;
         if !crate::is_supported_view_type(view_type) {
             return Err(shape(format!("unsupported view type: {view_type}")));
@@ -292,10 +342,14 @@ fn apply_view_lifecycle(config: &mut BaseConfig, patch: &BaseConfigPatch) -> Res
     }
 
     if let Some(rename) = &patch.rename_view {
-        let mapping = rename.as_mapping().ok_or_else(|| shape("rename_view must be an object"))?;
-        let from = get(mapping, "from").and_then(Value::as_str)
+        let mapping = rename
+            .as_mapping()
+            .ok_or_else(|| shape("rename_view must be an object"))?;
+        let from = get(mapping, "from")
+            .and_then(Value::as_str)
             .ok_or_else(|| shape("rename_view.from must be a string"))?;
-        let to = get(mapping, "to").and_then(Value::as_str)
+        let to = get(mapping, "to")
+            .and_then(Value::as_str)
             .ok_or_else(|| shape("rename_view.to must be a string"))?;
         if !config.views.iter().any(|view| view.name == from) {
             return Err(missing_view(from));
@@ -303,21 +357,245 @@ fn apply_view_lifecycle(config: &mut BaseConfig, patch: &BaseConfigPatch) -> Res
         if from != to && config.views.iter().any(|view| view.name == to) {
             return Err(duplicate_view(to));
         }
-        config.views.iter_mut().find(|view| view.name == from).expect("checked above").name = to.to_string();
+        config
+            .views
+            .iter_mut()
+            .find(|view| view.name == from)
+            .expect("checked above")
+            .name = to.to_string();
     }
 
     if let Some(name) = &patch.delete_view {
-        let index = config.views.iter().position(|view| &view.name == name).ok_or_else(|| missing_view(name))?;
+        let index = config
+            .views
+            .iter()
+            .position(|view| &view.name == name)
+            .ok_or_else(|| missing_view(name))?;
         if config.views.len() == 1 {
             return Err(shape("cannot delete the last view"));
         }
         config.views.remove(index);
     }
+
+    if let Some(dup) = &patch.duplicate_view {
+        apply_duplicate_view(config, dup)?;
+    }
+
+    if let Some(order) = &patch.reorder_views {
+        apply_reorder_views(config, order)?;
+    }
     Ok(())
 }
 
+fn apply_duplicate_view(config: &mut BaseConfig, dup: &Value) -> Result<(), BaseConfigError> {
+    let (from, explicit_to) = match dup {
+        Value::String(from) => (from.as_str(), None),
+        Value::Mapping(mapping) => {
+            let from = get(mapping, "from")
+                .and_then(Value::as_str)
+                .ok_or_else(|| shape("duplicate_view.from must be a string"))?;
+            let to = match get(mapping, "to") {
+                None | Some(Value::Null) => None,
+                Some(val) => Some(
+                    val.as_str()
+                        .ok_or_else(|| shape("duplicate_view.to must be a string"))?,
+                ),
+            };
+            (from, to)
+        }
+        _ => return Err(shape("duplicate_view must be a string or an object")),
+    };
+    let pos = config
+        .views
+        .iter()
+        .position(|view| view.name == from)
+        .ok_or_else(|| missing_view(from))?;
+    let target_name = match explicit_to {
+        Some(to) => {
+            if config.views.iter().any(|view| view.name == to) {
+                return Err(duplicate_view(to));
+            }
+            to.to_string()
+        }
+        None => next_copy_name(&config.views, from),
+    };
+    let mut cloned = config.views[pos].clone();
+    cloned.name = target_name;
+    config.views.insert(pos + 1, cloned);
+    Ok(())
+}
+
+fn next_copy_name(views: &[BaseViewConfig], base: &str) -> String {
+    let first = format!("{base} copy");
+    if !views.iter().any(|v| v.name == first) {
+        return first;
+    }
+    let mut n = 2usize;
+    loop {
+        let candidate = format!("{base} copy {n}");
+        if !views.iter().any(|v| v.name == candidate) {
+            return candidate;
+        }
+        n += 1;
+    }
+}
+
+fn apply_reorder_views(config: &mut BaseConfig, order: &[String]) -> Result<(), BaseConfigError> {
+    if order.len() != config.views.len() {
+        return Err(shape("reorder_views must list every view exactly once"));
+    }
+    let mut seen = std::collections::HashSet::with_capacity(order.len());
+    let mut reordered = Vec::with_capacity(order.len());
+    for name in order {
+        if !seen.insert(name.as_str()) {
+            return Err(shape(format!("duplicate view in reorder_views: {name}")));
+        }
+        let view = config
+            .views
+            .iter()
+            .find(|v| &v.name == name)
+            .ok_or_else(|| missing_view(name))?;
+        reordered.push(view.clone());
+    }
+    config.views = reordered;
+    Ok(())
+}
+
+fn apply_global_fields(
+    config: &mut BaseConfig,
+    patch: &BaseConfigPatch,
+) -> Result<(), BaseConfigError> {
+    if let Some(filters) = patch.global_filters.value() {
+        match filters {
+            Value::Null => config.global_filters = None,
+            other => {
+                validate_filter(other, "filters")?;
+                crate::filter::lower_filter(other)
+                    .map_err(|error| shape(format!("invalid global filter expression: {error}")))?;
+                config.global_filters = Some(other.clone());
+            }
+        }
+    }
+    if let Some(formulas) = patch.formulas.value() {
+        apply_formulas_patch(&mut config.formulas, formulas)?;
+    }
+    if let Some(properties) = patch.properties.value() {
+        apply_properties_patch(config, properties)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn apply_formulas_patch(
+    formulas: &mut BTreeMap<String, String>,
+    value: &Value,
+) -> Result<(), BaseConfigError> {
+    match value {
+        Value::Null => formulas.clear(),
+        Value::Mapping(mapping) => {
+            for (name, expr) in mapping {
+                let name = name
+                    .as_str()
+                    .ok_or_else(|| shape("formulas keys must be strings"))?;
+                if expr.is_null() {
+                    formulas.remove(name);
+                } else {
+                    let expr_str = expr
+                        .as_str()
+                        .ok_or_else(|| shape("formulas values must be strings or null"))?;
+                    crate::filter::lower_expression(expr_str)
+                        .map_err(|e| shape(format!("invalid formula `{name}`: {e}")))?;
+                    formulas.insert(name.to_string(), expr_str.to_string());
+                }
+            }
+            crate::formula::FormulaSet::compile(formulas)
+                .map_err(|e| shape(format!("invalid formulas: {e}")))?;
+        }
+        _ => return Err(shape("formulas must be an object or null")),
+    }
+    Ok(())
+}
+
+fn apply_properties_patch(config: &mut BaseConfig, value: &Value) -> Result<(), BaseConfigError> {
+    match value {
+        Value::Null => {
+            config.display_names.clear();
+            config.raw.remove(key("properties"));
+            config.raw.remove(key("display"));
+            return Ok(());
+        }
+        Value::Mapping(mapping) => {
+            let raw_props = ensure_raw_mapping(&mut config.raw, "properties");
+            for (prop_key, prop_val) in mapping {
+                let prop_name = prop_key
+                    .as_str()
+                    .ok_or_else(|| shape("properties keys must be strings"))?;
+                if prop_val.is_null() {
+                    config.display_names.remove(prop_name);
+                    raw_props.remove(key(prop_name));
+                    continue;
+                }
+                let prop_map = prop_val.as_mapping().ok_or_else(|| {
+                    shape(format!("properties.{prop_name} must be an object or null"))
+                })?;
+                let target_map = ensure_raw_mapping(raw_props, prop_name);
+                for (field_k, field_v) in prop_map {
+                    let field_name = field_k.as_str().ok_or_else(|| {
+                        shape(format!("properties.{prop_name} keys must be strings"))
+                    })?;
+                    if field_name == "displayName" {
+                        if field_v.is_null() {
+                            config.display_names.remove(prop_name);
+                            target_map.remove(key("displayName"));
+                        } else {
+                            let display = field_v.as_str().ok_or_else(|| {
+                                shape(format!(
+                                    "properties.{prop_name}.displayName must be a string"
+                                ))
+                            })?;
+                            config
+                                .display_names
+                                .insert(prop_name.to_string(), display.to_string());
+                            target_map.insert(key("displayName"), text(display));
+                        }
+                    } else if field_v.is_null() {
+                        target_map.remove(key(field_name));
+                    } else {
+                        target_map.insert(key(field_name), field_v.clone());
+                    }
+                }
+            }
+        }
+        _ => return Err(shape("properties must be an object or null")),
+    }
+    Ok(())
+}
+
+fn ensure_raw_mapping<'a>(parent: &'a mut Mapping, name: &str) -> &'a mut Mapping {
+    let k = key(name);
+    if !parent.get(&k).is_some_and(Value::is_mapping) {
+        parent.insert(k.clone(), Value::Mapping(Mapping::new()));
+    }
+    parent
+        .get_mut(&k)
+        .and_then(Value::as_mapping_mut)
+        .expect("inserted mapping")
+}
+
 /// Apply the settings part of a config patch to one view.
-fn apply_view_fields(view: &mut BaseViewConfig, patch: &BaseConfigPatch, index: usize) -> Result<(), BaseConfigError> {
+fn apply_view_fields(
+    view: &mut BaseViewConfig,
+    patch: &BaseConfigPatch,
+    index: usize,
+) -> Result<(), BaseConfigError> {
+    if let Some(view_type) = &patch.view_type {
+        if !crate::is_supported_view_type(view_type) {
+            return Err(shape(format!("unsupported view type: {view_type}")));
+        }
+        view.view_type = view_type.clone();
+    }
+    if let Some(view_data) = patch.view_data.value() {
+        apply_view_data_patch(view, view_data)?;
+    }
     if let Some(filters) = patch.filters.value() {
         match filters {
             Value::Null => view.filters = None,
@@ -357,18 +635,26 @@ fn apply_view_fields(view: &mut BaseViewConfig, patch: &BaseConfigPatch, index: 
     if let Some(order) = patch.order.value() {
         view.order = match order {
             Value::Null => None,
-            Value::Sequence(items) => Some(items.iter().map(|item| {
-                item.as_str().map(str::to_string)
-                    .ok_or_else(|| shape("order entries must be strings"))
-            }).collect::<Result<Vec<_>, _>>()?),
+            Value::Sequence(items) => Some(
+                items
+                    .iter()
+                    .map(|item| {
+                        item.as_str()
+                            .map(str::to_string)
+                            .ok_or_else(|| shape("order entries must be strings"))
+                    })
+                    .collect::<Result<Vec<_>, _>>()?,
+            ),
             _ => return Err(shape("order must be an array or null")),
         };
     }
     if let Some(limit) = patch.limit.value() {
         view.limit = match limit {
             Value::Null => 0,
-            Value::Number(number) => number.as_u64()
-                .ok_or_else(|| shape("limit must be a non-negative integer"))? as usize,
+            Value::Number(number) => number
+                .as_u64()
+                .ok_or_else(|| shape("limit must be a non-negative integer"))?
+                as usize,
             _ => return Err(shape("limit must be a non-negative integer or null")),
         };
     }
@@ -387,6 +673,42 @@ fn apply_view_fields(view: &mut BaseViewConfig, patch: &BaseConfigPatch, index: 
             }
             _ => return Err(shape("summaries must be an object or null")),
         };
+    }
+    Ok(())
+}
+
+fn apply_view_data_patch(view: &mut BaseViewConfig, value: &Value) -> Result<(), BaseConfigError> {
+    match value {
+        Value::Null => view.data.clear(),
+        Value::Mapping(mapping) => {
+            for (k, v) in mapping {
+                let k_str = k
+                    .as_str()
+                    .ok_or_else(|| shape("view_data keys must be strings"))?;
+                if k_str == "limit" {
+                    view.limit = match v {
+                        Value::Null => 0,
+                        Value::Number(n) => n
+                            .as_u64()
+                            .ok_or_else(|| shape("limit must be a non-negative integer"))?
+                            as usize,
+                        _ => return Err(shape("limit must be a non-negative integer or null")),
+                    };
+                    continue;
+                }
+                if VIEW_KEYS.contains(&k_str) {
+                    return Err(shape(format!(
+                        "view_data cannot set reserved view key `{k_str}`"
+                    )));
+                }
+                if v.is_null() {
+                    view.data.remove(key(k_str));
+                } else {
+                    view.data.insert(key(k_str), v.clone());
+                }
+            }
+        }
+        _ => return Err(shape("view_data must be an object or null")),
     }
     Ok(())
 }
@@ -716,10 +1038,10 @@ fn parse_limit(mapping: &Mapping, index: usize) -> Result<usize, BaseConfigError
     }
 }
 
-fn parse_group_by(mapping: &Mapping, index: usize) -> Result<Option<BaseGroupBy>, BaseConfigError> {
-    let Some(value) = get(mapping, "groupBy") else {
-        return Ok(None);
-    };
+pub(crate) fn parse_group_by_value(
+    value: &Value,
+    index: usize,
+) -> Result<BaseGroupBy, BaseConfigError> {
     let group = value
         .as_mapping()
         .ok_or_else(|| shape(format!("views[{index}].groupBy must be an object")))?;
@@ -734,10 +1056,17 @@ fn parse_group_by(mapping: &Mapping, index: usize) -> Result<Option<BaseGroupBy>
                 .ok_or_else(|| shape(format!("views[{index}].groupBy.direction is invalid")))?,
         )?,
     };
-    Ok(Some(BaseGroupBy {
+    Ok(BaseGroupBy {
         property: property.to_string(),
         direction,
-    }))
+    })
+}
+
+fn parse_group_by(mapping: &Mapping, index: usize) -> Result<Option<BaseGroupBy>, BaseConfigError> {
+    let Some(value) = get(mapping, "groupBy") else {
+        return Ok(None);
+    };
+    parse_group_by_value(value, index).map(Some)
 }
 
 /// `groupOrder` is a list of scalar group values. The raw YAML nodes are kept
@@ -852,7 +1181,7 @@ pub fn de_canonicalize(id: &str) -> String {
 
 /// A filter is a string expression or an object with **exactly one** of
 /// `and`/`or`/`not`; the conjunction's value is an array of filters.
-fn validate_filter(value: &Value, path: &str) -> Result<(), BaseConfigError> {
+pub(crate) fn validate_filter(value: &Value, path: &str) -> Result<(), BaseConfigError> {
     match value {
         Value::String(_) => Ok(()),
         Value::Mapping(mapping) => {
@@ -980,8 +1309,7 @@ properties:
 
     #[test]
     fn patch_rejects_unparseable_filter_expressions() {
-        let patch: BaseConfigPatch =
-            serde_json::from_str(r#"{"filters":"status =="}"#).unwrap();
+        let patch: BaseConfigPatch = serde_json::from_str(r#"{"filters":"status =="}"#).unwrap();
         let source = "views:\n  - name: T\n    type: table\n";
         let config = BaseConfig::parse(source).unwrap();
         assert!(config.patch(&patch).is_err());
@@ -1030,5 +1358,150 @@ properties:
         let reparsed = BaseConfig::parse(&written).unwrap();
         assert_eq!(reparsed.views().len(), 2);
         assert_eq!(reparsed.views()[1].view_type, "cards");
+    }
+
+    #[test]
+    fn patch_edits_global_filters_view_type_and_view_data_preserving_unknown_keys() {
+        let patch: BaseConfigPatch = serde_json::from_str(
+            r#"{
+                "global_filters": "status != \"archived\"",
+                "view_type": "cards",
+                "view_data": {
+                    "cardSize": 260,
+                    "rowHeight": "tall",
+                    "image": "cover",
+                    "imageFit": "cover",
+                    "imageAspectRatio": 1.5,
+                    "foldersFirst": true,
+                    "limit": 40
+                }
+            }"#,
+        )
+        .unwrap();
+        let written = BaseConfig::parse(SOURCE).unwrap().patch(&patch).unwrap();
+        assert!(written.contains("futureKey: keep me"));
+        assert!(written.contains("futureViewOption: 42"));
+        assert!(written.contains("futurePropertyOption: true"));
+
+        let reparsed = BaseConfig::parse(&written).unwrap();
+        assert_eq!(
+            reparsed.global_filters().and_then(Value::as_str),
+            Some("status != \"archived\"")
+        );
+        let view = &reparsed.views()[0];
+        assert_eq!(view.view_type, "cards");
+        assert_eq!(view.limit, 40);
+        assert_eq!(
+            get(&view.data, "cardSize").and_then(Value::as_u64),
+            Some(260)
+        );
+        assert_eq!(
+            get(&view.data, "rowHeight").and_then(Value::as_str),
+            Some("tall")
+        );
+        assert_eq!(
+            get(&view.data, "image").and_then(Value::as_str),
+            Some("cover")
+        );
+        assert_eq!(
+            get(&view.data, "foldersFirst").and_then(Value::as_bool),
+            Some(true)
+        );
+        assert_eq!(
+            get(&view.data, "futureViewOption").and_then(Value::as_u64),
+            Some(42)
+        );
+
+        // Removing one view_data key with null preserves other keys.
+        let remove_key: BaseConfigPatch =
+            serde_json::from_str(r#"{"global_filters": null, "view_data": {"cardSize": null}}"#)
+                .unwrap();
+        let written2 = reparsed.patch(&remove_key).unwrap();
+        let reparsed2 = BaseConfig::parse(&written2).unwrap();
+        assert!(reparsed2.global_filters().is_none());
+        assert!(get(&reparsed2.views()[0].data, "cardSize").is_none());
+        assert_eq!(
+            get(&reparsed2.views()[0].data, "futureViewOption").and_then(Value::as_u64),
+            Some(42)
+        );
+    }
+
+    #[test]
+    fn patch_edits_formulas_and_properties_preserving_unknown_property_keys() {
+        let patch: BaseConfigPatch = serde_json::from_str(
+            r#"{
+                "formulas": {"score": "rating * 2", "label": "formula.score"},
+                "properties": {
+                    "status": {"displayName": "Workflow", "summary": "count"},
+                    "priority": {"displayName": "Prio"}
+                }
+            }"#,
+        )
+        .unwrap();
+        let written = BaseConfig::parse(SOURCE).unwrap().patch(&patch).unwrap();
+        let reparsed = BaseConfig::parse(&written).unwrap();
+        assert_eq!(
+            reparsed.formulas().get("score").map(String::as_str),
+            Some("rating * 2")
+        );
+        assert_eq!(reparsed.display_name("status"), Some("Workflow"));
+        assert_eq!(reparsed.display_name("priority"), Some("Prio"));
+        let raw_props = get(reparsed.raw(), "properties")
+            .and_then(Value::as_mapping)
+            .unwrap();
+        let status_map = get(raw_props, "status")
+            .and_then(Value::as_mapping)
+            .unwrap();
+        assert_eq!(
+            get(status_map, "summary").and_then(Value::as_str),
+            Some("count")
+        );
+        assert_eq!(
+            get(status_map, "futurePropertyOption").and_then(Value::as_bool),
+            Some(true)
+        );
+
+        // Clearing displayName with null removes it from display_name().
+        let clear_display: BaseConfigPatch = serde_json::from_str(
+            r#"{"formulas": {"label": null}, "properties": {"status": {"displayName": null}}}"#,
+        )
+        .unwrap();
+        let written2 = reparsed.patch(&clear_display).unwrap();
+        let reparsed2 = BaseConfig::parse(&written2).unwrap();
+        assert!(!reparsed2.formulas().contains_key("label"));
+        assert!(reparsed2.formulas().contains_key("score"));
+        assert_eq!(reparsed2.display_name("status"), None);
+
+        // Circular formulas are rejected.
+        let cycle: BaseConfigPatch =
+            serde_json::from_str(r#"{"formulas": {"a": "formula.b + 1", "b": "formula.a + 1"}}"#)
+                .unwrap();
+        assert!(reparsed2.patch(&cycle).is_err());
+    }
+
+    #[test]
+    fn patch_duplicates_and_reorders_views() {
+        let source = "views:\n  - name: One\n    type: cards\n    cardSize: 200\n  - name: Two\n    type: table\n";
+        let dup: BaseConfigPatch =
+            serde_json::from_str(r#"{"duplicate_view":{"from":"One","to":"One Copy"}}"#).unwrap();
+        let written = BaseConfig::parse(source).unwrap().patch(&dup).unwrap();
+        let reparsed = BaseConfig::parse(&written).unwrap();
+        let names: Vec<_> = reparsed.views().iter().map(|v| v.name.as_str()).collect();
+        assert_eq!(names, ["One", "One Copy", "Two"]);
+        assert_eq!(
+            get(&reparsed.views()[1].data, "cardSize").and_then(Value::as_u64),
+            Some(200)
+        );
+
+        let reorder: BaseConfigPatch =
+            serde_json::from_str(r#"{"reorder_views":["Two","One Copy","One"]}"#).unwrap();
+        let written2 = reparsed.patch(&reorder).unwrap();
+        let reparsed2 = BaseConfig::parse(&written2).unwrap();
+        let names2: Vec<_> = reparsed2.views().iter().map(|v| v.name.as_str()).collect();
+        assert_eq!(names2, ["Two", "One Copy", "One"]);
+
+        let bad_reorder: BaseConfigPatch =
+            serde_json::from_str(r#"{"reorder_views":["Two","Missing"]}"#).unwrap();
+        assert!(reparsed2.patch(&bad_reorder).is_err());
     }
 }

@@ -524,3 +524,44 @@ fn run_base_window_serves_continuous_windows_and_generation_isolates_cache() {
     let res2 = run_base_window(created2.path, None, 0, 50, None, &state2).expect("window2");
     assert_eq!(res2.total, 3);
 }
+
+#[test]
+fn patch_base_refreshes_session_cache_and_returns_updated_initial_window() {
+    let (_root, state) = temp_vault();
+    let created = create_base(None, &state).expect("create");
+
+    // Warm the BaseSessionCache with the initial cards view (all 3 rows).
+    let initial = run_base_window(created.path.clone(), None, 0, 50, None, &state).expect("warm");
+    assert_eq!(initial.view_type, "cards");
+    assert_eq!(initial.total, 3);
+
+    // Patch global_filters, view_type, view_data, formulas, and properties in one call.
+    let patch: basalt_bases::BaseConfigPatch = serde_json::from_str(
+        r#"{
+            "global_filters": "status == \"done\"",
+            "view_type": "table",
+            "view_data": {"rowHeight": "tall"},
+            "formulas": {"badge": "html(\"<b>\" + status + \"</b>\")"},
+            "properties": {"status": {"displayName": "Workflow"}},
+            "order": ["file.name", "status", "formula.badge"]
+        }"#,
+    )
+    .unwrap();
+    let (saved, window) =
+        patch::patch_base_and_query(created.path.clone(), patch, Some(50), None, &state)
+            .expect("patch_base_and_query");
+    assert!(saved.saved);
+    let result = window.expect("refreshed initial window");
+    assert_eq!(result.view_type, "table");
+    assert_eq!(result.total, 1);
+    assert_eq!(result.rows[0].path, "alpha.md");
+    assert_eq!(
+        result.view_data.get("rowHeight").and_then(|v| v.as_str()),
+        Some("tall")
+    );
+    assert!(result.columns.iter().any(|c| c.id == "formula.badge"));
+    assert!(result
+        .columns
+        .iter()
+        .any(|c| c.id == "status" && c.name == "Workflow"));
+}

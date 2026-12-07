@@ -258,6 +258,24 @@ mod tests {
     }
 
     #[test]
+    fn not_empty_is_true_and_nested_nor_evaluates_correctly() {
+        let empty_not = parse("not: []");
+        assert!(matches!(
+            empty_not,
+            Expr::Not(ref inner) if matches!(**inner, Expr::Literal(Literal::Bool(false)))
+        ));
+
+        let ctx = basalt_tables::EvalCtx::Page(&basalt_tables::PageRow::default());
+        assert!(basalt_tables::eval_expr(&empty_not, &ctx));
+
+        let nor = parse("not:\n  - '1 == 2'\n  - '2 == 3'");
+        assert!(basalt_tables::eval_expr(&nor, &ctx));
+
+        let nor_false = parse("not:\n  - '1 == 1'\n  - '2 == 3'");
+        assert!(!basalt_tables::eval_expr(&nor_false, &ctx));
+    }
+
+    #[test]
     fn lowers_has_link_to_named_function() {
         let expr = parse(r#"'file.hasLink("Textbook")'"#);
         assert!(matches!(
