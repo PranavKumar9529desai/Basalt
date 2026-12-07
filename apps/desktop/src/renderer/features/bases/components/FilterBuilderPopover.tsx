@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { SearchablePicker } from "@workspace/ui";
+import { SearchablePicker } from "@workspace/ui/components/searchable-picker";
 import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import {

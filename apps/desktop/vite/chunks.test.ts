@@ -159,6 +159,17 @@ describe("manual chunk boundaries", () => {
   it.each(cases)("maps %s to %s", (id, expected) => {
     expect(groupFor(id)).toBe(expected);
   });
+
+  it("keeps the @workspace/ui barrel utility-only", () => {
+    const barrel = readFileSync(
+      path.resolve(process.cwd(), "packages/ui/src/index.ts"),
+      "utf8",
+    );
+    // The barrel anchors the app-shared chunk. A component re-export pulls that
+    // component's chunk into app-shared's evaluation graph; Button imports
+    // `cva` back from app-shared and calls it before initialization (#330).
+    expect(barrel).not.toMatch(/\bfrom\s+"\.\/components\//);
+  });
 });
 
 describe("renderer production config", () => {
