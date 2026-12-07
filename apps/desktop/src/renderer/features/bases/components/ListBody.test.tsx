@@ -481,4 +481,46 @@ describe("ListBody", () => {
     fireEvent.keyDown(alpha, { key: "Enter" });
     expect(onOpenRow).toHaveBeenCalledWith(rows[0]);
   });
+
+  it("supports inline PropertyCell editing in list rows without opening the row", async () => {
+    const onMutateCell = vi.fn().mockResolvedValue(undefined);
+    const onOpenRow = vi.fn();
+    const columns: BaseResult["columns"] = [
+      { id: "file.name", name: "File name", kind: "text" },
+      { id: "status", name: "Status", kind: "text" },
+    ];
+    const rows: BaseRow[] = [
+      {
+        path: "notes/alpha.md",
+        cells: {
+          "file.name": { type: "text", value: "alpha" },
+          status: { type: "text", value: "active" },
+        },
+        group: null,
+      },
+    ];
+
+    render(
+      <ListBody
+        rows={rows}
+        columns={columns}
+        onOpenRow={onOpenRow}
+        onMutateCell={onMutateCell}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Status" }));
+    expect(onOpenRow).not.toHaveBeenCalled();
+
+    const input = screen.getByLabelText("Edit Status") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "archived" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    await waitFor(() => {
+      expect(onMutateCell).toHaveBeenCalledWith("notes/alpha.md", "status", {
+        op: "set",
+        value: { type: "text", value: "archived" },
+      });
+    });
+  });
 });

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
@@ -7,90 +7,319 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from "@workspace/ui/components/ui/context-menu";
-import { useBaseTableKeyboard } from "../hooks/useBaseTableKeyboard";
+import { useBaseTableKeyboard, type CellCoord } from "../hooks/useBaseTableKeyboard";
+import type { NotePropertyMutation, PropertyMutationOp } from "../lib/commands";
+import {
+  formatCell,
+  isMutableProperty,
+  parsePropertyInput,
+  resolvePropertyType,
+} from "../lib/formatCell";
 import { groupedBaseRows } from "../lib/groupedItems";
+import { isEditableNotePath } from "../lib/table";
 import type { BaseResult, BaseRow } from "../types";
-import { TableBody } from "./TableBody";
+import type { BaseSort } from "./ListBody.helpers";
+import { TableBody, normalizeCellRange } from "./TableBody";
 
-const ROW_HEIGHT = 28;
+export type TableRowHeight = "short" | "medium" | "tall" | "extratall";
+
+const ROW_HEIGHT_PX: Record<TableRowHeight, number> = {
+  short: 28,
+  medium: 44,
+  tall: 68,
+  extratall: 96,
+};
+
+const GROUP_HEADER_HEIGHT = 30;
 
 interface BaseTableGridProps {
   rows: BaseRow[];
   groups: BaseResult["groups"];
   columns: BaseResult["columns"];
   gridTemplateColumns: string;
+  rowHeight?: TableRowHeight;
+  sort?: BaseSort[];
+  onSortColumn?: (columnId: string, nextSort: BaseSort[]) => void;
+  onResizeColumn?: (columnId: string, width: number) => void;
   onRowClick: (row: BaseRow, event?: ReactMouseEvent) => void;
-  onCellClick: (
-    row: BaseRow,
-    column: BaseResult["columns"][number],
-    event?: ReactMouseEvent,
-  ) => void;
+  onOpenPath?: (path: string, event?: ReactMouseEvent) => void;
+  onMutateCell?: (rowPath: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
+  onBatchMutate?: (mutations: NotePropertyMutation[]) => Promise<void>;
+  onVisibleRangeChange?: (startIndex: number, endIndex: number) => void;
+  selectedPaths?: readonly string[];
+  onToggleRowSelection?: (path: string, shiftKey: boolean) => void;
+  tagSuggestions?: readonly string[];
+  onDropToGroup?: (rowPath: string, groupKey: string) => void;
   onRefresh: () => Promise<void>;
 }
 
-/** Virtualized table grid with keyboard row navigation and context menu. */
+/** Virtualized table grid with isolated scroll container, continuous windowing, range selection, and inline editing. */
 export function BaseTableGrid({
   rows,
   groups,
   columns,
   gridTemplateColumns,
+  rowHeight = "short",
+  sort = [],
+  onSortColumn,
+  onResizeColumn,
   onRowClick,
-  onCellClick,
+  onOpenPath,
+  onMutateCell,
+  onBatchMutate,
+  onVisibleRangeChange,
+  selectedPaths = [],
+  onToggleRowSelection,
+  tagSuggestions = [],
+  onDropToGroup,
   onRefresh,
 }: BaseTableGridProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [selection, setSelection] = useState<number | null>(null);
+  const [anchorCell, setAnchorCell] = useState<CellCoord | null>(null);
+  const [focusCell, setFocusCell] = useState<CellCoord | null>(null);
+  const [editingCell, setEditingCell] = useState<CellCoord | null>(null);
+
   const groupedItems = useMemo(
     () => groupedBaseRows("table", rows, groups),
     [rows, groups],
   );
 
+  const rowPx = ROW_HEIGHT_PX[rowHeight] ?? ROW_HEIGHT_PX.short;
+
   const virtualizer = useVirtualizer({
     count: groupedItems.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => ROW_HEIGHT,
+    estimateSize: (index) =>
+      groupedItems[index]?.kind === "header" ? GROUP_HEADER_HEIGHT : rowPx,
     overscan: 8,
   });
 
+  useEffect(() => {
+    virtualizer.measure();
+  }, [virtualizer, rowPx, groupedItems.length]);
+
+  const virtualItems = virtualizer.getVirtualItems();
+  useEffect(() => {
+    if (!onVisibleRangeChange || virtualItems.length === 0) return;
+    const first = virtualItems[0]!.index;
+    const last = virtualItems[virtualItems.length - 1]!.index;
+    onVisibleRangeChange(first, last);
+  }, [onVisibleRangeChange, virtualItems]);
+
+  const canEditCoord = useCallback(
+    (coord: CellCoord): boolean => {
+      const item = groupedItems[coord.rowIndex];
+      const column = columns[coord.colIndex];
+      if (!item || item.kind !== "row" || !column) return false;
+      return (
+        !item.row.is_folder &&
+        isMutableProperty(column.id) &&
+        isEditableNotePath(item.row.path)
+      );
+    },
+    [columns, groupedItems],
+  );
+
+  const handleCopyRange = useCallback(() => {
+    const range = normalizeCellRange(anchorCell, focusCell);
+    if (!range) return;
+    const lines: string[] = [];
+    for (let r = range.minRow; r <= range.maxRow; r++) {
+      const item = groupedItems[r];
+      if (!item || item.kind !== "row") continue;
+      const cells: string[] = [];
+      for (let c = range.minCol; c <= range.maxCol; c++) {
+        const col = columns[c];
+        cells.push(col ? formatCell(item.row.cells[col.id]) : "");
+      }
+      lines.push(cells.join("\t"));
+    }
+    if (lines.length > 0) {
+      void navigator.clipboard?.writeText(lines.join("\n"));
+    }
+  }, [anchorCell, columns, focusCell, groupedItems]);
+
+  const handlePasteRange = useCallback(async () => {
+    if (!onBatchMutate) return;
+    const range = normalizeCellRange(anchorCell, focusCell);
+    if (!range) return;
+    let clipText = "";
+    try {
+      clipText = (await navigator.clipboard?.readText()) ?? "";
+    } catch {
+      return;
+    }
+    if (!clipText) return;
+    const matrix = clipText
+      .replace(/\r\n/g, "\n")
+      .split("\n")
+      .map((line) => line.split("\t"));
+    const singleCellClip = matrix.length === 1 && matrix[0]!.length === 1;
+
+    const mutations: NotePropertyMutation[] = [];
+    let rowOffset = 0;
+    for (let r = range.minRow; r <= range.maxRow; r++) {
+      const item = groupedItems[r];
+      if (!item || item.kind !== "row") continue;
+      for (let c = range.minCol; c <= range.maxCol; c++) {
+        const col = columns[c];
+        if (!col || item.row.is_folder) continue;
+        if (!isMutableProperty(col.id) || !isEditableNotePath(item.row.path)) {
+          continue;
+        }
+        const raw = singleCellClip
+          ? matrix[0]![0]!
+          : (matrix[rowOffset % matrix.length]?.[(c - range.minCol) % matrix[0]!.length] ?? "");
+        const propType = resolvePropertyType(col.kind, item.row.cells[col.id]);
+        mutations.push({
+          path: item.row.path,
+          property: col.id,
+          op: { op: "set", value: parsePropertyInput(propType, raw) },
+        });
+      }
+      rowOffset++;
+    }
+    if (mutations.length > 0) {
+      await onBatchMutate(mutations);
+    }
+  }, [anchorCell, columns, focusCell, groupedItems, onBatchMutate]);
+
+  const handleClearRange = useCallback(async () => {
+    if (!onBatchMutate) return;
+    const range = normalizeCellRange(anchorCell, focusCell);
+    if (!range) return;
+    const mutations: NotePropertyMutation[] = [];
+    for (let r = range.minRow; r <= range.maxRow; r++) {
+      const item = groupedItems[r];
+      if (!item || item.kind !== "row" || item.row.is_folder) continue;
+      for (let c = range.minCol; c <= range.maxCol; c++) {
+        const col = columns[c];
+        if (!col || !isMutableProperty(col.id) || !isEditableNotePath(item.row.path)) {
+          continue;
+        }
+        mutations.push({
+          path: item.row.path,
+          property: col.id,
+          op: { op: "clear" },
+        });
+      }
+    }
+    if (mutations.length > 0) {
+      await onBatchMutate(mutations);
+    }
+  }, [anchorCell, columns, focusCell, groupedItems, onBatchMutate]);
+
+  const handleToggleCheckboxCell = useCallback(
+    (coord: CellCoord) => {
+      if (!onMutateCell || !canEditCoord(coord)) return;
+      const item = groupedItems[coord.rowIndex];
+      const col = columns[coord.colIndex];
+      if (!item || item.kind !== "row" || !col) return;
+      const current = item.row.cells[col.id];
+      if (resolvePropertyType(col.kind, current) !== "checkbox") return;
+      const checked = current?.type === "checkbox" ? current.value : false;
+      void onMutateCell(item.row.path, col.id, {
+        op: "set",
+        value: { type: "checkbox", value: !checked },
+      });
+    },
+    [canEditCoord, columns, groupedItems, onMutateCell],
+  );
+
   const handleKeyDown = useBaseTableKeyboard({
     items: groupedItems,
-    selectedIndex: selection,
-    onSelectIndex: setSelection,
+    columnCount: columns.length,
+    anchorCell,
+    focusCell,
+    editingCell,
+    onSelectCell: (anchor, focus) => {
+      setAnchorCell(anchor);
+      setFocusCell(focus);
+    },
+    onStartEditCell: (coord) => {
+      if (canEditCoord(coord)) setEditingCell(coord);
+    },
+    onToggleCheckboxCell: handleToggleCheckboxCell,
     onOpenRow: (row) => onRowClick(row),
+    onCopyRange: handleCopyRange,
+    onPasteRange: () => void handlePasteRange(),
+    onClearRange: () => void handleClearRange(),
     scrollToIndex: (index) => virtualizer.scrollToIndex(index, { align: "auto" }),
   });
 
+  const focusedItem = focusCell ? groupedItems[focusCell.rowIndex] : undefined;
+
   return (
     <ContextMenu>
-      <ContextMenuTrigger className="min-h-0 flex-1">
+      <ContextMenuTrigger className="flex min-h-0 flex-1 flex-col">
         <div
           ref={scrollRef}
           tabIndex={0}
           role="grid"
           aria-label="Base results"
           onKeyDown={handleKeyDown}
-          className="h-full overflow-auto focus:outline-none"
+          className="min-h-0 flex-1 overflow-auto focus:outline-none"
         >
           <TableBody
             items={groupedItems}
             virtualizer={virtualizer}
             columns={columns}
             gridTemplateColumns={gridTemplateColumns}
+            sort={sort}
+            onSortColumn={onSortColumn}
+            onResizeColumn={onResizeColumn}
             onRowClick={onRowClick}
-            onCellClick={onCellClick}
-            selectedIndex={selection}
+            onOpenPath={onOpenPath ?? ((path, event) => onRowClick({ path, cells: {}, group: null }, event))}
+            onCellClick={(_row, _col, rowIndex, colIndex, event) => {
+              const coord: CellCoord = { rowIndex, colIndex };
+              setEditingCell(null);
+              if (event.shiftKey && anchorCell) {
+                setFocusCell(coord);
+              } else {
+                setAnchorCell(coord);
+                setFocusCell(coord);
+              }
+            }}
+            onCellDoubleClick={(_row, _col, rowIndex, colIndex) => {
+              const coord: CellCoord = { rowIndex, colIndex };
+              setAnchorCell(coord);
+              setFocusCell(coord);
+              if (canEditCoord(coord)) {
+                setEditingCell(coord);
+              }
+            }}
+            onMutateCell={onMutateCell}
+            onCancelEdit={() => setEditingCell(null)}
+            anchorCell={anchorCell}
+            focusCell={focusCell}
+            editingCell={editingCell}
+            selectedPaths={selectedPaths}
+            onToggleRowSelection={onToggleRowSelection}
+            tagSuggestions={tagSuggestions}
+            onDropToGroup={onDropToGroup}
           />
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent className="sat-type-compact">
         <ContextMenuItem
-          disabled={selection === null}
+          disabled={!focusedItem || focusedItem.kind !== "row"}
           onClick={() => {
-            const item = groupedItems[selection ?? -1];
-            if (item?.kind === "row") onRowClick(item.row);
+            if (focusedItem?.kind === "row") onRowClick(focusedItem.row);
           }}
         >
           Open selected note
+        </ContextMenuItem>
+        <ContextMenuItem
+          disabled={!focusCell}
+          onClick={handleCopyRange}
+        >
+          Copy selected cells
+        </ContextMenuItem>
+        <ContextMenuItem
+          disabled={!focusCell || !onBatchMutate}
+          onClick={() => void handleClearRange()}
+        >
+          Clear selected cells
         </ContextMenuItem>
         <ContextMenuItem onClick={() => void onRefresh()}>
           Refresh results

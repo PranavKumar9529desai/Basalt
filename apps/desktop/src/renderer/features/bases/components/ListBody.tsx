@@ -1,5 +1,5 @@
 /* eslint-disable jsx-a11y/prefer-tag-over-role -- virtualized rows are CSS-positioned divs; native <option> cannot host the row drag surface */
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Icon } from "@workspace/ui/components/icons";
@@ -11,6 +11,7 @@ import { useExternalFileDrop } from "../hooks/useExternalFileDrop";
 import { useFolderCursor } from "../hooks/useFolderCursor";
 import { useGridCardDrag } from "../hooks/useGridCardDrag";
 import { useNoteActions } from "../hooks/useNoteActions";
+import type { PropertyMutationOp } from "../lib/commands";
 import type { BaseResult, BaseRow } from "../types";
 import { ExternalDropOverlay } from "./ExternalDropOverlay";
 import {
@@ -27,6 +28,7 @@ import {
   nextColumnSort,
   resolveListColumns,
 } from "./ListBody.helpers";
+import { PropertyCell } from "./PropertyCell";
 
 const ROW_HEIGHT = 32;
 const DRAG_PILL_WIDTH = 220;
@@ -50,6 +52,9 @@ interface ListBodyProps {
   onOpenRow?: (row: BaseRow, event?: ReactMouseEvent) => void;
   onRenameRow?: (row: BaseRow) => void;
   onDuplicateRow?: (row: BaseRow) => void;
+  onMutateCell?: (rowPath: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
+  tagSuggestions?: readonly string[];
+  onVisibleRangeChange?: (startIndex: number, endIndex: number) => void;
 }
 
 export function ListBody({
@@ -70,6 +75,9 @@ export function ListBody({
   onOpenRow,
   onRenameRow,
   onDuplicateRow,
+  onMutateCell,
+  tagSuggestions = [],
+  onVisibleRangeChange,
 }: ListBodyProps) {
   const services = useViewServices();
   const { openNote: fallbackOpenNote } = useNoteActions();
@@ -77,6 +85,7 @@ export function ListBody({
   const parentRef = useRef<HTMLDivElement>(null);
   const rowsContainerRef = useRef<HTMLDivElement>(null);
   const [menuState, setMenuState] = useState<FolderEntryMenuTarget | null>(null);
+  const [editingCell, setEditingCell] = useState<{ path: string; colId: string } | null>(null);
   const refresh = onRefresh ?? (async () => undefined);
   const externalDrop = useExternalFileDrop({
     folderPath,
@@ -130,6 +139,14 @@ export function ListBody({
     overscan: 8,
     initialRect: { width: 800, height: 400 },
   });
+
+  const virtualItems = virtualizer.getVirtualItems();
+  useEffect(() => {
+    if (!onVisibleRangeChange || virtualItems.length === 0) return;
+    const first = virtualItems[0]!.index;
+    const last = virtualItems[virtualItems.length - 1]!.index;
+    onVisibleRangeChange(first, last);
+  }, [onVisibleRangeChange, virtualItems]);
 
   const orderedPaths = useMemo(
     () => orderedRows.map((row) => row.path),
@@ -316,18 +333,50 @@ export function ListBody({
                         </div>
                       );
                     }
-                    const formatted = formatListCell(row.cells[column.id]);
+                    if (column.id === "file.mtime" || column.id === "file.ctime") {
+                      const formatted = formatListCell(row.cells[column.id]);
+                      return (
+                        <div
+                          key={column.id}
+                          className={cn(
+                            "truncate px-3 sat-type-compact tabular-nums",
+                            formatted
+                              ? "text-[var(--sat-text-secondary)]"
+                              : "text-[var(--sat-text-faint)]",
+                          )}
+                        >
+                          {formatted || "—"}
+                        </div>
+                      );
+                    }
+                    const isEditing =
+                      editingCell?.path === row.path && editingCell?.colId === column.id;
                     return (
                       <div
                         key={column.id}
-                        className={cn(
-                          "truncate px-3 sat-type-compact tabular-nums",
-                          formatted
-                            ? "text-[var(--sat-text-secondary)]"
-                            : "text-[var(--sat-text-faint)]",
-                        )}
+                        data-list-cell={column.id}
+                        className="min-w-0 truncate px-3"
                       >
-                        {formatted || "—"}
+                        <PropertyCell
+                          value={row.cells[column.id]}
+                          column={column}
+                          rowPath={row.path}
+                          isFolder={row.is_folder}
+                          editing={isEditing}
+                          onStartEdit={
+                            onMutateCell
+                              ? () => setEditingCell({ path: row.path, colId: column.id })
+                              : undefined
+                          }
+                          onCancelEdit={() => setEditingCell(null)}
+                          onMutate={
+                            onMutateCell
+                              ? (op) => onMutateCell(row.path, column.id, op)
+                              : undefined
+                          }
+                          tagSuggestions={tagSuggestions}
+                          className="text-[var(--sat-text-secondary)]"
+                        />
                       </div>
                     );
                   })}

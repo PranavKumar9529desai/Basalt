@@ -118,6 +118,7 @@ describe("CardsBody", () => {
     installViewServices({
       openNote: openNoteService,
       resolveAsset: (target: string) => `asset://localhost/vault/${target}`,
+      readPreviewText: (path: string) => openNoteIpcMock({ path }),
     } as unknown as ViewServices);
 
     registerPreviewStub("drawing", [".excalidraw", ".excalidraw.md"]);
@@ -1029,5 +1030,41 @@ describe("CardsBody", () => {
     fireEvent.click(await screen.findByRole("menuitem", { name: "Open" }));
     expect(onOpenPath).toHaveBeenCalledWith("folder://projects/sub", "current");
     expect(openNoteService).not.toHaveBeenCalled();
+  });
+
+  it("renders virtualized groupBy section headers and forwards drag-to-group drops", () => {
+    const onDropToGroup = vi.fn();
+    const rows = [
+      { ...makeRow("notes/a.md", "a"), group: "todo" },
+      { ...makeRow("notes/b.md", "b"), group: "done" },
+    ];
+    const groups = [
+      { id: "todo", label: "Todo", count: 1, key: { type: "text" as const, value: "todo" } },
+      { id: "done", label: "Done", count: 1, key: { type: "text" as const, value: "done" } },
+    ];
+
+    const { container } = render(
+      <CardsBody
+        rows={rows}
+        groups={groups}
+        columns={COLUMNS}
+        imageAspectRatio={1}
+        onRefresh={noRefresh}
+        onDropToGroup={onDropToGroup}
+      />,
+    );
+
+    const todoHeader = container.querySelector('[data-base-group="todo"]')!;
+    const doneHeader = container.querySelector('[data-base-group="done"]')!;
+    expect(todoHeader).toHaveTextContent("Todo");
+    expect(doneHeader).toHaveTextContent("Done");
+
+    fireEvent.drop(doneHeader, {
+      dataTransfer: {
+        getData: (type: string) =>
+          type === "text/basalt-row-path" ? "notes/a.md" : "",
+      },
+    });
+    expect(onDropToGroup).toHaveBeenCalledWith("notes/a.md", "done");
   });
 });

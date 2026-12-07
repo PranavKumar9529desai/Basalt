@@ -368,4 +368,44 @@ describe("NoteCard", () => {
     expect(surface?.getAttribute("data-slot")).toBe("unstyled-button");
     expect(surface?.className).not.toContain("[&_svg:not([class*='size-'])]:size-4");
   });
+
+  it("supports inline property editing inside data-note-card-meta without triggering card open", async () => {
+    openNoteIpcMock.mockResolvedValue("");
+    const onMutateCell = vi.fn().mockResolvedValue(undefined);
+    onOpen.mockReset();
+
+    const row = makeRow("notes/alpha.md", "alpha", {
+      status: { type: "text", value: "draft" },
+    });
+    const columns: BaseResult["columns"] = [
+      ...BASE_COLUMNS,
+      { id: "status", name: "Status", kind: "text" },
+    ];
+
+    render(
+      <NoteCard
+        row={row}
+        columns={columns}
+        cardWidth={200}
+        mtime="2026-06-01T10:00:00Z:0"
+        onOpen={onOpen}
+        onOpenMenu={onOpenMenu}
+        onMutateCell={onMutateCell}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Status" }));
+    expect(onOpen).not.toHaveBeenCalled();
+
+    const input = screen.getByLabelText("Edit Status") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "published" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    await waitFor(() => {
+      expect(onMutateCell).toHaveBeenCalledWith("notes/alpha.md", "status", {
+        op: "set",
+        value: { type: "text", value: "published" },
+      });
+    });
+  });
 });

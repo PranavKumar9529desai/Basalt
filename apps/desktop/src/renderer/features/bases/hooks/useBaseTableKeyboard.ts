@@ -2,43 +2,153 @@ import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { GroupedItem } from "../lib/groupedItems";
 import type { BaseRow } from "../types";
 
+export interface CellCoord {
+  rowIndex: number;
+  colIndex: number;
+}
+
 interface BaseTableKeyboardOptions {
   items: GroupedItem[];
-  selectedIndex: number | null;
-  onSelectIndex: (index: number | null) => void;
+  columnCount: number;
+  anchorCell: CellCoord | null;
+  focusCell: CellCoord | null;
+  editingCell: CellCoord | null;
+  onSelectCell: (anchor: CellCoord | null, focus: CellCoord | null) => void;
+  onStartEditCell?: (coord: CellCoord) => void;
+  onToggleCheckboxCell?: (coord: CellCoord) => void;
   onOpenRow: (row: BaseRow) => void;
+  onCopyRange?: () => void;
+  onPasteRange?: () => void;
+  onClearRange?: () => void;
   scrollToIndex: (index: number) => void;
 }
 
+function findNextRowIndex(
+  items: GroupedItem[],
+  fromIndex: number,
+  delta: 1 | -1,
+): number {
+  let idx = fromIndex + delta;
+  while (idx >= 0 && idx < items.length) {
+    if (items[idx]?.kind === "row") return idx;
+    idx += delta;
+  }
+  return fromIndex;
+}
+
+function firstRowIndex(items: GroupedItem[]): number {
+  return items.findIndex((item) => item.kind === "row");
+}
+
+/** Keyboard navigation, range extension, edit activation, and clipboard shortcuts for BaseTableGrid. */
 export function useBaseTableKeyboard({
   items,
-  selectedIndex,
-  onSelectIndex,
+  columnCount,
+  anchorCell,
+  focusCell,
+  editingCell,
+  onSelectCell,
+  onStartEditCell,
+  onToggleCheckboxCell,
   onOpenRow,
+  onCopyRange,
+  onPasteRange,
+  onClearRange,
   scrollToIndex,
 }: BaseTableKeyboardOptions): (event: ReactKeyboardEvent<HTMLElement>) => void {
   return (event) => {
+    if (editingCell) return;
     const focused = event.target instanceof HTMLElement ? event.target : null;
-    if (focused?.isContentEditable || focused?.matches("input, textarea, select")) return;
-    const indexes = items
-      .map((item, index) => (item.kind === "row" ? index : -1))
-      .filter((index) => index >= 0);
-    if (indexes.length === 0) return;
-    const current = selectedIndex === null ? -1 : indexes.indexOf(selectedIndex);
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    if (focused?.isContentEditable || focused?.matches("input, textarea, select")) {
+      return;
+    }
+
+    const firstRow = firstRowIndex(items);
+    if (firstRow === -1 || columnCount === 0) return;
+
+    const currentFocus = focusCell ?? { rowIndex: firstRow, colIndex: 0 };
+    const currentAnchor = anchorCell ?? currentFocus;
+    const mod = event.ctrlKey || event.metaKey;
+
+    if (mod && event.key.toLowerCase() === "c") {
+      if (focusCell) {
+        event.preventDefault();
+        onCopyRange?.();
+      }
+      return;
+    }
+
+    if (mod && event.key.toLowerCase() === "v") {
+      if (focusCell) {
+        event.preventDefault();
+        onPasteRange?.();
+      }
+      return;
+    }
+
+    if (event.key === "Backspace" || event.key === "Delete") {
+      if (focusCell) {
+        event.preventDefault();
+        onClearRange?.();
+      }
+      return;
+    }
+
+    if (
+      event.key === "ArrowDown" ||
+      event.key === "ArrowUp" ||
+      event.key === "ArrowLeft" ||
+      event.key === "ArrowRight"
+    ) {
       event.preventDefault();
-      const next = Math.min(
-        Math.max(current + (event.key === "ArrowDown" ? 1 : -1), 0),
-        indexes.length - 1,
-      );
-      onSelectIndex(indexes[next]!);
-      scrollToIndex(indexes[next]!);
-    } else if (event.key === "Enter") {
+      let nextRow = currentFocus.rowIndex;
+      let nextCol = currentFocus.colIndex;
+
+      if (event.key === "ArrowDown") {
+        nextRow = focusCell ? findNextRowIndex(items, currentFocus.rowIndex, 1) : firstRow;
+      } else if (event.key === "ArrowUp") {
+        nextRow = focusCell ? findNextRowIndex(items, currentFocus.rowIndex, -1) : firstRow;
+      } else if (event.key === "ArrowRight") {
+        nextCol = Math.min(currentFocus.colIndex + 1, columnCount - 1);
+      } else if (event.key === "ArrowLeft") {
+        nextCol = Math.max(currentFocus.colIndex - 1, 0);
+      }
+
+      const nextFocus: CellCoord = { rowIndex: nextRow, colIndex: nextCol };
+      const nextAnchor = event.shiftKey ? currentAnchor : nextFocus;
+      onSelectCell(nextAnchor, nextFocus);
+      scrollToIndex(nextRow);
+      return;
+    }
+
+    if (event.key === "Enter" || event.key === "F2") {
       event.preventDefault();
-      const item = items[selectedIndex ?? indexes[0]!];
-      if (item?.kind === "row") onOpenRow(item.row);
-    } else if (event.key === "Escape") {
-      onSelectIndex(null);
+      if (focusCell) {
+        if (event.key === "Enter" && focusCell.colIndex === 0) {
+          const item = items[focusCell.rowIndex];
+          if (item?.kind === "row") {
+            onOpenRow(item.row);
+            return;
+          }
+        }
+        onStartEditCell?.(focusCell);
+      } else {
+        const item = items[firstRow];
+        if (item?.kind === "row") onOpenRow(item.row);
+      }
+      return;
+    }
+
+    if (event.key === " ") {
+      if (focusCell) {
+        event.preventDefault();
+        onToggleCheckboxCell?.(focusCell);
+      }
+      return;
+    }
+
+    if (event.key === "Escape") {
+      onSelectCell(null, null);
     }
   };
 }

@@ -1,12 +1,16 @@
+import { useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { Icon, resolveIcon } from "@workspace/ui/components/icons";
 import { Button, UnstyledButton } from "@workspace/ui/components/ui/button";
 import { basenameWithoutMd } from "@workspace/ui";
 import { getViewServices, viewRegistry } from "@workspace/views";
-import { formatCell } from "../lib/formatCell";
+import type { PropertyMutationOp } from "../lib/commands";
+import { formatCell, isMutableProperty } from "../lib/formatCell";
+import { isEditableNotePath } from "../lib/table";
 import type { BaseResult, BaseRow } from "../types";
 import { formatListCell } from "./ListBody.helpers";
 import { NotePreview } from "./NotePreview";
+import { PropertyCell } from "./PropertyCell";
 
 const DEFAULT_NOTE_ICON = resolveIcon("file-text")!;
 
@@ -35,6 +39,8 @@ export interface NoteCardProps {
   imageProperty?: string;
   onOpen: (path: string, event?: ReactMouseEvent) => void;
   onOpenMenu: (row: BaseRow, anchor: HTMLElement) => void;
+  onMutateCell?: (rowPath: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
+  tagSuggestions?: readonly string[];
   tabIndex?: number;
 }
 
@@ -46,8 +52,11 @@ export function NoteCard({
   imageProperty,
   onOpen,
   onOpenMenu,
+  onMutateCell,
+  tagSuggestions = [],
   tabIndex,
 }: NoteCardProps) {
+  const [editingColId, setEditingColId] = useState<string | null>(null);
   const title = rowTitle(row);
   const coverImageSrc = cardImageSrc(row, imageProperty);
   const viewType =
@@ -56,22 +65,20 @@ export function NoteCard({
 
   const modifiedLabel = formatListCell(row.cells["file.mtime"]);
 
-  const extraCells = columns
+  const extraColumns = columns
     .filter(
       (column) =>
         column.id !== "file.name" &&
         column.id !== "file.mtime" &&
         column.id !== imageProperty,
     )
-    .map((column) => ({
-      id: column.id,
-      name: column.name,
-      value: formatCell(row.cells[column.id]),
-    }))
-    .filter((entry) => entry.value !== "")
+    .filter((column) => {
+      const hasVal = formatCell(row.cells[column.id]) !== "";
+      return hasVal || (Boolean(onMutateCell) && isMutableProperty(column.id) && isEditableNotePath(row.path));
+    })
     .slice(0, 2);
 
-  const hasMeta = modifiedLabel !== "" || extraCells.length > 0;
+  const hasMeta = modifiedLabel !== "" || extraColumns.length > 0;
 
   return (
     <div
@@ -118,19 +125,36 @@ export function NoteCard({
             </span>
           )}
 
-          {extraCells.length > 0 && (
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5">
-              {extraCells.map((entry) => (
+          {extraColumns.length > 0 && (
+            <div className="pointer-events-auto flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+              {extraColumns.map((column) => (
                 <span
-                  key={entry.id}
-                  className="inline-flex min-w-0 max-w-full items-baseline gap-1"
+                  key={column.id}
+                  data-card-prop={column.id}
+                  className="inline-flex min-w-0 max-w-full items-center gap-1"
                 >
                   <span className="shrink-0 sat-type-micro text-[var(--sat-text-faint)]">
-                    {entry.name}:
+                    {column.name}:
                   </span>
-                  <span className="truncate sat-type-micro text-[var(--sat-text-muted)]">
-                    {entry.value}
-                  </span>
+                  <PropertyCell
+                    value={row.cells[column.id]}
+                    column={column}
+                    rowPath={row.path}
+                    compact
+                    editing={editingColId === column.id}
+                    onStartEdit={
+                      onMutateCell ? () => setEditingColId(column.id) : undefined
+                    }
+                    onCancelEdit={() => setEditingColId(null)}
+                    onMutate={
+                      onMutateCell
+                        ? (op) => onMutateCell(row.path, column.id, op)
+                        : undefined
+                    }
+                    onOpenPath={onOpen}
+                    tagSuggestions={tagSuggestions}
+                    className="sat-type-micro text-[var(--sat-text-muted)]"
+                  />
                 </span>
               ))}
             </div>

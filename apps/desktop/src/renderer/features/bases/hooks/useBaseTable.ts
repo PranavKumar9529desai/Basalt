@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { expectSuccess, queries, type BaseResult } from "@workspace/platform";
 import {
   useVaultRevision,
   viewStateRegistry,
   type ViewProps,
 } from "@workspace/views";
 import { markBasesStage } from "../lib/benchHook";
-import type { BaseViewState } from "../types";
+import { runBaseWindow } from "../lib/commands";
+import type { BaseResult, BaseRow, BaseViewState } from "../types";
 
-/** Rows requested per page; the engine caps this at 500. */
-export const BASE_PAGE_SIZE = 200;
+/** Initial and incremental continuous window size for `runBaseWindow`. */
+export const BASE_WINDOW_SIZE = 120;
 
 function initialState(tab: ViewProps["tab"]): BaseViewState {
   const state = tab.viewState;
@@ -28,53 +28,123 @@ function initialState(tab: ViewProps["tab"]): BaseViewState {
   return { type: "base", page: 0 };
 }
 
-/** Loads one page of a `.base` query and keeps view/page in leaf view state. */
+/** Loads continuous viewport windows of a `.base` or `folder://` query. */
 export function useBaseTable(tab: ViewProps["tab"], search: string) {
   const initialRef = useRef<BaseViewState>(initialState(tab));
   const [view, setView] = useState<string | undefined>(initialRef.current.view);
-  const [page, setPage] = useState(initialRef.current.page);
   const navKey = `${tab.id}:${tab.path}:${tab.docEpoch ?? 0}`;
   const [prevNavKey, setPrevNavKey] = useState(navKey);
   if (prevNavKey !== navKey) {
     setPrevNavKey(navKey);
     const nextState = initialState(tab);
     setView(nextState.view);
-    setPage(nextState.page);
   }
   const [result, setResult] = useState<BaseResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const queryGenRef = useRef(0);
+  const inFlightOffsetsRef = useRef<Set<number>>(new Set());
+  const rowsByIndexRef = useRef<Map<number, BaseRow>>(new Map());
+  const totalAvailableRef = useRef(0);
+
   const refresh = useCallback(async () => {
+    const gen = ++queryGenRef.current;
+    inFlightOffsetsRef.current.clear();
     setLoading(true);
     markBasesStage("run_base.start");
     try {
-      const next = await queries
-        .run_base({
-          path: tab.path,
-          view: view ?? null,
-          page,
-          page_size: BASE_PAGE_SIZE,
-          search: search.trim() || null,
-        })
-        .then(expectSuccess);
+      const next = await runBaseWindow({
+        path: tab.path,
+        view: view ?? null,
+        offset: 0,
+        count: BASE_WINDOW_SIZE,
+        search: search.trim() || null,
+      });
+      if (gen !== queryGenRef.current) return;
       markBasesStage("run_base.done");
+      rowsByIndexRef.current.clear();
+      next.rows.forEach((row, index) => {
+        rowsByIndexRef.current.set(index, row);
+      });
+      totalAvailableRef.current = next.available;
       setResult(next);
       setError(null);
-      if (page > 0 && page * next.page_size >= next.available) {
-        setPage(Math.max(0, Math.ceil(next.available / next.page_size) - 1));
-      }
     } catch (cause) {
+      if (gen !== queryGenRef.current) return;
       setError(String(cause));
       setResult(null);
     } finally {
-      setLoading(false);
+      if (gen === queryGenRef.current) {
+        setLoading(false);
+      }
     }
-  }, [tab.path, view, page, search]);
+  }, [tab.path, view, search]);
+
+  const ensureRange = useCallback(
+    (startIndex: number, endIndex: number) => {
+      const available = totalAvailableRef.current;
+      if (available <= 0) return;
+      const clampedStart = Math.max(0, startIndex);
+      const clampedEnd = Math.min(available - 1, endIndex);
+      if (clampedEnd < clampedStart) return;
+
+      let missingOffset: number | null = null;
+      for (let i = clampedStart; i <= clampedEnd; i++) {
+        if (!rowsByIndexRef.current.has(i)) {
+          missingOffset = Math.floor(i / BASE_WINDOW_SIZE) * BASE_WINDOW_SIZE;
+          break;
+        }
+      }
+      if (missingOffset === null) return;
+      if (inFlightOffsetsRef.current.has(missingOffset)) return;
+
+      const gen = queryGenRef.current;
+      inFlightOffsetsRef.current.add(missingOffset);
+      void runBaseWindow({
+        path: tab.path,
+        view: view ?? null,
+        offset: missingOffset,
+        count: BASE_WINDOW_SIZE,
+        search: search.trim() || null,
+      })
+        .then((pageResult) => {
+          if (gen !== queryGenRef.current) return;
+          pageResult.rows.forEach((row, idx) => {
+            rowsByIndexRef.current.set(missingOffset + idx, row);
+          });
+          totalAvailableRef.current = pageResult.available;
+          setResult((prev) => {
+            if (!prev) return pageResult;
+            const mergedRows: BaseRow[] = [];
+            const maxLoaded = Math.max(
+              prev.rows.length,
+              missingOffset + pageResult.rows.length,
+            );
+            for (let idx = 0; idx < maxLoaded; idx++) {
+              const row = rowsByIndexRef.current.get(idx);
+              if (row) mergedRows.push(row);
+            }
+            return {
+              ...prev,
+              available: pageResult.available,
+              total: pageResult.total,
+              rows: mergedRows,
+            };
+          });
+        })
+        .catch(() => {
+          // Non-fatal window fetch failure; user can retry on next scroll.
+        })
+        .finally(() => {
+          inFlightOffsetsRef.current.delete(missingOffset);
+        });
+    },
+    [tab.path, view, search],
+  );
 
   const changeView = useCallback((next: string | undefined) => {
     setView(next);
-    setPage(0);
   }, []);
 
   useEffect(() => {
@@ -92,9 +162,9 @@ export function useBaseTable(tab: ViewProps["tab"], search: string) {
 
   useEffect(() => {
     return viewStateRegistry.register(tab.id, {
-      getViewState: (): BaseViewState => ({ type: "base", view, page }),
+      getViewState: (): BaseViewState => ({ type: "base", view, page: 0 }),
     }).dispose;
-  }, [tab.id, view, page]);
+  }, [tab.id, view]);
 
   return {
     result,
@@ -102,8 +172,7 @@ export function useBaseTable(tab: ViewProps["tab"], search: string) {
     loading,
     view,
     setView: changeView,
-    page,
-    setPage,
     refresh,
+    ensureRange,
   };
 }

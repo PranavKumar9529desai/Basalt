@@ -17,10 +17,11 @@ import { useFolderCursor } from "../hooks/useFolderCursor";
 import { useGridCardDrag } from "../hooks/useGridCardDrag";
 import { useGridFlip } from "../hooks/useGridFlip";
 import { useNoteActions } from "../hooks/useNoteActions";
-import { formatCell } from "../lib/formatCell";
+import type { PropertyMutationOp } from "../lib/commands";
+import { buildCardVirtualRows, formatCell } from "../lib/formatCell";
 import { computeCardGridLayout } from "../lib/gridLayout";
 import { previewVersionFor, subscribePreviewInvalidation } from "../lib/previewCache";
-import type { BaseResult, BaseRow } from "../types";
+import type { BaseGroup, BaseResult, BaseRow } from "../types";
 import { ExternalDropOverlay } from "./ExternalDropOverlay";
 import { FolderCard } from "./FolderCard";
 import {
@@ -34,9 +35,12 @@ import { NoteCard } from "./NoteCard";
 const DEFAULT_VIEWPORT_WIDTH = 800;
 const DEFAULT_VIEWPORT_HEIGHT = 600;
 const ARRIVAL_MS = 300;
+const GROUP_HEADER_HEIGHT = 32;
+const EMPTY_GROUPS: BaseGroup[] = [];
 
 export interface CardsBodyProps {
   rows: BaseRow[];
+  groups?: BaseGroup[];
   columns: BaseResult["columns"];
   cardSize?: number;
   imageProperty?: string;
@@ -47,6 +51,10 @@ export interface CardsBodyProps {
   onReorder?: (orderedPaths: string[]) => void;
   onMoveToFolder?: (sourcePath: string, targetFolderPath: string) => void;
   onMoveSelectedToFolder?: (sourcePaths: string[], targetFolderPath: string) => void;
+  onDropToGroup?: (rowPath: string, groupKey: string) => void;
+  onMutateCell?: (rowPath: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
+  tagSuggestions?: readonly string[];
+  onVisibleRangeChange?: (startIndex: number, endIndex: number) => void;
   selectedPaths?: string[];
   onExtendSelection?: (path: string, fromPath?: string) => void;
   onOpenPath?: (path: string, eventOrMode?: ReactMouseEvent | LeafMode) => void;
@@ -58,6 +66,7 @@ export interface CardsBodyProps {
 
 export function CardsBody({
   rows,
+  groups = EMPTY_GROUPS,
   columns,
   cardSize,
   imageProperty,
@@ -68,6 +77,10 @@ export function CardsBody({
   onReorder,
   onMoveToFolder,
   onMoveSelectedToFolder,
+  onDropToGroup,
+  onMutateCell,
+  tagSuggestions = [],
+  onVisibleRangeChange,
   selectedPaths = [],
   onExtendSelection,
   onOpenPath,
@@ -172,7 +185,12 @@ export function CardsBody({
     selectedPaths,
   });
 
-  const rowCount = Math.ceil(orderedRows.length / columnCount);
+  const cardVirtualRows = useMemo(
+    () => buildCardVirtualRows(orderedRows, groups, columnCount),
+    [columnCount, groups, orderedRows],
+  );
+
+  const rowCount = cardVirtualRows.length;
   const orderKey = useMemo(
     () => `${orderedRows.map((row) => row.path).join("\u0000")}|${columnCount}`,
     [orderedRows, columnCount],
@@ -216,7 +234,8 @@ export function CardsBody({
   const virtualizer = useVirtualizer({
     count: rowCount,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => rowStride,
+    estimateSize: (index) =>
+      cardVirtualRows[index]?.kind === "header" ? GROUP_HEADER_HEIGHT : rowStride,
     overscan: 2,
     paddingStart: gridPadding,
     paddingEnd: gridPadding,
@@ -226,7 +245,24 @@ export function CardsBody({
 
   useEffect(() => {
     virtualizer.measure();
-  }, [virtualizer, rowStride, rowCount]);
+  }, [virtualizer, rowStride, rowCount, cardVirtualRows]);
+
+  const virtualItems = virtualizer.getVirtualItems();
+  useEffect(() => {
+    if (!onVisibleRangeChange || virtualItems.length === 0) return;
+    let minIdx = Infinity;
+    let maxIdx = -1;
+    for (const vRow of virtualItems) {
+      const item = cardVirtualRows[vRow.index];
+      if (item?.kind === "cards") {
+        minIdx = Math.min(minIdx, item.startIndex);
+        maxIdx = Math.max(maxIdx, item.startIndex + item.rows.length - 1);
+      }
+    }
+    if (maxIdx >= minIdx) {
+      onVisibleRangeChange(minIdx, maxIdx);
+    }
+  }, [cardVirtualRows, onVisibleRangeChange, virtualItems]);
 
   const effectiveImageProperty = useMemo(
     () => (imageAspectRatio > 0 ? imageProperty : undefined),
@@ -293,6 +329,8 @@ export function CardsBody({
           onOpenRow ? onOpenRow(row, event) : openPath(row.path, event)
         }
         onOpenMenu={handleOpenMenu}
+        onMutateCell={onMutateCell}
+        tagSuggestions={tagSuggestions}
         tabIndex={tabIndex}
       />
     );
@@ -330,8 +368,37 @@ export function CardsBody({
             style={{ height: virtualizer.getTotalSize() }}
           >
             {virtualizer.getVirtualItems().map((virtualRow) => {
-              const startIndex = virtualRow.index * columnCount;
-              const slice = orderedRows.slice(startIndex, startIndex + columnCount);
+              const vItem = cardVirtualRows[virtualRow.index];
+              if (!vItem) return null;
+              if (vItem.kind === "header") {
+                return (
+                  <div
+                    key={vItem.key}
+                    data-base-group={vItem.group.id}
+                    onDragOver={(event) => {
+                      if (onDropToGroup) event.preventDefault();
+                    }}
+                    onDrop={(event) => {
+                      if (!onDropToGroup) return;
+                      event.preventDefault();
+                      const rowPath = event.dataTransfer.getData("text/basalt-row-path");
+                      if (rowPath) onDropToGroup(rowPath, vItem.group.id);
+                    }}
+                    className="absolute left-0 top-0 flex w-full items-center gap-2 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]/80 px-4 sat-type-label text-[var(--sat-text-primary)]"
+                    style={{
+                      height: GROUP_HEADER_HEIGHT,
+                      transform: `translateY(${virtualRow.start}px)`,
+                    }}
+                  >
+                    <span className="truncate">{vItem.group.label || "(Empty)"}</span>
+                    <span className="tabular-nums text-[var(--sat-text-faint)]">
+                      {vItem.group.count}
+                    </span>
+                  </div>
+                );
+              }
+              const startIndex = vItem.startIndex;
+              const slice = vItem.rows;
               return (
                 // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized grid rows cannot be native <tr>; CSS grid positions them
                 <div
@@ -364,6 +431,12 @@ export function CardsBody({
                         data-grid-card-key={row.path}
                         data-dragging-card={isDragged ? "true" : undefined}
                         data-selected={isSelected ? "true" : undefined}
+                        draggable={Boolean(onDropToGroup) && !row.is_folder}
+                        onDragStart={(event) => {
+                          if (!onDropToGroup || row.is_folder) return;
+                          event.dataTransfer.setData("text/basalt-row-path", row.path);
+                          event.dataTransfer.effectAllowed = "move";
+                        }}
                         onPointerDown={(event) => handleCardPointerDown(row, event)}
                         onContextMenu={(event) => {
                           event.preventDefault();

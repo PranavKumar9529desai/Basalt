@@ -7,7 +7,12 @@ import {
   queries,
   type SendOutcome,
 } from "@workspace/platform";
-import type { BaseResult, ExtendedBaseConfigPatch, SaveBaseResult } from "../types";
+import type {
+  BaseCellValue,
+  BaseResult,
+  ExtendedBaseConfigPatch,
+  SaveBaseResult,
+} from "../types";
 
 let openCreated: ((path: string) => Promise<unknown>) | null = null;
 
@@ -35,6 +40,40 @@ export interface PatchBaseAndQueryArgs {
   patch: ExtendedBaseConfigPatch;
   count?: number | null;
   search?: string | null;
+}
+
+export type PropertyMutationOp =
+  | { op: "set"; value: BaseCellValue }
+  | { op: "listAdd"; item: BaseCellValue }
+  | { op: "listRemove"; item: BaseCellValue }
+  | { op: "clear" };
+
+export interface NotePropertyMutation {
+  path: string;
+  property: string;
+  op: PropertyMutationOp;
+}
+
+export interface MutateBasePropertiesArgs {
+  mutations: NotePropertyMutation[];
+}
+
+export interface PropertyUndoPayload {
+  path: string;
+  key: string;
+  previousValue?: BaseCellValue | null;
+  newValue?: BaseCellValue | null;
+}
+
+export interface BodyTagsReadOnlyNote {
+  path: string;
+  tags: string[];
+}
+
+export interface MutateBasePropertiesResult {
+  applied: number;
+  undoEntries: PropertyUndoPayload[];
+  bodyTagsReadOnly: BodyTagsReadOnlyNote[];
 }
 
 type DynamicQueryFn<TArgs, TResult> = (
@@ -93,6 +132,21 @@ export async function patchBaseAndQuery(
     .patch_base({ path: args.path, patch: args.patch })
     .then(expectSuccess);
   return [saved, null];
+}
+
+/**
+ * Typed wrapper for `mutate_base_properties` (registered in #326).
+ */
+export async function mutateBaseProperties(
+  args: MutateBasePropertiesArgs,
+): Promise<MutateBasePropertiesResult> {
+  const fn = dynamicQuery<MutateBasePropertiesArgs, MutateBasePropertiesResult>(
+    "mutate_base_properties",
+  );
+  if (!fn) {
+    throw new Error("mutate_base_properties endpoint is not registered");
+  }
+  return fn(args).then(expectSuccess);
 }
 
 /** Registers `bases:create` declaratively. Called from `app-shell/contributions.ts`. */
