@@ -132,7 +132,7 @@ export function BasesToolbar({
   };
 
   return (
-    <div className="shrink-0 border-b border-[var(--sat-layout-border)]">
+    <div className="shrink-0">
       <div
         data-folder-toolbar={isFolder ? "true" : undefined}
         className="flex h-9 items-center gap-1.5 px-3"
