@@ -2,7 +2,7 @@ import { useState, type MouseEvent as ReactMouseEvent } from "react";
 import { commandService } from "@workspace/commands";
 import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
-import { InputClearButton } from "@workspace/ui/components/ui/input-clear-button";
+import { SearchInput } from "@workspace/ui/components/ui/search-input";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -242,9 +242,10 @@ export function BasesToolbar({
                 render={
                   <Button
                     type="button"
-                    variant="default"
+                    variant="secondary"
                     size="xs"
                     aria-label="New item"
+                    className="gap-1 px-2.5 font-medium"
                   >
                     <Icon name="plus" size={12} />
                     <span>New</span>
@@ -299,11 +300,13 @@ export function BasesToolbar({
           ) : (
             <Button
               type="button"
-              variant="default"
+              variant="secondary"
               size="xs"
+              className="gap-1 px-2.5 font-medium"
               onClick={handleNewItem}
             >
-              New
+              <Icon name="plus" size={12} />
+              <span>New</span>
             </Button>
           )}
 
@@ -383,36 +386,24 @@ export function BasesToolbar({
       </div>
 
       {(searchOpen || search.length > 0) && (
-        <div className="border-t border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-3 py-1.5">
-          <div className="relative flex w-full items-center">
-            <Icon
-              name="search"
-              size={13}
-              className="pointer-events-none absolute left-2.5 text-[var(--sat-text-muted)]"
-            />
-            <Input
-              aria-label="Search base"
-              placeholder="Find…"
-              value={search}
-              onChange={(event) => onSearch(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Escape") {
-                  onSearch("");
-                  setSearchOpen(false);
-                }
-              }}
-              className="h-7 w-full pr-7 pl-7 sat-type-compact"
-            />
-            <InputClearButton
-              size="sm"
-              label="Clear search"
-              className="right-1.5"
-              onClick={() => {
+        <div className="px-3 pt-1.5 pb-1">
+          <SearchInput
+            aria-label="Search base"
+            placeholder="Find…"
+            value={search}
+            showClear
+            onChange={(event) => onSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
                 onSearch("");
                 setSearchOpen(false);
-              }}
-            />
-          </div>
+              }
+            }}
+            onClear={() => {
+              onSearch("");
+              setSearchOpen(false);
+            }}
+          />
         </div>
       )}
     </div>

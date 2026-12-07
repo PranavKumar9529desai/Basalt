@@ -11,7 +11,7 @@ import {
 import { cn } from "../../lib/utils";
 import { Icon } from "../icons";
 import { Button } from "../ui/button";
-import { Input } from "../ui/input";
+import { SearchInput } from "../ui/search-input";
 import { reorderIds } from "./reorder";
 import { SearchablePickerRow } from "./SearchablePickerRow";
 import type {
@@ -354,12 +354,17 @@ export function SearchablePicker({
     >
       {showSearch && (
         <div className="px-0.5 pt-0.5">
-          <Input
+          <SearchInput
             ref={inputRef}
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
               setActiveIndex(0);
+            }}
+            onClear={() => {
+              setQuery("");
+              setActiveIndex(0);
+              inputRef.current?.focus();
             }}
             onKeyDown={handleKeyDown}
             placeholder={resolvedPlaceholder}
@@ -368,7 +373,6 @@ export function SearchablePicker({
             aria-activedescendant={
               clampedIndex >= 0 ? `${listId}-option-${clampedIndex}` : undefined
             }
-            className="h-7 sat-type-compact"
           />
         </div>
       )}

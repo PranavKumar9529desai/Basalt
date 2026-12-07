@@ -8,6 +8,7 @@ import { cn } from "@workspace/ui/lib/utils";
 import type { CellCoord } from "../hooks/useBaseTableKeyboard";
 import type { PropertyMutationOp } from "../lib/commands";
 import type { GroupedItem } from "../lib/groupedItems";
+import { BUILTIN_FILE_PROPERTIES } from "../lib/table";
 import type { BaseResult, BaseRow } from "../types";
 import { type BaseSort, nextColumnSort } from "./ListBody.helpers";
 import { PropertyCell } from "./PropertyCell";
@@ -136,11 +137,18 @@ export function TableBody({
     <div className="min-w-full w-max">
       <div
         role="rowgroup"
-        className="sticky top-0 z-10 grid border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] sat-type-label text-[var(--sat-text-muted)]"
+        className="sticky top-0 z-10 grid border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] sat-type-compact font-medium text-[var(--sat-text-secondary)]"
         style={{ gridTemplateColumns, columnGap: 0 }}
       >
         {columns.map((column) => {
           const activeSort = sort.find((entry) => entry.property === column.id);
+          const builtinLabel =
+            column.name === column.id
+              ? BUILTIN_FILE_PROPERTIES.find((b) => b.id === column.id)?.label
+              : undefined;
+          const displayLabel = builtinLabel
+            ? builtinLabel.charAt(0).toUpperCase() + builtinLabel.slice(1)
+            : column.name;
           return (
             <div
               key={column.id}
@@ -151,11 +159,11 @@ export function TableBody({
             >
               {onSortColumn ? (
                 <UnstyledButton
-                  aria-label={`Sort by ${column.name}`}
-                  className="flex min-w-0 flex-1 items-center gap-1 truncate px-3 py-2 text-left hover:text-[var(--sat-text-primary)]"
+                  aria-label={`Sort by ${displayLabel}`}
+                  className="flex min-w-0 flex-1 items-center gap-1.5 truncate px-3 py-2 text-left transition-colors hover:bg-[var(--sat-surface-3)]/50 hover:text-[var(--sat-text-primary)]"
                   onClick={() => onSortColumn(column.id, nextColumnSort(sort, column.id))}
                 >
-                  <span className="truncate">{column.name}</span>
+                  <span className="truncate">{displayLabel}</span>
                   {activeSort && (
                     <Icon
                       name={activeSort.direction === "desc" ? "arrow-down" : "arrow-up"}
@@ -165,7 +173,7 @@ export function TableBody({
                   )}
                 </UnstyledButton>
               ) : (
-                <div className="truncate px-3 py-2">{column.name}</div>
+                <div className="truncate px-3 py-2">{displayLabel}</div>
               )}
               {onResizeColumn && (
                 <div
