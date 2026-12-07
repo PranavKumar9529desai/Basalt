@@ -17,10 +17,13 @@ import { Label } from "@workspace/ui/components/ui/label";
 import { Textarea } from "@workspace/ui/components/ui/textarea";
 import {
   EVENT_COLORS,
+  formatDraftDateInput,
   isDone,
+  normalizePriorityBucket,
   PRIORITY_OPTIONS,
+  setDraftAllDay,
   type EventDraft,
-} from "../lib/calendarEngine";
+} from "../lib/engine";
 import type { CalendarEvent } from "../types";
 
 export type EventDialogTarget =
@@ -53,6 +56,7 @@ export function EventFormDialog({
 }: EventFormDialogProps) {
   const isEdit = dialog?.mode === "edit";
   const linkedNote = form.linked_note.trim();
+  const priorityBucket = normalizePriorityBucket(form.priority);
 
   return (
     <Dialog open={dialog !== null} onOpenChange={(open) => !open && onClose()}>
@@ -77,7 +81,7 @@ export function EventFormDialog({
               <Input
                 id="event-date"
                 type={form.allDay ? "date" : "datetime-local"}
-                value={form.allDay ? form.date.slice(0, 10) : form.date}
+                value={formatDraftDateInput(form, "date")}
                 onChange={(e) => setForm((f) => ({ ...f, date: e.target.value }))}
               />
             </div>
@@ -86,7 +90,7 @@ export function EventFormDialog({
               <Input
                 id="event-end"
                 type={form.allDay ? "date" : "datetime-local"}
-                value={form.allDay ? form.endDate.slice(0, 10) : form.endDate}
+                value={formatDraftDateInput(form, "endDate")}
                 onChange={(e) =>
                   setForm((f) => ({ ...f, endDate: e.target.value }))
                 }
@@ -99,7 +103,7 @@ export function EventFormDialog({
               id="event-allday"
               checked={form.allDay}
               onCheckedChange={(checked: boolean) =>
-                setForm((f) => ({ ...f, allDay: checked }))
+                setForm((f) => setDraftAllDay(f, checked))
               }
             >
               <Checkbox.Indicator />
@@ -144,8 +148,8 @@ export function EventFormDialog({
                     key={opt.label}
                     type="button"
                     size="sm"
-                    variant={form.priority === opt.value ? "default" : "secondary"}
-                    aria-pressed={form.priority === opt.value}
+                    variant={priorityBucket === opt.value ? "default" : "secondary"}
+                    aria-pressed={priorityBucket === opt.value}
                     onClick={() =>
                       setForm((f) => ({ ...f, priority: opt.value }))
                     }

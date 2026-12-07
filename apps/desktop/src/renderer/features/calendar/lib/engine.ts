@@ -9,8 +9,8 @@
 import type { EventInput } from "@fullcalendar/core";
 import type { CalendarEvent, CalendarModel } from "../types";
 
-export const DONE_STATUS = "COMPLETED";
-export const CONFIRMED_STATUS = "CONFIRMED";
+const DONE_STATUS = "COMPLETED";
+const CONFIRMED_STATUS = "CONFIRMED";
 
 /** Event chip palette mapped to theme tokens. */
 export const EVENT_COLORS: { id: string; label: string; token: string }[] = [
@@ -54,7 +54,7 @@ export const EMPTY_DRAFT: EventDraft = {
 
 const pad2 = (n: number): string => String(n).padStart(2, "0");
 
-export function formatLocalDay(d: Date): string {
+function formatLocalDay(d: Date): string {
   return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
 
@@ -62,18 +62,71 @@ export function formatLocalDateTime(d: Date): string {
   return `${formatLocalDay(d)}T${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
 }
 
-/** `2026-09-26T10:00:00` -> `2026-09-26T10:00` for `<input type="datetime-local">`. */
-export function toLocalInput(iso: string): string {
+function toLocalInput(iso: string): string {
   return iso.length >= 16 ? iso.slice(0, 16) : iso;
 }
 
-/** Normalize form/input timestamps into the canonical model ISO shape (`YYYY-MM-DD` or `YYYY-MM-DDTHH:MM:SS`). */
-export function normalizeModelIso(value: string, allDay: boolean): string {
+function normalizeModelIso(value: string, allDay: boolean): string {
   if (allDay) return value.slice(0, 10);
   if (value.length >= 19) return value.slice(0, 19);
   if (value.length === 16) return `${value}:00`;
   if (value.length === 10) return `${value}T09:00:00`;
   return value;
+}
+
+function optionalTrimmed(value: string): string | undefined {
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function fieldsFromDraft(draft: EventDraft): Omit<CalendarEvent, "uid" | "status"> {
+  return {
+    title: draft.title.trim(),
+    start: normalizeModelIso(draft.date, draft.allDay),
+    end: draft.endDate ? normalizeModelIso(draft.endDate, draft.allDay) : undefined,
+    allDay: draft.allDay,
+    description: draft.description,
+    color: draft.color,
+    priority: draft.priority,
+    location: optionalTrimmed(draft.location),
+    linked_note: optionalTrimmed(draft.linked_note),
+  };
+}
+
+export function normalizePriorityBucket(
+  priority: number | undefined,
+): number | undefined {
+  if (priority === undefined) return undefined;
+  if (priority <= 3) return 1;
+  if (priority <= 6) return 5;
+  return 9;
+}
+
+export function formatDraftDateInput(
+  draft: EventDraft,
+  which: "date" | "endDate",
+): string {
+  const raw = draft[which];
+  if (!raw) return "";
+  return draft.allDay ? raw.slice(0, 10) : toLocalInput(raw);
+}
+
+export function setDraftAllDay(
+  draft: EventDraft,
+  allDay: boolean,
+): EventDraft {
+  if (draft.allDay === allDay) return draft;
+  const convert = (val: string, fallbackTime: string): string => {
+    if (!val) return "";
+    if (allDay) return val.slice(0, 10);
+    return val.length >= 16 ? toLocalInput(val) : `${val.slice(0, 10)}T${fallbackTime}`;
+  };
+  return {
+    ...draft,
+    allDay,
+    date: convert(draft.date, "09:00"),
+    endDate: convert(draft.endDate, "10:00"),
+  };
 }
 
 export function draftForCreate(
@@ -117,49 +170,24 @@ export function draftFromEvent(event: CalendarEvent): EventDraft {
   };
 }
 
-function optionalTrimmed(value: string): string | undefined {
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : undefined;
-}
-
 export function isDone(event: Pick<CalendarEvent, "status">): boolean {
   return event.status === DONE_STATUS;
 }
 
-export function colorToken(id: string | undefined): string | undefined {
+function colorToken(id: string | undefined): string | undefined {
   return EVENT_COLORS.find((c) => c.id === id)?.token;
-}
-
-export function priorityLabel(priority: number | undefined): string | undefined {
-  if (priority === undefined) return undefined;
-  if (priority <= 3) return "High";
-  if (priority <= 6) return "Medium";
-  return "Low";
 }
 
 export function createEventFromDraft(
   model: CalendarModel,
   draft: EventDraft,
 ): CalendarModel {
-  const title = draft.title.trim();
-  if (!title) return model;
-  const start = normalizeModelIso(draft.date, draft.allDay);
-  const end = draft.endDate
-    ? normalizeModelIso(draft.endDate, draft.allDay)
-    : undefined;
-  const event: CalendarEvent = {
-    uid: crypto.randomUUID(),
-    title,
-    start,
-    end,
-    allDay: draft.allDay,
-    description: draft.description,
-    color: draft.color,
-    priority: draft.priority,
-    location: optionalTrimmed(draft.location),
-    linked_note: optionalTrimmed(draft.linked_note),
+  const fields = fieldsFromDraft(draft);
+  if (!fields.title) return model;
+  return {
+    ...model,
+    events: [...model.events, { uid: crypto.randomUUID(), ...fields }],
   };
-  return { ...model, events: [...model.events, event] };
 }
 
 export function updateEventFromDraft(
@@ -167,30 +195,11 @@ export function updateEventFromDraft(
   uid: string,
   draft: EventDraft,
 ): CalendarModel {
-  const title = draft.title.trim();
-  if (!title) return model;
-  const start = normalizeModelIso(draft.date, draft.allDay);
-  const end = draft.endDate
-    ? normalizeModelIso(draft.endDate, draft.allDay)
-    : undefined;
+  const fields = fieldsFromDraft(draft);
+  if (!fields.title) return model;
   return {
     ...model,
-    events: model.events.map((e) =>
-      e.uid === uid
-        ? {
-            ...e,
-            title,
-            start,
-            end,
-            allDay: draft.allDay,
-            description: draft.description,
-            color: draft.color,
-            priority: draft.priority,
-            location: optionalTrimmed(draft.location),
-            linked_note: optionalTrimmed(draft.linked_note),
-          }
-        : e,
-    ),
+    events: model.events.map((e) => (e.uid === uid ? { ...e, ...fields } : e)),
   };
 }
 

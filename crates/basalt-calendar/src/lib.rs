@@ -13,6 +13,7 @@
 pub mod parse;
 pub mod serialize;
 pub mod types;
+mod vevent;
 pub use parse::{parse_calendar, parse_vevents, CalendarError, CalendarResult};
 pub use serialize::{
     create_untitled_calendar, preserve_unknown_lines, serialize_calendar, validate_calendar_model,

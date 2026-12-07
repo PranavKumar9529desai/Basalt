@@ -9,7 +9,7 @@ import {
 import { HighlightedText } from "@workspace/ui/components/palette-shell";
 import { cn } from "@workspace/ui/lib/utils";
 import type { CalendarEvent } from "../types";
-import { isDone } from "../lib/calendarEngine";
+import { isDone } from "../lib/engine";
 import { cleanCalendarHit, eventFocusFields } from "../lib/event-match";
 import { dayKey, monthGridForIso } from "../lib/month-grid";
 import { parseCalendarPreview } from "../lib/parse-preview";

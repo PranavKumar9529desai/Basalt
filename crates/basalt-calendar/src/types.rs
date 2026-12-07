@@ -37,7 +37,7 @@ pub struct CalendarModel {
     #[serde(default)]
     pub suffix: String,
 }
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ts_rs::TS)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, ts_rs::TS)]
 pub struct CalendarEvent {
     pub uid: String,
     pub title: String,

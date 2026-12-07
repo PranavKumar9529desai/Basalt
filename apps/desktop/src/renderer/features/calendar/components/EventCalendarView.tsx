@@ -1,9 +1,8 @@
 /**
  * EventCalendarView — the `calendar` leaf (core Markdown feature).
  *
- * Thin UI shell over `useEventCalendar` and `calendarEngine`: FullCalendar
- * month/week/day/agenda over `read_calendar`/`save_calendar`, with the view
- * switch as shadcn `Tabs` and the create/edit form as a shadcn `Dialog`.
+ * Thin UI shell over `useEventCalendar` and `engine`: FullCalendar
+ * month/week/day/events over `read_calendar`/`save_calendar`.
  */
 
 import { memo, useEffect, useMemo, useRef, useState } from "react";
@@ -23,10 +22,6 @@ import type {
 import listPlugin from "@fullcalendar/list";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import { useViewServices, type ViewProps } from "@workspace/views";
-import { Button } from "@workspace/ui/components/ui/button";
-import { Icon } from "@workspace/ui/components/icons";
-import { Input } from "@workspace/ui/components/ui/input";
-import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/ui/tabs";
 import { useEventCalendar } from "../hooks/useEventCalendar";
 import {
   createEventFromDraft,
@@ -40,20 +35,15 @@ import {
   toggleEventDone,
   updateEventFromDraft,
   type EventDraft,
-} from "../lib/calendarEngine";
+} from "../lib/engine";
+import {
+  EventCalendarHeader,
+  type CalendarViewId,
+} from "./EventCalendarHeader";
 import { EventFormDialog, type EventDialogTarget } from "./EventFormDialog";
 import "./EventCalendarView.css";
 
-type ViewId = "dayGridMonth" | "timeGridWeek" | "timeGridDay" | "listWeek";
-
-const VIEW_TABS: { id: ViewId; label: string }[] = [
-  { id: "dayGridMonth", label: "Month" },
-  { id: "timeGridWeek", label: "Week" },
-  { id: "timeGridDay", label: "Day" },
-  { id: "listWeek", label: "Events" },
-];
-
-const VIEW_BY_KEY: Record<string, ViewId> = {
+const VIEW_BY_KEY: Record<string, CalendarViewId> = {
   m: "dayGridMonth",
   w: "timeGridWeek",
   d: "timeGridDay",
@@ -63,10 +53,9 @@ const VIEW_BY_KEY: Record<string, ViewId> = {
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return true;
-  if (target.isContentEditable || target.closest("[contenteditable='true']")) {
-    return true;
-  }
-  return false;
+  return Boolean(
+    target.isContentEditable || target.closest("[contenteditable='true']"),
+  );
 }
 
 export const EventCalendarView = memo(function EventCalendarView({
@@ -83,7 +72,7 @@ export const EventCalendarView = memo(function EventCalendarView({
   const [leafEl, setLeafEl] = useState<HTMLDivElement | null>(null);
   const apiRef = useRef<CalendarApi | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
-  const [view, setView] = useState<ViewId>("dayGridMonth");
+  const [view, setView] = useState<CalendarViewId>("dayGridMonth");
   const [dialog, setDialog] = useState<EventDialogTarget>(null);
   const [form, setForm] = useState<EventDraft>(EMPTY_DRAFT);
   const [query, setQuery] = useState("");
@@ -97,15 +86,13 @@ export const EventCalendarView = memo(function EventCalendarView({
   );
 
   useEffect(() => {
-    if (searchOpen) {
-      searchRef.current?.focus();
-    }
+    if (searchOpen) searchRef.current?.focus();
   }, [searchOpen]);
 
-  const fcEvents = useMemo(() => {
-    if (!model) return [];
-    return toFullCalendarEvents(model, query, hideDone);
-  }, [model, query, hideDone]);
+  const fcEvents = useMemo(
+    () => (model ? toFullCalendarEvents(model, query, hideDone) : []),
+    [model, query, hideDone],
+  );
 
   const editingEvent = useMemo(() => {
     if (!model || dialog?.mode !== "edit") return null;
@@ -117,13 +104,11 @@ export const EventCalendarView = memo(function EventCalendarView({
     setDialog({ mode: "create" });
   };
 
-  const switchView = (next: ViewId) => {
+  const switchView = (next: CalendarViewId) => {
     setView(next);
     apiRef.current?.changeView(next);
   };
 
-  // Scope keyboard shortcuts to this leaf container when it owns focus and no
-  // dialog or editable surface is active.
   useEventListener<KeyboardEvent>(leafEl, "keydown", (ev) => {
     if (dialog !== null) return;
     if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
@@ -208,13 +193,9 @@ export const EventCalendarView = memo(function EventCalendarView({
     setDialog(null);
   };
 
-  const onDateClick = (arg: DateClickArg) => {
-    openCreate(arg.dateStr, arg.allDay);
-  };
-
-  const onSelectRange = (arg: DateSelectArg) => {
+  const onDateClick = (arg: DateClickArg) => openCreate(arg.dateStr, arg.allDay);
+  const onSelectRange = (arg: DateSelectArg) =>
     openCreate(arg.startStr, arg.allDay, arg.endStr);
-  };
 
   const onEventClick = (arg: EventClickArg) => {
     const found = model.events.find((e) => e.uid === arg.event.id);
@@ -235,126 +216,32 @@ export const EventCalendarView = memo(function EventCalendarView({
       ref={setLeafEl}
       tabIndex={-1}
     >
-      <header className="event-calendar-header">
-        <div className="event-calendar-header-left">
-          <h2 className="event-calendar-title sat-type-title">{periodTitle}</h2>
-          <fieldset
-            className="event-calendar-nav m-0 p-0"
-            aria-label="Calendar navigation"
-          >
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              className="event-calendar-nav-btn"
-              aria-label="Previous period"
-              onClick={() => apiRef.current?.prev()}
-            >
-              <Icon name="chevron-left" size={14} />
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="event-calendar-nav-btn event-calendar-nav-today"
-              onClick={() => apiRef.current?.today()}
-            >
-              Today
-            </Button>
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              className="event-calendar-nav-btn"
-              aria-label="Next period"
-              onClick={() => apiRef.current?.next()}
-            >
-              <Icon name="chevron-right" size={14} />
-            </Button>
-          </fieldset>
-        </div>
-
-        <div className="event-calendar-header-center">
-          <Tabs value={view} onValueChange={(v) => switchView(v as ViewId)}>
-            <TabsList className="event-calendar-view-tabs">
-              {VIEW_TABS.map((t) => (
-                <TabsTrigger
-                  key={t.id}
-                  value={t.id}
-                  className="event-calendar-view-tab"
-                >
-                  {t.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        </div>
-
-        <div className="event-calendar-header-right">
-          {searchOpen || query.length > 0 ? (
-            <div className="event-calendar-search">
-              <Icon
-                name="search"
-                size={13}
-                className="event-calendar-search-icon"
-              />
-              <Input
-                ref={searchRef}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onBlur={() => {
-                  if (query.length === 0) setSearchOpen(false);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    setQuery("");
-                    setSearchOpen(false);
-                    leafEl?.focus();
-                  }
-                }}
-                placeholder="Filter…"
-                className="event-calendar-filter"
-                aria-label="Filter events"
-              />
-            </div>
-          ) : (
-            <Button
-              type="button"
-              size="icon-sm"
-              variant="ghost"
-              aria-label="Filter events"
-              onClick={() => setSearchOpen(true)}
-            >
-              <Icon name="search" size={14} />
-            </Button>
-          )}
-          <Button
-            type="button"
-            size="sm"
-            variant={hideDone ? "secondary" : "ghost"}
-            aria-pressed={hideDone}
-            aria-label="Hide completed events"
-            onClick={() => setHideDone((v) => !v)}
-          >
-            <Icon name={hideDone ? "check" : "checkbox"} size={14} />
-            Done
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() =>
-              openCreate(
-                formatLocalDateTime(apiRef.current?.view.currentStart ?? new Date()),
-                false,
-              )
-            }
-          >
-            <Icon name="plus" size={14} />
-            New
-          </Button>
-        </div>
-      </header>
+      <EventCalendarHeader
+        periodTitle={periodTitle}
+        view={view}
+        query={query}
+        searchOpen={searchOpen}
+        hideDone={hideDone}
+        searchRef={searchRef}
+        onPrev={() => apiRef.current?.prev()}
+        onToday={() => apiRef.current?.today()}
+        onNext={() => apiRef.current?.next()}
+        onSwitchView={switchView}
+        onQueryChange={setQuery}
+        onSearchOpenChange={setSearchOpen}
+        onEscapeSearch={() => {
+          setQuery("");
+          setSearchOpen(false);
+          leafEl?.focus();
+        }}
+        onToggleHideDone={() => setHideDone((v) => !v)}
+        onNewEvent={() =>
+          openCreate(
+            formatLocalDateTime(apiRef.current?.view.currentStart ?? new Date()),
+            false,
+          )
+        }
+      />
       <div className="event-calendar-grid">
         <FullCalendar
           ref={(ref: { getApi: () => CalendarApi } | null) => {

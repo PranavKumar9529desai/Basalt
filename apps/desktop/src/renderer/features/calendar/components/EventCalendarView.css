@@ -49,7 +49,6 @@
   margin: 0;
   color: var(--sat-text-primary);
   font-weight: 600;
-  letter-spacing: -0.01em;
   white-space: nowrap;
 }
 
@@ -159,7 +158,6 @@
 .event-calendar-leaf .fc-col-header-cell-cushion {
   color: var(--sat-text-muted);
   font-weight: 600;
-  letter-spacing: 0.03em;
   text-transform: uppercase;
   text-decoration: none;
   padding: 4px 6px;
@@ -222,6 +220,10 @@
 .event-calendar-leaf .fc-event.event-calendar-done {
   opacity: 0.45;
   text-decoration: line-through;
+}
+
+.event-calendar-leaf .fc-event.event-calendar-priority-high {
+  border-left: 3px solid var(--sat-state-danger);
 }
 
 .event-calendar-leaf .fc-list-day-cushion {

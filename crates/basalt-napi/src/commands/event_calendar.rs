@@ -16,12 +16,26 @@ use basalt_calendar::{
     validate_calendar_model, CalendarError, CalendarModel,
 };
 use basalt_types::VaultPath;
+
+impl From<CalendarError> for AppError {
+    fn from(err: CalendarError) -> Self {
+        match err {
+            CalendarError::MissingFrontmatter
+            | CalendarError::UnterminatedFrontmatter
+            | CalendarError::MissingMarker => Self::Validation(
+                "not a calendar (missing the calendar-plugin marker)".to_string(),
+            ),
+            other => Self::Validation(other.to_string()),
+        }
+    }
+}
+
 /// Parse calendar text into the structured model without touching disk.
 ///
 /// Used by surfaces that already hold the file text (search preview) so events
 /// come from the same parser as the leaf, with no second file read.
 pub fn parse_calendar_content(content: String) -> AppResult<CalendarModel> {
-    parse_calendar(&content).map_err(|e| AppError::Validation(e.to_string()))
+    parse_calendar(&content).map_err(Into::into)
 }
 
 #[derive(Serialize, ts_rs::TS)]
@@ -42,14 +56,7 @@ fn read_calendar_impl(path: &str, state: &AppState) -> AppResult<CalendarModel> 
     let abs = resolve_vault_path(path, state)?;
     let content = std::fs::read_to_string(&abs)
         .map_err(|e| AppError::Io(format!("failed to read calendar: {e}")))?;
-    parse_calendar(&content).map_err(|e| match e {
-        CalendarError::MissingFrontmatter
-        | CalendarError::UnterminatedFrontmatter
-        | CalendarError::MissingMarker => AppError::Validation(
-            "not a calendar (missing the calendar-plugin marker)".to_string(),
-        ),
-        other => AppError::Validation(format!("calendar did not parse structurally: {other:?}")),
-    })
+    Ok(parse_calendar(&content)?)
 }
 
 /// Serialize the calendar model and write it atomically to disk,
@@ -173,6 +180,7 @@ fn create_untitled_calendar_impl(
 mod tests {
     use super::super::common::tests::temp_vault;
     use super::*;
+    use basalt_calendar::is_calendar_content;
 
     const CAL: &str = "---\ncalendar-plugin: calendar\n---\n\n```ics\nBEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:1\nDTSTART:20260926T100000\nSUMMARY:Team sync\nEND:VEVENT\nEND:VCALENDAR\n```\n";
 

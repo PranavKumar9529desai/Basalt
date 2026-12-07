@@ -70,7 +70,15 @@ function sampleModel(): CalendarModel {
         start: "2026-09-26T10:00:00",
         end: "2026-09-26T11:00:00",
         allDay: false,
+        priority: 2,
         description: "Review calendar",
+      },
+      {
+        uid: "ev-2",
+        title: "Shipped item",
+        start: "2026-09-25",
+        allDay: true,
+        status: "COMPLETED",
       },
     ],
     shell_lines: ["VERSION:2.0"],
@@ -105,10 +113,11 @@ describe("EventCalendarView", () => {
     expect(screen.getByTestId("mock-fullcalendar")).toBeTruthy();
   });
 
-  it("creates an event with color and priority and saves it", async () => {
+  it("creates, edits, toggles done, filters, and deletes events with persisted saves", async () => {
     render(<EventCalendarView tab={TAB} paneId="pane-1" />);
     await screen.findByText("Design sync");
 
+    // Create with color, priority, location
     fireEvent.click(screen.getByText("Pick day"));
     fireEvent.change(screen.getByLabelText("Title"), {
       target: { value: "Release prep" },
@@ -122,62 +131,87 @@ describe("EventCalendarView", () => {
 
     await screen.findByText("Release prep");
     await waitFor(
-      () => {
-        expect(mocks.save_calendar).toHaveBeenCalled();
-      },
+      () => expect(mocks.save_calendar).toHaveBeenCalled(),
       { timeout: 1500 },
     );
-
-    const lastCall =
-      mocks.save_calendar.mock.calls[mocks.save_calendar.mock.calls.length - 1][0];
-    const created = lastCall.model.events.find(
+    const createdModel = mocks.save_calendar.mock.calls.at(-1)?.[0].model;
+    const created = createdModel.events.find(
       (e: { title: string }) => e.title === "Release prep",
     );
-    expect(created).toBeDefined();
     expect(created.color).toBe("teal");
     expect(created.priority).toBe(1);
     expect(created.location).toBe("HQ");
     expect(created.allDay).toBe(true);
-  });
 
-  it("updates dialog button immediately when toggling done", async () => {
-    render(<EventCalendarView tab={TAB} paneId="pane-1" />);
-    await screen.findByText("Design sync");
+    // Filter + hide done
+    fireEvent.click(
+      screen.getByRole("button", { name: "Hide completed events" }),
+    );
+    expect(screen.queryByText("Shipped item")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Filter events" }));
+    fireEvent.change(screen.getByLabelText("Filter events"), {
+      target: { value: "Design" },
+    });
+    expect(screen.queryByText("Release prep")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Filter events"), {
+      target: { value: "" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Hide completed events" }),
+    );
 
+    // Edit existing event (priority 2 maps to High), toggle done, then delete
     fireEvent.click(screen.getByText("Design sync"));
-    const toggleBtn = await screen.findByRole("button", { name: "Mark done" });
-    fireEvent.click(toggleBtn);
-
+    expect(
+      screen.getByRole("button", { name: "High" }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    fireEvent.click(await screen.findByRole("button", { name: "Mark done" }));
     await screen.findByRole("button", { name: "Mark not done" });
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Design sync v2" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Design sync v2");
+
+    fireEvent.click(screen.getByText("Design sync v2"));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await waitFor(() => {
+      expect(screen.queryByText("Design sync v2")).toBeNull();
+    });
   });
 
-  it("scopes keyboard shortcuts to when the calendar leaf holds focus", async () => {
+  it("scopes keyboard shortcuts away from outside focus, contenteditable, and dialogs", async () => {
     render(
       <div>
         <Button type="button">Outside</Button>
+        <div contentEditable suppressContentEditableWarning>
+          Editor
+        </div>
         <EventCalendarView tab={TAB} paneId="pane-1" />
       </div>,
     );
     await screen.findByText("Design sync");
 
+    const hideBtn = screen.getByRole("button", {
+      name: "Hide completed events",
+    });
+
     const outside = screen.getByRole("button", { name: "Outside" });
     outside.focus();
     fireEvent.keyDown(outside, { key: "h" });
-    expect(
-      (
-        screen.getByRole("button", { name: "Hide completed events" }) as HTMLElement
-      ).getAttribute("aria-pressed"),
-    ).toBe("false");
+    expect(hideBtn.getAttribute("aria-pressed")).toBe("false");
 
     const inside = screen.getByRole("button", { name: "Pick day" });
     inside.focus();
     fireEvent.keyDown(inside, { key: "h" });
     await waitFor(() => {
-      expect(
-        (
-          screen.getByRole("button", { name: "Hide completed events" }) as HTMLElement
-        ).getAttribute("aria-pressed"),
-      ).toBe("true");
+      expect(hideBtn.getAttribute("aria-pressed")).toBe("true");
     });
+
+    // Opening dialog suppresses leaf shortcuts while typing
+    fireEvent.click(inside);
+    const titleInput = await screen.findByLabelText("Title");
+    fireEvent.keyDown(titleInput, { key: "h" });
+    expect(hideBtn.getAttribute("aria-pressed")).toBe("true");
   });
 });

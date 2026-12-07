@@ -4,13 +4,16 @@ import {
   deleteEvent,
   draftForCreate,
   EMPTY_DRAFT,
+  formatDraftDateInput,
   isDone,
   moveOrResizeEvent,
+  normalizePriorityBucket,
+  setDraftAllDay,
   toFullCalendarEvents,
   toggleEventDone,
   updateEventFromDraft,
   visibleEvents,
-} from "./calendarEngine";
+} from "./engine";
 import type { CalendarModel } from "../types";
 
 function makeModel(): CalendarModel {
@@ -34,21 +37,28 @@ function makeModel(): CalendarModel {
   };
 }
 
-describe("calendarEngine", () => {
-  it("preserves allDay semantics for month vs timed range drafts", () => {
+describe("calendar engine", () => {
+  it("preserves allDay semantics and converts drafts on toggle", () => {
     const monthDraft = draftForCreate("2026-09-26", true, "2026-09-28");
     expect(monthDraft.allDay).toBe(true);
-    expect(monthDraft.date).toBe("2026-09-26");
-    expect(monthDraft.endDate).toBe("2026-09-28");
+    expect(formatDraftDateInput(monthDraft, "date")).toBe("2026-09-26");
+    expect(formatDraftDateInput(monthDraft, "endDate")).toBe("2026-09-28");
 
-    const timedDraft = draftForCreate(
-      "2026-09-26T10:00:00",
-      false,
-      "2026-09-26T11:30:00",
-    );
-    expect(timedDraft.allDay).toBe(false);
-    expect(timedDraft.date).toBe("2026-09-26T10:00");
-    expect(timedDraft.endDate).toBe("2026-09-26T11:30");
+    const timed = setDraftAllDay(monthDraft, false);
+    expect(timed.allDay).toBe(false);
+    expect(timed.date).toBe("2026-09-26T09:00");
+    expect(timed.endDate).toBe("2026-09-28T10:00");
+
+    const backToAllDay = setDraftAllDay(timed, true);
+    expect(backToAllDay.allDay).toBe(true);
+    expect(backToAllDay.date).toBe("2026-09-26");
+  });
+
+  it("normalizes ICS priority 1..9 into High/Medium/Low buckets", () => {
+    expect(normalizePriorityBucket(undefined)).toBeUndefined();
+    expect(normalizePriorityBucket(2)).toBe(1);
+    expect(normalizePriorityBucket(4)).toBe(5);
+    expect(normalizePriorityBucket(8)).toBe(9);
   });
 
   it("creates an event with color, priority, location, and linked note", () => {

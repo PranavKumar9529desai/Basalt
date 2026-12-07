@@ -18,34 +18,70 @@ fn escape(value: &str) -> String {
         .replace(';', "\\;")
 }
 
-fn is_valid_date_prefix(s: &str) -> bool {
+fn is_valid_date_exact(s: &str) -> bool {
     let b = s.as_bytes();
-    b.len() >= 10
-        && b[0..4].iter().all(u8::is_ascii_digit)
-        && b[4] == b'-'
-        && b[5..7].iter().all(u8::is_ascii_digit)
-        && b[7] == b'-'
-        && b[8..10].iter().all(u8::is_ascii_digit)
+    if b.len() != 10
+        || !b[0..4].iter().all(u8::is_ascii_digit)
+        || b[4] != b'-'
+        || !b[5..7].iter().all(u8::is_ascii_digit)
+        || b[7] != b'-'
+        || !b[8..10].iter().all(u8::is_ascii_digit)
+    {
+        return false;
+    }
+    let Ok(month) = s[5..7].parse::<u8>() else {
+        return false;
+    };
+    let Ok(day) = s[8..10].parse::<u8>() else {
+        return false;
+    };
+    (1..=12).contains(&month) && (1..=31).contains(&day)
 }
 
-fn is_valid_time_slice(s: &str) -> bool {
+fn is_valid_time_exact(s: &str) -> bool {
     let b = s.as_bytes();
-    b.len() >= 5
-        && b[0..2].iter().all(u8::is_ascii_digit)
-        && b[2] == b':'
-        && b[3..5].iter().all(u8::is_ascii_digit)
-        && (b.len() == 5
-            || (b.len() >= 8 && b[5] == b':' && b[6..8].iter().all(u8::is_ascii_digit)))
+    let ok_len = b.len() == 5 || (b.len() == 8 && b[5] == b':' && b[6..8].iter().all(u8::is_ascii_digit));
+    if !ok_len
+        || !b[0..2].iter().all(u8::is_ascii_digit)
+        || b[2] != b':'
+        || !b[3..5].iter().all(u8::is_ascii_digit)
+    {
+        return false;
+    }
+    let Ok(hour) = s[0..2].parse::<u8>() else {
+        return false;
+    };
+    let Ok(min) = s[3..5].parse::<u8>() else {
+        return false;
+    };
+    let sec = if b.len() == 8 {
+        match s[6..8].parse::<u8>() {
+            Ok(v) => v,
+            Err(_) => return false,
+        }
+    } else {
+        0
+    };
+    hour <= 23 && min <= 59 && sec <= 59
 }
 
 fn validate_iso_timestamp(iso: &str, all_day: bool) -> CalendarResult<()> {
-    if !is_valid_date_prefix(iso) {
-        return Err(CalendarError::InvalidTimestamp(iso.to_string()));
-    }
-    if all_day || iso.len() == 10 {
+    if all_day {
+        if !is_valid_date_exact(iso) {
+            return Err(CalendarError::InvalidTimestamp(iso.to_string()));
+        }
         return Ok(());
     }
-    if iso.as_bytes().get(10) != Some(&b'T') || !is_valid_time_slice(&iso[11..]) {
+    if iso.len() == 10 {
+        if !is_valid_date_exact(iso) {
+            return Err(CalendarError::InvalidTimestamp(iso.to_string()));
+        }
+        return Ok(());
+    }
+    if iso.as_bytes().get(10) != Some(&b'T')
+        || !is_valid_date_exact(&iso[..10])
+        || !is_valid_time_exact(&iso[11..])
+    {
         return Err(CalendarError::InvalidTimestamp(iso.to_string()));
     }
     Ok(())
@@ -68,15 +104,15 @@ pub fn validate_calendar_model(model: &CalendarModel) -> CalendarResult<()> {
 fn from_iso(iso: &str, all_day: bool) -> String {
     let date = iso
         .get(0..10)
-        .filter(|d| is_valid_date_prefix(d))
+        .filter(|d| is_valid_date_exact(d))
         .unwrap_or("1970-01-01")
         .replace('-', "");
     if all_day {
         return date;
     }
-    let time = if let Some(hms) = iso.get(11..19).filter(|t| is_valid_time_slice(t)) {
+    let time = if let Some(hms) = iso.get(11..19).filter(|t| is_valid_time_exact(t)) {
         hms.replace(':', "")
-    } else if let Some(hm) = iso.get(11..16).filter(|t| is_valid_time_slice(t)) {
+    } else if let Some(hm) = iso.get(11..16).filter(|t| is_valid_time_exact(t)) {
         format!("{}00", hm.replace(':', ""))
     } else {
         "000000".to_string()
@@ -186,7 +222,7 @@ pub fn create_untitled_calendar() -> String {
 /// lines of the import are preserved; only the markdown wrapper is new.
 pub fn wrap_raw_vcalendar(raw: &str) -> String {
     let normalized = raw.replace("\r\n", "\n").replace('\r', "\n");
-    let unfolded = crate::parse::unfold(&normalized);
+    let unfolded = crate::vevent::unfold(&normalized);
     let has_shell = unfolded.iter().any(|l| l == "BEGIN:VCALENDAR")
         && unfolded.iter().any(|l| l == "END:VCALENDAR");
     let inner = if has_shell {
@@ -222,6 +258,16 @@ mod tests {
         .unwrap();
         assert!(validate_calendar_model(&model).is_ok());
         model.events[0].start = "not-a-date".to_string();
+        assert!(matches!(
+            validate_calendar_model(&model),
+            Err(CalendarError::InvalidTimestamp(_))
+        ));
+        model.events[0].start = "2026-09-26T10:00:00trailing".to_string();
+        assert!(matches!(
+            validate_calendar_model(&model),
+            Err(CalendarError::InvalidTimestamp(_))
+        ));
+        model.events[0].start = "2026-99-99T99:99".to_string();
         assert!(matches!(
             validate_calendar_model(&model),
             Err(CalendarError::InvalidTimestamp(_))
