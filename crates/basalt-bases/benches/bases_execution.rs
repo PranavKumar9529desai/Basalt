@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::hint::black_box;
 
 use basalt_bases::{
-    run_base, run_base_with_search, run_folder_base, run_folder_base_with_state,
+    run_base, run_base_with_search, run_folder_base, run_folder_base_with_state, BaseQuerySession,
     FolderBaseSort, FolderBaseState, FolderSortDirection,
 };
 use basalt_vault::Vault;
@@ -192,6 +192,41 @@ fn bench_run_base(c: &mut Criterion) {
                 black_box(res.groups.len());
             });
         });
+
+        let mut session = BaseQuerySession::new(
+            &vault,
+            BASE_FILTER_SORT_YAML,
+            Some("Open Queue"),
+            Some("projects/open.base"),
+            None,
+        )
+        .expect("session");
+        group.bench_with_input(
+            BenchmarkId::new("session_scroll_window", size),
+            &size,
+            |b, _| {
+                b.iter(|| {
+                    let res = session
+                        .window(black_box(250), black_box(60))
+                        .expect("window");
+                    black_box(res.shown);
+                });
+            },
+        );
+        let delta_path = "projects/sub-0/note-0.md";
+        group.bench_with_input(
+            BenchmarkId::new("session_single_file_delta", size),
+            &size,
+            |b, _| {
+                b.iter(|| {
+                    session
+                        .apply_file_delta(black_box(&vault), black_box(delta_path))
+                        .expect("delta");
+                    let res = session.window(0, 60).expect("window");
+                    black_box(res.total);
+                });
+            },
+        );
     }
     group.finish();
 }
@@ -207,23 +242,27 @@ fn bench_folder_base(c: &mut Criterion) {
         let (vault, folder_state, sub_states) =
             populate_folder_vault(vault_size, immediate_files, immediate_subs);
 
-        group.bench_with_input(BenchmarkId::new("virtual_default", &label), &label, |b, _| {
-            b.iter(|| {
-                let res = run_folder_base(
-                    black_box(&vault),
-                    None,
-                    "target",
-                    None,
-                    None,
-                    None,
-                    None,
-                    0,
-                    200,
-                )
-                .expect("run_folder_base");
-                black_box(res.total);
-            });
-        });
+        group.bench_with_input(
+            BenchmarkId::new("virtual_default", &label),
+            &label,
+            |b, _| {
+                b.iter(|| {
+                    let res = run_folder_base(
+                        black_box(&vault),
+                        None,
+                        "target",
+                        None,
+                        None,
+                        None,
+                        None,
+                        0,
+                        200,
+                    )
+                    .expect("run_folder_base");
+                    black_box(res.total);
+                });
+            },
+        );
 
         group.bench_with_input(
             BenchmarkId::new("manual_order_with_state", &label),

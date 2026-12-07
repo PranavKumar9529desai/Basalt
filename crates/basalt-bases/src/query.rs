@@ -121,6 +121,10 @@ pub struct BaseResult {
     pub available: usize,
     /// Rows on this page.
     pub shown: usize,
+    /// Zero-based row offset for continuous viewport windowing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub offset: Option<usize>,
     pub page: usize,
     pub page_size: usize,
     pub has_more: bool,
@@ -176,13 +180,21 @@ pub fn run_base_with_search(
     page_size: usize,
     search: Option<&str>,
 ) -> Result<BaseResult, BaseError> {
+    let config = BaseConfig::parse(source)?;
+    let selected_view = select_view(&config, view_name)?;
+    let needs_backlinks = view_references_backlinks(&config, selected_view);
+
     let mut this = this_row(vault, base_path);
     let mut errors = Vec::new();
     let mut candidates = Vec::new();
 
-    // One reverse-link pass for the whole vault keeps `file.backlinks` from
-    // turning a full-vault query into an O(n²) scan.
-    let backlinks = vault.all_backlinks();
+    // Only compute the reverse-link pass when the view/config actually references
+    // `file.backlinks` or `file.file`.
+    let backlinks = if needs_backlinks {
+        Some(vault.all_backlinks())
+    } else {
+        None
+    };
     let mut note_paths = HashSet::new();
     for (_id, path, meta) in vault.notes() {
         note_paths.insert(path.to_string());
@@ -217,9 +229,11 @@ pub fn run_base_with_search(
         }
     }
 
-    for candidate in &mut candidates {
-        if let Some(sources) = backlinks.get(&candidate.row.path) {
-            candidate.row.backlinks = sources.clone();
+    if let Some(backlinks) = &backlinks {
+        for candidate in &mut candidates {
+            if let Some(sources) = backlinks.get(&candidate.row.path) {
+                candidate.row.backlinks = sources.clone();
+            }
         }
     }
     // `all_backlinks` is keyed by indexed note paths; a `.base` is an asset,
@@ -229,16 +243,7 @@ pub fn run_base_with_search(
     }
 
     evaluate_base(
-        source,
-        view_name,
-        this,
-        candidates,
-        errors,
-        page,
-        page_size,
-        search,
-        None,
-        None,
+        source, view_name, this, candidates, errors, page, page_size, search, None, None,
     )
 }
 
@@ -248,6 +253,65 @@ pub fn is_supported_view_type(view_type: &str) -> bool {
         || view_type.eq_ignore_ascii_case("cards")
         || view_type.eq_ignore_ascii_case("list")
         || view_type.eq_ignore_ascii_case("kanban")
+}
+
+/// Returns `true` when the config or selected view references `file.backlinks`
+/// or `file.file`, so the reverse-link graph pass can be skipped otherwise.
+pub fn view_references_backlinks(
+    config: &BaseConfig,
+    view: &crate::config::BaseViewConfig,
+) -> bool {
+    let mentions_prop = |prop: &str| {
+        prop.eq_ignore_ascii_case("file.backlinks")
+            || prop.eq_ignore_ascii_case("file.file")
+            || prop.to_ascii_lowercase().starts_with("file.file.")
+            || prop.to_ascii_lowercase().contains("backlinks")
+    };
+    if view
+        .order
+        .as_ref()
+        .is_some_and(|order| order.iter().any(|p| mentions_prop(p)))
+    {
+        return true;
+    }
+    if view.sort.iter().any(|s| mentions_prop(&s.property)) {
+        return true;
+    }
+    if view
+        .group_by
+        .as_ref()
+        .is_some_and(|g| mentions_prop(&g.property))
+    {
+        return true;
+    }
+    if view
+        .summaries
+        .iter()
+        .any(|(k, v)| mentions_prop(k) || mentions_prop(v))
+    {
+        return true;
+    }
+    if config.formulas().values().any(|f| mentions_prop(f))
+        || config.summaries().values().any(|s| mentions_prop(s))
+    {
+        return true;
+    }
+    config
+        .global_filters()
+        .is_some_and(yaml_references_backlinks)
+        || view.filters.as_ref().is_some_and(yaml_references_backlinks)
+}
+
+fn yaml_references_backlinks(value: &YamlValue) -> bool {
+    match value {
+        YamlValue::String(text) => {
+            let lower = text.to_ascii_lowercase();
+            lower.contains("backlinks") || lower.contains("file.file")
+        }
+        YamlValue::Sequence(items) => items.iter().any(yaml_references_backlinks),
+        YamlValue::Mapping(map) => map.values().any(yaml_references_backlinks),
+        _ => false,
+    }
 }
 
 fn row_display_title(row: &PageRow, is_folder: bool) -> &str {
@@ -345,16 +409,82 @@ pub(crate) fn evaluate_base(
     backing_base_path: Option<String>,
     folder_state: Option<&FolderBaseState>,
 ) -> Result<BaseResult, BaseError> {
-    let config = BaseConfig::parse(source)?;
-    let formulas = FormulaSet::compile(config.formulas())?;
-    let view = select_view(&config, view_name)?;
-    let overrides = apply_folder_overrides(view, folder_state)?;
-
     let page_size = if page_size == 0 {
         DEFAULT_PAGE_LIMIT
     } else {
         page_size.min(MAX_PAGE_LIMIT)
     };
+    let start = page.saturating_mul(page_size);
+    evaluate_base_slice(
+        source,
+        view_name,
+        this,
+        candidates,
+        errors,
+        start,
+        page_size,
+        page,
+        page_size,
+        search,
+        backing_base_path,
+        folder_state,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn evaluate_base_window(
+    source: &str,
+    view_name: Option<&str>,
+    this: PageRow,
+    candidates: Vec<CandidateRow>,
+    errors: Vec<BaseRowError>,
+    offset: usize,
+    count: usize,
+    search: Option<&str>,
+    backing_base_path: Option<String>,
+    folder_state: Option<&FolderBaseState>,
+) -> Result<BaseResult, BaseError> {
+    let effective_count = if count == 0 {
+        DEFAULT_PAGE_LIMIT
+    } else {
+        count
+    };
+    let page = offset.checked_div(effective_count).unwrap_or(0);
+    evaluate_base_slice(
+        source,
+        view_name,
+        this,
+        candidates,
+        errors,
+        offset,
+        effective_count,
+        page,
+        effective_count,
+        search,
+        backing_base_path,
+        folder_state,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn evaluate_base_slice(
+    source: &str,
+    view_name: Option<&str>,
+    this: PageRow,
+    candidates: Vec<CandidateRow>,
+    errors: Vec<BaseRowError>,
+    start: usize,
+    count: usize,
+    page: usize,
+    page_size: usize,
+    search: Option<&str>,
+    backing_base_path: Option<String>,
+    folder_state: Option<&FolderBaseState>,
+) -> Result<BaseResult, BaseError> {
+    let config = BaseConfig::parse(source)?;
+    let formulas = FormulaSet::compile(config.formulas())?;
+    let view = select_view(&config, view_name)?;
+    let overrides = apply_folder_overrides(view, folder_state)?;
 
     // Obsidian merges global and per-view filters with AND.
     let filter = match (config.global_filters(), view.filters.as_ref()) {
@@ -372,7 +502,11 @@ pub(crate) fn evaluate_base(
     let sort: Vec<(String, Expr, bool)> = if overrides.is_manual_mode {
         Vec::new()
     } else if !has_explicit_sort {
-        vec![("file.name".to_string(), lower_expression("file.name")?, true)]
+        vec![(
+            "file.name".to_string(),
+            lower_expression("file.name")?,
+            true,
+        )]
     } else {
         overrides
             .effective_sort_specs
@@ -391,7 +525,22 @@ pub(crate) fn evaluate_base(
     let mut folder_summaries: HashMap<String, Option<FolderCandidateSummary>> = HashMap::new();
     let mut leaf_kinds: HashMap<String, basalt_types::DocumentKind> = HashMap::new();
     let mut matched: Vec<(Vec<Value>, PageRow, basalt_tables::Scope)> = Vec::new();
+    let mut vault_props: Vec<(String, ColumnKind)> = Vec::new();
+    let mut vault_prop_idx: HashMap<String, usize> = HashMap::new();
     for candidate in candidates {
+        for property in &candidate.row.frontmatter {
+            let lower = property.key.to_ascii_lowercase();
+            let kind = ColumnKind::of(&property.value);
+            if let Some(&idx) = vault_prop_idx.get(&lower) {
+                if vault_props[idx].1 == ColumnKind::Other && kind != ColumnKind::Other {
+                    vault_props[idx].1 = kind;
+                }
+            } else {
+                let idx = vault_props.len();
+                vault_prop_idx.insert(lower, idx);
+                vault_props.push((property.key.clone(), kind));
+            }
+        }
         if candidate.is_folder {
             folder_summaries.insert(candidate.row.path.clone(), candidate.folder_summary);
         } else if let Some(kind) = candidate.leaf_kind {
@@ -433,7 +582,13 @@ pub(crate) fn evaluate_base(
         matched.sort_by(|(_, left_row, _), (_, right_row, _)| {
             let left_is_folder = folder_summaries.contains_key(&left_row.path);
             let right_is_folder = folder_summaries.contains_key(&right_row.path);
-            compare_manual_rows(left_row, right_row, left_is_folder, right_is_folder, &positions)
+            compare_manual_rows(
+                left_row,
+                right_row,
+                left_is_folder,
+                right_is_folder,
+                &positions,
+            )
         });
     } else {
         let folders_first = overrides.folders_first;
@@ -454,14 +609,22 @@ pub(crate) fn evaluate_base(
                         row_display_title(right_row, right_is_folder),
                         right_row.file_name(),
                     );
-                    if *asc { cmp } else { cmp.reverse() }
+                    if *asc {
+                        cmp
+                    } else {
+                        cmp.reverse()
+                    }
                 } else if folder_state.is_some()
                     && prop == "file.ext"
                     && (left_is_folder || right_is_folder)
                 {
                     let folder_cmp = right_is_folder.cmp(&left_is_folder);
                     if folder_cmp != Ordering::Equal {
-                        if *asc { folder_cmp } else { folder_cmp.reverse() }
+                        if *asc {
+                            folder_cmp
+                        } else {
+                            folder_cmp.reverse()
+                        }
                     } else {
                         compare_values(&left_keys[index], &right_keys[index], *asc)
                     }
@@ -486,9 +649,12 @@ pub(crate) fn evaluate_base(
         overrides,
         this,
         matched,
+        vault_props,
         folder_summaries,
         leaf_kinds,
         errors,
+        start,
+        count,
         page,
         page_size,
         backing_base_path,
@@ -502,9 +668,12 @@ struct EvaluatedResultInput<'a> {
     overrides: FolderOverrides,
     this: PageRow,
     matched: Vec<(Vec<Value>, PageRow, basalt_tables::Scope)>,
+    vault_props: Vec<(String, ColumnKind)>,
     folder_summaries: HashMap<String, Option<FolderCandidateSummary>>,
     leaf_kinds: HashMap<String, basalt_types::DocumentKind>,
     errors: Vec<BaseRowError>,
+    start: usize,
+    count: usize,
     page: usize,
     page_size: usize,
     backing_base_path: Option<String>,
@@ -518,9 +687,12 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
         overrides,
         this,
         matched,
+        vault_props,
         folder_summaries,
         leaf_kinds,
         errors,
+        start,
+        count,
         page,
         page_size,
         backing_base_path,
@@ -548,8 +720,8 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
     };
 
     let page_rows = grouped.len();
-    let start = page.saturating_mul(page_size);
-    let end = start.saturating_add(page_size).min(page_rows);
+    let start = start.min(page_rows);
+    let end = start.saturating_add(count).min(page_rows);
     let has_more = end < page_rows;
 
     let (mut columns, mut all_properties) = infer_columns(
@@ -557,6 +729,36 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
         view.order.as_ref(),
         matched.iter().map(|(_, r, _)| r),
     );
+    // Include vault-wide frontmatter properties even when filters match 0 rows.
+    for (spelling, kind) in &vault_props {
+        if spelling.eq_ignore_ascii_case("file.name") {
+            continue;
+        }
+        if !all_properties
+            .iter()
+            .any(|existing| existing.eq_ignore_ascii_case(spelling))
+        {
+            all_properties.push(spelling.clone());
+        }
+        if view
+            .order
+            .as_ref()
+            .is_some_and(|order| order.iter().any(|entry| entry == spelling))
+            && !columns.iter().any(|col| col.id == *spelling)
+        {
+            let lower = spelling.to_ascii_lowercase();
+            let name = config
+                .display_name(spelling)
+                .or_else(|| config.display_name(&lower))
+                .unwrap_or(spelling)
+                .to_string();
+            columns.push(BaseColumn {
+                id: spelling.clone(),
+                name,
+                kind: *kind,
+            });
+        }
+    }
     // Formula names are available properties; they become columns only when
     // the view's `order` asks for them, like any other property.
     for name in formulas.names() {
@@ -584,6 +786,9 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
     let mut property_kinds = std::collections::BTreeMap::new();
     for (id, kind) in crate::columns::FILE_PROPERTIES {
         property_kinds.insert((*id).to_string(), *kind);
+    }
+    for (spelling, kind) in &vault_props {
+        property_kinds.entry(spelling.clone()).or_insert(*kind);
     }
     for (_, row, _) in &matched {
         for property in &row.frontmatter {
@@ -680,6 +885,7 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
         total,
         available,
         shown,
+        offset: Some(start),
         page,
         page_size,
         has_more,
@@ -837,6 +1043,821 @@ pub(crate) fn compare_values(left: &Value, right: &Value, asc: bool) -> Ordering
     }
 }
 
+/// Evaluate a Base query and return a continuous `(offset, count)` viewport window
+/// without the legacy 200/500-row page cap.
+pub fn run_base_window(
+    vault: &Vault,
+    source: &str,
+    view_name: Option<&str>,
+    base_path: Option<&str>,
+    offset: usize,
+    count: usize,
+    search: Option<&str>,
+) -> Result<BaseResult, BaseError> {
+    let mut session = BaseQuerySession::new(vault, source, view_name, base_path, search)?;
+    session.window(offset, count)
+}
+
+fn hash_str(text: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut hasher);
+    hasher.finish()
+}
+
+fn note_fingerprint(vault: &Vault, path: &str, meta: &basalt_types::FileMetadata) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    0u8.hash(&mut hasher);
+    if let Some((mtime, ctime)) = vault.get_timestamps(path) {
+        mtime.hash(&mut hasher);
+        ctime.hash(&mut hasher);
+    }
+    if let Some(blob) = &meta.frontmatter {
+        blob.as_slice().hash(&mut hasher);
+    }
+    meta.tags.len().hash(&mut hasher);
+    meta.links.len().hash(&mut hasher);
+    meta.embeds.len().hash(&mut hasher);
+    meta.inline_fields.len().hash(&mut hasher);
+    meta.leaf_kind.hash(&mut hasher);
+    hasher.finish()
+}
+
+fn asset_fingerprint(vault: &Vault, asset: &basalt_types::asset::AssetInfo) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    1u8.hash(&mut hasher);
+    if let Some((mtime, ctime)) = vault.get_timestamps(&asset.path) {
+        mtime.hash(&mut hasher);
+        ctime.hash(&mut hasher);
+    }
+    asset.size_bytes.hash(&mut hasher);
+    asset.content_hash.hash(&mut hasher);
+    hasher.finish()
+}
+
+struct SessionCandidate {
+    row: PageRow,
+    fingerprint: u64,
+    leaf_kind: Option<basalt_types::DocumentKind>,
+    passes_filter: bool,
+    formula_values: Vec<(String, TypedValue)>,
+    sort_keys: Vec<TypedValue>,
+    search_values: Vec<String>,
+}
+
+struct CompiledStage1 {
+    config: BaseConfig,
+    formulas: FormulaSet,
+    formula_names: Vec<String>,
+    needs_backlinks: bool,
+    filter: Option<Expr>,
+    sort: Vec<(String, Expr, bool)>,
+}
+
+/// 4-stage cached `base query session` supporting incremental 1-file delta
+/// updates, lazy `file.backlinks`, and continuous `(offset, count)` windowing.
+pub struct BaseQuerySession {
+    source_hash: u64,
+    requested_view: Option<String>,
+    base_path: Option<String>,
+    search: Option<String>,
+    vault_revision: basalt_vault::VaultGraphRevision,
+    stage1: CompiledStage1,
+    this: PageRow,
+    candidates: Vec<SessionCandidate>,
+    path_index: HashMap<String, usize>,
+    vault_props: Vec<(String, ColumnKind)>,
+    vault_prop_idx: HashMap<String, usize>,
+    errors: Vec<BaseRowError>,
+    last_rebuilt_count: usize,
+    stage3_dirty: bool,
+    limited_indices: Vec<usize>,
+    total_matched: usize,
+    columns: Vec<BaseColumn>,
+    all_properties: Vec<String>,
+    property_kinds: BTreeMap<String, ColumnKind>,
+    groups: Vec<BaseGroup>,
+    grouped: Vec<(String, usize)>,
+    summaries: BTreeMap<String, TypedValue>,
+}
+
+impl BaseQuerySession {
+    /// Build a new `BaseQuerySession` for a `.base` source and vault snapshot.
+    pub fn new(
+        vault: &Vault,
+        source: &str,
+        view_name: Option<&str>,
+        base_path: Option<&str>,
+        search: Option<&str>,
+    ) -> Result<Self, BaseError> {
+        let stage1 = compile_stage1(source, view_name)?;
+        let mut session = Self {
+            source_hash: hash_str(source),
+            requested_view: view_name.map(str::to_string),
+            base_path: base_path.map(str::to_string),
+            search: search.map(str::to_string),
+            vault_revision: vault.graph_revision(),
+            stage1,
+            this: this_row(vault, base_path),
+            candidates: Vec::new(),
+            path_index: HashMap::new(),
+            vault_props: Vec::new(),
+            vault_prop_idx: HashMap::new(),
+            errors: Vec::new(),
+            last_rebuilt_count: 0,
+            stage3_dirty: true,
+            limited_indices: Vec::new(),
+            total_matched: 0,
+            columns: Vec::new(),
+            all_properties: Vec::new(),
+            property_kinds: BTreeMap::new(),
+            groups: Vec::new(),
+            grouped: Vec::new(),
+            summaries: BTreeMap::new(),
+        };
+        session.rebuild_all_candidates(vault);
+        Ok(session)
+    }
+
+    /// Number of candidate rows rebuilt on construction or the most recent sync/delta.
+    pub fn last_rebuilt_count(&self) -> usize {
+        self.last_rebuilt_count
+    }
+
+    /// Synchronize the session with the current `Vault` and query parameters,
+    /// rebuilding only changed files or skipping Stage 1 when only `search` changed.
+    pub fn sync_with_vault(
+        &mut self,
+        vault: &Vault,
+        source: &str,
+        view_name: Option<&str>,
+        base_path: Option<&str>,
+        search: Option<&str>,
+    ) -> Result<(), BaseError> {
+        self.last_rebuilt_count = 0;
+        let new_hash = hash_str(source);
+        let config_changed = new_hash != self.source_hash
+            || self.requested_view.as_deref() != view_name
+            || self.base_path.as_deref() != base_path;
+        let rev = vault.graph_revision();
+        let vault_changed = rev != self.vault_revision;
+
+        if config_changed {
+            let prev_backlinks = self.stage1.needs_backlinks;
+            self.stage1 = compile_stage1(source, view_name)?;
+            self.source_hash = new_hash;
+            self.requested_view = view_name.map(str::to_string);
+            self.base_path = base_path.map(str::to_string);
+            self.this = this_row(vault, base_path);
+            if !self.this.path.is_empty() {
+                self.this.backlinks = vault.backlink_sources(&self.this.path);
+            }
+            if !prev_backlinks && self.stage1.needs_backlinks {
+                let backlinks = vault.all_backlinks();
+                for candidate in &mut self.candidates {
+                    if let Some(sources) = backlinks.get(&candidate.row.path) {
+                        candidate.row.backlinks = sources.clone();
+                    }
+                }
+            }
+            if !vault_changed {
+                self.reevaluate_all_stage1();
+            }
+        }
+
+        if vault_changed {
+            self.sync_changed_candidates(vault, rev, config_changed);
+        }
+
+        if self.search.as_deref() != search {
+            self.search = search.map(str::to_string);
+            self.stage3_dirty = true;
+        }
+        Ok(())
+    }
+
+    /// Apply an incremental 1-file delta without scanning the rest of the vault.
+    pub fn apply_file_delta(&mut self, vault: &Vault, path: &str) -> Result<(), BaseError> {
+        self.last_rebuilt_count = 0;
+        if let Some(meta) = vault.metadata(path) {
+            let fp = note_fingerprint(vault, path, meta);
+            let mut row = build_page_row_full(vault, path, Some(meta))
+                .map_err(|e| BaseError::ViewNotFound(format!("row error for {path}: {e}")))?;
+            if self.stage1.needs_backlinks {
+                row.backlinks = vault.backlink_sources(path);
+            }
+            let candidate = evaluate_candidate(&self.stage1, &self.this, row, fp, meta.leaf_kind);
+            self.record_props(&candidate.row);
+            self.upsert_candidate(candidate);
+            self.last_rebuilt_count = 1;
+        } else if let Some(asset) = vault.asset_index.get(path) {
+            let fp = asset_fingerprint(vault, asset);
+            let mut row = build_page_row_full(vault, path, None)
+                .map_err(|e| BaseError::ViewNotFound(format!("row error for {path}: {e}")))?;
+            if self.stage1.needs_backlinks {
+                row.backlinks = vault.backlink_sources(path);
+            }
+            let leaf_kind = basalt_vault::classify_document(std::path::Path::new(path), None);
+            let candidate = evaluate_candidate(&self.stage1, &self.this, row, fp, leaf_kind);
+            self.record_props(&candidate.row);
+            self.upsert_candidate(candidate);
+            self.last_rebuilt_count = 1;
+        } else if let Some(idx) = self.path_index.remove(path) {
+            self.candidates.swap_remove(idx);
+            if idx < self.candidates.len() {
+                let moved_path = self.candidates[idx].row.path.clone();
+                self.path_index.insert(moved_path, idx);
+            }
+            self.last_rebuilt_count = 1;
+        }
+        self.vault_revision = vault.graph_revision();
+        self.stage3_dirty = true;
+        Ok(())
+    }
+
+    /// Serve a continuous `(offset, count)` viewport window over the evaluated result.
+    pub fn window(&mut self, offset: usize, count: usize) -> Result<BaseResult, BaseError> {
+        if self.stage3_dirty {
+            self.run_stage3()?;
+        }
+        let view = select_view(&self.stage1.config, self.requested_view.as_deref())?;
+        let effective_count = if count == 0 {
+            DEFAULT_PAGE_LIMIT
+        } else {
+            count
+        };
+        let page_rows = self.grouped.len();
+        let start = offset.min(page_rows);
+        let end = start.saturating_add(effective_count).min(page_rows);
+        let has_more = end < page_rows;
+        let limit = view.limit;
+        let available = self.limited_indices.len();
+        let truncated = limit > 0 && self.total_matched > limit;
+
+        let mut rows = Vec::with_capacity(end.saturating_sub(start));
+        for (group_id, candidate_idx) in &self.grouped[start..end] {
+            let cand = &self.candidates[*candidate_idx];
+            let scope = row_scope(&cand.formula_values);
+            let ctx = EvalCtx::PageWithThis {
+                page: &cand.row,
+                this: &self.this,
+            };
+            let mut cells = BTreeMap::new();
+            for column in &self.columns {
+                let val = eval_with_scope(&column.expr(), &ctx, &scope).to_typed();
+                cells.insert(column.id.clone(), val);
+            }
+            rows.push(BaseRow {
+                path: cand.row.path.clone(),
+                cells,
+                group: if view.group_by.is_some() {
+                    Some(group_id.clone())
+                } else {
+                    None
+                },
+                is_folder: None,
+                child_count: None,
+                preview_children: None,
+                leaf_kind: cand.leaf_kind,
+            });
+        }
+
+        let shown = rows.len();
+        let view_data = view
+            .data
+            .iter()
+            .filter_map(|(key, value)| key.as_str().map(|name| (name.to_string(), value.clone())))
+            .collect();
+        Ok(BaseResult {
+            view: view.name.clone(),
+            view_state: BaseViewState {
+                sort: view.sort.clone(),
+                group_by: view.group_by.clone(),
+                order: view.order.clone(),
+                limit: view.limit,
+                filters: view.filters.clone(),
+            },
+            view_type: view.view_type.clone(),
+            view_data,
+            views: self
+                .stage1
+                .config
+                .views()
+                .iter()
+                .map(|entry| entry.name.clone())
+                .collect(),
+            columns: self.columns.clone(),
+            all_properties: self.all_properties.clone(),
+            property_kinds: self.property_kinds.clone(),
+            base_backlinks: self.this.backlinks.len() as u32,
+            rows,
+            summaries: self.summaries.clone(),
+            groups: self.groups.clone(),
+            errors: self.errors.clone(),
+            total: self.total_matched,
+            available,
+            shown,
+            offset: Some(start),
+            page: start.checked_div(effective_count).unwrap_or(0),
+            page_size: effective_count,
+            has_more,
+            truncated,
+            backing_base_path: None,
+            folders_first: None,
+            manual_order: None,
+        })
+    }
+
+    fn rebuild_all_candidates(&mut self, vault: &Vault) {
+        self.candidates.clear();
+        self.path_index.clear();
+        self.vault_props.clear();
+        self.vault_prop_idx.clear();
+        self.errors.clear();
+        if !self.this.path.is_empty() {
+            self.this.backlinks = vault.backlink_sources(&self.this.path);
+        }
+        let backlinks = if self.stage1.needs_backlinks {
+            Some(vault.all_backlinks())
+        } else {
+            None
+        };
+        let mut note_paths = HashSet::new();
+        for (_id, path, meta) in vault.notes() {
+            note_paths.insert(path.to_string());
+            let fp = note_fingerprint(vault, path, meta);
+            match build_page_row_full(vault, path, Some(meta)) {
+                Ok(mut row) => {
+                    if let Some(bl) = &backlinks {
+                        if let Some(sources) = bl.get(path) {
+                            row.backlinks = sources.clone();
+                        }
+                    }
+                    let cand =
+                        evaluate_candidate(&self.stage1, &self.this, row, fp, meta.leaf_kind);
+                    self.record_props(&cand.row);
+                    self.upsert_candidate(cand);
+                }
+                Err(error) => self.errors.push(BaseRowError {
+                    path: path.to_string(),
+                    message: error.to_string(),
+                }),
+            }
+        }
+        for asset in vault.asset_index.iter() {
+            if note_paths.contains(&asset.path) {
+                continue;
+            }
+            let fp = asset_fingerprint(vault, asset);
+            match build_page_row_full(vault, &asset.path, None) {
+                Ok(mut row) => {
+                    if let Some(bl) = &backlinks {
+                        if let Some(sources) = bl.get(&asset.path) {
+                            row.backlinks = sources.clone();
+                        }
+                    }
+                    let leaf_kind =
+                        basalt_vault::classify_document(std::path::Path::new(&asset.path), None);
+                    let cand = evaluate_candidate(&self.stage1, &self.this, row, fp, leaf_kind);
+                    self.record_props(&cand.row);
+                    self.upsert_candidate(cand);
+                }
+                Err(error) => self.errors.push(BaseRowError {
+                    path: asset.path.clone(),
+                    message: error.to_string(),
+                }),
+            }
+        }
+        self.last_rebuilt_count = self.candidates.len();
+        self.stage3_dirty = true;
+    }
+
+    fn sync_changed_candidates(
+        &mut self,
+        vault: &Vault,
+        new_rev: basalt_vault::VaultGraphRevision,
+        reevaluate_existing: bool,
+    ) {
+        let links_changed = self.stage1.needs_backlinks
+            && new_rev.link_revision != self.vault_revision.link_revision;
+        let backlinks = if links_changed {
+            Some(vault.all_backlinks())
+        } else {
+            None
+        };
+        if !self.this.path.is_empty() && new_rev.link_revision != self.vault_revision.link_revision
+        {
+            self.this.backlinks = vault.backlink_sources(&self.this.path);
+        }
+
+        let mut live_paths = HashSet::with_capacity(self.candidates.len());
+        let mut rebuilt = 0usize;
+
+        for (_id, path, meta) in vault.notes() {
+            live_paths.insert(path.to_string());
+            let fp = note_fingerprint(vault, path, meta);
+            let existing_fp = self
+                .path_index
+                .get(path)
+                .map(|&idx| self.candidates[idx].fingerprint);
+            if existing_fp == Some(fp) && !links_changed && !reevaluate_existing {
+                continue;
+            }
+            if existing_fp == Some(fp) && !links_changed && reevaluate_existing {
+                let idx = self.path_index[path];
+                let row = std::mem::take(&mut self.candidates[idx].row);
+                let leaf_kind = self.candidates[idx].leaf_kind;
+                self.candidates[idx] =
+                    evaluate_candidate(&self.stage1, &self.this, row, fp, leaf_kind);
+                continue;
+            }
+            if let Ok(mut row) = build_page_row_full(vault, path, Some(meta)) {
+                if let Some(bl) = &backlinks {
+                    if let Some(sources) = bl.get(path) {
+                        row.backlinks = sources.clone();
+                    }
+                } else if self.stage1.needs_backlinks {
+                    row.backlinks = vault.backlink_sources(path);
+                }
+                let cand = evaluate_candidate(&self.stage1, &self.this, row, fp, meta.leaf_kind);
+                self.record_props(&cand.row);
+                self.upsert_candidate(cand);
+                rebuilt += 1;
+            }
+        }
+
+        for asset in vault.asset_index.iter() {
+            if live_paths.contains(&asset.path) {
+                continue;
+            }
+            live_paths.insert(asset.path.clone());
+            let fp = asset_fingerprint(vault, asset);
+            let existing_fp = self
+                .path_index
+                .get(&asset.path)
+                .map(|&idx| self.candidates[idx].fingerprint);
+            if existing_fp == Some(fp) && !links_changed && !reevaluate_existing {
+                continue;
+            }
+            if let Ok(mut row) = build_page_row_full(vault, &asset.path, None) {
+                if let Some(bl) = &backlinks {
+                    if let Some(sources) = bl.get(&asset.path) {
+                        row.backlinks = sources.clone();
+                    }
+                }
+                let leaf_kind =
+                    basalt_vault::classify_document(std::path::Path::new(&asset.path), None);
+                let cand = evaluate_candidate(&self.stage1, &self.this, row, fp, leaf_kind);
+                self.record_props(&cand.row);
+                self.upsert_candidate(cand);
+                rebuilt += 1;
+            }
+        }
+
+        let removed: Vec<String> = self
+            .path_index
+            .keys()
+            .filter(|p| !live_paths.contains(*p))
+            .cloned()
+            .collect();
+        for path in removed {
+            if let Some(idx) = self.path_index.remove(&path) {
+                self.candidates.swap_remove(idx);
+                if idx < self.candidates.len() {
+                    let moved = self.candidates[idx].row.path.clone();
+                    self.path_index.insert(moved, idx);
+                }
+                rebuilt += 1;
+            }
+        }
+
+        self.vault_revision = new_rev;
+        self.last_rebuilt_count = rebuilt;
+        if rebuilt > 0 || reevaluate_existing {
+            self.stage3_dirty = true;
+        }
+    }
+
+    fn reevaluate_all_stage1(&mut self) {
+        for cand in &mut self.candidates {
+            let row = std::mem::take(&mut cand.row);
+            let fp = cand.fingerprint;
+            let leaf_kind = cand.leaf_kind;
+            *cand = evaluate_candidate(&self.stage1, &self.this, row, fp, leaf_kind);
+        }
+        self.stage3_dirty = true;
+    }
+
+    fn upsert_candidate(&mut self, cand: SessionCandidate) {
+        let path = cand.row.path.clone();
+        if let Some(&idx) = self.path_index.get(&path) {
+            self.candidates[idx] = cand;
+        } else {
+            let idx = self.candidates.len();
+            self.path_index.insert(path, idx);
+            self.candidates.push(cand);
+        }
+    }
+
+    fn record_props(&mut self, row: &PageRow) {
+        for property in &row.frontmatter {
+            let lower = property.key.to_ascii_lowercase();
+            let kind = ColumnKind::of(&property.value);
+            if let Some(&idx) = self.vault_prop_idx.get(&lower) {
+                if self.vault_props[idx].1 == ColumnKind::Other && kind != ColumnKind::Other {
+                    self.vault_props[idx].1 = kind;
+                }
+            } else {
+                let idx = self.vault_props.len();
+                self.vault_prop_idx.insert(lower, idx);
+                self.vault_props.push((property.key.clone(), kind));
+            }
+        }
+    }
+
+    fn run_stage3(&mut self) -> Result<(), BaseError> {
+        let view = select_view(&self.stage1.config, self.requested_view.as_deref())?;
+        let tokens = search_tokens(self.search.as_deref());
+        let mut matched_indices: Vec<usize> = self
+            .candidates
+            .iter()
+            .enumerate()
+            .filter(|(_, cand)| {
+                if !cand.passes_filter {
+                    return false;
+                }
+                if let Some(tokens) = &tokens {
+                    tokens
+                        .iter()
+                        .all(|token| cand.search_values.iter().any(|v| v.contains(token)))
+                } else {
+                    true
+                }
+            })
+            .map(|(idx, _)| idx)
+            .collect();
+
+        let sort_specs = &self.stage1.sort;
+        let candidates = &self.candidates;
+        matched_indices.sort_by(|&a, &b| {
+            let left = &candidates[a];
+            let right = &candidates[b];
+            for (index, (_, _, asc)) in sort_specs.iter().enumerate() {
+                let ord = compare_values(
+                    &Value::from_typed(&left.sort_keys[index]),
+                    &Value::from_typed(&right.sort_keys[index]),
+                    *asc,
+                );
+                if ord != Ordering::Equal {
+                    return ord;
+                }
+            }
+            left.row.path.cmp(&right.row.path)
+        });
+
+        self.total_matched = matched_indices.len();
+        let available = if view.limit > 0 {
+            self.total_matched.min(view.limit)
+        } else {
+            self.total_matched
+        };
+        matched_indices.truncate(available);
+        self.limited_indices = matched_indices;
+
+        let limited_scopes: Vec<basalt_tables::Scope> = self
+            .limited_indices
+            .iter()
+            .map(|&idx| row_scope(&self.candidates[idx].formula_values))
+            .collect();
+        let limited_refs: Vec<(&PageRow, &basalt_tables::Scope)> = self
+            .limited_indices
+            .iter()
+            .zip(limited_scopes.iter())
+            .map(|(&idx, scope)| (&self.candidates[idx].row, scope))
+            .collect();
+
+        let (groups, grouped_rel) = if let Some(group_by) = &view.group_by {
+            crate::groups::group_matched_rows(
+                &limited_refs,
+                group_by,
+                view.group_order.as_ref(),
+                &self.this,
+            )?
+        } else {
+            (
+                Vec::new(),
+                (0..self.limited_indices.len())
+                    .map(|i| (String::new(), i))
+                    .collect(),
+            )
+        };
+        self.groups = groups;
+        self.grouped = grouped_rel
+            .into_iter()
+            .map(|(gid, rel_idx)| (gid, self.limited_indices[rel_idx]))
+            .collect();
+
+        let (mut columns, mut all_properties) = infer_columns(
+            &self.stage1.config,
+            view.order.as_ref(),
+            self.limited_indices
+                .iter()
+                .map(|&idx| &self.candidates[idx].row),
+        );
+        for (spelling, kind) in &self.vault_props {
+            if spelling.eq_ignore_ascii_case("file.name") {
+                continue;
+            }
+            if !all_properties
+                .iter()
+                .any(|existing| existing.eq_ignore_ascii_case(spelling))
+            {
+                all_properties.push(spelling.clone());
+            }
+            if view
+                .order
+                .as_ref()
+                .is_some_and(|order| order.iter().any(|entry| entry == spelling))
+                && !columns.iter().any(|col| col.id == *spelling)
+            {
+                let lower = spelling.to_ascii_lowercase();
+                let name = self
+                    .stage1
+                    .config
+                    .display_name(spelling)
+                    .or_else(|| self.stage1.config.display_name(&lower))
+                    .unwrap_or(spelling)
+                    .to_string();
+                columns.push(BaseColumn {
+                    id: spelling.clone(),
+                    name,
+                    kind: *kind,
+                });
+            }
+        }
+        for name in self.stage1.formulas.names() {
+            let id = format!("formula.{name}");
+            if all_properties.contains(&id) {
+                continue;
+            }
+            all_properties.push(id.clone());
+            if view
+                .order
+                .as_ref()
+                .is_some_and(|order| order.iter().any(|entry| entry == &id))
+            {
+                let label = self
+                    .stage1
+                    .config
+                    .display_name(&id)
+                    .unwrap_or(name)
+                    .to_string();
+                columns.push(BaseColumn {
+                    id,
+                    name: label,
+                    kind: ColumnKind::Other,
+                });
+            }
+        }
+        crate::columns::apply_order(&mut columns, view.order.as_ref());
+
+        let mut property_kinds = BTreeMap::new();
+        for (id, kind) in crate::columns::FILE_PROPERTIES {
+            property_kinds.insert((*id).to_string(), *kind);
+        }
+        for (spelling, kind) in &self.vault_props {
+            property_kinds.entry(spelling.clone()).or_insert(*kind);
+        }
+        for col in &mut columns {
+            if col.kind == ColumnKind::Other {
+                if let Some(kind) = property_kinds.get(&col.id) {
+                    col.kind = *kind;
+                }
+            }
+        }
+        self.property_kinds = property_kinds;
+        self.summaries = crate::summaries::compute_summaries_rows(
+            &self.stage1.config,
+            &view.summaries,
+            &columns,
+            &limited_refs,
+            &self.this,
+        )?;
+        self.columns = columns;
+        self.all_properties = all_properties;
+        self.stage3_dirty = false;
+        Ok(())
+    }
+}
+
+fn compile_stage1(source: &str, view_name: Option<&str>) -> Result<CompiledStage1, BaseError> {
+    let config = BaseConfig::parse(source)?;
+    let formulas = FormulaSet::compile(config.formulas())?;
+    let view = select_view(&config, view_name)?;
+    if !is_supported_view_type(&view.view_type) {
+        return Err(BaseError::UnsupportedViewType(
+            view.name.clone(),
+            view.view_type.clone(),
+        ));
+    }
+    let needs_backlinks = view_references_backlinks(&config, view);
+    let filter = match (config.global_filters(), view.filters.as_ref()) {
+        (Some(global), Some(local)) => Some(Expr::And(
+            Box::new(lower_filter(global)?),
+            Box::new(lower_filter(local)?),
+        )),
+        (Some(global), None) => Some(lower_filter(global)?),
+        (None, Some(local)) => Some(lower_filter(local)?),
+        (None, None) => None,
+    };
+    let sort = if view.sort.is_empty() {
+        vec![(
+            "file.name".to_string(),
+            lower_expression("file.name")?,
+            true,
+        )]
+    } else {
+        view.sort
+            .iter()
+            .map(|entry| {
+                let asc = matches!(entry.direction, SortDirection::Asc);
+                Ok((
+                    entry.property.clone(),
+                    lower_expression(&entry.property)?,
+                    asc,
+                ))
+            })
+            .collect::<Result<Vec<_>, BaseError>>()?
+    };
+    let formula_names = formulas.names().map(str::to_string).collect();
+    Ok(CompiledStage1 {
+        config,
+        formulas,
+        formula_names,
+        needs_backlinks,
+        filter,
+        sort,
+    })
+}
+
+fn row_scope(formula_values: &[(String, TypedValue)]) -> basalt_tables::Scope {
+    if formula_values.is_empty() {
+        return basalt_tables::Scope::default();
+    }
+    let names: Vec<String> = formula_values.iter().map(|(k, _)| k.clone()).collect();
+    let vals: Vec<Value> = formula_values
+        .iter()
+        .map(|(_, v)| Value::from_typed(v))
+        .collect();
+    basalt_tables::Scope::bind(&basalt_tables::Scope::default(), &names, &vals)
+}
+
+fn evaluate_candidate(
+    stage1: &CompiledStage1,
+    this: &PageRow,
+    row: PageRow,
+    fingerprint: u64,
+    leaf_kind: Option<basalt_types::DocumentKind>,
+) -> SessionCandidate {
+    let ctx = EvalCtx::PageWithThis { page: &row, this };
+    let scope = stage1.formulas.scope(&ctx);
+    let passes_filter = stage1
+        .filter
+        .as_ref()
+        .is_none_or(|expr| eval_with_scope(expr, &ctx, &scope).truthy());
+    let (formula_values, sort_keys, search_values) = if passes_filter {
+        let fvals: Vec<(String, TypedValue)> = stage1
+            .formula_names
+            .iter()
+            .filter_map(|name| {
+                scope
+                    .get(name)
+                    .map(|v| (name.clone(), v.clone().to_typed()))
+            })
+            .collect();
+        let keys = stage1
+            .sort
+            .iter()
+            .map(|(_, expr, _)| eval_with_scope(expr, &ctx, &scope).to_typed())
+            .collect();
+        let search_vals = searchable_values(&row, &scope, &stage1.formula_names);
+        (fvals, keys, search_vals)
+    } else {
+        (Vec::new(), Vec::new(), Vec::new())
+    };
+    SessionCandidate {
+        row,
+        fingerprint,
+        leaf_kind,
+        passes_filter,
+        formula_values,
+        sort_keys,
+        search_values,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -912,16 +1933,7 @@ mod tests {
     #[test]
     fn search_finds_rows_outside_the_current_page() {
         let vault = vault();
-        let result = run_base_with_search(
-            &vault,
-            SOURCE,
-            None,
-            None,
-            0,
-            1,
-            Some("beta"),
-        )
-        .unwrap();
+        let result = run_base_with_search(&vault, SOURCE, None, None, 0, 1, Some("beta")).unwrap();
         assert_eq!(result.total, 1);
         assert_eq!(result.shown, 1);
         assert_eq!(result.rows[0].path, "notes/beta.md");
@@ -931,11 +1943,10 @@ mod tests {
     #[test]
     fn search_tokens_cannot_span_property_boundaries() {
         let vault = vault();
-        let joined = run_base_with_search(&vault, SOURCE, None, None, 0, 10, Some("done5"))
-            .unwrap();
+        let joined =
+            run_base_with_search(&vault, SOURCE, None, None, 0, 10, Some("done5")).unwrap();
         assert_eq!(joined.total, 0);
-        let single = run_base_with_search(&vault, SOURCE, None, None, 0, 10, Some("done"))
-            .unwrap();
+        let single = run_base_with_search(&vault, SOURCE, None, None, 0, 10, Some("done")).unwrap();
         assert_eq!(single.total, 1);
     }
 
@@ -943,8 +1954,7 @@ mod tests {
     fn search_folds_accents() {
         let mut vault = vault();
         vault.add_note("notes/cafe.md", "---\ntitle: café\n---\nCafé notes");
-        let result = run_base_with_search(&vault, SOURCE, None, None, 0, 10, Some("cafe"))
-            .unwrap();
+        let result = run_base_with_search(&vault, SOURCE, None, None, 0, 10, Some("cafe")).unwrap();
         assert!(result.rows.iter().any(|row| row.path == "notes/cafe.md"));
     }
 
@@ -1007,7 +2017,10 @@ mod tests {
             "views:\n  - name: Table\n    type: table\n    order: [file.name, file.ctime]\n";
         let result = run_base(&vault, source, None, None, 0, 500).unwrap();
         assert!(result.all_properties.iter().any(|id| id == "file.ctime"));
-        let column = result.columns.iter().find(|column| column.id == "file.ctime");
+        let column = result
+            .columns
+            .iter()
+            .find(|column| column.id == "file.ctime");
         assert!(column.is_some(), "file.ctime must be addable as a column");
         assert!(
             result.rows[0]
@@ -1030,7 +2043,9 @@ mod tests {
         let result = run_base(&vault, source, None, None, 0, 500).unwrap();
         let cells = &result.rows[0].cells;
         assert!(
-            cells.get("created_at").is_some_and(|v| !matches!(v, TypedValue::Null)),
+            cells
+                .get("created_at")
+                .is_some_and(|v| !matches!(v, TypedValue::Null)),
             "created_at must not be empty, got {cells:?}"
         );
     }
@@ -1119,13 +2134,42 @@ mod tests {
         let vault = vault();
         let source = "formulas:\n  f: if(rating >= 3, \"high\", \"low\")\n  t: rating.toFixed(2)\n  e: escapeHTML(\"<b>\")\n  z: isEmpty(rating)\nviews:\n  - name: Table\n    type: table\n    order: [file.name, formula.f, formula.t, formula.e, formula.z]\n";
         let result = run_base(&vault, source, None, None, 0, 500).unwrap();
-        let alpha = result.rows.iter().find(|row| row.path == "notes/alpha.md").unwrap();
-        assert_eq!(alpha.cells.get("formula.f"), Some(&TypedValue::Text { value: "high".into() }));
-        assert_eq!(alpha.cells.get("formula.t"), Some(&TypedValue::Text { value: "3.00".into() }));
-        assert_eq!(alpha.cells.get("formula.e"), Some(&TypedValue::Text { value: "&lt;b&gt;".into() }));
-        assert_eq!(alpha.cells.get("formula.z"), Some(&TypedValue::Checkbox { value: false }));
-        let beta = result.rows.iter().find(|row| row.path == "notes/beta.md").unwrap();
-        assert_eq!(beta.cells.get("formula.z"), Some(&TypedValue::Checkbox { value: true }));
+        let alpha = result
+            .rows
+            .iter()
+            .find(|row| row.path == "notes/alpha.md")
+            .unwrap();
+        assert_eq!(
+            alpha.cells.get("formula.f"),
+            Some(&TypedValue::Text {
+                value: "high".into()
+            })
+        );
+        assert_eq!(
+            alpha.cells.get("formula.t"),
+            Some(&TypedValue::Text {
+                value: "3.00".into()
+            })
+        );
+        assert_eq!(
+            alpha.cells.get("formula.e"),
+            Some(&TypedValue::Text {
+                value: "&lt;b&gt;".into()
+            })
+        );
+        assert_eq!(
+            alpha.cells.get("formula.z"),
+            Some(&TypedValue::Checkbox { value: false })
+        );
+        let beta = result
+            .rows
+            .iter()
+            .find(|row| row.path == "notes/beta.md")
+            .unwrap();
+        assert_eq!(
+            beta.cells.get("formula.z"),
+            Some(&TypedValue::Checkbox { value: true })
+        );
     }
 
     #[test]
@@ -1196,7 +2240,11 @@ mod tests {
         let source = "formulas:\n  score: rating * 2\nviews:\n  - name: Table\n    type: table\n    order: [file.name, formula.score]\n";
         let result = run_base(&vault, source, None, None, 0, 500).unwrap();
         let ids: Vec<_> = result.columns.iter().map(|c| c.id.as_str()).collect();
-        assert_eq!(ids, ["file.name", "formula.score"], "view order is authoritative");
+        assert_eq!(
+            ids,
+            ["file.name", "formula.score"],
+            "view order is authoritative"
+        );
         let column = result
             .columns
             .iter()
@@ -1379,5 +2427,162 @@ mod tests {
         let result = run_base(&vault, source, None, None, 0, 10).unwrap();
         let ids: Vec<_> = result.columns.iter().map(|c| c.id.as_str()).collect();
         assert_eq!(ids, ["file.name", "status", "rating", "tags"]);
+    }
+
+    #[test]
+    fn all_14_file_properties_and_vault_catalog_survive_zero_match_filter() {
+        let vault = vault();
+        let source = "views:\n  - name: Table\n    type: table\n    filters: 'status == \"does-not-exist\"'\n";
+        let result = run_base(&vault, source, None, None, 0, 50).unwrap();
+        assert_eq!(result.total, 0);
+
+        for prop in [
+            "file.file",
+            "file.name",
+            "file.basename",
+            "file.fullname",
+            "file.path",
+            "file.folder",
+            "file.ext",
+            "file.ctime",
+            "file.mtime",
+            "file.size",
+            "file.links",
+            "file.backlinks",
+            "file.embeds",
+            "file.tags",
+        ] {
+            assert!(
+                result.all_properties.iter().any(|id| id == prop),
+                "missing built-in property {prop} in {:?}",
+                result.all_properties
+            );
+        }
+        assert!(
+            result.all_properties.iter().any(|id| id == "status"),
+            "vault frontmatter property `status` must remain in catalog on 0-match filter"
+        );
+        assert!(
+            result.all_properties.iter().any(|id| id == "rating"),
+            "vault frontmatter property `rating` must remain in catalog on 0-match filter"
+        );
+        assert_eq!(
+            result.property_kinds.get("rating"),
+            Some(&ColumnKind::Number)
+        );
+        assert_eq!(result.property_kinds.get("status"), Some(&ColumnKind::Text));
+    }
+
+    #[test]
+    fn lazy_backlinks_detects_references_across_stages() {
+        let plain = BaseConfig::parse(
+            "views:\n  - name: T\n    type: cards\n    order: [file.name, status]\n",
+        )
+        .unwrap();
+        assert!(!view_references_backlinks(
+            &plain,
+            plain.views().first().unwrap()
+        ));
+
+        let in_order = BaseConfig::parse(
+            "views:\n  - name: T\n    type: table\n    order: [file.name, file.backlinks]\n",
+        )
+        .unwrap();
+        assert!(view_references_backlinks(
+            &in_order,
+            in_order.views().first().unwrap()
+        ));
+
+        let in_filter = BaseConfig::parse(
+            "views:\n  - name: T\n    type: table\n    filters: 'file.backlinks.length > 0'\n",
+        )
+        .unwrap();
+        assert!(view_references_backlinks(
+            &in_filter,
+            in_filter.views().first().unwrap()
+        ));
+
+        let in_formula = BaseConfig::parse(
+            "formulas:\n  cnt: file.backlinks.length\nviews:\n  - name: T\n    type: table\n",
+        )
+        .unwrap();
+        assert!(view_references_backlinks(
+            &in_formula,
+            in_formula.views().first().unwrap()
+        ));
+
+        let in_sort = BaseConfig::parse("views:\n  - name: T\n    type: table\n    sort:\n      - property: file.backlinks\n        direction: DESC\n").unwrap();
+        assert!(view_references_backlinks(
+            &in_sort,
+            in_sort.views().first().unwrap()
+        ));
+    }
+
+    #[test]
+    fn query_session_serves_continuous_windows_beyond_200_rows() {
+        let mut vault = Vault::new();
+        vault.begin_note_batch();
+        for i in 0..650 {
+            vault.add_note(
+                &format!("notes/n-{i:04}.md"),
+                &format!("---\nidx: {i}\n---\n# Note {i}"),
+            );
+        }
+        vault.end_note_batch();
+
+        let source = "views:\n  - name: Cards\n    type: cards\n    order: [file.name, idx]\n";
+        let mut session = BaseQuerySession::new(&vault, source, None, None, None).unwrap();
+
+        let full = session.window(0, 650).unwrap();
+        assert_eq!(full.total, 650);
+        assert_eq!(full.available, 650);
+        assert_eq!(full.shown, 650);
+        assert_eq!(full.rows.len(), 650);
+        assert!(!full.has_more);
+
+        let mid = session.window(250, 120).unwrap();
+        assert_eq!(mid.total, 650);
+        assert_eq!(mid.shown, 120);
+        assert_eq!(mid.offset, Some(250));
+        assert_eq!(mid.rows[0].path, "notes/n-0250.md");
+        assert_eq!(mid.rows[119].path, "notes/n-0369.md");
+        assert!(mid.has_more);
+    }
+
+    #[test]
+    fn query_session_updates_single_file_delta_and_search_incrementally() {
+        let mut vault = vault();
+        let source = "views:\n  - name: Cards\n    type: cards\n    order: [file.name, status]\n";
+        let mut session = BaseQuerySession::new(&vault, source, None, None, None).unwrap();
+        assert_eq!(session.last_rebuilt_count(), 3);
+
+        // Search change only: 0 rows rebuilt.
+        session
+            .sync_with_vault(&vault, source, None, None, Some("done"))
+            .unwrap();
+        assert_eq!(session.last_rebuilt_count(), 0);
+        let searched = session.window(0, 50).unwrap();
+        assert_eq!(searched.total, 1);
+        assert_eq!(searched.rows[0].path, "notes/alpha.md");
+
+        // Clear search, then edit one note in Vault: only 1 row rebuilt.
+        vault.add_note("notes/beta.md", "---\nstatus: done\n---\n# Beta");
+        session
+            .sync_with_vault(&vault, source, None, None, None)
+            .unwrap();
+        assert_eq!(session.last_rebuilt_count(), 1);
+
+        session
+            .sync_with_vault(&vault, source, None, None, Some("done"))
+            .unwrap();
+        let after_edit = session.window(0, 50).unwrap();
+        assert_eq!(after_edit.total, 2);
+
+        // Explicit 1-file delta on delete.
+        vault.remove_note("notes/alpha.md");
+        session.apply_file_delta(&vault, "notes/alpha.md").unwrap();
+        let after_delete = session.window(0, 50).unwrap();
+        assert_eq!(after_delete.total, 1);
+        assert_eq!(after_delete.rows[0].path, "notes/beta.md");
     }
 }

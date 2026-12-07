@@ -15,8 +15,8 @@ use crate::folder_state::{
     FolderBaseEvaluation, FolderBaseSort, FolderBaseState, FolderSortDirection,
 };
 use crate::query::{
-    evaluate_base, this_row, BaseError, BaseResult, BaseRowError, CandidateRow,
-    FolderCandidateSummary,
+    evaluate_base, evaluate_base_window, this_row, BaseError, BaseResult, BaseRowError,
+    CandidateRow, FolderCandidateSummary,
 };
 
 #[cfg(test)]
@@ -102,6 +102,73 @@ pub fn run_folder_base_with_state(
     folder_state: Option<&FolderBaseState>,
     subfolder_states: &HashMap<String, FolderBaseState>,
 ) -> Result<FolderBaseEvaluation, BaseError> {
+    run_folder_base_inner(
+        vault,
+        vault_root,
+        folder_path,
+        source,
+        exclude_path,
+        backing_base_path,
+        view_name,
+        page,
+        page_size,
+        false,
+        search,
+        folder_state,
+        subfolder_states,
+    )
+}
+
+/// Evaluate a `folder base` with continuous `(offset, count)` windowing and no
+/// 200/500-row page cap.
+#[allow(clippy::too_many_arguments)]
+pub fn run_folder_base_window(
+    vault: &Vault,
+    vault_root: Option<&Path>,
+    folder_path: &str,
+    source: Option<&str>,
+    exclude_path: Option<&str>,
+    backing_base_path: Option<&str>,
+    view_name: Option<&str>,
+    offset: usize,
+    count: usize,
+    search: Option<&str>,
+    folder_state: Option<&FolderBaseState>,
+    subfolder_states: &HashMap<String, FolderBaseState>,
+) -> Result<FolderBaseEvaluation, BaseError> {
+    run_folder_base_inner(
+        vault,
+        vault_root,
+        folder_path,
+        source,
+        exclude_path,
+        backing_base_path,
+        view_name,
+        offset,
+        count,
+        true,
+        search,
+        folder_state,
+        subfolder_states,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_folder_base_inner(
+    vault: &Vault,
+    vault_root: Option<&Path>,
+    folder_path: &str,
+    source: Option<&str>,
+    exclude_path: Option<&str>,
+    backing_base_path: Option<&str>,
+    view_name: Option<&str>,
+    offset_or_page: usize,
+    count_or_page_size: usize,
+    is_window: bool,
+    search: Option<&str>,
+    folder_state: Option<&FolderBaseState>,
+    subfolder_states: &HashMap<String, FolderBaseState>,
+) -> Result<FolderBaseEvaluation, BaseError> {
     let normalized = normalize_folder_path(folder_path);
     let effective_source = source.unwrap_or(DEFAULT_FOLDER_BASE);
     let mut this = this_row(vault, backing_base_path);
@@ -121,21 +188,35 @@ pub fn run_folder_base_with_state(
         include_backlinks,
     );
 
-    let (effective_state, pruned_manual_order) =
-        prune_folder_state(folder_state, &candidates);
+    let (effective_state, pruned_manual_order) = prune_folder_state(folder_state, &candidates);
 
-    let result = evaluate_base(
-        effective_source,
-        view_name,
-        this,
-        candidates,
-        errors,
-        page,
-        page_size,
-        search,
-        backing_base_path.map(str::to_string),
-        Some(&effective_state),
-    )?;
+    let result = if is_window {
+        evaluate_base_window(
+            effective_source,
+            view_name,
+            this,
+            candidates,
+            errors,
+            offset_or_page,
+            count_or_page_size,
+            search,
+            backing_base_path.map(str::to_string),
+            Some(&effective_state),
+        )?
+    } else {
+        evaluate_base(
+            effective_source,
+            view_name,
+            this,
+            candidates,
+            errors,
+            offset_or_page,
+            count_or_page_size,
+            search,
+            backing_base_path.map(str::to_string),
+            Some(&effective_state),
+        )?
+    };
     Ok(FolderBaseEvaluation {
         result,
         pruned_manual_order,
@@ -154,11 +235,7 @@ struct SubdirContents {
     subdirs: HashSet<String>,
 }
 
-fn record_subdir_entry(
-    subdirs: &mut BTreeMap<String, SubdirContents>,
-    path: &str,
-    prefix: &str,
-) {
+fn record_subdir_entry(subdirs: &mut BTreeMap<String, SubdirContents>, path: &str, prefix: &str) {
     let Some(rest) = (if prefix.is_empty() {
         Some(path)
     } else {
@@ -191,10 +268,7 @@ fn record_subdir_entry(
         return;
     }
     let self_base_len = dir_name.len() + ".base".len();
-    if tail.len() == self_base_len
-        && tail.starts_with(dir_name)
-        && tail.ends_with(".base")
-    {
+    if tail.len() == self_base_len && tail.starts_with(dir_name) && tail.ends_with(".base") {
         return;
     }
     entry.files.push(path.to_string());
@@ -306,8 +380,11 @@ fn collect_folder_candidates(
     }
 
     if include_backlinks && !candidates.is_empty() {
-        let backlinks =
-            vault.backlinks_for_paths(candidates.iter().map(|candidate| candidate.row.path.as_str()));
+        let backlinks = vault.backlinks_for_paths(
+            candidates
+                .iter()
+                .map(|candidate| candidate.row.path.as_str()),
+        );
         for candidate in &mut candidates {
             if let Some(sources) = backlinks.get(&candidate.row.path) {
                 candidate.row.backlinks = sources.clone();
@@ -361,7 +438,11 @@ fn ext_of(path: &str) -> &str {
         .unwrap_or("")
 }
 
-fn file_timestamps(path: &str, vault: &Vault, vault_root: Option<&Path>) -> (Option<u64>, Option<u64>) {
+fn file_timestamps(
+    path: &str,
+    vault: &Vault,
+    vault_root: Option<&Path>,
+) -> (Option<u64>, Option<u64>) {
     if let Some((mtime, ctime)) = vault.get_timestamps(path) {
         if mtime.is_some() || ctime.is_some() {
             return (mtime, ctime);
@@ -417,13 +498,21 @@ fn sort_preview_files(
                     title_of(b),
                     child_name_of(b),
                 );
-                if asc { cmp } else { cmp.reverse() }
+                if asc {
+                    cmp
+                } else {
+                    cmp.reverse()
+                }
             });
         }
         "file.ext" => {
             files.sort_by(|a, b| {
                 let cmp = natural_cmp(ext_of(a), ext_of(b)).then_with(|| natural_cmp(a, b));
-                if asc { cmp } else { cmp.reverse() }
+                if asc {
+                    cmp
+                } else {
+                    cmp.reverse()
+                }
             });
         }
         "file.mtime" | "file.ctime" => {

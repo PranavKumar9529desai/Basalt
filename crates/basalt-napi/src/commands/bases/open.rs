@@ -9,5 +9,6 @@ use super::resolve_base_path;
 /// the raw YAML source so unknown keys and key order survive untouched.
 pub fn open_base(path: String, state: &AppState) -> AppResult<String> {
     let abs = resolve_base_path(&path, &state)?;
-    std::fs::read_to_string(&abs).map_err(|e| AppError::Io(format!("failed to read base file: {e}")))
+    std::fs::read_to_string(&abs)
+        .map_err(|e| AppError::Io(format!("failed to read base file: {e}")))
 }

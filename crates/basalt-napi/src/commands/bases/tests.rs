@@ -5,7 +5,10 @@ use crate::{app_state::AppState, core::session::VaultSession};
 
 fn temp_vault() -> (std::path::PathBuf, AppState) {
     use std::time::{SystemTime, UNIX_EPOCH};
-    let n = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+    let n = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
     let root = std::env::temp_dir().join(format!("basalt-bases-test-{n}"));
     std::fs::create_dir_all(&root).unwrap();
     std::fs::write(root.join("alpha.md"), "---\nstatus: done\n---\n# Alpha").unwrap();
@@ -36,7 +39,10 @@ fn temp_vault_create_open_save_query_flow() {
     // Unknown keys and comments survive a save untouched.
     let edited = "# keep me\nfutureKey: yes\nviews:\n  - name: Table\n    type: table\n";
     save_base(created.path.clone(), edited.to_string(), &state).expect("save");
-    assert_eq!(std::fs::read_to_string(root.join("Untitled.base")).unwrap(), edited);
+    assert_eq!(
+        std::fs::read_to_string(root.join("Untitled.base")).unwrap(),
+        edited
+    );
 
     // The asset index knows about the .base file, and it is never a note.
     let session = state.session().unwrap();
@@ -45,21 +51,33 @@ fn temp_vault_create_open_save_query_flow() {
     assert!(vault.metadata("Untitled.base").is_none());
     drop(vault);
 
-    let result = run_base(created.path.clone(), None, Some(0), Some(10), None, &state).expect("query");
-    assert_eq!(result.total, 3, "two notes plus the .base asset are all rows");
+    let result =
+        run_base(created.path.clone(), None, Some(0), Some(10), None, &state).expect("query");
+    assert_eq!(
+        result.total, 3,
+        "two notes plus the .base asset are all rows"
+    );
     assert_eq!(result.view, "Table");
     assert_eq!(result.shown, 3);
 }
 
 #[test]
+fn create_base_defaults_to_cards_layout() {
+    let (_root, state) = temp_vault();
+    let created = create_base(None, &state).expect("create");
+    let source = open_base(created.path.clone(), &state).expect("open");
+    assert!(
+        source.contains("type: cards"),
+        "expected default .base to use cards layout, got:\n{source}"
+    );
+    let result = run_base(created.path, None, Some(0), Some(10), None, &state).expect("query");
+    assert_eq!(result.view_type, "cards");
+}
+
+#[test]
 fn save_base_rejects_invalid_yaml_without_writing() {
     let (_root, state) = temp_vault();
-    let err = save_base(
-        "bad.base".to_string(),
-        "views: [oops".to_string(),
-        &state,
-    )
-    .unwrap_err();
+    let err = save_base("bad.base".to_string(), "views: [oops".to_string(), &state).unwrap_err();
     assert!(matches!(err, AppError::Validation(_)));
 }
 
@@ -110,14 +128,18 @@ fn moving_a_base_updates_the_asset_index_and_stays_out_of_the_note_cache() {
         .unwrap_or_else(|| {
             panic!(
                 "moved asset missing; have {:?}",
-                vault.asset_index.all().iter().map(|a| a.path.clone()).collect::<Vec<_>>()
+                vault
+                    .asset_index
+                    .all()
+                    .iter()
+                    .map(|a| a.path.clone())
+                    .collect::<Vec<_>>()
             )
         });
     assert_eq!(moved.file_name, "Untitled.base");
     assert!(vault.asset_index.get("Untitled.base").is_none());
     assert!(vault.metadata("archive/Untitled.base").is_none());
 }
-
 
 #[test]
 fn patch_base_writes_through_the_asset_choke_point() {
@@ -127,17 +149,19 @@ fn patch_base_writes_through_the_asset_choke_point() {
         r#"{"limit":1,"sort":[{"property":"file.name","direction":"DESC"}],"order":["status"]}"#,
     )
     .unwrap();
-    let saved = patch_base(
-        created.path.clone(),
-        patch,
-        &state,
-    )
-    .unwrap();
+    let saved = patch_base(created.path.clone(), patch, &state).unwrap();
     assert!(saved.saved);
     let source = std::fs::read_to_string(root.join("Untitled.base")).unwrap();
     assert!(source.contains("limit: 1"));
     assert!(source.contains("direction: DESC"));
-    assert!(state.session().unwrap().vault.read().asset_index.get("Untitled.base").is_some());
+    assert!(state
+        .session()
+        .unwrap()
+        .vault
+        .read()
+        .asset_index
+        .get("Untitled.base")
+        .is_some());
 }
 
 #[test]
@@ -147,17 +171,21 @@ fn create_base_item_applies_filter_derived_frontmatter() {
     let source = "views:\n  - name: Table\n    type: table\n    filters:\n      and:\n        - 'status == \"done\"'\n        - 'file.hasProperty(\"priority\")'\n";
     save_base(created.path.clone(), source.to_string(), &state).unwrap();
 
-    let item = create_base_item(
-        created.path.clone(),
-        None,
-        &state,
-    )
-    .unwrap();
-    assert!(item.matched, "derived frontmatter should satisfy the view filter");
+    let item = create_base_item(created.path.clone(), None, &state).unwrap();
+    assert!(
+        item.matched,
+        "derived frontmatter should satisfy the view filter"
+    );
     let content = std::fs::read_to_string(root.join(&item.path)).unwrap();
     assert!(content.contains("status: done"), "{content}");
     assert!(content.contains("priority:"), "{content}");
-    assert!(state.session().unwrap().vault.read().metadata(&item.path).is_some());
+    assert!(state
+        .session()
+        .unwrap()
+        .vault
+        .read()
+        .metadata(&item.path)
+        .is_some());
 }
 
 #[test]
@@ -213,7 +241,9 @@ fn run_base_with_folder_uri_loads_existing_folder_base_and_excludes_self() {
         let session = state.session().unwrap();
         let mut vault = session.vault.write();
         vault.add_note("projects/one.md", "# One");
-        if let Some(info) = basalt_vault::build_asset_info(&root.join("projects/projects.base"), &root) {
+        if let Some(info) =
+            basalt_vault::build_asset_info(&root.join("projects/projects.base"), &root)
+        {
             vault.upsert_asset(info);
         }
     }
@@ -293,30 +323,33 @@ fn folder_base_workspacedb_persistence_preview_reset_and_explicit_export() {
     }
 
     // Persist customization on root (`folder://`), `projects`, and `projects/sub` without writing any .base files.
-    let root_patch: crate::workspace::FolderBaseStatePatch = serde_json::from_value(serde_json::json!({
-        "path": "folder://",
-        "view_type": "list",
-        "folders_first": false,
-        "sort": [{ "property": "manual", "direction": "asc" }],
-        "manual_order": ["beta.md", "projects", "alpha.md"],
-    }))
-    .unwrap();
+    let root_patch: crate::workspace::FolderBaseStatePatch =
+        serde_json::from_value(serde_json::json!({
+            "path": "folder://",
+            "view_type": "list",
+            "folders_first": false,
+            "sort": [{ "property": "manual", "direction": "asc" }],
+            "manual_order": ["beta.md", "projects", "alpha.md"],
+        }))
+        .unwrap();
     patch_folder_base(root_patch, &state).expect("patch root");
 
-    let sub_patch: crate::workspace::FolderBaseStatePatch = serde_json::from_value(serde_json::json!({
-        "path": "projects/sub",
-        "sort": [{ "property": "manual", "direction": "asc" }],
-        "manual_order": ["z.md", "missing.md", "a.md"],
-    }))
-    .unwrap();
+    let sub_patch: crate::workspace::FolderBaseStatePatch =
+        serde_json::from_value(serde_json::json!({
+            "path": "projects/sub",
+            "sort": [{ "property": "manual", "direction": "asc" }],
+            "manual_order": ["z.md", "missing.md", "a.md"],
+        }))
+        .unwrap();
     patch_folder_base(sub_patch, &state).expect("patch sub");
 
-    let proj_patch: crate::workspace::FolderBaseStatePatch = serde_json::from_value(serde_json::json!({
-        "path": "projects",
-        "sort": [{ "property": "manual", "direction": "asc" }],
-        "manual_order": ["two.md", "gone.md", "sub"],
-    }))
-    .unwrap();
+    let proj_patch: crate::workspace::FolderBaseStatePatch =
+        serde_json::from_value(serde_json::json!({
+            "path": "projects",
+            "sort": [{ "property": "manual", "direction": "asc" }],
+            "manual_order": ["two.md", "gone.md", "sub"],
+        }))
+        .unwrap();
     patch_folder_base(proj_patch, &state).expect("patch proj");
 
     // Zero .base files created in the vault.
@@ -325,7 +358,15 @@ fn folder_base_workspacedb_persistence_preview_reset_and_explicit_export() {
     assert!(!root.join("Untitled.base").exists());
 
     // Root evaluation reflects saved state.
-    let root_res = run_base("folder://".to_string(), None, Some(0), Some(20), None, &state).unwrap();
+    let root_res = run_base(
+        "folder://".to_string(),
+        None,
+        Some(0),
+        Some(20),
+        None,
+        &state,
+    )
+    .unwrap();
     assert_eq!(root_res.view_type, "list");
     assert_eq!(root_res.folders_first, Some(false));
     let root_paths: Vec<&str> = root_res.rows.iter().map(|r| r.path.as_str()).collect();
@@ -350,10 +391,19 @@ fn folder_base_workspacedb_persistence_preview_reset_and_explicit_export() {
         proj_res.manual_order.as_deref(),
         Some(&["two.md".to_string(), "sub".to_string()][..])
     );
-    let sub_row = proj_res.rows.iter().find(|r| r.path == "projects/sub").unwrap();
+    let sub_row = proj_res
+        .rows
+        .iter()
+        .find(|r| r.path == "projects/sub")
+        .unwrap();
     assert_eq!(
         sub_row.preview_children.as_deref(),
-        Some(&["projects/sub/z.md".to_string(), "projects/sub/a.md".to_string()][..])
+        Some(
+            &[
+                "projects/sub/z.md".to_string(),
+                "projects/sub/a.md".to_string()
+            ][..]
+        )
     );
 
     // Lazy pruning persisted to WorkspaceDb.
@@ -373,7 +423,10 @@ fn folder_base_workspacedb_persistence_preview_reset_and_explicit_export() {
     assert!(exported.saved);
     assert_eq!(exported.path, "projects/projects.base");
     let yaml = std::fs::read_to_string(root.join("projects/projects.base")).unwrap();
-    assert!(!yaml.contains("manual"), "Obsidian .base export must omit Basalt-only manual sort: {yaml}");
+    assert!(
+        !yaml.contains("manual"),
+        "Obsidian .base export must omit Basalt-only manual sort: {yaml}"
+    );
     assert!(yaml.contains("file.inFolder(\"projects\")"), "{yaml}");
     assert_eq!(
         state
@@ -414,8 +467,60 @@ fn folder_base_workspacedb_persistence_preview_reset_and_explicit_export() {
 
     // Reset to default clears WorkspaceDb entry.
     reset_folder_base("folder://".to_string(), &state).expect("reset root");
-    let reset_res = run_base("folder://".to_string(), None, Some(0), Some(20), None, &state).unwrap();
+    let reset_res = run_base(
+        "folder://".to_string(),
+        None,
+        Some(0),
+        Some(20),
+        None,
+        &state,
+    )
+    .unwrap();
     assert_eq!(reset_res.view_type, "cards");
     assert_eq!(reset_res.folders_first, Some(true));
     assert_eq!(reset_res.manual_order, None);
+}
+
+#[test]
+fn run_base_window_serves_continuous_windows_and_generation_isolates_cache() {
+    let (root, state) = temp_vault();
+    std::fs::create_dir_all(root.join("bulk")).unwrap();
+    let created = create_base(None, &state).expect("create");
+    {
+        let session = state.session().unwrap();
+        let mut vault = session.vault.write();
+        vault.begin_note_batch();
+        for i in 0..250 {
+            vault.add_note(
+                &format!("bulk/note-{i:03}.md"),
+                &format!("---\nidx: {i}\n---\n# Note {i}"),
+            );
+        }
+        vault.end_note_batch();
+    }
+
+    // Continuous window beyond 200 rows.
+    let all = run_base_window(created.path.clone(), None, 0, 260, None, &state).expect("window");
+    assert_eq!(all.total, 253);
+    assert_eq!(all.shown, 253);
+    assert!(!all.has_more);
+
+    let slice = run_base_window(created.path.clone(), None, 200, 30, None, &state).expect("slice");
+    assert_eq!(slice.shown, 30);
+    assert_eq!(slice.offset, Some(200));
+    assert!(slice.has_more);
+
+    // Folder base continuous window.
+    let folder_slice =
+        run_base_window("folder://bulk".to_string(), None, 150, 100, None, &state).expect("folder");
+    assert_eq!(folder_slice.total, 250);
+    assert_eq!(folder_slice.shown, 100);
+    assert_eq!(folder_slice.offset, Some(150));
+    assert!(!folder_slice.has_more);
+
+    // Swap VaultSession to a new generation: old cached entries must not bleed across.
+    let (_root2, state2) = temp_vault();
+    let created2 = create_base(None, &state2).expect("create2");
+    let res2 = run_base_window(created2.path, None, 0, 50, None, &state2).expect("window2");
+    assert_eq!(res2.total, 3);
 }

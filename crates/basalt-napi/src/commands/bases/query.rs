@@ -6,7 +6,7 @@ use crate::{
     error::{AppError, AppResult},
 };
 
-use super::{resolve_base_path, to_app_error, validate_folder_path};
+use super::{query_cached_window, resolve_base_path, to_app_error, validate_folder_path};
 
 /// Run a Base query in Rust and return one page (plus honest totals).
 pub fn run_base(
@@ -32,16 +32,60 @@ pub fn run_base(
         .map_err(|e| AppError::Io(format!("failed to read base file: {e}")))?;
     let session = state.session()?;
     let vault = session.vault.read();
-    basalt_bases::run_base_with_search(
+    let requested_size = page_size.unwrap_or(0);
+    let effective_size = if requested_size == 0 {
+        basalt_bases::DEFAULT_PAGE_LIMIT
+    } else {
+        requested_size.min(basalt_bases::MAX_PAGE_LIMIT)
+    };
+    let offset = page.unwrap_or(0).saturating_mul(effective_size);
+    query_cached_window(
+        &session.token,
         &vault,
+        &path,
         &content,
         view.as_deref(),
-        Some(&path),
-        page.unwrap_or(0),
-        page_size.unwrap_or(0),
         search.as_deref(),
+        offset,
+        effective_size,
     )
-    .map_err(to_app_error)
+}
+
+/// Run a Base query with continuous `(offset, count)` viewport windowing and no
+/// 200/500-row page cap.
+pub fn run_base_window(
+    path: String,
+    view: Option<String>,
+    offset: usize,
+    count: usize,
+    search: Option<String>,
+    state: &AppState,
+) -> AppResult<basalt_bases::BaseResult> {
+    if let Some(folder_path) = path.strip_prefix("folder://") {
+        return run_folder_base_window_inner(
+            folder_path.to_string(),
+            view,
+            offset,
+            count,
+            search,
+            state,
+        );
+    }
+    let abs = resolve_base_path(&path, &state)?;
+    let content = std::fs::read_to_string(&abs)
+        .map_err(|e| AppError::Io(format!("failed to read base file: {e}")))?;
+    let session = state.session()?;
+    let vault = session.vault.read();
+    query_cached_window(
+        &session.token,
+        &vault,
+        &path,
+        &content,
+        view.as_deref(),
+        search.as_deref(),
+        offset,
+        count,
+    )
 }
 
 /// Evaluate a virtual or `<folderName>.base`-backed folder base without writing
@@ -51,6 +95,37 @@ pub fn run_folder_base(
     view: Option<String>,
     page: Option<usize>,
     page_size: Option<usize>,
+    search: Option<String>,
+    state: &AppState,
+) -> AppResult<basalt_bases::BaseResult> {
+    run_folder_base_impl(
+        folder_path,
+        view,
+        page.unwrap_or(0),
+        page_size.unwrap_or(0),
+        false,
+        search,
+        state,
+    )
+}
+
+fn run_folder_base_window_inner(
+    folder_path: String,
+    view: Option<String>,
+    offset: usize,
+    count: usize,
+    search: Option<String>,
+    state: &AppState,
+) -> AppResult<basalt_bases::BaseResult> {
+    run_folder_base_impl(folder_path, view, offset, count, true, search, state)
+}
+
+fn run_folder_base_impl(
+    folder_path: String,
+    view: Option<String>,
+    offset_or_page: usize,
+    count_or_page_size: usize,
+    is_window: bool,
     search: Option<String>,
     state: &AppState,
 ) -> AppResult<basalt_bases::BaseResult> {
@@ -108,30 +183,49 @@ pub fn run_folder_base(
 
     let session = state.session()?;
     let vault = session.vault.read();
-    let eval = basalt_bases::run_folder_base_with_state(
-        &vault,
-        Some(&vault_root),
-        &normalized,
-        source.as_deref(),
-        self_base_rel.as_deref(),
-        backing_base_path.as_deref(),
-        view.as_deref(),
-        page.unwrap_or(0),
-        page_size.unwrap_or(0),
-        search.as_deref(),
-        folder_state.as_ref(),
-        &subfolder_states,
-    )
+    let eval = if is_window {
+        basalt_bases::run_folder_base_window(
+            &vault,
+            Some(&vault_root),
+            &normalized,
+            source.as_deref(),
+            self_base_rel.as_deref(),
+            backing_base_path.as_deref(),
+            view.as_deref(),
+            offset_or_page,
+            count_or_page_size,
+            search.as_deref(),
+            folder_state.as_ref(),
+            &subfolder_states,
+        )
+    } else {
+        basalt_bases::run_folder_base_with_state(
+            &vault,
+            Some(&vault_root),
+            &normalized,
+            source.as_deref(),
+            self_base_rel.as_deref(),
+            backing_base_path.as_deref(),
+            view.as_deref(),
+            offset_or_page,
+            count_or_page_size,
+            search.as_deref(),
+            folder_state.as_ref(),
+            &subfolder_states,
+        )
+    }
     .map_err(to_app_error)?;
     drop(vault);
 
     if let Some(pruned) = eval.pruned_manual_order {
         if let Some(db) = workspace_db {
-            if let Err(error) = db.patch_folder_base_state(&crate::workspace::FolderBaseStatePatch {
-                path: normalized.clone(),
-                manual_order: Some(Some(pruned)),
-                ..Default::default()
-            }) {
+            if let Err(error) =
+                db.patch_folder_base_state(&crate::workspace::FolderBaseStatePatch {
+                    path: normalized.clone(),
+                    manual_order: Some(Some(pruned)),
+                    ..Default::default()
+                })
+            {
                 tracing::warn!(path = %normalized, %error, "failed to persist pruned folder manual_order to WorkspaceDb");
             }
         }

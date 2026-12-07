@@ -33,7 +33,10 @@ pub enum ColumnKind {
 /// can never add a creation-date column, even though `file.ctime` evaluates
 /// fine, because column inference only sees frontmatter keys.
 pub const FILE_PROPERTIES: &[(&str, ColumnKind)] = &[
+    ("file.file", ColumnKind::Other),
     ("file.name", ColumnKind::Text),
+    ("file.basename", ColumnKind::Text),
+    ("file.fullname", ColumnKind::Text),
     ("file.path", ColumnKind::Text),
     ("file.folder", ColumnKind::Text),
     ("file.ext", ColumnKind::Text),
@@ -44,7 +47,9 @@ pub const FILE_PROPERTIES: &[(&str, ColumnKind)] = &[
     ("file.cday", ColumnKind::Date),
     ("file.mday", ColumnKind::Date),
     ("file.tags", ColumnKind::List),
+    ("file.links", ColumnKind::List),
     ("file.backlinks", ColumnKind::List),
+    ("file.embeds", ColumnKind::List),
 ];
 
 impl ColumnKind {

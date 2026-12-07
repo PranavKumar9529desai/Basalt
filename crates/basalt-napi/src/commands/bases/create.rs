@@ -19,7 +19,7 @@ pub struct CreateBaseResult {
     pub name: String,
 }
 
-/// Create a new untitled `.base` with a single default table view.
+/// Create a new untitled `.base` with a single default cards view.
 pub fn create_base(parent: Option<String>, state: &AppState) -> AppResult<CreateBaseResult> {
     let vault_root = canonical_vault_path(&state)?;
     let parent_dir = resolve_parent_dir(&vault_root, parent.as_deref())?;

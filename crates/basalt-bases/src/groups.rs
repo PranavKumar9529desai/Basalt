@@ -59,10 +59,20 @@ pub fn group_matched(
     group_order: Option<&Vec<YamlValue>>,
     this: &PageRow,
 ) -> Result<GroupedResult, GroupError> {
+    let refs: Vec<(&PageRow, &Scope)> = matched.iter().map(|(_, r, s)| (r, s)).collect();
+    group_matched_rows(&refs, group_by, group_order, this)
+}
+
+pub(crate) fn group_matched_rows(
+    matched: &[(&PageRow, &Scope)],
+    group_by: &BaseGroupBy,
+    group_order: Option<&Vec<YamlValue>>,
+    this: &PageRow,
+) -> Result<GroupedResult, GroupError> {
     let expr = lower_expression(&group_by.property)?;
     let mut buckets: HashMap<String, Accum> = HashMap::new();
 
-    for (index, (_, row, scope)) in matched.iter().enumerate() {
+    for (index, (row, scope)) in matched.iter().enumerate() {
         let ctx = EvalCtx::PageWithThis { page: row, this };
         let key = eval_with_scope(&expr, &ctx, scope);
         let id = key_id(&key);

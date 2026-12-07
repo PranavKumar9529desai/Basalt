@@ -33,7 +33,8 @@ pub use config::{
 };
 pub use filter::{lower_expression, lower_filter, FilterError};
 pub use folder::{
-    run_folder_base, run_folder_base_with_search, run_folder_base_with_state, DEFAULT_FOLDER_BASE,
+    run_folder_base, run_folder_base_window, run_folder_base_with_search,
+    run_folder_base_with_state, DEFAULT_FOLDER_BASE,
 };
 pub use folder_state::{
     folder_base_path, normalize_folder_path, render_folder_base_yaml, FolderBaseEvaluation,
@@ -43,6 +44,7 @@ pub use formula::{FormulaError, FormulaSet};
 pub use groups::BaseGroup;
 pub use new_item::{derive_new_item, frontmatter_yaml, plan_matches, NewItemPlan};
 pub use query::{
-    is_supported_view_type, run_base, run_base_with_search, BaseError, BaseResult, BaseRow,
-    BaseRowError, BaseViewState, DEFAULT_PAGE_LIMIT, MAX_PAGE_LIMIT,
+    is_supported_view_type, run_base, run_base_window, run_base_with_search, BaseError,
+    BaseQuerySession, BaseResult, BaseRow, BaseRowError, BaseViewState, DEFAULT_PAGE_LIMIT,
+    MAX_PAGE_LIMIT,
 };

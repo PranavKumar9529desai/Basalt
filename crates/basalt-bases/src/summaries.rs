@@ -24,6 +24,17 @@ pub fn compute_summaries(
     rows: &[Row],
     this: &PageRow,
 ) -> Result<BTreeMap<String, TypedValue>, crate::filter::FilterError> {
+    let refs: Vec<(&PageRow, &Scope)> = rows.iter().map(|(_, r, s)| (r, s)).collect();
+    compute_summaries_rows(config, view_summaries, columns, &refs, this)
+}
+
+pub(crate) fn compute_summaries_rows(
+    config: &BaseConfig,
+    view_summaries: &BTreeMap<String, String>,
+    columns: &[BaseColumn],
+    rows: &[(&PageRow, &Scope)],
+    this: &PageRow,
+) -> Result<BTreeMap<String, TypedValue>, crate::filter::FilterError> {
     let mut custom = BTreeMap::new();
     for (name, source) in config.summaries() {
         custom.insert(name.clone(), crate::filter::lower_expression(source)?);
@@ -36,7 +47,7 @@ pub fn compute_summaries(
         };
         let values: Vec<Value> = rows
             .iter()
-            .map(|(_, row, scope)| {
+            .map(|(row, scope)| {
                 let ctx = EvalCtx::PageWithThis { page: row, this };
                 eval_with_scope(&column.expr(), &ctx, scope)
             })
