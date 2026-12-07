@@ -6,7 +6,7 @@
  * switch as shadcn `Tabs` and the create/edit form as a shadcn `Dialog`.
  */
 
-import { memo, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useEventListener } from "@workspace/utils";
 import FullCalendar from "@fullcalendar/react";
 import dayGridPlugin from "@fullcalendar/daygrid";
@@ -24,10 +24,8 @@ import listPlugin from "@fullcalendar/list";
 import timeGridPlugin from "@fullcalendar/timegrid";
 import { useViewServices, type ViewProps } from "@workspace/views";
 import { Button } from "@workspace/ui/components/ui/button";
-import { Checkbox } from "@workspace/ui/components/ui/checkbox";
 import { Icon } from "@workspace/ui/components/icons";
 import { Input } from "@workspace/ui/components/ui/input";
-import { Label } from "@workspace/ui/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/ui/tabs";
 import { useEventCalendar } from "../hooks/useEventCalendar";
 import {
@@ -89,6 +87,7 @@ export const EventCalendarView = memo(function EventCalendarView({
   const [dialog, setDialog] = useState<EventDialogTarget>(null);
   const [form, setForm] = useState<EventDraft>(EMPTY_DRAFT);
   const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
   const [hideDone, setHideDone] = useState(false);
   const [periodTitle, setPeriodTitle] = useState(() =>
     new Intl.DateTimeFormat(undefined, {
@@ -96,6 +95,12 @@ export const EventCalendarView = memo(function EventCalendarView({
       year: "numeric",
     }).format(new Date()),
   );
+
+  useEffect(() => {
+    if (searchOpen) {
+      searchRef.current?.focus();
+    }
+  }, [searchOpen]);
 
   const fcEvents = useMemo(() => {
     if (!model) return [];
@@ -146,6 +151,7 @@ export const EventCalendarView = memo(function EventCalendarView({
           );
           break;
         case "/":
+          setSearchOpen(true);
           searchRef.current?.focus();
           break;
         case "h":
@@ -232,11 +238,15 @@ export const EventCalendarView = memo(function EventCalendarView({
       <header className="event-calendar-header">
         <div className="event-calendar-header-left">
           <h2 className="event-calendar-title sat-type-title">{periodTitle}</h2>
-          <div className="event-calendar-nav">
+          <fieldset
+            className="event-calendar-nav m-0 p-0"
+            aria-label="Calendar navigation"
+          >
             <Button
               type="button"
               size="icon-sm"
-              variant="outline"
+              variant="ghost"
+              className="event-calendar-nav-btn"
               aria-label="Previous period"
               onClick={() => apiRef.current?.prev()}
             >
@@ -245,7 +255,8 @@ export const EventCalendarView = memo(function EventCalendarView({
             <Button
               type="button"
               size="sm"
-              variant="outline"
+              variant="ghost"
+              className="event-calendar-nav-btn event-calendar-nav-today"
               onClick={() => apiRef.current?.today()}
             >
               Today
@@ -253,42 +264,17 @@ export const EventCalendarView = memo(function EventCalendarView({
             <Button
               type="button"
               size="icon-sm"
-              variant="outline"
+              variant="ghost"
+              className="event-calendar-nav-btn"
               aria-label="Next period"
               onClick={() => apiRef.current?.next()}
             >
               <Icon name="chevron-right" size={14} />
             </Button>
-          </div>
+          </fieldset>
         </div>
 
-        <div className="event-calendar-header-right">
-          <div className="event-calendar-search">
-            <Icon
-              name="search"
-              size={13}
-              className="event-calendar-search-icon"
-            />
-            <Input
-              ref={searchRef}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Filter events… (/)"
-              className="event-calendar-filter"
-              aria-label="Filter events"
-            />
-          </div>
-          <div className="event-calendar-hide-done">
-            <Checkbox.Root
-              id="event-calendar-hide-done"
-              checked={hideDone}
-              onCheckedChange={(v: boolean) => setHideDone(v)}
-              aria-label="Hide completed events"
-            >
-              <Checkbox.Indicator />
-            </Checkbox.Root>
-            <Label htmlFor="event-calendar-hide-done">Hide done</Label>
-          </div>
+        <div className="event-calendar-header-center">
           <Tabs value={view} onValueChange={(v) => switchView(v as ViewId)}>
             <TabsList>
               {VIEW_TABS.map((t) => (
@@ -298,10 +284,61 @@ export const EventCalendarView = memo(function EventCalendarView({
               ))}
             </TabsList>
           </Tabs>
+        </div>
+
+        <div className="event-calendar-header-right">
+          {searchOpen || query.length > 0 ? (
+            <div className="event-calendar-search">
+              <Icon
+                name="search"
+                size={13}
+                className="event-calendar-search-icon"
+              />
+              <Input
+                ref={searchRef}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onBlur={() => {
+                  if (query.length === 0) setSearchOpen(false);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    setQuery("");
+                    setSearchOpen(false);
+                    leafEl?.focus();
+                  }
+                }}
+                placeholder="Filter…"
+                className="event-calendar-filter"
+                aria-label="Filter events"
+              />
+            </div>
+          ) : (
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="ghost"
+              aria-label="Filter events"
+              onClick={() => setSearchOpen(true)}
+            >
+              <Icon name="search" size={14} />
+            </Button>
+          )}
           <Button
             type="button"
             size="sm"
-            variant="default"
+            variant={hideDone ? "secondary" : "ghost"}
+            aria-pressed={hideDone}
+            aria-label="Hide completed events"
+            onClick={() => setHideDone((v) => !v)}
+          >
+            <Icon name={hideDone ? "check" : "checkbox"} size={14} />
+            Done
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
             onClick={() =>
               openCreate(
                 formatLocalDateTime(apiRef.current?.view.currentStart ?? new Date()),
@@ -310,7 +347,7 @@ export const EventCalendarView = memo(function EventCalendarView({
             }
           >
             <Icon name="plus" size={14} />
-            New event
+            New
           </Button>
         </div>
       </header>

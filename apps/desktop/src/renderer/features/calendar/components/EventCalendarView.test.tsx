@@ -164,9 +164,9 @@ describe("EventCalendarView", () => {
     outside.focus();
     fireEvent.keyDown(outside, { key: "h" });
     expect(
-      (screen.getByLabelText("Hide completed events") as HTMLElement).getAttribute(
-        "aria-checked",
-      ),
+      (
+        screen.getByRole("button", { name: "Hide completed events" }) as HTMLElement
+      ).getAttribute("aria-pressed"),
     ).toBe("false");
 
     const inside = screen.getByRole("button", { name: "Pick day" });
@@ -175,8 +175,8 @@ describe("EventCalendarView", () => {
     await waitFor(() => {
       expect(
         (
-          screen.getByLabelText("Hide completed events") as HTMLElement
-        ).getAttribute("aria-checked"),
+          screen.getByRole("button", { name: "Hide completed events" }) as HTMLElement
+        ).getAttribute("aria-pressed"),
       ).toBe("true");
     });
   });
