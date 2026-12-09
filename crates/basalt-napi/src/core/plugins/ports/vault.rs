@@ -135,7 +135,7 @@ fn write_note_inner(
 ) -> std::result::Result<(), String> {
     let abs = ports.abs_in_vault(path);
     register_self_write(&ports.self_writes, &abs);
-    if let Err(e) = std::fs::write(&abs, content) {
+    if let Err(e) = crate::commands::common::atomic_write_file(&abs, content) {
         rollback_self_write(&ports.self_writes, &abs);
         return Err(format!("failed to write note: {e}"));
     }

@@ -23,7 +23,8 @@ use crate::app_state::AppState;
 use crate::error::{AppError, AppResult};
 
 use super::common::{
-    index_upsert_on, register_self_writes_on, relative_vault_path, resolve_vault_path,
+    atomic_write_file, index_upsert_on, register_self_writes_on, relative_vault_path,
+    resolve_vault_path,
 };
 
 #[cfg(test)]
@@ -68,6 +69,9 @@ pub struct UpdateTaskInput {
     pub path: String,
     /// 1-indexed line number of the task.
     pub line_number: usize,
+    /// Expected current line text; when present and the on-disk line differs, the update is refused (same optimistic guard as `toggle_task`).
+    #[serde(default)]
+    pub expected_line: Option<String>,
     /// New description (optional; replaces existing).
     #[serde(default)]
     pub description: Option<String>,
@@ -251,6 +255,13 @@ fn update_task_blocking(abs: PathBuf, input: UpdateTaskInput, st: WriteState) ->
         .map_err(|e| AppError::Io(format!("failed to read file: {e}")))?;
 
     let old_line = line_at(&content, input.line_number)?;
+    if let Some(expected) = &input.expected_line {
+        if old_line.trim() != expected.trim() {
+            return Err(AppError::Validation(
+                "task line changed on disk; please refresh tasks".into(),
+            ));
+        }
+    }
     let parsed = parse_task_line(old_line)
         .ok_or_else(|| AppError::Validation("line is not a task checkbox".into()))?;
 
@@ -424,9 +435,9 @@ fn write_and_reindex(abs: &Path, content: &str, st: &WriteState) -> AppResult<()
     // 1. Register self-write before touching disk (ADR-063).
     register_self_writes_on(&st.self_writes, std::slice::from_ref(&abs.to_path_buf()));
 
-    // 2. Disk write; roll back the marker on failure so external writes to the
-    //    same path are not permanently suppressed.
-    if let Err(e) = std::fs::write(abs, content) {
+    // 2. Disk write (atomic temp-file rename); roll back the marker on failure
+    //    so external writes to the same path are not permanently suppressed.
+    if let Err(e) = atomic_write_file(abs, content) {
         crate::core::write_choke::rollback_self_write_on(&st.self_writes, abs);
         return Err(AppError::Io(format!("failed to write file: {e}")));
     }
@@ -484,6 +495,7 @@ mod path_confinement_tests {
         UpdateTaskInput {
             path,
             line_number: 1,
+            expected_line: None,
             description: None,
             status: None,
             priority: None,

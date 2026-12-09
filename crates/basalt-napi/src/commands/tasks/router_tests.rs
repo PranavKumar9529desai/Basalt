@@ -224,3 +224,80 @@ fn task_commands_stay_inside_the_vault_and_refresh_derived_state() {
         "{toggled_hits}"
     );
 }
+
+#[test]
+fn update_task_refuses_stale_expected_line_and_preserves_signifiers() {
+    let _guard = crate::commands::GLOBAL_SESSION_TEST_LOCK
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let _reset = SessionReset::new();
+    let rt = runtime();
+    let vault = tempfile::tempdir().expect("vault dir");
+    let file = vault.path().join("guard.md");
+    let original = "- [ ] Ship 🆔ship-1 ⛔a-1 #ops\n";
+    std::fs::write(&file, original).expect("write guard note");
+    seed_vault(vault.path());
+
+    let err = invoke(
+        &rt,
+        "update_task",
+        json!({
+            "path": "guard.md",
+            "line_number": 1,
+            "expected_line": "- [ ] Something else",
+            "description": "Ship v2",
+        }),
+    )
+    .expect_err("stale expected_line must refuse the update");
+    assert!(err.to_string().contains("changed on disk"), "{err}");
+    assert_eq!(
+        std::fs::read_to_string(&file).expect("read guard note"),
+        original,
+        "refused update must leave file bytes untouched"
+    );
+
+    let err = invoke(
+        &rt,
+        "toggle_task",
+        json!({
+            "path": "guard.md",
+            "line_number": 1,
+            "expected_line": "- [ ] Something else",
+        }),
+    )
+    .expect_err("stale expected_line must refuse the toggle");
+    assert!(err.to_string().contains("changed on disk"), "{err}");
+    assert_eq!(
+        std::fs::read_to_string(&file).expect("read guard note"),
+        original,
+        "refused toggle must leave file bytes untouched"
+    );
+
+    invoke(
+        &rt,
+        "update_task",
+        json!({
+            "path": "guard.md",
+            "line_number": 1,
+            "expected_line": "- [ ] Ship 🆔ship-1 ⛔a-1 #ops",
+            "description": "Ship v2",
+        }),
+    )
+    .expect("matching expected_line must allow the update");
+
+    assert_eq!(
+        std::fs::read_to_string(&file).expect("read guard note"),
+        "- [ ] Ship v2 🆔ship-1 ⛔a-1 #ops",
+        "update must rewrite the line in place, preserving id/depends-on/tags"
+    );
+
+    let stray: Vec<String> = std::fs::read_dir(vault.path())
+        .expect("list vault dir")
+        .filter_map(|entry| entry.ok().map(|e| e.file_name().to_string_lossy().into_owned()))
+        .collect();
+    assert_eq!(
+        stray,
+        vec!["guard.md".to_string()],
+        "atomic write left stray files"
+    );
+}

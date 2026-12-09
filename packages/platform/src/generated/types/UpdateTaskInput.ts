@@ -13,6 +13,10 @@ path: string,
  */
 line_number: number, 
 /**
+ * Expected current line text; when present and the on-disk line differs, the update is refused (same optimistic guard as `toggle_task`).
+ */
+expected_line: string | null, 
+/**
  * New description (optional; replaces existing).
  */
 description: string | null, 
