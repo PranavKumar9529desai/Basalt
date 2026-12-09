@@ -21,8 +21,8 @@ use crate::folder_state::{
     compare_manual_names, compare_natural_file_names, FolderBaseSort, FolderBaseState,
 };
 use crate::formula::{FormulaError, FormulaSet};
-use crate::groups::{group_matched, BaseGroup, GroupError, GroupedResult};
-use crate::summaries::compute_summaries;
+use crate::groups::{BaseGroup, GroupError, GroupedResult};
+use crate::summaries::compute_summaries_rows;
 
 /// Rows requested per page when the caller passes no explicit size.
 pub const DEFAULT_PAGE_LIMIT: usize = 100;
@@ -786,6 +786,30 @@ fn derive_columns<'a>(
     (columns, all_properties, property_kinds)
 }
 
+/// Limit-then-group over already-limited refs, shared by the stateless slice
+/// and the cached session (the session remaps relative indices afterwards).
+fn group_limited(
+    view: &crate::config::BaseViewConfig,
+    limited_refs: &[(&PageRow, &basalt_tables::Scope)],
+    this: &PageRow,
+) -> Result<GroupedResult, BaseError> {
+    if let Some(group_by) = &view.group_by {
+        Ok(crate::groups::group_matched_rows(
+            limited_refs,
+            group_by,
+            view.group_order.as_ref(),
+            this,
+        )?)
+    } else {
+        Ok((
+            Vec::new(),
+            (0..limited_refs.len())
+                .map(|index| (String::new(), index))
+                .collect(),
+        ))
+    }
+}
+
 fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult, BaseError> {
     let EvaluatedResultInput {
         config,
@@ -815,16 +839,9 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
     // `groupedData`), so group counts describe only the rows that survived.
     // The flat list is reordered into group order; each row carries its group
     // id so the UI can render a header when the group changes.
-    let (groups, grouped): GroupedResult = if let Some(group_by) = &view.group_by {
-        group_matched(limited, group_by, view.group_order.as_ref(), &this)?
-    } else {
-        (
-            Vec::new(),
-            (0..limited.len())
-                .map(|index| (String::new(), index))
-                .collect(),
-        )
-    };
+    let limited_refs: Vec<(&PageRow, &basalt_tables::Scope)> =
+        limited.iter().map(|(_, row, scope)| (row, scope)).collect();
+    let (groups, grouped) = group_limited(view, &limited_refs, &this)?;
 
     let page_rows = grouped.len();
     let start = start.min(page_rows);
@@ -839,7 +856,8 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
         matched.iter().map(|(_, r, _)| r),
     );
     infer_kinds(&mut columns, &matched, &this);
-    let summaries = compute_summaries(config, &view.summaries, &columns, limited, &this)?;
+    let summaries =
+        compute_summaries_rows(config, &view.summaries, &columns, &limited_refs, &this)?;
 
     let mut rows = Vec::with_capacity(end.saturating_sub(start));
     if start < end {
@@ -1679,21 +1697,7 @@ impl BaseQuerySession {
             .map(|(&idx, scope)| (&self.candidates[idx].row, scope))
             .collect();
 
-        let (groups, grouped_rel) = if let Some(group_by) = &view.group_by {
-            crate::groups::group_matched_rows(
-                &limited_refs,
-                group_by,
-                view.group_order.as_ref(),
-                &self.this,
-            )?
-        } else {
-            (
-                Vec::new(),
-                (0..self.limited_indices.len())
-                    .map(|i| (String::new(), i))
-                    .collect(),
-            )
-        };
+        let (groups, grouped_rel) = group_limited(view, &limited_refs, &self.this)?;
         self.groups = groups;
         self.grouped = grouped_rel
             .into_iter()

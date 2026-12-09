@@ -14,20 +14,6 @@ use crate::columns::BaseColumn;
 use crate::config::BaseConfig;
 use crate::query::compare_values;
 
-type Row = (Vec<Value>, PageRow, Scope);
-
-/// Compute one summary value per column that the view configured.
-pub fn compute_summaries(
-    config: &BaseConfig,
-    view_summaries: &BTreeMap<String, String>,
-    columns: &[BaseColumn],
-    rows: &[Row],
-    this: &PageRow,
-) -> Result<BTreeMap<String, TypedValue>, crate::filter::FilterError> {
-    let refs: Vec<(&PageRow, &Scope)> = rows.iter().map(|(_, r, s)| (r, s)).collect();
-    compute_summaries_rows(config, view_summaries, columns, &refs, this)
-}
-
 pub(crate) fn compute_summaries_rows(
     config: &BaseConfig,
     view_summaries: &BTreeMap<String, String>,
