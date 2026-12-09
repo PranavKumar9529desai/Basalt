@@ -1,7 +1,9 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installViewServices, type ViewServices } from "@workspace/views";
+import { deriveValueOptions } from "../lib/valueOptions";
 import type { BaseRow } from "../types";
+import { usePropertyEditor } from "./usePropertyEditor";
 import { usePropertyMutation } from "./usePropertyMutation";
 
 const mutateBasePropertiesMock = vi.fn();
@@ -23,7 +25,7 @@ function makeRow(path: string, cells: BaseRow["cells"]): BaseRow {
   };
 }
 
-describe("usePropertyMutation", () => {
+describe("usePropertyEditor", () => {
   let flushNoteIfDirty: ReturnType<typeof vi.fn>;
   let reloadNote: ReturnType<typeof vi.fn>;
   let emitLifecycleEvent: ReturnType<typeof vi.fn>;
@@ -62,11 +64,18 @@ describe("usePropertyMutation", () => {
       bodyTagsReadOnly: [],
     });
 
-    const { result } = renderHook(() => usePropertyMutation());
+    const { result } = renderHook(() =>
+      usePropertyEditor({
+        rows: [
+          makeRow("notes/open.md", { status: { type: "text", value: "todo" } }),
+        ],
+      }),
+    );
     await act(async () => {
-      await result.current.mutateCell("notes/open.md", "status", {
-        op: "set",
-        value: { type: "text", value: "done" },
+      await result.current.apply({
+        propertyId: "status",
+        rowKeys: ["notes/open.md"],
+        edit: { kind: "set", value: { type: "text", value: "done" } },
       });
     });
 
@@ -92,16 +101,19 @@ describe("usePropertyMutation", () => {
       bodyTagsReadOnly: [],
     });
 
-    const initialRows = [makeRow("notes/a.md", { status: { type: "text", value: "todo" } })];
+    const initialRows = [
+      makeRow("notes/a.md", { status: { type: "text", value: "todo" } }),
+    ];
     const { result, rerender } = renderHook(
-      ({ rows }: { rows: BaseRow[] }) => usePropertyMutation({ rows, onNotice }),
+      ({ rows }: { rows: BaseRow[] }) => usePropertyEditor({ rows, onNotice }),
       { initialProps: { rows: initialRows } },
     );
 
     await act(async () => {
-      await result.current.mutateCell("notes/a.md", "status", {
-        op: "set",
-        value: { type: "text", value: "doing" },
+      await result.current.apply({
+        propertyId: "status",
+        rowKeys: ["notes/a.md"],
+        edit: { kind: "set", value: { type: "text", value: "doing" } },
       });
     });
 
@@ -110,7 +122,9 @@ describe("usePropertyMutation", () => {
 
     // Simulate external modification to "done" before undo.
     rerender({
-      rows: [makeRow("notes/a.md", { status: { type: "text", value: "done" } })],
+      rows: [
+        makeRow("notes/a.md", { status: { type: "text", value: "done" } }),
+      ],
     });
 
     let undone = true;
@@ -142,23 +156,28 @@ describe("usePropertyMutation", () => {
     });
 
     const { result, rerender } = renderHook(
-      ({ rows }: { rows: BaseRow[] }) => usePropertyMutation({ rows, onNotice }),
+      ({ rows }: { rows: BaseRow[] }) => usePropertyEditor({ rows, onNotice }),
       {
         initialProps: {
-          rows: [makeRow("notes/a.md", { status: { type: "text", value: "todo" } })],
+          rows: [
+            makeRow("notes/a.md", { status: { type: "text", value: "todo" } }),
+          ],
         },
       },
     );
 
     await act(async () => {
-      await result.current.mutateCell("notes/a.md", "status", {
-        op: "set",
-        value: { type: "text", value: "doing" },
+      await result.current.apply({
+        propertyId: "status",
+        rowKeys: ["notes/a.md"],
+        edit: { kind: "set", value: { type: "text", value: "doing" } },
       });
     });
 
     rerender({
-      rows: [makeRow("notes/a.md", { status: { type: "text", value: "doing" } })],
+      rows: [
+        makeRow("notes/a.md", { status: { type: "text", value: "doing" } }),
+      ],
     });
 
     let undone = false;
@@ -169,7 +188,9 @@ describe("usePropertyMutation", () => {
     expect(result.current.canRedo).toBe(true);
 
     rerender({
-      rows: [makeRow("notes/a.md", { status: { type: "text", value: "todo" } })],
+      rows: [
+        makeRow("notes/a.md", { status: { type: "text", value: "todo" } }),
+      ],
     });
 
     let redone = false;
@@ -204,14 +225,15 @@ describe("usePropertyMutation", () => {
       row_id: "notes/a.md#3",
     });
     const { result, rerender } = renderHook(
-      ({ rows }: { rows: BaseRow[] }) => usePropertyMutation({ rows }),
+      ({ rows }: { rows: BaseRow[] }) => usePropertyEditor({ rows }),
       { initialProps: { rows: [taskRow("todo")] } },
     );
 
     await act(async () => {
-      await result.current.mutateCell("notes/a.md#3", "status", {
-        op: "set",
-        value: { type: "text", value: "done" },
+      await result.current.apply({
+        propertyId: "status",
+        rowKeys: ["notes/a.md#3"],
+        edit: { kind: "set", value: { type: "text", value: "done" } },
       });
     });
 
@@ -248,47 +270,6 @@ describe("usePropertyMutation", () => {
     });
   });
 
-  it("dropToGroup sends the row id for task rows and refuses folder moves", async () => {
-    const onNotice = vi.fn();
-    mutateBasePropertiesMock.mockResolvedValue({
-      applied: 1,
-      undoEntries: [],
-      bodyTagsReadOnly: [],
-    });
-    const taskRow: BaseRow = {
-      ...makeRow("notes/a.md", {
-        description: { type: "text", value: "One" },
-        status: { type: "text", value: "todo" },
-      }),
-      row_id: "notes/a.md#3",
-    };
-    const { result } = renderHook(() =>
-      usePropertyMutation({ rows: [taskRow], onNotice }),
-    );
-
-    await act(async () => {
-      result.current.dropToGroup("status", "notes/a.md#3", "done");
-    });
-    expect(mutateBasePropertiesMock).toHaveBeenCalledWith({
-      mutations: [
-        {
-          path: "notes/a.md",
-          rowId: "notes/a.md#3",
-          expectedLine: "One",
-          property: "status",
-          op: { op: "set", value: { type: "text", value: "done" } },
-        },
-      ],
-    });
-    mutateBasePropertiesMock.mockClear();
-
-    await act(async () => {
-      result.current.dropToGroup("file.folder", "notes/a.md#3", "archive");
-    });
-    expect(mutateBasePropertiesMock).not.toHaveBeenCalled();
-    expect(onNotice).toHaveBeenCalledWith(expect.stringContaining("containing note"));
-  });
-
   it("redo of a description edit guards with the pre-undo description", async () => {
     mutateBasePropertiesMock.mockResolvedValue({
       applied: 1,
@@ -313,14 +294,15 @@ describe("usePropertyMutation", () => {
       row_id: "notes/a.md#3",
     });
     const { result, rerender } = renderHook(
-      ({ rows }: { rows: BaseRow[] }) => usePropertyMutation({ rows }),
+      ({ rows }: { rows: BaseRow[] }) => usePropertyEditor({ rows }),
       { initialProps: { rows: [taskRow("One")] } },
     );
 
     await act(async () => {
-      await result.current.mutateCell("notes/a.md#3", "description", {
-        op: "set",
-        value: { type: "text", value: "Two" },
+      await result.current.apply({
+        propertyId: "description",
+        rowKeys: ["notes/a.md#3"],
+        edit: { kind: "set", value: { type: "text", value: "Two" } },
       });
     });
     expect(mutateBasePropertiesMock).toHaveBeenCalledWith({
@@ -368,5 +350,467 @@ describe("usePropertyMutation", () => {
         },
       ],
     });
+  });
+});
+
+describe("usePropertyEditor apply", () => {
+  beforeEach(() => {
+    mutateBasePropertiesMock.mockReset();
+    installViewServices({
+      getOpenTabPaths: () => new Set<string>(),
+      flushNoteIfDirty: vi.fn().mockResolvedValue(undefined),
+      reloadNote: vi.fn(),
+      emitLifecycleEvent: vi.fn(),
+    } as unknown as ViewServices);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("derives options from the latest rows snapshot through the hook", () => {
+    const taskRow: BaseRow = {
+      ...makeRow("notes/a.md", { status: { type: "text", value: "todo" } }),
+      row_id: "notes/a.md#3",
+    };
+    const { result, rerender } = renderHook(
+      ({ rows }: { rows: BaseRow[] }) => usePropertyEditor({ rows }),
+      { initialProps: { rows: [taskRow] } },
+    );
+    const taskOptions = result.current.options({
+      propertyId: "status",
+      rowKey: "notes/a.md#3",
+    });
+    expect(taskOptions.freeText).toBe(false);
+    expect(taskOptions.values).toHaveLength(5);
+
+    rerender({
+      rows: [
+        makeRow("notes/a.md", { status: { type: "text", value: "blocked" } }),
+      ],
+    });
+    const fileOptions = result.current.options({
+      propertyId: "status",
+      rowKey: "notes/a.md",
+    });
+    expect(fileOptions.freeText).toBe(true);
+    expect(fileOptions.values.map((option) => option.value)).toContain(
+      "blocked",
+    );
+  });
+
+  it("refuses a task row without a stale-line guard without reaching the transport", async () => {
+    const unguardedTaskRow: BaseRow = {
+      ...makeRow("notes/a.md", { status: { type: "text", value: "todo" } }),
+      row_id: "notes/a.md#3",
+    };
+    const { result } = renderHook(() =>
+      usePropertyEditor({ rows: [unguardedTaskRow] }),
+    );
+
+    let applied: unknown;
+    await act(async () => {
+      applied = await result.current.apply({
+        propertyId: "status",
+        rowKeys: ["notes/a.md#3"],
+        edit: { kind: "set", value: { type: "text", value: "done" } },
+      });
+    });
+
+    expect(mutateBasePropertiesMock).not.toHaveBeenCalled();
+    expect(applied).toMatchObject({
+      applied: [],
+      rejected: [{ rowKey: "notes/a.md#3", code: "missing-guard" }],
+    });
+  });
+
+  it("returns per-row refusals for unknown, folder, and read-only rows without reaching the transport", async () => {
+    const folderRow: BaseRow = {
+      ...makeRow("notes/folder", { status: { type: "text", value: "todo" } }),
+      is_folder: true,
+    };
+    const { result } = renderHook(() =>
+      usePropertyEditor({
+        rows: [
+          makeRow("notes/a.md", { status: { type: "text", value: "todo" } }),
+          folderRow,
+        ],
+      }),
+    );
+
+    let unknownResult: unknown;
+    await act(async () => {
+      unknownResult = await result.current.apply({
+        propertyId: "status",
+        rowKeys: ["notes/b.md"],
+        edit: { kind: "set", value: { type: "text", value: "done" } },
+      });
+    });
+    expect(unknownResult).toMatchObject({
+      applied: [],
+      rejected: [{ rowKey: "notes/b.md", code: "unknown-row" }],
+    });
+
+    let folderResult: unknown;
+    await act(async () => {
+      folderResult = await result.current.apply({
+        propertyId: "status",
+        rowKeys: ["notes/folder"],
+        edit: { kind: "set", value: { type: "text", value: "done" } },
+      });
+    });
+    expect(folderResult).toMatchObject({
+      applied: [],
+      rejected: [{ rowKey: "notes/folder", code: "folder-row" }],
+    });
+
+    let readOnlyResult: unknown;
+    await act(async () => {
+      readOnlyResult = await result.current.apply({
+        propertyId: "file.name",
+        rowKeys: ["notes/a.md"],
+        edit: { kind: "set", value: { type: "text", value: "done" } },
+      });
+    });
+    expect(readOnlyResult).toMatchObject({
+      applied: [],
+      rejected: [{ rowKey: "notes/a.md", code: "read-only-property" }],
+    });
+    expect(mutateBasePropertiesMock).not.toHaveBeenCalled();
+  });
+
+  it("applies a bulk edit in one transport call as one undo step", async () => {
+    const paths = ["notes/a.md", "notes/b.md", "notes/c.md"];
+    mutateBasePropertiesMock.mockResolvedValue({
+      applied: 3,
+      undoEntries: paths.map((path) => ({
+        path,
+        key: "status",
+        previousValue: { type: "text", value: "todo" },
+        newValue: { type: "text", value: "done" },
+      })),
+      bodyTagsReadOnly: [],
+    });
+    const todoRows = paths.map((path) =>
+      makeRow(path, { status: { type: "text", value: "todo" } }),
+    );
+    const { result, rerender } = renderHook(
+      ({ rows }: { rows: BaseRow[] }) => usePropertyEditor({ rows }),
+      { initialProps: { rows: todoRows } },
+    );
+
+    let appliedResult: unknown;
+    await act(async () => {
+      appliedResult = await result.current.apply({
+        propertyId: "status",
+        rowKeys: paths,
+        edit: { kind: "set", value: { type: "text", value: "done" } },
+      });
+    });
+
+    expect(mutateBasePropertiesMock).toHaveBeenCalledTimes(1);
+    const sent = mutateBasePropertiesMock.mock.calls[0][0].mutations as Array<{
+      path: string;
+      rowId?: string;
+      property: string;
+    }>;
+    expect(sent.map((entry) => entry.path)).toEqual(paths);
+    expect(sent.map((entry) => entry.rowId)).toEqual(paths);
+    expect(appliedResult).toEqual({ applied: paths, rejected: [] });
+    expect(result.current.canUndo).toBe(true);
+
+    rerender({
+      rows: paths.map((path) =>
+        makeRow(path, { status: { type: "text", value: "done" } }),
+      ),
+    });
+    let undone = false;
+    await act(async () => {
+      undone = await result.current.undo();
+    });
+    expect(undone).toBe(true);
+    expect(result.current.canRedo).toBe(true);
+    expect(result.current.canUndo).toBe(false);
+  });
+
+  it("partitions applied and refused rows via isolation retry when the batch is rejected", async () => {
+    mutateBasePropertiesMock.mockImplementation(
+      async ({ mutations }: { mutations: Array<{ path: string }> }) => {
+        if (mutations.length > 1) throw new Error("batch rejected");
+        const path = mutations[0]!.path;
+        if (path === "notes/b.md") throw new Error("stale b");
+        return {
+          applied: 1,
+          undoEntries: [
+            {
+              path,
+              key: "status",
+              previousValue: { type: "text", value: "todo" },
+              newValue: { type: "text", value: "done" },
+            },
+          ],
+          bodyTagsReadOnly: [],
+        };
+      },
+    );
+    const rows = ["notes/a.md", "notes/b.md", "notes/c.md"].map((path) =>
+      makeRow(path, { status: { type: "text", value: "todo" } }),
+    );
+    const { result } = renderHook(() => usePropertyEditor({ rows }));
+
+    let appliedResult: unknown;
+    await act(async () => {
+      appliedResult = await result.current.apply({
+        propertyId: "status",
+        rowKeys: ["notes/a.md", "notes/b.md", "notes/c.md"],
+        edit: { kind: "set", value: { type: "text", value: "done" } },
+      });
+    });
+
+    expect(mutateBasePropertiesMock).toHaveBeenCalledTimes(4);
+    expect(appliedResult).toMatchObject({
+      applied: ["notes/a.md", "notes/c.md"],
+      rejected: [
+        { rowKey: "notes/b.md", code: "transport", message: "stale b" },
+      ],
+    });
+    expect(result.current.canUndo).toBe(true);
+  });
+});
+
+describe("deriveValueOptions", () => {
+  const taskRow = (status: string, priority = "high"): BaseRow => ({
+    path: "notes/a.md",
+    row_id: "notes/a.md#3",
+    cells: {
+      description: { type: "text", value: "One" },
+      status: { type: "text", value: status },
+      priority: { type: "text", value: priority },
+    },
+    group: null,
+    is_folder: false,
+  });
+
+  it("returns the closed canonical status set for a task row", () => {
+    const options = deriveValueOptions({
+      propertyId: "status",
+      rows: [taskRow("todo")],
+      rowKey: "notes/a.md#3",
+    });
+    expect(options.freeText).toBe(false);
+    expect(options.editorKind).toBe("select");
+    expect(options.values.map((option) => option.value)).toEqual([
+      "todo",
+      "in_progress",
+      "on_hold",
+      "done",
+      "cancelled",
+    ]);
+  });
+
+  it("returns the closed canonical priority set for a task row", () => {
+    const options = deriveValueOptions({
+      propertyId: "priority",
+      rows: [taskRow("todo")],
+      rowKey: "notes/a.md#3",
+    });
+    expect(options.freeText).toBe(false);
+    expect(options.values.map((option) => option.value)).toEqual([
+      "highest",
+      "high",
+      "medium",
+      "low",
+      "lowest",
+    ]);
+  });
+
+  it("puts canonical values first for a file row, then observed values, keeping the current custom value", () => {
+    const rows = [
+      makeRow("notes/a.md", { status: { type: "text", value: "blocked" } }),
+      makeRow("notes/b.md", { status: { type: "text", value: "doing" } }),
+      makeRow("notes/c.md", { status: { type: "text", value: "todo" } }),
+    ];
+    const options = deriveValueOptions({
+      propertyId: "status",
+      rows,
+      rowKey: "notes/a.md",
+    });
+    expect(options.freeText).toBe(true);
+    expect(options.values.map((option) => option.value)).toEqual([
+      "todo",
+      "in_progress",
+      "on_hold",
+      "done",
+      "cancelled",
+      "blocked",
+      "doing",
+    ]);
+  });
+
+  it("always includes the current custom value even when it is not among the loaded rows", () => {
+    const options = deriveValueOptions({
+      propertyId: "status",
+      rows: [],
+      rowKey: "notes/a.md",
+      currentValue: { type: "text", value: "blocked" },
+    });
+    expect(options.values.map((option) => option.value)).toContain("blocked");
+    expect(options.values.map((option) => option.value).slice(0, 5)).toEqual([
+      "todo",
+      "in_progress",
+      "on_hold",
+      "done",
+      "cancelled",
+    ]);
+  });
+
+  it("excludes already-present items from tag/list options", () => {
+    const rows = [
+      makeRow("notes/a.md", {
+        "file.tags": {
+          type: "list",
+          items: [
+            { type: "text", value: "work" },
+            { type: "text", value: "urgent" },
+          ],
+        },
+      }),
+      makeRow("notes/b.md", {
+        "file.tags": {
+          type: "list",
+          items: [
+            { type: "text", value: "home" },
+            { type: "text", value: "work" },
+          ],
+        },
+      }),
+    ];
+    const options = deriveValueOptions({
+      propertyId: "file.tags",
+      rows,
+      rowKey: "notes/a.md",
+    });
+    expect(options.editorKind).toBe("list");
+    expect(options.freeText).toBe(true);
+    expect(options.values.map((option) => option.value)).toEqual(["home"]);
+  });
+
+  it("caps observed values deterministically", () => {
+    const rows = Array.from({ length: 25 }, (_, index) =>
+      makeRow(`notes/n${index}.md`, {
+        topic: { type: "text", value: `v${String(index).padStart(2, "0")}` },
+      }),
+    );
+    const options = deriveValueOptions({ propertyId: "topic", rows });
+    const values = options.values.map((option) => option.value);
+    expect(values).toHaveLength(20);
+    expect(values[0]).toBe("v00");
+    expect(values[19]).toBe("v19");
+  });
+});
+
+describe("usePropertyMutation shim", () => {
+  beforeEach(() => {
+    mutateBasePropertiesMock.mockReset();
+    installViewServices({
+      getOpenTabPaths: () => new Set<string>(),
+      flushNoteIfDirty: vi.fn().mockResolvedValue(undefined),
+      reloadNote: vi.fn(),
+      emitLifecycleEvent: vi.fn(),
+    } as unknown as ViewServices);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("stamps the task-row guard through mutateCell", async () => {
+    mutateBasePropertiesMock.mockResolvedValue({
+      applied: 1,
+      undoEntries: [
+        {
+          path: "notes/a.md",
+          rowId: "notes/a.md#3",
+          expectedLine: "One",
+          key: "status",
+          previousValue: { type: "text", value: "todo" },
+          newValue: { type: "text", value: "done" },
+        },
+      ],
+      bodyTagsReadOnly: [],
+    });
+    const taskRow: BaseRow = {
+      ...makeRow("notes/a.md", {
+        description: { type: "text", value: "One" },
+        status: { type: "text", value: "todo" },
+      }),
+      row_id: "notes/a.md#3",
+    };
+    const { result } = renderHook(() =>
+      usePropertyMutation({ rows: [taskRow] }),
+    );
+
+    await act(async () => {
+      await result.current.mutateCell("notes/a.md#3", "status", {
+        op: "set",
+        value: { type: "text", value: "done" },
+      });
+    });
+
+    expect(mutateBasePropertiesMock).toHaveBeenCalledWith({
+      mutations: [
+        {
+          path: "notes/a.md",
+          rowId: "notes/a.md#3",
+          expectedLine: "One",
+          property: "status",
+          op: { op: "set", value: { type: "text", value: "done" } },
+        },
+      ],
+    });
+    expect(result.current.canUndo).toBe(true);
+  });
+
+  it("dropToGroup sends the row id for task rows and refuses folder moves", async () => {
+    const onNotice = vi.fn();
+    mutateBasePropertiesMock.mockResolvedValue({
+      applied: 1,
+      undoEntries: [],
+      bodyTagsReadOnly: [],
+    });
+    const taskRow: BaseRow = {
+      ...makeRow("notes/a.md", {
+        description: { type: "text", value: "One" },
+        status: { type: "text", value: "todo" },
+      }),
+      row_id: "notes/a.md#3",
+    };
+    const { result } = renderHook(() =>
+      usePropertyMutation({ rows: [taskRow], onNotice }),
+    );
+
+    await act(async () => {
+      result.current.dropToGroup("status", "notes/a.md#3", "done");
+    });
+    expect(mutateBasePropertiesMock).toHaveBeenCalledWith({
+      mutations: [
+        {
+          path: "notes/a.md",
+          rowId: "notes/a.md#3",
+          expectedLine: "One",
+          property: "status",
+          op: { op: "set", value: { type: "text", value: "done" } },
+        },
+      ],
+    });
+    mutateBasePropertiesMock.mockClear();
+
+    await act(async () => {
+      result.current.dropToGroup("file.folder", "notes/a.md#3", "archive");
+    });
+    expect(mutateBasePropertiesMock).not.toHaveBeenCalled();
+    expect(onNotice).toHaveBeenCalledWith(
+      expect.stringContaining("containing note"),
+    );
   });
 });
