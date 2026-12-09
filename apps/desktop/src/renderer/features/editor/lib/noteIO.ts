@@ -313,7 +313,7 @@ export function createNoteIO({
         return suggestions.map((s) => ({
           name: s.name,
           path: s.path,
-          type: s.kind,
+          type: s.kind === "folder" ? "folder" : "note", // asset (`.base`) = file target
         }));
       } catch (err) {
         // A rejected wire contract must not look like "this vault has no matches".

@@ -76,25 +76,38 @@ pub fn suggest(
     };
 
     let session = state.session()?;
-    let vault_root = session.path.clone();
-    let revision = session.vault.read().graph_revision().note_revision;
+    let (plugin_extensions, plugin_revision) = state.plugin_leaf_extensions();
+    let key = crate::app_state::SuggestCacheKey {
+        vault_root: session.path.clone(),
+        content_revision: session.vault.read().content_revision(),
+        plugin_revision,
+    };
 
     let cached = state
         .link_suggest
         .read()
         .as_ref()
-        .filter(|(cached_root, cached_rev, _)| cached_root == &vault_root && *cached_rev == revision)
-        .map(|(_, _, index)| std::sync::Arc::clone(index));
+        .filter(|(cached_key, _)| cached_key == &key)
+        .map(|(_, index)| std::sync::Arc::clone(index));
 
     let index = match cached {
         Some(index) => index,
         None => {
-            let built = {
+            let plugin_refs: Vec<&str> = plugin_extensions.iter().map(String::as_str).collect();
+            let (built, built_key) = {
                 let vault = session.vault.read();
-                build_suggest_index(&vault)
+                let built_key = crate::app_state::SuggestCacheKey {
+                    vault_root: session.path.clone(),
+                    content_revision: vault.content_revision(),
+                    plugin_revision,
+                };
+                (
+                    basalt_search::SuggestIndex::from_vault(&vault, &plugin_refs),
+                    built_key,
+                )
             };
             let built = std::sync::Arc::new(built);
-            *state.link_suggest.write() = Some((vault_root, revision, std::sync::Arc::clone(&built)));
+            *state.link_suggest.write() = Some((built_key, std::sync::Arc::clone(&built)));
             built
         }
     };
@@ -102,28 +115,100 @@ pub fn suggest(
     Ok(index.suggest(&args.query, mode, limit))
 }
 
-fn build_suggest_index(vault: &basalt_vault::Vault) -> basalt_search::SuggestIndex {
-    let mut entries = Vec::new();
-    let mut folders = std::collections::BTreeSet::new();
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+    use std::sync::Arc;
 
-    for (id, path, _meta) in vault.notes() {
-        let backlinks = vault.note_backlinks(id);
-        entries.push(basalt_search::SuggestEntry::from_path(
-            path,
-            basalt_search::SuggestKind::Note,
-            backlinks,
-        ));
+    use basalt_types::{AssetInfo, FileType};
 
-        let mut current = path;
-        while let Some(index) = current.rfind('/') {
-            current = &current[..index];
-            folders.insert(current.to_string());
+    use super::*;
+    use crate::core::session::VaultSession;
+
+    fn asset(path: &str) -> AssetInfo {
+        AssetInfo {
+            path: path.to_string(),
+            file_name: path.rsplit('/').next().unwrap_or(path).to_string(),
+            file_type: FileType::Other,
+            mime_type: "application/octet-stream".to_string(),
+            size_bytes: 0,
+            content_hash: String::new(),
+            width: None,
+            height: None,
+            embeds_by: Vec::new(),
+            linked_by: Vec::new(),
         }
     }
 
-    entries.extend(folders.into_iter().map(|folder| {
-        basalt_search::SuggestEntry::from_path(&folder, basalt_search::SuggestKind::Folder, 0)
-    }));
+    fn state_with_vault() -> AppState {
+        let state = AppState::default();
+        let session = Arc::new(VaultSession::new(
+            PathBuf::from("/vault"),
+            state.generation_token(),
+        ));
+        {
+            let mut vault = session.vault.write();
+            vault.add_note("note.md", "# Note\n");
+            vault.upsert_asset(asset("Projects.base"));
+            vault.upsert_asset(asset("sketch.tldraw"));
+        }
+        *state.session.write() = Some(session);
+        state
+    }
 
-    basalt_search::SuggestIndex::new(entries)
+    fn open_query(state: &AppState, query: &str) -> Vec<basalt_search::Suggestion> {
+        suggest(
+            state,
+            crate::commands::args::SuggestArgs {
+                query: query.to_string(),
+                limit: Some(20),
+                mode: Some("open".to_string()),
+            },
+        )
+        .expect("suggest")
+    }
+
+    #[test]
+    fn base_mutation_invalidates_cached_suggest_index() {
+        let state = state_with_vault();
+        let before = open_query(&state, "Projects");
+        assert!(
+            before.iter().any(|s| s.path == "Projects.base"),
+            ".base is an open-file candidate: {before:?}"
+        );
+
+        let session = state.session().unwrap();
+        session.vault.write().upsert_asset(asset("New.base"));
+
+        let after = open_query(&state, "New");
+        assert!(
+            after.iter().any(|s| s.path == "New.base"),
+            "creating a .base must not serve the stale cached index: {after:?}"
+        );
+    }
+
+    #[test]
+    fn plugin_extension_revision_bump_invalidates_cached_suggest_index() {
+        let state = state_with_vault();
+        // Empty plugin set by default: the plugin file is invisible.
+        assert!(
+            open_query(&state, "sketch").is_empty(),
+            "plugin files stay out until their extension is synced"
+        );
+
+        let revision = state.set_plugin_leaf_extensions(vec!["tldraw".to_string()]);
+        let after = open_query(&state, "sketch");
+        assert!(
+            after
+                .iter()
+                .any(|s| s.path == "sketch.tldraw" && s.kind == basalt_search::SuggestKind::Asset),
+            "syncing the plugin extension surfaces its files: {after:?}"
+        );
+
+        // Re-syncing the identical set is a no-op for the cache key.
+        assert_eq!(
+            state.set_plugin_leaf_extensions(vec![".tldraw".to_string()]),
+            revision
+        );
+    }
 }

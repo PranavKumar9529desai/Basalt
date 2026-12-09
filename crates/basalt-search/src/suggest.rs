@@ -8,10 +8,11 @@
 //!
 //! Division of responsibility (deliberate, see the architecture note below):
 //!
-//! * **The vault graph is the authority for candidates.** Which paths are
-//!   linkable, their link keys, and how many notes link to them all come from
-//!   the arena + graph. Nucleo has none of that, so it must not decide *what*
-//!   can be suggested.
+//! * **The vault candidate seam is the authority for candidates.**
+//!   [`SuggestIndex::from_vault`] builds from `Vault::candidates` (ADR-0129):
+//!   which paths each surface may offer, their leaf kinds, and how many
+//!   notes link to them come from the vault. Nucleo has none of that, so it
+//!   must not decide *what* can be suggested.
 //! * **This module is the authority for matching and ranking.** It reuses the
 //!   switcher's `score_structural_match` tiers (exact → prefix → substring →
 //!   acronym) and falls back to Nucleo's subsequence score, so abbreviations
@@ -29,7 +30,9 @@
 
 use std::cell::RefCell;
 
+use basalt_types::asset_format::capabilities_for_name;
 use basalt_types::link_key::link_keys;
+use basalt_types::{DocumentKind, VaultCapabilities};
 use nucleo_matcher::pattern::{CaseMatching, Normalization, Pattern};
 use nucleo_matcher::{Config, Matcher, Utf32Str};
 
@@ -61,9 +64,10 @@ pub enum SuggestMode {
 pub enum SuggestKind {
     Note,
     Folder,
-    // Assets are deliberately absent: `[[` resolves link keys over parsed
-    // documents, and an image is an embed target (`![[…]]`). Adding them needs
-    // its own mode, not a wider filter.
+    /// A non-graph file the switcher can open (`.base`, PDF, Office, plugin
+    /// leaf). Media never reaches here: its format capabilities keep it out
+    /// of both modes.
+    Asset,
 }
 
 /// Which string `Suggestion::indices` are byte offsets into.
@@ -90,6 +94,13 @@ pub struct SuggestEntry {
     pub link_keys: Vec<String>,
     /// Incoming links — the popularity signal the switcher cannot see.
     pub backlinks: u32,
+    /// Content-classified leaf kind from vault metadata (renamed Kanban /
+    /// Calendar / Drawing marker-notes), `None` for assets and folders.
+    pub leaf_kind: Option<DocumentKind>,
+    /// Which suggest modes may offer this entry. For files this is the vault
+    /// format table's row (a plugin extension widens `in_switcher` when the
+    /// entry is built from the vault); folders are link targets only.
+    pub capabilities: VaultCapabilities,
 }
 
 impl SuggestEntry {
@@ -97,6 +108,17 @@ impl SuggestEntry {
     /// resolver does (so a suggestion can never offer an unresolvable target).
     #[must_use]
     pub fn from_path(path: &str, kind: SuggestKind, backlinks: u32) -> Self {
+        Self::from_path_with_leaf_kind(path, kind, backlinks, None)
+    }
+
+    /// [`Self::from_path`] with the vault metadata's leaf kind attached.
+    #[must_use]
+    pub fn from_path_with_leaf_kind(
+        path: &str,
+        kind: SuggestKind,
+        backlinks: u32,
+        leaf_kind: Option<DocumentKind>,
+    ) -> Self {
         let normalized = path.replace('\\', "/");
         let name = normalized
             .rsplit('/')
@@ -104,6 +126,14 @@ impl SuggestEntry {
             .unwrap_or(normalized.as_str())
             .to_string();
         let is_folder = kind == SuggestKind::Folder;
+        let capabilities = if is_folder {
+            VaultCapabilities {
+                in_link_suggest: true,
+                ..VaultCapabilities::NONE
+            }
+        } else {
+            capabilities_for_name(&normalized)
+        };
         Self {
             link_keys: link_keys(&normalized, is_folder)
                 .into_iter()
@@ -113,6 +143,8 @@ impl SuggestEntry {
             path: normalized,
             kind,
             backlinks,
+            leaf_kind,
+            capabilities,
         }
     }
 }
@@ -125,7 +157,8 @@ pub struct Suggestion {
     pub path: String,
     /// File name with extension (what a link must contain).
     pub name: String,
-    /// Display title: stem for notes, name for folders.
+    /// Display title: stem for notes, full name for folders and assets
+    /// (so `Projects.base` keeps its distinguishing extension).
     pub title: String,
     /// Parent folder, empty at the vault root — the disambiguating second line.
     pub folder: String,
@@ -133,6 +166,13 @@ pub struct Suggestion {
     /// Another candidate shares this title, so the link text alone is unsafe.
     pub ambiguous: bool,
     pub kind: SuggestKind,
+    /// Content-classified leaf kind from vault metadata, matching
+    /// `FileMatch::leaf_kind` / `FlatTreeNode::leaf_kind`; absent for assets
+    /// and folders, which have no document surface.
+    #[ts(optional = nullable)]
+    #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub leaf_kind: Option<DocumentKind>,
     pub score: u32,
     /// Byte offsets of the match inside `indices_basis`, for highlighting.
     pub indices: Vec<u32>,
@@ -158,13 +198,84 @@ pub struct SuggestIndex {
 }
 
 impl SuggestIndex {
+    /// Build the suggester from the vault candidate seam (ADR-0129): the
+    /// union of `OpenFile` and `InsertLink` candidates, plus every ancestor
+    /// folder of those paths as a link-only entry. Graph notes become
+    /// `Note`, every other candidate an `Asset`, each carrying its vault
+    /// metadata leaf kind and effective capabilities — a plugin extension
+    /// widens `in_switcher` for the files it claims.
+    #[must_use]
+    pub fn from_vault(vault: &basalt_vault::Vault, plugin_extensions: &[&str]) -> Self {
+        use basalt_vault::VaultCandidateScope;
+
+        let backlinks: std::collections::HashMap<&str, u32> = vault
+            .notes()
+            .map(|(id, path, _meta)| (path, vault.note_backlinks(id)))
+            .collect();
+
+        let mut merged: std::collections::BTreeMap<
+            String,
+            (VaultCapabilities, Option<DocumentKind>),
+        > = std::collections::BTreeMap::new();
+        for scope in [
+            VaultCandidateScope::OpenFile,
+            VaultCandidateScope::InsertLink,
+        ] {
+            for candidate in vault.candidates(scope, plugin_extensions) {
+                let entry = merged
+                    .entry(candidate.path.to_string())
+                    .or_insert((candidate.capabilities, candidate.leaf_kind));
+                // OpenFile membership is exactly `in_switcher || plugin ext`;
+                // fold the plugin widening into the effective capability.
+                entry.0.in_switcher |=
+                    candidate.capabilities.in_switcher || scope == VaultCandidateScope::OpenFile;
+                entry.0.in_link_suggest |= candidate.capabilities.in_link_suggest;
+                entry.1 = candidate.leaf_kind;
+            }
+        }
+
+        let mut folders = std::collections::BTreeSet::new();
+        let mut entries: Vec<SuggestEntry> = Vec::with_capacity(merged.len() + 8);
+        for (path, (capabilities, leaf_kind)) in &merged {
+            let kind = if capabilities.in_graph {
+                SuggestKind::Note
+            } else {
+                SuggestKind::Asset
+            };
+            let mut entry = SuggestEntry::from_path_with_leaf_kind(
+                path,
+                kind,
+                backlinks.get(path.as_str()).copied().unwrap_or(0),
+                *leaf_kind,
+            );
+            entry.capabilities = *capabilities;
+            entries.push(entry);
+
+            let mut current = path.as_str();
+            while let Some(index) = current.rfind('/') {
+                current = &current[..index];
+                folders.insert(current.to_string());
+            }
+        }
+        entries.extend(
+            folders
+                .into_iter()
+                .map(|folder| SuggestEntry::from_path(&folder, SuggestKind::Folder, 0)),
+        );
+
+        Self::new(entries)
+    }
+
     #[must_use]
     pub fn new(entries: Vec<SuggestEntry>) -> Self {
         let entries = entries
             .into_iter()
             .map(|entry| {
                 let title = match entry.kind {
-                    SuggestKind::Folder => entry.name.clone(),
+                    // Folders and assets match on their full name, so a
+                    // `.base` stays findable (and distinguishable) by its
+                    // extension.
+                    SuggestKind::Folder | SuggestKind::Asset => entry.name.clone(),
                     // Notes match on their stem: `[[IBM Mainframe]]`, not
                     // `[[IBM Mainframe.md]]`.
                     SuggestKind::Note => stem_or_name(&entry.name),
@@ -217,11 +328,20 @@ impl SuggestIndex {
         MATCHER.with(|matcher_cell| {
             let mut matcher = matcher_cell.borrow_mut();
             for (idx, indexed) in self.entries.iter().enumerate() {
-                // Folders exist for `[[…]]` link completion only. An open surface
-                // (quick switcher, recovery) can only open documents — routing a
-                // folder path through `classify_entry` reads the directory as a
-                // file and fails with EISDIR.
-                if mode == SuggestMode::OpenFile && indexed.entry.kind == SuggestKind::Folder {
+                // Mode eligibility is the format table's call, folded into
+                // each entry at build time: the quick switcher opens only
+                // `in_switcher` files (never folders — routing a folder path
+                // through `classify_entry` reads the directory as a file and
+                // fails with EISDIR), and `[[…]]` completion offers only
+                // `in_link_suggest` entries (notes, folders, `.base`).
+                let allowed = match mode {
+                    SuggestMode::OpenFile => {
+                        indexed.entry.kind != SuggestKind::Folder
+                            && indexed.entry.capabilities.in_switcher
+                    }
+                    SuggestMode::InsertLink => indexed.entry.capabilities.in_link_suggest,
+                };
+                if !allowed {
                     continue;
                 }
                 if trimmed.is_empty() {
@@ -326,6 +446,7 @@ impl SuggestIndex {
                     backlinks: indexed.entry.backlinks,
                     ambiguous,
                     kind: indexed.entry.kind,
+                    leaf_kind: indexed.entry.leaf_kind,
                     score,
                     indices,
                     indices_basis: if path_query {

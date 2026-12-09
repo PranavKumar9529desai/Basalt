@@ -3,4 +3,4 @@
 /**
  * What kind of vault entry may be suggested.
  */
-export type SuggestKind = "note" | "folder";
+export type SuggestKind = "note" | "folder" | "asset";
