@@ -206,6 +206,9 @@ function isEntrypointFile(file: string): boolean {
   // Scenario scripts are path-invoked entries (the agent runner loads one
   // by path at run time), never imported by a suite.
   if (/(^|\/)scenarios\/[^/]+$/.test(file)) return true;
+  // Benchmark surfaces are path-invoked entries (the bench kernel loads
+  // them by registration id at run time), never imported by a suite.
+  if (/(^|\/)shared\/benchmarks\/[^/]+$/.test(file)) return true;
   if (/^main\.(?:ts|tsx|mts|js|jsx|mjs|cjs)$/.test(base)) return true;
   if (/(^|\/)src\/main\/index\.[^/]+$/.test(file)) return true;
   if (/(^|\/)src\/preload\/index\.[^/]+$/.test(file)) return true;

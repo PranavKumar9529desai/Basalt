@@ -725,6 +725,17 @@ describe("affected impact selection", () => {
     expect(selection.selected).toEqual([]);
   });
 
+  it("treats benchmark surfaces as path-invoked entries", () => {
+    const changed = [
+      "apps/desktop/src/renderer/shared/benchmarks/previewBench.ts",
+      "apps/desktop/src/renderer/shared/benchmarks/previewFixtures.ts",
+    ];
+    const selection = selectImpactedSuites(changed, impactInputs());
+
+    expect(selection.unmappedSourceFiles).toEqual([]);
+    expect(selection.nonFatalSourceFiles).toEqual([...changed].sort());
+  });
+
   it("treats scenario scripts as path-invoked entries", () => {
     const selection = selectImpactedSuites(
       ["scripts/agent/scenarios/smoke.ts", "scripts/agent/session.ts"],
