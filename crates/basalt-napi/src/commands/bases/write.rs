@@ -93,6 +93,7 @@ pub enum PropertyMutationSkipCode {
     InvalidValue,
     InvalidFrontmatter,
     EmptyProperty,
+    NotMarkdown,
 }
 
 impl PropertyMutationSkipCode {
@@ -104,6 +105,7 @@ impl PropertyMutationSkipCode {
             Self::InvalidValue => "invalidValue",
             Self::InvalidFrontmatter => "invalidFrontmatter",
             Self::EmptyProperty => "emptyProperty",
+            Self::NotMarkdown => "notMarkdown",
         }
     }
 }
@@ -165,6 +167,7 @@ pub fn mutate_base_properties(
         });
     }
 
+    let total_mutations = mutations.len();
     let vault_root = canonical_vault_path(state)?;
     let mut note_buffers: HashMap<String, (PathBuf, String, String)> = HashMap::new();
     let mut buffer_order: Vec<String> = Vec::new();
@@ -192,10 +195,17 @@ pub fn mutate_base_properties(
         }
         let abs = resolve_vault_path(&file_path, state)?;
         if abs.extension().and_then(|e| e.to_str()) != Some("md") {
-            return Err(AppError::Validation(format!(
-                "only markdown notes can have frontmatter properties mutated: {}",
-                mutation.path
-            )));
+            skipped.push(PropertyMutationSkip {
+                path: mutation.path.clone(),
+                row_id: row_id.clone(),
+                property: mutation.property.clone(),
+                code: PropertyMutationSkipCode::NotMarkdown,
+                message: format!(
+                    "only markdown notes can have frontmatter properties mutated: {}",
+                    mutation.path
+                ),
+            });
+            continue;
         }
         let rel = relative_vault_path(&abs, &vault_root)?;
         if !note_buffers.contains_key(&rel) {
@@ -264,7 +274,7 @@ pub fn mutate_base_properties(
 
     if writes.is_empty() {
         return Ok(MutateBasePropertiesResult {
-            applied: 0,
+            applied: total_mutations - skipped.len(),
             undo_entries,
             body_tags_read_only: body_tags_map
                 .into_iter()
@@ -327,7 +337,7 @@ pub fn mutate_base_properties(
     }
 
     Ok(MutateBasePropertiesResult {
-        applied: writes.len(),
+        applied: total_mutations - skipped.len(),
         undo_entries,
         body_tags_read_only: body_tags_map
             .into_iter()

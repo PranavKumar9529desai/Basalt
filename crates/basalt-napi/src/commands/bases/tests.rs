@@ -719,7 +719,7 @@ fn mutate_base_properties_skips_refused_mutations_and_applies_valid_ones() {
     )
     .expect("mixed batch applies valid edits and reports skips");
 
-    assert_eq!(res.applied, 1, "one file written");
+    assert_eq!(res.applied, 1, "one applied mutation");
     let skip_codes: Vec<&str> = res.skipped.iter().map(|skip| skip.code.as_str()).collect();
     assert_eq!(
         skip_codes,
@@ -763,6 +763,76 @@ fn mutate_base_properties_skips_refused_mutations_and_applies_valid_ones() {
 }
 
 #[test]
+fn mutate_base_properties_skips_non_markdown_and_counts_applied_mutations() {
+    let (root, state) = temp_vault();
+    std::fs::write(
+        root.join("alpha.md"),
+        "---\nstatus: done\npriority: 1\n---\n# Alpha",
+    )
+    .unwrap();
+    std::fs::write(root.join("image.png"), "not really a png").unwrap();
+    let before_beta = std::fs::read_to_string(root.join("beta.md")).unwrap();
+
+    let res = mutate_base_properties(
+        vec![
+            NotePropertyMutation {
+                path: "alpha.md".to_string(),
+                row_id: None,
+                expected_line: None,
+                property: "status".to_string(),
+                op: basalt_bases::PropertyMutationOp::Set {
+                    value: basalt_types::TypedValue::Text {
+                        value: "archived".to_string(),
+                    },
+                },
+            },
+            NotePropertyMutation {
+                path: "image.png".to_string(),
+                row_id: None,
+                expected_line: None,
+                property: "status".to_string(),
+                op: basalt_bases::PropertyMutationOp::Set {
+                    value: basalt_types::TypedValue::Text {
+                        value: "archived".to_string(),
+                    },
+                },
+            },
+            NotePropertyMutation {
+                path: "alpha.md".to_string(),
+                row_id: None,
+                expected_line: None,
+                property: "priority".to_string(),
+                op: basalt_bases::PropertyMutationOp::Set {
+                    value: basalt_types::TypedValue::Number { value: 5.0 },
+                },
+            },
+        ],
+        &state,
+    )
+    .expect("non-markdown entry is a skip, valid edits in the batch still apply");
+
+    assert_eq!(res.applied, 2, "two applied mutations on one note");
+    assert_eq!(res.skipped.len(), 1, "{:?}", res.skipped);
+    assert_eq!(res.skipped[0].code.as_str(), "notMarkdown");
+    assert_eq!(res.skipped[0].path, "image.png");
+    assert_eq!(res.skipped[0].row_id, "image.png");
+    assert_eq!(res.skipped[0].property, "status");
+    assert_eq!(res.undo_entries.len(), 2);
+    assert_eq!(
+        std::fs::read_to_string(root.join("alpha.md")).unwrap(),
+        "---\nstatus: archived\npriority: 5\n---\n# Alpha"
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("image.png")).unwrap(),
+        "not really a png"
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("beta.md")).unwrap(),
+        before_beta
+    );
+}
+
+#[test]
 fn mutate_base_properties_same_file_mutations_compose_and_undo_in_request_order() {
     let (root, state) = temp_vault();
     std::fs::write(
@@ -798,7 +868,7 @@ fn mutate_base_properties_same_file_mutations_compose_and_undo_in_request_order(
     )
     .expect("same-file batch");
 
-    assert_eq!(res.applied, 1, "one file written");
+    assert_eq!(res.applied, 2, "two applied mutations on one note");
     assert!(res.skipped.is_empty());
     let undo_keys: Vec<&str> = res
         .undo_entries
@@ -990,6 +1060,63 @@ fn mutate_base_properties_task_row_refuses_stale_line() {
         &state,
     );
     assert!(res.is_err());
+}
+
+#[test]
+fn run_base_persists_migrated_view_manual_order_once() {
+    let (root, state) = temp_vault();
+    std::fs::create_dir_all(root.join("notes")).unwrap();
+    for name in ["gamma", "delta"] {
+        let content = format!("---\nstatus: todo\n---\n# {name}");
+        std::fs::write(root.join(format!("notes/{name}.md")), &content).unwrap();
+        state
+            .session()
+            .unwrap()
+            .vault
+            .write()
+            .add_note(&format!("notes/{name}.md"), &content);
+    }
+    let source = "views:\n  - name: Table\n    type: table\n    sort:\n      - property: manual\n        direction: ASC\n    manualOrder:\n      - delta.md\n      - gamma.md\n";
+    std::fs::write(root.join("legacy.base"), source).unwrap();
+
+    let result = run_base(
+        "legacy.base".to_string(),
+        None,
+        Some(0),
+        Some(20),
+        None,
+        &state,
+    )
+    .expect("legacy query");
+    assert_eq!(
+        result.manual_order.as_deref(),
+        Some(&["notes/delta.md".to_string(), "notes/gamma.md".to_string()][..])
+    );
+    let paths: Vec<&str> = result.rows.iter().map(|row| row.path.as_str()).collect();
+    assert_eq!(&paths[..2], ["notes/delta.md", "notes/gamma.md"]);
+
+    let migrated_source = std::fs::read_to_string(root.join("legacy.base")).unwrap();
+    assert!(
+        migrated_source.contains("notes/delta.md"),
+        "{migrated_source}"
+    );
+    assert!(
+        migrated_source.contains("notes/gamma.md"),
+        "{migrated_source}"
+    );
+    assert!(!migrated_source.contains("- delta.md"), "{migrated_source}");
+
+    let window =
+        run_base_window("legacy.base".to_string(), None, 0, 20, None, &state).expect("next query");
+    assert_eq!(
+        window.manual_order.as_deref(),
+        result.manual_order.as_deref()
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("legacy.base")).unwrap(),
+        migrated_source,
+        "migration persists once; the next query leaves the file stable"
+    );
 }
 
 #[test]

@@ -6,7 +6,9 @@ use crate::{
     error::{AppError, AppResult},
 };
 
-use super::{query_cached_window, resolve_base_path, to_app_error, validate_folder_path};
+use super::{
+    query_cached_window, resolve_base_path, save_base, to_app_error, validate_folder_path,
+};
 
 /// Run a Base query in Rust and return one page (plus honest totals).
 pub fn run_base(
@@ -39,7 +41,7 @@ pub fn run_base(
         requested_size.min(basalt_bases::MAX_PAGE_LIMIT)
     };
     let offset = page.unwrap_or(0).saturating_mul(effective_size);
-    query_cached_window(
+    let result = query_cached_window(
         &session.token,
         &vault,
         &path,
@@ -48,7 +50,10 @@ pub fn run_base(
         search.as_deref(),
         offset,
         effective_size,
-    )
+    )?;
+    drop(vault);
+    persist_migrated_view_manual_order(&path, &result, state);
+    Ok(result)
 }
 
 /// Run a Base query with continuous `(offset, count)` viewport windowing and no
@@ -76,7 +81,7 @@ pub fn run_base_window(
         .map_err(|e| AppError::Io(format!("failed to read base file: {e}")))?;
     let session = state.session()?;
     let vault = session.vault.read();
-    query_cached_window(
+    let result = query_cached_window(
         &session.token,
         &vault,
         &path,
@@ -85,7 +90,10 @@ pub fn run_base_window(
         search.as_deref(),
         offset,
         count,
-    )
+    )?;
+    drop(vault);
+    persist_migrated_view_manual_order(&path, &result, state);
+    Ok(result)
 }
 
 /// Evaluate a virtual or `<folderName>.base`-backed folder base without writing
@@ -231,5 +239,74 @@ fn run_folder_base_impl(
         }
     }
 
+    if let Some(backing) = &backing_base_path {
+        persist_migrated_view_manual_order(backing, &eval.result, state);
+    }
+
     Ok(eval.result)
+}
+
+/// Persist a view's migrated `manualOrder` (row keys) into its data-bag in the
+/// `.base` file, so the legacy-to-row-key migration runs once instead of on
+/// every query. Best-effort like the folder-state write-back above: a failure
+/// warns and the query result (already carrying the migrated order) stands.
+fn persist_migrated_view_manual_order(
+    path: &str,
+    result: &basalt_bases::BaseResult,
+    state: &AppState,
+) {
+    let Some(migrated) = result.manual_order.as_ref() else {
+        return;
+    };
+    let Some(raw) = result
+        .view_data
+        .get("manualOrder")
+        .and_then(|value| value.as_sequence())
+    else {
+        return;
+    };
+    let Some(raw): Option<Vec<String>> = raw
+        .iter()
+        .map(|item| item.as_str().map(str::to_string))
+        .collect()
+    else {
+        return;
+    };
+    if raw == *migrated {
+        return;
+    }
+    let patch: basalt_bases::BaseConfigPatch = match serde_json::from_value(serde_json::json!({
+        "view": result.view,
+        "view_data": { "manualOrder": migrated },
+    })) {
+        Ok(patch) => patch,
+        Err(error) => {
+            tracing::warn!(path, %error, "failed to build migrated manual_order patch");
+            return;
+        }
+    };
+    let abs = match resolve_base_path(path, state) {
+        Ok(abs) => abs,
+        Err(error) => {
+            tracing::warn!(path, %error, "failed to resolve base for manual_order write-back");
+            return;
+        }
+    };
+    let content = match std::fs::read_to_string(&abs) {
+        Ok(content) => content,
+        Err(error) => {
+            tracing::warn!(path, %error, "failed to read base for manual_order write-back");
+            return;
+        }
+    };
+    let written = match basalt_bases::BaseConfig::parse(&content).and_then(|c| c.patch(&patch)) {
+        Ok(written) => written,
+        Err(error) => {
+            tracing::warn!(path, %error, "failed to patch migrated manual_order into base");
+            return;
+        }
+    };
+    if let Err(error) = save_base(path.to_string(), written, state) {
+        tracing::warn!(path, %error, "failed to persist migrated view manual_order");
+    }
 }
