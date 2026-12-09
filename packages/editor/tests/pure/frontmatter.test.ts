@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   frontmatterBounds,
@@ -200,4 +201,70 @@ describe("strict opener and fence helpers", () => {
       expect(strictFenceLine(line)).toBe(expected);
     });
   }
+});
+
+describe("generated frontmatter round-trip", () => {
+  const generatedShape = fc.record({
+    bom: fc.boolean(),
+    eol: fc.constantFrom("\n", "\r\n"),
+    entries: fc.array(
+      fc.record({
+        key: fc.constantFrom("title", "author", "tag", "count", "note"),
+        value: fc.array(fc.constantFrom("alpha", "beta", "1", "x-y", "a b"), {
+          minLength: 1,
+          maxLength: 3,
+        }),
+      }),
+      { maxLength: 6 },
+    ),
+    closer: fc.constantFrom("---", "..."),
+    bodyLines: fc.array(
+      fc.constantFrom("body text", "second line", "", "- list item"),
+      { maxLength: 4 },
+    ),
+  });
+
+  it("loses no entry and rebuilds the source text across generated shapes", () => {
+    fc.assert(
+      fc.property(generatedShape, (g) => {
+        const yamlLines = g.entries.map(
+          (entry, i) => entry.key + i + ": " + entry.value.join(" "),
+        );
+        const yaml = yamlLines.length > 0 ? yamlLines.join(g.eol) + g.eol : "";
+        const body =
+          g.bodyLines.length > 0 ? g.bodyLines.join(g.eol) + g.eol : "";
+        const text =
+          (g.bom ? "\uFEFF" : "") +
+          "---" +
+          g.eol +
+          yaml +
+          g.closer +
+          g.eol +
+          body;
+
+        const bounds = frontmatterBounds(text);
+        expect(bounds).not.toBeNull();
+        expect(hasLeadingFrontmatter(text)).toBe(true);
+        if (bounds === null) return;
+
+        const yamlSlice = text
+          .slice(bounds.openEnd, bounds.closeStart)
+          .replaceAll("\r\n", "\n");
+        expect(yamlSlice).toBe(
+          yamlLines.length > 0 ? yamlLines.join("\n") + "\n" : "",
+        );
+        for (const line of yamlLines) {
+          expect(yamlSlice).toContain(line);
+        }
+        expect(text.slice(bounds.closeStart, bounds.bodyStart)).toBe(
+          g.closer + g.eol,
+        );
+
+        const split = splitLeadingFrontmatter(text);
+        expect(split.body).toBe(body);
+        expect(split.frontmatter + g.eol + split.body).toBe(text);
+      }),
+      { seed: 349_201, numRuns: 100 },
+    );
+  });
 });
