@@ -20,8 +20,6 @@ export {
   dirname,
   extensionOf,
   migrateLegacyVaultPath,
-  LEAF_EXTENSIONS,
-  type ExtensionLeafKind,
   isCalendarPath,
   isBasePath,
   isNotePath,
@@ -36,6 +34,22 @@ export {
   segmentsOf,
   stemOf,
 } from "./paths";
+
+export {
+  ASSET_FORMATS,
+  IN_APP_ASSET_EXTENSIONS,
+  LEAF_EXTENSIONS,
+  LEAF_SUFFIXES,
+  UNKNOWN_MIME,
+  VAULT_COMPOUND_FORMATS,
+  type AssetFormatEntry,
+  type AssetKind,
+  type AssetSurface,
+  type CompoundFormatEntry,
+  type ExtensionLeafKind,
+  type LeafExtensionKind,
+  type VaultCapabilities,
+} from "./asset-formats.generated";
 
 export {
   formatAbsoluteTimestamp,

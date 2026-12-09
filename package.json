@@ -23,7 +23,7 @@
     "format": "oxfmt",
     "check:size": "bun scripts/checks/check-size.ts",
     "chrome:metrics": "bun scripts/platform/chrome-metrics.mjs",
-    "check:asset-formats": "cargo run -q -p basalt-types --bin gen-asset-formats && oxfmt packages/ui/src/lib/asset-formats.generated.ts && git ls-files --error-unmatch packages/ui/src/lib/asset-formats.generated.ts >/dev/null && git diff --exit-code -- packages/ui/src/lib/asset-formats.generated.ts",
+    "check:asset-formats": "cargo run -q -p basalt-types --bin gen-asset-formats && oxfmt packages/utils/src/asset-formats.generated.ts && git ls-files --error-unmatch packages/utils/src/asset-formats.generated.ts >/dev/null && git diff --exit-code -- packages/utils/src/asset-formats.generated.ts",
     "check:command-ids": "bun scripts/checks/gen-command-ids.ts && git ls-files --error-unmatch packages/commands/src/command-ids.generated.ts >/dev/null && git diff --exit-code -- packages/commands/src/command-ids.generated.ts",
     "check:command-icons": "bun scripts/checks/check-command-icons.ts",
     "check:api-surface": "bunx vitest run --root packages/platform src/generated/host-commands.test.ts",

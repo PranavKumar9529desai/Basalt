@@ -137,7 +137,7 @@ Asset formats (`lib/media.ts`, generated from `crates/basalt-types/src/asset_for
 
 Kind and surface are independent: TIFF is an `image` with surface `system` (this renderer has no decoder), and MP4 is a `video` with surface `system` (no H.264). Never infer one from the other.
 
-Do not edit `lib/asset-formats.generated.ts`; run `bun run check:asset-formats` (or `cargo run -p basalt-types --bin gen-asset-formats`) after touching the Rust table.
+Do not edit `@workspace/utils`' generated `asset-formats.generated.ts`; run `bun run check:asset-formats` (or `cargo run -p basalt-types --bin gen-asset-formats`) after touching the Rust table.
 
 ## Usage
 

@@ -2,6 +2,14 @@
  * Shared path and filename utilities (Frontend parity with Rust `basalt-types::path_utils`).
  */
 
+import {
+  LEAF_EXTENSIONS,
+  LEAF_SUFFIXES,
+  type ExtensionLeafKind,
+} from "./asset-formats.generated";
+
+export { LEAF_EXTENSIONS, type ExtensionLeafKind };
+
 /**
  * Returns the final component of a path (filename or leaf directory).
  * Handles both POSIX ("/") and Windows ("\\") path separators.
@@ -46,23 +54,13 @@ export function dirname(path: string): string {
  */
 export function stemOf(path: string): string {
   const base = basename(path);
-  if (/\.excalidraw\.md$/i.test(base)) {
-    return base.slice(0, -".excalidraw.md".length);
-  }
-  if (/\.drawing\.md$/i.test(base)) {
-    return base.slice(0, -".drawing.md".length);
-  }
-  if (/\.kanban\.md$/i.test(base)) {
-    return base.slice(0, -".kanban.md".length);
-  }
-  if (/\.calendar\.md$/i.test(base)) {
-    return base.slice(0, -".calendar.md".length);
-  }
-  if (/\.excalidraw$/i.test(base)) {
-    return base.slice(0, -".excalidraw".length);
-  }
-  if (/\.kanban$/i.test(base)) {
-    return base.slice(0, -".kanban".length);
+  const lower = base.toLowerCase();
+  // Generated longest-first, so compound suffixes win over `.md`.
+  const suffix = LEAF_SUFFIXES.find(
+    (candidate) => candidate.length < base.length && lower.endsWith(candidate),
+  );
+  if (suffix) {
+    return base.slice(0, -suffix.length);
   }
   const dotIndex = base.lastIndexOf(".");
   if (dotIndex <= 0) return base;
@@ -132,29 +130,14 @@ export function segmentsOf(path: string): string[] {
 }
 
 /**
- * The extension → leaf-kind contract. THE single source of truth for which
- * file extensions open as which surface.
- *
- * Both consumers below derive from it, so a kind can never drift between
- * them — which is exactly what happened when the `leafRegistry` descriptors
- * in `app-shell/registrations.ts` and the `is<Kind>Path` predicates each
- * carried their own copy of this list (`.drawing.md` and `.kanban.md` were
- * registered in one and not the other, so the two answered differently).
- *
- * Order is longest-first where a kind has compound extensions: consumers that
- * match greedily must prefer `.excalidraw.md` over `.excalidraw`.
+ * The `is<Kind>Path` predicates below derive from the generated
+ * `LEAF_EXTENSIONS` (imported above, from the Rust vault format table), so a
+ * kind can never drift between them and the app-shell registrations — which
+ * is exactly what happened when the `leafRegistry` descriptors in
+ * `app-shell/registrations.ts` and these predicates each carried their own
+ * copy of this list (`.drawing.md` and `.kanban.md` were registered in one
+ * and not the other, so the two answered differently).
  */
-export const LEAF_EXTENSIONS = {
-  markdown: [".md", ".markdown"],
-  canvas: [".canvas"],
-  drawing: [".excalidraw.md", ".drawing.md", ".excalidraw"],
-  kanban: [".kanban.md", ".kanban"],
-  calendar: [".calendar.md"],
-  bases: [".base"],
-} as const;
-
-/** A leaf kind that owns file extensions (excludes extensionless kinds like graph). */
-export type ExtensionLeafKind = keyof typeof LEAF_EXTENSIONS;
 
 /** True when the path ends with one of the kind's extensions. Case-insensitive. */
 function hasLeafExtension(path: string, kind: ExtensionLeafKind): boolean {

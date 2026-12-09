@@ -1,8 +1,8 @@
 /**
  * Asset format classification for the frontend.
  *
- * The data lives in `asset-formats.generated.ts`, which is generated from
- * `crates/basalt-types/src/asset_format.rs` (the one capability table). Nothing
+ * The data lives in `@workspace/utils`' generated copy of
+ * `crates/basalt-types/src/asset_format.rs` (the vault format table). Nothing
  * here decides a format set: this module only adapts the table to the questions
  * the UI asks.
  *
@@ -15,20 +15,20 @@
  *   callers must not infer one from the other.
  */
 
-import { extensionOf } from "@workspace/utils";
 import {
   ASSET_FORMATS,
   IN_APP_ASSET_EXTENSIONS,
   UNKNOWN_MIME,
+  extensionOf,
   type AssetKind,
   type AssetSurface,
-} from "./asset-formats.generated";
+} from "@workspace/utils";
 
 export type { AssetKind, AssetSurface };
 
 /**
- * Extensions an in-app view claims, dot-prefixed — the `extensions` list the
- * asset leaf registers with the view registry.
+ * Extensions the asset leaf claims, dot-prefixed — the in-app formats no
+ * other leaf owns (leaf-owned extensions are claimed by their own leaves).
  */
 export const ASSET_VIEW_EXTENSIONS: string[] = [...IN_APP_ASSET_EXTENSIONS];
 

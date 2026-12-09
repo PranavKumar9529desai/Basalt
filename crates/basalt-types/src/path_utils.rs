@@ -7,6 +7,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::asset_format::{self, LeafExtensionKind};
+
 pub use dunce::canonicalize;
 pub use dunce::simplified;
 
@@ -42,34 +44,26 @@ pub fn stem_of(path: &str) -> Option<&str> {
     Path::new(name).file_stem().and_then(|s| s.to_str())
 }
 
-/// The document extension table — the ONE list of suffixes a vault file can
-/// carry, longest-first so `.excalidraw.md` wins over `.md`.
+/// The leaf suffix `name` (a file name, not a path) ends with, preserving the
+/// caller's casing. `""` when it has none.
 ///
-/// [`stem_of`] strips it, [`link_key::link_keys`](crate::link_key::link_keys)
-/// derives link spellings from it, and let-nothing-else reappear in a command.
-/// Mirrors `LEAF_EXTENSIONS` in `packages/utils/src/paths.ts`.
-pub const LEAF_SUFFIXES: &[&str] = &[
-    ".excalidraw.md",
-    ".calendar.md",
-    ".drawing.md",
-    ".kanban.md",
-    ".excalidraw",
-    ".kanban",
-    ".canvas",
-    ".base",
-    ".markdown",
-    ".md",
-];
-
-/// The suffix from [`LEAF_SUFFIXES`] that `name` (a file name, not a path)
-/// ends with, preserving the caller's casing. `""` when it has none.
+/// Derived from the vault format table: compound suffixes (longest-first) win
+/// over the bare extension, and a single extension counts only when a leaf
+/// owns it.
 #[must_use]
 pub fn leaf_suffix(name: &str) -> &str {
     let lower = name.to_ascii_lowercase();
-    LEAF_SUFFIXES
+    if let Some(row) = asset_format::COMPOUND_FORMATS
         .iter()
-        .find(|suffix| lower.ends_with(**suffix))
-        .map_or("", |suffix| &name[name.len() - suffix.len()..])
+        .find(|row| lower.ends_with(row.suffix))
+    {
+        return &name[name.len() - row.suffix.len()..];
+    }
+    let ext = asset_format::extension_of(name);
+    match asset_format::lookup(ext) {
+        Some(row) if row.leaf_kind.is_some() => &name[name.len() - ext.len() - 1..],
+        _ => "",
+    }
 }
 
 /// Extract the filename stem, lowercased.
@@ -92,6 +86,17 @@ pub fn mtime_secs(path: &Path) -> Option<u64> {
         .map(|d| d.as_secs())
 }
 
+fn file_name_str(path: &Path) -> &str {
+    path.file_name().and_then(|s| s.to_str()).unwrap_or("")
+}
+
+/// True when the resolved vault format belongs to `kind` (compound suffixes
+/// win over the bare extension).
+#[inline]
+fn leaf_is(path: &Path, kind: LeafExtensionKind) -> bool {
+    asset_format::leaf_extension_kind_for_name(file_name_str(path)) == Some(kind)
+}
+
 /// True when the path has a Markdown extension (`.md` or `.markdown`,
 /// case-insensitive) — the same set the frontend leaf registry accepts.
 ///
@@ -99,52 +104,33 @@ pub fn mtime_secs(path: &Path) -> Option<u64> {
 /// `foo.md` has no document surface and never reaches the markdown leaf.
 #[inline]
 pub fn is_md_path(path: &Path) -> bool {
-    path.extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("md") || ext.eq_ignore_ascii_case("markdown"))
+    asset_format::lookup(asset_format::extension_of(file_name_str(path)))
+        .and_then(|row| row.leaf_kind)
+        == Some(LeafExtensionKind::Markdown)
 }
 
 /// True when the path has a `.canvas` extension (JSON Canvas).
 #[inline]
 pub fn is_canvas_path(path: &Path) -> bool {
-    path.extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("canvas"))
+    leaf_is(path, LeafExtensionKind::Canvas)
 }
 
 /// True when the path is a drawing document (`.excalidraw.md`, `.drawing.md`, or `.excalidraw`).
 #[inline]
 pub fn is_drawing_path(path: &Path) -> bool {
-    let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
-    name.get(name.len().saturating_sub(14)..)
-        .is_some_and(|s| s.eq_ignore_ascii_case(".excalidraw.md"))
-        || name
-            .get(name.len().saturating_sub(11)..)
-            .is_some_and(|s| s.eq_ignore_ascii_case(".drawing.md"))
-        || path
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| e.eq_ignore_ascii_case("excalidraw"))
+    leaf_is(path, LeafExtensionKind::Drawing)
 }
 
 /// True when the path is a kanban board (`.kanban.md` or `.kanban`).
 #[inline]
 pub fn is_kanban_path(path: &Path) -> bool {
-    let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
-    name.get(name.len().saturating_sub(10)..)
-        .is_some_and(|s| s.eq_ignore_ascii_case(".kanban.md"))
-        || path
-            .extension()
-            .and_then(|e| e.to_str())
-            .is_some_and(|e| e.eq_ignore_ascii_case("kanban"))
+    leaf_is(path, LeafExtensionKind::Kanban)
 }
 
 /// True when the path is a calendar document (`.calendar.md`).
 #[inline]
 pub fn is_calendar_path(path: &Path) -> bool {
-    let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("");
-    name.get(name.len().saturating_sub(12)..)
-        .is_some_and(|s| s.eq_ignore_ascii_case(".calendar.md"))
+    leaf_is(path, LeafExtensionKind::Calendar)
 }
 
 /// True when the path is an Obsidian Bases file (`.base`).
@@ -153,37 +139,34 @@ pub fn is_calendar_path(path: &Path) -> bool {
 /// it is not a note, so it never enters the graph or the search index.
 #[inline]
 pub fn is_base_path(path: &Path) -> bool {
-    path.extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("base"))
+    leaf_is(path, LeafExtensionKind::Bases)
 }
 
 /// True for document kinds the vault indexes and the tree shows:
 /// Markdown notes, canvas, drawing, and kanban (`.ics` files are plain assets again).
 #[inline]
 pub fn is_note_path(path: &Path) -> bool {
-    is_md_path(path) || is_canvas_path(path) || is_drawing_path(path) || is_kanban_path(path)
+    asset_format::capabilities_for_name(file_name_str(path)).in_graph
 }
 
 /// True when the path has a `.pdf` extension (case-insensitive).
 #[inline]
 pub fn is_pdf_path(path: &Path) -> bool {
-    path.extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
+    asset_format::kind_of(asset_format::extension_of(file_name_str(path)))
+        == asset_format::AssetKind::Pdf
 }
 
-/// True when the path has an Office/ODF document extension (`.docx`, `.pptx`, `.xlsx`, `.odt`).
+/// True when the path has an Office/ODF document extension (`.docx`, `.pptx`, `.xlsx`, `.odt`):
+/// in the table these are exactly the non-leaf `Document` rows with full-text
+/// capability but no graph membership.
 #[inline]
 pub fn is_office_doc_path(path: &Path) -> bool {
-    path.extension()
-        .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| {
-            ext.eq_ignore_ascii_case("docx")
-                || ext.eq_ignore_ascii_case("pptx")
-                || ext.eq_ignore_ascii_case("xlsx")
-                || ext.eq_ignore_ascii_case("odt")
-        })
+    asset_format::lookup(asset_format::extension_of(file_name_str(path))).is_some_and(|row| {
+        row.kind == asset_format::AssetKind::Document
+            && row.leaf_kind.is_none()
+            && row.capabilities.in_fulltext
+            && !row.capabilities.in_graph
+    })
 }
 
 /// True for file types that receive full-text indexing in Tantivy.
@@ -191,7 +174,7 @@ pub fn is_office_doc_path(path: &Path) -> bool {
 /// indexed for full-text search but not "notes" in the vault graph.
 #[inline]
 pub fn is_searchable_path(path: &Path) -> bool {
-    is_note_path(path) || is_pdf_path(path) || is_office_doc_path(path)
+    asset_format::capabilities_for_name(file_name_str(path)).in_fulltext
 }
 
 // ---------------------------------------------------------------------------
@@ -645,6 +628,19 @@ mod tests {
         assert!(!is_searchable_path(Path::new("file.txt")));
         assert!(!is_searchable_path(Path::new("data.json")));
     }
+    #[test]
+    fn office_doc_predicate_matches_the_fulltext_document_rows() {
+        // `is_office_doc_path` derives from the table; pin the exact set so a
+        // capability flip on another Document row cannot widen it silently.
+        let mut got: Vec<&str> = asset_format::ASSET_FORMATS
+            .iter()
+            .map(|row| row.ext)
+            .filter(|ext| is_office_doc_path(Path::new(&format!("file.{ext}"))))
+            .collect();
+        got.sort_unstable();
+        assert_eq!(got, ["docx", "odt", "pptx", "xlsx"]);
+    }
+
     #[test]
     fn ics_is_neither_note_nor_searchable() {
         assert!(!is_note_path(Path::new("team.ics")));
