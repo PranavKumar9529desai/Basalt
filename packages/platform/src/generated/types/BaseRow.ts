@@ -5,7 +5,11 @@ import type { TypedValue } from "./TypedValue";
 /**
  * One row of a Base table. Cells are keyed by [`BaseColumn::id`].
  */
-export type BaseRow = { path: string, cells: { [key in string]?: TypedValue }, 
+export type BaseRow = { path: string, 
+/**
+ * Stable row identity. File rows use their path; later multi-row sources append an in-file discriminator.
+ */
+row_id?: string, cells: { [key in string]?: TypedValue }, 
 /**
  * Group id this row belongs to; `None` when the view has no `groupBy`.
  */

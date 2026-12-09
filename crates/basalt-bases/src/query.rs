@@ -49,6 +49,10 @@ pub enum BaseError {
 #[derive(Debug, Clone, Serialize, ts_rs::TS)]
 pub struct BaseRow {
     pub path: String,
+    /// Stable row identity. File rows use their path; later multi-row sources append an in-file discriminator.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub row_id: Option<String>,
     pub cells: BTreeMap<String, TypedValue>,
     /// Group id this row belongs to; `None` when the view has no `groupBy`.
     pub group: Option<String>,
@@ -170,6 +174,72 @@ pub fn run_base(
     run_base_with_search(vault, source, view_name, base_path, page, page_size, None)
 }
 
+struct CollectedRow {
+    row: PageRow,
+    fingerprint: u64,
+    leaf_kind: Option<basalt_types::DocumentKind>,
+}
+
+/// Materialize every vault note and asset into rows, in vault order, with
+/// backlinks enriched when the caller computed the reverse-link map.
+fn collect_vault_rows(
+    vault: &Vault,
+    backlinks: Option<&HashMap<String, Vec<String>>>,
+) -> (Vec<CollectedRow>, Vec<BaseRowError>) {
+    let mut collected = Vec::new();
+    let mut errors = Vec::new();
+    let mut note_paths = HashSet::new();
+    for (_id, path, meta) in vault.notes() {
+        note_paths.insert(path.to_string());
+        let fp = note_fingerprint(vault, path, meta);
+        match build_page_row_full(vault, path, Some(meta)) {
+            Ok(mut row) => {
+                if let Some(bl) = backlinks {
+                    if let Some(sources) = bl.get(path) {
+                        row.backlinks = sources.clone();
+                    }
+                }
+                collected.push(CollectedRow {
+                    row,
+                    fingerprint: fp,
+                    leaf_kind: meta.leaf_kind,
+                });
+            }
+            Err(error) => errors.push(BaseRowError {
+                path: path.to_string(),
+                message: error.to_string(),
+            }),
+        }
+    }
+    for asset in vault.asset_index.iter() {
+        if note_paths.contains(&asset.path) {
+            continue;
+        }
+        let fp = asset_fingerprint(vault, asset);
+        match build_page_row_full(vault, &asset.path, None) {
+            Ok(mut row) => {
+                if let Some(bl) = backlinks {
+                    if let Some(sources) = bl.get(&asset.path) {
+                        row.backlinks = sources.clone();
+                    }
+                }
+                let leaf_kind =
+                    basalt_vault::classify_document(std::path::Path::new(&asset.path), None);
+                collected.push(CollectedRow {
+                    row,
+                    fingerprint: fp,
+                    leaf_kind,
+                });
+            }
+            Err(error) => errors.push(BaseRowError {
+                path: asset.path.clone(),
+                message: error.to_string(),
+            }),
+        }
+    }
+    (collected, errors)
+}
+
 /// Same as [`run_base`], with an in-base search applied before limit and paging.
 pub fn run_base_with_search(
     vault: &Vault,
@@ -185,8 +255,6 @@ pub fn run_base_with_search(
     let needs_backlinks = view_references_backlinks(&config, selected_view);
 
     let mut this = this_row(vault, base_path);
-    let mut errors = Vec::new();
-    let mut candidates = Vec::new();
 
     // Only compute the reverse-link pass when the view/config actually references
     // `file.backlinks` or `file.file`.
@@ -195,47 +263,16 @@ pub fn run_base_with_search(
     } else {
         None
     };
-    let mut note_paths = HashSet::new();
-    for (_id, path, meta) in vault.notes() {
-        note_paths.insert(path.to_string());
-        match build_page_row_full(vault, path, Some(meta)) {
-            Ok(row) => candidates.push(CandidateRow {
-                row,
-                is_folder: false,
-                folder_summary: None,
-                leaf_kind: meta.leaf_kind,
-            }),
-            Err(error) => errors.push(BaseRowError {
-                path: path.to_string(),
-                message: error.to_string(),
-            }),
-        }
-    }
-    for asset in vault.asset_index.iter() {
-        if note_paths.contains(&asset.path) {
-            continue;
-        }
-        match build_page_row_full(vault, &asset.path, None) {
-            Ok(row) => candidates.push(CandidateRow {
-                row,
-                is_folder: false,
-                folder_summary: None,
-                leaf_kind: basalt_vault::classify_document(std::path::Path::new(&asset.path), None),
-            }),
-            Err(error) => errors.push(BaseRowError {
-                path: asset.path.clone(),
-                message: error.to_string(),
-            }),
-        }
-    }
-
-    if let Some(backlinks) = &backlinks {
-        for candidate in &mut candidates {
-            if let Some(sources) = backlinks.get(&candidate.row.path) {
-                candidate.row.backlinks = sources.clone();
-            }
-        }
-    }
+    let (collected, errors) = collect_vault_rows(vault, backlinks.as_ref());
+    let candidates: Vec<CandidateRow> = collected
+        .into_iter()
+        .map(|c| CandidateRow {
+            row: c.row,
+            is_folder: false,
+            folder_summary: None,
+            leaf_kind: c.leaf_kind,
+        })
+        .collect();
     // `all_backlinks` is keyed by indexed note paths; a `.base` is an asset,
     // so ask the vault directly using the same key normalization as `file.backlinks`.
     if !this.path.is_empty() {
@@ -834,6 +871,7 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
             };
             rows.push(BaseRow {
                 path: row.path.clone(),
+                row_id: Some(row.path.clone()),
                 cells,
                 group: if view.group_by.is_some() {
                     Some(group_id.clone())
@@ -1328,6 +1366,7 @@ impl BaseQuerySession {
             }
             rows.push(BaseRow {
                 path: cand.row.path.clone(),
+                row_id: Some(cand.row.path.clone()),
                 cells,
                 group: if view.group_by.is_some() {
                     Some(group_id.clone())
@@ -1401,51 +1440,13 @@ impl BaseQuerySession {
         } else {
             None
         };
-        let mut note_paths = HashSet::new();
-        for (_id, path, meta) in vault.notes() {
-            note_paths.insert(path.to_string());
-            let fp = note_fingerprint(vault, path, meta);
-            match build_page_row_full(vault, path, Some(meta)) {
-                Ok(mut row) => {
-                    if let Some(bl) = &backlinks {
-                        if let Some(sources) = bl.get(path) {
-                            row.backlinks = sources.clone();
-                        }
-                    }
-                    let cand =
-                        evaluate_candidate(&self.stage1, &self.this, row, fp, meta.leaf_kind);
-                    self.record_props(&cand.row);
-                    self.upsert_candidate(cand);
-                }
-                Err(error) => self.errors.push(BaseRowError {
-                    path: path.to_string(),
-                    message: error.to_string(),
-                }),
-            }
-        }
-        for asset in vault.asset_index.iter() {
-            if note_paths.contains(&asset.path) {
-                continue;
-            }
-            let fp = asset_fingerprint(vault, asset);
-            match build_page_row_full(vault, &asset.path, None) {
-                Ok(mut row) => {
-                    if let Some(bl) = &backlinks {
-                        if let Some(sources) = bl.get(&asset.path) {
-                            row.backlinks = sources.clone();
-                        }
-                    }
-                    let leaf_kind =
-                        basalt_vault::classify_document(std::path::Path::new(&asset.path), None);
-                    let cand = evaluate_candidate(&self.stage1, &self.this, row, fp, leaf_kind);
-                    self.record_props(&cand.row);
-                    self.upsert_candidate(cand);
-                }
-                Err(error) => self.errors.push(BaseRowError {
-                    path: asset.path.clone(),
-                    message: error.to_string(),
-                }),
-            }
+        let (collected, errors) = collect_vault_rows(vault, backlinks.as_ref());
+        self.errors = errors;
+        for c in collected {
+            let cand =
+                evaluate_candidate(&self.stage1, &self.this, c.row, c.fingerprint, c.leaf_kind);
+            self.record_props(&cand.row);
+            self.upsert_candidate(cand);
         }
         self.last_rebuilt_count = self.candidates.len();
         self.stage3_dirty = true;
