@@ -42,6 +42,7 @@ export const DIAGNOSTICS = {
 } as const;
 
 export const BOUNDED_COMMAND = "bun run test:bounded";
+export const INTEGRATION_REF = "feat/test-infra-programme";
 export const FULL_OPT_IN = "--opt-in";
 export const FULL_OPT_IN_ENV = "BASALT_FULL_SUITE_OPT_IN";
 
@@ -93,6 +94,7 @@ export interface ImpactInputs {
   readonly testFiles?: readonly string[];
   readonly importsOf?: Readonly<Record<string, readonly string[]>>;
   readonly crates?: readonly RustCrate[];
+  readonly deletedFiles?: readonly string[];
 }
 
 export interface ChangedImpact {
@@ -115,7 +117,11 @@ export interface ImpactSelection {
 
 export interface AffectedSelection extends ImpactSelection {
   readonly changedFiles: readonly string[];
-  readonly wholeTree: boolean;
+  readonly deletedFiles: readonly string[];
+}
+
+export interface AffectedOptions {
+  readonly integrationRef?: string;
 }
 
 const SOURCE_FILE_PATTERN = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
@@ -185,13 +191,18 @@ export function selectImpactedSuites(
   for (const [file, imports] of Object.entries(inputs.importsOf ?? {})) {
     importsOf.set(normalizeRepoPath(file), imports.map(normalizeRepoPath));
   }
+  const deleted = new Set(
+    (inputs.deletedFiles ?? []).map(normalizeRepoPath).filter(Boolean),
+  );
   const candidates = new Set<string>();
   for (const file of inputs.testFiles ?? []) {
     const normalized = normalizeRepoPath(file);
-    if (TEST_FILE_PATTERN.test(normalized)) candidates.add(normalized);
+    if (TEST_FILE_PATTERN.test(normalized) && !deleted.has(normalized)) {
+      candidates.add(normalized);
+    }
   }
   for (const file of [...importsOf.keys(), ...changed]) {
-    if (TEST_FILE_PATTERN.test(file)) candidates.add(file);
+    if (TEST_FILE_PATTERN.test(file) && !deleted.has(file)) candidates.add(file);
   }
   const reachableByTest = new Map<string, Set<string>>();
   for (const test of candidates) {
@@ -227,7 +238,9 @@ export function selectImpactedSuites(
   const selected = new Set<string>();
   for (const file of changed) {
     const suites = new Set<string>();
-    if (TEST_FILE_PATTERN.test(file)) {
+    if (deleted.has(file) && TEST_FILE_PATTERN.test(file)) {
+      continue;
+    } else if (TEST_FILE_PATTERN.test(file)) {
       suites.add(file);
     } else if (isSourceFile(file)) {
       const stem = stemOf(file);
@@ -279,53 +292,89 @@ export function selectImpactedSuites(
 
 /**
  * The pre-push selector: one line per pushed ref is `<local ref> <local sha>
- * <remote ref> <remote sha>`; a new branch selects its whole tree, otherwise
- * only added/copied/modified/renamed files. Impacted suites are then derived
- * from the changed set. Callers may inject `git` and the import graph.
+ * <remote ref> <remote sha>`. An existing range diffs remote..local; a new
+ * branch (all-zero remote sha) diffs merge-base(integration tip, local)..local
+ * instead of the whole tree. Renames and copies resolve to the new path,
+ * deletions stay in the changed set tagged as deleted: a deleted suite never
+ * selects itself, a deleted source still maps to surviving impacted suites.
+ * Callers may inject `git`, the import graph and the integration ref.
  */
 export function resolveAffectedSelection(
   pushInput: string,
   git: GitQuery = defaultGit,
   inputs?: ImpactInputs,
+  options: AffectedOptions = {},
 ): AffectedSelection {
   const changed = new Set<string>();
-  let wholeTree = false;
+  const deleted = new Set<string>();
   for (const line of pushInput.split("\n")) {
     const fields = line.trim().split(/\s+/);
     if (fields.length < 4) continue;
     const localSha = fields[1];
     const remoteSha = fields[3];
     if (!localSha) continue;
-    const isWholeTree = /^0+$/.test(remoteSha ?? "");
-    wholeTree ||= isWholeTree;
-    const files = isWholeTree
-      ? git(["ls-tree", "-r", "--name-only", localSha])
-      : git([
-          "diff",
-          "--name-only",
-          "--diff-filter=ACMR",
-          remoteSha ?? "",
-          localSha,
-        ]);
-    for (const file of files.split("\n")) {
-      const normalized = normalizeRepoPath(file.trim());
-      if (normalized) changed.add(normalized);
+    let base = remoteSha ?? "";
+    if (/^0+$/.test(base)) {
+      const ref = options.integrationRef ?? INTEGRATION_REF;
+      base =
+        git(["merge-base", ref, localSha]).trim().split(/\s+/)[0] ?? "";
+      if (!base) {
+        throw new Error(
+          `no merge-base between ${ref} and ${localSha} for new branch`,
+        );
+      }
+    }
+    const files = git([
+      "diff",
+      "--name-status",
+      "-M",
+      "--diff-filter=ACMRD",
+      base,
+      localSha,
+    ]);
+    for (const raw of files.split("\n")) {
+      const trimmed = raw.trim();
+      if (!trimmed) continue;
+      const parts = trimmed.split("\t");
+      const status = parts[0] ?? "";
+      if (parts.length >= 2 && /^[A-Z]\d*$/.test(status)) {
+        const kind = status.charAt(0);
+        if (kind === "D") {
+          const gone = normalizeRepoPath(parts[1] ?? "");
+          if (gone) {
+            changed.add(gone);
+            deleted.add(gone);
+          }
+        } else if (kind === "R" || kind === "C") {
+          const surviving = normalizeRepoPath(parts[2] ?? "");
+          if (surviving) changed.add(surviving);
+        } else {
+          const surviving = normalizeRepoPath(parts[1] ?? "");
+          if (surviving) changed.add(surviving);
+        }
+      } else {
+        const surviving = normalizeRepoPath(trimmed);
+        if (surviving) changed.add(surviving);
+      }
     }
   }
   const changedFiles = [...changed].sort();
-  const selection = selectImpactedSuites(
-    changedFiles,
-    inputs ?? defaultImpactInputs(),
-  );
-  return { ...selection, changedFiles, wholeTree };
+  const deletedFiles = [...deleted].sort();
+  const baseInputs = inputs ?? defaultImpactInputs();
+  const selection = selectImpactedSuites(changedFiles, {
+    ...baseInputs,
+    deletedFiles: [...new Set([...(baseInputs.deletedFiles ?? []), ...deletedFiles])],
+  });
+  return { ...selection, changedFiles, deletedFiles };
 }
 
 export function selectAffectedTestFiles(
   pushInput: string,
   git: GitQuery = defaultGit,
   inputs?: ImpactInputs,
+  options: AffectedOptions = {},
 ): string[] {
-  return [...resolveAffectedSelection(pushInput, git, inputs).selected];
+  return [...resolveAffectedSelection(pushInput, git, inputs, options).selected];
 }
 
 interface PackageIndex {
@@ -756,6 +805,7 @@ function parseFlags(rest: readonly string[]): ParsedFlags {
 export interface MainDeps {
   readonly git?: GitQuery;
   readonly impactInputs?: ImpactInputs;
+  readonly integrationRef?: string;
 }
 
 export function main(
@@ -800,8 +850,9 @@ export function main(
       readFileSync(0, "utf8"),
       deps.git,
       deps.impactInputs,
+      { integrationRef: deps.integrationRef },
     );
-    if (!selection.wholeTree && selection.unmappedSourceFiles.length > 0) {
+    if (selection.unmappedSourceFiles.length > 0) {
       return fail(
         DIAGNOSTICS.UNMAPPED_SOURCE_FILE,
         `no impacted suites for changed source: ${selection.unmappedSourceFiles.join(", ")}`,
