@@ -6,6 +6,7 @@ import {
   fixtureHash,
   parseRunArgs,
   parseViolatedProperties,
+  traceReach,
   verdictForExit,
 } from "./run-lib";
 
@@ -42,6 +43,27 @@ describe("pbt run-lib", () => {
     expect(countActions(log)).toBe(2);
   });
 
+  it("mines reach from trace mirror snapshots", () => {
+    const row = (value: unknown) =>
+      JSON.stringify({ snapshots: [{ name: "mirrorCell", value }] });
+    const vacuous = [row(null), row({ probes: 3, notePath: null })].join("\n");
+    expect(traceReach(vacuous)).toEqual({
+      states: 2,
+      mirrorStates: 1,
+      maxProbes: 3,
+      sawNote: false,
+      maxLines: 0,
+    });
+    const reached = [
+      row({ probes: 1, notePath: null, lines: 0 }),
+      row({ probes: 5, notePath: "alpha.md", lines: 12 }),
+    ].join("\n");
+    expect(traceReach(reached).sawNote).toBe(true);
+    expect(traceReach(reached).maxProbes).toBe(5);
+    expect(traceReach(reached).maxLines).toBe(12);
+    expect(traceReach("not json\n").states).toBe(1);
+  });
+
   it("parses run args with defaults and clamped attempts", () => {
     expect(parseRunArgs([])).toEqual({
       spec: "scripts/pbt/specification.ts",
@@ -49,10 +71,19 @@ describe("pbt run-lib", () => {
       instance: "pbt-run",
       attempts: 3,
       shrink: false,
+      fixture: false,
     });
+    expect(parseRunArgs(["--fixture"]).fixture).toBe(true);
     expect(
       parseRunArgs(["--spec", "x.ts", "--time-limit=15s", "--instance", "i1", "--shrink"]),
-    ).toEqual({ spec: "x.ts", timeLimit: "15s", instance: "i1", attempts: 3, shrink: true });
+    ).toEqual({
+      spec: "x.ts",
+      timeLimit: "15s",
+      instance: "i1",
+      attempts: 3,
+      shrink: true,
+      fixture: false,
+    });
     expect(parseRunArgs(["--attempts", "9"]).attempts).toBe(3);
     expect(parseRunArgs(["--attempts", "2"]).attempts).toBe(2);
   });

@@ -12,6 +12,7 @@ import {
   fixtureHash,
   parseRunArgs,
   parseViolatedProperties,
+  traceReach,
   verdictForExit,
   type PbtVerdict,
 } from "./run-lib";
@@ -24,8 +25,10 @@ interface RunSummary {
   worktree: string;
   gitSha: string;
   bombadilVersion: string;
-  fixtureHash: string;
+  fixtureHash: string | null;
   fixtureFiles: string[];
+  vaultMode: string;
+  sourceVault: string | null;
   vitePort: number | null;
   cdpPort: number | null;
   launchAttempts: number;
@@ -36,6 +39,11 @@ interface RunSummary {
   verdict: PbtVerdict;
   violatedProperties: string[];
   actionsLogged: number;
+  traceStates: number;
+  mirrorStates: number;
+  sawNote: boolean;
+  maxLines: number;
+  windowMode: string;
   tracePath: string;
   shrinkAttempted: boolean;
   teardownOk: boolean;
@@ -98,8 +106,10 @@ async function main(): Promise<void> {
     worktree,
     gitSha: gitSha(worktree),
     bombadilVersion: bombadilVersion(worktree),
-    fixtureHash: fixtureHash(files),
-    fixtureFiles: files.map((file) => file.path),
+    fixtureHash: options.fixture ? fixtureHash(files) : null,
+    fixtureFiles: options.fixture ? files.map((file) => file.path) : [],
+    vaultMode: options.fixture ? "fixture" : "copy",
+    sourceVault: null,
     vitePort: null,
     cdpPort: null,
     launchAttempts: 0,
@@ -110,6 +120,11 @@ async function main(): Promise<void> {
     verdict: "infra",
     violatedProperties: [],
     actionsLogged: 0,
+    traceStates: 0,
+    mirrorStates: 0,
+    sawNote: false,
+    maxLines: 0,
+    windowMode: "default",
     tracePath,
     shrinkAttempted: false,
     teardownOk: false,
@@ -122,10 +137,12 @@ async function main(): Promise<void> {
   const specPath = path.resolve(worktree, options.spec);
 
   try {
-    for (const file of files) {
-      const target = path.join(fixtureDir, file.path);
-      fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.writeFileSync(target, file.content, "utf-8");
+    if (options.fixture) {
+      for (const file of files) {
+        const target = path.join(fixtureDir, file.path);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, file.content, "utf-8");
+      }
     }
 
     // dev-electron rebuilds host+addon on every launch, but its readiness
@@ -159,16 +176,17 @@ async function main(): Promise<void> {
     let ready = false;
     for (let attempt = 1; attempt <= options.attempts && !ready; attempt += 1) {
       summary.launchAttempts = attempt;
-      await spawnToLog(
-        "bun",
-        [devScript, "--id", options.instance, "--source-vault", fixtureDir],
-        worktree,
-        launchFd,
-      );
+      // Default: agent:dev reflink-copies the configured vault (the same
+      // throwaway-copy mechanism interactive dev instances use). --fixture
+      // swaps in the deterministic 3-file vault instead.
+      const launchArgs = [devScript, "--id", options.instance];
+      if (options.fixture) launchArgs.push("--source-vault", fixtureDir);
+      await spawnToLog("bun", launchArgs, worktree, launchFd);
       const marker = readDevInstanceMarker(worktree, options.instance);
       if (marker?.cdpPort && marker?.vitePort) {
         summary.cdpPort = marker.cdpPort;
         summary.vitePort = marker.vitePort;
+        summary.sourceVault = marker.sourceVault ?? null;
         ready = true;
       } else {
         spawnSync("bun", [devScript, "--stop", "--id", options.instance, "--force"], {
@@ -189,11 +207,35 @@ async function main(): Promise<void> {
     const session = await openSession({ instance: options.instance });
     try {
       const found = await session.call<{ items?: { path?: unknown }[] }>("search", {
-        query: "alpha",
+        query: "a",
+        limit: 20,
       });
-      const visible = (found.items ?? []).some((item) => item.path === "alpha.md");
+      const visible = (found.items ?? []).some(
+        (item) => typeof item.path === "string" && item.path.endsWith(".md"),
+      );
       if (!visible) {
-        throw new Error("fixture vault not visible: search(alpha) did not return alpha.md");
+        throw new Error(
+          options.fixture
+            ? "fixture vault not visible: search(a) returned no markdown notes"
+            : "copied vault has no searchable markdown notes (check the configured source vault)",
+        );
+      }
+      // The Electron window launches at its default size; maximize it when
+      // the Browser domain is reachable on this session. Viewport emulation
+      // overrides blank the editor paint in captures — never use them here.
+      try {
+        const win = await session.cdp.send<{ windowId: number }>(
+          "Browser.getWindowForTarget",
+          {},
+        );
+        await session.cdp.send("Browser.setWindowBounds", {
+          windowId: win.windowId,
+          bounds: { windowState: "maximized" },
+        });
+        summary.windowMode = "maximized";
+      } catch {
+        await session.cdp.send("Page.bringToFront").catch(() => undefined);
+        summary.windowMode = "default";
       }
     } finally {
       session.close();
@@ -225,6 +267,25 @@ async function main(): Promise<void> {
     const logText = fs.readFileSync(bombadilLogPath, "utf-8");
     summary.violatedProperties = parseViolatedProperties(logText);
     summary.actionsLogged = countActions(logText);
+    const traceJsonlPath = path.join(tracePath, "trace.jsonl");
+    if (fs.existsSync(traceJsonlPath)) {
+      const reach = traceReach(fs.readFileSync(traceJsonlPath, "utf-8"));
+      summary.traceStates = reach.states;
+      summary.mirrorStates = reach.mirrorStates;
+      summary.sawNote = reach.sawNote;
+      // eventually() reach laws pass undecided at time-limit truncation, so
+      // a mirror-bearing spec that never saw a note is vacuous, not passing.
+      summary.maxLines = reach.maxLines;
+      if (
+        summary.verdict === "pass" &&
+        reach.mirrorStates > 0 &&
+        (!reach.sawNote || reach.maxProbes === 0 || reach.maxLines === 0)
+      ) {
+        summary.verdict = "infra";
+        summary.error =
+          "vacuous run: no loaded note editor was ever reached (see trace mirror snapshots)";
+      }
+    }
 
     // Shrink launches Bombadil's own Chromium (no --remote-debugger in
     // 0.7.10), so it cannot faithfully replay Electron traces; opt-in only.

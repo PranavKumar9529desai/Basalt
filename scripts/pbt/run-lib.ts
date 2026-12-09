@@ -85,12 +85,68 @@ export function countActions(log: string): number {
   return log.match(/^\d{2}:\d{2}\.\d{3} /gm)?.length ?? 0;
 }
 
+/** Reach evidence mined from a trace after the run, per mirror snapshot. */
+export interface TraceReach {
+  states: number;
+  mirrorStates: number;
+  maxProbes: number;
+  sawNote: boolean;
+  maxLines: number;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+/**
+ * Parse trace.jsonl mirror snapshots. Bombadil's eventually reach laws do
+ * not fail when the time limit cuts a trace short, so the runner re-checks
+ * reach from the trace itself: a pass that never saw a note is vacuous.
+ */
+export function traceReach(traceJsonl: string): TraceReach {
+  const reach: TraceReach = {
+    states: 0,
+    mirrorStates: 0,
+    maxProbes: 0,
+    sawNote: false,
+    maxLines: 0,
+  };
+  for (const line of traceJsonl.split("\n")) {
+    if (!line.trim()) continue;
+    reach.states += 1;
+    let row: unknown;
+    try {
+      row = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (!isRecord(row) || !Array.isArray(row.snapshots)) continue;
+    for (const snapshot of row.snapshots) {
+      if (!isRecord(snapshot) || snapshot.name !== "mirrorCell") continue;
+      const mirror = snapshot.value;
+      if (!isRecord(mirror)) continue;
+      reach.mirrorStates += 1;
+      if (typeof mirror.probes === "number") {
+        reach.maxProbes = Math.max(reach.maxProbes, mirror.probes);
+      }
+      if (typeof mirror.notePath === "string" && mirror.notePath !== "") {
+        reach.sawNote = true;
+      }
+      if (typeof mirror.lines === "number") {
+        reach.maxLines = Math.max(reach.maxLines, mirror.lines);
+      }
+    }
+  }
+  return reach;
+}
+
 export interface RunOptions {
   spec: string;
   timeLimit: string;
   instance: string;
   attempts: number;
   shrink: boolean;
+  fixture: boolean;
 }
 
 function flagValue(argv: readonly string[], name: string): string | undefined {
@@ -118,5 +174,6 @@ export function parseRunArgs(argv: readonly string[]): RunOptions {
     instance: valueOf("instance") ?? valueOf("id") ?? "pbt-run",
     attempts,
     shrink: argv.includes("--shrink"),
+    fixture: argv.includes("--fixture"),
   };
 }
