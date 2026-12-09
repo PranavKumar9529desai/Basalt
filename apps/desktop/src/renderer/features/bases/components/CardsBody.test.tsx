@@ -1032,15 +1032,16 @@ describe("CardsBody", () => {
     expect(openNoteService).not.toHaveBeenCalled();
   });
 
-  it("renders virtualized groupBy section headers and forwards drag-to-group drops", () => {
+  it("renders virtualized groupBy section headers and forwards drag-to-group drops with the typed value", () => {
     const onDropToGroup = vi.fn();
     const rows = [
-      { ...makeRow("notes/a.md", "a"), group: "todo" },
-      { ...makeRow("notes/b.md", "b"), group: "done" },
+      { ...makeRow("notes/a.md", "a"), group: "string:todo" },
+      { ...makeRow("notes/b.md", "b"), group: "string:done" },
     ];
     const groups = [
-      { id: "todo", label: "Todo", count: 1, key: { type: "text" as const, value: "todo" } },
-      { id: "done", label: "Done", count: 1, key: { type: "text" as const, value: "done" } },
+      { id: "string:todo", label: "todo", count: 1, key: { type: "text" as const, value: "todo" } },
+      { id: "string:done", label: "done", count: 1, key: { type: "text" as const, value: "done" } },
+      { id: "null:", label: "", count: 0, key: { type: "null" as const } },
     ];
 
     const { container } = render(
@@ -1054,17 +1055,95 @@ describe("CardsBody", () => {
       />,
     );
 
-    const todoHeader = container.querySelector('[data-base-group="todo"]')!;
-    const doneHeader = container.querySelector('[data-base-group="done"]')!;
-    expect(todoHeader).toHaveTextContent("Todo");
-    expect(doneHeader).toHaveTextContent("Done");
+    const todoHeader = container.querySelector('[data-base-group="string:todo"]')!;
+    const doneHeader = container.querySelector('[data-base-group="string:done"]')!;
+    expect(todoHeader).toHaveTextContent("todo");
+    expect(doneHeader).toHaveTextContent("done");
 
-    fireEvent.drop(doneHeader, {
-      dataTransfer: {
-        getData: (type: string) =>
-          type === "text/basalt-row-path" ? "notes/a.md" : "",
-      },
-    });
+    const dropOn = (header: Element) =>
+      fireEvent.drop(header, {
+        dataTransfer: {
+          getData: (type: string) =>
+            type === "text/basalt-row-path" ? "notes/a.md" : "",
+        },
+      });
+
+    dropOn(doneHeader);
     expect(onDropToGroup).toHaveBeenCalledWith("notes/a.md", "done");
+    expect(onDropToGroup).not.toHaveBeenCalledWith("notes/a.md", "string:done");
+
+    const emptyHeader = container.querySelector('[data-base-group="null:"]')!;
+    dropOn(emptyHeader);
+    expect(onDropToGroup).toHaveBeenCalledWith("notes/a.md", "");
+  });
+
+  it("edits card properties through the editor object", async () => {
+    openNoteIpcMock.mockResolvedValue("");
+    const apply = vi.fn().mockResolvedValue({ applied: ["notes/a.md"], rejected: [] });
+    const options = vi.fn(() => ({ editorKind: "text" as const, freeText: true, values: [] }));
+    const columns: BaseResult["columns"] = [
+      ...COLUMNS,
+      { id: "status", name: "Status", kind: "text" },
+    ];
+    const rows = [
+      makeRow("notes/a.md", "a", { status: { type: "text", value: "draft" } }),
+    ];
+
+    render(
+      <CardsBody
+        rows={rows}
+        columns={columns}
+        imageAspectRatio={1}
+        onRefresh={noRefresh}
+        editor={{ apply, options }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Status" }));
+    const input = screen.getByLabelText("Edit Status") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "published" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    await waitFor(() => {
+      expect(apply).toHaveBeenCalledWith({
+        propertyId: "status",
+        rowKeys: ["notes/a.md"],
+        edit: { kind: "set", value: { type: "text", value: "published" } },
+      });
+    });
+  });
+
+  it("adapts the layout onMutateCell callback into the editor seam", async () => {
+    openNoteIpcMock.mockResolvedValue("");
+    const onMutateCell = vi.fn().mockResolvedValue(undefined);
+    const columns: BaseResult["columns"] = [
+      ...COLUMNS,
+      { id: "status", name: "Status", kind: "text" },
+    ];
+    const rows = [
+      makeRow("notes/a.md", "a", { status: { type: "text", value: "draft" } }),
+    ];
+
+    render(
+      <CardsBody
+        rows={rows}
+        columns={columns}
+        imageAspectRatio={1}
+        onRefresh={noRefresh}
+        onMutateCell={onMutateCell}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Status" }));
+    const input = screen.getByLabelText("Edit Status") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "published" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    await waitFor(() => {
+      expect(onMutateCell).toHaveBeenCalledWith("notes/a.md", "status", {
+        op: "set",
+        value: { type: "text", value: "published" },
+      });
+    });
   });
 });

@@ -31,7 +31,8 @@ import {
   type FolderEntryMenuTarget,
 } from "./FolderEntryMenuItems";
 import { GridDragOverlay } from "./GridDragOverlay";
-import { NoteCard } from "./NoteCard";
+import { groupDropProps, groupDropValue, startRowDrag } from "./KanbanBody";
+import { editorFromMutateCell, NoteCard, type NoteCardEditor } from "./NoteCard";
 
 const DEFAULT_VIEWPORT_WIDTH = 800;
 const DEFAULT_VIEWPORT_HEIGHT = 600;
@@ -53,6 +54,7 @@ export interface CardsBodyProps {
   onMoveToFolder?: (sourcePath: string, targetFolderPath: string) => void;
   onMoveSelectedToFolder?: (sourcePaths: string[], targetFolderPath: string) => void;
   onDropToGroup?: (rowId: string, groupKey: string) => void;
+  editor?: NoteCardEditor;
   onMutateCell?: (rowId: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
   onVisibleRangeChange?: (startIndex: number, endIndex: number) => void;
   selectedPaths?: string[];
@@ -78,6 +80,7 @@ export function CardsBody({
   onMoveToFolder,
   onMoveSelectedToFolder,
   onDropToGroup,
+  editor: editorProp,
   onMutateCell,
   onVisibleRangeChange,
   selectedPaths = [],
@@ -91,6 +94,8 @@ export function CardsBody({
   const services = useViewServices();
   const { openNote: fallbackOpenNote } = useNoteActions();
   const openPath = onOpenPath ?? fallbackOpenNote;
+  const editor =
+    editorProp ?? (onMutateCell ? editorFromMutateCell(onMutateCell, rows) : undefined);
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridContainerRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(DEFAULT_VIEWPORT_WIDTH);
@@ -328,7 +333,7 @@ export function CardsBody({
           onOpenRow ? onOpenRow(row, event) : openPath(row.path, event)
         }
         onOpenMenu={handleOpenMenu}
-        onMutateCell={onMutateCell}
+        editor={editor}
         tabIndex={tabIndex}
       />
     );
@@ -373,15 +378,9 @@ export function CardsBody({
                   <div
                     key={vItem.key}
                     data-base-group={vItem.group.id}
-                    onDragOver={(event) => {
-                      if (onDropToGroup) event.preventDefault();
-                    }}
-                    onDrop={(event) => {
-                      if (!onDropToGroup) return;
-                      event.preventDefault();
-                      const rowId = event.dataTransfer.getData("text/basalt-row-path");
-                      if (rowId) onDropToGroup(rowId, vItem.group.id);
-                    }}
+                    {...(onDropToGroup
+                      ? groupDropProps(groupDropValue(vItem.group), onDropToGroup)
+                      : {})}
                     className="absolute left-0 top-0 flex w-full items-center gap-2 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]/80 px-4 sat-type-label text-[var(--sat-text-primary)]"
                     style={{
                       height: GROUP_HEADER_HEIGHT,
@@ -432,8 +431,7 @@ export function CardsBody({
                         draggable={Boolean(onDropToGroup) && !row.is_folder}
                         onDragStart={(event) => {
                           if (!onDropToGroup || row.is_folder) return;
-                          event.dataTransfer.setData("text/basalt-row-path", rowKey(row));
-                          event.dataTransfer.effectAllowed = "move";
+                          startRowDrag(event, row);
                         }}
                         onPointerDown={(event) => handleCardPointerDown(row, event)}
                         onContextMenu={(event) => {
