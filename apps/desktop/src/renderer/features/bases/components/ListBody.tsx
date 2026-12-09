@@ -12,6 +12,7 @@ import { useFolderCursor } from "../hooks/useFolderCursor";
 import { useGridCardDrag } from "../hooks/useGridCardDrag";
 import { useNoteActions } from "../hooks/useNoteActions";
 import type { PropertyMutationOp } from "../lib/commands";
+import { rowKey } from "../lib/rowIdentity";
 import type { BaseResult, BaseRow } from "../types";
 import { ExternalDropOverlay } from "./ExternalDropOverlay";
 import {
@@ -253,7 +254,7 @@ export function ListBody({
           if (!row) return null;
           const title = listRowTitle(row);
           const isMenuOpenForRow = activeMenuRow?.path === row.path;
-          const isSelected = selectedPaths.includes(row.path);
+          const isSelected = selectedPaths.includes(rowKey(row));
           const isDragged = dragState?.sourcePath === row.path;
           const isDropTarget =
             dragState !== null && row.is_folder && dragState.dropTargetPath === row.path;

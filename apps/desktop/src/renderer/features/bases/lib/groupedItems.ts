@@ -1,4 +1,5 @@
 import type { BaseGroup, BaseResult, BaseRow } from "../types";
+import { rowKey } from "./rowIdentity";
 
 export type GroupedItem =
   | { kind: "header"; group: BaseGroup; key: string }
@@ -11,7 +12,7 @@ export function groupedBaseRows(
 ): GroupedItem[] {
   if (viewType !== "table") return [];
   if (rows.length === 0 || groups.length === 0) {
-    return rows.map((row, index) => ({ kind: "row", row, key: `row-${index}` }));
+    return rows.map((row) => ({ kind: "row", row, key: rowKey(row) }));
   }
   const byId = new Map(groups.map((group) => [group.id, group]));
   const flat: GroupedItem[] = [];
@@ -28,7 +29,7 @@ export function groupedBaseRows(
       flat.push({ kind: "header", group: byId.get(id) ?? fallback, key: `group-${id}` });
       lastGroup = row.group;
     }
-    flat.push({ kind: "row", row, key: `row-${index}` });
+    flat.push({ kind: "row", row, key: rowKey(row) });
   });
   return flat;
 }

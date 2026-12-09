@@ -13,6 +13,7 @@ import {
   folderMoveOptions,
   resolveMoveTargets,
 } from "../lib/folderMove";
+import { rowKey } from "../lib/rowIdentity";
 import type { BaseRow } from "../types";
 
 export interface FolderToolbarSelection {
@@ -37,7 +38,7 @@ export function FolderSelectionControls({
 
   const selectedRows = useMemo(() => {
     const selectedSet = new Set(selection.selectedPaths);
-    return selection.rows.filter((row) => selectedSet.has(row.path));
+    return selection.rows.filter((row) => selectedSet.has(rowKey(row)));
   }, [selection.rows, selection.selectedPaths]);
 
   const candidateFolders = useMemo(

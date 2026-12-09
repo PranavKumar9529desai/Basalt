@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { formatCell } from "../lib/formatCell";
+import { rowKey } from "../lib/rowIdentity";
 import type { BaseRow, BaseResult } from "../types";
 import { useNoteActions } from "../hooks/useNoteActions";
 
@@ -49,7 +50,7 @@ export function KanbanBody({
             <div key={column.id} className="flex w-[300px] shrink-0 flex-col gap-2 rounded-lg bg-[var(--sat-surface-3)] p-2">
               {rows.map((row) => (
                 <Button
-                  key={row.path}
+                  key={rowKey(row)}
                   type="button"
                   variant="ghost"
                   className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left"

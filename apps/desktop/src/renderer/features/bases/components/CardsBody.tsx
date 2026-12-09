@@ -20,6 +20,7 @@ import { useNoteActions } from "../hooks/useNoteActions";
 import type { PropertyMutationOp } from "../lib/commands";
 import { buildCardVirtualRows, formatCell } from "../lib/formatCell";
 import { computeCardGridLayout } from "../lib/gridLayout";
+import { rowKey } from "../lib/rowIdentity";
 import { previewVersionFor, subscribePreviewInvalidation } from "../lib/previewCache";
 import type { BaseGroup, BaseResult, BaseRow } from "../types";
 import { ExternalDropOverlay } from "./ExternalDropOverlay";
@@ -416,7 +417,7 @@ export function CardsBody({
                     const itemIndex = startIndex + columnIndex;
                     const isDragged = dragState?.sourcePath === row.path;
                     const isHiddenSlot = isDragged;
-                    const isSelected = selectedPaths.includes(row.path);
+                    const isSelected = selectedPaths.includes(rowKey(row));
                     const isDropTarget =
                       dragState !== null &&
                       Boolean(row.is_folder) &&
@@ -424,7 +425,7 @@ export function CardsBody({
                     return (
                       // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized grid cell holds a card button; native <td> cannot carry the drag surface
                       <div
-                        key={row.path}
+                        key={rowKey(row)}
                         role="gridcell"
                         tabIndex={-1}
                         aria-selected={isSelected}

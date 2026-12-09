@@ -8,6 +8,7 @@ import { cn } from "@workspace/ui/lib/utils";
 import type { CellCoord } from "../hooks/useBaseTableKeyboard";
 import type { PropertyMutationOp } from "../lib/commands";
 import type { GroupedItem } from "../lib/groupedItems";
+import { rowKey } from "../lib/rowIdentity";
 import { BUILTIN_FILE_PROPERTIES } from "../lib/table";
 import type { BaseResult, BaseRow } from "../types";
 import { type BaseSort, nextColumnSort } from "./ListBody.helpers";
@@ -223,7 +224,7 @@ export function TableBody({
             );
           }
 
-          const isRowSelected = selectedPathSet.has(item.row.path);
+          const isRowSelected = selectedPathSet.has(rowKey(item.row));
 
           return (
             <div
