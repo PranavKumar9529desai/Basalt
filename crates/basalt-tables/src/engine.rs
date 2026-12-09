@@ -293,6 +293,7 @@ pub fn execute_query(vault: &Vault, dql: &str) -> Result<QueryResult, DqlError> 
                 Some(&filter_ids),
                 needs_tags,
                 needs_links,
+                false,
             )?;
             if !leading_where.iter().all(|expr| {
                 eval_expr(
@@ -316,6 +317,7 @@ pub fn execute_query(vault: &Vault, dql: &str) -> Result<QueryResult, DqlError> 
                     projected_ids.as_ref(),
                     needs_tags,
                     needs_links,
+                    false,
                 )?
             };
             rows.push(WorkRow::Page(page));

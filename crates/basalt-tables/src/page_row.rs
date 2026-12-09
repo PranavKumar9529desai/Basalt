@@ -170,6 +170,7 @@ pub(crate) fn build_page_row(
     projected_ids: Option<&HashSet<u32>>,
     needs_tags: bool,
     needs_links: bool,
+    needs_stats: bool,
 ) -> Result<PageRow, PageRowError> {
     let mut frontmatter = match &meta.frontmatter {
         Some(blob) if !blob.as_slice().is_empty() => {
@@ -193,6 +194,17 @@ pub(crate) fn build_page_row(
             vault.frontmatter_pool(),
         );
     }
+    let (embeds, size, mtime, ctime) = if needs_stats {
+        let (mtime, ctime) = vault.get_timestamps(path).unwrap_or((None, None));
+        (
+            basalt_types::to_string_vec(&meta.embeds),
+            vault.asset_index.get(path).map(|info| info.size_bytes),
+            mtime,
+            ctime,
+        )
+    } else {
+        (Vec::new(), None, None, None)
+    };
     Ok(PageRow {
         path: path.to_string(),
         tags: if needs_tags {
@@ -205,7 +217,11 @@ pub(crate) fn build_page_row(
         } else {
             Vec::new()
         },
+        embeds,
         frontmatter,
+        size,
+        mtime,
+        ctime,
         ..PageRow::default()
     })
 }
@@ -305,6 +321,7 @@ pub(crate) fn build_page_rows_projected(
             projected_ids,
             needs_tags,
             needs_links,
+            false,
         )?);
     }
     Ok(pages)

@@ -46,7 +46,7 @@ pub(crate) const TASK_KEYS: &[&str] = &[
 ];
 
 /// Build one row per task across every note matching `source`.
-pub(crate) fn build_task_rows(
+pub fn build_task_rows(
     vault: &Vault,
     source: Option<&SourceFilter>,
     projected_frontmatter: Option<&HashSet<String>>,
@@ -81,6 +81,7 @@ pub(crate) fn build_task_rows(
             projected_ids,
             needs_tags,
             needs_links,
+            true,
         )?;
         for task in &meta.tasks {
             rows.push(task_row(vault, &page, meta, task, needs_tags, needs_links));
@@ -385,6 +386,21 @@ mod tests {
             tags,
             TypedValue::List { items } if items == vec![TypedValue::Text { value: "#work".into() }]
         ));
+    }
+
+    #[test]
+    fn task_rows_carry_page_stats() {
+        let mut vault = basalt_vault::Vault::new();
+        vault.add_note("a.md", "- [ ] Ship ![[x.png]]\n");
+        let rows = build_task_rows(&vault, None, None, None, true, true, None).expect("task rows");
+        assert_eq!(rows.len(), 1);
+        let full = crate::page_row::build_page_row_full(&vault, "a.md", vault.metadata("a.md"))
+            .expect("full row");
+        assert_eq!(rows[0].size, full.size);
+        assert_eq!(rows[0].mtime, full.mtime);
+        assert_eq!(rows[0].ctime, full.ctime);
+        assert_eq!(rows[0].embeds, full.embeds);
+        assert_eq!(rows[0].embeds, vec!["x.png".to_string()]);
     }
 }
 
