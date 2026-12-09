@@ -18,7 +18,7 @@ after merges settle.
 | Branch | Owner | Commands |
 | --- | --- | --- |
 | Bounded — named files | agent changes | `bun run lint`, `cd apps/desktop && bun run typecheck`, `bun run test:bounded -- <paths>` |
-| Bounded — changed files | pre-push hook | `bun run test:affected` |
+| Bounded — impacted suites | pre-push hook | `bun run test:affected` |
 | Bounded — one area | local verification | `bun run test:project -- <area>` |
 | Full suite (CI-owned, serial) | CI, then the orchestrator | `bun run test` in CI; `bun run test:full --opt-in` (or `BASALT_FULL_SUITE_OPT_IN=1`) for the orchestrator's one run |
 | Full suite (release gate, local) | release branch only | `bun run verify:release` — lint, desktop typecheck, then `bun test-command.ts full --opt-in` |
@@ -31,12 +31,56 @@ release blocker until the underlying test is made deterministic — never fix
 them by deleting cases or relaxing assertions.
 
 `bun run test:bounded -- <paths>` runs exactly the named files,
-`bun run test:affected` selects changed files from the pre-push range, and
-`bun run test:project -- <area>` runs one registered area. Outside CI the full
-form requires the explicit `--opt-in` (or `BASALT_FULL_SUITE_OPT_IN=1`) naming
-the orchestrator's one serial run. 🚫 Parallel implementers never start the
-full suite, heavy builds or Rust checks; those stay with CI and the
-orchestrator's serial pass.
+`bun run test:project -- <area>` runs one registered area, and
+`bun run test:affected` runs the impacted suites for the pushed range
+(impact semantics below). Outside CI the full form requires the explicit
+`--opt-in` (or `BASALT_FULL_SUITE_OPT_IN=1`) naming the orchestrator's one
+serial run. 🚫 Parallel implementers never start the full suite, heavy
+builds or Rust checks; those stay with CI and the orchestrator's serial pass.
+
+**Affected form — impact selection.** Command names and forms are
+unchanged; only what `bun run test:affected` selects behind its interface
+changed — it no longer runs only suites whose own path changed. For an
+existing range it diffs `remote..local`; for a new branch (all-zero
+remote sha) it diffs `merge-base(feat/test-infra-programme, local)..local`
+instead of the whole tree. Renames and copies resolve to the new path;
+deletions stay tagged as deleted. Selection is a pure, deterministic
+function of the changed-path set (repo-relative, forward slashes) plus
+the import graph and crate graph: output is sorted and deduplicated.
+
+- **TypeScript:** a changed suite selects itself; a changed source
+  selects its colocated suites (same directory, same stem or
+  `stem.<suffix>`) and every suite whose import graph transitively
+  reaches it, so a shared helper expands to its importing suites.
+- **Rust:** a changed `.rs`/`Cargo.toml` maps to its owning crate
+  (longest crate-directory prefix in the workspace) plus that crate's
+  direct dependents, and the selected crates run scoped as
+  `cargo test -p <crate>` under the affected form's bounded limits and
+  timeout. A Rust path with no owning crate is unmapped (below).
+- **Deletes:** a deleted suite never selects itself; a deleted source
+  still maps to its surviving impacted suites.
+
+Zero impact is split in two, and the two never look alike:
+
+1. **`UNMAPPED_SOURCE_FILE` — failure.** A changed source that reaches
+   no suite (or a Rust path with no owning crate) fails selection
+   (exit 2), naming the unmapped path(s); no tests run. Exit 0 therefore
+   never means "a source change verified nothing".
+2. **`NO_IMPACTED_SUITES` — explicit success.** Nothing is unmapped
+   but nothing is selected either (docs/config-only, a deleted suite
+   only, or an empty range): the run exits 0 with this diagnostic,
+   visibly distinct from a passing test run, and runs nothing.
+
+Non-source, non-suite, non-Rust paths (docs, config) contribute no
+suites and are not unmapped. Malformed push input (including no
+merge-base for a new branch) is `SELECTION_FAILED`: exit 2, no throw.
+Every affected run persists a `selection` section in
+`.basalt/test-command/durations.json` — `changedPathCount`,
+`selectedSuiteCounts` per ecosystem (`typescript`, `rust`), and every
+diagnostic that fired — and prints one
+`impact <changed> -> <suites>` line per mapping (`-> rust:<crates>`
+for Rust) so an unexpected selection can be explained without reading
+the selector.
 
 ### 14.1 Placement
 
