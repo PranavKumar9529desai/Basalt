@@ -217,16 +217,16 @@ fn run_folder_base_impl(
     .map_err(to_app_error)?;
     drop(vault);
 
-    if let Some(pruned) = eval.pruned_manual_order {
+    if let Some(migrated) = eval.migrated_manual_order {
         if let Some(db) = workspace_db {
             if let Err(error) =
                 db.patch_folder_base_state(&crate::workspace::FolderBaseStatePatch {
                     path: normalized.clone(),
-                    manual_order: Some(Some(pruned)),
+                    manual_order: Some(Some(migrated)),
                     ..Default::default()
                 })
             {
-                tracing::warn!(path = %normalized, %error, "failed to persist pruned folder manual_order to WorkspaceDb");
+                tracing::warn!(path = %normalized, %error, "failed to persist migrated folder manual_order to WorkspaceDb");
             }
         }
     }

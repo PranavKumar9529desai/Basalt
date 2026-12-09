@@ -68,13 +68,16 @@ fn migrate_move_updates_folder_keys_descendants_and_parent_manual_order() {
     db.patch_folder_base_state(&FolderBaseStatePatch {
         path: "Projects".to_string(),
         view_type: Some(Some("list".to_string())),
-        manual_order: Some(Some(vec!["Sub".to_string(), "note.md".to_string()])),
+        manual_order: Some(Some(vec![
+            "Projects/Sub".to_string(),
+            "Projects/note.md".to_string(),
+        ])),
         ..Default::default()
     })
     .unwrap();
     db.patch_folder_base_state(&FolderBaseStatePatch {
         path: "Projects/Sub".to_string(),
-        manual_order: Some(Some(vec!["deep.md".to_string()])),
+        manual_order: Some(Some(vec!["Projects/Sub/deep.md".to_string()])),
         ..Default::default()
     })
     .unwrap();
@@ -99,7 +102,7 @@ fn migrate_move_updates_folder_keys_descendants_and_parent_manual_order() {
             .unwrap()
             .manual_order
             .as_deref(),
-        Some(&["deep.md".to_string()][..])
+        Some(&["Work/Sub/deep.md".to_string()][..])
     );
     assert_eq!(
         db.get_folder_base_state("")
@@ -119,7 +122,7 @@ fn migrate_move_updates_folder_keys_descendants_and_parent_manual_order() {
             .unwrap()
             .manual_order
             .as_deref(),
-        Some(&["Sub".to_string(), "renamed.md".to_string()][..])
+        Some(&["Work/Sub".to_string(), "Work/renamed.md".to_string()][..])
     );
 
     // Cross-folder move `Work/renamed.md` -> `Work/Sub/renamed.md`
@@ -131,7 +134,7 @@ fn migrate_move_updates_folder_keys_descendants_and_parent_manual_order() {
             .unwrap()
             .manual_order
             .as_deref(),
-        Some(&["Sub".to_string()][..])
+        Some(&["Work/Sub".to_string()][..])
     );
     assert_eq!(
         db.get_folder_base_state("Work/Sub")
@@ -139,7 +142,12 @@ fn migrate_move_updates_folder_keys_descendants_and_parent_manual_order() {
             .unwrap()
             .manual_order
             .as_deref(),
-        Some(&["deep.md".to_string(), "renamed.md".to_string()][..])
+        Some(
+            &[
+                "Work/Sub/deep.md".to_string(),
+                "Work/Sub/renamed.md".to_string()
+            ][..]
+        )
     );
 }
 

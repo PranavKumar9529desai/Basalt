@@ -489,8 +489,8 @@ A folder-scoped source mode of the unified `base leaf` showing a single folder's
 _Avoid_: folder leaf, folder page, folder view, Grid
 
 **manual order**:
-A per-folder custom item sequence persisted in `WorkspaceDb` by immediate child name, interleaving folders and notes when active and appending untracked items at the end.
-_Avoid_: custom order, pinned order
+A per-base custom row sequence persisted by row key — vault path for file rows, path-and-line for task rows — placing tracked rows first in stored order and appending untracked rows at the end, uniformly across file and task row sources.
+_Avoid_: custom order, pinned order, child-name order
 
 ## Knowledge model
 

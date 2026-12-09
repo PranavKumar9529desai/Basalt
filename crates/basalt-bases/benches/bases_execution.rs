@@ -52,20 +52,19 @@ fn populate_folder_vault(
             (i % 5) + 1
         );
         vault.add_note(&path, &content);
-        manual_order.push(name);
+        manual_order.push(path);
     }
 
     let mut subfolder_states = HashMap::new();
     for sub in 0..immediate_subfolders {
         let sub_name = format!("folder-{sub:02}");
-        manual_order.push(sub_name.clone());
+        manual_order.push(format!("target/{sub_name}"));
         let mut child_order = Vec::new();
         for c in 0..8 {
-            let child_name = format!("child-{c}.md");
-            let path = format!("target/{sub_name}/{child_name}");
+            let path = format!("target/{sub_name}/child-{c}.md");
             let content = format!("# Child {c}\n\nInside {sub_name}.\n");
             vault.add_note(&path, &content);
-            child_order.push(child_name);
+            child_order.push(path);
         }
         subfolder_states.insert(
             format!("target/{sub_name}"),
