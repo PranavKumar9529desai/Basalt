@@ -72,6 +72,11 @@ fn corpus() -> Vec<Case> {
         with_signifiers(' ', "🔁 every week"),
         with_signifiers(' ', "🔁 every week on Monday #tag"),
         with_signifiers(' ', "🔁 every day when done"),
+        with_signifiers(' ', "🔁 every week 🔁 every month"),
+        with_signifiers(' ', "🔺v2 task"),
+        with_signifiers(' ', "📅2024-13-45 bad month"),
+        with_signifiers(' ', "📅2024-01-07x tail"),
+        with_signifiers(' ', "due 📅\t2024-01-07"),
         // signifiers interleaved with prose
         with_signifiers(' ', "Ship 🔺 v2 📅2024-03-01 #release 🆔 rel-1"),
         with_signifiers(' ', "word 🔁 every other day ⛔ a ⛔ b word"),

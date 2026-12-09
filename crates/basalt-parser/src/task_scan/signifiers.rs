@@ -189,7 +189,7 @@ pub(crate) fn apply_recurrence(
         Some(base) => (base.trim_end(), true),
         None => (rule, false),
     };
-    if !rule.is_empty() {
+    if !rule.is_empty() && task.recurrence.is_none() {
         task.recurrence = Some(rule.to_string());
         task.recurrence_when_done = when_done;
     }
@@ -213,7 +213,7 @@ pub(crate) fn parse_date_value(
     mut j: usize,
     end: usize,
 ) -> (Option<NaiveDate>, usize) {
-    while j < end && bytes[j] == b' ' {
+    while j < end && bytes[j].is_ascii_whitespace() {
         j += 1;
     }
     if j + 10 <= end

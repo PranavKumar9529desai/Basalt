@@ -180,18 +180,28 @@ pub fn parse_signifiers(desc: &str) -> Signifiers<'_> {
     while i < tokens.len() {
         let token = tokens[i];
         match signifier_emoji(token) {
-            // Priority — first wins.
+            // Priority — first wins; a glued suffix stays in the description.
             Some(emoji) if is_priority_emoji(emoji) => {
                 if out.priority.is_none() {
                     out.priority = priority_from_emoji(emoji);
+                }
+                let glued = token.strip_prefix(emoji).unwrap_or("");
+                if !glued.is_empty() {
+                    push_description(&mut out.description, glued);
                 }
                 i += 1;
             }
             // Dates — glued value, or the next token when it is ISO.
             Some(emoji) if is_date_emoji(emoji) => {
                 let glued = token.strip_prefix(emoji).unwrap_or("");
-                let (value, consumed) = if !glued.is_empty() {
-                    (glued, 1)
+                let (value, consumed) = if glued.len() >= 10 && is_iso_date(&glued[..10]) {
+                    if glued.len() > 10 {
+                        push_description(&mut out.description, &glued[10..]);
+                    }
+                    (&glued[..10], 1)
+                } else if !glued.is_empty() {
+                    push_description(&mut out.description, glued);
+                    ("", 1)
                 } else if tokens.get(i + 1).is_some_and(|t| is_iso_date(t)) {
                     (tokens[i + 1], 2)
                 } else {
@@ -241,7 +251,13 @@ pub fn parse_signifiers(desc: &str) -> Signifiers<'_> {
                     }
                     i = j;
                 } else {
-                    i += 1;
+                    // Later recurrence tokens are consumed silently, like
+                    // the fused scanner drops their rule text.
+                    let mut j = i + 1;
+                    while j < tokens.len() && !is_signifier_token(tokens[j]) {
+                        j += 1;
+                    }
+                    i = j;
                 }
             }
             // 🆔 / 🏁 — single value token (glued or the next token).
