@@ -1,4 +1,5 @@
-import { describe, expect, it, vi, type Mock } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { createFakePlatform, type FakePlatform } from "@workspace/platform/test-utils";
 import type { VaultChangeBatch } from "@workspace/platform";
 import type {
   BootStageEvent,
@@ -38,47 +39,80 @@ function makeBatch(
   };
 }
 
+interface FakeOwner extends VaultChangeOwner {
+  readonly state: {
+    appliedBatches: VaultChangeBatchView[];
+    resets: number;
+    revalidates: number;
+  };
+  failApply: boolean;
+}
+
+function makeOwner(id: string): FakeOwner {
+  const owner: FakeOwner = {
+    id,
+    failApply: false,
+    state: { appliedBatches: [], resets: 0, revalidates: 0 },
+    apply(batch) {
+      if (owner.failApply) throw new Error("boom");
+      owner.state.appliedBatches.push(batch);
+    },
+    reset() {
+      owner.state.resets += 1;
+    },
+    revalidate() {
+      owner.state.revalidates += 1;
+    },
+  };
+  return owner;
+}
+
 interface Harness {
+  platform: FakePlatform;
   deps: VaultChangeIngressDeps;
-  captured: Record<string, (payload: unknown) => void>;
+  events: {
+    changes: VaultChangeBatchView[];
+    stages: BootStageEvent[];
+    indexingCompletes: IndexingCompletePayload[];
+  };
   resolveListen: () => void;
 }
 
 function makeHarness(deferred = false): Harness {
-  const captured: Record<string, (payload: unknown) => void> = {};
+  const platform = createFakePlatform();
+  const events: Harness["events"] = {
+    changes: [],
+    stages: [],
+    indexingCompletes: [],
+  };
   const pending: Array<() => void> = [];
+  const listen: VaultChangeIngressDeps["listen"] = (topic, handler) => {
+    const installed = platform.listen(topic, handler);
+    if (!deferred) return installed;
+    return new Promise((resolve) => {
+      pending.push(() => {
+        void installed.then(resolve);
+      });
+    });
+  };
   return {
-    captured,
+    platform,
+    events,
     resolveListen: () => {
       for (const resolve of pending.splice(0)) resolve();
     },
     deps: {
-      listen: <T>(topic: string, handler: (payload: T) => void) => {
-        captured[topic] = handler as (payload: unknown) => void;
-        if (!deferred) return Promise.resolve(() => {});
-        return new Promise<() => void>((resolve) => {
-          pending.push(() => resolve(() => {}));
-        });
+      listen,
+      onChange: (batch) => {
+        events.changes.push(batch);
       },
-      onChange: vi.fn((_batch: VaultChangeBatchView) => {}),
-      onStage: vi.fn((_payload: BootStageEvent) => {}),
-      onIndexingComplete: vi.fn((_payload: IndexingCompletePayload) => {}),
+      onStage: (payload) => {
+        events.stages.push(payload);
+      },
+      onIndexingComplete: (payload) => {
+        events.indexingCompletes.push(payload);
+      },
     },
-  };
-}
-
-interface SpyOwner extends VaultChangeOwner {
-  apply: Mock<(_batch: VaultChangeBatchView) => void>;
-  reset: Mock<() => void>;
-  revalidate: Mock<() => void>;
-}
-
-function makeOwner(id: string): SpyOwner {
-  return {
-    id,
-    apply: vi.fn((_batch: VaultChangeBatchView) => {}),
-    reset: vi.fn(),
-    revalidate: vi.fn(),
   };
 }
 
@@ -92,20 +126,21 @@ describe("vaultChangeIngress", () => {
     ingress.registerOwner(graph);
     await ingress.listen();
 
-    ingress.injectBatch(makeBatch());
+    harness.platform.emit("vault://batch-file-changed", makeBatch());
 
-    expect(tree.apply).toHaveBeenCalledTimes(1);
-    expect(graph.apply).toHaveBeenCalledTimes(1);
-    expect(tree.reset).not.toHaveBeenCalled();
-    expect(graph.revalidate).not.toHaveBeenCalled();
-    expect(tree.apply).toHaveBeenCalledWith(
+    expect(tree.state.appliedBatches).toHaveLength(1);
+    expect(graph.state.appliedBatches).toHaveLength(1);
+    expect(tree.state.resets).toBe(0);
+    expect(graph.state.revalidates).toBe(0);
+    expect(tree.state.appliedBatches[0]).toEqual(
       expect.objectContaining({
         generation: 1,
         revision: 1,
         paths: new Set(["notes/a.md"]),
       }),
     );
-    expect(harness.deps.onChange).toHaveBeenCalledTimes(1);
+    expect(harness.events.changes).toHaveLength(1);
+    expect(harness.events.changes[0]?.paths).toEqual(new Set(["notes/a.md"]));
   });
 
   it("drops duplicate revisions and stale generations while resetting once on a generation move", async () => {
@@ -121,12 +156,12 @@ describe("vaultChangeIngress", () => {
     ingress.injectBatch(makeBatch({ generation: 2, revision: 1 }));
     ingress.injectBatch(makeBatch({ generation: 1, revision: 3 }));
 
-    expect(owner.apply).toHaveBeenCalledTimes(3);
-    expect(owner.reset).toHaveBeenCalledTimes(1);
-    expect(owner.apply.mock.calls.map(([batch]) => batch.revision)).toEqual([
+    expect(owner.state.appliedBatches).toHaveLength(3);
+    expect(owner.state.resets).toBe(1);
+    expect(owner.state.appliedBatches.map((batch) => batch.revision)).toEqual([
       1, 2, 1,
     ]);
-    expect(harness.deps.onChange).toHaveBeenCalledTimes(3);
+    expect(harness.events.changes).toHaveLength(3);
   });
 
   it("does not dispatch twice when the same owner id is registered again", async () => {
@@ -140,8 +175,8 @@ describe("vaultChangeIngress", () => {
 
     ingress.injectBatch(makeBatch());
 
-    expect(first.apply).toHaveBeenCalledTimes(1);
-    expect(second.apply).not.toHaveBeenCalled();
+    expect(first.state.appliedBatches).toHaveLength(1);
+    expect(second.state.appliedBatches).toHaveLength(0);
   });
 
   it("stops updating an owner once it unregisters", async () => {
@@ -155,7 +190,8 @@ describe("vaultChangeIngress", () => {
     unregister();
     ingress.injectBatch(makeBatch({ revision: 2 }));
 
-    expect(owner.apply).toHaveBeenCalledTimes(1);
+    expect(owner.state.appliedBatches).toHaveLength(1);
+    expect(owner.state.appliedBatches[0]?.revision).toBe(1);
   });
 
   it("isolates a failing owner from the rest of the dispatch", async () => {
@@ -163,9 +199,7 @@ describe("vaultChangeIngress", () => {
     const harness = makeHarness();
     const ingress = createVaultChangeIngress(harness.deps);
     const broken = makeOwner("broken");
-    broken.apply.mockImplementation(() => {
-      throw new Error("boom");
-    });
+    broken.failApply = true;
     const healthy = makeOwner("healthy");
     ingress.registerOwner(broken);
     ingress.registerOwner(healthy);
@@ -173,8 +207,9 @@ describe("vaultChangeIngress", () => {
 
     ingress.injectBatch(makeBatch());
 
-    expect(healthy.apply).toHaveBeenCalledTimes(1);
-    expect(harness.deps.onChange).toHaveBeenCalledTimes(1);
+    expect(healthy.state.appliedBatches).toHaveLength(1);
+    expect(broken.state.appliedBatches).toHaveLength(0);
+    expect(harness.events.changes).toHaveLength(1);
     error.mockRestore();
   });
 
@@ -191,7 +226,8 @@ describe("vaultChangeIngress", () => {
     });
     await Promise.resolve();
     expect(resolved).toBe(false);
-    expect(owner.apply).not.toHaveBeenCalled();
+    expect(owner.state.appliedBatches).toHaveLength(0);
+    expect(harness.platform.listenerCount()).toBe(3);
 
     ingress.injectBatch(makeBatch({ generation: 2, revision: 1 }));
     ingress.injectBatch(makeBatch({ generation: 1, revision: 4 }));
@@ -199,14 +235,14 @@ describe("vaultChangeIngress", () => {
     await ready;
 
     expect(resolved).toBe(true);
-    expect(owner.apply).toHaveBeenCalledTimes(2);
-    expect(owner.reset).toHaveBeenCalledTimes(1);
-    expect(owner.apply.mock.calls.map(([batch]) => batch.generation)).toEqual([
+    expect(owner.state.appliedBatches).toHaveLength(2);
+    expect(owner.state.resets).toBe(1);
+    expect(owner.state.appliedBatches.map((batch) => batch.generation)).toEqual([
       1, 2,
     ]);
 
     ingress.injectBatch(makeBatch({ generation: 2, revision: 2 }));
-    expect(owner.apply).toHaveBeenCalledTimes(3);
+    expect(owner.state.appliedBatches).toHaveLength(3);
   });
 
   it("resets once on a stage generation move and revalidates on indexing completion", async () => {
@@ -216,18 +252,21 @@ describe("vaultChangeIngress", () => {
     ingress.registerOwner(owner);
     const stop = await ingress.listen();
 
-    harness.captured["vault::stage"]({ generation: 3, stage: "ready" });
-    harness.captured["vault::stage"]({ generation: 3, stage: "ready" });
-    harness.captured["vault://indexing-complete"]({
+    harness.platform.emit("vault::stage", { generation: 3, stage: "ready" });
+    harness.platform.emit("vault::stage", { generation: 3, stage: "ready" });
+    harness.platform.emit("vault://indexing-complete", {
       total: 1,
       duration_ms: 2,
     });
 
-    expect(owner.reset).toHaveBeenCalledTimes(1);
-    expect(owner.revalidate).toHaveBeenCalledTimes(1);
-    expect(harness.deps.onStage).toHaveBeenCalledTimes(1);
-    expect(harness.deps.onIndexingComplete).toHaveBeenCalledTimes(1);
+    expect(owner.state.resets).toBe(1);
+    expect(owner.state.revalidates).toBe(1);
+    expect(harness.events.stages).toEqual([{ generation: 3, stage: "ready" }]);
+    expect(harness.events.indexingCompletes).toEqual([
+      { total: 1, duration_ms: 2 },
+    ]);
     stop();
+    expect(harness.platform.listenerCount()).toBe(0);
   });
 
   it("drops a batch from a generation adopted by the focus pull", async () => {
@@ -240,7 +279,8 @@ describe("vaultChangeIngress", () => {
     ingress.reconcile({ generation: 4, revision: 7 });
     ingress.injectBatch(makeBatch({ generation: 3, revision: 8 }));
 
-    expect(owner.reset).toHaveBeenCalledTimes(1);
-    expect(owner.apply).not.toHaveBeenCalled();
+    expect(owner.state.resets).toBe(1);
+    expect(owner.state.appliedBatches).toHaveLength(0);
+    expect(owner.state.revalidates).toBe(1);
   });
 });

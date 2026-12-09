@@ -1,11 +1,17 @@
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
 import {
   cycleStatus,
+  dateEmoji,
   parseTaskSignifiers,
+  priorityEmoji,
+  RECURRENCE_EMOJI,
+  statusFromCheckboxChar,
   statusToCheckboxChar,
   TASK_STATUS_CYCLE,
 } from "../../src/input/task-signifiers";
+import { TASK_SIGNIFIER_SCHEMA } from "../../src/input/task-signifier-schema";
 
 describe("parseTaskSignifiers", () => {
   it("parses a plain todo checkbox", () => {
@@ -151,5 +157,187 @@ describe("cycleStatus", () => {
 
   it("returns a todo for a cancelled task (cycle wraps)", () => {
     expect(cycleStatus("cancelled")).toBe("todo");
+  });
+});
+
+describe("generated task lines preserve untouched signifiers", () => {
+  const generatedDate = fc
+    .record({
+      year: fc.integer({ min: 2020, max: 2030 }),
+      month: fc.integer({ min: 1, max: 12 }),
+      day: fc.integer({ min: 1, max: 28 }),
+    })
+    .map(
+      ({ year, month, day }) =>
+        year +
+        "-" +
+        String(month).padStart(2, "0") +
+        "-" +
+        String(day).padStart(2, "0"),
+    );
+
+  const generatedLine = fc.record({
+    indent: fc.constantFrom("", "  ", "    "),
+    statusChar: fc.constantFrom(
+      ...TASK_SIGNIFIER_SCHEMA.statuses.flatMap((row) => row.chars),
+    ),
+    description: fc.array(
+      fc.constantFrom("alpha", "beta", "gamma", "fix", "ship", "notes"),
+      { minLength: 1, maxLength: 4 },
+    ),
+    priority: fc.option(
+      fc.constantFrom(
+        ...TASK_SIGNIFIER_SCHEMA.priorities.map((row) => row.name),
+      ),
+      { nil: undefined },
+    ),
+    due: fc.option(generatedDate, { nil: undefined }),
+    scheduled: fc.option(generatedDate, { nil: undefined }),
+    start: fc.option(generatedDate, { nil: undefined }),
+    created: fc.option(generatedDate, { nil: undefined }),
+    doneDate: fc.option(generatedDate, { nil: undefined }),
+    cancelled: fc.option(generatedDate, { nil: undefined }),
+    tags: fc.array(fc.constantFrom("work", "urgent", "home", "x1"), {
+      maxLength: 3,
+    }),
+    recurrence: fc.option(
+      fc.array(fc.constantFrom("every", "day", "week", "monday"), {
+        minLength: 1,
+        maxLength: 3,
+      }),
+      { nil: undefined },
+    ),
+    targetStatus: fc.constantFrom(
+      ...TASK_SIGNIFIER_SCHEMA.statuses.map((row) => row.name),
+    ),
+  });
+
+  interface GeneratedLine {
+    indent: string;
+    statusChar: string;
+    description: string[];
+    priority: string | undefined;
+    due: string | undefined;
+    scheduled: string | undefined;
+    start: string | undefined;
+    created: string | undefined;
+    doneDate: string | undefined;
+    cancelled: string | undefined;
+    tags: string[];
+    recurrence: string[] | undefined;
+    targetStatus: string;
+  }
+
+  function buildLine(g: GeneratedLine): string {
+    let line = g.indent + "- [" + g.statusChar + "] " + g.description.join(" ");
+    if (g.priority !== undefined) {
+      line += " " + priorityEmoji(g.priority);
+    }
+    for (const row of TASK_SIGNIFIER_SCHEMA.dates) {
+      const value = g[row.field];
+      if (value !== undefined) {
+        line += " " + dateEmoji(row.field) + value;
+      }
+    }
+    for (const tag of g.tags) {
+      line += " #" + tag;
+    }
+    if (g.recurrence !== undefined) {
+      line += " " + RECURRENCE_EMOJI + g.recurrence.join(" ");
+    }
+    return line;
+  }
+
+  function withStatus(
+    line: string,
+    fromChar: string,
+    toStatus: string,
+  ): string {
+    return line.replace(
+      "[" + fromChar + "]",
+      "[" + statusToCheckboxChar(toStatus) + "]",
+    );
+  }
+
+  it("parses every generated signifier", () => {
+    fc.assert(
+      fc.property(generatedLine, (g) => {
+        const parsed = parseTaskSignifiers(buildLine(g));
+        expect(parsed?.status).toBe(statusFromCheckboxChar(g.statusChar));
+        expect(parsed?.priority).toBe(g.priority ?? "none");
+        expect(parsed?.due).toBe(g.due);
+        expect(parsed?.scheduled).toBe(g.scheduled);
+        expect(parsed?.start).toBe(g.start);
+        expect(parsed?.created).toBe(g.created);
+        expect(parsed?.doneDate).toBe(g.doneDate);
+        expect(parsed?.cancelled).toBe(g.cancelled);
+        expect(parsed?.tags).toEqual(g.tags.map((tag) => "#" + tag));
+        expect(parsed?.recurrence).toBe(g.recurrence?.join(" "));
+      }),
+      { seed: 349_001, numRuns: 100 },
+    );
+  });
+
+  it("preserves every untouched signifier when the status is edited", () => {
+    fc.assert(
+      fc.property(generatedLine, (g) => {
+        const line = buildLine(g);
+        const before = parseTaskSignifiers(line);
+        const edited = withStatus(line, g.statusChar, g.targetStatus);
+        const after = parseTaskSignifiers(edited);
+        expect(after?.status).toBe(g.targetStatus);
+        expect(after?.priority).toBe(before?.priority);
+        expect(after?.due).toBe(before?.due);
+        expect(after?.scheduled).toBe(before?.scheduled);
+        expect(after?.start).toBe(before?.start);
+        expect(after?.created).toBe(before?.created);
+        expect(after?.doneDate).toBe(before?.doneDate);
+        expect(after?.cancelled).toBe(before?.cancelled);
+        expect(after?.tags).toEqual(before?.tags);
+        expect(after?.recurrence).toBe(before?.recurrence);
+        expect(edited.slice(edited.indexOf("]"))).toBe(
+          line.slice(line.indexOf("]")),
+        );
+      }),
+      { seed: 349_002, numRuns: 100 },
+    );
+  });
+
+  it("preserves signifiers when the status is cycled", () => {
+    fc.assert(
+      fc.property(generatedLine, (g) => {
+        const line = buildLine(g);
+        const before = parseTaskSignifiers(line);
+        const next = cycleStatus(before?.status ?? "todo");
+        const after = parseTaskSignifiers(withStatus(line, g.statusChar, next));
+        expect(after?.status).toBe(next);
+        expect(after?.priority).toBe(before?.priority);
+        expect(after?.due).toBe(before?.due);
+        expect(after?.scheduled).toBe(before?.scheduled);
+        expect(after?.start).toBe(before?.start);
+        expect(after?.created).toBe(before?.created);
+        expect(after?.doneDate).toBe(before?.doneDate);
+        expect(after?.cancelled).toBe(before?.cancelled);
+        expect(after?.tags).toEqual(before?.tags);
+        expect(after?.recurrence).toBe(before?.recurrence);
+      }),
+      { seed: 349_003, numRuns: 100 },
+    );
+  });
+});
+
+// Shrinking fixture (test notes, #349): the property below is false on
+// purpose. Its first failing values shrink to the smallest counterexample,
+// 3 -- the least integer that is not < 3. A real failure in the properties
+// above shrinks the same way, so a seeded run reports the minimal case
+// that reproduces it instead of the first large value that happened to fail.
+describe("counterexample shrinking fixture", () => {
+  it("shrinks a deliberately false law to its minimal counterexample", () => {
+    const result = fc.check(
+      fc.property(fc.integer({ min: 0, max: 100 }), (n) => n < 3),
+      { seed: 349_349, numRuns: 100 },
+    );
+    expect(result.failed).toBe(true);
+    expect(result.counterexample).toEqual([3]);
   });
 });
