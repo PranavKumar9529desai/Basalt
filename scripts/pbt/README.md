@@ -5,11 +5,12 @@ checks temporal properties on every state it captures. It finds bugs without a
 model in the loop, so a regression sweep costs no agent tokens.
 
 ```bash
-DISPLAY=:0 bun run dev                 # the app, with CDP on 9222
-bun run test:pbt                       # 60s exploration, exit 2 on a violation
+bun run test:pbt                       # isolated instance + fixture vault, 60s, exit 2 on violation
 bun run test:pbt:calibrate             # expect exit 2: proves the reporter works
-bombadil browser inspect scripts/pbt/runs/pbt      # scrub the trace, before/after each action
+bombadil browser inspect scripts/pbt/runs/<run-id>/trace  # scrub the trace, before/after each action
 ```
+
+The runner owns launch and teardown: it generates the deterministic fixture vault, launches a scoped dev instance on free ports, verifies the fixture is searchable, runs Bombadil with `--exit-on-violation`, and writes `summary.json` plus the trace under `scripts/pbt/runs/<run-id>/` (gitignored). Exit codes: 0 pass, 2 Bombadil violation, 1 infrastructure failure (launch, fixture verification, or driver/target errors). One fresh instance per run — back-to-back runs on a single instance proved unreliable in the measured baseline below. The first run in a fresh worktree also builds the native addon and host bundles (minutes); they are incremental after that. Auto-shrink is opt-in (`--shrink`): upstream shrink launches its own Chromium and cannot faithfully replay Electron traces in 0.7.10.
 
 ## Why the spec looks the way it does
 
