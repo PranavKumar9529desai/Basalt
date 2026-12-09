@@ -14,6 +14,7 @@ import {
 import { useViewServices } from "@workspace/views";
 import type { FolderEntryDialogState } from "../components/FolderEntryDialogs";
 import { moveEntriesToFolder } from "../lib/folderMove";
+import { pathForRowKey, rowKey } from "../lib/rowIdentity";
 import type { BaseRow } from "../types";
 
 interface FolderEntrySelectionOptions {
@@ -40,44 +41,44 @@ export function useFolderEntrySelection({
   const services = useViewServices();
   const [selectedPaths, setSelectedPaths] = useState<string[]>([]);
   const [dialog, setDialog] = useState<FolderEntryDialogState>(null);
-  const anchorPath = useRef<string | null>(null);
+  const anchorKey = useRef<string | null>(null);
 
   const effectiveSelectedPaths = selectionEnabled ? selectedPaths : [];
 
   useEffect(() => {
     if (selectionEnabled) return;
     setSelectedPaths([]);
-    anchorPath.current = null;
+    anchorKey.current = null;
   }, [selectionEnabled]);
 
   const clear = () => {
     setSelectedPaths([]);
-    anchorPath.current = null;
+    anchorKey.current = null;
   };
 
   const selectAll = () => {
-    const paths = orderedRows.map((row) => row.path);
-    setSelectedPaths(paths);
-    anchorPath.current = paths[0] ?? null;
+    const keys = orderedRows.map((row) => rowKey(row));
+    setSelectedPaths(keys);
+    anchorKey.current = keys[0] ?? null;
   };
 
-  const extendSelectionTo = (path: string, fromPath?: string) => {
+  const extendSelectionTo = (key: string, fromKey?: string) => {
     if (!selectionEnabled) return;
-    const paths = orderedRows.map((row) => row.path);
-    const end = paths.indexOf(path);
+    const keys = orderedRows.map((row) => rowKey(row));
+    const end = keys.indexOf(key);
     if (end < 0) return;
     const anchor =
-      anchorPath.current && paths.includes(anchorPath.current)
-        ? anchorPath.current
-        : (selectedPaths[0] ?? fromPath ?? path);
-    const start = paths.indexOf(anchor);
+      anchorKey.current && keys.includes(anchorKey.current)
+        ? anchorKey.current
+        : (selectedPaths[0] ?? fromKey ?? key);
+    const start = keys.indexOf(anchor);
     if (start < 0) {
-      anchorPath.current = path;
-      setSelectedPaths([path]);
+      anchorKey.current = key;
+      setSelectedPaths([key]);
       return;
     }
-    anchorPath.current = anchor;
-    setSelectedPaths(paths.slice(Math.min(start, end), Math.max(start, end) + 1));
+    anchorKey.current = anchor;
+    setSelectedPaths(keys.slice(Math.min(start, end), Math.max(start, end) + 1));
   };
 
   const closeDialog = () => setDialog(null);
@@ -85,20 +86,21 @@ export function useFolderEntrySelection({
   const openRow = (row: BaseRow, event?: ReactMouseEvent) => {
     if (selectionEnabled && event && (event.metaKey || event.ctrlKey || event.shiftKey)) {
       event.preventDefault();
-      const paths = orderedRows.map((item) => item.path);
-      if (event.shiftKey && anchorPath.current) {
-        const start = paths.indexOf(anchorPath.current);
-        const end = paths.indexOf(row.path);
+      const keys = orderedRows.map((item) => rowKey(item));
+      const key = rowKey(row);
+      if (event.shiftKey && anchorKey.current) {
+        const start = keys.indexOf(anchorKey.current);
+        const end = keys.indexOf(key);
         if (start >= 0 && end >= 0) {
-          setSelectedPaths(paths.slice(Math.min(start, end), Math.max(start, end) + 1));
+          setSelectedPaths(keys.slice(Math.min(start, end), Math.max(start, end) + 1));
           return;
         }
       }
-      anchorPath.current = row.path;
+      anchorKey.current = key;
       setSelectedPaths((current) =>
-        current.includes(row.path)
-          ? current.filter((path) => path !== row.path)
-          : [...current, row.path],
+        current.includes(key)
+          ? current.filter((item) => item !== key)
+          : [...current, key],
       );
       return;
     }
@@ -108,9 +110,12 @@ export function useFolderEntrySelection({
     openPath(row.is_folder ? folderUriFor(row.path) : row.path, event);
   };
 
-  const moveToFolder = async (sourcePaths: string[], folderPath: string) => {
+  const moveToFolder = async (sourceKeys: string[], folderPath: string) => {
     try {
-      const moved = await moveEntriesToFolder(sourcePaths, folderPath);
+      const moved = await moveEntriesToFolder(
+        sourceKeys.map((key) => pathForRowKey(rows, key)),
+        folderPath,
+      );
       clear();
       if (!moved) return;
       await services.refreshVaultTree?.();
@@ -120,9 +125,9 @@ export function useFolderEntrySelection({
     }
   };
 
-  const executeDeletePaths = async (paths: string[]) => {
+  const executeDeletePaths = async (keys: string[]) => {
     try {
-      await trashPaths(paths);
+      await trashPaths(keys.map((key) => pathForRowKey(rows, key)));
       clear();
       await services.refreshVaultTree?.();
       await refresh();
@@ -135,7 +140,7 @@ export function useFolderEntrySelection({
     if (!selectionEnabled || !selectedPaths.length) return;
     const nonEmptyFolders = rows.filter(
       (row) =>
-        selectedPaths.includes(row.path) &&
+        selectedPaths.includes(rowKey(row)) &&
         row.is_folder &&
         (row.child_count ?? 0) > 0,
     );
@@ -243,7 +248,7 @@ export function useFolderEntrySelection({
       event.preventDefault();
       selectAll();
     } else if (event.key === "F2" && selectedPaths.length === 1) {
-      const row = rows.find((item) => item.path === selectedPaths[0]);
+      const row = rows.find((item) => rowKey(item) === selectedPaths[0]);
       if (row) {
         event.preventDefault();
         rename(row);

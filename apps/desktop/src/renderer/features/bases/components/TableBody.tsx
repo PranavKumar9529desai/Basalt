@@ -245,7 +245,7 @@ export function TableBody({
               style={{ ...style, gridTemplateColumns, columnGap: 0, padding: 0 }}
               onClick={(event) => {
                 if ((event.metaKey || event.ctrlKey) && onToggleRowSelection) {
-                  onToggleRowSelection(item.row.path, event.shiftKey);
+                  onToggleRowSelection(rowKey(item.row), event.shiftKey);
                   return;
                 }
                 const cellEl = (event.target as HTMLElement).closest("[data-cell]");
@@ -287,7 +287,7 @@ export function TableBody({
                     onClick={(event) => {
                       if ((event.metaKey || event.ctrlKey) && onToggleRowSelection) {
                         event.stopPropagation();
-                        onToggleRowSelection(item.row.path, event.shiftKey);
+                        onToggleRowSelection(rowKey(item.row), event.shiftKey);
                         return;
                       }
                       onCellClick?.(

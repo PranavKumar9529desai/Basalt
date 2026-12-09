@@ -6,6 +6,7 @@ import { collectTagSuggestions, computeGridTemplateColumns } from "../lib/format
 import { notifyBasesBenchReady } from "../lib/benchHook";
 import type { NotePropertyMutation } from "../lib/commands";
 import { orderItemsByPaths } from "../lib/gridDrag";
+import { rowKey } from "../lib/rowIdentity";
 import { resolveManualPathOrder } from "../lib/table";
 import type { BaseControllerSource, BaseLayoutId, BaseRow } from "../types";
 import type { TableRowHeight } from "../components/BaseTableGrid";
@@ -174,19 +175,19 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
   );
 
   const handleToggleTableRowSelection = useCallback(
-    (path: string, shiftKey: boolean) => {
+    (key: string, shiftKey: boolean) => {
       setTableSelectedPaths((prev) => {
         if (shiftKey && prev.length > 0) {
           const last = prev[prev.length - 1]!;
-          const paths = displayRows.map((row) => row.path);
-          const a = paths.indexOf(last);
-          const b = paths.indexOf(path);
+          const keys = displayRows.map((row) => rowKey(row));
+          const a = keys.indexOf(last);
+          const b = keys.indexOf(key);
           if (a >= 0 && b >= 0) {
-            const slice = paths.slice(Math.min(a, b), Math.max(a, b) + 1);
+            const slice = keys.slice(Math.min(a, b), Math.max(a, b) + 1);
             return Array.from(new Set([...prev, ...slice]));
           }
         }
-        return prev.includes(path) ? prev.filter((item) => item !== path) : [...prev, path];
+        return prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key];
       });
     },
     [displayRows],
