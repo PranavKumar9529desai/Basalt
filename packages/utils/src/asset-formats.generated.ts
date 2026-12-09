@@ -866,3 +866,24 @@ export const LEAF_SUFFIXES: readonly string[] = [
   ".base",
   ".md",
 ];
+
+/** Suffixes whose format row is in-graph, longest-first (compounds first). */
+export const IN_GRAPH_SUFFIXES: readonly string[] = [
+  ".excalidraw.md",
+  ".calendar.md",
+  ".drawing.md",
+  ".kanban.md",
+  ".excalidraw",
+  ".markdown",
+  ".canvas",
+  ".kanban",
+  ".md",
+];
+
+/** Office/OpenDocument extensions (non-leaf document rows, full-text only). */
+export const OFFICE_DOC_EXTENSIONS: readonly string[] = [
+  "docx",
+  "odt",
+  "pptx",
+  "xlsx",
+];

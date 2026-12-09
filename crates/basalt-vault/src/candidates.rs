@@ -22,6 +22,15 @@ pub enum VaultCandidateScope {
     /// `[[` link completion: `in_link_suggest` formats (notes and `.base`).
     InsertLink,
     /// Full-text indexing: `in_fulltext` formats (notes, PDF, Office).
+    ///
+    /// Reserved: no production caller. The indexer intentionally partitions
+    /// raw disk paths with `basalt_types::is_searchable_path`
+    /// (`core/indexing.rs`, `basalt-vault::indexer`) because it runs before
+    /// the vault is populated — `candidates` reads the populated graph +
+    /// asset index, so routing the indexer through here would be circular
+    /// on a cold boot. The variant stays as the exhaustive statement of the
+    /// scope set (and its tests pin the same set `is_searchable_path`
+    /// derives from the table).
     FullTextSearch,
 }
 

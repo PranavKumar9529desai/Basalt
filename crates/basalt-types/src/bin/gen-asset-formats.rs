@@ -15,7 +15,8 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use basalt_types::asset_format::{
-    LeafExtensionKind, Surface, VaultCapabilities, ASSET_FORMATS, COMPOUND_FORMATS, UNKNOWN_MIME,
+    AssetKind, LeafExtensionKind, Surface, VaultCapabilities, ASSET_FORMATS, COMPOUND_FORMATS,
+    UNKNOWN_MIME,
 };
 
 fn caps_literal(caps: VaultCapabilities) -> String {
@@ -151,6 +152,45 @@ fn generated_source() -> String {
     leaf_singles.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
     for ext in leaf_singles {
         let _ = writeln!(out, "  \".{ext}\",");
+    }
+    out.push_str("];\n\n");
+
+    // IN_GRAPH_SUFFIXES: every suffix whose row enters the graph — the
+    // generated basis for `isNotePath` (Rust: `capabilities.in_graph`).
+    out.push_str(
+        "/** Suffixes whose format row is in-graph, longest-first (compounds first). */\n",
+    );
+    out.push_str("export const IN_GRAPH_SUFFIXES: readonly string[] = [\n");
+    for row in COMPOUND_FORMATS {
+        if row.capabilities.in_graph {
+            let _ = writeln!(out, "  \"{}\",", row.suffix);
+        }
+    }
+    let mut graph_singles: Vec<&str> = ASSET_FORMATS
+        .iter()
+        .filter(|row| row.capabilities.in_graph)
+        .map(|row| row.ext)
+        .collect();
+    graph_singles.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+    for ext in graph_singles {
+        let _ = writeln!(out, "  \".{ext}\",");
+    }
+    out.push_str("];\n\n");
+
+    // OFFICE_DOC_EXTENSIONS: non-leaf `document` rows with full-text but no
+    // graph membership (Rust: `is_office_doc_path`).
+    out.push_str(
+        "/** Office/OpenDocument extensions (non-leaf document rows, full-text only). */\n",
+    );
+    out.push_str("export const OFFICE_DOC_EXTENSIONS: readonly string[] = [\n");
+    for row in ASSET_FORMATS {
+        if row.kind == AssetKind::Document
+            && row.leaf_kind.is_none()
+            && row.capabilities.in_fulltext
+            && !row.capabilities.in_graph
+        {
+            let _ = writeln!(out, "  \"{}\",", row.ext);
+        }
     }
     out.push_str("];\n");
     out

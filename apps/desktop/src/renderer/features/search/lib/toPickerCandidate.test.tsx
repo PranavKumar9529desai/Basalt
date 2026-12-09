@@ -24,7 +24,9 @@ function leadingProps(candidate: ReturnType<typeof toPickerCandidate>) {
 
 describe("toPickerCandidate", () => {
   it("gives a markdown row a clean stem title, no badge, and a LeafIcon", () => {
-    const candidate = toPickerCandidate(result({ path: "notes/daily.md" }));
+    const candidate = toPickerCandidate(
+      result({ path: "notes/daily.md", title: "daily" }),
+    );
     expect(candidate.title).toBe("daily");
     expect(candidate.badge).toBeUndefined();
     expect(leadingProps(candidate).path).toBe("notes/daily.md");
@@ -36,9 +38,51 @@ describe("toPickerCandidate", () => {
     const candidate = toPickerCandidate(
       result({ path: "Projects.base", title: "Projects.base" }),
     );
-    expect(candidate.title).toBe("Projects");
+    expect(candidate.title).toBe("Projects.base");
     expect(candidate.badge).toBe("BASE");
     expect(leadingProps(candidate).path).toBe("Projects.base");
+  });
+
+  it("keeps extension highlights on asset rows (title basis)", () => {
+    // Query "pdf": suggester indices land in Suggestion.title "paper.pdf".
+    const pdf = toPickerCandidate(
+      result({
+        path: "paper.pdf",
+        title: "paper.pdf",
+        indices: [6, 7, 8],
+        indicesBasis: "title",
+      }),
+    );
+    expect(pdf.title).toBe("paper.pdf");
+    expect(pdf.highlights).toEqual([6, 7, 8]);
+
+    // Query "base": indices land in "Projects.base".
+    const base = toPickerCandidate(
+      result({
+        path: "Projects.base",
+        title: "Projects.base",
+        indices: [9, 10, 11, 12],
+        indicesBasis: "title",
+      }),
+    );
+    expect(base.title).toBe("Projects.base");
+    expect(base.highlights).toEqual([9, 10, 11, 12]);
+  });
+
+  it("keeps folder-segment highlights in place on the path basis", () => {
+    // Indices are byte offsets into the full path; "Maths" starts at 9.
+    const candidate = toPickerCandidate(
+      result({
+        path: "Fleeting/Maths/chapter 6.md",
+        title: "chapter 6",
+        folder: "Fleeting/Maths",
+        indices: [9, 10, 11, 12, 13],
+        indicesBasis: "path",
+      }),
+    );
+    expect(candidate.title).toBe("Fleeting/Maths/chapter 6.md");
+    expect(candidate.highlights).toEqual([9, 10, 11, 12, 13]);
+    expect(candidate.subtitle).toBeUndefined();
   });
 
   it("badges canvas, pdf, office, and plugin rows", () => {
