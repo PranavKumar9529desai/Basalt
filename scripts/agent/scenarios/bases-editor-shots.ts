@@ -12,7 +12,11 @@
  * the mutator wrote, and the Tab captures read the committed values back
  * (status and edited description through `bases_state`, the description
  * also through fixture bytes) with the editing control checked in the
- * next row. The file-row frontmatter `status` keeps free-text entry (asserted
+ * next row. The status-picker Tab pair is falsifiable: one ArrowDown
+ * highlights a different status and Tab flips the seeded `- [ ]` line
+ * to `- [/]` in fixture bytes and `bases_state`, while Tab with no
+ * arrow leaves the in-progress row unchanged after the move lands.
+ * The file-row frontmatter `status` keeps free-text entry (asserted
  * in payloads: the seeded file carries the custom `blocked` value the
  * picker state does not disturb). Screenshots are the visual evidence,
  * probes are the truth.
@@ -556,15 +560,93 @@ try {
   );
   check("fixture task line carries tomorrow due date", fixtureBytes().includes(tomorrowIso), tomorrowIso);
 
-  // Tab commit-and-move (#365, loop-1): reopen with both editor851 rows
-  // visible (description ASC puts "Build the editor" first), open its
-  // status picker, and press Tab. The draft (in_progress) commits and
-  // editing moves to the next row's status cell, whose picker opens in
-  // its place; read the committed value back through bases_state and
-  // check the editing trigger sits in the "Write the spec" row.
+  // Tab commit-and-move (#365): a falsifiable pair over the reopened
+  // editor851 rows (description ASC puts "Build the editor" first).
+  // Changed case: the todo "Write the spec" row (`- [ ]`) gets one
+  // ArrowDown highlighting in_progress, and Tab commits the
+  // highlighted option — fixture bytes flip to `- [/]`, bases_state
+  // reads in_progress, and editing exits the last row. No-change
+  // case: the in_progress "Build the editor" row opens with its
+  // current value highlighted, Tab with no arrow leaves the value
+  // and the fixture line untouched (proven after the move lands),
+  // and editing moves to the next row whose picker opens in place.
   await api.call("tab_close", { path: tasksTableRel, force: true }).catch(() => undefined);
   await openAndSettle(tasksTableRel);
   await filterView("editor851");
+  const editingStatusRow = () =>
+    api.cdp.evaluate<string>(`(() => {
+      const rows = [...document.querySelectorAll('[data-table-row]')];
+      const row = rows.find((r) =>
+        r.querySelector('[data-cell="status"] [data-slot="select-trigger"]'),
+      );
+      return (row?.textContent ?? "").trim();
+    })()`);
+  const highlightedOptionText = () =>
+    api.cdp.evaluate<string>(`(() => {
+      const el = document.querySelector('[data-slot="select-popup"] [data-highlighted]');
+      return (el?.textContent ?? "").trim();
+    })()`);
+  const specStatusCell = await findCenterByScrolling(tableStatusCell);
+  await clickAt(specStatusCell);
+  await assertPickerOpen("tab-move source");
+  const specBeforeTab = await basesState(tasksTableRel, "Write the spec");
+  const specRowBeforeTab = (specBeforeTab.rows ?? []).find((row) =>
+    row.cells?.description?.value?.includes("Write the spec"),
+  );
+  equal("tab source starts at todo", specRowBeforeTab?.cells?.status?.value, "todo");
+  check("fixture line starts unmarked", fixtureBytes().includes("- [ ] Write the spec"), "editor-shots-tasks.md");
+  await pressKey("ArrowDown", "ArrowDown", 40);
+  await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 300))`);
+  const highlightedAfterArrow = await waitFor(
+    "arrow highlights in-progress",
+    highlightedOptionText,
+    (text) => text === "in_progress",
+    { timeoutMs: 10_000, intervalMs: 150 },
+  );
+  equal("highlighted option after one arrow is in-progress", highlightedAfterArrow, "in_progress");
+  await pressKey("Tab", "Tab", 9);
+  await waitFor(
+    "tab-committed highlighted status lands in the fixture note",
+    fixtureBytes,
+    (bytes) => bytes.includes("- [/] Write the spec"),
+    { timeoutMs: 15_000, intervalMs: 250 },
+  );
+  check("fixture line flipped todo to in-progress on tab", fixtureBytes().includes("- [/] Write the spec"), "editor-shots-tasks.md");
+  // The cached query session syncs on graph revision, and a
+  // status-only mutator write changes neither tags nor links, so the
+  // revision stays put and bases_state keeps serving the seeded row.
+  // Seeding any note bumps the revision; the next read-back rebuilds
+  // the changed candidate from the vault the mutator updated. The
+  // scenario-end cleanup trashes _agent_fixtures, dummy included.
+  await api.call("vault_fixture", {
+    action: "seed",
+    preset: "custom",
+    name: "editor-shots-revision-bump",
+    content: "# revision bump\n",
+  });
+  const specAfterTab = await waitFor(
+    "tab-committed status reads back after Tab",
+    () => basesState(tasksTableRel, "Write the spec"),
+    (state) =>
+      (state.rows ?? []).some(
+        (row) =>
+          row.cells?.description?.value?.includes("Write the spec") &&
+          row.cells?.status?.value === "in_progress",
+      ),
+    { timeoutMs: 30_000, intervalMs: 500 },
+  );
+  const specRowAfterTab = (specAfterTab.rows ?? []).find((row) =>
+    row.cells?.description?.value?.includes("Write the spec"),
+  );
+  equal("tab commit read back is the highlighted status", specRowAfterTab?.cells?.status?.value, "in_progress");
+  const exitedRowText = await waitFor(
+    "editing exited the source row after Tab",
+    editingStatusRow,
+    (text) => text === "",
+    { timeoutMs: 10_000, intervalMs: 150 },
+  );
+  check("tab moved editing off the last row", exitedRowText === "", exitedRowText);
+
   const tableBuildStatusCell = `(() => {
     const rows = [...document.querySelectorAll('[data-table-row]')];
     const row = rows.find((r) => (r.textContent ?? "").includes("Build the editor"));
@@ -576,37 +658,20 @@ try {
   })()`;
   const buildStatusCell = await findCenterByScrolling(tableBuildStatusCell);
   await clickAt(buildStatusCell);
-  await assertPickerOpen("tab-move source");
+  await assertPickerOpen("tab-move no-change source");
+  const highlightedOnOpen = await waitFor(
+    "current value is highlighted on open",
+    highlightedOptionText,
+    (text) => text === "in_progress",
+    { timeoutMs: 10_000, intervalMs: 150 },
+  );
+  equal("highlighted option on open is the current value", highlightedOnOpen, "in_progress");
   const beforeTab = await basesState(tasksTableRel, "Build the editor");
   const buildRowBefore = (beforeTab.rows ?? []).find((row) =>
     row.cells?.description?.value?.includes("Build the editor"),
   );
-  equal("tab source starts in progress", buildRowBefore?.cells?.status?.value, "in_progress");
+  equal("no-change tab source starts in progress", buildRowBefore?.cells?.status?.value, "in_progress");
   await pressKey("Tab", "Tab", 9);
-  const afterTab = await waitFor(
-    "tab-committed status reads back after Tab",
-    () => basesState(tasksTableRel, "Build the editor"),
-    (state) =>
-      (state.rows ?? []).some(
-        (row) =>
-          row.cells?.description?.value?.includes("Build the editor") &&
-          row.cells?.status?.value === "in_progress",
-      ),
-    { timeoutMs: 15_000, intervalMs: 250 },
-  );
-  const buildRowAfter = (afterTab.rows ?? []).find((row) =>
-    row.cells?.description?.value?.includes("Build the editor"),
-  );
-  equal("tab commit read back is the committed draft", buildRowAfter?.cells?.status?.value, "in_progress");
-  check("fixture line keeps in-progress marker after tab", fixtureBytes().includes("- [/] Build the editor"), "editor-shots-tasks.md");
-  const editingStatusRow = () =>
-    api.cdp.evaluate<string>(`(() => {
-      const rows = [...document.querySelectorAll('[data-table-row]')];
-      const row = rows.find((r) =>
-        r.querySelector('[data-cell="status"] [data-slot="select-trigger"]'),
-      );
-      return (row?.textContent ?? "").trim();
-    })()`);
   const movedRowText = await waitFor(
     "editing moved to the next row status cell",
     editingStatusRow,
@@ -614,6 +679,12 @@ try {
     { timeoutMs: 10_000, intervalMs: 150 },
   );
   check("tab move lands editing on the next row", movedRowText.includes("Write the spec"), movedRowText);
+  const afterTab = await basesState(tasksTableRel, "Build the editor");
+  const buildRowAfter = (afterTab.rows ?? []).find((row) =>
+    row.cells?.description?.value?.includes("Build the editor"),
+  );
+  equal("tab without a new selection leaves the value unchanged", buildRowAfter?.cells?.status?.value, "in_progress");
+  check("fixture line keeps in-progress marker after no-change tab", fixtureBytes().includes("- [/] Build the editor"), "editor-shots-tasks.md");
   await assertPickerOpen("tab-move next cell");
   const shotTabMove = await captureWithRetry(outTabMove);
   check("tab-move capture written", shotTabMove.bytes > 10_000, outTabMove);

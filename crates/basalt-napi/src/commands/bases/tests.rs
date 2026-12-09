@@ -833,6 +833,86 @@ fn mutate_base_properties_skips_non_markdown_and_counts_applied_mutations() {
 }
 
 #[test]
+fn mutate_base_properties_skips_mismatched_and_unguarded_rows_and_applies_siblings() {
+    let (root, state) = temp_vault();
+    std::fs::write(root.join("tasks.md"), "- [ ] One\n").unwrap();
+    let before_tasks = std::fs::read_to_string(root.join("tasks.md")).unwrap();
+
+    let res = mutate_base_properties(
+        vec![
+            NotePropertyMutation {
+                path: "alpha.md".to_string(),
+                row_id: None,
+                expected_line: None,
+                property: "status".to_string(),
+                op: basalt_bases::PropertyMutationOp::Set {
+                    value: basalt_types::TypedValue::Text {
+                        value: "archived".to_string(),
+                    },
+                },
+            },
+            NotePropertyMutation {
+                path: "beta.md".to_string(),
+                row_id: Some("alpha.md#1".to_string()),
+                expected_line: Some("One".to_string()),
+                property: "status".to_string(),
+                op: basalt_bases::PropertyMutationOp::Set {
+                    value: basalt_types::TypedValue::Text {
+                        value: "done".to_string(),
+                    },
+                },
+            },
+            NotePropertyMutation {
+                path: "beta.md".to_string(),
+                row_id: None,
+                expected_line: None,
+                property: "priority".to_string(),
+                op: basalt_bases::PropertyMutationOp::Set {
+                    value: basalt_types::TypedValue::Number { value: 2.0 },
+                },
+            },
+            NotePropertyMutation {
+                path: "tasks.md".to_string(),
+                row_id: Some("tasks.md#1".to_string()),
+                expected_line: None,
+                property: "status".to_string(),
+                op: basalt_bases::PropertyMutationOp::Set {
+                    value: basalt_types::TypedValue::Text {
+                        value: "done".to_string(),
+                    },
+                },
+            },
+        ],
+        &state,
+    )
+    .expect("mismatched and unguarded entries are skips, valid edits still apply");
+
+    assert_eq!(res.applied, 2, "two applied mutations");
+    let skip_codes: Vec<&str> = res.skipped.iter().map(|skip| skip.code.as_str()).collect();
+    assert_eq!(skip_codes, vec!["staleRow", "staleRow"], "{:?}", res.skipped);
+    assert_eq!(res.skipped[0].path, "beta.md");
+    assert_eq!(res.skipped[0].row_id, "alpha.md#1");
+    assert_eq!(res.skipped[0].property, "status");
+    assert_eq!(res.skipped[1].path, "tasks.md");
+    assert_eq!(res.skipped[1].row_id, "tasks.md#1");
+    assert_eq!(res.skipped[1].property, "status");
+    assert_eq!(res.undo_entries.len(), 2);
+
+    assert_eq!(
+        std::fs::read_to_string(root.join("alpha.md")).unwrap(),
+        "---\nstatus: archived\n---\n# Alpha"
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("beta.md")).unwrap(),
+        "---\nstatus: todo\npriority: 2\n---\n# Beta"
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join("tasks.md")).unwrap(),
+        before_tasks
+    );
+}
+
+#[test]
 fn mutate_base_properties_same_file_mutations_compose_and_undo_in_request_order() {
     let (root, state) = temp_vault();
     std::fs::write(
@@ -1027,7 +1107,7 @@ fn mutate_base_properties_task_row_refuses_stale_line() {
         "inserted\n- [ ] Other\n- [ ] Two\n"
     );
 
-    // A row id whose embedded path disagrees with `path` is refused too.
+    // A row id whose embedded path disagrees with `path` is a typed skip.
     let res = mutate_base_properties(
         vec![NotePropertyMutation {
             path: "other.md".to_string(),
@@ -1041,10 +1121,14 @@ fn mutate_base_properties_task_row_refuses_stale_line() {
             },
         }],
         &state,
-    );
-    assert!(res.is_err());
+    )
+    .expect("mismatched row id is a skip, not a batch error");
+    assert_eq!(res.applied, 0);
+    assert_eq!(res.skipped.len(), 1);
+    assert_eq!(res.skipped[0].code.as_str(), "staleRow");
+    assert!(res.skipped[0].message.contains("does not belong"));
 
-    // Task row ids require the guard token (fail closed).
+    // Task row ids require the guard token: a typed skip, never applied.
     let res = mutate_base_properties(
         vec![NotePropertyMutation {
             path: "tasks.md".to_string(),
@@ -1058,8 +1142,12 @@ fn mutate_base_properties_task_row_refuses_stale_line() {
             },
         }],
         &state,
-    );
-    assert!(res.is_err());
+    )
+    .expect("unguarded task row is a skip, not a batch error");
+    assert_eq!(res.applied, 0);
+    assert_eq!(res.skipped.len(), 1);
+    assert_eq!(res.skipped[0].code.as_str(), "staleRow");
+    assert!(res.skipped[0].message.contains("expected_line"));
 }
 
 #[test]

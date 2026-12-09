@@ -5,7 +5,6 @@ import { Badge } from "@workspace/ui/components/ui/badge";
 import { Button, UnstyledButton } from "@workspace/ui/components/ui/button";
 import { Checkbox } from "@workspace/ui/components/ui/checkbox";
 import { Input } from "@workspace/ui/components/ui/input";
-import { Select } from "@workspace/ui/components/ui/select";
 import { cn } from "@workspace/ui/lib/utils";
 import type { PropertyMutationOp } from "../lib/commands";
 import {
@@ -19,6 +18,7 @@ import { isEditableNotePath } from "../lib/table";
 import { mergeTagOptions, type ValueOptions } from "../lib/valueOptions";
 import { useVaultTagSuggestions } from "../hooks/useVaultTagSuggestions";
 import { DatePresetPopover, isTaskDateField, presetDateValue } from "./DatePresetPopover";
+import { PropertySelectEditor } from "./PropertySelectEditor";
 import type { BaseCellValue, BaseColumn } from "../types";
 
 export interface PropertyCellProps {
@@ -283,40 +283,14 @@ export function PropertyCell({
 
     if (valueOptions?.editorKind === "select") {
       return (
-        <Select.Root
-          value={draft || null}
-          open={pickerOpen}
-          onOpenChange={(nextOpen) => {
-            setPickerOpen(nextOpen);
-            if (!nextOpen && !committedRef.current) onCancelEdit?.();
-          }}
-          onValueChange={(next) => {
-            if (typeof next !== "string" || !next) return;
-            committedRef.current = true;
-            setDraft(next);
-            void onMutate({ op: "set", value: { type: "text", value: next } });
-            onCancelEdit?.();
-          }}
-        >
-          <Select.Trigger
-            aria-label={`Edit ${column.name}`}
-            className="h-6 w-full px-1.5 py-0 sat-type-compact"
-            onClick={(event) => event.stopPropagation()}
-            onKeyDown={handleTab}
-          >
-            <Select.Value placeholder={column.name} />
-            <Select.Icon />
-          </Select.Trigger>
-          <Select.Content onKeyDownCapture={handleTab}>
-            <Select.List>
-              {valueOptions.values.map((option) => (
-                <Select.Item key={option.value} value={option.value}>
-                  <Select.ItemText>{option.label}</Select.ItemText>
-                </Select.Item>
-              ))}
-            </Select.List>
-          </Select.Content>
-        </Select.Root>
+        <PropertySelectEditor
+          value={value}
+          columnName={column.name}
+          options={valueOptions.values}
+          onMutate={onMutate}
+          onCancelEdit={onCancelEdit}
+          onTabMove={onTabMove}
+        />
       );
     }
 

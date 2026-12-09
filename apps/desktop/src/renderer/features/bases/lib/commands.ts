@@ -75,12 +75,14 @@ export interface BodyTagsReadOnlyNote {
   tags: string[];
 }
 
-export type PropertyMutationSkipCode =
-  | "staleRow"
-  | "readOnlyProperty"
-  | "invalidValue"
-  | "invalidFrontmatter"
-  | "emptyProperty";
+type MutateBasePropertiesOutcome = Awaited<
+  ReturnType<typeof queries.mutate_base_properties>
+>;
+
+export type PropertyMutationSkipCode = Extract<
+  MutateBasePropertiesOutcome,
+  { ok: true }
+>["value"]["skipped"][number]["code"];
 
 export interface PropertyMutationSkip {
   path: string;
