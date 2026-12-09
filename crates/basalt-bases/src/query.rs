@@ -716,6 +716,76 @@ struct EvaluatedResultInput<'a> {
     backing_base_path: Option<String>,
 }
 
+/// Column inference shared by the stateless slice and the cached session:
+/// view-ordered columns, the available-property catalog, and property kinds
+/// from the built-in file properties plus the vault-wide frontmatter union.
+fn derive_columns<'a>(
+    config: &BaseConfig,
+    view: &crate::config::BaseViewConfig,
+    formulas: &FormulaSet,
+    vault_props: &[(String, ColumnKind)],
+    infer_rows: impl Iterator<Item = &'a PageRow>,
+) -> (Vec<BaseColumn>, Vec<String>, BTreeMap<String, ColumnKind>) {
+    let (mut columns, mut all_properties) = infer_columns(config, view.order.as_ref(), infer_rows);
+    for (spelling, kind) in vault_props {
+        if spelling.eq_ignore_ascii_case("file.name") {
+            continue;
+        }
+        if !all_properties
+            .iter()
+            .any(|existing| existing.eq_ignore_ascii_case(spelling))
+        {
+            all_properties.push(spelling.clone());
+        }
+        if view
+            .order
+            .as_ref()
+            .is_some_and(|order| order.iter().any(|entry| entry == spelling))
+            && !columns.iter().any(|col| col.id == *spelling)
+        {
+            let lower = spelling.to_ascii_lowercase();
+            let name = config
+                .display_name(spelling)
+                .or_else(|| config.display_name(&lower))
+                .unwrap_or(spelling)
+                .to_string();
+            columns.push(BaseColumn {
+                id: spelling.clone(),
+                name,
+                kind: *kind,
+            });
+        }
+    }
+    for name in formulas.names() {
+        let id = format!("formula.{name}");
+        if all_properties.contains(&id) {
+            continue;
+        }
+        all_properties.push(id.clone());
+        if view
+            .order
+            .as_ref()
+            .is_some_and(|order| order.iter().any(|entry| entry == &id))
+        {
+            let label = config.display_name(&id).unwrap_or(name).to_string();
+            columns.push(BaseColumn {
+                id,
+                name: label,
+                kind: ColumnKind::Other,
+            });
+        }
+    }
+    crate::columns::apply_order(&mut columns, view.order.as_ref());
+    let mut property_kinds = BTreeMap::new();
+    for (id, kind) in crate::columns::FILE_PROPERTIES {
+        property_kinds.insert((*id).to_string(), *kind);
+    }
+    for (spelling, kind) in vault_props {
+        property_kinds.entry(spelling.clone()).or_insert(*kind);
+    }
+    (columns, all_properties, property_kinds)
+}
+
 fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult, BaseError> {
     let EvaluatedResultInput {
         config,
@@ -761,79 +831,13 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
     let end = start.saturating_add(count).min(page_rows);
     let has_more = end < page_rows;
 
-    let (mut columns, mut all_properties) = infer_columns(
+    let (mut columns, all_properties, property_kinds) = derive_columns(
         config,
-        view.order.as_ref(),
+        view,
+        formulas,
+        &vault_props,
         matched.iter().map(|(_, r, _)| r),
     );
-    // Include vault-wide frontmatter properties even when filters match 0 rows.
-    for (spelling, kind) in &vault_props {
-        if spelling.eq_ignore_ascii_case("file.name") {
-            continue;
-        }
-        if !all_properties
-            .iter()
-            .any(|existing| existing.eq_ignore_ascii_case(spelling))
-        {
-            all_properties.push(spelling.clone());
-        }
-        if view
-            .order
-            .as_ref()
-            .is_some_and(|order| order.iter().any(|entry| entry == spelling))
-            && !columns.iter().any(|col| col.id == *spelling)
-        {
-            let lower = spelling.to_ascii_lowercase();
-            let name = config
-                .display_name(spelling)
-                .or_else(|| config.display_name(&lower))
-                .unwrap_or(spelling)
-                .to_string();
-            columns.push(BaseColumn {
-                id: spelling.clone(),
-                name,
-                kind: *kind,
-            });
-        }
-    }
-    // Formula names are available properties; they become columns only when
-    // the view's `order` asks for them, like any other property.
-    for name in formulas.names() {
-        let id = format!("formula.{name}");
-        if all_properties.contains(&id) {
-            continue;
-        }
-        all_properties.push(id.clone());
-        if view
-            .order
-            .as_ref()
-            .is_some_and(|order| order.iter().any(|entry| entry == &id))
-        {
-            let label = config.display_name(&id).unwrap_or(name).to_string();
-            columns.push(BaseColumn {
-                id,
-                name: label,
-                kind: ColumnKind::Other,
-            });
-        }
-    }
-    // Formulas were added after the frontmatter columns, so re-apply the view
-    // order once every available column exists.
-    crate::columns::apply_order(&mut columns, view.order.as_ref());
-    let mut property_kinds = std::collections::BTreeMap::new();
-    for (id, kind) in crate::columns::FILE_PROPERTIES {
-        property_kinds.insert((*id).to_string(), *kind);
-    }
-    for (spelling, kind) in &vault_props {
-        property_kinds.entry(spelling.clone()).or_insert(*kind);
-    }
-    for (_, row, _) in &matched {
-        for property in &row.frontmatter {
-            property_kinds
-                .entry(property.key.clone())
-                .or_insert_with(|| crate::columns::ColumnKind::of(&property.value));
-        }
-    }
     infer_kinds(&mut columns, &matched, &this);
     let summaries = compute_summaries(config, &view.summaries, &columns, limited, &this)?;
 
@@ -1696,77 +1700,15 @@ impl BaseQuerySession {
             .map(|(gid, rel_idx)| (gid, self.limited_indices[rel_idx]))
             .collect();
 
-        let (mut columns, mut all_properties) = infer_columns(
+        let (mut columns, all_properties, property_kinds) = derive_columns(
             &self.stage1.config,
-            view.order.as_ref(),
+            view,
+            &self.stage1.formulas,
+            &self.vault_props,
             self.limited_indices
                 .iter()
                 .map(|&idx| &self.candidates[idx].row),
         );
-        for (spelling, kind) in &self.vault_props {
-            if spelling.eq_ignore_ascii_case("file.name") {
-                continue;
-            }
-            if !all_properties
-                .iter()
-                .any(|existing| existing.eq_ignore_ascii_case(spelling))
-            {
-                all_properties.push(spelling.clone());
-            }
-            if view
-                .order
-                .as_ref()
-                .is_some_and(|order| order.iter().any(|entry| entry == spelling))
-                && !columns.iter().any(|col| col.id == *spelling)
-            {
-                let lower = spelling.to_ascii_lowercase();
-                let name = self
-                    .stage1
-                    .config
-                    .display_name(spelling)
-                    .or_else(|| self.stage1.config.display_name(&lower))
-                    .unwrap_or(spelling)
-                    .to_string();
-                columns.push(BaseColumn {
-                    id: spelling.clone(),
-                    name,
-                    kind: *kind,
-                });
-            }
-        }
-        for name in self.stage1.formulas.names() {
-            let id = format!("formula.{name}");
-            if all_properties.contains(&id) {
-                continue;
-            }
-            all_properties.push(id.clone());
-            if view
-                .order
-                .as_ref()
-                .is_some_and(|order| order.iter().any(|entry| entry == &id))
-            {
-                let label = self
-                    .stage1
-                    .config
-                    .display_name(&id)
-                    .unwrap_or(name)
-                    .to_string();
-                columns.push(BaseColumn {
-                    id,
-                    name: label,
-                    kind: ColumnKind::Other,
-                });
-            }
-        }
-        crate::columns::apply_order(&mut columns, view.order.as_ref());
-
-        let mut property_kinds = BTreeMap::new();
-        for (id, kind) in crate::columns::FILE_PROPERTIES {
-            property_kinds.insert((*id).to_string(), *kind);
-        }
-        for (spelling, kind) in &self.vault_props {
-            property_kinds.entry(spelling.clone()).or_insert(*kind);
-        }
         for col in &mut columns {
             if col.kind == ColumnKind::Other {
                 if let Some(kind) = property_kinds.get(&col.id) {
