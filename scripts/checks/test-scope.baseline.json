@@ -11,6 +11,7 @@
     "apps/desktop/src/renderer/features/assets/store.test.ts",
     "apps/desktop/src/renderer/features/bases/components/BasesToolbar.test.tsx",
     "apps/desktop/src/renderer/features/bases/components/BasesView.folder.test.tsx",
+    "apps/desktop/src/renderer/features/bases/components/BulkEditBar.test.tsx",
     "apps/desktop/src/renderer/features/bases/components/CardsBody.test.tsx",
     "apps/desktop/src/renderer/features/bases/components/FolderBreadcrumbs.test.tsx",
     "apps/desktop/src/renderer/features/bases/components/FolderCard.test.tsx",

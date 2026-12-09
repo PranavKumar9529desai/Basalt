@@ -6,16 +6,21 @@ import type {
 } from "../lib/commands";
 import { isMutableProperty } from "../lib/formatCell";
 import { pathFromRowId } from "../lib/rowIdentity";
-import { expectedLineForRow } from "../lib/valueOptions";
+import { expectedLineForRow, type ValueOptions } from "../lib/valueOptions";
 import {
   usePropertyEditor,
+  type PropertyApplyArgs,
+  type PropertyApplyResult,
   type PropertyEdit,
   type UsePropertyEditorOptions,
+  type ValueOptionsRequest,
 } from "./usePropertyEditor";
 
 export type UsePropertyMutationOptions = UsePropertyEditorOptions;
 
 export interface PropertyMutationActions {
+  apply: (args: PropertyApplyArgs) => Promise<PropertyApplyResult>;
+  options: (request: ValueOptionsRequest) => ValueOptions;
   mutate: (
     mutations: NotePropertyMutation[],
   ) => Promise<MutateBasePropertiesResult | null>;
@@ -117,6 +122,8 @@ export function usePropertyMutation(
   );
 
   return {
+    apply: editor.apply,
+    options: editor.options,
     mutate: editor.mutate,
     mutateCell,
     dropToGroup,
