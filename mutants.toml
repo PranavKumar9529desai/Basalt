@@ -1,0 +1,24 @@
+# cargo-mutants configuration for the nightly scoped-mutation job (#352).
+#
+# Scope is selected on the command line in .github/workflows/nightly.yml
+# (cargo mutants -p basalt-task -p basalt-parser); this file carries only
+# the equivalent-mutant labelling mechanism. There is no package filter key
+# in this file format (unknown fields are rejected), so do not add one here.
+#
+# Equivalent mutants (a mutation no input can distinguish from the original)
+# are labelled here, never silently counted as survivors:
+#
+#   1. Prove equivalence first (read the mutant diff in the nightly report;
+#      if any input distinguishes it, write a test instead).
+#   2. Add ONE exclude_re entry per mutant, matching its full mutant name
+#      as printed by cargo mutants --list (for example:
+#      "src/signifiers.rs:42: replace < with <= in parse_status"), with a
+#      one-line comment above it stating why it is equivalent.
+#   3. Excluded mutants never appear in the report; the reasoning stays in
+#      this file next to the entry.
+#
+# The TS side labels equivalents the same way: a Stryker disable next-line
+# comment keeps the mutant in the Stryker report with status "ignored",
+# excluded from the score (see stryker.conf.json and the nightly summary).
+
+exclude_re = []
