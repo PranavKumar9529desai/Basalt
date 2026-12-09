@@ -132,7 +132,19 @@ fn tag_rename_impl(old_tag: &str, new_tag: &str, state: &AppState) -> AppResult<
         }
         drop(vault);
         for (path, _, _, content) in &changed {
-            index_upsert_on(&session.search, path, content);
+            let tags = {
+                let vault = session.vault.read();
+                vault.metadata(path).map(|meta| meta.tags.join(" "))
+            };
+            match tags {
+                Some(tags) => crate::core::write_choke::index_upsert_with_tags_on(
+                    &session.search,
+                    path,
+                    content,
+                    &tags,
+                ),
+                None => index_upsert_on(&session.search, path, content),
+            }
         }
     }
 
@@ -253,7 +265,19 @@ fn undo_tag_rename_impl(state: &AppState) -> AppResult<u64> {
         }
         drop(vault);
         for (path, content) in &snapshot.entries {
-            index_upsert_on(&session.search, path, content);
+            let tags = {
+                let vault = session.vault.read();
+                vault.metadata(path).map(|meta| meta.tags.join(" "))
+            };
+            match tags {
+                Some(tags) => crate::core::write_choke::index_upsert_with_tags_on(
+                    &session.search,
+                    path,
+                    content,
+                    &tags,
+                ),
+                None => index_upsert_on(&session.search, path, content),
+            }
         }
     }
     Ok(snapshot.entries.len() as u64)

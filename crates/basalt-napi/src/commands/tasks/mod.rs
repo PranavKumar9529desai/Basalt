@@ -106,10 +106,7 @@ pub struct UpdateTaskInput {
 /// sorted by urgency descending.
 ///
 /// WebView renderer). The vault read lock is scoped to [`collect_matching_tasks`].
-pub async fn get_tasks(
-    query: Option<TaskQuery>,
-    state: &AppState,
-) -> AppResult<QueryResult> {
+pub async fn get_tasks(query: Option<TaskQuery>, state: &AppState) -> AppResult<QueryResult> {
     let session = state.session()?;
     let vault = Arc::clone(&session.vault);
     tokio::task::spawn_blocking(move || {
@@ -450,7 +447,15 @@ fn write_and_reindex(abs: &Path, content: &str, st: &WriteState) -> AppResult<()
     };
 
     // 4. Update search index.
-    index_upsert_on(&st.search, &relative, content);
+    match &saved_meta {
+        Some(meta) => crate::core::write_choke::index_upsert_with_tags_on(
+            &st.search,
+            &relative,
+            content,
+            &meta.tags.join(" "),
+        ),
+        None => index_upsert_on(&st.search, &relative, content),
+    }
 
     // 5. Sync to VaultDb.
     if let Some(meta) = saved_meta {
@@ -520,9 +525,7 @@ mod path_confinement_tests {
         assert!(update_task(update_input(outside_str.clone()), &state)
             .await
             .is_err());
-        assert!(get_task_line(outside_str.clone(), 1, &state)
-            .await
-            .is_err());
+        assert!(get_task_line(outside_str.clone(), 1, &state).await.is_err());
 
         assert_eq!(std::fs::read_to_string(&outside).unwrap(), before);
         let session = state.session().unwrap();
@@ -542,6 +545,10 @@ mod path_confinement_tests {
             .unwrap()
             .contains("- [ ]"));
         let session = state.session().unwrap();
-        assert!(session.vault.read().note_paths().contains(&"a.md".to_string()));
+        assert!(session
+            .vault
+            .read()
+            .note_paths()
+            .contains(&"a.md".to_string()));
     }
 }

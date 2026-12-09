@@ -137,10 +137,19 @@ pub(crate) fn index_upsert_on(
     path: &str,
     content: &str,
 ) {
+    let tags = basalt_parser::extract_metadata(content).tags.join(" ");
+    index_upsert_with_tags_on(search, path, content, &tags);
+}
+
+pub(crate) fn index_upsert_with_tags_on(
+    search: &Arc<RwLock<Option<SearchState>>>,
+    path: &str,
+    content: &str,
+    tags: &str,
+) {
     let mut guard = search.write();
     if let Some(search) = guard.as_mut() {
-        let tags = basalt_parser::extract_metadata(content).tags.join(" ");
-        let _ = search.update_document(path, content, &tags);
+        let _ = search.update_document(path, content, tags);
         let _ = search.flush_if_due();
     }
 }

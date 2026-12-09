@@ -144,7 +144,15 @@ fn write_note_inner(
         vault.add_note(path, content);
         vault.metadata(path).cloned()
     };
-    index_upsert(&ports.search, path, content);
+    match &meta {
+        Some(m) => crate::core::write_choke::index_upsert_with_tags_on(
+            &ports.search,
+            path,
+            content,
+            &m.tags.join(" "),
+        ),
+        None => index_upsert(&ports.search, path, content),
+    }
     if let Some(m) = meta {
         ports.sync_note_to_db(path, &abs, &m);
     }

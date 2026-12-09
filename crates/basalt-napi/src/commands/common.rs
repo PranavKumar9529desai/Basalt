@@ -19,7 +19,7 @@ use crate::error::{AppError, AppResult};
 
 use crate::core::write_choke::rollback_self_write_on;
 pub(crate) use crate::core::write_choke::{
-    index_remove_on, index_upsert_on, register_self_writes_on,
+    index_remove_on, index_upsert_on, index_upsert_with_tags_on, register_self_writes_on,
 };
 
 pub(super) fn register_self_writes(state: &AppState, paths: &[PathBuf]) {
@@ -51,7 +51,14 @@ pub(super) fn rollback_self_writes(state: &AppState, paths: &[PathBuf]) {
 
 pub(super) fn index_upsert(state: &AppState, path_str: &str, content: &str) {
     if let Ok(session) = state.session() {
-        index_upsert_on(&session.search, path_str, content);
+        let tags = {
+            let vault = session.vault.read();
+            vault.metadata(path_str).map(|meta| meta.tags.join(" "))
+        };
+        match tags {
+            Some(tags) => index_upsert_with_tags_on(&session.search, path_str, content, &tags),
+            None => index_upsert_on(&session.search, path_str, content),
+        }
     }
 }
 
@@ -149,7 +156,14 @@ pub(super) fn rewrite_moved_asset_embeds(
         }
     }
     for (note_path, next) in &rewritten {
-        index_upsert_on(&session.search, note_path, next);
+        let tags = {
+            let vault = session.vault.read();
+            vault.metadata(note_path).map(|meta| meta.tags.join(" "))
+        };
+        match tags {
+            Some(tags) => index_upsert_with_tags_on(&session.search, note_path, next, &tags),
+            None => index_upsert_on(&session.search, note_path, next),
+        }
     }
     // Collect metadata under the read guard, then sync outside it so the redb
     // fsync does not hold the vault read lock.
@@ -237,7 +251,10 @@ pub(super) fn resolve_md_path(path: &str, state: &AppState) -> AppResult<PathBuf
         .extension()
         .and_then(|e| e.to_str())
         .map(|e| e.to_ascii_lowercase());
-    if !matches!(ext.as_deref(), Some("md" | "canvas" | "excalidraw" | "base")) {
+    if !matches!(
+        ext.as_deref(),
+        Some("md" | "canvas" | "excalidraw" | "base")
+    ) {
         return Err(AppError::Validation(
             "only .md, .canvas, .excalidraw and .base files are supported".to_string(),
         ));

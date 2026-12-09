@@ -60,10 +60,7 @@ pub fn read_drawing(path: String, state: &AppState) -> AppResult<DrawingPayload>
     read_drawing_timed(path, state).map(|(payload, _, _)| payload)
 }
 
-pub fn read_drawing_timed(
-    path: String,
-    state: &AppState,
-) -> AppResult<(DrawingPayload, u64, u64)> {
+pub fn read_drawing_timed(path: String, state: &AppState) -> AppResult<(DrawingPayload, u64, u64)> {
     let abs = resolve_vault_path(&path, &state)?;
     let t_io = std::time::Instant::now();
     let content = std::fs::read_to_string(&abs)
@@ -144,7 +141,15 @@ fn save_drawing_blocking(
         vault.add_note(&relative_path, &content);
         vault.metadata(&relative_path).cloned()
     };
-    index_upsert_on(&st.search, &relative_path, &content);
+    match &meta {
+        Some(m) => crate::core::write_choke::index_upsert_with_tags_on(
+            &st.search,
+            &relative_path,
+            &content,
+            &m.tags.join(" "),
+        ),
+        None => index_upsert_on(&st.search, &relative_path, &content),
+    }
     if let Some(m) = meta {
         st.sync_note_to_db(&relative_path, &abs, &m);
     }
