@@ -1,8 +1,9 @@
 //! Frontmatter parsing: typed, span-annotated property model for CodeMirror.
 
 use basalt_types::{
-    frontmatter_bounds, yaml_to_typed, FrontmatterDiagnostic, FrontmatterDiagnosticKind,
-    FrontmatterEntry, FrontmatterModel, FrontmatterValue, Span, TypedValue,
+    frontmatter_bounds, yaml_to_typed, yaml_to_typed_pairs, FrontmatterDiagnostic,
+    FrontmatterDiagnosticKind, FrontmatterEntry, FrontmatterModel, FrontmatterValue, Span,
+    TypedValue,
 };
 use serde_yaml_ng::Value;
 
@@ -27,18 +28,23 @@ pub fn parse_frontmatter(input: &str) -> FrontmatterModel {
     // Validity is decided by the same parser the indexer uses, so the panel
     // never offers structured editing for a block `FileMetadata` cannot read.
     // A block that fails here is shown as raw YAML (see `frontmatter.wasm`).
-    if serde_yaml_ng::from_str::<Value>(&input[open..close_start]).is_err() {
-        model.block_span = Some(Span {
-            start: 0,
-            end: input[..close_start].encode_utf16().count(),
-        });
-        model.diagnostics.push(FrontmatterDiagnostic {
-            kind: FrontmatterDiagnosticKind::InvalidYaml,
-            message: "Frontmatter is not valid YAML".to_string(),
-            span: model.block_span.clone().expect("block span set above"),
-        });
-        return model;
-    }
+    let yaml_value = match serde_yaml_ng::from_str::<Value>(&input[open..close_start]) {
+        Ok(v) => v,
+        Err(_) => {
+            model.block_span = Some(Span {
+                start: 0,
+                end: input[..close_start].encode_utf16().count(),
+            });
+            model.diagnostics.push(FrontmatterDiagnostic {
+                kind: FrontmatterDiagnosticKind::InvalidYaml,
+                message: "Frontmatter is not valid YAML".to_string(),
+                span: model.block_span.clone().expect("block span set above"),
+            });
+            return model;
+        }
+    };
+    let typed_by_key: std::collections::HashMap<String, TypedValue> =
+        yaml_to_typed_pairs(&yaml_value).into_iter().collect();
 
     let is_ascii = input.is_ascii();
     let mut cursor = SpanCursor::new();
@@ -106,6 +112,8 @@ pub fn parse_frontmatter(input: &str) -> FrontmatterModel {
                 let is_list = !list_items.is_empty();
                 let (value, malformed) = if is_list {
                     (TypedValue::List { items: list_items }, None)
+                } else if let Some(typed) = typed_by_key.get(&key) {
+                    (typed.clone(), None)
                 } else {
                     coerce_scalar(value_text)
                 };
@@ -337,5 +345,26 @@ mod tests {
     fn bom_frontmatter_has_entries() {
         let m = model("\u{feff}---\na: 1\n---\nbody");
         assert_eq!(m.entries.len(), 1);
+    }
+
+    #[test]
+    fn nested_mapping_value_matches_indexer_typed_pairs() {
+        let m = model("---\nmeta:\n  a: 1\ntitle: Hi\n---\nbody");
+        assert_eq!(m.entries.len(), 2);
+        assert_eq!(m.entries[0].key, "meta");
+        assert!(matches!(m.entries[0].value, TypedValue::Text { .. }));
+        assert_eq!(m.entries[1].value, TypedValue::Text { value: "Hi".into() });
+    }
+
+    #[test]
+    fn block_scalar_value_matches_indexer_typed_pairs() {
+        let m = model("---\nnote: |\n  hello\n  world\n---\nbody");
+        assert_eq!(m.entries.len(), 1);
+        assert_eq!(
+            m.entries[0].value,
+            TypedValue::Text {
+                value: "hello\nworld\n".into()
+            }
+        );
     }
 }
