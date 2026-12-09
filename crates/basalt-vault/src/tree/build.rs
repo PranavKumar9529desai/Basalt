@@ -5,6 +5,7 @@ use basalt_types::{DocumentKind, FileSortOrder, VaultPath};
 use ignore::WalkBuilder;
 
 use crate::leaf::classify_document;
+use crate::VaultCandidateScope;
 use crate::Vault;
 
 use super::types::{FlatTreeNode, NodeKind};
@@ -106,16 +107,13 @@ fn build_flat_tree_impl(
         .to_string();
 
     let mut root = DirEntry::new_folder(root_name, None, None);
-    // Source of truth for "real files" is the vault cache, not the arena, which
-    // may hold unresolved link targets or historical interned paths.
-    let mut paths: Vec<String> = vault.note_paths();
-    for asset in vault.asset_index.all() {
-        paths.push(asset.path);
-    }
-    paths.sort_unstable();
-    paths.dedup();
+    // The candidate seam is the source of truth for "real files" (graph
+    // notes + indexed assets), not the arena, which may hold unresolved
+    // link targets or historical interned paths.
+    let candidates = vault.candidates(VaultCandidateScope::Tree, &[]);
 
-    for abs_path in &paths {
+    for candidate in &candidates {
+        let abs_path = candidate.path;
         let vault_path = if let Ok(vp) = VaultPath::from_fs_path(vault_root, Path::new(abs_path)) {
             vp
         } else if let Ok(vp) = VaultPath::new(abs_path) {
@@ -141,8 +139,7 @@ fn build_flat_tree_impl(
             (None, None)
         };
         let parts: Vec<&str> = rel_str.split('/').filter(|s| !s.is_empty()).collect();
-        let leaf_kind = vault.metadata(abs_path).and_then(|m| m.leaf_kind);
-        insert_path(&mut root, &parts, leaf_kind, mtime, ctime);
+        insert_path(&mut root, &parts, candidate.leaf_kind, mtime, ctime);
     }
     // Include on-disk directories too, so empty folders are visible.
     if scan_empty_dirs && vault_root.is_dir() {

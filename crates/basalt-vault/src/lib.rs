@@ -1,5 +1,6 @@
 pub mod asset_index;
 pub mod attachment;
+pub mod candidates;
 pub mod db;
 pub mod indexer;
 pub mod leaf;
@@ -32,4 +33,5 @@ pub use tree::{
     FlatTreeNode, NodeKind,
 };
 
+pub use candidates::{VaultCandidate, VaultCandidateScope, VaultContentRevision};
 pub use vault::{Vault, VaultGraphRevision};
