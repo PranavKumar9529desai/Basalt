@@ -372,7 +372,7 @@ fn folder_base_workspacedb_persistence_preview_reset_and_explicit_export() {
     let root_paths: Vec<&str> = root_res.rows.iter().map(|r| r.path.as_str()).collect();
     assert_eq!(root_paths, vec!["beta.md", "projects", "alpha.md"]);
 
-    // Projects evaluation lazily prunes "gone.md", appends untracked "one.md", and orders sub's preview_children.
+    // Projects evaluation migrates legacy child names to row keys, drops "gone.md", appends untracked "one.md", and orders sub's preview_children.
     let proj_res = run_base(
         "folder://projects".to_string(),
         None,
@@ -389,7 +389,7 @@ fn folder_base_workspacedb_persistence_preview_reset_and_explicit_export() {
     );
     assert_eq!(
         proj_res.manual_order.as_deref(),
-        Some(&["two.md".to_string(), "sub".to_string()][..])
+        Some(&["projects/two.md".to_string(), "projects/sub".to_string()][..])
     );
     let sub_row = proj_res
         .rows
@@ -406,7 +406,7 @@ fn folder_base_workspacedb_persistence_preview_reset_and_explicit_export() {
         )
     );
 
-    // Lazy pruning persisted to WorkspaceDb.
+    // Migrated row-key order persisted to WorkspaceDb.
     let stored_proj = state
         .current_workspace_db()
         .unwrap()
@@ -415,7 +415,7 @@ fn folder_base_workspacedb_persistence_preview_reset_and_explicit_export() {
         .unwrap();
     assert_eq!(
         stored_proj.manual_order.as_deref(),
-        Some(&["two.md".to_string(), "sub".to_string()][..])
+        Some(&["projects/two.md".to_string(), "projects/sub".to_string()][..])
     );
 
     // Explicit Save as .base exports valid YAML without "manual" sort and clears WorkspaceDb overrides.

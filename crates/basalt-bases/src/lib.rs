@@ -22,6 +22,7 @@ mod folder;
 mod folder_state;
 mod formula;
 mod groups;
+mod manual_order_migration;
 mod mutator;
 mod new_item;
 mod query;
@@ -45,8 +46,8 @@ pub use formula::{FormulaError, FormulaSet};
 pub use groups::BaseGroup;
 pub use mutator::{
     mutate_frontmatter_property, mutate_row_property, mutate_row_property_guarded, parse_row_id,
-    resolve_mutable_property_key,
-    MutatorError, NotePropertyEdit, PropertyMutationOp, PropertyUndoPayload,
+    resolve_mutable_property_key, MutatorError, NotePropertyEdit, PropertyMutationOp,
+    PropertyUndoPayload,
 };
 pub use new_item::{derive_new_item, frontmatter_yaml, plan_matches, NewItemPlan};
 pub use query::{

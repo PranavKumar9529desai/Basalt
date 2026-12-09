@@ -77,6 +77,6 @@ backing_base_path?: string,
  */
 folders_first?: boolean, 
 /**
- * Persisted immediate-child-name manual order for a folder base, if any.
+ * Persisted row-key manual order (file path, or path-and-line for task rows), if any.
  */
 manual_order?: Array<string>, };

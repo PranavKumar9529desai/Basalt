@@ -585,7 +585,7 @@ mod tests {
             serde_json::from_value(serde_json::json!({
                 "path": "docs",
                 "sort": [{ "property": "manual", "direction": "asc" }],
-                "manual_order": ["alpha.md", "report.pdf"],
+                "manual_order": ["docs/alpha.md", "docs/report.pdf"],
             }))
             .unwrap(),
             &state,
@@ -631,14 +631,14 @@ mod tests {
             folder_state.manual_order.as_deref(),
             Some(
                 [
-                    "alpha.md".to_string(),
-                    "alpha copy 2.md".to_string(),
-                    "alpha copy.md".to_string(),
-                    "report.pdf".to_string(),
-                    "report copy.pdf".to_string(),
-                    "board copy.canvas".to_string(),
-                    "docs copy.base".to_string(),
-                    "arch copy.excalidraw.md".to_string(),
+                    "docs/alpha.md".to_string(),
+                    "docs/alpha copy 2.md".to_string(),
+                    "docs/alpha copy.md".to_string(),
+                    "docs/report.pdf".to_string(),
+                    "docs/report copy.pdf".to_string(),
+                    "docs/board copy.canvas".to_string(),
+                    "docs/docs copy.base".to_string(),
+                    "docs/arch copy.excalidraw.md".to_string(),
                 ]
                 .as_slice()
             )

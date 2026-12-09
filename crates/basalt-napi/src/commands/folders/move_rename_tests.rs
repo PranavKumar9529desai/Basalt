@@ -308,7 +308,10 @@ fn in_app_rename_and_move_migrate_workspacedb_folder_keys_and_manual_order() {
     db.patch_folder_base_state(&crate::workspace::FolderBaseStatePatch {
         path: "Project".to_string(),
         view_type: Some(Some("list".to_string())),
-        manual_order: Some(Some(vec!["b.md".to_string(), "a.md".to_string()])),
+        manual_order: Some(Some(vec![
+            "Project/b.md".to_string(),
+            "Project/a.md".to_string(),
+        ])),
         ..Default::default()
     })
     .unwrap();
@@ -322,7 +325,7 @@ fn in_app_rename_and_move_migrate_workspacedb_folder_keys_and_manual_order() {
             .unwrap()
             .manual_order
             .as_deref(),
-        Some(&["renamed.md".to_string(), "a.md".to_string()][..])
+        Some(&["Project/renamed.md".to_string(), "Project/a.md".to_string()][..])
     );
 
     // Rename folder Project -> Docs -> migrates folder key and root manual_order entry.
@@ -337,7 +340,7 @@ fn in_app_rename_and_move_migrate_workspacedb_folder_keys_and_manual_order() {
     assert_eq!(docs_state.view_type.as_deref(), Some("list"));
     assert_eq!(
         docs_state.manual_order.as_deref(),
-        Some(&["renamed.md".to_string(), "a.md".to_string()][..])
+        Some(&["Docs/renamed.md".to_string(), "Docs/a.md".to_string()][..])
     );
     assert_eq!(
         db.get_folder_base_state("")

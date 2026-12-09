@@ -18,7 +18,7 @@ use crate::columns::{infer_columns, BaseColumn, ColumnKind};
 use crate::config::{BaseConfig, BaseSort, BaseSource, SortDirection};
 use crate::filter::{lower_expression, lower_filter, FilterError};
 use crate::folder_state::{
-    compare_manual_names, compare_natural_file_names, FolderBaseSort, FolderBaseState,
+    compare_manual_keys, compare_natural_file_names, FolderBaseSort, FolderBaseState,
 };
 use crate::formula::{FormulaError, FormulaSet};
 use crate::groups::{BaseGroup, GroupError, GroupedResult};
@@ -148,7 +148,7 @@ pub struct BaseResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub folders_first: Option<bool>,
-    /// Persisted immediate-child-name manual order for a folder base, if any.
+    /// Persisted row-key manual order (file path, or path-and-line for task rows), if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub manual_order: Option<Vec<String>>,
@@ -463,18 +463,48 @@ fn row_display_title(row: &PageRow, is_folder: bool) -> &str {
 fn compare_manual_rows(
     left_row: &PageRow,
     right_row: &PageRow,
+    left_row_id: &str,
+    right_row_id: &str,
     left_is_folder: bool,
     right_is_folder: bool,
     positions: &HashMap<&str, usize>,
 ) -> Ordering {
-    compare_manual_names(
-        left_row.file_name(),
+    compare_manual_keys(
+        left_row_id,
         row_display_title(left_row, left_is_folder),
-        right_row.file_name(),
+        left_row.file_name(),
+        right_row_id,
         row_display_title(right_row, right_is_folder),
+        right_row.file_name(),
         positions,
     )
-    .then_with(|| left_row.path.cmp(&right_row.path))
+    .then_with(|| left_row_id.cmp(right_row_id))
+}
+
+/// Raw persisted manual order from a view's data-bag (`manualOrder` row keys).
+/// A non-string entry invalidates the whole list rather than silently dropping
+/// positions the user saved.
+fn view_manual_order(view: &crate::config::BaseViewConfig) -> Option<Vec<String>> {
+    let value = view
+        .data
+        .iter()
+        .find(|(key, _)| key.as_str() == Some("manualOrder"))
+        .map(|(_, value)| value)?;
+    let items = value.as_sequence()?;
+    let mut out = Vec::with_capacity(items.len());
+    for item in items {
+        out.push(item.as_str()?.to_string());
+    }
+    Some(out)
+}
+
+/// Whether a view's own sort/manual-order settings activate manual sort:
+/// a leading `manual` sort entry, or a persisted `manualOrder` with no sort.
+fn view_manual_active(view: &crate::config::BaseViewConfig, has_manual_order: bool) -> bool {
+    match view.sort.first() {
+        Some(first) => first.property == "manual",
+        None => has_manual_order,
+    }
 }
 
 struct FolderOverrides {
@@ -622,7 +652,39 @@ fn evaluate_base_slice(
     let config = BaseConfig::parse(source)?;
     let formulas = FormulaSet::compile(config.formulas())?;
     let view = select_view(&config, view_name)?;
-    let overrides = apply_folder_overrides(view, folder_state)?;
+    let mut overrides = apply_folder_overrides(view, folder_state)?;
+
+    // Effective manual order: folder persisted state wins; otherwise the
+    // view's own persisted `manualOrder` row keys, migrated against the
+    // current candidates so legacy child-name entries converge to row keys.
+    let raw_view_manual_order = view_manual_order(view);
+    let manual_order: Option<Vec<String>> = match folder_state.and_then(|s| s.manual_order.clone())
+    {
+        Some(order) => Some(order),
+        None => raw_view_manual_order.as_ref().map(|raw| {
+            let pairs: Vec<(String, String)> = candidates
+                .iter()
+                .map(|c| {
+                    (
+                        c.row_id.clone(),
+                        crate::manual_order_migration::file_name_of_row_key(&c.row_id).to_string(),
+                    )
+                })
+                .collect();
+            crate::manual_order_migration::migrate_manual_order(raw, &pairs).0
+        }),
+    };
+    let is_manual_mode = overrides.is_manual_mode
+        || (folder_state.is_none()
+            && manual_order.is_some()
+            && view_manual_active(view, raw_view_manual_order.is_some()));
+    overrides.manual_order = manual_order.clone();
+    if is_manual_mode && overrides.reported_sort.is_empty() {
+        overrides.reported_sort = vec![BaseSort {
+            property: "manual".to_string(),
+            direction: SortDirection::Asc,
+        }];
+    }
 
     // Obsidian merges global and per-view filters with AND.
     let filter = match (config.global_filters(), view.filters.as_ref()) {
@@ -637,7 +699,7 @@ fn evaluate_base_slice(
 
     // A view with no explicit sort uses the documented `file.name ASC`.
     let has_explicit_sort = !overrides.effective_sort_specs.is_empty();
-    let sort: Vec<(String, Expr, bool)> = if overrides.is_manual_mode {
+    let sort: Vec<(String, Expr, bool)> = if is_manual_mode {
         Vec::new()
     } else if !has_explicit_sort {
         vec![(
@@ -714,21 +776,29 @@ fn evaluate_base_slice(
         });
     }
 
-    if overrides.is_manual_mode {
-        let positions = folder_state
-            .map(FolderBaseState::manual_positions)
-            .unwrap_or_default();
-        matched.sort_by(|(_, left_row, _, _), (_, right_row, _, _)| {
-            let left_is_folder = folder_summaries.contains_key(&left_row.path);
-            let right_is_folder = folder_summaries.contains_key(&right_row.path);
-            compare_manual_rows(
-                left_row,
-                right_row,
-                left_is_folder,
-                right_is_folder,
-                &positions,
-            )
-        });
+    if is_manual_mode {
+        let positions: HashMap<&str, usize> = manual_order
+            .as_deref()
+            .unwrap_or(&[])
+            .iter()
+            .enumerate()
+            .map(|(index, key)| (key.as_str(), index))
+            .collect();
+        matched.sort_by(
+            |(_, left_row, _, left_row_id), (_, right_row, _, right_row_id)| {
+                let left_is_folder = folder_summaries.contains_key(&left_row.path);
+                let right_is_folder = folder_summaries.contains_key(&right_row.path);
+                compare_manual_rows(
+                    left_row,
+                    right_row,
+                    left_row_id,
+                    right_row_id,
+                    left_is_folder,
+                    right_is_folder,
+                    &positions,
+                )
+            },
+        );
     } else {
         let folders_first = overrides.folders_first;
         matched.sort_by(
@@ -1340,6 +1410,10 @@ struct CompiledStage1 {
     needs_backlinks: bool,
     filter: Option<Expr>,
     sort: Vec<(String, Expr, bool)>,
+    /// Raw persisted `manualOrder` row keys from the view, when present.
+    manual_order: Option<Vec<String>>,
+    /// Whether manual sort is active for the selected view.
+    is_manual: bool,
 }
 
 /// 4-stage cached `base query session` supporting incremental 1-file delta
@@ -1367,6 +1441,8 @@ pub struct BaseQuerySession {
     groups: Vec<BaseGroup>,
     grouped: Vec<(String, usize)>,
     summaries: BTreeMap<String, TypedValue>,
+    /// Effective migrated manual order from the most recent stage-3 run.
+    manual_order: Option<Vec<String>>,
 }
 
 impl BaseQuerySession {
@@ -1402,6 +1478,7 @@ impl BaseQuerySession {
             groups: Vec::new(),
             grouped: Vec::new(),
             summaries: BTreeMap::new(),
+            manual_order: None,
         };
         session.rebuild_all_candidates(vault);
         Ok(session)
@@ -1617,7 +1694,7 @@ impl BaseQuerySession {
             truncated,
             backing_base_path: None,
             folders_first: None,
-            manual_order: None,
+            manual_order: self.manual_order.clone(),
         })
     }
 
@@ -1863,9 +1940,58 @@ impl BaseQuerySession {
 
         let sort_specs = &self.stage1.sort;
         let candidates = &self.candidates;
+        // Manual sort orders by persisted row-key position first; untracked
+        // rows fall back to the view's sort keys, then row id. Migration runs
+        // here so legacy child names converge against current candidates.
+        let manual_positions: HashMap<String, usize> = if self.stage1.is_manual {
+            match self.stage1.manual_order.as_deref() {
+                Some(raw) => {
+                    let pairs: Vec<(String, String)> = candidates
+                        .iter()
+                        .map(|c| {
+                            (
+                                c.row_id.clone(),
+                                crate::manual_order_migration::file_name_of_row_key(&c.row_id)
+                                    .to_string(),
+                            )
+                        })
+                        .collect();
+                    let (migrated, _) =
+                        crate::manual_order_migration::migrate_manual_order(raw, &pairs);
+                    self.manual_order = Some(migrated.clone());
+                    migrated
+                        .into_iter()
+                        .enumerate()
+                        .map(|(index, key)| (key, index))
+                        .collect()
+                }
+                None => {
+                    self.manual_order = None;
+                    HashMap::new()
+                }
+            }
+        } else {
+            HashMap::new()
+        };
+        let is_manual = self.stage1.is_manual;
         matched_indices.sort_by(|&a, &b| {
             let left = &candidates[a];
             let right = &candidates[b];
+            if is_manual {
+                match (
+                    manual_positions.get(&left.row_id),
+                    manual_positions.get(&right.row_id),
+                ) {
+                    (Some(l), Some(r)) => {
+                        if l != r {
+                            return l.cmp(r);
+                        }
+                    }
+                    (Some(_), None) => return Ordering::Less,
+                    (None, Some(_)) => return Ordering::Greater,
+                    (None, None) => {}
+                }
+            }
             for (index, (_, _, asc)) in sort_specs.iter().enumerate() {
                 let ord = compare_values(
                     &Value::from_typed(&left.sort_keys[index]),
@@ -1876,7 +2002,7 @@ impl BaseQuerySession {
                     return ord;
                 }
             }
-            left.row.path.cmp(&right.row.path)
+            left.row_id.cmp(&right.row_id)
         });
 
         self.total_matched = matched_indices.len();
@@ -1958,12 +2084,18 @@ fn compile_stage1(source: &str, view_name: Option<&str>) -> Result<CompiledStage
         (None, Some(local)) => Some(lower_filter(local)?),
         (None, None) => None,
     };
+    let manual_order = view_manual_order(view);
+    let is_manual = view_manual_active(view, manual_order.is_some());
     let sort = if view.sort.is_empty() {
-        vec![(
-            "file.name".to_string(),
-            lower_expression("file.name")?,
-            true,
-        )]
+        if is_manual {
+            vec![("manual".to_string(), lower_expression("manual")?, true)]
+        } else {
+            vec![(
+                "file.name".to_string(),
+                lower_expression("file.name")?,
+                true,
+            )]
+        }
     } else {
         view.sort
             .iter()
@@ -1985,6 +2117,8 @@ fn compile_stage1(source: &str, view_name: Option<&str>) -> Result<CompiledStage
         needs_backlinks,
         filter,
         sort,
+        manual_order,
+        is_manual,
     })
 }
 
@@ -2092,6 +2226,80 @@ mod tests {
 
         let files = run_base(&vault, SOURCE, None, None, 0, 50).unwrap();
         assert_eq!(files.source, BaseSource::Files);
+    }
+
+    #[test]
+    fn tasks_source_manual_sort_holds_distinct_positions_for_same_note_tasks() {
+        let mut vault = Vault::new();
+        vault.add_note("a.md", "- [ ] One\n- [x] Two\n");
+        vault.add_note("b.md", "- [ ] Three\n");
+        let source = "source: tasks\nviews:\n  - name: T\n    type: table\n    sort:\n      - property: manual\n        direction: ASC\n    manualOrder:\n      - a.md#2\n      - a.md#1\n";
+
+        let result = run_base(&vault, source, None, None, 0, 50).unwrap();
+        let ids: Vec<&str> = result
+            .rows
+            .iter()
+            .map(|row| row.row_id.as_deref().unwrap_or(""))
+            .collect();
+        // Two tasks in one note hold distinct manual positions; the untracked
+        // b.md task appends after them.
+        assert_eq!(ids, ["a.md#2", "a.md#1", "b.md#1"]);
+        assert_eq!(
+            result.manual_order.as_deref(),
+            Some(&["a.md#2".to_string(), "a.md#1".to_string()][..])
+        );
+
+        // Stable across reload: a fresh query over the same persisted source
+        // returns the same payload order.
+        let reloaded = run_base(&vault, source, None, None, 0, 50).unwrap();
+        let reloaded_ids: Vec<&str> = reloaded
+            .rows
+            .iter()
+            .map(|row| row.row_id.as_deref().unwrap_or(""))
+            .collect();
+        assert_eq!(reloaded_ids, ids);
+
+        // The cached session window applies the same manual order.
+        let mut session = BaseQuerySession::new(&vault, source, None, None, None).unwrap();
+        let window = session.window(0, 50).unwrap();
+        let session_ids: Vec<&str> = window
+            .rows
+            .iter()
+            .map(|row| row.row_id.as_deref().unwrap_or(""))
+            .collect();
+        assert_eq!(session_ids, ["a.md#2", "a.md#1", "b.md#1"]);
+        assert_eq!(
+            window.manual_order.as_deref(),
+            Some(&["a.md#2".to_string(), "a.md#1".to_string()][..])
+        );
+        assert_eq!(window.view_state.sort[0].property, "manual");
+
+        // A fresh session (reload) over the same source serves the same order.
+        let mut reloaded_session = BaseQuerySession::new(&vault, source, None, None, None).unwrap();
+        let reloaded_window = reloaded_session.window(0, 50).unwrap();
+        let reloaded_session_ids: Vec<&str> = reloaded_window
+            .rows
+            .iter()
+            .map(|row| row.row_id.as_deref().unwrap_or(""))
+            .collect();
+        assert_eq!(reloaded_session_ids, ["a.md#2", "a.md#1", "b.md#1"]);
+    }
+
+    #[test]
+    fn legacy_child_name_manual_order_in_view_migrates_to_row_keys() {
+        let vault = vault();
+        let source = "views:\n  - name: Table\n    type: table\n    sort:\n      - property: manual\n        direction: ASC\n    manualOrder:\n      - beta.md\n      - alpha.md\n";
+
+        let result = run_base(&vault, source, None, None, 0, 50).unwrap();
+        let paths: Vec<&str> = result.rows.iter().map(|row| row.path.as_str()).collect();
+        assert_eq!(
+            paths,
+            ["notes/beta.md", "notes/alpha.md", "assets/photo.png"]
+        );
+        assert_eq!(
+            result.manual_order.as_deref(),
+            Some(&["notes/beta.md".to_string(), "notes/alpha.md".to_string()][..])
+        );
     }
 
     #[test]
