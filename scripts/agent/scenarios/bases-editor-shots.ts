@@ -1,11 +1,15 @@
 /**
- * Bases cell-editor states (issue #372): a tasks-source base opened in Table
- * and in List with the closed status picker open over canonical options.
- * Payload assertions (bases_state, picker option labels) run before every
- * capture; picking `done` in Table is read back through bases_state. The
- * file-row frontmatter `status` keeps free-text entry (asserted in payloads:
- * the seeded file carries the custom `blocked` value the picker state does
- * not disturb). Screenshots are the visual evidence, probes are the truth.
+ * Bases cell-editor states (issues #372, #376): a tasks-source base opened
+ * in Table and in List with the closed status picker open over canonical
+ * options, the Space-cycled status cell result, the due-date preset
+ * popover, and vault tag suggestions in the tag cell editor. Payload
+ * assertions (bases_state, picker option labels, fixture bytes, datalist
+ * values) run before every capture; picking `done` in Table and cycling
+ * with Space are read back through the fixture bytes the mutator wrote.
+ * The file-row frontmatter `status` keeps free-text entry (asserted in
+ * payloads: the seeded file carries the custom `blocked` value the picker
+ * state does not disturb). Screenshots are the visual evidence, probes
+ * are the truth.
  *
  *   bun run agent:dev
  *   bun run agent:run scripts/agent/scenarios/bases-editor-shots.ts
@@ -64,6 +68,12 @@ const outTable =
   arg("out-table") || resolveArtifactPath("bases-editor-table-picker.png");
 const outList =
   arg("out-list") || resolveArtifactPath("bases-editor-list-picker.png");
+const outCycle =
+  arg("out-cycle") || resolveArtifactPath("bases-editor-table-space-cycle.png");
+const outDue =
+  arg("out-due") || resolveArtifactPath("bases-editor-table-due-presets.png");
+const outTags =
+  arg("out-tags") || resolveArtifactPath("bases-editor-table-tag-suggestions.png");
 
 async function basesState(pathArg: string, search?: string): Promise<BasesPayload> {
   return api.call<BasesPayload>("bases_state", {
@@ -175,6 +185,57 @@ async function assertPickerOpen(label: string): Promise<void> {
   equal(`${label} picker options are the canonical set`, options, canonicalStatuses);
 }
 
+async function pressKey(key: string, code: string, windowsVirtualKeyCode: number): Promise<void> {
+  for (const type of ["keyDown", "keyUp"]) {
+    await api.cdp.send("Input.dispatchKeyEvent", { type, key, code, windowsVirtualKeyCode });
+  }
+}
+
+async function captureWithRetry(out: string): Promise<Awaited<ReturnType<typeof captureWindow>>> {
+  let shot: Awaited<ReturnType<typeof captureWindow>> | null = null;
+  for (let attempt = 0; attempt < 3 && !shot; attempt += 1) {
+    try {
+      shot = await captureWindow(api.cdp, out, 2);
+    } catch {
+      await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 1000))`);
+    }
+  }
+  if (!shot) throw new Error(`bases-editor-shots: capture timed out for ${out}`);
+  return shot;
+}
+
+async function assertLayoutClean(label: string): Promise<void> {
+  const audit = await api.call<LayoutAuditPayload>("layout_audit", { surface: "workspace" });
+  check(`${label} audit mounted`, audit.mounted === true, JSON.stringify(audit));
+  check(
+    `${label} audit clean`,
+    audit.ok === true &&
+      audit.counts.horizontalOverflow === 0 &&
+      audit.counts.clippedBleed === 0 &&
+      audit.counts.zeroSizeInteractive === 0 &&
+      audit.counts.overlappingSiblings === 0,
+    JSON.stringify(audit.counts),
+  );
+}
+
+async function popoverButtonLabels(): Promise<string[]> {
+  const raw = await api.cdp.evaluate<string>(
+    `JSON.stringify([...document.querySelectorAll('[data-slot="popover-content"] button')]
+      .map((el) => (el.textContent ?? "").trim())
+      .filter(Boolean))`,
+  );
+  return JSON.parse(raw) as string[];
+}
+
+async function datalistValues(): Promise<string[]> {
+  const raw = await api.cdp.evaluate<string>(
+    `JSON.stringify([...document.querySelectorAll("datalist option")]
+      .map((el) => el.getAttribute("value") ?? "")
+      .filter(Boolean))`,
+  );
+  return JSON.parse(raw) as string[];
+}
+
 const tableStatusCell = `(() => {
   const rows = [...document.querySelectorAll('[data-table-row]')];
   const row = rows.find((r) => (r.textContent ?? "").includes("Write the spec"));
@@ -208,8 +269,8 @@ try {
       "  - work",
       "---",
       "# Editor shots tasks",
-      "- [ ] Write the spec",
-      "- [/] Build the editor",
+      "- [ ] Write the spec editor851 #alpha 📅2026-01-10",
+      "- [/] Build the editor editor851 #beta",
       "- [x] Aardvark shipped task",
       "",
     ].join("\n"),
@@ -220,9 +281,8 @@ try {
     name: "editor-shots-file",
     content: ["---", "status: blocked", "---", "# Editor shots file", ""].join("\n"),
   });
-
   fs.mkdirSync(fixtureDir, { recursive: true });
-  const viewOrder = ["file.name", "description", "status", "priority", "tags"];
+  const viewOrder = ["file.name", "description", "status", "priority", "tags", "due"];
   const writeBase = (rel: string, name: string, type: string) =>
     fs.writeFileSync(
       path.join(marker.vaultCopy!, rel),
@@ -247,12 +307,12 @@ try {
     () => basesState(tasksTableRel, "Write the spec"),
     (state) =>
       (state.rows ?? []).some(
-        (row) => row.cells?.description?.value === "Write the spec",
+        (row) => row.cells?.description?.value?.includes("Write the spec"),
       ),
     { timeoutMs: 15_000, intervalMs: 250 },
   );
   const specRow = (payload.rows ?? []).find(
-    (row) => row.cells?.description?.value === "Write the spec",
+    (row) => row.cells?.description?.value?.includes("Write the spec"),
   );
   check("seeded task row is a task row", Boolean(specRow?.row_id?.includes("#")), JSON.stringify(specRow?.row_id));
   equal("seeded task starts at todo", specRow?.cells?.status?.value, "todo");
@@ -266,6 +326,7 @@ try {
   const shotTable = await captureWindow(api.cdp, outTable, 2);
   check("table picker capture written", shotTable.bytes > 10_000, outTable);
   console.log(`wrote ${shotTable.path} (${shotTable.bytes} B)`);
+  await assertLayoutClean("table picker open");
 
   // Keyboard pick: the picker opens with the current value highlighted
   // (todo), so three ArrowDowns highlight done and Enter commits it.
@@ -302,6 +363,194 @@ try {
   );
   check("fixture task line flipped to done", fixtureBytes().includes("- [x] Write the spec"), "editor-shots-tasks.md");
 
+  // Space-cycle (#376): focus the status cell without opening the picker
+  // (click the cell gutter, right of the button), then Space cycles the
+  // user status cycle done -> todo through the mutator.
+  const tableStatusCellEdge = `(() => {
+    const rows = [...document.querySelectorAll('[data-table-row]')];
+    const row = rows.find((r) => (r.textContent ?? "").includes("Write the spec"));
+    const cell = row?.querySelector('[data-cell="status"]');
+    if (!cell) return null;
+    const rect = cell.getBoundingClientRect();
+    return JSON.stringify({ x: rect.x + rect.width - 6, y: rect.y + rect.height / 2 });
+  })()`;
+  // Mutator self-writes do not echo through the watcher, so the mounted
+  // leaf keeps serving the pre-pick row; rewriting the same fixture bytes
+  // nudges a watcher reload and the leaf re-reads the mutated note.
+  const statusCellText = () =>
+    api.cdp.evaluate<string>(`(() => {
+      const rows = [...document.querySelectorAll('[data-table-row]')];
+      const row = rows.find((r) => (r.textContent ?? "").includes("Write the spec"));
+      return (row?.querySelector('[data-cell="status"]')?.textContent ?? "").trim();
+    })()`);
+  const nudgeFixture = () => {
+    const fixturePath = path.join(marker.vaultCopy!, "_agent_fixtures/editor-shots-tasks.md");
+    fs.writeFileSync(fixturePath, fs.readFileSync(fixturePath, "utf8"));
+  };
+  nudgeFixture();
+  await waitFor(
+    "table cell shows done after pick",
+    statusCellText,
+    (text) => text === "done",
+    { timeoutMs: 30_000, intervalMs: 500 },
+  );
+  const cycleEdge = await findCenterByScrolling(tableStatusCellEdge);
+  await clickAt(cycleEdge);
+  await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 300))`);
+  const popupCount = await api.cdp.evaluate<number>(
+    `document.querySelectorAll('[data-slot="select-popup"]').length`,
+  );
+  check("space-cycle focus opens no picker", popupCount === 0, String(popupCount));
+  await pressKey(" ", "Space", 32);
+  await waitFor(
+    "space-cycled status lands in the fixture note",
+    fixtureBytes,
+    (bytes) => bytes.includes("- [ ] Write the spec"),
+    { timeoutMs: 15_000, intervalMs: 250 },
+  );
+  check("fixture task line cycled done to todo", fixtureBytes().includes("- [ ] Write the spec"), "editor-shots-tasks.md");
+  nudgeFixture();
+  const cycledCellText = await waitFor(
+    "cycled cell renders todo",
+    statusCellText,
+    (text) => text === "todo",
+    { timeoutMs: 30_000, intervalMs: 500 },
+  );
+  equal("cycled cell shows todo", cycledCellText, "todo");
+  const shotCycle = await captureWithRetry(outCycle);
+  check("space-cycle capture written", shotCycle.bytes > 10_000, outCycle);
+  console.log(`wrote ${shotCycle.path} (${shotCycle.bytes} B)`);
+
+  // Due-date presets (#376): opening the task due editor raises the preset
+  // popover above the native date input; Tomorrow writes the signifier.
+  const tableDueCell = `(() => {
+    const rows = [...document.querySelectorAll('[data-table-row]')];
+    const row = rows.find((r) => (r.textContent ?? "").includes("Write the spec"));
+    const cell = row?.querySelector('[data-cell="due"]');
+    if (!cell) return null;
+    cell.scrollIntoView({ block: "nearest", inline: "center" });
+    const target = cell.querySelector("input") ?? cell;
+    const rect = target.getBoundingClientRect();
+    return JSON.stringify({ x: rect.x + 12, y: rect.y + rect.height / 2 });
+  })()`;
+  let presetLabels: string[] = [];
+  for (let attempt = 0; attempt < 4 && presetLabels.length === 0; attempt += 1) {
+    const duePoint = await centerOf(tableDueCell);
+    if (!duePoint) throw new Error("bases-editor-shots: due cell not found");
+    await clickAt(duePoint);
+    await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 1500))`);
+    presetLabels = await popoverButtonLabels();
+  }
+  check(
+    "due preset popover opens",
+    presetLabels.join("|") === "Today|Tomorrow|Next week|Clear",
+    presetLabels.join(","),
+  );
+  equal("due presets are the quick-pick set", presetLabels, ["Today", "Tomorrow", "Next week", "Clear"]);
+  const shotDue = await captureWithRetry(outDue);
+  check("due preset capture written", shotDue.bytes > 10_000, outDue);
+  console.log(`wrote ${shotDue.path} (${shotDue.bytes} B)`);
+  await assertLayoutClean("due preset popover open");
+
+  const tomorrowButton = `(() => {
+    const btn = [...document.querySelectorAll('[data-slot="popover-content"] button')]
+      .find((b) => (b.textContent ?? "").trim() === "Tomorrow");
+    if (!btn) return null;
+    const rect = btn.getBoundingClientRect();
+    return JSON.stringify({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+  })()`;
+  let tomorrowPoint = await centerOf(tomorrowButton);
+  for (let attempt = 0; attempt < 3 && !tomorrowPoint; attempt += 1) {
+    const duePoint = await centerOf(tableDueCell);
+    if (duePoint) await clickAt(duePoint);
+    await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 1200))`);
+    tomorrowPoint = await centerOf(tomorrowButton);
+  }
+  if (!tomorrowPoint) throw new Error("bases-editor-shots: Tomorrow preset button not found");
+  await clickAt(tomorrowPoint);
+  const nowForTomorrow = new Date();
+  const tomorrowDate = new Date(nowForTomorrow.getFullYear(), nowForTomorrow.getMonth(), nowForTomorrow.getDate() + 1);
+  const pad2 = (value: number) => String(value).padStart(2, "0");
+  const tomorrowIso = `${tomorrowDate.getFullYear()}-${pad2(tomorrowDate.getMonth() + 1)}-${pad2(tomorrowDate.getDate())}`;
+  await waitFor(
+    "tomorrow due signifier lands in the fixture note",
+    fixtureBytes,
+    (bytes) => bytes.includes(`📅 ${tomorrowIso}`) || bytes.includes(`📅${tomorrowIso}`),
+    { timeoutMs: 15_000, intervalMs: 250 },
+  );
+  check("fixture task line carries tomorrow due date", fixtureBytes().includes(tomorrowIso), tomorrowIso);
+
+  // Vault tag suggestions (#376): the tag cell editor merges the vault-wide
+  // autocomplete (settled prefix) ahead of visible-row values. The seeded
+  // note's frontmatter carries `work`, which no visible task row carries,
+  // while #beta on a sibling task row is the visible-row value. Reopen the
+  // tab filtered by the seeded token so both seeded rows are visible.
+  await api.call("tab_close", { path: tasksTableRel, force: true }).catch(() => undefined);
+  await openAndSettle(tasksTableRel);
+  await filterView("editor851");
+  const tableTagsCell = `(() => {
+    const rows = [...document.querySelectorAll('[data-table-row]')];
+    const row = rows.find((r) => (r.textContent ?? "").includes("Write the spec"));
+    const cell = row?.querySelector('[data-cell="tags"]');
+    if (!cell) return null;
+    cell.scrollIntoView({ block: "nearest", inline: "center" });
+    const target = cell.querySelector("button") ?? cell;
+    const rect = target.getBoundingClientRect();
+    return JSON.stringify({ x: rect.x + 12, y: rect.y + rect.height / 2 });
+  })()`;
+  const tagInputExists = () =>
+    api.cdp.evaluate<boolean>(
+      `document.querySelector('input[placeholder^="Add item"]') !== null`,
+    );
+  await api.cdp.evaluate(`(() => {
+    const anchor = document.querySelector('[data-table-row]');
+    let el = anchor;
+    while (el && !(el.scrollHeight > el.clientHeight && el.clientHeight > 0)) {
+      el = el.parentElement;
+    }
+    if (el) el.scrollTop = 0;
+    return true;
+  })()`);
+  await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 800))`);
+  let tagEditorOpen = false;
+  for (let attempt = 0; attempt < 4 && !tagEditorOpen; attempt += 1) {
+    const tagsPoint =
+      attempt === 0 ? await findCenterByScrolling(tableTagsCell) : await centerOf(tableTagsCell);
+    if (!tagsPoint) throw new Error("bases-editor-shots: tags cell not found");
+    await clickAt(tagsPoint);
+    await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 1200))`);
+    tagEditorOpen = await tagInputExists();
+  }
+  check("tag cell editor mounts", tagEditorOpen, "Add item input");
+  await api.cdp.evaluate(`document.querySelector('input[placeholder^="Add item"]')?.focus()`);
+  await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 300))`);
+  await api.cdp.send("Input.insertText", { text: "wo" });
+  await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 800))`);
+  const typedPrefix = await api.cdp.evaluate<string>(
+    `document.querySelector('input[placeholder^="Add item"]')?.value ?? ""`,
+  );
+  check("tag input received the typed prefix", typedPrefix.includes("wo"), typedPrefix);
+  let vaultOptions: string[] = [];
+  for (let attempt = 0; attempt < 24; attempt += 1) {
+    vaultOptions = await datalistValues().catch(() => []);
+    if (vaultOptions.includes("work")) break;
+    // The vault tag index is watcher-fed; toggle the last typed character
+    // so the debounced lookup re-runs against the settled prefix.
+    await pressKey("Backspace", "Backspace", 8);
+    await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 900))`);
+    await api.cdp.send("Input.insertText", { text: "o" });
+    await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 900))`);
+  }
+  check("vault tag suggested in the tag cell editor", vaultOptions.includes("work"), vaultOptions.join(","));
+  check("vault tag leads the merged suggestions", vaultOptions[0] === "work", vaultOptions.join(","));
+  check("visible-row tags remain after vault tags", vaultOptions.includes("beta"), vaultOptions.join(","));
+  await pressKey("ArrowDown", "ArrowDown", 40);
+  await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 400))`);
+  const shotTags = await captureWithRetry(outTags);
+  check("vault tag suggestions capture written", shotTags.bytes > 10_000, outTags);
+  console.log(`wrote ${shotTags.path} (${shotTags.bytes} B)`);
+  await pressKey("Escape", "Escape", 27);
+
   await openAndSettle(tasksListRel);
   await filterView("Build the editor");
   const listButton = await findCenterByScrolling(listStatusButton);
@@ -332,19 +581,7 @@ try {
     });
   }
 
-  const audit = await api.call<LayoutAuditPayload>("layout_audit", {
-    surface: "workspace",
-  });
-  check("workspace audit mounted", audit.mounted === true, JSON.stringify(audit));
-  check(
-    "workspace audit clean",
-    audit.ok === true &&
-      audit.counts.horizontalOverflow === 0 &&
-      audit.counts.clippedBleed === 0 &&
-      audit.counts.zeroSizeInteractive === 0 &&
-      audit.counts.overlappingSiblings === 0,
-    JSON.stringify(audit.counts),
-  );
+  await assertLayoutClean("workspace final");
 } finally {
   await api.call("tab_close", { path: tasksTableRel, force: true }).catch(() => undefined);
   await api.call("tab_close", { path: tasksListRel, force: true }).catch(() => undefined);

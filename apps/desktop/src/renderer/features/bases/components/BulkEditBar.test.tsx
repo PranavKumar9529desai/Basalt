@@ -23,6 +23,18 @@ import type { BaseColumn, BaseRow } from "../types";
 import { BulkEditBar } from "./BulkEditBar";
 
 const mutateBasePropertiesMock = vi.fn();
+const autocompleteTagsMock = vi.fn().mockResolvedValue({ ok: true, value: [] });
+
+vi.mock("@workspace/platform", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@workspace/platform")>();
+  return {
+    ...original,
+    queries: {
+      ...original.queries,
+      autocomplete_tags: (args: unknown) => autocompleteTagsMock(args),
+    },
+  };
+});
 
 vi.mock("../lib/commands", async (importOriginal) => {
   const original = await importOriginal<typeof import("../lib/commands")>();
@@ -231,6 +243,29 @@ describe("BulkEditBar typed operations", () => {
       rowKeys: [FILE_KEY],
       edit: { kind: "add", value: { type: "text", value: "review" } },
     });
+  });
+
+  it("suggests vault-wide tags ahead of visible-row values in the bulk tag input", async () => {
+    autocompleteTagsMock.mockResolvedValue({ ok: true, value: ["#vault-only", "home"] });
+    renderBar(
+      async (args) => ({ applied: [...args.rowKeys], rejected: [] }),
+      [FILE_KEY],
+    );
+
+    await pickOption("Bulk edit property", "Tags");
+    await pickOption("Bulk edit operation", "Add item");
+    fireEvent.change(screen.getByLabelText("Bulk edit value"), {
+      target: { value: "va" },
+    });
+
+    await waitFor(() => {
+      const datalistOptions = [
+        ...document.querySelectorAll("datalist option"),
+      ].map((option) => option.getAttribute("value"));
+      expect(datalistOptions[0]).toBe("vault-only");
+      expect(datalistOptions).toContain("home");
+    });
+    expect(autocompleteTagsMock).toHaveBeenCalledWith({ prefix: "va" });
   });
 
   it("shifts due dates per row and skips rows without a due date", async () => {

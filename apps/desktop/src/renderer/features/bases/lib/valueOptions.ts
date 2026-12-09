@@ -1,4 +1,4 @@
-import type { TypedValue } from "@workspace/platform";
+import { expectSuccess, queries, type TypedValue } from "@workspace/platform";
 import { TASK_SIGNIFIER_SCHEMA } from "../../../../../../../packages/editor/src/input/task-signifier-schema";
 import { formatCell, listItemsFromCell } from "./formatCell";
 import { pathFromRowId, rowKey } from "./rowIdentity";
@@ -16,6 +16,7 @@ export interface DeriveValueOptionsArgs {
   rowKey?: string;
   currentValue?: TypedValue;
   excludeValues?: readonly string[];
+  vaultTags?: readonly string[];
   maxOptions?: number;
 }
 
@@ -60,6 +61,44 @@ function toOptions(values: readonly string[]): ValueOption[] {
   return values.map((value) => ({ value, label: value }));
 }
 
+function cleanTagValue(raw: string): string {
+  return raw.trim().replace(/^#/, "");
+}
+
+/** Vault-wide tag suggestions ahead of visible-row values, present items excluded. */
+export function mergeTagOptions(
+  vaultTags: readonly string[],
+  visibleOptions: readonly ValueOption[],
+  excludeValues?: readonly string[],
+  maxOptions?: number,
+): ValueOption[] {
+  const cap = maxOptions ?? DEFAULT_MAX_OPTIONS;
+  const excluded = new Set((excludeValues ?? []).map(cleanTagValue));
+  const seen = new Set<string>();
+  const out: ValueOption[] = [];
+  const push = (raw: string) => {
+    const value = cleanTagValue(raw);
+    if (!value || seen.has(value) || excluded.has(value)) return;
+    seen.add(value);
+    out.push({ value, label: value });
+  };
+  for (const tag of vaultTags) push(tag);
+  for (const option of visibleOptions) push(option.value);
+  return out.slice(0, cap);
+}
+
+/** Vault tag autocomplete for a settled prefix; failures yield no suggestions. */
+export async function fetchVaultTagValues(prefix: string): Promise<string[]> {
+  try {
+    const tags = await queries
+      .autocomplete_tags({ prefix: cleanTagValue(prefix) })
+      .then(expectSuccess);
+    return Array.isArray(tags) ? tags.map((tag) => String(tag)) : [];
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Derives the value options for one property from a loaded-rows snapshot.
  * Task status/priority values come from the canonical task-signifier schema
@@ -72,6 +111,7 @@ export function deriveValueOptions({
   rowKey: targetRowKey,
   currentValue,
   excludeValues,
+  vaultTags,
   maxOptions,
 }: DeriveValueOptionsArgs): ValueOptions {
   const cap = maxOptions ?? DEFAULT_MAX_OPTIONS;
@@ -122,6 +162,7 @@ export function deriveValueOptions({
   if (!listLike && currentCell) push(formatCell(currentCell));
 
   if (listLike) {
+    for (const tag of vaultTags ?? []) push(cleanTagValue(tag));
     const observed = new Set<string>();
     for (const row of rows) {
       for (const item of listItemsFromCell(cellForRow(row, propertyId))) {

@@ -426,4 +426,76 @@ describe("TableBody column alignment and interactions", () => {
       }
     }
   });
+
+  it("cycles a focused task-status cell on Space without opening the picker", async () => {
+    installViewServices({ openNote: vi.fn() } as unknown as ViewServices);
+    const origOffsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
+    const origOffsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth");
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, value: 400 });
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, value: 800 });
+
+    try {
+      const onMutateCell = vi.fn().mockResolvedValue(undefined);
+      const columns: BaseResult["columns"] = [
+        { id: "file.name", name: "File name", kind: "text" },
+        { id: "status", name: "Status", kind: "text" },
+      ];
+      const rows: BaseRow[] = [
+        {
+          path: "notes/a.md",
+          row_id: "notes/a.md#1",
+          cells: {
+            "file.name": { type: "text", value: "a" },
+            status: { type: "text", value: "todo" },
+          },
+          group: null,
+        },
+        {
+          path: "notes/b.md",
+          cells: {
+            "file.name": { type: "text", value: "b" },
+            status: { type: "text", value: "blocked" },
+          },
+          group: null,
+        },
+      ];
+
+      render(
+        <BaseTableGrid
+          rows={rows}
+          groups={[]}
+          columns={columns}
+          gridTemplateColumns="180px 140px"
+          onRowClick={() => {}}
+          onMutateCell={onMutateCell}
+          onRefresh={async () => {}}
+        />,
+      );
+
+      const grid = screen.getByRole("grid", { name: "Base results" });
+      const taskStatus = screen.getByText("todo").closest("[data-cell='status']")!;
+      fireEvent.click(taskStatus);
+      fireEvent.keyDown(grid, { key: " " });
+
+      await waitFor(() => {
+        expect(onMutateCell).toHaveBeenCalledWith("notes/a.md#1", "status", {
+          op: "set",
+          value: { type: "text", value: "in_progress" },
+        });
+      });
+      expect(screen.queryByRole("option", { name: "done" })).toBeNull();
+
+      const fileStatus = screen.getByText("blocked").closest("[data-cell='status']")!;
+      fireEvent.click(fileStatus);
+      fireEvent.keyDown(grid, { key: " " });
+      expect(onMutateCell).toHaveBeenCalledTimes(1);
+    } finally {
+      if (origOffsetHeight) {
+        Object.defineProperty(HTMLElement.prototype, "offsetHeight", origOffsetHeight);
+      }
+      if (origOffsetWidth) {
+        Object.defineProperty(HTMLElement.prototype, "offsetWidth", origOffsetWidth);
+      }
+    }
+  });
 });

@@ -16,6 +16,7 @@ interface BaseTableKeyboardOptions {
   onSelectCell: (anchor: CellCoord | null, focus: CellCoord | null) => void;
   onStartEditCell?: (coord: CellCoord) => void;
   onToggleCheckboxCell?: (coord: CellCoord) => void;
+  onCycleStatusCell?: (coord: CellCoord) => void;
   onOpenRow: (row: BaseRow) => void;
   onCopyRange?: () => void;
   onPasteRange?: () => void;
@@ -59,6 +60,7 @@ export function useBaseTableKeyboard({
   onSelectCell,
   onStartEditCell,
   onToggleCheckboxCell,
+  onCycleStatusCell,
   onOpenRow,
   onCopyRange,
   onPasteRange,
@@ -152,6 +154,7 @@ export function useBaseTableKeyboard({
       if (focusCell) {
         event.preventDefault();
         onToggleCheckboxCell?.(focusCell);
+        onCycleStatusCell?.(focusCell);
       }
       return;
     }

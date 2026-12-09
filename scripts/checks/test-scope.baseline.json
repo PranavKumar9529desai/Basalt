@@ -18,7 +18,9 @@
     "apps/desktop/src/renderer/features/bases/components/KanbanBody.test.tsx",
     "apps/desktop/src/renderer/features/bases/components/ListBody.test.tsx",
     "apps/desktop/src/renderer/features/bases/components/NoteCard.test.tsx",
+    "apps/desktop/src/renderer/features/bases/components/PropertyCell.test.tsx",
     "apps/desktop/src/renderer/features/bases/components/TableBody.test.tsx",
+    "apps/desktop/src/renderer/features/bases/hooks/useBaseTableKeyboard.test.tsx",
     "apps/desktop/src/renderer/features/bases/hooks/useGridFlip.test.ts",
     "apps/desktop/src/renderer/features/bases/hooks/usePropertyMutation.test.tsx",
     "apps/desktop/src/renderer/features/calendar/components/CalendarPreview.test.tsx",
@@ -108,6 +110,8 @@
   "wiring": [
     "apps/desktop/src/renderer/app-shell/WindowControls.test.tsx",
     "apps/desktop/src/renderer/features/bases/components/BasesToolbar.test.tsx",
+    "apps/desktop/src/renderer/features/bases/components/PropertyCell.test.tsx",
+    "apps/desktop/src/renderer/features/bases/hooks/useBaseTableKeyboard.test.tsx",
     "apps/desktop/src/renderer/features/canvas/lib/canvasDrop.test.ts",
     "apps/desktop/src/renderer/features/drawing/lib/defaultLibraries.test.ts",
     "apps/desktop/src/renderer/features/editor/lib/focusBody.test.ts",

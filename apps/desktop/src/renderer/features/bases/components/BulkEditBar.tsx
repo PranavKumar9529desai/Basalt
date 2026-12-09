@@ -21,6 +21,7 @@ import {
 import { pathFromRowId, rowKey as rowKeyOf } from "../lib/rowIdentity";
 import { isEditableNotePath } from "../lib/table";
 import type { ValueOptions } from "../lib/valueOptions";
+import { useVaultTagSuggestions } from "../hooks/useVaultTagSuggestions";
 import type { BaseCellValue, BaseColumn, BaseRow } from "../types";
 
 export type BulkEditOpKind = "set" | "add" | "remove" | "shiftDue" | "clear";
@@ -159,9 +160,7 @@ export function BulkEditBar({
     [selectedRowKeys],
   );
 
-  const [propertyId, setPropertyId] = useState<string>(
-    () => mutableColumns[0]?.id ?? "",
-  );
+  const [propertyId, setPropertyId] = useState<string>(() => mutableColumns[0]?.id ?? "");
   const [opKind, setOpKind] = useState<BulkEditOpKind>("set");
   const [valueDraft, setValueDraft] = useState("");
   const [daysDraft, setDaysDraft] = useState("1");
@@ -179,9 +178,13 @@ export function BulkEditBar({
     }) ??
     eligibleKeys[0] ??
     "";
+  const isTagProperty = activeColId === "file.tags" || activeColId === "tags";
+  const vaultTags = useVaultTagSuggestions(isTagProperty, valueDraft);
+
   const valueOptions = optionsFor({
     propertyId: activeColId,
     rowKey: contextRowKey || undefined,
+    ...(isTagProperty ? { vaultTags } : {}),
   });
 
   if (eligibleKeys.length === 0 || !activeCol) {
@@ -232,9 +235,8 @@ export function BulkEditBar({
     const appliedCount = outcome.appliedKeys.length;
     setReport({ appliedCount, totalCount: eligibleKeys.length, refused });
     onNotice?.(summaryFor(appliedCount, eligibleKeys.length, refused));
-    if (refused.length === 0 && appliedCount === eligibleKeys.length && eligibleKeys.length > 0) {
+    if (refused.length === 0 && appliedCount === eligibleKeys.length && eligibleKeys.length > 0)
       onClearSelection();
-    }
   };
 
   const handleMarkDone = async () => {
