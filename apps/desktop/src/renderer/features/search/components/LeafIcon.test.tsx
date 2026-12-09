@@ -46,21 +46,15 @@ describe("LeafIcon", () => {
     const { container } = render(<LeafIcon path="whiteboard.canvas" />);
     const svg = container.querySelector("svg");
     expect(svg).toBeInTheDocument();
-    expect(viewRegistry.viewTypeForPath("whiteboard.canvas")).toBe(
-      "canvas",
-    );
+    expect(viewRegistry.viewTypeForPath("whiteboard.canvas")).toBe("canvas");
   });
 
   it("resolves drawing icon for .excalidraw and .excalidraw.md paths", () => {
-    expect(viewRegistry.viewTypeForPath("diagram.excalidraw")).toBe(
-      "drawing",
-    );
+    expect(viewRegistry.viewTypeForPath("diagram.excalidraw")).toBe("drawing");
     expect(viewRegistry.viewTypeForPath("diagram.excalidraw.md")).toBe(
       "drawing",
     );
-    const { container } = render(
-      <LeafIcon path="diagram.excalidraw.md" />,
-    );
+    const { container } = render(<LeafIcon path="diagram.excalidraw.md" />);
     const svg = container.querySelector("svg");
     expect(svg).toBeInTheDocument();
   });
@@ -89,5 +83,22 @@ describe("LeafIcon", () => {
     expect(getDocumentBadge("sheet.xlsx")).toBe("DOC");
     expect(getDocumentBadge("notes.odt")).toBe("DOC");
     expect(getDocumentBadge("note.md")).toBeNull();
+  });
+
+  it("resolves BASE and CANVAS badges for workbench leaves", () => {
+    expect(getDocumentBadge("Projects.base")).toBe("BASE");
+    expect(getDocumentBadge("board.canvas")).toBe("CANVAS");
+  });
+
+  it("falls back to the uppercase extension for plugin leaves", () => {
+    expect(getDocumentBadge("sketch.tldraw")).toBe("TLDRAW");
+    expect(getDocumentBadge("diagram.excalidraw")).toBe("EXCALIDRAW");
+  });
+
+  it("gives markdown rows no badge, including compound marker suffixes", () => {
+    expect(getDocumentBadge("note.markdown")).toBeNull();
+    expect(getDocumentBadge("board.kanban.md")).toBeNull();
+    expect(getDocumentBadge("diagram.excalidraw.md")).toBeNull();
+    expect(getDocumentBadge("no-extension")).toBeNull();
   });
 });

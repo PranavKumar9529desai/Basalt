@@ -80,6 +80,8 @@ export interface FileResult {
   folder?: string;
   /** Which string `indices` point into. */
   indicesBasis?: "title" | "path";
+  /** Content-classified leaf kind from the suggester; null/absent for assets. */
+  leafKind?: DocumentKind | null;
 }
 
 /** How a quick-switcher confirmation opens: current leaf, tab, or split. */

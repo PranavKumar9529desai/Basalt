@@ -1,5 +1,6 @@
 import { expectSuccess, queries, suggestFiles } from "@workspace/platform";
 import { basename, stemOf } from "@workspace/ui";
+import { isMarkdownPath } from "@workspace/utils";
 
 import type { FileResult, SearchContentResult, SearchOptions } from "../types";
 
@@ -32,7 +33,11 @@ export function createSeqGuard(): SeqGuard {
  * factory the store and the preview path construct their guards from.
  */
 
-/** Offer the "Create new note" row whenever the query names no existing file. */
+/**
+ * Offer the "Create new note" row unless a Markdown note already matches the
+ * query. A same-stem `.base`/`.pdf` does not suppress creation: the note being
+ * created is Markdown, so only `.md`/`.markdown` files collide with it.
+ */
 export const canCreateSwitcher = (
   query: string,
   results: FileResult[],
@@ -40,6 +45,7 @@ export const canCreateSwitcher = (
   const q = query.trim().toLowerCase();
   if (!q) return false;
   return !results.some((r) => {
+    if (!isMarkdownPath(r.path)) return false;
     const raw = basename(r.path);
     return stemOf(r.path).toLowerCase() === q || raw.toLowerCase() === q;
   });
@@ -79,6 +85,7 @@ export const searchFiles = async (
     indices: s.indices,
     folder: s.folder,
     indicesBasis: s.indicesBasis,
+    leafKind: s.leafKind ?? null,
   }));
 };
 

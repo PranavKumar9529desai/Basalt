@@ -64,6 +64,7 @@ const file = (path: string, title: string): FileResult => ({
   title,
   score: 1,
   indices: [],
+  leafKind: null,
 });
 
 const initial = {
