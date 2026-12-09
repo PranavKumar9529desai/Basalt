@@ -84,7 +84,7 @@ async function startDevInstance(): Promise<void> {
   const slug =
     path.basename(worktree).toLowerCase().replace(/[^a-z0-9]/g, "-").replace(/-+/g, "-") ||
     "basalt";
-  const instanceId = arg("id") ?? slug;
+  const instanceId = arg("id") ?? arg("instance") ?? slug;
   const replace = flag("replace");
 
   // Check collision
@@ -301,7 +301,7 @@ async function startDevInstance(): Promise<void> {
 
 async function handleStop(): Promise<void> {
   const worktree = findWorktreeRoot(arg("worktree"));
-  const explicitId = arg("id");
+  const explicitId = arg("id") ?? arg("instance");
   const resolution = resolveActiveInstance(worktree, explicitId);
   const force = flag("force");
   if (!resolution.marker) {

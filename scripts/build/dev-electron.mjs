@@ -90,8 +90,10 @@ if (isOpen) {
     viteExitCode = code;
   });
 
-  // Wait for port to become active, aborting immediately if child exits
-  for (let i = 0; i < 30; i++) {
+  // Wait for port to become active, aborting immediately if child exits.
+  // Cold Vite starts (dependency re-optimisation after lockfile changes) can
+  // take well over a few seconds; allow the same 60s budget agent:dev uses.
+  for (let i = 0; i < 300; i++) {
     if (viteExited) {
       console.error(
         `[dev:electron] Vite dev server exited prematurely with code ${viteExitCode ?? "unknown"}. Aborting.`,
