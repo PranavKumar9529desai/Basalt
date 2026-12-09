@@ -672,6 +672,102 @@ describe("affected impact selection", () => {
     expect(selection.selected).toEqual([]);
   });
 
+  it("treats worker entries as non-fatal entrypoints", () => {
+    const changed = ["src/graphWorker.ts", "src/stats.worker.ts"];
+    const selection = selectImpactedSuites(changed, impactInputs());
+
+    expect(selection.unmappedSourceFiles).toEqual([]);
+    expect(selection.nonFatalSourceFiles).toEqual([...changed].sort());
+    expect(selection.selected).toEqual([]);
+  });
+
+  it("treats files in a zero-candidate project as non-fatal", () => {
+    const changed = [
+      "apps/docs-web/src/pages/index.tsx",
+      "apps/plugins/examples/pomodoro/ui/src/App.tsx",
+      "packages/theme/gates.ts",
+    ];
+    const selection = selectImpactedSuites(changed, impactInputs());
+
+    expect(selection.unmappedSourceFiles).toEqual([]);
+    expect(selection.nonFatalSourceFiles).toEqual([...changed].sort());
+    expect(selection.selected).toEqual([]);
+  });
+
+  it("treats modules reached only through an entrypoint graph as non-fatal", () => {
+    const selection = selectImpactedSuites(
+      [
+        "apps/desktop/src/main/deep.ts",
+        "apps/desktop/src/main/window.ts",
+        "src/orphan-child.ts",
+      ],
+      {
+        testFiles: IMPACT_TEST_FILES,
+        importsOf: {
+          ...IMPACT_IMPORTS,
+          "apps/desktop/src/main/index.ts": [
+            "apps/desktop/src/main/window.ts",
+          ],
+          "apps/desktop/src/main/window.ts": [
+            "apps/desktop/src/main/deep.ts",
+          ],
+          "src/orphan.ts": ["src/orphan-child.ts"],
+        },
+      },
+    );
+
+    expect(selection.unmappedSourceFiles).toEqual(["src/orphan-child.ts"]);
+    expect(selection.nonFatalSourceFiles).toEqual([
+      "apps/desktop/src/main/deep.ts",
+      "apps/desktop/src/main/window.ts",
+    ]);
+    expect(selection.selected).toEqual([]);
+  });
+
+  it("treats scenario scripts as path-invoked entries", () => {
+    const selection = selectImpactedSuites(
+      ["scripts/agent/scenarios/smoke.ts", "scripts/agent/session.ts"],
+      {
+        testFiles: IMPACT_TEST_FILES,
+        importsOf: {
+          "scripts/agent/scenarios/smoke.ts": ["scripts/agent/session.ts"],
+        },
+      },
+    );
+
+    expect(selection.unmappedSourceFiles).toEqual([]);
+    expect(selection.nonFatalSourceFiles).toEqual([
+      "scripts/agent/scenarios/smoke.ts",
+      "scripts/agent/session.ts",
+    ]);
+  });
+
+  it("treats modules reached through a declared entry file as non-fatal", () => {
+    const selection = selectImpactedSuites(["scripts/run-helper.ts"], {
+      testFiles: IMPACT_TEST_FILES,
+      entryFiles: ["scripts/run.ts"],
+      importsOf: { "scripts/run.ts": ["scripts/run-helper.ts"] },
+    });
+
+    expect(selection.unmappedSourceFiles).toEqual([]);
+    expect(selection.nonFatalSourceFiles).toEqual(["scripts/run-helper.ts"]);
+  });
+
+  it("resolves package subpaths through the real import graph", () => {
+    const selection = resolveAffectedSelection(
+      "refs/heads/topic deadbeef refs/remotes/origin/topic cafebabe\n",
+      (args) =>
+        args[0] === "diff"
+          ? "M\tpackages/editor/src/perf/watchdog.ts\n"
+          : "",
+    );
+
+    expect(selection.selected).toContain(
+      "packages/editor/tests/api/public-api.test.ts",
+    );
+    expect(selection.unmappedSourceFiles).toEqual([]);
+  });
+
   it("still selects suites when a generated file is reached by a suite", () => {
     const selection = selectImpactedSuites(["src/foo.gen.ts"], {
       testFiles: ["src/foo.test.ts"],
