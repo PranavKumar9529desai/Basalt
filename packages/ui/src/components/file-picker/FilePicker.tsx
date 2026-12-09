@@ -1,3 +1,4 @@
+import { Icon } from "@workspace/ui/components/icons";
 import {
   PaletteShell,
   PaletteShellFooter,
@@ -68,8 +69,8 @@ export function FilePicker({
   }, [state.query, state.results, source.recents]);
 
   // The caller owns canonical create detection (`source.canCreate`): a
-  // same-stem non-Markdown row (e.g. `Projects.base`, titled `Projects`)
-  // does not suppress creation of the Markdown note the caller offers.
+  // same-stem non-Markdown row (e.g. `Projects.base`) does not suppress
+  // creation of the Markdown note the caller offers.
   const canCreate = Boolean(source.canCreate && state.query.trim());
 
   const total = displayResults.length + (canCreate ? 1 : 0);
@@ -209,9 +210,15 @@ export function FilePicker({
           variant="ghost"
           tabIndex={-1}
           disabled={state.isCreating}
-          className="mx-2 my-0.5 h-[42px] w-[calc(100%-1rem)] justify-start gap-2.5 rounded-lg border-0 px-3"
+          className="mx-2 my-0.5 h-[42px] w-[calc(100%-1rem)] justify-start gap-2 rounded-lg border-0 px-3"
           onClick={(event) => void confirmCreate(event)}
         >
+          {/* Same leading-icon slot as PickerRow so the title aligns column-wise. */}
+          <Icon
+            name="file-plus"
+            size={16}
+            className="size-4 shrink-0 text-[var(--sat-text-muted)]"
+          />
           <span className="min-w-0 flex-1 text-left sat-type-body font-medium">
             Create new note: {state.query.trim()}
           </span>

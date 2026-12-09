@@ -34,12 +34,12 @@ describe("toPickerCandidate", () => {
     expect(container.querySelector("svg")).toBeInTheDocument();
   });
 
-  it("badges a .base row BASE and keeps its leaf icon", () => {
+  it("shows the extension in a .base row's title (no badge repeating it)", () => {
     const candidate = toPickerCandidate(
       result({ path: "Projects.base", title: "Projects.base" }),
     );
     expect(candidate.title).toBe("Projects.base");
-    expect(candidate.badge).toBe("BASE");
+    expect(candidate.badge).toBeUndefined();
     expect(leadingProps(candidate).path).toBe("Projects.base");
   });
 
@@ -85,15 +85,15 @@ describe("toPickerCandidate", () => {
     expect(candidate.subtitle).toBeUndefined();
   });
 
-  it("badges canvas, pdf, office, and plugin rows", () => {
-    expect(toPickerCandidate(result({ path: "board.canvas" })).badge).toBe(
-      "CANVAS",
-    );
-    expect(toPickerCandidate(result({ path: "paper.pdf" })).badge).toBe("PDF");
-    expect(toPickerCandidate(result({ path: "spec.docx" })).badge).toBe("DOC");
-    expect(toPickerCandidate(result({ path: "sketch.tldraw" })).badge).toBe(
-      "TLDRAW",
-    );
+  it("adds no badge to canvas, pdf, office, or plugin rows", () => {
+    for (const path of [
+      "board.canvas",
+      "paper.pdf",
+      "spec.docx",
+      "sketch.tldraw",
+    ]) {
+      expect(toPickerCandidate(result({ path })).badge, path).toBeUndefined();
+    }
   });
 
   it("carries leafKind so a renamed marker-note keeps its leaf icon", () => {

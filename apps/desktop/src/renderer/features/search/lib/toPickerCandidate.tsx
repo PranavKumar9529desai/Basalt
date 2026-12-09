@@ -4,13 +4,14 @@ import { dirname } from "@workspace/utils";
 
 import { LeafIcon } from "../components/LeafIcon";
 import type { FileResult } from "../types";
-import { getDocumentBadge } from "./documentBadge";
 
 /**
  * Project one suggest result into the file picker's declarative row shape.
  * Every row carries the path's `LeafIcon` (honoring `leafKind` first, then
- * the registered view for the path) plus a short badge for non-Markdown
- * formats; `.md` rows keep a clean stem title with no badge.
+ * the registered view for the path). No format badge: the title already
+ * names the format — `.md` rows show the clean stem, non-Markdown rows
+ * keep their extension (`Projects.base`, `paper.pdf`) — repeating it as a
+ * badge would say the same thing twice in one row.
  *
  * `highlights` are byte offsets into the string named by `indicesBasis`, so
  * the title is that exact string: `Suggestion.title` for title-basis
@@ -29,7 +30,6 @@ export function toPickerCandidate(result: FileResult): PickerCandidate {
     id: result.path,
     title: displayName,
     subtitle: onPathBasis ? undefined : folder,
-    badge: getDocumentBadge(result.path) ?? undefined,
     leading: <LeafIcon path={result.path} leafKind={result.leafKind} />,
     highlights: result.indices,
   };

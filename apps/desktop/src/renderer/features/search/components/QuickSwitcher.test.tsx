@@ -282,7 +282,7 @@ describe("QuickSwitcher create row", () => {
     expect(screen.getByText("projects/")).toBeInTheDocument();
   });
 
-  it("renders a leaf icon and BASE badge for a .base row, no badge for .md", () => {
+  it("renders a leaf icon for a .base row with its extension in the title, no badge for .md", () => {
     useSearchStore.setState({
       isSwitcherOpen: true,
       switcherQuery: "",
@@ -299,7 +299,8 @@ describe("QuickSwitcher create row", () => {
     });
     render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
     const rows = screen.getAllByRole("option");
-    expect(rows[0]).toHaveTextContent("BASE");
+    expect(rows[0]).toHaveTextContent("Projects.base");
+    expect(rows[0]).not.toHaveTextContent("BASE");
     expect(rows[0].querySelector("svg")).not.toBeNull();
     expect(rows[1]).not.toHaveTextContent("BASE");
     expect(rows[1].querySelector("svg")).not.toBeNull();

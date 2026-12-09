@@ -199,6 +199,9 @@ describe("FilePicker seam", () => {
     expect(animated).not.toContain("test-picker-create");
     const createRow = screen.getByText(/Create new note:/);
     expect(createRow.closest("[data-reflow-key]")).toBeNull();
+    // The create row carries the same leading-icon slot as file rows, so
+    // its title aligns with theirs instead of starting flush left.
+    expect(createRow.closest("button")?.querySelector("svg")).not.toBeNull();
   });
 
   it("renders a candidate's leading adornment before its title", async () => {
