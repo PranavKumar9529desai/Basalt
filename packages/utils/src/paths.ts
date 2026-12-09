@@ -3,12 +3,13 @@
  */
 
 import {
+  IN_GRAPH_SUFFIXES,
   LEAF_EXTENSIONS,
   LEAF_SUFFIXES,
   type ExtensionLeafKind,
 } from "./asset-formats.generated";
 
-export { LEAF_EXTENSIONS, type ExtensionLeafKind };
+export { IN_GRAPH_SUFFIXES, LEAF_EXTENSIONS, type ExtensionLeafKind };
 
 /**
  * Returns the final component of a path (filename or leaf directory).
@@ -195,10 +196,15 @@ export function isBasePath(path: string): boolean {
   return hasLeafExtension(path, "bases");
 }
 
-/** True when the path can be a document surface (mirror of Rust `is_note_path`). */
+/**
+ * True when the path can be a document surface (mirror of Rust
+ * `is_note_path` = `capabilities.in_graph`, generated as
+ * `IN_GRAPH_SUFFIXES` from the vault format table — never hand-enumerated).
+ */
 export function isNotePath(path: string): boolean {
-  return isMarkdownPath(path) || isCanvasPath(path) || isDrawingPath(path)
-    || isKanbanPath(path) || isCalendarPath(path);
+  if (!path) return false;
+  const lower = basename(path).toLowerCase();
+  return IN_GRAPH_SUFFIXES.some((suffix) => lower.endsWith(suffix));
 }
 
 const BASALT_NOTE_URI_PREFIX = "basalt://note/";

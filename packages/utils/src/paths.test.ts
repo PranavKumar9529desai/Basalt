@@ -158,6 +158,31 @@ describe("stemOf", () => {
     it("keeps bases out of the note surface", () => {
       expect(isNotePath("Projects.base")).toBe(false);
     });
+
+    it("mirrors the generated in-graph suffixes", () => {
+      for (const p of [
+        "note.md",
+        "note.markdown",
+        "board.canvas",
+        "sketch.excalidraw",
+        "sketch.excalidraw.md",
+        "board.kanban",
+        "board.kanban.md",
+        "events.calendar.md",
+      ]) {
+        expect(isNotePath(p), p).toBe(true);
+      }
+      for (const p of [
+        "Projects.base",
+        "paper.pdf",
+        "spec.docx",
+        "photo.png",
+        "notes.txt",
+        "",
+      ]) {
+        expect(isNotePath(p), p).toBe(false);
+      }
+    });
   });
 
   describe("normalizePath", () => {
