@@ -209,9 +209,9 @@ _Avoid_: write-behind cache, ad-hoc `fs::write`
 
 ## Asset model
 
-**asset format table**:
-The single sorted extension-to-`kind`/mime/`surface` table that is the one authority for what an extension is and where it opens, with a generated TypeScript copy for the webview.
-_Avoid_: MIME map, extension registry
+**vault format table**:
+The single sorted extension-to-capability table declaring what an extension is, where it opens (`in-app` or `system`), and which vault surfaces include it (graph, full-text index, quick switcher, link completion), with a generated TypeScript copy for the webview. Supersedes the narrower `asset format table`.
+_Avoid_: MIME map, extension registry, asset format table
 
 **asset kind**:
 What a format *is* for icons, grouping and viewer choice — image, audio, video, pdf, document or other — independent of where it opens.
@@ -413,7 +413,7 @@ _Avoid_: SQL engine, search engine
 ## Bases model
 
 **base file**:
-A vault asset in the Bases YAML format declaring views, filters and formulas; it is never a note and never enters the graph or search index.
+A vault asset in the Bases YAML format declaring views, filters and formulas; it is never a note and never enters the graph or full-text index, though it appears in the file tree and suggest index (quick switcher and `[[` completion).
 _Avoid_: base document, Obsidian base, base token
 
 **base leaf**:
@@ -596,7 +596,7 @@ An overlay that narrows a set of vault candidates to one and hands it back to th
 _Avoid_: importer, chooser, file dialog
 
 **quick switcher**:
-The app-wide file picker for opening a vault path. It ranks notes with the quick-switcher index and prioritises recent paths when the query is empty.
+The app-wide file picker for opening a vault path. It ranks openable vault entries (notes, base files, PDFs/Office documents, and plugin-claimed leaves) through the suggest index and prioritises recent paths when the query is empty.
 _Avoid_: go-to-file dialog, file search modal
 
 **searchable picker**:
