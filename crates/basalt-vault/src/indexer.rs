@@ -451,18 +451,12 @@ where
 
     // Phase 1: Parallel map (Rayon) across pre-sorted relative note paths.
     note_files.sort_unstable();
-    let prepared = prepare_note_batch_with(&note_files, path, is_dataless);
+    let mut prepared = prepare_note_batch_with(&note_files, path, is_dataless);
 
     // Phase 2: Sequential deterministic reduce into vault arena & graph —
     // the leaf kind rides the metadata (ADR-044).
     vault.begin_note_batch();
-    for mut note in prepared.notes {
-        let meta = note.take_resolved_metadata(&mut vault.frontmatter_pool);
-        if note.mtime.is_some() || note.ctime.is_some() {
-            vault.set_timestamps(&note.path, note.mtime, note.ctime);
-        }
-        vault.add_note_metadata(&note.path, meta);
-    }
+    reduce_prepared_notes(&mut vault, &mut prepared.notes);
     vault.end_note_batch();
     // Assets and notes are both indexed now, but relationships were resolved
     // incrementally; one replay marks the index safe for destructive cleanup.
@@ -537,6 +531,19 @@ where
     new_mtimes
 }
 
+/// Reduce prepared notes into the vault in order: resolve each note's
+/// metadata into the frontmatter pool, record its timestamps, then register
+/// it. Batch bracketing stays with the caller.
+pub fn reduce_prepared_notes(vault: &mut Vault, notes: &mut [PreparedNote]) {
+    for note in notes {
+        let meta = note.take_resolved_metadata(&mut vault.frontmatter_pool);
+        if note.mtime.is_some() || note.ctime.is_some() {
+            vault.set_timestamps(&note.path, note.mtime, note.ctime);
+        }
+        vault.add_note_metadata(&note.path, meta);
+    }
+}
+
 /// Apply prepared updates and deletions using canonical vault-relative paths.
 /// Pure in-memory mutations (<1ms), does not perform any disk I/O.
 ///
@@ -551,13 +558,7 @@ pub fn apply_incremental_updates(
     // Phase 2: Sequential deterministic reduce — leaf kind rides the
     // metadata (ADR-044).
     vault.begin_note_batch();
-    for note in prepared {
-        let meta = note.take_resolved_metadata(&mut vault.frontmatter_pool);
-        if note.mtime.is_some() || note.ctime.is_some() {
-            vault.set_timestamps(&note.path, note.mtime, note.ctime);
-        }
-        vault.add_note_metadata(&note.path, meta);
-    }
+    reduce_prepared_notes(vault, prepared);
     vault.end_note_batch();
 
     for (path, mtime) in new_mtimes {

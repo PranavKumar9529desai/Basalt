@@ -352,10 +352,7 @@ pub fn start_fused_indexing(
                 Path::new(&vault_path),
                 |batch: &mut [PreparedNote]| {
                     let mut vault_guard = vault_arc.write();
-                    for note in batch {
-                        let meta = note.take_resolved_metadata(vault_guard.frontmatter_pool_mut());
-                        vault_guard.add_note_metadata(&note.path, meta);
-                    }
+                    basalt_vault::indexer::reduce_prepared_notes(&mut vault_guard, batch);
                 },
             );
 

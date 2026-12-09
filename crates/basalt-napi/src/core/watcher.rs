@@ -175,13 +175,7 @@ fn apply_watcher_batch(ctx: &WatcherContext, batch: &[(PathBuf, bool)]) {
             for dir in &classified.dir_upserts {
                 vault.add_empty_dir(dir);
             }
-            for note in &mut prepared_notes {
-                let meta = note.take_resolved_metadata(vault.frontmatter_pool_mut());
-                if note.mtime.is_some() || note.ctime.is_some() {
-                    vault.set_timestamps(&note.path, note.mtime, note.ctime);
-                }
-                vault.add_note_metadata(&note.path, meta);
-            }
+            basalt_vault::indexer::reduce_prepared_notes(&mut vault, &mut prepared_notes);
             for path in &classified.removals {
                 vault.remove_note(path);
                 if let Some(parent) = std::path::Path::new(path)
