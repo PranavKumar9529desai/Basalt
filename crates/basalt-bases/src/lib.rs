@@ -30,7 +30,7 @@ mod summaries;
 pub use columns::{BaseColumn, ColumnKind};
 pub use config::{
     de_canonicalize, BaseConfig, BaseConfigError, BaseConfigPatch, BaseGroupBy, BaseSort,
-    BaseViewConfig, PatchValue, SortDirection, BASE_FORMAT_VERSION,
+    BaseSource, BaseViewConfig, PatchValue, SortDirection, BASE_FORMAT_VERSION,
 };
 pub use filter::{lower_expression, lower_filter, FilterError};
 pub use folder::{

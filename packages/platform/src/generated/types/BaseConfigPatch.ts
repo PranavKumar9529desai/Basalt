@@ -17,6 +17,10 @@ view?: string, filters?: PatchValue, sort?: PatchValue, group_by?: PatchValue, g
  */
 global_filters?: PatchValue, 
 /**
+ * Set top-level `source` (`files` | `tasks`); null clears to `files`.
+ */
+source?: PatchValue, 
+/**
  * Switch the target view's layout type (`cards` | `table` | `list` | `kanban`).
  */
 view_type?: string, 

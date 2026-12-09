@@ -19,6 +19,7 @@ const TOP_LEVEL_KEYS: &[&str] = &[
     "properties",
     "formulas",
     "summaries",
+    "source",
     "display",
     "newItemFolder",
     "newItemTemplate",
@@ -59,6 +60,7 @@ pub struct BaseConfig {
     formulas: BTreeMap<String, String>,
     /// Base-level custom summary formulas over `values`.
     summaries: BTreeMap<String, String>,
+    base_source: BaseSource,
 }
 
 /// One view entry. Only the keys the table engine consumes are typed; every
@@ -102,6 +104,33 @@ pub enum SortDirection {
     Desc,
 }
 
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize, ts_rs::TS,
+)]
+#[serde(rename_all = "lowercase")]
+pub enum BaseSource {
+    #[default]
+    Files,
+    Tasks,
+}
+
+impl BaseSource {
+    fn from_name(name: &str) -> Result<Self, BaseConfigError> {
+        match name.to_ascii_lowercase().as_str() {
+            "files" => Ok(Self::Files),
+            "tasks" => Ok(Self::Tasks),
+            other => Err(shape(format!("unsupported source: {other}"))),
+        }
+    }
+
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Files => "files",
+            Self::Tasks => "tasks",
+        }
+    }
+}
+
 /// A toolbar edit to one view of a `.base` document.
 ///
 /// Each field is a raw YAML value so the JSON transport can distinguish an
@@ -129,6 +158,9 @@ pub struct BaseConfigPatch {
     /// Set or clear top-level `filters` (`All views`).
     #[ts(as = "Option<PatchValue>", optional)]
     pub global_filters: PatchValue,
+    /// Set top-level `source` (`files` | `tasks`); null clears to `files`.
+    #[ts(as = "Option<PatchValue>", optional)]
+    pub source: PatchValue,
     /// Switch the target view's layout type (`cards` | `table` | `list` | `kanban`).
     #[ts(optional)]
     pub view_type: Option<String>,
@@ -208,6 +240,7 @@ impl BaseConfig {
                 raw: Mapping::new(),
                 views: vec![default_view()],
                 global_filters: None,
+                base_source: BaseSource::Files,
                 display_names: BTreeMap::new(),
                 formulas: BTreeMap::new(),
                 summaries: BTreeMap::new(),
@@ -233,6 +266,11 @@ impl BaseConfig {
         let display_names = parse_display_names(&raw)?;
         let formulas = parse_formulas(&raw)?;
         let summaries = parse_string_map(&raw, "summaries")?;
+        let base_source = match get(&raw, "source") {
+            None | Some(Value::Null) => BaseSource::Files,
+            Some(Value::String(s)) => BaseSource::from_name(s)?,
+            Some(_) => return Err(shape("source must be a string")),
+        };
 
         Ok(Self {
             source: source.to_string(),
@@ -242,6 +280,7 @@ impl BaseConfig {
             display_names,
             formulas,
             summaries,
+            base_source,
         })
     }
 
@@ -273,6 +312,10 @@ impl BaseConfig {
 
     pub fn summaries(&self) -> &BTreeMap<String, String> {
         &self.summaries
+    }
+
+    pub fn base_source(&self) -> BaseSource {
+        self.base_source
     }
 
     pub fn format_version(&self) -> u8 {
@@ -481,6 +524,13 @@ fn apply_global_fields(
     }
     if let Some(properties) = patch.properties.value() {
         apply_properties_patch(config, properties)?;
+    }
+    if let Some(source) = patch.source.value() {
+        match source {
+            Value::Null => config.base_source = BaseSource::Files,
+            Value::String(s) => config.base_source = BaseSource::from_name(s)?,
+            _ => return Err(shape("source must be a string")),
+        }
     }
     Ok(())
 }
@@ -760,6 +810,9 @@ fn serialize(config: &BaseConfig) -> Result<Mapping, BaseConfigError> {
 
     if let Some(filters) = config.global_filters() {
         out.insert(key("filters"), filters.clone());
+    }
+    if config.base_source() == BaseSource::Tasks {
+        out.insert(key("source"), text("tasks"));
     }
     if !config.formulas().is_empty() {
         out.insert(key("formulas"), string_map_into(config.formulas(), false));
@@ -1503,5 +1556,34 @@ properties:
         let bad_reorder: BaseConfigPatch =
             serde_json::from_str(r#"{"reorder_views":["Two","Missing"]}"#).unwrap();
         assert!(reparsed2.patch(&bad_reorder).is_err());
+    }
+
+    #[test]
+    fn source_defaults_to_files_and_round_trips_tasks() {
+        let plain = BaseConfig::parse(SOURCE).unwrap();
+        assert_eq!(plain.base_source(), BaseSource::Files);
+        assert!(!plain.to_yaml().unwrap().contains("source:"));
+
+        let tasks =
+            BaseConfig::parse("source: tasks\nviews:\n  - name: T\n    type: table\n").unwrap();
+        assert_eq!(tasks.base_source(), BaseSource::Tasks);
+        assert!(tasks.to_yaml().unwrap().contains("source: tasks"));
+
+        let patch: BaseConfigPatch = serde_json::from_str(r#"{"source":"tasks"}"#).unwrap();
+        let written = plain.patch(&patch).unwrap();
+        assert_eq!(
+            BaseConfig::parse(&written).unwrap().base_source(),
+            BaseSource::Tasks
+        );
+
+        let clear: BaseConfigPatch = serde_json::from_str(r#"{"source":null}"#).unwrap();
+        let cleared = tasks.patch(&clear).unwrap();
+        assert_eq!(
+            BaseConfig::parse(&cleared).unwrap().base_source(),
+            BaseSource::Files
+        );
+        assert!(!cleared.contains("source:"));
+
+        assert!(BaseConfig::parse("source: bogus\n").is_err());
     }
 }
