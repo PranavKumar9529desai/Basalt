@@ -1,11 +1,16 @@
 #!/usr/bin/env bun
-import { spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { findWorktreeRoot, readDevInstanceMarker } from "../agent/instance";
+import {
+  findWorktreeRoot,
+  readDevInstanceMarker,
+  resolveDefaultSourceVault,
+} from "../agent/instance";
 import { openSession } from "../agent/session";
 import {
+  applyReachGate,
   countActions,
   exitCodeForVerdict,
   fixtureFiles,
@@ -42,12 +47,27 @@ interface RunSummary {
   traceStates: number;
   mirrorStates: number;
   sawNote: boolean;
+  loadedNote: boolean;
   maxLines: number;
   windowMode: string;
   tracePath: string;
   shrinkAttempted: boolean;
   teardownOk: boolean;
   error: string | null;
+}
+
+let activeChild: ChildProcess | null = null;
+
+function killGroup(child: ChildProcess, signal: NodeJS.Signals): void {
+  try {
+    if (child.pid) process.kill(-child.pid, signal);
+  } catch {
+    try {
+      child.kill(signal);
+    } catch {
+      // Already gone.
+    }
+  }
 }
 
 function spawnToLog(
@@ -58,17 +78,41 @@ function spawnToLog(
   timeoutMs?: number,
 ): Promise<number | null> {
   return new Promise((resolve) => {
-    const child = spawn(command, args, { cwd, stdio: ["ignore", logFd, logFd] });
+    const child = spawn(command, args, {
+      cwd,
+      stdio: ["ignore", logFd, logFd],
+      detached: true,
+    });
+    activeChild = child;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let killTimer: ReturnType<typeof setTimeout> | undefined;
     if (timeoutMs) {
-      timer = setTimeout(() => child.kill("SIGTERM"), timeoutMs);
+      timer = setTimeout(() => {
+        killGroup(child, "SIGTERM");
+        killTimer = setTimeout(() => killGroup(child, "SIGKILL"), 5_000);
+        killTimer.unref?.();
+      }, timeoutMs);
     }
     child.on("error", () => resolve(null));
     child.on("exit", (code) => {
       if (timer) clearTimeout(timer);
+      if (killTimer) clearTimeout(killTimer);
+      if (activeChild === child) activeChild = null;
       resolve(code);
     });
   });
+}
+
+function timeLimitMs(value: string): number {
+  const match = /^([0-9]+)([smhd])$/.exec(value.trim());
+  if (!match) return 120_000;
+  const multipliers: Record<string, number> = {
+    s: 1_000,
+    m: 60_000,
+    h: 3_600_000,
+    d: 86_400_000,
+  };
+  return Number(match[1]) * (multipliers[match[2]] ?? 1_000);
 }
 
 function sleep(ms: number): Promise<void> {
@@ -88,6 +132,19 @@ function bombadilVersion(worktree: string): string {
 
 async function main(): Promise<void> {
   const options = parseRunArgs(process.argv.slice(2));
+  // A default id would adopt (then force-stop) a pre-existing interactive
+  // instance of the same name. Unique per run unless the caller chose one.
+  const argv = process.argv.slice(2);
+  const explicitInstance = argv.some(
+    (entry) =>
+      entry === "--instance" ||
+      entry.startsWith("--instance=") ||
+      entry === "--id" ||
+      entry.startsWith("--id="),
+  );
+  if (!explicitInstance) {
+    options.instance = `${options.instance}-${Date.now().toString(36)}`;
+  }
   const worktree = findWorktreeRoot();
   const startedAt = new Date();
   const suite = path.basename(options.spec).replace(/\.ts$/, "");
@@ -123,6 +180,7 @@ async function main(): Promise<void> {
     traceStates: 0,
     mirrorStates: 0,
     sawNote: false,
+    loadedNote: false,
     maxLines: 0,
     windowMode: "default",
     tracePath,
@@ -135,8 +193,51 @@ async function main(): Promise<void> {
   const devScript = path.join(worktree, "scripts/agent/dev.ts");
   const bombadilBin = path.join(worktree, "node_modules/.bin/bombadil");
   const specPath = path.resolve(worktree, options.spec);
+  let launchedByUs = false;
+  let summaryWritten = false;
+  const writeSummary = (): void => {
+    if (summaryWritten) return;
+    summaryWritten = true;
+    fs.writeFileSync(
+      path.join(runDir, "summary.json"),
+      `${JSON.stringify(summary, null, 2)}\n`,
+      "utf-8",
+    );
+  };
+  const stopInstance = (): void => {
+    const stopped = spawnSync(
+      "bun",
+      [devScript, "--stop", "--id", options.instance, "--force"],
+      { cwd: worktree },
+    );
+    summary.teardownOk = stopped.status === 0;
+  };
+  const onSignal = (): void => {
+    summary.verdict = summary.bombadilExitCode === 2 ? "violation" : "infra";
+    summary.error = summary.error ?? "terminated by signal";
+    summary.durationMs = Date.now() - startedAt.getTime();
+    if (activeChild) killGroup(activeChild, "SIGTERM");
+    try {
+      stopInstance();
+    } catch {
+      // Best effort; the summary records teardownOk.
+    }
+    try {
+      writeSummary();
+    } catch {
+      // Exit code still communicates the outcome.
+    }
+    process.exit(1);
+  };
+  process.on("SIGINT", onSignal);
+  process.on("SIGTERM", onSignal);
 
   try {
+    if (!options.fixture && !resolveDefaultSourceVault()) {
+      throw new Error(
+        "copy mode: no configured source vault resolved (configure a vault or pass --fixture)",
+      );
+    }
     if (options.fixture) {
       for (const file of files) {
         const target = path.join(fixtureDir, file.path);
@@ -181,9 +282,12 @@ async function main(): Promise<void> {
       // swaps in the deterministic 3-file vault instead.
       const launchArgs = [devScript, "--id", options.instance];
       if (options.fixture) launchArgs.push("--source-vault", fixtureDir);
-      await spawnToLog("bun", launchArgs, worktree, launchFd);
+      const launchCode = await spawnToLog("bun", launchArgs, worktree, launchFd);
       const marker = readDevInstanceMarker(worktree, options.instance);
-      if (marker?.cdpPort && marker?.vitePort) {
+      // Exit 0 is required: a colliding pre-existing instance exits 1 and
+      // its marker must never be adopted as this run's instance.
+      if (launchCode === 0 && marker?.cdpPort && marker?.vitePort) {
+        launchedByUs = true;
         summary.cdpPort = marker.cdpPort;
         summary.vitePort = marker.vitePort;
         summary.sourceVault = marker.sourceVault ?? null;
@@ -206,13 +310,17 @@ async function main(): Promise<void> {
     // an empty or wrong vault would make every law pass vacuously.
     const session = await openSession({ instance: options.instance });
     try {
-      const found = await session.call<{ items?: { path?: unknown }[] }>("search", {
-        query: "a",
-        limit: 20,
-      });
-      const visible = (found.items ?? []).some(
-        (item) => typeof item.path === "string" && item.path.endsWith(".md"),
-      );
+      let visible = false;
+      for (let attempt = 0; attempt < 5 && !visible; attempt += 1) {
+        const found = await session.call<{ items?: { path?: unknown }[] }>("search", {
+          query: "a",
+          limit: 20,
+        });
+        visible = (found.items ?? []).some(
+          (item) => typeof item.path === "string" && item.path.endsWith(".md"),
+        );
+        if (!visible && attempt < 4) await sleep(2_000);
+      }
       if (!visible) {
         throw new Error(
           options.fixture
@@ -260,30 +368,34 @@ async function main(): Promise<void> {
       ],
       worktree,
       bombadilFd,
+      timeLimitMs(options.timeLimit) + 30_000,
     );
     fs.closeSync(bombadilFd);
     summary.bombadilExitCode = code;
     summary.verdict = verdictForExit(code);
-    const logText = fs.readFileSync(bombadilLogPath, "utf-8");
-    summary.violatedProperties = parseViolatedProperties(logText);
-    summary.actionsLogged = countActions(logText);
-    const traceJsonlPath = path.join(tracePath, "trace.jsonl");
-    if (fs.existsSync(traceJsonlPath)) {
-      const reach = traceReach(fs.readFileSync(traceJsonlPath, "utf-8"));
+    // Post-processing must never mask Bombadil's verdict: failures here
+    // downgrade a pass to infra but preserve a violation.
+    try {
+      const logText = fs.readFileSync(bombadilLogPath, "utf-8");
+      summary.violatedProperties = parseViolatedProperties(logText);
+      summary.actionsLogged = countActions(logText);
+      const traceJsonlPath = path.join(tracePath, "trace.jsonl");
+      const tracePresent = fs.existsSync(traceJsonlPath);
+      const reach = tracePresent
+        ? traceReach(fs.readFileSync(traceJsonlPath, "utf-8"))
+        : { states: 0, mirrorStates: 0, maxProbes: 0, sawNote: false, maxLines: 0, loadedNote: false };
       summary.traceStates = reach.states;
       summary.mirrorStates = reach.mirrorStates;
       summary.sawNote = reach.sawNote;
-      // eventually() reach laws pass undecided at time-limit truncation, so
-      // a mirror-bearing spec that never saw a note is vacuous, not passing.
+      summary.loadedNote = reach.loadedNote;
       summary.maxLines = reach.maxLines;
-      if (
-        summary.verdict === "pass" &&
-        reach.mirrorStates > 0 &&
-        (!reach.sawNote || reach.maxProbes === 0 || reach.maxLines === 0)
-      ) {
+      const gated = applyReachGate(summary.verdict, tracePresent, reach);
+      summary.verdict = gated.verdict;
+      if (gated.error) summary.error = gated.error;
+    } catch (error) {
+      if (summary.verdict === "pass") {
         summary.verdict = "infra";
-        summary.error =
-          "vacuous run: no loaded note editor was ever reached (see trace mirror snapshots)";
+        summary.error = `post-processing failed: ${error instanceof Error ? error.message : String(error)}`;
       }
     }
 
@@ -317,19 +429,21 @@ async function main(): Promise<void> {
     summary.verdict = "infra";
     summary.error = error instanceof Error ? error.message : String(error);
   } finally {
-    const stopped = spawnSync(
-      "bun",
-      [devScript, "--stop", "--id", options.instance, "--force"],
-      { cwd: worktree },
-    );
-    summary.teardownOk = stopped.status === 0;
+    process.off("SIGINT", onSignal);
+    process.off("SIGTERM", onSignal);
+    stopInstance();
+    if (!summary.teardownOk && launchedByUs && summary.verdict === "pass") {
+      summary.verdict = "infra";
+      summary.error =
+        summary.error ?? "teardown failed: scoped instance may still be running";
+    }
     fs.rmSync(fixtureDir, { recursive: true, force: true });
     summary.durationMs = Date.now() - startedAt.getTime();
-    fs.writeFileSync(
-      path.join(runDir, "summary.json"),
-      `${JSON.stringify(summary, null, 2)}\n`,
-      "utf-8",
-    );
+    try {
+      writeSummary();
+    } catch {
+      // The verdict exit code below still communicates the outcome.
+    }
   }
 
   console.log(

@@ -92,6 +92,7 @@ export interface TraceReach {
   maxProbes: number;
   sawNote: boolean;
   maxLines: number;
+  loadedNote: boolean;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -110,6 +111,7 @@ export function traceReach(traceJsonl: string): TraceReach {
     maxProbes: 0,
     sawNote: false,
     maxLines: 0,
+    loadedNote: false,
   };
   for (const line of traceJsonl.split("\n")) {
     if (!line.trim()) continue;
@@ -132,12 +134,47 @@ export function traceReach(traceJsonl: string): TraceReach {
       if (typeof mirror.notePath === "string" && mirror.notePath !== "") {
         reach.sawNote = true;
       }
-      if (typeof mirror.lines === "number") {
-        reach.maxLines = Math.max(reach.maxLines, mirror.lines);
+      const linesValue = typeof mirror.lines === "number" ? mirror.lines : 0;
+      if (linesValue > 0) {
+        reach.maxLines = Math.max(reach.maxLines, linesValue);
+        if (typeof mirror.notePath === "string" && mirror.notePath !== "") {
+          reach.loadedNote = true;
+        }
       }
     }
   }
   return reach;
+}
+
+export interface ReachGateResult {
+  verdict: PbtVerdict;
+  error: string | null;
+}
+
+/**
+ * A Bombadil pass is only trusted when the trace proves the spec exercised
+ * a loaded note editor. Bombadil's eventually() reach laws pass undecided
+ * at time-limit truncation, so this gate is the actual vacuity check:
+ * missing trace on a pass is infra; a mirror-bearing trace that never had
+ * notePath and lines>0 in the same snapshot is a vacuous infra failure.
+ * Specs without mirror snapshots keep their Bombadil verdict.
+ */
+export function applyReachGate(
+  verdict: PbtVerdict,
+  tracePresent: boolean,
+  reach: TraceReach,
+): ReachGateResult {
+  if (verdict !== "pass") return { verdict, error: null };
+  if (!tracePresent) {
+    return { verdict: "infra", error: "pass without trace output" };
+  }
+  if (reach.mirrorStates > 0 && (!reach.loadedNote || reach.maxProbes === 0)) {
+    return {
+      verdict: "infra",
+      error: "vacuous run: no loaded note editor was ever reached (see trace mirror snapshots)",
+    };
+  }
+  return { verdict: "pass", error: null };
 }
 
 export interface RunOptions {
@@ -156,8 +193,32 @@ function flagValue(argv: readonly string[], name: string): string | undefined {
   return value && !value.startsWith("--") ? value : undefined;
 }
 
-/** `--name value` and `--name=value` forms; unknown flags are ignored. */
+/**
+ * `--name value` and `--name=value` forms. Unknown flags and invalid
+ * instance ids throw: silently ignoring a typo like --fixtur must never
+ * turn a fixture run into a copy-of-real-vault run (or vice versa).
+ */
 export function parseRunArgs(argv: readonly string[]): RunOptions {
+  const allowed = new Set([
+    "spec",
+    "time-limit",
+    "instance",
+    "id",
+    "attempts",
+    "shrink",
+    "fixture",
+  ]);
+  for (const entry of argv) {
+    if (!entry.startsWith("--")) continue;
+    const name = entry.slice(2).split("=")[0];
+    if (!allowed.has(name)) throw new Error(`unknown option --${name}`);
+  }
+  const booleanFlag = (name: string): boolean =>
+    argv.some(
+      (entry) =>
+        entry === `--${name}` ||
+        (entry.startsWith(`--${name}=`) && entry.slice(name.length + 3) !== "false"),
+    );
   const valueOf = (name: string): string | undefined => {
     const eq = argv.find((entry) => entry.startsWith(`--${name}=`));
     if (eq) return eq.slice(name.length + 3);
@@ -168,12 +229,18 @@ export function parseRunArgs(argv: readonly string[]): RunOptions {
     Number.isInteger(rawAttempts) && rawAttempts >= 1 && rawAttempts <= 5
       ? rawAttempts
       : 3;
+  const instance = valueOf("instance") ?? valueOf("id") ?? "pbt-run";
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(instance)) {
+    throw new Error(
+      `invalid --instance "${instance}": use lowercase letters, digits, and hyphens`,
+    );
+  }
   return {
     spec: valueOf("spec") ?? "scripts/pbt/specification.ts",
     timeLimit: valueOf("time-limit") ?? "60s",
-    instance: valueOf("instance") ?? valueOf("id") ?? "pbt-run",
+    instance,
     attempts,
-    shrink: argv.includes("--shrink"),
-    fixture: argv.includes("--fixture"),
+    shrink: booleanFlag("shrink"),
+    fixture: booleanFlag("fixture"),
   };
 }

@@ -5,7 +5,7 @@ checks temporal properties on every state it captures. It finds bugs without a
 model in the loop, so a regression sweep costs no agent tokens.
 
 ```bash
-bun run test:pbt                       # isolated instance + fixture vault, 60s, exit 2 on violation
+bun run test:pbt                       # isolated instance over a copy of your configured vault, 60s, exit 2 on violation
 bun run test:pbt:calibrate             # expect exit 2: proves the reporter works
 bombadil browser inspect scripts/pbt/runs/<run-id>/trace  # scrub the trace, before/after each action
 ```
