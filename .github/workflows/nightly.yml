@@ -522,3 +522,48 @@ jobs:
           path: ${{ runner.temp }}/mutation-report/
           if-no-files-found: error
           retention-days: 30
+
+  # Durations trend (#353). Diagnostic only: the full-suite step below is
+  # the durations source (test-command persists durations.json even when
+  # the suite fails, and the trend/upload steps run with if: always()).
+  # A tolerance breach in the trend report is a WARNING line, never a gate
+  # failure; the trend script exits 0 on a breach. The committed baseline
+  # (docs/research/test-durations-baseline.json) moves only by reviewed
+  # change via an explicit --update-baseline run, never by bot commit.
+  durations-trend:
+    name: Test durations trend (diagnostic)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run full test suite for durations
+        run: bun run test:full
+
+      - name: Compare durations against baseline
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/durations-trend"
+          cp .basalt/test-command/durations.json "$RUNNER_TEMP/durations-trend/durations.json"
+          bun scripts/bench/test-durations-trend.ts --baseline docs/research/test-durations-baseline.json --current .basalt/test-command/durations.json --out "$RUNNER_TEMP/durations-trend"
+          if [ -f "$RUNNER_TEMP/durations-trend/trend.md" ] && [ -n "$GITHUB_STEP_SUMMARY" ]; then
+            cat "$RUNNER_TEMP/durations-trend/trend.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload durations trend report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-test-durations-trend-${{ github.sha }}
+          path: ${{ runner.temp }}/durations-trend/
+          if-no-files-found: error
+          retention-days: 30
