@@ -13,6 +13,9 @@
  * BASALT_FULL_SUITE_OPT_IN=1) is present; the refusal names the bounded form.
  * Every run is fail-fast, writes its output to `<log-dir>/latest.log` and its
  * machine-readable per-project duration summary to `<log-dir>/durations.json`.
+ * Affected runs also record a `selection` section in that summary: the
+ * changed-path count, selected suite counts per ecosystem, and every
+ * selection diagnostic that fired.
  * The default log dir is `.basalt/test-command/` (gitignored, stable across
  * runs). `--log-dir`, `--runner` and `--timeout-ms` are injection seams used by
  * the command's own tests; they do not change the production path.
@@ -39,6 +42,7 @@ export const DIAGNOSTICS = {
   RUN_OK: "RUN_OK",
   NO_IMPACTED_SUITES: "NO_IMPACTED_SUITES",
   UNMAPPED_SOURCE_FILE: "UNMAPPED_SOURCE_FILE",
+  SELECTION_FAILED: "SELECTION_FAILED",
 } as const;
 
 export const BOUNDED_COMMAND = "bun run test:bounded";
@@ -590,10 +594,37 @@ export interface DurationEntry {
   readonly tests: number;
 }
 
+export interface SelectedSuiteCounts {
+  readonly typescript: number;
+  readonly rust: number;
+}
+
+export interface SelectionSummary {
+  readonly changedPathCount: number;
+  readonly selectedSuiteCounts: SelectedSuiteCounts;
+  readonly diagnostics: readonly string[];
+}
+
 export interface DurationSummary {
   readonly schema: 1;
   readonly form: string;
   readonly projects: readonly DurationEntry[];
+  readonly selection?: SelectionSummary;
+}
+
+/** The auditable selection record for an affected run, diagnostics deduplicated. */
+export function buildSelectionSummary(
+  selection: Pick<AffectedSelection, "changedFiles" | "selected" | "rustCrates">,
+  diagnostics: readonly string[] = [],
+): SelectionSummary {
+  return {
+    changedPathCount: selection.changedFiles.length,
+    selectedSuiteCounts: {
+      typescript: selection.selected.length,
+      rust: selection.rustCrates.length,
+    },
+    diagnostics: [...new Set(diagnostics)],
+  };
 }
 
 /** Attribute a test file to the named project selector that owns its path. */
@@ -613,6 +644,7 @@ export function projectForFile(file: string): string {
 export function buildDurationSummary(
   form: string,
   results: readonly JsonTestResult[],
+  selection?: SelectionSummary,
 ): DurationSummary {
   const byProject = new Map<string, { durationMs: number; tests: number }>();
   for (const result of results) {
@@ -631,7 +663,23 @@ export function buildDurationSummary(
     projects: [...byProject.entries()]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([name, entry]) => ({ name, ...entry })),
+    ...(selection ? { selection } : {}),
   };
+}
+
+function persistSummary(
+  logDir: string,
+  form: string,
+  results: readonly JsonTestResult[],
+  selection?: SelectionSummary,
+): string {
+  const summaryPath = join(logDir, SUMMARY_FILE);
+  mkdirSync(logDir, { recursive: true });
+  writeFileSync(
+    summaryPath,
+    `${JSON.stringify(buildDurationSummary(form, results, selection), null, 2)}\n`,
+  );
+  return summaryPath;
 }
 
 export interface InvocationOptions {
@@ -641,6 +689,7 @@ export interface InvocationOptions {
   readonly timeoutMs: number;
   readonly logDir: string;
   readonly runner?: string;
+  readonly selection?: SelectionSummary;
 }
 
 export interface InvocationResult {
@@ -658,6 +707,7 @@ function executeRun(options: {
   readonly env: NodeJS.ProcessEnv;
   readonly timeoutMs: number;
   readonly logDir: string;
+  readonly selection?: SelectionSummary;
 }): InvocationResult {
   const jsonPath = join(options.logDir, RAW_RESULTS_FILE);
   mkdirSync(options.logDir, { recursive: true });
@@ -694,16 +744,17 @@ function executeRun(options: {
   }
 
   const logPath = join(options.logDir, LOG_FILE);
-  const summaryPath = join(options.logDir, SUMMARY_FILE);
   const output = [
     result.stdout ?? "",
     result.stderr ?? "",
     `[test-command] ${diagnostic} log=${logPath}`,
   ].join("\n");
   writeFileSync(logPath, output);
-  writeFileSync(
-    summaryPath,
-    `${JSON.stringify(buildDurationSummary(options.form, results), null, 2)}\n`,
+  const summaryPath = persistSummary(
+    options.logDir,
+    options.form,
+    results,
+    options.selection,
   );
 
   return { status, diagnostic, logPath, summaryPath };
@@ -734,6 +785,7 @@ export function invoke(options: InvocationOptions): InvocationResult {
     env: options.env,
     timeoutMs: options.timeoutMs,
     logDir: options.logDir,
+    selection: options.selection,
   });
 }
 
@@ -743,6 +795,7 @@ export interface RustInvocationOptions {
   readonly timeoutMs: number;
   readonly logDir: string;
   readonly runner?: string;
+  readonly selection?: SelectionSummary;
 }
 
 /** Run Rust suites scoped to the impacted crates under the same bounded limits. */
@@ -762,6 +815,7 @@ export function invokeRustCrates(
     env: options.env,
     timeoutMs: options.timeoutMs,
     logDir: options.logDir,
+    selection: options.selection,
   });
 }
 
@@ -842,23 +896,58 @@ export function main(
     );
   }
 
+  const logDir = flags.logDir ?? env.BASALT_TEST_LOG_DIR ?? DEFAULT_LOG_DIR;
   let runForm: "bounded" | "full" | "project";
   let args: string[];
   let rustCrates: readonly string[] = [];
+  let selectionSummary: SelectionSummary | undefined;
   if (form === "affected") {
-    const selection = resolveAffectedSelection(
-      readFileSync(0, "utf8"),
-      deps.git,
-      deps.impactInputs,
-      { integrationRef: deps.integrationRef },
-    );
+    let selection: AffectedSelection;
+    try {
+      selection = resolveAffectedSelection(
+        readFileSync(0, "utf8"),
+        deps.git,
+        deps.impactInputs,
+        { integrationRef: deps.integrationRef },
+      );
+    } catch (error) {
+      // Malformed selection input is a diagnostic, not an exception: the
+      // summary is still emitted so the failed run leaves an auditable record.
+      persistSummary(
+        logDir,
+        "affected",
+        [],
+        buildSelectionSummary(
+          { changedFiles: [], selected: [], rustCrates: [] },
+          [DIAGNOSTICS.SELECTION_FAILED],
+        ),
+      );
+      return fail(
+        DIAGNOSTICS.SELECTION_FAILED,
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+    const selectionDiagnostics: string[] = [];
     if (selection.unmappedSourceFiles.length > 0) {
+      selectionDiagnostics.push(DIAGNOSTICS.UNMAPPED_SOURCE_FILE);
+    }
+    if (
+      selection.unmappedSourceFiles.length === 0 &&
+      selection.selected.length === 0 &&
+      selection.rustCrates.length === 0
+    ) {
+      selectionDiagnostics.push(DIAGNOSTICS.NO_IMPACTED_SUITES);
+    }
+    selectionSummary = buildSelectionSummary(selection, selectionDiagnostics);
+    if (selection.unmappedSourceFiles.length > 0) {
+      persistSummary(logDir, "affected", [], selectionSummary);
       return fail(
         DIAGNOSTICS.UNMAPPED_SOURCE_FILE,
         `no impacted suites for changed source: ${selection.unmappedSourceFiles.join(", ")}`,
       );
     }
     if (selection.selected.length === 0 && selection.rustCrates.length === 0) {
+      persistSummary(logDir, "affected", [], selectionSummary);
       process.stdout.write(
         `[test-command] ${DIAGNOSTICS.NO_IMPACTED_SUITES} no impacted suites selected\n`,
       );
@@ -909,7 +998,6 @@ export function main(
       : form === "full"
         ? DEFAULT_FULL_TIMEOUT_MS
         : DEFAULT_BOUNDED_TIMEOUT_MS);
-  const logDir = flags.logDir ?? env.BASALT_TEST_LOG_DIR ?? DEFAULT_LOG_DIR;
   const runner = flags.runner ?? env.BASALT_TEST_RUNNER;
 
   let result: InvocationResult | undefined;
@@ -921,6 +1009,7 @@ export function main(
       timeoutMs,
       logDir,
       runner,
+      selection: selectionSummary,
     });
     process.stdout.write(
       `[test-command] ${result.diagnostic} summary=${result.summaryPath} log=${result.logPath}\n`,
@@ -934,6 +1023,7 @@ export function main(
       timeoutMs,
       logDir,
       runner,
+      selection: selectionSummary,
     });
     process.stdout.write(
       `[test-command] ${result.diagnostic} summary=${result.summaryPath} log=${result.logPath}\n`,
