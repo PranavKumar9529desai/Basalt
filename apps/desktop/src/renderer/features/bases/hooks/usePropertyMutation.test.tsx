@@ -62,6 +62,7 @@ describe("usePropertyEditor", () => {
         },
       ],
       bodyTagsReadOnly: [],
+      skipped: [],
     });
 
     const { result } = renderHook(() =>
@@ -99,6 +100,7 @@ describe("usePropertyEditor", () => {
         },
       ],
       bodyTagsReadOnly: [],
+      skipped: [],
     });
 
     const initialRows = [
@@ -153,6 +155,7 @@ describe("usePropertyEditor", () => {
         },
       ],
       bodyTagsReadOnly: [],
+      skipped: [],
     });
 
     const { result, rerender } = renderHook(
@@ -215,6 +218,7 @@ describe("usePropertyEditor", () => {
         },
       ],
       bodyTagsReadOnly: [],
+      skipped: [],
     });
 
     const taskRow = (status: string): BaseRow => ({
@@ -284,6 +288,7 @@ describe("usePropertyEditor", () => {
         },
       ],
       bodyTagsReadOnly: [],
+      skipped: [],
     });
 
     const taskRow = (description: string): BaseRow => ({
@@ -490,6 +495,7 @@ describe("usePropertyEditor apply", () => {
         newValue: { type: "text", value: "done" },
       })),
       bodyTagsReadOnly: [],
+      skipped: [],
     });
     const todoRows = paths.map((path) =>
       makeRow(path, { status: { type: "text", value: "todo" } }),
@@ -533,30 +539,40 @@ describe("usePropertyEditor apply", () => {
     expect(result.current.canUndo).toBe(false);
   });
 
-  it("partitions applied and refused rows via isolation retry when the batch is rejected", async () => {
-    mutateBasePropertiesMock.mockImplementation(
-      async ({ mutations }: { mutations: Array<{ path: string }> }) => {
-        if (mutations.length > 1) throw new Error("batch rejected");
-        const path = mutations[0]!.path;
-        if (path === "notes/b.md") throw new Error("stale b");
-        return {
-          applied: 1,
-          undoEntries: [
-            {
-              path,
-              key: "status",
-              previousValue: { type: "text", value: "todo" },
-              newValue: { type: "text", value: "done" },
-            },
-          ],
-          bodyTagsReadOnly: [],
-        };
-      },
-    );
+  it("renders the skip report from one transport call and undoes only the applied subset", async () => {
+    mutateBasePropertiesMock.mockResolvedValueOnce({
+      applied: 2,
+      undoEntries: ["notes/a.md", "notes/c.md"].map((path) => ({
+        path,
+        key: "status",
+        previousValue: { type: "text", value: "todo" },
+        newValue: { type: "text", value: "done" },
+      })),
+      bodyTagsReadOnly: [],
+      skipped: [
+        {
+          path: "notes/b.md",
+          rowId: "notes/b.md",
+          property: "status",
+          code: "staleRow",
+          message: "stale b",
+        },
+      ],
+    });
+    mutateBasePropertiesMock.mockResolvedValue({
+      applied: 2,
+      undoEntries: [],
+      bodyTagsReadOnly: [],
+      skipped: [],
+    });
     const rows = ["notes/a.md", "notes/b.md", "notes/c.md"].map((path) =>
       makeRow(path, { status: { type: "text", value: "todo" } }),
     );
-    const { result } = renderHook(() => usePropertyEditor({ rows }));
+    const { result, rerender } = renderHook(
+      ({ rows: current }: { rows: BaseRow[] }) =>
+        usePropertyEditor({ rows: current }),
+      { initialProps: { rows } },
+    );
 
     let appliedResult: unknown;
     await act(async () => {
@@ -567,14 +583,110 @@ describe("usePropertyEditor apply", () => {
       });
     });
 
-    expect(mutateBasePropertiesMock).toHaveBeenCalledTimes(4);
-    expect(appliedResult).toMatchObject({
+    expect(mutateBasePropertiesMock).toHaveBeenCalledTimes(1);
+    expect(appliedResult).toEqual({
       applied: ["notes/a.md", "notes/c.md"],
-      rejected: [
-        { rowKey: "notes/b.md", code: "transport", message: "stale b" },
-      ],
+      rejected: [{ rowKey: "notes/b.md", code: "staleRow", message: "stale b" }],
     });
     expect(result.current.canUndo).toBe(true);
+
+    rerender({
+      rows: rows.map((row) =>
+        row.path === "notes/b.md"
+          ? row
+          : makeRow(row.path, { status: { type: "text", value: "done" } }),
+      ),
+    });
+    let undone = false;
+    await act(async () => {
+      undone = await result.current.undo();
+    });
+
+    expect(undone).toBe(true);
+    expect(mutateBasePropertiesMock).toHaveBeenCalledTimes(2);
+    const undoMutations = mutateBasePropertiesMock.mock.calls[1][0]
+      .mutations as Array<{ path: string }>;
+    expect(undoMutations.map((mutation) => mutation.path)).toEqual([
+      "notes/c.md",
+      "notes/a.md",
+    ]);
+    expect(result.current.canUndo).toBe(false);
+  });
+
+  it("refuses every row from one call when the transport throws", async () => {
+    const onNotice = vi.fn();
+    mutateBasePropertiesMock.mockRejectedValue(new Error("batch rejected"));
+    const rows = ["notes/a.md", "notes/b.md"].map((path) =>
+      makeRow(path, { status: { type: "text", value: "todo" } }),
+    );
+    const { result } = renderHook(() => usePropertyEditor({ rows, onNotice }));
+
+    let appliedResult: unknown;
+    await act(async () => {
+      appliedResult = await result.current.apply({
+        propertyId: "status",
+        rowKeys: ["notes/a.md", "notes/b.md"],
+        edit: { kind: "set", value: { type: "text", value: "done" } },
+      });
+    });
+
+    expect(mutateBasePropertiesMock).toHaveBeenCalledTimes(1);
+    expect(appliedResult).toEqual({
+      applied: [],
+      rejected: [
+        { rowKey: "notes/a.md", code: "transport", message: "batch rejected" },
+        { rowKey: "notes/b.md", code: "transport", message: "batch rejected" },
+      ],
+    });
+    expect(onNotice).toHaveBeenCalledWith("batch rejected");
+    expect(result.current.canUndo).toBe(false);
+  });
+
+  it("consumes the same skip report for a single-cell edit", async () => {
+    const onNotice = vi.fn();
+    mutateBasePropertiesMock.mockResolvedValue({
+      applied: 0,
+      undoEntries: [],
+      bodyTagsReadOnly: [],
+      skipped: [
+        {
+          path: "notes/a.md",
+          rowId: "notes/a.md#3",
+          property: "status",
+          code: "staleRow",
+          message: "stale line",
+        },
+      ],
+    });
+    const taskRow: BaseRow = {
+      ...makeRow("notes/a.md", {
+        description: { type: "text", value: "One" },
+        status: { type: "text", value: "todo" },
+      }),
+      row_id: "notes/a.md#3",
+    };
+    const { result } = renderHook(() =>
+      usePropertyEditor({ rows: [taskRow], onNotice }),
+    );
+
+    let appliedResult: unknown;
+    await act(async () => {
+      appliedResult = await result.current.apply({
+        propertyId: "status",
+        rowKeys: ["notes/a.md#3"],
+        edit: { kind: "set", value: { type: "text", value: "done" } },
+      });
+    });
+
+    expect(mutateBasePropertiesMock).toHaveBeenCalledTimes(1);
+    expect(appliedResult).toEqual({
+      applied: [],
+      rejected: [
+        { rowKey: "notes/a.md#3", code: "staleRow", message: "stale line" },
+      ],
+    });
+    expect(onNotice).toHaveBeenCalledWith("stale line");
+    expect(result.current.canUndo).toBe(false);
   });
 });
 
@@ -738,6 +850,7 @@ describe("usePropertyMutation shim", () => {
         },
       ],
       bodyTagsReadOnly: [],
+      skipped: [],
     });
     const taskRow: BaseRow = {
       ...makeRow("notes/a.md", {
@@ -777,6 +890,7 @@ describe("usePropertyMutation shim", () => {
       applied: 1,
       undoEntries: [],
       bodyTagsReadOnly: [],
+      skipped: [],
     });
     const taskRow: BaseRow = {
       ...makeRow("notes/a.md", {

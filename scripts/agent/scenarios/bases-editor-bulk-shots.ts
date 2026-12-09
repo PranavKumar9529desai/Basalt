@@ -4,6 +4,9 @@
  * selection, and the post-apply notice after Mark done. A base query yields
  * file rows or task rows, so each row kind is driven in its native base;
  * the single-apply mixed-key path is covered by the BulkEditBar unit suite.
+ * A last pair of task rows goes stale through an external edit landed
+ * between selection and Mark done, pinning the composed applied/skipped
+ * notice and its read-back payload.
  * Payload assertions (bases_state, fixture bytes read back from disk) run
  * in-scenario; screenshots are the visual evidence, probes are the truth.
  *
@@ -67,6 +70,10 @@ const outTasksBar =
   arg("out-tasks-bar") || resolveArtifactPath("bases-bulk-tasks-bar.png");
 const outTasksApplied =
   arg("out-tasks-applied") || resolveArtifactPath("bases-bulk-tasks-applied.png");
+const outStaleBar =
+  arg("out-stale-bar") || resolveArtifactPath("bases-bulk-stale-bar.png");
+const outStaleApplied =
+  arg("out-stale-applied") || resolveArtifactPath("bases-bulk-stale-applied.png");
 
 async function basesState(pathArg: string, search?: string): Promise<BasesPayload> {
   return api.call<BasesPayload>("bases_state", {
@@ -213,6 +220,18 @@ async function waitForNotice(label: string): Promise<void> {
   );
 }
 
+async function waitForStaleNotice(label: string): Promise<void> {
+  await waitFor(
+    `${label} applied/skipped notice lands`,
+    () =>
+      api.cdp.evaluate<boolean>(
+        `document.body.innerText.includes("Applied to 1 of 2 rows; 1 skipped") && document.body.innerText.includes("(stale row)")`,
+      ),
+    (ready) => ready,
+    { timeoutMs: 15_000, intervalMs: 250 },
+  );
+}
+
 async function waitForBytes(label: string, file: string, needle: string): Promise<void> {
   const read = () => fs.readFileSync(path.join(marker.vaultCopy!, file), "utf8");
   await waitFor(label, read, (bytes) => bytes.includes(needle), {
@@ -258,6 +277,17 @@ try {
       "# Bulk shots tasks",
       "- [ ] Write the spec",
       "- [/] Build the editor",
+      "",
+    ].join("\n"),
+  });
+  await api.call("vault_fixture", {
+    action: "seed",
+    preset: "custom",
+    name: "bulk-shots-stale",
+    content: [
+      "# Bulk shots stale",
+      "- [ ] Stale one",
+      "- [ ] Stale two",
       "",
     ].join("\n"),
   });
@@ -370,6 +400,67 @@ try {
     "- [x] Build the editor",
   );
   await capture(outTasksApplied, "tasks applied");
+
+  const staleOneCenter = await findCenterByScrolling(rowCenterExpression("Stale one"));
+  await clickAt(staleOneCenter, 2);
+  const staleTwoCenter = await findCenterByScrolling(rowCenterExpression("Stale two"));
+  await clickAt(staleTwoCenter, 2);
+  await waitForBar("stale");
+
+  await capture(outStaleBar, "stale bar");
+
+  const staleMarkDone = await findCenterByScrolling(markDoneCenter);
+  const staleFile = path.join(marker.vaultCopy!, "_agent_fixtures/bulk-shots-stale.md");
+  const staleBytes = fs.readFileSync(staleFile, "utf8");
+  fs.writeFileSync(
+    staleFile,
+    staleBytes.replace("- [ ] Stale one", "- [ ] Stale one (edited elsewhere)"),
+  );
+  await clickAt(staleMarkDone);
+  await waitForStaleNotice("stale");
+  await waitForBytes(
+    "stale two task line flipped to done",
+    "_agent_fixtures/bulk-shots-stale.md",
+    "- [x] Stale two",
+  );
+  await waitForBytes(
+    "stale one external edit preserved",
+    "_agent_fixtures/bulk-shots-stale.md",
+    "- [ ] Stale one (edited elsewhere)",
+  );
+  check(
+    "stale one was not marked done",
+    !fs.readFileSync(staleFile, "utf8").includes("- [x] Stale one"),
+    "_agent_fixtures/bulk-shots-stale.md",
+  );
+  const stalePayload = await waitFor(
+    "stale read-back carries applied and skipped rows",
+    () => basesState(tasksTableRel, "bulk-shots-stale"),
+    (state) =>
+      (state.rows ?? []).some(
+        (row) =>
+          row.cells?.description?.value === "Stale two" &&
+          row.cells?.status?.value === "done",
+      ) &&
+      (state.rows ?? []).some(
+        (row) =>
+          (row.cells?.description?.value ?? "").includes("Stale one") &&
+          row.cells?.status?.value === "todo",
+      ),
+    { timeoutMs: 15_000, intervalMs: 250 },
+  );
+  check(
+    "read-back stale row stayed todo",
+    Boolean(
+      (stalePayload.rows ?? []).some(
+        (row) =>
+          (row.cells?.description?.value ?? "").includes("Stale one") &&
+          row.cells?.status?.value === "todo",
+      ),
+    ),
+    JSON.stringify(stalePayload.rows?.map((row) => row.cells?.description?.value)),
+  );
+  await capture(outStaleApplied, "stale applied");
 
   const audit = await api.call<LayoutAuditPayload>("layout_audit", {
     surface: "workspace",

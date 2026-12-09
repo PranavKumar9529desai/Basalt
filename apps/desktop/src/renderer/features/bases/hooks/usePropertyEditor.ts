@@ -8,6 +8,7 @@ import {
   type MutateBasePropertiesResult,
   type NotePropertyMutation,
   type PropertyMutationOp,
+  type PropertyMutationSkipCode,
   type PropertyUndoPayload,
 } from "../lib/commands";
 import { isMutableProperty } from "../lib/formatCell";
@@ -46,7 +47,9 @@ export type PropertyApplyRefusalCode =
   | "folder-row"
   | "missing-guard"
   | "unknown-row"
-  | "transport";
+  | "transport"
+  | "no-due-date"
+  | PropertyMutationSkipCode;
 
 export interface PropertyApplyRefusal {
   rowKey: string;
@@ -57,6 +60,24 @@ export interface PropertyApplyRefusal {
 export interface PropertyApplyResult {
   applied: readonly string[];
   rejected: readonly PropertyApplyRefusal[];
+}
+
+const REFUSAL_REASONS: Record<PropertyApplyRefusalCode, string> = {
+  "read-only-property": "read-only property",
+  readOnlyProperty: "read-only property",
+  "folder-row": "folder row",
+  "missing-guard": "missing task-line guard",
+  "unknown-row": "row no longer present",
+  transport: "transport failed",
+  "no-due-date": "no due date to shift",
+  staleRow: "stale row",
+  invalidValue: "invalid value",
+  invalidFrontmatter: "invalid frontmatter",
+  emptyProperty: "empty property",
+};
+
+export function propertyRefusalReason(code: PropertyApplyRefusalCode): string {
+  return REFUSAL_REASONS[code];
 }
 
 export type ValueOptionsRequest = Omit<DeriveValueOptionsArgs, "rows">;
@@ -304,61 +325,31 @@ export function usePropertyEditor({
       setIsMutating(true);
       try {
         try {
-          await executeBatch(eligible.map((entry) => entry.mutation));
-          applied.push(...eligible.map((entry) => entry.rowKey));
-        } catch (err) {
-          if (eligible.length === 1) {
-            const message = err instanceof Error ? err.message : String(err);
-            refuse(eligible[0]!.rowKey, "transport", message);
-            onNotice?.(message);
-          } else {
-            const undoEntries: PropertyUndoPayload[] = [];
-            const bodyTagsReadOnly: BodyTagsReadOnlyNote[] = [];
-            const appliedPaths: string[] = [];
-            for (const entry of eligible) {
-              try {
-                const single = await callMutateBaseProperties(
-                  [entry.mutation],
-                  services,
-                );
-                applied.push(entry.rowKey);
-                appliedPaths.push(entry.mutation.path);
-                undoEntries.push(...single.undoEntries);
-                bodyTagsReadOnly.push(...single.bodyTagsReadOnly);
-              } catch (singleErr) {
-                refuse(
-                  entry.rowKey,
-                  "transport",
-                  singleErr instanceof Error
-                    ? singleErr.message
-                    : String(singleErr),
-                );
-              }
-            }
-            recordUndoEntries(
-              undoStackRef,
-              redoStackRef,
-              undoEntries,
-              syncStackCounts,
-            );
-            noteBodyTagsReadOnly(bodyTagsReadOnly, onNotice);
-            if (applied.length > 0) {
-              reloadAffectedOpenTabs(appliedPaths, services);
-              await onRefresh?.();
-            } else {
-              const first = rejected.find(
-                (entry) => entry.code === "transport",
-              );
-              if (first) onNotice?.(first.message);
-            }
+          const result = await executeBatch(
+            eligible.map((entry) => entry.mutation),
+          );
+          const skippedByRow = new Map(
+            result.skipped.map((skip) => [skip.rowId, skip]),
+          );
+          for (const entry of eligible) {
+            const skip = skippedByRow.get(entry.rowKey);
+            if (skip) refuse(entry.rowKey, skip.code, skip.message);
+            else applied.push(entry.rowKey);
           }
+          if (applied.length === 0 && result.skipped.length > 0) {
+            onNotice?.(result.skipped[0]!.message);
+          }
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          for (const entry of eligible) refuse(entry.rowKey, "transport", message);
+          onNotice?.(message);
         }
       } finally {
         setIsMutating(false);
       }
       return { applied, rejected };
     },
-    [executeBatch, onNotice, onRefresh, services, syncStackCounts],
+    [executeBatch, onNotice],
   );
 
   /** Escape hatch for caller-built multi-property mutation plans (range paste/clear). */
@@ -435,7 +426,9 @@ export function usePropertyEditor({
           },
         );
         const mutatedPaths = entries.map((entry) => entry.path);
-        await callMutateBaseProperties(mutations, services);
+        const historyResult = await callMutateBaseProperties(mutations, services);
+        const historySkip = historyResult.skipped[0];
+        if (historySkip) throw new Error(historySkip.message);
         targetStack.current = [
           ...targetStack.current.slice(-(MAX_UNDO_DEPTH - 1)),
           entries,

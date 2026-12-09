@@ -5,11 +5,13 @@ import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
 import { Select } from "@workspace/ui/components/ui/select";
 import { TASK_SIGNIFIER_SCHEMA } from "../../../../../../../packages/editor/src/input/task-signifier-schema";
-import type {
-  PropertyApplyArgs,
-  PropertyApplyResult,
-  PropertyEdit,
-  ValueOptionsRequest,
+import {
+  propertyRefusalReason,
+  type PropertyApplyArgs,
+  type PropertyApplyRefusalCode,
+  type PropertyApplyResult,
+  type PropertyEdit,
+  type ValueOptionsRequest,
 } from "../hooks/usePropertyEditor";
 import {
   isMutableProperty,
@@ -36,6 +38,7 @@ export interface BulkEditBarProps {
 
 interface BulkRefusal {
   rowKey: string;
+  code: PropertyApplyRefusalCode;
   message: string;
 }
 
@@ -55,14 +58,20 @@ function rowLabel(key: string): string {
   return line ? `${basename(path)}:${line}` : basename(path);
 }
 
-function summaryFor(applied: number, total: number, refused: number): string {
-  if (refused === 0) {
+function summaryFor(
+  applied: number,
+  total: number,
+  refused: readonly BulkRefusal[],
+): string {
+  if (refused.length === 0) {
     return `Applied to ${applied} row${applied === 1 ? "" : "s"}.`;
   }
-  if (applied > 0) {
-    return `Applied to ${applied} of ${total} rows; ${refused} skipped.`;
-  }
-  return `No rows updated; ${refused} skipped.`;
+  const reasons = [...new Set(refused.map((entry) => propertyRefusalReason(entry.code)))].join(", ");
+  const counts =
+    applied > 0
+      ? `Applied to ${applied} of ${total} rows; ${refused.length} skipped`
+      : `No rows updated; ${refused.length} skipped`;
+  return `${counts} (${reasons}).`;
 }
 
 function shiftedDateValue(
@@ -189,18 +198,6 @@ export function BulkEditBar({
         ? "set"
         : opKind;
 
-  const finishReport = (
-    appliedCount: number,
-    totalCount: number,
-    refused: readonly BulkRefusal[],
-  ) => {
-    setReport({ appliedCount, totalCount, refused });
-    onNotice?.(summaryFor(appliedCount, totalCount, refused.length));
-    if (refused.length === 0 && appliedCount === totalCount && totalCount > 0) {
-      onClearSelection();
-    }
-  };
-
   const runApply = async (
     calls: PropertyApplyArgs[],
   ): Promise<{ appliedKeys: string[]; refused: BulkRefusal[] } | undefined> => {
@@ -217,7 +214,7 @@ export function BulkEditBar({
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           for (const key of call.rowKeys)
-            refused.push({ rowKey: key, message });
+            refused.push({ rowKey: key, code: "transport", message });
         }
       }
     } finally {
@@ -230,11 +227,13 @@ export function BulkEditBar({
     outcome: { appliedKeys: string[]; refused: BulkRefusal[] } | undefined,
     preRefused: readonly BulkRefusal[] = [],
   ) => {
-    if (outcome) {
-      finishReport(outcome.appliedKeys.length, eligibleKeys.length, [
-        ...preRefused,
-        ...outcome.refused,
-      ]);
+    if (!outcome) return;
+    const refused = [...preRefused, ...outcome.refused];
+    const appliedCount = outcome.appliedKeys.length;
+    setReport({ appliedCount, totalCount: eligibleKeys.length, refused });
+    onNotice?.(summaryFor(appliedCount, eligibleKeys.length, refused));
+    if (refused.length === 0 && appliedCount === eligibleKeys.length && eligibleKeys.length > 0) {
+      onClearSelection();
     }
   };
 
@@ -253,8 +252,8 @@ export function BulkEditBar({
     const days = Number.parseInt(daysDraft.trim(), 10);
     if (!Number.isFinite(days)) return;
     const preRefused: BulkRefusal[] = [];
-    const refuseKey = (key: string, message: string) =>
-      preRefused.push({ rowKey: key, message });
+    const refuseKey = (key: string, code: PropertyApplyRefusalCode, message: string) =>
+      preRefused.push({ rowKey: key, code, message });
     const groups = new Map<
       string,
       { value: BaseCellValue; rowKeys: string[] }
@@ -262,12 +261,12 @@ export function BulkEditBar({
     for (const key of eligibleKeys) {
       const row = rows.find((candidate) => rowKeyOf(candidate) === key);
       if (!row) {
-        refuseKey(key, `${rowLabel(key)} is no longer in the current rows.`);
+        refuseKey(key, "unknown-row", `${rowLabel(key)} is no longer in the current rows.`);
         continue;
       }
       const shifted = shiftedDateValue(row.cells[activeColId], days);
       if (!shifted) {
-        refuseKey(key, `${rowLabel(key)} has no due date to shift.`);
+        refuseKey(key, "no-due-date", `${rowLabel(key)} has no due date to shift.`);
         continue;
       }
       const groupKey = JSON.stringify(shifted);
@@ -480,7 +479,7 @@ export function BulkEditBar({
             {summaryFor(
               report.appliedCount,
               report.totalCount,
-              report.refused.length,
+              report.refused,
             )}
           </span>
           {report.refused.map((entry) => (
