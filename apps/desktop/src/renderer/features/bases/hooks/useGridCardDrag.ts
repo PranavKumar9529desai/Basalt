@@ -27,6 +27,7 @@ import {
   type SettlingGridDrag,
   type VirtualGridLayout,
 } from "../lib/gridDrag";
+import { pathForRowKey, rowKey } from "../lib/rowIdentity";
 
 const SETTLE_FALLBACK_MS = 240;
 
@@ -161,8 +162,8 @@ export function useGridCardDrag<T extends GridDragItem>({
       sessionCleanupRef.current?.();
       clearSettlingDrag();
       const baseOrder = orderedPathsRef.current.slice();
-      const movingPaths = selectedPaths.includes(item.path)
-        ? selectedPaths.slice()
+      const movingPaths = selectedPaths.includes(rowKey(item))
+        ? selectedPaths.map((key) => pathForRowKey(items, key))
         : [item.path];
       const session = createPendingDragSession(
         item,
@@ -366,6 +367,7 @@ export function useGridCardDrag<T extends GridDragItem>({
       fallbackWidth,
       folderZoneAxis,
       gridContainerRef,
+      items,
       itemsPropKey,
       scrollContainerRef,
       selectedPaths,

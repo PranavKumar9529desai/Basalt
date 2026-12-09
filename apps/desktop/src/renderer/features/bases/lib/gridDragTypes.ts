@@ -31,6 +31,7 @@ export interface VirtualGridLayout {
 /** Minimal item shape required for grid drag sessions. */
 export interface GridDragItem {
   path: string;
+  row_id?: string;
   is_folder?: boolean;
 }
 

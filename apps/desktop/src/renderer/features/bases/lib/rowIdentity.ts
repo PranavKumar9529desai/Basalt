@@ -6,6 +6,9 @@ export function rowKey(row: Pick<BaseRow, "path" | "row_id">): string {
 }
 
 /** File path for a row key, or the key itself when no row matches. */
-export function pathForRowKey(rows: readonly BaseRow[], key: string): string {
+export function pathForRowKey(
+  rows: readonly Pick<BaseRow, "path" | "row_id">[],
+  key: string,
+): string {
   return rows.find((row) => rowKey(row) === key)?.path ?? key;
 }
