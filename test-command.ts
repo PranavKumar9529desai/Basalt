@@ -298,28 +298,36 @@ function rustCratesForChangedFile(
 }
 
 /** Unmapped bookkeeping: fatal only for plain module sources (or Rust
- * files with no crate) reaching no suite. */
-function isUnmappedFatal(
+ * files with no crate) reaching no suite; non-fatal for declarations,
+ * generated files and entrypoints reaching no suite. */
+type UnmappedClassification = "fatal" | "non-fatal";
+
+function classifyUnmapped(
   file: string,
   suites: ReadonlySet<string>,
   rustCrates: readonly string[] | undefined,
   deleted: ReadonlySet<string>,
-): boolean {
-  if (deleted.has(file) || suites.size > 0) return false;
-  if (rustCrates !== undefined) return rustCrates.length === 0;
-  return isSourceFile(file) && !isNonFatalSourceFile(file);
+): UnmappedClassification | undefined {
+  if (deleted.has(file) || suites.size > 0) return undefined;
+  if (rustCrates !== undefined)
+    return rustCrates.length === 0 ? "fatal" : undefined;
+  if (!isSourceFile(file)) return undefined;
+  return isNonFatalSourceFile(file) ? "non-fatal" : "fatal";
 }
 
-/**
- * Pure impact core: a changed suite selects itself, a changed source selects
- * its colocated suites (same directory, same module stem) and every suite
- * whose import graph reaches it, transitively. Selection is sorted and
- * deduplicated; sources reaching no suite are reported as unmapped.
- */
-export function selectImpactedSuites(
+interface NormalizedImpactInputs {
+  readonly changed: readonly string[];
+  readonly importsOf: ReadonlyMap<string, readonly string[]>;
+  readonly referencesByTest: ReadonlyMap<string, readonly string[]>;
+  readonly deleted: ReadonlySet<string>;
+  readonly candidates: ReadonlySet<string>;
+}
+
+/** Normalize changed paths and injected graphs into one sorted shape. */
+function normalizeImpactInputs(
   changedFiles: readonly string[],
-  inputs: ImpactInputs = {},
-): ImpactSelection {
+  inputs: ImpactInputs,
+): NormalizedImpactInputs {
   const changed = [
     ...new Set(
       changedFiles.map(normalizeRepoPath).filter((file) => file.length > 0),
@@ -348,6 +356,14 @@ export function selectImpactedSuites(
     if (TEST_FILE_PATTERN.test(file) && !deleted.has(file))
       candidates.add(file);
   }
+  return { changed, importsOf, referencesByTest, deleted, candidates };
+}
+
+/** Transitive import reachability per candidate suite. */
+function computeReachableByTest(
+  candidates: ReadonlySet<string>,
+  importsOf: ReadonlyMap<string, readonly string[]>,
+): ReadonlyMap<string, ReadonlySet<string>> {
   const reachableByTest = new Map<string, Set<string>>();
   for (const test of candidates) {
     const seen = new Set<string>();
@@ -360,7 +376,19 @@ export function selectImpactedSuites(
     }
     reachableByTest.set(test, seen);
   }
-  const crates = (inputs.crates ?? [])
+  return reachableByTest;
+}
+
+/** Rust expansion: normalized crates plus their direct dependents. */
+function expandRustCrates(cratesInput: ImpactInputs["crates"]): {
+  readonly crates: readonly {
+    readonly name: string;
+    readonly dir: string;
+    readonly dependencies: readonly string[];
+  }[];
+  readonly directDependents: ReadonlyMap<string, ReadonlySet<string>>;
+} {
+  const crates = (cratesInput ?? [])
     .map((crate) => ({
       name: crate.name.trim(),
       dir: normalizeRepoPath(crate.dir),
@@ -375,12 +403,16 @@ export function selectImpactedSuites(
       directDependents.set(dependency, dependents);
     }
   }
-  const tsCtx: TsImpactContext = {
-    candidates,
-    reachableByTest,
-    referencesByTest,
-    deleted,
-  };
+  return { crates, directDependents };
+}
+
+/** Per-changed-file bookkeeping: TS suites, Rust crates, unmapped notes. */
+function collectChangedImpacts(
+  changed: readonly string[],
+  tsCtx: TsImpactContext,
+  crates: readonly { readonly name: string; readonly dir: string }[],
+  directDependents: ReadonlyMap<string, ReadonlySet<string>>,
+): ImpactSelection {
   const rustImpacts: RustImpact[] = [];
   const rustSelected = new Set<string>();
   const impacts: ChangedImpact[] = [];
@@ -388,24 +420,21 @@ export function selectImpactedSuites(
   const nonFatalSourceFiles: string[] = [];
   const selected = new Set<string>();
   for (const file of changed) {
-    if (deleted.has(file) && TEST_FILE_PATTERN.test(file)) continue;
+    if (tsCtx.deleted.has(file) && TEST_FILE_PATTERN.test(file)) continue;
     const suites = tsSuitesForChangedFile(file, tsCtx);
     const rustCrates = rustCratesForChangedFile(file, crates, directDependents);
     if (rustCrates && rustCrates.length > 0) {
       rustImpacts.push({ changedFile: file, crates: rustCrates });
       for (const crate of rustCrates) rustSelected.add(crate);
     }
-    if (isUnmappedFatal(file, suites, rustCrates, deleted)) {
-      unmappedSourceFiles.push(file);
-    } else if (
-      suites.size === 0 &&
-      (rustCrates === undefined || rustCrates.length === 0) &&
-      isSourceFile(file) &&
-      isNonFatalSourceFile(file) &&
-      !deleted.has(file)
-    ) {
-      nonFatalSourceFiles.push(file);
-    }
+    const classification = classifyUnmapped(
+      file,
+      suites,
+      rustCrates,
+      tsCtx.deleted,
+    );
+    if (classification === "fatal") unmappedSourceFiles.push(file);
+    else if (classification === "non-fatal") nonFatalSourceFiles.push(file);
     if (suites.size > 0) {
       const sorted = [...suites].sort();
       impacts.push({ changedFile: file, suites: sorted });
@@ -420,6 +449,29 @@ export function selectImpactedSuites(
     impacts,
     rustImpacts,
   };
+}
+
+/**
+ * Pure impact core: a changed suite selects itself, a changed source selects
+ * its colocated suites (same directory, same module stem) and every suite
+ * whose import graph reaches it, transitively. Selection is sorted and
+ * deduplicated; sources reaching no suite are reported as unmapped.
+ */
+export function selectImpactedSuites(
+  changedFiles: readonly string[],
+  inputs: ImpactInputs = {},
+): ImpactSelection {
+  const { changed, importsOf, referencesByTest, deleted, candidates } =
+    normalizeImpactInputs(changedFiles, inputs);
+  const reachableByTest = computeReachableByTest(candidates, importsOf);
+  const { crates, directDependents } = expandRustCrates(inputs.crates);
+  const tsCtx: TsImpactContext = {
+    candidates,
+    reachableByTest,
+    referencesByTest,
+    deleted,
+  };
+  return collectChangedImpacts(changed, tsCtx, crates, directDependents);
 }
 
 
@@ -950,9 +1002,9 @@ function executeRun(options: {
   readonly logDir: string;
   readonly selection?: SelectionSummary;
   readonly mergeExisting?: boolean;
-  readonly jsonPath?: string;
+  readonly jsonPath: string;
 }): InvocationResult {
-  const jsonPath = options.jsonPath ?? join(options.logDir, RAW_RESULTS_FILE);
+  const jsonPath = options.jsonPath;
   mkdirSync(options.logDir, { recursive: true });
   if (existsSync(jsonPath)) rmSync(jsonPath);
 
@@ -1057,6 +1109,7 @@ export function invokeRustCrates(
     "test",
     ...options.crates.flatMap((crate) => ["-p", crate]),
   ];
+  const jsonPath = join(options.logDir, RAW_RESULTS_FILE);
   return executeRun({
     form: "affected",
     command: options.runner ?? "bash",
@@ -1068,6 +1121,7 @@ export function invokeRustCrates(
     logDir: options.logDir,
     selection: options.selection,
     mergeExisting: options.mergeExisting,
+    jsonPath,
   });
 }
 
@@ -1116,6 +1170,118 @@ export interface MainDeps {
   readonly integrationRef?: string;
 }
 
+function affectedSelectionDiagnostics(
+  selection: AffectedSelection,
+  deferRust: boolean,
+): string[] {
+  const diagnostics: string[] = [];
+  if (selection.unmappedSourceFiles.length > 0) {
+    diagnostics.push(DIAGNOSTICS.UNMAPPED_SOURCE_FILE);
+  }
+  if (
+    selection.unmappedSourceFiles.length === 0 &&
+    selection.selected.length === 0 &&
+    selection.rustCrates.length === 0
+  ) {
+    diagnostics.push(DIAGNOSTICS.NO_IMPACTED_SUITES);
+  }
+  if (deferRust && selection.rustCrates.length > 0) {
+    diagnostics.push(DIAGNOSTICS.RUST_DEFERRED);
+  }
+  return diagnostics;
+}
+
+function printImpactLines(selection: AffectedSelection): void {
+  for (const impact of selection.impacts) {
+    process.stdout.write(
+      `[test-command] impact ${impact.changedFile} -> ${impact.suites.join(", ")}\n`,
+    );
+  }
+  for (const impact of selection.rustImpacts) {
+    process.stdout.write(
+      `[test-command] impact ${impact.changedFile} -> rust:${impact.crates.join(", rust:")}\n`,
+    );
+  }
+}
+
+type AffectedPreparation =
+  | {
+      readonly kind: "ready";
+      readonly args: string[];
+      readonly rustCrates: readonly string[];
+      readonly selectionSummary: SelectionSummary;
+    }
+  | { readonly kind: "exit"; readonly code: number };
+
+/** Resolve, summarize and persist an affected selection, or exit early. */
+function prepareAffectedRun(options: {
+  readonly flags: ParsedFlags;
+  readonly env: NodeJS.ProcessEnv;
+  readonly logDir: string;
+  readonly deps: MainDeps;
+  readonly fail: (diagnostic: string, detail: string) => number;
+}): AffectedPreparation {
+  const { flags, env, logDir, deps, fail } = options;
+  let selection: AffectedSelection;
+  try {
+    selection = resolveAffectedSelection(
+      readFileSync(0, "utf8"),
+      deps.git,
+      deps.impactInputs,
+      { integrationRef: deps.integrationRef },
+    );
+  } catch (error) {
+    // Malformed selection input is a diagnostic, not an exception: the
+    // summary is still emitted so the failed run leaves an auditable record.
+    persistSummary(
+      logDir,
+      "affected",
+      [],
+      buildSelectionSummary(
+        { changedFiles: [], selected: [], rustCrates: [] },
+        [DIAGNOSTICS.SELECTION_FAILED],
+      ),
+    );
+    return {
+      kind: "exit",
+      code: fail(
+        DIAGNOSTICS.SELECTION_FAILED,
+        error instanceof Error ? error.message : String(error),
+      ),
+    };
+  }
+  const deferRust = flags.deferRust || env[DEFER_RUST_ENV] === "1";
+  const selectionSummary = buildSelectionSummary(
+    selection,
+    affectedSelectionDiagnostics(selection, deferRust),
+    deferRust ? selection.rustCrates : [],
+  );
+  if (selection.unmappedSourceFiles.length > 0) {
+    persistSummary(logDir, "affected", [], selectionSummary);
+    return {
+      kind: "exit",
+      code: fail(
+        DIAGNOSTICS.UNMAPPED_SOURCE_FILE,
+        `no impacted suites for changed source: ${selection.unmappedSourceFiles.join(", ")}`,
+      ),
+    };
+  }
+  if (selection.selected.length === 0 && selection.rustCrates.length === 0) {
+    persistSummary(logDir, "affected", [], selectionSummary);
+    process.stdout.write(
+      `[test-command] ${DIAGNOSTICS.NO_IMPACTED_SUITES} no impacted suites selected\n`,
+    );
+    return { kind: "exit", code: 0 };
+  }
+  printImpactLines(selection);
+  return {
+    kind: "ready",
+    args: [...selection.selected],
+    rustCrates: selection.rustCrates,
+    selectionSummary,
+  };
+}
+
 export function main(
   argv: readonly string[] = process.argv.slice(2),
   env: NodeJS.ProcessEnv = process.env,
@@ -1156,77 +1322,11 @@ export function main(
   let rustCrates: readonly string[] = [];
   let selectionSummary: SelectionSummary | undefined;
   if (form === "affected") {
-    let selection: AffectedSelection;
-    try {
-      selection = resolveAffectedSelection(
-        readFileSync(0, "utf8"),
-        deps.git,
-        deps.impactInputs,
-        { integrationRef: deps.integrationRef },
-      );
-    } catch (error) {
-      // Malformed selection input is a diagnostic, not an exception: the
-      // summary is still emitted so the failed run leaves an auditable record.
-      persistSummary(
-        logDir,
-        "affected",
-        [],
-        buildSelectionSummary(
-          { changedFiles: [], selected: [], rustCrates: [] },
-          [DIAGNOSTICS.SELECTION_FAILED],
-        ),
-      );
-      return fail(
-        DIAGNOSTICS.SELECTION_FAILED,
-        error instanceof Error ? error.message : String(error),
-      );
-    }
-    const selectionDiagnostics: string[] = [];
-    if (selection.unmappedSourceFiles.length > 0) {
-      selectionDiagnostics.push(DIAGNOSTICS.UNMAPPED_SOURCE_FILE);
-    }
-    if (
-      selection.unmappedSourceFiles.length === 0 &&
-      selection.selected.length === 0 &&
-      selection.rustCrates.length === 0
-    ) {
-      selectionDiagnostics.push(DIAGNOSTICS.NO_IMPACTED_SUITES);
-    }
-    const deferRust = flags.deferRust || env[DEFER_RUST_ENV] === "1";
-    if (deferRust && selection.rustCrates.length > 0) {
-      selectionDiagnostics.push(DIAGNOSTICS.RUST_DEFERRED);
-    }
-    selectionSummary = buildSelectionSummary(
-      selection,
-      selectionDiagnostics,
-      deferRust ? selection.rustCrates : [],
-    );
-    if (selection.unmappedSourceFiles.length > 0) {
-      persistSummary(logDir, "affected", [], selectionSummary);
-      return fail(
-        DIAGNOSTICS.UNMAPPED_SOURCE_FILE,
-        `no impacted suites for changed source: ${selection.unmappedSourceFiles.join(", ")}`,
-      );
-    }
-    if (selection.selected.length === 0 && selection.rustCrates.length === 0) {
-      persistSummary(logDir, "affected", [], selectionSummary);
-      process.stdout.write(
-        `[test-command] ${DIAGNOSTICS.NO_IMPACTED_SUITES} no impacted suites selected\n`,
-      );
-      return 0;
-    }
-    for (const impact of selection.impacts) {
-      process.stdout.write(
-        `[test-command] impact ${impact.changedFile} -> ${impact.suites.join(", ")}\n`,
-      );
-    }
-    for (const impact of selection.rustImpacts) {
-      process.stdout.write(
-        `[test-command] impact ${impact.changedFile} -> rust:${impact.crates.join(", rust:")}\n`,
-      );
-    }
-    args = [...selection.selected];
-    rustCrates = selection.rustCrates;
+    const prepared = prepareAffectedRun({ flags, env, logDir, deps, fail });
+    if (prepared.kind === "exit") return prepared.code;
+    args = prepared.args;
+    rustCrates = prepared.rustCrates;
+    selectionSummary = prepared.selectionSummary;
     runForm = "bounded";
   } else if (form === "project") {
     const selector = PROJECT_SELECTORS.find(

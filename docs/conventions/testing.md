@@ -104,6 +104,10 @@ under Rust deferral, `deferredRustCrates` plus the exact
 for Rust) so an unexpected selection can be explained without reading
 the selector.
 
+Selection latency, measured during this programme on the reference tree
+(2026-12-09): 921ms cold full-tree and 113ms warm [measured]. Recorded
+as a dated documentation note only — never a test assertion (§14.3).
+
 ### 14.1 Placement
 
 | Surface                | Where tests live                                             | Convention                                                            |

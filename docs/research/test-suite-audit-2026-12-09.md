@@ -42,7 +42,7 @@ Priority: editor-core > dom-render > wiring-majority > mock-heavy > pure-proxy. 
 - packages/views: 1
 - scripts/checks: 1
 
-## Wiring-majority files (called >= half of expects, expects >= 5), excluding editor-core
+## Wiring-majority files (26 files; called >= half of expects, expects >= 5), excluding editor-core
 
 | File | expects | called | ratio | rtl |
 |---|---:|---:|---:|---|
@@ -78,7 +78,7 @@ Priority: editor-core > dom-render > wiring-majority > mock-heavy > pure-proxy. 
 Metrics alone over-flag in both suspect buckets. Sampled verdicts:
 
 - DOM-render sample (12 files across packages/ui and apps/desktop, bases excluded): keep 9, transform 2, delete-candidate 1. Keeps include security-contract tests invisible to markup heuristics (sandbox attributes, never-asset:// routing, inert raw-source rendering), an 80%-pure-parsing file with only a render tail, renderHook-only domain tests, and a class assertion encoding a reproduced dead-buttons regression. The one delete-candidate asserts only default/variant row counts and classes. Two transforms are partial: extract real behaviour (hydration race, numeric CSS invariants) and drop source-text (css.toContain) blocks.
-- Wiring-majority sample (8 of 28 files): keep 5, transform 3, delete 0. Keeps are callback-as-output seams — controlled hooks whose callback is their only output, editor transactions, and persist seams guarding against lost edits — where mock-call assertions ARE the behaviour. Genuine transforms (a modal over a fully mocked hook, an event bridge with sixfold-repeated call counts, the forwarding tail of a controller hook) keep their scenario matrices and change assertion style to fake-recorded state.
+- Wiring-majority sample (8 of 26 files): keep 5, transform 3, delete 0. Keeps are callback-as-output seams — controlled hooks whose callback is their only output, editor transactions, and persist seams guarding against lost edits — where mock-call assertions ARE the behaviour. Genuine transforms (a modal over a fully mocked hook, an event bridge with sixfold-repeated call counts, the forwarding tail of a controller hook) keep their scenario matrices and change assertion style to fake-recorded state.
 
 Sub-patterns metrics cannot see: security-contract attribute asserts, callback-as-output hooks, fakes recording observable frames/writes, reproduced-bug class asserts, and incidentally-RTL files stapling pure logic to a render tail. Verdicts belong per test block, not per file bucket.
 

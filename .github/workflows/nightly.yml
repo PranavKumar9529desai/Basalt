@@ -41,7 +41,7 @@ jobs:
           printf '# Second Note\n\nSecond fixture note.\n' > "$RUNNER_TEMP/smoke-vault/Second Note.md"
 
       # agent:dev has a 60s readiness wait; a cold cargo build inside the launch
-      # would outlast it. Build the addon here, then skip it at launch.
+      # would outlast it [hypothesis]. Build the addon here, then skip it at launch.
       - name: Build native addon
         run: bun run build:addon:debug
 
@@ -55,8 +55,8 @@ jobs:
           echo "BASALT_SKIP_ADDON_BUILD=1" >> "$GITHUB_ENV"
 
       # continue-on-error: agent:dev has a 60s readiness wait and a cold first
-      # paint can outlast it while the detached instance keeps coming up. The
-      # wait step below is the real readiness gate.
+      # paint can outlast it [hypothesis] while the detached instance keeps
+      # coming up. The wait step below is the real readiness gate.
       - name: Launch isolated dev instance
         continue-on-error: true
         run: bun run agent:dev --id nightly-smoke --source-vault "$RUNNER_TEMP/smoke-vault"
@@ -304,8 +304,8 @@ jobs:
               "- equivalent mutants labelled ignored (excluded from score): " + str(len(ignored)),
               "- survived mutants (follow-up test candidates): " + str(len(survived)),
           ]
-          lines += ["  - ignored " + e for e in ignored]
-          lines += ["  - survived " + e for e in survived]
+          # Step summary mirrors score.json counts+score only; the full
+          # per-mutant lists live in score.json in the uploaded artifact.
           summary = os.environ.get("GITHUB_STEP_SUMMARY")
           if summary:
               with open(summary, "a") as fh:
