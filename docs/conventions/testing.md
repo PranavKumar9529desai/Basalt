@@ -51,33 +51,55 @@ the import graph and crate graph: output is sorted and deduplicated.
 - **TypeScript:** a changed suite selects itself; a changed source
   selects its colocated suites (same directory, same stem or
   `stem.<suffix>`) and every suite whose import graph transitively
-  reaches it, so a shared helper expands to its importing suites.
+  reaches it, so a shared helper expands to its importing suites. A
+  changed test setup file (a `setup.*` file under a `test`/`tests`/
+  `_helpers` directory) selects its project's suites. A changed
+  fixture/corpus path selects every suite whose content references that
+  fixture path or its fixture directory (the real-tree adapter records
+  such references while reading suites, the same pass that builds the
+  import graph).
 - **Rust:** a changed `.rs`/`Cargo.toml` maps to its owning crate
   (longest crate-directory prefix in the workspace) plus that crate's
   direct dependents, and the selected crates run scoped as
   `cargo test -p <crate>` under the affected form's bounded limits and
-  timeout. A Rust path with no owning crate is unmapped (below).
+  timeout. A changed fixture under a crate's `tests/` directory likewise
+  selects its owning crate. A Rust path with no owning crate is unmapped
+  (below). **Hook split:** the pre-push hook passes `BASALT_DEFER_RUST=1`
+  (or `--defer-rust`), so the hook never runs cargo — it records the
+  deferred crates and the exact scoped `cargo test -p ...` command in
+  the selection summary instead. A direct `bun run test:affected`
+  outside the hook still runs the scoped Rust crates.
 - **Deletes:** a deleted suite never selects itself; a deleted source
   still maps to its surviving impacted suites.
 
 Zero impact is split in two, and the two never look alike:
 
-1. **`UNMAPPED_SOURCE_FILE` — failure.** A changed source that reaches
-   no suite (or a Rust path with no owning crate) fails selection
-   (exit 2), naming the unmapped path(s); no tests run. Exit 0 therefore
-   never means "a source change verified nothing".
+1. **`UNMAPPED_SOURCE_FILE` — failure.** A changed plain module source
+   that reaches no suite (or a Rust path with no owning crate) fails
+   selection (exit 2), naming the unmapped path(s); no tests run. Exit 0
+   therefore never means "a module source change verified nothing".
+   Declarations (`.d.ts`), generated files (`*.gen.*`, `*.generated.*`,
+   `generated/**`) and entrypoints (`main.*`, `src/main/index.*`,
+   `src/preload/index.*`, route `index.*`/`__root.*`) reaching no suite
+   are **non-fatal**: they are recorded as `nonFatalSourceFiles` in the
+   selection summary and never block a push. (A generated file a suite
+   does reach still selects that suite.)
 2. **`NO_IMPACTED_SUITES` — explicit success.** Nothing is unmapped
    but nothing is selected either (docs/config-only, a deleted suite
-   only, or an empty range): the run exits 0 with this diagnostic,
-   visibly distinct from a passing test run, and runs nothing.
+   only, an empty range, or only non-fatal sources): the run exits 0
+   with this diagnostic, visibly distinct from a passing test run, and
+   runs nothing. Fixture/corpus changes are not docs/config-only: they
+   select their consuming suites as above.
 
 Non-source, non-suite, non-Rust paths (docs, config) contribute no
 suites and are not unmapped. Malformed push input (including no
 merge-base for a new branch) is `SELECTION_FAILED`: exit 2, no throw.
 Every affected run persists a `selection` section in
 `.basalt/test-command/durations.json` — `changedPathCount`,
-`selectedSuiteCounts` per ecosystem (`typescript`, `rust`), and every
-diagnostic that fired — and prints one
+`selectedSuiteCounts` per ecosystem (`typescript`, `rust`), every
+diagnostic that fired, `nonFatalSourceFiles` when any were noted, and,
+under Rust deferral, `deferredRustCrates` plus the exact
+`deferredRustCommand` — and prints one
 `impact <changed> -> <suites>` line per mapping (`-> rust:<crates>`
 for Rust) so an unexpected selection can be explained without reading
 the selector.

@@ -26,10 +26,11 @@ export default defineConfig({
     // agents running suites at once swap-thrashed the laptop. 4 workers keeps
     // one suite fast with headroom for concurrent agents.
     maxWorkers: 4,
-    // Diagnostic-not-gated coverage (ticket 351): disabled by default so
-    // local bounded runs pay no instrumentation cost; the nightly coverage
-    // workflow opts in with --coverage per area. No coverage floor is set
-    // anywhere, so coverage can never fail a run or gate a merge.
+    // Diagnostic-not-gated coverage (ticket 351): disabled by default;
+    // the nightly coverage workflow opts in with --coverage per area.
+    // No instrumentation cost is paid by a default run [derived: coverage
+    // is disabled above]. No coverage floor is set anywhere [derived: no
+    // thresholds in this config], and coverage percentages are not gates.
     coverage: {
       enabled: false,
       provider: "v8",

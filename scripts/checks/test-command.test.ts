@@ -81,6 +81,7 @@ function runCli(
     "BASALT_TEST_LOG_DIR",
     "BASALT_TEST_RUNNER",
     "BASALT_TEST_TIMEOUT_MS",
+    "BASALT_DEFER_RUST",
   ]) {
     delete env[key];
   }
@@ -111,6 +112,9 @@ interface SummaryShape {
       readonly rust: number;
     };
     readonly diagnostics: readonly string[];
+    readonly nonFatalSourceFiles?: readonly string[];
+    readonly deferredRustCrates?: readonly string[];
+    readonly deferredRustCommand?: string;
   };
 }
 
@@ -365,6 +369,8 @@ function runAffectedFixture(
     readonly results?: RunnerOptions["results"];
     readonly timeoutMs?: number;
     readonly pushInput?: string;
+    readonly args?: readonly string[];
+    readonly env?: NodeJS.ProcessEnv;
   } = {},
 ) {
   const { runner, argsFile } = options.ecosystemResults
@@ -420,8 +426,10 @@ function runAffectedFixture(
       ...(options.timeoutMs
         ? ["--timeout-ms", String(options.timeoutMs)]
         : []),
+      ...(options.args ?? []),
     ],
     {
+      env: options.env,
       exe: wrapper,
       input:
         options.pushInput ??
@@ -646,6 +654,145 @@ describe("affected impact selection", () => {
       selectedSuiteCounts: { typescript: 0, rust: 0 },
       diagnostics: [DIAGNOSTICS.UNMAPPED_SOURCE_FILE],
     });
+  });
+
+  it("treats declarations, generated files and entrypoints as non-fatal when no suite reaches them", () => {
+    const changed = [
+      "src/vite-env.d.ts",
+      "src/routeTree.gen.ts",
+      "packages/platform/src/generated/types/Card.ts",
+      "packages/commands/src/command-ids.generated.ts",
+      "apps/desktop/src/renderer/main.tsx",
+      "apps/desktop/src/main/index.ts",
+    ];
+    const selection = selectImpactedSuites(changed, impactInputs());
+
+    expect(selection.unmappedSourceFiles).toEqual([]);
+    expect(selection.nonFatalSourceFiles).toEqual([...changed].sort());
+    expect(selection.selected).toEqual([]);
+  });
+
+  it("still selects suites when a generated file is reached by a suite", () => {
+    const selection = selectImpactedSuites(["src/foo.gen.ts"], {
+      testFiles: ["src/foo.test.ts"],
+      importsOf: { "src/foo.test.ts": ["src/foo.gen.ts"] },
+    });
+
+    expect(selection.selected).toEqual(["src/foo.test.ts"]);
+    expect(selection.unmappedSourceFiles).toEqual([]);
+    expect(selection.nonFatalSourceFiles).toEqual([]);
+  });
+
+  it("selects the project suites for a test setup file change", () => {
+    const selection = selectImpactedSuites(
+      ["apps/desktop/src/renderer/test/setup.ts"],
+      {
+        testFiles: [
+          "apps/desktop/src/renderer/a.test.ts",
+          "apps/desktop/src/renderer/b.test.tsx",
+          "packages/ui/src/c.test.ts",
+        ],
+        importsOf: {},
+      },
+    );
+
+    expect(selection.selected).toEqual([
+      "apps/desktop/src/renderer/a.test.ts",
+      "apps/desktop/src/renderer/b.test.tsx",
+    ]);
+    expect(selection.unmappedSourceFiles).toEqual([]);
+  });
+
+  it("selects suites referencing a changed fixture path or fixture directory", () => {
+    const inputs: ImpactInputs = {
+      ...impactInputs(),
+      referencesOf: {
+        "src/foo.test.ts": ["tests/fixtures/cases", "tests/fixtures/cases/one.md"],
+        "src/bar.test.ts": ["tests/fixtures/other.md"],
+      },
+    };
+
+    expect(
+      selectImpactedSuites(["tests/fixtures/cases/one.md"], inputs).selected,
+    ).toEqual(["src/foo.test.ts"]);
+    expect(
+      selectImpactedSuites(["tests/fixtures/cases/two.md"], inputs).selected,
+    ).toEqual(["src/foo.test.ts"]);
+    expect(
+      selectImpactedSuites(["tests/fixtures/other.md"], inputs).selected,
+    ).toEqual(["src/bar.test.ts"]);
+    expect(
+      selectImpactedSuites(["tests/fixtures/unreferenced.md"], inputs)
+        .unmappedSourceFiles,
+    ).toEqual([]);
+  });
+
+  it("selects the owning crate for a Rust fixture change under its tests directory", () => {
+    const selection = selectImpactedSuites(
+      ["crates/basalt-search/tests/fixtures/case.md"],
+      { crates: RUST_CRATES },
+    );
+
+    expect(selection.rustCrates).toEqual(["basalt-napi", "basalt-search"]);
+    expect(selection.unmappedSourceFiles).toEqual([]);
+  });
+
+  it("records non-fatal sources in the selection summary instead of failing", () => {
+    const dir = freshDir();
+    const { result, runnerArgs } = runAffectedFixture(
+      dir,
+      ["src/vite-env.d.ts"],
+      impactInputs(),
+    );
+
+    expect(result.status).toBe(0);
+    expect(runnerArgs).toEqual([]);
+    expect(readSummary(dir).selection).toEqual({
+      changedPathCount: 1,
+      selectedSuiteCounts: { typescript: 0, rust: 0 },
+      diagnostics: [DIAGNOSTICS.NO_IMPACTED_SUITES],
+      nonFatalSourceFiles: ["src/vite-env.d.ts"],
+    });
+  });
+
+  it("defers scoped Rust under --defer-rust and records the exact cargo command", () => {
+    const dir = freshDir();
+    const { result, runnerArgs } = runAffectedFixture(
+      dir,
+      ["crates/basalt-search/src/lib.rs"],
+      { crates: RUST_CRATES },
+      { args: ["--defer-rust"] },
+    );
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(DIAGNOSTICS.RUST_DEFERRED);
+    expect(result.stdout).toContain("cargo test -p basalt-napi -p basalt-search");
+    expect(runnerArgs).toEqual([]);
+    expect(readSummary(dir).selection).toEqual({
+      changedPathCount: 1,
+      selectedSuiteCounts: { typescript: 0, rust: 2 },
+      diagnostics: [DIAGNOSTICS.RUST_DEFERRED],
+      deferredRustCrates: ["basalt-napi", "basalt-search"],
+      deferredRustCommand: "cargo test -p basalt-napi -p basalt-search",
+    });
+  });
+
+  it("defers scoped Rust under BASALT_DEFER_RUST=1 for the hook", () => {
+    const dir = freshDir();
+    const { result, runnerArgs } = runAffectedFixture(
+      dir,
+      ["src/foo.ts", "crates/basalt-search/src/lib.rs"],
+      { ...impactInputs(), crates: RUST_CRATES },
+      { env: { BASALT_DEFER_RUST: "1" } },
+    );
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(DIAGNOSTICS.RUST_DEFERRED);
+    expect(runnerArgs).toEqual(["src/bar.test.ts", "src/foo.test.ts"]);
+    expect(readSummary(dir).selection?.deferredRustCrates).toEqual([
+      "basalt-napi",
+      "basalt-search",
+    ]);
   });
 
   it("keeps existing-range behaviour after an update push", () => {

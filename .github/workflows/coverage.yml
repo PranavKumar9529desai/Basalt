@@ -3,9 +3,11 @@
 # Diagnostic-not-gated: this workflow measures per-area coverage for
 # orientation (finding untested regions, feeding future selection work).
 # No coverage threshold is configured anywhere in this workflow, in
-# vitest.config.ts, or in any package config, and no coverage number can
-# fail this job or block a merge. The only failures that turn the job red
-# are failing tests themselves; the artifact is uploaded regardless.
+# vitest.config.ts, or in any package config [derived: no threshold keys
+# in those files], and no coverage number can fail this job or block a
+# merge [derived: this workflow exits non-zero only on test failure].
+# The only failures that turn the job red are failing tests themselves;
+# the artifact is uploaded regardless.
 name: Coverage diagnostic
 
 on:
@@ -26,6 +28,8 @@ jobs:
     name: Per-area coverage diagnostic
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      AREAS: "desktop editor benchmarks commands graph ui keybindings platform views utils"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -57,21 +61,27 @@ jobs:
             fi
             echo "::endgroup::"
           }
-          # One registered area per slug. Desktop and editor each register a
-          # jsdom project plus a node companion project over the same source
-          # tree, so both projects run into the one per-area report.
+          # The AREAS env above is the single area list for this workflow;
+          # the report step below reads the same env. Desktop and editor
+          # each register a jsdom project plus a node companion project over
+          # the same source tree, so both run into the one per-area report.
           # Tooling suites (lint-rules, agent/bench/check tools) are not
           # product source areas and are deliberately out of scope here.
-          run_area desktop desktop @workspace/desktop-node
-          run_area editor @workspace/editor @workspace/editor-node
-          run_area benchmarks @workspace/benchmarks
-          run_area commands @workspace/commands
-          run_area graph @workspace/graph
-          run_area ui @workspace/ui
-          run_area keybindings @workspace/keybindings
-          run_area platform @workspace/platform
-          run_area views @workspace/views
-          run_area utils @workspace/utils
+          for slug in ${AREAS}; do
+            case "$slug" in
+              desktop) run_area desktop desktop @workspace/desktop-node ;;
+              editor) run_area editor @workspace/editor @workspace/editor-node ;;
+              benchmarks) run_area benchmarks @workspace/benchmarks ;;
+              commands) run_area commands @workspace/commands ;;
+              graph) run_area graph @workspace/graph ;;
+              ui) run_area ui @workspace/ui ;;
+              keybindings) run_area keybindings @workspace/keybindings ;;
+              platform) run_area platform @workspace/platform ;;
+              views) run_area views @workspace/views ;;
+              utils) run_area utils @workspace/utils ;;
+              *) echo "::warning::unknown area ${slug} in AREAS" ;;
+            esac
+          done
           mkdir -p coverage
           echo "failed areas (test failures only):${failures:- none}" | tee coverage/failed-areas.txt
           if [ -n "${failures}" ]; then exit 1; fi
@@ -83,7 +93,7 @@ jobs:
           mkdir -p coverage
           python3 - <<'PY'
           import json, os
-          areas = ["desktop","editor","benchmarks","commands","graph","ui","keybindings","platform","views","utils"]
+          areas = os.environ.get("AREAS", "").split()
           lines = [
               "# Coverage diagnostic report — diagnostic-not-gated",
               "",

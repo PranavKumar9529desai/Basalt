@@ -86,7 +86,7 @@ jobs:
         if: always()
         run: |
           set +e
-          bun run agent:run scripts/agent/scenarios/smoke-note-lifecycle.ts --note "Smoke Note.md" --vault "$HOME/.local/share/basalt-dev/nightly-smoke/vault" --verdict "$RUNNER_TEMP/verdict/lifecycle.json" 2>&1 | tee "$RUNNER_TEMP/verdict/lifecycle.log"
+          bun run agent:run scripts/agent/scenarios/smoke-note-lifecycle.ts --note "Smoke Note.md" --verdict "$RUNNER_TEMP/verdict/lifecycle.json" 2>&1 | tee "$RUNNER_TEMP/verdict/lifecycle.log"
           echo "${PIPESTATUS[0]}" > "$RUNNER_TEMP/verdict/lifecycle.exit"
 
       # Negative control: a note that does not exist must fail with no reach.
@@ -106,90 +106,7 @@ jobs:
 
       - name: Merge verdict
         if: always()
-        run: |
-          python3 - "$RUNNER_TEMP/verdict" <<'PY'
-          import json, os, sys
-          from pathlib import Path
-
-          base = Path(sys.argv[1])
-          base.mkdir(parents=True, exist_ok=True)
-
-          def fragment(name):
-              path = base / name
-              try:
-                  return json.loads(path.read_text())
-              except Exception:
-                  return None
-
-          def exit_code(name):
-              path = base / name
-              try:
-                  return int(path.read_text().strip())
-              except Exception:
-                  return None
-
-          boot = fragment("boot.json")
-          lifecycle = fragment("lifecycle.json")
-          negative = fragment("negative.json")
-          boot_exit = exit_code("boot.exit")
-          lifecycle_exit = exit_code("lifecycle.exit")
-          negative_exit = exit_code("negative.exit")
-
-          boot_reach = (boot or {}).get("reach") or {}
-          life_reach = (lifecycle or {}).get("reach") or {}
-          neg_reach = (negative or {}).get("reach") or {}
-          negative_ok = (
-              negative_exit not in (None, 0)
-              and negative is not None
-              and negative.get("pass") is False
-              and neg_reach.get("openedNote") is False
-          )
-          passed = (
-              boot_exit == 0
-              and boot is not None
-              and boot.get("pass") is True
-              and boot_reach.get("booted") is True
-              and boot_reach.get("vaultOpen") is True
-              and lifecycle_exit == 0
-              and lifecycle is not None
-              and lifecycle.get("pass") is True
-              and life_reach.get("openedNote") is True
-              and life_reach.get("typed") is True
-              and life_reach.get("saved") is True
-              and life_reach.get("savedToDisk") is True
-              and negative_ok
-          )
-          verdict = {
-              "verdict": "pass" if passed else "fail",
-              "event": os.environ.get("GITHUB_EVENT_NAME", ""),
-              "sha": os.environ.get("GITHUB_SHA", ""),
-              "ref": os.environ.get("GITHUB_REF", ""),
-              "runId": os.environ.get("GITHUB_RUN_ID", ""),
-              "scenarios": {
-                  "smoke.boot": {"exit": boot_exit, "fragment": boot},
-                  "smoke.note-lifecycle": {"exit": lifecycle_exit, "fragment": lifecycle},
-                  "negative-control": {
-                      "expected": "fail (missing note, no reach)",
-                      "exit": negative_exit,
-                      "ok": negative_ok,
-                      "fragment": negative,
-                  },
-              },
-          }
-          (base / "verdict.json").write_text(json.dumps(verdict, indent=2) + "\n")
-          lines = [
-              "# Nightly smoke verdict: " + verdict["verdict"],
-              "",
-              "- smoke.boot exit: " + str(boot_exit),
-              "- smoke.note-lifecycle exit: " + str(lifecycle_exit),
-              "- negative control ok: " + str(negative_ok),
-          ]
-          summary = os.environ.get("GITHUB_STEP_SUMMARY")
-          if summary:
-              Path(summary).write_text("\n".join(lines) + "\n")
-          print(json.dumps(verdict, indent=2))
-          sys.exit(0 if passed else 1)
-          PY
+        run: python3 scripts/agent/merge-nightly-verdict.py "$RUNNER_TEMP/verdict"
 
       - name: Upload verdict artifact
         if: always()
@@ -430,20 +347,21 @@ jobs:
         run: cargo install cargo-mutants --locked
 
       # Scope is exactly basalt-task + basalt-parser (the grammar/task hot
-      # crates). Equivalent mutants are labelled in mutants.toml (exclude_re
-      # with a rationale comment per entry), never silently counted.
+      # crates). No mutation config file is carried: its exclude_re list was
+      # empty, so cargo-mutants defaults reproduce the same run. Equivalent
+      # mutants, when one is ever proven, are labelled in source instead.
       - name: Run scoped Rust mutation
         run: |
           mkdir -p "$RUNNER_TEMP/mutation-report"
           set +e
-          cargo mutants --config mutants.toml -p basalt-task -p basalt-parser --output "$RUNNER_TEMP/mutation-report/mutants.out" 2>&1 | tee "$RUNNER_TEMP/mutation-report/cargo-mutants.log"
+          cargo mutants -p basalt-task -p basalt-parser --output "$RUNNER_TEMP/mutation-report/mutants.out" 2>&1 | tee "$RUNNER_TEMP/mutation-report/cargo-mutants.log"
           echo "${PIPESTATUS[0]}" > "$RUNNER_TEMP/mutation-report/cargo-mutants.exit"
 
       - name: Write Rust score report
         if: always()
         run: |
           python3 - "$RUNNER_TEMP/mutation-report" <<'PY'
-          import json, os, re, sys
+          import json, os, sys
           from pathlib import Path
 
           out = Path(sys.argv[1])
@@ -469,13 +387,9 @@ jobs:
                   outcomes = json.loads(outcomes_path.read_text())
               except Exception:
                   outcomes = None
-          # Equivalent mutants are the exclude_re entries in mutants.toml
-          # (one quoted entry per line, each with a rationale comment above).
+          # No mutation config file is carried (its exclude_re list was
+          # empty), so no equivalent mutants are labelled by config here.
           labelled_equivalent = 0
-          toml_path = Path("mutants.toml")
-          if toml_path.exists():
-              text = toml_path.read_text()
-              labelled_equivalent = len(re.findall(r'(?m)^\s*"[^"]+"\s*,?\s*$', text))
           exit_path = out / "cargo-mutants.exit"
           mutants_exit = exit_path.read_text().strip() if exit_path.exists() else "missing"
           tested = len(caught) + len(missed) + len(timeouts)
@@ -500,7 +414,7 @@ jobs:
               + " / missed " + str(len(missed)) + " / timeout " + str(len(timeouts))
               + " / unviable " + str(len(unviable)) + " (diagnostic, no gate)",
               "",
-              "- equivalent mutants labelled in mutants.toml exclude_re: " + str(labelled_equivalent),
+              "- equivalent mutants labelled by config: " + str(labelled_equivalent),
               "- missed mutants are surviving-mutant findings for follow-up test issues, not a gate failure.",
           ]
           lines += ["  - missed " + m for m in missed[:200]]
@@ -523,11 +437,13 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  # Durations trend (#353). Diagnostic only: the full-suite step below is
-  # the durations source (test-command persists durations.json even when
-  # the suite fails, and the trend/upload steps run with if: always()).
-  # A tolerance breach in the trend report is a WARNING line, never a gate
-  # failure; the trend script exits 0 on a breach. The committed baseline
+  # Durations trend (#353). Diagnostic only and must never gate-fail: the
+  # full-suite step is the durations source (test-command persists
+  # durations.json even when the suite fails, and the trend/upload steps
+  # run with if: always()). A missing durations.json is a WARNING report
+  # with exit 0 from the trend script (and only a warning on upload), never
+  # a failed step. A tolerance breach is likewise a WARNING, never a gate
+  # failure. The committed baseline
   # (docs/research/test-durations-baseline.json) moves only by reviewed
   # change via an explicit --update-baseline run, never by bot commit.
   durations-trend:
@@ -547,13 +463,18 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Run full test suite for durations
+        continue-on-error: true
         run: bun run test:full
 
       - name: Compare durations against baseline
         if: always()
         run: |
           mkdir -p "$RUNNER_TEMP/durations-trend"
-          cp .basalt/test-command/durations.json "$RUNNER_TEMP/durations-trend/durations.json"
+          if [ -f .basalt/test-command/durations.json ]; then
+            cp .basalt/test-command/durations.json "$RUNNER_TEMP/durations-trend/durations.json"
+          else
+            echo "::warning::durations.json missing; trend report will record a warning and exit 0"
+          fi
           bun scripts/bench/test-durations-trend.ts --baseline docs/research/test-durations-baseline.json --current .basalt/test-command/durations.json --out "$RUNNER_TEMP/durations-trend"
           if [ -f "$RUNNER_TEMP/durations-trend/trend.md" ] && [ -n "$GITHUB_STEP_SUMMARY" ]; then
             cat "$RUNNER_TEMP/durations-trend/trend.md" >> "$GITHUB_STEP_SUMMARY"
@@ -565,5 +486,5 @@ jobs:
         with:
           name: nightly-test-durations-trend-${{ github.sha }}
           path: ${{ runner.temp }}/durations-trend/
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30

@@ -181,6 +181,32 @@ describe("test durations trend", () => {
     expect(updated.form).toBe("full");
   });
 
+  it("warns and exits 0 with a report when the current durations file is missing", () => {
+    const dir = freshDir("durations-trend-missing-");
+    const baselinePath = writeSummary(dir, "baseline.json", BASELINE);
+    const out = join(dir, "out");
+
+    const result = trendCli([
+      "--baseline", baselinePath,
+      "--current", join(dir, "absent.json"),
+      "--out", out,
+    ]);
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("WARNING");
+    expect(readFileSync(join(out, "trend.md"), "utf8")).toContain("WARNING");
+    const report = JSON.parse(readFileSync(join(out, "trend.json"), "utf8")) as {
+      warnings: readonly string[];
+    };
+    expect(report.warnings.join("\n")).toContain("WARNING");
+  });
+
+  it("rejects the removed --tolerance-percent flag", () => {
+    const result = trendCli(["--tolerance-percent", "5"]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("unknown flag");
+  });
+
   it("rejects a malformed summary with exit 1 and writes no report", () => {
     const dir = freshDir("durations-trend-malformed-");
     const baselinePath = writeSummary(dir, "baseline.json", BASELINE);

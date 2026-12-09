@@ -24,6 +24,7 @@
  */
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 export const DIAGNOSTICS = {
   NEW_DOM_TEST: "TEST_SCOPE_NEW_DOM",
@@ -161,4 +162,9 @@ function main(argv) {
   return 0;
 }
 
-if (import.meta.main) process.exit(main(process.argv.slice(2)));
+// Version-proof main check: import.meta.main is absent on Node versions
+// without it, which would silently skip the gate. Compare argv[1] instead.
+const isMain =
+  process.argv[1] !== undefined &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) process.exit(main(process.argv.slice(2)));
