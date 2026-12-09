@@ -307,7 +307,7 @@ export function PropertyCell({
             <Select.Value placeholder={column.name} />
             <Select.Icon />
           </Select.Trigger>
-          <Select.Content>
+          <Select.Content onKeyDownCapture={handleTab}>
             <Select.List>
               {valueOptions.values.map((option) => (
                 <Select.Item key={option.value} value={option.value}>

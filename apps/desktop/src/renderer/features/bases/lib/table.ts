@@ -1,4 +1,4 @@
-import { basename, isBasePath, isMarkdownPath } from "@workspace/utils";
+import { isBasePath, isMarkdownPath } from "@workspace/utils";
 import type {
   BaseLayoutDefinition,
   BaseLayoutId,
@@ -10,6 +10,7 @@ import type {
   FilterNode,
 } from "../types";
 import { formatCell } from "./formatCell";
+import { rowKey } from "./rowIdentity";
 
 export interface BuiltinPropertyMeta {
   id: string;
@@ -352,24 +353,35 @@ export function isEditableNotePath(path: string): boolean {
   return isMarkdownPath(path) && !isBasePath(path);
 }
 
-/** Merge persisted child-name `manual_order` with the current visible rows. */
+/** Merge persisted row-key `manual_order` with the current visible rows. */
 export function resolveManualPathOrder(
   visibleRows: readonly BaseRow[],
   savedManualOrder?: readonly string[],
 ): string[] {
   if (!savedManualOrder?.length) {
-    return visibleRows.map((row) => row.path);
+    return visibleRows.map((row) => rowKey(row));
   }
-  const byName = new Map(visibleRows.map((row) => [basename(row.path), row.path]));
-  const ordered = savedManualOrder
-    .map((name) => byName.get(name))
-    .filter((path): path is string => Boolean(path));
+  const byKey = new Map<string, BaseRow>();
   for (const row of visibleRows) {
-    if (!ordered.includes(row.path)) {
-      ordered.push(row.path);
+    if (!byKey.has(rowKey(row))) byKey.set(rowKey(row), row);
+    if (!byKey.has(row.path)) byKey.set(row.path, row);
+  }
+  const seen = new Set<BaseRow>();
+  const ordered: BaseRow[] = [];
+  for (const entry of savedManualOrder) {
+    const row = byKey.get(entry);
+    if (row && !seen.has(row)) {
+      seen.add(row);
+      ordered.push(row);
     }
   }
-  return ordered;
+  for (const row of visibleRows) {
+    if (!seen.has(row)) {
+      seen.add(row);
+      ordered.push(row);
+    }
+  }
+  return ordered.map((row) => rowKey(row));
 }
 
 /** Export the current result as CSV: header row, then one row per result row. */

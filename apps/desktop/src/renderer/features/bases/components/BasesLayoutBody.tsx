@@ -3,6 +3,7 @@ import { folderPathFromUri, isFolderUri } from "@workspace/utils";
 import type { PropertyEditorActions } from "../hooks/usePropertyEditor";
 import { getLayoutDefinition } from "../lib/table";
 import type {
+  BaseCellValue,
   BaseColumn,
   BaseLayoutDefinition,
   BaseLayoutId,
@@ -41,7 +42,7 @@ export interface BaseLayoutRenderContext {
   onRowClick: (row: BaseRow, event?: ReactMouseEvent) => void;
   editor: PropertyEditorActions;
   onToggleTableRowSelection: (path: string, shiftKey: boolean) => void;
-  onDropToGroup: (rowId: string, groupValue: string) => void;
+  onDropToGroup: (rowId: string, groupValue: BaseCellValue | null) => void;
   onSortChange: (nextSort: BaseSort[]) => void;
   onResizeColumn: (columnId: string, width: number) => void;
   onManualReorder: (nextPaths: string[]) => void;

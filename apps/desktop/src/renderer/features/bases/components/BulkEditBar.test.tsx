@@ -15,7 +15,7 @@ import type {
 } from "../lib/commands";
 import {
   usePropertyEditor,
-  type PropertyApplyArgs,
+  type PropertyApplyRequest,
   type PropertyApplyResult,
 } from "../hooks/usePropertyEditor";
 import { deriveValueOptions } from "../lib/valueOptions";
@@ -113,13 +113,19 @@ function makeRows(): BaseRow[] {
 }
 
 interface Harness {
-  applyCalls: PropertyApplyArgs[];
+  applyCalls: PropertyApplyRequest[];
   notices: string[];
   cleared: number;
 }
 
+function appliedKeysFor(args: PropertyApplyRequest): string[] {
+  return "edits" in args
+    ? args.edits.map((entry) => entry.rowKey)
+    : [...args.rowKeys];
+}
+
 function renderBar(
-  applyImpl: (args: PropertyApplyArgs) => Promise<PropertyApplyResult>,
+  applyImpl: (args: PropertyApplyRequest) => Promise<PropertyApplyResult>,
   selectedRowKeys: readonly string[] = [FILE_KEY, TASK_KEY],
   rows: BaseRow[] = makeRows(),
 ) {
@@ -204,7 +210,7 @@ describe("BulkEditBar mark done", () => {
 describe("BulkEditBar typed operations", () => {
   it("sets status from the closed value options for a task selection", async () => {
     const harness = renderBar(
-      async (args) => ({ applied: [...args.rowKeys], rejected: [] }),
+      async (args) => ({ applied: appliedKeysFor(args), rejected: [] }),
       [TASK_KEY],
     );
 
@@ -221,7 +227,7 @@ describe("BulkEditBar typed operations", () => {
 
   it("adds a tag with suggestions from the shared value options", async () => {
     const harness = renderBar(
-      async (args) => ({ applied: [...args.rowKeys], rejected: [] }),
+      async (args) => ({ applied: appliedKeysFor(args), rejected: [] }),
       [FILE_KEY],
     );
 
@@ -248,7 +254,7 @@ describe("BulkEditBar typed operations", () => {
   it("suggests vault-wide tags ahead of visible-row values in the bulk tag input", async () => {
     autocompleteTagsMock.mockResolvedValue({ ok: true, value: ["#vault-only", "home"] });
     renderBar(
-      async (args) => ({ applied: [...args.rowKeys], rejected: [] }),
+      async (args) => ({ applied: appliedKeysFor(args), rejected: [] }),
       [FILE_KEY],
     );
 
@@ -268,9 +274,9 @@ describe("BulkEditBar typed operations", () => {
     expect(autocompleteTagsMock).toHaveBeenCalledWith({ prefix: "va" });
   });
 
-  it("shifts due dates per row and skips rows without a due date", async () => {
+  it("shifts due dates per row in one apply and skips rows without a due date", async () => {
     const harness = renderBar(
-      async (args) => ({ applied: [...args.rowKeys], rejected: [] }),
+      async (args) => ({ applied: appliedKeysFor(args), rejected: [] }),
       [FILE_KEY, TASK_KEY, TASK2_KEY],
     );
 
@@ -281,16 +287,19 @@ describe("BulkEditBar typed operations", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
 
-    await waitFor(() => expect(harness.applyCalls).toHaveLength(2));
+    await waitFor(() => expect(harness.applyCalls).toHaveLength(1));
     expect(harness.applyCalls[0]).toEqual({
       propertyId: "due",
-      rowKeys: [FILE_KEY],
-      edit: { kind: "set", value: { type: "date", value: "2026-01-17" } },
-    });
-    expect(harness.applyCalls[1]).toEqual({
-      propertyId: "due",
-      rowKeys: [TASK_KEY],
-      edit: { kind: "set", value: { type: "date", value: "2026-01-19" } },
+      edits: [
+        {
+          rowKey: FILE_KEY,
+          edit: { kind: "set", value: { type: "date", value: "2026-01-17" } },
+        },
+        {
+          rowKey: TASK_KEY,
+          edit: { kind: "set", value: { type: "date", value: "2026-01-19" } },
+        },
+      ],
     });
     expect(
       (await screen.findAllByText(/no due date to shift/)).length,
@@ -302,7 +311,7 @@ describe("BulkEditBar typed operations", () => {
 
   it("clears the property on every selected row", async () => {
     const harness = renderBar(
-      async (args) => ({ applied: [...args.rowKeys], rejected: [] }),
+      async (args) => ({ applied: appliedKeysFor(args), rejected: [] }),
       [FILE_KEY],
     );
 
@@ -310,7 +319,11 @@ describe("BulkEditBar typed operations", () => {
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
 
     await waitFor(() => expect(harness.applyCalls).toHaveLength(1));
-    expect(harness.applyCalls[0]?.edit).toEqual({ kind: "clear" });
+    expect(harness.applyCalls[0]).toEqual({
+      propertyId: "status",
+      rowKeys: [FILE_KEY],
+      edit: { kind: "clear" },
+    });
   });
 });
 
@@ -529,6 +542,133 @@ describe("BulkEditBar undo integration", () => {
       op: "set",
       value: { type: "text", value: "blocked" },
     });
+    expect(screen.getByText("no-undo")).toBeInTheDocument();
+  });
+
+  it("shifts multiple due dates in one transport call as one undo step", async () => {
+    installViewServices({
+      getOpenTabPaths: () => new Set<string>(),
+      flushNoteIfDirty: vi.fn().mockResolvedValue(undefined),
+      reloadNote: vi.fn(),
+      emitLifecycleEvent: vi.fn(),
+    } as unknown as ViewServices);
+    mutateBasePropertiesMock.mockReset();
+    const rows = makeRows();
+    const previousDue = new Map<string, string>([
+      [FILE_KEY, "2026-01-10"],
+      [TASK_KEY, "2026-01-12"],
+    ]);
+    mutateBasePropertiesMock.mockImplementation(
+      async ({ mutations }: { mutations: NotePropertyMutation[] }) => ({
+        applied: mutations.length,
+        undoEntries: mutations.map((mutation): PropertyUndoPayload => ({
+          path: mutation.path,
+          rowId: mutation.rowId ?? undefined,
+          expectedLine: mutation.expectedLine ?? undefined,
+          key: mutation.property,
+          previousValue: {
+            type: "date",
+            value: previousDue.get(mutation.rowId ?? mutation.path) ?? "",
+          },
+          newValue: mutation.op.op === "set" ? mutation.op.value : null,
+        })),
+        bodyTagsReadOnly: [],
+        skipped: [],
+      }),
+    );
+
+    function ShiftHarness() {
+      const [snapshot, setSnapshot] = useState(rows);
+      const editor = usePropertyEditor({
+        rows: snapshot,
+        onRefresh: async () => {
+          setSnapshot((current) =>
+            current.map((row) => {
+              const key = row.row_id ?? row.path;
+              if (key === FILE_KEY) {
+                return {
+                  ...row,
+                  cells: {
+                    ...row.cells,
+                    due: { type: "date" as const, value: "2026-01-17" },
+                  },
+                };
+              }
+              if (key === TASK_KEY) {
+                return {
+                  ...row,
+                  cells: {
+                    ...row.cells,
+                    due: { type: "date" as const, value: "2026-01-19" },
+                  },
+                };
+              }
+              return row;
+            }),
+          );
+        },
+      });
+      return (
+        <>
+          <BulkEditBar
+            selectedRowKeys={[FILE_KEY, TASK_KEY]}
+            rows={snapshot}
+            columns={COLUMNS}
+            apply={editor.apply}
+            optionsFor={editor.options}
+            onClearSelection={() => undefined}
+          />
+          <Button type="button" onClick={() => void editor.undo()}>
+            Undo bulk
+          </Button>
+          <span>{editor.canUndo ? "can-undo" : "no-undo"}</span>
+        </>
+      );
+    }
+
+    render(<ShiftHarness />);
+    await pickOption("Bulk edit property", "Due");
+    await pickOption("Bulk edit operation", "Shift due date");
+    fireEvent.change(screen.getByLabelText("Bulk edit days"), {
+      target: { value: "7" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+
+    await waitFor(() =>
+      expect(mutateBasePropertiesMock.mock.calls).toHaveLength(1),
+    );
+    const shiftCall = mutateBasePropertiesMock.mock.calls[0]?.[0] as {
+      mutations: NotePropertyMutation[];
+    };
+    expect(shiftCall.mutations).toEqual([
+      {
+        path: "notes/plan.md",
+        rowId: FILE_KEY,
+        expectedLine: undefined,
+        property: "due",
+        op: { op: "set", value: { type: "date", value: "2026-01-17" } },
+      },
+      {
+        path: "notes/plan.md",
+        rowId: TASK_KEY,
+        expectedLine: "Write the spec",
+        property: "due",
+        op: { op: "set", value: { type: "date", value: "2026-01-19" } },
+      },
+    ]);
+    expect(screen.getByText("can-undo")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo bulk" }));
+    await waitFor(() =>
+      expect(mutateBasePropertiesMock.mock.calls).toHaveLength(2),
+    );
+    const undoCall = mutateBasePropertiesMock.mock.calls[1]?.[0] as {
+      mutations: NotePropertyMutation[];
+    };
+    expect(undoCall.mutations.map((mutation) => mutation.op)).toEqual([
+      { op: "set", value: { type: "date", value: "2026-01-12" } },
+      { op: "set", value: { type: "date", value: "2026-01-10" } },
+    ]);
     expect(screen.getByText("no-undo")).toBeInTheDocument();
   });
 });

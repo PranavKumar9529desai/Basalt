@@ -4,16 +4,16 @@ import { Button } from "@workspace/ui/components/ui/button";
 import type { PropertyEdit } from "../hooks/usePropertyEditor";
 import { formatCell, isMutableProperty } from "../lib/formatCell";
 import { pathFromRowId, rowKey } from "../lib/rowIdentity";
-import type { BaseGroup, BaseRow, BaseResult } from "../types";
+import type { BaseCellValue, BaseGroup, BaseRow, BaseResult } from "../types";
 import { useNoteActions } from "../hooks/useNoteActions";
 
 export const ROW_PATH_DRAG_TYPE = "text/basalt-row-path";
 
-export type GroupDropHandler = (rowId: string, groupValue: string) => void;
+export type GroupDropHandler = (rowId: string, groupValue: BaseCellValue | null) => void;
 
-/** Typed value text for a group; the null group maps to "" (clear). */
-export function groupDropValue(group: BaseGroup): string {
-  return formatCell(group.key);
+/** Typed key value carried by a group drop. */
+export function groupDropValue(group: BaseGroup): BaseCellValue {
+  return group.key;
 }
 
 export type GroupDropAction =
@@ -21,11 +21,11 @@ export type GroupDropAction =
   | { kind: "move-to-folder"; path: string; folderValue: string }
   | { kind: "notice"; message: string };
 
-/** Resolve a group drop to the typed write it performs; `groupValue` is the formatted group key value (the empty group maps to ""). */
+/** Resolve a group drop to the typed write it performs for the group's key value. */
 export function resolveGroupDrop(
   groupByProp: string | null,
   rowId: string,
-  groupValue: string,
+  groupValue: BaseCellValue | null,
 ): GroupDropAction | null {
   if (!groupByProp) return null;
   const path = pathFromRowId(rowId);
@@ -36,17 +36,22 @@ export function resolveGroupDrop(
           message:
             "Tasks cannot be moved into a folder from a group drop; move the containing note instead.",
         }
-      : { kind: "move-to-folder", path, folderValue: groupValue };
+      : {
+          kind: "move-to-folder",
+          path,
+          folderValue: groupValue ? formatCell(groupValue) : "",
+        };
   }
   if (!isMutableProperty(groupByProp)) return null;
+  const isEmptyGroup =
+    !groupValue ||
+    groupValue.type === "null" ||
+    (groupValue.type === "text" && groupValue.value === "");
   return {
     kind: "apply",
     propertyId: groupByProp,
     rowId,
-    edit:
-      groupValue === ""
-        ? { kind: "clear" }
-        : { kind: "set", value: { type: "text", value: groupValue } },
+    edit: isEmptyGroup ? { kind: "clear" } : { kind: "set", value: groupValue },
   };
 }
 
@@ -56,7 +61,7 @@ export function startRowDrag(event: ReactDragEvent, row: BaseRow): void {
 }
 
 export function groupDropProps(
-  groupValue: string,
+  groupValue: BaseCellValue | null,
   onDropToGroup: GroupDropHandler,
 ): { onDragOver: (event: ReactDragEvent) => void; onDrop: (event: ReactDragEvent) => void } {
   return {
@@ -119,7 +124,7 @@ export function KanbanBody({
               data-kanban-column={column.id}
               className="flex w-[300px] shrink-0 flex-col gap-2 rounded-lg bg-[var(--sat-surface-3)] p-2"
               {...(onDropToGroup
-                ? groupDropProps(group ? groupDropValue(group) : "", onDropToGroup)
+                ? groupDropProps(group ? groupDropValue(group) : null, onDropToGroup)
                 : {})}
             >
               {rows.map((row) => (

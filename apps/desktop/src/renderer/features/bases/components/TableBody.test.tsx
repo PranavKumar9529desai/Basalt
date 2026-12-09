@@ -277,12 +277,12 @@ describe("TableBody column alignment and interactions", () => {
 
     const doneHeader = container.querySelector('[data-base-group="string:done"]')!;
     fireEvent.drop(doneHeader, { dataTransfer });
-    expect(onDropToGroup).toHaveBeenCalledWith("notes/a.md", "done");
+    expect(onDropToGroup).toHaveBeenCalledWith("notes/a.md", { type: "text", value: "done" });
     expect(onDropToGroup).not.toHaveBeenCalledWith("notes/a.md", "string:done");
 
     const emptyHeader = container.querySelector('[data-base-group="null:"]')!;
     fireEvent.drop(emptyHeader, { dataTransfer });
-    expect(onDropToGroup).toHaveBeenCalledWith("notes/a.md", "");
+    expect(onDropToGroup).toHaveBeenCalledWith("notes/a.md", { type: "null" });
   });
 
   it("opens a closed canonical picker for task-row status instead of a text input", async () => {

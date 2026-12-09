@@ -31,7 +31,10 @@ const TAGS_COLUMN: BaseColumn = { id: "file.tags", name: "Tags", kind: "list" };
 function renderEditing(
   column: BaseColumn,
   row: Pick<BaseRow, "cells">,
-  props: { valueOptions?: PropertyCellProps["valueOptions"] } = {},
+  props: {
+    valueOptions?: PropertyCellProps["valueOptions"];
+    onTabMove?: PropertyCellProps["onTabMove"];
+  } = {},
 ) {
   const onMutate = vi.fn().mockResolvedValue(undefined);
   const onCancelEdit = vi.fn();
@@ -45,6 +48,7 @@ function renderEditing(
       onMutate={onMutate}
       onCancelEdit={onCancelEdit}
       valueOptions={props.valueOptions}
+      onTabMove={props.onTabMove}
     />,
   );
   return { onMutate, onCancelEdit };
@@ -190,5 +194,72 @@ describe("PropertyCell vault tag suggestions", () => {
         )
       : [];
     expect(values).toEqual(["home"]);
+  });
+
+  it("logs a failed vault tag lookup once and falls back to no suggestions", async () => {
+    autocompleteTagsMock.mockRejectedValue(new Error("host unavailable"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    try {
+      vi.resetModules();
+      const { fetchVaultTagValues } = await import("../lib/valueOptions");
+      await expect(fetchVaultTagValues("wo")).resolves.toEqual([]);
+      await expect(fetchVaultTagValues("wo")).resolves.toEqual([]);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining("Vault tag lookup failed"),
+        expect.any(Error),
+      );
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});
+
+describe("PropertyCell select Tab", () => {
+  const STATUS_COLUMN: BaseColumn = { id: "status", name: "Status", kind: "text" };
+  const selectOptions: PropertyCellProps["valueOptions"] = {
+    editorKind: "select",
+    freeText: false,
+    values: [
+      { value: "todo", label: "todo" },
+      { value: "done", label: "done" },
+    ],
+  };
+
+  it("commits the current value and moves on Tab from the open popup", async () => {
+    const onTabMove = vi.fn();
+    const { onMutate } = renderEditing(
+      STATUS_COLUMN,
+      { cells: { status: { type: "text", value: "todo" } } },
+      { valueOptions: selectOptions, onTabMove },
+    );
+
+    const option = await screen.findByRole("option", { name: "done" });
+    fireEvent.keyDown(option, { key: "Tab" });
+
+    expect(onMutate).toHaveBeenCalledWith({
+      op: "set",
+      value: { type: "text", value: "todo" },
+    });
+    expect(onTabMove).toHaveBeenCalledTimes(1);
+    expect(onTabMove).toHaveBeenCalledWith(1);
+  });
+
+  it("moves backwards on Shift+Tab from the open popup", async () => {
+    const onTabMove = vi.fn();
+    const { onMutate } = renderEditing(
+      STATUS_COLUMN,
+      { cells: { status: { type: "text", value: "todo" } } },
+      { valueOptions: selectOptions, onTabMove },
+    );
+
+    const option = await screen.findByRole("option", { name: "done" });
+    fireEvent.keyDown(option, { key: "Tab", shiftKey: true });
+
+    expect(onMutate).toHaveBeenCalledWith({
+      op: "set",
+      value: { type: "text", value: "todo" },
+    });
+    expect(onTabMove).toHaveBeenCalledWith(-1);
   });
 });
