@@ -41,6 +41,7 @@ export const DIAGNOSTICS = {
   RUN_FAILED: "RUN_FAILED",
   RUN_OK: "RUN_OK",
   NO_IMPACTED_SUITES: "NO_IMPACTED_SUITES",
+  RUST_DEFERRED: "RUST_DEFERRED",
   UNMAPPED_SOURCE_FILE: "UNMAPPED_SOURCE_FILE",
   SELECTION_FAILED: "SELECTION_FAILED",
 } as const;
@@ -49,6 +50,8 @@ export const BOUNDED_COMMAND = "bun run test:bounded";
 export const INTEGRATION_REF = "feat/test-infra-programme";
 export const FULL_OPT_IN = "--opt-in";
 export const FULL_OPT_IN_ENV = "BASALT_FULL_SUITE_OPT_IN";
+export const DEFER_RUST_FLAG = "--defer-rust";
+export const DEFER_RUST_ENV = "BASALT_DEFER_RUST";
 
 export const DEFAULT_LOG_DIR = join(ROOT, ".basalt", "test-command");
 export const LOG_FILE = "latest.log";
@@ -97,6 +100,8 @@ export interface RustCrate {
 export interface ImpactInputs {
   readonly testFiles?: readonly string[];
   readonly importsOf?: Readonly<Record<string, readonly string[]>>;
+  /** Fixture/corpus paths or directories each suite's content references. */
+  readonly referencesOf?: Readonly<Record<string, readonly string[]>>;
   readonly crates?: readonly RustCrate[];
   readonly deletedFiles?: readonly string[];
 }
@@ -115,6 +120,8 @@ export interface ImpactSelection {
   readonly selected: readonly string[];
   readonly rustCrates: readonly string[];
   readonly unmappedSourceFiles: readonly string[];
+  /** Declarations, generated files and entrypoints reaching no suite: noted, never fatal. */
+  readonly nonFatalSourceFiles: readonly string[];
   readonly impacts: readonly ChangedImpact[];
   readonly rustImpacts: readonly RustImpact[];
 }
@@ -176,6 +183,133 @@ function stemOf(file: string): string {
   return base.replace(/\.(?:test|spec)\.[^.]+$/, "").replace(/\.[^.]+$/, "");
 }
 
+function baseOf(file: string): string {
+  return file.slice(file.lastIndexOf("/") + 1);
+}
+
+/** Declarations, generated outputs and application entrypoints reach no
+ * suite by design; they are noted in the summary, never unmapped-fatal. */
+function isNonFatalSourceFile(file: string): boolean {
+  const base = baseOf(file);
+  if (/\.d\.(?:ts|mts|cts)$/.test(base)) return true;
+  if (/\.(?:gen|generated)\.[^/]+$/.test(base)) return true;
+  if (/(^|\/)generated\//.test(file)) return true;
+  if (/^main\.(?:ts|tsx|mts|js|jsx|mjs|cjs)$/.test(base)) return true;
+  if (/(^|\/)src\/main\/index\.[^/]+$/.test(file)) return true;
+  if (/(^|\/)src\/preload\/index\.[^/]+$/.test(file)) return true;
+  if (/(^|\/)routes\/(?:index|__root)\.[^/]+$/.test(file)) return true;
+  return false;
+}
+
+function isFixtureLike(file: string): boolean {
+  return /(^|\/)((?:fixtures?|corpus))(?:\/|$)/.test(file);
+}
+
+function isTestSetupFile(file: string): boolean {
+  return (
+    /(^|\/)((?:test|tests|_helpers))(?:\/|$)/.test(file) &&
+    /^setup(?:\.[^/]+)?\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test(baseOf(file))
+  );
+}
+
+/** Owning project prefix: apps/<app>, packages/<pkg>, scripts/<area>. */
+function projectPrefixOf(file: string): string {
+  const parts = file.split("/");
+  if (parts.length > 2 && parts[0] && parts[1])
+    return parts[0] + "/" + parts[1];
+  return parts[0] ?? "";
+}
+
+interface TsImpactContext {
+  readonly candidates: ReadonlySet<string>;
+  readonly reachableByTest: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly referencesByTest: ReadonlyMap<string, readonly string[]>;
+  readonly deleted: ReadonlySet<string>;
+}
+
+/** TypeScript impact for one changed file: itself, colocated and import-
+ * reaching suites, setup-file project suites, and fixture references. */
+function tsSuitesForChangedFile(
+  file: string,
+  ctx: TsImpactContext,
+): Set<string> {
+  const suites = new Set<string>();
+  if (TEST_FILE_PATTERN.test(file)) {
+    suites.add(file);
+    return suites;
+  }
+  if (isSourceFile(file)) {
+    const stem = stemOf(file);
+    for (const test of ctx.candidates) {
+      if (dirOf(test) !== dirOf(file)) continue;
+      const testStem = stemOf(test);
+      if (testStem === stem || testStem.startsWith(stem + "."))
+        suites.add(test);
+    }
+    for (const [test, reachable] of ctx.reachableByTest) {
+      if (reachable.has(file)) suites.add(test);
+    }
+  }
+  if (isTestSetupFile(file)) {
+    const prefix = projectPrefixOf(file);
+    if (prefix) {
+      for (const test of ctx.candidates) {
+        if (test === prefix || test.startsWith(prefix + "/")) suites.add(test);
+      }
+    }
+  }
+  if (isFixtureLike(file)) {
+    for (const [test, refs] of ctx.referencesByTest) {
+      if (ctx.deleted.has(test) || !ctx.candidates.has(test)) continue;
+      for (const ref of refs) {
+        const clean = ref.replace(/\/+$/, "");
+        const isDirRef = !baseOf(clean).includes(".");
+        if (clean === file || (isDirRef && file.startsWith(clean + "/"))) {
+          suites.add(test);
+          break;
+        }
+      }
+    }
+  }
+  return suites;
+}
+
+/** Rust impact for one changed file, or undefined when not Rust-owned. */
+function rustCratesForChangedFile(
+  file: string,
+  crates: readonly { name: string; dir: string }[],
+  directDependents: ReadonlyMap<string, ReadonlySet<string>>,
+): string[] | undefined {
+  const rustOwned = isRustFile(file);
+  let owning: { name: string; dir: string } | undefined;
+  for (const crate of crates) {
+    if (!crate.dir) continue;
+    if (file === crate.dir || file.startsWith(crate.dir + "/")) {
+      if (!owning || crate.dir.length > owning.dir.length) owning = crate;
+    }
+  }
+  const fixtureOwned =
+    owning && isFixtureLike(file) && /(^|\/)tests(?:\/|$)/.test(file);
+  if (!rustOwned && !fixtureOwned) return undefined;
+  if (!owning) return [];
+  return [
+    ...new Set([owning.name, ...(directDependents.get(owning.name) ?? [])]),
+  ].sort();
+}
+
+/** Unmapped bookkeeping: fatal only for plain module sources (or Rust
+ * files with no crate) reaching no suite. */
+function isUnmappedFatal(
+  file: string,
+  suites: ReadonlySet<string>,
+  rustCrates: readonly string[] | undefined,
+  deleted: ReadonlySet<string>,
+): boolean {
+  if (deleted.has(file) || suites.size > 0) return false;
+  if (rustCrates !== undefined) return rustCrates.length === 0;
+  return isSourceFile(file) && !isNonFatalSourceFile(file);
+}
+
 /**
  * Pure impact core: a changed suite selects itself, a changed source selects
  * its colocated suites (same directory, same module stem) and every suite
@@ -192,21 +326,27 @@ export function selectImpactedSuites(
     ),
   ].sort();
   const importsOf = new Map<string, string[]>();
-  for (const [file, imports] of Object.entries(inputs.importsOf ?? {})) {
+  for (const [file, imports] of Object.entries(inputs.importsOf ?? {}))
     importsOf.set(normalizeRepoPath(file), imports.map(normalizeRepoPath));
-  }
+  const referencesByTest = new Map<string, string[]>();
+  for (const [file, refs] of Object.entries(inputs.referencesOf ?? {}))
+    referencesByTest.set(normalizeRepoPath(file), refs.map(normalizeRepoPath));
   const deleted = new Set(
     (inputs.deletedFiles ?? []).map(normalizeRepoPath).filter(Boolean),
   );
   const candidates = new Set<string>();
   for (const file of inputs.testFiles ?? []) {
     const normalized = normalizeRepoPath(file);
-    if (TEST_FILE_PATTERN.test(normalized) && !deleted.has(normalized)) {
+    if (TEST_FILE_PATTERN.test(normalized) && !deleted.has(normalized))
       candidates.add(normalized);
-    }
   }
-  for (const file of [...importsOf.keys(), ...changed]) {
-    if (TEST_FILE_PATTERN.test(file) && !deleted.has(file)) candidates.add(file);
+  for (const file of [
+    ...importsOf.keys(),
+    ...referencesByTest.keys(),
+    ...changed,
+  ]) {
+    if (TEST_FILE_PATTERN.test(file) && !deleted.has(file))
+      candidates.add(file);
   }
   const reachableByTest = new Map<string, Set<string>>();
   for (const test of candidates) {
@@ -235,49 +375,36 @@ export function selectImpactedSuites(
       directDependents.set(dependency, dependents);
     }
   }
+  const tsCtx: TsImpactContext = {
+    candidates,
+    reachableByTest,
+    referencesByTest,
+    deleted,
+  };
   const rustImpacts: RustImpact[] = [];
   const rustSelected = new Set<string>();
   const impacts: ChangedImpact[] = [];
   const unmappedSourceFiles: string[] = [];
+  const nonFatalSourceFiles: string[] = [];
   const selected = new Set<string>();
   for (const file of changed) {
-    const suites = new Set<string>();
-    if (deleted.has(file) && TEST_FILE_PATTERN.test(file)) {
-      continue;
-    } else if (TEST_FILE_PATTERN.test(file)) {
-      suites.add(file);
-    } else if (isSourceFile(file)) {
-      const stem = stemOf(file);
-      for (const test of candidates) {
-        if (dirOf(test) !== dirOf(file)) continue;
-        const testStem = stemOf(test);
-        if (testStem === stem || testStem.startsWith(`${stem}.`)) {
-          suites.add(test);
-        }
-      }
-      for (const [test, reachable] of reachableByTest) {
-        if (reachable.has(file)) suites.add(test);
-      }
-      if (suites.size === 0 && !deleted.has(file)) unmappedSourceFiles.push(file);
-    } else if (isRustFile(file)) {
-      let owning: { name: string; dir: string } | undefined;
-      for (const crate of crates) {
-        if (!crate.dir) continue;
-        if (file === crate.dir || file.startsWith(`${crate.dir}/`)) {
-          if (!owning || crate.dir.length > owning.dir.length) owning = crate;
-        }
-      }
-      if (!owning) {
-        if (!deleted.has(file)) unmappedSourceFiles.push(file);
-      } else {
-        const impacted = new Set<string>([
-          owning.name,
-          ...(directDependents.get(owning.name) ?? []),
-        ]);
-        const sorted = [...impacted].sort();
-        rustImpacts.push({ changedFile: file, crates: sorted });
-        for (const crate of sorted) rustSelected.add(crate);
-      }
+    if (deleted.has(file) && TEST_FILE_PATTERN.test(file)) continue;
+    const suites = tsSuitesForChangedFile(file, tsCtx);
+    const rustCrates = rustCratesForChangedFile(file, crates, directDependents);
+    if (rustCrates && rustCrates.length > 0) {
+      rustImpacts.push({ changedFile: file, crates: rustCrates });
+      for (const crate of rustCrates) rustSelected.add(crate);
+    }
+    if (isUnmappedFatal(file, suites, rustCrates, deleted)) {
+      unmappedSourceFiles.push(file);
+    } else if (
+      suites.size === 0 &&
+      (rustCrates === undefined || rustCrates.length === 0) &&
+      isSourceFile(file) &&
+      isNonFatalSourceFile(file) &&
+      !deleted.has(file)
+    ) {
+      nonFatalSourceFiles.push(file);
     }
     if (suites.size > 0) {
       const sorted = [...suites].sort();
@@ -289,10 +416,12 @@ export function selectImpactedSuites(
     selected: [...selected].sort(),
     rustCrates: [...rustSelected].sort(),
     unmappedSourceFiles: unmappedSourceFiles.sort(),
+    nonFatalSourceFiles: nonFatalSourceFiles.sort(),
     impacts,
     rustImpacts,
   };
 }
+
 
 /**
  * The pre-push selector: one line per pushed ref is `<local ref> <local sha>
@@ -532,10 +661,37 @@ function defaultRustCrates(): RustCrate[] {
 
 let cachedDefaultInputs: ImpactInputs | undefined;
 
-/** Real-tree adapter: inventory from git, import graph parsed from sources. */
+/** Real-tree adapter: inventory from git, import graph parsed from sources.
+ * Suites also record fixture/corpus paths referenced in their content, and
+ * a fixture directory reference covers every file changed under it. */
+const QUOTED_TOKEN_PATTERN = /["'`]([^"'`\n]+)["'`]/g;
+
+function fixtureReferencesOf(
+  testFile: string,
+  text: string,
+  allFiles: ReadonlySet<string>,
+  allDirs: ReadonlySet<string>,
+): string[] {
+  const refs = new Set<string>();
+  for (const match of text.matchAll(QUOTED_TOKEN_PATTERN)) {
+    const token = match[1]?.trim().split(/[?#]/)[0];
+    if (!token || token.includes("://") || token.startsWith("data:")) continue;
+    let resolved = "";
+    if (token.startsWith("./") || token.startsWith("../"))
+      resolved = normalizeRepoPath(dirOf(testFile) + "/" + token);
+    else if (token.startsWith("/"))
+      resolved = normalizeRepoPath(token.slice(1));
+    else if (token.includes("/")) resolved = normalizeRepoPath(token);
+    else continue;
+    if (!resolved || !isFixtureLike(resolved)) continue;
+    if (allFiles.has(resolved) || allDirs.has(resolved)) refs.add(resolved);
+  }
+  return [...refs].sort();
+}
+
 function defaultImpactInputs(): ImpactInputs {
   if (cachedDefaultInputs) return cachedDefaultInputs;
-  const testFiles = defaultGit([
+  const allFiles = defaultGit([
     "ls-files",
     "--cached",
     "--others",
@@ -543,9 +699,20 @@ function defaultImpactInputs(): ImpactInputs {
   ])
     .split("\n")
     .map((file) => normalizeRepoPath(file.trim()))
-    .filter((file) => TEST_FILE_PATTERN.test(file));
+    .filter(Boolean);
+  const allFileSet = new Set(allFiles);
+  const allDirs = new Set<string>();
+  for (const file of allFiles) {
+    let dir = dirOf(file);
+    while (dir) {
+      allDirs.add(dir);
+      dir = dirOf(dir);
+    }
+  }
+  const testFiles = allFiles.filter((file) => TEST_FILE_PATTERN.test(file));
   const packages = packageIndex();
   const importsOf: Record<string, string[]> = {};
+  const referencesOf: Record<string, string[]> = {};
   const visited = new Set<string>();
   const queue = [...testFiles];
   while (queue.length > 0) {
@@ -566,15 +733,25 @@ function defaultImpactInputs(): ImpactInputs {
       if (target) resolved.add(target);
     }
     importsOf[file] = [...resolved];
+    if (TEST_FILE_PATTERN.test(file)) {
+      const refs = fixtureReferencesOf(file, text, allFileSet, allDirs);
+      if (refs.length > 0) referencesOf[file] = refs;
+    }
     for (const target of resolved) {
-      if (!visited.has(target) && SOURCE_FILE_PATTERN.test(target)) {
+      if (!visited.has(target) && SOURCE_FILE_PATTERN.test(target))
         queue.push(target);
-      }
     }
   }
-  cachedDefaultInputs = { testFiles, importsOf, crates: defaultRustCrates() };
+  cachedDefaultInputs = {
+    testFiles,
+    importsOf,
+    referencesOf,
+    crates: defaultRustCrates(),
+  };
   return cachedDefaultInputs;
 }
+
+
 /** CI or the single named opt-in admits the full form; nothing else does. */
 export function fullSuitePermitted(
   env: NodeJS.ProcessEnv,
@@ -609,6 +786,9 @@ export interface SelectionSummary {
   readonly changedPathCount: number;
   readonly selectedSuiteCounts: SelectedSuiteCounts;
   readonly diagnostics: readonly string[];
+  readonly nonFatalSourceFiles?: readonly string[];
+  readonly deferredRustCrates?: readonly string[];
+  readonly deferredRustCommand?: string;
 }
 
 export interface DurationSummary {
@@ -618,10 +798,17 @@ export interface DurationSummary {
   readonly selection?: SelectionSummary;
 }
 
+export function rustCommandForCrates(crates: readonly string[]): string {
+  return ["cargo", "test", ...crates.flatMap((crate) => ["-p", crate])].join(" ");
+}
+
 /** The auditable selection record for an affected run, diagnostics deduplicated. */
 export function buildSelectionSummary(
-  selection: Pick<AffectedSelection, "changedFiles" | "selected" | "rustCrates">,
+  selection: Pick<AffectedSelection, "changedFiles" | "selected" | "rustCrates"> & {
+    readonly nonFatalSourceFiles?: readonly string[];
+  },
   diagnostics: readonly string[] = [],
+  deferredRustCrates: readonly string[] = [],
 ): SelectionSummary {
   return {
     changedPathCount: selection.changedFiles.length,
@@ -630,6 +817,15 @@ export function buildSelectionSummary(
       rust: selection.rustCrates.length,
     },
     diagnostics: [...new Set(diagnostics)],
+    ...(selection.nonFatalSourceFiles && selection.nonFatalSourceFiles.length > 0
+      ? { nonFatalSourceFiles: [...selection.nonFatalSourceFiles] }
+      : {}),
+    ...(deferredRustCrates.length > 0
+      ? {
+          deferredRustCrates: [...deferredRustCrates],
+          deferredRustCommand: rustCommandForCrates(deferredRustCrates),
+        }
+      : {}),
   };
 }
 
@@ -754,8 +950,9 @@ function executeRun(options: {
   readonly logDir: string;
   readonly selection?: SelectionSummary;
   readonly mergeExisting?: boolean;
+  readonly jsonPath?: string;
 }): InvocationResult {
-  const jsonPath = join(options.logDir, RAW_RESULTS_FILE);
+  const jsonPath = options.jsonPath ?? join(options.logDir, RAW_RESULTS_FILE);
   mkdirSync(options.logDir, { recursive: true });
   if (existsSync(jsonPath)) rmSync(jsonPath);
 
@@ -838,6 +1035,7 @@ export function invoke(options: InvocationOptions): InvocationResult {
     logDir: options.logDir,
     selection: options.selection,
     mergeExisting: options.mergeExisting,
+    jsonPath,
   });
 }
 
@@ -875,6 +1073,7 @@ export function invokeRustCrates(
 
 interface ParsedFlags {
   readonly optIn: boolean;
+  readonly deferRust: boolean;
   readonly logDir?: string;
   readonly runner?: string;
   readonly timeoutMs?: number;
@@ -884,6 +1083,7 @@ interface ParsedFlags {
 function parseFlags(rest: readonly string[]): ParsedFlags {
   const positional: string[] = [];
   let optIn = false;
+  let deferRust = false;
   let logDir: string | undefined;
   let runner: string | undefined;
   let timeoutMs: number | undefined;
@@ -891,6 +1091,8 @@ function parseFlags(rest: readonly string[]): ParsedFlags {
     const arg = rest[index] ?? "";
     if (arg === FULL_OPT_IN) {
       optIn = true;
+    } else if (arg === DEFER_RUST_FLAG) {
+      deferRust = true;
     } else if (arg === "--log-dir") {
       logDir = rest[(index += 1)];
     } else if (arg.startsWith("--log-dir=")) {
@@ -905,7 +1107,7 @@ function parseFlags(rest: readonly string[]): ParsedFlags {
       positional.push(arg);
     }
   }
-  return { optIn, logDir, runner, timeoutMs, positional };
+  return { optIn, deferRust, logDir, runner, timeoutMs, positional };
 }
 
 export interface MainDeps {
@@ -990,7 +1192,15 @@ export function main(
     ) {
       selectionDiagnostics.push(DIAGNOSTICS.NO_IMPACTED_SUITES);
     }
-    selectionSummary = buildSelectionSummary(selection, selectionDiagnostics);
+    const deferRust = flags.deferRust || env[DEFER_RUST_ENV] === "1";
+    if (deferRust && selection.rustCrates.length > 0) {
+      selectionDiagnostics.push(DIAGNOSTICS.RUST_DEFERRED);
+    }
+    selectionSummary = buildSelectionSummary(
+      selection,
+      selectionDiagnostics,
+      deferRust ? selection.rustCrates : [],
+    );
     if (selection.unmappedSourceFiles.length > 0) {
       persistSummary(logDir, "affected", [], selectionSummary);
       return fail(
@@ -1067,6 +1277,20 @@ export function main(
       `[test-command] ${result.diagnostic} summary=${result.summaryPath} log=${result.logPath}\n`,
     );
     if (result.status !== 0) return result.status;
+  }
+  const deferRustRun =
+    form === "affected" &&
+    (flags.deferRust || env[DEFER_RUST_ENV] === "1");
+  if (rustCrates.length > 0 && deferRustRun) {
+    const command = rustCommandForCrates(rustCrates);
+    process.stdout.write(
+      `[test-command] ${DIAGNOSTICS.RUST_DEFERRED} rust deferred to CI/orchestrator: ${command}\n`,
+    );
+    if (!result) {
+      const summaryPath = persistSummary(logDir, "affected", [], selectionSummary);
+      process.stdout.write(`[test-command] summary=${summaryPath}\n`);
+    }
+    return 0;
   }
   if (rustCrates.length > 0) {
     result = invokeRustCrates({

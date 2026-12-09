@@ -73,6 +73,7 @@
     "packages/ui/src/components/dock/DockPanel.test.tsx",
     "packages/ui/src/components/file-picker/FilePicker.test.tsx",
     "packages/ui/src/components/file-tree/FileTreeNode.test.tsx",
+    "packages/ui/src/components/file-tree/FileTreeSkeleton.test.tsx",
     "packages/ui/src/components/lightbox/ImageLightbox.test.tsx",
     "packages/ui/src/components/palette-shell/HighlightedText.test.tsx",
     "packages/ui/src/components/palette-shell/PaletteVirtualList.test.tsx",

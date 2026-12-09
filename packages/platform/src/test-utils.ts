@@ -3,8 +3,8 @@
  * ('@workspace/platform/test-utils').
  *
  * Satisfies PlatformBridge and records every observable interaction
- * (subscriptions, delivered events, invocations) as plain state, so suites
- * assert that state instead of mock call counts.
+ * (subscriptions, invocations) as plain state, so suites assert that
+ * state instead of mock call counts.
  */
 import type { PlatformBridge, UnlistenFn } from "./bridge";
 
@@ -13,18 +13,12 @@ export interface PlatformInvocation {
   readonly args?: Record<string, unknown>;
 }
 
-export interface DeliveredPlatformEvent {
-  readonly event: string;
-  readonly payload: unknown;
-}
-
 export interface FakePlatformOptions {
   readonly runtime?: PlatformBridge["runtime"];
 }
 
 export interface FakePlatform extends PlatformBridge {
   readonly invocations: readonly PlatformInvocation[];
-  readonly deliveredEvents: readonly DeliveredPlatformEvent[];
   setInvokeResult(cmd: string, result: unknown): void;
   emit<T>(event: string, payload: T): void;
   invocationCount(cmd?: string): number;
@@ -45,7 +39,6 @@ export function createFakePlatform(
   const listeners = new Map<string, Set<Listener>>();
   const results = new Map<string, unknown>();
   const invocations: PlatformInvocation[] = [];
-  const deliveredEvents: DeliveredPlatformEvent[] = [];
 
   const resolveResult = (cmd: string, args?: Record<string, unknown>) => {
     const result = results.get(cmd);
@@ -102,7 +95,6 @@ export function createFakePlatform(
   return {
     runtime: options.runtime ?? "electron",
     invocations,
-    deliveredEvents,
     invoke,
     listen,
     queries,
@@ -110,7 +102,6 @@ export function createFakePlatform(
       results.set(cmd, result);
     },
     emit: (event, payload) => {
-      deliveredEvents.push({ event, payload });
       for (const handler of listeners.get(event) ?? []) {
         handler(payload);
       }
@@ -132,7 +123,6 @@ export function createFakePlatform(
       listeners.clear();
       results.clear();
       invocations.length = 0;
-      deliveredEvents.length = 0;
     },
   };
 }

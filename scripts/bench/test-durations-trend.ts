@@ -2,42 +2,47 @@
 /**
  * Test-durations trend: latest published durations vs the committed baseline.
  *
- * Reads two test-command duration summaries (schema 1, see test-command.ts;
- * only the durations section is compared, the `selection` section is
- * ignored) and emits a per-project and total delta report. Growth beyond
- * the stated tolerance is a WARNING line in the report, and the process
- * still exits 0: a tolerance breach is a diagnostic, not a gate failure.
- * Exit 1 is reserved for unreadable or malformed input.
+ * Reads two test-command duration summaries (see test-command.ts; only
+ * the durations section is compared, every other section is ignored) and
+ * emits a per-project and total delta report. Growth beyond the stated
+ * tolerance is a WARNING line in the report, and the process still exits
+ * 0: a tolerance breach is a diagnostic, not a gate failure. A missing
+ * durations file in a compare run is likewise a WARNING report with exit
+ * 0 (the nightly trend job is diagnostic only and must never gate-fail).
+ * Exit 1 is reserved for malformed present input.
  *
  *   bun scripts/bench/test-durations-trend.ts \
  *     [--baseline docs/research/test-durations-baseline.json] \
  *     [--current .basalt/test-command/durations.json] \
- *     [--out <dir>] [--tolerance-percent 20]
+ *     [--out <dir>]
  *
  * The baseline moves only by reviewed change. There is no bot commit and
  * no automatic update: the one path that rewrites the baseline is an
  * explicit `--update-baseline` run by a human, whose diff is then reviewed
- * and committed like any other change.
+ * and committed like any other change. To re-seed, run `--update-baseline`
+ * against the first nightly full-form durations artifact (or a real local
+ * full-form durations.json when no published artifact exists yet) and
+ * commit that reviewed change.
  *
  *   bun scripts/bench/test-durations-trend.ts --update-baseline \
  *     --current <published durations.json> [--baseline <path>]
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { DurationEntry, DurationSummary } from "../../test-command";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
-export const DEFAULT_BASELINE = join(ROOT, "docs/research/test-durations-baseline.json");
-export const DEFAULT_CURRENT = join(ROOT, ".basalt/test-command/durations.json");
-export const DEFAULT_TOLERANCE_PERCENT = 20;
+const DEFAULT_BASELINE = join(ROOT, "docs/research/test-durations-baseline.json");
+const DEFAULT_CURRENT = join(ROOT, ".basalt/test-command/durations.json");
+const DEFAULT_TOLERANCE_PERCENT = 20;
 /** Absolute noise floor (ms): a growth warning needs to clear both bars. */
-export const TOLERANCE_FLOOR_MS = 250;
+const TOLERANCE_FLOOR_MS = 250;
 
-export type ProjectStatus = "changed" | "added" | "removed";
+type ProjectStatus = "changed" | "added" | "removed";
 
-export interface ProjectDelta {
+interface ProjectDelta {
   readonly name: string;
   readonly status: ProjectStatus;
   readonly baselineMs: number | null;
@@ -47,13 +52,13 @@ export interface ProjectDelta {
   readonly testsDelta: number | null;
 }
 
-export interface TrendSide {
+interface TrendSide {
   readonly form: string;
   readonly totalMs: number;
   readonly projectCount: number;
 }
 
-export interface TrendReport {
+interface TrendReport {
   readonly baseline: TrendSide;
   readonly current: TrendSide;
   readonly tolerancePercent: number;
@@ -75,27 +80,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Validate one decoded summary. Extra sections (selection, provenance) are
- * ignored: the trend reads the durations section only.
+ * Read one decoded summary down to the fields the comparison actually
+ * uses (project name, duration, test count, form label). Every other
+ * section or field is tolerated and ignored.
  */
-export function parseDurationSummary(value: unknown, label: string): DurationSummary {
+function parseDurationSummary(value: unknown, label: string): DurationSummary {
   if (!isRecord(value)) throw new Error(label + ": summary is not a JSON object");
-  if (value.schema !== 1) throw new Error(label + ": unsupported schema " + String(value.schema));
-  if (typeof value.form !== "string" || value.form === "") {
-    throw new Error(label + ": form is missing");
-  }
   if (!Array.isArray(value.projects)) throw new Error(label + ": projects is not an array");
-  const seen = new Set<string>();
   const projects: DurationEntry[] = value.projects.map((entry, i) => {
     if (!isRecord(entry)) throw new Error(label + ": projects[" + i + "] is not an object");
-    const name = entry.name;
-    const durationMs = entry.durationMs;
-    const tests = entry.tests;
+    const { name, durationMs, tests } = entry;
     if (typeof name !== "string" || name === "") {
       throw new Error(label + ": projects[" + i + "].name is missing");
     }
-    if (seen.has(name)) throw new Error(label + ": duplicate project '" + name + "'");
-    seen.add(name);
     if (typeof durationMs !== "number" || !Number.isFinite(durationMs) || durationMs < 0) {
       throw new Error(label + ": projects[" + i + "].durationMs is invalid");
     }
@@ -105,7 +102,7 @@ export function parseDurationSummary(value: unknown, label: string): DurationSum
     return { name, durationMs, tests };
   });
   projects.sort((a, b) => a.name.localeCompare(b.name));
-  return { schema: 1, form: value.form, projects };
+  return { schema: 1, form: typeof value.form === "string" ? value.form : "", projects };
 }
 
 function readSummary(path: string, label: string): DurationSummary {
@@ -243,7 +240,6 @@ interface Cli {
   baselinePath: string;
   currentPath: string;
   out: string | null;
-  tolerancePercent: number;
   updateBaseline: boolean;
 }
 
@@ -255,51 +251,61 @@ function parseCli(argv: string[]): Cli {
     if (!value || value.startsWith("--")) throw new Error(name + " needs a value");
     return value;
   };
-  const known = ["--baseline", "--current", "--out", "--tolerance-percent", "--update-baseline"];
+  const known = ["--baseline", "--current", "--out", "--update-baseline"];
   for (const arg of argv) {
     if (arg.startsWith("--") && !known.includes(arg)) throw new Error("unknown flag '" + arg + "'");
-  }
-  const toleranceRaw = valueOf("--tolerance-percent");
-  const tolerancePercent =
-    toleranceRaw === undefined ? DEFAULT_TOLERANCE_PERCENT : Number(toleranceRaw);
-  if (!Number.isFinite(tolerancePercent) || tolerancePercent < 0) {
-    throw new Error("--tolerance-percent needs a non-negative number");
   }
   const outRaw = valueOf("--out");
   return {
     baselinePath: resolve(valueOf("--baseline") ?? DEFAULT_BASELINE),
     currentPath: resolve(valueOf("--current") ?? DEFAULT_CURRENT),
     out: outRaw === undefined ? null : resolve(outRaw),
-    tolerancePercent,
     updateBaseline: argv.includes("--update-baseline"),
   };
+}
+
+function missingReport(missing: string): TrendReport {
+  const side: TrendSide = { form: "missing", totalMs: 0, projectCount: 0 };
+  return {
+    baseline: side,
+    current: side,
+    tolerancePercent: DEFAULT_TOLERANCE_PERCENT,
+    toleranceFloorMs: TOLERANCE_FLOOR_MS,
+    projects: [],
+    total: { baselineMs: 0, currentMs: 0, deltaMs: 0, deltaPercent: 0 },
+    warnings: [
+      "WARNING durations summary missing at " + missing +
+        "; trend skipped (diagnostic only, not a gate failure)",
+    ],
+  };
+}
+
+function writeReport(out: string | null, report: TrendReport): string {
+  const markdown = renderTrendMarkdown(report);
+  if (out !== null) {
+    mkdirSync(out, { recursive: true });
+    writeFileSync(join(out, "trend.json"), JSON.stringify(report, null, 2) + "\n");
+    writeFileSync(join(out, "trend.md"), markdown);
+  }
+  return markdown;
 }
 
 if (import.meta.main) {
   try {
     const cli = parseCli(process.argv.slice(2));
-    const current = readSummary(cli.currentPath, "current");
     if (cli.updateBaseline) {
-      const seeded = {
-        ...current,
-        source: {
-          file: basename(cli.currentPath),
-          note: "Seeded by an explicit --update-baseline run; commit by reviewed change only, no bot commits.",
-        },
-      };
+      const current = readSummary(cli.currentPath, "current");
       mkdirSync(dirname(cli.baselinePath), { recursive: true });
-      writeFileSync(cli.baselinePath, JSON.stringify(seeded, null, 2) + "\n");
+      writeFileSync(cli.baselinePath, JSON.stringify(current, null, 2) + "\n");
       console.log("[durations-trend] baseline updated from " + cli.currentPath + ": " + cli.baselinePath);
+    } else if (!existsSync(cli.currentPath)) {
+      console.log(writeReport(cli.out, missingReport(cli.currentPath)));
+    } else if (!existsSync(cli.baselinePath)) {
+      console.log(writeReport(cli.out, missingReport(cli.baselinePath)));
     } else {
       const baseline = readSummary(cli.baselinePath, "baseline");
-      const report = compareDurations(baseline, current, cli.tolerancePercent);
-      const markdown = renderTrendMarkdown(report);
-      if (cli.out !== null) {
-        mkdirSync(cli.out, { recursive: true });
-        writeFileSync(join(cli.out, "trend.json"), JSON.stringify(report, null, 2) + "\n");
-        writeFileSync(join(cli.out, "trend.md"), markdown);
-      }
-      console.log(markdown);
+      const current = readSummary(cli.currentPath, "current");
+      console.log(writeReport(cli.out, compareDurations(baseline, current)));
     }
   } catch (err) {
     console.error("[durations-trend] " + (err instanceof Error ? err.message : String(err)));

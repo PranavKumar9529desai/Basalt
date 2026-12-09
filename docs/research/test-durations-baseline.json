@@ -7,9 +7,5 @@
       "durationMs": 62.7587890625,
       "tests": 6
     }
-  ],
-  "source": {
-    "file": "durations.json",
-    "note": "Seeded by an explicit --update-baseline run from a real local bounded durations.json (no retained published full-form artifact existed at seed time; GitHub artifacts total 0). Re-seed from the first nightly full-form durations artifact the same way. Committed by reviewed change only, no bot commits."
-  }
+  ]
 }

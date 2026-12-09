@@ -1,6 +1,6 @@
 # Test-suite audit — 2026-12-09
 
-Inventory of the TypeScript test suite at the integration tip, produced by measuring every test file (assertions, mock usage, DOM rendering) and classifying by proxy signals. Buckets are triage, not verdicts: the sampled human audit (5-question rubric in the accompanying change) refines the dom-render and wiring-majority buckets file by file.
+Inventory of the TypeScript test suite at the integration tip, produced by measuring every test file (assertions, mock usage, DOM rendering) and classifying by proxy signals. Buckets are triage, not verdicts: the sampled audit summarized below (per-file checks of the fault each test kills) refines the dom-render and wiring-majority buckets file by file. The mechanical half of that audit — the shrink-only ledger over the same dom-render and wiring-majority signals — is `scripts/checks/check-test-scope.mjs`, run by `bun run lint`.
 
 ## Totals
 
@@ -87,5 +87,5 @@ Consequence for the ledger: test-scope.baseline.json freezes the current populat
 ## Method and caveats
 
 - Signals per file: expect( count, toHaveBeenCalled* count, @testing-library/react import, vi.mock/vi.fn sites, line count. No test was executed for this audit; classification is by assertion shape, refined by sampled reading.
-- Metrics cannot see intent: a DOM test asserting a security contract (sandbox attributes) is keep-class, while a presentational test asserting static text is delete/transform-class. The sampled audit in the accompanying report records those judgments.
+- Metrics cannot see intent: a DOM test asserting a security contract (sandbox attributes) is keep-class, while a presentational test asserting static text is delete/transform-class. The sampled audit summarized above records those judgments; `scripts/checks/check-test-scope.mjs` enforces only the mechanical ledger half of the method described here.
 - Rust suites are counted in the companion census (integration tip: 1,359 #[test] in crates/ vs 27 files under tests/); this inventory covers the TS runner population the lint gate governs.
