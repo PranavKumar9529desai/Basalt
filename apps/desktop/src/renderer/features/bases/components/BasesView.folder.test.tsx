@@ -474,7 +474,7 @@ describe("BasesView folder:// integration", () => {
       expect(patchFolderBaseMock).toHaveBeenCalledWith({
         path: "projects",
         sort: [{ property: "manual", direction: "asc" }],
-        manual_order: ["sub", "beta.md", "alpha.md"],
+        manual_order: ["projects/sub", "projects/beta.md", "projects/alpha.md"],
       });
     });
     // Dragging alpha over FolderCard moves the note into the subfolder and refreshes.
@@ -581,7 +581,7 @@ describe("BasesView folder:// integration", () => {
       expect(patchFolderBaseMock).toHaveBeenCalledWith({
         path: "projects",
         sort: [{ property: "manual", direction: "asc" }],
-        manual_order: ["sub", "beta.md", "alpha.md"],
+        manual_order: ["projects/sub", "projects/beta.md", "projects/alpha.md"],
       });
     });
 
@@ -668,7 +668,7 @@ describe("BasesView folder:// integration", () => {
       folders_first: false,
     });
 
-    // Switch back to Cards and Manual -> persists sort and immediate-child manual_order
+    // Switch back to Cards and Manual -> persists sort and row-key manual_order
     fireEvent.click(screen.getByRole("button", { name: "View switcher" }));
     fireEvent.click(await screen.findByText("Configure view"));
     fireEvent.click(screen.getByRole("button", { name: "Layout selector" }));
@@ -678,10 +678,10 @@ describe("BasesView folder:// integration", () => {
     expect(patchFolderBaseMock).toHaveBeenCalledWith({
       path: "projects",
       sort: [{ property: "manual", direction: "asc" }],
-      manual_order: ["alpha.md", "beta.md", "sub"],
+      manual_order: ["projects/alpha.md", "projects/beta.md", "projects/sub"],
     });
 
-    // Drag alpha over beta -> persists updated child-name manual_order
+    // Drag alpha over beta -> persists updated row-key manual_order
     const alphaCard = container.querySelector(
       '[data-grid-card-key="projects/alpha.md"]',
     ) as HTMLElement;
@@ -712,7 +712,7 @@ describe("BasesView folder:// integration", () => {
     await waitFor(() => {
       expect(patchFolderBaseMock).toHaveBeenCalledWith({
         path: "projects",
-        manual_order: ["beta.md", "alpha.md", "sub"],
+        manual_order: ["projects/beta.md", "projects/alpha.md", "projects/sub"],
       });
     });
 
@@ -748,7 +748,7 @@ describe("BasesView folder:// integration", () => {
           filters: null,
         },
         folders_first: false,
-        manual_order: ["beta.md", "sub"],
+        manual_order: ["projects/beta.md", "projects/sub"],
         rows: [
           {
             path: "projects/beta.md",

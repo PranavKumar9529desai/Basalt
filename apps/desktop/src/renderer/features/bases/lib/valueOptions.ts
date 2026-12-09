@@ -1,5 +1,5 @@
 import { expectSuccess, queries, type TypedValue } from "@workspace/platform";
-import { TASK_SIGNIFIER_SCHEMA } from "../../../../../../../packages/editor/src/input/task-signifier-schema";
+import { TASK_SIGNIFIER_SCHEMA } from "@workspace/editor/task-signifier-schema";
 import { formatCell, listItemsFromCell } from "./formatCell";
 import { pathFromRowId, rowKey } from "./rowIdentity";
 
@@ -87,6 +87,8 @@ export function mergeTagOptions(
   return out.slice(0, cap);
 }
 
+let vaultTagLookupWarned = false;
+
 /** Vault tag autocomplete for a settled prefix; failures yield no suggestions. */
 export async function fetchVaultTagValues(prefix: string): Promise<string[]> {
   try {
@@ -94,7 +96,11 @@ export async function fetchVaultTagValues(prefix: string): Promise<string[]> {
       .autocomplete_tags({ prefix: cleanTagValue(prefix) })
       .then(expectSuccess);
     return Array.isArray(tags) ? tags.map((tag) => String(tag)) : [];
-  } catch {
+  } catch (err) {
+    if (!vaultTagLookupWarned) {
+      vaultTagLookupWarned = true;
+      console.warn("Vault tag lookup failed; tag suggestions unavailable.", err);
+    }
     return [];
   }
 }

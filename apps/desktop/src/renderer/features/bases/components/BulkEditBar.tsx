@@ -4,13 +4,14 @@ import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
 import { Select } from "@workspace/ui/components/ui/select";
-import { TASK_SIGNIFIER_SCHEMA } from "../../../../../../../packages/editor/src/input/task-signifier-schema";
+import { TASK_SIGNIFIER_SCHEMA } from "@workspace/editor/task-signifier-schema";
 import {
   propertyRefusalReason,
-  type PropertyApplyArgs,
   type PropertyApplyRefusalCode,
+  type PropertyApplyRequest,
   type PropertyApplyResult,
   type PropertyEdit,
+  type PropertyRowEdit,
   type ValueOptionsRequest,
 } from "../hooks/usePropertyEditor";
 import {
@@ -31,7 +32,7 @@ export interface BulkEditBarProps {
   rows: readonly BaseRow[];
   columns: readonly BaseColumn[];
   disabled?: boolean;
-  apply: (args: PropertyApplyArgs) => Promise<PropertyApplyResult>;
+  apply: (args: PropertyApplyRequest) => Promise<PropertyApplyResult>;
   optionsFor: (request: ValueOptionsRequest) => ValueOptions;
   onClearSelection: () => void;
   onNotice?: (message: string | null) => void;
@@ -202,24 +203,24 @@ export function BulkEditBar({
         : opKind;
 
   const runApply = async (
-    calls: PropertyApplyArgs[],
+    request: PropertyApplyRequest,
   ): Promise<{ appliedKeys: string[]; refused: BulkRefusal[] } | undefined> => {
     if (applying) return undefined;
     setApplying(true);
     const appliedKeys: string[] = [];
     const refused: BulkRefusal[] = [];
+    const requestKeys =
+      "edits" in request
+        ? request.edits.map((entry) => entry.rowKey)
+        : request.rowKeys;
     try {
-      for (const call of calls) {
-        try {
-          const result = await apply(call);
-          appliedKeys.push(...result.applied);
-          refused.push(...result.rejected);
-        } catch (err) {
-          const message = err instanceof Error ? err.message : String(err);
-          for (const key of call.rowKeys)
-            refused.push({ rowKey: key, code: "transport", message });
-        }
-      }
+      const result = await apply(request);
+      appliedKeys.push(...result.applied);
+      refused.push(...result.rejected);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      for (const key of requestKeys)
+        refused.push({ rowKey: key, code: "transport", message });
     } finally {
       setApplying(false);
     }
@@ -240,13 +241,11 @@ export function BulkEditBar({
   };
 
   const handleMarkDone = async () => {
-    const outcome = await runApply([
-      {
-        propertyId: "status",
-        rowKeys: eligibleKeys,
-        edit: { kind: "set", value: { type: "text", value: DONE_STATUS } },
-      },
-    ]);
+    const outcome = await runApply({
+      propertyId: "status",
+      rowKeys: eligibleKeys,
+      edit: { kind: "set", value: { type: "text", value: DONE_STATUS } },
+    });
     complete(outcome);
   };
 
@@ -256,10 +255,7 @@ export function BulkEditBar({
     const preRefused: BulkRefusal[] = [];
     const refuseKey = (key: string, code: PropertyApplyRefusalCode, message: string) =>
       preRefused.push({ rowKey: key, code, message });
-    const groups = new Map<
-      string,
-      { value: BaseCellValue; rowKeys: string[] }
-    >();
+    const edits: PropertyRowEdit[] = [];
     for (const key of eligibleKeys) {
       const row = rows.find((candidate) => rowKeyOf(candidate) === key);
       if (!row) {
@@ -271,17 +267,15 @@ export function BulkEditBar({
         refuseKey(key, "no-due-date", `${rowLabel(key)} has no due date to shift.`);
         continue;
       }
-      const groupKey = JSON.stringify(shifted);
-      const group = groups.get(groupKey) ?? { value: shifted, rowKeys: [] };
-      group.rowKeys.push(key);
-      groups.set(groupKey, group);
+      edits.push({
+        rowKey: key,
+        edit: { kind: "set", value: shifted } as PropertyEdit,
+      });
     }
-    const calls = [...groups.values()].map((group) => ({
-      propertyId: activeColId,
-      rowKeys: group.rowKeys,
-      edit: { kind: "set", value: group.value } as PropertyEdit,
-    }));
-    const outcome = await runApply(calls);
+    const outcome =
+      edits.length > 0
+        ? await runApply({ propertyId: activeColId, edits })
+        : { appliedKeys: [], refused: [] };
     complete(outcome, preRefused);
   };
 
@@ -301,9 +295,11 @@ export function BulkEditBar({
     } else {
       edit = { kind: "set", value: parsePropertyInput(propType, valueDraft) };
     }
-    const outcome = await runApply([
-      { propertyId: activeColId, rowKeys: eligibleKeys, edit },
-    ]);
+    const outcome = await runApply({
+      propertyId: activeColId,
+      rowKeys: eligibleKeys,
+      edit,
+    });
     complete(outcome);
   };
 

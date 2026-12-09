@@ -12,7 +12,7 @@ import {
   useBaseTableKeyboard,
   type CellCoord,
 } from "../hooks/useBaseTableKeyboard";
-import { cycleStatus } from "../../../../../../../packages/editor/src/input/task-signifier-schema";
+import { cycleStatus } from "@workspace/editor/task-signifier-schema";
 import type { PropertyEditorActions } from "../hooks/usePropertyEditor";
 import type { NotePropertyMutation } from "../lib/commands";
 import {
@@ -25,7 +25,7 @@ import { groupedBaseRows } from "../lib/groupedItems";
 import { rowKey } from "../lib/rowIdentity";
 import { isEditableNotePath } from "../lib/table";
 import { expectedLineForRow } from "../lib/valueOptions";
-import type { BaseResult, BaseRow } from "../types";
+import type { BaseCellValue, BaseResult, BaseRow } from "../types";
 import type { BaseSort } from "./ListBody.helpers";
 import { TableBody, normalizeCellRange } from "./TableBody";
 
@@ -55,7 +55,7 @@ interface BaseTableGridProps {
   onVisibleRangeChange?: (startIndex: number, endIndex: number) => void;
   selectedPaths?: readonly string[];
   onToggleRowSelection?: (path: string, shiftKey: boolean) => void;
-  onDropToGroup?: (rowId: string, groupKey: string) => void;
+  onDropToGroup?: (rowId: string, groupValue: BaseCellValue | null) => void;
   onRefresh: () => Promise<void>;
 }
 

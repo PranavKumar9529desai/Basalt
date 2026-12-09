@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, RefObject } from "react";
-import { basename, isFolderUri, useEventListener } from "@workspace/utils";
+import { isFolderUri, useEventListener } from "@workspace/utils";
 import { useViewServices, type ViewProps } from "@workspace/views";
 import { computeGridTemplateColumns } from "../lib/formatCell";
 import { notifyBasesBenchReady } from "../lib/benchHook";
 import { orderItemsByPaths } from "../lib/gridDrag";
 import { rowKey } from "../lib/rowIdentity";
 import { resolveManualPathOrder } from "../lib/table";
-import type { BaseControllerSource, BaseLayoutId, BaseRow } from "../types";
+import type { BaseCellValue, BaseControllerSource, BaseLayoutId, BaseRow } from "../types";
 import type { TableRowHeight } from "../components/BaseTableGrid";
 import { type BaseSort, sortBaseRows } from "../components/ListBody.helpers";
 import { useBaseTable } from "./useBaseTable";
@@ -186,7 +186,7 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
 
   const groupByProp = result?.view_state.group_by?.property ?? null;
   const handleDropToGroup = useCallback(
-    (rowId: string, groupValue: string) => {
+    (rowId: string, groupValue: BaseCellValue | null) => {
       const action = resolveGroupDrop(groupByProp, rowId, groupValue);
       if (!action) return;
       if (action.kind === "notice") {
@@ -256,13 +256,13 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
     if (switchingToManual && !nextManualPaths) {
       nextManualPaths = result?.manual_order?.length
         ? resolveManualPathOrder(visibleRows, result.manual_order)
-        : displayRows.map((row) => row.path);
+        : displayRows.map((row) => rowKey(row));
       setManualOrder(nextManualPaths);
     }
     if (isVirtualFolder) {
       setVirtualSort(nextSort);
       const patchPayload = switchingToManual
-        ? { sort: nextSort, manual_order: (nextManualPaths ?? []).map(basename) }
+        ? { sort: nextSort, manual_order: nextManualPaths ?? [] }
         : { sort: nextSort };
       void folderActions
         .patchFolderBase(patchPayload)
@@ -287,18 +287,17 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
   const handleManualReorder = (nextPaths: string[]) => {
     setManualOrder(nextPaths);
     if (!isVirtualFolder) return;
-    const childNames = nextPaths.map(basename);
     if (!isManualSort) {
       const manualSort: BaseSort[] = [{ property: "manual", direction: "asc" }];
       setVirtualSort(manualSort);
       setDragAdoptionNotice("Switched sort to Manual order to preserve your card arrangement.");
       void folderActions
-        .patchFolderBase({ sort: manualSort, manual_order: childNames })
+        .patchFolderBase({ sort: manualSort, manual_order: nextPaths })
         .catch((err: unknown) => setNotice(String(err)));
       return;
     }
     void folderActions
-      .patchFolderBase({ manual_order: childNames })
+      .patchFolderBase({ manual_order: nextPaths })
       .catch((err: unknown) => setNotice(String(err)));
   };
 

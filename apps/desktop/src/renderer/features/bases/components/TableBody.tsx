@@ -10,7 +10,7 @@ import type { PropertyEditorActions } from "../hooks/usePropertyEditor";
 import type { GroupedItem } from "../lib/groupedItems";
 import { rowKey } from "../lib/rowIdentity";
 import { BUILTIN_FILE_PROPERTIES } from "../lib/table";
-import type { BaseResult, BaseRow } from "../types";
+import type { BaseCellValue, BaseResult, BaseRow } from "../types";
 import { type BaseSort, nextColumnSort } from "./ListBody.helpers";
 import { groupDropValue } from "./KanbanBody";
 import { propertyEditFromOp } from "./NoteCard";
@@ -71,7 +71,7 @@ interface TableBodyProps {
   selectedPaths?: readonly string[];
   onToggleRowSelection?: (path: string, shiftKey: boolean) => void;
   onTabMove?: (direction: 1 | -1) => void;
-  onDropToGroup?: (rowId: string, groupKey: string) => void;
+  onDropToGroup?: (rowId: string, groupValue: BaseCellValue | null) => void;
 }
 
 /** Virtualized table body with sticky sortable/resizable headers and inline PropertyCell editing. */

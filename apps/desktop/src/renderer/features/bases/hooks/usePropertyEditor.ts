@@ -3,14 +3,20 @@ import type { RefObject } from "react";
 import { basename, useEventListener } from "@workspace/utils";
 import { useViewServices } from "@workspace/views";
 import {
-  mutateBaseProperties,
-  type BodyTagsReadOnlyNote,
   type MutateBasePropertiesResult,
   type NotePropertyMutation,
   type PropertyMutationOp,
   type PropertyMutationSkipCode,
   type PropertyUndoPayload,
 } from "../lib/commands";
+import {
+  MAX_PROPERTY_UNDO_DEPTH,
+  callMutateBaseProperties,
+  cellValuesEqual,
+  noteBodyTagsReadOnly,
+  recordUndoEntries,
+  reloadAffectedOpenTabs,
+} from "../lib/propertyMutator";
 import { isMutableProperty } from "../lib/formatCell";
 import { pathFromRowId, rowKey } from "../lib/rowIdentity";
 import {
@@ -20,8 +26,6 @@ import {
   type ValueOptions,
 } from "../lib/valueOptions";
 import type { BaseCellValue, BaseRow } from "../types";
-
-const MAX_UNDO_DEPTH = 50;
 
 export interface UsePropertyEditorOptions {
   containerRef?: RefObject<HTMLElement | null>;
@@ -41,6 +45,18 @@ export interface PropertyApplyArgs {
   rowKeys: readonly string[];
   edit: PropertyEdit;
 }
+
+export interface PropertyRowEdit {
+  rowKey: string;
+  edit: PropertyEdit;
+}
+
+export interface PropertyApplyPerRowArgs {
+  propertyId: string;
+  edits: readonly PropertyRowEdit[];
+}
+
+export type PropertyApplyRequest = PropertyApplyArgs | PropertyApplyPerRowArgs;
 
 export type PropertyApplyRefusalCode =
   | "read-only-property"
@@ -84,7 +100,7 @@ export type ValueOptionsRequest = Omit<DeriveValueOptionsArgs, "rows">;
 
 export interface PropertyEditorActions {
   options: (request: ValueOptionsRequest) => ValueOptions;
-  apply: (args: PropertyApplyArgs) => Promise<PropertyApplyResult>;
+  apply: (args: PropertyApplyRequest) => Promise<PropertyApplyResult>;
   mutate: (
     mutations: NotePropertyMutation[],
   ) => Promise<MutateBasePropertiesResult | null>;
@@ -96,51 +112,6 @@ export interface PropertyEditorActions {
   resetHistory: () => void;
 }
 
-function getAffectedOpenPaths(
-  mutatedPaths: readonly string[],
-  services: ReturnType<typeof useViewServices>,
-): string[] {
-  const openPaths = services.getOpenTabPaths?.();
-  if (!openPaths || openPaths.size === 0) return [];
-  return Array.from(new Set(mutatedPaths)).filter((path) =>
-    openPaths.has(path),
-  );
-}
-
-async function flushAffectedOpenTabs(
-  mutatedPaths: readonly string[],
-  services: ReturnType<typeof useViewServices>,
-): Promise<void> {
-  if (!services.flushNoteIfDirty) return;
-  const affected = getAffectedOpenPaths(mutatedPaths, services);
-  if (affected.length === 0) return;
-  await Promise.all(affected.map((path) => services.flushNoteIfDirty?.(path)));
-}
-
-function reloadAffectedOpenTabs(
-  mutatedPaths: readonly string[],
-  services: ReturnType<typeof useViewServices>,
-): void {
-  if (!services.reloadNote) return;
-  for (const path of getAffectedOpenPaths(mutatedPaths, services))
-    services.reloadNote(path);
-}
-
-function cellValuesEqual(
-  a: BaseCellValue | null | undefined,
-  b: BaseCellValue | null | undefined,
-): boolean {
-  const normalize = (
-    value: BaseCellValue | null | undefined,
-  ): BaseCellValue | null =>
-    value == null || value.type === "null"
-      ? null
-      : value.type === "list"
-        ? { ...value, items: value.items.map(normalize) as BaseCellValue[] }
-        : value;
-  return JSON.stringify(normalize(a)) === JSON.stringify(normalize(b));
-}
-
 function editToOp(edit: PropertyEdit): PropertyMutationOp {
   if (edit.kind === "clear") return { op: "clear" };
   if (edit.kind === "set") return { op: "set", value: edit.value };
@@ -148,43 +119,6 @@ function editToOp(edit: PropertyEdit): PropertyMutationOp {
     op: edit.kind === "add" ? "listAdd" : "listRemove",
     item: edit.value,
   };
-}
-
-async function callMutateBaseProperties(
-  mutations: NotePropertyMutation[],
-  services: ReturnType<typeof useViewServices>,
-): Promise<MutateBasePropertiesResult> {
-  await flushAffectedOpenTabs(
-    mutations.map((entry) => entry.path),
-    services,
-  );
-  return mutateBaseProperties({ mutations });
-}
-
-function recordUndoEntries(
-  undoStackRef: RefObject<PropertyUndoPayload[][]>,
-  redoStackRef: RefObject<PropertyUndoPayload[][]>,
-  entries: PropertyUndoPayload[],
-  syncStackCounts: () => void,
-): void {
-  if (entries.length === 0) return;
-  undoStackRef.current = [
-    ...undoStackRef.current.slice(-(MAX_UNDO_DEPTH - 1)),
-    entries,
-  ];
-  redoStackRef.current = [];
-  syncStackCounts();
-}
-
-function noteBodyTagsReadOnly(
-  notes: readonly BodyTagsReadOnlyNote[],
-  onNotice: UsePropertyEditorOptions["onNotice"],
-): void {
-  if (notes.length === 0) return;
-  const count = notes.length;
-  onNotice?.(
-    `Updated frontmatter tags (${count} note${count === 1 ? "" : "s"} also contain read-only inline #tags in the note body).`,
-  );
 }
 
 export function usePropertyEditor({
@@ -198,6 +132,10 @@ export function usePropertyEditor({
   const redoStackRef = useRef<PropertyUndoPayload[][]>([]);
   const latestRowsRef = useRef<readonly BaseRow[] | undefined>(rows);
   latestRowsRef.current = rows;
+  const optionsCacheRef = useRef<{
+    rows: readonly BaseRow[] | undefined;
+    cache: Map<string, ValueOptions>;
+  }>({ rows: undefined, cache: new Map() });
   const [undoCount, setUndoCount] = useState(0);
   const [redoCount, setRedoCount] = useState(0);
   const [isMutating, setIsMutating] = useState(false);
@@ -213,11 +151,23 @@ export function usePropertyEditor({
     syncStackCounts();
   }, [syncStackCounts]);
 
-  const options = useCallback(
-    (request: ValueOptionsRequest): ValueOptions =>
-      deriveValueOptions({ ...request, rows: latestRowsRef.current ?? [] }),
-    [],
-  );
+  const options = useCallback((request: ValueOptionsRequest): ValueOptions => {
+    if (optionsCacheRef.current.rows !== latestRowsRef.current) {
+      optionsCacheRef.current = {
+        rows: latestRowsRef.current,
+        cache: new Map(),
+      };
+    }
+    const cacheKey = JSON.stringify(request);
+    const cached = optionsCacheRef.current.cache.get(cacheKey);
+    if (cached) return cached;
+    const derived = deriveValueOptions({
+      ...request,
+      rows: latestRowsRef.current ?? [],
+    });
+    optionsCacheRef.current.cache.set(cacheKey, derived);
+    return derived;
+  }, []);
 
   const executeBatch = useCallback(
     async (
@@ -242,11 +192,12 @@ export function usePropertyEditor({
   );
 
   const apply = useCallback(
-    async ({
-      propertyId,
-      rowKeys,
-      edit,
-    }: PropertyApplyArgs): Promise<PropertyApplyResult> => {
+    async (args: PropertyApplyRequest): Promise<PropertyApplyResult> => {
+      const { propertyId } = args;
+      const requestedEdits: readonly PropertyRowEdit[] =
+        "edits" in args
+          ? args.edits
+          : args.rowKeys.map((key) => ({ rowKey: key, edit: args.edit }));
       const rejected: PropertyApplyRefusal[] = [];
       const refuse = (
         rowKeyValue: string,
@@ -259,9 +210,12 @@ export function usePropertyEditor({
       }> = [];
       const rowsSnapshot = latestRowsRef.current;
       const readOnly = !isMutableProperty(propertyId);
-      const op = editToOp(edit);
 
-      for (const key of new Set(rowKeys)) {
+      const seenKeys = new Set<string>();
+      for (const { rowKey: key, edit } of requestedEdits) {
+        if (seenKeys.has(key)) continue;
+        seenKeys.add(key);
+        const op = editToOp(edit);
         if (readOnly) {
           refuse(
             key,
@@ -427,16 +381,31 @@ export function usePropertyEditor({
         );
         const mutatedPaths = entries.map((entry) => entry.path);
         const historyResult = await callMutateBaseProperties(mutations, services);
-        const historySkip = historyResult.skipped[0];
-        if (historySkip) throw new Error(historySkip.message);
-        targetStack.current = [
-          ...targetStack.current.slice(-(MAX_UNDO_DEPTH - 1)),
-          entries,
-        ];
+        let appliedEntries = entries;
+        if (historyResult.skipped.length > 0) {
+          const skippedRowIds = new Set(
+            historyResult.skipped.map((skip) => skip.rowId),
+          );
+          appliedEntries = entries.filter(
+            (entry) => !skippedRowIds.has(entry.rowId ?? entry.path),
+          );
+          const details = historyResult.skipped
+            .map((skip) => skip.message)
+            .join(" ");
+          onNotice?.(
+            `${historyResult.skipped.length} edit${historyResult.skipped.length === 1 ? "" : "s"} skipped during ${direction}: ${details}`,
+          );
+        }
+        if (appliedEntries.length > 0) {
+          targetStack.current = [
+            ...targetStack.current.slice(-(MAX_PROPERTY_UNDO_DEPTH - 1)),
+            appliedEntries,
+          ];
+        }
         syncStackCounts();
         reloadAffectedOpenTabs(mutatedPaths, services);
         await onRefresh?.();
-        return true;
+        return appliedEntries.length > 0;
       } catch (err) {
         sourceStack.current.push(entries);
         syncStackCounts();

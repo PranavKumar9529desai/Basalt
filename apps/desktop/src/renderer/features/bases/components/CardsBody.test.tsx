@@ -1069,12 +1069,12 @@ describe("CardsBody", () => {
       });
 
     dropOn(doneHeader);
-    expect(onDropToGroup).toHaveBeenCalledWith("notes/a.md", "done");
+    expect(onDropToGroup).toHaveBeenCalledWith("notes/a.md", { type: "text", value: "done" });
     expect(onDropToGroup).not.toHaveBeenCalledWith("notes/a.md", "string:done");
 
     const emptyHeader = container.querySelector('[data-base-group="null:"]')!;
     dropOn(emptyHeader);
-    expect(onDropToGroup).toHaveBeenCalledWith("notes/a.md", "");
+    expect(onDropToGroup).toHaveBeenCalledWith("notes/a.md", { type: "null" });
   });
 
   it("edits card properties through the editor object", async () => {

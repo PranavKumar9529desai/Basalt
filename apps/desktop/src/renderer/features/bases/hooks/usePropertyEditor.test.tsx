@@ -357,6 +357,129 @@ describe("usePropertyEditor", () => {
   });
 });
 
+describe("usePropertyEditor partial-skip history", () => {
+  beforeEach(() => {
+    mutateBasePropertiesMock.mockReset();
+    installViewServices({
+      getOpenTabPaths: () => new Set<string>(),
+      flushNoteIfDirty: vi.fn().mockResolvedValue(undefined),
+      reloadNote: vi.fn(),
+      emitLifecycleEvent: vi.fn(),
+    } as unknown as ViewServices);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("keeps remaining entries redoable when one undo entry returns staleRow", async () => {
+    const onNotice = vi.fn();
+    mutateBasePropertiesMock.mockResolvedValueOnce({
+      applied: 2,
+      undoEntries: ["notes/a.md", "notes/b.md"].map((path) => ({
+        path,
+        rowId: path,
+        key: "status",
+        previousValue: { type: "text", value: "todo" },
+        newValue: { type: "text", value: "done" },
+      })),
+      bodyTagsReadOnly: [],
+      skipped: [],
+    });
+    const todoRows = ["notes/a.md", "notes/b.md"].map((path) =>
+      makeRow(path, { status: { type: "text", value: "todo" } }),
+    );
+    const { result, rerender } = renderHook(
+      ({ rows }: { rows: BaseRow[] }) => usePropertyEditor({ rows, onNotice }),
+      { initialProps: { rows: todoRows } },
+    );
+
+    await act(async () => {
+      await result.current.apply({
+        propertyId: "status",
+        rowKeys: ["notes/a.md", "notes/b.md"],
+        edit: { kind: "set", value: { type: "text", value: "done" } },
+      });
+    });
+    expect(result.current.canUndo).toBe(true);
+
+    rerender({
+      rows: todoRows.map((row) =>
+        makeRow(row.path, { status: { type: "text", value: "done" } }),
+      ),
+    });
+    mutateBasePropertiesMock.mockResolvedValueOnce({
+      applied: 1,
+      undoEntries: [],
+      bodyTagsReadOnly: [],
+      skipped: [
+        {
+          path: "notes/b.md",
+          rowId: "notes/b.md",
+          property: "status",
+          code: "staleRow",
+          message: "stale b during undo",
+        },
+      ],
+    });
+
+    let undone = false;
+    await act(async () => {
+      undone = await result.current.undo();
+    });
+
+    expect(undone).toBe(true);
+    expect(mutateBasePropertiesMock).toHaveBeenCalledTimes(2);
+    const undoMutations = mutateBasePropertiesMock.mock.calls[1][0]
+      .mutations as Array<{ rowId?: string }>;
+    expect(undoMutations.map((mutation) => mutation.rowId)).toEqual([
+      "notes/b.md",
+      "notes/a.md",
+    ]);
+    expect(onNotice).toHaveBeenCalledWith(
+      expect.stringContaining("skipped during undo"),
+    );
+    expect(onNotice).toHaveBeenCalledWith(
+      expect.stringContaining("stale b during undo"),
+    );
+    expect(result.current.canUndo).toBe(false);
+    expect(result.current.canRedo).toBe(true);
+
+    rerender({
+      rows: [
+        makeRow("notes/a.md", { status: { type: "text", value: "todo" } }),
+        makeRow("notes/b.md", { status: { type: "text", value: "done" } }),
+      ],
+    });
+    mutateBasePropertiesMock.mockResolvedValueOnce({
+      applied: 1,
+      undoEntries: [],
+      bodyTagsReadOnly: [],
+      skipped: [],
+    });
+
+    let redone = false;
+    await act(async () => {
+      redone = await result.current.redo();
+    });
+
+    expect(redone).toBe(true);
+    const redoMutations = mutateBasePropertiesMock.mock.calls[2][0]
+      .mutations as Array<{ rowId?: string; op: unknown }>;
+    expect(redoMutations).toEqual([
+      {
+        path: "notes/a.md",
+        rowId: "notes/a.md",
+        expectedLine: undefined,
+        property: "status",
+        op: { op: "set", value: { type: "text", value: "done" } },
+      },
+    ]);
+    expect(result.current.canUndo).toBe(true);
+    expect(result.current.canRedo).toBe(false);
+  });
+});
+
 describe("usePropertyEditor apply", () => {
   beforeEach(() => {
     mutateBasePropertiesMock.mockReset();
@@ -401,6 +524,27 @@ describe("usePropertyEditor apply", () => {
     expect(fileOptions.values.map((option) => option.value)).toContain(
       "blocked",
     );
+  });
+
+  it("memoises options for a rows snapshot and re-derives for a new snapshot identity", () => {
+    const rows = [
+      makeRow("notes/a.md", { status: { type: "text", value: "blocked" } }),
+      makeRow("notes/b.md", { status: { type: "text", value: "doing" } }),
+    ];
+    const { result, rerender } = renderHook(
+      ({ rows: current }: { rows: BaseRow[] }) =>
+        usePropertyEditor({ rows: current }),
+      { initialProps: { rows } },
+    );
+    const request = { propertyId: "status", rowKey: "notes/a.md" };
+    const first = result.current.options(request);
+    expect(result.current.options(request)).toBe(first);
+
+    rerender({ rows: [...rows] });
+    const rederived = result.current.options(request);
+    expect(rederived).not.toBe(first);
+    expect(rederived).toEqual(first);
+    expect(result.current.options(request)).toBe(rederived);
   });
 
   it("merges vault tags ahead of visible-row values through the hook options path", () => {

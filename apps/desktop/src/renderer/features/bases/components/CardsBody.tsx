@@ -21,7 +21,7 @@ import { buildCardVirtualRows, formatCell } from "../lib/formatCell";
 import { computeCardGridLayout } from "../lib/gridLayout";
 import { rowKey } from "../lib/rowIdentity";
 import { previewVersionFor, subscribePreviewInvalidation } from "../lib/previewCache";
-import type { BaseGroup, BaseResult, BaseRow } from "../types";
+import type { BaseCellValue, BaseGroup, BaseResult, BaseRow } from "../types";
 import { ExternalDropOverlay } from "./ExternalDropOverlay";
 import { FolderCard } from "./FolderCard";
 import {
@@ -52,7 +52,7 @@ export interface CardsBodyProps {
   onReorder?: (orderedPaths: string[]) => void;
   onMoveToFolder?: (sourcePath: string, targetFolderPath: string) => void;
   onMoveSelectedToFolder?: (sourcePaths: string[], targetFolderPath: string) => void;
-  onDropToGroup?: (rowId: string, groupKey: string) => void;
+  onDropToGroup?: (rowId: string, groupValue: BaseCellValue | null) => void;
   editor?: NoteCardEditor;
   onVisibleRangeChange?: (startIndex: number, endIndex: number) => void;
   selectedPaths?: string[];
