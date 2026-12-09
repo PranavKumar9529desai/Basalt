@@ -86,7 +86,7 @@ export function ListBody({
   const parentRef = useRef<HTMLDivElement>(null);
   const rowsContainerRef = useRef<HTMLDivElement>(null);
   const [menuState, setMenuState] = useState<FolderEntryMenuTarget | null>(null);
-  const [editingCell, setEditingCell] = useState<{ path: string; colId: string } | null>(null);
+  const [editingCell, setEditingCell] = useState<{ key: string; colId: string } | null>(null);
   const refresh = onRefresh ?? (async () => undefined);
   const externalDrop = useExternalFileDrop({
     folderPath,
@@ -351,7 +351,7 @@ export function ListBody({
                       );
                     }
                     const isEditing =
-                      editingCell?.path === row.path && editingCell?.colId === column.id;
+                      editingCell?.key === rowKey(row) && editingCell?.colId === column.id;
                     return (
                       <div
                         key={column.id}
@@ -366,7 +366,7 @@ export function ListBody({
                           editing={isEditing}
                           onStartEdit={
                             onMutateCell
-                              ? () => setEditingCell({ path: row.path, colId: column.id })
+                              ? () => setEditingCell({ key: rowKey(row), colId: column.id })
                               : undefined
                           }
                           onCancelEdit={() => setEditingCell(null)}
