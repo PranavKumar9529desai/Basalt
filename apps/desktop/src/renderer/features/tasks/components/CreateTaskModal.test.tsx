@@ -237,10 +237,16 @@ describe("CreateTaskModal", () => {
           description: "Ship release",
           signifiers: {
             priority: "high",
+            created: "2024-01-01",
             due: "2024-02-01",
             scheduled: null,
             start: null,
+            done: "2024-02-03",
+            cancelled: null,
             recurrence: "every week",
+            id: "ship-1",
+            depends_on: ["build-1", "qa-2"],
+            on_completion: "keep",
             tags: ["#release"],
           },
         });
@@ -278,8 +284,10 @@ describe("CreateTaskModal", () => {
     });
 
     const line = view.state.doc.line(3);
+    // Signifiers the form never edits (created/done dates, id, depends-on,
+    // on-completion) are preserved onto the composed line, not deleted.
     const newText =
-      "- [x] Ship release v2 ⏫ 📅2024-02-01 🔁every week #release";
+      "- [x] Ship release v2 ⏫ ➕2024-01-01 📅2024-02-01 ✅2024-02-03 🔁every week 🆔ship-1 ⛔build-1 ⛔qa-2 🏁keep #release";
     expect(view.dispatch).toHaveBeenCalledWith({
       changes: { from: line.from, to: line.to, insert: newText },
       selection: { anchor: line.from + newText.length },
@@ -291,6 +299,37 @@ describe("CreateTaskModal", () => {
       line_number: 3,
     });
     expect(useTaskModalStore.getState().isOpen).toBe(false);
+  });
+
+  it("preserves signifiers from the open doc line when disk hydration finds nothing", async () => {
+    // Fresh-capture path: the typed line is not on disk yet, so get_task_line
+    // rejects and the form hydrates to defaults. Submit must still preserve
+    // the doc line's untouched signifiers.
+    mockInvoke.mockRejectedValue(new Error("task line not on disk"));
+    const doc = "- [ ] Draft title ➕2026-01-02 🆔draft-1 ⛔qa-0 🏁delete";
+    const view = viewFor(doc);
+    (findActiveMarkdownEditor as unknown as Mock).mockReturnValue(view);
+
+    setup();
+    act(() =>
+      useTaskModalStore.getState().openEdit({
+        path: "notes/tasks.md",
+        line: 1,
+      }),
+    );
+    fireEvent.change(screen.getByLabelText("Description"), {
+      target: { value: "Final title" },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    });
+
+    const line = view.state.doc.line(1);
+    const newText = "- [ ] Final title ➕2026-01-02 🆔draft-1 ⛔qa-0 🏁delete";
+    expect(view.dispatch).toHaveBeenCalledWith({
+      changes: { from: line.from, to: line.to, insert: newText },
+      selection: { anchor: line.from + newText.length },
+    });
   });
 
   it("dismisses on Escape (dialog onOpenChange(false))", () => {

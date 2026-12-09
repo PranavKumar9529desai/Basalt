@@ -8,8 +8,11 @@
  */
 
 import {
+  DEPENDS_ON_EMOJI,
+  ON_COMPLETION_EMOJI,
   RECURRENCE_EMOJI,
   TASK_CHECKBOX_TOKEN,
+  TASK_ID_EMOJI,
   dateFieldForEmoji,
   isSignifierEmoji,
   priorityNameForEmoji,
@@ -19,7 +22,9 @@ import {
 export {
   cycleStatus,
   dateEmoji,
+  DEPENDS_ON_EMOJI,
   DUE_EMOJI,
+  ON_COMPLETION_EMOJI,
   priorityColor,
   priorityEmoji,
   RECURRENCE_EMOJI,
@@ -29,6 +34,7 @@ export {
   statusTitle,
   statusToCheckboxChar,
   TASK_CHECKBOX_TOKEN,
+  TASK_ID_EMOJI,
   TASK_STATUS_CYCLE,
 } from "./task-signifier-schema";
 
@@ -42,7 +48,27 @@ export interface TaskSignifiers {
   doneDate?: string;
   cancelled?: string;
   recurrence?: string;
+  /** Task id from `🆔` — first occurrence wins, as in the Rust grammar. */
+  id?: string;
+  /** Dependency ids from `⛔` — repeatable, collected in line order. */
+  dependsOn: string[];
+  /** On-completion action from `🏁` ("keep" | "delete") — first wins. */
+  onCompletion?: string;
   tags: string[];
+}
+
+/** Read the whitespace-delimited value token after the signifier at `emojiIndex`
+ *  (glued `🆔abc` or separated `🆔 abc` — both forms the Rust grammar accepts).
+ *  Returns the token and the index just past it. */
+function readTokenValue(
+  chars: string[],
+  emojiIndex: number,
+): { value: string; next: number } {
+  let j = emojiIndex + 1;
+  while (j < chars.length && (chars[j] === " " || chars[j] === "\t")) j++;
+  const start = j;
+  while (j < chars.length && chars[j] !== " " && chars[j] !== "\t") j++;
+  return { value: chars.slice(start, j).join(""), next: j };
 }
 
 /** ISO date pattern YYYY-MM-DD, optionally preceded by whitespace: the
@@ -61,6 +87,7 @@ export function parseTaskSignifiers(lineText: string): TaskSignifiers | null {
   const result: TaskSignifiers = {
     status: statusFromCheckboxChar(checkboxMatch[0][1]),
     priority: "none",
+    dependsOn: [],
     tags: [],
   };
 
@@ -98,6 +125,28 @@ export function parseTaskSignifiers(lineText: string): TaskSignifiers | null {
       while (j < chars.length && !isSignifierEmoji(chars[j])) j++;
       result.recurrence = chars.slice(start, j).join("").trimEnd();
       i = j - 1; // the loop's i++ lands on the next signifier (or EOL)
+      continue;
+    }
+
+    // Id / on-completion signifiers — single value token, first wins
+    // (mirrors `basalt-task` parse_signifiers).
+    if (ch === TASK_ID_EMOJI || ch === ON_COMPLETION_EMOJI) {
+      const { value, next } = readTokenValue(chars, i);
+      if (value) {
+        if (ch === TASK_ID_EMOJI && result.id === undefined) result.id = value;
+        if (ch === ON_COMPLETION_EMOJI && result.onCompletion === undefined) {
+          result.onCompletion = value;
+        }
+      }
+      i = next - 1; // land past the consumed token
+      continue;
+    }
+
+    // Depends-on signifier — value token, repeatable.
+    if (ch === DEPENDS_ON_EMOJI) {
+      const { value, next } = readTokenValue(chars, i);
+      if (value) result.dependsOn.push(value);
+      i = next - 1;
       continue;
     }
 

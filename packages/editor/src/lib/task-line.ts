@@ -12,9 +12,12 @@
  */
 
 import {
+  DEPENDS_ON_EMOJI,
+  ON_COMPLETION_EMOJI,
+  RECURRENCE_EMOJI,
+  TASK_ID_EMOJI,
   dateEmoji,
   priorityEmoji,
-  RECURRENCE_EMOJI,
   statusToCheckboxChar,
 } from "../input/task-signifiers";
 
@@ -36,6 +39,9 @@ export interface TaskLineParts {
   done?: string;
   cancelled?: string;
   recurrence?: string;
+  id?: string;
+  dependsOn?: string[];
+  onCompletion?: string;
   tags?: string[];
 }
 
@@ -53,6 +59,9 @@ export function buildTaskLine(parts: TaskLineParts): string {
   out += appendDate(dateEmoji("doneDate"), parts.done);
   out += appendDate(dateEmoji("cancelled"), parts.cancelled);
   if (parts.recurrence) out += ` ${RECURRENCE_EMOJI}${parts.recurrence}`;
+  if (parts.id) out += ` ${TASK_ID_EMOJI}${parts.id}`;
+  for (const dep of parts.dependsOn ?? []) out += ` ${DEPENDS_ON_EMOJI}${dep}`;
+  if (parts.onCompletion) out += ` ${ON_COMPLETION_EMOJI}${parts.onCompletion}`;
   for (const tag of parts.tags ?? []) {
     out += ` #${tag.trimStart().replace(/^#/, "")}`;
   }

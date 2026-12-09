@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { EditorView } from "@codemirror/view";
-import { buildTaskLine } from "@workspace/editor/pure";
+import { buildTaskLine, parseTaskSignifiers } from "@workspace/editor/pure";
 import { findActiveMarkdownEditor } from "@workspace/editor";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
@@ -48,6 +48,16 @@ function nonEmpty(v: string | undefined): string | undefined {
   return v && v.trim() !== "" ? v.trim() : undefined;
 }
 
+/** Signifiers outside the form fields; carried onto the composed line verbatim. */
+interface PreservedSignifiers {
+  created?: string;
+  done?: string;
+  cancelled?: string;
+  id?: string;
+  dependsOn?: string[];
+  onCompletion?: string;
+}
+
 /**
  * Insert a fresh task line at the caret. Inserts directly when the cursor
  * sits at the document start or on an empty line; otherwise opens a new
@@ -81,6 +91,12 @@ export function CreateTaskModal({ getActivePath }: CreateTaskModalProps) {
   const [due, setDue] = useState("");
   const [scheduled, setScheduled] = useState("");
   const [start, setStart] = useState("");
+  const [created, setCreated] = useState("");
+  const [done, setDone] = useState("");
+  const [cancelled, setCancelled] = useState("");
+  const [taskId, setTaskId] = useState("");
+  const [dependsOn, setDependsOn] = useState<string[]>([]);
+  const [onCompletion, setOnCompletion] = useState("");
   const [recurrencePreset, setRecurrencePreset] = useState("");
   const [recurrenceCustom, setRecurrenceCustom] = useState("");
   const [tags, setTags] = useState<string[]>([]);
@@ -108,6 +124,12 @@ export function CreateTaskModal({ getActivePath }: CreateTaskModalProps) {
         setDue(line.signifiers.due ?? "");
         setScheduled(line.signifiers.scheduled ?? "");
         setStart(line.signifiers.start ?? "");
+        setCreated(line.signifiers.created ?? "");
+        setDone(line.signifiers.done ?? "");
+        setCancelled(line.signifiers.cancelled ?? "");
+        setTaskId(line.signifiers.id ?? "");
+        setDependsOn(line.signifiers.depends_on ?? []);
+        setOnCompletion(line.signifiers.on_completion ?? "");
         const rec = line.signifiers.recurrence ?? "";
         const preset = RECURRENCE_PRESETS.some((p) => p.value === rec)
           ? rec
@@ -133,6 +155,12 @@ export function CreateTaskModal({ getActivePath }: CreateTaskModalProps) {
       setDue("");
       setScheduled("");
       setStart("");
+      setCreated("");
+      setDone("");
+      setCancelled("");
+      setTaskId("");
+      setDependsOn([]);
+      setOnCompletion("");
       setRecurrencePreset("");
       setRecurrenceCustom("");
       setTags([]);
@@ -177,7 +205,11 @@ export function CreateTaskModal({ getActivePath }: CreateTaskModalProps) {
 
   /** Compose the canonical line from the current form values. */
   const composeLine = useCallback(
-    (opts: { indent?: string; withStatus?: boolean }): string =>
+    (opts: {
+      indent?: string;
+      withStatus?: boolean;
+      preserved?: PreservedSignifiers;
+    }): string =>
       buildTaskLine({
         indent: opts.indent,
         // Status is an edit-only field; create always starts as "todo".
@@ -187,10 +219,34 @@ export function CreateTaskModal({ getActivePath }: CreateTaskModalProps) {
         due: nonEmpty(due),
         scheduled: nonEmpty(scheduled),
         start: nonEmpty(start),
+        created: nonEmpty(opts.preserved?.created ?? created),
+        done: nonEmpty(opts.preserved?.done ?? done),
+        cancelled: nonEmpty(opts.preserved?.cancelled ?? cancelled),
         recurrence: nonEmpty(recurrence),
+        id: nonEmpty(opts.preserved?.id ?? taskId),
+        dependsOn:
+          (opts.preserved?.dependsOn ?? dependsOn).length > 0
+            ? (opts.preserved?.dependsOn ?? dependsOn)
+            : undefined,
+        onCompletion: nonEmpty(opts.preserved?.onCompletion ?? onCompletion),
         tags: tags.length > 0 ? tags : undefined,
       }),
-    [status, description, priority, due, scheduled, start, recurrence, tags],
+    [
+      status,
+      description,
+      priority,
+      due,
+      scheduled,
+      start,
+      created,
+      done,
+      cancelled,
+      taskId,
+      dependsOn,
+      onCompletion,
+      recurrence,
+      tags,
+    ],
   );
 
   const handleSubmit = useCallback(async () => {
@@ -225,7 +281,25 @@ export function CreateTaskModal({ getActivePath }: CreateTaskModalProps) {
         const n = Math.min(Math.max(1, editTarget.line), doc.lines);
         const line = doc.line(n);
         const indent = line.text.match(/^[ \t]*/)?.[0] ?? "";
-        const lineText = composeLine({ indent, withStatus: true });
+        // Fresh-capture path: parse the doc line for preserved signifiers.
+        const docSignifiers = parseTaskSignifiers(line.text);
+        const lineText = composeLine({
+          indent,
+          withStatus: true,
+          preserved: docSignifiers
+            ? {
+                created: docSignifiers.created,
+                done: docSignifiers.doneDate,
+                cancelled: docSignifiers.cancelled,
+                id: docSignifiers.id,
+                dependsOn:
+                  docSignifiers.dependsOn.length > 0
+                    ? docSignifiers.dependsOn
+                    : undefined,
+                onCompletion: docSignifiers.onCompletion,
+              }
+            : undefined,
+        });
         view.dispatch({
           changes: { from: line.from, to: line.to, insert: lineText },
           selection: { anchor: line.from + lineText.length },

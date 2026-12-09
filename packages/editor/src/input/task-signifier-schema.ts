@@ -114,11 +114,17 @@ export const TASK_SIGNIFIER_SCHEMA = {
     { field: "cancelled", emoji: "\u{274C}" },
   ],
   recurrence: "\u{1F501}",
+  id: "\u{1F194}",
+  dependsOn: "\u{26D4}",
+  onCompletion: "\u{1F3C1}",
 } as const satisfies {
   statuses: readonly TaskStatusRow[];
   priorities: readonly TaskPriorityRow[];
   dates: readonly TaskDateRow[];
   recurrence: string;
+  id: string;
+  dependsOn: string;
+  onCompletion: string;
 };
 
 const statusRows: readonly TaskStatusRow[] = TASK_SIGNIFIER_SCHEMA.statuses;
@@ -207,11 +213,17 @@ export function dateEmoji(field: TaskDateRow["field"]): string {
 
 export const DUE_EMOJI = dateEmoji("due");
 export const RECURRENCE_EMOJI = TASK_SIGNIFIER_SCHEMA.recurrence;
+export const TASK_ID_EMOJI = TASK_SIGNIFIER_SCHEMA.id;
+export const DEPENDS_ON_EMOJI = TASK_SIGNIFIER_SCHEMA.dependsOn;
+export const ON_COMPLETION_EMOJI = TASK_SIGNIFIER_SCHEMA.onCompletion;
 
 export function isSignifierEmoji(char: string): boolean {
   return (
     priorityNameForEmoji(char) !== undefined ||
     dateFieldForEmoji(char) !== undefined ||
-    char === RECURRENCE_EMOJI
+    char === RECURRENCE_EMOJI ||
+    char === TASK_ID_EMOJI ||
+    char === DEPENDS_ON_EMOJI ||
+    char === ON_COMPLETION_EMOJI
   );
 }
