@@ -76,6 +76,22 @@ pub enum MutatorError {
     InvalidFrontmatter(String),
     #[error("invalid property value: {0}")]
     InvalidValue(String),
+    #[error("{0}")]
+    StaleRow(String),
+}
+
+impl MutatorError {
+    /// Machine-readable refusal code for batch skip reporting.
+    #[must_use]
+    pub fn code(&self) -> &'static str {
+        match self {
+            MutatorError::ReadOnlyProperty(_) => "readOnlyProperty",
+            MutatorError::StaleRow(_) => "staleRow",
+            MutatorError::InvalidValue(_) => "invalidValue",
+            MutatorError::InvalidFrontmatter(_) => "invalidFrontmatter",
+            MutatorError::EmptyProperty => "emptyProperty",
+        }
+    }
 }
 
 /// Normalize a Base property identifier into the canonical frontmatter key.
@@ -403,7 +419,7 @@ fn mutate_task_row_property(
     let lines: Vec<&str> = input.split_inclusive('\n').collect();
     let index = (line_no - 1) as usize;
     let raw = lines.get(index).copied().ok_or_else(|| {
-        MutatorError::InvalidValue(format!("task row line {line_no} is out of range"))
+        MutatorError::StaleRow(format!("task row line {line_no} is out of range"))
     })?;
     let (line_text, ending) = match raw.strip_suffix("\r\n") {
         Some(text) => (text, "\r\n"),
@@ -413,13 +429,13 @@ fn mutate_task_row_property(
         },
     };
     let parsed = parse_task_line(line_text).ok_or_else(|| {
-        MutatorError::InvalidValue(format!(
+        MutatorError::StaleRow(format!(
             "line {line_no} is not a task line; the row is stale"
         ))
     })?;
     if let Some(expected) = expected_line {
         if parsed.description != expected {
-            return Err(MutatorError::InvalidValue(format!(
+            return Err(MutatorError::StaleRow(format!(
                 "task row line {line_no} no longer holds '{expected}'; the row is stale"
             )));
         }
@@ -1394,7 +1410,7 @@ mod tests {
             },
         )
         .unwrap_err();
-        assert!(matches!(stale, MutatorError::InvalidValue(_)));
+        assert!(matches!(stale, MutatorError::StaleRow(_)));
 
         let out_of_range = mutate_row_property(
             input,
@@ -1407,7 +1423,7 @@ mod tests {
             },
         )
         .unwrap_err();
-        assert!(matches!(out_of_range, MutatorError::InvalidValue(_)));
+        assert!(matches!(out_of_range, MutatorError::StaleRow(_)));
 
         let readonly = mutate_row_property(
             input,
@@ -1469,7 +1485,7 @@ mod tests {
             Some("One"),
         )
         .unwrap_err();
-        assert!(matches!(stale, MutatorError::InvalidValue(_)));
+        assert!(matches!(stale, MutatorError::StaleRow(_)));
 
         let guarded = mutate_row_property_guarded(
             input,
@@ -1631,5 +1647,31 @@ mod tests {
         )
         .unwrap_err();
         assert!(matches!(internal, MutatorError::ReadOnlyProperty(_)));
+    }
+
+    #[test]
+    fn mutator_error_codes_are_stable_machine_readable_strings() {
+        assert_eq!(
+            MutatorError::ReadOnlyProperty("file.name".to_string()).code(),
+            "readOnlyProperty"
+        );
+        assert_eq!(
+            MutatorError::StaleRow("gone".to_string()).code(),
+            "staleRow"
+        );
+        assert_eq!(
+            MutatorError::InvalidValue("bad".to_string()).code(),
+            "invalidValue"
+        );
+        assert_eq!(
+            MutatorError::InvalidFrontmatter("bad yaml".to_string()).code(),
+            "invalidFrontmatter"
+        );
+        assert_eq!(MutatorError::EmptyProperty.code(), "emptyProperty");
+        // Stale messages keep their pre-StaleRow wording.
+        assert_eq!(
+            MutatorError::StaleRow("task row line 2 is out of range".to_string()).to_string(),
+            "task row line 2 is out of range"
+        );
     }
 }
