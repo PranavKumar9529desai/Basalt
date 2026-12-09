@@ -17,6 +17,8 @@ import {
   FULL_OPT_IN,
   PROJECT_SELECTORS,
   selectAffectedTestFiles,
+  selectImpactedSuites,
+  type ImpactInputs,
 } from "../../test-command";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -66,7 +68,7 @@ exit 0
 
 function runCli(
   args: readonly string[],
-  options: { env?: NodeJS.ProcessEnv; input?: string } = {},
+  options: { env?: NodeJS.ProcessEnv; input?: string; exe?: string } = {},
 ) {
   const env: NodeJS.ProcessEnv = { ...process.env };
   for (const key of [
@@ -79,7 +81,7 @@ function runCli(
     delete env[key];
   }
   Object.assign(env, options.env);
-  return spawnSync("bun", [CLI, ...args], {
+  return spawnSync("bun", [options.exe ?? CLI, ...args], {
     cwd: ROOT,
     env,
     encoding: "utf8",
@@ -265,5 +267,144 @@ describe("run reporting", () => {
       expect(typeof entry.durationMs).toBe("number");
       expect(typeof entry.tests).toBe("number");
     }
+  });
+});
+
+const IMPACT_TEST_FILES = [
+  "src/bar.test.ts",
+  "src/foo.test.ts",
+  "src/qux.test.ts",
+  "src/unrelated.test.ts",
+];
+const IMPACT_IMPORTS: Record<string, readonly string[]> = {
+  "src/bar.test.ts": ["src/foo.ts"],
+  "src/foo.test.ts": ["src/unrelated.ts"],
+  "src/helper.ts": ["src/shared.ts"],
+  "src/qux.test.ts": ["src/helper.ts"],
+  "src/unrelated.test.ts": ["src/other.ts"],
+};
+const impactInputs = (): ImpactInputs => ({
+  testFiles: IMPACT_TEST_FILES,
+  importsOf: IMPACT_IMPORTS,
+});
+
+/** Drive the real affected form with injected git and import-graph fixtures. */
+function runAffectedFixture(
+  dir: string,
+  changed: readonly string[],
+  inputs: ImpactInputs,
+) {
+  const { runner, argsFile } = writeRunner(dir);
+  const wrapper = join(dir, "affected-fixture.ts");
+  writeFileSync(
+    wrapper,
+    [
+      "import { main } from " + JSON.stringify(CLI) + ";",
+      "const changed = " + JSON.stringify(changed) + ";",
+      "const inputs = " + JSON.stringify(inputs) + ";",
+      "process.exit(main(process.argv.slice(2), process.env, {",
+      '  git: () => changed.join("\\n"),',
+      "  impactInputs: inputs,",
+      "}));",
+      "",
+    ].join("\n"),
+  );
+  const result = runCli(["affected", "--runner", runner, "--log-dir", dir], {
+    exe: wrapper,
+    input: "refs/heads/topic deadbeef refs/remotes/origin/topic cafebabe\n",
+  });
+  const runnerArgs = existsSync(argsFile)
+    ? readFileSync(argsFile, "utf8").trim().split("\n").filter(Boolean)
+    : [];
+  return { result, runnerArgs };
+}
+
+describe("affected impact selection", () => {
+  it("selects colocated and import-related suites for a source-only change", () => {
+    const selection = selectImpactedSuites(["src/foo.ts"], impactInputs());
+
+    expect(selection.selected).toEqual(["src/bar.test.ts", "src/foo.test.ts"]);
+    expect(selection.unmappedSourceFiles).toEqual([]);
+    expect(selection.impacts).toEqual([
+      {
+        changedFile: "src/foo.ts",
+        suites: ["src/bar.test.ts", "src/foo.test.ts"],
+      },
+    ]);
+  });
+
+  it("expands a shared-helper change transitively to its importing suites", () => {
+    expect(
+      selectImpactedSuites(["src/shared.ts"], impactInputs()).selected,
+    ).toEqual(["src/qux.test.ts"]);
+    expect(
+      selectImpactedSuites(["src/helper.ts"], impactInputs()).selected,
+    ).toEqual(["src/qux.test.ts"]);
+  });
+
+  it("selects a changed suite itself", () => {
+    const selection = selectImpactedSuites(
+      ["src/unrelated.test.ts"],
+      impactInputs(),
+    );
+
+    expect(selection.selected).toEqual(["src/unrelated.test.ts"]);
+    expect(selection.unmappedSourceFiles).toEqual([]);
+  });
+
+  it("sorts and deduplicates suites across overlapping changed paths", () => {
+    const selected = selectAffectedTestFiles(
+      "refs/heads/topic deadbeef refs/remotes/origin/topic cafebabe\n",
+      () => ["src/shared.ts", "src/foo.ts", "src/foo.ts"].join("\n"),
+      impactInputs(),
+    );
+
+    expect(selected).toEqual([
+      "src/bar.test.ts",
+      "src/foo.test.ts",
+      "src/qux.test.ts",
+    ]);
+  });
+
+  it("runs the impacted suites through the affected form for a source-only push", () => {
+    const dir = freshDir();
+    const { result, runnerArgs } = runAffectedFixture(
+      dir,
+      ["src/foo.ts"],
+      impactInputs(),
+    );
+
+    expect(result.status).toBe(0);
+    expect(runnerArgs).toEqual(["src/bar.test.ts", "src/foo.test.ts"]);
+    expect(result.stdout).toContain("src/foo.ts");
+    expect(result.stdout).toContain("src/foo.test.ts");
+  });
+
+  it("exits success with a distinct diagnostic for a docs/config-only change", () => {
+    const dir = freshDir();
+    const { result, runnerArgs } = runAffectedFixture(
+      dir,
+      ["docs/guide.md", "package.json"],
+      impactInputs(),
+    );
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(DIAGNOSTICS.NO_IMPACTED_SUITES);
+    expect(runnerArgs).toEqual([]);
+    expect(existsSync(join(dir, "durations.json"))).toBe(false);
+  });
+
+  it("fails naming the path when a source change maps to no suite", () => {
+    const dir = freshDir();
+    const { result, runnerArgs } = runAffectedFixture(
+      dir,
+      ["src/orphan.ts"],
+      impactInputs(),
+    );
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain(DIAGNOSTICS.UNMAPPED_SOURCE_FILE);
+    expect(result.stderr).toContain("src/orphan.ts");
+    expect(runnerArgs).toEqual([]);
   });
 });

@@ -5,7 +5,7 @@
  * Forms (see the root package manifest for the named scripts):
  *
  *   bun run test:bounded -- <test-file>...   run exactly the named test files
- *   bun run test:affected                    select changed tests (pre-push stdin)
+ *   bun run test:affected                    select impacted suites (pre-push stdin)
  *   bun run test:project -- <area>           run one named project selector
  *   bun run test:full                        every registered project (guarded)
  *
@@ -22,7 +22,7 @@
  * one. Vitest project configuration stays an internal detail of this seam.
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -37,6 +37,8 @@ export const DIAGNOSTICS = {
   RUN_TIMED_OUT: "RUN_TIMED_OUT",
   RUN_FAILED: "RUN_FAILED",
   RUN_OK: "RUN_OK",
+  NO_IMPACTED_SUITES: "NO_IMPACTED_SUITES",
+  UNMAPPED_SOURCE_FILE: "UNMAPPED_SOURCE_FILE",
 } as const;
 
 export const BOUNDED_COMMAND = "bun run test:bounded";
@@ -81,33 +83,334 @@ export type GitQuery = (args: string[]) => string;
 const defaultGit: GitQuery = (args) =>
   execFileSync("git", args, { cwd: ROOT, encoding: "utf8" });
 
+export interface ImpactInputs {
+  readonly testFiles?: readonly string[];
+  readonly importsOf?: Readonly<Record<string, readonly string[]>>;
+}
+
+export interface ChangedImpact {
+  readonly changedFile: string;
+  readonly suites: readonly string[];
+}
+
+export interface ImpactSelection {
+  readonly selected: readonly string[];
+  readonly unmappedSourceFiles: readonly string[];
+  readonly impacts: readonly ChangedImpact[];
+}
+
+export interface AffectedSelection extends ImpactSelection {
+  readonly changedFiles: readonly string[];
+  readonly wholeTree: boolean;
+}
+
+const SOURCE_FILE_PATTERN = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
+const CONFIG_FILE_PATTERN = /(^|\/)[^/]*\.config\.[^/]+$/;
+const RESOLVE_EXTENSIONS = [
+  ".ts",
+  ".tsx",
+  ".mts",
+  ".cts",
+  ".js",
+  ".jsx",
+  ".mjs",
+  ".cjs",
+] as const;
+const SPECIFIER_PATTERN = /\b(?:from|import|require)\s*\(?\s*["']([^"']+)["']/g;
+
+function normalizeRepoPath(file: string): string {
+  const parts: string[] = [];
+  for (const part of file.replace(/\\/g, "/").split("/")) {
+    if (!part || part === ".") continue;
+    if (part === "..") parts.pop();
+    else parts.push(part);
+  }
+  return parts.join("/");
+}
+
+function isSourceFile(file: string): boolean {
+  return (
+    SOURCE_FILE_PATTERN.test(file) &&
+    !TEST_FILE_PATTERN.test(file) &&
+    !CONFIG_FILE_PATTERN.test(file)
+  );
+}
+
+function dirOf(file: string): string {
+  const index = file.lastIndexOf("/");
+  return index < 0 ? "" : file.slice(0, index);
+}
+
+function stemOf(file: string): string {
+  const base = file.slice(file.lastIndexOf("/") + 1);
+  return base.replace(/\.(?:test|spec)\.[^.]+$/, "").replace(/\.[^.]+$/, "");
+}
+
 /**
- * The pre-push selector, verbatim in behaviour: one line per pushed ref is
- * `<local ref> <local sha> <remote ref> <remote sha>`; a new branch selects its
- * whole tree, otherwise only added/copied/modified/renamed files. Test files
- * are deduplicated and sorted. Callers may inject `git` for fixtures.
+ * Pure impact core: a changed suite selects itself, a changed source selects
+ * its colocated suites (same directory, same module stem) and every suite
+ * whose import graph reaches it, transitively. Selection is sorted and
+ * deduplicated; sources reaching no suite are reported as unmapped.
  */
-export function selectAffectedTestFiles(
+export function selectImpactedSuites(
+  changedFiles: readonly string[],
+  inputs: ImpactInputs = {},
+): ImpactSelection {
+  const changed = [
+    ...new Set(
+      changedFiles.map(normalizeRepoPath).filter((file) => file.length > 0),
+    ),
+  ].sort();
+  const importsOf = new Map<string, string[]>();
+  for (const [file, imports] of Object.entries(inputs.importsOf ?? {})) {
+    importsOf.set(normalizeRepoPath(file), imports.map(normalizeRepoPath));
+  }
+  const candidates = new Set<string>();
+  for (const file of inputs.testFiles ?? []) {
+    const normalized = normalizeRepoPath(file);
+    if (TEST_FILE_PATTERN.test(normalized)) candidates.add(normalized);
+  }
+  for (const file of [...importsOf.keys(), ...changed]) {
+    if (TEST_FILE_PATTERN.test(file)) candidates.add(file);
+  }
+  const reachableByTest = new Map<string, Set<string>>();
+  for (const test of candidates) {
+    const seen = new Set<string>();
+    const queue = [...(importsOf.get(test) ?? [])];
+    while (queue.length > 0) {
+      const current = queue.pop() ?? "";
+      if (seen.has(current)) continue;
+      seen.add(current);
+      for (const next of importsOf.get(current) ?? []) queue.push(next);
+    }
+    reachableByTest.set(test, seen);
+  }
+  const impacts: ChangedImpact[] = [];
+  const unmappedSourceFiles: string[] = [];
+  const selected = new Set<string>();
+  for (const file of changed) {
+    const suites = new Set<string>();
+    if (TEST_FILE_PATTERN.test(file)) {
+      suites.add(file);
+    } else if (isSourceFile(file)) {
+      const stem = stemOf(file);
+      for (const test of candidates) {
+        if (dirOf(test) !== dirOf(file)) continue;
+        const testStem = stemOf(test);
+        if (testStem === stem || testStem.startsWith(`${stem}.`)) {
+          suites.add(test);
+        }
+      }
+      for (const [test, reachable] of reachableByTest) {
+        if (reachable.has(file)) suites.add(test);
+      }
+      if (suites.size === 0) unmappedSourceFiles.push(file);
+    }
+    if (suites.size > 0) {
+      const sorted = [...suites].sort();
+      impacts.push({ changedFile: file, suites: sorted });
+      for (const suite of sorted) selected.add(suite);
+    }
+  }
+  return {
+    selected: [...selected].sort(),
+    unmappedSourceFiles: unmappedSourceFiles.sort(),
+    impacts,
+  };
+}
+
+/**
+ * The pre-push selector: one line per pushed ref is `<local ref> <local sha>
+ * <remote ref> <remote sha>`; a new branch selects its whole tree, otherwise
+ * only added/copied/modified/renamed files. Impacted suites are then derived
+ * from the changed set. Callers may inject `git` and the import graph.
+ */
+export function resolveAffectedSelection(
   pushInput: string,
   git: GitQuery = defaultGit,
-): string[] {
-  const tests = new Set<string>();
+  inputs?: ImpactInputs,
+): AffectedSelection {
+  const changed = new Set<string>();
+  let wholeTree = false;
   for (const line of pushInput.split("\n")) {
     const fields = line.trim().split(/\s+/);
     if (fields.length < 4) continue;
     const localSha = fields[1];
     const remoteSha = fields[3];
     if (!localSha) continue;
-    const files = /^0+$/.test(remoteSha)
+    const isWholeTree = /^0+$/.test(remoteSha ?? "");
+    wholeTree ||= isWholeTree;
+    const files = isWholeTree
       ? git(["ls-tree", "-r", "--name-only", localSha])
-      : git(["diff", "--name-only", "--diff-filter=ACMR", remoteSha, localSha]);
+      : git([
+          "diff",
+          "--name-only",
+          "--diff-filter=ACMR",
+          remoteSha ?? "",
+          localSha,
+        ]);
     for (const file of files.split("\n")) {
-      if (TEST_FILE_PATTERN.test(file)) tests.add(file);
+      const normalized = normalizeRepoPath(file.trim());
+      if (normalized) changed.add(normalized);
     }
   }
-  return [...tests].sort();
+  const changedFiles = [...changed].sort();
+  const selection = selectImpactedSuites(
+    changedFiles,
+    inputs ?? defaultImpactInputs(),
+  );
+  return { ...selection, changedFiles, wholeTree };
 }
 
+export function selectAffectedTestFiles(
+  pushInput: string,
+  git: GitQuery = defaultGit,
+  inputs?: ImpactInputs,
+): string[] {
+  return [...resolveAffectedSelection(pushInput, git, inputs).selected];
+}
+
+interface PackageIndex {
+  readonly byName: ReadonlyMap<string, string>;
+  readonly dirs: ReadonlySet<string>;
+}
+
+function packageIndex(): PackageIndex {
+  const byName = new Map<string, string>();
+  const dirs = new Set<string>();
+  for (const parent of ["packages", "apps"]) {
+    let entries: string[] = [];
+    try {
+      entries = readdirSync(join(ROOT, parent), { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => entry.name);
+    } catch {
+      entries = [];
+    }
+    for (const entry of entries) {
+      const dir = `${parent}/${entry}`;
+      dirs.add(dir);
+      try {
+        const parsed: unknown = JSON.parse(
+          readFileSync(join(ROOT, dir, "package.json"), "utf8"),
+        );
+        if (isRecord(parsed) && typeof parsed.name === "string") {
+          byName.set(parsed.name, dir);
+        }
+      } catch {
+        // A directory without a manifest is not a resolvable package.
+      }
+    }
+  }
+  return { byName, dirs };
+}
+
+function owningPackageDir(file: string, dirs: ReadonlySet<string>): string {
+  const parts = file.split("/");
+  for (let length = parts.length - 1; length > 0; length -= 1) {
+    const candidate = parts.slice(0, length).join("/");
+    if (dirs.has(candidate)) return candidate;
+  }
+  return "";
+}
+
+function resolveCandidates(base: string): string[] {
+  const candidates: string[] = [];
+  if (SOURCE_FILE_PATTERN.test(base)) {
+    candidates.push(base);
+    if (base.endsWith(".js")) candidates.push(`${base.slice(0, -3)}.ts`);
+    if (base.endsWith(".mjs")) candidates.push(`${base.slice(0, -4)}.mts`);
+    if (base.endsWith(".cjs")) candidates.push(`${base.slice(0, -4)}.cts`);
+  }
+  for (const ext of RESOLVE_EXTENSIONS) candidates.push(`${base}${ext}`);
+  for (const ext of RESOLVE_EXTENSIONS) {
+    candidates.push(`${base}/index${ext}`);
+  }
+  return candidates;
+}
+
+function resolveSpecifier(
+  importer: string,
+  specifier: string,
+  packages: PackageIndex,
+): string | undefined {
+  let bases: string[] = [];
+  if (specifier.startsWith("./") || specifier.startsWith("../")) {
+    bases = [normalizeRepoPath(`${dirOf(importer)}/${specifier}`)];
+  } else if (specifier.startsWith("@workspace/")) {
+    const segments = specifier.split("/");
+    const dir = packages.byName.get(segments.slice(0, 2).join("/"));
+    if (!dir) return undefined;
+    const rest = segments.slice(2).join("/");
+    bases = rest
+      ? [`${dir}/src/${rest}`, `${dir}/${rest}`]
+      : [`${dir}/src/index`, `${dir}/index`, `${dir}/src`];
+  } else if (specifier.startsWith("~/")) {
+    const root = owningPackageDir(importer, packages.dirs);
+    if (!root) return undefined;
+    const rest = specifier.slice(2);
+    bases = [`${root}/src/${rest}`, `${root}/${rest}`];
+  } else if (
+    specifier.startsWith("@/") &&
+    importer.startsWith("apps/desktop/")
+  ) {
+    bases = [`apps/desktop/src/${specifier.slice(2)}`];
+  } else {
+    return undefined;
+  }
+  for (const base of bases) {
+    for (const candidate of resolveCandidates(normalizeRepoPath(base))) {
+      if (existsSync(join(ROOT, candidate))) return candidate;
+    }
+  }
+  return undefined;
+}
+
+let cachedDefaultInputs: ImpactInputs | undefined;
+
+/** Real-tree adapter: inventory from git, import graph parsed from sources. */
+function defaultImpactInputs(): ImpactInputs {
+  if (cachedDefaultInputs) return cachedDefaultInputs;
+  const testFiles = defaultGit([
+    "ls-files",
+    "--cached",
+    "--others",
+    "--exclude-standard",
+  ])
+    .split("\n")
+    .map((file) => normalizeRepoPath(file.trim()))
+    .filter((file) => TEST_FILE_PATTERN.test(file));
+  const packages = packageIndex();
+  const importsOf: Record<string, string[]> = {};
+  const visited = new Set<string>();
+  const queue = [...testFiles];
+  while (queue.length > 0) {
+    const file = queue.pop() ?? "";
+    if (!file || visited.has(file)) continue;
+    visited.add(file);
+    let text: string;
+    try {
+      text = readFileSync(join(ROOT, file), "utf8");
+    } catch {
+      continue;
+    }
+    const resolved = new Set<string>();
+    for (const match of text.matchAll(SPECIFIER_PATTERN)) {
+      const specifier = match[1];
+      if (!specifier) continue;
+      const target = resolveSpecifier(file, specifier, packages);
+      if (target) resolved.add(target);
+    }
+    importsOf[file] = [...resolved];
+    for (const target of resolved) {
+      if (!visited.has(target) && SOURCE_FILE_PATTERN.test(target)) {
+        queue.push(target);
+      }
+    }
+  }
+  cachedDefaultInputs = { testFiles, importsOf };
+  return cachedDefaultInputs;
+}
 /** CI or the single named opt-in admits the full form; nothing else does. */
 export function fullSuitePermitted(
   env: NodeJS.ProcessEnv,
@@ -300,9 +603,15 @@ function parseFlags(rest: readonly string[]): ParsedFlags {
   return { optIn, logDir, runner, timeoutMs, positional };
 }
 
+export interface MainDeps {
+  readonly git?: GitQuery;
+  readonly impactInputs?: ImpactInputs;
+}
+
 export function main(
   argv: readonly string[] = process.argv.slice(2),
   env: NodeJS.ProcessEnv = process.env,
+  deps: MainDeps = {},
 ): number {
   const form = argv[0];
   const flags = parseFlags(argv.slice(1));
@@ -311,14 +620,22 @@ export function main(
     return 2;
   };
 
-  if (form !== "bounded" && form !== "affected" && form !== "full" && form !== "project") {
+  if (
+    form !== "bounded" &&
+    form !== "affected" &&
+    form !== "full" &&
+    form !== "project"
+  ) {
     return fail(
       DIAGNOSTICS.UNKNOWN_FORM,
       `unknown form '${form ?? ""}'; use bounded, affected, project or full`,
     );
   }
 
-  if (form === "full" && !fullSuitePermitted(env, flags.optIn || env[FULL_OPT_IN_ENV] === "1")) {
+  if (
+    form === "full" &&
+    !fullSuitePermitted(env, flags.optIn || env[FULL_OPT_IN_ENV] === "1")
+  ) {
     return fail(
       DIAGNOSTICS.FULL_SUITE_REFUSED,
       `the full suite is CI-owned; use ${BOUNDED_COMMAND} for agent verification or pass ${FULL_OPT_IN} for the one serial run`,
@@ -328,10 +645,34 @@ export function main(
   let runForm: "bounded" | "full" | "project";
   let args: string[];
   if (form === "affected") {
-    args = selectAffectedTestFiles(readFileSync(0, "utf8"));
+    const selection = resolveAffectedSelection(
+      readFileSync(0, "utf8"),
+      deps.git,
+      deps.impactInputs,
+    );
+    if (!selection.wholeTree && selection.unmappedSourceFiles.length > 0) {
+      return fail(
+        DIAGNOSTICS.UNMAPPED_SOURCE_FILE,
+        `no impacted suites for changed source: ${selection.unmappedSourceFiles.join(", ")}`,
+      );
+    }
+    if (selection.selected.length === 0) {
+      process.stdout.write(
+        `[test-command] ${DIAGNOSTICS.NO_IMPACTED_SUITES} no impacted suites selected\n`,
+      );
+      return 0;
+    }
+    for (const impact of selection.impacts) {
+      process.stdout.write(
+        `[test-command] impact ${impact.changedFile} -> ${impact.suites.join(", ")}\n`,
+      );
+    }
+    args = [...selection.selected];
     runForm = "bounded";
   } else if (form === "project") {
-    const selector = PROJECT_SELECTORS.find((entry) => entry.key === flags.positional[0]);
+    const selector = PROJECT_SELECTORS.find(
+      (entry) => entry.key === flags.positional[0],
+    );
     if (!selector) {
       return fail(
         DIAGNOSTICS.UNKNOWN_PROJECT,
@@ -360,8 +701,7 @@ export function main(
       : form === "full"
         ? DEFAULT_FULL_TIMEOUT_MS
         : DEFAULT_BOUNDED_TIMEOUT_MS);
-  const logDir =
-    flags.logDir ?? env.BASALT_TEST_LOG_DIR ?? DEFAULT_LOG_DIR;
+  const logDir = flags.logDir ?? env.BASALT_TEST_LOG_DIR ?? DEFAULT_LOG_DIR;
   const runner = flags.runner ?? env.BASALT_TEST_RUNNER;
 
   const result = invoke({
