@@ -1135,6 +1135,12 @@ fn note_fingerprint(vault: &Vault, path: &str, meta: &basalt_types::FileMetadata
     meta.links.len().hash(&mut hasher);
     meta.embeds.len().hash(&mut hasher);
     meta.inline_fields.len().hash(&mut hasher);
+    meta.tasks.len().hash(&mut hasher);
+    for task in &meta.tasks {
+        task.line.hash(&mut hasher);
+        task.status.name().hash(&mut hasher);
+        task.description.hash(&mut hasher);
+    }
     meta.leaf_kind.hash(&mut hasher);
     hasher.finish()
 }
@@ -1491,18 +1497,25 @@ impl BaseQuerySession {
                     evaluate_candidate(&self.stage1, &self.this, row, fp, leaf_kind);
                 continue;
             }
-            if let Ok(mut row) = build_page_row_full(vault, path, Some(meta)) {
-                if let Some(bl) = &backlinks {
-                    if let Some(sources) = bl.get(path) {
-                        row.backlinks = sources.clone();
+            match build_page_row_full(vault, path, Some(meta)) {
+                Ok(mut row) => {
+                    if let Some(bl) = &backlinks {
+                        if let Some(sources) = bl.get(path) {
+                            row.backlinks = sources.clone();
+                        }
+                    } else if self.stage1.needs_backlinks {
+                        row.backlinks = vault.backlink_sources(path);
                     }
-                } else if self.stage1.needs_backlinks {
-                    row.backlinks = vault.backlink_sources(path);
+                    let cand =
+                        evaluate_candidate(&self.stage1, &self.this, row, fp, meta.leaf_kind);
+                    self.record_props(&cand.row);
+                    self.upsert_candidate(cand);
+                    rebuilt += 1;
                 }
-                let cand = evaluate_candidate(&self.stage1, &self.this, row, fp, meta.leaf_kind);
-                self.record_props(&cand.row);
-                self.upsert_candidate(cand);
-                rebuilt += 1;
+                Err(error) => self.errors.push(BaseRowError {
+                    path: path.to_string(),
+                    message: error.to_string(),
+                }),
             }
         }
 
@@ -1519,18 +1532,24 @@ impl BaseQuerySession {
             if existing_fp == Some(fp) && !links_changed && !reevaluate_existing {
                 continue;
             }
-            if let Ok(mut row) = build_page_row_full(vault, &asset.path, None) {
-                if let Some(bl) = &backlinks {
-                    if let Some(sources) = bl.get(&asset.path) {
-                        row.backlinks = sources.clone();
+            match build_page_row_full(vault, &asset.path, None) {
+                Ok(mut row) => {
+                    if let Some(bl) = &backlinks {
+                        if let Some(sources) = bl.get(&asset.path) {
+                            row.backlinks = sources.clone();
+                        }
                     }
+                    let leaf_kind =
+                        basalt_vault::classify_document(std::path::Path::new(&asset.path), None);
+                    let cand = evaluate_candidate(&self.stage1, &self.this, row, fp, leaf_kind);
+                    self.record_props(&cand.row);
+                    self.upsert_candidate(cand);
+                    rebuilt += 1;
                 }
-                let leaf_kind =
-                    basalt_vault::classify_document(std::path::Path::new(&asset.path), None);
-                let cand = evaluate_candidate(&self.stage1, &self.this, row, fp, leaf_kind);
-                self.record_props(&cand.row);
-                self.upsert_candidate(cand);
-                rebuilt += 1;
+                Err(error) => self.errors.push(BaseRowError {
+                    path: asset.path.clone(),
+                    message: error.to_string(),
+                }),
             }
         }
 
