@@ -10,7 +10,8 @@ use crate::commands::args::{
     NormalizePasteArgs, NormalizePasteResult, OpenDailyNoteArgs, ParentArgs, PasteArtifact,
     PasteArtifactResult,
     PasteAsset, PasteIsland, PasteLane, PatchBaseArgs, PathArgs, PathsArgs, PlanObsidianImportArgs,
-    PluginUiPromptResultArgs, PrefixArgs, QueryArgs, RecoveryVersionArgs, RenamePathArgs,
+    PluginLeafExtensionsArgs, PluginLeafExtensionsResult, PluginUiPromptResultArgs, PrefixArgs,
+    QueryArgs, RecoveryVersionArgs, RenamePathArgs,
     RunBaseArgs, RunPluginCommandArgs, SaveAttachmentArgs, SaveCalendarArgs, SaveDrawingArgs,
     SaveFileViewStateArgs, SaveKanbanArgs, SaveNamedWorkspaceArgs, SaveNoteArgs,
     SaveNoteWithRevArgs, SaveWorkspaceStateArgs, SearchContentArgs, SearchFilesArgs,
@@ -379,6 +380,9 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     }),
     async_ep!("set_plugin_enabled", SetSnippetEnabledArgs, Vec<basalt_plugin_host::PluginInfo>, |st, a| {
         commands::set_plugin_enabled(a.id, a.enabled, st)
+    }),
+    sync_ep!("set_plugin_leaf_extensions", PluginLeafExtensionsArgs, PluginLeafExtensionsResult, |st, a| {
+        commands::set_plugin_leaf_extensions(st, a.extensions)
     }),
     sync_ep!("set_setting", SetSettingArgs, (), |st, a| {
         commands::set_setting(a.key, a.value, st)

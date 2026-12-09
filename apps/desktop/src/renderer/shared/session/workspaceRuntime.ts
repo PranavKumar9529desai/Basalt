@@ -15,6 +15,7 @@ import { getActiveNote } from "../hooks/useActiveNote";
 import { workspacePersistence } from "../services/workspacePersistence";
 import { registerShellCommands } from "./shellCommands";
 import { startPluginBridge } from "./pluginBridge";
+import { startPluginExtensionSync } from "./pluginExtensionSync";
 
 let activeRuntime: DisposableStore | null = null;
 let activeVaultPath: string | null = null;
@@ -78,6 +79,7 @@ export function startWorkspaceRuntime(boot: BootResult): void {
   setTaskContext({
     getActivePath: () => getActiveNote()?.path ?? null,
   });
+  store.add(startPluginExtensionSync());
   store.add(startPluginBridge());
   store.add(registerShellCommands());
   store.add({

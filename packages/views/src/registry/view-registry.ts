@@ -70,6 +70,24 @@ export class ViewRegistry {
   }
 
 
+  /**
+   * Normalized file extensions claimed by plugin-registered views (ADR-0129):
+   * trimmed, leading dots dropped, lowercased, deduplicated, sorted — the
+   * same normalization the core endpoint applies. Built-in views excluded;
+   * they are already in the core format table.
+   */
+  pluginLeafExtensions(): string[] {
+    const extensions = new Set<string>();
+    for (const view of this.views.values()) {
+      if (view.pluginId === undefined || !view.extensions) continue;
+      for (const ext of view.extensions) {
+        const normalized = ext.trim().replace(/^\.+/, "").toLowerCase();
+        if (normalized) extensions.add(normalized);
+      }
+    }
+    return [...extensions].sort();
+  }
+
   get(type: string): ViewDescriptor | undefined {
     return this.views.get(type);
   }
