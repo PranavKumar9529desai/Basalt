@@ -287,14 +287,53 @@ const impactInputs = (): ImpactInputs => ({
   testFiles: IMPACT_TEST_FILES,
   importsOf: IMPACT_IMPORTS,
 });
+const RUST_CRATES = [
+  { name: "basalt-types", dir: "crates/basalt-types" },
+  {
+    name: "basalt-parser",
+    dir: "crates/basalt-parser",
+    dependencies: ["basalt-types"],
+  },
+  {
+    name: "basalt-search",
+    dir: "crates/basalt-search",
+    dependencies: ["basalt-types", "basalt-parser"],
+  },
+  {
+    name: "basalt-media",
+    dir: "crates/basalt-media",
+    dependencies: ["basalt-types"],
+  },
+  {
+    name: "basalt-napi",
+    dir: "crates/basalt-napi",
+    dependencies: ["basalt-search"],
+  },
+] as const;
 
 /** Drive the real affected form with injected git and import-graph fixtures. */
 function runAffectedFixture(
   dir: string,
   changed: readonly string[],
   inputs: ImpactInputs,
+  options: {
+    readonly append?: boolean;
+    readonly hang?: boolean;
+    readonly timeoutMs?: number;
+  } = {},
 ) {
-  const { runner, argsFile } = writeRunner(dir);
+  const { runner, argsFile } = options.append
+    ? ((): { runner: string; argsFile: string } => {
+        const appendRunner = join(dir, "runner.sh");
+        const appendArgs = join(dir, "args.txt");
+        writeFileSync(
+          appendRunner,
+          `#!/bin/sh\nprintf -- '---\\n' >> '${appendArgs}'\nprintf '%s\\n' "$@" >> '${appendArgs}'\ncat > "$BASALT_TEST_JSON_OUT" <<'JSON'\n{"testResults":[]}\nJSON\nexit 0\n`,
+        );
+        chmodSync(appendRunner, 0o755);
+        return { runner: appendRunner, argsFile: appendArgs };
+      })()
+    : writeRunner(dir, { hang: options.hang });
   const wrapper = join(dir, "affected-fixture.ts");
   writeFileSync(
     wrapper,
@@ -309,10 +348,22 @@ function runAffectedFixture(
       "",
     ].join("\n"),
   );
-  const result = runCli(["affected", "--runner", runner, "--log-dir", dir], {
-    exe: wrapper,
-    input: "refs/heads/topic deadbeef refs/remotes/origin/topic cafebabe\n",
-  });
+  const result = runCli(
+    [
+      "affected",
+      "--runner",
+      runner,
+      "--log-dir",
+      dir,
+      ...(options.timeoutMs
+        ? ["--timeout-ms", String(options.timeoutMs)]
+        : []),
+    ],
+    {
+      exe: wrapper,
+      input: "refs/heads/topic deadbeef refs/remotes/origin/topic cafebabe\n",
+    },
+  );
   const runnerArgs = existsSync(argsFile)
     ? readFileSync(argsFile, "utf8").trim().split("\n").filter(Boolean)
     : [];
@@ -392,6 +443,121 @@ describe("affected impact selection", () => {
     expect(result.stdout).toContain(DIAGNOSTICS.NO_IMPACTED_SUITES);
     expect(runnerArgs).toEqual([]);
     expect(existsSync(join(dir, "durations.json"))).toBe(false);
+  });
+
+  it("selects the owning crate for a Rust source change", () => {
+    const inputs: ImpactInputs = { crates: RUST_CRATES };
+    const selection = selectImpactedSuites(
+      ["crates/basalt-search/src/lib.rs"],
+      inputs,
+    );
+
+    expect(selection.rustCrates).toEqual(["basalt-napi", "basalt-search"]);
+    expect(selection.selected).toEqual([]);
+    expect(selection.unmappedSourceFiles).toEqual([]);
+    expect(selection.rustImpacts).toEqual([
+      {
+        changedFile: "crates/basalt-search/src/lib.rs",
+        crates: ["basalt-napi", "basalt-search"],
+      },
+    ]);
+  });
+
+  it("expands a shared-crate change to direct dependents only", () => {
+    const inputs: ImpactInputs = { crates: RUST_CRATES };
+
+    expect(
+      selectImpactedSuites(["crates/basalt-types/src/lib.rs"], inputs)
+        .rustCrates,
+    ).toEqual(["basalt-media", "basalt-parser", "basalt-search", "basalt-types"]);
+    expect(
+      selectImpactedSuites(["crates/basalt-parser/src/lib.rs"], inputs)
+        .rustCrates,
+    ).toEqual(["basalt-parser", "basalt-search"]);
+  });
+
+  it("runs the owning crate scoped through the affected form for a Rust-only push", () => {
+    const dir = freshDir();
+    const { result, runnerArgs } = runAffectedFixture(
+      dir,
+      ["crates/basalt-search/src/lib.rs"],
+      { crates: RUST_CRATES },
+    );
+
+    expect(result.status).toBe(0);
+    expect(runnerArgs).toEqual(["test", "-p", "basalt-napi", "-p", "basalt-search"]);
+    expect(result.stdout).toContain("crates/basalt-search/src/lib.rs");
+    expect(result.stdout).toContain("basalt-search");
+    expect(result.stdout).not.toContain(DIAGNOSTICS.NO_IMPACTED_SUITES);
+  });
+
+  it("runs TS and Rust suites together for a mixed push", () => {
+    const dir = freshDir();
+    const { result, runnerArgs } = runAffectedFixture(
+      dir,
+      ["src/foo.ts", "crates/basalt-types/src/lib.rs"],
+      { ...impactInputs(), crates: RUST_CRATES },
+      { append: true },
+    );
+
+    expect(result.status).toBe(0);
+    expect(runnerArgs).toEqual([
+      "---",
+      "src/bar.test.ts",
+      "src/foo.test.ts",
+      "---",
+      "test",
+      "-p",
+      "basalt-media",
+      "-p",
+      "basalt-parser",
+      "-p",
+      "basalt-search",
+      "-p",
+      "basalt-types",
+    ]);
+  });
+
+  it("keeps docs-only behaviour when a crate graph is present but no Rust path changed", () => {
+    const dir = freshDir();
+    const { result, runnerArgs } = runAffectedFixture(
+      dir,
+      ["docs/guide.md"],
+      { crates: RUST_CRATES },
+    );
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(DIAGNOSTICS.NO_IMPACTED_SUITES);
+    expect(runnerArgs).toEqual([]);
+  });
+
+  it("fails naming the path when a Rust change maps to no crate", () => {
+    const dir = freshDir();
+    const { result, runnerArgs } = runAffectedFixture(
+      dir,
+      ["crates/basalt-unknown/src/lib.rs"],
+      { crates: RUST_CRATES },
+    );
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain(DIAGNOSTICS.UNMAPPED_SOURCE_FILE);
+    expect(result.stderr).toContain("crates/basalt-unknown/src/lib.rs");
+    expect(runnerArgs).toEqual([]);
+  });
+
+  it("bounds a hanging Rust run under the same timeout policy", () => {
+    const dir = freshDir();
+    const { result } = runAffectedFixture(
+      dir,
+      ["crates/basalt-search/src/lib.rs"],
+      { crates: RUST_CRATES },
+      { hang: true, timeoutMs: 25 },
+    );
+
+    expect(result.status).toBe(1);
+    expect(readFileSync(join(dir, "latest.log"), "utf8")).toContain(
+      DIAGNOSTICS.RUN_TIMED_OUT,
+    );
   });
 
   it("fails naming the path when a source change maps to no suite", () => {
