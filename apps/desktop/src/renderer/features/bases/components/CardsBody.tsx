@@ -17,7 +17,6 @@ import { useFolderCursor } from "../hooks/useFolderCursor";
 import { useGridCardDrag } from "../hooks/useGridCardDrag";
 import { useGridFlip } from "../hooks/useGridFlip";
 import { useNoteActions } from "../hooks/useNoteActions";
-import type { PropertyMutationOp } from "../lib/commands";
 import { buildCardVirtualRows, formatCell } from "../lib/formatCell";
 import { computeCardGridLayout } from "../lib/gridLayout";
 import { rowKey } from "../lib/rowIdentity";
@@ -32,7 +31,7 @@ import {
 } from "./FolderEntryMenuItems";
 import { GridDragOverlay } from "./GridDragOverlay";
 import { groupDropProps, groupDropValue, startRowDrag } from "./KanbanBody";
-import { editorFromMutateCell, NoteCard, type NoteCardEditor } from "./NoteCard";
+import { NoteCard, type NoteCardEditor } from "./NoteCard";
 
 const DEFAULT_VIEWPORT_WIDTH = 800;
 const DEFAULT_VIEWPORT_HEIGHT = 600;
@@ -55,7 +54,6 @@ export interface CardsBodyProps {
   onMoveSelectedToFolder?: (sourcePaths: string[], targetFolderPath: string) => void;
   onDropToGroup?: (rowId: string, groupKey: string) => void;
   editor?: NoteCardEditor;
-  onMutateCell?: (rowId: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
   onVisibleRangeChange?: (startIndex: number, endIndex: number) => void;
   selectedPaths?: string[];
   onExtendSelection?: (path: string, fromPath?: string) => void;
@@ -80,8 +78,7 @@ export function CardsBody({
   onMoveToFolder,
   onMoveSelectedToFolder,
   onDropToGroup,
-  editor: editorProp,
-  onMutateCell,
+  editor,
   onVisibleRangeChange,
   selectedPaths = [],
   onExtendSelection,
@@ -94,8 +91,6 @@ export function CardsBody({
   const services = useViewServices();
   const { openNote: fallbackOpenNote } = useNoteActions();
   const openPath = onOpenPath ?? fallbackOpenNote;
-  const editor =
-    editorProp ?? (onMutateCell ? editorFromMutateCell(onMutateCell, rows) : undefined);
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridContainerRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(DEFAULT_VIEWPORT_WIDTH);

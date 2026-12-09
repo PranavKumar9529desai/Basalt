@@ -11,9 +11,8 @@ import { useExternalFileDrop } from "../hooks/useExternalFileDrop";
 import { useFolderCursor } from "../hooks/useFolderCursor";
 import { useGridCardDrag } from "../hooks/useGridCardDrag";
 import { useNoteActions } from "../hooks/useNoteActions";
-import type { PropertyMutationOp } from "../lib/commands";
+import type { PropertyEditorActions } from "../hooks/usePropertyEditor";
 import { rowKey } from "../lib/rowIdentity";
-import { deriveValueOptions } from "../lib/valueOptions";
 import type { BaseResult, BaseRow } from "../types";
 import { ExternalDropOverlay } from "./ExternalDropOverlay";
 import {
@@ -30,6 +29,7 @@ import {
   nextColumnSort,
   resolveListColumns,
 } from "./ListBody.helpers";
+import { propertyEditFromOp } from "./NoteCard";
 import { PropertyCell } from "./PropertyCell";
 
 const ROW_HEIGHT = 32;
@@ -54,7 +54,7 @@ interface ListBodyProps {
   onOpenRow?: (row: BaseRow, event?: ReactMouseEvent) => void;
   onRenameRow?: (row: BaseRow) => void;
   onDuplicateRow?: (row: BaseRow) => void;
-  onMutateCell?: (rowId: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
+  editor?: Pick<PropertyEditorActions, "apply" | "options">;
   onVisibleRangeChange?: (startIndex: number, endIndex: number) => void;
 }
 
@@ -76,7 +76,7 @@ export function ListBody({
   onOpenRow,
   onRenameRow,
   onDuplicateRow,
-  onMutateCell,
+  editor,
   onVisibleRangeChange,
 }: ListBodyProps) {
   const services = useViewServices();
@@ -365,21 +365,26 @@ export function ListBody({
                           isFolder={row.is_folder}
                           editing={isEditing}
                           onStartEdit={
-                            onMutateCell
+                            editor
                               ? () => setEditingCell({ key: rowKey(row), colId: column.id })
                               : undefined
                           }
                           onCancelEdit={() => setEditingCell(null)}
                           onMutate={
-                            onMutateCell
-                              ? (op) => onMutateCell(rowKey(row), column.id, op)
+                            editor
+                              ? async (op) => {
+                                  await editor.apply({
+                                    propertyId: column.id,
+                                    rowKeys: [rowKey(row)],
+                                    edit: propertyEditFromOp(op),
+                                  });
+                                }
                               : undefined
                           }
                           valueOptions={
-                            isEditing
-                              ? deriveValueOptions({
+                            isEditing && editor
+                              ? editor.options({
                                   propertyId: column.id,
-                                  rows,
                                   rowKey: rowKey(row),
                                   currentValue: row.cells[column.id],
                                 })

@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { installViewServices, type ViewServices } from "@workspace/views";
+import { deriveValueOptions } from "../lib/valueOptions";
 import type { BaseResult, BaseRow } from "../types";
 import { BaseTableGrid } from "./BaseTableGrid";
 import { TableBody } from "./TableBody";
@@ -8,6 +9,17 @@ import { TableBody } from "./TableBody";
 afterEach(() => {
   cleanup();
 });
+
+function mockEditor(rows: BaseRow[]) {
+  const apply = vi.fn().mockResolvedValue({ applied: [], rejected: [] });
+  const mutate = vi.fn().mockResolvedValue(null);
+  return {
+    apply,
+    mutate,
+    options: (request: Omit<Parameters<typeof deriveValueOptions>[0], "rows">) =>
+      deriveValueOptions({ ...request, rows }),
+  };
+}
 
 describe("TableBody column alignment and interactions", () => {
   it("gives the header and a data row identical grid geometry", () => {
@@ -55,7 +67,6 @@ describe("TableBody column alignment and interactions", () => {
       getVirtualItems: () => [{ index: 0, size: 28, start: 0, key: 0 }],
       getTotalSize: () => 28,
     };
-
     render(
       <TableBody
         items={[{ kind: "row", key: "row-0", row }]}
@@ -77,8 +88,7 @@ describe("TableBody column alignment and interactions", () => {
     ]);
   });
 
-  it("toggles checkbox cells and commits inline text edits via onMutateCell", async () => {
-    const onMutateCell = vi.fn().mockResolvedValue(undefined);
+  it("toggles checkbox cells and commits inline text edits via the editor", async () => {
     const columns: BaseResult["columns"] = [
       { id: "file.name", name: "File name", kind: "text" },
       { id: "done", name: "Done", kind: "bool" },
@@ -97,6 +107,8 @@ describe("TableBody column alignment and interactions", () => {
       getVirtualItems: () => [{ index: 0, size: 28, start: 0, key: 0 }],
       getTotalSize: () => 28,
     };
+    const editor = mockEditor([row]);
+    const apply = editor.apply;
 
     render(
       <TableBody
@@ -105,25 +117,25 @@ describe("TableBody column alignment and interactions", () => {
         columns={columns}
         gridTemplateColumns="180px 100px 140px"
         onRowClick={() => {}}
-        onMutateCell={onMutateCell}
+        editor={editor}
         editingCell={{ rowIndex: 0, colIndex: 2 }}
       />,
     );
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Done" }));
-    expect(onMutateCell).toHaveBeenCalledWith("notes/task.md", "done", {
-      op: "set",
+    expect(apply).toHaveBeenCalledWith({ propertyId: "done", rowKeys: ["notes/task.md"], edit: {
+      kind: "set",
       value: { type: "checkbox", value: true },
-    });
+    } });
 
     const input = screen.getByLabelText("Edit Status") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "in-progress" } });
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => {
-      expect(onMutateCell).toHaveBeenCalledWith("notes/task.md", "status", {
-        op: "set",
+      expect(apply).toHaveBeenCalledWith({ propertyId: "status", rowKeys: ["notes/task.md"], edit: {
+        kind: "set",
         value: { type: "text", value: "in-progress" },
-      });
+      } });
     });
   });
 
@@ -135,7 +147,6 @@ describe("TableBody column alignment and interactions", () => {
     Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, value: 800 });
 
     try {
-      const onBatchMutate = vi.fn().mockResolvedValue(undefined);
       const columns: BaseResult["columns"] = [
         { id: "file.name", name: "File name", kind: "text" },
         { id: "status", name: "Status", kind: "text" },
@@ -159,6 +170,8 @@ describe("TableBody column alignment and interactions", () => {
         },
       ];
 
+      const editor = mockEditor(rows);
+
       render(
         <BaseTableGrid
           rows={rows}
@@ -166,7 +179,7 @@ describe("TableBody column alignment and interactions", () => {
           columns={columns}
           gridTemplateColumns="180px 140px"
           onRowClick={() => {}}
-          onBatchMutate={onBatchMutate}
+          editor={editor}
           onRefresh={async () => {}}
         />,
       );
@@ -183,7 +196,7 @@ describe("TableBody column alignment and interactions", () => {
 
       fireEvent.keyDown(grid, { key: "Backspace" });
       await waitFor(() => {
-        expect(onBatchMutate).toHaveBeenCalledWith([
+        expect(editor.mutate).toHaveBeenCalledWith([
           { path: "notes/a.md", rowId: "notes/a.md", property: "status", op: { op: "clear" } },
           { path: "notes/b.md", rowId: "notes/b.md", property: "status", op: { op: "clear" } },
         ]);
@@ -198,8 +211,81 @@ describe("TableBody column alignment and interactions", () => {
     }
   });
 
+  it("drops a row on a group header by typed value, not group identity", () => {
+    const onDropToGroup = vi.fn();
+    const columns: BaseResult["columns"] = [
+      { id: "file.name", name: "File name", kind: "text" },
+      { id: "status", name: "Status", kind: "text" },
+    ];
+    const row: BaseRow = {
+      path: "notes/a.md",
+      cells: {
+        "file.name": { type: "text", value: "a" },
+        status: { type: "text", value: "todo" },
+      },
+      group: "string:todo",
+    };
+    const items = [
+      {
+        kind: "header" as const,
+        key: "group-string:done",
+        group: {
+          id: "string:done",
+          label: "done",
+          count: 1,
+          key: { type: "text" as const, value: "done" },
+        },
+      },
+      { kind: "row" as const, key: "row-0", row },
+      {
+        kind: "header" as const,
+        key: "group-null:",
+        group: {
+          id: "null:",
+          label: "",
+          count: 0,
+          key: { type: "null" as const },
+        },
+      },
+    ];
+    const virtualizer = {
+      getVirtualItems: () =>
+        items.map((_, index) => ({ index, size: 28, start: index * 28, key: index })),
+      getTotalSize: () => 84,
+    };
+
+    const { container } = render(
+      <TableBody
+        items={items}
+        virtualizer={virtualizer as never}
+        columns={columns}
+        gridTemplateColumns="180px 140px"
+        onRowClick={() => {}}
+        onDropToGroup={onDropToGroup}
+      />,
+    );
+
+    const store = new Map<string, string>();
+    const dataTransfer = {
+      setData: (kind: string, value: string) => {
+        store.set(kind, value);
+      },
+      getData: (kind: string) => store.get(kind) ?? "",
+      effectAllowed: "",
+    };
+    fireEvent.dragStart(screen.getByRole("row"), { dataTransfer });
+
+    const doneHeader = container.querySelector('[data-base-group="string:done"]')!;
+    fireEvent.drop(doneHeader, { dataTransfer });
+    expect(onDropToGroup).toHaveBeenCalledWith("notes/a.md", "done");
+    expect(onDropToGroup).not.toHaveBeenCalledWith("notes/a.md", "string:done");
+
+    const emptyHeader = container.querySelector('[data-base-group="null:"]')!;
+    fireEvent.drop(emptyHeader, { dataTransfer });
+    expect(onDropToGroup).toHaveBeenCalledWith("notes/a.md", "");
+  });
+
   it("opens a closed canonical picker for task-row status instead of a text input", async () => {
-    const onMutateCell = vi.fn().mockResolvedValue(undefined);
     const columns: BaseResult["columns"] = [
       { id: "file.name", name: "File name", kind: "text" },
       { id: "status", name: "Status", kind: "text" },
@@ -218,6 +304,8 @@ describe("TableBody column alignment and interactions", () => {
       getVirtualItems: () => [{ index: 0, size: 28, start: 0, key: 0 }],
       getTotalSize: () => 28,
     };
+    const editor = mockEditor([row]);
+    const apply = editor.apply;
 
     render(
       <TableBody
@@ -226,7 +314,7 @@ describe("TableBody column alignment and interactions", () => {
         columns={columns}
         gridTemplateColumns="180px 140px"
         onRowClick={() => {}}
-        onMutateCell={onMutateCell}
+        editor={editor}
         editingCell={{ rowIndex: 0, colIndex: 1 }}
       />,
     );
@@ -243,15 +331,14 @@ describe("TableBody column alignment and interactions", () => {
     fireEvent.click(done);
 
     await waitFor(() => {
-      expect(onMutateCell).toHaveBeenCalledWith("notes/t.md#1", "status", {
-        op: "set",
+      expect(apply).toHaveBeenCalledWith({ propertyId: "status", rowKeys: ["notes/t.md#1"], edit: {
+        kind: "set",
         value: { type: "text", value: "done" },
-      });
+      } });
     });
   });
 
   it("keeps free-text entry with datalist options for file-row status", () => {
-    const onMutateCell = vi.fn().mockResolvedValue(undefined);
     const columns: BaseResult["columns"] = [
       { id: "file.name", name: "File name", kind: "text" },
       { id: "status", name: "Status", kind: "text" },
@@ -280,6 +367,8 @@ describe("TableBody column alignment and interactions", () => {
       getTotalSize: () => 56,
     };
 
+    const editor = mockEditor(rows);
+
     const { container } = render(
       <TableBody
         items={rows.map((row, index) => ({
@@ -291,7 +380,7 @@ describe("TableBody column alignment and interactions", () => {
         columns={columns}
         gridTemplateColumns="180px 140px"
         onRowClick={() => {}}
-        onMutateCell={onMutateCell}
+        editor={editor}
         editingCell={{ rowIndex: 0, colIndex: 1 }}
       />,
     );
@@ -309,7 +398,6 @@ describe("TableBody column alignment and interactions", () => {
   });
 
   it("offers no editor for task-internal columns", () => {
-    const onMutateCell = vi.fn().mockResolvedValue(undefined);
     const columns: BaseResult["columns"] = [
       { id: "file.name", name: "File name", kind: "text" },
       { id: "section", name: "Section", kind: "text" },
@@ -328,6 +416,7 @@ describe("TableBody column alignment and interactions", () => {
       getVirtualItems: () => [{ index: 0, size: 28, start: 0, key: 0 }],
       getTotalSize: () => 28,
     };
+    const editor = mockEditor([row]);
 
     render(
       <TableBody
@@ -336,7 +425,7 @@ describe("TableBody column alignment and interactions", () => {
         columns={columns}
         gridTemplateColumns="180px 140px"
         onRowClick={() => {}}
-        onMutateCell={onMutateCell}
+        editor={editor}
         editingCell={{ rowIndex: 0, colIndex: 1 }}
       />,
     );
@@ -353,8 +442,7 @@ describe("TableBody column alignment and interactions", () => {
     Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, value: 800 });
 
     try {
-      const onMutateCell = vi.fn().mockResolvedValue(undefined);
-      const columns: BaseResult["columns"] = [
+        const columns: BaseResult["columns"] = [
         { id: "file.name", name: "File name", kind: "text" },
         { id: "status", name: "Status", kind: "text" },
       ];
@@ -377,6 +465,9 @@ describe("TableBody column alignment and interactions", () => {
         },
       ];
 
+      const editor = mockEditor(rows);
+      const apply = editor.apply;
+
       render(
         <BaseTableGrid
           rows={rows}
@@ -384,7 +475,7 @@ describe("TableBody column alignment and interactions", () => {
           columns={columns}
           gridTemplateColumns="180px 140px"
           onRowClick={() => {}}
-          onMutateCell={onMutateCell}
+          editor={editor}
           onRefresh={async () => {}}
         />,
       );
@@ -398,11 +489,11 @@ describe("TableBody column alignment and interactions", () => {
       fireEvent.keyDown(firstInput, { key: "Tab" });
 
       await waitFor(() => {
-        expect(onMutateCell).toHaveBeenCalledTimes(1);
-        expect(onMutateCell).toHaveBeenCalledWith("notes/a.md", "status", {
-          op: "set",
+        expect(apply).toHaveBeenCalledTimes(1);
+        expect(apply).toHaveBeenCalledWith({ propertyId: "status", rowKeys: ["notes/a.md"], edit: {
+          kind: "set",
           value: { type: "text", value: "shipped" },
-        });
+        } });
       });
 
       const secondInput = screen.getByRole("combobox", { name: "Edit Status" }) as HTMLInputElement;
@@ -410,7 +501,7 @@ describe("TableBody column alignment and interactions", () => {
       expect(secondInput.value).toBe("review");
 
       fireEvent.blur(firstInput);
-      expect(onMutateCell).toHaveBeenCalledTimes(1);
+      expect(apply).toHaveBeenCalledTimes(1);
 
       fireEvent.keyDown(secondInput, { key: "Tab", shiftKey: true });
       await waitFor(() => {
@@ -435,8 +526,7 @@ describe("TableBody column alignment and interactions", () => {
     Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, value: 800 });
 
     try {
-      const onMutateCell = vi.fn().mockResolvedValue(undefined);
-      const columns: BaseResult["columns"] = [
+        const columns: BaseResult["columns"] = [
         { id: "file.name", name: "File name", kind: "text" },
         { id: "status", name: "Status", kind: "text" },
       ];
@@ -460,6 +550,9 @@ describe("TableBody column alignment and interactions", () => {
         },
       ];
 
+      const editor = mockEditor(rows);
+      const apply = editor.apply;
+
       render(
         <BaseTableGrid
           rows={rows}
@@ -467,7 +560,7 @@ describe("TableBody column alignment and interactions", () => {
           columns={columns}
           gridTemplateColumns="180px 140px"
           onRowClick={() => {}}
-          onMutateCell={onMutateCell}
+          editor={editor}
           onRefresh={async () => {}}
         />,
       );
@@ -478,17 +571,17 @@ describe("TableBody column alignment and interactions", () => {
       fireEvent.keyDown(grid, { key: " " });
 
       await waitFor(() => {
-        expect(onMutateCell).toHaveBeenCalledWith("notes/a.md#1", "status", {
-          op: "set",
+        expect(apply).toHaveBeenCalledWith({ propertyId: "status", rowKeys: ["notes/a.md#1"], edit: {
+          kind: "set",
           value: { type: "text", value: "in_progress" },
-        });
+        } });
       });
       expect(screen.queryByRole("option", { name: "done" })).toBeNull();
 
       const fileStatus = screen.getByText("blocked").closest("[data-cell='status']")!;
       fireEvent.click(fileStatus);
       fireEvent.keyDown(grid, { key: " " });
-      expect(onMutateCell).toHaveBeenCalledTimes(1);
+      expect(apply).toHaveBeenCalledTimes(1);
     } finally {
       if (origOffsetHeight) {
         Object.defineProperty(HTMLElement.prototype, "offsetHeight", origOffsetHeight);

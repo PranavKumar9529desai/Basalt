@@ -1113,37 +1113,4 @@ describe("CardsBody", () => {
     });
   });
 
-  it("adapts the layout onMutateCell callback into the editor seam", async () => {
-    openNoteIpcMock.mockResolvedValue("");
-    const onMutateCell = vi.fn().mockResolvedValue(undefined);
-    const columns: BaseResult["columns"] = [
-      ...COLUMNS,
-      { id: "status", name: "Status", kind: "text" },
-    ];
-    const rows = [
-      makeRow("notes/a.md", "a", { status: { type: "text", value: "draft" } }),
-    ];
-
-    render(
-      <CardsBody
-        rows={rows}
-        columns={columns}
-        imageAspectRatio={1}
-        onRefresh={noRefresh}
-        onMutateCell={onMutateCell}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "Edit Status" }));
-    const input = screen.getByLabelText("Edit Status") as HTMLInputElement;
-    fireEvent.change(input, { target: { value: "published" } });
-    fireEvent.keyDown(input, { key: "Enter" });
-
-    await waitFor(() => {
-      expect(onMutateCell).toHaveBeenCalledWith("notes/a.md", "status", {
-        op: "set",
-        value: { type: "text", value: "published" },
-      });
-    });
-  });
 });

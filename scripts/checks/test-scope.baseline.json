@@ -22,7 +22,7 @@
     "apps/desktop/src/renderer/features/bases/components/TableBody.test.tsx",
     "apps/desktop/src/renderer/features/bases/hooks/useBaseTableKeyboard.test.tsx",
     "apps/desktop/src/renderer/features/bases/hooks/useGridFlip.test.ts",
-    "apps/desktop/src/renderer/features/bases/hooks/usePropertyMutation.test.tsx",
+    "apps/desktop/src/renderer/features/bases/hooks/usePropertyEditor.test.tsx",
     "apps/desktop/src/renderer/features/calendar/components/CalendarPreview.test.tsx",
     "apps/desktop/src/renderer/features/calendar/components/EventCalendarView.test.tsx",
     "apps/desktop/src/renderer/features/canvas/components/CanvasPreview.test.tsx",

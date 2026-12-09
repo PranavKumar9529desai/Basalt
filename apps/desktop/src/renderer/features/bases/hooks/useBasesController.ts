@@ -4,7 +4,6 @@ import { basename, isFolderUri, useEventListener } from "@workspace/utils";
 import { useViewServices, type ViewProps } from "@workspace/views";
 import { computeGridTemplateColumns } from "../lib/formatCell";
 import { notifyBasesBenchReady } from "../lib/benchHook";
-import type { NotePropertyMutation } from "../lib/commands";
 import { orderItemsByPaths } from "../lib/gridDrag";
 import { rowKey } from "../lib/rowIdentity";
 import { resolveManualPathOrder } from "../lib/table";
@@ -16,7 +15,8 @@ import { useBaseConfigActions } from "./useBaseConfigActions";
 import { useFolderBaseActions } from "./useFolderBaseActions";
 import { useFolderEntrySelection } from "./useFolderEntrySelection";
 import { useNoteActions } from "./useNoteActions";
-import { usePropertyMutation } from "./usePropertyMutation";
+import { resolveGroupDrop } from "../components/KanbanBody";
+import { usePropertyEditor } from "./usePropertyEditor";
 
 const LOADING_SKELETON_DELAY_MS = 120;
 
@@ -80,7 +80,7 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
   const [columnSizeOverrides, setColumnSizeOverrides] = useState<Record<string, number>>({});
   const [tableSelectedPaths, setTableSelectedPaths] = useState<string[]>([]);
 
-  const propertyMutation = usePropertyMutation({
+  const propertyEditor = usePropertyEditor({
     containerRef: sectionRef,
     rows: visibleRows,
     onRefresh: refresh,
@@ -143,7 +143,7 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
     setManualOrder(null);
     setFoldersFirstOverride(null);
     setColumnSizeOverrides({});
-    propertyMutation.resetHistory();
+    propertyEditor.resetHistory();
   }
 
   const columns = useMemo(() => result?.columns ?? [], [result]);
@@ -164,13 +164,6 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
   );
 
   const onRowClick = (row: BaseRow, event?: ReactMouseEvent) => openNote(row.path, event);
-
-  const handleBatchMutate = useCallback(
-    async (mutations: NotePropertyMutation[]) => {
-      await propertyMutation.mutate(mutations);
-    },
-    [propertyMutation],
-  );
 
   const handleToggleTableRowSelection = useCallback(
     (key: string, shiftKey: boolean) => {
@@ -193,9 +186,26 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
 
   const groupByProp = result?.view_state.group_by?.property ?? null;
   const handleDropToGroup = useCallback(
-    (rowPath: string, groupKey: string) =>
-      propertyMutation.dropToGroup(groupByProp, rowPath, groupKey, folderActions.moveToFolder),
-    [folderActions.moveToFolder, groupByProp, propertyMutation],
+    (rowId: string, groupValue: string) => {
+      const action = resolveGroupDrop(groupByProp, rowId, groupValue);
+      if (!action) return;
+      if (action.kind === "notice") {
+        setNotice(action.message);
+        return;
+      }
+      if (action.kind === "move-to-folder") {
+        void folderActions
+          .moveToFolder(action.path, action.folderValue)
+          .catch((err: unknown) => setNotice(String(err)));
+        return;
+      }
+      void propertyEditor.apply({
+        propertyId: action.propertyId,
+        rowKeys: [action.rowId],
+        edit: action.edit,
+      });
+    },
+    [folderActions, groupByProp, propertyEditor],
   );
 
   const handleResizeColumn = useCallback(
@@ -365,9 +375,8 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
     groupByProp,
     imageProperty,
     rowHeight,
-    propertyMutation,
+    propertyEditor,
     onRowClick,
-    handleBatchMutate,
     handleToggleTableRowSelection,
     handleDropToGroup,
     handleResizeColumn,

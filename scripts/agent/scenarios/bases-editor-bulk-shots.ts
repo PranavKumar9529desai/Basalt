@@ -433,6 +433,10 @@ try {
     !fs.readFileSync(staleFile, "utf8").includes("- [x] Stale one"),
     "_agent_fixtures/bulk-shots-stale.md",
   );
+  // The done flip is same-length and can land inside the cached candidate
+  // fingerprint (same mtime second); touch the file so the query sync sees it.
+  const staleTouchedAt = new Date(Date.now() + 5_000);
+  fs.utimesSync(staleFile, staleTouchedAt, staleTouchedAt);
   const stalePayload = await waitFor(
     "stale read-back carries applied and skipped rows",
     () => basesState(tasksTableRel, "bulk-shots-stale"),

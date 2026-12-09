@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   BUILTIN_FILE_PROPERTIES,
   compileFilterRule,
-  groupKeyScalar,
   operatorsForKind,
   parseFilterValue,
   serializeFilterGroup,
@@ -103,14 +102,5 @@ describe("validateFilterExpression", () => {
     expect(validateFilterExpression('status == "done')).not.toBeNull();
     expect(validateFilterExpression("(a == 1")).not.toBeNull();
     expect(validateFilterExpression('status == "done"')).toBeNull();
-  });
-});
-
-describe("groupKeyScalar", () => {
-  it("keeps group keys as plain scalars", () => {
-    expect(groupKeyScalar({ type: "text", value: "done" })).toBe("done");
-    expect(groupKeyScalar({ type: "number", value: 3 })).toBe(3);
-    expect(groupKeyScalar({ type: "null" })).toBeNull();
-    expect(groupKeyScalar({ type: "list", items: [] })).toBeUndefined();
   });
 });
