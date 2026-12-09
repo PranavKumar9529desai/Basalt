@@ -13,6 +13,7 @@ import { useGridCardDrag } from "../hooks/useGridCardDrag";
 import { useNoteActions } from "../hooks/useNoteActions";
 import type { PropertyMutationOp } from "../lib/commands";
 import { rowKey } from "../lib/rowIdentity";
+import { deriveValueOptions } from "../lib/valueOptions";
 import type { BaseResult, BaseRow } from "../types";
 import { ExternalDropOverlay } from "./ExternalDropOverlay";
 import {
@@ -54,7 +55,6 @@ interface ListBodyProps {
   onRenameRow?: (row: BaseRow) => void;
   onDuplicateRow?: (row: BaseRow) => void;
   onMutateCell?: (rowId: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
-  tagSuggestions?: readonly string[];
   onVisibleRangeChange?: (startIndex: number, endIndex: number) => void;
 }
 
@@ -77,7 +77,6 @@ export function ListBody({
   onRenameRow,
   onDuplicateRow,
   onMutateCell,
-  tagSuggestions = [],
   onVisibleRangeChange,
 }: ListBodyProps) {
   const services = useViewServices();
@@ -376,7 +375,16 @@ export function ListBody({
                               ? (op) => onMutateCell(rowKey(row), column.id, op)
                               : undefined
                           }
-                          tagSuggestions={tagSuggestions}
+                          valueOptions={
+                            isEditing
+                              ? deriveValueOptions({
+                                  propertyId: column.id,
+                                  rows,
+                                  rowKey: rowKey(row),
+                                  currentValue: row.cells[column.id],
+                                })
+                              : undefined
+                          }
                           className="text-[var(--sat-text-secondary)]"
                         />
                       </div>

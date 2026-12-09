@@ -23,7 +23,8 @@ interface BaseTableKeyboardOptions {
   scrollToIndex: (index: number) => void;
 }
 
-function findNextRowIndex(
+/** Next data-row index from `fromIndex` in `delta` direction, skipping group headers; `fromIndex` when none exists. */
+export function adjacentRowIndex(
   items: GroupedItem[],
   fromIndex: number,
   delta: 1 | -1,
@@ -34,6 +35,14 @@ function findNextRowIndex(
     idx += delta;
   }
   return fromIndex;
+}
+
+function findNextRowIndex(
+  items: GroupedItem[],
+  fromIndex: number,
+  delta: 1 | -1,
+): number {
+  return adjacentRowIndex(items, fromIndex, delta);
 }
 
 function firstRowIndex(items: GroupedItem[]): number {

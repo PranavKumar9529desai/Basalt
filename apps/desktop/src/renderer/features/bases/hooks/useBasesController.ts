@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, RefObject } from "react";
 import { basename, isFolderUri, useEventListener } from "@workspace/utils";
 import { useViewServices, type ViewProps } from "@workspace/views";
-import { collectTagSuggestions, computeGridTemplateColumns } from "../lib/formatCell";
+import { computeGridTemplateColumns } from "../lib/formatCell";
 import { notifyBasesBenchReady } from "../lib/benchHook";
 import type { NotePropertyMutation } from "../lib/commands";
 import { orderItemsByPaths } from "../lib/gridDrag";
@@ -162,8 +162,6 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
       }),
     [columns, columnSizeOverrides, persistedColumnSizes],
   );
-
-  const tagSuggestions = useMemo(() => collectTagSuggestions(visibleRows), [visibleRows]);
 
   const onRowClick = (row: BaseRow, event?: ReactMouseEvent) => openNote(row.path, event);
 
@@ -364,7 +362,6 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
     columns,
     viewData,
     gridTemplateColumns,
-    tagSuggestions,
     groupByProp,
     imageProperty,
     rowHeight,

@@ -107,7 +107,6 @@
   "wiring": [
     "apps/desktop/src/renderer/app-shell/WindowControls.test.tsx",
     "apps/desktop/src/renderer/features/bases/components/BasesToolbar.test.tsx",
-    "apps/desktop/src/renderer/features/bases/components/TableBody.test.tsx",
     "apps/desktop/src/renderer/features/canvas/lib/canvasDrop.test.ts",
     "apps/desktop/src/renderer/features/drawing/lib/defaultLibraries.test.ts",
     "apps/desktop/src/renderer/features/editor/lib/focusBody.test.ts",

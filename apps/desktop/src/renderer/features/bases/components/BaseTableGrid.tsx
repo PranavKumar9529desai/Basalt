@@ -7,7 +7,11 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from "@workspace/ui/components/ui/context-menu";
-import { useBaseTableKeyboard, type CellCoord } from "../hooks/useBaseTableKeyboard";
+import {
+  adjacentRowIndex,
+  useBaseTableKeyboard,
+  type CellCoord,
+} from "../hooks/useBaseTableKeyboard";
 import type { NotePropertyMutation, PropertyMutationOp } from "../lib/commands";
 import {
   formatCell,
@@ -18,6 +22,7 @@ import {
 import { groupedBaseRows } from "../lib/groupedItems";
 import { rowKey } from "../lib/rowIdentity";
 import { isEditableNotePath } from "../lib/table";
+import { expectedLineForRow } from "../lib/valueOptions";
 import type { BaseResult, BaseRow } from "../types";
 import type { BaseSort } from "./ListBody.helpers";
 import { TableBody, normalizeCellRange } from "./TableBody";
@@ -49,7 +54,6 @@ interface BaseTableGridProps {
   onVisibleRangeChange?: (startIndex: number, endIndex: number) => void;
   selectedPaths?: readonly string[];
   onToggleRowSelection?: (path: string, shiftKey: boolean) => void;
-  tagSuggestions?: readonly string[];
   onDropToGroup?: (rowId: string, groupKey: string) => void;
   onRefresh: () => Promise<void>;
 }
@@ -71,7 +75,6 @@ export function BaseTableGrid({
   onVisibleRangeChange,
   selectedPaths = [],
   onToggleRowSelection,
-  tagSuggestions = [],
   onDropToGroup,
   onRefresh,
 }: BaseTableGridProps) {
@@ -172,13 +175,10 @@ export function BaseTableGrid({
           ? matrix[0]![0]!
           : (matrix[rowOffset % matrix.length]?.[(c - range.minCol) % matrix[0]!.length] ?? "");
         const propType = resolvePropertyType(col.kind, item.row.cells[col.id]);
-        const description = item.row.cells.description;
         mutations.push({
           path: item.row.path,
           rowId: rowKey(item.row),
-          expectedLine:
-            item.row.line_description ??
-            (description?.type === "text" ? description.value : undefined),
+          expectedLine: expectedLineForRow(rows, rowKey(item.row)),
           property: col.id,
           op: { op: "set", value: parsePropertyInput(propType, raw) },
         });
@@ -188,7 +188,7 @@ export function BaseTableGrid({
     if (mutations.length > 0) {
       await onBatchMutate(mutations);
     }
-  }, [anchorCell, columns, focusCell, groupedItems, onBatchMutate]);
+  }, [anchorCell, columns, focusCell, groupedItems, onBatchMutate, rows]);
 
   const handleClearRange = useCallback(async () => {
     if (!onBatchMutate) return;
@@ -203,13 +203,10 @@ export function BaseTableGrid({
         if (!col || !isMutableProperty(col.id) || !isEditableNotePath(item.row.path)) {
           continue;
         }
-        const description = item.row.cells.description;
         mutations.push({
           path: item.row.path,
           rowId: rowKey(item.row),
-          expectedLine:
-            item.row.line_description ??
-            (description?.type === "text" ? description.value : undefined),
+          expectedLine: expectedLineForRow(rows, rowKey(item.row)),
           property: col.id,
           op: { op: "clear" },
         });
@@ -218,7 +215,7 @@ export function BaseTableGrid({
     if (mutations.length > 0) {
       await onBatchMutate(mutations);
     }
-  }, [anchorCell, columns, focusCell, groupedItems, onBatchMutate]);
+  }, [anchorCell, columns, focusCell, groupedItems, onBatchMutate, rows]);
 
   const handleToggleCheckboxCell = useCallback(
     (coord: CellCoord) => {
@@ -235,6 +232,23 @@ export function BaseTableGrid({
       });
     },
     [canEditCoord, columns, groupedItems, onMutateCell],
+  );
+
+  const handleTabMove = useCallback(
+    (direction: 1 | -1) => {
+      if (!editingCell) return;
+      const nextRow = adjacentRowIndex(groupedItems, editingCell.rowIndex, direction);
+      if (nextRow === editingCell.rowIndex) {
+        setEditingCell(null);
+        return;
+      }
+      const coord: CellCoord = { rowIndex: nextRow, colIndex: editingCell.colIndex };
+      setAnchorCell(coord);
+      setFocusCell(coord);
+      setEditingCell(canEditCoord(coord) ? coord : null);
+      virtualizer.scrollToIndex(nextRow, { align: "auto" });
+    },
+    [canEditCoord, editingCell, groupedItems, virtualizer],
   );
 
   const handleKeyDown = useBaseTableKeyboard({
@@ -306,7 +320,7 @@ export function BaseTableGrid({
             editingCell={editingCell}
             selectedPaths={selectedPaths}
             onToggleRowSelection={onToggleRowSelection}
-            tagSuggestions={tagSuggestions}
+            onTabMove={handleTabMove}
             onDropToGroup={onDropToGroup}
           />
         </div>

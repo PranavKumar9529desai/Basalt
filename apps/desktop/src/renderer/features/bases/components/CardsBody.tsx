@@ -54,7 +54,6 @@ export interface CardsBodyProps {
   onMoveSelectedToFolder?: (sourcePaths: string[], targetFolderPath: string) => void;
   onDropToGroup?: (rowId: string, groupKey: string) => void;
   onMutateCell?: (rowId: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
-  tagSuggestions?: readonly string[];
   onVisibleRangeChange?: (startIndex: number, endIndex: number) => void;
   selectedPaths?: string[];
   onExtendSelection?: (path: string, fromPath?: string) => void;
@@ -80,7 +79,6 @@ export function CardsBody({
   onMoveSelectedToFolder,
   onDropToGroup,
   onMutateCell,
-  tagSuggestions = [],
   onVisibleRangeChange,
   selectedPaths = [],
   onExtendSelection,
@@ -331,7 +329,6 @@ export function CardsBody({
         }
         onOpenMenu={handleOpenMenu}
         onMutateCell={onMutateCell}
-        tagSuggestions={tagSuggestions}
         tabIndex={tabIndex}
       />
     );

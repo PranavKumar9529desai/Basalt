@@ -5,6 +5,7 @@ import { Badge } from "@workspace/ui/components/ui/badge";
 import { Button, UnstyledButton } from "@workspace/ui/components/ui/button";
 import { Checkbox } from "@workspace/ui/components/ui/checkbox";
 import { Input } from "@workspace/ui/components/ui/input";
+import { Select } from "@workspace/ui/components/ui/select";
 import { cn } from "@workspace/ui/lib/utils";
 import type { PropertyMutationOp } from "../lib/commands";
 import {
@@ -15,6 +16,7 @@ import {
   resolvePropertyType,
 } from "../lib/formatCell";
 import { isEditableNotePath } from "../lib/table";
+import type { ValueOptions } from "../lib/valueOptions";
 import type { BaseCellValue, BaseColumn } from "../types";
 
 export interface PropertyCellProps {
@@ -28,7 +30,8 @@ export interface PropertyCellProps {
   onCancelEdit?: () => void;
   onMutate?: (op: PropertyMutationOp) => Promise<void> | void;
   onOpenPath?: (path: string, event?: ReactMouseEvent) => void;
-  tagSuggestions?: readonly string[];
+  valueOptions?: ValueOptions;
+  onTabMove?: (direction: 1 | -1) => void;
   compact?: boolean;
   className?: string;
 }
@@ -51,7 +54,8 @@ export function PropertyCell({
   onCancelEdit,
   onMutate,
   onOpenPath,
-  tagSuggestions = [],
+  valueOptions,
+  onTabMove,
   compact = false,
   className,
 }: PropertyCellProps) {
@@ -61,11 +65,15 @@ export function PropertyCell({
   const propType = resolvePropertyType(column.kind, value);
   const [draft, setDraft] = useState("");
   const [tagDraft, setTagDraft] = useState("");
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const committedRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const datalistId = useId();
 
   useEffect(() => {
     if (!editing) return;
+    committedRef.current = false;
+    setPickerOpen(true);
     if (propType === "datetime") {
       setDraft(toDatetimeLocalValue(formatCell(value)));
     } else if (propType === "link") {
@@ -125,6 +133,9 @@ export function PropertyCell({
 
   if (propType === "list") {
     const items = listItemsFromCell(value);
+    const suggestions = (valueOptions?.values ?? []).filter(
+      (option) => !items.includes(option.value),
+    );
     const commitAddTag = (raw: string) => {
       const trimmed = raw.trim().replace(/^#/, "");
       if (!trimmed || !onMutate) return;
@@ -135,95 +146,173 @@ export function PropertyCell({
       setTagDraft("");
     };
 
-    return (
-      <div className={cn("flex min-w-0 flex-wrap items-center gap-1", className)}>
-        {items.map((item) => (
-          <Badge
-            key={item}
-            variant="secondary"
-            className="gap-1 px-1.5 py-0 sat-type-micro font-normal"
+    const badges = items.map((item) => (
+      <Badge
+        key={item}
+        variant="secondary"
+        className="gap-1 px-1.5 py-0 sat-type-micro font-normal"
+      >
+        <span className="max-w-32 truncate">{item}</span>
+        {editing && canEdit && onMutate && (
+          <UnstyledButton
+            aria-label={`Remove ${item}`}
+            className="inline-flex items-center text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
+            onClick={(event) => {
+              event.stopPropagation();
+              void onMutate({
+                op: "listRemove",
+                item: { type: "text", value: item },
+              });
+            }}
           >
-            <span className="max-w-32 truncate">{item}</span>
-            {editing && canEdit && onMutate && (
-              <UnstyledButton
-                aria-label={`Remove ${item}`}
-                className="inline-flex items-center text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  void onMutate({
-                    op: "listRemove",
-                    item: { type: "text", value: item },
-                  });
-                }}
-              >
-                <Icon name="x" size={10} />
-              </UnstyledButton>
-            )}
-          </Badge>
-        ))}
-        {editing && canEdit ? (
-          <>
-            <Input
-              ref={inputRef}
-              list={tagSuggestions.length > 0 ? datalistId : undefined}
-              value={tagDraft}
-              placeholder="Add item…"
-              aria-label={`Add to ${column.name}`}
-              className="h-5 w-24 min-w-16 px-1.5 py-0 sat-type-micro"
-              onClick={(event) => event.stopPropagation()}
-              onChange={(event) => setTagDraft(event.target.value)}
-              onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  if (tagDraft.trim()) {
-                    commitAddTag(tagDraft);
-                  } else {
-                    onCancelEdit?.();
-                  }
-                } else if (event.key === "Escape") {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  onCancelEdit?.();
-                }
-              }}
-              onBlur={() => {
+            <Icon name="x" size={10} />
+          </UnstyledButton>
+        )}
+      </Badge>
+    ));
+
+    if (editing && canEdit) {
+      return (
+        <div className={cn("flex min-w-0 flex-wrap items-center gap-1", className)}>
+          {badges}
+          <Input
+            ref={inputRef}
+            list={suggestions.length > 0 ? datalistId : undefined}
+            value={tagDraft}
+            placeholder="Add item…"
+            aria-label={`Add to ${column.name}`}
+            className="h-5 w-24 min-w-16 px-1.5 py-0 sat-type-micro"
+            onClick={(event) => event.stopPropagation()}
+            onChange={(event) => setTagDraft(event.target.value)}
+            onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                event.stopPropagation();
                 if (tagDraft.trim()) {
                   commitAddTag(tagDraft);
+                } else {
+                  onCancelEdit?.();
                 }
+              } else if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
                 onCancelEdit?.();
-              }}
-            />
-            {tagSuggestions.length > 0 && (
-              <datalist id={datalistId}>
-                {tagSuggestions
-                  .filter((suggestion) => !items.includes(suggestion))
-                  .slice(0, 20)
-                  .map((suggestion) => (
-                    <option key={suggestion} value={suggestion}>
-                      {suggestion}
-                    </option>
-                  ))}
-              </datalist>
-            )}
-          </>
-        ) : (
-          items.length === 0 &&
+              } else if (event.key === "Tab" && onTabMove) {
+                event.preventDefault();
+                event.stopPropagation();
+                if (tagDraft.trim()) commitAddTag(tagDraft);
+                committedRef.current = true;
+                onTabMove(event.shiftKey ? -1 : 1);
+              }
+            }}
+            onBlur={() => {
+              if (committedRef.current) {
+                committedRef.current = false;
+                return;
+              }
+              if (tagDraft.trim()) {
+                commitAddTag(tagDraft);
+              }
+              onCancelEdit?.();
+            }}
+          />
+          {suggestions.length > 0 && (
+            <datalist id={datalistId}>
+              {suggestions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </datalist>
+          )}
+        </div>
+      );
+    }
+
+    const display = (
+      <div className={cn("flex min-w-0 flex-wrap items-center gap-1", className)}>
+        {badges}
+        {items.length === 0 &&
           canEdit &&
           !compact && (
             <span className="sat-type-micro text-[var(--sat-text-faint)]">—</span>
-          )
-        )}
+          )}
       </div>
     );
+
+    if (canEdit && onStartEdit) {
+      return (
+        <UnstyledButton
+          aria-label={`Edit ${column.name}`}
+          className="min-w-0 max-w-full text-left"
+          onClick={(event) => {
+            event.stopPropagation();
+            onStartEdit();
+          }}
+        >
+          {display}
+        </UnstyledButton>
+      );
+    }
+
+    return display;
   }
 
   if (editing && canEdit && onMutate) {
-    const commitScalar = () => {
+    const commitScalar = (finish = true) => {
+      if (committedRef.current) return;
+      committedRef.current = true;
       const nextValue = parsePropertyInput(propType, draft);
       void onMutate({ op: "set", value: nextValue });
-      onCancelEdit?.();
+      if (finish) onCancelEdit?.();
     };
+
+    const handleTab = (event: ReactKeyboardEvent) => {
+      if (event.key !== "Tab" || !onTabMove) return;
+      event.preventDefault();
+      event.stopPropagation();
+      commitScalar(false);
+      onTabMove(event.shiftKey ? -1 : 1);
+    };
+
+    if (valueOptions?.editorKind === "select") {
+      return (
+        <Select.Root
+          value={draft || null}
+          open={pickerOpen}
+          onOpenChange={(nextOpen) => {
+            setPickerOpen(nextOpen);
+            if (!nextOpen && !committedRef.current) onCancelEdit?.();
+          }}
+          onValueChange={(next) => {
+            if (typeof next !== "string" || !next) return;
+            committedRef.current = true;
+            setDraft(next);
+            void onMutate({ op: "set", value: { type: "text", value: next } });
+            onCancelEdit?.();
+          }}
+        >
+          <Select.Trigger
+            aria-label={`Edit ${column.name}`}
+            className="h-6 w-full px-1.5 py-0 sat-type-compact"
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={handleTab}
+          >
+            <Select.Value placeholder={column.name} />
+            <Select.Icon />
+          </Select.Trigger>
+          <Select.Content>
+            <Select.List>
+              {valueOptions.values.map((option) => (
+                <Select.Item key={option.value} value={option.value}>
+                  <Select.ItemText>{option.label}</Select.ItemText>
+                </Select.Item>
+              ))}
+            </Select.List>
+          </Select.Content>
+        </Select.Root>
+      );
+    }
 
     const inputType =
       propType === "number"
@@ -234,33 +323,54 @@ export function PropertyCell({
             ? "datetime-local"
             : "text";
 
+    const scalarOptions =
+      propType === "text" && valueOptions?.editorKind === "text" ? valueOptions.values : [];
+
     return (
-      <Input
-        ref={inputRef}
-        type={inputType}
-        step={propType === "number" ? "any" : undefined}
-        value={draft}
-        aria-label={`Edit ${column.name}`}
-        className={cn(
-          "h-6 w-full px-1.5 py-0 sat-type-compact",
-          propType === "number" && "tabular-nums",
-          className,
-        )}
-        onClick={(event) => event.stopPropagation()}
-        onChange={(event) => setDraft(event.target.value)}
-        onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            event.stopPropagation();
+      <>
+        <Input
+          ref={inputRef}
+          type={inputType}
+          step={propType === "number" ? "any" : undefined}
+          list={scalarOptions.length > 0 ? datalistId : undefined}
+          value={draft}
+          aria-label={`Edit ${column.name}`}
+          className={cn(
+            "h-6 w-full px-1.5 py-0 sat-type-compact",
+            propType === "number" && "tabular-nums",
+            className,
+          )}
+          onClick={(event) => event.stopPropagation()}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              event.stopPropagation();
+              commitScalar();
+            } else if (event.key === "Escape") {
+              event.preventDefault();
+              event.stopPropagation();
+              committedRef.current = true;
+              onCancelEdit?.();
+            } else {
+              handleTab(event);
+            }
+          }}
+          onBlur={() => {
+            if (committedRef.current) return;
             commitScalar();
-          } else if (event.key === "Escape") {
-            event.preventDefault();
-            event.stopPropagation();
-            onCancelEdit?.();
-          }
-        }}
-        onBlur={commitScalar}
-      />
+          }}
+        />
+        {scalarOptions.length > 0 && (
+          <datalist id={datalistId}>
+            {scalarOptions.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </datalist>
+        )}
+      </>
     );
   }
 

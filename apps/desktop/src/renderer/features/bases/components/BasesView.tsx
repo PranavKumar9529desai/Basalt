@@ -140,7 +140,6 @@ export function BasesView({ tab }: ViewProps) {
             isManualSort: ctrl.isManualSort,
             selectedPaths: ctrl.activeSelectedPaths,
             tableSelectedPaths: ctrl.tableSelectedPaths,
-            tagSuggestions: ctrl.tagSuggestions,
             groupByProp: ctrl.groupByProp,
             imageProperty: ctrl.imageProperty,
             refresh: ctrl.refresh,

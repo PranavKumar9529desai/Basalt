@@ -1,5 +1,5 @@
 /* eslint-disable jsx-a11y/prefer-tag-over-role -- virtualized grid rows/cells are CSS-positioned divs; native table elements cannot host sticky/drag/virtualized geometry */
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import type { Virtualizer } from "@tanstack/react-virtual";
 import { Icon } from "@workspace/ui/components/icons";
@@ -10,6 +10,7 @@ import type { PropertyMutationOp } from "../lib/commands";
 import type { GroupedItem } from "../lib/groupedItems";
 import { rowKey } from "../lib/rowIdentity";
 import { BUILTIN_FILE_PROPERTIES } from "../lib/table";
+import { deriveValueOptions } from "../lib/valueOptions";
 import type { BaseResult, BaseRow } from "../types";
 import { type BaseSort, nextColumnSort } from "./ListBody.helpers";
 import { PropertyCell } from "./PropertyCell";
@@ -68,7 +69,7 @@ interface TableBodyProps {
   editingCell?: CellCoord | null;
   selectedPaths?: readonly string[];
   onToggleRowSelection?: (path: string, shiftKey: boolean) => void;
-  tagSuggestions?: readonly string[];
+  onTabMove?: (direction: 1 | -1) => void;
   onDropToGroup?: (rowId: string, groupKey: string) => void;
 }
 
@@ -92,10 +93,15 @@ export function TableBody({
   editingCell = null,
   selectedPaths = [],
   onToggleRowSelection,
-  tagSuggestions = [],
+  onTabMove,
   onDropToGroup,
 }: TableBodyProps) {
   const headerRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const flatRows = useMemo(
+    () =>
+      items.flatMap((item) => (item.kind === "row" ? [item.row] : [])),
+    [items],
+  );
 
   if (columns.length === 0) {
     return (
@@ -335,7 +341,17 @@ export function TableBody({
                           : undefined
                       }
                       onOpenPath={onOpenPath}
-                      tagSuggestions={tagSuggestions}
+                      valueOptions={
+                        isEditing
+                          ? deriveValueOptions({
+                              propertyId: column.id,
+                              rows: flatRows,
+                              rowKey: rowKey(item.row),
+                              currentValue: item.row.cells[column.id],
+                            })
+                          : undefined
+                      }
+                      onTabMove={isEditing ? onTabMove : undefined}
                     />
                   </div>
                 );
