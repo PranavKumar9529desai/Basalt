@@ -1,0 +1,201 @@
+name: Nightly smoke
+
+# Scheduled live-app smoke over the agent seam. Schedule and manual dispatch
+# run the identical job and steps; there is no event-specific branch. The
+# verdict is one artifact: verdict.json plus the scenario logs and per-scenario
+# reach fragments it was merged from. A missing fragment, a missing note, or a
+# negative control that unexpectedly passes all merge to a failing verdict.
+on:
+  schedule:
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: nightly-smoke
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Live-app smoke scenarios
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Create fixture vault
+        run: |
+          mkdir -p "$RUNNER_TEMP/smoke-vault"
+          printf '# Smoke Note\n\nFixture note for the nightly smoke gate.\n' > "$RUNNER_TEMP/smoke-vault/Smoke Note.md"
+          printf '# Second Note\n\nSecond fixture note.\n' > "$RUNNER_TEMP/smoke-vault/Second Note.md"
+
+      # agent:dev has a 60s readiness wait; a cold cargo build inside the launch
+      # would outlast it. Build the addon here, then skip it at launch.
+      - name: Build native addon
+        run: bun run build:addon:debug
+
+      - name: Start virtual display
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb
+          nohup Xvfb :99 -screen 0 1280x1024x24 > "$RUNNER_TEMP/xvfb.log" 2>&1 &
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+          echo "ELECTRON_DISABLE_SANDBOX=1" >> "$GITHUB_ENV"
+          echo "BASALT_SKIP_ADDON_BUILD=1" >> "$GITHUB_ENV"
+
+      # continue-on-error: agent:dev has a 60s readiness wait and a cold first
+      # paint can outlast it while the detached instance keeps coming up. The
+      # wait step below is the real readiness gate.
+      - name: Launch isolated dev instance
+        continue-on-error: true
+        run: bun run agent:dev --id nightly-smoke --source-vault "$RUNNER_TEMP/smoke-vault"
+
+      - name: Wait for agent tools
+        if: always()
+        run: |
+          for i in $(seq 1 48); do
+            if bun run agent:doctor 2>/dev/null | grep -E 'verdict[[:space:]]+usable' | grep -qv unusable; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "agent tools never became usable" >&2
+          bun run agent:doctor || true
+          exit 1
+
+      - name: Boot scenario
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/verdict"
+          set +e
+          bun run agent:run scripts/agent/scenarios/smoke-boot.ts --note "Smoke Note.md" --verdict "$RUNNER_TEMP/verdict/boot.json" 2>&1 | tee "$RUNNER_TEMP/verdict/boot.log"
+          echo "${PIPESTATUS[0]}" > "$RUNNER_TEMP/verdict/boot.exit"
+
+      - name: Note lifecycle scenario
+        if: always()
+        run: |
+          set +e
+          bun run agent:run scripts/agent/scenarios/smoke-note-lifecycle.ts --note "Smoke Note.md" --vault "$HOME/.local/share/basalt-dev/nightly-smoke/vault" --verdict "$RUNNER_TEMP/verdict/lifecycle.json" 2>&1 | tee "$RUNNER_TEMP/verdict/lifecycle.log"
+          echo "${PIPESTATUS[0]}" > "$RUNNER_TEMP/verdict/lifecycle.exit"
+
+      # Negative control: a note that does not exist must fail with no reach.
+      # If this ever exits 0, the gate is vacuous and the verdict fails.
+      - name: Negative control (missing note must fail)
+        if: always()
+        run: |
+          set +e
+          bun run agent:run scripts/agent/scenarios/smoke-note-lifecycle.ts --note "Smoke Missing.md" --verdict "$RUNNER_TEMP/verdict/negative.json" 2>&1 | tee "$RUNNER_TEMP/verdict/negative.log"
+          echo "${PIPESTATUS[0]}" > "$RUNNER_TEMP/verdict/negative.exit"
+
+      - name: Stop dev instance
+        if: always()
+        run: |
+          bun run agent:dev --stop --id nightly-smoke || true
+          pkill Xvfb || true
+
+      - name: Merge verdict
+        if: always()
+        run: |
+          python3 - "$RUNNER_TEMP/verdict" <<'PY'
+          import json, os, sys
+          from pathlib import Path
+
+          base = Path(sys.argv[1])
+          base.mkdir(parents=True, exist_ok=True)
+
+          def fragment(name):
+              path = base / name
+              try:
+                  return json.loads(path.read_text())
+              except Exception:
+                  return None
+
+          def exit_code(name):
+              path = base / name
+              try:
+                  return int(path.read_text().strip())
+              except Exception:
+                  return None
+
+          boot = fragment("boot.json")
+          lifecycle = fragment("lifecycle.json")
+          negative = fragment("negative.json")
+          boot_exit = exit_code("boot.exit")
+          lifecycle_exit = exit_code("lifecycle.exit")
+          negative_exit = exit_code("negative.exit")
+
+          boot_reach = (boot or {}).get("reach") or {}
+          life_reach = (lifecycle or {}).get("reach") or {}
+          neg_reach = (negative or {}).get("reach") or {}
+          negative_ok = (
+              negative_exit not in (None, 0)
+              and negative is not None
+              and negative.get("pass") is False
+              and neg_reach.get("openedNote") is False
+          )
+          passed = (
+              boot_exit == 0
+              and boot is not None
+              and boot.get("pass") is True
+              and boot_reach.get("booted") is True
+              and boot_reach.get("vaultOpen") is True
+              and lifecycle_exit == 0
+              and lifecycle is not None
+              and lifecycle.get("pass") is True
+              and life_reach.get("openedNote") is True
+              and life_reach.get("typed") is True
+              and life_reach.get("saved") is True
+              and life_reach.get("savedToDisk") is True
+              and negative_ok
+          )
+          verdict = {
+              "verdict": "pass" if passed else "fail",
+              "event": os.environ.get("GITHUB_EVENT_NAME", ""),
+              "sha": os.environ.get("GITHUB_SHA", ""),
+              "ref": os.environ.get("GITHUB_REF", ""),
+              "runId": os.environ.get("GITHUB_RUN_ID", ""),
+              "scenarios": {
+                  "smoke.boot": {"exit": boot_exit, "fragment": boot},
+                  "smoke.note-lifecycle": {"exit": lifecycle_exit, "fragment": lifecycle},
+                  "negative-control": {
+                      "expected": "fail (missing note, no reach)",
+                      "exit": negative_exit,
+                      "ok": negative_ok,
+                      "fragment": negative,
+                  },
+              },
+          }
+          (base / "verdict.json").write_text(json.dumps(verdict, indent=2) + "\n")
+          lines = [
+              "# Nightly smoke verdict: " + verdict["verdict"],
+              "",
+              "- smoke.boot exit: " + str(boot_exit),
+              "- smoke.note-lifecycle exit: " + str(lifecycle_exit),
+              "- negative control ok: " + str(negative_ok),
+          ]
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              Path(summary).write_text("\n".join(lines) + "\n")
+          print(json.dumps(verdict, indent=2))
+          sys.exit(0 if passed else 1)
+          PY
+
+      - name: Upload verdict artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-smoke-verdict-${{ github.sha }}
+          path: ${{ runner.temp }}/verdict/
+          if-no-files-found: error
+          retention-days: 30

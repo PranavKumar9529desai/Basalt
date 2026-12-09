@@ -1,15 +1,45 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { clipboard } from "@workspace/platform";
+import type { FakePlatform } from "@workspace/platform/test-utils";
 
 import type { RecoveryVersion } from "../types";
 import { FileRecoveryModal } from "./FileRecoveryModal";
 
-const restoreSelected = vi.hoisted(() => vi.fn());
-
-vi.mock("@workspace/platform", () => ({
-  clipboard: { writeText: vi.fn() },
+const platformHost = vi.hoisted(() => ({
+  platform: null as FakePlatform | null,
+  clipboardWrites: [] as string[],
 }));
+
+vi.mock("@workspace/platform", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@workspace/platform")>();
+  const { createFakePlatform } = await import("@workspace/platform/test-utils");
+  const platform = createFakePlatform();
+  platformHost.platform = platform;
+  return {
+    ...original,
+    queries: platform.queries,
+    suggestFiles: async (
+      args: Parameters<typeof original.suggestFiles>[0],
+    ) => {
+      const value = await platform.invoke("suggest", {
+        ...args,
+      });
+      return value as Awaited<ReturnType<typeof original.suggestFiles>>;
+    },
+    clipboard: {
+      ...original.clipboard,
+      writeText: async (text: string) => {
+        platformHost.clipboardWrites.push(text);
+      },
+    },
+  };
+});
+
+function fakePlatform(): FakePlatform {
+  if (!platformHost.platform) throw new Error("fake platform not installed");
+  return platformHost.platform;
+}
 
 const version: RecoveryVersion = {
   timestamp: "1763489946000",
@@ -20,32 +50,37 @@ const version: RecoveryVersion = {
   stats_valid: false,
 };
 
-vi.mock("../hooks/useFileRecovery", () => ({
-  useFileRecovery: () => ({
-    files: ["notes/a.md"],
-    filesStatus: "ready",
-    filesError: null,
-    query: "",
-    setQuery: vi.fn(),
-    selectedPath: "notes/a.md",
-    setSelectedPath: vi.fn(),
-    retryFiles: vi.fn(),
-    versions: [version],
-    versionsStatus: "ready",
-    selectedTimestamp: version.timestamp,
-    selectVersion: vi.fn(),
-    selectedVersion: version,
-    previousVersion: null,
-    preview: { status: "ready", content: "restored body" },
-    reloadPreview: vi.fn(),
-    showDiff: false,
-    setShowDiff: vi.fn(),
-    diff: { status: "idle" },
-    isRestoring: false,
-    restoreError: null,
-    restoreSelected,
-  }),
-}));
+function seedFakeVault(restoreSucceeds: boolean) {
+  const platform = fakePlatform();
+  platform.reset();
+  platformHost.clipboardWrites.length = 0;
+  platform.setInvokeResult("suggest", [{ path: "notes/a.md" }]);
+  platform.setInvokeResult("flush_recovery_snapshots", 0);
+  platform.setInvokeResult("purge_expired_versions", 0);
+  platform.setInvokeResult("list_recovery_versions", [version]);
+  platform.setInvokeResult("get_recovery_version", "restored body");
+  if (restoreSucceeds) {
+    platform.setInvokeResult("restore_recovery_version", undefined);
+  } else {
+    platform.setInvokeResult("restore_recovery_version", () => {
+      throw new Error("restore failed");
+    });
+  }
+}
+
+function Harness({ restored }: { restored: string[] }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <FileRecoveryModal
+      open={open}
+      onOpenChange={setOpen}
+      initialPath="notes/a.md"
+      onRestored={(path) => {
+        restored.push(path);
+      }}
+    />
+  );
+}
 
 const confirmed = () => {
   fireEvent.click(screen.getByRole("button", { name: "Restore" }));
@@ -55,52 +90,67 @@ const confirmed = () => {
 };
 
 describe("FileRecoveryModal", () => {
-  it("copies the selected version's content", () => {
-    render(<FileRecoveryModal open onOpenChange={vi.fn()} />);
+  it("copies the selected version's content", async () => {
+    seedFakeVault(true);
+    const restored: string[] = [];
+    render(<Harness restored={restored} />);
+    await screen.findByText("restored body");
 
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
 
-    expect(clipboard.writeText).toHaveBeenCalledWith("restored body");
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeTruthy();
+    expect(platformHost.clipboardWrites).toEqual(["restored body"]);
+    expect(restored).toEqual([]);
   });
 
   it("closes the dialog and reports the restored path on success", async () => {
-    restoreSelected.mockResolvedValue(true);
-    const onOpenChange = vi.fn();
-    const onRestored = vi.fn();
-    render(
-      <FileRecoveryModal
-        open
-        onOpenChange={onOpenChange}
-        initialPath="notes/a.md"
-        onRestored={onRestored}
-      />,
-    );
+    seedFakeVault(true);
+    const restored: string[] = [];
+    render(<Harness restored={restored} />);
+    await screen.findByText("restored body");
 
     confirmed();
 
     await waitFor(() =>
-      expect(onRestored).toHaveBeenCalledWith("notes/a.md"),
+      expect(screen.queryByRole("button", { name: "Restore" })).toBeNull(),
     );
-    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(restored).toEqual(["notes/a.md"]);
+    expect(screen.queryByText("restored body")).toBeNull();
+    expect(
+      fakePlatform().invocations.filter(
+        (invocation) => invocation.cmd === "restore_recovery_version",
+      ),
+    ).toEqual([
+      {
+        cmd: "restore_recovery_version",
+        args: { path: "notes/a.md", timestamp: version.timestamp },
+      },
+    ]);
   });
 
   it("stays open when the restore fails", async () => {
-    restoreSelected.mockResolvedValue(false);
-    const onOpenChange = vi.fn();
-    const onRestored = vi.fn();
-    render(
-      <FileRecoveryModal
-        open
-        onOpenChange={onOpenChange}
-        initialPath="notes/a.md"
-        onRestored={onRestored}
-      />,
-    );
+    seedFakeVault(false);
+    const restored: string[] = [];
+    render(<Harness restored={restored} />);
+    await screen.findByText("restored body");
 
     confirmed();
 
-    await waitFor(() => expect(restoreSelected).toHaveBeenCalled());
-    expect(onRestored).not.toHaveBeenCalled();
-    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "restore failed",
+    );
+    expect(restored).toEqual([]);
+    expect(screen.getByRole("button", { name: "Restore" })).toBeTruthy();
+    expect(screen.getByText("restored body")).toBeTruthy();
+    expect(
+      fakePlatform().invocations.filter(
+        (invocation) => invocation.cmd === "restore_recovery_version",
+      ),
+    ).toEqual([
+      {
+        cmd: "restore_recovery_version",
+        args: { path: "notes/a.md", timestamp: version.timestamp },
+      },
+    ]);
   });
 });
