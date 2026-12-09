@@ -55,7 +55,35 @@ pub fn build_task_rows(
     needs_links: bool,
     outgoing: Option<&OutgoingMap>,
 ) -> Result<Vec<PageRow>, PageRowError> {
+    let (rows, errors) = build_task_rows_collecting(
+        vault,
+        source,
+        projected_frontmatter,
+        projected_ids,
+        needs_tags,
+        needs_links,
+        outgoing,
+    );
+    match errors.into_iter().next() {
+        Some(error) => Err(error),
+        None => Ok(rows),
+    }
+}
+
+/// Like [`build_task_rows`] but isolates per-note failures: a note whose
+/// page row cannot be built contributes one error and is skipped, so a
+/// single corrupt note never empties a whole tasks result.
+pub fn build_task_rows_collecting(
+    vault: &Vault,
+    source: Option<&SourceFilter>,
+    projected_frontmatter: Option<&HashSet<String>>,
+    projected_ids: Option<&HashSet<u32>>,
+    needs_tags: bool,
+    needs_links: bool,
+    outgoing: Option<&OutgoingMap>,
+) -> (Vec<PageRow>, Vec<PageRowError>) {
     let mut rows = Vec::new();
+    let mut errors = Vec::new();
     for (_node_id, path, meta) in vault.notes() {
         if meta.tasks.is_empty() {
             continue;
@@ -73,7 +101,7 @@ pub fn build_task_rows(
         }) {
             continue;
         }
-        let page = build_page_row(
+        let page = match build_page_row(
             vault,
             path,
             meta,
@@ -82,12 +110,18 @@ pub fn build_task_rows(
             needs_tags,
             needs_links,
             true,
-        )?;
+        ) {
+            Ok(page) => page,
+            Err(error) => {
+                errors.push(error);
+                continue;
+            }
+        };
         for task in &meta.tasks {
             rows.push(task_row(vault, &page, meta, task, needs_tags, needs_links));
         }
     }
-    Ok(rows)
+    (rows, errors)
 }
 
 fn task_row(

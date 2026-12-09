@@ -51,6 +51,7 @@ export interface NotePropertyMutation {
   path: string;
   /** Row identity (`path#line` for task rows); defaults to `path`. */
   rowId?: string | null;
+  expectedLine?: string | null;
   property: string;
   op: PropertyMutationOp;
 }
@@ -63,6 +64,7 @@ export interface PropertyUndoPayload {
   path: string;
   /** Row the edit belongs to (`path#line` for task rows); absent for files. */
   rowId?: string;
+  expectedLine?: string;
   key: string;
   previousValue?: BaseCellValue | null;
   newValue?: BaseCellValue | null;

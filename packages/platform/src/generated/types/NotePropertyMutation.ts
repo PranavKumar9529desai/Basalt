@@ -5,4 +5,8 @@ export type NotePropertyMutation = { path: string,
 /**
  * Row identity (`path#line` for task rows); defaults to `path`.
  */
-rowId?: string | null, property: string, op: PropertyMutationOp, };
+rowId?: string | null, 
+/**
+ * Task-row stale guard: description the target line must still hold.
+ */
+expectedLine?: string | null, property: string, op: PropertyMutationOp, };

@@ -43,7 +43,7 @@ export interface BaseLayoutRenderContext {
   onMutateCell: (rowId: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
   onBatchMutate: (mutations: NotePropertyMutation[]) => Promise<void>;
   onToggleTableRowSelection: (path: string, shiftKey: boolean) => void;
-  onDropToGroup: (rowPath: string, groupKey: string) => void;
+  onDropToGroup: (rowId: string, groupKey: string) => void;
   onSortChange: (nextSort: BaseSort[]) => void;
   onResizeColumn: (columnId: string, width: number) => void;
   onManualReorder: (nextPaths: string[]) => void;

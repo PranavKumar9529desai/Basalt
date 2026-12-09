@@ -69,7 +69,7 @@ interface TableBodyProps {
   selectedPaths?: readonly string[];
   onToggleRowSelection?: (path: string, shiftKey: boolean) => void;
   tagSuggestions?: readonly string[];
-  onDropToGroup?: (rowPath: string, groupKey: string) => void;
+  onDropToGroup?: (rowId: string, groupKey: string) => void;
 }
 
 /** Virtualized table body with sticky sortable/resizable headers and inline PropertyCell editing. */
@@ -210,8 +210,8 @@ export function TableBody({
                 onDrop={(event) => {
                   if (!onDropToGroup) return;
                   event.preventDefault();
-                  const rowPath = event.dataTransfer.getData("text/basalt-row-path");
-                  if (rowPath) onDropToGroup(rowPath, item.group.id);
+                  const rowId = event.dataTransfer.getData("text/basalt-row-path");
+                  if (rowId) onDropToGroup(rowId, item.group.id);
                 }}
                 className="absolute left-0 top-0 flex w-full items-center gap-2 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] px-3 sat-type-label text-[var(--sat-text-primary)]"
                 style={style}
@@ -235,7 +235,7 @@ export function TableBody({
               draggable={Boolean(onDropToGroup) && !item.row.is_folder}
               onDragStart={(event) => {
                 if (!onDropToGroup || item.row.is_folder) return;
-                event.dataTransfer.setData("text/basalt-row-path", item.row.path);
+                event.dataTransfer.setData("text/basalt-row-path", rowKey(item.row));
                 event.dataTransfer.effectAllowed = "move";
               }}
               className={cn(

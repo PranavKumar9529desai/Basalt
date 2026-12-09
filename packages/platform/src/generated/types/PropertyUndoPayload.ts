@@ -8,4 +8,8 @@ export type PropertyUndoPayload = { path: string,
 /**
  * Row the edit belongs to (`path#line` for task rows); absent for files.
  */
-rowId?: string, key: string, previousValue?: TypedValue | null, newValue?: TypedValue | null, };
+rowId?: string, 
+/**
+ * Task-row replay guard: description the line must still hold.
+ */
+expectedLine?: string, key: string, previousValue?: TypedValue | null, newValue?: TypedValue | null, };

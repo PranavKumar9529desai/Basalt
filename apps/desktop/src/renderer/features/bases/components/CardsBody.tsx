@@ -52,7 +52,7 @@ export interface CardsBodyProps {
   onReorder?: (orderedPaths: string[]) => void;
   onMoveToFolder?: (sourcePath: string, targetFolderPath: string) => void;
   onMoveSelectedToFolder?: (sourcePaths: string[], targetFolderPath: string) => void;
-  onDropToGroup?: (rowPath: string, groupKey: string) => void;
+  onDropToGroup?: (rowId: string, groupKey: string) => void;
   onMutateCell?: (rowId: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
   tagSuggestions?: readonly string[];
   onVisibleRangeChange?: (startIndex: number, endIndex: number) => void;
@@ -193,7 +193,7 @@ export function CardsBody({
 
   const rowCount = cardVirtualRows.length;
   const orderKey = useMemo(
-    () => `${orderedRows.map((row) => row.path).join("\u0000")}|${columnCount}`,
+    () => `${orderedRows.map((row) => rowKey(row)).join("\u0000")}|${columnCount}`,
     [orderedRows, columnCount],
   );
   useGridFlip({ containerRef: gridContainerRef, orderKey });
@@ -382,8 +382,8 @@ export function CardsBody({
                     onDrop={(event) => {
                       if (!onDropToGroup) return;
                       event.preventDefault();
-                      const rowPath = event.dataTransfer.getData("text/basalt-row-path");
-                      if (rowPath) onDropToGroup(rowPath, vItem.group.id);
+                      const rowId = event.dataTransfer.getData("text/basalt-row-path");
+                      if (rowId) onDropToGroup(rowId, vItem.group.id);
                     }}
                     className="absolute left-0 top-0 flex w-full items-center gap-2 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]/80 px-4 sat-type-label text-[var(--sat-text-primary)]"
                     style={{
@@ -435,7 +435,7 @@ export function CardsBody({
                         draggable={Boolean(onDropToGroup) && !row.is_folder}
                         onDragStart={(event) => {
                           if (!onDropToGroup || row.is_folder) return;
-                          event.dataTransfer.setData("text/basalt-row-path", row.path);
+                          event.dataTransfer.setData("text/basalt-row-path", rowKey(row));
                           event.dataTransfer.effectAllowed = "move";
                         }}
                         onPointerDown={(event) => handleCardPointerDown(row, event)}
@@ -457,7 +457,7 @@ export function CardsBody({
                           {renderCardContent(
                             row,
                             isDropTarget,
-                            cursor.tabIndexFor(row.path, itemIndex),
+                            cursor.tabIndexFor(rowKey(row), itemIndex),
                           )}
                         </div>
                       </div>

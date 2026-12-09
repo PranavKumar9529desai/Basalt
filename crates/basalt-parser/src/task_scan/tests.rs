@@ -229,6 +229,14 @@ fn nearest_atx_heading_becomes_the_section() {
 }
 
 #[test]
+fn indented_atx_heading_becomes_the_section() {
+    let input = "  ## Errands\n\n- [ ] Buy milk\n\n\t## Later\n\n- [ ] Ship\n";
+    let meta = extract_metadata(input);
+    assert_eq!(meta.tasks[0].section(), Some("Errands"));
+    assert_eq!(meta.tasks[1].section(), Some("Later"));
+}
+
+#[test]
 fn task_inline_fields_are_task_scoped() {
     let input = "# Section\n\n- [ ] Pay [due:: 2024-12-25] [p:: 1]\n";
     let t = task(input, 0);

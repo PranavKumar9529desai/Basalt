@@ -50,7 +50,7 @@ interface BaseTableGridProps {
   selectedPaths?: readonly string[];
   onToggleRowSelection?: (path: string, shiftKey: boolean) => void;
   tagSuggestions?: readonly string[];
-  onDropToGroup?: (rowPath: string, groupKey: string) => void;
+  onDropToGroup?: (rowId: string, groupKey: string) => void;
   onRefresh: () => Promise<void>;
 }
 
@@ -172,9 +172,11 @@ export function BaseTableGrid({
           ? matrix[0]![0]!
           : (matrix[rowOffset % matrix.length]?.[(c - range.minCol) % matrix[0]!.length] ?? "");
         const propType = resolvePropertyType(col.kind, item.row.cells[col.id]);
+        const description = item.row.cells.description;
         mutations.push({
           path: item.row.path,
           rowId: rowKey(item.row),
+          expectedLine: description?.type === "text" ? description.value : undefined,
           property: col.id,
           op: { op: "set", value: parsePropertyInput(propType, raw) },
         });
@@ -199,9 +201,11 @@ export function BaseTableGrid({
         if (!col || !isMutableProperty(col.id) || !isEditableNotePath(item.row.path)) {
           continue;
         }
+        const description = item.row.cells.description;
         mutations.push({
           path: item.row.path,
           rowId: rowKey(item.row),
+          expectedLine: description?.type === "text" ? description.value : undefined,
           property: col.id,
           op: { op: "clear" },
         });

@@ -63,6 +63,10 @@ pub struct NotePropertyMutation {
     #[ts(optional = nullable)]
     #[serde(default)]
     pub row_id: Option<String>,
+    /// Task-row stale guard: description the target line must still hold.
+    #[ts(optional = nullable)]
+    #[serde(default)]
+    pub expected_line: Option<String>,
     pub property: String,
     pub op: basalt_bases::PropertyMutationOp,
 }
@@ -121,6 +125,12 @@ pub fn mutate_base_properties(
             .clone()
             .unwrap_or_else(|| mutation.path.clone());
         let file_path = basalt_bases::parse_row_id(&row_id).0;
+        if file_path != mutation.path {
+            return Err(AppError::Validation(format!(
+                "row id '{row_id}' does not belong to '{}'",
+                mutation.path
+            )));
+        }
         let abs = resolve_vault_path(&file_path, state)?;
         if abs.extension().and_then(|e| e.to_str()) != Some("md") {
             return Err(AppError::Validation(format!(
@@ -138,9 +148,14 @@ pub fn mutate_base_properties(
         let (_, _, current) = note_buffers
             .get_mut(&rel)
             .expect("inserted buffer just above");
-        let edit =
-            basalt_bases::mutate_row_property(current, &row_id, &mutation.property, &mutation.op)
-                .map_err(|e| AppError::Validation(e.to_string()))?;
+        let edit = basalt_bases::mutate_row_property_guarded(
+            current,
+            &row_id,
+            &mutation.property,
+            &mutation.op,
+            mutation.expected_line.as_deref(),
+        )
+        .map_err(|e| AppError::Validation(e.to_string()))?;
 
         if !edit.read_only_body_tags.is_empty() {
             body_tags_map.insert(rel.clone(), edit.read_only_body_tags);
@@ -153,6 +168,7 @@ pub fn mutate_base_properties(
                     .row_id
                     .clone()
                     .filter(|id| basalt_bases::parse_row_id(id).1.is_some()),
+                expected_line: edit.line_description.clone(),
                 key: edit.key,
                 previous_value: edit.previous_value,
                 new_value: edit.new_value,

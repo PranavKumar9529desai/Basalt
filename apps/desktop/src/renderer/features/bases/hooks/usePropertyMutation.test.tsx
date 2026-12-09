@@ -187,6 +187,7 @@ describe("usePropertyMutation", () => {
         {
           path: "notes/a.md",
           rowId: "notes/a.md#3",
+          expectedLine: "One",
           key: "status",
           previousValue: { type: "text", value: "todo" },
           newValue: { type: "text", value: "done" },
@@ -196,7 +197,10 @@ describe("usePropertyMutation", () => {
     });
 
     const taskRow = (status: string): BaseRow => ({
-      ...makeRow("notes/a.md", { status: { type: "text", value: status } }),
+      ...makeRow("notes/a.md", {
+        description: { type: "text", value: "One" },
+        status: { type: "text", value: status },
+      }),
       row_id: "notes/a.md#3",
     });
     const { result, rerender } = renderHook(
@@ -216,6 +220,7 @@ describe("usePropertyMutation", () => {
         {
           path: "notes/a.md",
           rowId: "notes/a.md#3",
+          expectedLine: "One",
           property: "status",
           op: { op: "set", value: { type: "text", value: "done" } },
         },
@@ -235,10 +240,52 @@ describe("usePropertyMutation", () => {
         {
           path: "notes/a.md",
           rowId: "notes/a.md#3",
+          expectedLine: "One",
           property: "status",
           op: { op: "set", value: { type: "text", value: "todo" } },
         },
       ],
     });
+  });
+
+  it("dropToGroup sends the row id for task rows and refuses folder moves", async () => {
+    const onNotice = vi.fn();
+    mutateBasePropertiesMock.mockResolvedValue({
+      applied: 1,
+      undoEntries: [],
+      bodyTagsReadOnly: [],
+    });
+    const taskRow: BaseRow = {
+      ...makeRow("notes/a.md", {
+        description: { type: "text", value: "One" },
+        status: { type: "text", value: "todo" },
+      }),
+      row_id: "notes/a.md#3",
+    };
+    const { result } = renderHook(() =>
+      usePropertyMutation({ rows: [taskRow], onNotice }),
+    );
+
+    await act(async () => {
+      result.current.dropToGroup("status", "notes/a.md#3", "done");
+    });
+    expect(mutateBasePropertiesMock).toHaveBeenCalledWith({
+      mutations: [
+        {
+          path: "notes/a.md",
+          rowId: "notes/a.md#3",
+          expectedLine: "One",
+          property: "status",
+          op: { op: "set", value: { type: "text", value: "done" } },
+        },
+      ],
+    });
+    mutateBasePropertiesMock.mockClear();
+
+    await act(async () => {
+      result.current.dropToGroup("file.folder", "notes/a.md#3", "archive");
+    });
+    expect(mutateBasePropertiesMock).not.toHaveBeenCalled();
+    expect(onNotice).toHaveBeenCalledWith(expect.stringContaining("containing note"));
   });
 });

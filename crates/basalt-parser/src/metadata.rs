@@ -230,7 +230,7 @@ fn scan_body_tokens(input: &str, start: usize, meta: &mut FileMetadata) {
                 }
                 if k == start || bytes[k - 1] == b'\n' {
                     let end = memchr::memchr(b'\n', &bytes[i..]).map_or(bytes.len(), |p| i + p);
-                    if let Some(heading) = atx_heading(&input[k..end]) {
+                    if let Some(heading) = atx_heading(&input[i..end]) {
                         current_heading = Some(CompactString::from(heading));
                     }
                 }

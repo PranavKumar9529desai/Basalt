@@ -27,7 +27,7 @@ export interface PropertyMutationActions {
   mutateCell: (rowId: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
   dropToGroup: (
     groupByProp: string | null,
-    rowPath: string,
+    rowId: string,
     groupKey: string,
     moveToFolder?: (sourcePath: string, targetFolderPath: string) => Promise<unknown>,
   ) => void;
@@ -87,6 +87,16 @@ function cellValuesEqual(
     );
   }
   return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** Stale-line guard token for a task row: its current description cell. */
+function expectedLineForRow(
+  rows: readonly BaseRow[] | undefined,
+  rowId: string,
+): string | undefined {
+  const row = rows?.find((candidate) => rowKey(candidate) === rowId);
+  const description = row?.cells.description;
+  return description?.type === "text" ? description.value : undefined;
 }
 
 /**
@@ -189,6 +199,7 @@ export function usePropertyMutation({
           return {
             path: entry.path,
             rowId: entry.rowId,
+            expectedLine: entry.expectedLine,
             property: entry.key,
             op:
               targetValue != null
@@ -253,7 +264,15 @@ export function usePropertyMutation({
 
   const mutateCell = useCallback(
     async (rowId: string, propertyId: string, op: PropertyMutationOp) => {
-      await mutate([{ path: pathFromRowId(rowId), rowId, property: propertyId, op }]);
+      await mutate([
+        {
+          path: pathFromRowId(rowId),
+          rowId,
+          expectedLine: expectedLineForRow(latestRowsRef.current, rowId),
+          property: propertyId,
+          op,
+        },
+      ]);
     },
     [mutate],
   );
@@ -261,16 +280,22 @@ export function usePropertyMutation({
   const dropToGroup = useCallback(
     (
       groupByProp: string | null,
-      rowPath: string,
+      rowId: string,
       groupKey: string,
       moveToFolder?: (sourcePath: string, targetFolderPath: string) => Promise<unknown>,
     ) => {
       if (!groupByProp) return;
+      const path = pathFromRowId(rowId);
+      const isTaskRow = path !== rowId;
       if (groupByProp === "file.folder") {
-        if (moveToFolder) {
-          void moveToFolder(rowPath, groupKey).catch((err: unknown) =>
-            onNotice?.(String(err)),
+        if (isTaskRow) {
+          onNotice?.(
+            "Tasks cannot be moved into a folder from a group drop; move the containing note instead.",
           );
+          return;
+        }
+        if (moveToFolder) {
+          void moveToFolder(path, groupKey).catch((err: unknown) => onNotice?.(String(err)));
         }
         return;
       }
@@ -279,7 +304,15 @@ export function usePropertyMutation({
         groupKey === ""
           ? { op: "clear" }
           : { op: "set", value: { type: "text", value: groupKey } };
-      void mutate([{ path: rowPath, property: groupByProp, op }]);
+      void mutate([
+        {
+          path,
+          rowId,
+          expectedLine: expectedLineForRow(latestRowsRef.current, rowId),
+          property: groupByProp,
+          op,
+        },
+      ]);
     },
     [mutate, onNotice],
   );

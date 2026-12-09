@@ -253,7 +253,8 @@ export function ListBody({
           const row = orderedRows[item.index];
           if (!row) return null;
           const title = listRowTitle(row);
-          const isMenuOpenForRow = activeMenuRow?.path === row.path;
+          const isMenuOpenForRow =
+            activeMenuRow != null && rowKey(activeMenuRow) === rowKey(row);
           const isSelected = selectedPaths.includes(rowKey(row));
           const isDragged = dragState?.sourcePath === row.path;
           const isDropTarget =
@@ -305,7 +306,7 @@ export function ListBody({
                   type="button"
                   variant="ghost"
                   data-card-surface="true"
-                  tabIndex={cursor.tabIndexFor(row.path, item.index)}
+                  tabIndex={cursor.tabIndexFor(rowKey(row), item.index)}
                   aria-pressed={isSelected}
                   onClick={(event) => onOpenRow ? onOpenRow(row, event) : openPath(openTargetFor(row), event)}
                   className="grid h-full w-full items-center justify-start rounded-none p-0 text-left font-normal hover:bg-transparent"

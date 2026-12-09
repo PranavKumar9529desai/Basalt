@@ -53,16 +53,6 @@ struct Accum {
 /// `matched` stays owned by the caller; only indices are returned so large
 /// vaults are not cloned. Row order inside each group follows `matched`, which
 /// is already sorted by the view's sort keys.
-pub fn group_matched(
-    matched: &[(Vec<Value>, PageRow, Scope)],
-    group_by: &BaseGroupBy,
-    group_order: Option<&Vec<YamlValue>>,
-    this: &PageRow,
-) -> Result<GroupedResult, GroupError> {
-    let refs: Vec<(&PageRow, &Scope)> = matched.iter().map(|(_, r, s)| (r, s)).collect();
-    group_matched_rows(&refs, group_by, group_order, this)
-}
-
 pub(crate) fn group_matched_rows(
     matched: &[(&PageRow, &Scope)],
     group_by: &BaseGroupBy,
@@ -191,8 +181,9 @@ mod tests {
             row("b.md", "todo"),
             row("c.md", "done"),
         ];
+        let refs: Vec<_> = rows.iter().map(|(_, r, s)| (r, s)).collect();
         let (groups, flat) =
-            group_matched(&rows, &group_by("status"), None, &PageRow::default()).unwrap();
+            group_matched_rows(&refs, &group_by("status"), None, &PageRow::default()).unwrap();
         assert_eq!(groups.len(), 2);
         assert_eq!(flat.len(), 3);
         let done = groups.iter().find(|g| g.label == "done").unwrap();
@@ -204,8 +195,9 @@ mod tests {
     fn group_order_selects_and_orders_groups() {
         let rows = vec![row("a.md", "todo"), row("b.md", "done")];
         let order: Vec<YamlValue> = from_str("[done, todo]").unwrap();
-        let (groups, _) = group_matched(
-            &rows,
+        let refs: Vec<_> = rows.iter().map(|(_, r, s)| (r, s)).collect();
+        let (groups, _) = group_matched_rows(
+            &refs,
             &group_by("status"),
             Some(&order),
             &PageRow::default(),
@@ -219,8 +211,9 @@ mod tests {
     fn empty_group_order_hides_all_groups() {
         let rows = vec![row("a.md", "done")];
         let order: Vec<YamlValue> = from_str("[]").unwrap();
-        let (groups, flat) = group_matched(
-            &rows,
+        let refs: Vec<_> = rows.iter().map(|(_, r, s)| (r, s)).collect();
+        let (groups, flat) = group_matched_rows(
+            &refs,
             &group_by("status"),
             Some(&order),
             &PageRow::default(),

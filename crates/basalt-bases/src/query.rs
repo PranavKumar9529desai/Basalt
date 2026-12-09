@@ -215,29 +215,57 @@ fn collect_task_rows(
 ) -> (Vec<CollectedRow>, Vec<BaseRowError>) {
     let mut collected = Vec::new();
     let mut errors = Vec::new();
-    match basalt_tables::build_task_rows(vault, None, None, None, true, true, None) {
-        Ok(rows) => {
-            for mut row in rows {
-                if let Some(backlinks) = backlinks {
-                    if let Some(sources) = backlinks.get(&row.path) {
-                        row.backlinks = sources.clone();
-                    }
-                }
-                let leaf_kind = vault.metadata(&row.path).and_then(|meta| meta.leaf_kind);
-                collected.push(CollectedRow {
-                    row_id: task_row_id(&row),
-                    fingerprint: task_row_fingerprint(&row),
-                    row,
-                    leaf_kind,
-                });
-            }
-        }
-        Err(error) => errors.push(BaseRowError {
+    let (rows, page_errors) =
+        basalt_tables::build_task_rows_collecting(vault, None, None, None, true, true, None);
+    for error in page_errors {
+        errors.push(BaseRowError {
             path: error.path.clone(),
             message: error.to_string(),
-        }),
+        });
+    }
+    for mut row in rows {
+        if let Some(backlinks) = backlinks {
+            if let Some(sources) = backlinks.get(&row.path) {
+                row.backlinks = sources.clone();
+            }
+        }
+        let leaf_kind = vault.metadata(&row.path).and_then(|meta| meta.leaf_kind);
+        collected.push(CollectedRow {
+            row_id: task_row_id(&row),
+            fingerprint: task_row_fingerprint(&row),
+            row,
+            leaf_kind,
+        });
     }
     (collected, errors)
+}
+
+/// Derived per-file task aggregates (`tasks.total|done|open`, #336 story 8),
+/// materialized at candidate-building time. Real frontmatter always wins on
+/// collision, so an author-defined key of the same name is kept verbatim.
+fn insert_task_aggregates(row: &mut PageRow, tasks: &[basalt_types::TaskData]) {
+    let total = tasks.len();
+    let done = tasks
+        .iter()
+        .filter(|task| task.status == basalt_types::TaskStatus::Done)
+        .count();
+    let open = total - done;
+    for (key, value) in [
+        ("tasks.total", total),
+        ("tasks.done", done),
+        ("tasks.open", open),
+    ] {
+        if !row.frontmatter.iter().any(|property| property.key == key) {
+            row.frontmatter
+                .push(basalt_types::DecodedFrontmatterProperty {
+                    key_id: None,
+                    key: key.to_string(),
+                    value: basalt_types::TypedValue::Number {
+                        value: value as f64,
+                    },
+                });
+        }
+    }
 }
 
 /// Materialize rows for the base source, in vault order, with backlinks
@@ -258,6 +286,7 @@ fn collect_vault_rows(
         let fp = note_fingerprint(vault, path, meta);
         match build_page_row_full(vault, path, Some(meta)) {
             Ok(mut row) => {
+                insert_task_aggregates(&mut row, &meta.tasks);
                 if let Some(bl) = backlinks {
                     if let Some(sources) = bl.get(path) {
                         row.backlinks = sources.clone();
@@ -2036,6 +2065,46 @@ mod tests {
 
         let files = run_base(&vault, SOURCE, None, None, 0, 50).unwrap();
         assert_eq!(files.source, BaseSource::Files);
+    }
+
+    #[test]
+    fn file_rows_carry_derived_task_aggregates() {
+        let mut vault = Vault::new();
+        vault.add_note("a.md", "- [x] One\n- [ ] Two\n- [/] Three\n");
+        vault.add_note("b.md", "---\ntasks.total: 99\n---\n- [ ] Solo\n");
+        vault.add_note("c.md", "no tasks here\n");
+
+        let source = "views:\n  - name: T\n    type: table\n    order:\n      - tasks.total\n      - tasks.done\n      - tasks.open\n";
+        let result = run_base(&vault, source, None, None, 0, 50).unwrap();
+        let by_path: std::collections::HashMap<&str, &BaseRow> = result
+            .rows
+            .iter()
+            .map(|row| (row.path.as_str(), row))
+            .collect();
+
+        let number = |row: &BaseRow, key: &str| match row.cells.get(key) {
+            Some(TypedValue::Number { value }) => *value,
+            other => panic!("expected numeric {key}, got {other:?}"),
+        };
+        let a = by_path["a.md"];
+        assert_eq!(number(a, "tasks.total"), 3.0);
+        assert_eq!(number(a, "tasks.done"), 1.0);
+        assert_eq!(number(a, "tasks.open"), 2.0);
+
+        // Real frontmatter wins on collision; derived counts still fill the rest.
+        let b = by_path["b.md"];
+        assert_eq!(number(b, "tasks.total"), 99.0);
+        assert_eq!(number(b, "tasks.done"), 0.0);
+        assert_eq!(number(b, "tasks.open"), 1.0);
+
+        let c = by_path["c.md"];
+        assert_eq!(number(c, "tasks.total"), 0.0);
+        assert_eq!(number(c, "tasks.done"), 0.0);
+        assert_eq!(number(c, "tasks.open"), 0.0);
+
+        assert!(result.all_properties.contains(&"tasks.total".to_string()));
+        assert!(result.all_properties.contains(&"tasks.done".to_string()));
+        assert!(result.all_properties.contains(&"tasks.open".to_string()));
     }
 
     fn vault() -> Vault {

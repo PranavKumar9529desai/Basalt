@@ -13,7 +13,8 @@ export function pathFromRowId(rowId: string): string {
   const hash = rowId.lastIndexOf("#");
   if (hash > 0) {
     const suffix = rowId.slice(hash + 1);
-    if (/^\d+$/.test(suffix) && Number(suffix) > 0) {
+    const line = Number(suffix);
+    if (/^\d+$/.test(suffix) && line > 0 && line <= 4294967295) {
       return rowId.slice(0, hash);
     }
   }

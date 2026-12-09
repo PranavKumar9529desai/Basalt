@@ -585,6 +585,7 @@ fn mutate_base_properties_batch_updates_notes_vault_and_returns_key_scoped_undo(
             NotePropertyMutation {
                 path: "alpha.md".to_string(),
                 row_id: None,
+                expected_line: None,
                 property: "file.tags".to_string(),
                 op: basalt_bases::PropertyMutationOp::ListAdd {
                     item: basalt_types::TypedValue::Text {
@@ -595,6 +596,7 @@ fn mutate_base_properties_batch_updates_notes_vault_and_returns_key_scoped_undo(
             NotePropertyMutation {
                 path: "beta.md".to_string(),
                 row_id: None,
+                expected_line: None,
                 property: "status".to_string(),
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
@@ -643,6 +645,7 @@ fn mutate_base_properties_batch_updates_notes_vault_and_returns_key_scoped_undo(
         vec![NotePropertyMutation {
             path: beta_undo.path.clone(),
             row_id: beta_undo.row_id.clone(),
+            expected_line: beta_undo.expected_line.clone(),
             property: beta_undo.key.clone(),
             op: undo_op,
         }],
@@ -665,6 +668,7 @@ fn mutate_base_properties_is_atomic_on_validation_failure() {
             NotePropertyMutation {
                 path: "alpha.md".to_string(),
                 row_id: None,
+                expected_line: None,
                 property: "status".to_string(),
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
@@ -675,6 +679,7 @@ fn mutate_base_properties_is_atomic_on_validation_failure() {
             NotePropertyMutation {
                 path: "beta.md".to_string(),
                 row_id: None,
+                expected_line: None,
                 property: "file.name".to_string(),
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
@@ -703,6 +708,7 @@ fn mutate_base_properties_task_row_rewrites_only_that_line() {
         vec![NotePropertyMutation {
             path: "tasks.md".to_string(),
             row_id: Some("tasks.md#2".to_string()),
+            expected_line: Some("Two".to_string()),
             property: "status".to_string(),
             op: basalt_bases::PropertyMutationOp::Set {
                 value: basalt_types::TypedValue::Text {
@@ -717,6 +723,7 @@ fn mutate_base_properties_task_row_rewrites_only_that_line() {
     assert_eq!(res.applied, 1);
     assert_eq!(res.undo_entries.len(), 1);
     assert_eq!(res.undo_entries[0].row_id.as_deref(), Some("tasks.md#2"));
+    assert_eq!(res.undo_entries[0].expected_line.as_deref(), Some("Two"));
     assert_eq!(
         std::fs::read_to_string(root.join("tasks.md")).unwrap(),
         "- [ ] One\n- [x] Two\n"
@@ -731,6 +738,7 @@ fn mutate_base_properties_task_row_rewrites_only_that_line() {
         vec![NotePropertyMutation {
             path: undo_entry.path.clone(),
             row_id: undo_entry.row_id.clone(),
+            expected_line: undo_entry.expected_line.clone(),
             property: undo_entry.key.clone(),
             op: undo_op,
         }],
@@ -741,6 +749,50 @@ fn mutate_base_properties_task_row_rewrites_only_that_line() {
         std::fs::read_to_string(root.join("tasks.md")).unwrap(),
         "- [ ] One\n- [ ] Two\n"
     );
+}
+
+#[test]
+fn mutate_base_properties_task_row_refuses_stale_line() {
+    let (root, state) = temp_vault();
+    std::fs::write(root.join("tasks.md"), "inserted\n- [ ] Other\n- [ ] Two\n").unwrap();
+
+    // Row id points at line 2, which no longer holds "Two" (prose inserted).
+    let res = mutate_base_properties(
+        vec![NotePropertyMutation {
+            path: "tasks.md".to_string(),
+            row_id: Some("tasks.md#2".to_string()),
+            expected_line: Some("Two".to_string()),
+            property: "status".to_string(),
+            op: basalt_bases::PropertyMutationOp::Set {
+                value: basalt_types::TypedValue::Text {
+                    value: "done".to_string(),
+                },
+            },
+        }],
+        &state,
+    );
+    assert!(res.is_err());
+    assert_eq!(
+        std::fs::read_to_string(root.join("tasks.md")).unwrap(),
+        "inserted\n- [ ] Other\n- [ ] Two\n"
+    );
+
+    // A row id whose embedded path disagrees with `path` is refused too.
+    let res = mutate_base_properties(
+        vec![NotePropertyMutation {
+            path: "other.md".to_string(),
+            row_id: Some("tasks.md#2".to_string()),
+            expected_line: None,
+            property: "status".to_string(),
+            op: basalt_bases::PropertyMutationOp::Set {
+                value: basalt_types::TypedValue::Text {
+                    value: "done".to_string(),
+                },
+            },
+        }],
+        &state,
+    );
+    assert!(res.is_err());
 }
 
 #[test]

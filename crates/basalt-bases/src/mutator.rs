@@ -39,6 +39,10 @@ pub struct PropertyUndoPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub row_id: Option<String>,
+    /// Task-row replay guard: description the line must still hold.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub expected_line: Option<String>,
     pub key: String,
     #[ts(optional = nullable)]
     pub previous_value: Option<TypedValue>,
@@ -54,6 +58,9 @@ pub struct NotePropertyEdit {
     pub changed: bool,
     pub previous_value: Option<TypedValue>,
     pub new_value: Option<TypedValue>,
+    /// Description of the task line after the edit (task rows only); stamped
+    /// into undo payloads as the stale-line replay guard.
+    pub line_description: Option<String>,
     /// Inline `#tags` found in the markdown body when mutating `tags`/`file.tags`.
     /// Body `#tags` are never modified by the mutator and remain read-only.
     pub read_only_body_tags: Vec<String>,
@@ -153,6 +160,7 @@ pub fn mutate_frontmatter_property(
             changed: false,
             previous_value,
             new_value: target_value,
+            line_description: None,
             read_only_body_tags,
         });
     }
@@ -164,6 +172,7 @@ pub fn mutate_frontmatter_property(
         changed: true,
         previous_value,
         new_value: target_value,
+        line_description: None,
         read_only_body_tags,
     })
 }
@@ -196,10 +205,24 @@ pub fn mutate_row_property(
     property: &str,
     op: &PropertyMutationOp,
 ) -> Result<NotePropertyEdit, MutatorError> {
+    mutate_row_property_guarded(input, row_id, property, op, None)
+}
+
+/// [`mutate_row_property`] with a stale-line guard for task rows: when
+/// `expected_line` is `Some(description)`, the target line must still hold
+/// that description or the edit is refused instead of rewriting whichever
+/// task shifted into the row's line number.
+pub fn mutate_row_property_guarded(
+    input: &str,
+    row_id: &str,
+    property: &str,
+    op: &PropertyMutationOp,
+    expected_line: Option<&str>,
+) -> Result<NotePropertyEdit, MutatorError> {
     let (_path, line) = parse_row_id(row_id);
     match line {
         None => mutate_frontmatter_property(input, property, op),
-        Some(line) => mutate_task_row_property(input, line, property, op),
+        Some(line) => mutate_task_row_property(input, line, property, op, expected_line),
     }
 }
 
@@ -224,7 +247,9 @@ fn task_status_value(value: &TypedValue) -> Result<TaskStatus, MutatorError> {
             }
             let mut chars = trimmed.chars();
             if let (Some(symbol), None) = (chars.next(), chars.next()) {
-                return Ok(status_from_symbol(symbol));
+                if matches!(symbol, ' ' | '/' | '?' | 'x' | 'X' | '-') {
+                    return Ok(status_from_symbol(symbol));
+                }
             }
             Err(MutatorError::InvalidValue(format!(
                 "invalid task status '{value}'"
@@ -245,6 +270,42 @@ fn task_bool_value(value: &TypedValue) -> Result<bool, MutatorError> {
             "task checkbox must be a boolean".to_string(),
         )),
     }
+}
+
+/// Keys a task row exposes but no edit may target: derived/internal fields
+/// that do not correspond to anything writable on the task line or in the
+/// parent note's frontmatter.
+const TASK_INTERNAL_KEYS: &[&str] = &[
+    "line",
+    "path",
+    "task",
+    "annotated",
+    "outlinks",
+    "section",
+    "id",
+    "dependsOn",
+];
+
+fn reject_control_chars(text: &str, what: &str) -> Result<(), MutatorError> {
+    if text.contains('\n') || text.contains('\r') {
+        return Err(MutatorError::InvalidValue(format!(
+            "{what} cannot contain newlines"
+        )));
+    }
+    Ok(())
+}
+
+fn task_tag_text(value: &TypedValue) -> Result<String, MutatorError> {
+    let text = task_value_text(value)
+        .ok_or_else(|| MutatorError::InvalidValue("task tag must be text".to_string()))?;
+    reject_control_chars(&text, "task tag")?;
+    let tag = text.trim_start_matches('#').to_string();
+    if tag.is_empty() {
+        return Err(MutatorError::InvalidValue(
+            "task tag cannot be empty".to_string(),
+        ));
+    }
+    Ok(tag)
 }
 
 fn is_valid_task_date(text: &str) -> bool {
@@ -326,6 +387,7 @@ fn mutate_task_row_property(
     line_no: u32,
     property: &str,
     op: &PropertyMutationOp,
+    expected_line: Option<&str>,
 ) -> Result<NotePropertyEdit, MutatorError> {
     let resolved = resolve_mutable_property_key(property)?;
     let key = if resolved == "text" {
@@ -350,7 +412,23 @@ fn mutate_task_row_property(
             "line {line_no} is not a task line; the row is stale"
         ))
     })?;
-    let previous_value = task_line_value(&parsed, &key);
+    if let Some(expected) = expected_line {
+        if parsed.description != expected {
+            return Err(MutatorError::InvalidValue(format!(
+                "task row line {line_no} no longer holds '{expected}'; the row is stale"
+            )));
+        }
+    }
+    let mut previous_value = task_line_value(&parsed, &key);
+    // Checkbox-family edits record the exact prior status so undo of an
+    // InProgress/Cancelled task restores it instead of Done/Todo.
+    if matches!(key.as_str(), "checked" | "completed" | "fullyCompleted")
+        && !matches!(parsed.status, TaskStatus::Todo | TaskStatus::Done)
+    {
+        previous_value = Some(TypedValue::Text {
+            value: parsed.status.name().to_string(),
+        });
+    }
 
     let mut parts = TaskLineParts::from_parsed(&parsed, TaskOverrides::default());
     let mut owned_description: Option<String> = None;
@@ -368,6 +446,7 @@ fn mutate_task_row_property(
                     "task description cannot be empty".to_string(),
                 ));
             }
+            reject_control_chars(&text, "task description")?;
             owned_description = Some(text);
         }
         ("description", _) => {
@@ -384,12 +463,25 @@ fn mutate_task_row_property(
             ));
         }
         ("checked" | "completed" | "fullyCompleted", PropertyMutationOp::Set { value }) => {
-            let checked = task_bool_value(value)?;
-            parts.status = if checked {
-                TaskStatus::Done
-            } else {
-                TaskStatus::Todo
+            // Accept an exact status name too, so checkbox-family undo can
+            // restore a prior InProgress/Cancelled status verbatim.
+            let status_name = match value {
+                TypedValue::Text { value: text } => {
+                    status_from_name(&text.trim().to_lowercase().replace('-', "_"))
+                }
+                _ => None,
             };
+            match status_name {
+                Some(status) => parts.status = status,
+                None => {
+                    let checked = task_bool_value(value)?;
+                    parts.status = if checked {
+                        TaskStatus::Done
+                    } else {
+                        TaskStatus::Todo
+                    };
+                }
+            }
         }
         ("checked" | "completed" | "fullyCompleted", _) => {
             return Err(MutatorError::InvalidValue(
@@ -453,46 +545,36 @@ fn mutate_task_row_property(
                     "task recurrence cannot be empty".to_string(),
                 ));
             }
+            reject_control_chars(&text, "task recurrence")?;
             owned_recurrence = Some(text);
         }
         ("recurrence", PropertyMutationOp::Clear) => parts.recurrence = None,
         ("tags", PropertyMutationOp::Set { value }) => {
             let items = match value {
-                TypedValue::List { items } => items
-                    .iter()
-                    .filter_map(task_value_text)
-                    .map(|text| text.trim_start_matches('#').to_string())
-                    .collect(),
-                other => match task_value_text(other) {
-                    Some(text) => vec![text.trim_start_matches('#').to_string()],
-                    None => {
-                        return Err(MutatorError::InvalidValue(
-                            "task tags must be a list of text".to_string(),
-                        ));
-                    }
-                },
+                TypedValue::List { items } => items.iter().map(task_tag_text).collect::<Result<
+                    Vec<String>,
+                    MutatorError,
+                >>(
+                )?,
+                other => vec![task_tag_text(other)?],
             };
             tags_override = Some(items);
         }
         ("tags", PropertyMutationOp::ListAdd { item }) => {
-            let text = task_value_text(item)
-                .ok_or_else(|| MutatorError::InvalidValue("task tag must be text".to_string()))?;
-            let tag = text.trim_start_matches('#').to_string();
+            let tag = task_tag_text(item)?;
             let mut tags: Vec<String> = parsed
                 .signifiers
                 .tags
                 .iter()
                 .map(|existing| existing.trim_start_matches('#').to_string())
                 .collect();
-            if !tag.is_empty() && !tags.contains(&tag) {
+            if !tags.contains(&tag) {
                 tags.push(tag);
             }
             tags_override = Some(tags);
         }
         ("tags", PropertyMutationOp::ListRemove { item }) => {
-            let text = task_value_text(item)
-                .ok_or_else(|| MutatorError::InvalidValue("task tag must be text".to_string()))?;
-            let tag = text.trim_start_matches('#').to_string();
+            let tag = task_tag_text(item)?;
             tags_override = Some(
                 parsed
                     .signifiers
@@ -504,7 +586,14 @@ fn mutate_task_row_property(
             );
         }
         ("tags", PropertyMutationOp::Clear) => tags_override = Some(Vec::new()),
-        _ => return Err(MutatorError::ReadOnlyProperty(property.to_string())),
+        _ => {
+            if TASK_INTERNAL_KEYS.contains(&key.as_str()) {
+                return Err(MutatorError::ReadOnlyProperty(property.to_string()));
+            }
+            // Parent-frontmatter keys edit the containing note; the task
+            // line itself is untouched (translate key → path at the seam).
+            return mutate_frontmatter_property(input, property, op);
+        }
     }
 
     if let Some(description) = &owned_description {
@@ -536,11 +625,13 @@ fn mutate_task_row_property(
             changed: false,
             previous_value: previous_value.clone(),
             new_value: previous_value,
+            line_description: Some(parsed.description.clone()),
             read_only_body_tags: Vec::new(),
         });
     }
-    let new_value =
-        parse_task_line(&new_line).and_then(|reparsed| task_line_value(&reparsed, &key));
+    let reparsed = parse_task_line(&new_line);
+    let new_value = reparsed.as_ref().and_then(|p| task_line_value(p, &key));
+    let line_description = reparsed.map(|p| p.description);
     let mut content = String::with_capacity(input.len());
     for (position, part) in lines.iter().enumerate() {
         if position == index {
@@ -556,6 +647,7 @@ fn mutate_task_row_property(
         changed: true,
         previous_value,
         new_value,
+        line_description,
         read_only_body_tags: Vec::new(),
     })
 }
@@ -630,8 +722,11 @@ fn compute_target_value(
             match previous {
                 None => Ok(None),
                 Some(TypedValue::List { items }) => {
-                    let filtered: Vec<TypedValue> =
-                        items.iter().filter(|x| *x != &normalized).cloned().collect();
+                    let filtered: Vec<TypedValue> = items
+                        .iter()
+                        .filter(|x| *x != &normalized)
+                        .cloned()
+                        .collect();
                     if filtered.is_empty() {
                         Ok(None)
                     } else {
@@ -856,7 +951,20 @@ fn needs_yaml_quotes(s: &str) -> bool {
     let first = s.chars().next().unwrap_or(' ');
     if matches!(
         first,
-        '-' | '?' | ':' | ',' | '[' | ']' | '{' | '}' | '#' | '&' | '*' | '!' | '|' | '>' | '\''
+        '-' | '?'
+            | ':'
+            | ','
+            | '['
+            | ']'
+            | '{'
+            | '}'
+            | '#'
+            | '&'
+            | '*'
+            | '!'
+            | '|'
+            | '>'
+            | '\''
             | '"'
             | '%'
             | '@'
@@ -1058,7 +1166,8 @@ mod tests {
             Some(value) => PropertyMutationOp::Set { value },
             None => PropertyMutationOp::Clear,
         };
-        let undone = mutate_frontmatter_property(&concurrently_edited, &edit.key, &undo_op).unwrap();
+        let undone =
+            mutate_frontmatter_property(&concurrently_edited, &edit.key, &undo_op).unwrap();
         assert_eq!(
             undone.content,
             "---\nstatus: todo\npriority: 5\n---\n# Note\nAdded paragraph.\n"
@@ -1078,7 +1187,10 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(created.content, "---\nstatus: open\n---\n# Just a heading\n");
+        assert_eq!(
+            created.content,
+            "---\nstatus: open\n---\n# Just a heading\n"
+        );
         assert_eq!(created.previous_value, None);
 
         // Removing via empty string deletes the key.
@@ -1334,5 +1446,159 @@ mod tests {
         )
         .unwrap_err();
         assert!(matches!(bad_status, MutatorError::InvalidValue(_)));
+    }
+
+    #[test]
+    fn stale_guard_refuses_shifted_task_line() {
+        // Prose inserted above the row: line 2 now holds a different task.
+        let input = "inserted prose\n- [ ] Other\n- [ ] One\n";
+        let stale = mutate_row_property_guarded(
+            input,
+            "a.md#2",
+            "status",
+            &PropertyMutationOp::Set {
+                value: TypedValue::Text {
+                    value: "done".to_string(),
+                },
+            },
+            Some("One"),
+        )
+        .unwrap_err();
+        assert!(matches!(stale, MutatorError::InvalidValue(_)));
+
+        let guarded = mutate_row_property_guarded(
+            input,
+            "a.md#2",
+            "status",
+            &PropertyMutationOp::Set {
+                value: TypedValue::Text {
+                    value: "done".to_string(),
+                },
+            },
+            Some("Other"),
+        )
+        .unwrap();
+        assert_eq!(guarded.content, "inserted prose\n- [x] Other\n- [ ] One\n");
+        assert_eq!(guarded.line_description.as_deref(), Some("Other"));
+    }
+
+    #[test]
+    fn task_edits_reject_newline_injection_and_bad_tags() {
+        let input = "- [ ] One\n";
+        let injected = mutate_row_property(
+            input,
+            "a.md#1",
+            "description",
+            &PropertyMutationOp::Set {
+                value: TypedValue::Text {
+                    value: "One\n- [x] Pwned".to_string(),
+                },
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(injected, MutatorError::InvalidValue(_)));
+
+        let bad_tag_item = mutate_row_property(
+            input,
+            "a.md#1",
+            "tags",
+            &PropertyMutationOp::Set {
+                value: TypedValue::List {
+                    items: vec![TypedValue::Number { value: 3.0 }],
+                },
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(bad_tag_item, MutatorError::InvalidValue(_)));
+
+        let empty_tag = mutate_row_property(
+            input,
+            "a.md#1",
+            "tags",
+            &PropertyMutationOp::ListAdd {
+                item: TypedValue::Text {
+                    value: "#".to_string(),
+                },
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(empty_tag, MutatorError::InvalidValue(_)));
+
+        let unknown_symbol = mutate_row_property(
+            input,
+            "a.md#1",
+            "status",
+            &PropertyMutationOp::Set {
+                value: TypedValue::Text {
+                    value: "z".to_string(),
+                },
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(unknown_symbol, MutatorError::InvalidValue(_)));
+    }
+
+    #[test]
+    fn checked_edit_records_exact_prior_status() {
+        let input = "- [/] One\n";
+        let edit = mutate_row_property(
+            input,
+            "a.md#1",
+            "checked",
+            &PropertyMutationOp::Set {
+                value: TypedValue::Checkbox { value: false },
+            },
+        )
+        .unwrap();
+        assert_eq!(edit.content, "- [ ] One\n");
+        assert_eq!(
+            edit.previous_value,
+            Some(TypedValue::Text {
+                value: "in_progress".to_string()
+            })
+        );
+
+        // Undo replays the exact status name through the checked key.
+        let undone = mutate_row_property(
+            &edit.content,
+            "a.md#1",
+            "checked",
+            &PropertyMutationOp::Set {
+                value: TypedValue::Text {
+                    value: "in_progress".to_string(),
+                },
+            },
+        )
+        .unwrap();
+        assert_eq!(undone.content, "- [/] One\n");
+    }
+
+    #[test]
+    fn parent_frontmatter_key_delegates_and_internal_key_is_read_only() {
+        let input = "---\nproject: old\n---\n- [ ] One\n";
+        let edit = mutate_row_property(
+            input,
+            "a.md#4",
+            "project",
+            &PropertyMutationOp::Set {
+                value: TypedValue::Text {
+                    value: "new".to_string(),
+                },
+            },
+        )
+        .unwrap();
+        assert_eq!(edit.content, "---\nproject: new\n---\n- [ ] One\n");
+        assert_eq!(edit.line_description, None);
+
+        let internal = mutate_row_property(
+            input,
+            "a.md#4",
+            "line",
+            &PropertyMutationOp::Set {
+                value: TypedValue::Number { value: 9.0 },
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(internal, MutatorError::ReadOnlyProperty(_)));
     }
 }
