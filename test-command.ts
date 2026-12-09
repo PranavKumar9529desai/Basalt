@@ -336,8 +336,13 @@ function classifyUnmapped(
   ctx: TsImpactContext,
 ): UnmappedClassification | undefined {
   if (ctx.deleted.has(file) || suites.size > 0) return undefined;
-  if (rustCrates !== undefined)
-    return rustCrates.length === 0 ? "fatal" : undefined;
+  if (rustCrates !== undefined) {
+    if (rustCrates.length > 0) return undefined;
+    if (file.startsWith("crates/")) return "fatal";
+    return ctx.candidateProjects.has(projectPrefixOf(file))
+      ? "fatal"
+      : "non-fatal";
+  }
   if (!isSourceFile(file)) return undefined;
   if (isNonFatalSourceFile(file)) return "non-fatal";
   if (ctx.entryFiles.has(file)) return "non-fatal";

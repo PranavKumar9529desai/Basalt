@@ -685,6 +685,7 @@ describe("affected impact selection", () => {
     const changed = [
       "apps/docs-web/src/pages/index.tsx",
       "apps/plugins/examples/pomodoro/ui/src/App.tsx",
+      "apps/plugins/examples/pomodoro/src/lib.rs",
       "packages/theme/gates.ts",
     ];
     const selection = selectImpactedSuites(changed, impactInputs());
