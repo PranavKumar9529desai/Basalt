@@ -1,67 +1,120 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppEventBridge } from "./AppEventBridge";
 import type { VaultChange, VaultChangeKind } from "@workspace/platform";
+import type { FakePlatform } from "@workspace/platform/test-utils";
 import type { VaultChangeBatchView } from "./types";
-const { hostCall, mockQueries } = vi.hoisted(() => {
-  const hostCall = vi.fn<
-    (endpoint: string, args?: unknown) => Promise<unknown>
-  >(async () => []);
-  return {
-    hostCall,
-    mockQueries: () =>
-      new Proxy(
-        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
-        {
-          get(_target, endpoint: string) {
-            return (...args: unknown[]) =>
-              hostCall(endpoint, ...args).then((value) => ({
-                ok: true,
-                value,
-              }));
-          },
-        },
-      ),
-  };
-});
 
-let capturedListeners: Record<string, (payload: unknown) => void> = {};
+const platformHost = vi.hoisted(
+  () => ({ platform: null as FakePlatform | null }),
+);
+
 vi.mock("@workspace/platform", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@workspace/platform")>();
+  const { createFakePlatform } = await import("@workspace/platform/test-utils");
+  const platform = createFakePlatform();
+  platformHost.platform = platform;
   return {
-    ...(await importOriginal<typeof import("@workspace/platform")>()),
-    listen: vi.fn((event: string, handler: (payload: unknown) => void) => {
-      capturedListeners[event] = handler;
-      return Promise.resolve(() => {});
-    }),
-    queries: mockQueries(),
+    ...original,
+    listen: platform.listen,
+    queries: platform.queries,
   };
 });
 
-const stores = vi.hoisted(() => ({
-  applyTree: vi.fn(),
-  applyTags: vi.fn(),
-  applyLinks: vi.fn(),
-  applyOutgoing: vi.fn(),
-  applyAssets: vi.fn(),
-  resetTree: vi.fn(),
-  resetTags: vi.fn(),
-  resetLinks: vi.fn(),
-  resetOutgoing: vi.fn(),
-  resetAssets: vi.fn(),
-  resetIndexing: vi.fn(),
-  loadTags: vi.fn(async () => {}),
-  loadRecords: vi.fn(async () => {}),
-  invalidateLinks: vi.fn(),
-  invalidateOutgoing: vi.fn(),
-  refreshVaultTree: vi.fn(async () => {}),
-  refreshAssets: vi.fn(async () => {}),
-  bumpRevision: vi.fn(),
-  setProgress: vi.fn(),
-  setComplete: vi.fn(),
-}));
+function fakePlatform(): FakePlatform {
+  if (!platformHost.platform) throw new Error("fake platform not installed");
+  return platformHost.platform;
+}
+
+const stores = vi.hoisted(() => {
+  const makeStore = () => {
+    const state = {
+      appliedBatches: [] as unknown[],
+      resets: 0,
+      invalidations: 0,
+      loads: 0,
+      loadRecordCalls: 0,
+    };
+    return {
+      state,
+      applyVaultChanges: (batch: unknown) => {
+        state.appliedBatches.push(batch);
+      },
+      apply: (batch: unknown) => {
+        state.appliedBatches.push(batch);
+      },
+      reset: () => {
+        state.resets += 1;
+      },
+      invalidateAll: () => {
+        state.invalidations += 1;
+      },
+      load: async () => {
+        state.loads += 1;
+      },
+      loadRecords: async () => {
+        state.loadRecordCalls += 1;
+      },
+    };
+  };
+  const counters = {
+    refreshVaultTree: 0,
+    refreshAssets: 0,
+    bumpRevision: 0,
+    indexingResets: 0,
+    progress: [] as unknown[],
+    completions: 0,
+  };
+  const tree = makeStore();
+  const tags = makeStore();
+  const links = makeStore();
+  const outgoing = makeStore();
+  const assets = makeStore();
+  return {
+    tree,
+    tags,
+    links,
+    outgoing,
+    assets,
+    counters,
+    refreshVaultTree: async () => {
+      counters.refreshVaultTree += 1;
+    },
+    refreshAssets: async () => {
+      counters.refreshAssets += 1;
+    },
+    bumpRevision: () => {
+      counters.bumpRevision += 1;
+    },
+    setProgress: (payload: unknown) => {
+      counters.progress.push(payload);
+    },
+    setComplete: () => {
+      counters.completions += 1;
+    },
+    resetIndexing: () => {
+      counters.indexingResets += 1;
+    },
+    resetAll: () => {
+      for (const store of [tree, tags, links, outgoing, assets]) {
+        store.state.appliedBatches.length = 0;
+        store.state.resets = 0;
+        store.state.invalidations = 0;
+        store.state.loads = 0;
+        store.state.loadRecordCalls = 0;
+      }
+      counters.refreshVaultTree = 0;
+      counters.refreshAssets = 0;
+      counters.bumpRevision = 0;
+      counters.indexingResets = 0;
+      counters.progress.length = 0;
+      counters.completions = 0;
+    },
+  };
+});
 
 vi.mock("@workspace/views", () => ({
   bumpVaultRevision: stores.bumpRevision,
-  subscribeVaultRevision: vi.fn(() => () => {}),
+  subscribeVaultRevision: () => () => {},
 }));
 
 vi.mock("../../features/vault", () => ({
@@ -74,10 +127,10 @@ vi.mock("../../features/vault", () => ({
   },
   refreshVaultTree: stores.refreshVaultTree,
   useVaultTreeStore: {
-    subscribe: vi.fn(() => () => {}),
+    subscribe: () => () => {},
     getState: () => ({
-      applyVaultChanges: stores.applyTree,
-      reset: stores.resetTree,
+      applyVaultChanges: stores.tree.applyVaultChanges,
+      reset: stores.tree.reset,
     }),
   },
 }));
@@ -85,10 +138,10 @@ vi.mock("../../features/vault", () => ({
 vi.mock("../../features/tags", () => ({
   useVaultTagsStore: {
     getState: () => ({
-      apply: stores.applyTags,
-      load: stores.loadTags,
-      loadRecords: stores.loadRecords,
-      reset: stores.resetTags,
+      apply: stores.tags.apply,
+      load: stores.tags.load,
+      loadRecords: stores.tags.loadRecords,
+      reset: stores.tags.reset,
     }),
   },
 }));
@@ -96,9 +149,9 @@ vi.mock("../../features/tags", () => ({
 vi.mock("../../features/backlinks", () => ({
   useBacklinksStore: {
     getState: () => ({
-      apply: stores.applyLinks,
-      invalidateAll: stores.invalidateLinks,
-      reset: stores.resetLinks,
+      apply: stores.links.apply,
+      invalidateAll: stores.links.invalidateAll,
+      reset: stores.links.reset,
     }),
   },
 }));
@@ -106,9 +159,9 @@ vi.mock("../../features/backlinks", () => ({
 vi.mock("../../features/outgoing-links", () => ({
   useOutgoingLinksStore: {
     getState: () => ({
-      apply: stores.applyOutgoing,
-      invalidateAll: stores.invalidateOutgoing,
-      reset: stores.resetOutgoing,
+      apply: stores.outgoing.apply,
+      invalidateAll: stores.outgoing.invalidateAll,
+      reset: stores.outgoing.reset,
     }),
   },
 }));
@@ -116,8 +169,8 @@ vi.mock("../../features/outgoing-links", () => ({
 vi.mock("../../features/assets", () => ({
   useAssetsStore: {
     getState: () => ({
-      applyVaultChanges: stores.applyAssets,
-      reset: stores.resetAssets,
+      applyVaultChanges: stores.assets.applyVaultChanges,
+      reset: stores.assets.reset,
     }),
   },
   refreshAssets: stores.refreshAssets,
@@ -155,13 +208,22 @@ function makeBatch(
   };
 }
 
+function appliedPaths(store: typeof stores.tree): Set<string>[] {
+  return store.state.appliedBatches.map(
+    (batch) => (batch as VaultChangeBatchView).paths,
+  );
+}
+
 describe("AppEventBridge", () => {
   let bridge: AppEventBridge;
 
   beforeEach(() => {
-    vi.clearAllMocks();
-    capturedListeners = {};
-    hostCall.mockResolvedValue({ generation: 1, revision: 1 });
+    stores.resetAll();
+    fakePlatform().reset();
+    fakePlatform().setInvokeResult("get_vault_revision", {
+      generation: 1,
+      revision: 1,
+    });
     bridge = new AppEventBridge();
     bridge.setSession("/my-vault");
   });
@@ -192,23 +254,25 @@ describe("AppEventBridge", () => {
       change = batch;
     });
 
-    capturedListeners["vault://batch-file-changed"](
+    fakePlatform().emit(
+      "vault://batch-file-changed",
       makeBatch({
         changes: [makeChange("notes/a.md"), makeChange("notes/b.md")],
       }),
     );
 
-    expect(stores.applyTree).toHaveBeenCalledTimes(1);
-    expect(stores.applyTags).toHaveBeenCalledTimes(1);
-    expect(stores.applyLinks).toHaveBeenCalledTimes(1);
-    expect(stores.applyOutgoing).toHaveBeenCalledTimes(1);
-    expect(stores.applyAssets).toHaveBeenCalledTimes(1);
-    expect(stores.bumpRevision).toHaveBeenCalledTimes(1);
+    const expectedPaths = new Set(["notes/a.md", "notes/b.md"]);
+    expect(appliedPaths(stores.tree)).toEqual([expectedPaths]);
+    expect(appliedPaths(stores.tags)).toEqual([expectedPaths]);
+    expect(appliedPaths(stores.links)).toEqual([expectedPaths]);
+    expect(appliedPaths(stores.outgoing)).toEqual([expectedPaths]);
+    expect(appliedPaths(stores.assets)).toEqual([expectedPaths]);
+    expect(stores.counters.bumpRevision).toBe(1);
     expect(change).toEqual(
       expect.objectContaining({
         generation: 1,
         revision: 1,
-        paths: new Set(["notes/a.md", "notes/b.md"]),
+        paths: expectedPaths,
       }),
     );
   });
@@ -216,7 +280,8 @@ describe("AppEventBridge", () => {
   it("delivers a link-only batch to every owner regardless of its origin", async () => {
     await bridge.init("/my-vault");
 
-    capturedListeners["vault://batch-file-changed"](
+    fakePlatform().emit(
+      "vault://batch-file-changed",
       makeBatch({
         origin: "app",
         revision: 2,
@@ -224,67 +289,78 @@ describe("AppEventBridge", () => {
       }),
     );
 
-    expect(stores.applyTree).toHaveBeenCalledTimes(1);
-    expect(stores.applyLinks).toHaveBeenCalledTimes(1);
-    expect(stores.applyOutgoing).toHaveBeenCalledTimes(1);
-    expect(stores.bumpRevision).toHaveBeenCalledTimes(1);
+    expect(stores.tree.state.appliedBatches).toHaveLength(1);
+    expect(stores.links.state.appliedBatches).toHaveLength(1);
+    expect(stores.outgoing.state.appliedBatches).toHaveLength(1);
+    expect(stores.counters.bumpRevision).toBe(1);
   });
 
   it("resets each owner once on a stage generation move and on a newer batch generation", async () => {
     await bridge.init("/my-vault");
 
-    capturedListeners["vault::stage"]({ generation: 1, stage: "ready" });
-    capturedListeners["vault://batch-file-changed"](
+    fakePlatform().emit("vault::stage", { generation: 1, stage: "ready" });
+    fakePlatform().emit(
+      "vault://batch-file-changed",
       makeBatch({ generation: 2, revision: 1 }),
     );
-    capturedListeners["vault://batch-file-changed"](
+    fakePlatform().emit(
+      "vault://batch-file-changed",
       makeBatch({ generation: 1, revision: 2 }),
     );
 
-    expect(stores.resetTree).toHaveBeenCalledTimes(2);
-    expect(stores.resetTags).toHaveBeenCalledTimes(2);
-    expect(stores.resetLinks).toHaveBeenCalledTimes(2);
-    expect(stores.resetOutgoing).toHaveBeenCalledTimes(2);
-    expect(stores.resetAssets).toHaveBeenCalledTimes(2);
-    expect(stores.resetIndexing).toHaveBeenCalledTimes(2);
-    expect(stores.applyTree).toHaveBeenCalledTimes(1);
+    expect(stores.tree.state.resets).toBe(2);
+    expect(stores.tags.state.resets).toBe(2);
+    expect(stores.links.state.resets).toBe(2);
+    expect(stores.outgoing.state.resets).toBe(2);
+    expect(stores.assets.state.resets).toBe(2);
+    expect(stores.counters.indexingResets).toBe(2);
+    expect(stores.tree.state.appliedBatches).toHaveLength(1);
   });
 
   it("revalidates each owner once on indexing completion", async () => {
     await bridge.init("/my-vault");
 
-    capturedListeners["vault://indexing-complete"]({
+    fakePlatform().emit("vault://indexing-complete", {
       total: 1,
       duration_ms: 2,
     });
 
-    expect(stores.loadTags).toHaveBeenCalledTimes(1);
-    expect(stores.invalidateLinks).toHaveBeenCalledTimes(1);
-    expect(stores.invalidateOutgoing).toHaveBeenCalledTimes(1);
-    expect(stores.refreshVaultTree).toHaveBeenCalledTimes(1);
-    expect(stores.refreshAssets).toHaveBeenCalledTimes(1);
-    expect(stores.bumpRevision).toHaveBeenCalledTimes(1);
+    expect(stores.tags.state.loads).toBe(1);
+    expect(stores.links.state.invalidations).toBe(1);
+    expect(stores.outgoing.state.invalidations).toBe(1);
+    expect(stores.counters.refreshVaultTree).toBe(1);
+    expect(stores.counters.refreshAssets).toBe(1);
+    expect(stores.counters.bumpRevision).toBe(1);
   });
 
   it("pulls the host revision on focus and revalidates only on a gap", async () => {
     await bridge.init("/my-vault");
-    capturedListeners["vault://batch-file-changed"](makeBatch());
+    fakePlatform().emit("vault://batch-file-changed", makeBatch());
 
-    hostCall.mockResolvedValue({ generation: 1, revision: 2 });
+    fakePlatform().setInvokeResult("get_vault_revision", {
+      generation: 1,
+      revision: 2,
+    });
     bridge.emit("app:focus", undefined);
-    await vi.waitFor(() => expect(stores.loadTags).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(stores.tags.state.loads).toBe(1));
 
-    expect(hostCall).toHaveBeenCalledWith("get_vault_revision");
-    expect(stores.invalidateLinks).toHaveBeenCalledTimes(1);
-    expect(stores.refreshVaultTree).toHaveBeenCalledTimes(1);
+    expect(fakePlatform().invocationCount("get_vault_revision")).toBe(1);
+    expect(stores.links.state.invalidations).toBe(1);
+    expect(stores.counters.refreshVaultTree).toBe(1);
 
-    vi.clearAllMocks();
-    hostCall.mockResolvedValue({ generation: 1, revision: 2 });
+    stores.resetAll();
+    fakePlatform().clearInvocations();
+    fakePlatform().setInvokeResult("get_vault_revision", {
+      generation: 1,
+      revision: 2,
+    });
     bridge.emit("app:focus", undefined);
-    await vi.waitFor(() => expect(hostCall).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() =>
+      expect(fakePlatform().invocationCount("get_vault_revision")).toBe(1),
+    );
 
-    expect(stores.loadTags).not.toHaveBeenCalled();
-    expect(stores.invalidateLinks).not.toHaveBeenCalled();
+    expect(stores.tags.state.loads).toBe(0);
+    expect(stores.links.state.invalidations).toBe(0);
   });
 
   it("drops events from the single visibility listener after destroy", async () => {
@@ -292,31 +368,40 @@ describe("AppEventBridge", () => {
     const visibility = vi
       .spyOn(Document.prototype, "visibilityState", "get")
       .mockReturnValue("visible");
-    hostCall.mockResolvedValue({ generation: 1, revision: 3 });
+    fakePlatform().setInvokeResult("get_vault_revision", {
+      generation: 1,
+      revision: 3,
+    });
 
     document.dispatchEvent(new Event("visibilitychange"));
-    await vi.waitFor(() => expect(hostCall).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() =>
+      expect(fakePlatform().invocationCount("get_vault_revision")).toBe(1),
+    );
 
-    hostCall.mockClear();
+    fakePlatform().clearInvocations();
     bridge.destroy();
     document.dispatchEvent(new Event("visibilitychange"));
     await Promise.resolve();
-    expect(hostCall).not.toHaveBeenCalled();
+    expect(fakePlatform().invocationCount("get_vault_revision")).toBe(0);
     visibility.mockRestore();
   });
 
   it("resets every owner when the focus pull adopts a new generation", async () => {
     await bridge.init("/my-vault");
-    hostCall.mockResolvedValue({ generation: 5, revision: 9 });
+    fakePlatform().setInvokeResult("get_vault_revision", {
+      generation: 5,
+      revision: 9,
+    });
 
     bridge.emit("app:focus", undefined);
-    await vi.waitFor(() => expect(stores.resetTree).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(stores.tree.state.resets).toBe(1));
 
-    capturedListeners["vault://batch-file-changed"](
+    fakePlatform().emit(
+      "vault://batch-file-changed",
       makeBatch({ generation: 4, revision: 10 }),
     );
 
-    expect(stores.applyTree).not.toHaveBeenCalled();
-    expect(stores.resetLinks).toHaveBeenCalledTimes(1);
+    expect(stores.tree.state.appliedBatches).toHaveLength(0);
+    expect(stores.links.state.resets).toBe(1);
   });
 });
