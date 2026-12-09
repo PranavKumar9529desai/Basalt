@@ -311,6 +311,7 @@ fn collect_folder_candidates(
         if is_immediate_file(path, &prefix) {
             match build_page_row_full(vault, path, Some(meta)) {
                 Ok(row) => candidates.push(CandidateRow {
+                    row_id: row.path.clone(),
                     row,
                     is_folder: false,
                     folder_summary: None,
@@ -336,6 +337,7 @@ fn collect_folder_candidates(
         if is_immediate_file(&asset.path, &prefix) {
             match build_page_row_full(vault, &asset.path, None) {
                 Ok(row) => candidates.push(CandidateRow {
+                    row_id: row.path.clone(),
                     row,
                     is_folder: false,
                     folder_summary: None,
@@ -402,6 +404,7 @@ fn collect_folder_candidates(
         let child_count = (contents.files.len() + contents.subdirs.len()) as u32;
         contents.files.truncate(3);
         candidates.push(CandidateRow {
+            row_id: subdir_path.clone(),
             row: PageRow {
                 path: subdir_path,
                 mtime: contents.mtime,

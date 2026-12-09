@@ -15,7 +15,7 @@ use serde::Serialize;
 use serde_yaml_ng::Value as YamlValue;
 
 use crate::columns::{infer_columns, BaseColumn, ColumnKind};
-use crate::config::{BaseConfig, BaseSort, SortDirection};
+use crate::config::{BaseConfig, BaseSort, BaseSource, SortDirection};
 use crate::filter::{lower_expression, lower_filter, FilterError};
 use crate::folder_state::{
     compare_manual_names, compare_natural_file_names, FolderBaseSort, FolderBaseState,
@@ -154,6 +154,7 @@ pub(crate) struct FolderCandidateSummary {
 
 pub(crate) struct CandidateRow {
     pub row: PageRow,
+    pub row_id: String,
     pub is_folder: bool,
     pub folder_summary: Option<FolderCandidateSummary>,
     pub leaf_kind: Option<basalt_types::DocumentKind>,
@@ -176,16 +177,77 @@ pub fn run_base(
 
 struct CollectedRow {
     row: PageRow,
+    row_id: String,
     fingerprint: u64,
     leaf_kind: Option<basalt_types::DocumentKind>,
 }
 
-/// Materialize every vault note and asset into rows, in vault order, with
-/// backlinks enriched when the caller computed the reverse-link map.
-fn collect_vault_rows(
+fn task_row_id(row: &PageRow) -> String {
+    match row
+        .frontmatter
+        .iter()
+        .find(|property| property.key == "line")
+    {
+        Some(property) => match &property.value {
+            TypedValue::Number { value } => format!("{}#{}", row.path, *value as u64),
+            _ => row.path.clone(),
+        },
+        None => row.path.clone(),
+    }
+}
+
+fn task_row_fingerprint(row: &PageRow) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    row.path.hash(&mut hasher);
+    for property in &row.frontmatter {
+        property.key.hash(&mut hasher);
+        format!("{:?}", property.value).hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
+fn collect_task_rows(
     vault: &Vault,
     backlinks: Option<&HashMap<String, Vec<String>>>,
 ) -> (Vec<CollectedRow>, Vec<BaseRowError>) {
+    let mut collected = Vec::new();
+    let mut errors = Vec::new();
+    match basalt_tables::build_task_rows(vault, None, None, None, true, true, None) {
+        Ok(rows) => {
+            for mut row in rows {
+                if let Some(backlinks) = backlinks {
+                    if let Some(sources) = backlinks.get(&row.path) {
+                        row.backlinks = sources.clone();
+                    }
+                }
+                let leaf_kind = vault.metadata(&row.path).and_then(|meta| meta.leaf_kind);
+                collected.push(CollectedRow {
+                    row_id: task_row_id(&row),
+                    fingerprint: task_row_fingerprint(&row),
+                    row,
+                    leaf_kind,
+                });
+            }
+        }
+        Err(error) => errors.push(BaseRowError {
+            path: error.path.clone(),
+            message: error.to_string(),
+        }),
+    }
+    (collected, errors)
+}
+
+/// Materialize rows for the base source, in vault order, with backlinks
+/// enriched when the caller computed the reverse-link map.
+fn collect_vault_rows(
+    vault: &Vault,
+    source: BaseSource,
+    backlinks: Option<&HashMap<String, Vec<String>>>,
+) -> (Vec<CollectedRow>, Vec<BaseRowError>) {
+    if matches!(source, BaseSource::Tasks) {
+        return collect_task_rows(vault, backlinks);
+    }
     let mut collected = Vec::new();
     let mut errors = Vec::new();
     let mut note_paths = HashSet::new();
@@ -200,6 +262,7 @@ fn collect_vault_rows(
                     }
                 }
                 collected.push(CollectedRow {
+                    row_id: path.to_string(),
                     row,
                     fingerprint: fp,
                     leaf_kind: meta.leaf_kind,
@@ -226,6 +289,7 @@ fn collect_vault_rows(
                 let leaf_kind =
                     basalt_vault::classify_document(std::path::Path::new(&asset.path), None);
                 collected.push(CollectedRow {
+                    row_id: asset.path.clone(),
                     row,
                     fingerprint: fp,
                     leaf_kind,
@@ -263,10 +327,11 @@ pub fn run_base_with_search(
     } else {
         None
     };
-    let (collected, errors) = collect_vault_rows(vault, backlinks.as_ref());
+    let (collected, errors) = collect_vault_rows(vault, config.base_source(), backlinks.as_ref());
     let candidates: Vec<CandidateRow> = collected
         .into_iter()
         .map(|c| CandidateRow {
+            row_id: c.row_id,
             row: c.row,
             is_folder: false,
             folder_summary: None,
@@ -561,7 +626,7 @@ fn evaluate_base_slice(
 
     let mut folder_summaries: HashMap<String, Option<FolderCandidateSummary>> = HashMap::new();
     let mut leaf_kinds: HashMap<String, basalt_types::DocumentKind> = HashMap::new();
-    let mut matched: Vec<(Vec<Value>, PageRow, basalt_tables::Scope)> = Vec::new();
+    let mut matched: Vec<(Vec<Value>, PageRow, basalt_tables::Scope, String)> = Vec::new();
     let mut vault_props: Vec<(String, ColumnKind)> = Vec::new();
     let mut vault_prop_idx: HashMap<String, usize> = HashMap::new();
     for candidate in candidates {
@@ -583,6 +648,7 @@ fn evaluate_base_slice(
         } else if let Some(kind) = candidate.leaf_kind {
             leaf_kinds.insert(candidate.row.path.clone(), kind);
         }
+        let row_id = candidate.row_id;
         let row = candidate.row;
         let ctx = EvalCtx::PageWithThis {
             page: &row,
@@ -599,12 +665,12 @@ fn evaluate_base_slice(
             .iter()
             .map(|(_, expr, _)| eval_with_scope(expr, &ctx, &scope))
             .collect();
-        matched.push((keys, row, scope));
+        matched.push((keys, row, scope, row_id));
     }
 
     if let Some(tokens) = search_tokens(search) {
         let formula_names: Vec<String> = formulas.names().map(str::to_string).collect();
-        matched.retain(|(_, row, scope)| {
+        matched.retain(|(_, row, scope, _)| {
             let values = searchable_values(row, scope, &formula_names);
             tokens
                 .iter()
@@ -616,7 +682,7 @@ fn evaluate_base_slice(
         let positions = folder_state
             .map(FolderBaseState::manual_positions)
             .unwrap_or_default();
-        matched.sort_by(|(_, left_row, _), (_, right_row, _)| {
+        matched.sort_by(|(_, left_row, _, _), (_, right_row, _, _)| {
             let left_is_folder = folder_summaries.contains_key(&left_row.path);
             let right_is_folder = folder_summaries.contains_key(&right_row.path);
             compare_manual_rows(
@@ -629,54 +695,56 @@ fn evaluate_base_slice(
         });
     } else {
         let folders_first = overrides.folders_first;
-        matched.sort_by(|(left_keys, left_row, _), (right_keys, right_row, _)| {
-            let left_is_folder = folder_summaries.contains_key(&left_row.path);
-            let right_is_folder = folder_summaries.contains_key(&right_row.path);
-            if folders_first {
-                let folder_ord = right_is_folder.cmp(&left_is_folder);
-                if folder_ord != Ordering::Equal {
-                    return folder_ord;
-                }
-            }
-            for (index, (prop, _, asc)) in sort.iter().enumerate() {
-                let ordering = if folder_state.is_some() && prop == "file.name" {
-                    let cmp = compare_natural_file_names(
-                        row_display_title(left_row, left_is_folder),
-                        left_row.file_name(),
-                        row_display_title(right_row, right_is_folder),
-                        right_row.file_name(),
-                    );
-                    if *asc {
-                        cmp
-                    } else {
-                        cmp.reverse()
+        matched.sort_by(
+            |(left_keys, left_row, _, _), (right_keys, right_row, _, _)| {
+                let left_is_folder = folder_summaries.contains_key(&left_row.path);
+                let right_is_folder = folder_summaries.contains_key(&right_row.path);
+                if folders_first {
+                    let folder_ord = right_is_folder.cmp(&left_is_folder);
+                    if folder_ord != Ordering::Equal {
+                        return folder_ord;
                     }
-                } else if folder_state.is_some()
-                    && prop == "file.ext"
-                    && (left_is_folder || right_is_folder)
-                {
-                    let folder_cmp = right_is_folder.cmp(&left_is_folder);
-                    if folder_cmp != Ordering::Equal {
+                }
+                for (index, (prop, _, asc)) in sort.iter().enumerate() {
+                    let ordering = if folder_state.is_some() && prop == "file.name" {
+                        let cmp = compare_natural_file_names(
+                            row_display_title(left_row, left_is_folder),
+                            left_row.file_name(),
+                            row_display_title(right_row, right_is_folder),
+                            right_row.file_name(),
+                        );
                         if *asc {
-                            folder_cmp
+                            cmp
                         } else {
-                            folder_cmp.reverse()
+                            cmp.reverse()
+                        }
+                    } else if folder_state.is_some()
+                        && prop == "file.ext"
+                        && (left_is_folder || right_is_folder)
+                    {
+                        let folder_cmp = right_is_folder.cmp(&left_is_folder);
+                        if folder_cmp != Ordering::Equal {
+                            if *asc {
+                                folder_cmp
+                            } else {
+                                folder_cmp.reverse()
+                            }
+                        } else {
+                            compare_values(&left_keys[index], &right_keys[index], *asc)
                         }
                     } else {
                         compare_values(&left_keys[index], &right_keys[index], *asc)
+                    };
+                    if ordering != Ordering::Equal {
+                        return ordering;
                     }
-                } else {
-                    compare_values(&left_keys[index], &right_keys[index], *asc)
-                };
-                if ordering != Ordering::Equal {
-                    return ordering;
                 }
-            }
-            // Deterministic tie-break when two files share a name/value.
-            right_is_folder
-                .cmp(&left_is_folder)
-                .then_with(|| left_row.path.cmp(&right_row.path))
-        });
+                // Deterministic tie-break when two files share a name/value.
+                right_is_folder
+                    .cmp(&left_is_folder)
+                    .then_with(|| left_row.path.cmp(&right_row.path))
+            },
+        );
     }
 
     build_evaluated_result(EvaluatedResultInput {
@@ -704,7 +772,7 @@ struct EvaluatedResultInput<'a> {
     formulas: &'a FormulaSet,
     overrides: FolderOverrides,
     this: PageRow,
-    matched: Vec<(Vec<Value>, PageRow, basalt_tables::Scope)>,
+    matched: Vec<(Vec<Value>, PageRow, basalt_tables::Scope, String)>,
     vault_props: Vec<(String, ColumnKind)>,
     folder_summaries: HashMap<String, Option<FolderCandidateSummary>>,
     leaf_kinds: HashMap<String, basalt_types::DocumentKind>,
@@ -817,6 +885,7 @@ fn project_row(
     scope: &basalt_tables::Scope,
     columns: &[BaseColumn],
     this: &PageRow,
+    row_id: &str,
     group: Option<String>,
     folder_summary: Option<Option<&FolderCandidateSummary>>,
     leaf_kind: Option<basalt_types::DocumentKind>,
@@ -848,7 +917,7 @@ fn project_row(
     };
     BaseRow {
         path: row.path.clone(),
-        row_id: Some(row.path.clone()),
+        row_id: Some(row_id.to_owned()),
         cells,
         group,
         is_folder: if is_folder { Some(true) } else { None },
@@ -887,8 +956,10 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
     // `groupedData`), so group counts describe only the rows that survived.
     // The flat list is reordered into group order; each row carries its group
     // id so the UI can render a header when the group changes.
-    let limited_refs: Vec<(&PageRow, &basalt_tables::Scope)> =
-        limited.iter().map(|(_, row, scope)| (row, scope)).collect();
+    let limited_refs: Vec<(&PageRow, &basalt_tables::Scope)> = limited
+        .iter()
+        .map(|(_, row, scope, _)| (row, scope))
+        .collect();
     let (groups, grouped) = group_limited(view, &limited_refs, &this)?;
 
     let page_rows = grouped.len();
@@ -901,7 +972,7 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
         view,
         formulas,
         &vault_props,
-        matched.iter().map(|(_, r, _)| r),
+        matched.iter().map(|(_, r, _, _)| r),
     );
     infer_kinds(&mut columns, &matched, &this);
     let summaries =
@@ -910,7 +981,7 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
     let mut rows = Vec::with_capacity(end.saturating_sub(start));
     if start < end {
         for (group_id, index) in &grouped[start..end] {
-            let (_, row, scope) = &limited[*index];
+            let (_, row, scope, row_id) = &limited[*index];
             let folder_summary = folder_summaries.get(&row.path).map(|s| s.as_ref());
             let leaf_kind = if folder_summary.is_some() {
                 None
@@ -922,6 +993,7 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
                 scope,
                 &columns,
                 &this,
+                row_id,
                 if view.group_by.is_some() {
                     Some(group_id.clone())
                 } else {
@@ -1013,7 +1085,7 @@ pub(crate) fn this_row(vault: &Vault, base_path: Option<&str>) -> PageRow {
 /// column has a concrete type, so a large vault does not evaluate every cell.
 fn infer_kinds(
     columns: &mut [BaseColumn],
-    matched: &[(Vec<Value>, PageRow, basalt_tables::Scope)],
+    matched: &[(Vec<Value>, PageRow, basalt_tables::Scope, String)],
     this: &PageRow,
 ) {
     let mut resolved: Vec<bool> = columns
@@ -1024,7 +1096,7 @@ fn infer_kinds(
         return;
     }
     let exprs: Vec<Expr> = columns.iter().map(BaseColumn::expr).collect();
-    'rows: for (_, row, scope) in matched.iter().take(500) {
+    'rows: for (_, row, scope, _) in matched.iter().take(500) {
         let ctx = EvalCtx::PageWithThis { page: row, this };
         for index in 0..columns.len() {
             if resolved[index] {
@@ -1203,6 +1275,7 @@ fn asset_fingerprint(vault: &Vault, asset: &basalt_types::asset::AssetInfo) -> u
 
 struct SessionCandidate {
     row: PageRow,
+    row_id: String,
     fingerprint: u64,
     leaf_kind: Option<basalt_types::DocumentKind>,
     passes_filter: bool,
@@ -1231,7 +1304,7 @@ pub struct BaseQuerySession {
     stage1: CompiledStage1,
     this: PageRow,
     candidates: Vec<SessionCandidate>,
-    path_index: HashMap<String, usize>,
+    row_index: HashMap<String, usize>,
     vault_props: Vec<(String, ColumnKind)>,
     vault_prop_idx: HashMap<String, usize>,
     errors: Vec<BaseRowError>,
@@ -1266,7 +1339,7 @@ impl BaseQuerySession {
             stage1,
             this: this_row(vault, base_path),
             candidates: Vec::new(),
-            path_index: HashMap::new(),
+            row_index: HashMap::new(),
             vault_props: Vec::new(),
             vault_prop_idx: HashMap::new(),
             errors: Vec::new(),
@@ -1345,6 +1418,11 @@ impl BaseQuerySession {
     /// Apply an incremental 1-file delta without scanning the rest of the vault.
     pub fn apply_file_delta(&mut self, vault: &Vault, path: &str) -> Result<(), BaseError> {
         self.last_rebuilt_count = 0;
+        if self.stage1.config.base_source() == BaseSource::Tasks {
+            self.rebuild_all_candidates(vault);
+            self.vault_revision = vault.graph_revision();
+            return Ok(());
+        }
         if let Some(meta) = vault.metadata(path) {
             let fp = note_fingerprint(vault, path, meta);
             let mut row = build_page_row_full(vault, path, Some(meta))
@@ -1352,7 +1430,14 @@ impl BaseQuerySession {
             if self.stage1.needs_backlinks {
                 row.backlinks = vault.backlink_sources(path);
             }
-            let candidate = evaluate_candidate(&self.stage1, &self.this, row, fp, meta.leaf_kind);
+            let candidate = evaluate_candidate(
+                &self.stage1,
+                &self.this,
+                row,
+                fp,
+                meta.leaf_kind,
+                path.to_string(),
+            );
             self.record_props(&candidate.row);
             self.upsert_candidate(candidate);
             self.last_rebuilt_count = 1;
@@ -1364,15 +1449,22 @@ impl BaseQuerySession {
                 row.backlinks = vault.backlink_sources(path);
             }
             let leaf_kind = basalt_vault::classify_document(std::path::Path::new(path), None);
-            let candidate = evaluate_candidate(&self.stage1, &self.this, row, fp, leaf_kind);
+            let candidate = evaluate_candidate(
+                &self.stage1,
+                &self.this,
+                row,
+                fp,
+                leaf_kind,
+                path.to_string(),
+            );
             self.record_props(&candidate.row);
             self.upsert_candidate(candidate);
             self.last_rebuilt_count = 1;
-        } else if let Some(idx) = self.path_index.remove(path) {
+        } else if let Some(idx) = self.row_index.remove(path) {
             self.candidates.swap_remove(idx);
             if idx < self.candidates.len() {
-                let moved_path = self.candidates[idx].row.path.clone();
-                self.path_index.insert(moved_path, idx);
+                let moved_row_id = self.candidates[idx].row_id.clone();
+                self.row_index.insert(moved_row_id, idx);
             }
             self.last_rebuilt_count = 1;
         }
@@ -1409,6 +1501,7 @@ impl BaseQuerySession {
                 &scope,
                 &self.columns,
                 &self.this,
+                &cand.row_id,
                 if view.group_by.is_some() {
                     Some(group_id.clone())
                 } else {
@@ -1479,7 +1572,7 @@ impl BaseQuerySession {
 
     fn rebuild_all_candidates(&mut self, vault: &Vault) {
         self.candidates.clear();
-        self.path_index.clear();
+        self.row_index.clear();
         self.vault_props.clear();
         self.vault_prop_idx.clear();
         self.errors.clear();
@@ -1491,11 +1584,18 @@ impl BaseQuerySession {
         } else {
             None
         };
-        let (collected, errors) = collect_vault_rows(vault, backlinks.as_ref());
+        let (collected, errors) =
+            collect_vault_rows(vault, self.stage1.config.base_source(), backlinks.as_ref());
         self.errors = errors;
         for c in collected {
-            let cand =
-                evaluate_candidate(&self.stage1, &self.this, c.row, c.fingerprint, c.leaf_kind);
+            let cand = evaluate_candidate(
+                &self.stage1,
+                &self.this,
+                c.row,
+                c.fingerprint,
+                c.leaf_kind,
+                c.row_id,
+            );
             self.record_props(&cand.row);
             self.upsert_candidate(cand);
         }
@@ -1509,6 +1609,11 @@ impl BaseQuerySession {
         new_rev: basalt_vault::VaultGraphRevision,
         reevaluate_existing: bool,
     ) {
+        if self.stage1.config.base_source() == BaseSource::Tasks {
+            self.rebuild_all_candidates(vault);
+            self.vault_revision = new_rev;
+            return;
+        }
         let links_changed = self.stage1.needs_backlinks
             && new_rev.link_revision != self.vault_revision.link_revision;
         let backlinks = if links_changed {
@@ -1528,18 +1633,19 @@ impl BaseQuerySession {
             live_paths.insert(path.to_string());
             let fp = note_fingerprint(vault, path, meta);
             let existing_fp = self
-                .path_index
+                .row_index
                 .get(path)
                 .map(|&idx| self.candidates[idx].fingerprint);
             if existing_fp == Some(fp) && !links_changed && !reevaluate_existing {
                 continue;
             }
             if existing_fp == Some(fp) && !links_changed && reevaluate_existing {
-                let idx = self.path_index[path];
+                let idx = self.row_index[path];
                 let row = std::mem::take(&mut self.candidates[idx].row);
+                let row_id = std::mem::take(&mut self.candidates[idx].row_id);
                 let leaf_kind = self.candidates[idx].leaf_kind;
                 self.candidates[idx] =
-                    evaluate_candidate(&self.stage1, &self.this, row, fp, leaf_kind);
+                    evaluate_candidate(&self.stage1, &self.this, row, fp, leaf_kind, row_id);
                 continue;
             }
             match build_page_row_full(vault, path, Some(meta)) {
@@ -1551,8 +1657,14 @@ impl BaseQuerySession {
                     } else if self.stage1.needs_backlinks {
                         row.backlinks = vault.backlink_sources(path);
                     }
-                    let cand =
-                        evaluate_candidate(&self.stage1, &self.this, row, fp, meta.leaf_kind);
+                    let cand = evaluate_candidate(
+                        &self.stage1,
+                        &self.this,
+                        row,
+                        fp,
+                        meta.leaf_kind,
+                        path.to_string(),
+                    );
                     self.record_props(&cand.row);
                     self.upsert_candidate(cand);
                     rebuilt += 1;
@@ -1571,7 +1683,7 @@ impl BaseQuerySession {
             live_paths.insert(asset.path.clone());
             let fp = asset_fingerprint(vault, asset);
             let existing_fp = self
-                .path_index
+                .row_index
                 .get(&asset.path)
                 .map(|&idx| self.candidates[idx].fingerprint);
             if existing_fp == Some(fp) && !links_changed && !reevaluate_existing {
@@ -1586,7 +1698,14 @@ impl BaseQuerySession {
                     }
                     let leaf_kind =
                         basalt_vault::classify_document(std::path::Path::new(&asset.path), None);
-                    let cand = evaluate_candidate(&self.stage1, &self.this, row, fp, leaf_kind);
+                    let cand = evaluate_candidate(
+                        &self.stage1,
+                        &self.this,
+                        row,
+                        fp,
+                        leaf_kind,
+                        asset.path.clone(),
+                    );
                     self.record_props(&cand.row);
                     self.upsert_candidate(cand);
                     rebuilt += 1;
@@ -1599,17 +1718,17 @@ impl BaseQuerySession {
         }
 
         let removed: Vec<String> = self
-            .path_index
+            .row_index
             .keys()
             .filter(|p| !live_paths.contains(*p))
             .cloned()
             .collect();
         for path in removed {
-            if let Some(idx) = self.path_index.remove(&path) {
+            if let Some(idx) = self.row_index.remove(&path) {
                 self.candidates.swap_remove(idx);
                 if idx < self.candidates.len() {
-                    let moved = self.candidates[idx].row.path.clone();
-                    self.path_index.insert(moved, idx);
+                    let moved = self.candidates[idx].row_id.clone();
+                    self.row_index.insert(moved, idx);
                 }
                 rebuilt += 1;
             }
@@ -1625,20 +1744,21 @@ impl BaseQuerySession {
     fn reevaluate_all_stage1(&mut self) {
         for cand in &mut self.candidates {
             let row = std::mem::take(&mut cand.row);
+            let row_id = std::mem::take(&mut cand.row_id);
             let fp = cand.fingerprint;
             let leaf_kind = cand.leaf_kind;
-            *cand = evaluate_candidate(&self.stage1, &self.this, row, fp, leaf_kind);
+            *cand = evaluate_candidate(&self.stage1, &self.this, row, fp, leaf_kind, row_id);
         }
         self.stage3_dirty = true;
     }
 
     fn upsert_candidate(&mut self, cand: SessionCandidate) {
-        let path = cand.row.path.clone();
-        if let Some(&idx) = self.path_index.get(&path) {
+        let row_id = cand.row_id.clone();
+        if let Some(&idx) = self.row_index.get(&row_id) {
             self.candidates[idx] = cand;
         } else {
             let idx = self.candidates.len();
-            self.path_index.insert(path, idx);
+            self.row_index.insert(row_id, idx);
             self.candidates.push(cand);
         }
     }
@@ -1829,6 +1949,7 @@ fn evaluate_candidate(
     row: PageRow,
     fingerprint: u64,
     leaf_kind: Option<basalt_types::DocumentKind>,
+    row_id: String,
 ) -> SessionCandidate {
     let ctx = EvalCtx::PageWithThis { page: &row, this };
     let scope = stage1.formulas.scope(&ctx);
@@ -1866,6 +1987,7 @@ fn evaluate_candidate(
     };
     SessionCandidate {
         row,
+        row_id,
         fingerprint,
         leaf_kind,
         passes_filter,
@@ -1881,6 +2003,31 @@ mod tests {
     use basalt_types::asset::{AssetInfo, FileType};
 
     const SOURCE: &str = "views:\n  - name: Table\n    type: table\n";
+
+    #[test]
+    fn tasks_source_yields_one_row_per_task() {
+        let mut vault = Vault::new();
+        vault.add_note("a.md", "- [ ] One\n- [x] Two\n");
+        vault.add_note("b.md", "prose\n");
+        let source = "source: tasks\nviews:\n  - name: T\n    type: table\n";
+
+        let result = run_base(&vault, source, None, None, 0, 50).unwrap();
+        let ids: Vec<&str> = result
+            .rows
+            .iter()
+            .map(|row| row.row_id.as_deref().unwrap_or(""))
+            .collect();
+        assert_eq!(ids, ["a.md#1", "a.md#2"]);
+
+        let mut session = BaseQuerySession::new(&vault, source, None, None, None).unwrap();
+        let window = session.window(0, 50).unwrap();
+        let session_ids: Vec<&str> = window
+            .rows
+            .iter()
+            .map(|row| row.row_id.as_deref().unwrap_or(""))
+            .collect();
+        assert_eq!(session_ids, ["a.md#1", "a.md#2"]);
+    }
 
     fn vault() -> Vault {
         let mut vault = Vault::new();
