@@ -39,7 +39,7 @@ Never read a lazy doc "just in case" — a full read costs more than the task.
 bun run dev                    # Electron dev harness (vite + host + window)
 bun run lint                   # oxlint + architecture, budget, comment, context-doc gates
 bun run test:bounded -- <paths> # agent changes: exactly these test files
-bun run test:affected          # agent changes: test files in the push range
+bun run test:affected          # agent changes: impacted suites in push range
 bun run test:project -- <area> # agent changes: one registered area
 bun run verify:release         # release branches only: lint + typecheck + full suite (--opt-in)
 bun run test                   # CI-owned full suite (all projects); opt-in outside CI

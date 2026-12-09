@@ -5,7 +5,7 @@ ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 
 # Bounded verification only: frozen-lockfile install, lint, typecheck, and the
-# changed test files. Full builds, the full suite and Rust checks are CI and
+# impacted suites for the changed paths. Full builds, the full suite and Rust checks are CI and
 # orchestrator work, never a hook's. Command names, changed-file selection and
 # the full-suite guard live in the shared command contract — `test-command.ts`
 # and the root `package.json` scripts. Name the form here; never restate the
@@ -22,5 +22,6 @@ echo "== pre-push: type-check =="
 
 echo "== pre-push: affected tests =="
 # Git hands the hook one line per ref on stdin; the shared affected form reads
-# it and runs exactly the changed test files (a new branch uses its whole tree).
+# it and runs the impacted suites for the pushed range (a new branch diffs
+# against its merge-base with the integration tip).
 bun run test:affected

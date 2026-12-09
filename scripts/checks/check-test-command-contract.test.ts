@@ -11,6 +11,7 @@ const SCRIPT = join(ROOT, "scripts/checks/check-test-command-contract.mjs");
 const CI_DRIFT = "CI_COMMAND_DRIFT";
 const HOOK_DRIFT = "HOOK_COMMAND_DRIFT";
 const STEERING_DRIFT = "STEERING_FULL_SUITE_UNQUALIFIED";
+const AFFECTED_DRIFT = "STEERING_AFFECTED_SELECTION_DRIFT";
 
 const dirs: string[] = [];
 const freshRoot = (): string => {
@@ -27,7 +28,11 @@ interface FixtureOptions {
   readonly ciCommand?: string;
   readonly hookCommand?: string;
   readonly steeringFullLine?: string;
+  readonly testingAffectedSection?: string;
 }
+
+const COMPLIANT_AFFECTED_SECTION =
+  "Impact selection: a changed suite selects itself; a changed source selects colocated suites and suites whose import graph reaches it. Rust changes map to the owning crate and its direct dependents. New branches diff merge-base; renames resolve to the new path and deletions stay deleted. Zero impact: NO_IMPACTED_SUITES succeeds explicitly; UNMAPPED_SOURCE_FILE fails naming the path.";
 
 /** A minimal tree whose command names come from the manifest, as in the repo. */
 function writeFixture(root: string, options: FixtureOptions = {}): void {
@@ -62,6 +67,22 @@ function writeFixture(root: string, options: FixtureOptions = {}): void {
     `#!/usr/bin/env bash\nbun install --frozen-lockfile\nbun run lint\n(cd apps/desktop && bun run typecheck)\nbun run ${options.hookCommand ?? "test:affected"}\n`,
   );
 
+  const testing = join(root, "docs/conventions/testing.md");
+  mkdirSync(dirname(testing), { recursive: true });
+  writeFileSync(
+    testing,
+    [
+      "# Testing",
+      "",
+      "### 14.0 Verification branches",
+      "",
+      options.testingAffectedSection ?? COMPLIANT_AFFECTED_SECTION,
+      "",
+      "### 14.1 Placement",
+      "",
+    ].join("\n"),
+  );
+
   writeFileSync(
     join(root, "AGENTS.md"),
     [
@@ -84,7 +105,7 @@ function run(root?: string) {
   });
 }
 
-const ALL_DIAGNOSTICS = [CI_DRIFT, HOOK_DRIFT, STEERING_DRIFT];
+const ALL_DIAGNOSTICS = [CI_DRIFT, HOOK_DRIFT, STEERING_DRIFT, AFFECTED_DRIFT];
 
 function expectOnlyDiagnostic(result: ReturnType<typeof run>, identifier: string): void {
   expect(result.status).toBe(1);
@@ -121,6 +142,29 @@ describe("test-command contract consistency gate", () => {
     writeFixture(root, { steeringFullLine: "bun run test" });
 
     expectOnlyDiagnostic(run(root), STEERING_DRIFT);
+  });
+
+  it("emits a distinct diagnostic for a legacy changed-files affected description", () => {
+    const root = freshRoot();
+    writeFixture(root, {
+      testingAffectedSection:
+        "bun run test:affected selects changed files from the pre-push range",
+    });
+
+    expectOnlyDiagnostic(run(root), AFFECTED_DRIFT);
+  });
+
+  it("emits a distinct diagnostic when a zero-impact case is dropped", () => {
+    const root = freshRoot();
+    writeFixture(root, {
+      testingAffectedSection: COMPLIANT_AFFECTED_SECTION.replace(
+        "UNMAPPED_SOURCE_FILE fails naming the path",
+        "unmapped sources fail naming the path",
+      ),
+    });
+
+    expectOnlyDiagnostic(run(root), AFFECTED_DRIFT);
+    expect(run(root).stderr).toContain("unmapped_source_file");
   });
 
   it("passes on the repository's own contract surfaces", () => {

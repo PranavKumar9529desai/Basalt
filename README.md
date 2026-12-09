@@ -277,7 +277,7 @@ bun install                          # workspace deps
 bun run lint                         # oxlint + architecture, budget, doc and token gates
 bun run typecheck:fast               # advisory TypeScript check, not the release gate
 bun run test:bounded -- <paths>      # agent changes: exactly the touched test files
-bun run test:affected                # tests in your push range
+bun run test:affected                # impacted suites in your push range
 bun run --cwd apps/desktop typecheck # authoritative TypeScript gate
 bun run dev                          # Electron dev harness
 bun run agent:doctor                 # is the app inspection tool layer usable?
