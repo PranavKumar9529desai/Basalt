@@ -39,6 +39,7 @@ afterEach(() => {
 
 interface RunnerOptions {
   readonly hang?: boolean;
+  readonly malformedReport?: boolean;
   readonly results?: readonly {
     readonly name: string;
     readonly startTime: number;
@@ -56,7 +57,9 @@ function writeRunner(
   const argsFile = join(dir, "args.txt");
   const body = options.hang
     ? "#!/bin/sh\nwhile :; do :; done\n"
-    : `#!/bin/sh
+    : options.malformedReport
+      ? `#!/bin/sh\nprintf '%s\\n' "$@" > '${argsFile}'\nprintf 'not json' > "$BASALT_TEST_JSON_OUT"\nexit 0\n`
+      : `#!/bin/sh
 printf '%s\\n' "$@" > '${argsFile}'
 cat > "$BASALT_TEST_JSON_OUT" <<'JSON'
 ${JSON.stringify({ testResults: options.results ?? [] })}
@@ -93,6 +96,27 @@ function runCli(
 }
 
 const cliArgs = (dir: string): string[] => ["--log-dir", dir];
+
+interface SummaryShape {
+  readonly schema: number;
+  readonly form: string;
+  readonly projects: readonly {
+    readonly name: string;
+    readonly durationMs: number;
+    readonly tests: number;
+  }[];
+  readonly selection?: {
+    readonly changedPathCount: number;
+    readonly selectedSuiteCounts: {
+      readonly typescript: number;
+      readonly rust: number;
+    };
+    readonly diagnostics: readonly string[];
+  };
+}
+
+const readSummary = (dir: string): SummaryShape =>
+  JSON.parse(readFileSync(join(dir, "durations.json"), "utf8")) as SummaryShape;
 
 describe("bounded test command", () => {
   it("runs exactly the explicit test paths it is given", () => {
@@ -336,6 +360,9 @@ function runAffectedFixture(
   options: {
     readonly append?: boolean;
     readonly hang?: boolean;
+    readonly malformedReport?: boolean;
+    readonly mergeBase?: string;
+    readonly results?: RunnerOptions["results"];
     readonly timeoutMs?: number;
     readonly pushInput?: string;
   } = {},
@@ -351,7 +378,11 @@ function runAffectedFixture(
         chmodSync(appendRunner, 0o755);
         return { runner: appendRunner, argsFile: appendArgs };
       })()
-    : writeRunner(dir, { hang: options.hang });
+    : writeRunner(dir, {
+        hang: options.hang,
+        malformedReport: options.malformedReport,
+        results: options.results,
+      });
   const wrapper = join(dir, "affected-fixture.ts");
   writeFileSync(
     wrapper,
@@ -360,7 +391,9 @@ function runAffectedFixture(
       "const changed = " + JSON.stringify(changed) + ";",
       "const inputs = " + JSON.stringify(inputs) + ";",
       "process.exit(main(process.argv.slice(2), process.env, {",
-      '  git: (args: string[]) => args[0] === "merge-base" ? "base001" : changed.join("\\n"),',
+      "  git: (args: string[]) => args[0] === \"merge-base\" ? " +
+        JSON.stringify(options.mergeBase ?? "base001") +
+        " : changed.join(\"\\n\"),",
       "  impactInputs: inputs,",
       "}));",
       "",
@@ -462,7 +495,12 @@ describe("affected impact selection", () => {
     expect(result.status).toBe(0);
     expect(result.stdout).toContain(DIAGNOSTICS.NO_IMPACTED_SUITES);
     expect(runnerArgs).toEqual([]);
-    expect(existsSync(join(dir, "durations.json"))).toBe(false);
+    expect(readSummary(dir).selection).toEqual({
+      changedPathCount: 2,
+      selectedSuiteCounts: { typescript: 0, rust: 0 },
+      diagnostics: [DIAGNOSTICS.NO_IMPACTED_SUITES],
+    });
+    expect(readSummary(dir).projects).toEqual([]);
   });
 
   it("selects the owning crate for a Rust source change", () => {
@@ -592,6 +630,11 @@ describe("affected impact selection", () => {
     expect(result.stderr).toContain(DIAGNOSTICS.UNMAPPED_SOURCE_FILE);
     expect(result.stderr).toContain("src/orphan.ts");
     expect(runnerArgs).toEqual([]);
+    expect(readSummary(dir).selection).toEqual({
+      changedPathCount: 1,
+      selectedSuiteCounts: { typescript: 0, rust: 0 },
+      diagnostics: [DIAGNOSTICS.UNMAPPED_SOURCE_FILE],
+    });
   });
 
   it("keeps existing-range behaviour after an update push", () => {
@@ -702,5 +745,90 @@ describe("affected impact selection", () => {
 
     expect(selection.selected).toEqual(["src/bar.test.ts"]);
     expect(selection.deletedFiles).toEqual(["src/foo.test.ts", "src/foo.ts"]);
+  });
+});
+
+describe("affected run summary", () => {
+  it("records selection counts alongside the unchanged durations section", () => {
+    const dir = freshDir();
+    const { result } = runAffectedFixture(dir, ["src/foo.ts"], impactInputs(), {
+      results: [
+        {
+          name: "packages/editor/tests/a.test.ts",
+          startTime: 10,
+          endTime: 30,
+          assertionResults: [{}, {}],
+        },
+      ],
+    });
+
+    expect(result.status).toBe(0);
+    const summary = readSummary(dir);
+    expect(summary.schema).toBe(1);
+    expect(summary.form).toBe("bounded");
+    expect(summary.projects).toEqual([
+      { name: "@workspace/editor", durationMs: 20, tests: 2 },
+    ]);
+    expect(summary.selection).toEqual({
+      changedPathCount: 1,
+      selectedSuiteCounts: { typescript: 2, rust: 0 },
+      diagnostics: [],
+    });
+  });
+
+  it("records per-ecosystem selected counts for a mixed TS and Rust push", () => {
+    const dir = freshDir();
+    const { result } = runAffectedFixture(
+      dir,
+      ["src/foo.ts", "crates/basalt-types/src/lib.rs"],
+      { ...impactInputs(), crates: RUST_CRATES },
+      { append: true },
+    );
+
+    expect(result.status).toBe(0);
+    expect(readSummary(dir).selection).toEqual({
+      changedPathCount: 2,
+      selectedSuiteCounts: { typescript: 2, rust: 4 },
+      diagnostics: [],
+    });
+  });
+
+  it("emits a summary with a selection-failed diagnostic when selection input is malformed", () => {
+    const dir = freshDir();
+    const { result, runnerArgs } = runAffectedFixture(
+      dir,
+      ["src/foo.ts"],
+      impactInputs(),
+      {
+        mergeBase: "",
+        pushInput: `refs/heads/topic deadbeef refs/heads/topic ${"0".repeat(40)}\n`,
+      },
+    );
+
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain(DIAGNOSTICS.SELECTION_FAILED);
+    expect(runnerArgs).toEqual([]);
+    expect(readSummary(dir).selection).toEqual({
+      changedPathCount: 0,
+      selectedSuiteCounts: { typescript: 0, rust: 0 },
+      diagnostics: [DIAGNOSTICS.SELECTION_FAILED],
+    });
+    expect(readSummary(dir).projects).toEqual([]);
+  });
+
+  it("still emits the selection summary when the runner report is malformed", () => {
+    const dir = freshDir();
+    const { result } = runAffectedFixture(dir, ["src/foo.ts"], impactInputs(), {
+      malformedReport: true,
+    });
+
+    expect(result.status).toBe(0);
+    const summary = readSummary(dir);
+    expect(summary.projects).toEqual([]);
+    expect(summary.selection).toEqual({
+      changedPathCount: 1,
+      selectedSuiteCounts: { typescript: 2, rust: 0 },
+      diagnostics: [],
+    });
   });
 });
