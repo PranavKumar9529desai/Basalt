@@ -2,13 +2,11 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use basalt_vault::{classify_document, Vault};
+use basalt_vault::Vault;
 
 use crate::error::SearchError;
 use crate::switcher::QuickSwitcherIndex;
 use crate::tantivy::TantivyIndex;
-use basalt_canvas::extract_text_from_json;
-use basalt_drawing::parse_drawing_content;
 use basalt_types::{
     is_canvas_path, mtime_secs, stem_of, DocumentKind, FileResult, SearchContentResult,
 };
@@ -46,90 +44,11 @@ pub struct SearchState {
 }
 
 /// The single place a file is turned into (indexed body, leaf kind) for
-/// search. Both halves come from ONE `classify_document` call on the file's real
-/// content, so the text we index and the kind we report can never disagree.
+/// search. Delegates to the vault indexer projection so cold indexing and
+/// single writes can never disagree.
 fn prepare_document_search_body(path: &Path, content: &str) -> (String, Option<DocumentKind>) {
-    let kind = classify_document(path, Some(content));
-    let body = match kind {
-        Some(DocumentKind::Canvas) => extract_text_from_json(content).join("\n"),
-        Some(DocumentKind::Drawing) => parse_drawing_content(content).text_elements.join("\n"),
-        Some(DocumentKind::Kanban) => extract_kanban_text(content),
-        _ => {
-            if content.contains("tldraw-file: true") || content.contains("START_OF_TLDRAW_DATA") {
-                extract_tldraw_text(content)
-            } else {
-                content.to_string()
-            }
-        }
-    };
-    (body, kind)
+    basalt_vault::indexer::search_projection(path, content)
 }
-/// Extract human text elements from Obsidian Tldraw drawing JSON blocks.
-/// Prevents raw JSON schema keys (e.g. `"kind": "arc"`, `"uuid": ...`) from polluting
-/// full-text search as false-positive prose matches.
-fn extract_tldraw_text(content: &str) -> String {
-    if let Some(json_start) = content.find("```json") {
-        let after_start = &content[json_start + 7..];
-        if let Some(json_end) = after_start.find("```") {
-            let json_str = &after_start[..json_end];
-            if let Ok(val) = serde_json::from_str::<serde_json::Value>(json_str.trim()) {
-                let mut text_elements = Vec::new();
-                if let Some(records) = val
-                    .get("raw")
-                    .and_then(|r| r.get("records"))
-                    .and_then(|rec| rec.as_array())
-                {
-                    for record in records {
-                        if let Some(props) = record.get("props") {
-                            if let Some(text) = props.get("text").and_then(|t| t.as_str()) {
-                                let trimmed = text.trim();
-                                if !trimmed.is_empty() {
-                                    text_elements.push(trimmed.to_string());
-                                }
-                            }
-                        }
-                    }
-                }
-                return text_elements.join("\n");
-            }
-        }
-    }
-    String::new()
-}
-
-/// Kanban boards index as lane titles + card text, not raw board markdown.
-/// Falls back to raw content when the board fails to parse (malformed file).
-fn extract_kanban_text(content: &str) -> String {
-    let Ok(board) = basalt_kanban::parse_kanban(content) else {
-        return content.to_string();
-    };
-    let mut lines = Vec::new();
-    for lane in &board.lanes {
-        if !lane.title.is_empty() {
-            lines.push(lane.title.clone());
-        }
-        for entry in &lane.entries {
-            match entry {
-                basalt_kanban::LaneEntry::Card(card) => {
-                    lines.push(card.title_raw.clone());
-                    lines.extend(card.lines.iter().cloned());
-                }
-                basalt_kanban::LaneEntry::Raw(raw) => {
-                    let trimmed = raw.trim();
-                    if !trimmed.is_empty() {
-                        lines.push(trimmed.to_string());
-                    }
-                }
-            }
-        }
-    }
-    if lines.is_empty() {
-        content.to_string()
-    } else {
-        lines.join("\n")
-    }
-}
-
 /// Frontmatter tags when the vault's metadata declares them, otherwise the
 /// authoritative extract (frontmatter + inline #hashtag scan). Drawings get the
 /// same path as every other kind — their body is stripped to text elements

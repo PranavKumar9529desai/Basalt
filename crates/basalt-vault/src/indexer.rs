@@ -300,6 +300,86 @@ where
     }
 }
 
+/// The single search projection: one classify call decides both the indexed
+/// body and the reported kind, so cold indexing and single writes agree.
+pub fn search_projection(path: &Path, content: &str) -> (String, Option<DocumentKind>) {
+    let kind = classify_document(path, Some(content));
+    let body = match kind {
+        Some(DocumentKind::Canvas) => extract_text_from_json(content).join("\n"),
+        Some(DocumentKind::Drawing) => parse_drawing_content(content).text_elements.join("\n"),
+        Some(DocumentKind::Kanban) => extract_kanban_text(content),
+        _ => {
+            if content.contains("tldraw-file: true") || content.contains("START_OF_TLDRAW_DATA") {
+                extract_tldraw_text(content)
+            } else {
+                content.to_string()
+            }
+        }
+    };
+    (body, kind)
+}
+
+fn extract_tldraw_text(content: &str) -> String {
+    if let Some(json_start) = content.find("```json") {
+        let after_start = &content[json_start + 7..];
+        if let Some(json_end) = after_start.find("```") {
+            let json_str = &after_start[..json_end];
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(json_str.trim()) {
+                let mut text_elements = Vec::new();
+                if let Some(records) = val
+                    .get("raw")
+                    .and_then(|r| r.get("records"))
+                    .and_then(|rec| rec.as_array())
+                {
+                    for record in records {
+                        if let Some(props) = record.get("props") {
+                            if let Some(text) = props.get("text").and_then(|t| t.as_str()) {
+                                let trimmed = text.trim();
+                                if !trimmed.is_empty() {
+                                    text_elements.push(trimmed.to_string());
+                                }
+                            }
+                        }
+                    }
+                }
+                return text_elements.join("\n");
+            }
+        }
+    }
+    String::new()
+}
+
+fn extract_kanban_text(content: &str) -> String {
+    let Ok(board) = basalt_kanban::parse_kanban(content) else {
+        return content.to_string();
+    };
+    let mut lines = Vec::new();
+    for lane in &board.lanes {
+        if !lane.title.is_empty() {
+            lines.push(lane.title.clone());
+        }
+        for entry in &lane.entries {
+            match entry {
+                basalt_kanban::LaneEntry::Card(card) => {
+                    lines.push(card.title_raw.clone());
+                    lines.extend(card.lines.iter().cloned());
+                }
+                basalt_kanban::LaneEntry::Raw(raw) => {
+                    let trimmed = raw.trim();
+                    if !trimmed.is_empty() {
+                        lines.push(trimmed.to_string());
+                    }
+                }
+            }
+        }
+    }
+    if lines.is_empty() {
+        content.to_string()
+    } else {
+        lines.join("\n")
+    }
+}
+
 fn prepare_local_note(
     path: &str,
     abs_path: &Path,
@@ -366,14 +446,9 @@ fn prepare_local_note(
     } else {
         let content = std::fs::read_to_string(abs_path).ok()?;
         let (mut meta, frontmatter) = extract_metadata_with_frontmatter(&content);
-        let kind = classify_document(abs_path, Some(&content));
+        let (indexed_content, kind) = search_projection(abs_path, &content);
         meta.leaf_kind = kind;
         let tags = meta.tags.join(" ");
-        let indexed_content = if kind == Some(DocumentKind::Drawing) {
-            parse_drawing_content(&content).text_elements.join("\n")
-        } else {
-            content
-        };
         Some((
             PreparedNote {
                 path: path.to_string(),
