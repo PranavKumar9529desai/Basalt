@@ -444,6 +444,18 @@ _Avoid_: paged base query, query cache, full-vault rescan
 The canonical Rust frontmatter mutation surface that applies single-note or batch typed property edits with key-scoped undo and open-tab coordination.
 _Avoid_: frontmatter string splitter, cell editor writer
 
+**value options**:
+The ordered set of suggested values presented while editing one base property: canonical values first where the property's value set is closed, then values observed in the current rows, with free-text entry still allowed where the set is open.
+_Avoid_: autosuggestion list, dropdown values
+
+**cell editor**:
+The in-place control that edits one base property cell, committing through the base property mutator without remounting the row or jumping scroll.
+_Avoid_: cell writer, inline form
+
+**bulk apply**:
+One property mutation applied to many row keys at once — a single cell is the one-row case — reporting applied and refused rows rather than failing silently.
+_Avoid_: batch edit, mass update
+
 **config patch**:
 A typed, explicit description of a change to a base file or one of its views — including global/view filters, layout type, data-bag options, formulas and property metadata — applied atomically by Rust; an omitted field leaves a setting unchanged and an explicit null clears it.
 _Avoid_: YAML patcher, toolbar state write
