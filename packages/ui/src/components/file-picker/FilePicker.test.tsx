@@ -1,4 +1,10 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { FilePicker } from "./FilePicker";
@@ -39,7 +45,12 @@ describe("FilePicker seam", () => {
     const onConfirm = vi.fn();
     const injected = source();
     render(
-      <FilePicker open source={injected} onConfirm={onConfirm} onClose={vi.fn()} />,
+      <FilePicker
+        open
+        source={injected}
+        onConfirm={onConfirm}
+        onClose={vi.fn()}
+      />,
     );
     const option = await screen.findByRole("option", { name: /alpha/ });
     expect(option.className).toContain("justify-start");
@@ -56,7 +67,12 @@ describe("FilePicker seam", () => {
   it("routes keyboard navigation to the confirm callback", async () => {
     const onConfirm = vi.fn();
     render(
-      <FilePicker open source={source()} onConfirm={onConfirm} onClose={vi.fn()} />,
+      <FilePicker
+        open
+        source={source()}
+        onConfirm={onConfirm}
+        onClose={vi.fn()}
+      />,
     );
     await screen.findByRole("option", { name: /alpha/ });
     await act(async () => {
@@ -76,7 +92,9 @@ describe("FilePicker seam", () => {
     );
     await screen.findByRole("option", { name: /alpha/ });
     await act(async () => {
-      fireEvent.change(screen.getByRole("combobox"), { target: { value: "new note" } });
+      fireEvent.change(screen.getByRole("combobox"), {
+        target: { value: "new note" },
+      });
     });
     expect(screen.queryByText(/Create new note:/)).toBeNull();
 
@@ -108,16 +126,32 @@ describe("FilePicker seam", () => {
       function (this: HTMLElement) {
         const key = this.getAttribute("data-reflow-key");
         if (key !== null) {
-          const match = /translateY\((-?[\d.]+)px\)/.exec(this.getAttribute("style") ?? "");
+          const match = /translateY\((-?[\d.]+)px\)/.exec(
+            this.getAttribute("style") ?? "",
+          );
           const top = match ? Number(match[1]) : 0;
           return {
-            x: 0, y: top, left: 0, top, right: 600, bottom: top + 46,
-            width: 600, height: 46, toJSON: () => ({}),
+            x: 0,
+            y: top,
+            left: 0,
+            top,
+            right: 600,
+            bottom: top + 46,
+            width: 600,
+            height: 46,
+            toJSON: () => ({}),
           } as DOMRect;
         }
         return {
-          x: 0, y: 0, left: 0, top: 0, right: 600, bottom: 360,
-          width: 600, height: 360, toJSON: () => ({}),
+          x: 0,
+          y: 0,
+          left: 0,
+          top: 0,
+          right: 600,
+          bottom: 360,
+          width: 600,
+          height: 360,
+          toJSON: () => ({}),
         } as DOMRect;
       },
     );
@@ -127,23 +161,36 @@ describe("FilePicker seam", () => {
     const injected = source({
       canCreate: true,
       recents: [alpha.id, beta.id],
-      query: vi.fn(async (text: string) => (text === "al" ? [beta, alpha] : [alpha, beta])),
+      query: vi.fn(async (text: string) =>
+        text === "al" ? [beta, alpha] : [alpha, beta],
+      ),
     });
-    render(<FilePicker open source={injected} onConfirm={vi.fn()} onClose={vi.fn()} />);
+    render(
+      <FilePicker
+        open
+        source={injected}
+        onConfirm={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
 
     await screen.findByRole("option", { name: /alpha/ });
     expect(animated).toEqual([]);
 
     // The first character swaps recents for ranked results; no beat is played.
     await act(async () => {
-      fireEvent.change(screen.getByRole("combobox"), { target: { value: "a" } });
+      fireEvent.change(screen.getByRole("combobox"), {
+        target: { value: "a" },
+      });
     });
     await screen.findByText(/Create new note:/);
     expect(animated).toEqual([]);
 
     // A later query re-ranks the rows, but the create row stays outside the list.
     await act(async () => {
-      fireEvent.change(screen.getByRole("combobox"), { target: { value: "al" } });
+      fireEvent.change(screen.getByRole("combobox"), {
+        target: { value: "al" },
+      });
     });
     await act(async () => {
       await Promise.resolve();
@@ -152,6 +199,54 @@ describe("FilePicker seam", () => {
     expect(animated).not.toContain("test-picker-create");
     const createRow = screen.getByText(/Create new note:/);
     expect(createRow.closest("[data-reflow-key]")).toBeNull();
+  });
+
+  it("renders a candidate's leading adornment before its title", async () => {
+    const injected = source({
+      query: vi.fn().mockResolvedValue([
+        {
+          id: "Projects.base",
+          title: "Projects",
+          badge: "BASE",
+          leading: <span data-testid="leaf-icon">icon</span>,
+        },
+      ]),
+    });
+    render(
+      <FilePicker
+        open
+        source={injected}
+        onConfirm={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    const option = await screen.findByRole("option", { name: /Projects/ });
+    expect(option.querySelector('[data-testid="leaf-icon"]')).not.toBeNull();
+    expect(option.textContent).toContain("BASE");
+  });
+
+  it("trusts the caller's canCreate even when a row title equals the query", async () => {
+    const injected = source({
+      canCreate: true,
+      query: vi
+        .fn()
+        .mockResolvedValue([
+          { id: "Projects.base", title: "Projects", badge: "BASE" },
+        ]),
+    });
+    render(
+      <FilePicker
+        open
+        source={injected}
+        onConfirm={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    await screen.findByRole("option", { name: /Projects/ });
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "projects" },
+    });
+    expect(await screen.findByText(/Create new note:/)).not.toBeNull();
   });
 
   it("reports filter changes without losing the typed query", async () => {

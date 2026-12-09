@@ -12,6 +12,8 @@ export interface PickerCandidate {
   trailing?: string;
   /** Match offsets into `title`, as emitted by the suggest matcher. */
   highlights?: readonly number[];
+  /** Optional leading adornment (e.g. a leaf icon) rendered before the title. */
+  leading?: ReactNode;
   /** Stacked rows put the subtitle below the title; default is one line. */
   stacked?: boolean;
 }

@@ -1,8 +1,20 @@
-const OFFICE_DOC_RE = /\.(docx|pptx|xlsx|odt)$/i;
+import { extensionOf } from "@workspace/utils";
 
-/** Short badge for document formats that are not notes. */
-export function getDocumentBadge(path: string): "PDF" | "DOC" | null {
-  if (/\.pdf$/i.test(path)) return "PDF";
-  if (OFFICE_DOC_RE.test(path)) return "DOC";
-  return null;
+const OFFICE_DOC_EXTENSIONS = new Set(["docx", "pptx", "xlsx", "odt"]);
+
+/**
+ * Short badge for a non-Markdown file: `BASE`/`CANVAS`/`PDF`/`DOC` for the
+ * built-in workbench and document formats, otherwise the uppercase extension
+ * (plugin leaves such as `.tldraw`). Markdown rows stay clean — no badge,
+ * including compound marker suffixes (`.kanban.md`, `.excalidraw.md`) whose
+ * `LeafIcon` already carries the distinction.
+ */
+export function getDocumentBadge(path: string): string | null {
+  const ext = extensionOf(path);
+  if (!ext || ext === "md" || ext === "markdown") return null;
+  if (ext === "base") return "BASE";
+  if (ext === "canvas") return "CANVAS";
+  if (ext === "pdf") return "PDF";
+  if (OFFICE_DOC_EXTENSIONS.has(ext)) return "DOC";
+  return ext.toUpperCase();
 }

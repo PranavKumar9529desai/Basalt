@@ -1,0 +1,53 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from "vitest";
+import {
+  ASSET_FORMATS,
+  LEAF_EXTENSIONS,
+  VAULT_COMPOUND_FORMATS,
+  extensionOf,
+  type VaultCapabilities,
+} from "@workspace/utils";
+import { viewRegistry } from "@workspace/views";
+// Side-effect import: the boot-time registration list.
+import "./registrations";
+
+function capabilitiesFor(extension: string): VaultCapabilities | undefined {
+  const lower = extension.toLowerCase();
+  const compound = VAULT_COMPOUND_FORMATS.find((row) => row.suffix === lower);
+  if (compound) return compound.capabilities;
+  return ASSET_FORMATS[extensionOf(`probe${lower}`)]?.capabilities;
+}
+
+describe("quick switcher registry coverage", () => {
+  it("every built-in leaf extension is registered and switcher-visible", () => {
+    const failures: string[] = [];
+    const leafExtensions = Object.values(LEAF_EXTENSIONS).flat();
+
+    for (const ext of leafExtensions) {
+      if (viewRegistry.viewTypeForPath(`probe${ext}`) === null) {
+        failures.push(`${ext}: no built-in view claims it in viewRegistry`);
+      }
+      const capabilities = capabilitiesFor(ext);
+      if (!capabilities) {
+        failures.push(`${ext}: missing from the generated vault format table`);
+      } else if (!capabilities.inSwitcher) {
+        failures.push(`${ext}: inSwitcher is false in the generated table`);
+      }
+    }
+
+    for (const view of viewRegistry.getAll()) {
+      if (view.pluginId !== undefined) continue;
+      for (const ext of view.extensions ?? []) {
+        if (!(leafExtensions as readonly string[]).includes(ext.toLowerCase()))
+          continue;
+        if (!capabilitiesFor(ext)?.inSwitcher) {
+          failures.push(
+            `${ext}: registered by ${view.type} but absent from switcher`,
+          );
+        }
+      }
+    }
+
+    expect(failures).toEqual([]);
+  });
+});

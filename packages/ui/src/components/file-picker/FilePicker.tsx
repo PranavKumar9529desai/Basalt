@@ -52,8 +52,11 @@ export function FilePicker({
   // untouched as soon as the caller starts typing.
   const displayResults = useMemo(() => {
     const recents = source.recents;
-    if (state.query.trim() || !recents || recents.length === 0) return state.results;
-    const byId = new Map(state.results.map((candidate) => [candidate.id, candidate]));
+    if (state.query.trim() || !recents || recents.length === 0)
+      return state.results;
+    const byId = new Map(
+      state.results.map((candidate) => [candidate.id, candidate]),
+    );
     const recentIds = new Set(recents);
     return [
       ...recents.map(
@@ -64,15 +67,10 @@ export function FilePicker({
     ];
   }, [state.query, state.results, source.recents]);
 
-  const canCreate = useMemo(() => {
-    const typed = state.query.trim().toLowerCase();
-    if (!source.canCreate || !typed) return false;
-    return !displayResults.some(
-      (candidate) =>
-        candidate.title.toLowerCase() === typed ||
-        candidate.id.toLowerCase() === typed,
-    );
-  }, [displayResults, source.canCreate, state.query]);
+  // The caller owns canonical create detection (`source.canCreate`): a
+  // same-stem non-Markdown row (e.g. `Projects.base`, titled `Projects`)
+  // does not suppress creation of the Markdown note the caller offers.
+  const canCreate = Boolean(source.canCreate && state.query.trim());
 
   const total = displayResults.length + (canCreate ? 1 : 0);
   const selectedIndex = Math.min(state.selectedIndex, Math.max(total - 1, 0));

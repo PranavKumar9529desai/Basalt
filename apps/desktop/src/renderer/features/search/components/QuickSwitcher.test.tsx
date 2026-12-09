@@ -281,4 +281,58 @@ describe("QuickSwitcher create row", () => {
     expect(screen.queryByText("Vault root")).not.toBeInTheDocument();
     expect(screen.getByText("projects/")).toBeInTheDocument();
   });
+
+  it("renders a leaf icon and BASE badge for a .base row, no badge for .md", () => {
+    useSearchStore.setState({
+      isSwitcherOpen: true,
+      switcherQuery: "",
+      switcherResults: [
+        {
+          path: "Projects.base",
+          title: "Projects.base",
+          score: 0,
+          indices: [],
+        },
+        { path: "Projects.md", title: "Projects", score: 0, indices: [] },
+      ],
+      switcherSelectedIndex: 0,
+    });
+    render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
+    const rows = screen.getAllByRole("option");
+    expect(rows[0]).toHaveTextContent("BASE");
+    expect(rows[0].querySelector("svg")).not.toBeNull();
+    expect(rows[1]).not.toHaveTextContent("BASE");
+    expect(rows[1].querySelector("svg")).not.toBeNull();
+  });
+
+  it("still offers create when only Projects.base shares the stem", () => {
+    useSearchStore.setState({
+      isSwitcherOpen: true,
+      switcherQuery: "Projects",
+      switcherResults: [
+        {
+          path: "Projects.base",
+          title: "Projects.base",
+          score: 0,
+          indices: [],
+        },
+      ],
+      switcherSelectedIndex: 0,
+    });
+    render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
+    expect(screen.getByText(/Create new note: Projects/)).toBeInTheDocument();
+  });
+
+  it("hides create when Projects.md already exists", () => {
+    useSearchStore.setState({
+      isSwitcherOpen: true,
+      switcherQuery: "Projects",
+      switcherResults: [
+        { path: "Projects.md", title: "Projects", score: 0, indices: [] },
+      ],
+      switcherSelectedIndex: 0,
+    });
+    render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
+    expect(screen.queryByText(/Create new note:/)).not.toBeInTheDocument();
+  });
 });
