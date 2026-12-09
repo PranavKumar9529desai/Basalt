@@ -7,8 +7,19 @@
  *   bun run agent:dev
  *   bun run agent:run scripts/agent/scenarios/bases-manual-order-shots.ts
  *
- * Requires an isolated agent dev instance (`bun run agent:dev`); fixtures are
- * seeded through `vault_fixture` and removed again at the end.
+ * Requires an isolated agent dev instance (`bun run agent:dev`); note
+ * fixtures are seeded through `vault_fixture`. Base documents (the tasks
+ * base here and the folder backing base below) arrive via direct writes
+ * into the instance vault copy for the `create_note` reason documented
+ * in `bases-editor-shots.ts`: `vault_fixture` seeds notes through
+ * `create_note`, which appends `.md` to any name not ending in `.md`, so
+ * the tool has no `.base` writing path. The writes target only
+ * `marker.vaultCopy/_agent_fixtures/` — the disposable copy the dev
+ * instance opened, created from the source vault at launch — and the
+ * `bases_state` payload waits in this scenario prove the instance serves
+ * each written document before captures. Cleanup runs through
+ * `vault_fixture`, whose `cleanup` action trashes the whole
+ * `_agent_fixtures/` folder, written base documents included.
  */
 import fs from "node:fs";
 import path from "node:path";
