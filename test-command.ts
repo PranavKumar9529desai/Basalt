@@ -25,7 +25,7 @@
  * one. Vitest project configuration stays an internal detail of this seam.
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -99,6 +99,11 @@ export interface RustCrate {
 
 export interface ImpactInputs {
   readonly testFiles?: readonly string[];
+  /** Executable entry files (e.g. shebang CLIs) whose import graph is
+   * noted, never fatal by itself: modules reached only through them are
+   * non-fatal. Pattern entrypoints (main, preload, routes, workers) are
+   * recognised without this list. */
+  readonly entryFiles?: readonly string[];
   readonly importsOf?: Readonly<Record<string, readonly string[]>>;
   /** Fixture/corpus paths or directories each suite's content references. */
   readonly referencesOf?: Readonly<Record<string, readonly string[]>>;
@@ -187,6 +192,27 @@ function baseOf(file: string): string {
   return file.slice(file.lastIndexOf("/") + 1);
 }
 
+/** Worker-role entries are loaded by URL, never imported by a suite. */
+function isWorkerEntryFile(file: string): boolean {
+  const stem = baseOf(file).replace(/\.[^.]+$/, "");
+  return /(?:^|[-_.])worker(?:[-_.]|$)/i.test(stem) || /worker$/i.test(stem);
+}
+
+/** Application and process entrypoints, reached by the runtime, not suites. */
+function isEntrypointFile(file: string): boolean {
+  const base = baseOf(file);
+  if (isWorkerEntryFile(file)) return true;
+  if (isTestSetupFile(file)) return true;
+  // Scenario scripts are path-invoked entries (the agent runner loads one
+  // by path at run time), never imported by a suite.
+  if (/(^|\/)scenarios\/[^/]+$/.test(file)) return true;
+  if (/^main\.(?:ts|tsx|mts|js|jsx|mjs|cjs)$/.test(base)) return true;
+  if (/(^|\/)src\/main\/index\.[^/]+$/.test(file)) return true;
+  if (/(^|\/)src\/preload\/index\.[^/]+$/.test(file)) return true;
+  if (/(^|\/)routes\/(?:index|__root)\.[^/]+$/.test(file)) return true;
+  return false;
+}
+
 /** Declarations, generated outputs and application entrypoints reach no
  * suite by design; they are noted in the summary, never unmapped-fatal. */
 function isNonFatalSourceFile(file: string): boolean {
@@ -194,11 +220,7 @@ function isNonFatalSourceFile(file: string): boolean {
   if (/\.d\.(?:ts|mts|cts)$/.test(base)) return true;
   if (/\.(?:gen|generated)\.[^/]+$/.test(base)) return true;
   if (/(^|\/)generated\//.test(file)) return true;
-  if (/^main\.(?:ts|tsx|mts|js|jsx|mjs|cjs)$/.test(base)) return true;
-  if (/(^|\/)src\/main\/index\.[^/]+$/.test(file)) return true;
-  if (/(^|\/)src\/preload\/index\.[^/]+$/.test(file)) return true;
-  if (/(^|\/)routes\/(?:index|__root)\.[^/]+$/.test(file)) return true;
-  return false;
+  return isEntrypointFile(file);
 }
 
 function isFixtureLike(file: string): boolean {
@@ -225,6 +247,11 @@ interface TsImpactContext {
   readonly reachableByTest: ReadonlyMap<string, ReadonlySet<string>>;
   readonly referencesByTest: ReadonlyMap<string, readonly string[]>;
   readonly deleted: ReadonlySet<string>;
+  /** Modules reachable only through entrypoint graphs: noted, never fatal. */
+  readonly entryReachable: ReadonlySet<string>;
+  /** Project prefixes that register at least one suite candidate. */
+  readonly candidateProjects: ReadonlySet<string>;
+  readonly entryFiles: ReadonlySet<string>;
 }
 
 /** TypeScript impact for one changed file: itself, colocated and import-
@@ -306,13 +333,42 @@ function classifyUnmapped(
   file: string,
   suites: ReadonlySet<string>,
   rustCrates: readonly string[] | undefined,
-  deleted: ReadonlySet<string>,
+  ctx: TsImpactContext,
 ): UnmappedClassification | undefined {
-  if (deleted.has(file) || suites.size > 0) return undefined;
+  if (ctx.deleted.has(file) || suites.size > 0) return undefined;
   if (rustCrates !== undefined)
     return rustCrates.length === 0 ? "fatal" : undefined;
   if (!isSourceFile(file)) return undefined;
-  return isNonFatalSourceFile(file) ? "non-fatal" : "fatal";
+  if (isNonFatalSourceFile(file)) return "non-fatal";
+  if (ctx.entryFiles.has(file)) return "non-fatal";
+  if (ctx.entryReachable.has(file)) return "non-fatal";
+  if (!ctx.candidateProjects.has(projectPrefixOf(file))) return "non-fatal";
+  return "fatal";
+}
+
+/** Transitive closure of the import graph rooted at entrypoint files. */
+function computeEntryReachable(
+  importsOf: ReadonlyMap<string, readonly string[]>,
+  declaredEntries: ReadonlySet<string>,
+): ReadonlySet<string> {
+  const seen = new Set<string>();
+  const queue: string[] = [];
+  for (const file of importsOf.keys()) {
+    if (isEntrypointFile(file) || declaredEntries.has(file)) queue.push(file);
+  }
+  for (const file of declaredEntries) {
+    if (importsOf.has(file)) queue.push(file);
+  }
+  while (queue.length > 0) {
+    const current = queue.pop() ?? "";
+    for (const next of importsOf.get(current) ?? []) {
+      if (!seen.has(next)) {
+        seen.add(next);
+        queue.push(next);
+      }
+    }
+  }
+  return seen;
 }
 
 interface NormalizedImpactInputs {
@@ -321,6 +377,7 @@ interface NormalizedImpactInputs {
   readonly referencesByTest: ReadonlyMap<string, readonly string[]>;
   readonly deleted: ReadonlySet<string>;
   readonly candidates: ReadonlySet<string>;
+  readonly entryFiles: ReadonlySet<string>;
 }
 
 /** Normalize changed paths and injected graphs into one sorted shape. */
@@ -356,7 +413,10 @@ function normalizeImpactInputs(
     if (TEST_FILE_PATTERN.test(file) && !deleted.has(file))
       candidates.add(file);
   }
-  return { changed, importsOf, referencesByTest, deleted, candidates };
+  const entryFiles = new Set(
+    (inputs.entryFiles ?? []).map(normalizeRepoPath).filter(Boolean),
+  );
+  return { changed, importsOf, referencesByTest, deleted, candidates, entryFiles };
 }
 
 /** Transitive import reachability per candidate suite. */
@@ -427,12 +487,7 @@ function collectChangedImpacts(
       rustImpacts.push({ changedFile: file, crates: rustCrates });
       for (const crate of rustCrates) rustSelected.add(crate);
     }
-    const classification = classifyUnmapped(
-      file,
-      suites,
-      rustCrates,
-      tsCtx.deleted,
-    );
+    const classification = classifyUnmapped(file, suites, rustCrates, tsCtx);
     if (classification === "fatal") unmappedSourceFiles.push(file);
     else if (classification === "non-fatal") nonFatalSourceFiles.push(file);
     if (suites.size > 0) {
@@ -461,7 +516,7 @@ export function selectImpactedSuites(
   changedFiles: readonly string[],
   inputs: ImpactInputs = {},
 ): ImpactSelection {
-  const { changed, importsOf, referencesByTest, deleted, candidates } =
+  const { changed, importsOf, referencesByTest, deleted, candidates, entryFiles } =
     normalizeImpactInputs(changedFiles, inputs);
   const reachableByTest = computeReachableByTest(candidates, importsOf);
   const { crates, directDependents } = expandRustCrates(inputs.crates);
@@ -470,6 +525,9 @@ export function selectImpactedSuites(
     reachableByTest,
     referencesByTest,
     deleted,
+    entryReachable: computeEntryReachable(importsOf, entryFiles),
+    candidateProjects: new Set([...candidates].map(projectPrefixOf)),
+    entryFiles,
   };
   return collectChangedImpacts(changed, tsCtx, crates, directDependents);
 }
@@ -570,37 +628,81 @@ export function resolveAffectedSelection(
 
 interface PackageIndex {
   readonly byName: ReadonlyMap<string, string>;
+  readonly exportsByDir: ReadonlyMap<string, Readonly<Record<string, unknown>>>;
   readonly dirs: ReadonlySet<string>;
+  /** Package names, longest first, for prefix matching a specifier. */
+  readonly names: readonly string[];
 }
 
-function packageIndex(): PackageIndex {
+function packageIndex(allFiles: readonly string[]): PackageIndex {
   const byName = new Map<string, string>();
+  const exportsByDir = new Map<string, Record<string, unknown>>();
   const dirs = new Set<string>();
-  for (const parent of ["packages", "apps"]) {
-    let entries: string[] = [];
+  for (const file of allFiles) {
+    if (baseOf(file) !== "package.json") continue;
+    const dir = dirOf(file);
+    if (!dir || dir.includes("node_modules/")) continue;
+    dirs.add(dir);
     try {
-      entries = readdirSync(join(ROOT, parent), { withFileTypes: true })
-        .filter((entry) => entry.isDirectory())
-        .map((entry) => entry.name);
+      const parsed: unknown = JSON.parse(
+        readFileSync(join(ROOT, file), "utf8"),
+      );
+      if (!isRecord(parsed) || typeof parsed.name !== "string") continue;
+      byName.set(parsed.name, dir);
+      if (isRecord(parsed.exports)) exportsByDir.set(dir, parsed.exports);
     } catch {
-      entries = [];
-    }
-    for (const entry of entries) {
-      const dir = `${parent}/${entry}`;
-      dirs.add(dir);
-      try {
-        const parsed: unknown = JSON.parse(
-          readFileSync(join(ROOT, dir, "package.json"), "utf8"),
-        );
-        if (isRecord(parsed) && typeof parsed.name === "string") {
-          byName.set(parsed.name, dir);
-        }
-      } catch {
-        // A directory without a manifest is not a resolvable package.
-      }
+      // A directory without a manifest is not a resolvable package.
     }
   }
-  return { byName, dirs };
+  const names = [...byName.keys()].sort((a, b) => b.length - a.length);
+  return { byName, exportsByDir, dirs, names };
+}
+
+/** An exports target may be a string, a condition map, or a fallback list. */
+function exportsTarget(value: unknown): string | undefined {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) {
+    for (const entry of value) {
+      const target = exportsTarget(entry);
+      if (target) return target;
+    }
+    return undefined;
+  }
+  if (isRecord(value)) {
+    for (const key of ["bun", "node", "import", "default", "types", "require"]) {
+      if (key in value) {
+        const target = exportsTarget(value[key]);
+        if (target) return target;
+      }
+    }
+    for (const entry of Object.values(value)) {
+      const target = exportsTarget(entry);
+      if (target) return target;
+    }
+  }
+  return undefined;
+}
+
+function exportsBaseFor(
+  dir: string,
+  rest: string,
+  packages: PackageIndex,
+): string | undefined {
+  const exportsMap = packages.exportsByDir.get(dir);
+  if (!exportsMap) return undefined;
+  const key = rest ? `./${rest}` : ".";
+  const direct = exportsTarget(exportsMap[key]);
+  if (direct) return normalizeRepoPath(`${dir}/${direct}`);
+  for (const [pattern, value] of Object.entries(exportsMap)) {
+    const star = pattern.indexOf("*");
+    if (star < 0 || !key.startsWith(pattern.slice(0, star))) continue;
+    const suffix = pattern.slice(star + 1);
+    if (suffix && !key.endsWith(suffix)) continue;
+    const captured = key.slice(star, suffix ? -suffix.length : undefined);
+    const target = exportsTarget(value)?.replace("*", captured);
+    if (target) return normalizeRepoPath(`${dir}/${target}`);
+  }
+  return undefined;
 }
 
 function owningPackageDir(file: string, dirs: ReadonlySet<string>): string {
@@ -613,12 +715,14 @@ function owningPackageDir(file: string, dirs: ReadonlySet<string>): string {
 }
 
 function resolveCandidates(base: string): string[] {
-  const candidates: string[] = [];
-  if (SOURCE_FILE_PATTERN.test(base)) {
-    candidates.push(base);
-    if (base.endsWith(".js")) candidates.push(`${base.slice(0, -3)}.ts`);
-    if (base.endsWith(".mjs")) candidates.push(`${base.slice(0, -4)}.mts`);
-    if (base.endsWith(".cjs")) candidates.push(`${base.slice(0, -4)}.cts`);
+  const candidates: string[] = SOURCE_FILE_PATTERN.test(base) ? [base] : [];
+  // A .js/.jsx/.mjs/.cjs specifier names its TS-family source under
+  // bundler resolution (and a built .cjs entry its .ts source).
+  const jsLike = /\.(?:mjs|cjs|js|jsx)$/.exec(base);
+  if (jsLike) {
+    const stem = base.slice(0, -jsLike[0].length);
+    for (const ext of RESOLVE_EXTENSIONS) candidates.push(`${stem}${ext}`);
+    candidates.push(`${stem}.d.ts`);
   }
   for (const ext of RESOLVE_EXTENSIONS) candidates.push(`${base}${ext}`);
   for (const ext of RESOLVE_EXTENSIONS) {
@@ -632,29 +736,36 @@ function resolveSpecifier(
   specifier: string,
   packages: PackageIndex,
 ): string | undefined {
+  const clean = specifier.split(/[?#]/)[0] ?? "";
+  if (!clean) return undefined;
   let bases: string[] = [];
-  if (specifier.startsWith("./") || specifier.startsWith("../")) {
-    bases = [normalizeRepoPath(`${dirOf(importer)}/${specifier}`)];
-  } else if (specifier.startsWith("@workspace/")) {
-    const segments = specifier.split("/");
-    const dir = packages.byName.get(segments.slice(0, 2).join("/"));
-    if (!dir) return undefined;
-    const rest = segments.slice(2).join("/");
-    bases = rest
-      ? [`${dir}/src/${rest}`, `${dir}/${rest}`]
-      : [`${dir}/src/index`, `${dir}/index`, `${dir}/src`];
-  } else if (specifier.startsWith("~/")) {
+  if (clean.startsWith("./") || clean.startsWith("../")) {
+    bases = [normalizeRepoPath(`${dirOf(importer)}/${clean}`)];
+  } else if (clean.startsWith("~/")) {
     const root = owningPackageDir(importer, packages.dirs);
     if (!root) return undefined;
-    const rest = specifier.slice(2);
+    const rest = clean.slice(2);
     bases = [`${root}/src/${rest}`, `${root}/${rest}`];
-  } else if (
-    specifier.startsWith("@/") &&
-    importer.startsWith("apps/desktop/")
-  ) {
-    bases = [`apps/desktop/src/${specifier.slice(2)}`];
+  } else if (clean.startsWith("@/") && importer.startsWith("apps/desktop/")) {
+    bases = [`apps/desktop/src/${clean.slice(2)}`];
   } else {
-    return undefined;
+    const name = packages.names.find(
+      (entry) => clean === entry || clean.startsWith(entry + "/"),
+    );
+    const dir = name ? packages.byName.get(name) : undefined;
+    if (!dir) {
+      if (!clean.includes("/")) return undefined;
+      bases = [normalizeRepoPath(clean)];
+    } else {
+      const rest = clean.slice(name.length).replace(/^\//, "");
+      const exported = exportsBaseFor(dir, rest, packages);
+      if (exported) bases.push(exported);
+      bases.push(
+        ...(rest
+          ? [`${dir}/src/${rest}`, `${dir}/${rest}`]
+          : [`${dir}/src/index`, `${dir}/index`, `${dir}/src`]),
+      );
+    }
   }
   for (const base of bases) {
     for (const candidate of resolveCandidates(normalizeRepoPath(base))) {
@@ -718,6 +829,22 @@ let cachedDefaultInputs: ImpactInputs | undefined;
  * a fixture directory reference covers every file changed under it. */
 const QUOTED_TOKEN_PATTERN = /["'`]([^"'`\n]+)["'`]/g;
 
+/** Quoted relative source paths: worker URLs, process-fork entries, joins. */
+const QUOTED_RELATIVE_PATH_PATTERN = /["'](\.\.?\/[^"'\n]+\.[a-z0-9]+)["']/g;
+
+function hasShebang(file: string): boolean {
+  let fd = -1;
+  try {
+    fd = openSync(join(ROOT, file), "r");
+    const buf = Buffer.alloc(2);
+    return readSync(fd, buf, 0, 2, 0) === 2 && buf.toString() === "#!";
+  } catch {
+    return false;
+  } finally {
+    if (fd >= 0) closeSync(fd);
+  }
+}
+
 function fixtureReferencesOf(
   testFile: string,
   text: string,
@@ -741,6 +868,85 @@ function fixtureReferencesOf(
   return [...refs].sort();
 }
 
+/** Source paths a manifest script or workflow invokes directly by path:
+ * those files are entries even without a shebang or pattern name. */
+/** Vite HTML entries: a script tag's src names its entry module. */
+function htmlEntryFiles(
+  allFiles: readonly string[],
+  allFileSet: ReadonlySet<string>,
+): string[] {
+  const found = new Set<string>();
+  for (const file of allFiles) {
+    if (!file.endsWith(".html")) continue;
+    let text: string;
+    try {
+      text = readFileSync(join(ROOT, file), "utf8");
+    } catch {
+      continue;
+    }
+    for (const match of text.matchAll(/<script[^>]+src=["']([^"']+)["']/g)) {
+      const token = (match[1] ?? "").split(/[?#]/)[0]?.replace(/^\//, "");
+      if (!token) continue;
+      const prefixes = ["", dirOf(file)];
+      let dir = dirOf(file);
+      while (dir) {
+        dir = dirOf(dir);
+        prefixes.push(dir);
+      }
+      for (const prefix of prefixes) {
+        const candidate = normalizeRepoPath(`${prefix}/${token}`);
+        if (allFileSet.has(candidate) && SOURCE_FILE_PATTERN.test(candidate))
+          found.add(candidate);
+      }
+    }
+  }
+  return [...found];
+}
+
+function declaredEntryFiles(
+  allFiles: readonly string[],
+  allFileSet: ReadonlySet<string>,
+): string[] {
+  const found = new Set<string>();
+  const tokenPattern = /[\w./-]+\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)/g;
+  const collect = (text: string, relativeTo: string): void => {
+    for (const match of text.matchAll(tokenPattern)) {
+      const token = match[0];
+      for (const candidate of [
+        normalizeRepoPath(token),
+        normalizeRepoPath(`${relativeTo}/${token}`),
+      ]) {
+        if (allFileSet.has(candidate) && SOURCE_FILE_PATTERN.test(candidate))
+          found.add(candidate);
+      }
+    }
+  };
+  for (const file of allFiles) {
+    const isManifest = baseOf(file) === "package.json";
+    const isWorkflow =
+      file.startsWith(".github/workflows/") && /\.ya?ml$/.test(file);
+    if (!isManifest && !isWorkflow) continue;
+    let text: string;
+    try {
+      text = readFileSync(join(ROOT, file), "utf8");
+    } catch {
+      continue;
+    }
+    if (isManifest) {
+      try {
+        const parsed: unknown = JSON.parse(text);
+        if (isRecord(parsed) && isRecord(parsed.scripts))
+          collect(Object.values(parsed.scripts).join("\n"), dirOf(file));
+      } catch {
+        // A malformed manifest declares no entries.
+      }
+    } else {
+      collect(text, "");
+    }
+  }
+  return [...found].sort();
+}
+
 function defaultImpactInputs(): ImpactInputs {
   if (cachedDefaultInputs) return cachedDefaultInputs;
   const allFiles = defaultGit([
@@ -762,11 +968,22 @@ function defaultImpactInputs(): ImpactInputs {
     }
   }
   const testFiles = allFiles.filter((file) => TEST_FILE_PATTERN.test(file));
-  const packages = packageIndex();
+  const packages = packageIndex(allFiles);
+  const entryFiles = [
+    ...new Set([
+      ...allFiles.filter(
+        (file) =>
+          SOURCE_FILE_PATTERN.test(file) &&
+          (isEntrypointFile(file) || hasShebang(file)),
+      ),
+      ...declaredEntryFiles(allFiles, allFileSet),
+      ...htmlEntryFiles(allFiles, allFileSet),
+    ]),
+  ].sort();
   const importsOf: Record<string, string[]> = {};
   const referencesOf: Record<string, string[]> = {};
   const visited = new Set<string>();
-  const queue = [...testFiles];
+  const queue = [...testFiles, ...entryFiles];
   while (queue.length > 0) {
     const file = queue.pop() ?? "";
     if (!file || visited.has(file)) continue;
@@ -784,6 +1001,12 @@ function defaultImpactInputs(): ImpactInputs {
       const target = resolveSpecifier(file, specifier, packages);
       if (target) resolved.add(target);
     }
+    for (const match of text.matchAll(QUOTED_RELATIVE_PATH_PATTERN)) {
+      const specifier = match[1];
+      if (!specifier) continue;
+      const target = resolveSpecifier(file, specifier, packages);
+      if (target && SOURCE_FILE_PATTERN.test(target)) resolved.add(target);
+    }
     importsOf[file] = [...resolved];
     if (TEST_FILE_PATTERN.test(file)) {
       const refs = fixtureReferencesOf(file, text, allFileSet, allDirs);
@@ -796,6 +1019,7 @@ function defaultImpactInputs(): ImpactInputs {
   }
   cachedDefaultInputs = {
     testFiles,
+    entryFiles,
     importsOf,
     referencesOf,
     crates: defaultRustCrates(),
