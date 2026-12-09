@@ -42,6 +42,7 @@ export const DIAGNOSTICS = {
 } as const;
 
 export const BOUNDED_COMMAND = "bun run test:bounded";
+export const INTEGRATION_REF = "feat/test-infra-programme";
 export const FULL_OPT_IN = "--opt-in";
 export const FULL_OPT_IN_ENV = "BASALT_FULL_SUITE_OPT_IN";
 
@@ -83,9 +84,17 @@ export type GitQuery = (args: string[]) => string;
 const defaultGit: GitQuery = (args) =>
   execFileSync("git", args, { cwd: ROOT, encoding: "utf8" });
 
+export interface RustCrate {
+  readonly name: string;
+  readonly dir: string;
+  readonly dependencies?: readonly string[];
+}
+
 export interface ImpactInputs {
   readonly testFiles?: readonly string[];
   readonly importsOf?: Readonly<Record<string, readonly string[]>>;
+  readonly crates?: readonly RustCrate[];
+  readonly deletedFiles?: readonly string[];
 }
 
 export interface ChangedImpact {
@@ -93,15 +102,26 @@ export interface ChangedImpact {
   readonly suites: readonly string[];
 }
 
+export interface RustImpact {
+  readonly changedFile: string;
+  readonly crates: readonly string[];
+}
+
 export interface ImpactSelection {
   readonly selected: readonly string[];
+  readonly rustCrates: readonly string[];
   readonly unmappedSourceFiles: readonly string[];
   readonly impacts: readonly ChangedImpact[];
+  readonly rustImpacts: readonly RustImpact[];
 }
 
 export interface AffectedSelection extends ImpactSelection {
   readonly changedFiles: readonly string[];
-  readonly wholeTree: boolean;
+  readonly deletedFiles: readonly string[];
+}
+
+export interface AffectedOptions {
+  readonly integrationRef?: string;
 }
 
 const SOURCE_FILE_PATTERN = /\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
@@ -126,6 +146,12 @@ function normalizeRepoPath(file: string): string {
     else parts.push(part);
   }
   return parts.join("/");
+}
+
+function isRustFile(file: string): boolean {
+  return (
+    file.endsWith(".rs") || file === "Cargo.toml" || file.endsWith("/Cargo.toml")
+  );
 }
 
 function isSourceFile(file: string): boolean {
@@ -165,13 +191,18 @@ export function selectImpactedSuites(
   for (const [file, imports] of Object.entries(inputs.importsOf ?? {})) {
     importsOf.set(normalizeRepoPath(file), imports.map(normalizeRepoPath));
   }
+  const deleted = new Set(
+    (inputs.deletedFiles ?? []).map(normalizeRepoPath).filter(Boolean),
+  );
   const candidates = new Set<string>();
   for (const file of inputs.testFiles ?? []) {
     const normalized = normalizeRepoPath(file);
-    if (TEST_FILE_PATTERN.test(normalized)) candidates.add(normalized);
+    if (TEST_FILE_PATTERN.test(normalized) && !deleted.has(normalized)) {
+      candidates.add(normalized);
+    }
   }
   for (const file of [...importsOf.keys(), ...changed]) {
-    if (TEST_FILE_PATTERN.test(file)) candidates.add(file);
+    if (TEST_FILE_PATTERN.test(file) && !deleted.has(file)) candidates.add(file);
   }
   const reachableByTest = new Map<string, Set<string>>();
   for (const test of candidates) {
@@ -185,12 +216,31 @@ export function selectImpactedSuites(
     }
     reachableByTest.set(test, seen);
   }
+  const crates = (inputs.crates ?? [])
+    .map((crate) => ({
+      name: crate.name.trim(),
+      dir: normalizeRepoPath(crate.dir),
+      dependencies: (crate.dependencies ?? []).map((name) => name.trim()),
+    }))
+    .filter((crate) => crate.name.length > 0);
+  const directDependents = new Map<string, Set<string>>();
+  for (const crate of crates) {
+    for (const dependency of crate.dependencies) {
+      const dependents = directDependents.get(dependency) ?? new Set<string>();
+      dependents.add(crate.name);
+      directDependents.set(dependency, dependents);
+    }
+  }
+  const rustImpacts: RustImpact[] = [];
+  const rustSelected = new Set<string>();
   const impacts: ChangedImpact[] = [];
   const unmappedSourceFiles: string[] = [];
   const selected = new Set<string>();
   for (const file of changed) {
     const suites = new Set<string>();
-    if (TEST_FILE_PATTERN.test(file)) {
+    if (deleted.has(file) && TEST_FILE_PATTERN.test(file)) {
+      continue;
+    } else if (TEST_FILE_PATTERN.test(file)) {
       suites.add(file);
     } else if (isSourceFile(file)) {
       const stem = stemOf(file);
@@ -205,6 +255,25 @@ export function selectImpactedSuites(
         if (reachable.has(file)) suites.add(test);
       }
       if (suites.size === 0) unmappedSourceFiles.push(file);
+    } else if (isRustFile(file)) {
+      let owning: { name: string; dir: string } | undefined;
+      for (const crate of crates) {
+        if (!crate.dir) continue;
+        if (file === crate.dir || file.startsWith(`${crate.dir}/`)) {
+          if (!owning || crate.dir.length > owning.dir.length) owning = crate;
+        }
+      }
+      if (!owning) {
+        unmappedSourceFiles.push(file);
+      } else {
+        const impacted = new Set<string>([
+          owning.name,
+          ...(directDependents.get(owning.name) ?? []),
+        ]);
+        const sorted = [...impacted].sort();
+        rustImpacts.push({ changedFile: file, crates: sorted });
+        for (const crate of sorted) rustSelected.add(crate);
+      }
     }
     if (suites.size > 0) {
       const sorted = [...suites].sort();
@@ -214,60 +283,98 @@ export function selectImpactedSuites(
   }
   return {
     selected: [...selected].sort(),
+    rustCrates: [...rustSelected].sort(),
     unmappedSourceFiles: unmappedSourceFiles.sort(),
     impacts,
+    rustImpacts,
   };
 }
 
 /**
  * The pre-push selector: one line per pushed ref is `<local ref> <local sha>
- * <remote ref> <remote sha>`; a new branch selects its whole tree, otherwise
- * only added/copied/modified/renamed files. Impacted suites are then derived
- * from the changed set. Callers may inject `git` and the import graph.
+ * <remote ref> <remote sha>`. An existing range diffs remote..local; a new
+ * branch (all-zero remote sha) diffs merge-base(integration tip, local)..local
+ * instead of the whole tree. Renames and copies resolve to the new path,
+ * deletions stay in the changed set tagged as deleted: a deleted suite never
+ * selects itself, a deleted source still maps to surviving impacted suites.
+ * Callers may inject `git`, the import graph and the integration ref.
  */
 export function resolveAffectedSelection(
   pushInput: string,
   git: GitQuery = defaultGit,
   inputs?: ImpactInputs,
+  options: AffectedOptions = {},
 ): AffectedSelection {
   const changed = new Set<string>();
-  let wholeTree = false;
+  const deleted = new Set<string>();
   for (const line of pushInput.split("\n")) {
     const fields = line.trim().split(/\s+/);
     if (fields.length < 4) continue;
     const localSha = fields[1];
     const remoteSha = fields[3];
     if (!localSha) continue;
-    const isWholeTree = /^0+$/.test(remoteSha ?? "");
-    wholeTree ||= isWholeTree;
-    const files = isWholeTree
-      ? git(["ls-tree", "-r", "--name-only", localSha])
-      : git([
-          "diff",
-          "--name-only",
-          "--diff-filter=ACMR",
-          remoteSha ?? "",
-          localSha,
-        ]);
-    for (const file of files.split("\n")) {
-      const normalized = normalizeRepoPath(file.trim());
-      if (normalized) changed.add(normalized);
+    let base = remoteSha ?? "";
+    if (/^0+$/.test(base)) {
+      const ref = options.integrationRef ?? INTEGRATION_REF;
+      base =
+        git(["merge-base", ref, localSha]).trim().split(/\s+/)[0] ?? "";
+      if (!base) {
+        throw new Error(
+          `no merge-base between ${ref} and ${localSha} for new branch`,
+        );
+      }
+    }
+    const files = git([
+      "diff",
+      "--name-status",
+      "-M",
+      "--diff-filter=ACMRD",
+      base,
+      localSha,
+    ]);
+    for (const raw of files.split("\n")) {
+      const trimmed = raw.trim();
+      if (!trimmed) continue;
+      const parts = trimmed.split("\t");
+      const status = parts[0] ?? "";
+      if (parts.length >= 2 && /^[A-Z]\d*$/.test(status)) {
+        const kind = status.charAt(0);
+        if (kind === "D") {
+          const gone = normalizeRepoPath(parts[1] ?? "");
+          if (gone) {
+            changed.add(gone);
+            deleted.add(gone);
+          }
+        } else if (kind === "R" || kind === "C") {
+          const surviving = normalizeRepoPath(parts[2] ?? "");
+          if (surviving) changed.add(surviving);
+        } else {
+          const surviving = normalizeRepoPath(parts[1] ?? "");
+          if (surviving) changed.add(surviving);
+        }
+      } else {
+        const surviving = normalizeRepoPath(trimmed);
+        if (surviving) changed.add(surviving);
+      }
     }
   }
   const changedFiles = [...changed].sort();
-  const selection = selectImpactedSuites(
-    changedFiles,
-    inputs ?? defaultImpactInputs(),
-  );
-  return { ...selection, changedFiles, wholeTree };
+  const deletedFiles = [...deleted].sort();
+  const baseInputs = inputs ?? defaultImpactInputs();
+  const selection = selectImpactedSuites(changedFiles, {
+    ...baseInputs,
+    deletedFiles: [...new Set([...(baseInputs.deletedFiles ?? []), ...deletedFiles])],
+  });
+  return { ...selection, changedFiles, deletedFiles };
 }
 
 export function selectAffectedTestFiles(
   pushInput: string,
   git: GitQuery = defaultGit,
   inputs?: ImpactInputs,
+  options: AffectedOptions = {},
 ): string[] {
-  return [...resolveAffectedSelection(pushInput, git, inputs).selected];
+  return [...resolveAffectedSelection(pushInput, git, inputs, options).selected];
 }
 
 interface PackageIndex {
@@ -366,6 +473,53 @@ function resolveSpecifier(
   return undefined;
 }
 
+function parseCrateManifest(text: string): {
+  name: string;
+  dependencies: string[];
+} | null {
+  const name = /^\[package\][\s\S]*?^name\s*=\s*"([^"]+)"/m.exec(text)?.[1];
+  if (!name) return null;
+  const dependencies: string[] = [];
+  let inDependencies = false;
+  for (const line of text.split("\n")) {
+    const header = /^\[([^\]]+)\]/.exec(line.trim())?.[1] ?? "";
+    if (header) inDependencies = header.endsWith("dependencies");
+    if (!inDependencies) continue;
+    const dependency =
+      /^"?([A-Za-z0-9_-]+)"?\s*=\s*\{[^}]*\bpath\s*=/.exec(line.trim())?.[1];
+    if (dependency) dependencies.push(dependency);
+  }
+  return { name, dependencies };
+}
+
+/** Real-tree adapter: workspace members and their path dependencies. */
+function defaultRustCrates(): RustCrate[] {
+  let membersText = "";
+  try {
+    membersText = readFileSync(join(ROOT, "Cargo.toml"), "utf8");
+  } catch {
+    return [];
+  }
+  const membersBlock = /members\s*=\s*\[([\s\S]*?)\]/.exec(membersText)?.[1] ?? "";
+  const crates: RustCrate[] = [];
+  for (const match of membersBlock.matchAll(/"([^"]+)"/g)) {
+    const dir = match[1];
+    if (!dir) continue;
+    let parsed: { name: string; dependencies: string[] } | null = null;
+    try {
+      parsed = parseCrateManifest(
+        readFileSync(join(ROOT, dir, "Cargo.toml"), "utf8"),
+      );
+    } catch {
+      parsed = null;
+    }
+    if (parsed) {
+      crates.push({ name: parsed.name, dir, dependencies: parsed.dependencies });
+    }
+  }
+  return crates.sort((a, b) => a.dir.localeCompare(b.dir));
+}
+
 let cachedDefaultInputs: ImpactInputs | undefined;
 
 /** Real-tree adapter: inventory from git, import graph parsed from sources. */
@@ -408,7 +562,7 @@ function defaultImpactInputs(): ImpactInputs {
       }
     }
   }
-  cachedDefaultInputs = { testFiles, importsOf };
+  cachedDefaultInputs = { testFiles, importsOf, crates: defaultRustCrates() };
   return cachedDefaultInputs;
 }
 /** CI or the single named opt-in admits the full form; nothing else does. */
@@ -497,30 +651,19 @@ export interface InvocationResult {
 }
 
 /** Spawn one fail-fast run, then persist its log and duration summary. */
-export function invoke(options: InvocationOptions): InvocationResult {
+function executeRun(options: {
+  readonly form: string;
+  readonly command: string;
+  readonly args: readonly string[];
+  readonly env: NodeJS.ProcessEnv;
+  readonly timeoutMs: number;
+  readonly logDir: string;
+}): InvocationResult {
   const jsonPath = join(options.logDir, RAW_RESULTS_FILE);
   mkdirSync(options.logDir, { recursive: true });
   if (existsSync(jsonPath)) rmSync(jsonPath);
 
-  const reporterFlags = [
-    "--reporter=default",
-    "--reporter=json",
-    `--outputFile.json=${jsonPath}`,
-  ];
-  const command = options.runner ?? "bash";
-  const args = options.runner
-    ? [...options.args]
-    : [
-        join(ROOT, "scripts", "with-limits.sh"),
-        "light",
-        "bunx",
-        "vitest",
-        "run",
-        ...options.args,
-        ...reporterFlags,
-      ];
-
-  const result = spawnSync(command, args, {
+  const result = spawnSync(options.command, options.args, {
     cwd: ROOT,
     env: { ...options.env, BASALT_TEST_JSON_OUT: jsonPath },
     encoding: "utf8",
@@ -566,6 +709,62 @@ export function invoke(options: InvocationOptions): InvocationResult {
   return { status, diagnostic, logPath, summaryPath };
 }
 
+/** Run the JavaScript suites through vitest under the bounded limits. */
+export function invoke(options: InvocationOptions): InvocationResult {
+  const jsonPath = join(options.logDir, RAW_RESULTS_FILE);
+  const reporterFlags = [
+    "--reporter=default",
+    "--reporter=json",
+    `--outputFile.json=${jsonPath}`,
+  ];
+  return executeRun({
+    form: options.form,
+    command: options.runner ?? "bash",
+    args: options.runner
+      ? [...options.args]
+      : [
+          join(ROOT, "scripts", "with-limits.sh"),
+          "light",
+          "bunx",
+          "vitest",
+          "run",
+          ...options.args,
+          ...reporterFlags,
+        ],
+    env: options.env,
+    timeoutMs: options.timeoutMs,
+    logDir: options.logDir,
+  });
+}
+
+export interface RustInvocationOptions {
+  readonly crates: readonly string[];
+  readonly env: NodeJS.ProcessEnv;
+  readonly timeoutMs: number;
+  readonly logDir: string;
+  readonly runner?: string;
+}
+
+/** Run Rust suites scoped to the impacted crates under the same bounded limits. */
+export function invokeRustCrates(
+  options: RustInvocationOptions,
+): InvocationResult {
+  const cargoArgs = [
+    "test",
+    ...options.crates.flatMap((crate) => ["-p", crate]),
+  ];
+  return executeRun({
+    form: "affected",
+    command: options.runner ?? "bash",
+    args: options.runner
+      ? cargoArgs
+      : [join(ROOT, "scripts", "with-limits.sh"), "light", "cargo", ...cargoArgs],
+    env: options.env,
+    timeoutMs: options.timeoutMs,
+    logDir: options.logDir,
+  });
+}
+
 interface ParsedFlags {
   readonly optIn: boolean;
   readonly logDir?: string;
@@ -606,6 +805,7 @@ function parseFlags(rest: readonly string[]): ParsedFlags {
 export interface MainDeps {
   readonly git?: GitQuery;
   readonly impactInputs?: ImpactInputs;
+  readonly integrationRef?: string;
 }
 
 export function main(
@@ -644,19 +844,21 @@ export function main(
 
   let runForm: "bounded" | "full" | "project";
   let args: string[];
+  let rustCrates: readonly string[] = [];
   if (form === "affected") {
     const selection = resolveAffectedSelection(
       readFileSync(0, "utf8"),
       deps.git,
       deps.impactInputs,
+      { integrationRef: deps.integrationRef },
     );
-    if (!selection.wholeTree && selection.unmappedSourceFiles.length > 0) {
+    if (selection.unmappedSourceFiles.length > 0) {
       return fail(
         DIAGNOSTICS.UNMAPPED_SOURCE_FILE,
         `no impacted suites for changed source: ${selection.unmappedSourceFiles.join(", ")}`,
       );
     }
-    if (selection.selected.length === 0) {
+    if (selection.selected.length === 0 && selection.rustCrates.length === 0) {
       process.stdout.write(
         `[test-command] ${DIAGNOSTICS.NO_IMPACTED_SUITES} no impacted suites selected\n`,
       );
@@ -667,7 +869,13 @@ export function main(
         `[test-command] impact ${impact.changedFile} -> ${impact.suites.join(", ")}\n`,
       );
     }
+    for (const impact of selection.rustImpacts) {
+      process.stdout.write(
+        `[test-command] impact ${impact.changedFile} -> rust:${impact.crates.join(", rust:")}\n`,
+      );
+    }
     args = [...selection.selected];
+    rustCrates = selection.rustCrates;
     runForm = "bounded";
   } else if (form === "project") {
     const selector = PROJECT_SELECTORS.find(
@@ -686,7 +894,7 @@ export function main(
     runForm = form;
   }
 
-  if (runForm === "bounded" && args.length === 0) {
+  if (runForm === "bounded" && args.length === 0 && rustCrates.length === 0) {
     process.stderr.write(
       `[test-command] ${DIAGNOSTICS.NO_TEST_FILES} no test files selected; nothing to run\n`,
     );
@@ -704,18 +912,35 @@ export function main(
   const logDir = flags.logDir ?? env.BASALT_TEST_LOG_DIR ?? DEFAULT_LOG_DIR;
   const runner = flags.runner ?? env.BASALT_TEST_RUNNER;
 
-  const result = invoke({
-    form: runForm,
-    args,
-    env,
-    timeoutMs,
-    logDir,
-    runner,
-  });
-  process.stdout.write(
-    `[test-command] ${result.diagnostic} summary=${result.summaryPath} log=${result.logPath}\n`,
-  );
-  return result.status;
+  let result: InvocationResult | undefined;
+  if (args.length > 0 || form !== "affected") {
+    result = invoke({
+      form: runForm,
+      args,
+      env,
+      timeoutMs,
+      logDir,
+      runner,
+    });
+    process.stdout.write(
+      `[test-command] ${result.diagnostic} summary=${result.summaryPath} log=${result.logPath}\n`,
+    );
+    if (result.status !== 0) return result.status;
+  }
+  if (rustCrates.length > 0) {
+    result = invokeRustCrates({
+      crates: rustCrates,
+      env,
+      timeoutMs,
+      logDir,
+      runner,
+    });
+    process.stdout.write(
+      `[test-command] ${result.diagnostic} summary=${result.summaryPath} log=${result.logPath}\n`,
+    );
+    if (result.status !== 0) return result.status;
+  }
+  return result?.status ?? 0;
 }
 
 if (import.meta.main) process.exit(main());

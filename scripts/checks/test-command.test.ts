@@ -16,6 +16,8 @@ import {
   DIAGNOSTICS,
   FULL_OPT_IN,
   PROJECT_SELECTORS,
+  INTEGRATION_REF,
+  resolveAffectedSelection,
   selectAffectedTestFiles,
   selectImpactedSuites,
   type ImpactInputs,
@@ -129,14 +131,29 @@ describe("bounded test command", () => {
     expect(selected).toEqual(["src/a.test.ts", "src/b.spec.tsx"]);
   });
 
-  it("selects the whole tree for a new branch, as the pre-push hook does", () => {
-    const selected = selectAffectedTestFiles(
-      `refs/heads/main deadbeef refs/remotes/origin/main ${"0".repeat(40)}\n`,
-      (args) =>
-        args[0] === "ls-tree" ? "only.test.ts\nskip.md\n" : "wrong.test.ts\n",
+  it("selects merge-base-diff impacted suites only for a new branch", () => {
+    const calls: string[][] = [];
+    const git = (args: string[]): string => {
+      calls.push([...args]);
+      if (args[0] === "merge-base") return "base001\n";
+      if (args[0] === "diff") return "M\tsrc/foo.ts\n";
+      throw new Error(`unexpected git query: ${args.join(" ")}`);
+    };
+    const selection = resolveAffectedSelection(
+      `refs/heads/topic deadbeef refs/heads/topic ${"0".repeat(40)}\n`,
+      git,
+      {
+        testFiles: ["src/foo.test.ts", "src/unrelated.test.ts"],
+        importsOf: { "src/foo.test.ts": ["src/foo.ts"] },
+      },
     );
 
-    expect(selected).toEqual(["only.test.ts"]);
+    expect(calls).toEqual([
+      ["merge-base", INTEGRATION_REF, "deadbeef"],
+      ["diff", "--name-status", "-M", "--diff-filter=ACMRD", "base001", "deadbeef"],
+    ]);
+    expect(selection.changedFiles).toEqual(["src/foo.ts"]);
+    expect(selection.selected).toEqual(["src/foo.test.ts"]);
   });
 
   it("runs one named project selector", () => {
@@ -287,14 +304,54 @@ const impactInputs = (): ImpactInputs => ({
   testFiles: IMPACT_TEST_FILES,
   importsOf: IMPACT_IMPORTS,
 });
+const RUST_CRATES = [
+  { name: "basalt-types", dir: "crates/basalt-types" },
+  {
+    name: "basalt-parser",
+    dir: "crates/basalt-parser",
+    dependencies: ["basalt-types"],
+  },
+  {
+    name: "basalt-search",
+    dir: "crates/basalt-search",
+    dependencies: ["basalt-types", "basalt-parser"],
+  },
+  {
+    name: "basalt-media",
+    dir: "crates/basalt-media",
+    dependencies: ["basalt-types"],
+  },
+  {
+    name: "basalt-napi",
+    dir: "crates/basalt-napi",
+    dependencies: ["basalt-search"],
+  },
+] as const;
 
 /** Drive the real affected form with injected git and import-graph fixtures. */
 function runAffectedFixture(
   dir: string,
   changed: readonly string[],
   inputs: ImpactInputs,
+  options: {
+    readonly append?: boolean;
+    readonly hang?: boolean;
+    readonly timeoutMs?: number;
+    readonly pushInput?: string;
+  } = {},
 ) {
-  const { runner, argsFile } = writeRunner(dir);
+  const { runner, argsFile } = options.append
+    ? ((): { runner: string; argsFile: string } => {
+        const appendRunner = join(dir, "runner.sh");
+        const appendArgs = join(dir, "args.txt");
+        writeFileSync(
+          appendRunner,
+          `#!/bin/sh\nprintf -- '---\\n' >> '${appendArgs}'\nprintf '%s\\n' "$@" >> '${appendArgs}'\ncat > "$BASALT_TEST_JSON_OUT" <<'JSON'\n{"testResults":[]}\nJSON\nexit 0\n`,
+        );
+        chmodSync(appendRunner, 0o755);
+        return { runner: appendRunner, argsFile: appendArgs };
+      })()
+    : writeRunner(dir, { hang: options.hang });
   const wrapper = join(dir, "affected-fixture.ts");
   writeFileSync(
     wrapper,
@@ -303,16 +360,30 @@ function runAffectedFixture(
       "const changed = " + JSON.stringify(changed) + ";",
       "const inputs = " + JSON.stringify(inputs) + ";",
       "process.exit(main(process.argv.slice(2), process.env, {",
-      '  git: () => changed.join("\\n"),',
+      '  git: (args: string[]) => args[0] === "merge-base" ? "base001" : changed.join("\\n"),',
       "  impactInputs: inputs,",
       "}));",
       "",
     ].join("\n"),
   );
-  const result = runCli(["affected", "--runner", runner, "--log-dir", dir], {
-    exe: wrapper,
-    input: "refs/heads/topic deadbeef refs/remotes/origin/topic cafebabe\n",
-  });
+  const result = runCli(
+    [
+      "affected",
+      "--runner",
+      runner,
+      "--log-dir",
+      dir,
+      ...(options.timeoutMs
+        ? ["--timeout-ms", String(options.timeoutMs)]
+        : []),
+    ],
+    {
+      exe: wrapper,
+      input:
+        options.pushInput ??
+        "refs/heads/topic deadbeef refs/remotes/origin/topic cafebabe\n",
+    },
+  );
   const runnerArgs = existsSync(argsFile)
     ? readFileSync(argsFile, "utf8").trim().split("\n").filter(Boolean)
     : [];
@@ -394,6 +465,121 @@ describe("affected impact selection", () => {
     expect(existsSync(join(dir, "durations.json"))).toBe(false);
   });
 
+  it("selects the owning crate for a Rust source change", () => {
+    const inputs: ImpactInputs = { crates: RUST_CRATES };
+    const selection = selectImpactedSuites(
+      ["crates/basalt-search/src/lib.rs"],
+      inputs,
+    );
+
+    expect(selection.rustCrates).toEqual(["basalt-napi", "basalt-search"]);
+    expect(selection.selected).toEqual([]);
+    expect(selection.unmappedSourceFiles).toEqual([]);
+    expect(selection.rustImpacts).toEqual([
+      {
+        changedFile: "crates/basalt-search/src/lib.rs",
+        crates: ["basalt-napi", "basalt-search"],
+      },
+    ]);
+  });
+
+  it("expands a shared-crate change to direct dependents only", () => {
+    const inputs: ImpactInputs = { crates: RUST_CRATES };
+
+    expect(
+      selectImpactedSuites(["crates/basalt-types/src/lib.rs"], inputs)
+        .rustCrates,
+    ).toEqual(["basalt-media", "basalt-parser", "basalt-search", "basalt-types"]);
+    expect(
+      selectImpactedSuites(["crates/basalt-parser/src/lib.rs"], inputs)
+        .rustCrates,
+    ).toEqual(["basalt-parser", "basalt-search"]);
+  });
+
+  it("runs the owning crate scoped through the affected form for a Rust-only push", () => {
+    const dir = freshDir();
+    const { result, runnerArgs } = runAffectedFixture(
+      dir,
+      ["crates/basalt-search/src/lib.rs"],
+      { crates: RUST_CRATES },
+    );
+
+    expect(result.status).toBe(0);
+    expect(runnerArgs).toEqual(["test", "-p", "basalt-napi", "-p", "basalt-search"]);
+    expect(result.stdout).toContain("crates/basalt-search/src/lib.rs");
+    expect(result.stdout).toContain("basalt-search");
+    expect(result.stdout).not.toContain(DIAGNOSTICS.NO_IMPACTED_SUITES);
+  });
+
+  it("runs TS and Rust suites together for a mixed push", () => {
+    const dir = freshDir();
+    const { result, runnerArgs } = runAffectedFixture(
+      dir,
+      ["src/foo.ts", "crates/basalt-types/src/lib.rs"],
+      { ...impactInputs(), crates: RUST_CRATES },
+      { append: true },
+    );
+
+    expect(result.status).toBe(0);
+    expect(runnerArgs).toEqual([
+      "---",
+      "src/bar.test.ts",
+      "src/foo.test.ts",
+      "---",
+      "test",
+      "-p",
+      "basalt-media",
+      "-p",
+      "basalt-parser",
+      "-p",
+      "basalt-search",
+      "-p",
+      "basalt-types",
+    ]);
+  });
+
+  it("keeps docs-only behaviour when a crate graph is present but no Rust path changed", () => {
+    const dir = freshDir();
+    const { result, runnerArgs } = runAffectedFixture(
+      dir,
+      ["docs/guide.md"],
+      { crates: RUST_CRATES },
+    );
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain(DIAGNOSTICS.NO_IMPACTED_SUITES);
+    expect(runnerArgs).toEqual([]);
+  });
+
+  it("fails naming the path when a Rust change maps to no crate", () => {
+    const dir = freshDir();
+    const { result, runnerArgs } = runAffectedFixture(
+      dir,
+      ["crates/basalt-unknown/src/lib.rs"],
+      { crates: RUST_CRATES },
+    );
+
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain(DIAGNOSTICS.UNMAPPED_SOURCE_FILE);
+    expect(result.stderr).toContain("crates/basalt-unknown/src/lib.rs");
+    expect(runnerArgs).toEqual([]);
+  });
+
+  it("bounds a hanging Rust run under the same timeout policy", () => {
+    const dir = freshDir();
+    const { result } = runAffectedFixture(
+      dir,
+      ["crates/basalt-search/src/lib.rs"],
+      { crates: RUST_CRATES },
+      { hang: true, timeoutMs: 25 },
+    );
+
+    expect(result.status).toBe(1);
+    expect(readFileSync(join(dir, "latest.log"), "utf8")).toContain(
+      DIAGNOSTICS.RUN_TIMED_OUT,
+    );
+  });
+
   it("fails naming the path when a source change maps to no suite", () => {
     const dir = freshDir();
     const { result, runnerArgs } = runAffectedFixture(
@@ -406,5 +592,115 @@ describe("affected impact selection", () => {
     expect(result.stderr).toContain(DIAGNOSTICS.UNMAPPED_SOURCE_FILE);
     expect(result.stderr).toContain("src/orphan.ts");
     expect(runnerArgs).toEqual([]);
+  });
+
+  it("keeps existing-range behaviour after an update push", () => {
+    const calls: string[][] = [];
+    const selection = resolveAffectedSelection(
+      "refs/heads/topic deadbeef refs/remotes/origin/topic cafebabe\n",
+      (args) => {
+        calls.push([...args]);
+        return "M\tsrc/foo.ts\n";
+      },
+      impactInputs(),
+    );
+
+    expect(calls).toEqual([
+      ["diff", "--name-status", "-M", "--diff-filter=ACMRD", "cafebabe", "deadbeef"],
+    ]);
+    expect(selection.selected).toEqual(["src/bar.test.ts", "src/foo.test.ts"]);
+    expect(selection.deletedFiles).toEqual([]);
+  });
+
+  it("runs merge-base-diff impacted suites through the affected form for a new branch", () => {
+    const dir = freshDir();
+    const { result, runnerArgs } = runAffectedFixture(
+      dir,
+      ["M\tsrc/foo.ts"],
+      impactInputs(),
+      {
+        pushInput: `refs/heads/topic deadbeef refs/heads/topic ${"0".repeat(40)}\n`,
+      },
+    );
+
+    expect(result.status).toBe(0);
+    expect(runnerArgs).toEqual(["src/bar.test.ts", "src/foo.test.ts"]);
+    expect(result.stdout).toContain("src/foo.ts");
+  });
+
+  it("selects impacted suites at the new location for a renamed source", () => {
+    const selection = resolveAffectedSelection(
+      "refs/heads/topic deadbeef refs/remotes/origin/topic cafebabe\n",
+      () => "R100\tsrc/foo.ts\tsrc/renamed.ts\n",
+      {
+        testFiles: ["src/foo.test.ts", "src/renamed.test.ts", "src/bar.test.ts"],
+        importsOf: {
+          "src/bar.test.ts": ["src/renamed.ts"],
+          "src/foo.test.ts": ["src/other.ts"],
+          "src/renamed.test.ts": ["src/renamed.ts"],
+        },
+      },
+    );
+
+    expect(selection.changedFiles).toEqual(["src/renamed.ts"]);
+    expect(selection.deletedFiles).toEqual([]);
+    expect(selection.selected).toEqual(["src/bar.test.ts", "src/renamed.test.ts"]);
+  });
+
+  it("selects the new location for a renamed suite", () => {
+    const selection = resolveAffectedSelection(
+      "refs/heads/topic deadbeef refs/remotes/origin/topic cafebabe\n",
+      () => "R100\tsrc/foo.test.ts\tsrc/renamed.test.ts\n",
+      {
+        testFiles: ["src/foo.test.ts", "src/renamed.test.ts"],
+        importsOf: { "src/renamed.test.ts": ["src/renamed.ts"] },
+      },
+    );
+
+    expect(selection.changedFiles).toEqual(["src/renamed.test.ts"]);
+    expect(selection.selected).toEqual(["src/renamed.test.ts"]);
+  });
+
+  it("never selects a deleted suite", () => {
+    const selection = resolveAffectedSelection(
+      "refs/heads/topic deadbeef refs/remotes/origin/topic cafebabe\n",
+      () => "D\tsrc/foo.test.ts\n",
+      impactInputs(),
+    );
+
+    expect(selection.selected).toEqual([]);
+    expect(selection.deletedFiles).toEqual(["src/foo.test.ts"]);
+    expect(selection.unmappedSourceFiles).toEqual([]);
+    expect(
+      selectImpactedSuites(["src/foo.test.ts"], {
+        ...impactInputs(),
+        deletedFiles: ["src/foo.test.ts"],
+      }).selected,
+    ).toEqual([]);
+  });
+
+  it("still selects surviving impacted suites for a deleted source", () => {
+    const selection = resolveAffectedSelection(
+      "refs/heads/topic deadbeef refs/remotes/origin/topic cafebabe\n",
+      () => "D\tsrc/foo.ts\n",
+      impactInputs(),
+    );
+
+    expect(selection.deletedFiles).toEqual(["src/foo.ts"]);
+    expect(selection.selected).toEqual(["src/bar.test.ts", "src/foo.test.ts"]);
+    expect(selection.impacts).toEqual([
+      { changedFile: "src/foo.ts", suites: ["src/bar.test.ts", "src/foo.test.ts"] },
+    ]);
+  });
+
+  it("selects only surviving suites when a source and its suite are deleted", () => {
+    const selection = resolveAffectedSelection(
+      "refs/heads/topic deadbeef refs/remotes/origin/topic cafebabe\n",
+      () => "D\tsrc/foo.ts\nD\tsrc/foo.test.ts\n",
+      impactInputs(),
+    );
+
+    expect(selection.selected).toEqual(["src/bar.test.ts"]);
+    expect(selection.deletedFiles).toEqual(["src/foo.test.ts", "src/foo.ts"]);
   });
 });

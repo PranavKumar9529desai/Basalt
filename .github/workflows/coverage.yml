@@ -1,0 +1,139 @@
+# Nightly coverage diagnostic report (ticket 351).
+#
+# Diagnostic-not-gated: this workflow measures per-area coverage for
+# orientation (finding untested regions, feeding future selection work).
+# No coverage threshold is configured anywhere in this workflow, in
+# vitest.config.ts, or in any package config, and no coverage number can
+# fail this job or block a merge. The only failures that turn the job red
+# are failing tests themselves; the artifact is uploaded regardless.
+name: Coverage diagnostic
+
+on:
+  schedule:
+    # Nightly, 03:17 UTC (off the hour to avoid scheduled-run contention).
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coverage-diagnostic
+  cancel-in-progress: false
+
+jobs:
+  coverage:
+    name: Per-area coverage diagnostic
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run per-area coverage (diagnostic-not-gated)
+        shell: bash
+        run: |
+          set -u
+          echo "DIAGNOSTIC-NOT-GATED: coverage numbers below are for orientation only; no threshold is configured and coverage alone never fails this workflow."
+          failures=""
+          run_area() {
+            slug="$1"; shift
+            echo "::group::coverage area ${slug}"
+            proj_args=()
+            for proj in "$@"; do proj_args+=("--project=${proj}"); done
+            if bunx vitest run "${proj_args[@]}" --coverage --coverage.reportsDirectory="coverage/${slug}"; then
+              echo "area ${slug}: tests passed"
+            else
+              echo "area ${slug}: TESTS FAILED (coverage report still generated if the run produced one)"
+              failures="${failures} ${slug}"
+            fi
+            echo "::endgroup::"
+          }
+          # One registered area per slug. Desktop and editor each register a
+          # jsdom project plus a node companion project over the same source
+          # tree, so both projects run into the one per-area report.
+          # Tooling suites (lint-rules, agent/bench/check tools) are not
+          # product source areas and are deliberately out of scope here.
+          run_area desktop desktop @workspace/desktop-node
+          run_area editor @workspace/editor @workspace/editor-node
+          run_area benchmarks @workspace/benchmarks
+          run_area commands @workspace/commands
+          run_area graph @workspace/graph
+          run_area ui @workspace/ui
+          run_area keybindings @workspace/keybindings
+          run_area platform @workspace/platform
+          run_area views @workspace/views
+          run_area utils @workspace/utils
+          mkdir -p coverage
+          echo "failed areas (test failures only):${failures:- none}" | tee coverage/failed-areas.txt
+          if [ -n "${failures}" ]; then exit 1; fi
+
+      - name: Write diagnostic report header and per-area summary
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p coverage
+          python3 - <<'PY'
+          import json, os
+          areas = ["desktop","editor","benchmarks","commands","graph","ui","keybindings","platform","views","utils"]
+          lines = [
+              "# Coverage diagnostic report — diagnostic-not-gated",
+              "",
+              "Diagnostic only: **not gated**. No coverage threshold is configured",
+              "anywhere (workflow, root Vitest config, or per-package configs), and",
+              "no number in this report can fail a run, block a merge, or reject a",
+              "change. This report exists for orientation — finding untested",
+              "regions and feeding future test-selection work. A low percentage is",
+              "information, not a failure.",
+              "",
+              "Scope: one Vitest project set per product area (desktop and editor",
+              "include their node companion projects), run with `--coverage`",
+              "against the root v8 configuration in `vitest.config.ts`. Tooling",
+              "suites (lint-rules, agent/bench/check tools) are not product source",
+              "areas and are out of scope. Untested source files appear at 0% in",
+              "each area's `coverage-summary.json`, `lcov.info`, and HTML report.",
+              "",
+          ]
+          try:
+              failed = open("coverage/failed-areas.txt").read().strip()
+          except OSError:
+              failed = "failed areas: unknown (coverage step did not complete)"
+          lines += [failed, "", "| Area | Lines % | Statements % | Functions % | Branches % | Report |", "| --- | --- | --- | --- | --- | --- |"]
+          for area in areas:
+              summary = "coverage/" + area + "/coverage-summary.json"
+              if not os.path.exists(summary):
+                  lines.append("| " + area + " | n/a | n/a | n/a | n/a | no report generated |")
+                  continue
+              with open(summary) as fh:
+                  total = json.load(fh)["total"]
+              def pct(key):
+                  v = total[key]["pct"]
+                  return ("%.2f" % v) if isinstance(v, (int, float)) else "n/a"
+              lines.append("| " + area + " | " + pct("lines") + " | " + pct("statements") + " | " + pct("functions") + " | " + pct("branches") + " | coverage/" + area + "/ (html, lcov.info, coverage-summary.json) |")
+          lines += ["", "Per-file detail lives in each area's HTML report and `lcov.info`; this table is an orientation summary only — diagnostic-not-gated, no threshold, no gate."]
+          report = "\n".join(lines) + "\n"
+          with open("coverage/COVERAGE-DIAGNOSTIC.md", "w") as fh:
+              fh.write(report)
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a") as fh:
+                  fh.write(report)
+          print(report)
+          PY
+
+      - name: Upload per-area coverage artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-diagnostic-${{ github.sha }}
+          path: coverage/
+          if-no-files-found: error
+          retention-days: 30
