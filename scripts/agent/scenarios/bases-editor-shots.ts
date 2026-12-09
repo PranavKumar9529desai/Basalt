@@ -1,23 +1,39 @@
 /**
  * Bases cell-editor states (issues #372, #376): a tasks-source base opened
  * in Table and in List with the closed status picker open over canonical
- * options, the Space-cycled status cell result, the due-date preset
- * popover, and vault tag suggestions in the tag cell editor. Payload
- * assertions (bases_state, picker option labels, fixture bytes, datalist
- * values) run before every capture; picking `done` in Table and cycling
- * with Space are read back through the fixture bytes the mutator wrote.
- * The file-row frontmatter `status` keeps free-text entry (asserted in
- * payloads: the seeded file carries the custom `blocked` value the picker
- * state does not disturb). Screenshots are the visual evidence, probes
- * are the truth.
+ * options, the priority picker open over the canonical priority set, a
+ * Tab commit-and-move end state for the status picker and for a scalar
+ * description input (editing moved to the next row in both), the
+ * Space-cycled status cell result, the
+ * due-date preset popover, and vault tag suggestions in the tag cell
+ * editor. Payload assertions (bases_state, picker option labels, fixture
+ * bytes, datalist values) run before every capture; picking `done` in
+ * Table and cycling with Space are read back through the fixture bytes
+ * the mutator wrote, and the Tab captures read the committed values back
+ * (status and edited description through `bases_state`, the description
+ * also through fixture bytes) with the editing control checked in the
+ * next row. The file-row frontmatter `status` keeps free-text entry (asserted
+ * in payloads: the seeded file carries the custom `blocked` value the
+ * picker state does not disturb). Screenshots are the visual evidence,
+ * probes are the truth.
  *
  *   bun run agent:dev
  *   bun run agent:run scripts/agent/scenarios/bases-editor-shots.ts
  *
  * Requires an isolated agent dev instance (`bun run agent:dev`); note
- * fixtures are seeded through `vault_fixture`, base documents are written
- * into the fixture folder of the instance vault copy, and everything under
- * `_agent_fixtures/` is removed again at the end.
+ * fixtures are seeded through `vault_fixture`. Base documents arrive via
+ * direct writes into the instance vault copy: `vault_fixture` seeds
+ * notes through `create_note`, which appends `.md` to any name not ending
+ * in `.md` (`resolve_creation_path` in
+ * `crates/basalt-types/src/path_utils.rs`), so a `.base` name lands as a
+ * Markdown note there rather than a base document, and the tool offers
+ * no base-writing path. The direct writes target only
+ * `marker.vaultCopy/_agent_fixtures/` — the disposable copy the dev
+ * instance opened, created from the source vault at launch — and the
+ * `bases_state` payload waits in this scenario prove the instance serves
+ * each written document before the scenario opens it. Cleanup runs
+ * through `vault_fixture`: its `cleanup` action trashes the whole
+ * `_agent_fixtures/` folder, written base documents included.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -55,6 +71,7 @@ interface LayoutAuditPayload {
 
 const started = Date.now();
 const api = await session();
+let appliedOverride = false;
 const marker = getActiveDevInstance();
 if (!marker?.vaultCopy) {
   throw new Error("bases-editor-shots needs a dev instance (bun run agent:dev)");
@@ -63,6 +80,7 @@ const fixtureDir = path.join(marker.vaultCopy, "_agent_fixtures");
 const tasksTableRel = "_agent_fixtures/editor-tasks-table.base";
 const tasksListRel = "_agent_fixtures/editor-tasks-list.base";
 const canonicalStatuses = ["todo", "in_progress", "on_hold", "done", "cancelled"];
+const canonicalPriorities = ["highest", "high", "medium", "low", "lowest"];
 
 const outTable =
   arg("out-table") || resolveArtifactPath("bases-editor-table-picker.png");
@@ -74,6 +92,12 @@ const outDue =
   arg("out-due") || resolveArtifactPath("bases-editor-table-due-presets.png");
 const outTags =
   arg("out-tags") || resolveArtifactPath("bases-editor-table-tag-suggestions.png");
+const outPriority =
+  arg("out-priority") || resolveArtifactPath("bases-editor-table-priority-picker.png");
+const outTabMove =
+  arg("out-tab-move") || resolveArtifactPath("bases-editor-table-tab-move.png");
+const outTabScalar =
+  arg("out-tab-scalar") || resolveArtifactPath("bases-editor-table-tab-scalar-move.png");
 
 async function basesState(pathArg: string, search?: string): Promise<BasesPayload> {
   return api.call<BasesPayload>("bases_state", {
@@ -84,22 +108,32 @@ async function basesState(pathArg: string, search?: string): Promise<BasesPayloa
 }
 
 async function filterView(text: string): Promise<void> {
-  await api.cdp.evaluate(`(() => {
-    const toggle = document.querySelector('button[aria-label="Search this view"]');
-    if (toggle instanceof HTMLElement) toggle.click();
-    return Boolean(toggle);
-  })()`);
+  // The view header mounts after the tab-active signal, so a single
+  // toggle click can land before the toggle exists; retry the click
+  // (spaced out, since it toggles) until the input mounts.
+  let lastToggleClick = 0;
   const focused = await waitFor(
     "search input mounts",
-    () =>
-      api.cdp.evaluate<boolean>(`(() => {
+    async () => {
+      const ready = await api.cdp.evaluate<boolean>(`(() => {
         const input = document.querySelector('input[aria-label="Search base"]');
         if (!input) return false;
         input.focus();
         return true;
-      })()`),
+      })()`);
+      if (ready) return true;
+      if (Date.now() - lastToggleClick > 700) {
+        lastToggleClick = Date.now();
+        await api.cdp.evaluate(`(() => {
+          const toggle = document.querySelector('button[aria-label="Search this view"]');
+          if (toggle instanceof HTMLElement) toggle.click();
+          return Boolean(toggle);
+        })()`);
+      }
+      return false;
+    },
     (ready) => ready,
-    { timeoutMs: 5_000, intervalMs: 100 },
+    { timeoutMs: 10_000, intervalMs: 100 },
   );
   check("view search input focused", focused, text);
   // A reused leaf keeps the previous view's search text; select it so the
@@ -175,14 +209,17 @@ async function pickerOptions(): Promise<string[]> {
   return JSON.parse(raw) as string[];
 }
 
-async function assertPickerOpen(label: string): Promise<void> {
+async function assertPickerOpen(
+  label: string,
+  expected: readonly string[] = canonicalStatuses,
+): Promise<void> {
   const options = await waitFor(
-    `${label} picker opens with canonical statuses`,
+    `${label} picker opens with canonical options`,
     pickerOptions,
-    (items) => items.join("|") === canonicalStatuses.join("|"),
+    (items) => items.join("|") === expected.join("|"),
     { timeoutMs: 10_000, intervalMs: 150 },
   );
-  equal(`${label} picker options are the canonical set`, options, canonicalStatuses);
+  equal(`${label} picker options are the canonical set`, options, [...expected]);
 }
 
 async function pressKey(key: string, code: string, windowsVirtualKeyCode: number): Promise<void> {
@@ -258,6 +295,21 @@ const listStatusButton = `(() => {
 })()`;
 
 try {
+  // Capture viewport: the table grid scrolls horizontally by design at
+  // narrow widths, and the layout audit counts that scroll container, so
+  // captures and audits run at a fixed 1600x1000 viewport (the
+  // theme-matrix pattern) rather than at whatever size host window
+  // tiling gives the instance.
+  appliedOverride = await api.cdp
+    .send("Emulation.setDeviceMetricsOverride", {
+      width: 1600,
+      height: 1000,
+      deviceScaleFactor: 1,
+      mobile: false,
+    })
+    .then(() => true)
+    .catch(() => false);
+  await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 800))`);
   await api.call("vault_fixture", {
     action: "seed",
     preset: "custom",
@@ -363,6 +415,28 @@ try {
     { timeoutMs: 15_000, intervalMs: 250 },
   );
   check("fixture task line flipped to done", fixtureBytes().includes("- [x] Write the spec"), "editor-shots-tasks.md");
+
+  // Priority picker (#365): the pick above closed the status picker, so
+  // open the priority cell's closed picker over the canonical priority
+  // set for a task row, capture it, then close without picking.
+  const tablePriorityCell = `(() => {
+    const rows = [...document.querySelectorAll('[data-table-row]')];
+    const row = rows.find((r) => (r.textContent ?? "").includes("Write the spec"));
+    const cell = row?.querySelector('[data-cell="priority"]');
+    if (!cell) return null;
+    cell.scrollIntoView({ block: "nearest", inline: "center" });
+    const rect = cell.getBoundingClientRect();
+    return JSON.stringify({ x: rect.x + 12, y: rect.y + rect.height / 2 });
+  })()`;
+  const priorityCell = await findCenterByScrolling(tablePriorityCell);
+  await clickAt(priorityCell);
+  await assertPickerOpen("priority", canonicalPriorities);
+  const shotPriority = await captureWithRetry(outPriority);
+  check("priority picker capture written", shotPriority.bytes > 10_000, outPriority);
+  console.log(`wrote ${shotPriority.path} (${shotPriority.bytes} B)`);
+  await assertLayoutClean("priority picker open");
+  await pressKey("Escape", "Escape", 27);
+  await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 500))`);
 
   // Space-cycle (#376): focus the status cell without opening the picker
   // (click the cell gutter, right of the button), then Space cycles the
@@ -482,6 +556,164 @@ try {
   );
   check("fixture task line carries tomorrow due date", fixtureBytes().includes(tomorrowIso), tomorrowIso);
 
+  // Tab commit-and-move (#365, loop-1): reopen with both editor851 rows
+  // visible (description ASC puts "Build the editor" first), open its
+  // status picker, and press Tab. The draft (in_progress) commits and
+  // editing moves to the next row's status cell, whose picker opens in
+  // its place; read the committed value back through bases_state and
+  // check the editing trigger sits in the "Write the spec" row.
+  await api.call("tab_close", { path: tasksTableRel, force: true }).catch(() => undefined);
+  await openAndSettle(tasksTableRel);
+  await filterView("editor851");
+  const tableBuildStatusCell = `(() => {
+    const rows = [...document.querySelectorAll('[data-table-row]')];
+    const row = rows.find((r) => (r.textContent ?? "").includes("Build the editor"));
+    const cell = row?.querySelector('[data-cell="status"]');
+    if (!cell) return null;
+    cell.scrollIntoView({ block: "nearest", inline: "center" });
+    const rect = cell.getBoundingClientRect();
+    return JSON.stringify({ x: rect.x + 12, y: rect.y + rect.height / 2 });
+  })()`;
+  const buildStatusCell = await findCenterByScrolling(tableBuildStatusCell);
+  await clickAt(buildStatusCell);
+  await assertPickerOpen("tab-move source");
+  const beforeTab = await basesState(tasksTableRel, "Build the editor");
+  const buildRowBefore = (beforeTab.rows ?? []).find((row) =>
+    row.cells?.description?.value?.includes("Build the editor"),
+  );
+  equal("tab source starts in progress", buildRowBefore?.cells?.status?.value, "in_progress");
+  await pressKey("Tab", "Tab", 9);
+  const afterTab = await waitFor(
+    "tab-committed status reads back after Tab",
+    () => basesState(tasksTableRel, "Build the editor"),
+    (state) =>
+      (state.rows ?? []).some(
+        (row) =>
+          row.cells?.description?.value?.includes("Build the editor") &&
+          row.cells?.status?.value === "in_progress",
+      ),
+    { timeoutMs: 15_000, intervalMs: 250 },
+  );
+  const buildRowAfter = (afterTab.rows ?? []).find((row) =>
+    row.cells?.description?.value?.includes("Build the editor"),
+  );
+  equal("tab commit read back is the committed draft", buildRowAfter?.cells?.status?.value, "in_progress");
+  check("fixture line keeps in-progress marker after tab", fixtureBytes().includes("- [/] Build the editor"), "editor-shots-tasks.md");
+  const editingStatusRow = () =>
+    api.cdp.evaluate<string>(`(() => {
+      const rows = [...document.querySelectorAll('[data-table-row]')];
+      const row = rows.find((r) =>
+        r.querySelector('[data-cell="status"] [data-slot="select-trigger"]'),
+      );
+      return (row?.textContent ?? "").trim();
+    })()`);
+  const movedRowText = await waitFor(
+    "editing moved to the next row status cell",
+    editingStatusRow,
+    (text) => text.includes("Write the spec"),
+    { timeoutMs: 10_000, intervalMs: 150 },
+  );
+  check("tab move lands editing on the next row", movedRowText.includes("Write the spec"), movedRowText);
+  await assertPickerOpen("tab-move next cell");
+  const shotTabMove = await captureWithRetry(outTabMove);
+  check("tab-move capture written", shotTabMove.bytes > 10_000, outTabMove);
+  console.log(`wrote ${shotTabMove.path} (${shotTabMove.bytes} B)`);
+  await assertLayoutClean("tab-move end state");
+  await pressKey("Escape", "Escape", 27);
+  await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 500))`);
+
+  // Scalar-input Tab: edit the "Build the editor" description draft, Tab
+  // commits the edited text and moves editing to the next row's
+  // description input. The appended "!" keeps the seeded token search
+  // and the later list-section search matching this row.
+  const tableBuildDescriptionCell = `(() => {
+    const rows = [...document.querySelectorAll('[data-table-row]')];
+    const row = rows.find((r) => (r.textContent ?? "").includes("Build the editor"));
+    const cell = row?.querySelector('[data-cell="description"]');
+    if (!cell) return null;
+    cell.scrollIntoView({ block: "nearest", inline: "center" });
+    const target = cell.querySelector("button") ?? cell;
+    const rect = target.getBoundingClientRect();
+    return JSON.stringify({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+  })()`;
+  const buildDescriptionInputValue = () =>
+    api.cdp.evaluate<string>(`(() => {
+      const rows = [...document.querySelectorAll('[data-table-row]')];
+      const row = rows.find((r) =>
+        r.querySelector('[data-cell="description"] input[aria-label="Edit description"]'),
+      );
+      const input = row?.querySelector('[data-cell="description"] input[aria-label="Edit description"]');
+      return input instanceof HTMLInputElement ? input.value : "";
+    })()`);
+  let descriptionValue = "";
+  for (let attempt = 0; attempt < 4 && descriptionValue !== "Build the editor editor851"; attempt += 1) {
+    const point =
+      attempt === 0
+        ? await findCenterByScrolling(tableBuildDescriptionCell)
+        : await centerOf(tableBuildDescriptionCell);
+    if (!point) throw new Error("bases-editor-shots: description cell not found");
+    await clickAt(point);
+    await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 1000))`);
+    descriptionValue = await buildDescriptionInputValue();
+  }
+  check("description editor mounts for the build task", descriptionValue === "Build the editor editor851", descriptionValue);
+  await api.cdp.evaluate(`(() => {
+    const input = document.querySelector('[data-cell="description"] input[aria-label="Edit description"]');
+    if (input instanceof HTMLInputElement) input.focus();
+    return true;
+  })()`);
+  await pressKey("End", "End", 35);
+  await api.cdp.send("Input.insertText", { text: "!" });
+  await waitFor(
+    "description draft carries the edit",
+    buildDescriptionInputValue,
+    (value) => value === "Build the editor editor851!",
+    { timeoutMs: 10_000, intervalMs: 150 },
+  );
+  await pressKey("Tab", "Tab", 9);
+  await waitFor(
+    "edited description lands in the fixture note",
+    fixtureBytes,
+    (bytes) => bytes.includes("- [/] Build the editor editor851!"),
+    { timeoutMs: 15_000, intervalMs: 250 },
+  );
+  check("fixture line carries the tab-committed description", fixtureBytes().includes("- [/] Build the editor editor851!"), "editor-shots-tasks.md");
+  nudgeFixture();
+  const afterScalarTab = await waitFor(
+    "edited description reads back through bases_state",
+    () => basesState(tasksTableRel, "Build the editor editor851!"),
+    (state) =>
+      (state.rows ?? []).some(
+        (row) => row.cells?.description?.value?.includes("Build the editor editor851!"),
+      ),
+    { timeoutMs: 15_000, intervalMs: 250 },
+  );
+  const buildRowScalarAfter = (afterScalarTab.rows ?? []).find((row) =>
+    row.cells?.description?.value?.includes("Build the editor editor851!"),
+  );
+  equal("scalar tab preserved the row status", buildRowScalarAfter?.cells?.status?.value, "in_progress");
+  const editingDescriptionRow = () =>
+    api.cdp.evaluate<string>(`(() => {
+      const rows = [...document.querySelectorAll('[data-table-row]')];
+      const row = rows.find((r) =>
+        r.querySelector('[data-cell="description"] input[aria-label="Edit description"]'),
+      );
+      return (row?.textContent ?? "").trim();
+    })()`);
+  const scalarMovedRowText = await waitFor(
+    "editing moved to the next row description cell",
+    editingDescriptionRow,
+    (text) => text.includes("Write the spec"),
+    { timeoutMs: 10_000, intervalMs: 150 },
+  );
+  check("scalar tab move lands editing on the next row", scalarMovedRowText.includes("Write the spec"), scalarMovedRowText);
+  const shotTabScalar = await captureWithRetry(outTabScalar);
+  check("scalar tab-move capture written", shotTabScalar.bytes > 10_000, outTabScalar);
+  console.log(`wrote ${shotTabScalar.path} (${shotTabScalar.bytes} B)`);
+  await assertLayoutClean("scalar tab-move end state");
+  await pressKey("Escape", "Escape", 27);
+  await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 500))`);
+
   // Vault tag suggestions (#376): the tag cell editor merges the vault-wide
   // autocomplete (settled prefix) ahead of visible-row values. The seeded
   // note's frontmatter carries `work`, which no visible task row carries,
@@ -553,6 +785,15 @@ try {
   console.log(`wrote ${shotTags.path} (${shotTags.bytes} B)`);
   await pressKey("Escape", "Escape", 27);
 
+  await waitFor(
+    "list payload carries the seeded build task",
+    () => basesState(tasksListRel, "Build the editor"),
+    (state) =>
+      (state.rows ?? []).some((row) =>
+        row.cells?.description?.value?.includes("Build the editor"),
+      ),
+    { timeoutMs: 15_000, intervalMs: 250 },
+  );
   await openAndSettle(tasksListRel);
   await filterView("Build the editor");
   const listButton = await findCenterByScrolling(listStatusButton);
@@ -585,6 +826,9 @@ try {
 
   await assertLayoutClean("workspace final");
 } finally {
+  if (appliedOverride) {
+    await api.cdp.send("Emulation.clearDeviceMetricsOverride").catch(() => undefined);
+  }
   await api.call("tab_close", { path: tasksTableRel, force: true }).catch(() => undefined);
   await api.call("tab_close", { path: tasksListRel, force: true }).catch(() => undefined);
   await api.call("vault_fixture", { action: "cleanup" }).catch(() => undefined);
