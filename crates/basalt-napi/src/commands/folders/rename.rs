@@ -97,6 +97,8 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
 
     // Every moved `.md` document (old → new pair).
     let mut descendants: Vec<(String, String)> = Vec::new();
+    // Every moved asset-index row under a renamed folder (old → new pair).
+    let mut asset_descendants: Vec<(String, String)> = Vec::new();
     if is_folder {
         let prefix_rel = format!("{old_rel}/");
         let session = state.session()?;
@@ -107,12 +109,17 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
                 descendants.push((p, target));
             }
         }
+        for asset in vault.asset_index.iter() {
+            if let Some(suffix) = asset.path.strip_prefix(&prefix_rel) {
+                asset_descendants.push((asset.path.clone(), format!("{new_rel}/{suffix}")));
+            }
+        }
     }
 
     // 1. Self-writes BEFORE disk: the item, its new path, and both sides of
     //    every descendant transition.
     let mut self_write_paths: Vec<PathBuf> = vec![old_abs.clone(), new_abs.clone()];
-    for (old_d, new_d) in &descendants {
+    for (old_d, new_d) in descendants.iter().chain(asset_descendants.iter()) {
         let old_fs = match VaultPath::new(old_d) {
             Ok(vp) => vp.to_fs_path(&vault_root),
             Err(_) => PathBuf::from(old_d),
@@ -160,6 +167,35 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
     }
 
     if !is_folder {
+        // The self-write markers above suppress the watcher, so indices must
+        // be carried to the new path here (mirroring move/delete): the asset
+        // row by path key, and searchable files (PDF/Office, canvas, …)
+        // additionally in graph metadata + the search index.
+        let searchable = basalt_types::is_searchable_path(&new_abs);
+        if let Ok(session) = state.session() {
+            let mut vault = session.vault.write();
+            if let Some(mut info) = vault.asset_index.remove(&old_rel) {
+                info.file_name = target.clone();
+                info.path = new_rel.clone();
+                vault.asset_index.upsert(info);
+            }
+            if searchable {
+                if let Some(meta) = vault.metadata(&old_rel).cloned() {
+                    vault.replace_path(&old_rel, &new_rel);
+                    vault.remove_note(&old_rel);
+                    vault.add_note_metadata(&new_rel, meta);
+                }
+            }
+        }
+        if searchable {
+            index_remove(state, &old_rel);
+            if basalt_types::is_note_path(&new_abs) {
+                if let Ok(content) = std::fs::read_to_string(&new_abs) {
+                    index_upsert(state, &new_rel, &content);
+                }
+            }
+        }
+        state.invalidate_tree_cache();
         return Ok(RenamePathResult {
             path: new_rel,
             name: target,
@@ -244,6 +280,27 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
         }
         for (_, new_d, content) in &contents {
             vault.add_note(new_d, content);
+        }
+        // Descendant assets (.base, media, plugin files) are not graph
+        // documents, so `contents` never sees them; rekey their rows by
+        // path prefix like `move_paths` does.
+        let prefix_rel = format!("{old_rel}/");
+        let moved_assets: Vec<String> = vault
+            .asset_index
+            .iter()
+            .filter(|asset| asset.path.starts_with(&prefix_rel))
+            .map(|asset| asset.path.clone())
+            .collect();
+        for old_asset in moved_assets {
+            if let Some(suffix) = old_asset.strip_prefix(&prefix_rel) {
+                let new_asset = format!("{new_rel}/{suffix}");
+                if let Some(mut info) = vault.asset_index.remove(&old_asset) {
+                    info.file_name =
+                        new_asset.rsplit('/').next().unwrap_or(&new_asset).to_string();
+                    info.path = new_asset;
+                    vault.asset_index.upsert(info);
+                }
+            }
         }
         for (disk, next) in &rewritten {
             session.invalidate_cached_note(disk);

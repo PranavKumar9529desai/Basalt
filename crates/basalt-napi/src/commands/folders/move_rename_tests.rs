@@ -137,6 +137,121 @@ fn rename_attachment_preserves_extension() {
 }
 
 #[test]
+fn rename_non_folder_rekeys_asset_and_searchable_metadata() {
+    let root = std::env::temp_dir().join(format!(
+        "basalt-rename-rekey-test-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("Projects.base"), "views: []\n").unwrap();
+    std::fs::write(root.join("paper.pdf"), "%PDF-fake").unwrap();
+    let state = AppState::default();
+    let session = std::sync::Arc::new(crate::core::session::VaultSession::new(
+        root.clone(),
+        state.generation_token(),
+    ));
+    {
+        let mut vault = session.vault.write();
+        if let Some(info) = basalt_vault::build_asset_info(&root.join("Projects.base"), &root) {
+            vault.upsert_asset(info);
+        }
+        // Searchable files live in graph metadata, not the asset index.
+        vault.add_note("paper.pdf", "");
+    }
+    *state.session.write() = Some(session.clone());
+    let revision_before = session.vault.read().content_revision();
+
+    // .base: asset-index row must follow the rename (watcher is suppressed).
+    let res = rename_path_impl(
+        root.join("Projects.base").to_string_lossy().as_ref(),
+        "Renamed",
+        &state,
+    )
+    .unwrap();
+    assert_eq!(res.path, "Renamed.base");
+    // PDF: graph metadata must follow the rename.
+    let res_pdf = rename_path_impl(
+        root.join("paper.pdf").to_string_lossy().as_ref(),
+        "report",
+        &state,
+    )
+    .unwrap();
+    assert_eq!(res_pdf.path, "report.pdf");
+
+    let vault = session.vault.read();
+    let open: Vec<String> = vault
+        .candidates(basalt_vault::VaultCandidateScope::OpenFile, &[])
+        .iter()
+        .map(|c| c.path.to_string())
+        .collect();
+    assert!(open.contains(&"Renamed.base".to_string()), "{open:?}");
+    assert!(!open.contains(&"Projects.base".to_string()), "{open:?}");
+    assert!(open.contains(&"report.pdf".to_string()), "{open:?}");
+    assert!(!open.contains(&"paper.pdf".to_string()), "{open:?}");
+    assert!(vault.asset_index.get("Renamed.base").is_some());
+    assert_eq!(
+        vault.asset_index.get("Renamed.base").unwrap().file_name,
+        "Renamed.base"
+    );
+    assert!(vault.asset_index.get("Projects.base").is_none());
+    assert!(vault.metadata("report.pdf").is_some());
+    assert!(vault.metadata("paper.pdf").is_none());
+    assert_ne!(
+        vault.content_revision(),
+        revision_before,
+        "renames advance the composite content revision"
+    );
+    drop(vault);
+
+    // Self-write markers for both sides suppress the watcher, so it cannot
+    // resurrect the old paths.
+    let writes = session.self_writes.lock();
+    for p in ["Projects.base", "Renamed.base", "paper.pdf", "report.pdf"] {
+        assert!(writes.contains(&root.join(p)), "self-write marker for {p}");
+    }
+}
+
+#[test]
+fn rename_folder_rekeys_descendant_assets() {
+    let (root, state) = temp_vault_with_folder();
+    std::fs::write(root.join("Project/data.base"), "views: []\n").unwrap();
+    {
+        let session = state.session().unwrap();
+        if let Some(info) =
+            basalt_vault::build_asset_info(&root.join("Project/data.base"), &root)
+        {
+            session.vault.write().upsert_asset(info);
+        }
+    }
+
+    rename_path_impl(
+        root.join("Project").to_string_lossy().as_ref(),
+        "Docs",
+        &state,
+    )
+    .unwrap();
+
+    let session = state.session().unwrap();
+    let vault = session.vault.read();
+    let asset = vault
+        .asset_index
+        .get("Docs/data.base")
+        .expect("descendant asset rekeyed to the new folder");
+    assert_eq!(asset.file_name, "data.base");
+    assert!(vault.asset_index.get("Project/data.base").is_none());
+    let tree: Vec<String> = vault
+        .candidates(basalt_vault::VaultCandidateScope::Tree, &[])
+        .iter()
+        .map(|c| c.path.to_string())
+        .collect();
+    assert!(tree.contains(&"Docs/data.base".to_string()), "{tree:?}");
+    assert!(!tree.contains(&"Project/data.base".to_string()), "{tree:?}");
+}
+
+#[test]
 fn rename_path_rejects_collision_and_same_name() {
     let (root, state) = temp_vault_with_folder();
     let folder_str = root.join("Project").to_string_lossy().to_string();
