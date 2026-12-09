@@ -75,10 +75,13 @@ export function BasesView({ tab }: ViewProps) {
       />
 
       <BulkEditBar
-        selectedPaths={ctrl.activeSelectedPaths}
+        selectedRowKeys={ctrl.activeSelectedPaths}
+        rows={ctrl.visibleRows}
         columns={ctrl.columns}
         disabled={ctrl.propertyMutation.isMutating}
-        onApply={ctrl.handleBatchMutate}
+        apply={ctrl.propertyMutation.apply}
+        optionsFor={ctrl.propertyMutation.options}
+        onNotice={ctrl.setNotice}
         onClearSelection={() => {
           ctrl.entrySelection.clear();
           ctrl.setTableSelectedPaths([]);
