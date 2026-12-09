@@ -26,6 +26,27 @@ export default defineConfig({
     // agents running suites at once swap-thrashed the laptop. 4 workers keeps
     // one suite fast with headroom for concurrent agents.
     maxWorkers: 4,
+    // Diagnostic-not-gated coverage (ticket 351): disabled by default so
+    // local bounded runs pay no instrumentation cost; the nightly coverage
+    // workflow opts in with --coverage per area. No coverage floor is set
+    // anywhere, so coverage can never fail a run or gate a merge.
+    coverage: {
+      enabled: false,
+      provider: "v8",
+      reporter: ["text", "json-summary", "html", "lcov"],
+      reportsDirectory: "./coverage",
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: [
+        "**/node_modules/**",
+        "**/dist/**",
+        "**/*.test.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
+        "**/*.spec.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
+        "**/*.generated.{ts,tsx,js,mjs}",
+        "**/generated/**",
+        "**/*.d.ts",
+        "**/*.config.{ts,mts,cts,js,mjs,cjs}",
+      ],
+    },
     projects: [
       // DOM execution environment for the heavy areas. `extends` keeps each
       // area's setup helpers and include globs; the names are the ones already
