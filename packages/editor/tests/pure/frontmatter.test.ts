@@ -253,9 +253,6 @@ describe("generated frontmatter round-trip", () => {
         expect(yamlSlice).toBe(
           yamlLines.length > 0 ? yamlLines.join("\n") + "\n" : "",
         );
-        for (const line of yamlLines) {
-          expect(yamlSlice).toContain(line);
-        }
         expect(text.slice(bounds.closeStart, bounds.bodyStart)).toBe(
           g.closer + g.eol,
         );
