@@ -810,6 +810,54 @@ fn group_limited(
     }
 }
 
+/// Project one evaluated row into its wire shape; folder rows override the
+/// file.name and file.ext cells and carry their child summary.
+fn project_row(
+    row: &PageRow,
+    scope: &basalt_tables::Scope,
+    columns: &[BaseColumn],
+    this: &PageRow,
+    group: Option<String>,
+    folder_summary: Option<Option<&FolderCandidateSummary>>,
+    leaf_kind: Option<basalt_types::DocumentKind>,
+) -> BaseRow {
+    let is_folder = folder_summary.is_some();
+    let ctx = EvalCtx::PageWithThis { page: row, this };
+    let mut cells = BTreeMap::new();
+    for column in columns {
+        let value = if is_folder && column.id == "file.name" {
+            TypedValue::Text {
+                value: row.file_name().to_string(),
+            }
+        } else if is_folder && column.id == "file.ext" {
+            TypedValue::Text {
+                value: String::new(),
+            }
+        } else {
+            eval_with_scope(&column.expr(), &ctx, scope).to_typed()
+        };
+        cells.insert(column.id.clone(), value);
+    }
+    let (child_count, preview_children) = match folder_summary {
+        Some(Some(summary)) => (
+            Some(summary.child_count),
+            Some(summary.preview_children.clone()),
+        ),
+        Some(None) => (Some(0), Some(Vec::new())),
+        None => (None, None),
+    };
+    BaseRow {
+        path: row.path.clone(),
+        row_id: Some(row.path.clone()),
+        cells,
+        group,
+        is_folder: if is_folder { Some(true) } else { None },
+        child_count,
+        preview_children,
+        leaf_kind,
+    }
+}
+
 fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult, BaseError> {
     let EvaluatedResultInput {
         config,
@@ -863,52 +911,25 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
     if start < end {
         for (group_id, index) in &grouped[start..end] {
             let (_, row, scope) = &limited[*index];
-            let is_folder = folder_summaries.contains_key(&row.path);
-            let ctx = EvalCtx::PageWithThis {
-                page: row,
-                this: &this,
+            let folder_summary = folder_summaries.get(&row.path).map(|s| s.as_ref());
+            let leaf_kind = if folder_summary.is_some() {
+                None
+            } else {
+                leaf_kinds.get(&row.path).copied()
             };
-            let mut cells = BTreeMap::new();
-            for column in &columns {
-                let value = if is_folder && column.id == "file.name" {
-                    TypedValue::Text {
-                        value: row.file_name().to_string(),
-                    }
-                } else if is_folder && column.id == "file.ext" {
-                    TypedValue::Text {
-                        value: String::new(),
-                    }
-                } else {
-                    eval_with_scope(&column.expr(), &ctx, scope).to_typed()
-                };
-                cells.insert(column.id.clone(), value);
-            }
-            let (child_count, preview_children) = match folder_summaries.get(&row.path) {
-                Some(Some(summary)) => (
-                    Some(summary.child_count),
-                    Some(summary.preview_children.clone()),
-                ),
-                Some(None) => (Some(0), Some(Vec::new())),
-                None => (None, None),
-            };
-            rows.push(BaseRow {
-                path: row.path.clone(),
-                row_id: Some(row.path.clone()),
-                cells,
-                group: if view.group_by.is_some() {
+            rows.push(project_row(
+                row,
+                scope,
+                &columns,
+                &this,
+                if view.group_by.is_some() {
                     Some(group_id.clone())
                 } else {
                     None
                 },
-                is_folder: if is_folder { Some(true) } else { None },
-                child_count,
-                preview_children,
-                leaf_kind: if is_folder {
-                    None
-                } else {
-                    leaf_kinds.get(&row.path).copied()
-                },
-            });
+                folder_summary,
+                leaf_kind,
+            ));
         }
     }
 
@@ -1383,29 +1404,19 @@ impl BaseQuerySession {
         for (group_id, candidate_idx) in &self.grouped[start..end] {
             let cand = &self.candidates[*candidate_idx];
             let scope = row_scope(&cand.formula_values);
-            let ctx = EvalCtx::PageWithThis {
-                page: &cand.row,
-                this: &self.this,
-            };
-            let mut cells = BTreeMap::new();
-            for column in &self.columns {
-                let val = eval_with_scope(&column.expr(), &ctx, &scope).to_typed();
-                cells.insert(column.id.clone(), val);
-            }
-            rows.push(BaseRow {
-                path: cand.row.path.clone(),
-                row_id: Some(cand.row.path.clone()),
-                cells,
-                group: if view.group_by.is_some() {
+            rows.push(project_row(
+                &cand.row,
+                &scope,
+                &self.columns,
+                &self.this,
+                if view.group_by.is_some() {
                     Some(group_id.clone())
                 } else {
                     None
                 },
-                is_folder: None,
-                child_count: None,
-                preview_children: None,
-                leaf_kind: cand.leaf_kind,
-            });
+                None,
+                cand.leaf_kind,
+            ));
         }
 
         let shown = rows.len();
