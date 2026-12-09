@@ -41,7 +41,6 @@ export interface NoteCardProps {
   onOpen: (path: string, event?: ReactMouseEvent) => void;
   onOpenMenu: (row: BaseRow, anchor: HTMLElement) => void;
   onMutateCell?: (rowId: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
-  tagSuggestions?: readonly string[];
   tabIndex?: number;
 }
 
@@ -54,7 +53,6 @@ export function NoteCard({
   onOpen,
   onOpenMenu,
   onMutateCell,
-  tagSuggestions = [],
   tabIndex,
 }: NoteCardProps) {
   const [editingColId, setEditingColId] = useState<string | null>(null);
@@ -153,7 +151,6 @@ export function NoteCard({
                         : undefined
                     }
                     onOpenPath={onOpen}
-                    tagSuggestions={tagSuggestions}
                     className="sat-type-micro text-[var(--sat-text-muted)]"
                   />
                 </span>

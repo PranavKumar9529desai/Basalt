@@ -30,7 +30,6 @@ export interface BaseLayoutRenderContext {
   isManualSort: boolean;
   selectedPaths: string[];
   tableSelectedPaths: string[];
-  tagSuggestions: string[];
   groupByProp: string | null;
   imageProperty: string | undefined;
   refresh: () => Promise<void>;
@@ -91,7 +90,6 @@ const LAYOUT_RENDERERS: Record<BaseLayoutId, (ctx: BaseLayoutRenderContext) => R
         typeof ctx.viewData.imageAspectRatio === "number" ? ctx.viewData.imageAspectRatio : 1
       }
       onMutateCell={ctx.onMutateCell}
-      tagSuggestions={ctx.tagSuggestions}
       onDropToGroup={ctx.groupByProp ? ctx.onDropToGroup : undefined}
       onVisibleRangeChange={ctx.ensureRange}
       onRefresh={ctx.refresh}
@@ -103,7 +101,6 @@ const LAYOUT_RENDERERS: Record<BaseLayoutId, (ctx: BaseLayoutRenderContext) => R
       sort={ctx.activeSort}
       onSortColumn={(_columnId, nextSort) => ctx.onSortChange(nextSort)}
       onMutateCell={ctx.onMutateCell}
-      tagSuggestions={ctx.tagSuggestions}
       onVisibleRangeChange={ctx.ensureRange}
     />
   ),
@@ -133,7 +130,6 @@ const LAYOUT_RENDERERS: Record<BaseLayoutId, (ctx: BaseLayoutRenderContext) => R
       onVisibleRangeChange={ctx.ensureRange}
       selectedPaths={ctx.tableSelectedPaths}
       onToggleRowSelection={ctx.onToggleTableRowSelection}
-      tagSuggestions={ctx.tagSuggestions}
       onDropToGroup={ctx.groupByProp ? ctx.onDropToGroup : undefined}
       onRefresh={ctx.refresh}
     />

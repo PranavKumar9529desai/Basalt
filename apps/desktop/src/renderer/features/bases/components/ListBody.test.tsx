@@ -523,4 +523,121 @@ describe("ListBody", () => {
       });
     });
   });
+
+  it("makes list cells click-to-editable and suggests tags excluding present items", async () => {
+    const onMutateCell = vi.fn().mockResolvedValue(undefined);
+    const onOpenRow = vi.fn();
+    const columns: BaseResult["columns"] = [
+      { id: "file.name", name: "File name", kind: "text" },
+      { id: "file.tags", name: "Tags", kind: "list" },
+    ];
+    const rows: BaseRow[] = [
+      {
+        path: "notes/alpha.md",
+        cells: {
+          "file.name": { type: "text", value: "alpha" },
+          "file.tags": {
+            type: "list",
+            items: [
+              { type: "text", value: "work" },
+              { type: "text", value: "urgent" },
+            ],
+          },
+        },
+        group: null,
+      },
+      {
+        path: "notes/beta.md",
+        cells: {
+          "file.name": { type: "text", value: "beta" },
+          "file.tags": {
+            type: "list",
+            items: [
+              { type: "text", value: "home" },
+              { type: "text", value: "work" },
+            ],
+          },
+        },
+        group: null,
+      },
+    ];
+
+    const { container } = render(
+      <ListBody
+        rows={rows}
+        columns={columns}
+        onOpenRow={onOpenRow}
+        onMutateCell={onMutateCell}
+      />,
+    );
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit Tags" })[0]!);
+    expect(onOpenRow).not.toHaveBeenCalled();
+
+    const input = screen.getByLabelText("Add to Tags") as HTMLInputElement;
+    const listId = input.getAttribute("list");
+    expect(listId).toBeTruthy();
+    const suggestions = [...container.querySelectorAll(`datalist#${listId} option`)].map(
+      (option) => option.getAttribute("value"),
+    );
+    expect(suggestions).toEqual(["home"]);
+
+    fireEvent.change(input, { target: { value: "home" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    await waitFor(() => {
+      expect(onMutateCell).toHaveBeenCalledWith("notes/alpha.md", "file.tags", {
+        op: "listAdd",
+        item: { type: "text", value: "home" },
+      });
+    });
+  });
+
+  it("opens a closed canonical picker for task-row status in List", async () => {
+    const onMutateCell = vi.fn().mockResolvedValue(undefined);
+    const onOpenRow = vi.fn();
+    const columns: BaseResult["columns"] = [
+      { id: "file.name", name: "File name", kind: "text" },
+      { id: "status", name: "Status", kind: "text" },
+    ];
+    const rows: BaseRow[] = [
+      {
+        path: "notes/alpha.md",
+        row_id: "notes/alpha.md#1",
+        line_description: "Alpha",
+        cells: {
+          "file.name": { type: "text", value: "alpha" },
+          status: { type: "text", value: "todo" },
+        },
+        group: null,
+      },
+    ];
+
+    render(
+      <ListBody
+        rows={rows}
+        columns={columns}
+        onOpenRow={onOpenRow}
+        onMutateCell={onMutateCell}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Status" }));
+    expect(onOpenRow).not.toHaveBeenCalled();
+    expect(screen.queryByRole("textbox", { name: "Edit Status" })).toBeNull();
+
+    expect(screen.getByLabelText("Edit Status")).toHaveAttribute("aria-expanded", "true");
+    const done = await screen.findByRole("option", { name: "done" });
+    fireEvent.mouseMove(done);
+    fireEvent.pointerDown(done);
+    fireEvent.pointerUp(done);
+    fireEvent.click(done);
+
+    await waitFor(() => {
+      expect(onMutateCell).toHaveBeenCalledWith("notes/alpha.md#1", "status", {
+        op: "set",
+        value: { type: "text", value: "done" },
+      });
+    });
+  });
 });

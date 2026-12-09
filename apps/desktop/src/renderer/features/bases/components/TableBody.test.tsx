@@ -197,4 +197,233 @@ describe("TableBody column alignment and interactions", () => {
       }
     }
   });
+
+  it("opens a closed canonical picker for task-row status instead of a text input", async () => {
+    const onMutateCell = vi.fn().mockResolvedValue(undefined);
+    const columns: BaseResult["columns"] = [
+      { id: "file.name", name: "File name", kind: "text" },
+      { id: "status", name: "Status", kind: "text" },
+    ];
+    const row: BaseRow = {
+      path: "notes/t.md",
+      row_id: "notes/t.md#1",
+      line_description: "One",
+      cells: {
+        "file.name": { type: "text", value: "t" },
+        status: { type: "text", value: "todo" },
+      },
+      group: null,
+    };
+    const virtualizer = {
+      getVirtualItems: () => [{ index: 0, size: 28, start: 0, key: 0 }],
+      getTotalSize: () => 28,
+    };
+
+    render(
+      <TableBody
+        items={[{ kind: "row", key: "row-0", row }]}
+        virtualizer={virtualizer as never}
+        columns={columns}
+        gridTemplateColumns="180px 140px"
+        onRowClick={() => {}}
+        onMutateCell={onMutateCell}
+        editingCell={{ rowIndex: 0, colIndex: 1 }}
+      />,
+    );
+
+    expect(screen.queryByRole("textbox", { name: "Edit Status" })).toBeNull();
+    const trigger = screen.getByLabelText("Edit Status");
+    expect(trigger).toHaveAttribute("aria-haspopup", "listbox");
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+
+    const done = await screen.findByRole("option", { name: "done" });
+    fireEvent.mouseMove(done);
+    fireEvent.pointerDown(done);
+    fireEvent.pointerUp(done);
+    fireEvent.click(done);
+
+    await waitFor(() => {
+      expect(onMutateCell).toHaveBeenCalledWith("notes/t.md#1", "status", {
+        op: "set",
+        value: { type: "text", value: "done" },
+      });
+    });
+  });
+
+  it("keeps free-text entry with datalist options for file-row status", () => {
+    const onMutateCell = vi.fn().mockResolvedValue(undefined);
+    const columns: BaseResult["columns"] = [
+      { id: "file.name", name: "File name", kind: "text" },
+      { id: "status", name: "Status", kind: "text" },
+    ];
+    const rows: BaseRow[] = [
+      {
+        path: "notes/a.md",
+        cells: {
+          "file.name": { type: "text", value: "a" },
+          status: { type: "text", value: "blocked" },
+        },
+        group: null,
+      },
+      {
+        path: "notes/b.md",
+        cells: {
+          "file.name": { type: "text", value: "b" },
+          status: { type: "text", value: "doing" },
+        },
+        group: null,
+      },
+    ];
+    const virtualizer = {
+      getVirtualItems: () =>
+        rows.map((_, index) => ({ index, size: 28, start: index * 28, key: index })),
+      getTotalSize: () => 56,
+    };
+
+    const { container } = render(
+      <TableBody
+        items={rows.map((row, index) => ({
+          kind: "row" as const,
+          key: `row-${index}`,
+          row,
+        }))}
+        virtualizer={virtualizer as never}
+        columns={columns}
+        gridTemplateColumns="180px 140px"
+        onRowClick={() => {}}
+        onMutateCell={onMutateCell}
+        editingCell={{ rowIndex: 0, colIndex: 1 }}
+      />,
+    );
+
+    const input = screen.getByRole("combobox", { name: "Edit Status" }) as HTMLInputElement;
+    expect(input.value).toBe("blocked");
+    const listId = input.getAttribute("list");
+    expect(listId).toBeTruthy();
+    const options = [...container.querySelectorAll(`datalist#${listId} option`)].map(
+      (option) => option.getAttribute("value"),
+    );
+    expect(options).toContain("blocked");
+    expect(options).toContain("todo");
+    expect(options).toContain("doing");
+  });
+
+  it("offers no editor for task-internal columns", () => {
+    const onMutateCell = vi.fn().mockResolvedValue(undefined);
+    const columns: BaseResult["columns"] = [
+      { id: "file.name", name: "File name", kind: "text" },
+      { id: "section", name: "Section", kind: "text" },
+    ];
+    const row: BaseRow = {
+      path: "notes/t.md",
+      row_id: "notes/t.md#1",
+      line_description: "One",
+      cells: {
+        "file.name": { type: "text", value: "t" },
+        section: { type: "text", value: "Inbox" },
+      },
+      group: null,
+    };
+    const virtualizer = {
+      getVirtualItems: () => [{ index: 0, size: 28, start: 0, key: 0 }],
+      getTotalSize: () => 28,
+    };
+
+    render(
+      <TableBody
+        items={[{ kind: "row", key: "row-0", row }]}
+        virtualizer={virtualizer as never}
+        columns={columns}
+        gridTemplateColumns="180px 140px"
+        onRowClick={() => {}}
+        onMutateCell={onMutateCell}
+        editingCell={{ rowIndex: 0, colIndex: 1 }}
+      />,
+    );
+
+    expect(screen.queryByLabelText("Edit Section")).toBeNull();
+    expect(screen.getByText("Inbox")).toBeInTheDocument();
+  });
+
+  it("commits and moves down/up on Tab/Shift-Tab inside the table editor", async () => {
+    installViewServices({ openNote: vi.fn() } as unknown as ViewServices);
+    const origOffsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
+    const origOffsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth");
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, value: 400 });
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, value: 800 });
+
+    try {
+      const onMutateCell = vi.fn().mockResolvedValue(undefined);
+      const columns: BaseResult["columns"] = [
+        { id: "file.name", name: "File name", kind: "text" },
+        { id: "status", name: "Status", kind: "text" },
+      ];
+      const rows: BaseRow[] = [
+        {
+          path: "notes/a.md",
+          cells: {
+            "file.name": { type: "text", value: "a" },
+            status: { type: "text", value: "draft" },
+          },
+          group: null,
+        },
+        {
+          path: "notes/b.md",
+          cells: {
+            "file.name": { type: "text", value: "b" },
+            status: { type: "text", value: "review" },
+          },
+          group: null,
+        },
+      ];
+
+      render(
+        <BaseTableGrid
+          rows={rows}
+          groups={[]}
+          columns={columns}
+          gridTemplateColumns="180px 140px"
+          onRowClick={() => {}}
+          onMutateCell={onMutateCell}
+          onRefresh={async () => {}}
+        />,
+      );
+
+      const firstStatus = screen.getByText("draft").closest("[data-cell='status']")!;
+      fireEvent.click(firstStatus);
+      fireEvent.keyDown(firstStatus, { key: "F2" });
+
+      const firstInput = screen.getByRole("combobox", { name: "Edit Status" }) as HTMLInputElement;
+      fireEvent.change(firstInput, { target: { value: "shipped" } });
+      fireEvent.keyDown(firstInput, { key: "Tab" });
+
+      await waitFor(() => {
+        expect(onMutateCell).toHaveBeenCalledTimes(1);
+        expect(onMutateCell).toHaveBeenCalledWith("notes/a.md", "status", {
+          op: "set",
+          value: { type: "text", value: "shipped" },
+        });
+      });
+
+      const secondInput = screen.getByRole("combobox", { name: "Edit Status" }) as HTMLInputElement;
+      expect(secondInput).not.toBe(firstInput);
+      expect(secondInput.value).toBe("review");
+
+      fireEvent.blur(firstInput);
+      expect(onMutateCell).toHaveBeenCalledTimes(1);
+
+      fireEvent.keyDown(secondInput, { key: "Tab", shiftKey: true });
+      await waitFor(() => {
+        const backInput = screen.getByRole("combobox", { name: "Edit Status" }) as HTMLInputElement;
+        expect(backInput.value).toBe("draft");
+      });
+    } finally {
+      if (origOffsetHeight) {
+        Object.defineProperty(HTMLElement.prototype, "offsetHeight", origOffsetHeight);
+      }
+      if (origOffsetWidth) {
+        Object.defineProperty(HTMLElement.prototype, "offsetWidth", origOffsetWidth);
+      }
+    }
+  });
 });
