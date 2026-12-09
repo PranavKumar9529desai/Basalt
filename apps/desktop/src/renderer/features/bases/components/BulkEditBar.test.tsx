@@ -174,7 +174,7 @@ describe("BulkEditBar mark done", () => {
     const harness = renderBar(async () => ({
       applied: [FILE_KEY],
       rejected: [
-        { rowKey: TASK_KEY, code: "transport", message: "stale task line" },
+        { rowKey: TASK_KEY, code: "staleRow", message: "stale task line" },
       ],
     }));
 
@@ -185,6 +185,7 @@ describe("BulkEditBar mark done", () => {
     expect(screen.getByRole("status").textContent).toContain("1 of 2");
     expect(harness.cleared).toBe(0);
     expect(harness.notices[0]).toContain("1 skipped");
+    expect(harness.notices[0]).toContain("(stale row)");
   });
 });
 
@@ -256,7 +257,9 @@ describe("BulkEditBar typed operations", () => {
       rowKeys: [TASK_KEY],
       edit: { kind: "set", value: { type: "date", value: "2026-01-19" } },
     });
-    expect(await screen.findByText(/no due date to shift/)).toBeInTheDocument();
+    expect(
+      (await screen.findAllByText(/no due date to shift/)).length,
+    ).toBeGreaterThan(0);
     expect(screen.getByRole("status").textContent).toContain("2 of 3");
     expect(harness.cleared).toBe(0);
     expect(harness.notices[0]).toContain("1 skipped");
@@ -305,6 +308,7 @@ describe("BulkEditBar undo integration", () => {
           newValue: mutation.op.op === "set" ? mutation.op.value : null,
         })),
         bodyTagsReadOnly: [],
+        skipped: [],
       }),
     );
 
@@ -384,6 +388,112 @@ describe("BulkEditBar undo integration", () => {
       { op: "set", value: { type: "text", value: "todo" } },
       { op: "set", value: { type: "text", value: "blocked" } },
     ]);
+    expect(screen.getByText("no-undo")).toBeInTheDocument();
+  });
+
+  it("renders the skip report in one call and undoes only the applied row", async () => {
+    installViewServices({
+      getOpenTabPaths: () => new Set<string>(),
+      flushNoteIfDirty: vi.fn().mockResolvedValue(undefined),
+      reloadNote: vi.fn(),
+      emitLifecycleEvent: vi.fn(),
+    } as unknown as ViewServices);
+    mutateBasePropertiesMock.mockReset();
+    const rows = makeRows();
+    mutateBasePropertiesMock.mockImplementation(
+      async ({ mutations }: { mutations: NotePropertyMutation[] }) => {
+        const appliedMutations = mutations.filter(
+          (mutation) => mutation.rowId === FILE_KEY,
+        );
+        return {
+          applied: appliedMutations.length,
+          undoEntries: appliedMutations.map(
+            (mutation): PropertyUndoPayload => ({
+              path: mutation.path,
+              rowId: mutation.rowId ?? undefined,
+              expectedLine: mutation.expectedLine ?? undefined,
+              key: mutation.property,
+              previousValue: { type: "text", value: "blocked" },
+              newValue: { type: "text", value: "done" },
+            }),
+          ),
+          bodyTagsReadOnly: [],
+          skipped: mutations
+            .filter((mutation) => mutation.rowId !== FILE_KEY)
+            .map((mutation) => ({
+              path: mutation.path,
+              rowId: mutation.rowId ?? mutation.path,
+              property: mutation.property,
+              code: "staleRow" as const,
+              message: "stale task line",
+            })),
+        };
+      },
+    );
+
+    function PartialHarness() {
+      const [snapshot, setSnapshot] = useState(rows);
+      const editor = usePropertyEditor({
+        rows: snapshot,
+        onRefresh: async () => {
+          setSnapshot((current) =>
+            current.map((row) =>
+              !row.row_id && row.cells.status?.type === "text"
+                ? {
+                    ...row,
+                    cells: {
+                      ...row.cells,
+                      status: { type: "text" as const, value: "done" },
+                    },
+                  }
+                : row,
+            ),
+          );
+        },
+      });
+      return (
+        <>
+          <BulkEditBar
+            selectedRowKeys={[FILE_KEY, TASK_KEY]}
+            rows={snapshot}
+            columns={COLUMNS}
+            apply={editor.apply}
+            optionsFor={editor.options}
+            onClearSelection={() => undefined}
+          />
+          <Button type="button" onClick={() => void editor.undo()}>
+            Undo bulk
+          </Button>
+          <span>{editor.canUndo ? "can-undo" : "no-undo"}</span>
+        </>
+      );
+    }
+
+    render(<PartialHarness />);
+    fireEvent.click(screen.getByRole("button", { name: "Mark done" }));
+
+    await waitFor(() =>
+      expect(mutateBasePropertiesMock.mock.calls).toHaveLength(1),
+    );
+    const statusText = screen.getByRole("status").textContent ?? "";
+    expect(statusText).toContain("1 of 2");
+    expect(statusText).toContain("(stale row)");
+    expect(statusText).toContain("stale task line");
+    expect(screen.getByText("can-undo")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Undo bulk" }));
+    await waitFor(() =>
+      expect(mutateBasePropertiesMock.mock.calls).toHaveLength(2),
+    );
+    const undoCall = mutateBasePropertiesMock.mock.calls[1]?.[0] as {
+      mutations: NotePropertyMutation[];
+    };
+    expect(undoCall.mutations).toHaveLength(1);
+    expect(undoCall.mutations[0]?.rowId).toBe(FILE_KEY);
+    expect(undoCall.mutations[0]?.op).toEqual({
+      op: "set",
+      value: { type: "text", value: "blocked" },
+    });
     expect(screen.getByText("no-undo")).toBeInTheDocument();
   });
 });

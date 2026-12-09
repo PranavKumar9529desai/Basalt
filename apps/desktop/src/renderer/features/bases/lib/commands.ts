@@ -75,10 +75,26 @@ export interface BodyTagsReadOnlyNote {
   tags: string[];
 }
 
+export type PropertyMutationSkipCode =
+  | "staleRow"
+  | "readOnlyProperty"
+  | "invalidValue"
+  | "invalidFrontmatter"
+  | "emptyProperty";
+
+export interface PropertyMutationSkip {
+  path: string;
+  rowId: string;
+  property: string;
+  code: PropertyMutationSkipCode;
+  message: string;
+}
+
 export interface MutateBasePropertiesResult {
   applied: number;
   undoEntries: PropertyUndoPayload[];
   bodyTagsReadOnly: BodyTagsReadOnlyNote[];
+  skipped: PropertyMutationSkip[];
 }
 
 export function runBaseWindow(args: RunBaseWindowArgs): Promise<BaseResult> {
