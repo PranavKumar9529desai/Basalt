@@ -72,17 +72,6 @@ impl FolderBaseState {
         }
         self.sort.is_none() && self.manual_order.is_some()
     }
-
-    /// Row-key positions: file rows key by vault path, task rows by path-and-line.
-    pub(crate) fn manual_positions(&self) -> HashMap<&str, usize> {
-        self.manual_order
-            .as_deref()
-            .unwrap_or(&[])
-            .iter()
-            .enumerate()
-            .map(|(index, name)| (name.as_str(), index))
-            .collect()
-    }
 }
 
 /// Full persisted view config for a virtual `folder base` (`ADR-0121` + `ADR-0128`),

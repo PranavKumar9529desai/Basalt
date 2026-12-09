@@ -478,6 +478,177 @@ describe("usePropertyEditor partial-skip history", () => {
     expect(result.current.canUndo).toBe(true);
     expect(result.current.canRedo).toBe(false);
   });
+
+  it("reports skipped cells from a paste-style mutate batch while applying the valid ones", async () => {
+    const onNotice = vi.fn();
+    mutateBasePropertiesMock.mockResolvedValueOnce({
+      applied: 1,
+      undoEntries: [
+        {
+          path: "notes/a.md",
+          rowId: "notes/a.md",
+          key: "status",
+          previousValue: { type: "text", value: "todo" },
+          newValue: { type: "text", value: "done" },
+        },
+      ],
+      bodyTagsReadOnly: [],
+      skipped: [
+        {
+          path: "notes/b.md",
+          rowId: "notes/b.md",
+          property: "status",
+          code: "staleRow",
+          message: "stale b during paste",
+        },
+      ],
+    });
+    const { result } = renderHook(() =>
+      usePropertyEditor({
+        rows: [
+          makeRow("notes/a.md", { status: { type: "text", value: "todo" } }),
+          makeRow("notes/b.md", { status: { type: "text", value: "todo" } }),
+        ],
+        onNotice,
+      }),
+    );
+
+    let mutated: unknown;
+    await act(async () => {
+      mutated = await result.current.mutate([
+        {
+          path: "notes/a.md",
+          rowId: "notes/a.md",
+          property: "status",
+          op: { op: "set", value: { type: "text", value: "done" } },
+        },
+        {
+          path: "notes/b.md",
+          rowId: "notes/b.md",
+          property: "status",
+          op: { op: "set", value: { type: "text", value: "done" } },
+        },
+      ]);
+    });
+
+    expect(mutated).toMatchObject({ applied: 1 });
+    expect(result.current.canUndo).toBe(true);
+    expect(onNotice).toHaveBeenCalledTimes(1);
+    expect(onNotice.mock.calls[0][0]).toContain("1 skipped");
+    expect(onNotice.mock.calls[0][0]).toContain("stale row");
+  });
+
+  it("keeps the applied property redoable when undo skips another property on the same row", async () => {
+    const onNotice = vi.fn();
+    mutateBasePropertiesMock.mockResolvedValueOnce({
+      applied: 2,
+      undoEntries: [
+        {
+          path: "notes/a.md",
+          rowId: "notes/a.md",
+          key: "status",
+          previousValue: { type: "text", value: "todo" },
+          newValue: { type: "text", value: "done" },
+        },
+        {
+          path: "notes/a.md",
+          rowId: "notes/a.md",
+          key: "priority",
+          previousValue: { type: "text", value: "low" },
+          newValue: { type: "text", value: "high" },
+        },
+      ],
+      bodyTagsReadOnly: [],
+      skipped: [],
+    });
+    const { result, rerender } = renderHook(
+      ({ rows }: { rows: BaseRow[] }) => usePropertyEditor({ rows, onNotice }),
+      {
+        initialProps: {
+          rows: [
+            makeRow("notes/a.md", {
+              status: { type: "text", value: "todo" },
+              priority: { type: "text", value: "low" },
+            }),
+          ],
+        },
+      },
+    );
+
+    await act(async () => {
+      await result.current.mutate([
+        {
+          path: "notes/a.md",
+          rowId: "notes/a.md",
+          property: "status",
+          op: { op: "set", value: { type: "text", value: "done" } },
+        },
+        {
+          path: "notes/a.md",
+          rowId: "notes/a.md",
+          property: "priority",
+          op: { op: "set", value: { type: "text", value: "high" } },
+        },
+      ]);
+    });
+    expect(result.current.canUndo).toBe(true);
+
+    rerender({
+      rows: [
+        makeRow("notes/a.md", {
+          status: { type: "text", value: "done" },
+          priority: { type: "text", value: "high" },
+        }),
+      ],
+    });
+    mutateBasePropertiesMock.mockResolvedValueOnce({
+      applied: 1,
+      undoEntries: [],
+      bodyTagsReadOnly: [],
+      skipped: [
+        {
+          path: "notes/a.md",
+          rowId: "notes/a.md",
+          property: "priority",
+          code: "staleRow",
+          message: "stale priority during undo",
+        },
+      ],
+    });
+
+    let undone = false;
+    await act(async () => {
+      undone = await result.current.undo();
+    });
+    expect(undone).toBe(true);
+    expect(result.current.canRedo).toBe(true);
+
+    rerender({
+      rows: [
+        makeRow("notes/a.md", {
+          status: { type: "text", value: "todo" },
+          priority: { type: "text", value: "high" },
+        }),
+      ],
+    });
+    mutateBasePropertiesMock.mockResolvedValueOnce({
+      applied: 1,
+      undoEntries: [],
+      bodyTagsReadOnly: [],
+      skipped: [],
+    });
+
+    let redone = false;
+    await act(async () => {
+      redone = await result.current.redo();
+    });
+    expect(redone).toBe(true);
+    const redoMutations = mutateBasePropertiesMock.mock.calls[2][0]
+      .mutations as Array<{ property: string }>;
+    expect(redoMutations.map((mutation) => mutation.property)).toEqual([
+      "status",
+    ]);
+  });
 });
 
 describe("usePropertyEditor apply", () => {

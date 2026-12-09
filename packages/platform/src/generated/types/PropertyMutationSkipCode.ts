@@ -3,4 +3,4 @@
 /**
  * Machine-readable refusal code for a skipped mutation.
  */
-export type PropertyMutationSkipCode = "staleRow" | "readOnlyProperty" | "invalidValue" | "invalidFrontmatter" | "emptyProperty";
+export type PropertyMutationSkipCode = "staleRow" | "readOnlyProperty" | "invalidValue" | "invalidFrontmatter" | "emptyProperty" | "notMarkdown";

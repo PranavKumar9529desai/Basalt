@@ -90,6 +90,7 @@ const REFUSAL_REASONS: Record<PropertyApplyRefusalCode, string> = {
   invalidValue: "invalid value",
   invalidFrontmatter: "invalid frontmatter",
   emptyProperty: "empty property",
+  notMarkdown: "not a markdown note",
 };
 
 export function propertyRefusalReason(code: PropertyApplyRefusalCode): string {
@@ -314,7 +315,16 @@ export function usePropertyEditor({
       if (mutations.length === 0) return null;
       setIsMutating(true);
       try {
-        return await executeBatch(mutations);
+        const result = await executeBatch(mutations);
+        if (result.skipped.length > 0) {
+          const reasons = [
+            ...new Set(
+              result.skipped.map((skip) => propertyRefusalReason(skip.code)),
+            ),
+          ].join(", ");
+          onNotice?.(`${result.skipped.length} skipped (${reasons}).`);
+        }
+        return result;
       } catch (err) {
         onNotice?.(err instanceof Error ? err.message : String(err));
         return null;
@@ -383,11 +393,14 @@ export function usePropertyEditor({
         const historyResult = await callMutateBaseProperties(mutations, services);
         let appliedEntries = entries;
         if (historyResult.skipped.length > 0) {
-          const skippedRowIds = new Set(
-            historyResult.skipped.map((skip) => skip.rowId),
+          const skippedPairs = new Set(
+            historyResult.skipped.map(
+              (skip) => `${skip.rowId}\0${skip.property}`,
+            ),
           );
           appliedEntries = entries.filter(
-            (entry) => !skippedRowIds.has(entry.rowId ?? entry.path),
+            (entry) =>
+              !skippedPairs.has(`${entry.rowId ?? entry.path}\0${entry.key}`),
           );
           const details = historyResult.skipped
             .map((skip) => skip.message)

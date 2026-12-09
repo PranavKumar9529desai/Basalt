@@ -183,15 +183,29 @@ pub fn mutate_base_properties(
             .unwrap_or_else(|| mutation.path.clone());
         let file_path = basalt_bases::parse_row_id(&row_id).0;
         if file_path != mutation.path {
-            return Err(AppError::Validation(format!(
-                "row id '{row_id}' does not belong to '{}'",
-                mutation.path
-            )));
+            skipped.push(PropertyMutationSkip {
+                path: mutation.path.clone(),
+                row_id: row_id.clone(),
+                property: mutation.property.clone(),
+                code: PropertyMutationSkipCode::StaleRow,
+                message: format!(
+                    "row id '{row_id}' does not belong to '{}'",
+                    mutation.path
+                ),
+            });
+            continue;
         }
         if basalt_bases::parse_row_id(&row_id).1.is_some() && mutation.expected_line.is_none() {
-            return Err(AppError::Validation(format!(
-                "task row mutation for '{row_id}' requires an expected_line guard"
-            )));
+            skipped.push(PropertyMutationSkip {
+                path: mutation.path.clone(),
+                row_id: row_id.clone(),
+                property: mutation.property.clone(),
+                code: PropertyMutationSkipCode::StaleRow,
+                message: format!(
+                    "task row mutation for '{row_id}' requires an expected_line guard"
+                ),
+            });
+            continue;
         }
         let abs = resolve_vault_path(&file_path, state)?;
         if abs.extension().and_then(|e| e.to_str()) != Some("md") {

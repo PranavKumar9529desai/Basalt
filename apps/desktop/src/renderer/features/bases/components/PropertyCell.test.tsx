@@ -245,6 +245,29 @@ describe("PropertyCell select Tab", () => {
     expect(onTabMove).toHaveBeenCalledWith(1);
   });
 
+  it("commits the highlighted option on Tab from the open popup", async () => {
+    const onTabMove = vi.fn();
+    const { onMutate } = renderEditing(
+      STATUS_COLUMN,
+      { cells: { status: { type: "text", value: "todo" } } },
+      { valueOptions: selectOptions, onTabMove },
+    );
+
+    const option = await screen.findByRole("option", { name: "done" });
+    document
+      .querySelectorAll("[data-highlighted]")
+      .forEach((el) => el.removeAttribute("data-highlighted"));
+    option.setAttribute("data-highlighted", "");
+    fireEvent.keyDown(option, { key: "Tab" });
+
+    expect(onMutate).toHaveBeenCalledWith({
+      op: "set",
+      value: { type: "text", value: "done" },
+    });
+    expect(onTabMove).toHaveBeenCalledTimes(1);
+    expect(onTabMove).toHaveBeenCalledWith(1);
+  });
+
   it("moves backwards on Shift+Tab from the open popup", async () => {
     const onTabMove = vi.fn();
     const { onMutate } = renderEditing(
