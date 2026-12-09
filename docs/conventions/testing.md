@@ -95,7 +95,7 @@ Keep automated tests for the custom editor core: CodeMirror configuration, exten
 
 Add a non-editor React DOM test only for a reproduced, user-visible behavior that cannot be covered at a domain/editor seam and is explicitly required. Assert the behavior, not component structure or callback wiring.
 
-For inventories of 20 or more test files, use the `jevify` bulk-judgment workflow with a frozen rubric to flag editor-core tests, non-UI logic tests, non-editor React UI candidates, and mixed cases. Treat results as triage, not a delete list: read each flagged/truncated file, preserve domain behavior coverage, and remove only low-signal UI assertions.
+For inventories of 20 or more test files, use the `jevify` bulk-judgment workflow with a frozen rubric to flag editor-core tests, non-UI logic tests, non-editor React UI candidates, and mixed cases. Treat results as triage, not a delete list: read each flagged/truncated file, preserve domain behavior coverage, and remove only low-signal UI assertions. `scripts/checks/check-test-scope.mjs` (run by `bun run lint`) enforces the growing side of this rule mechanically: the current DOM-rendering and wiring-majority test populations are a shrink-only ledger (`scripts/checks/test-scope.baseline.json`) — a new `@testing-library/react` importer or a new wiring-majority file fails lint, and converting or deleting a ledgered file fails until the ledger is tightened with `--update`.
 
 ### 14.7 Termination-proof tests for incremental wrappers
 
