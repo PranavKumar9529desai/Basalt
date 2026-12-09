@@ -1,10 +1,13 @@
-//! The asset format capability table — the single source of truth for
-//! "what is this extension" and "where does it open".
+//! The vault format table — the single source of truth for "what is this
+//! extension", "where does it open", and "which vault surfaces include it".
 //!
-//! One row per extension. Three questions used to be answered by three
-//! divergent tables (`asset_index/file_type.rs`, `packages/ui/lib/media.ts`,
-//! `commands/assets/infer.rs`); every one of them now reads this table, and the
-//! TypeScript copy is generated from it (`gen-asset-formats` bin).
+//! One row per single extension ([`ASSET_FORMATS`], sorted) plus one row per
+//! compound leaf suffix ([`COMPOUND_FORMATS`], longest-first). Three questions
+//! used to be answered by three divergent tables
+//! (`asset_index/file_type.rs`, `packages/ui/lib/media.ts`,
+//! `commands/assets/infer.rs`); every one of them now reads this table, the
+//! path predicates in [`crate::path_utils`] derive from it, and the TypeScript
+//! copy is generated from it (`gen-asset-formats` bin).
 //!
 //! `Surface` is a claim about **this** renderer, not a copy of another app's
 //! list. Measured on Electron 45 / Chromium 156 by playing one file per
@@ -85,13 +88,122 @@ impl Surface {
     }
 }
 
-/// One extension's row.
+/// Which vault surfaces a format participates in (ADR-0129).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VaultCapabilities {
+    /// Enters the note graph.
+    pub in_graph: bool,
+    /// Appears in the quick switcher / open-file suggestions.
+    pub in_switcher: bool,
+    /// Appears in `[[` link completion.
+    pub in_link_suggest: bool,
+    /// Receives full-text indexing.
+    pub in_fulltext: bool,
+}
+
+impl VaultCapabilities {
+    pub const NONE: Self = Self {
+        in_graph: false,
+        in_switcher: false,
+        in_link_suggest: false,
+        in_fulltext: false,
+    };
+    /// Graph notes: markdown-family and leaf documents.
+    pub const NOTE: Self = Self {
+        in_graph: true,
+        in_switcher: true,
+        in_link_suggest: true,
+        in_fulltext: true,
+    };
+    /// `.base`: openable and linkable, never graphed or full-text indexed.
+    pub const BASE: Self = Self {
+        in_graph: false,
+        in_switcher: true,
+        in_link_suggest: true,
+        in_fulltext: false,
+    };
+    /// PDFs and Office documents: switcher + full-text, not graph or links.
+    pub const SWITCHER_FULLTEXT: Self = Self {
+        in_graph: false,
+        in_switcher: true,
+        in_link_suggest: false,
+        in_fulltext: true,
+    };
+}
+
+/// The leaf group that owns an extension — the frontend `LEAF_EXTENSIONS` keys.
+///
+/// Distinct from [`crate::DocumentKind`]: `Bases` owns `.base` but has no
+/// `DocumentKind`, keeping that set closed over content-classified notes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LeafExtensionKind {
+    Markdown,
+    Canvas,
+    Drawing,
+    Kanban,
+    Calendar,
+    Bases,
+}
+
+impl LeafExtensionKind {
+    pub const ALL: [Self; 6] = [
+        Self::Markdown,
+        Self::Canvas,
+        Self::Drawing,
+        Self::Kanban,
+        Self::Calendar,
+        Self::Bases,
+    ];
+
+    /// Wire spelling, shared with the generated TypeScript keys.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Markdown => "markdown",
+            Self::Canvas => "canvas",
+            Self::Drawing => "drawing",
+            Self::Kanban => "kanban",
+            Self::Calendar => "calendar",
+            Self::Bases => "bases",
+        }
+    }
+
+    /// The content-classified document kind, when this leaf group has one.
+    pub fn document_kind(self) -> Option<crate::DocumentKind> {
+        match self {
+            Self::Markdown => Some(crate::DocumentKind::Markdown),
+            Self::Canvas => Some(crate::DocumentKind::Canvas),
+            Self::Drawing => Some(crate::DocumentKind::Drawing),
+            Self::Kanban => Some(crate::DocumentKind::Kanban),
+            Self::Calendar => Some(crate::DocumentKind::Calendar),
+            Self::Bases => None,
+        }
+    }
+}
+
+/// One extension's row in the vault format table.
+#[derive(Debug)]
 pub struct AssetFormat {
     /// Bare extension, lowercase, no dot.
     pub ext: &'static str,
     pub kind: AssetKind,
     pub mime: &'static str,
     pub surface: Surface,
+    /// The leaf group owning this extension, when a leaf (not the asset
+    /// leaf) opens it.
+    pub leaf_kind: Option<LeafExtensionKind>,
+    pub capabilities: VaultCapabilities,
+}
+
+/// One compound leaf suffix's row (e.g. `.excalidraw.md`).
+#[derive(Debug)]
+pub struct CompoundFormat {
+    /// Dotted suffix, lowercase, longest-first in [`COMPOUND_FORMATS`].
+    pub suffix: &'static str,
+    pub kind: AssetKind,
+    pub mime: &'static str,
+    pub surface: Surface,
+    pub leaf_kind: LeafExtensionKind,
+    pub capabilities: VaultCapabilities,
 }
 
 /// Every extension Basalt recognises. Sorted by `ext`.
@@ -101,90 +213,144 @@ pub static ASSET_FORMATS: &[AssetFormat] = &[
         kind: AssetKind::Video,
         mime: "video/3gpp",
         surface: Surface::System,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "aac",
         kind: AssetKind::Audio,
         mime: "audio/aac",
         surface: Surface::InApp,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "aif",
         kind: AssetKind::Audio,
         mime: "audio/aiff",
         surface: Surface::System,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "aiff",
         kind: AssetKind::Audio,
         mime: "audio/aiff",
         surface: Surface::System,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "avi",
         kind: AssetKind::Video,
         mime: "video/x-msvideo",
         surface: Surface::System,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "avif",
         kind: AssetKind::Image,
         mime: "image/avif",
         surface: Surface::InApp,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
+    },
+    AssetFormat {
+        ext: "base",
+        kind: AssetKind::Document,
+        mime: "text/yaml",
+        surface: Surface::InApp,
+        leaf_kind: Some(LeafExtensionKind::Bases),
+        capabilities: VaultCapabilities::BASE,
     },
     AssetFormat {
         ext: "bmp",
         kind: AssetKind::Image,
         mime: "image/bmp",
         surface: Surface::InApp,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
+    },
+    AssetFormat {
+        ext: "canvas",
+        kind: AssetKind::Document,
+        mime: "application/json",
+        surface: Surface::InApp,
+        leaf_kind: Some(LeafExtensionKind::Canvas),
+        capabilities: VaultCapabilities::NOTE,
     },
     AssetFormat {
         ext: "csv",
         kind: AssetKind::Document,
         mime: "text/csv",
         surface: Surface::System,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "doc",
         kind: AssetKind::Document,
         mime: "application/msword",
         surface: Surface::System,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "docx",
         kind: AssetKind::Document,
         mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         surface: Surface::System,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::SWITCHER_FULLTEXT,
+    },
+    AssetFormat {
+        ext: "excalidraw",
+        kind: AssetKind::Document,
+        mime: "application/json",
+        surface: Surface::InApp,
+        leaf_kind: Some(LeafExtensionKind::Drawing),
+        capabilities: VaultCapabilities::NOTE,
     },
     AssetFormat {
         ext: "flac",
         kind: AssetKind::Audio,
         mime: "audio/flac",
         surface: Surface::InApp,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "flv",
         kind: AssetKind::Video,
         mime: "video/x-flv",
         surface: Surface::System,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "gif",
         kind: AssetKind::Image,
         mime: "image/gif",
         surface: Surface::InApp,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "heic",
         kind: AssetKind::Image,
         mime: "image/heic",
         surface: Surface::System,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "heif",
         kind: AssetKind::Image,
         mime: "image/heif",
         surface: Surface::System,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     // An `.html` asset is a sandboxed widget, never an `asset://` document:
     // the renderer's `resolveAsset` refuses it and the only URL produced is
@@ -195,120 +361,184 @@ pub static ASSET_FORMATS: &[AssetFormat] = &[
         kind: AssetKind::Document,
         mime: "text/html",
         surface: Surface::InApp,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "ico",
         kind: AssetKind::Image,
         mime: "image/x-icon",
         surface: Surface::InApp,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "jfif",
         kind: AssetKind::Image,
         mime: "image/jpeg",
         surface: Surface::InApp,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "jpeg",
         kind: AssetKind::Image,
         mime: "image/jpeg",
         surface: Surface::InApp,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "jpg",
         kind: AssetKind::Image,
         mime: "image/jpeg",
         surface: Surface::InApp,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "jxl",
         kind: AssetKind::Image,
         mime: "image/jxl",
         surface: Surface::System,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
+    },
+    AssetFormat {
+        ext: "kanban",
+        kind: AssetKind::Document,
+        mime: "application/json",
+        surface: Surface::InApp,
+        leaf_kind: Some(LeafExtensionKind::Kanban),
+        capabilities: VaultCapabilities::NOTE,
     },
     AssetFormat {
         ext: "m4a",
         kind: AssetKind::Audio,
         mime: "audio/mp4",
         surface: Surface::InApp,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "m4v",
         kind: AssetKind::Video,
         mime: "video/x-m4v",
         surface: Surface::InApp,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
+    },
+    AssetFormat {
+        ext: "markdown",
+        kind: AssetKind::Document,
+        mime: "text/markdown",
+        surface: Surface::InApp,
+        leaf_kind: Some(LeafExtensionKind::Markdown),
+        capabilities: VaultCapabilities::NOTE,
+    },
+    AssetFormat {
+        ext: "md",
+        kind: AssetKind::Document,
+        mime: "text/markdown",
+        surface: Surface::InApp,
+        leaf_kind: Some(LeafExtensionKind::Markdown),
+        capabilities: VaultCapabilities::NOTE,
     },
     AssetFormat {
         ext: "mkv",
         kind: AssetKind::Video,
         mime: "video/x-matroska",
         surface: Surface::InApp,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "mov",
         kind: AssetKind::Video,
         mime: "video/quicktime",
         surface: Surface::InApp,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "mp3",
         kind: AssetKind::Audio,
         mime: "audio/mpeg",
         surface: Surface::InApp,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "mp4",
         kind: AssetKind::Video,
         mime: "video/mp4",
         surface: Surface::InApp,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "mpeg",
         kind: AssetKind::Video,
         mime: "video/mpeg",
         surface: Surface::System,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "mpg",
         kind: AssetKind::Video,
         mime: "video/mpeg",
         surface: Surface::System,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "odp",
         kind: AssetKind::Document,
         mime: "application/vnd.oasis.opendocument.presentation",
         surface: Surface::System,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "ods",
         kind: AssetKind::Document,
         mime: "application/vnd.oasis.opendocument.spreadsheet",
         surface: Surface::System,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "odt",
         kind: AssetKind::Document,
         mime: "application/vnd.oasis.opendocument.text",
         surface: Surface::System,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::SWITCHER_FULLTEXT,
     },
     AssetFormat {
         ext: "oga",
         kind: AssetKind::Audio,
         mime: "audio/ogg",
         surface: Surface::InApp,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "ogg",
         kind: AssetKind::Audio,
         mime: "audio/ogg",
         surface: Surface::InApp,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "ogv",
         kind: AssetKind::Video,
         mime: "video/ogg",
         surface: Surface::System,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     // `.opus` files are Ogg-encapsulated, and Ogg+Opus decodes in this renderer.
     AssetFormat {
@@ -316,6 +546,8 @@ pub static ASSET_FORMATS: &[AssetFormat] = &[
         kind: AssetKind::Audio,
         mime: "audio/ogg",
         surface: Surface::InApp,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     // Chromium's PDF viewer (PDFium + the viewer extension) ships inside
     // Electron's Chromium, so the leaf renders PDFs itself. The viewer honours
@@ -325,96 +557,164 @@ pub static ASSET_FORMATS: &[AssetFormat] = &[
         kind: AssetKind::Pdf,
         mime: "application/pdf",
         surface: Surface::InApp,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::SWITCHER_FULLTEXT,
     },
     AssetFormat {
         ext: "png",
         kind: AssetKind::Image,
         mime: "image/png",
         surface: Surface::InApp,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "ppt",
         kind: AssetKind::Document,
         mime: "application/vnd.ms-powerpoint",
         surface: Surface::System,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "pptx",
         kind: AssetKind::Document,
         mime: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
         surface: Surface::System,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::SWITCHER_FULLTEXT,
     },
     AssetFormat {
         ext: "rtf",
         kind: AssetKind::Document,
         mime: "application/rtf",
         surface: Surface::System,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "svg",
         kind: AssetKind::Image,
         mime: "image/svg+xml",
         surface: Surface::InApp,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "tif",
         kind: AssetKind::Image,
         mime: "image/tiff",
         surface: Surface::System,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "tiff",
         kind: AssetKind::Image,
         mime: "image/tiff",
         surface: Surface::System,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "txt",
         kind: AssetKind::Document,
         mime: "text/plain",
         surface: Surface::System,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "wav",
         kind: AssetKind::Audio,
         mime: "audio/wav",
         surface: Surface::InApp,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "webm",
         kind: AssetKind::Video,
         mime: "video/webm",
         surface: Surface::InApp,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "webp",
         kind: AssetKind::Image,
         mime: "image/webp",
         surface: Surface::InApp,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "wma",
         kind: AssetKind::Audio,
         mime: "audio/x-ms-wma",
         surface: Surface::System,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "wmv",
         kind: AssetKind::Video,
         mime: "video/x-ms-wmv",
         surface: Surface::System,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "xls",
         kind: AssetKind::Document,
         mime: "application/vnd.ms-excel",
         surface: Surface::System,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::NONE,
     },
     AssetFormat {
         ext: "xlsx",
         kind: AssetKind::Document,
         mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         surface: Surface::System,
+        leaf_kind: None,
+        capabilities: VaultCapabilities::SWITCHER_FULLTEXT,
+    },
+];
+
+/// Compound leaf suffixes, longest-first so `.excalidraw.md` wins over `.md`.
+pub static COMPOUND_FORMATS: &[CompoundFormat] = &[
+    CompoundFormat {
+        suffix: ".excalidraw.md",
+        kind: AssetKind::Document,
+        mime: "text/markdown",
+        surface: Surface::InApp,
+        leaf_kind: LeafExtensionKind::Drawing,
+        capabilities: VaultCapabilities::NOTE,
+    },
+    CompoundFormat {
+        suffix: ".calendar.md",
+        kind: AssetKind::Document,
+        mime: "text/markdown",
+        surface: Surface::InApp,
+        leaf_kind: LeafExtensionKind::Calendar,
+        capabilities: VaultCapabilities::NOTE,
+    },
+    CompoundFormat {
+        suffix: ".drawing.md",
+        kind: AssetKind::Document,
+        mime: "text/markdown",
+        surface: Surface::InApp,
+        leaf_kind: LeafExtensionKind::Drawing,
+        capabilities: VaultCapabilities::NOTE,
+    },
+    CompoundFormat {
+        suffix: ".kanban.md",
+        kind: AssetKind::Document,
+        mime: "text/markdown",
+        surface: Surface::InApp,
+        leaf_kind: LeafExtensionKind::Kanban,
+        capabilities: VaultCapabilities::NOTE,
     },
 ];
 
@@ -452,6 +752,78 @@ pub fn surface_of(ext: &str) -> Surface {
 /// MIME type for a bare extension, `application/octet-stream` when unknown.
 pub fn mime_of(ext: &str) -> &'static str {
     lookup(ext).map_or(UNKNOWN_MIME, |row| row.mime)
+}
+
+/// A vault format resolved from a file name: a compound suffix row wins
+/// over the single-extension row for its final extension.
+#[derive(Debug, Clone, Copy)]
+pub enum ResolvedVaultFormat {
+    Single(&'static AssetFormat),
+    Compound(&'static CompoundFormat),
+}
+
+impl ResolvedVaultFormat {
+    pub fn kind(self) -> AssetKind {
+        match self {
+            Self::Single(row) => row.kind,
+            Self::Compound(row) => row.kind,
+        }
+    }
+
+    pub fn mime(self) -> &'static str {
+        match self {
+            Self::Single(row) => row.mime,
+            Self::Compound(row) => row.mime,
+        }
+    }
+
+    pub fn surface(self) -> Surface {
+        match self {
+            Self::Single(row) => row.surface,
+            Self::Compound(row) => row.surface,
+        }
+    }
+
+    pub fn leaf_kind(self) -> Option<LeafExtensionKind> {
+        match self {
+            Self::Single(row) => row.leaf_kind,
+            Self::Compound(row) => Some(row.leaf_kind),
+        }
+    }
+
+    pub fn capabilities(self) -> VaultCapabilities {
+        match self {
+            Self::Single(row) => row.capabilities,
+            Self::Compound(row) => row.capabilities,
+        }
+    }
+}
+
+/// Resolve a file name or path against the vault format table. Compound
+/// suffixes (longest-first) win over the bare final extension; matching is
+/// case-insensitive. `None` for unrecognised formats.
+pub fn resolve_vault_format(name: &str) -> Option<ResolvedVaultFormat> {
+    let base = name.rsplit(['/', '\\']).next().unwrap_or(name);
+    if !base.is_empty() {
+        let lower = base.to_ascii_lowercase();
+        if let Some(row) = COMPOUND_FORMATS
+            .iter()
+            .find(|row| lower.ends_with(row.suffix))
+        {
+            return Some(ResolvedVaultFormat::Compound(row));
+        }
+    }
+    lookup(extension_of(name)).map(ResolvedVaultFormat::Single)
+}
+
+/// Capabilities for a file name or path; unrecognised formats have none.
+pub fn capabilities_for_name(name: &str) -> VaultCapabilities {
+    resolve_vault_format(name).map_or(VaultCapabilities::NONE, |row| row.capabilities())
+}
+
+/// The leaf group owning a file name or path, when a leaf owns it.
+pub fn leaf_extension_kind_for_name(name: &str) -> Option<LeafExtensionKind> {
+    resolve_vault_format(name).and_then(|row| row.leaf_kind())
 }
 
 /// True when a filename's extension is rendered by an in-app view.
@@ -564,6 +936,173 @@ mod tests {
         assert_eq!(extension_of(".gitignore"), "");
         assert_eq!(extension_of("trailing."), "");
         assert_eq!(extension_of("dir.with.dots/file"), "");
+    }
+
+    #[test]
+    fn vault_table_covers_leaf_and_asset_formats() {
+        for ext in [
+            "md",
+            "markdown",
+            "canvas",
+            "excalidraw",
+            "kanban",
+            "base",
+            "pdf",
+            "docx",
+            "png",
+        ] {
+            assert!(
+                lookup(ext).is_some(),
+                "{ext} missing from vault format table"
+            );
+        }
+        assert_eq!(surface_of("md"), Surface::InApp);
+        assert_eq!(surface_of("base"), Surface::InApp);
+        assert_eq!(mime_of("md"), "text/markdown");
+        assert_eq!(mime_of("base"), "text/yaml");
+    }
+
+    #[test]
+    fn compound_suffixes_are_longest_first_lowercase_and_dotted() {
+        for row in COMPOUND_FORMATS {
+            assert!(
+                row.suffix.starts_with('.'),
+                "{} must start with a dot",
+                row.suffix
+            );
+            assert_eq!(
+                row.suffix,
+                row.suffix.to_ascii_lowercase(),
+                "{} is not lowercase",
+                row.suffix
+            );
+            assert_eq!(
+                row.suffix.matches('.').count(),
+                2,
+                "{} must be a compound (two-dot) suffix",
+                row.suffix
+            );
+        }
+        for pair in COMPOUND_FORMATS.windows(2) {
+            assert!(
+                pair[0].suffix.len() >= pair[1].suffix.len(),
+                "COMPOUND_FORMATS must be longest-first: {} then {}",
+                pair[0].suffix,
+                pair[1].suffix
+            );
+        }
+        for suffix in [
+            ".excalidraw.md",
+            ".calendar.md",
+            ".drawing.md",
+            ".kanban.md",
+        ] {
+            assert!(
+                COMPOUND_FORMATS.iter().any(|row| row.suffix == suffix),
+                "{suffix} missing from COMPOUND_FORMATS"
+            );
+        }
+    }
+
+    #[test]
+    fn capability_resolution_for_leaf_and_asset_formats() {
+        let caps = |name: &str| capabilities_for_name(name);
+        let note = VaultCapabilities {
+            in_graph: true,
+            in_switcher: true,
+            in_link_suggest: true,
+            in_fulltext: true,
+        };
+        for name in [
+            "note.md",
+            "note.markdown",
+            "schedule.calendar.md",
+            "board.kanban.md",
+            "board.kanban",
+            "sketch.excalidraw.md",
+            "sketch.drawing.md",
+            "sketch.excalidraw",
+            "board.canvas",
+        ] {
+            assert_eq!(caps(name), note, "{name} must be a graph note everywhere");
+        }
+        assert_eq!(
+            caps("Projects.base"),
+            VaultCapabilities {
+                in_graph: false,
+                in_switcher: true,
+                in_link_suggest: true,
+                in_fulltext: false,
+            },
+            ".base is switcher/link-suggest only, never graph or fulltext"
+        );
+        let switcher_fulltext = VaultCapabilities {
+            in_graph: false,
+            in_switcher: true,
+            in_link_suggest: false,
+            in_fulltext: true,
+        };
+        assert_eq!(caps("paper.pdf"), switcher_fulltext);
+        assert_eq!(caps("letter.docx"), switcher_fulltext);
+        assert_eq!(caps("slides.pptx"), switcher_fulltext);
+        assert_eq!(caps("sheet.xlsx"), switcher_fulltext);
+        assert_eq!(caps("doc.odt"), switcher_fulltext);
+        for name in ["photo.png", "archive.zip", "noext", "song.mp3", "notes.txt"] {
+            assert_eq!(
+                caps(name),
+                VaultCapabilities::NONE,
+                "{name} must have no capabilities"
+            );
+        }
+    }
+
+    #[test]
+    fn leaf_kind_resolution_prefers_compound_suffixes() {
+        assert_eq!(
+            leaf_extension_kind_for_name("schedule.calendar.md"),
+            Some(LeafExtensionKind::Calendar)
+        );
+        assert_eq!(
+            leaf_extension_kind_for_name("board.kanban.md"),
+            Some(LeafExtensionKind::Kanban)
+        );
+        assert_eq!(
+            leaf_extension_kind_for_name("sketch.excalidraw.md"),
+            Some(LeafExtensionKind::Drawing)
+        );
+        assert_eq!(
+            leaf_extension_kind_for_name("sketch.drawing.md"),
+            Some(LeafExtensionKind::Drawing)
+        );
+        assert_eq!(
+            leaf_extension_kind_for_name("sketch.excalidraw"),
+            Some(LeafExtensionKind::Drawing)
+        );
+        assert_eq!(
+            leaf_extension_kind_for_name("board.canvas"),
+            Some(LeafExtensionKind::Canvas)
+        );
+        assert_eq!(
+            leaf_extension_kind_for_name("note.md"),
+            Some(LeafExtensionKind::Markdown)
+        );
+        assert_eq!(
+            leaf_extension_kind_for_name("note.markdown"),
+            Some(LeafExtensionKind::Markdown)
+        );
+        assert_eq!(
+            leaf_extension_kind_for_name("Projects.base"),
+            Some(LeafExtensionKind::Bases)
+        );
+        assert_eq!(leaf_extension_kind_for_name("paper.pdf"), None);
+        assert_eq!(leaf_extension_kind_for_name("photo.png"), None);
+        assert_eq!(leaf_extension_kind_for_name("archive.zip"), None);
+        // `.base` stays out of the closed DocumentKind set.
+        assert_eq!(LeafExtensionKind::Bases.document_kind(), None);
+        assert_eq!(
+            LeafExtensionKind::Canvas.document_kind(),
+            Some(crate::DocumentKind::Canvas)
+        );
     }
 
     #[test]

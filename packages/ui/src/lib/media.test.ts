@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { ASSET_FORMATS } from "./asset-formats.generated";
+import {
+  ASSET_FORMATS,
+  VAULT_COMPOUND_FORMATS,
+  extensionOf,
+} from "@workspace/utils";
 import {
   assetMimeType,
   assetSurface,
@@ -12,7 +16,7 @@ import {
 /**
  * The table is generated from the Rust capability table, so these pin the two
  * invariants the app relies on: kind and surface are independent, and the
- * registry list is exactly the in-app set.
+ * registry list is exactly the in-app set no other leaf owns.
  */
 describe("asset format table", () => {
   it("classifies kinds independently of surface", () => {
@@ -78,9 +82,49 @@ describe("asset format table", () => {
     expect(assetMimeType("unknown")).toBe("application/octet-stream");
   });
 
-  it("keeps the registry list identical to the in-app set", () => {
+  it("resolves vault capabilities from the generated table", () => {
+    const capsFor = (path: string) => {
+      const lower = path.toLowerCase();
+      const compound = VAULT_COMPOUND_FORMATS.find((row) =>
+        lower.endsWith(row.suffix),
+      );
+      return compound?.capabilities ?? ASSET_FORMATS[extensionOf(path)]?.capabilities;
+    };
+    const note = {
+      inGraph: true,
+      inSwitcher: true,
+      inLinkSuggest: true,
+      inFulltext: true,
+    };
+    for (const path of [
+      "note.md",
+      "schedule.calendar.md",
+      "board.kanban.md",
+      "sketch.excalidraw.md",
+      "board.canvas",
+    ]) {
+      expect(capsFor(path)).toEqual(note);
+    }
+    expect(capsFor("Projects.base")).toEqual({
+      inGraph: false,
+      inSwitcher: true,
+      inLinkSuggest: true,
+      inFulltext: false,
+    });
+    expect(capsFor("paper.pdf")).toEqual({
+      inGraph: false,
+      inSwitcher: true,
+      inLinkSuggest: false,
+      inFulltext: true,
+    });
+    expect(capsFor("letter.docx")).toEqual(capsFor("paper.pdf"));
+    expect(capsFor("photo.png")?.inSwitcher).toBe(false);
+    expect(capsFor("archive.zip")).toBeUndefined();
+  });
+
+  it("keeps the registry list identical to the leaf-unowned in-app set", () => {
     const inApp = Object.entries(ASSET_FORMATS)
-      .filter(([, entry]) => entry.surface === "in-app")
+      .filter(([, entry]) => entry.surface === "in-app" && entry.leafKind === null)
       .map(([ext]) => ext)
       .sort();
     expect([...ASSET_VIEW_EXTENSIONS].sort()).toEqual(

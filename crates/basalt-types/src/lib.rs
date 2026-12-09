@@ -15,7 +15,10 @@ pub mod task;
 pub mod text_extract;
 
 pub use asset::{AssetInfo, FileType};
-pub use asset_format::{AssetFormat, AssetKind, Surface, ASSET_FORMATS};
+pub use asset_format::{
+    AssetFormat, AssetKind, CompoundFormat, LeafExtensionKind, ResolvedVaultFormat, Surface,
+    VaultCapabilities, ASSET_FORMATS, COMPOUND_FORMATS,
+};
 pub use asset_sniff::{infer_ext_from_data, infer_ext_from_name};
 pub use change::{VaultChange, VaultChangeBatch, VaultChangeKind, VaultChangeOrigin};
 pub use entry::{sniff_content, ContentKind, EntryFacts, SNIFF_BYTES};
