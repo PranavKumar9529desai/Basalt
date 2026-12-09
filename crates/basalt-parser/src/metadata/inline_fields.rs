@@ -20,7 +20,7 @@ pub(crate) fn scan_inline_fields(input: &str) -> InlineFields {
     fields
 }
 
-fn scan_line(line: &str, fields: &mut InlineFields) {
+pub(crate) fn scan_line(line: &str, fields: &mut InlineFields) {
     let bytes = line.as_bytes();
     let mut pos = 0;
     while let Some(rel) = find_double_colon(&bytes[pos..]) {

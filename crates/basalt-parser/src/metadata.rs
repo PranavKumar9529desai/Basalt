@@ -123,12 +123,49 @@ fn scan_body_tokens(input: &str, start: usize, meta: &mut FileMetadata) {
     // through (memchr2 skip regions + token-consumed ranges).
     let mut line_no: u32 = memchr::memchr_iter(b'\n', &bytes[..start]).count() as u32 + 1;
 
+    let mut pos = start;
+    let mut line_start = start;
+    let mut inline_fence_idx = 0usize;
+    let has_colon = memchr::memmem::find(&bytes[start..], b"::").is_some();
+
+    // Completed lines feed file-scope inline fields in this same visit.
+    macro_rules! complete_line {
+        ($s:expr, $e:expr) => {{
+            if has_colon {
+                let s = $s;
+                while inline_fence_idx < fences.len() && fences[inline_fence_idx].1 <= s {
+                    inline_fence_idx += 1;
+                }
+                let in_fence = inline_fence_idx < fences.len() && fences[inline_fence_idx].0 <= s;
+                if !in_fence {
+                    let line_text = &input[s..$e];
+                    if memchr::memmem::find(line_text.as_bytes(), b"::").is_some() {
+                        inline_fields::scan_line(line_text.trim_start(), &mut meta.inline_fields);
+                    }
+                }
+            }
+        }};
+    }
+    macro_rules! advance_to {
+        ($to:expr) => {{
+            let to = $to;
+            let base = pos;
+            for rel in memchr::memchr_iter(b'\n', &bytes[base..to]) {
+                let nl = base + rel;
+                complete_line!(line_start, nl);
+                line_start = nl + 1;
+                line_no += 1;
+            }
+            pos = to;
+        }};
+    }
+
     while i < bytes.len() {
         let rel = match memchr::memchr2(b'[', b'#', &bytes[i..]) {
             Some(r) => r,
             None => break,
         };
-        line_no += memchr::memchr_iter(b'\n', &bytes[i..i + rel]).count() as u32;
+        advance_to!(i + rel);
         i += rel;
 
         // Fenced code blocks are examples, not metadata. Checked after the
@@ -139,7 +176,7 @@ fn scan_body_tokens(input: &str, start: usize, meta: &mut FileMetadata) {
                 break;
             }
             if i < close {
-                line_no += memchr::memchr_iter(b'\n', &bytes[i..close]).count() as u32;
+                advance_to!(close);
                 i = close;
                 skipped_fence = true;
             }
@@ -161,7 +198,7 @@ fn scan_body_tokens(input: &str, start: usize, meta: &mut FileMetadata) {
                         if let Some(task) = meta.tasks.last_mut() {
                             task.extra_mut().section = current_heading.clone();
                         }
-                        line_no += memchr::memchr_iter(b'\n', &bytes[i..next_i]).count() as u32;
+                        advance_to!(next_i);
                         i = next_i;
                         continue;
                     }
@@ -171,15 +208,14 @@ fn scan_body_tokens(input: &str, start: usize, meta: &mut FileMetadata) {
                         markdown_note_target(&input[spec.target_from..spec.target_to])
                     {
                         meta.links.push(CompactString::from(target));
-                        line_no +=
-                            memchr::memchr_iter(b'\n', &bytes[i..spec.link_to]).count() as u32;
+                        advance_to!(spec.link_to);
                         i = spec.link_to;
                         continue;
                     }
                 }
                 if !wikilinks_exhausted && bytes.get(i + 1) == Some(&b'[') {
                     if let Some(next_i) = scan_wikilink_or_embed(input, bytes, i, meta) {
-                        line_no += memchr::memchr_iter(b'\n', &bytes[i..next_i]).count() as u32;
+                        advance_to!(next_i);
                         i = next_i;
                         continue;
                     }
@@ -199,14 +235,19 @@ fn scan_body_tokens(input: &str, start: usize, meta: &mut FileMetadata) {
                     }
                 }
                 if let Some(next_i) = scan_tag(input, bytes, i, meta) {
-                    line_no += memchr::memchr_iter(b'\n', &bytes[i..next_i]).count() as u32;
+                    advance_to!(next_i);
                     i = next_i;
                     continue;
                 }
             }
             _ => unreachable!(),
         }
+        advance_to!(i + 1);
         i += 1;
+    }
+    advance_to!(bytes.len());
+    if line_start < bytes.len() {
+        complete_line!(line_start, bytes.len());
     }
 }
 
@@ -235,7 +276,6 @@ pub fn extract_metadata_with_frontmatter(
     let (body_start, frontmatter) = consume_frontmatter(input, &mut meta);
     scan_body_tokens(input, body_start, &mut meta);
     crate::task_scan::finalize_tasks(&mut meta.tasks);
-    meta.inline_fields = scan_inline_fields(&input[body_start..]);
     meta.links.sort_unstable();
     meta.links.dedup();
     meta.tags.sort_unstable();
