@@ -88,7 +88,7 @@ export function CanvasCardEditor({
       return suggestions.map((s) => ({
         name: s.name,
         path: s.path,
-        type: s.kind,
+        type: s.kind === "folder" ? ("folder" as const) : ("note" as const), // asset = file target
       }));
     } catch {
       return [];

@@ -1,5 +1,8 @@
 use super::*;
 
+use basalt_types::{AssetInfo, DocumentKind, FileType};
+use basalt_vault::Vault;
+
 fn notes() -> SuggestIndex {
     SuggestIndex::new(vec![
         SuggestEntry::from_path("IBM MainFrame.md", SuggestKind::Note, 1),
@@ -148,6 +151,150 @@ fn unknown_query_returns_nothing() {
     assert!(notes()
         .suggest("zzzzzz", SuggestMode::InsertLink, 5)
         .is_empty());
+}
+
+fn asset(path: &str) -> AssetInfo {
+    AssetInfo {
+        path: path.to_string(),
+        file_name: path.rsplit('/').next().unwrap_or(path).to_string(),
+        file_type: FileType::Other,
+        mime_type: "application/octet-stream".to_string(),
+        size_bytes: 0,
+        content_hash: String::new(),
+        width: None,
+        height: None,
+        embeds_by: Vec::new(),
+        linked_by: Vec::new(),
+    }
+}
+
+/// Production buckets as in `basalt-vault` candidates: notes/PDF/Office in
+/// the graph metadata, `.base`/media/plugin files in the asset index.
+fn sample_vault() -> Vault {
+    let mut vault = Vault::new();
+    vault.add_note("note.md", "# Note\n");
+    vault.add_note(
+        "board.kanban.md",
+        "---\nkanban-plugin: board\n---\n\n## To Do\n",
+    );
+    vault.add_note("Renamed.md", "---\nkanban-plugin: board\n---\n\n## To Do\n");
+    vault.add_note(
+        "Team.md",
+        "---\ncalendar-plugin: calendar\n---\n\n```ics\nBEGIN:VCALENDAR\nEND:VCALENDAR\n```\n",
+    );
+    vault.add_note("paper.pdf", "");
+    vault.add_note("letter.docx", "");
+    vault.add_note("docs/Guide.md", "# Guide\n");
+    for path in [
+        "Projects.base",
+        "docs/Plan.base",
+        "photo.png",
+        "sketch.tldraw",
+    ] {
+        vault.upsert_asset(asset(path));
+    }
+    vault
+}
+
+fn by_path<'a>(suggestions: &'a [Suggestion], path: &str) -> &'a Suggestion {
+    suggestions
+        .iter()
+        .find(|s| s.path == path)
+        .unwrap_or_else(|| panic!("{path} missing from {suggestions:?}"))
+}
+
+#[test]
+fn open_file_from_vault_returns_switcher_files_with_kinds_and_leaf_kinds() {
+    let vault = sample_vault();
+    let index = SuggestIndex::from_vault(&vault, &[]);
+    let out = index.suggest("", SuggestMode::OpenFile, 50);
+    let mut paths: Vec<&str> = out.iter().map(|s| s.path.as_str()).collect();
+    paths.sort_unstable();
+    assert_eq!(
+        paths,
+        vec![
+            "Projects.base",
+            "Renamed.md",
+            "Team.md",
+            "board.kanban.md",
+            "docs/Guide.md",
+            "docs/Plan.base",
+            "letter.docx",
+            "note.md",
+            "paper.pdf",
+        ],
+        "open file: notes + .base + pdf/office, no folders, no png, no plugin files"
+    );
+
+    assert_eq!(by_path(&out, "board.kanban.md").kind, SuggestKind::Note);
+    assert_eq!(
+        by_path(&out, "Renamed.md").leaf_kind,
+        Some(DocumentKind::Kanban),
+        "renamed marker-note keeps its content leaf kind"
+    );
+    assert_eq!(
+        by_path(&out, "Team.md").leaf_kind,
+        Some(DocumentKind::Calendar)
+    );
+    assert_eq!(
+        by_path(&out, "board.kanban.md").leaf_kind,
+        Some(DocumentKind::Kanban)
+    );
+    assert_eq!(by_path(&out, "Projects.base").kind, SuggestKind::Asset);
+    assert_eq!(by_path(&out, "Projects.base").leaf_kind, None);
+    assert_eq!(by_path(&out, "paper.pdf").kind, SuggestKind::Asset);
+    assert_eq!(by_path(&out, "letter.docx").kind, SuggestKind::Asset);
+}
+
+#[test]
+fn open_file_from_vault_includes_plugin_extensions_when_supplied() {
+    let vault = sample_vault();
+    let index = SuggestIndex::from_vault(&vault, &["tldraw"]);
+    let out = index.suggest("", SuggestMode::OpenFile, 50);
+    assert_eq!(by_path(&out, "sketch.tldraw").kind, SuggestKind::Asset);
+    assert!(
+        !out.iter().any(|s| s.path == "photo.png"),
+        ".png media stays out even when plugin extensions are supplied: {out:?}"
+    );
+}
+
+#[test]
+fn insert_link_from_vault_includes_notes_folders_and_base_only() {
+    let vault = sample_vault();
+    let index = SuggestIndex::from_vault(&vault, &["tldraw"]);
+    let out = index.suggest("", SuggestMode::InsertLink, 50);
+    let paths: Vec<&str> = out.iter().map(|s| s.path.as_str()).collect();
+    assert!(
+        paths.contains(&"Projects.base"),
+        "insert link keeps .base: {paths:?}"
+    );
+    let plan = by_path(&out, "docs/Plan.base");
+    assert_eq!(plan.kind, SuggestKind::Asset);
+    assert_eq!(plan.name, "Plan.base", ".base preserved in name");
+    assert_eq!(by_path(&out, "docs").kind, SuggestKind::Folder);
+    assert!(paths.contains(&"note.md"));
+    assert!(
+        !paths.contains(&"paper.pdf") && !paths.contains(&"letter.docx"),
+        "pdf/office excluded from link completion: {paths:?}"
+    );
+    assert!(
+        !paths.contains(&"photo.png") && !paths.contains(&"sketch.tldraw"),
+        "media/plugin files excluded from link completion: {paths:?}"
+    );
+
+    // Link keys preserve the .base spelling so `[[Plan.base]]` resolves.
+    let entry = index
+        .entries
+        .iter()
+        .map(|indexed| &indexed.entry)
+        .find(|e| e.path == "docs/Plan.base")
+        .expect("plan entry");
+    assert!(entry.link_keys.iter().any(|k| k == "plan.base"));
+    assert!(entry.link_keys.iter().any(|k| k == "docs/plan.base"));
+
+    // Querying the full .base name finds it in link mode.
+    let hit = index.suggest("Plan.base", SuggestMode::InsertLink, 5);
+    assert!(hit.iter().any(|s| s.path == "docs/Plan.base"), "{hit:?}");
 }
 
 #[test]

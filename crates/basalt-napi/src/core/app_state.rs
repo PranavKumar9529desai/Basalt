@@ -92,6 +92,54 @@ pub struct BootStageEvent {
 /// published, so `get_vault_tree` serves them.
 pub const STAGE_READY: &str = "ready";
 
+/// Runtime plugin leaf extensions synced from the renderer (ADR-0129,
+/// ticket #334 adds the sync endpoint that writes here). Empty until then.
+/// Replacing the set bumps `revision` only when the set actually changes,
+/// so a re-sync of the same extensions does not invalidate caches.
+#[derive(Debug, Default)]
+pub struct PluginExtensionState {
+    extensions: Vec<String>,
+    revision: u64,
+}
+
+impl PluginExtensionState {
+    #[must_use]
+    pub fn extensions(&self) -> &[String] {
+        &self.extensions
+    }
+
+    #[must_use]
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// Normalize (trim, drop a leading dot, lowercase, dedup, sort) and
+    /// replace the set; returns the revision to key caches on.
+    pub fn replace(&mut self, extensions: Vec<String>) -> u64 {
+        let mut normalized: Vec<String> = extensions
+            .into_iter()
+            .map(|ext| ext.trim().trim_start_matches('.').to_lowercase())
+            .filter(|ext| !ext.is_empty())
+            .collect();
+        normalized.sort();
+        normalized.dedup();
+        if normalized != self.extensions {
+            self.extensions = normalized;
+            self.revision = self.revision.wrapping_add(1);
+        }
+        self.revision
+    }
+}
+
+/// Cache key for the unified suggester (ADR-0129): the vault, its composite
+/// note+asset content revision, and the plugin-extension revision.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SuggestCacheKey {
+    pub vault_root: PathBuf,
+    pub content_revision: basalt_vault::VaultContentRevision,
+    pub plugin_revision: u64,
+}
+
 /// Global application state shared across host COMMANDS.
 pub struct AppState {
     /// Active vault session managed via Atomic Pointer Swap (RCU / ADR-038).
@@ -108,14 +156,13 @@ pub struct AppState {
     /// Read through [`AppState::effective_setting`]; never a snapshot field.
     pub vault_settings: RwLock<std::collections::HashMap<String, serde_json::Value>>,
     /// Revision-keyed cache of the unified suggester. Rebuilt only when the
-    /// note graph revision changes, so typing never scans under the vault lock.
-    pub link_suggest: RwLock<
-        Option<(
-            std::path::PathBuf,
-            u64,
-            std::sync::Arc<basalt_search::SuggestIndex>,
-        )>,
-    >,
+    /// [`SuggestCacheKey`] changes (vault root, composite content revision,
+    /// plugin-extension revision), so typing never scans under the vault lock.
+    pub link_suggest:
+        RwLock<Option<(SuggestCacheKey, std::sync::Arc<basalt_search::SuggestIndex>)>>,
+    /// Synced plugin leaf extensions + revision folded into the suggest
+    /// cache key. Written by the #334 sync endpoint; empty until then.
+    pub plugin_extensions: RwLock<PluginExtensionState>,
     /// Pre-encoded binary flat tree keyed by generation (ADR-038).
     pub cached_tree: Arc<Mutex<Option<CachedTree>>>,
     /// Boot readiness (ADR-038).
@@ -140,6 +187,20 @@ impl AppState {
             config: RwLock::new(config),
             ..Default::default()
         }
+    }
+
+    /// Snapshot of the synced plugin leaf extensions and their revision.
+    #[must_use]
+    pub fn plugin_leaf_extensions(&self) -> (Vec<String>, u64) {
+        let state = self.plugin_extensions.read();
+        (state.extensions().to_vec(), state.revision())
+    }
+
+    /// Replace the synced plugin leaf extensions (#334 sync endpoint calls
+    /// this on view-registry register/unregister). Returns the revision;
+    /// unchanged sets keep the current revision so caches stay warm.
+    pub fn set_plugin_leaf_extensions(&self, extensions: Vec<String>) -> u64 {
+        self.plugin_extensions.write().replace(extensions)
     }
 
     /// Return the active `VaultSession` pointer in ~15ns, or `AppError::NoVault`.
@@ -425,6 +486,7 @@ impl Default for AppState {
             plugins: Arc::new(Mutex::new(None)),
             plugin_prompts: Arc::new(crate::core::plugins::PromptBridge::default()),
             link_suggest: RwLock::new(None),
+            plugin_extensions: RwLock::new(PluginExtensionState::default()),
             cached_tree: Arc::new(Mutex::new(None)),
             boot_stage: Arc::new(RwLock::new(BootStage::Empty)),
             vault_settings: RwLock::new(std::collections::HashMap::new()),
