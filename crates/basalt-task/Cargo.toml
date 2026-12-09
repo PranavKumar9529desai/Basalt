@@ -16,3 +16,4 @@ ts-rs = { version = "10", features = ["serde-compat"] }
 # Dev-dependency so the lib dependency direction stays
 # basalt-task → basalt-types with no cycle.
 basalt-parser = { path = "../basalt-parser" }
+proptest = "1"
