@@ -68,6 +68,7 @@ function folderBaseResult(overrides: Partial<BaseResult> = {}): BaseResult {
     },
     view_type: "cards",
     view_data: {},
+    source: "files",
     views: ["Default view"],
     columns: [{ id: "file.name", name: "File name", kind: "text" }],
     all_properties: ["file.name"],

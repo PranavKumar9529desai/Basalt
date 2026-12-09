@@ -17,6 +17,7 @@ function fixture(overrides: Partial<BaseResult> = {}): BaseResult {
     },
     view_type: "cards",
     view_data: {},
+    source: "files",
     views: ["Default view", "Table view"],
     columns: [{ id: "file.name", name: "File name", kind: "text" }],
     all_properties: ["file.name", "status"],
@@ -89,6 +90,21 @@ describe("BasesToolbar unified controls", () => {
       view: "Default view",
       view_type: "table",
     });
+  });
+
+  it("switches the base source between files and tasks in Configure view", async () => {
+    const patch = vi.fn(async () => {});
+    renderToolbar(patch);
+
+    fireEvent.click(screen.getByRole("button", { name: "View switcher" }));
+    const drillButtons = await screen.findAllByRole("button", { name: /Configure/i });
+    fireEvent.click(drillButtons[0]);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Tasks" }));
+    expect(patch).toHaveBeenCalledWith({ source: "tasks" });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Files" }));
+    expect(patch).toHaveBeenCalledWith({ source: null });
   });
 
   it("applies grouping when a property is clicked in Group popover", async () => {

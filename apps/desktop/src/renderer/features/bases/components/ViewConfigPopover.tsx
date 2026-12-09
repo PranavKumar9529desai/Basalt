@@ -2,12 +2,6 @@ import { useState } from "react";
 import { Icon, type IconName } from "@workspace/ui/components/icons";
 import { SearchablePicker } from "@workspace/ui/components/searchable-picker";
 import { Button } from "@workspace/ui/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@workspace/ui/components/ui/dropdown-menu";
 import { Input } from "@workspace/ui/components/ui/input";
 import {
   Popover,
@@ -25,6 +19,8 @@ import {
   formatPropertyLabel,
   getLayoutDefinition,
 } from "../lib/table";
+import { BaseSourcePicker } from "./BaseSourcePicker";
+import { ViewActionsMenu } from "./ViewActionsMenu";
 import type {
   BaseLayoutId,
   BaseLayoutOptionField,
@@ -372,44 +368,22 @@ export function ViewConfigPopover({
               </Button>
               <div className="flex items-center gap-0.5">
                 {!isVirtualFolder && (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      render={
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-xs"
-                          aria-label="View actions"
-                        />
-                      }
-                    >
-                      <span>⋮</span>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem
-                        onClick={() => {
-                          const copyName = `${targetView} copy`;
-                          run({
-                            duplicate_view: { from: targetView, to: copyName },
-                            view: copyName,
-                          });
-                          onView(copyName);
-                          setOpen(false);
-                        }}
-                      >
-                        Duplicate view
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        disabled={views.length <= 1}
-                        onClick={() => {
-                          run({ delete_view: targetView });
-                          setOpen(false);
-                        }}
-                      >
-                        Delete view
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                  <ViewActionsMenu
+                    deleteDisabled={views.length <= 1}
+                    onDuplicate={() => {
+                      const copyName = `${targetView} copy`;
+                      run({
+                        duplicate_view: { from: targetView, to: copyName },
+                        view: copyName,
+                      });
+                      onView(copyName);
+                      setOpen(false);
+                    }}
+                    onDelete={() => {
+                      run({ delete_view: targetView });
+                      setOpen(false);
+                    }}
+                  />
                 )}
                 <Button
                   type="button"
@@ -443,6 +417,13 @@ export function ViewConfigPopover({
                   className="h-7 w-36 sat-type-compact"
                 />
               </div>
+            )}
+
+            {!isFolder && (
+              <BaseSourcePicker
+                source={result?.source ?? "files"}
+                onSelect={(next) => run({ source: next === "files" ? null : next })}
+              />
             )}
 
             <div className="flex items-center justify-between gap-3 py-0.5">

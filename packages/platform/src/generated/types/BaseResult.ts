@@ -3,6 +3,7 @@ import type { BaseColumn } from "./BaseColumn";
 import type { BaseGroup } from "./BaseGroup";
 import type { BaseRow } from "./BaseRow";
 import type { BaseRowError } from "./BaseRowError";
+import type { BaseSource } from "./BaseSource";
 import type { BaseViewState } from "./BaseViewState";
 import type { ColumnKind } from "./ColumnKind";
 import type { TypedValue } from "./TypedValue";
@@ -23,6 +24,10 @@ view_type: string,
  * The selected view's data-bag (card/row/image options).
  */
 view_data: Record<string, unknown>, 
+/**
+ * Top-level row source (`files` | `tasks`); mirrored to the toolbar picker.
+ */
+source: BaseSource, 
 /**
  * All views in the base, in document order; the first is the default.
  */

@@ -104,6 +104,8 @@ pub struct BaseResult {
     /// The selected view's data-bag (card/row/image options).
     #[ts(type = "Record<string, unknown>")]
     pub view_data: std::collections::BTreeMap<String, YamlValue>,
+    /// Top-level row source (`files` | `tasks`); mirrored to the toolbar picker.
+    pub source: BaseSource,
     /// All views in the base, in document order; the first is the default.
     pub views: Vec<String>,
     pub columns: Vec<BaseColumn>,
@@ -1022,6 +1024,7 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
         },
         view_type: overrides.view_type,
         view_data,
+        source: config.base_source(),
         views: config
             .views()
             .iter()
@@ -1541,6 +1544,7 @@ impl BaseQuerySession {
             },
             view_type: view.view_type.clone(),
             view_data,
+            source: self.stage1.config.base_source(),
             views: self
                 .stage1
                 .config
@@ -2018,6 +2022,7 @@ mod tests {
             .map(|row| row.row_id.as_deref().unwrap_or(""))
             .collect();
         assert_eq!(ids, ["a.md#1", "a.md#2"]);
+        assert_eq!(result.source, BaseSource::Tasks);
 
         let mut session = BaseQuerySession::new(&vault, source, None, None, None).unwrap();
         let window = session.window(0, 50).unwrap();
@@ -2027,6 +2032,10 @@ mod tests {
             .map(|row| row.row_id.as_deref().unwrap_or(""))
             .collect();
         assert_eq!(session_ids, ["a.md#1", "a.md#2"]);
+        assert_eq!(window.source, BaseSource::Tasks);
+
+        let files = run_base(&vault, SOURCE, None, None, 0, 50).unwrap();
+        assert_eq!(files.source, BaseSource::Files);
     }
 
     fn vault() -> Vault {
