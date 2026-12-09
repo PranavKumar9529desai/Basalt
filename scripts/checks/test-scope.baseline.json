@@ -105,7 +105,6 @@
     "apps/desktop/src/renderer/features/vault/hooks/useVaultController.test.ts",
     "apps/desktop/src/renderer/shared/actions/quitFlush.test.ts",
     "apps/desktop/src/renderer/shared/benchmarks/host.test.ts",
-    "apps/desktop/src/renderer/shared/events/AppEventBridge.test.ts",
     "apps/desktop/src/renderer/shared/events/vaultChangeIngress.test.ts",
     "apps/desktop/src/renderer/shared/hooks/useDebouncedDocument.test.tsx",
     "apps/desktop/src/renderer/shared/hooks/workspacePersistence.test.ts",
