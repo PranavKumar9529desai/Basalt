@@ -184,8 +184,8 @@ describe("TableBody column alignment and interactions", () => {
       fireEvent.keyDown(grid, { key: "Backspace" });
       await waitFor(() => {
         expect(onBatchMutate).toHaveBeenCalledWith([
-          { path: "notes/a.md", property: "status", op: { op: "clear" } },
-          { path: "notes/b.md", property: "status", op: { op: "clear" } },
+          { path: "notes/a.md", rowId: "notes/a.md", property: "status", op: { op: "clear" } },
+          { path: "notes/b.md", rowId: "notes/b.md", property: "status", op: { op: "clear" } },
         ]);
       });
     } finally {

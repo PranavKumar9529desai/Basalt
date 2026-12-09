@@ -53,7 +53,7 @@ export interface CardsBodyProps {
   onMoveToFolder?: (sourcePath: string, targetFolderPath: string) => void;
   onMoveSelectedToFolder?: (sourcePaths: string[], targetFolderPath: string) => void;
   onDropToGroup?: (rowPath: string, groupKey: string) => void;
-  onMutateCell?: (rowPath: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
+  onMutateCell?: (rowId: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
   tagSuggestions?: readonly string[];
   onVisibleRangeChange?: (startIndex: number, endIndex: number) => void;
   selectedPaths?: string[];

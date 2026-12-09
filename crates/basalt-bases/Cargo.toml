@@ -7,6 +7,7 @@ description = "Obsidian Bases (.base) config, filter lowering, and table query e
 [dependencies]
 basalt-parser = { path = "../basalt-parser" }
 basalt-tables = { path = "../basalt-tables" }
+basalt-task = { path = "../basalt-task" }
 basalt-types = { path = "../basalt-types" }
 basalt-vault = { path = "../basalt-vault" }
 serde = { version = "1", features = ["derive"] }

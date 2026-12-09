@@ -16,6 +16,7 @@ import {
   resolvePropertyType,
 } from "../lib/formatCell";
 import { groupedBaseRows } from "../lib/groupedItems";
+import { rowKey } from "../lib/rowIdentity";
 import { isEditableNotePath } from "../lib/table";
 import type { BaseResult, BaseRow } from "../types";
 import type { BaseSort } from "./ListBody.helpers";
@@ -43,7 +44,7 @@ interface BaseTableGridProps {
   onResizeColumn?: (columnId: string, width: number) => void;
   onRowClick: (row: BaseRow, event?: ReactMouseEvent) => void;
   onOpenPath?: (path: string, event?: ReactMouseEvent) => void;
-  onMutateCell?: (rowPath: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
+  onMutateCell?: (rowId: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
   onBatchMutate?: (mutations: NotePropertyMutation[]) => Promise<void>;
   onVisibleRangeChange?: (startIndex: number, endIndex: number) => void;
   selectedPaths?: readonly string[];
@@ -173,6 +174,7 @@ export function BaseTableGrid({
         const propType = resolvePropertyType(col.kind, item.row.cells[col.id]);
         mutations.push({
           path: item.row.path,
+          rowId: rowKey(item.row),
           property: col.id,
           op: { op: "set", value: parsePropertyInput(propType, raw) },
         });
@@ -199,6 +201,7 @@ export function BaseTableGrid({
         }
         mutations.push({
           path: item.row.path,
+          rowId: rowKey(item.row),
           property: col.id,
           op: { op: "clear" },
         });
@@ -218,7 +221,7 @@ export function BaseTableGrid({
       const current = item.row.cells[col.id];
       if (resolvePropertyType(col.kind, current) !== "checkbox") return;
       const checked = current?.type === "checkbox" ? current.value : false;
-      void onMutateCell(item.row.path, col.id, {
+      void onMutateCell(rowKey(item.row), col.id, {
         op: "set",
         value: { type: "checkbox", value: !checked },
       });

@@ -4,4 +4,8 @@ import type { TypedValue } from "./TypedValue";
 /**
  * Key-scoped inverse/forward payload for undo and redo.
  */
-export type PropertyUndoPayload = { path: string, key: string, previousValue?: TypedValue | null, newValue?: TypedValue | null, };
+export type PropertyUndoPayload = { path: string, 
+/**
+ * Row the edit belongs to (`path#line` for task rows); absent for files.
+ */
+rowId?: string, key: string, previousValue?: TypedValue | null, newValue?: TypedValue | null, };

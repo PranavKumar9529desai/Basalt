@@ -44,8 +44,8 @@ pub use folder_state::{
 pub use formula::{FormulaError, FormulaSet};
 pub use groups::BaseGroup;
 pub use mutator::{
-    mutate_frontmatter_property, resolve_mutable_property_key, MutatorError, NotePropertyEdit,
-    PropertyMutationOp, PropertyUndoPayload,
+    mutate_frontmatter_property, mutate_row_property, parse_row_id, resolve_mutable_property_key,
+    MutatorError, NotePropertyEdit, PropertyMutationOp, PropertyUndoPayload,
 };
 pub use new_item::{derive_new_item, frontmatter_yaml, plan_matches, NewItemPlan};
 pub use query::{

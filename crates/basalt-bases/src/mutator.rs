@@ -6,7 +6,11 @@
 //! preserved byte-for-byte, and returns key-scoped undo/redo payloads.
 
 use basalt_parser::{extract_metadata, parse_frontmatter};
-use basalt_types::{frontmatter_bounds, FrontmatterDiagnosticKind, TypedValue};
+use basalt_task::{
+    build_task_line, parse_task_line, priority_from_name, status_from_name, status_from_symbol,
+    TaskLineParts, TaskOverrides,
+};
+use basalt_types::{frontmatter_bounds, FrontmatterDiagnosticKind, TaskStatus, TypedValue};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -31,6 +35,10 @@ pub enum PropertyMutationOp {
 #[serde(rename_all = "camelCase")]
 pub struct PropertyUndoPayload {
     pub path: String,
+    /// Row the edit belongs to (`path#line` for task rows); absent for files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub row_id: Option<String>,
     pub key: String,
     #[ts(optional = nullable)]
     pub previous_value: Option<TypedValue>,
@@ -157,6 +165,398 @@ pub fn mutate_frontmatter_property(
         previous_value,
         new_value: target_value,
         read_only_body_tags,
+    })
+}
+
+/// Split a row id into (path, task line). File rows are bare paths; task
+/// rows append `#<1-based line>`. A trailing `#<digits>` only counts after
+/// a separator, so paths containing `#` stay file rows.
+pub fn parse_row_id(row_id: &str) -> (String, Option<u32>) {
+    if let Some(hash) = row_id.rfind('#') {
+        let suffix = &row_id[hash + 1..];
+        let all_digits = !suffix.is_empty() && suffix.bytes().all(|byte| byte.is_ascii_digit());
+        if hash > 0 && all_digits {
+            if let Ok(line) = suffix.parse::<u32>() {
+                if line > 0 {
+                    return (row_id[..hash].to_string(), Some(line));
+                }
+            }
+        }
+    }
+    (row_id.to_string(), None)
+}
+
+/// Mutate one property of one row. File rows delegate to the frontmatter
+/// mutator; task rows rewrite the single checkbox line through the
+/// canonical `basalt-task` serializer, preserving every signifier the
+/// edit does not name.
+pub fn mutate_row_property(
+    input: &str,
+    row_id: &str,
+    property: &str,
+    op: &PropertyMutationOp,
+) -> Result<NotePropertyEdit, MutatorError> {
+    let (_path, line) = parse_row_id(row_id);
+    match line {
+        None => mutate_frontmatter_property(input, property, op),
+        Some(line) => mutate_task_row_property(input, line, property, op),
+    }
+}
+
+fn task_value_text(value: &TypedValue) -> Option<String> {
+    match value {
+        TypedValue::Text { value } | TypedValue::Date { value } => Some(value.clone()),
+        _ => None,
+    }
+}
+
+fn task_status_value(value: &TypedValue) -> Result<TaskStatus, MutatorError> {
+    match value {
+        TypedValue::Checkbox { value } => Ok(if *value {
+            TaskStatus::Done
+        } else {
+            TaskStatus::Todo
+        }),
+        TypedValue::Text { value } => {
+            let trimmed = value.trim();
+            if let Some(status) = status_from_name(&trimmed.to_lowercase().replace('-', "_")) {
+                return Ok(status);
+            }
+            let mut chars = trimmed.chars();
+            if let (Some(symbol), None) = (chars.next(), chars.next()) {
+                return Ok(status_from_symbol(symbol));
+            }
+            Err(MutatorError::InvalidValue(format!(
+                "invalid task status '{value}'"
+            )))
+        }
+        _ => Err(MutatorError::InvalidValue(
+            "task status must be text or checkbox".to_string(),
+        )),
+    }
+}
+
+fn task_bool_value(value: &TypedValue) -> Result<bool, MutatorError> {
+    match value {
+        TypedValue::Checkbox { value } => Ok(*value),
+        TypedValue::Text { value } if value.eq_ignore_ascii_case("true") => Ok(true),
+        TypedValue::Text { value } if value.eq_ignore_ascii_case("false") => Ok(false),
+        _ => Err(MutatorError::InvalidValue(
+            "task checkbox must be a boolean".to_string(),
+        )),
+    }
+}
+
+fn is_valid_task_date(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+        return false;
+    }
+    if !bytes
+        .iter()
+        .enumerate()
+        .all(|(index, byte)| index == 4 || index == 7 || byte.is_ascii_digit())
+    {
+        return false;
+    }
+    let year: i64 = text[..4].parse().unwrap_or_default();
+    let month: u32 = text[5..7].parse().unwrap_or_default();
+    let day: u32 = text[8..10].parse().unwrap_or_default();
+    let leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    day >= 1 && day <= days
+}
+
+fn date_value(text: &str) -> TypedValue {
+    TypedValue::Date {
+        value: text.to_string(),
+    }
+}
+
+fn task_line_value(parsed: &basalt_task::TaskLineRef<'_>, key: &str) -> Option<TypedValue> {
+    let signifiers = &parsed.signifiers;
+    match key {
+        "description" => Some(TypedValue::Text {
+            value: parsed.description.clone(),
+        }),
+        "status" => Some(TypedValue::Text {
+            value: parsed.status.name().to_string(),
+        }),
+        "checked" => Some(TypedValue::Checkbox {
+            value: !matches!(parsed.status, TaskStatus::Todo),
+        }),
+        "completed" | "fullyCompleted" => Some(TypedValue::Checkbox {
+            value: parsed.status == TaskStatus::Done,
+        }),
+        "priority" => Some(TypedValue::Text {
+            value: signifiers.priority.unwrap_or_default().name().to_string(),
+        }),
+        "due" => signifiers.due.map(date_value),
+        "created" => signifiers.created.map(date_value),
+        "start" => signifiers.start.map(date_value),
+        "scheduled" => signifiers.scheduled.map(date_value),
+        "completion" => signifiers.done.map(date_value),
+        "recurrence" => signifiers
+            .recurrence
+            .as_deref()
+            .map(|text| TypedValue::Text {
+                value: text.to_string(),
+            }),
+        "tags" => Some(TypedValue::List {
+            items: signifiers
+                .tags
+                .iter()
+                .map(|tag| TypedValue::Text {
+                    value: format!("#{}", tag.trim_start_matches('#')),
+                })
+                .collect(),
+        }),
+        _ => None,
+    }
+}
+
+fn mutate_task_row_property(
+    input: &str,
+    line_no: u32,
+    property: &str,
+    op: &PropertyMutationOp,
+) -> Result<NotePropertyEdit, MutatorError> {
+    let resolved = resolve_mutable_property_key(property)?;
+    let key = if resolved == "text" {
+        "description".to_string()
+    } else {
+        resolved
+    };
+    let lines: Vec<&str> = input.split_inclusive('\n').collect();
+    let index = (line_no - 1) as usize;
+    let raw = lines.get(index).copied().ok_or_else(|| {
+        MutatorError::InvalidValue(format!("task row line {line_no} is out of range"))
+    })?;
+    let (line_text, ending) = match raw.strip_suffix("\r\n") {
+        Some(text) => (text, "\r\n"),
+        None => match raw.strip_suffix('\n') {
+            Some(text) => (text, "\n"),
+            None => (raw, ""),
+        },
+    };
+    let parsed = parse_task_line(line_text).ok_or_else(|| {
+        MutatorError::InvalidValue(format!(
+            "line {line_no} is not a task line; the row is stale"
+        ))
+    })?;
+    let previous_value = task_line_value(&parsed, &key);
+
+    let mut parts = TaskLineParts::from_parsed(&parsed, TaskOverrides::default());
+    let mut owned_description: Option<String> = None;
+    let mut owned_date: Option<String> = None;
+    let mut owned_recurrence: Option<String> = None;
+    let mut tags_override: Option<Vec<String>> = None;
+
+    match (key.as_str(), op) {
+        ("description", PropertyMutationOp::Set { value }) => {
+            let text = task_value_text(value).ok_or_else(|| {
+                MutatorError::InvalidValue("task description must be text".to_string())
+            })?;
+            if text.trim().is_empty() {
+                return Err(MutatorError::InvalidValue(
+                    "task description cannot be empty".to_string(),
+                ));
+            }
+            owned_description = Some(text);
+        }
+        ("description", _) => {
+            return Err(MutatorError::InvalidValue(
+                "task description cannot be cleared or listed".to_string(),
+            ));
+        }
+        ("status", PropertyMutationOp::Set { value }) => {
+            parts.status = task_status_value(value)?;
+        }
+        ("status", _) => {
+            return Err(MutatorError::InvalidValue(
+                "task status cannot be cleared or listed".to_string(),
+            ));
+        }
+        ("checked" | "completed" | "fullyCompleted", PropertyMutationOp::Set { value }) => {
+            let checked = task_bool_value(value)?;
+            parts.status = if checked {
+                TaskStatus::Done
+            } else {
+                TaskStatus::Todo
+            };
+        }
+        ("checked" | "completed" | "fullyCompleted", _) => {
+            return Err(MutatorError::InvalidValue(
+                "task checkbox cannot be cleared or listed".to_string(),
+            ));
+        }
+        ("priority", PropertyMutationOp::Set { value }) => {
+            let text = task_value_text(value).ok_or_else(|| {
+                MutatorError::InvalidValue("task priority must be text".to_string())
+            })?;
+            let trimmed = text.trim();
+            if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("none") {
+                parts.priority = None;
+            } else {
+                parts.priority =
+                    Some(priority_from_name(&trimmed.to_lowercase()).ok_or_else(|| {
+                        MutatorError::InvalidValue(format!("invalid task priority '{text}'"))
+                    })?);
+            }
+        }
+        ("priority", PropertyMutationOp::Clear) => parts.priority = None,
+        ("priority", _) => {
+            return Err(MutatorError::InvalidValue(
+                "task priority does not support list operations".to_string(),
+            ));
+        }
+        (
+            "due" | "created" | "start" | "scheduled" | "completion",
+            PropertyMutationOp::Set { value },
+        ) => {
+            let text = task_value_text(value).ok_or_else(|| {
+                MutatorError::InvalidValue("task date must be a YYYY-MM-DD value".to_string())
+            })?;
+            if !is_valid_task_date(&text) {
+                return Err(MutatorError::InvalidValue(format!(
+                    "invalid task date '{text}' (expected YYYY-MM-DD)"
+                )));
+            }
+            owned_date = Some(text);
+        }
+        ("due" | "created" | "start" | "scheduled" | "completion", PropertyMutationOp::Clear) => {
+            match key.as_str() {
+                "due" => parts.due = None,
+                "created" => parts.created = None,
+                "start" => parts.start = None,
+                "scheduled" => parts.scheduled = None,
+                _ => parts.done = None,
+            }
+        }
+        ("due" | "created" | "start" | "scheduled" | "completion", _) => {
+            return Err(MutatorError::InvalidValue(
+                "task dates do not support list operations".to_string(),
+            ));
+        }
+        ("recurrence", PropertyMutationOp::Set { value }) => {
+            let text = task_value_text(value).ok_or_else(|| {
+                MutatorError::InvalidValue("task recurrence must be text".to_string())
+            })?;
+            if text.trim().is_empty() {
+                return Err(MutatorError::InvalidValue(
+                    "task recurrence cannot be empty".to_string(),
+                ));
+            }
+            owned_recurrence = Some(text);
+        }
+        ("recurrence", PropertyMutationOp::Clear) => parts.recurrence = None,
+        ("tags", PropertyMutationOp::Set { value }) => {
+            let items = match value {
+                TypedValue::List { items } => items
+                    .iter()
+                    .filter_map(task_value_text)
+                    .map(|text| text.trim_start_matches('#').to_string())
+                    .collect(),
+                other => match task_value_text(other) {
+                    Some(text) => vec![text.trim_start_matches('#').to_string()],
+                    None => {
+                        return Err(MutatorError::InvalidValue(
+                            "task tags must be a list of text".to_string(),
+                        ));
+                    }
+                },
+            };
+            tags_override = Some(items);
+        }
+        ("tags", PropertyMutationOp::ListAdd { item }) => {
+            let text = task_value_text(item)
+                .ok_or_else(|| MutatorError::InvalidValue("task tag must be text".to_string()))?;
+            let tag = text.trim_start_matches('#').to_string();
+            let mut tags: Vec<String> = parsed
+                .signifiers
+                .tags
+                .iter()
+                .map(|existing| existing.trim_start_matches('#').to_string())
+                .collect();
+            if !tag.is_empty() && !tags.contains(&tag) {
+                tags.push(tag);
+            }
+            tags_override = Some(tags);
+        }
+        ("tags", PropertyMutationOp::ListRemove { item }) => {
+            let text = task_value_text(item)
+                .ok_or_else(|| MutatorError::InvalidValue("task tag must be text".to_string()))?;
+            let tag = text.trim_start_matches('#').to_string();
+            tags_override = Some(
+                parsed
+                    .signifiers
+                    .tags
+                    .iter()
+                    .map(|existing| existing.trim_start_matches('#').to_string())
+                    .filter(|existing| existing != &tag)
+                    .collect(),
+            );
+        }
+        ("tags", PropertyMutationOp::Clear) => tags_override = Some(Vec::new()),
+        _ => return Err(MutatorError::ReadOnlyProperty(property.to_string())),
+    }
+
+    if let Some(description) = &owned_description {
+        parts.description = description;
+    }
+    if let Some(date) = &owned_date {
+        match key.as_str() {
+            "due" => parts.due = Some(date),
+            "created" => parts.created = Some(date),
+            "start" => parts.start = Some(date),
+            "scheduled" => parts.scheduled = Some(date),
+            _ => parts.done = Some(date),
+        }
+    }
+    if let Some(recurrence) = &owned_recurrence {
+        parts.recurrence = Some(recurrence);
+    }
+    let mut tag_refs: Vec<&str> = Vec::new();
+    if let Some(tags) = &tags_override {
+        tag_refs.extend(tags.iter().map(String::as_str));
+        parts.tags = &tag_refs;
+    }
+
+    let new_line = build_task_line(&parts);
+    if new_line == line_text {
+        return Ok(NotePropertyEdit {
+            key,
+            content: input.to_string(),
+            changed: false,
+            previous_value: previous_value.clone(),
+            new_value: previous_value,
+            read_only_body_tags: Vec::new(),
+        });
+    }
+    let new_value =
+        parse_task_line(&new_line).and_then(|reparsed| task_line_value(&reparsed, &key));
+    let mut content = String::with_capacity(input.len());
+    for (position, part) in lines.iter().enumerate() {
+        if position == index {
+            content.push_str(&new_line);
+            content.push_str(ending);
+        } else {
+            content.push_str(part);
+        }
+    }
+    Ok(NotePropertyEdit {
+        key,
+        content,
+        changed: true,
+        previous_value,
+        new_value,
+        read_only_body_tags: Vec::new(),
     })
 }
 
@@ -724,5 +1124,215 @@ mod tests {
         )
         .unwrap_err();
         assert!(matches!(err, MutatorError::InvalidFrontmatter(_)));
+    }
+
+    #[test]
+    fn parse_row_id_splits_only_trailing_line_numbers() {
+        assert_eq!(
+            parse_row_id("notes/a.md#12"),
+            ("notes/a.md".to_string(), Some(12))
+        );
+        assert_eq!(
+            parse_row_id("notes/a#b.md"),
+            ("notes/a#b.md".to_string(), None)
+        );
+        assert_eq!(parse_row_id("notes/a.md"), ("notes/a.md".to_string(), None));
+        assert_eq!(
+            parse_row_id("notes/a.md#0"),
+            ("notes/a.md#0".to_string(), None)
+        );
+    }
+
+    #[test]
+    fn file_row_id_delegates_to_frontmatter() {
+        let input = "---\nstatus: todo\n---\n- [ ] One\n";
+        let edit = mutate_row_property(
+            input,
+            "notes/a.md",
+            "status",
+            &PropertyMutationOp::Set {
+                value: TypedValue::Text {
+                    value: "done".to_string(),
+                },
+            },
+        )
+        .unwrap();
+        assert_eq!(edit.content, "---\nstatus: done\n---\n- [ ] One\n");
+    }
+
+    #[test]
+    fn task_status_set_rewrites_only_that_line() {
+        let input = "---\ntitle: T\n---\n- [ ] One\n- [ ] Two\n";
+        let edit = mutate_row_property(
+            input,
+            "notes/a.md#4",
+            "status",
+            &PropertyMutationOp::Set {
+                value: TypedValue::Text {
+                    value: "done".to_string(),
+                },
+            },
+        )
+        .unwrap();
+        assert!(edit.changed);
+        assert_eq!(edit.content, "---\ntitle: T\n---\n- [x] One\n- [ ] Two\n");
+        assert_eq!(
+            edit.previous_value,
+            Some(TypedValue::Text {
+                value: "todo".to_string()
+            })
+        );
+        assert_eq!(
+            edit.new_value,
+            Some(TypedValue::Text {
+                value: "done".to_string()
+            })
+        );
+    }
+
+    #[test]
+    fn task_due_set_preserves_other_signifiers() {
+        let input = "- [ ] One ⏫ 📅2026-01-01 🆔abc123\n";
+        let edit = mutate_row_property(
+            input,
+            "a.md#1",
+            "due",
+            &PropertyMutationOp::Set {
+                value: TypedValue::Date {
+                    value: "2026-02-03".to_string(),
+                },
+            },
+        )
+        .unwrap();
+        assert!(edit.content.contains("📅2026-02-03"));
+        assert!(!edit.content.contains("2026-01-01"));
+        assert!(edit.content.contains("⏫"));
+        assert!(edit.content.contains("🆔abc123"));
+    }
+
+    #[test]
+    fn task_description_and_priority_clear() {
+        let input = "- [ ] Old text ⏫ 📅2026-01-01\n";
+        let renamed = mutate_row_property(
+            input,
+            "a.md#1",
+            "description",
+            &PropertyMutationOp::Set {
+                value: TypedValue::Text {
+                    value: "New text".to_string(),
+                },
+            },
+        )
+        .unwrap();
+        assert_eq!(renamed.content, "- [ ] New text ⏫ 📅2026-01-01\n");
+
+        let cleared =
+            mutate_row_property(input, "a.md#1", "priority", &PropertyMutationOp::Clear).unwrap();
+        assert_eq!(cleared.content, "- [ ] Old text 📅2026-01-01\n");
+    }
+
+    #[test]
+    fn task_tags_list_add_and_remove() {
+        let input = "- [ ] One #work\n";
+        let added = mutate_row_property(
+            input,
+            "a.md#1",
+            "tags",
+            &PropertyMutationOp::ListAdd {
+                item: TypedValue::Text {
+                    value: "home".to_string(),
+                },
+            },
+        )
+        .unwrap();
+        assert!(added.content.contains("#work"));
+        assert!(added.content.contains("#home"));
+
+        let removed = mutate_row_property(
+            &added.content,
+            "a.md#1",
+            "tags",
+            &PropertyMutationOp::ListRemove {
+                item: TypedValue::Text {
+                    value: "#work".to_string(),
+                },
+            },
+        )
+        .unwrap();
+        assert!(!removed.content.contains("#work"));
+        assert!(removed.content.contains("#home"));
+    }
+
+    #[test]
+    fn stale_task_row_and_readonly_property_error() {
+        let input = "prose\n- [ ] One\n";
+        let stale = mutate_row_property(
+            input,
+            "a.md#1",
+            "status",
+            &PropertyMutationOp::Set {
+                value: TypedValue::Text {
+                    value: "done".to_string(),
+                },
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(stale, MutatorError::InvalidValue(_)));
+
+        let out_of_range = mutate_row_property(
+            input,
+            "a.md#99",
+            "status",
+            &PropertyMutationOp::Set {
+                value: TypedValue::Text {
+                    value: "done".to_string(),
+                },
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(out_of_range, MutatorError::InvalidValue(_)));
+
+        let readonly = mutate_row_property(
+            input,
+            "a.md#2",
+            "path",
+            &PropertyMutationOp::Set {
+                value: TypedValue::Text {
+                    value: "elsewhere.md".to_string(),
+                },
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(readonly, MutatorError::ReadOnlyProperty(_)));
+    }
+
+    #[test]
+    fn invalid_task_date_and_status_error() {
+        let input = "- [ ] One\n";
+        let bad_date = mutate_row_property(
+            input,
+            "a.md#1",
+            "due",
+            &PropertyMutationOp::Set {
+                value: TypedValue::Text {
+                    value: "2026-02-30".to_string(),
+                },
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(bad_date, MutatorError::InvalidValue(_)));
+
+        let bad_status = mutate_row_property(
+            input,
+            "a.md#1",
+            "status",
+            &PropertyMutationOp::Set {
+                value: TypedValue::Text {
+                    value: "bogus".to_string(),
+                },
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(bad_status, MutatorError::InvalidValue(_)));
     }
 }

@@ -179,4 +179,66 @@ describe("usePropertyMutation", () => {
     expect(redone).toBe(true);
     expect(onNotice).not.toHaveBeenCalled();
   });
+
+  it("sends the row id for task rows and replays it on undo", async () => {
+    mutateBasePropertiesMock.mockResolvedValue({
+      applied: 1,
+      undoEntries: [
+        {
+          path: "notes/a.md",
+          rowId: "notes/a.md#3",
+          key: "status",
+          previousValue: { type: "text", value: "todo" },
+          newValue: { type: "text", value: "done" },
+        },
+      ],
+      bodyTagsReadOnly: [],
+    });
+
+    const taskRow = (status: string): BaseRow => ({
+      ...makeRow("notes/a.md", { status: { type: "text", value: status } }),
+      row_id: "notes/a.md#3",
+    });
+    const { result, rerender } = renderHook(
+      ({ rows }: { rows: BaseRow[] }) => usePropertyMutation({ rows }),
+      { initialProps: { rows: [taskRow("todo")] } },
+    );
+
+    await act(async () => {
+      await result.current.mutateCell("notes/a.md#3", "status", {
+        op: "set",
+        value: { type: "text", value: "done" },
+      });
+    });
+
+    expect(mutateBasePropertiesMock).toHaveBeenCalledWith({
+      mutations: [
+        {
+          path: "notes/a.md",
+          rowId: "notes/a.md#3",
+          property: "status",
+          op: { op: "set", value: { type: "text", value: "done" } },
+        },
+      ],
+    });
+    mutateBasePropertiesMock.mockClear();
+
+    rerender({ rows: [taskRow("done")] });
+    let undone = false;
+    await act(async () => {
+      undone = await result.current.undo();
+    });
+
+    expect(undone).toBe(true);
+    expect(mutateBasePropertiesMock).toHaveBeenCalledWith({
+      mutations: [
+        {
+          path: "notes/a.md",
+          rowId: "notes/a.md#3",
+          property: "status",
+          op: { op: "set", value: { type: "text", value: "todo" } },
+        },
+      ],
+    });
+  });
 });

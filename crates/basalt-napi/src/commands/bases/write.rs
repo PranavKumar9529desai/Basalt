@@ -59,6 +59,10 @@ pub struct PatchBaseAndQueryResult {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct NotePropertyMutation {
     pub path: String,
+    /// Row identity (`path#line` for task rows); defaults to `path`.
+    #[ts(optional = nullable)]
+    #[serde(default)]
+    pub row_id: Option<String>,
     pub property: String,
     pub op: basalt_bases::PropertyMutationOp,
 }
@@ -112,7 +116,12 @@ pub fn mutate_base_properties(
     let mut body_tags_map: BTreeMap<String, Vec<String>> = BTreeMap::new();
 
     for mutation in mutations {
-        let abs = resolve_vault_path(&mutation.path, state)?;
+        let row_id = mutation
+            .row_id
+            .clone()
+            .unwrap_or_else(|| mutation.path.clone());
+        let file_path = basalt_bases::parse_row_id(&row_id).0;
+        let abs = resolve_vault_path(&file_path, state)?;
         if abs.extension().and_then(|e| e.to_str()) != Some("md") {
             return Err(AppError::Validation(format!(
                 "only markdown notes can have frontmatter properties mutated: {}",
@@ -129,12 +138,9 @@ pub fn mutate_base_properties(
         let (_, _, current) = note_buffers
             .get_mut(&rel)
             .expect("inserted buffer just above");
-        let edit = basalt_bases::mutate_frontmatter_property(
-            current,
-            &mutation.property,
-            &mutation.op,
-        )
-        .map_err(|e| AppError::Validation(e.to_string()))?;
+        let edit =
+            basalt_bases::mutate_row_property(current, &row_id, &mutation.property, &mutation.op)
+                .map_err(|e| AppError::Validation(e.to_string()))?;
 
         if !edit.read_only_body_tags.is_empty() {
             body_tags_map.insert(rel.clone(), edit.read_only_body_tags);
@@ -143,6 +149,10 @@ pub fn mutate_base_properties(
             *current = edit.content;
             undo_entries.push(basalt_bases::PropertyUndoPayload {
                 path: rel,
+                row_id: mutation
+                    .row_id
+                    .clone()
+                    .filter(|id| basalt_bases::parse_row_id(id).1.is_some()),
                 key: edit.key,
                 previous_value: edit.previous_value,
                 new_value: edit.new_value,

@@ -40,7 +40,7 @@ export interface BaseLayoutRenderContext {
     eventOrMode?: "current" | "tab" | "split" | ReactMouseEvent,
   ) => void;
   onRowClick: (row: BaseRow, event?: ReactMouseEvent) => void;
-  onMutateCell: (rowPath: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
+  onMutateCell: (rowId: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
   onBatchMutate: (mutations: NotePropertyMutation[]) => Promise<void>;
   onToggleTableRowSelection: (path: string, shiftKey: boolean) => void;
   onDropToGroup: (rowPath: string, groupKey: string) => void;

@@ -584,6 +584,7 @@ fn mutate_base_properties_batch_updates_notes_vault_and_returns_key_scoped_undo(
         vec![
             NotePropertyMutation {
                 path: "alpha.md".to_string(),
+                row_id: None,
                 property: "file.tags".to_string(),
                 op: basalt_bases::PropertyMutationOp::ListAdd {
                     item: basalt_types::TypedValue::Text {
@@ -593,6 +594,7 @@ fn mutate_base_properties_batch_updates_notes_vault_and_returns_key_scoped_undo(
             },
             NotePropertyMutation {
                 path: "beta.md".to_string(),
+                row_id: None,
                 property: "status".to_string(),
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
@@ -623,7 +625,11 @@ fn mutate_base_properties_batch_updates_notes_vault_and_returns_key_scoped_undo(
     assert_eq!(beta_disk, "---\nstatus: done\n---\n# Beta");
 
     // Key-scoped undo restores beta.md `status` to `todo` even after an unrelated edit.
-    std::fs::write(root.join("beta.md"), "---\nstatus: done\npriority: 2\n---\n# Beta").unwrap();
+    std::fs::write(
+        root.join("beta.md"),
+        "---\nstatus: done\npriority: 2\n---\n# Beta",
+    )
+    .unwrap();
     let beta_undo = res
         .undo_entries
         .iter()
@@ -636,6 +642,7 @@ fn mutate_base_properties_batch_updates_notes_vault_and_returns_key_scoped_undo(
     mutate_base_properties(
         vec![NotePropertyMutation {
             path: beta_undo.path.clone(),
+            row_id: beta_undo.row_id.clone(),
             property: beta_undo.key.clone(),
             op: undo_op,
         }],
@@ -657,6 +664,7 @@ fn mutate_base_properties_is_atomic_on_validation_failure() {
         vec![
             NotePropertyMutation {
                 path: "alpha.md".to_string(),
+                row_id: None,
                 property: "status".to_string(),
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
@@ -666,6 +674,7 @@ fn mutate_base_properties_is_atomic_on_validation_failure() {
             },
             NotePropertyMutation {
                 path: "beta.md".to_string(),
+                row_id: None,
                 property: "file.name".to_string(),
                 op: basalt_bases::PropertyMutationOp::Set {
                     value: basalt_types::TypedValue::Text {
@@ -682,6 +691,55 @@ fn mutate_base_properties_is_atomic_on_validation_failure() {
     assert_eq!(
         std::fs::read_to_string(root.join("alpha.md")).unwrap(),
         before_alpha
+    );
+}
+
+#[test]
+fn mutate_base_properties_task_row_rewrites_only_that_line() {
+    let (root, state) = temp_vault();
+    std::fs::write(root.join("tasks.md"), "- [ ] One\n- [ ] Two\n").unwrap();
+
+    let res = mutate_base_properties(
+        vec![NotePropertyMutation {
+            path: "tasks.md".to_string(),
+            row_id: Some("tasks.md#2".to_string()),
+            property: "status".to_string(),
+            op: basalt_bases::PropertyMutationOp::Set {
+                value: basalt_types::TypedValue::Text {
+                    value: "done".to_string(),
+                },
+            },
+        }],
+        &state,
+    )
+    .expect("task row mutate");
+
+    assert_eq!(res.applied, 1);
+    assert_eq!(res.undo_entries.len(), 1);
+    assert_eq!(res.undo_entries[0].row_id.as_deref(), Some("tasks.md#2"));
+    assert_eq!(
+        std::fs::read_to_string(root.join("tasks.md")).unwrap(),
+        "- [ ] One\n- [x] Two\n"
+    );
+
+    let undo_entry = res.undo_entries[0].clone();
+    let undo_op = match &undo_entry.previous_value {
+        Some(v) => basalt_bases::PropertyMutationOp::Set { value: v.clone() },
+        None => basalt_bases::PropertyMutationOp::Clear,
+    };
+    mutate_base_properties(
+        vec![NotePropertyMutation {
+            path: undo_entry.path.clone(),
+            row_id: undo_entry.row_id.clone(),
+            property: undo_entry.key.clone(),
+            op: undo_op,
+        }],
+        &state,
+    )
+    .expect("task row undo");
+    assert_eq!(
+        std::fs::read_to_string(root.join("tasks.md")).unwrap(),
+        "- [ ] One\n- [ ] Two\n"
     );
 }
 

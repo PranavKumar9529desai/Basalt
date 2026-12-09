@@ -10,6 +10,7 @@ import {
   type PropertyUndoPayload,
 } from "../lib/commands";
 import { isMutableProperty } from "../lib/formatCell";
+import { pathFromRowId, rowKey } from "../lib/rowIdentity";
 import type { BaseCellValue, BaseRow } from "../types";
 
 const MAX_UNDO_DEPTH = 50;
@@ -23,7 +24,7 @@ export interface UsePropertyMutationOptions {
 
 export interface PropertyMutationActions {
   mutate: (mutations: NotePropertyMutation[]) => Promise<MutateBasePropertiesResult | null>;
-  mutateCell: (rowPath: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
+  mutateCell: (rowId: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
   dropToGroup: (
     groupByProp: string | null,
     rowPath: string,
@@ -165,7 +166,9 @@ export function usePropertyMutation({
       const currentRows = latestRowsRef.current;
       if (currentRows) {
         for (const entry of entries) {
-          const row = currentRows.find((r) => r.path === entry.path);
+          const row = currentRows.find((r) =>
+            entry.rowId ? rowKey(r) === entry.rowId : r.path === entry.path,
+          );
           if (!row) continue;
           const expected = direction === "undo" ? entry.newValue : entry.previousValue;
           if (!cellValuesEqual(row.cells[entry.key], expected)) {
@@ -185,6 +188,7 @@ export function usePropertyMutation({
           const targetValue = direction === "undo" ? entry.previousValue : entry.newValue;
           return {
             path: entry.path,
+            rowId: entry.rowId,
             property: entry.key,
             op:
               targetValue != null
@@ -248,8 +252,8 @@ export function usePropertyMutation({
   });
 
   const mutateCell = useCallback(
-    async (rowPath: string, propertyId: string, op: PropertyMutationOp) => {
-      await mutate([{ path: rowPath, property: propertyId, op }]);
+    async (rowId: string, propertyId: string, op: PropertyMutationOp) => {
+      await mutate([{ path: pathFromRowId(rowId), rowId, property: propertyId, op }]);
     },
     [mutate],
   );

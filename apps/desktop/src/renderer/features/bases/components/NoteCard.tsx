@@ -6,6 +6,7 @@ import { basenameWithoutMd } from "@workspace/ui";
 import { getViewServices, viewRegistry } from "@workspace/views";
 import type { PropertyMutationOp } from "../lib/commands";
 import { formatCell, isMutableProperty } from "../lib/formatCell";
+import { rowKey } from "../lib/rowIdentity";
 import { isEditableNotePath } from "../lib/table";
 import type { BaseResult, BaseRow } from "../types";
 import { formatListCell } from "./ListBody.helpers";
@@ -39,7 +40,7 @@ export interface NoteCardProps {
   imageProperty?: string;
   onOpen: (path: string, event?: ReactMouseEvent) => void;
   onOpenMenu: (row: BaseRow, anchor: HTMLElement) => void;
-  onMutateCell?: (rowPath: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
+  onMutateCell?: (rowId: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
   tagSuggestions?: readonly string[];
   tabIndex?: number;
 }
@@ -148,7 +149,7 @@ export function NoteCard({
                     onCancelEdit={() => setEditingColId(null)}
                     onMutate={
                       onMutateCell
-                        ? (op) => onMutateCell(row.path, column.id, op)
+                        ? (op) => onMutateCell(rowKey(row), column.id, op)
                         : undefined
                     }
                     onOpenPath={onOpen}

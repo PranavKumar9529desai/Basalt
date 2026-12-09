@@ -61,7 +61,7 @@ interface TableBodyProps {
     rowIndex: number,
     colIndex: number,
   ) => void;
-  onMutateCell?: (rowPath: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
+  onMutateCell?: (rowId: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
   onCancelEdit?: () => void;
   anchorCell?: CellCoord | null;
   focusCell?: CellCoord | null;
@@ -331,7 +331,7 @@ export function TableBody({
                       onCancelEdit={onCancelEdit}
                       onMutate={
                         onMutateCell
-                          ? (op) => onMutateCell(item.row.path, column.id, op)
+                          ? (op) => onMutateCell(rowKey(item.row), column.id, op)
                           : undefined
                       }
                       onOpenPath={onOpenPath}

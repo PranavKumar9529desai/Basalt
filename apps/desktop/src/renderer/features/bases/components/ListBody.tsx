@@ -53,7 +53,7 @@ interface ListBodyProps {
   onOpenRow?: (row: BaseRow, event?: ReactMouseEvent) => void;
   onRenameRow?: (row: BaseRow) => void;
   onDuplicateRow?: (row: BaseRow) => void;
-  onMutateCell?: (rowPath: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
+  onMutateCell?: (rowId: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
   tagSuggestions?: readonly string[];
   onVisibleRangeChange?: (startIndex: number, endIndex: number) => void;
 }
@@ -372,7 +372,7 @@ export function ListBody({
                           onCancelEdit={() => setEditingCell(null)}
                           onMutate={
                             onMutateCell
-                              ? (op) => onMutateCell(row.path, column.id, op)
+                              ? (op) => onMutateCell(rowKey(row), column.id, op)
                               : undefined
                           }
                           tagSuggestions={tagSuggestions}
