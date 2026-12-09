@@ -9,7 +9,8 @@ describe("FileTreeSkeleton", () => {
 
   it("announces itself as busy with the default loading label", () => {
     render(<FileTreeSkeleton />);
-    const skeleton = screen.getByLabelText("Loading files…");
+    const skeleton = screen.getByRole("status", { name: "Loading files…" });
+    expect(skeleton.tagName).toBe("OUTPUT");
     expect(skeleton.getAttribute("aria-busy")).toBe("true");
     expect(skeleton.getAttribute("aria-label")).toBe("Loading files…");
   });

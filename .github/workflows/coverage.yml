@@ -49,10 +49,16 @@ jobs:
           echo "DIAGNOSTIC-NOT-GATED: coverage numbers below are for orientation only; no threshold is configured and coverage alone never fails this workflow."
           failures=""
           run_area() {
-            slug="$1"; shift
+            slug="$1"
             echo "::group::coverage area ${slug}"
-            proj_args=()
-            for proj in "$@"; do proj_args+=("--project=${proj}"); done
+            # Project names derive from the slug in AREAS: @workspace/<slug>,
+            # except desktop whose jsdom project is named "desktop". Desktop
+            # and editor also run their node companion projects.
+            case "$slug" in
+              desktop) proj_args=("--project=desktop" "--project=@workspace/desktop-node") ;;
+              editor) proj_args=("--project=@workspace/editor" "--project=@workspace/editor-node") ;;
+              *) proj_args=("--project=@workspace/${slug}") ;;
+            esac
             if bunx vitest run "${proj_args[@]}" --coverage --coverage.reportsDirectory="coverage/${slug}"; then
               echo "area ${slug}: tests passed"
             else
@@ -62,25 +68,12 @@ jobs:
             echo "::endgroup::"
           }
           # The AREAS env above is the single area list for this workflow;
-          # the report step below reads the same env. Desktop and editor
-          # each register a jsdom project plus a node companion project over
-          # the same source tree, so both run into the one per-area report.
-          # Tooling suites (lint-rules, agent/bench/check tools) are not
-          # product source areas and are deliberately out of scope here.
+          # run_area derives project names from it and the report step below
+          # reads the same env. Tooling suites (lint-rules, agent/bench/check
+          # tools) are not product source areas and are deliberately out of
+          # scope here.
           for slug in ${AREAS}; do
-            case "$slug" in
-              desktop) run_area desktop desktop @workspace/desktop-node ;;
-              editor) run_area editor @workspace/editor @workspace/editor-node ;;
-              benchmarks) run_area benchmarks @workspace/benchmarks ;;
-              commands) run_area commands @workspace/commands ;;
-              graph) run_area graph @workspace/graph ;;
-              ui) run_area ui @workspace/ui ;;
-              keybindings) run_area keybindings @workspace/keybindings ;;
-              platform) run_area platform @workspace/platform ;;
-              views) run_area views @workspace/views ;;
-              utils) run_area utils @workspace/utils ;;
-              *) echo "::warning::unknown area ${slug} in AREAS" ;;
-            esac
+            run_area "$slug"
           done
           mkdir -p coverage
           echo "failed areas (test failures only):${failures:- none}" | tee coverage/failed-areas.txt

@@ -12,9 +12,7 @@
  * Exit 1 is reserved for malformed present input.
  *
  *   bun scripts/bench/test-durations-trend.ts \
- *     [--baseline docs/research/test-durations-baseline.json] \
- *     [--current .basalt/test-command/durations.json] \
- *     [--out <dir>]
+ *     --baseline <path> --current <path> [--out <dir>]
  *
  * The baseline moves only by reviewed change. There is no bot commit and
  * no automatic update: the one path that rewrites the baseline is an
@@ -25,17 +23,12 @@
  * commit that reviewed change.
  *
  *   bun scripts/bench/test-durations-trend.ts --update-baseline \
- *     --current <published durations.json> [--baseline <path>]
+ *     --current <published durations.json> --baseline <path>
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import type { DurationEntry, DurationSummary } from "../../test-command";
 
-const ROOT = fileURLToPath(new URL("../../", import.meta.url));
-
-const DEFAULT_BASELINE = join(ROOT, "docs/research/test-durations-baseline.json");
-const DEFAULT_CURRENT = join(ROOT, ".basalt/test-command/durations.json");
 const DEFAULT_TOLERANCE_PERCENT = 20;
 /** Absolute noise floor (ms): a growth warning needs to clear both bars. */
 const TOLERANCE_FLOOR_MS = 250;
@@ -255,10 +248,14 @@ function parseCli(argv: string[]): Cli {
   for (const arg of argv) {
     if (arg.startsWith("--") && !known.includes(arg)) throw new Error("unknown flag '" + arg + "'");
   }
+  const baselineRaw = valueOf("--baseline");
+  if (!baselineRaw) throw new Error("--baseline needs a value");
+  const currentRaw = valueOf("--current");
+  if (!currentRaw) throw new Error("--current needs a value");
   const outRaw = valueOf("--out");
   return {
-    baselinePath: resolve(valueOf("--baseline") ?? DEFAULT_BASELINE),
-    currentPath: resolve(valueOf("--current") ?? DEFAULT_CURRENT),
+    baselinePath: resolve(baselineRaw),
+    currentPath: resolve(currentRaw),
     out: outRaw === undefined ? null : resolve(outRaw),
     updateBaseline: argv.includes("--update-baseline"),
   };

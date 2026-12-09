@@ -201,6 +201,12 @@ describe("test durations trend", () => {
     expect(report.warnings.join("\n")).toContain("WARNING");
   });
 
+  it("requires explicit --baseline and --current flags", () => {
+    const result = trendCli([]);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("--baseline");
+  });
+
   it("rejects the removed --tolerance-percent flag", () => {
     const result = trendCli(["--tolerance-percent", "5"]);
     expect(result.status).toBe(1);

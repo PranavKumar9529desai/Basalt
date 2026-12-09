@@ -23,8 +23,9 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     // Parallel-agent guard: default worker count = CPU count, and several
-    // agents running suites at once swap-thrashed the laptop. 4 workers keeps
-    // one suite fast with headroom for concurrent agents.
+    // agents running suites at once [hypothesis] contend for memory/CPU.
+    // 4 workers bounds local concurrency [derived: maxWorkers below caps
+    // worker count regardless of CPU count].
     maxWorkers: 4,
     // Diagnostic-not-gated coverage (ticket 351): disabled by default;
     // the nightly coverage workflow opts in with --coverage per area.
