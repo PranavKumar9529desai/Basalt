@@ -100,7 +100,7 @@ pub use recovery::{
     list_recovery_versions, purge_expired_versions, restore_recovery_version,
 };
 pub use router::{cached_binary, route_invoke, route_invoke_binary};
-pub use search::{search_content, search_files, suggest};
+pub use search::{search_content, search_files, set_plugin_leaf_extensions, suggest};
 pub use settings::{list_snippets, set_setting, set_snippet_enabled};
 pub use tasks::{get_task_line, get_tasks, toggle_task, update_task};
 pub use templates::{list_templates, read_template};

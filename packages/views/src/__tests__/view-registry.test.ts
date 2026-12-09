@@ -221,6 +221,36 @@ describe("ViewRegistry", () => {
     ).toEqual({ kind: "view", type: "other" });
   });
 
+  it("collects normalized plugin leaf extensions only", () => {
+    const registry = new ViewRegistry();
+    registry.register({
+      type: "core-md",
+      name: "Markdown",
+      extensions: [".md"],
+      dataMode: "text",
+      component: () => null,
+    });
+    registry.register({
+      type: "plugin-sketch",
+      name: "Sketch",
+      extensions: [".Tldraw", " drawio "],
+      dataMode: "text",
+      pluginId: "com.example.sketch",
+      component: () => null,
+    });
+    registry.register({
+      type: "plugin-panel",
+      name: "Panel",
+      pluginId: "com.example.sketch",
+      component: () => null,
+    });
+
+    expect(registry.pluginLeafExtensions()).toEqual(["drawio", "tldraw"]);
+
+    registry.unregister("plugin-sketch");
+    expect(registry.pluginLeafExtensions()).toEqual([]);
+  });
+
   it("ignores an association whose view is not registered", () => {
     const registry = new ViewRegistry();
     registry.register({

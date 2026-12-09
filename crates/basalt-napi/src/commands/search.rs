@@ -65,6 +65,18 @@ pub async fn search_files(
     .map_err(|e| AppError::Search(format!("search task join failed: {e}")))?
 }
 
+/// Replace the synced plugin leaf extensions (ADR-0129): the renderer sends
+/// the full active set whenever a plugin view registers/unregisters, and the
+/// core bumps the plugin revision exactly when that set changes, which
+/// invalidates the suggest cache for every `suggestFiles` caller.
+pub fn set_plugin_leaf_extensions(
+    state: &AppState,
+    extensions: Vec<String>,
+) -> Result<crate::commands::args::PluginLeafExtensionsResult, AppError> {
+    let revision = state.set_plugin_leaf_extensions(extensions);
+    Ok(crate::commands::args::PluginLeafExtensionsResult { revision })
+}
+
 pub fn suggest(
     state: &AppState,
     args: crate::commands::args::SuggestArgs,
@@ -210,5 +222,48 @@ mod tests {
             state.set_plugin_leaf_extensions(vec![".tldraw".to_string()]),
             revision
         );
+    }
+
+    #[test]
+    fn set_plugin_leaf_extensions_endpoint_syncs_set_and_bumps_revision_exactly_on_change() {
+        let state = state_with_vault();
+        assert!(
+            open_query(&state, "sketch").is_empty(),
+            "no plugin files before the first sync"
+        );
+
+        // Register: ".TLDRAW"/duplicates normalize to one bare extension.
+        let first =
+            set_plugin_leaf_extensions(&state, vec![".TLDRAW".to_string(), "tldraw".to_string()])
+                .expect("endpoint sync");
+        assert_eq!(first.revision, 1);
+        assert_eq!(
+            state.plugin_leaf_extensions(),
+            (vec!["tldraw".to_string()], 1)
+        );
+        assert!(
+            open_query(&state, "sketch")
+                .iter()
+                .any(|s| s.path == "sketch.tldraw"),
+            "registered plugin leaf files appear in open-file suggest"
+        );
+
+        // Identical (normalized) set: no bump.
+        let again =
+            set_plugin_leaf_extensions(&state, vec!["tldraw".to_string()]).expect("endpoint sync");
+        assert_eq!(again.revision, first.revision, "unchanged set keeps revision");
+
+        // Unregister/disable: empty set clears, bumps once, files disappear.
+        let cleared = set_plugin_leaf_extensions(&state, vec![]).expect("endpoint sync");
+        assert_eq!(cleared.revision, first.revision + 1);
+        assert_eq!(state.plugin_leaf_extensions(), (Vec::new(), cleared.revision));
+        assert!(
+            open_query(&state, "sketch").is_empty(),
+            "unregistering the last plugin leaf removes its files"
+        );
+
+        // Re-syncing the empty set is again a no-op.
+        let recleared = set_plugin_leaf_extensions(&state, vec![" ".to_string()]).expect("sync");
+        assert_eq!(recleared.revision, cleared.revision);
     }
 }

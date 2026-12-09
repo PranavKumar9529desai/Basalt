@@ -92,8 +92,9 @@ pub struct BootStageEvent {
 /// published, so `get_vault_tree` serves them.
 pub const STAGE_READY: &str = "ready";
 
-/// Runtime plugin leaf extensions synced from the renderer (ADR-0129,
-/// ticket #334 adds the sync endpoint that writes here). Empty until then.
+/// Runtime plugin leaf extensions synced from the renderer (ADR-0129)
+/// via the `set_plugin_leaf_extensions` endpoint. Empty until a plugin
+/// leaf view registers.
 /// Replacing the set bumps `revision` only when the set actually changes,
 /// so a re-sync of the same extensions does not invalidate caches.
 #[derive(Debug, Default)]
@@ -161,7 +162,7 @@ pub struct AppState {
     pub link_suggest:
         RwLock<Option<(SuggestCacheKey, std::sync::Arc<basalt_search::SuggestIndex>)>>,
     /// Synced plugin leaf extensions + revision folded into the suggest
-    /// cache key. Written by the #334 sync endpoint; empty until then.
+    /// cache key. Written by the `set_plugin_leaf_extensions` endpoint.
     pub plugin_extensions: RwLock<PluginExtensionState>,
     /// Pre-encoded binary flat tree keyed by generation (ADR-038).
     pub cached_tree: Arc<Mutex<Option<CachedTree>>>,
@@ -196,7 +197,7 @@ impl AppState {
         (state.extensions().to_vec(), state.revision())
     }
 
-    /// Replace the synced plugin leaf extensions (#334 sync endpoint calls
+    /// Replace the synced plugin leaf extensions (the sync endpoint calls
     /// this on view-registry register/unregister). Returns the revision;
     /// unchanged sets keep the current revision so caches stay warm.
     pub fn set_plugin_leaf_extensions(&self, extensions: Vec<String>) -> u64 {

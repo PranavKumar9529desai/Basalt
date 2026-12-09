@@ -69,6 +69,8 @@ import type { PathArgs } from "./types/PathArgs";
 import type { PathsArgs } from "./types/PathsArgs";
 import type { PlanObsidianImportArgs } from "./types/PlanObsidianImportArgs";
 import type { PluginInfo } from "./types/PluginInfo";
+import type { PluginLeafExtensionsArgs } from "./types/PluginLeafExtensionsArgs";
+import type { PluginLeafExtensionsResult } from "./types/PluginLeafExtensionsResult";
 import type { PluginUiPromptResultArgs } from "./types/PluginUiPromptResultArgs";
 import type { PrefixArgs } from "./types/PrefixArgs";
 import type { PrepareDeleteResult } from "./types/PrepareDeleteResult";
@@ -247,6 +249,7 @@ export interface CoreEndpoints {
   search_files: { args: SearchFilesArgs; result: Array<FileResult> };
   serialize_drawing: { args: SerializeDrawingArgs; result: string };
   set_plugin_enabled: { args: SetSnippetEnabledArgs; result: Array<PluginInfo> };
+  set_plugin_leaf_extensions: { args: PluginLeafExtensionsArgs; result: PluginLeafExtensionsResult };
   set_setting: { args: SetSettingArgs; result: void };
   set_snippet_enabled: { args: SetSnippetEnabledArgs; result: ThemeBundle };
   set_tag_record: { args: TagRecordPatch; result: TagRecord };
