@@ -1428,7 +1428,19 @@ impl BaseQuerySession {
         Ok(BaseResult {
             view: view.name.clone(),
             view_state: BaseViewState {
-                sort: view.sort.clone(),
+                sort: self
+                    .stage1
+                    .sort
+                    .iter()
+                    .map(|(property, _, asc)| BaseSort {
+                        property: property.clone(),
+                        direction: if *asc {
+                            SortDirection::Asc
+                        } else {
+                            SortDirection::Desc
+                        },
+                    })
+                    .collect(),
                 group_by: view.group_by.clone(),
                 order: view.order.clone(),
                 limit: view.limit,
