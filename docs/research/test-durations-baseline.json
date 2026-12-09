@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "form": "bounded",
+  "projects": [
+    {
+      "name": "@workspace/bench-tools",
+      "durationMs": 62.7587890625,
+      "tests": 6
+    }
+  ]
+}

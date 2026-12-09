@@ -5,14 +5,16 @@
  * The shared contract lives in `test-command.ts` and the root `package.json`
  * scripts: each named script delegates to one form of the command. This check
  * reads that contract once (from the manifest's script bodies) and asserts that
- * the three surfaces which name a command have not drifted from it:
+ * the surfaces which name a command have not drifted from it:
  *
  *   - CI names a full-form command;
  *   - the pre-push hook names the affected-form command;
- *   - steering pointers qualify every full-form command they mention.
+ *   - steering pointers qualify every full-form command they mention;
+ *   - the testing convention's section 14.0 describes the affected form's
+ *     impact-selection semantics, including both zero-impact diagnostics.
  *
- * Each kind of drift has its own stable diagnostic identifier. No wording,
- * timing or wiring is asserted. A fixture root can be supplied with
+ * Each kind of drift has its own stable diagnostic identifier. No timing
+ * or wiring is asserted. A fixture root can be supplied with
  * `--root <dir>`; surfaces missing from that root are skipped.
  *
  *   node scripts/checks/check-test-command-contract.mjs
@@ -27,6 +29,7 @@ export const DIAGNOSTICS = {
   CI_COMMAND: "CI_COMMAND_DRIFT",
   HOOK_COMMAND: "HOOK_COMMAND_DRIFT",
   STEERING_FULL_SUITE: "STEERING_FULL_SUITE_UNQUALIFIED",
+  STEERING_AFFECTED: "STEERING_AFFECTED_SELECTION_DRIFT",
 };
 
 const MANIFEST = "package.json";
@@ -40,6 +43,35 @@ const STEERING_FILES = [
   "docs/conventions/testing.md",
   ".agents/skills/code-review/SKILL.md",
   ".agents/skills/implementation-end-to-end/SKILL.md",
+];
+
+/**
+ * Semantic concepts the affected form's description in section 14.0 must
+ * carry (lowercase stems, matched as substrings): impact mapping via
+ * locality and the import graph, Rust owned/dependent crates, merge-base
+ * ranges with rename/delete handling, and both zero-impact diagnostics.
+ */
+const AFFECTED_REQUIRED_TERMS = [
+  "impact",
+  "colocated",
+  "import",
+  "rust",
+  "merge-base",
+  "renam",
+  "delet",
+  "dependent",
+  "no_impacted_suites",
+  "unmapped_source_file",
+];
+
+/** Phrases of the retired changed-test-files-only selection, as affirmations. */
+const AFFECTED_LEGACY_PHRASES = [
+  "selects changed files from the pre-push range",
+  "exactly the changed test files",
+  "changed test files only",
+  "changed-test-files-only",
+  "uses its whole tree",
+  "test files in the push range",
 ];
 
 /** A full-form command is qualified when its line names one of these branches. */
@@ -184,7 +216,32 @@ function problems(root) {
     }
   }
 
-  for (const { file, text } of steeringTexts(root)) {
+  const steering = steeringTexts(root);
+
+  // Section 14.0 is the authoritative affected-form description; other
+  // steering files are pointers to it, so only that section is gated here.
+  for (const { file, text } of steering) {
+    if (file === "docs/conventions/testing.md") {
+      const lower = text.toLowerCase();
+      const missing = AFFECTED_REQUIRED_TERMS.filter(
+        (term) => !lower.includes(term),
+      );
+      const legacy = AFFECTED_LEGACY_PHRASES.filter((phrase) =>
+        lower.includes(phrase),
+      );
+      if (missing.length > 0 || legacy.length > 0) {
+        const detail = [
+          ...(missing.length > 0 ? [`missing: ${missing.join(", ")}`] : []),
+          ...(legacy.length > 0 ? [`legacy: ${legacy.join(", ")}`] : []),
+        ].join("; ");
+        found.push(
+          `  ${file}: ${DIAGNOSTICS.STEERING_AFFECTED} section 14.0 affected-form description must match impact selection semantics (${detail})`,
+        );
+      }
+    }
+  }
+
+  for (const { file, text } of steering) {
     for (const line of text.split("\n")) {
       const names = fullScripts.filter((name) =>
         new RegExp(`\\bbun\\s+run\\s+${escapeRegExp(name)}(?![\\w:-])`).test(line),

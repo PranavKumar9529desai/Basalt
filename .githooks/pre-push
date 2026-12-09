@@ -5,11 +5,14 @@ ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 
 # Bounded verification only: frozen-lockfile install, lint, typecheck, and the
-# changed test files. Full builds, the full suite and Rust checks are CI and
-# orchestrator work, never a hook's. Command names, changed-file selection and
-# the full-suite guard live in the shared command contract — `test-command.ts`
-# and the root `package.json` scripts. Name the form here; never restate the
-# policy or duplicate CI's command.
+# impacted suites for the changed paths. Full builds, the full suite and Rust
+# checks (cargo) are CI and orchestrator work, never a hook's: this hook passes
+# BASALT_DEFER_RUST=1, so test-command records the deferred crates and the exact
+# scoped cargo command in its summary instead of running cargo. A direct
+# `bun run test:affected` outside the hook still runs scoped Rust. Command
+# names, changed-file selection and the full-suite guard live in the shared
+# command contract — `test-command.ts` and the root `package.json` scripts.
+# Name the form here; never restate the policy or duplicate CI's command.
 
 echo "== pre-push: frozen lockfile =="
 bun install --frozen-lockfile
@@ -22,5 +25,6 @@ echo "== pre-push: type-check =="
 
 echo "== pre-push: affected tests =="
 # Git hands the hook one line per ref on stdin; the shared affected form reads
-# it and runs exactly the changed test files (a new branch uses its whole tree).
-bun run test:affected
+# it and runs the impacted suites for the pushed range (a new branch diffs
+# against its merge-base with the integration tip).
+BASALT_DEFER_RUST=1 bun run test:affected

@@ -23,9 +23,32 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     // Parallel-agent guard: default worker count = CPU count, and several
-    // agents running suites at once swap-thrashed the laptop. 4 workers keeps
-    // one suite fast with headroom for concurrent agents.
+    // agents running suites at once [hypothesis] contend for memory/CPU.
+    // 4 workers bounds local concurrency [derived: maxWorkers below caps
+    // worker count regardless of CPU count].
     maxWorkers: 4,
+    // Diagnostic-not-gated coverage (ticket 351): disabled by default;
+    // the nightly coverage workflow opts in with --coverage per area.
+    // No instrumentation cost is paid by a default run [derived: coverage
+    // is disabled above]. No coverage floor is set anywhere [derived: no
+    // thresholds in this config], and coverage percentages are not gates.
+    coverage: {
+      enabled: false,
+      provider: "v8",
+      reporter: ["text", "json-summary", "html", "lcov"],
+      reportsDirectory: "./coverage",
+      include: ["src/**/*.{ts,tsx}"],
+      exclude: [
+        "**/node_modules/**",
+        "**/dist/**",
+        "**/*.test.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
+        "**/*.spec.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
+        "**/*.generated.{ts,tsx,js,mjs}",
+        "**/generated/**",
+        "**/*.d.ts",
+        "**/*.config.{ts,mts,cts,js,mjs,cjs}",
+      ],
+    },
     projects: [
       // DOM execution environment for the heavy areas. `extends` keeps each
       // area's setup helpers and include globs; the names are the ones already

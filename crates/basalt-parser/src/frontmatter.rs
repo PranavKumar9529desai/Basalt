@@ -367,4 +367,173 @@ mod tests {
             }
         );
     }
+
+    use proptest::prelude::*;
+
+    fn word() -> impl Strategy<Value = String> {
+        (97u8..123, prop::collection::vec(97u8..123, 0..8usize)).prop_map(|(first, rest)| {
+            std::iter::once(first)
+                .chain(rest)
+                .map(|b| char::from(b))
+                .collect()
+        })
+    }
+
+    /// One generated scalar value as (YAML text, typed expectation). Text
+    /// values carry an `x` prefix so YAML can never re-read them as a
+    /// bool/null/number.
+    fn scalar_value() -> impl Strategy<Value = (String, TypedValue)> {
+        prop_oneof![
+            word().prop_map(|w| {
+                let value = format!("x{w}");
+                (value.clone(), TypedValue::Text { value })
+            }),
+            prop_oneof![
+                Just("h\u{e9}llo"),
+                Just("caf\u{e9}"),
+                Just("\u{6771}\u{4eac}")
+            ]
+            .prop_map(|w| {
+                let value = format!("x{w}");
+                (value.clone(), TypedValue::Text { value })
+            }),
+            (-10_000i32..10_000).prop_map(|n| (
+                n.to_string(),
+                TypedValue::Number {
+                    value: f64::from(n)
+                }
+            )),
+            any::<bool>().prop_map(|b| (b.to_string(), TypedValue::Checkbox { value: b })),
+            (2000u32..2031, 1u32..13, 1u32..29).prop_map(|(y, m, d)| {
+                let text = format!("{y:04}-{m:02}-{d:02}");
+                (text.clone(), TypedValue::Date { value: text })
+            }),
+            Just((String::new(), TypedValue::Null)),
+        ]
+    }
+
+    fn utf16_slice(input: &str, span: &Span) -> String {
+        let mut out = String::new();
+        let mut idx = 0usize;
+        for ch in input.chars() {
+            let width = ch.len_utf16();
+            if idx >= span.start && idx + width <= span.end {
+                out.push(ch);
+            }
+            idx += width;
+        }
+        out
+    }
+
+    proptest! {
+        #[test]
+        fn generated_scalar_entries_parse_with_utf16_spans(
+            entries in prop::collection::vec((word(), scalar_value()), 0..6usize)
+        ) {
+            let mut doc = String::from("---\n");
+            let mut expected: Vec<(String, String, TypedValue)> = Vec::new();
+            for (i, (suffix, (yaml, value))) in entries.iter().enumerate() {
+                let key = format!("k{i}{suffix}");
+                expected.push((key.clone(), yaml.clone(), value.clone()));
+                if yaml.is_empty() {
+                    doc.push_str(&format!("{key}:\n"));
+                } else {
+                    doc.push_str(&format!("{key}: {yaml}\n"));
+                }
+            }
+            doc.push_str("---\nbody");
+
+            let parsed = parse_frontmatter(&doc);
+            prop_assert_eq!(parsed.entries.len(), expected.len());
+            prop_assert!(parsed.diagnostics.is_empty(), "diagnostics: {:?}", parsed.diagnostics);
+            for (entry, (key, yaml, value)) in parsed.entries.iter().zip(&expected) {
+                prop_assert_eq!(&entry.key, key);
+                prop_assert_eq!(&entry.value, value);
+                prop_assert_eq!(&utf16_slice(&doc, &entry.key_span), key);
+                prop_assert_eq!(&utf16_slice(&doc, &entry.value_span), yaml);
+            }
+
+            // CRLF line endings must not change keys or typed values.
+            let crlf = parse_frontmatter(&doc.replace('\n', "\r\n"));
+            let lf_pairs: Vec<(&String, &TypedValue)> =
+                parsed.entries.iter().map(|e| (&e.key, &e.value)).collect();
+            let crlf_pairs: Vec<(&String, &TypedValue)> =
+                crlf.entries.iter().map(|e| (&e.key, &e.value)).collect();
+            prop_assert_eq!(lf_pairs, crlf_pairs);
+        }
+
+        #[test]
+        fn generated_list_entries_parse_as_lists(
+            entries in prop::collection::vec((word(), prop::collection::vec(word(), 1..4usize)), 0..4usize)
+        ) {
+            let mut doc = String::from("---\n");
+            let mut expected: Vec<(String, Vec<String>)> = Vec::new();
+            for (i, (suffix, items)) in entries.iter().enumerate() {
+                let key = format!("k{i}{suffix}");
+                let items: Vec<String> = items.iter().map(|item| format!("x{item}")).collect();
+                expected.push((key.clone(), items.clone()));
+                doc.push_str(&format!("{key}:\n"));
+                for item in items {
+                    doc.push_str(&format!("  - {item}\n"));
+                }
+            }
+            doc.push_str("---\nbody");
+
+            let parsed = parse_frontmatter(&doc);
+            prop_assert_eq!(parsed.entries.len(), expected.len());
+            for (entry, (key, items)) in parsed.entries.iter().zip(&expected) {
+                prop_assert_eq!(&entry.key, key);
+                let expected_value = TypedValue::List {
+                    items: items.iter().map(|item| TypedValue::Text { value: item.clone() }).collect(),
+                };
+                prop_assert_eq!(&entry.value, &expected_value);
+            }
+        }
+
+        #[test]
+        fn arbitrary_fenced_input_never_panics_and_keeps_spans_bounded(
+            lines in prop::collection::vec(any::<String>(), 0..4usize),
+            unfenced in any::<String>()
+        ) {
+            let safe: Vec<String> = lines
+                .iter()
+                .map(|line| line.chars().map(|c| if c == '\n' || c == '\r' { ' ' } else { c }).collect())
+                .collect();
+            let mut doc = String::from("---\n");
+            for line in &safe {
+                doc.push_str(line);
+                doc.push('\n');
+            }
+            doc.push_str("---\nbody");
+
+            let total = doc.encode_utf16().count();
+            let parsed = parse_frontmatter(&doc);
+            match &parsed.block_span {
+                Some(block) => {
+                    prop_assert_eq!(block.start, 0);
+                    prop_assert!(block.end <= total);
+                }
+                None => prop_assert!(parsed.entries.is_empty() && parsed.diagnostics.is_empty()),
+            }
+            if parsed.diagnostics.iter().any(|d| matches!(d.kind, FrontmatterDiagnosticKind::InvalidYaml)) {
+                prop_assert!(parsed.entries.is_empty());
+            }
+            for entry in &parsed.entries {
+                prop_assert!(entry.key_span.start < entry.key_span.end);
+                prop_assert!(entry.key_span.end <= entry.value_span.start);
+                prop_assert!(entry.value_span.start <= entry.value_span.end);
+                prop_assert!(entry.value_span.end <= total);
+            }
+            for diagnostic in &parsed.diagnostics {
+                prop_assert!(diagnostic.span.start <= diagnostic.span.end);
+                prop_assert!(diagnostic.span.end <= total);
+            }
+
+            // No opener at position 0 means no frontmatter, whatever follows.
+            let bare = parse_frontmatter(&format!("x{unfenced}"));
+            prop_assert!(bare.block_span.is_none());
+            prop_assert!(bare.entries.is_empty());
+            prop_assert!(bare.diagnostics.is_empty());
+        }
+    }
 }

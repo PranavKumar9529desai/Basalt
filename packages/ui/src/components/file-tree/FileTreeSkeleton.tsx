@@ -15,11 +15,10 @@ export function FileTreeSkeleton({
   label = "Loading files…",
 }: FileTreeSkeletonProps) {
   return (
-    <div
+    <output
       className={cn("flex flex-col gap-0.5 p-1.5 select-none", className)}
       aria-busy="true"
       aria-label={label}
-      data-testid="file-tree-skeleton"
     >
       {Array.from({ length: rowCount }).map((_, i) => {
         const indent = (i % 3) * 16;
@@ -38,6 +37,6 @@ export function FileTreeSkeleton({
           </div>
         );
       })}
-    </div>
+    </output>
   );
 }

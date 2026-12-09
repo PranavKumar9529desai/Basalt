@@ -18,7 +18,7 @@ after merges settle.
 | Branch | Owner | Commands |
 | --- | --- | --- |
 | Bounded — named files | agent changes | `bun run lint`, `cd apps/desktop && bun run typecheck`, `bun run test:bounded -- <paths>` |
-| Bounded — changed files | pre-push hook | `bun run test:affected` |
+| Bounded — impacted suites | pre-push hook | `bun run test:affected` |
 | Bounded — one area | local verification | `bun run test:project -- <area>` |
 | Full suite (CI-owned, serial) | CI, then the orchestrator | `bun run test` in CI; `bun run test:full --opt-in` (or `BASALT_FULL_SUITE_OPT_IN=1`) for the orchestrator's one run |
 | Full suite (release gate, local) | release branch only | `bun run verify:release` — lint, desktop typecheck, then `bun test-command.ts full --opt-in` |
@@ -31,12 +31,82 @@ release blocker until the underlying test is made deterministic — never fix
 them by deleting cases or relaxing assertions.
 
 `bun run test:bounded -- <paths>` runs exactly the named files,
-`bun run test:affected` selects changed files from the pre-push range, and
-`bun run test:project -- <area>` runs one registered area. Outside CI the full
-form requires the explicit `--opt-in` (or `BASALT_FULL_SUITE_OPT_IN=1`) naming
-the orchestrator's one serial run. 🚫 Parallel implementers never start the
-full suite, heavy builds or Rust checks; those stay with CI and the
-orchestrator's serial pass.
+`bun run test:project -- <area>` runs one registered area, and
+`bun run test:affected` runs the impacted suites for the pushed range
+(impact semantics below). Outside CI the full form requires the explicit
+`--opt-in` (or `BASALT_FULL_SUITE_OPT_IN=1`) naming the orchestrator's one
+serial run. 🚫 Parallel implementers never start the full suite, heavy
+builds or Rust checks; those stay with CI and the orchestrator's serial pass.
+
+**Affected form — impact selection.** Command names and forms are
+unchanged; only what `bun run test:affected` selects behind its interface
+changed — it no longer runs only suites whose own path changed. For an
+existing range it diffs `remote..local`; for a new branch (all-zero
+remote sha) it diffs `merge-base(feat/test-infra-programme, local)..local`
+instead of the whole tree. Renames and copies resolve to the new path;
+deletions stay tagged as deleted. Selection is a pure, deterministic
+function of the changed-path set (repo-relative, forward slashes) plus
+the import graph and crate graph: output is sorted and deduplicated.
+
+- **TypeScript:** a changed suite selects itself; a changed source
+  selects its colocated suites (same directory, same stem or
+  `stem.<suffix>`) and every suite whose import graph transitively
+  reaches it, so a shared helper expands to its importing suites. A
+  changed test setup file (a `setup.*` file under a `test`/`tests`/
+  `_helpers` directory) selects its project's suites. A changed
+  fixture/corpus path selects every suite whose content references that
+  fixture path or its fixture directory (the real-tree adapter records
+  such references while reading suites, the same pass that builds the
+  import graph).
+- **Rust:** a changed `.rs`/`Cargo.toml` maps to its owning crate
+  (longest crate-directory prefix in the workspace) plus that crate's
+  direct dependents, and the selected crates run scoped as
+  `cargo test -p <crate>` under the affected form's bounded limits and
+  timeout. A changed fixture under a crate's `tests/` directory likewise
+  selects its owning crate. A Rust path with no owning crate is unmapped
+  (below). **Hook split:** the pre-push hook passes `BASALT_DEFER_RUST=1`
+  (or `--defer-rust`), so the hook never runs cargo — it records the
+  deferred crates and the exact scoped `cargo test -p ...` command in
+  the selection summary instead. A direct `bun run test:affected`
+  outside the hook still runs the scoped Rust crates.
+- **Deletes:** a deleted suite never selects itself; a deleted source
+  still maps to its surviving impacted suites.
+
+Zero impact is split in two, and the two never look alike:
+
+1. **`UNMAPPED_SOURCE_FILE` — failure.** A changed plain module source
+   that reaches no suite (or a Rust path with no owning crate) fails
+   selection (exit 2), naming the unmapped path(s); no tests run. Exit 0
+   therefore never means "a module source change verified nothing".
+   Declarations (`.d.ts`), generated files (`*.gen.*`, `*.generated.*`,
+   `generated/**`) and entrypoints (`main.*`, `src/main/index.*`,
+   `src/preload/index.*`, route `index.*`/`__root.*`) reaching no suite
+   are **non-fatal**: they are recorded as `nonFatalSourceFiles` in the
+   selection summary and never block a push. (A generated file a suite
+   does reach still selects that suite.)
+2. **`NO_IMPACTED_SUITES` — explicit success.** Nothing is unmapped
+   but nothing is selected either (docs/config-only, a deleted suite
+   only, an empty range, or only non-fatal sources): the run exits 0
+   with this diagnostic, visibly distinct from a passing test run, and
+   runs nothing. Fixture/corpus changes are not docs/config-only: they
+   select their consuming suites as above.
+
+Non-source, non-suite, non-Rust paths (docs, config) contribute no
+suites and are not unmapped. Malformed push input (including no
+merge-base for a new branch) is `SELECTION_FAILED`: exit 2, no throw.
+Every affected run persists a `selection` section in
+`.basalt/test-command/durations.json` — `changedPathCount`,
+`selectedSuiteCounts` per ecosystem (`typescript`, `rust`), every
+diagnostic that fired, `nonFatalSourceFiles` when any were noted, and,
+under Rust deferral, `deferredRustCrates` plus the exact
+`deferredRustCommand` — and prints one
+`impact <changed> -> <suites>` line per mapping (`-> rust:<crates>`
+for Rust) so an unexpected selection can be explained without reading
+the selector.
+
+Selection latency, measured during this programme on the reference tree
+(2026-12-09): 921ms cold full-tree and 113ms warm [measured]. Recorded
+as a dated documentation note only — never a test assertion (§14.3).
 
 ### 14.1 Placement
 
@@ -95,7 +165,7 @@ Keep automated tests for the custom editor core: CodeMirror configuration, exten
 
 Add a non-editor React DOM test only for a reproduced, user-visible behavior that cannot be covered at a domain/editor seam and is explicitly required. Assert the behavior, not component structure or callback wiring.
 
-For inventories of 20 or more test files, use the `jevify` bulk-judgment workflow with a frozen rubric to flag editor-core tests, non-UI logic tests, non-editor React UI candidates, and mixed cases. Treat results as triage, not a delete list: read each flagged/truncated file, preserve domain behavior coverage, and remove only low-signal UI assertions.
+For inventories of 20 or more test files, use the `jevify` bulk-judgment workflow with a frozen rubric to flag editor-core tests, non-UI logic tests, non-editor React UI candidates, and mixed cases. Treat results as triage, not a delete list: read each flagged/truncated file, preserve domain behavior coverage, and remove only low-signal UI assertions. `scripts/checks/check-test-scope.mjs` (run by `bun run lint`) enforces the growing side of this rule mechanically: the current DOM-rendering and wiring-majority test populations are a shrink-only ledger (`scripts/checks/test-scope.baseline.json`) — a new `@testing-library/react` importer or a new wiring-majority file fails lint, and converting or deleting a ledgered file fails until the ledger is tightened with `--update`.
 
 ### 14.7 Termination-proof tests for incremental wrappers
 

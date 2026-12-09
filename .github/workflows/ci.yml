@@ -40,3 +40,11 @@ jobs:
       - name: Test (serial full suite, manual dispatch only)
         if: github.event_name == 'workflow_dispatch'
         run: bun run test:full
+
+      - name: Upload test durations
+        if: always() && github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-command-${{ github.sha }}
+          path: .basalt/test-command/
+          if-no-files-found: ignore

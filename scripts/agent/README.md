@@ -131,6 +131,15 @@ instance: it drops a Markdown file into an empty nested folder and asserts the
 overlay plus the imported bytes, then checks narrow breadcrumb collapse, the
 roving keyboard cursor, the in-place selection toolbar, and Shift+F10. Run it
 against `bun run agent:dev` with `--folder DSA`.
+`scenarios/smoke-boot.ts` is the nightly boot reach gate: the registry answers
+with the smoke tools, the workspace has a leaf, and the vault index finds the
+fixture note. `scenarios/smoke-note-lifecycle.ts` opens that note, types a
+unique marker through the CDP input pipeline, and asserts the marker reads
+back clean after autosave (and, on a dev instance, is present in the vault
+file on disk). Both write a `--verdict <path>` reach fragment;
+`.github/workflows/nightly.yml` (scheduled, and identical on manual dispatch)
+merges the fragments plus a missing-note negative control into one verdict
+artifact. A run that never opened a note fails instead of passing vacuously.
 `scenarios/editor-lens-probe.ts` is the permanent Lens coverage probe. It arms
 Lens on the live view, types one real keystroke and asserts the shared snapshot
 is readable through both `lens_state` and `lens_widgets`: rebuild counters, the
