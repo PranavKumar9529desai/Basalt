@@ -1,9 +1,38 @@
+import type { DragEvent as ReactDragEvent } from "react";
 import { useMemo } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { formatCell } from "../lib/formatCell";
 import { rowKey } from "../lib/rowIdentity";
-import type { BaseRow, BaseResult } from "../types";
+import type { BaseGroup, BaseRow, BaseResult } from "../types";
 import { useNoteActions } from "../hooks/useNoteActions";
+
+export const ROW_PATH_DRAG_TYPE = "text/basalt-row-path";
+
+export type GroupDropHandler = (rowId: string, groupValue: string) => void;
+
+/** Typed value text for a group; the null group maps to "" (clear). */
+export function groupDropValue(group: BaseGroup): string {
+  return formatCell(group.key);
+}
+
+export function startRowDrag(event: ReactDragEvent, row: BaseRow): void {
+  event.dataTransfer.setData(ROW_PATH_DRAG_TYPE, rowKey(row));
+  event.dataTransfer.effectAllowed = "move";
+}
+
+export function groupDropProps(
+  groupValue: string,
+  onDropToGroup: GroupDropHandler,
+): { onDragOver: (event: ReactDragEvent) => void; onDrop: (event: ReactDragEvent) => void } {
+  return {
+    onDragOver: (event) => event.preventDefault(),
+    onDrop: (event) => {
+      event.preventDefault();
+      const rowId = event.dataTransfer.getData(ROW_PATH_DRAG_TYPE);
+      if (rowId) onDropToGroup(rowId, groupValue);
+    },
+  };
+}
 
 export function KanbanBody({
   result,
@@ -14,7 +43,7 @@ export function KanbanBody({
   result: BaseResult | null;
   visibleRows: BaseRow[];
   columns: BaseResult["columns"];
-  onDropToGroup?: (rowId: string, groupKey: string) => void;
+  onDropToGroup?: GroupDropHandler;
 }) {
   const { openNote } = useNoteActions();
   const byId = useMemo(
@@ -48,20 +77,15 @@ export function KanbanBody({
       <div className="flex flex-1 gap-3 overflow-x-auto">
         {columnNames.map((column) => {
           const rows = buckets.get(column.id) ?? [];
+          const group = byId.get(column.id);
           return (
             <div
               key={column.id}
               data-kanban-column={column.id}
               className="flex w-[300px] shrink-0 flex-col gap-2 rounded-lg bg-[var(--sat-surface-3)] p-2"
-              onDragOver={onDropToGroup ? (event) => event.preventDefault() : undefined}
-              onDrop={
-                onDropToGroup
-                  ? (event) => {
-                      const rowId = event.dataTransfer.getData("text/basalt-row-path");
-                      if (rowId) onDropToGroup(rowId, column.id);
-                    }
-                  : undefined
-              }
+              {...(onDropToGroup
+                ? groupDropProps(group ? groupDropValue(group) : "", onDropToGroup)
+                : {})}
             >
               {rows.map((row) => (
                 <Button
@@ -70,10 +94,7 @@ export function KanbanBody({
                   variant="ghost"
                   className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left"
                   draggable={Boolean(onDropToGroup) && !row.is_folder}
-                  onDragStart={(event) => {
-                    event.dataTransfer.setData("text/basalt-row-path", rowKey(row));
-                    event.dataTransfer.effectAllowed = "move";
-                  }}
+                  onDragStart={(event) => startRowDrag(event, row)}
                   onClick={() => openNote(row.path)}
                 >
                   <span className="truncate sat-type-compact text-[var(--sat-text-primary)]">

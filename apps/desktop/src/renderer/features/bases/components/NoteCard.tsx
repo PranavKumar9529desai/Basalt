@@ -8,6 +8,8 @@ import type { PropertyMutationOp } from "../lib/commands";
 import { formatCell, isMutableProperty } from "../lib/formatCell";
 import { rowKey } from "../lib/rowIdentity";
 import { isEditableNotePath } from "../lib/table";
+import type { PropertyEditorActions, PropertyEdit } from "../hooks/usePropertyEditor";
+import { deriveValueOptions } from "../lib/valueOptions";
 import type { BaseResult, BaseRow } from "../types";
 import { formatListCell } from "./ListBody.helpers";
 import { NotePreview } from "./NotePreview";
@@ -32,6 +34,51 @@ function rowTitle(row: BaseRow): string {
   return formatted || basenameWithoutMd(row.path) || row.path;
 }
 
+export type NoteCardEditor = Pick<PropertyEditorActions, "apply" | "options">;
+
+function editFromOp(op: PropertyMutationOp): PropertyEdit {
+  switch (op.op) {
+    case "set":
+      return { kind: "set", value: op.value };
+    case "listAdd":
+      return { kind: "add", value: op.item };
+    case "listRemove":
+      return { kind: "remove", value: op.item };
+    case "clear":
+      return { kind: "clear" };
+  }
+}
+
+function opFromEdit(edit: PropertyEdit): PropertyMutationOp {
+  switch (edit.kind) {
+    case "set":
+      return { op: "set", value: edit.value };
+    case "add":
+      return { op: "listAdd", item: edit.value };
+    case "remove":
+      return { op: "listRemove", item: edit.value };
+    case "clear":
+      return { op: "clear" };
+  }
+}
+
+/** Bridges the layout-level mutate-cell callback into the editor seam cards consume. */
+export function editorFromMutateCell(
+  onMutateCell: (rowId: string, propertyId: string, op: PropertyMutationOp) => Promise<void>,
+  rows: readonly BaseRow[],
+): NoteCardEditor {
+  return {
+    options: (request) => deriveValueOptions({ ...request, rows }),
+    apply: async ({ propertyId, rowKeys, edit }) => {
+      const op = opFromEdit(edit);
+      for (const key of rowKeys) {
+        await onMutateCell(key, propertyId, op);
+      }
+      return { applied: [...rowKeys], rejected: [] };
+    },
+  };
+}
+
 export interface NoteCardProps {
   row: BaseRow;
   columns: BaseResult["columns"];
@@ -40,7 +87,7 @@ export interface NoteCardProps {
   imageProperty?: string;
   onOpen: (path: string, event?: ReactMouseEvent) => void;
   onOpenMenu: (row: BaseRow, anchor: HTMLElement) => void;
-  onMutateCell?: (rowId: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
+  editor?: NoteCardEditor;
   tabIndex?: number;
 }
 
@@ -52,7 +99,7 @@ export function NoteCard({
   imageProperty,
   onOpen,
   onOpenMenu,
-  onMutateCell,
+  editor,
   tabIndex,
 }: NoteCardProps) {
   const [editingColId, setEditingColId] = useState<string | null>(null);
@@ -73,7 +120,7 @@ export function NoteCard({
     )
     .filter((column) => {
       const hasVal = formatCell(row.cells[column.id]) !== "";
-      return hasVal || (Boolean(onMutateCell) && isMutableProperty(column.id) && isEditableNotePath(row.path));
+      return hasVal || (Boolean(editor) && isMutableProperty(column.id) && isEditableNotePath(row.path));
     })
     .slice(0, 2);
 
@@ -142,12 +189,27 @@ export function NoteCard({
                     compact
                     editing={editingColId === column.id}
                     onStartEdit={
-                      onMutateCell ? () => setEditingColId(column.id) : undefined
+                      editor ? () => setEditingColId(column.id) : undefined
                     }
                     onCancelEdit={() => setEditingColId(null)}
                     onMutate={
-                      onMutateCell
-                        ? (op) => onMutateCell(rowKey(row), column.id, op)
+                      editor
+                        ? async (op) => {
+                            await editor.apply({
+                              propertyId: column.id,
+                              rowKeys: [rowKey(row)],
+                              edit: editFromOp(op),
+                            });
+                          }
+                        : undefined
+                    }
+                    valueOptions={
+                      editingColId === column.id && editor
+                        ? editor.options({
+                            propertyId: column.id,
+                            rowKey: rowKey(row),
+                            currentValue: row.cells[column.id],
+                          })
                         : undefined
                     }
                     onOpenPath={onOpen}
