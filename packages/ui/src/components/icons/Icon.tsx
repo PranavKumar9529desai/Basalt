@@ -115,6 +115,49 @@ function MarkdownIcon(props: IconProps) {
   );
 }
 
+const DOCUMENT_OUTLINE = [
+  "M14 3v4a1 1 0 0 0 1 1h4",
+  "M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2",
+];
+
+function FilePdfIcon(props: IconProps) {
+  return (
+    <SvgFrame {...props}>
+      {DOCUMENT_OUTLINE.map((d) => (
+        <path key={d} d={d} />
+      ))}
+      <path d="M8 18v-5" />
+      <path d="M8 13h2.2a2.5 2.5 0 0 1 0 5H8" />
+      <path d="M12.5 18v-5" />
+      <path d="M12.5 13H14a2.5 2.5 0 0 1 0 5h-1.5" />
+      <path d="M16.5 18v-5h2.5" />
+      <path d="M16.5 15.8h2" />
+    </SvgFrame>
+  );
+}
+
+function FileWordIcon(props: IconProps) {
+  return (
+    <SvgFrame {...props}>
+      {DOCUMENT_OUTLINE.map((d) => (
+        <path key={d} d={d} />
+      ))}
+      <path d="M7.5 13.5l1.8 5 2.2-4.5 2.2 4.5 1.8-5" />
+    </SvgFrame>
+  );
+}
+
+function PresentationIcon(props: IconProps) {
+  return (
+    <SvgFrame {...props}>
+      <rect x="3" y="4" width="18" height="12" rx="2" />
+      <path d="M12 16v2" />
+      <path d="M7 21l5-5 5 5" />
+      <path d="M9.8 18.8h4.4" />
+    </SvgFrame>
+  );
+}
+
 function TableOffIcon(props: IconProps) {
   return (
     <SvgFrame {...props}>
@@ -137,6 +180,9 @@ const CUSTOM_ICONS = {
   "split-right": (props: IconProps) => <GlyphIcon glyph="panel-right" {...props} />,
   "split-down": (props: IconProps) => <GlyphIcon glyph="panels-top-bottom" {...props} />,
   markdown: MarkdownIcon,
+  "file-pdf": FilePdfIcon,
+  "file-word": FileWordIcon,
+  presentation: PresentationIcon,
   "quick-open": (props: IconProps) => <GlyphIcon glyph="file-search" {...props} />,
   "table-off": TableOffIcon,
   "tab-1": makeTabNumberIcon(1),

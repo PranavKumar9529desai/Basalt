@@ -75,6 +75,22 @@ describe("LeafIcon", () => {
     expect(svg).toBeInTheDocument();
   });
 
+  it("gives PDF and Office rows document glyphs, not the asset photo icon", () => {
+    const glyph = (path: string) => {
+      const { container, unmount } = render(<LeafIcon path={path} />);
+      const markup = container.querySelector("svg")?.innerHTML;
+      unmount();
+      return markup;
+    };
+    const pdf = glyph("paper.pdf");
+    const docx = glyph("spec.docx");
+    const pptx = glyph("deck.pptx");
+    const xlsx = glyph("sheet.xlsx");
+    const md = glyph("note.md");
+    expect(pdf).toBeTruthy();
+    expect(new Set([pdf, docx, pptx, xlsx, md]).size).toBe(5);
+  });
+
   it("resolves PDF and DOC badges for indexed non-markdown documents", () => {
     expect(getDocumentBadge("paper.pdf")).toBe("PDF");
     expect(getDocumentBadge("PAPER.PDF")).toBe("PDF");
