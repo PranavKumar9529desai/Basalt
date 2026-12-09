@@ -144,6 +144,7 @@ export const queryEndpoints = [
   "search_files",
   "serialize_drawing",
   "set_plugin_enabled",
+  "set_plugin_leaf_extensions",
   "set_setting",
   "set_snippet_enabled",
   "set_tag_record",

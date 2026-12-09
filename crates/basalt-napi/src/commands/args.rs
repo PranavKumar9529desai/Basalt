@@ -343,6 +343,22 @@ pub struct SuggestArgs {
     pub mode: Option<String>,
 }
 
+/// Sync the active plugin-registered leaf extensions to core (ADR-0129):
+/// the full normalized set on every register/unregister change, never a
+/// per-keystroke delta.
+#[derive(Debug, Deserialize, ts_rs::TS)]
+#[serde(deny_unknown_fields)]
+pub struct PluginLeafExtensionsArgs {
+    #[serde(default)]
+    pub extensions: Vec<String>,
+}
+
+#[derive(Debug, serde::Serialize, ts_rs::TS)]
+pub struct PluginLeafExtensionsResult {
+    #[ts(type = "number")]
+    pub revision: u64,
+}
+
 #[derive(Debug, Deserialize, ts_rs::TS)]
 #[serde(deny_unknown_fields)]
 pub struct LineArgs {

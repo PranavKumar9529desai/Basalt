@@ -294,6 +294,8 @@ export const queries = {
     send(queryId("serialize_drawing"), ...args),
   set_plugin_enabled: (...args: RequestArgs<CoreEndpoints["set_plugin_enabled"]["args"]>) =>
     send(queryId("set_plugin_enabled"), ...args),
+  set_plugin_leaf_extensions: (...args: RequestArgs<CoreEndpoints["set_plugin_leaf_extensions"]["args"]>) =>
+    send(queryId("set_plugin_leaf_extensions"), ...args),
   set_setting: (...args: RequestArgs<CoreEndpoints["set_setting"]["args"]>) =>
     send(queryId("set_setting"), ...args),
   set_snippet_enabled: (...args: RequestArgs<CoreEndpoints["set_snippet_enabled"]["args"]>) =>
