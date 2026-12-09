@@ -6,7 +6,7 @@
 //! their exact UTF-8 byte sequences, so no UTF-8 decoding is required; the
 //! structural bytes of a task line are all ASCII.
 
-use basalt_types::{CompactString, FileMetadata, TaskData, TaskPriority, TaskStatus, TaskViewData};
+use basalt_types::{FileMetadata, TaskData, TaskPriority, TaskStatus, TaskViewData};
 
 use crate::task_scan::signifiers::scan_signifiers;
 
@@ -144,36 +144,11 @@ fn line_indent(input: &str, checkbox: usize) -> u16 {
     columns
 }
 
-/// Assign heading sections and propagate `fully_completed` after the token
-/// scan. Tasks are pushed in line order, so a single pass pairs them with
-/// their nearest preceding ATX heading.
-pub(crate) fn finalize_tasks(input: &str, body_start: usize, tasks: &mut [TaskData]) {
-    if tasks.is_empty() {
-        return;
-    }
-    let body = &input[body_start..];
-    let first_line = input[..body_start].matches('\n').count() + 1;
-    let mut current: Option<CompactString> = None;
-    let mut in_fence = false;
-    let mut next_task = 0;
-    for (index, line) in body.lines().enumerate() {
-        let line_no = first_line + index;
-        let trimmed = line.trim_start();
-        if trimmed.starts_with("```") || trimmed.starts_with("~~~") {
-            in_fence = !in_fence;
-            continue;
-        }
-        if !in_fence {
-            if let Some(heading) = atx_heading(trimmed) {
-                current = Some(CompactString::from(heading));
-            }
-        }
-        while next_task < tasks.len() && tasks[next_task].line == line_no as u32 {
-            tasks[next_task].extra_mut().section = current.clone();
-            next_task += 1;
-        }
-    }
-
+/// Propagate `fully_completed` after the token scan: a task counts as fully
+/// completed when its own checkbox is done and every more-indented task
+/// that follows it (its nested children) is done too. Heading sections are
+/// assigned during the token scan, alongside the tasks they contain.
+pub(crate) fn finalize_tasks(tasks: &mut [TaskData]) {
     for task_index in 0..tasks.len() {
         let indent = tasks[task_index].indent();
         let mut all = tasks[task_index].completed();

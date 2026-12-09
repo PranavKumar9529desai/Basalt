@@ -7,7 +7,7 @@
 
 use crate::frontmatter::{collect_frontmatter_refs, fm_bounds, frontmatter_body_offset};
 use crate::markdown_links::{markdown_note_target, scan_markdown_link};
-use crate::task_scan::{is_task_checkbox, scan_task_line};
+use crate::task_scan::{atx_heading, is_task_checkbox, scan_task_line};
 use basalt_types::{yaml_to_typed_pairs, CompactString, FileMetadata, StringList, TypedValue};
 
 mod inline_fields;
@@ -114,6 +114,7 @@ fn scan_body_tokens(input: &str, start: usize, meta: &mut FileMetadata) {
         ranges
     };
     let mut fence_idx = 0;
+    let mut current_heading: Option<CompactString> = None;
     let mut wikilinks_exhausted = false;
     let mut i = start;
     // 1-based line of the current byte; seeded from any frontmatter lines
@@ -157,6 +158,9 @@ fn scan_body_tokens(input: &str, start: usize, meta: &mut FileMetadata) {
                 // and inner [[wikilinks]] stay part of the task description.
                 if is_task_checkbox(bytes, i) {
                     if let Some(next_i) = scan_task_line(input, bytes, i, line_no, meta) {
+                        if let Some(task) = meta.tasks.last_mut() {
+                            task.extra_mut().section = current_heading.clone();
+                        }
                         line_no += memchr::memchr_iter(b'\n', &bytes[i..next_i]).count() as u32;
                         i = next_i;
                         continue;
@@ -183,6 +187,17 @@ fn scan_body_tokens(input: &str, start: usize, meta: &mut FileMetadata) {
                 }
             }
             b'#' => {
+                // Heading at line start opens the section for later tasks.
+                let mut k = i;
+                while k > start && (bytes[k - 1] == b' ' || bytes[k - 1] == b'\t') {
+                    k -= 1;
+                }
+                if k == start || bytes[k - 1] == b'\n' {
+                    let end = memchr::memchr(b'\n', &bytes[i..]).map_or(bytes.len(), |p| i + p);
+                    if let Some(heading) = atx_heading(&input[k..end]) {
+                        current_heading = Some(CompactString::from(heading));
+                    }
+                }
                 if let Some(next_i) = scan_tag(input, bytes, i, meta) {
                     line_no += memchr::memchr_iter(b'\n', &bytes[i..next_i]).count() as u32;
                     i = next_i;
@@ -219,7 +234,7 @@ pub fn extract_metadata_with_frontmatter(
     let mut meta = FileMetadata::new();
     let (body_start, frontmatter) = consume_frontmatter(input, &mut meta);
     scan_body_tokens(input, body_start, &mut meta);
-    crate::task_scan::finalize_tasks(input, body_start, &mut meta.tasks);
+    crate::task_scan::finalize_tasks(&mut meta.tasks);
     meta.inline_fields = scan_inline_fields(&input[body_start..]);
     meta.links.sort_unstable();
     meta.links.dedup();
