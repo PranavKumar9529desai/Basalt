@@ -16,7 +16,9 @@ import {
   resolvePropertyType,
 } from "../lib/formatCell";
 import { isEditableNotePath } from "../lib/table";
-import type { ValueOptions } from "../lib/valueOptions";
+import { mergeTagOptions, type ValueOptions } from "../lib/valueOptions";
+import { useVaultTagSuggestions } from "../hooks/useVaultTagSuggestions";
+import { DatePresetPopover, isTaskDateField, presetDateValue } from "./DatePresetPopover";
 import type { BaseCellValue, BaseColumn } from "../types";
 
 export interface PropertyCellProps {
@@ -41,6 +43,7 @@ function toDatetimeLocalValue(raw: string): string {
   const match = raw.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/);
   return match ? `${match[1]}T${match[2]}` : raw;
 }
+
 
 /** Shared type-native inline renderer & editor for all 7 `PropertyType`s. */
 export function PropertyCell({
@@ -69,6 +72,11 @@ export function PropertyCell({
   const committedRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const datalistId = useId();
+  const isTagColumn = column.id === "file.tags" || column.id === "tags";
+  const vaultTags = useVaultTagSuggestions(
+    editing && isTagColumn && propType === "list",
+    tagDraft,
+  );
 
   useEffect(() => {
     if (!editing) return;
@@ -133,9 +141,7 @@ export function PropertyCell({
 
   if (propType === "list") {
     const items = listItemsFromCell(value);
-    const suggestions = (valueOptions?.values ?? []).filter(
-      (option) => !items.includes(option.value),
-    );
+    const suggestions = mergeTagOptions(vaultTags, valueOptions?.values ?? [], items);
     const commitAddTag = (raw: string) => {
       const trimmed = raw.trim().replace(/^#/, "");
       if (!trimmed || !onMutate) return;
@@ -326,50 +332,94 @@ export function PropertyCell({
     const scalarOptions =
       propType === "text" && valueOptions?.editorKind === "text" ? valueOptions.values : [];
 
+    const showDatePresets =
+      (propType === "date" || propType === "datetime") &&
+      isTaskDateField(column.id);
+
+    const commitPreset = (days: number | null) => {
+      if (committedRef.current) return;
+      committedRef.current = true;
+      setPickerOpen(false);
+      if (days === null) {
+        void onMutate({ op: "clear" });
+      } else {
+        void onMutate({
+          op: "set",
+          value: parsePropertyInput(propType, presetDateValue(propType, draft, days)),
+        });
+      }
+      onCancelEdit?.();
+    };
+
+    const inputElement = (
+      <Input
+        ref={inputRef}
+        type={inputType}
+        step={propType === "number" ? "any" : undefined}
+        list={scalarOptions.length > 0 ? datalistId : undefined}
+        value={draft}
+        aria-label={`Edit ${column.name}`}
+        className={cn(
+          "h-6 w-full px-1.5 py-0 sat-type-compact",
+          propType === "number" && "tabular-nums",
+          className,
+        )}
+        onClick={(event) => event.stopPropagation()}
+        onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            event.stopPropagation();
+            commitScalar();
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            committedRef.current = true;
+            onCancelEdit?.();
+          } else {
+            handleTab(event);
+          }
+        }}
+        onBlur={() => {
+          if (committedRef.current) return;
+          if (showDatePresets && (!document.hasFocus() || document.activeElement === document.body)) return;
+          commitScalar();
+        }}
+      />
+    );
+
+    const datalistElement = scalarOptions.length > 0 ? (
+      <datalist id={datalistId}>
+        {scalarOptions.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </datalist>
+    ) : null;
+
+    if (showDatePresets) {
+      return (
+        <>
+          <DatePresetPopover
+            open={pickerOpen}
+            onOpenChange={(nextOpen, reason) => {
+              if (nextOpen || reason === undefined || reason === "escape-key") setPickerOpen(nextOpen);
+            }}
+            columnName={column.name}
+            onPick={commitPreset}
+          >
+            {inputElement}
+          </DatePresetPopover>
+          {datalistElement}
+        </>
+      );
+    }
+
     return (
       <>
-        <Input
-          ref={inputRef}
-          type={inputType}
-          step={propType === "number" ? "any" : undefined}
-          list={scalarOptions.length > 0 ? datalistId : undefined}
-          value={draft}
-          aria-label={`Edit ${column.name}`}
-          className={cn(
-            "h-6 w-full px-1.5 py-0 sat-type-compact",
-            propType === "number" && "tabular-nums",
-            className,
-          )}
-          onClick={(event) => event.stopPropagation()}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
-            if (event.key === "Enter") {
-              event.preventDefault();
-              event.stopPropagation();
-              commitScalar();
-            } else if (event.key === "Escape") {
-              event.preventDefault();
-              event.stopPropagation();
-              committedRef.current = true;
-              onCancelEdit?.();
-            } else {
-              handleTab(event);
-            }
-          }}
-          onBlur={() => {
-            if (committedRef.current) return;
-            commitScalar();
-          }}
-        />
-        {scalarOptions.length > 0 && (
-          <datalist id={datalistId}>
-            {scalarOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </datalist>
-        )}
+        {inputElement}
+        {datalistElement}
       </>
     );
   }

@@ -1,0 +1,194 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { BaseColumn, BaseRow } from "../types";
+import { PropertyCell, type PropertyCellProps } from "./PropertyCell";
+
+const autocompleteTagsMock = vi.fn();
+
+vi.mock("@workspace/platform", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@workspace/platform")>();
+  return {
+    ...original,
+    queries: {
+      ...original.queries,
+      autocomplete_tags: (args: unknown) => autocompleteTagsMock(args),
+    },
+  };
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+beforeEach(() => {
+  autocompleteTagsMock.mockReset();
+});
+
+const DUE_COLUMN: BaseColumn = { id: "due", name: "Due", kind: "date" };
+const TAGS_COLUMN: BaseColumn = { id: "file.tags", name: "Tags", kind: "list" };
+
+function renderEditing(
+  column: BaseColumn,
+  row: Pick<BaseRow, "cells">,
+  props: { valueOptions?: PropertyCellProps["valueOptions"] } = {},
+) {
+  const onMutate = vi.fn().mockResolvedValue(undefined);
+  const onCancelEdit = vi.fn();
+  render(
+    <PropertyCell
+      value={row.cells[column.id]}
+      column={column}
+      rowPath="notes/task.md"
+      editing
+      editable
+      onMutate={onMutate}
+      onCancelEdit={onCancelEdit}
+      valueOptions={props.valueOptions}
+    />,
+  );
+  return { onMutate, onCancelEdit };
+}
+
+describe("PropertyCell due-date presets", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 5, 15, 12, 0, 0));
+  });
+
+  it("offers Today, Tomorrow, Next week and Clear presets for a task due cell", async () => {
+    const { onMutate, onCancelEdit } = renderEditing(DUE_COLUMN, {
+      cells: { due: { type: "date", value: "2026-01-10" } },
+    });
+
+    await act(async () => {
+      vi.advanceTimersByTime(100);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Tomorrow" }));
+
+    expect(onMutate).toHaveBeenCalledWith({
+      op: "set",
+      value: { type: "date", value: "2026-06-16" },
+    });
+    expect(onCancelEdit).toHaveBeenCalled();
+  });
+
+  it("computes Next week from the local calendar and clears through the clear op", async () => {
+    const next = renderEditing(DUE_COLUMN, {
+      cells: { due: { type: "date", value: "2026-01-10" } },
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(100);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Next week" }));
+    expect(next.onMutate).toHaveBeenCalledWith({
+      op: "set",
+      value: { type: "date", value: "2026-06-22" },
+    });
+    cleanup();
+
+    const cleared = renderEditing(DUE_COLUMN, {
+      cells: { due: { type: "date", value: "2026-01-10" } },
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(100);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    expect(cleared.onMutate).toHaveBeenCalledWith({ op: "clear" });
+  });
+
+  it("still commits a typed native date input", async () => {
+    const { onMutate } = renderEditing(DUE_COLUMN, {
+      cells: { due: { type: "date", value: "2026-01-10" } },
+    });
+    const input = screen.getByLabelText("Edit Due");
+    fireEvent.change(input, { target: { value: "2026-07-04" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onMutate).toHaveBeenCalledWith({
+      op: "set",
+      value: { type: "date", value: "2026-07-04" },
+    });
+  });
+
+  it("offers no presets for a non-task date property", async () => {
+    renderEditing(
+      { id: "publish", name: "Publish", kind: "date" },
+      { cells: { publish: { type: "date", value: "2026-01-10" } } },
+    );
+    expect(screen.queryByRole("button", { name: "Today" })).toBeNull();
+    expect(screen.getByLabelText("Edit Publish")).toBeInTheDocument();
+  });
+});
+
+describe("PropertyCell vault tag suggestions", () => {
+  it("merges vault tags ahead of visible-row values and excludes present items", async () => {
+    autocompleteTagsMock.mockResolvedValue({ ok: true, value: ["vault-only", "work"] });
+    renderEditing(
+      TAGS_COLUMN,
+      {
+        cells: {
+          "file.tags": {
+            type: "list",
+            items: [{ type: "text", value: "work" }],
+          },
+        },
+      },
+      {
+        valueOptions: {
+          editorKind: "list",
+          freeText: true,
+          values: [{ value: "home", label: "home" }],
+        },
+      },
+    );
+
+    const input = screen.getByLabelText("Add to Tags");
+    await waitFor(
+      () => {
+        const listId = input.getAttribute("list");
+        const values = listId
+          ? [...document.querySelectorAll(`datalist#${listId} option`)].map((option) =>
+              option.getAttribute("value"),
+            )
+          : [];
+        expect(values).toEqual(["vault-only", "home"]);
+      },
+      { timeout: 5_000 },
+    );
+    expect(autocompleteTagsMock).toHaveBeenCalled();
+  });
+
+  it("falls back to visible-row values when the vault lookup fails", async () => {
+    autocompleteTagsMock.mockRejectedValue(new Error("host unavailable"));
+    const { container } = render(
+      <PropertyCell
+        value={{
+          type: "list",
+          items: [{ type: "text", value: "work" }],
+        }}
+        column={TAGS_COLUMN}
+        rowPath="notes/task.md"
+        editing
+        editable
+        onMutate={vi.fn()}
+        valueOptions={{
+          editorKind: "list",
+          freeText: true,
+          values: [{ value: "home", label: "home" }],
+        }}
+      />,
+    );
+
+    const input = screen.getByLabelText("Add to Tags");
+    await waitFor(() => {
+      expect(autocompleteTagsMock).toHaveBeenCalled();
+    });
+    const listId = input.getAttribute("list");
+    const values = listId
+      ? [...container.querySelectorAll(`datalist#${CSS.escape(listId)} option`)].map(
+          (option) => option.getAttribute("value"),
+        )
+      : [];
+    expect(values).toEqual(["home"]);
+  });
+});

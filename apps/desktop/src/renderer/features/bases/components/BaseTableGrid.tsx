@@ -12,6 +12,7 @@ import {
   useBaseTableKeyboard,
   type CellCoord,
 } from "../hooks/useBaseTableKeyboard";
+import { cycleStatus } from "../../../../../../../packages/editor/src/input/task-signifier-schema";
 import type { NotePropertyMutation, PropertyMutationOp } from "../lib/commands";
 import {
   formatCell,
@@ -234,6 +235,24 @@ export function BaseTableGrid({
     [canEditCoord, columns, groupedItems, onMutateCell],
   );
 
+  const handleCycleStatusCell = useCallback(
+    (coord: CellCoord) => {
+      if (!onMutateCell || !canEditCoord(coord)) return;
+      const item = groupedItems[coord.rowIndex];
+      const col = columns[coord.colIndex];
+      if (!item || item.kind !== "row" || !col || col.id !== "status") return;
+      if (rowKey(item.row) === item.row.path) return;
+      void onMutateCell(rowKey(item.row), col.id, {
+        op: "set",
+        value: {
+          type: "text",
+          value: cycleStatus(formatCell(item.row.cells[col.id])),
+        },
+      });
+    },
+    [canEditCoord, columns, groupedItems, onMutateCell],
+  );
+
   const handleTabMove = useCallback(
     (direction: 1 | -1) => {
       if (!editingCell) return;
@@ -265,6 +284,7 @@ export function BaseTableGrid({
       if (canEditCoord(coord)) setEditingCell(coord);
     },
     onToggleCheckboxCell: handleToggleCheckboxCell,
+    onCycleStatusCell: handleCycleStatusCell,
     onOpenRow: (row) => onRowClick(row),
     onCopyRange: handleCopyRange,
     onPasteRange: () => void handlePasteRange(),

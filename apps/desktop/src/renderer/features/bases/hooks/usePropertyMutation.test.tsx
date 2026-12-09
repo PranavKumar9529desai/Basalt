@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installViewServices, type ViewServices } from "@workspace/views";
-import { deriveValueOptions } from "../lib/valueOptions";
+import { deriveValueOptions, mergeTagOptions } from "../lib/valueOptions";
 import type { BaseRow } from "../types";
 import { usePropertyEditor } from "./usePropertyEditor";
 import { usePropertyMutation } from "./usePropertyMutation";
@@ -402,6 +402,33 @@ describe("usePropertyEditor apply", () => {
     expect(fileOptions.values.map((option) => option.value)).toContain(
       "blocked",
     );
+  });
+
+  it("merges vault tags ahead of visible-row values through the hook options path", () => {
+    const rows = [
+      makeRow("notes/a.md", {
+        "file.tags": {
+          type: "list",
+          items: [{ type: "text", value: "work" }],
+        },
+      }),
+      makeRow("notes/b.md", {
+        "file.tags": {
+          type: "list",
+          items: [{ type: "text", value: "home" }],
+        },
+      }),
+    ];
+    const { result } = renderHook(() => usePropertyEditor({ rows }));
+    const options = result.current.options({
+      propertyId: "file.tags",
+      rowKey: "notes/a.md",
+      vaultTags: ["#vault-only"],
+    });
+    expect(options.values.map((option) => option.value)).toEqual([
+      "vault-only",
+      "home",
+    ]);
   });
 
   it("refuses a task row without a stale-line guard without reaching the transport", async () => {
@@ -818,6 +845,50 @@ describe("deriveValueOptions", () => {
     expect(values).toHaveLength(20);
     expect(values[0]).toBe("v00");
     expect(values[19]).toBe("v19");
+  });
+
+  it("merges vault tags ahead of visible-row values, excluding present items", () => {
+    const merged = mergeTagOptions(
+      ["#vault-only", "work", "alpha"],
+      [
+        { value: "home", label: "home" },
+        { value: "alpha", label: "alpha" },
+      ],
+      ["work"],
+    );
+    expect(merged.map((option) => option.value)).toEqual([
+      "vault-only",
+      "alpha",
+      "home",
+    ]);
+  });
+
+  it("puts vault tags first in tag options and still excludes the current row items", () => {
+    const rows = [
+      makeRow("notes/a.md", {
+        "file.tags": {
+          type: "list",
+          items: [{ type: "text", value: "work" }],
+        },
+      }),
+      makeRow("notes/b.md", {
+        "file.tags": {
+          type: "list",
+          items: [{ type: "text", value: "home" }],
+        },
+      }),
+    ];
+    const options = deriveValueOptions({
+      propertyId: "file.tags",
+      rows,
+      rowKey: "notes/a.md",
+      vaultTags: ["#vault-only", "work", "zzz"],
+    });
+    expect(options.values.map((option) => option.value)).toEqual([
+      "vault-only",
+      "zzz",
+      "home",
+    ]);
   });
 });
 
