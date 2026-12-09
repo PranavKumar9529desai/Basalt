@@ -124,6 +124,15 @@ so a screenshot is the final artifact, not a witness video.
 asserts the command palette opens, proving the declared default keybinding
 reaches the registry on a live instance. Run it after changing command
 declaration or keybinding authority.
+`scenarios/smoke-boot.ts` is the nightly boot reach gate: the registry answers
+with the smoke tools, the workspace has a leaf, and the vault index finds the
+fixture note. `scenarios/smoke-note-lifecycle.ts` opens that note, types a
+unique marker through the CDP input pipeline, and asserts the marker reads
+back clean after autosave (and, on a dev instance, is present in the vault
+file on disk). Both write a `--verdict <path>` reach fragment;
+`.github/workflows/nightly.yml` (scheduled, and identical on manual dispatch)
+merges the fragments plus a missing-note negative control into one verdict
+artifact. A run that never opened a note fails instead of passing vacuously.
 `scenarios/editor-lens-probe.ts` is the permanent Lens coverage probe. It arms
 Lens on the live view, types one real keystroke and asserts the shared snapshot
 is readable through both `lens_state` and `lens_widgets`: rebuild counters, the
