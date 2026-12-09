@@ -1,6 +1,6 @@
 import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { folderPathFromUri, isFolderUri } from "@workspace/utils";
-import type { NotePropertyMutation, PropertyMutationOp } from "../lib/commands";
+import type { PropertyEditorActions } from "../hooks/usePropertyEditor";
 import { getLayoutDefinition } from "../lib/table";
 import type {
   BaseColumn,
@@ -39,10 +39,9 @@ export interface BaseLayoutRenderContext {
     eventOrMode?: "current" | "tab" | "split" | ReactMouseEvent,
   ) => void;
   onRowClick: (row: BaseRow, event?: ReactMouseEvent) => void;
-  onMutateCell: (rowId: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
-  onBatchMutate: (mutations: NotePropertyMutation[]) => Promise<void>;
+  editor: PropertyEditorActions;
   onToggleTableRowSelection: (path: string, shiftKey: boolean) => void;
-  onDropToGroup: (rowId: string, groupKey: string) => void;
+  onDropToGroup: (rowId: string, groupValue: string) => void;
   onSortChange: (nextSort: BaseSort[]) => void;
   onResizeColumn: (columnId: string, width: number) => void;
   onManualReorder: (nextPaths: string[]) => void;
@@ -89,7 +88,7 @@ const LAYOUT_RENDERERS: Record<BaseLayoutId, (ctx: BaseLayoutRenderContext) => R
       imageAspectRatio={
         typeof ctx.viewData.imageAspectRatio === "number" ? ctx.viewData.imageAspectRatio : 1
       }
-      onMutateCell={ctx.onMutateCell}
+      editor={ctx.editor}
       onDropToGroup={ctx.groupByProp ? ctx.onDropToGroup : undefined}
       onVisibleRangeChange={ctx.ensureRange}
       onRefresh={ctx.refresh}
@@ -100,7 +99,7 @@ const LAYOUT_RENDERERS: Record<BaseLayoutId, (ctx: BaseLayoutRenderContext) => R
       {...buildFolderEntryProps(ctx)}
       sort={ctx.activeSort}
       onSortColumn={(_columnId, nextSort) => ctx.onSortChange(nextSort)}
-      onMutateCell={ctx.onMutateCell}
+      editor={ctx.editor}
       onVisibleRangeChange={ctx.ensureRange}
     />
   ),
@@ -125,8 +124,7 @@ const LAYOUT_RENDERERS: Record<BaseLayoutId, (ctx: BaseLayoutRenderContext) => R
       onResizeColumn={ctx.onResizeColumn}
       onRowClick={ctx.onRowClick}
       onOpenPath={ctx.openNote}
-      onMutateCell={ctx.onMutateCell}
-      onBatchMutate={ctx.onBatchMutate}
+      editor={ctx.editor}
       onVisibleRangeChange={ctx.ensureRange}
       selectedPaths={ctx.tableSelectedPaths}
       onToggleRowSelection={ctx.onToggleTableRowSelection}

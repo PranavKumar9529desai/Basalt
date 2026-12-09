@@ -3,7 +3,9 @@
  * in Cards, a grouped tasks base in Kanban, and a grouped files base in
  * Table. Dragging a card onto the `done` group writes the typed value
  * `done` — never the group identity `string:done` — for a file row and for
- * a task row alike; both are read back through `bases_state`. The pre-drop
+ * a task row alike; dragging a Table row onto the `todo` group header writes
+ * `todo` through the same controller seam. All are read back through
+ * `bases_state`. The pre-drop
  * cards capture proves the card surface carries only the seeded properties.
  *   bun run agent:dev
  *   bun run agent:run scripts/agent/scenarios/bases-editor-cards-kanban-shots.ts
@@ -128,7 +130,10 @@ async function dragCardTo(sourceExpr: string, targetExpr: string, label: string)
   check(`${label} dragstart stamps the row path`, result !== "missing" && result !== "", result);
 }
 
+const doneFileRel = "_agent_fixtures/cards-kanban-done-file.md";
 const fileCardCell = `document.querySelector('[data-note-card="${fileRel}"]')?.closest("[data-grid-card-key]")`;
+const tableDoneRow = `document.querySelector('[data-table-row="${doneFileRel}"]')`;
+const todoGroupHeader = `document.querySelector('[data-base-group="string:todo"]')`;
 const doneGroupHeader = `document.querySelector('[data-base-group="string:done"]')`;
 const taskCard = `[...document.querySelectorAll("[data-kanban-column] button")].find((el) => (el.textContent ?? "").includes("Drag task card"))`;
 const doneKanbanColumn = `document.querySelector('[data-kanban-column="string:done"]')`;
@@ -145,6 +150,14 @@ try {
     preset: "custom",
     name: "cards-kanban-done-file",
     content: ["---", "status: done", "---", "# Cards kanban done file", ""].join("\n"),
+  });
+  // Stays at todo so the todo group exists for the Table header drag after
+  // the other file rows have been dropped onto done.
+  await api.call("vault_fixture", {
+    action: "seed",
+    preset: "custom",
+    name: "cards-kanban-todo-file",
+    content: ["---", "status: todo", "---", "# Cards kanban todo file", ""].join("\n"),
   });
   await api.call("vault_fixture", {
     action: "seed",
@@ -313,6 +326,35 @@ try {
     (payload) => rowStatus(payload, (row) => row.path === fileRel) === "done",
     { timeoutMs: 30_000, intervalMs: 500 },
   );
+  // Table group-header drag (the controller/TableBody path): the done file
+  // row drops onto the todo header and must land as the typed value `todo`.
+  await dragCardTo(tableDoneRow, todoGroupHeader, "table");
+  await waitFor(
+    "dropped table row status lands in the fixture note",
+    () => fs.readFileSync(path.join(marker.vaultCopy, doneFileRel), "utf8"),
+    (bytes) => bytes.includes("status: todo"),
+    { timeoutMs: 15_000, intervalMs: 250 },
+  );
+  check(
+    "fixture done-file carries the typed value todo",
+    fs.readFileSync(path.join(marker.vaultCopy, doneFileRel), "utf8").includes("status: todo"),
+    doneFileRel,
+  );
+  const tableTouchedAt = new Date(Date.now() + 5_000);
+  fs.utimesSync(path.join(marker.vaultCopy, doneFileRel), tableTouchedAt, tableTouchedAt);
+  const afterTable = await waitFor(
+    "table row reads back todo after the header drop",
+    () => basesState(tableBaseRel),
+    (payload) => rowStatus(payload, (row) => row.path === doneFileRel) === "todo",
+    { timeoutMs: 30_000, intervalMs: 500 },
+  );
+  equal(
+    "table row status is the typed value todo",
+    rowStatus(afterTable, (row) => row.path === doneFileRel),
+    "todo",
+  );
+  check("no group identity reached the table rows", !hasIdentityValue(afterTable), doneFileRel);
+
   const tableShot = await captureWithRetry(outTable, "table");
   check("post-drop table capture written", tableShot.bytes > 10_000, outTable);
   console.log(`wrote ${tableShot.path} (${tableShot.bytes} B)`);

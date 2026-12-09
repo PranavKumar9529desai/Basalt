@@ -252,6 +252,7 @@ const listStatusButton = `(() => {
     (b.getAttribute("aria-label") ?? "").toLowerCase().includes("edit status"),
   );
   if (!btn) return null;
+  btn.scrollIntoView({ block: "nearest", inline: "center" });
   const rect = btn.getBoundingClientRect();
   return JSON.stringify({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
 })()`;
@@ -371,6 +372,7 @@ try {
     const row = rows.find((r) => (r.textContent ?? "").includes("Write the spec"));
     const cell = row?.querySelector('[data-cell="status"]');
     if (!cell) return null;
+    cell.scrollIntoView({ block: "nearest", inline: "center" });
     const rect = cell.getBoundingClientRect();
     return JSON.stringify({ x: rect.x + rect.width - 6, y: rect.y + rect.height / 2 });
   })()`;

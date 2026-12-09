@@ -1,9 +1,21 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installViewServices, type ViewServices } from "@workspace/views";
+import { deriveValueOptions } from "../lib/valueOptions";
 import type { BaseResult, BaseRow } from "../types";
 import { ListBody } from "./ListBody";
 import { sortBaseRows } from "./ListBody.helpers";
+
+function mockEditor(rows: BaseRow[]) {
+  const apply = vi.fn().mockResolvedValue({ applied: [], rejected: [] });
+  const mutate = vi.fn().mockResolvedValue(null);
+  return {
+    apply,
+    mutate,
+    options: (request: Omit<Parameters<typeof deriveValueOptions>[0], "rows">) =>
+      deriveValueOptions({ ...request, rows }),
+  };
+}
 
 const SAMPLE_ROWS: BaseRow[] = [
   {
@@ -483,7 +495,6 @@ describe("ListBody", () => {
   });
 
   it("supports inline PropertyCell editing in list rows without opening the row", async () => {
-    const onMutateCell = vi.fn().mockResolvedValue(undefined);
     const onOpenRow = vi.fn();
     const columns: BaseResult["columns"] = [
       { id: "file.name", name: "File name", kind: "text" },
@@ -500,12 +511,15 @@ describe("ListBody", () => {
       },
     ];
 
+    const editor = mockEditor(rows);
+    const apply = editor.apply;
+
     render(
       <ListBody
         rows={rows}
         columns={columns}
         onOpenRow={onOpenRow}
-        onMutateCell={onMutateCell}
+        editor={editor}
       />,
     );
 
@@ -517,15 +531,14 @@ describe("ListBody", () => {
     fireEvent.keyDown(input, { key: "Enter" });
 
     await waitFor(() => {
-      expect(onMutateCell).toHaveBeenCalledWith("notes/alpha.md", "status", {
-        op: "set",
+      expect(apply).toHaveBeenCalledWith({ propertyId: "status", rowKeys: ["notes/alpha.md"], edit: {
+        kind: "set",
         value: { type: "text", value: "archived" },
-      });
+      } });
     });
   });
 
   it("makes list cells click-to-editable and suggests tags excluding present items", async () => {
-    const onMutateCell = vi.fn().mockResolvedValue(undefined);
     const onOpenRow = vi.fn();
     const columns: BaseResult["columns"] = [
       { id: "file.name", name: "File name", kind: "text" },
@@ -562,12 +575,15 @@ describe("ListBody", () => {
       },
     ];
 
+    const editor = mockEditor(rows);
+    const apply = editor.apply;
+
     const { container } = render(
       <ListBody
         rows={rows}
         columns={columns}
         onOpenRow={onOpenRow}
-        onMutateCell={onMutateCell}
+        editor={editor}
       />,
     );
 
@@ -586,15 +602,14 @@ describe("ListBody", () => {
     fireEvent.keyDown(input, { key: "Enter" });
 
     await waitFor(() => {
-      expect(onMutateCell).toHaveBeenCalledWith("notes/alpha.md", "file.tags", {
-        op: "listAdd",
-        item: { type: "text", value: "home" },
-      });
+      expect(apply).toHaveBeenCalledWith({ propertyId: "file.tags", rowKeys: ["notes/alpha.md"], edit: {
+        kind: "add",
+        value: { type: "text", value: "home" },
+      } });
     });
   });
 
   it("opens a closed canonical picker for task-row status in List", async () => {
-    const onMutateCell = vi.fn().mockResolvedValue(undefined);
     const onOpenRow = vi.fn();
     const columns: BaseResult["columns"] = [
       { id: "file.name", name: "File name", kind: "text" },
@@ -613,12 +628,15 @@ describe("ListBody", () => {
       },
     ];
 
+    const editor = mockEditor(rows);
+    const apply = editor.apply;
+
     render(
       <ListBody
         rows={rows}
         columns={columns}
         onOpenRow={onOpenRow}
-        onMutateCell={onMutateCell}
+        editor={editor}
       />,
     );
 
@@ -634,10 +652,10 @@ describe("ListBody", () => {
     fireEvent.click(done);
 
     await waitFor(() => {
-      expect(onMutateCell).toHaveBeenCalledWith("notes/alpha.md#1", "status", {
-        op: "set",
+      expect(apply).toHaveBeenCalledWith({ propertyId: "status", rowKeys: ["notes/alpha.md#1"], edit: {
+        kind: "set",
         value: { type: "text", value: "done" },
-      });
+      } });
     });
   });
 });

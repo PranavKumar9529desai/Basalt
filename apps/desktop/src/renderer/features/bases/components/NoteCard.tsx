@@ -9,7 +9,6 @@ import { formatCell, isMutableProperty } from "../lib/formatCell";
 import { rowKey } from "../lib/rowIdentity";
 import { isEditableNotePath } from "../lib/table";
 import type { PropertyEditorActions, PropertyEdit } from "../hooks/usePropertyEditor";
-import { deriveValueOptions } from "../lib/valueOptions";
 import type { BaseResult, BaseRow } from "../types";
 import { formatListCell } from "./ListBody.helpers";
 import { NotePreview } from "./NotePreview";
@@ -36,7 +35,7 @@ function rowTitle(row: BaseRow): string {
 
 export type NoteCardEditor = Pick<PropertyEditorActions, "apply" | "options">;
 
-function editFromOp(op: PropertyMutationOp): PropertyEdit {
+export function propertyEditFromOp(op: PropertyMutationOp): PropertyEdit {
   switch (op.op) {
     case "set":
       return { kind: "set", value: op.value };
@@ -47,36 +46,6 @@ function editFromOp(op: PropertyMutationOp): PropertyEdit {
     case "clear":
       return { kind: "clear" };
   }
-}
-
-function opFromEdit(edit: PropertyEdit): PropertyMutationOp {
-  switch (edit.kind) {
-    case "set":
-      return { op: "set", value: edit.value };
-    case "add":
-      return { op: "listAdd", item: edit.value };
-    case "remove":
-      return { op: "listRemove", item: edit.value };
-    case "clear":
-      return { op: "clear" };
-  }
-}
-
-/** Bridges the layout-level mutate-cell callback into the editor seam cards consume. */
-export function editorFromMutateCell(
-  onMutateCell: (rowId: string, propertyId: string, op: PropertyMutationOp) => Promise<void>,
-  rows: readonly BaseRow[],
-): NoteCardEditor {
-  return {
-    options: (request) => deriveValueOptions({ ...request, rows }),
-    apply: async ({ propertyId, rowKeys, edit }) => {
-      const op = opFromEdit(edit);
-      for (const key of rowKeys) {
-        await onMutateCell(key, propertyId, op);
-      }
-      return { applied: [...rowKeys], rejected: [] };
-    },
-  };
 }
 
 export interface NoteCardProps {
@@ -198,7 +167,7 @@ export function NoteCard({
                             await editor.apply({
                               propertyId: column.id,
                               rowKeys: [rowKey(row)],
-                              edit: editFromOp(op),
+                              edit: propertyEditFromOp(op),
                             });
                           }
                         : undefined

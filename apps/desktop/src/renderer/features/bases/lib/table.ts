@@ -1,6 +1,5 @@
 import { basename, isBasePath, isMarkdownPath } from "@workspace/utils";
 import type {
-  BaseCellValue,
   BaseLayoutDefinition,
   BaseLayoutId,
   BaseLayoutOptionField,
@@ -348,48 +347,9 @@ export function formatPropertyLabel(id: string, result: BaseResult | null): stri
   return id;
 }
 
-/** Group keys are written as plain YAML scalars, matching the typed key value. */
-export function groupKeyScalar(value: BaseCellValue): unknown {
-  switch (value.type) {
-    case "text":
-    case "date":
-    case "datetime":
-      return value.value;
-    case "number":
-      return value.value;
-    case "checkbox":
-      return value.value;
-    case "null":
-      return null;
-    default:
-      return undefined;
-  }
-}
-
-/** Columns the cell editor can write back; formulas and `file.name` stay read-only. */
-export function isEditableColumn(column: BaseResult["columns"][number]): boolean {
-  return column.id !== "file.name" && !column.id.startsWith("formula.");
-}
-
 /** Properties only exist on notes — editing an asset would inject a YAML block into a file type that has none. */
 export function isEditableNotePath(path: string): boolean {
   return isMarkdownPath(path) && !isBasePath(path);
-}
-
-/** Parse edited cell text into a typed `BaseCellValue` matching the column kind. */
-export function parseEditedCellValue(
-  current: BaseCellValue | undefined,
-  columnKind: BaseResult["columns"][number]["kind"],
-  text: string,
-): BaseCellValue {
-  if (current?.type === "checkbox") {
-    return { type: "checkbox", value: text === "true" || text === "1" };
-  }
-  if (current?.type === "number" || columnKind === "number") {
-    const parsed = Number.parseFloat(text);
-    return Number.isFinite(parsed) ? { type: "number", value: parsed } : { type: "null" };
-  }
-  return { type: "text", value: text };
 }
 
 /** Merge persisted child-name `manual_order` with the current visible rows. */

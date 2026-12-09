@@ -1,8 +1,9 @@
 import type { DragEvent as ReactDragEvent } from "react";
 import { useMemo } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
-import { formatCell } from "../lib/formatCell";
-import { rowKey } from "../lib/rowIdentity";
+import type { PropertyEdit } from "../hooks/usePropertyEditor";
+import { formatCell, isMutableProperty } from "../lib/formatCell";
+import { pathFromRowId, rowKey } from "../lib/rowIdentity";
 import type { BaseGroup, BaseRow, BaseResult } from "../types";
 import { useNoteActions } from "../hooks/useNoteActions";
 
@@ -13,6 +14,40 @@ export type GroupDropHandler = (rowId: string, groupValue: string) => void;
 /** Typed value text for a group; the null group maps to "" (clear). */
 export function groupDropValue(group: BaseGroup): string {
   return formatCell(group.key);
+}
+
+export type GroupDropAction =
+  | { kind: "apply"; propertyId: string; rowId: string; edit: PropertyEdit }
+  | { kind: "move-to-folder"; path: string; folderValue: string }
+  | { kind: "notice"; message: string };
+
+/** Resolve a group drop to the typed write it performs; `groupValue` is the formatted group key value (the empty group maps to ""). */
+export function resolveGroupDrop(
+  groupByProp: string | null,
+  rowId: string,
+  groupValue: string,
+): GroupDropAction | null {
+  if (!groupByProp) return null;
+  const path = pathFromRowId(rowId);
+  if (groupByProp === "file.folder") {
+    return path !== rowId
+      ? {
+          kind: "notice",
+          message:
+            "Tasks cannot be moved into a folder from a group drop; move the containing note instead.",
+        }
+      : { kind: "move-to-folder", path, folderValue: groupValue };
+  }
+  if (!isMutableProperty(groupByProp)) return null;
+  return {
+    kind: "apply",
+    propertyId: groupByProp,
+    rowId,
+    edit:
+      groupValue === ""
+        ? { kind: "clear" }
+        : { kind: "set", value: { type: "text", value: groupValue } },
+  };
 }
 
 export function startRowDrag(event: ReactDragEvent, row: BaseRow): void {

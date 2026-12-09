@@ -1,18 +1,19 @@
 /* eslint-disable jsx-a11y/prefer-tag-over-role -- virtualized grid rows/cells are CSS-positioned divs; native table elements cannot host sticky/drag/virtualized geometry */
-import { useMemo, useRef } from "react";
+import { useRef } from "react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import type { Virtualizer } from "@tanstack/react-virtual";
 import { Icon } from "@workspace/ui/components/icons";
 import { UnstyledButton } from "@workspace/ui/components/ui/button";
 import { cn } from "@workspace/ui/lib/utils";
 import type { CellCoord } from "../hooks/useBaseTableKeyboard";
-import type { PropertyMutationOp } from "../lib/commands";
+import type { PropertyEditorActions } from "../hooks/usePropertyEditor";
 import type { GroupedItem } from "../lib/groupedItems";
 import { rowKey } from "../lib/rowIdentity";
 import { BUILTIN_FILE_PROPERTIES } from "../lib/table";
-import { deriveValueOptions } from "../lib/valueOptions";
 import type { BaseResult, BaseRow } from "../types";
 import { type BaseSort, nextColumnSort } from "./ListBody.helpers";
+import { groupDropValue } from "./KanbanBody";
+import { propertyEditFromOp } from "./NoteCard";
 import { PropertyCell } from "./PropertyCell";
 
 export type DisplayItem = GroupedItem;
@@ -62,7 +63,7 @@ interface TableBodyProps {
     rowIndex: number,
     colIndex: number,
   ) => void;
-  onMutateCell?: (rowId: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
+  editor?: Pick<PropertyEditorActions, "apply" | "options">;
   onCancelEdit?: () => void;
   anchorCell?: CellCoord | null;
   focusCell?: CellCoord | null;
@@ -86,7 +87,7 @@ export function TableBody({
   onOpenPath,
   onCellClick,
   onCellDoubleClick,
-  onMutateCell,
+  editor,
   onCancelEdit,
   anchorCell = null,
   focusCell = null,
@@ -97,11 +98,6 @@ export function TableBody({
   onDropToGroup,
 }: TableBodyProps) {
   const headerRefs = useRef<Record<string, HTMLDivElement | null>>({});
-  const flatRows = useMemo(
-    () =>
-      items.flatMap((item) => (item.kind === "row" ? [item.row] : [])),
-    [items],
-  );
 
   if (columns.length === 0) {
     return (
@@ -217,7 +213,7 @@ export function TableBody({
                   if (!onDropToGroup) return;
                   event.preventDefault();
                   const rowId = event.dataTransfer.getData("text/basalt-row-path");
-                  if (rowId) onDropToGroup(rowId, item.group.id);
+                  if (rowId) onDropToGroup(rowId, groupDropValue(item.group));
                 }}
                 className="absolute left-0 top-0 flex w-full items-center gap-2 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] px-3 sat-type-label text-[var(--sat-text-primary)]"
                 style={style}
@@ -336,16 +332,21 @@ export function TableBody({
                       }
                       onCancelEdit={onCancelEdit}
                       onMutate={
-                        onMutateCell
-                          ? (op) => onMutateCell(rowKey(item.row), column.id, op)
+                        editor
+                          ? async (op) => {
+                              await editor.apply({
+                                propertyId: column.id,
+                                rowKeys: [rowKey(item.row)],
+                                edit: propertyEditFromOp(op),
+                              });
+                            }
                           : undefined
                       }
                       onOpenPath={onOpenPath}
                       valueOptions={
-                        isEditing
-                          ? deriveValueOptions({
+                        isEditing && editor
+                          ? editor.options({
                               propertyId: column.id,
-                              rows: flatRows,
                               rowKey: rowKey(item.row),
                               currentValue: item.row.cells[column.id],
                             })

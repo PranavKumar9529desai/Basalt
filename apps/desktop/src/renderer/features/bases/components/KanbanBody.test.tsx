@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installViewServices, type ViewServices } from "@workspace/views";
 import type { BaseResult, BaseRow } from "../types";
-import { KanbanBody } from "./KanbanBody";
+import { KanbanBody, resolveGroupDrop } from "./KanbanBody";
 
 const columns = [
   { id: "file.name", name: "File name", kind: "text" },
@@ -67,5 +67,45 @@ describe("KanbanBody drag-to-group", () => {
     fireEvent.drop(target, { dataTransfer });
 
     expect(onDropToGroup).toHaveBeenCalledWith("notes/a.md#2", "done");
+  });
+});
+
+describe("resolveGroupDrop", () => {
+  it("writes the typed group value for a task row", () => {
+    expect(resolveGroupDrop("status", "notes/a.md#3", "done")).toEqual({
+      kind: "apply",
+      propertyId: "status",
+      rowId: "notes/a.md#3",
+      edit: { kind: "set", value: { type: "text", value: "done" } },
+    });
+  });
+
+  it("clears the property for the empty group", () => {
+    expect(resolveGroupDrop("status", "notes/a.md", "")).toEqual({
+      kind: "apply",
+      propertyId: "status",
+      rowId: "notes/a.md",
+      edit: { kind: "clear" },
+    });
+  });
+
+  it("moves a file row into the dropped folder group", () => {
+    expect(resolveGroupDrop("file.folder", "notes/a.md", "archive")).toEqual({
+      kind: "move-to-folder",
+      path: "notes/a.md",
+      folderValue: "archive",
+    });
+  });
+
+  it("refuses folder moves for task rows with a notice", () => {
+    expect(resolveGroupDrop("file.folder", "notes/a.md#3", "archive")).toEqual({
+      kind: "notice",
+      message:
+        "Tasks cannot be moved into a folder from a group drop; move the containing note instead.",
+    });
+  });
+
+  it("does nothing without a group-by property", () => {
+    expect(resolveGroupDrop(null, "notes/a.md", "done")).toBeNull();
   });
 });

@@ -4,7 +4,6 @@ import { installViewServices, type ViewServices } from "@workspace/views";
 import { deriveValueOptions, mergeTagOptions } from "../lib/valueOptions";
 import type { BaseRow } from "../types";
 import { usePropertyEditor } from "./usePropertyEditor";
-import { usePropertyMutation } from "./usePropertyMutation";
 
 const mutateBasePropertiesMock = vi.fn();
 
@@ -889,113 +888,5 @@ describe("deriveValueOptions", () => {
       "zzz",
       "home",
     ]);
-  });
-});
-
-describe("usePropertyMutation shim", () => {
-  beforeEach(() => {
-    mutateBasePropertiesMock.mockReset();
-    installViewServices({
-      getOpenTabPaths: () => new Set<string>(),
-      flushNoteIfDirty: vi.fn().mockResolvedValue(undefined),
-      reloadNote: vi.fn(),
-      emitLifecycleEvent: vi.fn(),
-    } as unknown as ViewServices);
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it("stamps the task-row guard through mutateCell", async () => {
-    mutateBasePropertiesMock.mockResolvedValue({
-      applied: 1,
-      undoEntries: [
-        {
-          path: "notes/a.md",
-          rowId: "notes/a.md#3",
-          expectedLine: "One",
-          key: "status",
-          previousValue: { type: "text", value: "todo" },
-          newValue: { type: "text", value: "done" },
-        },
-      ],
-      bodyTagsReadOnly: [],
-      skipped: [],
-    });
-    const taskRow: BaseRow = {
-      ...makeRow("notes/a.md", {
-        description: { type: "text", value: "One" },
-        status: { type: "text", value: "todo" },
-      }),
-      row_id: "notes/a.md#3",
-    };
-    const { result } = renderHook(() =>
-      usePropertyMutation({ rows: [taskRow] }),
-    );
-
-    await act(async () => {
-      await result.current.mutateCell("notes/a.md#3", "status", {
-        op: "set",
-        value: { type: "text", value: "done" },
-      });
-    });
-
-    expect(mutateBasePropertiesMock).toHaveBeenCalledWith({
-      mutations: [
-        {
-          path: "notes/a.md",
-          rowId: "notes/a.md#3",
-          expectedLine: "One",
-          property: "status",
-          op: { op: "set", value: { type: "text", value: "done" } },
-        },
-      ],
-    });
-    expect(result.current.canUndo).toBe(true);
-  });
-
-  it("dropToGroup sends the row id for task rows and refuses folder moves", async () => {
-    const onNotice = vi.fn();
-    mutateBasePropertiesMock.mockResolvedValue({
-      applied: 1,
-      undoEntries: [],
-      bodyTagsReadOnly: [],
-      skipped: [],
-    });
-    const taskRow: BaseRow = {
-      ...makeRow("notes/a.md", {
-        description: { type: "text", value: "One" },
-        status: { type: "text", value: "todo" },
-      }),
-      row_id: "notes/a.md#3",
-    };
-    const { result } = renderHook(() =>
-      usePropertyMutation({ rows: [taskRow], onNotice }),
-    );
-
-    await act(async () => {
-      result.current.dropToGroup("status", "notes/a.md#3", "done");
-    });
-    expect(mutateBasePropertiesMock).toHaveBeenCalledWith({
-      mutations: [
-        {
-          path: "notes/a.md",
-          rowId: "notes/a.md#3",
-          expectedLine: "One",
-          property: "status",
-          op: { op: "set", value: { type: "text", value: "done" } },
-        },
-      ],
-    });
-    mutateBasePropertiesMock.mockClear();
-
-    await act(async () => {
-      result.current.dropToGroup("file.folder", "notes/a.md#3", "archive");
-    });
-    expect(mutateBasePropertiesMock).not.toHaveBeenCalled();
-    expect(onNotice).toHaveBeenCalledWith(
-      expect.stringContaining("containing note"),
-    );
   });
 });

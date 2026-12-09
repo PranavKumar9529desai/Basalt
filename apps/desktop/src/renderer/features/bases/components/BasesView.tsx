@@ -78,9 +78,9 @@ export function BasesView({ tab }: ViewProps) {
         selectedRowKeys={ctrl.activeSelectedPaths}
         rows={ctrl.visibleRows}
         columns={ctrl.columns}
-        disabled={ctrl.propertyMutation.isMutating}
-        apply={ctrl.propertyMutation.apply}
-        optionsFor={ctrl.propertyMutation.options}
+        disabled={ctrl.propertyEditor.isMutating}
+        apply={ctrl.propertyEditor.apply}
+        optionsFor={ctrl.propertyEditor.options}
         onNotice={ctrl.setNotice}
         onClearSelection={() => {
           ctrl.entrySelection.clear();
@@ -149,8 +149,7 @@ export function BasesView({ tab }: ViewProps) {
             ensureRange: ctrl.ensureRange,
             openNote: ctrl.openNote,
             onRowClick: ctrl.onRowClick,
-            onMutateCell: ctrl.propertyMutation.mutateCell,
-            onBatchMutate: ctrl.handleBatchMutate,
+            editor: ctrl.propertyEditor,
             onToggleTableRowSelection: ctrl.handleToggleTableRowSelection,
             onDropToGroup: ctrl.handleDropToGroup,
             onSortChange: ctrl.handleSortChange,
