@@ -157,6 +157,7 @@ export function useGridCardDrag<T extends GridDragItem>({
   const handleCardPointerDown = useCallback(
     (item: T, event: ReactPointerEvent<HTMLElement>) => {
       if (event.button !== 0 || isCardControlTarget(event.target, event.currentTarget)) return;
+      if (item.row_id && item.row_id !== item.path) return;
       if (!canReorder && !onMoveToFolderRef.current) return;
 
       sessionCleanupRef.current?.();

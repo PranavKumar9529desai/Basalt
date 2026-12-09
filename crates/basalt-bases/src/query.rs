@@ -53,6 +53,11 @@ pub struct BaseRow {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub row_id: Option<String>,
+    /// Task-row stale guard token: the line's description, stamped at
+    /// projection so it survives views that hide the description column.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub line_description: Option<String>,
     pub cells: BTreeMap<String, TypedValue>,
     /// Group id this row belongs to; `None` when the view has no `groupBy`.
     pub group: Option<String>,
@@ -243,7 +248,7 @@ fn collect_task_rows(
 /// Derived per-file task aggregates (`tasks.total|done|open`, #336 story 8),
 /// materialized at candidate-building time. Real frontmatter always wins on
 /// collision, so an author-defined key of the same name is kept verbatim.
-fn insert_task_aggregates(row: &mut PageRow, tasks: &[basalt_types::TaskData]) {
+pub(crate) fn insert_task_aggregates(row: &mut PageRow, tasks: &[basalt_types::TaskData]) {
     let total = tasks.len();
     let done = tasks
         .iter()
@@ -946,9 +951,21 @@ fn project_row(
         Some(None) => (Some(0), Some(Vec::new())),
         None => (None, None),
     };
+    let line_description = if row_id != row.path {
+        row.frontmatter
+            .iter()
+            .find(|property| property.key == "description")
+            .and_then(|property| match &property.value {
+                TypedValue::Text { value } => Some(value.clone()),
+                _ => None,
+            })
+    } else {
+        None
+    };
     BaseRow {
         path: row.path.clone(),
         row_id: Some(row_id.to_owned()),
+        line_description,
         cells,
         group,
         is_folder: if is_folder { Some(true) } else { None },
@@ -1459,6 +1476,7 @@ impl BaseQuerySession {
             let fp = note_fingerprint(vault, path, meta);
             let mut row = build_page_row_full(vault, path, Some(meta))
                 .map_err(|e| BaseError::ViewNotFound(format!("row error for {path}: {e}")))?;
+            insert_task_aggregates(&mut row, &meta.tasks);
             if self.stage1.needs_backlinks {
                 row.backlinks = vault.backlink_sources(path);
             }
@@ -1683,6 +1701,7 @@ impl BaseQuerySession {
             }
             match build_page_row_full(vault, path, Some(meta)) {
                 Ok(mut row) => {
+                    insert_task_aggregates(&mut row, &meta.tasks);
                     if let Some(bl) = &backlinks {
                         if let Some(sources) = bl.get(path) {
                             row.backlinks = sources.clone();
@@ -1700,12 +1719,16 @@ impl BaseQuerySession {
                     );
                     self.record_props(&cand.row);
                     self.upsert_candidate(cand);
+                    self.errors.retain(|existing| existing.path != path);
                     rebuilt += 1;
                 }
-                Err(error) => self.errors.push(BaseRowError {
-                    path: path.to_string(),
-                    message: error.to_string(),
-                }),
+                Err(error) => {
+                    self.errors.retain(|existing| existing.path != path);
+                    self.errors.push(BaseRowError {
+                        path: path.to_string(),
+                        message: error.to_string(),
+                    });
+                }
             }
         }
 
@@ -1741,12 +1764,16 @@ impl BaseQuerySession {
                     );
                     self.record_props(&cand.row);
                     self.upsert_candidate(cand);
+                    self.errors.retain(|existing| existing.path != asset.path);
                     rebuilt += 1;
                 }
-                Err(error) => self.errors.push(BaseRowError {
-                    path: asset.path.clone(),
-                    message: error.to_string(),
-                }),
+                Err(error) => {
+                    self.errors.retain(|existing| existing.path != asset.path);
+                    self.errors.push(BaseRowError {
+                        path: asset.path.clone(),
+                        message: error.to_string(),
+                    });
+                }
             }
         }
 
@@ -2105,6 +2132,42 @@ mod tests {
         assert!(result.all_properties.contains(&"tasks.total".to_string()));
         assert!(result.all_properties.contains(&"tasks.done".to_string()));
         assert!(result.all_properties.contains(&"tasks.open".to_string()));
+    }
+
+    #[test]
+    fn session_delta_keeps_task_aggregates() {
+        let mut vault = Vault::new();
+        vault.add_note("a.md", "- [x] One\n- [ ] Two\n");
+        let source = "views:\n  - name: T\n    type: table\n    order:\n      - tasks.total\n      - tasks.done\n      - tasks.open\n";
+        let mut session = BaseQuerySession::new(&vault, source, None, None, None).unwrap();
+
+        let number = |row: &BaseRow, key: &str| match row.cells.get(key) {
+            Some(TypedValue::Number { value }) => *value,
+            other => panic!("expected numeric {key}, got {other:?}"),
+        };
+        let first = session.window(0, 50).unwrap();
+        assert_eq!(number(&first.rows[0], "tasks.total"), 2.0);
+        assert_eq!(number(&first.rows[0], "tasks.done"), 1.0);
+
+        vault.add_note("a.md", "- [x] One\n- [x] Two\n- [ ] Three\n");
+        session.apply_file_delta(&vault, "a.md").unwrap();
+
+        let second = session.window(0, 50).unwrap();
+        assert_eq!(number(&second.rows[0], "tasks.total"), 3.0);
+        assert_eq!(number(&second.rows[0], "tasks.done"), 2.0);
+        assert_eq!(number(&second.rows[0], "tasks.open"), 1.0);
+    }
+
+    #[test]
+    fn task_rows_stamp_line_description_without_description_column() {
+        let mut vault = Vault::new();
+        vault.add_note("a.md", "- [ ] One\n");
+        let source =
+            "source: tasks\nviews:\n  - name: T\n    type: table\n    order:\n      - status\n";
+
+        let result = run_base(&vault, source, None, None, 0, 50).unwrap();
+        assert_eq!(result.rows[0].line_description.as_deref(), Some("One"));
+        assert!(!result.rows[0].cells.contains_key("description"));
     }
 
     fn vault() -> Vault {

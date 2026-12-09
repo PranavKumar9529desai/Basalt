@@ -289,7 +289,7 @@ export function ListBody({
             >
               {/* The keyed slot stays untransformed so drag snapshots read its settled rect. */}
               <div
-                data-grid-card-key={row.path}
+                data-grid-card-key={rowKey(row)}
                 className={cn(
                   "grid h-full w-full items-center border-b border-[var(--sat-layout-border)]/60 transition-colors hover:bg-[var(--sat-surface-3)]/70",
                   isMenuOpenForRow && "bg-[var(--sat-surface-3)]/70",

@@ -429,7 +429,7 @@ export function CardsBody({
                         role="gridcell"
                         tabIndex={-1}
                         aria-selected={isSelected}
-                        data-grid-card-key={row.path}
+                        data-grid-card-key={rowKey(row)}
                         data-dragging-card={isDragged ? "true" : undefined}
                         data-selected={isSelected ? "true" : undefined}
                         draggable={Boolean(onDropToGroup) && !row.is_folder}

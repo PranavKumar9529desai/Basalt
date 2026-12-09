@@ -288,4 +288,85 @@ describe("usePropertyMutation", () => {
     expect(mutateBasePropertiesMock).not.toHaveBeenCalled();
     expect(onNotice).toHaveBeenCalledWith(expect.stringContaining("containing note"));
   });
+
+  it("redo of a description edit guards with the pre-undo description", async () => {
+    mutateBasePropertiesMock.mockResolvedValue({
+      applied: 1,
+      undoEntries: [
+        {
+          path: "notes/a.md",
+          rowId: "notes/a.md#3",
+          expectedLine: "Two",
+          key: "description",
+          previousValue: { type: "text", value: "One" },
+          newValue: { type: "text", value: "Two" },
+        },
+      ],
+      bodyTagsReadOnly: [],
+    });
+
+    const taskRow = (description: string): BaseRow => ({
+      ...makeRow("notes/a.md", {
+        description: { type: "text", value: description },
+        status: { type: "text", value: "todo" },
+      }),
+      row_id: "notes/a.md#3",
+    });
+    const { result, rerender } = renderHook(
+      ({ rows }: { rows: BaseRow[] }) => usePropertyMutation({ rows }),
+      { initialProps: { rows: [taskRow("One")] } },
+    );
+
+    await act(async () => {
+      await result.current.mutateCell("notes/a.md#3", "description", {
+        op: "set",
+        value: { type: "text", value: "Two" },
+      });
+    });
+    expect(mutateBasePropertiesMock).toHaveBeenCalledWith({
+      mutations: [
+        {
+          path: "notes/a.md",
+          rowId: "notes/a.md#3",
+          expectedLine: "One",
+          property: "description",
+          op: { op: "set", value: { type: "text", value: "Two" } },
+        },
+      ],
+    });
+    mutateBasePropertiesMock.mockClear();
+
+    rerender({ rows: [taskRow("Two")] });
+    await act(async () => {
+      await result.current.undo();
+    });
+    expect(mutateBasePropertiesMock).toHaveBeenCalledWith({
+      mutations: [
+        {
+          path: "notes/a.md",
+          rowId: "notes/a.md#3",
+          expectedLine: "Two",
+          property: "description",
+          op: { op: "set", value: { type: "text", value: "One" } },
+        },
+      ],
+    });
+    mutateBasePropertiesMock.mockClear();
+
+    rerender({ rows: [taskRow("One")] });
+    await act(async () => {
+      await result.current.redo();
+    });
+    expect(mutateBasePropertiesMock).toHaveBeenCalledWith({
+      mutations: [
+        {
+          path: "notes/a.md",
+          rowId: "notes/a.md#3",
+          expectedLine: "One",
+          property: "description",
+          op: { op: "set", value: { type: "text", value: "Two" } },
+        },
+      ],
+    });
+  });
 });

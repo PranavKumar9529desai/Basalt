@@ -310,13 +310,16 @@ fn collect_folder_candidates(
         }
         if is_immediate_file(path, &prefix) {
             match build_page_row_full(vault, path, Some(meta)) {
-                Ok(row) => candidates.push(CandidateRow {
-                    row_id: row.path.clone(),
-                    row,
-                    is_folder: false,
-                    folder_summary: None,
-                    leaf_kind: meta.leaf_kind,
-                }),
+                Ok(mut row) => {
+                    crate::query::insert_task_aggregates(&mut row, &meta.tasks);
+                    candidates.push(CandidateRow {
+                        row_id: row.path.clone(),
+                        row,
+                        is_folder: false,
+                        folder_summary: None,
+                        leaf_kind: meta.leaf_kind,
+                    })
+                }
                 Err(error) => errors.push(BaseRowError {
                     path: path.to_string(),
                     message: error.to_string(),

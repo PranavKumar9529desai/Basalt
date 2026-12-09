@@ -287,9 +287,9 @@ const TASK_INTERNAL_KEYS: &[&str] = &[
 ];
 
 fn reject_control_chars(text: &str, what: &str) -> Result<(), MutatorError> {
-    if text.contains('\n') || text.contains('\r') {
+    if text.chars().any(|c| c.is_control()) {
         return Err(MutatorError::InvalidValue(format!(
-            "{what} cannot contain newlines"
+            "{what} cannot contain control characters"
         )));
     }
     Ok(())
@@ -303,6 +303,11 @@ fn task_tag_text(value: &TypedValue) -> Result<String, MutatorError> {
     if tag.is_empty() {
         return Err(MutatorError::InvalidValue(
             "task tag cannot be empty".to_string(),
+        ));
+    }
+    if tag.chars().any(|c| c.is_whitespace() || c == '#') {
+        return Err(MutatorError::InvalidValue(
+            "task tag cannot contain whitespace or '#'".to_string(),
         ));
     }
     Ok(tag)
@@ -1536,6 +1541,32 @@ mod tests {
         )
         .unwrap_err();
         assert!(matches!(unknown_symbol, MutatorError::InvalidValue(_)));
+
+        let control_char = mutate_row_property(
+            input,
+            "a.md#1",
+            "description",
+            &PropertyMutationOp::Set {
+                value: TypedValue::Text {
+                    value: "One\u{1}Two".to_string(),
+                },
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(control_char, MutatorError::InvalidValue(_)));
+
+        let spaced_tag = mutate_row_property(
+            input,
+            "a.md#1",
+            "tags",
+            &PropertyMutationOp::ListAdd {
+                item: TypedValue::Text {
+                    value: "a b".to_string(),
+                },
+            },
+        )
+        .unwrap_err();
+        assert!(matches!(spaced_tag, MutatorError::InvalidValue(_)));
     }
 
     #[test]

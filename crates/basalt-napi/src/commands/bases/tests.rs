@@ -793,6 +793,23 @@ fn mutate_base_properties_task_row_refuses_stale_line() {
         &state,
     );
     assert!(res.is_err());
+
+    // Task row ids require the guard token (fail closed).
+    let res = mutate_base_properties(
+        vec![NotePropertyMutation {
+            path: "tasks.md".to_string(),
+            row_id: Some("tasks.md#2".to_string()),
+            expected_line: None,
+            property: "status".to_string(),
+            op: basalt_bases::PropertyMutationOp::Set {
+                value: basalt_types::TypedValue::Text {
+                    value: "done".to_string(),
+                },
+            },
+        }],
+        &state,
+    );
+    assert!(res.is_err());
 }
 
 #[test]

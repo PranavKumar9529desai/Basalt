@@ -108,7 +108,12 @@ const LAYOUT_RENDERERS: Record<BaseLayoutId, (ctx: BaseLayoutRenderContext) => R
     />
   ),
   kanban: (ctx) => (
-    <KanbanBody result={ctx.result} visibleRows={ctx.displayRows} columns={ctx.columns} />
+    <KanbanBody
+      result={ctx.result}
+      visibleRows={ctx.displayRows}
+      columns={ctx.columns}
+      onDropToGroup={ctx.groupByProp ? ctx.onDropToGroup : undefined}
+    />
   ),
   table: (ctx) => (
     <BaseTableGrid

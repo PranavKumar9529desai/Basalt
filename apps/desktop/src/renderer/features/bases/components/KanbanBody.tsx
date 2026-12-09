@@ -9,10 +9,12 @@ export function KanbanBody({
   result,
   visibleRows,
   columns,
+  onDropToGroup,
 }: {
   result: BaseResult | null;
   visibleRows: BaseRow[];
   columns: BaseResult["columns"];
+  onDropToGroup?: (rowId: string, groupKey: string) => void;
 }) {
   const { openNote } = useNoteActions();
   const byId = useMemo(
@@ -47,13 +49,31 @@ export function KanbanBody({
         {columnNames.map((column) => {
           const rows = buckets.get(column.id) ?? [];
           return (
-            <div key={column.id} className="flex w-[300px] shrink-0 flex-col gap-2 rounded-lg bg-[var(--sat-surface-3)] p-2">
+            <div
+              key={column.id}
+              data-kanban-column={column.id}
+              className="flex w-[300px] shrink-0 flex-col gap-2 rounded-lg bg-[var(--sat-surface-3)] p-2"
+              onDragOver={onDropToGroup ? (event) => event.preventDefault() : undefined}
+              onDrop={
+                onDropToGroup
+                  ? (event) => {
+                      const rowId = event.dataTransfer.getData("text/basalt-row-path");
+                      if (rowId) onDropToGroup(rowId, column.id);
+                    }
+                  : undefined
+              }
+            >
               {rows.map((row) => (
                 <Button
                   key={rowKey(row)}
                   type="button"
                   variant="ghost"
                   className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left"
+                  draggable={Boolean(onDropToGroup) && !row.is_folder}
+                  onDragStart={(event) => {
+                    event.dataTransfer.setData("text/basalt-row-path", rowKey(row));
+                    event.dataTransfer.effectAllowed = "move";
+                  }}
                   onClick={() => openNote(row.path)}
                 >
                   <span className="truncate sat-type-compact text-[var(--sat-text-primary)]">

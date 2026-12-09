@@ -95,6 +95,7 @@ function expectedLineForRow(
   rowId: string,
 ): string | undefined {
   const row = rows?.find((candidate) => rowKey(candidate) === rowId);
+  if (row?.line_description) return row.line_description;
   const description = row?.cells.description;
   return description?.type === "text" ? description.value : undefined;
 }
@@ -196,10 +197,19 @@ export function usePropertyMutation({
         const orderedEntries = direction === "undo" ? [...entries].reverse() : entries;
         const mutations: NotePropertyMutation[] = orderedEntries.map((entry) => {
           const targetValue = direction === "undo" ? entry.previousValue : entry.newValue;
+          const previousValue = entry.previousValue;
+          const previousText =
+            previousValue?.type === "text" ? previousValue.value : undefined;
+          const redoGuard =
+            direction === "redo" &&
+            (entry.key === "description" || entry.key === "text") &&
+            previousText !== undefined
+              ? previousText
+              : undefined;
           return {
             path: entry.path,
             rowId: entry.rowId,
-            expectedLine: entry.expectedLine,
+            expectedLine: redoGuard ?? entry.expectedLine,
             property: entry.key,
             op:
               targetValue != null

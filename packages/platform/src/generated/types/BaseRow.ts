@@ -9,7 +9,12 @@ export type BaseRow = { path: string,
 /**
  * Stable row identity. File rows use their path; later multi-row sources append an in-file discriminator.
  */
-row_id?: string, cells: { [key in string]?: TypedValue }, 
+row_id?: string, 
+/**
+ * Task-row stale guard token: the line's description, stamped at
+ * projection so it survives views that hide the description column.
+ */
+line_description?: string, cells: { [key in string]?: TypedValue }, 
 /**
  * Group id this row belongs to; `None` when the view has no `groupBy`.
  */

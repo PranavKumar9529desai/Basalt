@@ -176,7 +176,9 @@ export function BaseTableGrid({
         mutations.push({
           path: item.row.path,
           rowId: rowKey(item.row),
-          expectedLine: description?.type === "text" ? description.value : undefined,
+          expectedLine:
+            item.row.line_description ??
+            (description?.type === "text" ? description.value : undefined),
           property: col.id,
           op: { op: "set", value: parsePropertyInput(propType, raw) },
         });
@@ -205,7 +207,9 @@ export function BaseTableGrid({
         mutations.push({
           path: item.row.path,
           rowId: rowKey(item.row),
-          expectedLine: description?.type === "text" ? description.value : undefined,
+          expectedLine:
+            item.row.line_description ??
+            (description?.type === "text" ? description.value : undefined),
           property: col.id,
           op: { op: "clear" },
         });

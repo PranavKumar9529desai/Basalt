@@ -131,6 +131,11 @@ pub fn mutate_base_properties(
                 mutation.path
             )));
         }
+        if basalt_bases::parse_row_id(&row_id).1.is_some() && mutation.expected_line.is_none() {
+            return Err(AppError::Validation(format!(
+                "task row mutation for '{row_id}' requires an expected_line guard"
+            )));
+        }
         let abs = resolve_vault_path(&file_path, state)?;
         if abs.extension().and_then(|e| e.to_str()) != Some("md") {
             return Err(AppError::Validation(format!(
