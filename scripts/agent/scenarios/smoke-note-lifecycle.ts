@@ -116,15 +116,22 @@ try {
 }
 
 const code = report("smoke.note-lifecycle", Date.now() - started);
+const vaultPathKnown = Boolean(arg("vault") ?? getActiveDevInstance()?.vaultCopy);
+const passed =
+  code === 0 &&
+  reach.openedNote &&
+  reach.typed &&
+  reach.saved &&
+  (!vaultPathKnown || reach.savedToDisk);
 const verdictPath = arg("verdict");
 if (verdictPath) {
   mkdirSync(path.dirname(verdictPath), { recursive: true });
   writeFileSync(verdictPath, JSON.stringify({
     scenario: "smoke.note-lifecycle",
-    pass: code === 0 && reach.openedNote && reach.typed && reach.saved,
+    pass: passed,
     reach,
     note: notePath,
     elapsedMs: Date.now() - started,
   }, null, 2) + "\n");
 }
-process.exitCode = code === 0 && reach.openedNote && reach.typed && reach.saved ? 0 : 1;
+process.exitCode = passed ? 0 : 1;

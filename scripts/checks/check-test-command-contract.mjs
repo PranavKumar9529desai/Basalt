@@ -216,9 +216,11 @@ function problems(root) {
     }
   }
 
+  const steering = steeringTexts(root);
+
   // Section 14.0 is the authoritative affected-form description; other
   // steering files are pointers to it, so only that section is gated here.
-  for (const { file, text } of steeringTexts(root)) {
+  for (const { file, text } of steering) {
     if (file === "docs/conventions/testing.md") {
       const lower = text.toLowerCase();
       const missing = AFFECTED_REQUIRED_TERMS.filter(
@@ -239,7 +241,7 @@ function problems(root) {
     }
   }
 
-  for (const { file, text } of steeringTexts(root)) {
+  for (const { file, text } of steering) {
     for (const line of text.split("\n")) {
       const names = fullScripts.filter((name) =>
         new RegExp(`\\bbun\\s+run\\s+${escapeRegExp(name)}(?![\\w:-])`).test(line),

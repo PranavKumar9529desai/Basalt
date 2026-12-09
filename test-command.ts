@@ -25,7 +25,7 @@
  * one. Vitest project configuration stays an internal detail of this seam.
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -258,7 +258,7 @@ export function selectImpactedSuites(
       for (const [test, reachable] of reachableByTest) {
         if (reachable.has(file)) suites.add(test);
       }
-      if (suites.size === 0) unmappedSourceFiles.push(file);
+      if (suites.size === 0 && !deleted.has(file)) unmappedSourceFiles.push(file);
     } else if (isRustFile(file)) {
       let owning: { name: string; dir: string } | undefined;
       for (const crate of crates) {
@@ -268,7 +268,7 @@ export function selectImpactedSuites(
         }
       }
       if (!owning) {
-        unmappedSourceFiles.push(file);
+        if (!deleted.has(file)) unmappedSourceFiles.push(file);
       } else {
         const impacted = new Set<string>([
           owning.name,
@@ -316,17 +316,32 @@ export function resolveAffectedSelection(
     if (fields.length < 4) continue;
     const localSha = fields[1];
     const remoteSha = fields[3];
-    if (!localSha) continue;
+    if (!localSha || /^0+$/.test(localSha)) continue;
     let base = remoteSha ?? "";
     if (/^0+$/.test(base)) {
-      const ref = options.integrationRef ?? INTEGRATION_REF;
-      base =
-        git(["merge-base", ref, localSha]).trim().split(/\s+/)[0] ?? "";
-      if (!base) {
+      const refs = [
+        ...new Set([
+          options.integrationRef ?? INTEGRATION_REF,
+          "origin/HEAD",
+          "origin/main",
+          "main",
+        ]),
+      ].filter(Boolean);
+      let found = "";
+      for (const ref of refs) {
+        try {
+          found = git(["merge-base", ref, localSha]).trim().split(/\s+/)[0] ?? "";
+        } catch {
+          found = "";
+        }
+        if (found) break;
+      }
+      if (!found) {
         throw new Error(
-          `no merge-base between ${ref} and ${localSha} for new branch`,
+          `no merge-base between ${refs[0] ?? INTEGRATION_REF} and ${localSha} for new branch`,
         );
       }
+      base = found;
     }
     const files = git([
       "diff",
@@ -367,18 +382,9 @@ export function resolveAffectedSelection(
   const baseInputs = inputs ?? defaultImpactInputs();
   const selection = selectImpactedSuites(changedFiles, {
     ...baseInputs,
-    deletedFiles: [...new Set([...(baseInputs.deletedFiles ?? []), ...deletedFiles])],
+    deletedFiles: [...new Set([...(baseInputs.deletedFiles ?? []), ...deleted])],
   });
   return { ...selection, changedFiles, deletedFiles };
-}
-
-export function selectAffectedTestFiles(
-  pushInput: string,
-  git: GitQuery = defaultGit,
-  inputs?: ImpactInputs,
-  options: AffectedOptions = {},
-): string[] {
-  return [...resolveAffectedSelection(pushInput, git, inputs, options).selected];
 }
 
 interface PackageIndex {
@@ -672,12 +678,50 @@ function persistSummary(
   form: string,
   results: readonly JsonTestResult[],
   selection?: SelectionSummary,
+  mergeExisting = false,
 ): string {
   const summaryPath = join(logDir, SUMMARY_FILE);
   mkdirSync(logDir, { recursive: true });
+  const summary = buildDurationSummary(form, results, selection);
+  if (mergeExisting && existsSync(summaryPath)) {
+    try {
+      const parsed: unknown = JSON.parse(readFileSync(summaryPath, "utf8"));
+      if (isRecord(parsed) && Array.isArray(parsed.projects)) {
+        const byName = new Map<string, { durationMs: number; tests: number }>();
+        for (const entry of parsed.projects) {
+          if (!isRecord(entry) || typeof entry.name !== "string") continue;
+          byName.set(entry.name, {
+            durationMs: typeof entry.durationMs === "number" ? entry.durationMs : 0,
+            tests: typeof entry.tests === "number" ? entry.tests : 0,
+          });
+        }
+        for (const entry of summary.projects) {
+          const existing = byName.get(entry.name) ?? { durationMs: 0, tests: 0 };
+          existing.durationMs += entry.durationMs;
+          existing.tests += entry.tests;
+          byName.set(entry.name, existing);
+        }
+        const prevSelection = isRecord(parsed.selection)
+          ? (parsed.selection as unknown as SelectionSummary)
+          : undefined;
+        const merged: DurationSummary = {
+          schema: 1,
+          form: typeof parsed.form === "string" ? parsed.form : summary.form,
+          projects: [...byName.entries()]
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([name, entry]) => ({ name, ...entry })),
+          ...(selection ?? prevSelection ? { selection: selection ?? prevSelection } : {}),
+        };
+        writeFileSync(summaryPath, `${JSON.stringify(merged, null, 2)}\n`);
+        return summaryPath;
+      }
+    } catch {
+      // A malformed prior summary is replaced by this run's summary.
+    }
+  }
   writeFileSync(
     summaryPath,
-    `${JSON.stringify(buildDurationSummary(form, results, selection), null, 2)}\n`,
+    `${JSON.stringify(summary, null, 2)}\n`,
   );
   return summaryPath;
 }
@@ -690,6 +734,7 @@ export interface InvocationOptions {
   readonly logDir: string;
   readonly runner?: string;
   readonly selection?: SelectionSummary;
+  readonly mergeExisting?: boolean;
 }
 
 export interface InvocationResult {
@@ -708,6 +753,7 @@ function executeRun(options: {
   readonly timeoutMs: number;
   readonly logDir: string;
   readonly selection?: SelectionSummary;
+  readonly mergeExisting?: boolean;
 }): InvocationResult {
   const jsonPath = join(options.logDir, RAW_RESULTS_FILE);
   mkdirSync(options.logDir, { recursive: true });
@@ -749,12 +795,17 @@ function executeRun(options: {
     result.stderr ?? "",
     `[test-command] ${diagnostic} log=${logPath}`,
   ].join("\n");
-  writeFileSync(logPath, output);
+  if (options.mergeExisting && existsSync(logPath)) {
+    appendFileSync(logPath, `\n${output}`);
+  } else {
+    writeFileSync(logPath, output);
+  }
   const summaryPath = persistSummary(
     options.logDir,
     options.form,
     results,
     options.selection,
+    options.mergeExisting,
   );
 
   return { status, diagnostic, logPath, summaryPath };
@@ -786,6 +837,7 @@ export function invoke(options: InvocationOptions): InvocationResult {
     timeoutMs: options.timeoutMs,
     logDir: options.logDir,
     selection: options.selection,
+    mergeExisting: options.mergeExisting,
   });
 }
 
@@ -796,6 +848,7 @@ export interface RustInvocationOptions {
   readonly logDir: string;
   readonly runner?: string;
   readonly selection?: SelectionSummary;
+  readonly mergeExisting?: boolean;
 }
 
 /** Run Rust suites scoped to the impacted crates under the same bounded limits. */
@@ -816,6 +869,7 @@ export function invokeRustCrates(
     timeoutMs: options.timeoutMs,
     logDir: options.logDir,
     selection: options.selection,
+    mergeExisting: options.mergeExisting,
   });
 }
 
@@ -847,8 +901,6 @@ function parseFlags(rest: readonly string[]): ParsedFlags {
       timeoutMs = Number(rest[(index += 1)]);
     } else if (arg.startsWith("--timeout-ms=")) {
       timeoutMs = Number(arg.slice("--timeout-ms=".length));
-    } else if (arg.startsWith("--")) {
-      positional.push(arg);
     } else {
       positional.push(arg);
     }
@@ -1024,6 +1076,7 @@ export function main(
       logDir,
       runner,
       selection: selectionSummary,
+      mergeExisting: args.length > 0,
     });
     process.stdout.write(
       `[test-command] ${result.diagnostic} summary=${result.summaryPath} log=${result.logPath}\n`,

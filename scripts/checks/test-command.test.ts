@@ -18,7 +18,6 @@ import {
   PROJECT_SELECTORS,
   INTEGRATION_REF,
   resolveAffectedSelection,
-  selectAffectedTestFiles,
   selectImpactedSuites,
   type ImpactInputs,
 } from "../../test-command";
@@ -147,10 +146,10 @@ describe("bounded test command", () => {
       "src/a.test.ts",
     ].join("\n");
 
-    const selected = selectAffectedTestFiles(
+    const selected = resolveAffectedSelection(
       "refs/heads/main deadbeef refs/remotes/origin/main cafebabe\n",
       () => files,
-    );
+    ).selected;
 
     expect(selected).toEqual(["src/a.test.ts", "src/b.spec.tsx"]);
   });
@@ -359,6 +358,7 @@ function runAffectedFixture(
   inputs: ImpactInputs,
   options: {
     readonly append?: boolean;
+    readonly ecosystemResults?: boolean;
     readonly hang?: boolean;
     readonly malformedReport?: boolean;
     readonly mergeBase?: string;
@@ -367,7 +367,18 @@ function runAffectedFixture(
     readonly pushInput?: string;
   } = {},
 ) {
-  const { runner, argsFile } = options.append
+  const { runner, argsFile } = options.ecosystemResults
+    ? ((): { runner: string; argsFile: string } => {
+        const ecoRunner = join(dir, "runner.sh");
+        const ecoArgs = join(dir, "args.txt");
+        writeFileSync(
+          ecoRunner,
+          `#!/bin/sh\nprintf -- '---\\n' >> '${ecoArgs}'\nprintf '%s\\n' "$@" >> '${ecoArgs}'\nif [ "$1" = "test" ]; then\necho rust-fixture-output\ncat > "$BASALT_TEST_JSON_OUT" <<'JSON'\n{"testResults":[{"name":"crates/basalt-types/src/lib.rs","startTime":0,"endTime":7,"assertionResults":[{}]}]}\nJSON\nelse\necho ts-fixture-output\ncat > "$BASALT_TEST_JSON_OUT" <<'JSON'\n{"testResults":[{"name":"packages/editor/tests/a.test.ts","startTime":0,"endTime":20,"assertionResults":[{},{}]}]}\nJSON\nfi\nexit 0\n`,
+        );
+        chmodSync(ecoRunner, 0o755);
+        return { runner: ecoRunner, argsFile: ecoArgs };
+      })()
+    : options.append
     ? ((): { runner: string; argsFile: string } => {
         const appendRunner = join(dir, "runner.sh");
         const appendArgs = join(dir, "args.txt");
@@ -457,11 +468,11 @@ describe("affected impact selection", () => {
   });
 
   it("sorts and deduplicates suites across overlapping changed paths", () => {
-    const selected = selectAffectedTestFiles(
+    const selected = resolveAffectedSelection(
       "refs/heads/topic deadbeef refs/remotes/origin/topic cafebabe\n",
       () => ["src/shared.ts", "src/foo.ts", "src/foo.ts"].join("\n"),
       impactInputs(),
-    );
+    ).selected;
 
     expect(selected).toEqual([
       "src/bar.test.ts",
@@ -655,6 +666,47 @@ describe("affected impact selection", () => {
     expect(selection.deletedFiles).toEqual([]);
   });
 
+  it("skips a remote-branch deletion line (all-zero local sha)", () => {
+    const selection = resolveAffectedSelection(
+      `refs/heads/topic ${"0".repeat(40)} refs/remotes/origin/topic cafebabe\n`,
+      () => {
+        throw new Error("git must not be called for a deleted remote branch");
+      },
+      impactInputs(),
+    );
+
+    expect(selection.changedFiles).toEqual([]);
+    expect(selection.selected).toEqual([]);
+    expect(selection.unmappedSourceFiles).toEqual([]);
+  });
+
+  it("falls back to origin/main when the integration ref is missing", () => {
+    const calls: string[][] = [];
+    const selection = resolveAffectedSelection(
+      `refs/heads/topic deadbeef refs/heads/topic ${"0".repeat(40)}\n`,
+      (args) => {
+        calls.push([...args]);
+        if (args[0] === "merge-base") {
+          if (args[1] === INTEGRATION_REF || args[1] === "origin/HEAD") {
+            throw new Error(`unknown ref ${args[1] ?? ""}`);
+          }
+          return "base001\n";
+        }
+        if (args[0] === "diff") return "M\tsrc/foo.ts\n";
+        throw new Error(`unexpected git query: ${args.join(" ")}`);
+      },
+      impactInputs(),
+    );
+
+    expect(calls).toEqual([
+      ["merge-base", INTEGRATION_REF, "deadbeef"],
+      ["merge-base", "origin/HEAD", "deadbeef"],
+      ["merge-base", "origin/main", "deadbeef"],
+      ["diff", "--name-status", "-M", "--diff-filter=ACMRD", "base001", "deadbeef"],
+    ]);
+    expect(selection.selected).toEqual(["src/bar.test.ts", "src/foo.test.ts"]);
+  });
+
   it("runs merge-base-diff impacted suites through the affected form for a new branch", () => {
     const dir = freshDir();
     const { result, runnerArgs } = runAffectedFixture(
@@ -723,28 +775,49 @@ describe("affected impact selection", () => {
   });
 
   it("still selects surviving impacted suites for a deleted source", () => {
+    // Real graph constraint: the existsSync-based resolver emits no edge to
+    // a deleted file, so bar.test.ts (which imported src/foo.ts before the
+    // deletion) does not reach it; only the surviving colocated suite does.
     const selection = resolveAffectedSelection(
       "refs/heads/topic deadbeef refs/remotes/origin/topic cafebabe\n",
       () => "D\tsrc/foo.ts\n",
-      impactInputs(),
+      {
+        ...impactInputs(),
+        importsOf: { ...IMPACT_IMPORTS, "src/bar.test.ts": ["src/other.ts"] },
+      },
     );
 
     expect(selection.deletedFiles).toEqual(["src/foo.ts"]);
-    expect(selection.selected).toEqual(["src/bar.test.ts", "src/foo.test.ts"]);
+    expect(selection.selected).toEqual(["src/foo.test.ts"]);
+    expect(selection.unmappedSourceFiles).toEqual([]);
     expect(selection.impacts).toEqual([
-      { changedFile: "src/foo.ts", suites: ["src/bar.test.ts", "src/foo.test.ts"] },
+      { changedFile: "src/foo.ts", suites: ["src/foo.test.ts"] },
     ]);
   });
 
-  it("selects only surviving suites when a source and its suite are deleted", () => {
+  it("does not fail when a deleted source and its colocated suite are both gone", () => {
     const selection = resolveAffectedSelection(
       "refs/heads/topic deadbeef refs/remotes/origin/topic cafebabe\n",
       () => "D\tsrc/foo.ts\nD\tsrc/foo.test.ts\n",
-      impactInputs(),
+      {
+        ...impactInputs(),
+        importsOf: { ...IMPACT_IMPORTS, "src/bar.test.ts": ["src/other.ts"] },
+      },
     );
 
-    expect(selection.selected).toEqual(["src/bar.test.ts"]);
+    expect(selection.selected).toEqual([]);
+    expect(selection.unmappedSourceFiles).toEqual([]);
     expect(selection.deletedFiles).toEqual(["src/foo.test.ts", "src/foo.ts"]);
+  });
+
+  it("does not report a deleted source with no surviving suite as unmapped", () => {
+    const selection = selectImpactedSuites(["src/orphan.ts"], {
+      ...impactInputs(),
+      deletedFiles: ["src/orphan.ts"],
+    });
+
+    expect(selection.selected).toEqual([]);
+    expect(selection.unmappedSourceFiles).toEqual([]);
   });
 });
 
@@ -791,6 +864,31 @@ describe("affected run summary", () => {
       selectedSuiteCounts: { typescript: 2, rust: 4 },
       diagnostics: [],
     });
+  });
+
+  it("retains both ecosystems' results in a mixed TS and Rust run", () => {
+    const dir = freshDir();
+    const { result } = runAffectedFixture(
+      dir,
+      ["src/foo.ts", "crates/basalt-types/src/lib.rs"],
+      { ...impactInputs(), crates: RUST_CRATES },
+      { ecosystemResults: true },
+    );
+
+    expect(result.status).toBe(0);
+    const summary = readSummary(dir);
+    expect(summary.projects).toEqual([
+      { name: "@workspace/editor", durationMs: 20, tests: 2 },
+      { name: "@workspace/root", durationMs: 7, tests: 1 },
+    ]);
+    expect(summary.selection).toEqual({
+      changedPathCount: 2,
+      selectedSuiteCounts: { typescript: 2, rust: 4 },
+      diagnostics: [],
+    });
+    const log = readFileSync(join(dir, "latest.log"), "utf8");
+    expect(log).toContain("ts-fixture-output");
+    expect(log).toContain("rust-fixture-output");
   });
 
   it("emits a summary with a selection-failed diagnostic when selection input is malformed", () => {

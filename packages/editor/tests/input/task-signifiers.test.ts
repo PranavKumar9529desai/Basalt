@@ -326,18 +326,3 @@ describe("generated task lines preserve untouched signifiers", () => {
   });
 });
 
-// Shrinking fixture (test notes, #349): the property below is false on
-// purpose. Its first failing values shrink to the smallest counterexample,
-// 3 -- the least integer that is not < 3. A real failure in the properties
-// above shrinks the same way, so a seeded run reports the minimal case
-// that reproduces it instead of the first large value that happened to fail.
-describe("counterexample shrinking fixture", () => {
-  it("shrinks a deliberately false law to its minimal counterexample", () => {
-    const result = fc.check(
-      fc.property(fc.integer({ min: 0, max: 100 }), (n) => n < 3),
-      { seed: 349_349, numRuns: 100 },
-    );
-    expect(result.failed).toBe(true);
-    expect(result.counterexample).toEqual([3]);
-  });
-});

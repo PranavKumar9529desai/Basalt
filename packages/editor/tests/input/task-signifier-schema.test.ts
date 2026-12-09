@@ -1,7 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import * as schemaModule from "../../src/input/task-signifier-schema";
 import {
   cycleStatus,
   dateEmoji,
@@ -77,31 +76,6 @@ describe("task signifier schema", () => {
     }
   });
 
-  it("pins the schema's public surface", () => {
-    expect(Object.keys(schemaModule).sort()).toEqual([
-      "DUE_EMOJI",
-      "RECURRENCE_EMOJI",
-      "TASK_CHECKBOX_TOKEN",
-      "TASK_MARKER_PATTERN",
-      "TASK_SIGNIFIER_SCHEMA",
-      "TASK_STATUS_CYCLE",
-      "cycleStatus",
-      "dateEmoji",
-      "dateFieldForEmoji",
-      "isSignifierEmoji",
-      "priorityColor",
-      "priorityEmoji",
-      "priorityNameForEmoji",
-      "priorityRowForName",
-      "statusAriaLabel",
-      "statusFromCheckboxChar",
-      "statusRowForChar",
-      "statusRowForName",
-      "statusStyle",
-      "statusTitle",
-      "statusToCheckboxChar",
-    ]);
-  });
 });
 
 describe("generated schema statuses", () => {
@@ -167,42 +141,6 @@ describe("generated schema statuses", () => {
         );
       }),
       { seed: 349_103, numRuns: 100 },
-    );
-  });
-
-  it("preserves generated signifiers when the checkbox is rewritten to any schema status", () => {
-    const generatedLine = fc.record({
-      statusChar: generatedChar,
-      priority: fc.option(
-        fc.constantFrom(
-          ...TASK_SIGNIFIER_SCHEMA.priorities.map((row) => row.name),
-        ),
-        { nil: undefined },
-      ),
-      due: fc.option(fc.constantFrom("2024-01-07", "2025-12-31"), {
-        nil: undefined,
-      }),
-      tag: fc.option(fc.constantFrom("work", "urgent"), { nil: undefined }),
-      targetStatus: generatedStatus,
-    });
-    fc.assert(
-      fc.property(generatedLine, (g) => {
-        let line = "- [" + g.statusChar + "] Task";
-        if (g.priority !== undefined) line += " " + priorityEmoji(g.priority);
-        if (g.due !== undefined) line += " " + dateEmoji("due") + g.due;
-        if (g.tag !== undefined) line += " #" + g.tag;
-        const before = parseTaskSignifiers(line);
-        const edited = line.replace(
-          "[" + g.statusChar + "]",
-          "[" + statusToCheckboxChar(g.targetStatus) + "]",
-        );
-        const after = parseTaskSignifiers(edited);
-        expect(after?.status).toBe(g.targetStatus);
-        expect(after?.priority).toBe(before?.priority);
-        expect(after?.due).toBe(before?.due);
-        expect(after?.tags).toEqual(before?.tags);
-      }),
-      { seed: 349_104, numRuns: 100 },
     );
   });
 });

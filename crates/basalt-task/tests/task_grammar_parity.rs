@@ -16,29 +16,10 @@ use basalt_types::TaskStatus;
 struct Case {
     status_char: char,
     body: &'static str,
-    compare_description: bool,
 }
 
-/// A body with no signifier tokens.
 const fn prose(status_char: char, body: &'static str) -> Case {
-    Case {
-        status_char,
-        body,
-        compare_description: true,
-    }
-}
-
-/// A body carrying signifiers. `line.rs` truncates the description at the
-/// first signifier token (signifiers are leaf suffixes in the canonical
-/// layout) while the fused scanner keeps trailing prose, so the description
-/// is not compared here — only the signifier fields, which is what the two
-/// grammars must agree on.
-const fn with_signifiers(status_char: char, body: &'static str) -> Case {
-    Case {
-        status_char,
-        body,
-        compare_description: true,
-    }
+    Case { status_char, body }
 }
 
 fn corpus() -> Vec<Case> {
@@ -49,32 +30,32 @@ fn corpus() -> Vec<Case> {
         prose('?', "on hold"),
         prose('-', "cancelled"),
         // priorities — first wins
-        with_signifiers(' ', "🔺 task"),
-        with_signifiers(' ', "🔺 task ⏫ task"),
-        with_signifiers(' ', "🔼 mid"),
-        with_signifiers(' ', "🔽 low ⏬ lower"),
+        prose(' ', "🔺 task"),
+        prose(' ', "🔺 task ⏫ task"),
+        prose(' ', "🔼 mid"),
+        prose(' ', "🔽 low ⏬ lower"),
         // dates — glued and separated forms, first per kind
-        with_signifiers(' ', "due 📅2024-01-07"),
-        with_signifiers(' ', "due 📅 2024-01-07"),
-        with_signifiers(
+        prose(' ', "due 📅2024-01-07"),
+        prose(' ', "due 📅 2024-01-07"),
+        prose(
             ' ',
             "🛫2024-01-01 ⏳2024-01-02 ➕2024-01-03 ✅2024-01-04 ❌2024-01-05",
         ),
-        with_signifiers(' ', "📅2024-01-01 📅2024-02-02"),
+        prose(' ', "📅2024-01-01 📅2024-02-02"),
         // id / on-completion — first wins
-        with_signifiers(' ', "🆔 deploy-1 ⛔ build-3 ⛔ review-2"),
-        with_signifiers(' ', "🆔 deploy-1 🆔 deploy-2"),
-        with_signifiers(' ', "🏁 delete 🏁 keep"),
+        prose(' ', "🆔 deploy-1 ⛔ build-3 ⛔ review-2"),
+        prose(' ', "🆔 deploy-1 🆔 deploy-2"),
+        prose(' ', "🏁 delete 🏁 keep"),
         // tags — boundary rule: `#tag.` yields `tag`, nested `/` kept
-        with_signifiers(' ', "#tag one #a/b #hex."),
-        with_signifiers(' ', "text #a/b/c more"),
+        prose(' ', "#tag one #a/b #hex."),
+        prose(' ', "text #a/b/c more"),
         // recurrence — glued, separated, and the "when done" suffix
-        with_signifiers(' ', "🔁 every week"),
-        with_signifiers(' ', "🔁 every week on Monday #tag"),
-        with_signifiers(' ', "🔁 every day when done"),
+        prose(' ', "🔁 every week"),
+        prose(' ', "🔁 every week on Monday #tag"),
+        prose(' ', "🔁 every day when done"),
         // signifiers interleaved with prose
-        with_signifiers(' ', "Ship 🔺 v2 📅2024-03-01 #release 🆔 rel-1"),
-        with_signifiers(' ', "word 🔁 every other day ⛔ a ⛔ b word"),
+        prose(' ', "Ship 🔺 v2 📅2024-03-01 #release 🆔 rel-1"),
+        prose(' ', "word 🔁 every other day ⛔ a ⛔ b word"),
     ]
 }
 
@@ -103,12 +84,10 @@ fn fused_scanner_and_line_parser_agree() {
             "status wrong for {line:?}"
         );
 
-        if case.compare_description {
-            assert_eq!(
-                fused.description, parsed.description,
-                "description diverged for {line:?}"
-            );
-        }
+        assert_eq!(
+            fused.description, parsed.description,
+            "description diverged for {line:?}"
+        );
 
         // Priority — first wins.
         assert_eq!(
