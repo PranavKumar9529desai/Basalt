@@ -12,7 +12,6 @@ import { useColumnDrag } from "../hooks/useColumnDrag";
 import { ColumnDragGhost } from "./ColumnDragGhost";
 import type { PropertyEditorActions } from "../hooks/usePropertyEditor";
 import { orderColumnsByIds } from "../lib/columnDrag";
-import { formatCell } from "../lib/formatCell";
 import type { GroupedItem } from "../lib/groupedItems";
 import { rowKey } from "../lib/rowIdentity";
 import type { BaseCellValue, BaseResult, BaseRow } from "../types";
@@ -50,7 +49,6 @@ interface TableBodyProps {
   virtualizer: Pick<Virtualizer<HTMLDivElement, Element>, "getVirtualItems" | "getTotalSize">;
   columns: BaseResult["columns"];
   gridTemplateColumns: string;
-  rowHeightPx?: number;
   sort?: BaseSort[];
   onSortColumn?: (columnId: string, nextSort: BaseSort[]) => void;
   onResizeColumn?: (columnId: string, width: number) => void;
@@ -89,7 +87,6 @@ export function TableBody({
   virtualizer,
   columns,
   gridTemplateColumns,
-  rowHeightPx = 28,
   sort = [],
   onSortColumn,
   onResizeColumn,
@@ -126,24 +123,9 @@ export function TableBody({
       }),
     [displayColumns],
   );
-  const getColumnCells = useCallback(
-    (columnId: string) =>
-      items
-        .filter((item) => item.kind === "row")
-        .slice(0, 40)
-        .map((item) => (item.kind === "row" ? formatCell(item.row.cells[columnId]) : "")),
-    [items],
-  );
-  const getPanelHeight = useCallback(
-    (top: number) => Math.max(160, window.innerHeight - top),
-    [],
-  );
   const columnDrag = useColumnDrag({
     columns,
-    cellHeight: rowHeightPx,
     getHeaderRects,
-    getPanelHeight,
-    getColumnCells,
     onPreviewOrder: onPreviewColumnOrder ?? (() => {}),
     onCommitOrder: onReorderColumns ?? (() => {}),
   });

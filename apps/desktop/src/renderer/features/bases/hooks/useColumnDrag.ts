@@ -9,18 +9,13 @@ import type { BaseColumn } from "../types";
 export interface ColumnGhost {
   columnId: string;
   label: string;
-  /** Real cell texts of the visible rows at pickup, top to bottom. */
-  cells: string[];
   left: number;
   top: number;
   width: number;
-  /** Full panel height (header to table bottom), clipped by the viewport. */
-  panelHeight: number;
-  headerHeight: number;
-  cellHeight: number;
+  height: number;
   dx: number;
   phase: "tracking" | "settling";
-  /** Viewport x of the slot the panel settles into (settling only). */
+  /** Viewport x of the slot the pill settles into (settling only). */
   settleLeft: number | null;
 }
 
@@ -39,10 +34,7 @@ interface PendingDrag {
 
 interface UseColumnDragOptions {
   columns: readonly BaseColumn[];
-  cellHeight: number;
   getHeaderRects: () => ColumnRect[];
-  getPanelHeight: (top: number) => number;
-  getColumnCells: (columnId: string) => string[];
   onPreviewOrder: (ids: string[] | null) => void;
   onCommitOrder: (ids: string[]) => void;
 }
@@ -52,8 +44,8 @@ const SETTLE_FALLBACK_MS = 240;
 
 /**
  * Thresholded pointer drag-to-reorder for table column headers. Under the
- * threshold a pointer press stays a click (sort); past it, a solid column
- * panel follows the pointer while the owner previews the order live and
+ * threshold a pointer press stays a click (sort); past it, a title pill
+ * follows the pointer while the owner previews the order live and
  * commits once on drop through the config patch seam. Hit-testing runs on
  * slot geometry frozen at activation, so preview motion cannot oscillate
  * the target.
@@ -165,21 +157,13 @@ export function useColumnDrag(options: UseColumnDragOptions) {
           const label =
             latestRef.current.columns.find((column) => column.id === current.columnId)?.name ??
             current.columnId;
-          const cells = latestRef.current.getColumnCells(current.columnId);
-          const cellHeight = latestRef.current.cellHeight;
           setGhost({
             columnId: current.columnId,
             label,
-            cells,
             left: current.origin.left,
             top: current.origin.top,
             width: current.origin.width,
-            panelHeight: Math.min(
-              latestRef.current.getPanelHeight(current.origin.top),
-              current.origin.height + cells.length * cellHeight,
-            ),
-            headerHeight: current.origin.height,
-            cellHeight,
+            height: current.origin.height,
             dx: 0,
             phase: "tracking",
             settleLeft: null,

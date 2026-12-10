@@ -320,7 +320,6 @@ export function BaseTableGrid({
             virtualizer={virtualizer}
             columns={columns}
             gridTemplateColumns={gridTemplateColumns}
-            rowHeightPx={rowPx}
             sort={sort}
             onSortColumn={onSortColumn}
             onResizeColumn={onResizeColumn}

@@ -435,12 +435,12 @@ try {
     const ghost = document.querySelector('[data-column-drag-ghost="due"]');
     return Boolean(
       ghost &&
-        ghost.offsetHeight > 50 &&
+        ghost.offsetHeight >= 28 &&
         ghost.style.transform &&
-        (ghost.textContent ?? "").includes("2026-12-11"),
+        (ghost.textContent ?? "").trim() === "Due",
     );
   })()`);
-  check("solid column panel with real cells follows the pointer", ghostSeen, "ghost panel element");
+  check("title pill follows the pointer", ghostSeen, "ghost pill element");
   const shotColumnDrag = await captureWindow(api.cdp, outColumnDrag, 2);
   check("column drag capture written", shotColumnDrag.bytes > 10_000, outColumnDrag);
   console.log(`wrote ${shotColumnDrag.path} (${shotColumnDrag.bytes} B)`);
