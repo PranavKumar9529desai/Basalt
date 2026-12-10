@@ -44,6 +44,7 @@ export function SearchablePickerRow({
 
   return (
     <div
+      data-reflow-key={option.id}
       data-picker-active-index={activeIndex}
       onMouseEnter={() => onHighlight(index)}
       className={cn(

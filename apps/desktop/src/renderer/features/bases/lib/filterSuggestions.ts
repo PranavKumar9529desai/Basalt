@@ -3,7 +3,7 @@ import type { IconName } from "@workspace/ui/components/icons";
 import { dirname } from "@workspace/utils";
 import type { BaseCellValue, BaseResult } from "../types";
 import { formatCell } from "./formatCell";
-import { collectAvailableProperties, formatPropertyLabel } from "./table";
+import { collectAvailableProperties, formatPropertyLabel, propertyKind } from "./table";
 
 export interface FilterValueSuggestion {
   value: string;
@@ -165,7 +165,7 @@ export async function getFilterValueSuggestions(params: {
   } else if (
     FILE_PROPERTIES.has(property) ||
     FILE_OPERATORS.has(operator) ||
-    result?.property_kinds[property] === "link"
+    propertyKind(result, property) === "link"
   ) {
     candidates = await collectFiles(result, property, query);
   } else {

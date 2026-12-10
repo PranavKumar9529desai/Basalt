@@ -75,10 +75,13 @@ export function BasesView({ tab }: ViewProps) {
       />
 
       <BulkEditBar
-        selectedPaths={ctrl.activeSelectedPaths}
+        selectedRowKeys={ctrl.activeSelectedPaths}
+        rows={ctrl.visibleRows}
         columns={ctrl.columns}
-        disabled={ctrl.propertyMutation.isMutating}
-        onApply={ctrl.handleBatchMutate}
+        disabled={ctrl.propertyEditor.isMutating}
+        apply={ctrl.propertyEditor.apply}
+        optionsFor={ctrl.propertyEditor.options}
+        onNotice={ctrl.setNotice}
         onClearSelection={() => {
           ctrl.entrySelection.clear();
           ctrl.setTableSelectedPaths([]);
@@ -140,15 +143,17 @@ export function BasesView({ tab }: ViewProps) {
             isManualSort: ctrl.isManualSort,
             selectedPaths: ctrl.activeSelectedPaths,
             tableSelectedPaths: ctrl.tableSelectedPaths,
-            tagSuggestions: ctrl.tagSuggestions,
             groupByProp: ctrl.groupByProp,
             imageProperty: ctrl.imageProperty,
             refresh: ctrl.refresh,
             ensureRange: ctrl.ensureRange,
             openNote: ctrl.openNote,
+            openRow: ctrl.openRow,
             onRowClick: ctrl.onRowClick,
-            onMutateCell: ctrl.propertyMutation.mutateCell,
-            onBatchMutate: ctrl.handleBatchMutate,
+            previewColumnIds: ctrl.previewColumnIds,
+            onPreviewColumnOrder: ctrl.onPreviewColumnOrder,
+            onReorderColumns: ctrl.onReorderColumns,
+            editor: ctrl.propertyEditor,
             onToggleTableRowSelection: ctrl.handleToggleTableRowSelection,
             onDropToGroup: ctrl.handleDropToGroup,
             onSortChange: ctrl.handleSortChange,

@@ -1,9 +1,21 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installViewServices, type ViewServices } from "@workspace/views";
+import { deriveValueOptions } from "../lib/valueOptions";
 import type { BaseResult, BaseRow } from "../types";
 import { ListBody } from "./ListBody";
 import { sortBaseRows } from "./ListBody.helpers";
+
+function mockEditor(rows: BaseRow[]) {
+  const apply = vi.fn().mockResolvedValue({ applied: [], rejected: [] });
+  const mutate = vi.fn().mockResolvedValue(null);
+  return {
+    apply,
+    mutate,
+    options: (request: Omit<Parameters<typeof deriveValueOptions>[0], "rows">) =>
+      deriveValueOptions({ ...request, rows }),
+  };
+}
 
 const SAMPLE_ROWS: BaseRow[] = [
   {
@@ -483,7 +495,6 @@ describe("ListBody", () => {
   });
 
   it("supports inline PropertyCell editing in list rows without opening the row", async () => {
-    const onMutateCell = vi.fn().mockResolvedValue(undefined);
     const onOpenRow = vi.fn();
     const columns: BaseResult["columns"] = [
       { id: "file.name", name: "File name", kind: "text" },
@@ -500,12 +511,15 @@ describe("ListBody", () => {
       },
     ];
 
+    const editor = mockEditor(rows);
+    const apply = editor.apply;
+
     render(
       <ListBody
         rows={rows}
         columns={columns}
         onOpenRow={onOpenRow}
-        onMutateCell={onMutateCell}
+        editor={editor}
       />,
     );
 
@@ -517,10 +531,131 @@ describe("ListBody", () => {
     fireEvent.keyDown(input, { key: "Enter" });
 
     await waitFor(() => {
-      expect(onMutateCell).toHaveBeenCalledWith("notes/alpha.md", "status", {
-        op: "set",
+      expect(apply).toHaveBeenCalledWith({ propertyId: "status", rowKeys: ["notes/alpha.md"], edit: {
+        kind: "set",
         value: { type: "text", value: "archived" },
-      });
+      } });
+    });
+  });
+
+  it("makes list cells click-to-editable and suggests tags excluding present items", async () => {
+    const onOpenRow = vi.fn();
+    const columns: BaseResult["columns"] = [
+      { id: "file.name", name: "File name", kind: "text" },
+      { id: "file.tags", name: "Tags", kind: "list" },
+    ];
+    const rows: BaseRow[] = [
+      {
+        path: "notes/alpha.md",
+        cells: {
+          "file.name": { type: "text", value: "alpha" },
+          "file.tags": {
+            type: "list",
+            items: [
+              { type: "text", value: "work" },
+              { type: "text", value: "urgent" },
+            ],
+          },
+        },
+        group: null,
+      },
+      {
+        path: "notes/beta.md",
+        cells: {
+          "file.name": { type: "text", value: "beta" },
+          "file.tags": {
+            type: "list",
+            items: [
+              { type: "text", value: "home" },
+              { type: "text", value: "work" },
+            ],
+          },
+        },
+        group: null,
+      },
+    ];
+
+    const editor = mockEditor(rows);
+    const apply = editor.apply;
+
+    const { container } = render(
+      <ListBody
+        rows={rows}
+        columns={columns}
+        onOpenRow={onOpenRow}
+        editor={editor}
+      />,
+    );
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Edit Tags" })[0]!);
+    expect(onOpenRow).not.toHaveBeenCalled();
+
+    const input = screen.getByLabelText("Add to Tags") as HTMLInputElement;
+    const listId = input.getAttribute("list");
+    expect(listId).toBeTruthy();
+    const suggestions = [...container.querySelectorAll(`datalist#${listId} option`)].map(
+      (option) => option.getAttribute("value"),
+    );
+    expect(suggestions).toEqual(["home"]);
+
+    fireEvent.change(input, { target: { value: "home" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    await waitFor(() => {
+      expect(apply).toHaveBeenCalledWith({ propertyId: "file.tags", rowKeys: ["notes/alpha.md"], edit: {
+        kind: "add",
+        value: { type: "text", value: "home" },
+      } });
+    });
+  });
+
+  it("opens a closed canonical picker for task-row status in List", async () => {
+    const onOpenRow = vi.fn();
+    const columns: BaseResult["columns"] = [
+      { id: "file.name", name: "File name", kind: "text" },
+      { id: "status", name: "Status", kind: "text" },
+    ];
+    const rows: BaseRow[] = [
+      {
+        path: "notes/alpha.md",
+        row_id: "notes/alpha.md#1",
+        line_description: "Alpha",
+        cells: {
+          "file.name": { type: "text", value: "alpha" },
+          status: { type: "text", value: "todo" },
+        },
+        group: null,
+      },
+    ];
+
+    const editor = mockEditor(rows);
+    const apply = editor.apply;
+
+    render(
+      <ListBody
+        rows={rows}
+        columns={columns}
+        onOpenRow={onOpenRow}
+        editor={editor}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Status" }));
+    expect(onOpenRow).not.toHaveBeenCalled();
+    expect(screen.queryByRole("textbox", { name: "Edit Status" })).toBeNull();
+
+    expect(screen.getByRole("combobox", { name: "Edit Status" })).toHaveAttribute("aria-expanded", "true");
+    const done = await screen.findByRole("option", { name: "done" });
+    fireEvent.mouseMove(done);
+    fireEvent.pointerDown(done);
+    fireEvent.pointerUp(done);
+    fireEvent.click(done);
+
+    await waitFor(() => {
+      expect(apply).toHaveBeenCalledWith({ propertyId: "status", rowKeys: ["notes/alpha.md#1"], edit: {
+        kind: "set",
+        value: { type: "text", value: "done" },
+      } });
     });
   });
 });

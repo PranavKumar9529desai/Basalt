@@ -337,6 +337,30 @@ describe("useListReflow", () => {
     expect(settled[settled.length - 1]).toEqual({ translate: "0px 0px" });
   });
 
+  it("animates every element sharing a grouped key", () => {
+    // A table column repeats its key on the header and every body cell:
+    // measurement follows the first element, the beat moves them all.
+    const container = containerWith(["a", "a", "b", "b"]);
+    setPositions([["a", 0, 0], ["b", 100, 0]]);
+    const ref = { current: container };
+
+    const { rerender } = renderHook(({ keys }) => useListReflow(ref, keys), {
+      initialProps: { keys: ["a", "b"] },
+    });
+    expect(recorded).toEqual([]);
+
+    act(() => {
+      setPositions([["b", 0, 0], ["a", 100, 0]]);
+    });
+    rerender({ keys: ["b", "a"] });
+
+    expect(recorded).toHaveLength(4);
+    expect(recorded.filter((entry) => entry.element.dataset.reflowKey === "a")).toHaveLength(2);
+    expect(recorded.filter((entry) => entry.element.dataset.reflowKey === "b")).toHaveLength(2);
+    expect(framesFor("a")[0]).toEqual({ translate: "-100px 0px" });
+    expect(framesFor("b")[0]).toEqual({ translate: "100px 0px" });
+  });
+
   it("skips missing and zero-size rows", () => {
     const container = containerWith(["a", "b"]);
     setPositions([["a", 0, 0], ["b", 0, 20]]);

@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, RefObject } from "react";
-import { basename, isFolderUri, useEventListener } from "@workspace/utils";
+import { isFolderUri, useEventListener } from "@workspace/utils";
 import { useViewServices, type ViewProps } from "@workspace/views";
-import { collectTagSuggestions, computeGridTemplateColumns } from "../lib/formatCell";
+import { computeGridTemplateColumns } from "../lib/formatCell";
 import { notifyBasesBenchReady } from "../lib/benchHook";
-import type { NotePropertyMutation } from "../lib/commands";
+import { orderColumnsByIds } from "../lib/columnDrag";
 import { orderItemsByPaths } from "../lib/gridDrag";
 import { rowKey } from "../lib/rowIdentity";
 import { resolveManualPathOrder } from "../lib/table";
-import type { BaseControllerSource, BaseLayoutId, BaseRow } from "../types";
+import type { BaseCellValue, BaseControllerSource, BaseLayoutId, BaseRow } from "../types";
 import type { TableRowHeight } from "../components/BaseTableGrid";
 import { type BaseSort, sortBaseRows } from "../components/ListBody.helpers";
 import { useBaseTable } from "./useBaseTable";
@@ -16,7 +16,8 @@ import { useBaseConfigActions } from "./useBaseConfigActions";
 import { useFolderBaseActions } from "./useFolderBaseActions";
 import { useFolderEntrySelection } from "./useFolderEntrySelection";
 import { useNoteActions } from "./useNoteActions";
-import { usePropertyMutation } from "./usePropertyMutation";
+import { resolveGroupDrop } from "../components/KanbanBody";
+import { usePropertyEditor } from "./usePropertyEditor";
 
 const LOADING_SKELETON_DELAY_MS = 120;
 
@@ -70,7 +71,7 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
     [visibleRows],
   );
   const noteScope = useMemo(() => ({ tabId: tab.id, folderPaths }), [tab.id, folderPaths]);
-  const { openNote } = useNoteActions(noteScope);
+  const { openNote, openRow } = useNoteActions(noteScope);
   const [notice, setNotice] = useState<string | null>(null);
   const [dragAdoptionNotice, setDragAdoptionNotice] = useState<string | null>(null);
   const [layoutOverride, setLayoutOverride] = useState<BaseLayoutId | null>(null);
@@ -78,9 +79,10 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
   const [manualOrder, setManualOrder] = useState<string[] | null>(null);
   const [foldersFirstOverride, setFoldersFirstOverride] = useState<boolean | null>(null);
   const [columnSizeOverrides, setColumnSizeOverrides] = useState<Record<string, number>>({});
+  const [previewColumnIds, setPreviewColumnIds] = useState<string[] | null>(null);
   const [tableSelectedPaths, setTableSelectedPaths] = useState<string[]>([]);
 
-  const propertyMutation = usePropertyMutation({
+  const propertyEditor = usePropertyEditor({
     containerRef: sectionRef,
     rows: visibleRows,
     onRefresh: refresh,
@@ -143,7 +145,8 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
     setManualOrder(null);
     setFoldersFirstOverride(null);
     setColumnSizeOverrides({});
-    propertyMutation.resetHistory();
+    setPreviewColumnIds(null);
+    propertyEditor.resetHistory();
   }
 
   const columns = useMemo(() => result?.columns ?? [], [result]);
@@ -154,25 +157,37 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
     return raw as Record<string, number>;
   }, [viewData]);
 
+  // Live column-drag preview: template (and TableBody rendering) follow
+  // the preview order until the committed order catches up after drop.
+  const orderedColumns = useMemo(
+    () => orderColumnsByIds(columns, previewColumnIds),
+    [columns, previewColumnIds],
+  );
+  useEffect(() => {
+    if (!previewColumnIds) return;
+    const caughtUp =
+      previewColumnIds.join("\u0000") === columns.map((column) => column.id).join("\u0000");
+    if (caughtUp) setPreviewColumnIds(null);
+  }, [columns, previewColumnIds]);
+
+  const handleReorderColumns = useCallback(
+    (ids: string[]) => {
+      if (ids.join("\u0000") === columns.map((column) => column.id).join("\u0000")) return;
+      void patch({ order: ids }).catch((err: unknown) => setNotice(String(err)));
+    },
+    [columns, patch],
+  );
+
   const gridTemplateColumns = useMemo(
     () =>
-      computeGridTemplateColumns(columns, {
+      computeGridTemplateColumns(orderedColumns, {
         ...persistedColumnSizes,
         ...columnSizeOverrides,
       }),
-    [columns, columnSizeOverrides, persistedColumnSizes],
+    [orderedColumns, columnSizeOverrides, persistedColumnSizes],
   );
 
-  const tagSuggestions = useMemo(() => collectTagSuggestions(visibleRows), [visibleRows]);
-
-  const onRowClick = (row: BaseRow, event?: ReactMouseEvent) => openNote(row.path, event);
-
-  const handleBatchMutate = useCallback(
-    async (mutations: NotePropertyMutation[]) => {
-      await propertyMutation.mutate(mutations);
-    },
-    [propertyMutation],
-  );
+  const onRowClick = (row: BaseRow, event?: ReactMouseEvent) => openRow(row, event);
 
   const handleToggleTableRowSelection = useCallback(
     (key: string, shiftKey: boolean) => {
@@ -195,9 +210,26 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
 
   const groupByProp = result?.view_state.group_by?.property ?? null;
   const handleDropToGroup = useCallback(
-    (rowPath: string, groupKey: string) =>
-      propertyMutation.dropToGroup(groupByProp, rowPath, groupKey, folderActions.moveToFolder),
-    [folderActions.moveToFolder, groupByProp, propertyMutation],
+    (rowId: string, groupValue: BaseCellValue | null) => {
+      const action = resolveGroupDrop(groupByProp, rowId, groupValue);
+      if (!action) return;
+      if (action.kind === "notice") {
+        setNotice(action.message);
+        return;
+      }
+      if (action.kind === "move-to-folder") {
+        void folderActions
+          .moveToFolder(action.path, action.folderValue)
+          .catch((err: unknown) => setNotice(String(err)));
+        return;
+      }
+      void propertyEditor.apply({
+        propertyId: action.propertyId,
+        rowKeys: [action.rowId],
+        edit: action.edit,
+      });
+    },
+    [folderActions, groupByProp, propertyEditor],
   );
 
   const handleResizeColumn = useCallback(
@@ -248,13 +280,13 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
     if (switchingToManual && !nextManualPaths) {
       nextManualPaths = result?.manual_order?.length
         ? resolveManualPathOrder(visibleRows, result.manual_order)
-        : displayRows.map((row) => row.path);
+        : displayRows.map((row) => rowKey(row));
       setManualOrder(nextManualPaths);
     }
     if (isVirtualFolder) {
       setVirtualSort(nextSort);
       const patchPayload = switchingToManual
-        ? { sort: nextSort, manual_order: (nextManualPaths ?? []).map(basename) }
+        ? { sort: nextSort, manual_order: nextManualPaths ?? [] }
         : { sort: nextSort };
       void folderActions
         .patchFolderBase(patchPayload)
@@ -279,18 +311,17 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
   const handleManualReorder = (nextPaths: string[]) => {
     setManualOrder(nextPaths);
     if (!isVirtualFolder) return;
-    const childNames = nextPaths.map(basename);
     if (!isManualSort) {
       const manualSort: BaseSort[] = [{ property: "manual", direction: "asc" }];
       setVirtualSort(manualSort);
       setDragAdoptionNotice("Switched sort to Manual order to preserve your card arrangement.");
       void folderActions
-        .patchFolderBase({ sort: manualSort, manual_order: childNames })
+        .patchFolderBase({ sort: manualSort, manual_order: nextPaths })
         .catch((err: unknown) => setNotice(String(err)));
       return;
     }
     void folderActions
-      .patchFolderBase({ manual_order: childNames })
+      .patchFolderBase({ manual_order: nextPaths })
       .catch((err: unknown) => setNotice(String(err)));
   };
 
@@ -346,6 +377,7 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
     displayRows,
     folderPaths,
     openNote,
+    openRow,
     notice,
     setNotice,
     dragAdoptionNotice,
@@ -364,13 +396,14 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
     columns,
     viewData,
     gridTemplateColumns,
-    tagSuggestions,
+    previewColumnIds,
+    onPreviewColumnOrder: setPreviewColumnIds,
+    onReorderColumns: handleReorderColumns,
     groupByProp,
     imageProperty,
     rowHeight,
-    propertyMutation,
+    propertyEditor,
     onRowClick,
-    handleBatchMutate,
     handleToggleTableRowSelection,
     handleDropToGroup,
     handleResizeColumn,

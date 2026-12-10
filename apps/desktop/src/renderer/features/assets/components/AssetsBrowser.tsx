@@ -115,16 +115,21 @@ export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
         </div>
       </div>
 
-      <Tabs value={filter} onValueChange={(v) => setFilter(v as AssetFilter)}>
+      <Tabs
+        value={filter}
+        onValueChange={(v) => {
+          if (v !== null) setFilter(v);
+        }}
+      >
         <TabsList
           variant="line"
-          className="h-7 w-full shrink-0 justify-start gap-3 overflow-x-auto rounded-none border-b border-[var(--sat-layout-border)] px-2 group-data-horizontal/tabs:h-7"
+          className="h-7 w-full shrink-0 justify-start gap-3 overflow-x-auto rounded-none border-b border-[var(--sat-layout-border)] px-2 group-data-[orientation=horizontal]/tabs:h-7"
         >
           {FILTER_TABS.map((tab) => (
             <TabsTrigger
               key={tab.key}
               value={tab.key}
-              className="h-7 flex-none rounded-none border-x-0 border-t-0 border-b-2 border-transparent px-0 sat-type-compact font-normal text-[var(--sat-text-muted)] data-active:font-medium data-active:text-[var(--sat-text-primary)]"
+              className="h-7 flex-none rounded-none border-x-0 border-t-0 border-b-2 border-transparent px-0 sat-type-compact font-normal text-[var(--sat-text-muted)] data-[selected]:font-medium data-[selected]:text-[var(--sat-text-primary)]"
               style={
                 filter === tab.key
                   ? { borderBottomColor: "var(--sat-accent-primary)" }

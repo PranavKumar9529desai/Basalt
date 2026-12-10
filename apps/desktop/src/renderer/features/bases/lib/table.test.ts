@@ -1,13 +1,27 @@
 import { describe, expect, it } from "vitest";
+import type { BaseResult, BaseRow } from "../types";
 import {
-  BUILTIN_FILE_PROPERTIES,
+  catalogPickerOptions,
+  collectAvailableProperties,
   compileFilterRule,
-  groupKeyScalar,
+  formatPropertyLabel,
   operatorsForKind,
   parseFilterValue,
+  propertyKind,
+  resolveManualPathOrder,
   serializeFilterGroup,
   validateFilterExpression,
 } from "./table";
+
+function manualRow(path: string, rowId?: string): BaseRow {
+  return {
+    path,
+    ...(rowId ? { row_id: rowId } : {}),
+    cells: {},
+    group: null,
+    is_folder: false,
+  } as BaseRow;
+}
 
 describe("compileFilterRule", () => {
   it("compiles comparisons and contains", () => {
@@ -30,24 +44,50 @@ describe("compileFilterRule", () => {
   });
 });
 
-describe("BUILTIN_FILE_PROPERTIES", () => {
-  it("exposes all 14 Obsidian 1.15.0 file.* properties", () => {
-    expect(BUILTIN_FILE_PROPERTIES).toHaveLength(14);
-    const ids = BUILTIN_FILE_PROPERTIES.map((prop) => prop.id);
-    expect(ids).toContain("file.file");
-    expect(ids).toContain("file.name");
-    expect(ids).toContain("file.basename");
-    expect(ids).toContain("file.fullname");
-    expect(ids).toContain("file.path");
-    expect(ids).toContain("file.folder");
-    expect(ids).toContain("file.ext");
-    expect(ids).toContain("file.ctime");
-    expect(ids).toContain("file.mtime");
-    expect(ids).toContain("file.size");
-    expect(ids).toContain("file.links");
-    expect(ids).toContain("file.backlinks");
-    expect(ids).toContain("file.embeds");
-    expect(ids).toContain("file.tags");
+describe("property catalog helpers", () => {
+  const result = {
+    properties: [
+      { id: "description", label: "Task", kind: "text", group: "task", icon: "list-todo", editable: true, identity: true, origin: "builtin" },
+      { id: "due", label: "Due", kind: "date", group: "task", icon: "calendar", editable: true, identity: false, origin: "builtin" },
+      { id: "completed", label: "Done", kind: "bool", group: "task", icon: "check", editable: true, identity: false, origin: "builtin" },
+      { id: "line", label: "Line", kind: "number", group: "advanced", icon: "hash", editable: false, identity: false, origin: "builtin" },
+    ],
+    columns: [{ id: "description", name: "Task", kind: "text" }],
+  } as BaseResult;
+
+  it("collects available properties in catalog order", () => {
+    expect(collectAvailableProperties(result)).toEqual([
+      "description",
+      "due",
+      "completed",
+      "line",
+    ]);
+  });
+
+  it("labels from descriptors first, then formula and humanised fallbacks", () => {
+    expect(formatPropertyLabel("completed", result)).toBe("Done");
+    expect(formatPropertyLabel("formula.score", result)).toBe("score");
+    expect(formatPropertyLabel("customField", result)).toBe("Custom field");
+  });
+
+  it("reads kinds from descriptors", () => {
+    expect(propertyKind(result, "due")).toBe("date");
+    expect(propertyKind(result, "completed")).toBe("bool");
+    expect(propertyKind(result, "missing")).toBeUndefined();
+  });
+
+  it("builds prioritized flat picker options with resolvable icons", () => {
+    const options = catalogPickerOptions(result);
+    // Catalog order is the priority order: task fields first on a tasks
+    // source, read-only internals last — no grouping headers.
+    expect(options.map((option) => option.id)).toEqual([
+      "description",
+      "due",
+      "completed",
+      "line",
+    ]);
+    expect(options[0]).toMatchObject({ id: "description", label: "Task" });
+    expect(options.find((option) => option.id === "due")?.icon).toBeDefined();
   });
 });
 
@@ -97,20 +137,44 @@ describe("operatorsForKind", () => {
   });
 });
 
+describe("resolveManualPathOrder", () => {
+  it("preserves a persisted row-key order over a nested folder when switching to Manual", () => {
+    const rows = [
+      manualRow("projects/alpha.md"),
+      manualRow("projects/beta.md"),
+      manualRow("projects/sub"),
+    ];
+    expect(
+      resolveManualPathOrder(rows, [
+        "projects/beta.md",
+        "projects/sub",
+        "projects/alpha.md",
+      ]),
+    ).toEqual(["projects/beta.md", "projects/sub", "projects/alpha.md"]);
+  });
+
+  it("matches task row keys directly and drops legacy child-name entries", () => {
+    const rows = [
+      manualRow("notes/a.md", "notes/a.md#5"),
+      manualRow("notes/a.md", "notes/a.md#3"),
+      manualRow("notes/b.md"),
+    ];
+    expect(
+      resolveManualPathOrder(rows, ["notes/b.md", "notes/a.md#5"]),
+    ).toEqual(["notes/b.md", "notes/a.md#5", "notes/a.md#3"]);
+    expect(resolveManualPathOrder(rows, ["b.md", "a.md"])).toEqual([
+      "notes/a.md#5",
+      "notes/a.md#3",
+      "notes/b.md",
+    ]);
+  });
+});
+
 describe("validateFilterExpression", () => {
   it("flags empty and unbalanced expressions", () => {
     expect(validateFilterExpression("")).not.toBeNull();
     expect(validateFilterExpression('status == "done')).not.toBeNull();
     expect(validateFilterExpression("(a == 1")).not.toBeNull();
     expect(validateFilterExpression('status == "done"')).toBeNull();
-  });
-});
-
-describe("groupKeyScalar", () => {
-  it("keeps group keys as plain scalars", () => {
-    expect(groupKeyScalar({ type: "text", value: "done" })).toBe("done");
-    expect(groupKeyScalar({ type: "number", value: 3 })).toBe(3);
-    expect(groupKeyScalar({ type: "null" })).toBeNull();
-    expect(groupKeyScalar({ type: "list", items: [] })).toBeUndefined();
   });
 });

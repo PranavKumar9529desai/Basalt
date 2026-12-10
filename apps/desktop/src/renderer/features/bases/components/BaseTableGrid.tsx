@@ -7,8 +7,14 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from "@workspace/ui/components/ui/context-menu";
-import { useBaseTableKeyboard, type CellCoord } from "../hooks/useBaseTableKeyboard";
-import type { NotePropertyMutation, PropertyMutationOp } from "../lib/commands";
+import {
+  adjacentRowIndex,
+  useBaseTableKeyboard,
+  type CellCoord,
+} from "../hooks/useBaseTableKeyboard";
+import { cycleStatus } from "@workspace/editor/task-signifier-schema";
+import type { PropertyEditorActions } from "../hooks/usePropertyEditor";
+import type { NotePropertyMutation } from "../lib/commands";
 import {
   formatCell,
   isMutableProperty,
@@ -18,7 +24,8 @@ import {
 import { groupedBaseRows } from "../lib/groupedItems";
 import { rowKey } from "../lib/rowIdentity";
 import { isEditableNotePath } from "../lib/table";
-import type { BaseResult, BaseRow } from "../types";
+import { expectedLineForRow } from "../lib/valueOptions";
+import type { BaseCellValue, BaseResult, BaseRow } from "../types";
 import type { BaseSort } from "./ListBody.helpers";
 import { TableBody, normalizeCellRange } from "./TableBody";
 
@@ -42,15 +49,16 @@ interface BaseTableGridProps {
   sort?: BaseSort[];
   onSortColumn?: (columnId: string, nextSort: BaseSort[]) => void;
   onResizeColumn?: (columnId: string, width: number) => void;
+  previewColumnIds?: string[] | null;
+  onPreviewColumnOrder?: (ids: string[] | null) => void;
+  onReorderColumns?: (ids: string[]) => void;
   onRowClick: (row: BaseRow, event?: ReactMouseEvent) => void;
   onOpenPath?: (path: string, event?: ReactMouseEvent) => void;
-  onMutateCell?: (rowId: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
-  onBatchMutate?: (mutations: NotePropertyMutation[]) => Promise<void>;
+  editor?: Pick<PropertyEditorActions, "apply" | "mutate" | "options">;
   onVisibleRangeChange?: (startIndex: number, endIndex: number) => void;
   selectedPaths?: readonly string[];
   onToggleRowSelection?: (path: string, shiftKey: boolean) => void;
-  tagSuggestions?: readonly string[];
-  onDropToGroup?: (rowId: string, groupKey: string) => void;
+  onDropToGroup?: (rowId: string, groupValue: BaseCellValue | null) => void;
   onRefresh: () => Promise<void>;
 }
 
@@ -64,14 +72,15 @@ export function BaseTableGrid({
   sort = [],
   onSortColumn,
   onResizeColumn,
+  previewColumnIds,
+  onPreviewColumnOrder,
+  onReorderColumns,
   onRowClick,
   onOpenPath,
-  onMutateCell,
-  onBatchMutate,
+  editor,
   onVisibleRangeChange,
   selectedPaths = [],
   onToggleRowSelection,
-  tagSuggestions = [],
   onDropToGroup,
   onRefresh,
 }: BaseTableGridProps) {
@@ -141,7 +150,7 @@ export function BaseTableGrid({
   }, [anchorCell, columns, focusCell, groupedItems]);
 
   const handlePasteRange = useCallback(async () => {
-    if (!onBatchMutate) return;
+    if (!editor) return;
     const range = normalizeCellRange(anchorCell, focusCell);
     if (!range) return;
     let clipText = "";
@@ -172,13 +181,10 @@ export function BaseTableGrid({
           ? matrix[0]![0]!
           : (matrix[rowOffset % matrix.length]?.[(c - range.minCol) % matrix[0]!.length] ?? "");
         const propType = resolvePropertyType(col.kind, item.row.cells[col.id]);
-        const description = item.row.cells.description;
         mutations.push({
           path: item.row.path,
           rowId: rowKey(item.row),
-          expectedLine:
-            item.row.line_description ??
-            (description?.type === "text" ? description.value : undefined),
+          expectedLine: expectedLineForRow(rows, rowKey(item.row)),
           property: col.id,
           op: { op: "set", value: parsePropertyInput(propType, raw) },
         });
@@ -186,12 +192,12 @@ export function BaseTableGrid({
       rowOffset++;
     }
     if (mutations.length > 0) {
-      await onBatchMutate(mutations);
+      await editor.mutate(mutations);
     }
-  }, [anchorCell, columns, focusCell, groupedItems, onBatchMutate]);
+  }, [anchorCell, columns, editor, focusCell, groupedItems, rows]);
 
   const handleClearRange = useCallback(async () => {
-    if (!onBatchMutate) return;
+    if (!editor) return;
     const range = normalizeCellRange(anchorCell, focusCell);
     if (!range) return;
     const mutations: NotePropertyMutation[] = [];
@@ -203,38 +209,75 @@ export function BaseTableGrid({
         if (!col || !isMutableProperty(col.id) || !isEditableNotePath(item.row.path)) {
           continue;
         }
-        const description = item.row.cells.description;
         mutations.push({
           path: item.row.path,
           rowId: rowKey(item.row),
-          expectedLine:
-            item.row.line_description ??
-            (description?.type === "text" ? description.value : undefined),
+          expectedLine: expectedLineForRow(rows, rowKey(item.row)),
           property: col.id,
           op: { op: "clear" },
         });
       }
     }
     if (mutations.length > 0) {
-      await onBatchMutate(mutations);
+      await editor.mutate(mutations);
     }
-  }, [anchorCell, columns, focusCell, groupedItems, onBatchMutate]);
+  }, [anchorCell, columns, editor, focusCell, groupedItems, rows]);
 
   const handleToggleCheckboxCell = useCallback(
     (coord: CellCoord) => {
-      if (!onMutateCell || !canEditCoord(coord)) return;
+      if (!editor || !canEditCoord(coord)) return;
       const item = groupedItems[coord.rowIndex];
       const col = columns[coord.colIndex];
       if (!item || item.kind !== "row" || !col) return;
       const current = item.row.cells[col.id];
       if (resolvePropertyType(col.kind, current) !== "checkbox") return;
       const checked = current?.type === "checkbox" ? current.value : false;
-      void onMutateCell(rowKey(item.row), col.id, {
-        op: "set",
-        value: { type: "checkbox", value: !checked },
+      void editor.apply({
+        propertyId: col.id,
+        rowKeys: [rowKey(item.row)],
+        edit: { kind: "set", value: { type: "checkbox", value: !checked } },
       });
     },
-    [canEditCoord, columns, groupedItems, onMutateCell],
+    [canEditCoord, columns, editor, groupedItems],
+  );
+
+  const handleCycleStatusCell = useCallback(
+    (coord: CellCoord) => {
+      if (!editor || !canEditCoord(coord)) return;
+      const item = groupedItems[coord.rowIndex];
+      const col = columns[coord.colIndex];
+      if (!item || item.kind !== "row" || !col || col.id !== "status") return;
+      if (rowKey(item.row) === item.row.path) return;
+      void editor.apply({
+        propertyId: col.id,
+        rowKeys: [rowKey(item.row)],
+        edit: {
+          kind: "set",
+          value: {
+            type: "text",
+            value: cycleStatus(formatCell(item.row.cells[col.id])),
+          },
+        },
+      });
+    },
+    [canEditCoord, columns, editor, groupedItems],
+  );
+
+  const handleTabMove = useCallback(
+    (direction: 1 | -1) => {
+      if (!editingCell) return;
+      const nextRow = adjacentRowIndex(groupedItems, editingCell.rowIndex, direction);
+      if (nextRow === editingCell.rowIndex) {
+        setEditingCell(null);
+        return;
+      }
+      const coord: CellCoord = { rowIndex: nextRow, colIndex: editingCell.colIndex };
+      setAnchorCell(coord);
+      setFocusCell(coord);
+      setEditingCell(canEditCoord(coord) ? coord : null);
+      virtualizer.scrollToIndex(nextRow, { align: "auto" });
+    },
+    [canEditCoord, editingCell, groupedItems, virtualizer],
   );
 
   const handleKeyDown = useBaseTableKeyboard({
@@ -251,6 +294,7 @@ export function BaseTableGrid({
       if (canEditCoord(coord)) setEditingCell(coord);
     },
     onToggleCheckboxCell: handleToggleCheckboxCell,
+    onCycleStatusCell: handleCycleStatusCell,
     onOpenRow: (row) => onRowClick(row),
     onCopyRange: handleCopyRange,
     onPasteRange: () => void handlePasteRange(),
@@ -279,6 +323,9 @@ export function BaseTableGrid({
             sort={sort}
             onSortColumn={onSortColumn}
             onResizeColumn={onResizeColumn}
+            previewColumnIds={previewColumnIds}
+            onPreviewColumnOrder={onPreviewColumnOrder}
+            onReorderColumns={onReorderColumns}
             onRowClick={onRowClick}
             onOpenPath={onOpenPath ?? ((path, event) => onRowClick({ path, cells: {}, group: null }, event))}
             onCellClick={(_row, _col, rowIndex, colIndex, event) => {
@@ -299,14 +346,14 @@ export function BaseTableGrid({
                 setEditingCell(coord);
               }
             }}
-            onMutateCell={onMutateCell}
+            editor={editor}
             onCancelEdit={() => setEditingCell(null)}
             anchorCell={anchorCell}
             focusCell={focusCell}
             editingCell={editingCell}
             selectedPaths={selectedPaths}
             onToggleRowSelection={onToggleRowSelection}
-            tagSuggestions={tagSuggestions}
+            onTabMove={handleTabMove}
             onDropToGroup={onDropToGroup}
           />
         </div>
@@ -327,7 +374,7 @@ export function BaseTableGrid({
           Copy selected cells
         </ContextMenuItem>
         <ContextMenuItem
-          disabled={!focusCell || !onBatchMutate}
+          disabled={!focusCell || !editor}
           onClick={() => void handleClearRange()}
         >
           Clear selected cells

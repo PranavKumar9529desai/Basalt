@@ -255,7 +255,7 @@ describe("basalt/no-app-context", () => {
 
   it("allows an allowlisted local context", () => {
     const reported = run(
-      "/home/user/Basalt/apps/desktop/src/renderer/app-shell/ThemeProvider.tsx",
+      "/home/user/Basalt/apps/desktop/src/renderer/features/tabs/lib/dockTabContext.ts",
     );
     expect(reported).toHaveLength(0);
   });
@@ -369,6 +369,229 @@ describe("basalt/no-mirror-store-fields", () => {
       "/home/user/Basalt/apps/desktop/src/renderer/features/vault/store/index.ts",
       "expandedFolders",
     );
+    expect(reported).toHaveLength(0);
+  });
+});
+
+describe("basalt/no-ui-sdk-imports-in-apps", () => {
+  const rule = plugin.rules["no-ui-sdk-imports-in-apps"];
+  const RENDERER = "/home/user/Basalt/apps/desktop/src/renderer/features/x.ts";
+
+  const literal = (value) => ({ type: "Literal", value });
+  const template = (cooked) => ({
+    type: "TemplateLiteral",
+    expressions: [],
+    quasis: [{ type: "TemplateElement", value: { cooked, raw: cooked } }],
+  });
+
+  const run = (handler, node, filename = RENDERER) => {
+    const reported = [];
+    const context = {
+      filename,
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners[handler]?.(node);
+    return reported;
+  };
+
+  it("reports a static @ui-sdk import in the renderer", () => {
+    const reported = run("ImportDeclaration", { source: literal("@ui-sdk/react") });
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("Direct @ui-sdk/react import in apps/");
+    expect(reported[0].message).toContain("@workspace/ui");
+  });
+
+  it("reports a subpath import in the renderer", () => {
+    const reported = run("ImportDeclaration", {
+      source: literal("@ui-sdk/react/button"),
+    });
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("Direct @ui-sdk/react import in apps/");
+  });
+
+  it("reports an export-from in the renderer", () => {
+    const reported = run("ExportNamedDeclaration", { source: literal("@ui-sdk/core") });
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("Direct @ui-sdk/core import in apps/");
+  });
+
+  it("reports a dynamic import() in the renderer", () => {
+    const reported = run("ImportExpression", { source: literal("@ui-sdk/react") });
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("Direct @ui-sdk/react import in apps/");
+  });
+
+  it("reports a template-literal dynamic import() in the renderer", () => {
+    const reported = run("ImportExpression", { source: template("@ui-sdk/react") });
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("Direct @ui-sdk/react import in apps/");
+  });
+
+  it("reports an interpolated template import() in the renderer", () => {
+    const reported = run("ImportExpression", {
+      source: {
+        type: "TemplateLiteral",
+        expressions: [{ type: "Identifier", name: "x" }],
+        quasis: [
+          { type: "TemplateElement", value: { cooked: "@ui-sdk/react/", raw: "@ui-sdk/react/" } },
+          { type: "TemplateElement", value: { cooked: "", raw: "" } },
+        ],
+      },
+    });
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("Direct @ui-sdk/react import in apps/");
+  });
+
+  it("reports a bare @ui-sdk import in the renderer", () => {
+    const reported = run("ImportDeclaration", { source: literal("@ui-sdk") });
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("Direct @ui-sdk import in apps/");
+  });
+
+  it("ignores @ui-sdkfoo, a different package", () => {
+    const reported = run("ImportDeclaration", { source: literal("@ui-sdkfoo") });
+    expect(reported).toHaveLength(0);
+  });
+
+  it("ignores a local export with a null source", () => {
+    const reported = run("ExportNamedDeclaration", { source: null });
+    expect(reported).toHaveLength(0);
+  });
+
+  it("reports require() in the renderer", () => {
+    const reported = run("CallExpression", {
+      callee: { type: "Identifier", name: "require" },
+      arguments: [literal("@ui-sdk/react")],
+    });
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("Direct @ui-sdk/react import in apps/");
+  });
+
+  it("reports a TS import type in the renderer", () => {
+    const reported = run("TSImportType", { parameter: literal("@ui-sdk/react") });
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("Direct @ui-sdk/react import in apps/");
+  });
+
+  it("reports a legacy @base-ui import in the renderer", () => {
+    const reported = run("ImportDeclaration", {
+      source: literal("@base-ui/react/button"),
+    });
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("Direct @base-ui/react import in apps/");
+  });
+
+  it("reports a @radix-ui import in the renderer", () => {
+    const reported = run("ImportDeclaration", {
+      source: literal("@radix-ui/react-scroll-area"),
+    });
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain(
+      "Direct @radix-ui/react-scroll-area import in apps/",
+    );
+  });
+
+  it("reports a react-day-picker import in the renderer", () => {
+    const reported = run("ImportDeclaration", {
+      source: literal("react-day-picker"),
+    });
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain(
+      "Direct react-day-picker import in apps/",
+    );
+  });
+
+  it("reports a react-day-picker subpath import in the renderer", () => {
+    const reported = run("ImportDeclaration", {
+      source: literal("react-day-picker/day-picker"),
+    });
+    expect(reported).toHaveLength(1);
+  });
+
+  it("reports a direct primitive import anywhere under apps/desktop/src", () => {
+    const reported = run(
+      "ImportDeclaration",
+      { source: literal("@ui-sdk/react") },
+      "/home/user/Basalt/apps/desktop/src/main/boot.ts",
+    );
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("Direct @ui-sdk/react import in apps/");
+  });
+
+  it("reports a @base-ui import in packages/ui outside the adapters", () => {
+    const reported = run(
+      "ImportDeclaration",
+      { source: literal("@base-ui/react/button") },
+      "/home/user/Basalt/packages/ui/src/lib/utils.ts",
+    );
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain(
+      "Direct @base-ui/react import in packages/ui outside the adapters.",
+    );
+  });
+
+  it("reports a @radix-ui import in packages/ui outside the adapters", () => {
+    const reported = run(
+      "ImportDeclaration",
+      { source: literal("@radix-ui/react-tabs") },
+      "/home/user/Basalt/packages/ui/src/components/brand/Brand.tsx",
+    );
+    expect(reported).toHaveLength(1);
+  });
+
+  it("reports a react-day-picker import in packages/ui outside the adapters", () => {
+    const reported = run(
+      "ImportDeclaration",
+      { source: literal("react-day-picker") },
+      "/home/user/Basalt/packages/ui/src/lib/utils.ts",
+    );
+    expect(reported).toHaveLength(1);
+  });
+
+  it("reports a @ui-sdk import in packages/ui outside the adapters", () => {
+    const reported = run(
+      "ImportDeclaration",
+      { source: literal("@ui-sdk/react/button") },
+      "/home/user/Basalt/packages/ui/src/lib/utils.ts",
+    );
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain(
+      "Direct @ui-sdk/react import in packages/ui outside the adapters.",
+    );
+    expect(reported[0].message).toContain("packages/ui/src/components/ui/");
+  });
+
+  it("reports a @ui-sdk import in a packages/ui non-ui component folder", () => {
+    const reported = run(
+      "ImportDeclaration",
+      { source: literal("@ui-sdk/core") },
+      "/home/user/Basalt/packages/ui/src/components/brand/Brand.tsx",
+    );
+    expect(reported).toHaveLength(1);
+  });
+
+  it("exempts packages/ui adapter modules, the seam itself", () => {
+    const context = {
+      filename: "/home/user/Basalt/packages/ui/src/components/ui/button.tsx",
+      report: () => {},
+    };
+    expect(rule.create(context)).toEqual({});
+  });
+
+  it("allows @ui-sdk imports inside a packages/ui adapter module", () => {
+    const reported = run(
+      "ImportDeclaration",
+      { source: literal("@ui-sdk/react/button") },
+      "/home/user/Basalt/packages/ui/src/components/ui/button.tsx",
+    );
+    expect(reported).toHaveLength(0);
+  });
+
+  it("ignores @workspace/ui imports in the renderer", () => {
+    const reported = run("ImportDeclaration", {
+      source: literal("@workspace/ui/components/ui/button"),
+    });
     expect(reported).toHaveLength(0);
   });
 });

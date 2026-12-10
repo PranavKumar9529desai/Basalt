@@ -2,8 +2,9 @@
 //!
 //! One row per customized folder keyed by normalized canonical folder path
 //! (empty string `""` for vault root `folder://`), storing optional
-//! `view_type`, `sort`, `folders_first`, and `manual_order` (immediate child
-//! names).
+//! `view_type`, `sort`, `folders_first`, and `manual_order` as row keys
+//! (vault paths; legacy child-name entries are migrated to row keys on read
+//! by `basalt-bases` and persisted back through this module).
 
 use std::collections::{HashMap, HashSet};
 
@@ -54,24 +55,22 @@ impl FolderBaseStatePatch {
             state.folders_first = *folders_first;
         }
         if let Some(manual_order) = &self.manual_order {
-            state.manual_order = manual_order.as_ref().map(|items| dedup_child_names(items));
+            state.manual_order = manual_order.as_ref().map(|items| dedup_row_keys(items));
         }
     }
 }
 
-fn dedup_child_names(items: &[String]) -> Vec<String> {
+/// Normalize and deduplicate persisted manual-order row keys, preserving
+/// order. Entries are vault-relative row keys (paths, or path-and-line for
+/// task rows); legacy child names pass through untouched and are migrated
+/// to row keys on read.
+fn dedup_row_keys(items: &[String]) -> Vec<String> {
     let mut seen = HashSet::with_capacity(items.len());
     let mut out = Vec::with_capacity(items.len());
     for raw in items {
-        let name = raw
-            .replace('\\', "/")
-            .rsplit('/')
-            .next()
-            .unwrap_or("")
-            .trim()
-            .to_string();
-        if !name.is_empty() && name != "." && name != ".." && seen.insert(name.clone()) {
-            out.push(name);
+        let key = raw.replace('\\', "/").trim_matches('/').trim().to_string();
+        if !key.is_empty() && key != "." && key != ".." && seen.insert(key.clone()) {
+            out.push(key);
         }
     }
     out
@@ -138,33 +137,53 @@ fn update_parent_manual_order(
     Ok(())
 }
 
-fn replace_in_manual_order(order: &mut Vec<String>, old_name: &str, new_name: &str) -> bool {
+fn replace_in_manual_order(order: &mut Vec<String>, old_key: &str, new_key: &str) -> bool {
     let mut changed = false;
     for entry in order.iter_mut() {
-        if entry == old_name {
-            *entry = new_name.to_string();
+        if entry == old_key {
+            *entry = new_key.to_string();
             changed = true;
         }
     }
     if changed {
-        let deduped = dedup_child_names(order);
+        let deduped = dedup_row_keys(order);
         *order = deduped;
     }
     changed
 }
 
-fn remove_from_manual_order(order: &mut Vec<String>, name: &str) -> bool {
+fn remove_from_manual_order(order: &mut Vec<String>, key: &str) -> bool {
     let prev_len = order.len();
-    order.retain(|entry| entry != name);
+    order.retain(|entry| entry != key);
     order.len() != prev_len
 }
 
-fn append_to_manual_order(order: &mut Vec<String>, name: &str) -> bool {
-    if order.iter().any(|entry| entry == name) {
+fn append_to_manual_order(order: &mut Vec<String>, key: &str) -> bool {
+    if order.iter().any(|entry| entry == key) {
         return false;
     }
-    order.push(name.to_string());
+    order.push(key.to_string());
     true
+}
+
+/// Rewrite `manual_order` row keys under `old_prefix` (`"<old>/"`) to the new
+/// folder path inside a serialized [`FolderBaseState`]. Returns `None` when
+/// the bytes are not a decodable state or nothing changed.
+fn rewrite_manual_order_prefix(bytes: &[u8], old_prefix: &str, new_key: &str) -> Option<Vec<u8>> {
+    let mut state: FolderBaseState = serde_json::from_slice(bytes).ok()?;
+    let order = state.manual_order.as_mut()?;
+    let mut changed = false;
+    for entry in order.iter_mut() {
+        if let Some(rest) = entry.strip_prefix(old_prefix) {
+            *entry = format!("{new_key}/{rest}");
+            changed = true;
+        }
+    }
+    if changed {
+        serde_json::to_vec(&state).ok()
+    } else {
+        None
+    }
 }
 
 fn storage_err<E: std::fmt::Display>(error: E) -> WorkspaceDbError {
@@ -308,24 +327,29 @@ impl WorkspaceDb {
                     } else {
                         format!("{new_key}/{}", &ks[prefix.len()..])
                     };
+                    // Row-key manual-order entries inside moved states point
+                    // at the old prefix; rewrite them so arrangements survive
+                    // the folder rename.
+                    let bytes =
+                        rewrite_manual_order_prefix(&bytes, &prefix, &new_key).unwrap_or(bytes);
                     table
                         .insert(target.as_str(), bytes.as_slice())
                         .map_err(storage_err)?;
                 }
             }
 
-            let (old_parent, old_name) = split_parent_child(&old_key);
-            let (new_parent, new_name) = split_parent_child(&new_key);
+            let (old_parent, _) = split_parent_child(&old_key);
+            let (new_parent, _) = split_parent_child(&new_key);
             if old_parent == new_parent {
                 update_parent_manual_order(&mut table, old_parent, |order| {
-                    replace_in_manual_order(order, old_name, new_name)
+                    replace_in_manual_order(order, &old_key, &new_key)
                 })?;
             } else {
                 update_parent_manual_order(&mut table, old_parent, |order| {
-                    remove_from_manual_order(order, old_name)
+                    remove_from_manual_order(order, &old_key)
                 })?;
                 update_parent_manual_order(&mut table, new_parent, |order| {
-                    append_to_manual_order(order, new_name)
+                    append_to_manual_order(order, &new_key)
                 })?;
             }
         }
@@ -363,9 +387,9 @@ impl WorkspaceDb {
                     table.remove(ks.as_str()).map_err(storage_err)?;
                 }
             }
-            let (parent, child_name) = split_parent_child(&key);
+            let (parent, _) = split_parent_child(&key);
             update_parent_manual_order(&mut table, parent, |order| {
-                remove_from_manual_order(order, child_name)
+                remove_from_manual_order(order, &key)
             })?;
         }
         write_txn.commit().map_err(storage_err)?;
@@ -380,9 +404,9 @@ impl WorkspaceDb {
     ) -> Result<(), WorkspaceDbError> {
         let src_key = normalize_folder_path(src_rel);
         let dst_key = normalize_folder_path(dst_rel);
-        let (src_parent, src_name) = split_parent_child(&src_key);
-        let (dst_parent, dst_name) = split_parent_child(&dst_key);
-        if src_parent != dst_parent || dst_name.is_empty() {
+        let (src_parent, _) = split_parent_child(&src_key);
+        let (dst_parent, _) = split_parent_child(&dst_key);
+        if src_parent != dst_parent || dst_key.is_empty() {
             return Ok(());
         }
         let mut write_txn = self.db.begin_write().map_err(storage_err)?;
@@ -392,13 +416,13 @@ impl WorkspaceDb {
                 .open_table(FOLDER_BASE_STATE_TABLE)
                 .map_err(storage_err)?;
             update_parent_manual_order(&mut table, dst_parent, |order| {
-                if order.iter().any(|entry| entry == dst_name) {
+                if order.iter().any(|entry| entry == &dst_key) {
                     return false;
                 }
-                if let Some(pos) = order.iter().position(|entry| entry == src_name) {
-                    order.insert(pos + 1, dst_name.to_string());
+                if let Some(pos) = order.iter().position(|entry| entry == &src_key) {
+                    order.insert(pos + 1, dst_key.clone());
                 } else {
-                    order.push(dst_name.to_string());
+                    order.push(dst_key.clone());
                 }
                 true
             })?;

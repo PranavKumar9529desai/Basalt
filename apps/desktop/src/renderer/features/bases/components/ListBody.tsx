@@ -5,13 +5,13 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import { cn } from "@workspace/ui/lib/utils";
-import { folderUriFor, type LeafMode } from "@workspace/utils";
+import { folderUriFor, stemOf, type LeafMode } from "@workspace/utils";
 import { useViewServices } from "@workspace/views";
 import { useExternalFileDrop } from "../hooks/useExternalFileDrop";
 import { useFolderCursor } from "../hooks/useFolderCursor";
 import { useGridCardDrag } from "../hooks/useGridCardDrag";
 import { useNoteActions } from "../hooks/useNoteActions";
-import type { PropertyMutationOp } from "../lib/commands";
+import type { PropertyEditorActions } from "../hooks/usePropertyEditor";
 import { rowKey } from "../lib/rowIdentity";
 import type { BaseResult, BaseRow } from "../types";
 import { ExternalDropOverlay } from "./ExternalDropOverlay";
@@ -29,6 +29,7 @@ import {
   nextColumnSort,
   resolveListColumns,
 } from "./ListBody.helpers";
+import { propertyEditFromOp } from "./NoteCard";
 import { PropertyCell } from "./PropertyCell";
 
 const ROW_HEIGHT = 32;
@@ -38,6 +39,7 @@ const DRAG_PILL_HEIGHT = 40;
 interface ListBodyProps {
   rows: BaseRow[];
   columns: BaseResult["columns"];
+  identityProperty?: string;
   sort?: BaseSort[];
   folderPath?: string;
   onRefresh?: () => Promise<void>;
@@ -53,14 +55,14 @@ interface ListBodyProps {
   onOpenRow?: (row: BaseRow, event?: ReactMouseEvent) => void;
   onRenameRow?: (row: BaseRow) => void;
   onDuplicateRow?: (row: BaseRow) => void;
-  onMutateCell?: (rowId: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
-  tagSuggestions?: readonly string[];
+  editor?: Pick<PropertyEditorActions, "apply" | "options">;
   onVisibleRangeChange?: (startIndex: number, endIndex: number) => void;
 }
 
 export function ListBody({
   rows,
   columns,
+  identityProperty = "file.name",
   sort = [],
   folderPath,
   onRefresh,
@@ -76,8 +78,7 @@ export function ListBody({
   onOpenRow,
   onRenameRow,
   onDuplicateRow,
-  onMutateCell,
-  tagSuggestions = [],
+  editor,
   onVisibleRangeChange,
 }: ListBodyProps) {
   const services = useViewServices();
@@ -123,7 +124,10 @@ export function ListBody({
     folderZoneAxis: "vertical",
   });
 
-  const listColumns = useMemo(() => resolveListColumns(columns), [columns]);
+  const listColumns = useMemo(
+    () => resolveListColumns(columns, identityProperty),
+    [columns, identityProperty],
+  );
   const headerGridTemplate = useMemo(
     () => listHeaderGridTemplate(listColumns),
     [listColumns],
@@ -252,7 +256,7 @@ export function ListBody({
         {virtualizer.getVirtualItems().map((item) => {
           const row = orderedRows[item.index];
           if (!row) return null;
-          const title = listRowTitle(row);
+          const title = listRowTitle(row, identityProperty);
           const isMenuOpenForRow =
             activeMenuRow != null && rowKey(activeMenuRow) === rowKey(row);
           const isSelected = selectedPaths.includes(rowKey(row));
@@ -330,7 +334,7 @@ export function ListBody({
                             className="shrink-0 text-[var(--sat-text-muted)]"
                           />
                           <span className="truncate sat-type-compact text-[var(--sat-text-primary)]">
-                            {title}
+                            {listRowTitle(row)}
                           </span>
                         </div>
                       );
@@ -353,11 +357,16 @@ export function ListBody({
                     }
                     const isEditing =
                       editingCell?.key === rowKey(row) && editingCell?.colId === column.id;
+                    const isIdentityCell =
+                      column.id === identityProperty && identityProperty !== "file.name";
                     return (
                       <div
                         key={column.id}
                         data-list-cell={column.id}
-                        className="min-w-0 truncate px-3"
+                        className={cn(
+                          "min-w-0 truncate px-3",
+                          isIdentityCell && "flex items-center gap-2",
+                        )}
                       >
                         <PropertyCell
                           value={row.cells[column.id]}
@@ -366,19 +375,38 @@ export function ListBody({
                           isFolder={row.is_folder}
                           editing={isEditing}
                           onStartEdit={
-                            onMutateCell
+                            editor
                               ? () => setEditingCell({ key: rowKey(row), colId: column.id })
                               : undefined
                           }
                           onCancelEdit={() => setEditingCell(null)}
                           onMutate={
-                            onMutateCell
-                              ? (op) => onMutateCell(rowKey(row), column.id, op)
+                            editor
+                              ? async (op) => {
+                                  await editor.apply({
+                                    propertyId: column.id,
+                                    rowKeys: [rowKey(row)],
+                                    edit: propertyEditFromOp(op),
+                                  });
+                                }
                               : undefined
                           }
-                          tagSuggestions={tagSuggestions}
+                          valueOptions={
+                            isEditing && editor
+                              ? editor.options({
+                                  propertyId: column.id,
+                                  rowKey: rowKey(row),
+                                  currentValue: row.cells[column.id],
+                                })
+                              : undefined
+                          }
                           className="text-[var(--sat-text-secondary)]"
                         />
+                        {isIdentityCell && (
+                          <span className="shrink-0 truncate sat-type-compact text-[var(--sat-text-faint)]">
+                            {stemOf(row.path)}
+                          </span>
+                        )}
                       </div>
                     );
                   })}

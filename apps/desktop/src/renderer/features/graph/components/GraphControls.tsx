@@ -63,15 +63,15 @@ function SliderRow({
         min={min}
         max={max}
         step={step}
-        value={value}
-        onValueChange={(v) => onChange(typeof v === "number" ? v : (v[0] ?? min))}
+        value={[value]}
+        onValueChange={([next]) => onChange(next ?? min)}
         className="flex-1"
       >
         <Slider.Control>
           <Slider.Track>
             <Slider.Indicator />
+            <Slider.Thumb aria-label={label} />
           </Slider.Track>
-          <Slider.Thumb />
         </Slider.Control>
       </Slider.Root>
       <span className="w-8 text-right tabular-nums text-[var(--sat-text-muted)]">
@@ -234,15 +234,15 @@ export const GraphControls: FC<GraphControlsProps> = ({ onAnimate }) => {
                   <Slider.Root
                     min={1}
                     max={5}
-                    value={localDepth}
-                    onValueChange={(v) => setLocalDepth(typeof v === "number" ? v : (v[0] ?? 1))}
+                    value={[localDepth]}
+                    onValueChange={([next]) => setLocalDepth(next ?? 1)}
                     className="flex-1"
                   >
                     <Slider.Control>
                       <Slider.Track>
                         <Slider.Indicator />
+                        <Slider.Thumb aria-label="Depth" />
                       </Slider.Track>
-                      <Slider.Thumb />
                     </Slider.Control>
                   </Slider.Root>
                   <span className="w-6 text-right tabular-nums">{localDepth}</span>

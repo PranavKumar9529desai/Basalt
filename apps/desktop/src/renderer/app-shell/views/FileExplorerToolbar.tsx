@@ -1,5 +1,4 @@
 import { Icon } from "@workspace/ui/components/icons";
-import { Button } from "@workspace/ui/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -7,11 +6,6 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@workspace/ui/components/ui/dropdown-menu";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@workspace/ui/components/ui/tooltip";
 import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
 import { useCallback, useEffect } from "react";
 import {
@@ -113,28 +107,14 @@ export function FileExplorerToolbar({
       />
 
       <DropdownMenu>
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Change sort order"
-                    className="h-6 w-7 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
-                  />
-                }
-              >
-                <Icon name="arrows-sort" size={16} stroke={2} />
-              </DropdownMenuTrigger>
-            }
-          />
-          <TooltipContent side="bottom">
-            <span className="sat-type-compact">Change sort order</span>
-          </TooltipContent>
-        </Tooltip>
+        <ToolbarIconButton
+          label="Change sort order"
+          className="h-6 w-7"
+          icon={<Icon name="arrows-sort" size={16} stroke={2} />}
+          composeTrigger={(trigger) => (
+            <DropdownMenuTrigger render={trigger} />
+          )}
+        />
         <DropdownMenuContent align="center" side="bottom" className="min-w-52">
           <DropdownMenuRadioGroup
             value={currentSortOrder}

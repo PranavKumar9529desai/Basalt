@@ -16,6 +16,7 @@ interface BaseTableKeyboardOptions {
   onSelectCell: (anchor: CellCoord | null, focus: CellCoord | null) => void;
   onStartEditCell?: (coord: CellCoord) => void;
   onToggleCheckboxCell?: (coord: CellCoord) => void;
+  onCycleStatusCell?: (coord: CellCoord) => void;
   onOpenRow: (row: BaseRow) => void;
   onCopyRange?: () => void;
   onPasteRange?: () => void;
@@ -23,7 +24,8 @@ interface BaseTableKeyboardOptions {
   scrollToIndex: (index: number) => void;
 }
 
-function findNextRowIndex(
+/** Next data-row index from `fromIndex` in `delta` direction, skipping group headers; `fromIndex` when none exists. */
+export function adjacentRowIndex(
   items: GroupedItem[],
   fromIndex: number,
   delta: 1 | -1,
@@ -34,6 +36,14 @@ function findNextRowIndex(
     idx += delta;
   }
   return fromIndex;
+}
+
+function findNextRowIndex(
+  items: GroupedItem[],
+  fromIndex: number,
+  delta: 1 | -1,
+): number {
+  return adjacentRowIndex(items, fromIndex, delta);
 }
 
 function firstRowIndex(items: GroupedItem[]): number {
@@ -50,6 +60,7 @@ export function useBaseTableKeyboard({
   onSelectCell,
   onStartEditCell,
   onToggleCheckboxCell,
+  onCycleStatusCell,
   onOpenRow,
   onCopyRange,
   onPasteRange,
@@ -143,6 +154,7 @@ export function useBaseTableKeyboard({
       if (focusCell) {
         event.preventDefault();
         onToggleCheckboxCell?.(focusCell);
+        onCycleStatusCell?.(focusCell);
       }
       return;
     }

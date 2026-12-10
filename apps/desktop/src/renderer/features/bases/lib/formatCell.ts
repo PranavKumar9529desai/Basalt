@@ -35,8 +35,20 @@ export function formatCell(value: BaseCellValue | undefined): string {
   }
 }
 
+const TASK_INTERNAL_PROPERTIES: ReadonlySet<string> = new Set([
+  "line",
+  "path",
+  "task",
+  "annotated",
+  "outlinks",
+  "section",
+  "id",
+  "dependsOn",
+]);
+
 /** Whether a property column can be mutated by the Rust base property mutator. */
 export function isMutableProperty(propertyId: string): boolean {
+  if (TASK_INTERNAL_PROPERTIES.has(propertyId)) return false;
   return (
     propertyId === "file.tags" ||
     (!propertyId.startsWith("file.") && !propertyId.startsWith("formula."))
@@ -156,17 +168,6 @@ export function computeGridTemplateColumns(
       return `minmax(${column.kind === "text" ? 180 : 120}px, 1fr)`;
     })
     .join(" ");
-}
-
-/** Collect sorted unique tags from visible rows for list/tag autocomplete. */
-export function collectTagSuggestions(rows: readonly BaseRow[]): string[] {
-  const seen = new Set<string>();
-  for (const row of rows) {
-    for (const item of listItemsFromCell(row.cells["file.tags"] ?? row.cells.tags)) {
-      seen.add(item);
-    }
-  }
-  return Array.from(seen).sort();
 }
 
 export type CardVirtualRow =

@@ -282,7 +282,7 @@ describe("TagsView", () => {
     const undo = screen.getByRole("button", {
       name: "Undo last tag operation",
     });
-    expect(undo).toBeDisabled();
+    expect(undo).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(undo);
     expect(hostCall).not.toHaveBeenCalledWith("undo_tag_rename");
     expect(screen.queryByText(/nothing to undo/)).not.toBeInTheDocument();

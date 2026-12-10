@@ -67,6 +67,12 @@ command — run it before hand-rolling that loop again.
 ## Current tools
 
 `app_state`, `ui_state` (open overlays, side dock state/widths, focused element),
+`ui_snapshot` (every mounted UI SDK control by accessible name: ref, kind,
+label, state, actions; `{items,total,truncated}` capped at 50), `ui_query`
+(find controls or one list's choices by `text`/`within`/`kind`), `ui_act`
+(run steps `{ref,action,args}` through a control's own interface; steps on
+`data-agent-confirm` controls need `confirm:true`, and all steps are refused
+when the app booted with `VITE_AGENT_MUTATE=0`),
 `list_tabs`, `note_open`, `tab_activate`, `tab_close`, `editor_state`,
 `search_modal`, `quick_switcher`, `command_palette`, `command_execute` (run any registered command id),
 `vault_fixture` (seed/cleanup deterministic notes under `_agent_fixtures/`),
@@ -117,6 +123,15 @@ long paint slices, layer count) and `react_probe` (commits per named React
 subtree, mounts, input identity).
 `agent:list` is authoritative; the README table is checked against the catalog
 by `bun run check:agent-docs`.
+
+Settings readiness workflow for the bridge tools: open Settings with
+`command_execute {"id":"app:open-settings"}`, then `ui_snapshot` (expect every
+switch/select/slider/text control listed once under its unique setting name
+with state and actions — an unlabelled control is a labelling bug at its
+module seam, not a reason to reach for the DOM), `ui_act` one step by ref or
+label, then `ui_snapshot` again to read the changed state back. A
+confirm-marked step refused without `confirm:true` is the permission policy
+working; retry with it only when the task actually calls for that action.
 
 ### Named instruments, and their reach
 

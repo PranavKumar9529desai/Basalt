@@ -8,6 +8,8 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { targetIndexForSlots, type DragSlot } from "../../lib/dragTarget";
+import { useListReflow } from "../../lib/useListReflow";
 import { cn } from "../../lib/utils";
 import { Icon } from "../icons";
 import { Button } from "../ui/button";
@@ -54,7 +56,7 @@ export function SearchablePicker({
   searchPlaceholder,
   listLabel = "Options",
   filterThreshold = 0,
-  maxHeightClassName = "max-h-64",
+  maxHeightClassName = "max-h-96",
   autoFocus = true,
   onEscape,
   onArrowLeft,
@@ -98,6 +100,14 @@ export function SearchablePicker({
   );
 
   const canReorder = Boolean(onReorderActive && !normalizedQuery && filteredActive.length > 1);
+
+  // Survivors of an active-list reorder slide via the shared reflow beat;
+  // disabled while filtering so search does not animate rows in and out.
+  useListReflow(
+    listRef,
+    filteredActive.map((item) => item.id),
+    Boolean(activeItems) && !trimmedQuery,
+  );
 
   const showCreateRow = useMemo(() => {
     if (!onCreate || trimmedQuery.length === 0) return false;
@@ -172,24 +182,62 @@ export function SearchablePicker({
     if (!onReorderActive || !activeItems) return;
     event.preventDefault();
     event.stopPropagation();
-    setDraggingIndex(fromIndex);
 
+    const startX = event.clientX;
+    const startY = event.clientY;
     let currentIds = activeItems.map((item) => item.id);
+    let activated = false;
+    let ghost: HTMLElement | null = null;
+    let frozenSlots: DragSlot[] = [];
+
+    const removeGhost = () => {
+      ghost?.remove();
+      ghost = null;
+    };
+
+    const activate = () => {
+      activated = true;
+      setDraggingIndex(fromIndex);
+      // Freeze slot geometry now: hit-testing live rects while the preview
+      // reorders feeds the animation back into detection and oscillates.
+      frozenSlots = Array.from(
+        listRef.current?.querySelectorAll<HTMLElement>("[data-picker-active-index]") ?? [],
+      ).map((row) => {
+        const rect = row.getBoundingClientRect();
+        return { start: rect.top, size: rect.height };
+      });
+      const sourceRow = listRef.current?.querySelector<HTMLElement>(
+        `[data-picker-active-index="${fromIndex}"]`,
+      );
+      if (!sourceRow) return;
+      const rect = sourceRow.getBoundingClientRect();
+      ghost = sourceRow.cloneNode(true) as HTMLElement;
+      ghost.removeAttribute("data-reflow-key");
+      ghost.setAttribute("aria-hidden", "true");
+      for (const el of ghost.querySelectorAll("[id]")) el.removeAttribute("id");
+      ghost.style.position = "fixed";
+      ghost.style.left = `${rect.left}px`;
+      ghost.style.top = `${rect.top}px`;
+      ghost.style.width = `${rect.width}px`;
+      ghost.style.height = `${rect.height}px`;
+      ghost.style.margin = "0";
+      ghost.style.pointerEvents = "none";
+      ghost.style.zIndex = "80";
+      ghost.style.background = "var(--sat-surface-3)";
+      ghost.style.borderRadius = "var(--sat-radius-sm)";
+      ghost.style.boxShadow = "0 4px 16px rgb(0 0 0 / 0.35)";
+      document.body.appendChild(ghost);
+    };
 
     const handlePointerMove = (moveEvent: PointerEvent) => {
-      const rows = Array.from(
-        listRef.current?.querySelectorAll<HTMLElement>("[data-picker-active-index]") ?? [],
-      );
-      let targetIndex = 0;
-      for (const row of rows) {
-        const idx = Number(row.dataset.pickerActiveIndex);
-        if (Number.isNaN(idx)) continue;
-        const rect = row.getBoundingClientRect();
-        const midY = rect.top + rect.height / 2;
-        if (moveEvent.clientY >= midY) {
-          targetIndex = idx;
-        }
+      if (!activated) {
+        if (Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) < 4) return;
+        activate();
       }
+      if (ghost) {
+        ghost.style.transform = `translate(${moveEvent.clientX - startX}px, ${moveEvent.clientY - startY}px)`;
+      }
+      const targetIndex = targetIndexForSlots(frozenSlots, moveEvent.clientY, fromIndex);
       if (targetIndex !== fromIndex) {
         currentIds = reorderIds(currentIds, fromIndex, targetIndex);
         onReorderActive(currentIds);
@@ -199,6 +247,7 @@ export function SearchablePicker({
     };
 
     const handlePointerUp = () => {
+      removeGhost();
       setDraggingIndex(null);
       document.removeEventListener("pointermove", handlePointerMove);
       document.removeEventListener("pointerup", handlePointerUp);

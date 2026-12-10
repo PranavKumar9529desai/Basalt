@@ -233,35 +233,88 @@ const packagesNoHostImports = {
 };
 
 /**
- * Rule: no-base-ui-imports-in-apps
+ * Rule: no-ui-sdk-imports-in-apps
  *
- * apps/desktop/src/renderer must never import @base-ui/react/* directly — all
- * headless primitives must flow through @workspace/ui/components/ui/*.
- * This prevents styling drift (CONVENTIONS §5.3 / ADR-001).
+ * Vendor primitive imports live only behind the @workspace/ui seam
+ * (ADR-0130): apps/desktop/src never imports @ui-sdk/*, @base-ui/*,
+ * @radix-ui/* or react-day-picker directly, and packages/ui outside its
+ * adapter modules is under the same ban. Everywhere else the caller
+ * consumes a @workspace/ui adapter that bakes in --sat-* tokens.
  */
-const SRC_APPS = "/apps/desktop/src/renderer/";
+const SRC_APPS = "/apps/desktop/src/";
 const SRC_VIEWS = "/packages/views/src/";
 const SRC_PACKAGES = "/packages/";
-const BASE_UI_IMPORT = /^@base-ui\/react/;
+const SRC_UI = "/packages/ui/src/";
+const UI_ADAPTERS = "/packages/ui/src/components/ui/";
+const DIRECT_PRIMITIVE_IMPORT =
+  /^(@base-ui(\/|$)|@radix-ui(\/|$)|@ui-sdk(\/|$)|react-day-picker(\/|$))/;
 
-const noBaseUiImportsInApps = {
+const noUiSdkImportsInApps = {
   meta: { type: "problem" },
   create(context) {
     const file = toPosix(context.filename);
-    if (!file.includes(SRC_APPS)) return {};
+    const inApps = file.includes(SRC_APPS);
+    const inUiNonAdapter =
+      file.includes(SRC_UI) && !file.includes(UI_ADAPTERS);
+    if (!inApps && !inUiNonAdapter) return {};
+    const pattern = DIRECT_PRIMITIVE_IMPORT;
+
+    // One extractor for every module-specifier shape: string literals and
+    // template literals. For a template the leading quasi is returned even
+    // with interpolations, since the runtime specifier necessarily begins
+    // with that literal segment and the pattern above prefix-matches it.
+    const sourceString = (expr) => {
+      if (!expr || typeof expr !== "object") return undefined;
+      if (typeof expr.value === "string") return expr.value;
+      if (
+        expr.type === "TemplateLiteral" &&
+        Array.isArray(expr.quasis) &&
+        expr.quasis.length >= 1
+      ) {
+        const cooked = expr.quasis[0]?.value?.cooked;
+        return typeof cooked === "string" ? cooked : undefined;
+      }
+      return undefined;
+    };
+
+    const reportDirectImport = (node, expr) => {
+      const source = sourceString(expr);
+      if (typeof source !== "string" || !pattern.test(source)) return;
+      const pkg = source.split("/").slice(0, 2).join("/");
+      context.report({
+        node,
+        message: inApps
+          ? `Direct ${pkg} import in apps/. ` +
+            `Use a @workspace/ui module instead (CONVENTIONS §5.3) — primitives ` +
+            `live behind @workspace/ui/components/ui/. If the wrapper doesn't ` +
+            `exist, add it to packages/ui/src/components/ui/ first.`
+          : `Direct ${pkg} import in packages/ui outside the adapters. ` +
+            `Direct primitive imports (@ui-sdk/*, @base-ui/*, @radix-ui/*, ` +
+            `react-day-picker) live only in adapter modules under ` +
+            `packages/ui/src/components/ui/ (ADR-0130); move the import into ` +
+            `an adapter, or consume the adapter from @workspace/ui.`,
+      });
+    };
+
+    const onExport = (node) => {
+      reportDirectImport(node, node.source);
+    };
 
     return {
       ImportDeclaration(node) {
-        const source = node.source.value;
-        if (typeof source !== "string" || !BASE_UI_IMPORT.test(source)) return;
-        context.report({
-          node,
-          message:
-            `Direct @base-ui/react import in apps/. ` +
-            `Use the shadcn wrapper from @workspace/ui/components/ui/ instead ` +
-            `(CONVENTIONS §5.3). If the wrapper doesn't exist, add it to ` +
-            `packages/ui/src/components/ui/ first.`,
-        });
+        reportDirectImport(node, node.source);
+      },
+      ExportAllDeclaration: onExport,
+      ExportNamedDeclaration: onExport,
+      ImportExpression(node) {
+        reportDirectImport(node, node.source);
+      },
+      TSImportType(node) {
+        reportDirectImport(node, node.parameter ?? node.source);
+      },
+      CallExpression(node) {
+        if (node.callee?.type !== "Identifier" || node.callee.name !== "require") return;
+        reportDirectImport(node, node.arguments?.[0]);
       },
     };
   },
@@ -1705,7 +1758,7 @@ export default {
     "no-cross-feature-imports": noCrossFeatureImports,
     "no-upward-layer-imports": noUpwardLayerImports,
     "packages-no-host-imports": packagesNoHostImports,
-    "no-base-ui-imports-in-apps": noBaseUiImportsInApps,
+    "no-ui-sdk-imports-in-apps": noUiSdkImportsInApps,
     "no-raw-button-in-apps": noRawButtonInApps,
     "no-sidebar-vocabulary": noSidebarVocabulary,
     "no-strip-vocabulary": noStripVocabulary,

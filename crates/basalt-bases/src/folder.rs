@@ -11,7 +11,7 @@ use basalt_vault::tree::{natural_cmp, path_timestamps};
 use basalt_vault::Vault;
 
 use crate::folder_state::{
-    compare_manual_names, compare_natural_file_names, normalize_folder_path, prune_folder_state,
+    compare_manual_keys, compare_natural_file_names, migrate_folder_state, normalize_folder_path,
     FolderBaseEvaluation, FolderBaseSort, FolderBaseState, FolderSortDirection,
 };
 use crate::query::{
@@ -188,7 +188,8 @@ fn run_folder_base_inner(
         include_backlinks,
     );
 
-    let (effective_state, pruned_manual_order) = prune_folder_state(folder_state, &candidates);
+    let (effective_state, migrated_manual_order) = migrate_folder_state(folder_state, &candidates);
+    let inline_keys = std::collections::HashSet::new();
 
     let result = if is_window {
         evaluate_base_window(
@@ -202,6 +203,7 @@ fn run_folder_base_inner(
             search,
             backing_base_path.map(str::to_string),
             Some(&effective_state),
+            &inline_keys,
         )?
     } else {
         evaluate_base(
@@ -215,11 +217,12 @@ fn run_folder_base_inner(
             search,
             backing_base_path.map(str::to_string),
             Some(&effective_state),
+            &inline_keys,
         )?
     };
     Ok(FolderBaseEvaluation {
         result,
-        pruned_manual_order,
+        migrated_manual_order,
     })
 }
 
@@ -477,13 +480,35 @@ fn sort_preview_files(
         .map(FolderBaseSort::to_base_sort)
         .collect();
     if state.is_manual_active(&sort_specs) {
-        let positions = state.manual_positions();
+        // Preview files are full paths, so their row key is the path itself.
+        // Migrate legacy child-name entries against these files so a saved
+        // arrangement applies here before the subfolder's own base runs.
+        let pairs: Vec<(String, String)> = files
+            .iter()
+            .map(|path| {
+                (
+                    path.clone(),
+                    crate::manual_order_migration::file_name_of_row_key(path).to_string(),
+                )
+            })
+            .collect();
+        let (migrated, _) = crate::manual_order_migration::migrate_manual_order(
+            state.manual_order.as_deref().unwrap_or(&[]),
+            &pairs,
+        );
+        let positions: HashMap<&str, usize> = migrated
+            .iter()
+            .enumerate()
+            .map(|(index, key)| (key.as_str(), index))
+            .collect();
         files.sort_by(|a, b| {
-            compare_manual_names(
-                child_name_of(a),
+            compare_manual_keys(
+                a,
                 title_of(a),
-                child_name_of(b),
+                child_name_of(a),
+                b,
                 title_of(b),
+                child_name_of(b),
                 &positions,
             )
         });

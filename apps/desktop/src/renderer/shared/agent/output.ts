@@ -4,9 +4,9 @@
  */
 
 /** Rows returned per list tool unless the caller asks for fewer. */
-const MAX_ROWS = 50;
+export const MAX_ROWS = 50;
 /** Characters returned by a text tool such as `read_note`. */
-const MAX_TEXT_CHARS = 16_000;
+export const MAX_TEXT_CHARS = 16_000;
 
 export interface ClampedList<T> {
   items: T[];

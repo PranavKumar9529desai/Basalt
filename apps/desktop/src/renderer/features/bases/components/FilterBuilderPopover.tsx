@@ -17,11 +17,13 @@ import {
 import {
   CONJUNCTION_OPTIONS,
   appendFilterNode,
+  catalogPickerOptions,
   collectAvailableProperties,
   compileFilterRule,
   formatPropertyLabel,
   hasInvalidFilterExpression,
   operatorsForKind,
+  propertyKind,
   parseFilterLeaf,
   parseFilterValue,
   serializeFilterGroup,
@@ -74,7 +76,7 @@ function FilterGroupEditor({
 
   const addRule = () => {
     const prop = availableProps[0] ?? "file.name";
-    const op = operatorsForKind(prop, result?.property_kinds[prop])[0]?.id ?? "==";
+    const op = operatorsForKind(prop, propertyKind(result, prop))[0]?.id ?? "==";
     onChange(
       appendFilterNode(rootGroup, group.id, {
         id: nextLocalId("rule"),
@@ -204,7 +206,7 @@ function FilterGroupEditor({
           );
         }
 
-        const ops = operatorsForKind(node.property, result?.property_kinds[node.property]);
+        const ops = operatorsForKind(node.property, propertyKind(result, node.property));
         const activeOp = ops.find((op) => op.id === node.operator) ?? ops[0];
 
         return (
@@ -222,13 +224,13 @@ function FilterGroupEditor({
               />
               <PopoverContent align="start" className="p-1.5">
                 <SearchablePicker
-                  options={availableProps.map((id) => ({ id, label: formatPropertyLabel(id, result) }))}
+                  options={catalogPickerOptions(result)}
                   selectedId={node.property}
                   searchPlaceholder="Property…"
                   listLabel="Filter properties"
                   onSelect={(opt) => {
                     setOpenPropForId(null);
-                    const nextOps = operatorsForKind(opt.id, result?.property_kinds[opt.id]);
+                    const nextOps = operatorsForKind(opt.id, propertyKind(result, opt.id));
                     const nextOp = nextOps.some((o) => o.id === node.operator)
                       ? node.operator
                       : (nextOps[0]?.id ?? "==");

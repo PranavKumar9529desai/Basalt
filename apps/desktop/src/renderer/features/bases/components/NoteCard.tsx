@@ -6,8 +6,9 @@ import { basenameWithoutMd } from "@workspace/ui";
 import { getViewServices, viewRegistry } from "@workspace/views";
 import type { PropertyMutationOp } from "../lib/commands";
 import { formatCell, isMutableProperty } from "../lib/formatCell";
-import { rowKey } from "../lib/rowIdentity";
+import { identityTitle, rowKey } from "../lib/rowIdentity";
 import { isEditableNotePath } from "../lib/table";
+import type { PropertyEditorActions, PropertyEdit } from "../hooks/usePropertyEditor";
 import type { BaseResult, BaseRow } from "../types";
 import { formatListCell } from "./ListBody.helpers";
 import { NotePreview } from "./NotePreview";
@@ -27,38 +28,55 @@ function cardImageSrc(
   );
 }
 
-function rowTitle(row: BaseRow): string {
+function rowTitle(row: BaseRow, identityProperty: string): string {
+  const fromIdentity = identityTitle(row, identityProperty);
+  if (fromIdentity) return fromIdentity;
   const formatted = formatCell(row.cells["file.name"]);
   return formatted || basenameWithoutMd(row.path) || row.path;
+}
+
+export type NoteCardEditor = Pick<PropertyEditorActions, "apply" | "options">;
+
+export function propertyEditFromOp(op: PropertyMutationOp): PropertyEdit {
+  switch (op.op) {
+    case "set":
+      return { kind: "set", value: op.value };
+    case "listAdd":
+      return { kind: "add", value: op.item };
+    case "listRemove":
+      return { kind: "remove", value: op.item };
+    case "clear":
+      return { kind: "clear" };
+  }
 }
 
 export interface NoteCardProps {
   row: BaseRow;
   columns: BaseResult["columns"];
+  identityProperty?: string;
   cardWidth: number;
   mtime: string;
   imageProperty?: string;
   onOpen: (path: string, event?: ReactMouseEvent) => void;
   onOpenMenu: (row: BaseRow, anchor: HTMLElement) => void;
-  onMutateCell?: (rowId: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
-  tagSuggestions?: readonly string[];
+  editor?: NoteCardEditor;
   tabIndex?: number;
 }
 
 export function NoteCard({
   row,
   columns,
+  identityProperty = "file.name",
   cardWidth,
   mtime,
   imageProperty,
   onOpen,
   onOpenMenu,
-  onMutateCell,
-  tagSuggestions = [],
+  editor,
   tabIndex,
 }: NoteCardProps) {
   const [editingColId, setEditingColId] = useState<string | null>(null);
-  const title = rowTitle(row);
+  const title = rowTitle(row, identityProperty);
   const coverImageSrc = cardImageSrc(row, imageProperty);
   const viewType =
     row.leaf_kind ?? viewRegistry.viewTypeForPath(row.path) ?? "markdown";
@@ -70,12 +88,13 @@ export function NoteCard({
     .filter(
       (column) =>
         column.id !== "file.name" &&
+        column.id !== identityProperty &&
         column.id !== "file.mtime" &&
         column.id !== imageProperty,
     )
     .filter((column) => {
       const hasVal = formatCell(row.cells[column.id]) !== "";
-      return hasVal || (Boolean(onMutateCell) && isMutableProperty(column.id) && isEditableNotePath(row.path));
+      return hasVal || (Boolean(editor) && isMutableProperty(column.id) && isEditableNotePath(row.path));
     })
     .slice(0, 2);
 
@@ -99,8 +118,15 @@ export function NoteCard({
             size={14}
             aria-hidden="true"
           />
-          <span className="line-clamp-2 min-w-0 flex-1 whitespace-normal sat-type-body font-bold leading-snug text-[var(--sat-text-primary)]">
-            {title}
+          <span className="min-w-0 flex-1">
+            <span className="line-clamp-2 whitespace-normal sat-type-body font-bold leading-snug text-[var(--sat-text-primary)]">
+              {title}
+            </span>
+            {identityProperty !== "file.name" && (
+              <span className="block truncate sat-type-micro text-[var(--sat-text-muted)]">
+                {basenameWithoutMd(row.path)}
+              </span>
+            )}
           </span>
         </span>
 
@@ -144,16 +170,30 @@ export function NoteCard({
                     compact
                     editing={editingColId === column.id}
                     onStartEdit={
-                      onMutateCell ? () => setEditingColId(column.id) : undefined
+                      editor ? () => setEditingColId(column.id) : undefined
                     }
                     onCancelEdit={() => setEditingColId(null)}
                     onMutate={
-                      onMutateCell
-                        ? (op) => onMutateCell(rowKey(row), column.id, op)
+                      editor
+                        ? async (op) => {
+                            await editor.apply({
+                              propertyId: column.id,
+                              rowKeys: [rowKey(row)],
+                              edit: propertyEditFromOp(op),
+                            });
+                          }
+                        : undefined
+                    }
+                    valueOptions={
+                      editingColId === column.id && editor
+                        ? editor.options({
+                            propertyId: column.id,
+                            rowKey: rowKey(row),
+                            currentValue: row.cells[column.id],
+                          })
                         : undefined
                     }
                     onOpenPath={onOpen}
-                    tagSuggestions={tagSuggestions}
                     className="sat-type-micro text-[var(--sat-text-muted)]"
                   />
                 </span>

@@ -45,7 +45,7 @@ export const StackedTabSpine = memo(function StackedTabSpine({
     }
   };
 
-  const handleClose = (event: MouseEvent<HTMLButtonElement>) => {
+  const handleClose = (event: MouseEvent<HTMLElement>) => {
     event.stopPropagation();
     onClose(tab.id);
   };

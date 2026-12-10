@@ -2,7 +2,7 @@
 //! and Obsidian `.base` YAML export helpers.
 
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 
 use basalt_vault::tree::natural_cmp;
 use serde_yaml_ng::Value as YamlValue;
@@ -71,16 +71,6 @@ impl FolderBaseState {
             return first.property == "manual";
         }
         self.sort.is_none() && self.manual_order.is_some()
-    }
-
-    pub(crate) fn manual_positions(&self) -> HashMap<&str, usize> {
-        self.manual_order
-            .as_deref()
-            .unwrap_or(&[])
-            .iter()
-            .enumerate()
-            .map(|(index, name)| (name.as_str(), index))
-            .collect()
     }
 }
 
@@ -305,8 +295,10 @@ impl FolderBaseViewState {
 #[derive(Debug, Clone)]
 pub struct FolderBaseEvaluation {
     pub result: BaseResult,
-    /// Present when `manual_order` contained stale child names that were lazily pruned.
-    pub pruned_manual_order: Option<Vec<String>>,
+    /// Present when persisted `manual_order` changed during evaluation:
+    /// legacy child names migrated to row keys and stale entries pruned.
+    /// Callers persist this back so storage converges to the row-key format.
+    pub migrated_manual_order: Option<Vec<String>>,
 }
 
 /// Compare two entries by natural display title, tie-breaking on natural file name.
@@ -319,14 +311,16 @@ pub(crate) fn compare_natural_file_names(
     natural_cmp(left_title, right_title).then_with(|| natural_cmp(left_name, right_name))
 }
 
-pub(crate) fn compare_manual_names(
-    left_name: &str,
+pub(crate) fn compare_manual_keys(
+    left_key: &str,
     left_title: &str,
-    right_name: &str,
+    left_name: &str,
+    right_key: &str,
     right_title: &str,
+    right_name: &str,
     positions: &HashMap<&str, usize>,
 ) -> Ordering {
-    match (positions.get(left_name), positions.get(right_name)) {
+    match (positions.get(left_key), positions.get(right_key)) {
         (Some(l), Some(r)) => l.cmp(r),
         (Some(_), None) => Ordering::Less,
         (None, Some(_)) => Ordering::Greater,
@@ -334,7 +328,11 @@ pub(crate) fn compare_manual_names(
     }
 }
 
-pub(crate) fn prune_folder_state(
+/// Migrate a folder state's persisted manual order to row keys against the
+/// current candidates. Returns the effective state plus, when the stored
+/// order changed (legacy child names converted or stale entries dropped),
+/// the migrated row-key list for the caller to persist back.
+pub(crate) fn migrate_folder_state(
     folder_state: Option<&FolderBaseState>,
     candidates: &[CandidateRow],
 ) -> (FolderBaseState, Option<Vec<String>>) {
@@ -344,18 +342,22 @@ pub(crate) fn prune_folder_state(
     let Some(order) = &state.manual_order else {
         return (state.clone(), None);
     };
-    let existing: HashSet<&str> = candidates.iter().map(|c| c.row.file_name()).collect();
-    let pruned: Vec<String> = order
+    let pairs: Vec<(String, String)> = candidates
         .iter()
-        .filter(|name| existing.contains(name.as_str()))
-        .cloned()
+        .map(|c| {
+            (
+                c.row_id.clone(),
+                crate::manual_order_migration::file_name_of_row_key(&c.row_id).to_string(),
+            )
+        })
         .collect();
-    if pruned.len() == order.len() {
+    let (migrated, changed) = crate::manual_order_migration::migrate_manual_order(order, &pairs);
+    if !changed {
         return (state.clone(), None);
     }
     let mut next = state.clone();
-    next.manual_order = Some(pruned.clone());
-    (next, Some(pruned))
+    next.manual_order = Some(migrated.clone());
+    (next, Some(migrated))
 }
 
 /// Normalize a folder path (strip optional `folder://`, convert backslashes, trim `/`).
@@ -638,7 +640,7 @@ mod tests {
                 },
             ]),
             folders_first: Some(false),
-            manual_order: Some(vec!["a.md".to_string()]),
+            manual_order: Some(vec!["projects/a.md".to_string()]),
         };
 
         let yaml = render_folder_base_yaml("folder://projects/", &state).unwrap();

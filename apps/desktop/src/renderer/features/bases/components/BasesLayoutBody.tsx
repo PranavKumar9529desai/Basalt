@@ -1,8 +1,9 @@
 import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
 import { folderPathFromUri, isFolderUri } from "@workspace/utils";
-import type { NotePropertyMutation, PropertyMutationOp } from "../lib/commands";
+import type { PropertyEditorActions } from "../hooks/usePropertyEditor";
 import { getLayoutDefinition } from "../lib/table";
 import type {
+  BaseCellValue,
   BaseColumn,
   BaseLayoutDefinition,
   BaseLayoutId,
@@ -30,7 +31,6 @@ export interface BaseLayoutRenderContext {
   isManualSort: boolean;
   selectedPaths: string[];
   tableSelectedPaths: string[];
-  tagSuggestions: string[];
   groupByProp: string | null;
   imageProperty: string | undefined;
   refresh: () => Promise<void>;
@@ -39,11 +39,14 @@ export interface BaseLayoutRenderContext {
     path: string,
     eventOrMode?: "current" | "tab" | "split" | ReactMouseEvent,
   ) => void;
+  openRow: (row: BaseRow, event?: ReactMouseEvent) => void;
   onRowClick: (row: BaseRow, event?: ReactMouseEvent) => void;
-  onMutateCell: (rowId: string, propertyId: string, op: PropertyMutationOp) => Promise<void>;
-  onBatchMutate: (mutations: NotePropertyMutation[]) => Promise<void>;
+  previewColumnIds: string[] | null;
+  onPreviewColumnOrder: (ids: string[] | null) => void;
+  onReorderColumns: (ids: string[]) => void;
+  editor: PropertyEditorActions;
   onToggleTableRowSelection: (path: string, shiftKey: boolean) => void;
-  onDropToGroup: (rowId: string, groupKey: string) => void;
+  onDropToGroup: (rowId: string, groupValue: BaseCellValue | null) => void;
   onSortChange: (nextSort: BaseSort[]) => void;
   onResizeColumn: (columnId: string, width: number) => void;
   onManualReorder: (nextPaths: string[]) => void;
@@ -60,6 +63,7 @@ function buildFolderEntryProps(ctx: BaseLayoutRenderContext) {
   return {
     rows: ctx.displayRows,
     columns: ctx.columns,
+    identityProperty: ctx.result?.identity_property,
     onRefresh: ctx.refresh,
     onOpenPath: ctx.openNote,
     selectedPaths: ctx.selectedPaths,
@@ -76,7 +80,7 @@ function buildFolderEntryProps(ctx: BaseLayoutRenderContext) {
           onMoveToFolder: ctx.onMoveToFolder,
           onMoveSelectedToFolder: ctx.onMoveSelectedToFolder,
         }
-      : { allowReorder: false }),
+      : { allowReorder: false, onOpenRow: ctx.openRow }),
   };
 }
 
@@ -90,8 +94,7 @@ const LAYOUT_RENDERERS: Record<BaseLayoutId, (ctx: BaseLayoutRenderContext) => R
       imageAspectRatio={
         typeof ctx.viewData.imageAspectRatio === "number" ? ctx.viewData.imageAspectRatio : 1
       }
-      onMutateCell={ctx.onMutateCell}
-      tagSuggestions={ctx.tagSuggestions}
+      editor={ctx.editor}
       onDropToGroup={ctx.groupByProp ? ctx.onDropToGroup : undefined}
       onVisibleRangeChange={ctx.ensureRange}
       onRefresh={ctx.refresh}
@@ -102,8 +105,7 @@ const LAYOUT_RENDERERS: Record<BaseLayoutId, (ctx: BaseLayoutRenderContext) => R
       {...buildFolderEntryProps(ctx)}
       sort={ctx.activeSort}
       onSortColumn={(_columnId, nextSort) => ctx.onSortChange(nextSort)}
-      onMutateCell={ctx.onMutateCell}
-      tagSuggestions={ctx.tagSuggestions}
+      editor={ctx.editor}
       onVisibleRangeChange={ctx.ensureRange}
     />
   ),
@@ -126,14 +128,15 @@ const LAYOUT_RENDERERS: Record<BaseLayoutId, (ctx: BaseLayoutRenderContext) => R
       sort={ctx.activeSort}
       onSortColumn={(_columnId, nextSort) => ctx.onSortChange(nextSort)}
       onResizeColumn={ctx.onResizeColumn}
+      previewColumnIds={ctx.previewColumnIds}
+      onPreviewColumnOrder={ctx.onPreviewColumnOrder}
+      onReorderColumns={ctx.onReorderColumns}
       onRowClick={ctx.onRowClick}
       onOpenPath={ctx.openNote}
-      onMutateCell={ctx.onMutateCell}
-      onBatchMutate={ctx.onBatchMutate}
+      editor={ctx.editor}
       onVisibleRangeChange={ctx.ensureRange}
       selectedPaths={ctx.tableSelectedPaths}
       onToggleRowSelection={ctx.onToggleTableRowSelection}
-      tagSuggestions={ctx.tagSuggestions}
       onDropToGroup={ctx.groupByProp ? ctx.onDropToGroup : undefined}
       onRefresh={ctx.refresh}
     />

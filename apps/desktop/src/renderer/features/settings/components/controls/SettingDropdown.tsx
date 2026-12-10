@@ -1,7 +1,16 @@
 import { Icon } from "@workspace/ui/components/icons";
-import { Select } from "@workspace/ui/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectItemIndicator,
+  SelectItemText,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/ui/select";
 import { cn } from "@workspace/ui/lib/utils";
 import type { SettingOption } from "../../types";
+import { useSettingItemLabel } from "../layout/SettingItem";
 
 export interface SettingDropdownProps {
   value: string;
@@ -9,6 +18,9 @@ export interface SettingDropdownProps {
   options: SettingOption[];
   disabled?: boolean;
   className?: string;
+  /** Accessible name when not inside a SettingItem (which supplies it). */
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
 }
 
 /**
@@ -21,39 +33,39 @@ export function SettingDropdown({
   options,
   disabled,
   className,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
 }: SettingDropdownProps) {
+  const itemLabelledBy = useSettingItemLabel();
   return (
-    <Select.Root
+    <Select
       value={value}
-      onValueChange={(v) => {
-        // Base UI reports null when the selection is cleared — ignore it.
-        if (v !== null) onValueChange(v);
-      }}
+      onValueChange={onValueChange}
       items={options}
       disabled={disabled}
     >
-      <Select.Trigger className={cn("min-w-[140px]", className)}>
-        <Select.Value />
-        <Select.Icon>
-          <Icon name="chevron-down" size={12} />
-        </Select.Icon>
-      </Select.Trigger>
-      <Select.Portal>
-        <Select.Positioner sideOffset={4} align="start" className="z-[60]">
-          <Select.Popup>
-            <Select.List>
-              {options.map((option) => (
-                <Select.Item key={option.value} value={option.value}>
-                  <Select.ItemText>{option.label}</Select.ItemText>
-                  <Select.ItemIndicator>
-                    <Icon name="check" size={12} className="shrink-0" />
-                  </Select.ItemIndicator>
-                </Select.Item>
-              ))}
-            </Select.List>
-          </Select.Popup>
-        </Select.Positioner>
-      </Select.Portal>
-    </Select.Root>
+      <SelectTrigger
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy ?? itemLabelledBy}
+        className={cn("min-w-[140px]", className)}
+      >
+        <SelectValue />
+        <Icon
+          name="chevron-down"
+          size={12}
+          className="shrink-0 text-[var(--sat-text-muted)]"
+        />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            <SelectItemText>{option.label}</SelectItemText>
+            <SelectItemIndicator>
+              <Icon name="check" size={12} className="shrink-0" />
+            </SelectItemIndicator>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

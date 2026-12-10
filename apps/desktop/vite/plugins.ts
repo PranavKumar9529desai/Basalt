@@ -123,18 +123,24 @@ export function severEntryPreloadEdges(): Plugin {
         if (c.type !== "chunk") continue;
         for (const m of c.moduleIds) chunkOf.set(m, name);
       }
+      // ui-popup joins the heavy-lazy list (#393): select/popover/dialog/
+      // calendar vendor loads with its lazy features, never the entry.
+      // ui-menu is deliberately absent — the shell mounts menu adapters
+      // (VaultProfile, FileExplorerToolbar), so that band is boot-transitive
+      // through genuine binding imports this sever cannot (and must not) strip.
       const spuriousVendor = (f: string) =>
-        /^assets\/(editor-controller|codemirror-vendor|mermaid-vendor|xyflow-vendor|excalidraw-vendor)-[^/]+\.js$/.test(f);
+        /^assets\/(editor-controller|codemirror-vendor|mermaid-vendor|xyflow-vendor|excalidraw-vendor|ui-popup)-[^/]+\.js$/.test(f);
       for (const chunk of Object.values(bundle)) {
         if (chunk.type !== "chunk" || !chunk.isEntry) continue;
         chunk.imports = chunk.imports.filter(
-          (f) => !/^assets\/(editor-controller|codemirror-vendor|mermaid-vendor|xyflow-vendor|excalidraw-vendor)-/.test(f),
+          (f) => !/^assets\/(editor-controller|codemirror-vendor|mermaid-vendor|xyflow-vendor|excalidraw-vendor|ui-popup)-/.test(f),
         );
         const stripped = chunk.code
           .replace(/import"\.\/editor-controller-[^"]+\.js";?/g, "")
           .replace(/import"\.\/codemirror-vendor-[^"]+\.js";?/g, "")
           .replace(/import"\.\/mermaid-vendor-[^"]+\.js";?/g, "")
           .replace(/import"\.\/xyflow-vendor-[^"]+\.js";?/g, "")
+          .replace(/import"\.\/ui-popup-[^"]+\.js";?/g, "")
           .replace(/import"\.\/excalidraw-vendor-[^"]+\.js";?/g, "");
         if (stripped !== chunk.code) chunk.code = stripped;
       }
@@ -176,6 +182,9 @@ export function assertCleanEntryPreload(): Plugin {
         /editor-controller/,
         /mermaid-vendor/,
         /xyflow-vendor/,
+        // Lazy popup vendor band (#393); ui-menu/ui-core are shell bands and
+        // are intentionally not forbidden here.
+        /ui-popup/,
         /katex/,
       ];
       for (const chunk of Object.values(bundle)) {

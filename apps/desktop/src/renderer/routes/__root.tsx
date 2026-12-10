@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { createRootRoute, Outlet } from "@tanstack/react-router";
 import { KeybindingListener, KeybindingProvider } from "@workspace/keybindings";
-import { TooltipProvider } from "@workspace/ui/components/ui/tooltip";
 import { Button } from "@workspace/ui/components/ui/button";
 import { resetWorkspaceLayout } from "../shared/session/resetWorkspaceLayout";
 
@@ -68,14 +67,12 @@ export const Route = createRootRoute({
   component: () => (
     <KeybindingProvider>
       <KeybindingListener />
-      <TooltipProvider delay={400}>
-        <div className="flex flex-col h-screen bg-[var(--sat-surface-1)] text-[var(--sat-text-primary)] overflow-hidden">
-          {/* Main workspace area — fills all space */}
-          <div className="flex flex-1 min-h-0">
-            <Outlet />
-          </div>
+      <div className="flex flex-col h-screen bg-[var(--sat-surface-1)] text-[var(--sat-text-primary)] overflow-hidden">
+        {/* Main workspace area — fills all space */}
+        <div className="flex flex-1 min-h-0">
+          <Outlet />
         </div>
-      </TooltipProvider>
+      </div>
     </KeybindingProvider>
   ),
   errorComponent: ({ error }) => <BootFailureScreen error={error} />,

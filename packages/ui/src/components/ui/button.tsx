@@ -1,6 +1,7 @@
-import { Button as ButtonPrimitive } from "@base-ui/react/button";
+import { Button as ButtonPrimitive } from "@ui-sdk/react/button";
 import { cn } from "@workspace/ui/lib/utils";
 import { cva, type VariantProps } from "class-variance-authority";
+import * as React from "react";
 
 const buttonVariants = cva(
   "focus-visible:border-ring focus-visible:ring-ring/50 aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive dark:aria-invalid:border-destructive/50 rounded-[5px] border border-transparent bg-clip-padding sat-type-body font-normal focus-visible:ring-[length:var(--sat-focus-width)] aria-invalid:ring-3 [&_svg:not([class*='size-'])]:size-4 inline-flex items-center justify-center whitespace-nowrap transition-all disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none shrink-0 [&_svg]:shrink-0 outline-hidden group/button select-none",
@@ -45,16 +46,50 @@ const buttonVariants = cva(
   },
 );
 
+export interface ButtonStateProps {
+  disabled: boolean;
+  pending: boolean;
+  error: unknown;
+}
+
+type PartRender<State> =
+  | React.ReactElement
+  | ((props: Record<string, unknown>, state: State) => React.ReactElement);
+
+type ButtonNativeProps = Omit<
+  React.ButtonHTMLAttributes<HTMLButtonElement>,
+  "onClick"
+> & {
+  ref?: React.Ref<HTMLButtonElement>;
+  onClick?: (event: React.MouseEvent<HTMLElement>) => void;
+  render?: PartRender<ButtonStateProps>;
+  focusableWhenDisabled?: boolean;
+  pendingAnnouncement?: string;
+};
+
+export type ButtonProps = ButtonNativeProps &
+  VariantProps<typeof buttonVariants>;
+
+export type UnstyledButtonProps = ButtonNativeProps;
+
 function Button({
   className,
   variant = "default",
   size = "default",
+  onClick,
+  ref,
   ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+}: ButtonProps) {
   return (
     <ButtonPrimitive
       data-slot="button"
+      ref={ref}
       className={cn(buttonVariants({ variant, size, className }))}
+      onClick={
+        onClick
+          ? (event) => onClick(event as React.MouseEvent<HTMLButtonElement>)
+          : undefined
+      }
       {...props}
     />
   );
@@ -68,18 +103,33 @@ function Button({
 function UnstyledButton({
   className,
   type = "button",
+  onClick,
+  ref,
+  render,
+  children,
   ...props
-}: ButtonPrimitive.Props) {
+}: UnstyledButtonProps) {
   return (
     <ButtonPrimitive
       data-slot="unstyled-button"
+      ref={ref}
       type={type}
+      render={
+        render ?? <button data-slot="unstyled-button">{children}</button>
+      }
       className={cn(
         "outline-hidden select-none focus-visible:ring-[length:var(--sat-focus-width)] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
         className,
       )}
+      onClick={
+        onClick
+          ? (event) => onClick(event as React.MouseEvent<HTMLButtonElement>)
+          : undefined
+      }
       {...props}
-    />
+    >
+      {children}
+    </ButtonPrimitive>
   );
 }
 

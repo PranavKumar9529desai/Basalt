@@ -1,16 +1,11 @@
-import { memo, useMemo, type ComponentProps } from "react";
-import type { DayButton } from "react-day-picker";
+import { memo } from "react";
 import {
   Calendar,
-  CalendarDayButton,
+  type CalendarClassNames,
 } from "@workspace/ui/components/ui/calendar";
-import { Button } from "@workspace/ui/components/ui/button";
-import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
 import type { DayActivity } from "../types";
 
-/**
- * Week-start integer (0=Sun..6=Sat). Matches react-day-picker's prop type.
- */
+/** Week-start integer (0=Sun..6=Sat). */
 export type WeekStartsOn = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 /**
@@ -38,53 +33,13 @@ export function resolveWeekStart(
   }
 }
 
-/** Stable `YYYY-MM-DD` key for a date (matches the Rust key format). */
-function isoKey(date: Date): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
-
-/**
- * Renders a day cell with activity dots underneath the day number.
- * The number stays a plain text node so the shadcn day button's marker
- * styles (`[&>span]`) only touch the dots row.
- */
-function CalendarDay({
-  className,
-  day,
-  modifiers,
-  activity,
-  ...props
-}: ComponentProps<typeof DayButton> & {
-  activity?: DayActivity;
-}) {
-  return (
-    <CalendarDayButton
-      className={className}
-      day={day}
-      modifiers={modifiers}
-      {...props}
-    >
-      {day.date.getDate()}
-      {activity?.exists && (
-        <span className="flex items-center justify-center gap-0.5 mt-0.5">
-          {activity.word_count > 0 && (
-            <span
-              className="size-1 rounded-full bg-[var(--sat-state-success)]"
-              title={`${activity.word_count} words`}
-            />
-          )}
-          {activity.unfinished_tasks > 0 && (
-            <span
-              className="size-1 rounded-full bg-[var(--sat-state-warning)]"
-              title={`${activity.unfinished_tasks} unfinished tasks`}
-            />
-          )}
-        </span>
-      )}
-    </CalendarDayButton>
+/** `YYYY-MM-DD` → local midnight. The calendar seam is ISO strings; this
+ *  feature's callers hold `Date`s, so conversion stays at this boundary. */
+function isoToLocalDate(iso: string): Date {
+  return new Date(
+    Number(iso.slice(0, 4)),
+    Number(iso.slice(5, 7)) - 1,
+    Number(iso.slice(8, 10)),
   );
 }
 
@@ -95,7 +50,7 @@ export interface CalendarViewProps {
   activityMap: Record<string, DayActivity | undefined>;
   weekStartsOn: WeekStartsOn;
   showWeekNumbers: boolean;
-  /** Month navigated internally (DayPicker chevrons/keyboard) → sync state. */
+  /** Month navigated internally (chevrons/keyboard) → sync state. */
   onMonthChange: (year: number, month: number) => void;
   /** Open (or create) the daily note for a clicked date. */
   onSelectDay: (date: Date) => void;
@@ -103,45 +58,26 @@ export interface CalendarViewProps {
   onSelectWeek?: (weekStart: Date) => void;
 }
 
-/**
- * CalendarView — the right dock's calendar view (Obsidian Calendar
- * plugin parity). Thin wrapper over the shadcn Calendar: default chrome
- * (built-in chevron nav + month caption), activity dots per day; clicking
- * a day opens/creates its daily note.
- *
- * Presentational: all data + actions arrive as props from the shared
- * useCalendar orchestration hook (ADR-011 wiring).
- */
-function StableWeekNumberHeader() {
-  return (
-    <th className="p-0">
-      <div className="flex h-7 w-8 items-center justify-center sat-type-micro font-semibold text-[var(--sat-text-muted)]">
-        Wk
-      </div>
-    </th>
-  );
-}
-
-const CALENDAR_CLASS_NAMES = {
+const CALENDAR_CLASS_NAMES: CalendarClassNames = {
   root: "w-full",
-  months: "w-full flex flex-col gap-2",
-  month: "w-full flex flex-col gap-2",
-  month_caption:
+  heading:
     "h-7 sat-type-compact font-semibold text-[var(--sat-text-primary)] px-7",
-  nav: "h-7",
-  button_previous:
+  previous:
     "size-6 p-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
-  button_next:
-    "size-6 p-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
-  weekdays:
-    "flex w-full justify-between sat-type-micro text-[var(--sat-text-muted)]",
+  next: "size-6 p-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
   weekday:
-    "flex-1 text-center font-normal uppercase sat-type-micro text-[var(--sat-text-muted)]",
-  week: "flex w-full mt-0.5",
-  day: "flex-1 aspect-square p-0",
-  week_number: "sat-type-micro text-[var(--sat-text-muted)] opacity-60",
+    "font-normal uppercase sat-type-micro text-[var(--sat-text-muted)]",
+  weekNumber: "sat-type-micro text-[var(--sat-text-muted)] opacity-60",
+  weekNumberHeader:
+    "sat-type-micro font-semibold text-[var(--sat-text-muted)]",
 };
 
+/**
+ * CalendarView — the right dock's calendar view (Obsidian Calendar
+ * plugin parity). Presentational: all data + actions arrive as props from
+ * the shared useCalendar orchestration hook (ADR-011 wiring).
+ * Clicking a day opens/creates its daily note; no day stays selected.
+ */
 export const CalendarView = memo(function CalendarView({
   year,
   month,
@@ -152,56 +88,51 @@ export const CalendarView = memo(function CalendarView({
   onSelectDay,
   onSelectWeek,
 }: CalendarViewProps) {
-  const selectedMonth = useMemo(() => new Date(year, month - 1, 1), [year, month]);
-  const components = useMemo(
-    () => ({
-      DayButton: (props: ComponentProps<typeof DayButton>) => (
-        <CalendarDay
-          {...props}
-          activity={activityMap[isoKey(props.day.date)]}
-        />
-      ),
-      WeekNumberHeader: StableWeekNumberHeader,
-      WeekNumber: ({
-        week,
-      }: {
-        week: { weekNumber: number; days: Array<{ date: Date }> };
-      }) => (
-        <th className="p-0">
-          <ToolbarIconButton
-            label={`Open weekly note (W${week.weekNumber})`}
-            render={
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                onClick={() => onSelectWeek?.(week.days[0].date)}
-                className="h-7 w-8 p-0 sat-type-micro text-[var(--sat-text-muted)] opacity-60 hover:bg-[var(--sat-surface-3)] hover:opacity-100"
-              >
-                W{week.weekNumber}
-              </Button>
-            }
-          />
-        </th>
-      ),
-    }),
-    [activityMap, onSelectWeek],
-  );
+  const monthIso = `${year}-${String(month).padStart(2, "0")}`;
 
   return (
     <div className="flex h-full flex-col overflow-y-auto bg-[var(--sat-surface-2)] p-2">
       <Calendar
         mode="single"
-        month={selectedMonth}
-        onMonthChange={(m) => onMonthChange(m.getFullYear(), m.getMonth() + 1)}
-        onSelect={(day) => {
-          if (day) onSelectDay(day);
+        value={null}
+        onValueChange={(next) => {
+          if (typeof next === "string" && next !== "") {
+            onSelectDay(isoToLocalDate(next));
+          }
         }}
-        selected={undefined}
-        showWeekNumber={showWeekNumbers}
+        month={monthIso}
+        onMonthChange={(next) => {
+          onMonthChange(Number(next.slice(0, 4)), Number(next.slice(5, 7)));
+        }}
         weekStartsOn={weekStartsOn}
+        showWeekNumbers={showWeekNumbers}
+        onWeekSelect={
+          onSelectWeek
+            ? (weekStart) => onSelectWeek(isoToLocalDate(weekStart))
+            : undefined
+        }
+        renderDayContent={(day) => {
+          const activity = activityMap[day.date];
+          if (!activity?.exists) return null;
+          return (
+            <span className="mt-0.5 flex items-center justify-center gap-0.5">
+              {activity.word_count > 0 && (
+                <span
+                  className="size-1 rounded-full bg-[var(--sat-state-success)]"
+                  title={`${activity.word_count} words`}
+                />
+              )}
+              {activity.unfinished_tasks > 0 && (
+                <span
+                  className="size-1 rounded-full bg-[var(--sat-state-warning)]"
+                  title={`${activity.unfinished_tasks} unfinished tasks`}
+                />
+              )}
+            </span>
+          );
+        }}
         className="w-full p-0 [--cell-size:1.625rem] [--cell-radius:var(--sat-radius-sm)]"
         classNames={CALENDAR_CLASS_NAMES}
-        components={components}
       />
     </div>
   );

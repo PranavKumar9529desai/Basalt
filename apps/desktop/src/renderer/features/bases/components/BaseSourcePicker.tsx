@@ -24,7 +24,7 @@ export function BaseSourcePicker({ source, onSelect }: BaseSourcePickerProps) {
             <Button
               key={opt.value}
               type="button"
-              variant={active ? "secondary" : "ghost"}
+              variant={active ? "default" : "ghost"}
               size="xs"
               aria-pressed={active}
               className="h-6 px-2"

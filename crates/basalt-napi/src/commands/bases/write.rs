@@ -84,12 +84,62 @@ pub struct BodyTagsReadOnlyNote {
     pub tags: Vec<String>,
 }
 
+/// Machine-readable refusal code for a skipped mutation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub enum PropertyMutationSkipCode {
+    StaleRow,
+    ReadOnlyProperty,
+    InvalidValue,
+    InvalidFrontmatter,
+    EmptyProperty,
+    NotMarkdown,
+}
+
+impl PropertyMutationSkipCode {
+    #[must_use]
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::StaleRow => "staleRow",
+            Self::ReadOnlyProperty => "readOnlyProperty",
+            Self::InvalidValue => "invalidValue",
+            Self::InvalidFrontmatter => "invalidFrontmatter",
+            Self::EmptyProperty => "emptyProperty",
+            Self::NotMarkdown => "notMarkdown",
+        }
+    }
+}
+
+impl From<&basalt_bases::MutatorError> for PropertyMutationSkipCode {
+    fn from(error: &basalt_bases::MutatorError) -> Self {
+        match error {
+            basalt_bases::MutatorError::StaleRow(_) => Self::StaleRow,
+            basalt_bases::MutatorError::ReadOnlyProperty(_) => Self::ReadOnlyProperty,
+            basalt_bases::MutatorError::InvalidValue(_) => Self::InvalidValue,
+            basalt_bases::MutatorError::InvalidFrontmatter(_) => Self::InvalidFrontmatter,
+            basalt_bases::MutatorError::EmptyProperty => Self::EmptyProperty,
+        }
+    }
+}
+
+/// One refused mutation: the row it targeted, the property it named, and why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+pub struct PropertyMutationSkip {
+    pub path: String,
+    pub row_id: String,
+    pub property: String,
+    pub code: PropertyMutationSkipCode,
+    pub message: String,
+}
+
 #[derive(Debug, Serialize, ts_rs::TS)]
 #[serde(rename_all = "camelCase")]
 pub struct MutateBasePropertiesResult {
     pub applied: usize,
     pub undo_entries: Vec<basalt_bases::PropertyUndoPayload>,
     pub body_tags_read_only: Vec<BodyTagsReadOnlyNote>,
+    pub skipped: Vec<PropertyMutationSkip>,
 }
 
 struct PreparedNoteWrite {
@@ -99,8 +149,11 @@ struct PreparedNoteWrite {
     updated: String,
 }
 
-/// Atomically mutate frontmatter properties across one or many markdown notes
-/// through the canonical span mutator and ADR-063 write choke point.
+/// Mutate frontmatter properties across one or many markdown notes through
+/// the canonical span mutator and ADR-063 write choke point. A mutation the
+/// mutator refuses (stale row, read-only property, invalid value or
+/// frontmatter) is collected as a typed skip in request order and the rest
+/// of the batch still applies; the write phase stays all-or-nothing.
 pub fn mutate_base_properties(
     mutations: Vec<NotePropertyMutation>,
     state: &AppState,
@@ -110,13 +163,17 @@ pub fn mutate_base_properties(
             applied: 0,
             undo_entries: Vec::new(),
             body_tags_read_only: Vec::new(),
+            skipped: Vec::new(),
         });
     }
 
+    let total_mutations = mutations.len();
     let vault_root = canonical_vault_path(state)?;
     let mut note_buffers: HashMap<String, (PathBuf, String, String)> = HashMap::new();
+    let mut buffer_order: Vec<String> = Vec::new();
     let mut undo_entries: Vec<basalt_bases::PropertyUndoPayload> =
         Vec::with_capacity(mutations.len());
+    let mut skipped: Vec<PropertyMutationSkip> = Vec::new();
     let mut body_tags_map: BTreeMap<String, Vec<String>> = BTreeMap::new();
 
     for mutation in mutations {
@@ -126,41 +183,74 @@ pub fn mutate_base_properties(
             .unwrap_or_else(|| mutation.path.clone());
         let file_path = basalt_bases::parse_row_id(&row_id).0;
         if file_path != mutation.path {
-            return Err(AppError::Validation(format!(
-                "row id '{row_id}' does not belong to '{}'",
-                mutation.path
-            )));
+            skipped.push(PropertyMutationSkip {
+                path: mutation.path.clone(),
+                row_id: row_id.clone(),
+                property: mutation.property.clone(),
+                code: PropertyMutationSkipCode::StaleRow,
+                message: format!(
+                    "row id '{row_id}' does not belong to '{}'",
+                    mutation.path
+                ),
+            });
+            continue;
         }
         if basalt_bases::parse_row_id(&row_id).1.is_some() && mutation.expected_line.is_none() {
-            return Err(AppError::Validation(format!(
-                "task row mutation for '{row_id}' requires an expected_line guard"
-            )));
+            skipped.push(PropertyMutationSkip {
+                path: mutation.path.clone(),
+                row_id: row_id.clone(),
+                property: mutation.property.clone(),
+                code: PropertyMutationSkipCode::StaleRow,
+                message: format!(
+                    "task row mutation for '{row_id}' requires an expected_line guard"
+                ),
+            });
+            continue;
         }
         let abs = resolve_vault_path(&file_path, state)?;
         if abs.extension().and_then(|e| e.to_str()) != Some("md") {
-            return Err(AppError::Validation(format!(
-                "only markdown notes can have frontmatter properties mutated: {}",
-                mutation.path
-            )));
+            skipped.push(PropertyMutationSkip {
+                path: mutation.path.clone(),
+                row_id: row_id.clone(),
+                property: mutation.property.clone(),
+                code: PropertyMutationSkipCode::NotMarkdown,
+                message: format!(
+                    "only markdown notes can have frontmatter properties mutated: {}",
+                    mutation.path
+                ),
+            });
+            continue;
         }
         let rel = relative_vault_path(&abs, &vault_root)?;
         if !note_buffers.contains_key(&rel) {
             let original = std::fs::read_to_string(&abs)
                 .map_err(|e| AppError::Io(format!("failed to read '{rel}': {e}")))?;
+            buffer_order.push(rel.clone());
             note_buffers.insert(rel.clone(), (abs, original.clone(), original));
         }
 
         let (_, _, current) = note_buffers
             .get_mut(&rel)
             .expect("inserted buffer just above");
-        let edit = basalt_bases::mutate_row_property_guarded(
+        let edit = match basalt_bases::mutate_row_property_guarded(
             current,
             &row_id,
             &mutation.property,
             &mutation.op,
             mutation.expected_line.as_deref(),
-        )
-        .map_err(|e| AppError::Validation(e.to_string()))?;
+        ) {
+            Ok(edit) => edit,
+            Err(error) => {
+                skipped.push(PropertyMutationSkip {
+                    path: mutation.path.clone(),
+                    row_id: row_id.clone(),
+                    property: mutation.property.clone(),
+                    code: PropertyMutationSkipCode::from(&error),
+                    message: error.to_string(),
+                });
+                continue;
+            }
+        };
 
         if !edit.read_only_body_tags.is_empty() {
             body_tags_map.insert(rel.clone(), edit.read_only_body_tags);
@@ -181,26 +271,30 @@ pub fn mutate_base_properties(
         }
     }
 
-    let writes: Vec<PreparedNoteWrite> = note_buffers
-        .into_iter()
-        .filter_map(|(rel_path, (abs_path, original, updated))| {
-            (original != updated).then_some(PreparedNoteWrite {
+    let mut writes: Vec<PreparedNoteWrite> = Vec::new();
+    for rel_path in buffer_order {
+        let Some((abs_path, original, updated)) = note_buffers.remove(&rel_path) else {
+            continue;
+        };
+        if original != updated {
+            writes.push(PreparedNoteWrite {
                 rel_path,
                 abs_path,
                 original,
                 updated,
-            })
-        })
-        .collect();
+            });
+        }
+    }
 
     if writes.is_empty() {
         return Ok(MutateBasePropertiesResult {
-            applied: 0,
+            applied: total_mutations - skipped.len(),
             undo_entries,
             body_tags_read_only: body_tags_map
                 .into_iter()
                 .map(|(path, tags)| BodyTagsReadOnlyNote { path, tags })
                 .collect(),
+            skipped,
         });
     }
 
@@ -257,12 +351,13 @@ pub fn mutate_base_properties(
     }
 
     Ok(MutateBasePropertiesResult {
-        applied: writes.len(),
+        applied: total_mutations - skipped.len(),
         undo_entries,
         body_tags_read_only: body_tags_map
             .into_iter()
             .map(|(path, tags)| BodyTagsReadOnlyNote { path, tags })
             .collect(),
+        skipped,
     })
 }
 
@@ -311,6 +406,26 @@ pub fn save_base(path: String, content: String, state: &AppState) -> AppResult<S
 mod tests {
     use super::*;
     use crate::commands::common::tests::temp_vault;
+
+    #[test]
+    fn skip_codes_match_mutator_error_codes() {
+        let errors = [
+            basalt_bases::MutatorError::ReadOnlyProperty("file.name".to_string()),
+            basalt_bases::MutatorError::StaleRow("gone".to_string()),
+            basalt_bases::MutatorError::InvalidValue("bad".to_string()),
+            basalt_bases::MutatorError::InvalidFrontmatter("bad yaml".to_string()),
+            basalt_bases::MutatorError::EmptyProperty,
+        ];
+        for error in &errors {
+            assert_eq!(
+                PropertyMutationSkipCode::from(error).as_str(),
+                error.code(),
+                "code drift for {error:?}"
+            );
+        }
+        let wire = serde_json::to_value(PropertyMutationSkipCode::StaleRow).unwrap();
+        assert_eq!(wire, serde_json::json!("staleRow"));
+    }
 
     #[test]
     fn save_base_captures_recovery_version() {

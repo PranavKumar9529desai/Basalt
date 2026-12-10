@@ -15,6 +15,7 @@
 //! search index. It only gains a workbench surface through the frontend leaf
 //! registry.
 
+mod catalog;
 mod columns;
 mod config;
 mod filter;
@@ -22,11 +23,16 @@ mod folder;
 mod folder_state;
 mod formula;
 mod groups;
+mod manual_order_migration;
 mod mutator;
 mod new_item;
 mod query;
 mod summaries;
 
+pub use catalog::{
+    build_catalog, default_order, identity_property, resolve_order, seed_order, PropertyDescriptor,
+    PropertyGroup, PropertyOrigin,
+};
 pub use columns::{BaseColumn, ColumnKind};
 pub use config::{
     de_canonicalize, BaseConfig, BaseConfigError, BaseConfigPatch, BaseGroupBy, BaseSort,
@@ -45,8 +51,8 @@ pub use formula::{FormulaError, FormulaSet};
 pub use groups::BaseGroup;
 pub use mutator::{
     mutate_frontmatter_property, mutate_row_property, mutate_row_property_guarded, parse_row_id,
-    resolve_mutable_property_key,
-    MutatorError, NotePropertyEdit, PropertyMutationOp, PropertyUndoPayload,
+    resolve_mutable_property_key, MutatorError, NotePropertyEdit, PropertyMutationOp,
+    PropertyUndoPayload,
 };
 pub use new_item::{derive_new_item, frontmatter_yaml, plan_matches, NewItemPlan};
 pub use query::{

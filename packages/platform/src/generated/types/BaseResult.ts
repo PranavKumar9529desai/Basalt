@@ -5,7 +5,7 @@ import type { BaseRow } from "./BaseRow";
 import type { BaseRowError } from "./BaseRowError";
 import type { BaseSource } from "./BaseSource";
 import type { BaseViewState } from "./BaseViewState";
-import type { ColumnKind } from "./ColumnKind";
+import type { PropertyDescriptor } from "./PropertyDescriptor";
 import type { TypedValue } from "./TypedValue";
 
 /**
@@ -33,13 +33,13 @@ source: BaseSource,
  */
 views: Array<string>, columns: Array<BaseColumn>, 
 /**
- * Every property available in the vault (shown by the Properties menu).
+ * The full property catalog for this row source (shown by the pickers).
  */
-all_properties: Array<string>, 
+properties: Array<PropertyDescriptor>, 
 /**
- * Type of every available property, including hidden ones.
+ * The identity property naming a row (`file.name` or `description`).
  */
-property_kinds: { [key in string]?: ColumnKind }, 
+identity_property: string, 
 /**
  * Incoming links to the base file, used by the status bar.
  */
@@ -77,6 +77,6 @@ backing_base_path?: string,
  */
 folders_first?: boolean, 
 /**
- * Persisted immediate-child-name manual order for a folder base, if any.
+ * Persisted row-key manual order (file path, or path-and-line for task rows), if any.
  */
 manual_order?: Array<string>, };

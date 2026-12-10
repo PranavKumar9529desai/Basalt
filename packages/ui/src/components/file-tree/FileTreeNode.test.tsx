@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FileTreeNode } from "./FileTreeNode";
 import type { FileNode } from "./types";
@@ -29,7 +29,7 @@ describe("FileTreeNode", () => {
     );
     const item = screen.getByRole("treeitem");
     expect(item.getAttribute("data-leaf-kind")).toBe("folder");
-    expect(screen.getByText("My Folder")).toBeDefined();
+    expect(within(item).getByText("My Folder")).toBeDefined();
     expect(container.querySelector("svg")).toBeDefined();
   });
 
@@ -44,7 +44,7 @@ describe("FileTreeNode", () => {
     render(<FileTreeNode {...defaultProps} node={node} />);
     const item = screen.getByRole("treeitem");
     expect(item.getAttribute("data-leaf-kind")).toBe("markdown");
-    expect(screen.getByText("Daily Note")).toBeDefined();
+    expect(within(item).getByText("Daily Note")).toBeDefined();
   });
 
   it("renders a canvas document with canvas leafKind and icon", () => {
@@ -59,7 +59,7 @@ describe("FileTreeNode", () => {
     render(<FileTreeNode {...defaultProps} node={node} />);
     const item = screen.getByRole("treeitem");
     expect(item.getAttribute("data-leaf-kind")).toBe("canvas");
-    expect(screen.getByText("Project Plan")).toBeDefined();
+    expect(within(item).getByText("Project Plan")).toBeDefined();
   });
 
   it("renders a canvas document detected by .canvas extension even without leafKind", () => {
@@ -73,7 +73,7 @@ describe("FileTreeNode", () => {
     render(<FileTreeNode {...defaultProps} node={node} />);
     const item = screen.getByRole("treeitem");
     expect(item.getAttribute("data-leaf-kind")).toBe("canvas");
-    expect(screen.getByText("System Design")).toBeDefined();
+    expect(within(item).getByText("System Design")).toBeDefined();
   });
 
   it("renders a drawing document with drawing leafKind and icon", () => {
@@ -88,7 +88,7 @@ describe("FileTreeNode", () => {
     render(<FileTreeNode {...defaultProps} node={node} />);
     const item = screen.getByRole("treeitem");
     expect(item.getAttribute("data-leaf-kind")).toBe("drawing");
-    expect(screen.getByText("Architecture Diagram")).toBeDefined();
+    expect(within(item).getByText("Architecture Diagram")).toBeDefined();
   });
 
   it("renders a drawing document with .md extension when leafKind is drawing", () => {
@@ -103,7 +103,7 @@ describe("FileTreeNode", () => {
     render(<FileTreeNode {...defaultProps} node={node} />);
     const item = screen.getByRole("treeitem");
     expect(item.getAttribute("data-leaf-kind")).toBe("drawing");
-    expect(screen.getByText("Whiteboard")).toBeDefined();
+    expect(within(item).getByText("Whiteboard")).toBeDefined();
   });
 
   it("renders a kanban board with kanban leafKind and icon", () => {
@@ -118,7 +118,7 @@ describe("FileTreeNode", () => {
     render(<FileTreeNode {...defaultProps} node={node} />);
     const item = screen.getByRole("treeitem");
     expect(item.getAttribute("data-leaf-kind")).toBe("kanban");
-    expect(screen.getByText("Sprint 42")).toBeDefined();
+    expect(within(item).getByText("Sprint 42")).toBeDefined();
   });
 
   it("renders a calendar document with calendar leafKind and icon", () => {
@@ -133,7 +133,7 @@ describe("FileTreeNode", () => {
     render(<FileTreeNode {...defaultProps} node={node} />);
     const item = screen.getByRole("treeitem");
     expect(item.getAttribute("data-leaf-kind")).toBe("calendar");
-    expect(screen.getByText("Team Schedule")).toBeDefined();
+    expect(within(item).getByText("Team Schedule")).toBeDefined();
   });
 
   it("rotates the folder chevron with Obsidian's 100ms ease-in-out", () => {
@@ -181,11 +181,11 @@ describe("FileTreeNode", () => {
     expect(onFolderToggle).toHaveBeenCalledTimes(1);
     expect(onFileClick).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByText("Projects"));
+    const item = within(container).getByRole("treeitem");
+    fireEvent.click(within(item).getByText("Projects"));
     expect(onFileClick).toHaveBeenCalledTimes(1);
     expect(onFolderToggle).toHaveBeenCalledTimes(1);
 
-    const item = screen.getByRole("treeitem");
     fireEvent(item, new MouseEvent("auxclick", { bubbles: true, button: 1 }));
     expect(onAuxClick).toHaveBeenCalledTimes(1);
   });

@@ -7,7 +7,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@workspace/ui/components/ui/popover";
-import { collectAvailableProperties, formatPropertyLabel } from "../lib/table";
+import { catalogPickerOptions, formatPropertyLabel } from "../lib/table";
 import type { BaseResult, ExtendedBaseConfigPatch } from "../types";
 import type { BaseSort } from "./ListBody.helpers";
 
@@ -33,10 +33,10 @@ export function SortPopover({
   onNotice,
 }: SortPopoverProps) {
   const [open, setOpen] = useState(false);
-  const availableProps = collectAvailableProperties(result);
-  const sortOptions = isFolder
-    ? [...availableProps, "manual"]
-    : availableProps;
+  const sortOptions = catalogPickerOptions(result);
+  const pickerOptions = isFolder
+    ? [...sortOptions, { id: "manual", label: "Manual" }]
+    : sortOptions;
 
   const commitSort = (next: BaseSort[]) => {
     if (onSortChange && isFolder) {
@@ -136,12 +136,10 @@ export function SortPopover({
           </div>
         )}
         <SearchablePicker
-          options={sortOptions.map((id) => {
-            const active = activeSort.find((s) => s.property === id);
+          options={pickerOptions.map((option) => {
+            const active = activeSort.find((s) => s.property === option.id);
             return {
-              id,
-              label:
-                id === "manual" ? "Manual" : formatPropertyLabel(id, result),
+              ...option,
               trailingLabel: active ? active.direction.toUpperCase() : undefined,
             };
           })}
@@ -180,7 +178,6 @@ export interface GroupPopoverProps {
 export function GroupPopover({ result, patch, onNotice }: GroupPopoverProps) {
   const [open, setOpen] = useState(false);
   const group = result?.view_state.group_by ?? null;
-  const availableProps = collectAvailableProperties(result);
 
   const run = (change: ExtendedBaseConfigPatch) => {
     void patch(change).catch((err: unknown) => onNotice(String(err)));
@@ -203,10 +200,7 @@ export function GroupPopover({ result, patch, onNotice }: GroupPopoverProps) {
       />
       <PopoverContent align="end" className="p-1.5">
         <SearchablePicker
-          options={availableProps.map((id) => ({
-            id,
-            label: formatPropertyLabel(id, result),
-          }))}
+          options={catalogPickerOptions(result)}
           selectedId={group?.property}
           searchPlaceholder="Group by…"
           listLabel="Group properties"

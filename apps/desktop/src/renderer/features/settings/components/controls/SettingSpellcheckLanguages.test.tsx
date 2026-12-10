@@ -1,0 +1,29 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("@workspace/platform", () => ({
+  spellcheck: {
+    getLanguages: async () => ({
+      available: ["en-US", "de-DE"],
+      active: ["en-US"],
+    }),
+    setLanguages: async (next: string[]) => next,
+  },
+}));
+
+import { SettingSpellcheckLanguages } from "./SettingSpellcheckLanguages";
+
+describe("SettingSpellcheckLanguages", () => {
+  it("names the filter input inside the open popover", async () => {
+    render(<SettingSpellcheckLanguages value={[]} onValueChange={vi.fn()} />);
+
+    const trigger = await screen.findByRole("button", {
+      name: /System default/,
+    });
+    fireEvent.click(trigger);
+
+    expect(
+      await screen.findByLabelText("Filter spellcheck languages"),
+    ).toBeTruthy();
+  });
+});

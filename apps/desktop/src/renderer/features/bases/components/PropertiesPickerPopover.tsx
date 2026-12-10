@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Icon, type IconName } from "@workspace/ui/components/icons";
+import { Icon, resolveIconName } from "@workspace/ui/components/icons";
 import { SearchablePicker } from "@workspace/ui/components/searchable-picker";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
@@ -9,9 +9,9 @@ import {
   PopoverTrigger,
 } from "@workspace/ui/components/ui/popover";
 import {
-  BUILTIN_FILE_PROPERTIES,
-  collectAvailableProperties,
+  catalogPickerOptions,
   formatPropertyLabel,
+  propertyDescriptor,
 } from "../lib/table";
 import type { BaseResult, ExtendedBaseConfigPatch } from "../types";
 
@@ -39,27 +39,6 @@ const SUMMARY_AGGREGATES = [
   "Unchecked",
 ] as const;
 
-function iconForProperty(id: string, result: BaseResult | null): IconName | undefined {
-  if (id.startsWith("formula.")) return "calculator";
-  const kind =
-    result?.property_kinds[id] ??
-    BUILTIN_FILE_PROPERTIES.find((b) => b.id === id)?.kind;
-  switch (kind) {
-    case "number":
-      return "math";
-    case "date":
-      return "calendar";
-    case "bool":
-      return "checkbox";
-    case "link":
-      return "link";
-    case "list":
-      return "list";
-    default:
-      return undefined;
-  }
-}
-
 export function PropertiesPickerPopover({
   result,
   patch,
@@ -73,8 +52,9 @@ export function PropertiesPickerPopover({
   const [newFormulaName, setNewFormulaName] = useState("");
   const [newFormulaExpr, setNewFormulaExpr] = useState("");
 
-  const order = result?.view_state.order ?? ["file.name"];
-  const availableProps = collectAvailableProperties(result);
+  // The resolved columns are the in-view order (absent persisted order has
+  // already been resolved to the row source's defaults by the backend).
+  const order = result?.columns.map((column) => column.id) ?? ["file.name"];
 
   const run = (change: ExtendedBaseConfigPatch) => {
     void patch(change).catch((err: unknown) => onNotice(String(err)));
@@ -89,7 +69,7 @@ export function PropertiesPickerPopover({
 
   const openPropertyConfig = (propId: string) => {
     setConfigPropId(propId);
-    setDisplayNameDraft(result?.properties?.[propId]?.displayName ?? "");
+    setDisplayNameDraft("");
     const formulaKey = propId.startsWith("formula.")
       ? propId.slice("formula.".length)
       : "";
@@ -128,15 +108,22 @@ export function PropertiesPickerPopover({
     setMode("list");
   };
 
-  const toOption = (id: string) => ({
+  const toActiveOption = (id: string) => ({
     id,
     label: formatPropertyLabel(id, result),
-    icon: iconForProperty(id, result),
+    icon: resolveIconName(propertyDescriptor(result, id)?.icon),
     hasSubView: true,
   });
 
-  const activeItems = order.map(toOption);
-  const options = availableProps.map(toOption);
+  const activeItems = order.map(toActiveOption);
+  // Each property appears exactly once: the In view section owns the
+  // selected ones, All properties lists only the rest.
+  const options = catalogPickerOptions(result)
+    .filter((option) => !order.includes(option.id))
+    .map((option) => ({
+      ...option,
+      hasSubView: true,
+    }));
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
@@ -186,7 +173,7 @@ export function PropertiesPickerPopover({
         )}
 
         {mode === "formula" && (
-          <div className="flex flex-col gap-2 p-1">
+          <div className="flex w-64 flex-col gap-2 p-1">
             <div className="flex items-center justify-between">
               <Button
                 type="button"
@@ -228,7 +215,7 @@ export function PropertiesPickerPopover({
         )}
 
         {mode === "config" && (
-          <div className="flex flex-col gap-2 p-1">
+          <div className="flex w-64 flex-col gap-3 p-1">
             <div className="flex items-center justify-between border-b border-[var(--sat-layout-border)] pb-1">
               <Button
                 type="button"
@@ -237,7 +224,9 @@ export function PropertiesPickerPopover({
                 onClick={() => setMode("list")}
               >
                 <Icon name="chevron-left" size={14} />
-                <span className="max-w-44 truncate">{configPropId}</span>
+                <span className="max-w-44 truncate">
+                  {formatPropertyLabel(configPropId, result)}
+                </span>
               </Button>
             </div>
 

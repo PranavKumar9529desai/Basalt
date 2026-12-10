@@ -30,6 +30,7 @@ export function SettingsSearch({
       <Input
         ref={inputRef}
         type="text"
+        aria-label="Search settings"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {

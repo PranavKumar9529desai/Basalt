@@ -1,7 +1,7 @@
-import { Button } from "@workspace/ui/components/ui/button";
 import { cn } from "@workspace/ui/lib/utils";
 import type { FC, ReactNode } from "react";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
+import { ToolbarIconButton } from "../toolbar-icon-button";
+
 export interface RibbonItemData {
   id: string;
   icon: ReactNode;
@@ -24,34 +24,29 @@ export const RibbonItem: FC<RibbonItemProps> = ({
   badge,
 }) => {
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Button
-            type="button"
-            variant="sat-ghost"
-            size="icon-sm"
-            aria-label={label}
-            onClick={() => onClick?.(id)}
-            className={cn(
-              "basalt-no-drag-region relative mx-auto flex h-6 w-7 items-center justify-center rounded-[var(--sat-radius-sm,4px)]",
-              isActive
-                ? "bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]"
-                : "text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)]",
-            )}
-          />
-        }
-      >
-        {icon}
-        {badge !== undefined && (
-          <div className="absolute top-1.5 right-1.5 flex h-3 min-w-[12px] items-center justify-center rounded-full bg-[var(--sat-accent-primary)] px-0.5 sat-type-micro font-bold text-[var(--sat-text-inverse)]">
-            {typeof badge === "number" ? badge : ""}
-          </div>
-        )}
-      </TooltipTrigger>
-      <TooltipContent side="right" sideOffset={8}>
-        <span className="sat-type-compact">{label}</span>
-      </TooltipContent>
-    </Tooltip>
+    <ToolbarIconButton
+      label={label}
+      variant="sat-ghost"
+      tooltipSide="right"
+      tooltipSideOffset={8}
+      active={isActive}
+      onClick={() => onClick?.(id)}
+      className={cn(
+        "basalt-no-drag-region relative mx-auto flex h-6 w-7 items-center justify-center rounded-[var(--sat-radius-sm,4px)]",
+        isActive
+          ? "text-[var(--sat-text-primary)]"
+          : "hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-muted)]",
+      )}
+      icon={
+        <>
+          {icon}
+          {badge !== undefined && (
+            <div className="absolute top-1.5 right-1.5 flex h-3 min-w-[12px] items-center justify-center rounded-full bg-[var(--sat-accent-primary)] px-0.5 sat-type-micro font-bold text-[var(--sat-text-inverse)]">
+              {typeof badge === "number" ? badge : ""}
+            </div>
+          )}
+        </>
+      }
+    />
   );
 };

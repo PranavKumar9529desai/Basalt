@@ -14,11 +14,12 @@ use basalt_vault::Vault;
 use serde::Serialize;
 use serde_yaml_ng::Value as YamlValue;
 
-use crate::columns::{infer_columns, BaseColumn, ColumnKind};
+use crate::catalog::{build_catalog, identity_property, resolve_order, PropertyDescriptor};
+use crate::columns::{BaseColumn, ColumnKind};
 use crate::config::{BaseConfig, BaseSort, BaseSource, SortDirection};
 use crate::filter::{lower_expression, lower_filter, FilterError};
 use crate::folder_state::{
-    compare_manual_names, compare_natural_file_names, FolderBaseSort, FolderBaseState,
+    compare_manual_keys, compare_natural_file_names, FolderBaseSort, FolderBaseState,
 };
 use crate::formula::{FormulaError, FormulaSet};
 use crate::groups::{BaseGroup, GroupError, GroupedResult};
@@ -114,10 +115,10 @@ pub struct BaseResult {
     /// All views in the base, in document order; the first is the default.
     pub views: Vec<String>,
     pub columns: Vec<BaseColumn>,
-    /// Every property available in the vault (shown by the Properties menu).
-    pub all_properties: Vec<String>,
-    /// Type of every available property, including hidden ones.
-    pub property_kinds: std::collections::BTreeMap<String, crate::columns::ColumnKind>,
+    /// The full property catalog for this row source (shown by the pickers).
+    pub properties: Vec<PropertyDescriptor>,
+    /// The identity property naming a row (`file.name` or `description`).
+    pub identity_property: String,
     /// Incoming links to the base file, used by the status bar.
     pub base_backlinks: u32,
     pub rows: Vec<BaseRow>,
@@ -148,7 +149,7 @@ pub struct BaseResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub folders_first: Option<bool>,
-    /// Persisted immediate-child-name manual order for a folder base, if any.
+    /// Persisted row-key manual order (file path, or path-and-line for task rows), if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub manual_order: Option<Vec<String>>,
@@ -380,8 +381,19 @@ pub fn run_base_with_search(
         this.backlinks = vault.backlink_sources(&this.path);
     }
 
+    let inline_keys = inline_task_keys(vault, config.base_source());
     evaluate_base(
-        source, view_name, this, candidates, errors, page, page_size, search, None, None,
+        source,
+        view_name,
+        this,
+        candidates,
+        errors,
+        page,
+        page_size,
+        search,
+        None,
+        None,
+        &inline_keys,
     )
 }
 
@@ -463,18 +475,48 @@ fn row_display_title(row: &PageRow, is_folder: bool) -> &str {
 fn compare_manual_rows(
     left_row: &PageRow,
     right_row: &PageRow,
+    left_row_id: &str,
+    right_row_id: &str,
     left_is_folder: bool,
     right_is_folder: bool,
     positions: &HashMap<&str, usize>,
 ) -> Ordering {
-    compare_manual_names(
-        left_row.file_name(),
+    compare_manual_keys(
+        left_row_id,
         row_display_title(left_row, left_is_folder),
-        right_row.file_name(),
+        left_row.file_name(),
+        right_row_id,
         row_display_title(right_row, right_is_folder),
+        right_row.file_name(),
         positions,
     )
-    .then_with(|| left_row.path.cmp(&right_row.path))
+    .then_with(|| left_row_id.cmp(right_row_id))
+}
+
+/// Raw persisted manual order from a view's data-bag (`manualOrder` row keys).
+/// A non-string entry invalidates the whole list rather than silently dropping
+/// positions the user saved.
+fn view_manual_order(view: &crate::config::BaseViewConfig) -> Option<Vec<String>> {
+    let value = view
+        .data
+        .iter()
+        .find(|(key, _)| key.as_str() == Some("manualOrder"))
+        .map(|(_, value)| value)?;
+    let items = value.as_sequence()?;
+    let mut out = Vec::with_capacity(items.len());
+    for item in items {
+        out.push(item.as_str()?.to_string());
+    }
+    Some(out)
+}
+
+/// Whether a view's own sort/manual-order settings activate manual sort:
+/// a leading `manual` sort entry, or a persisted `manualOrder` with no sort.
+fn view_manual_active(view: &crate::config::BaseViewConfig, has_manual_order: bool) -> bool {
+    match view.sort.first() {
+        Some(first) => first.property == "manual",
+        None => has_manual_order,
+    }
 }
 
 struct FolderOverrides {
@@ -546,6 +588,7 @@ pub(crate) fn evaluate_base(
     search: Option<&str>,
     backing_base_path: Option<String>,
     folder_state: Option<&FolderBaseState>,
+    inline_keys: &HashSet<String>,
 ) -> Result<BaseResult, BaseError> {
     let page_size = if page_size == 0 {
         DEFAULT_PAGE_LIMIT
@@ -566,6 +609,7 @@ pub(crate) fn evaluate_base(
         search,
         backing_base_path,
         folder_state,
+        inline_keys,
     )
 }
 
@@ -581,6 +625,7 @@ pub(crate) fn evaluate_base_window(
     search: Option<&str>,
     backing_base_path: Option<String>,
     folder_state: Option<&FolderBaseState>,
+    inline_keys: &HashSet<String>,
 ) -> Result<BaseResult, BaseError> {
     let effective_count = if count == 0 {
         DEFAULT_PAGE_LIMIT
@@ -601,6 +646,7 @@ pub(crate) fn evaluate_base_window(
         search,
         backing_base_path,
         folder_state,
+        inline_keys,
     )
 }
 
@@ -618,11 +664,44 @@ fn evaluate_base_slice(
     search: Option<&str>,
     backing_base_path: Option<String>,
     folder_state: Option<&FolderBaseState>,
+    inline_keys: &HashSet<String>,
 ) -> Result<BaseResult, BaseError> {
     let config = BaseConfig::parse(source)?;
     let formulas = FormulaSet::compile(config.formulas())?;
     let view = select_view(&config, view_name)?;
-    let overrides = apply_folder_overrides(view, folder_state)?;
+    let mut overrides = apply_folder_overrides(view, folder_state)?;
+
+    // Effective manual order: folder persisted state wins; otherwise the
+    // view's own persisted `manualOrder` row keys, migrated against the
+    // current candidates so legacy child-name entries converge to row keys.
+    let raw_view_manual_order = view_manual_order(view);
+    let manual_order: Option<Vec<String>> = match folder_state.and_then(|s| s.manual_order.clone())
+    {
+        Some(order) => Some(order),
+        None => raw_view_manual_order.as_ref().map(|raw| {
+            let pairs: Vec<(String, String)> = candidates
+                .iter()
+                .map(|c| {
+                    (
+                        c.row_id.clone(),
+                        crate::manual_order_migration::file_name_of_row_key(&c.row_id).to_string(),
+                    )
+                })
+                .collect();
+            crate::manual_order_migration::migrate_manual_order(raw, &pairs).0
+        }),
+    };
+    let is_manual_mode = overrides.is_manual_mode
+        || (folder_state.is_none()
+            && manual_order.is_some()
+            && view_manual_active(view, raw_view_manual_order.is_some()));
+    overrides.manual_order = manual_order.clone();
+    if is_manual_mode && overrides.reported_sort.is_empty() {
+        overrides.reported_sort = vec![BaseSort {
+            property: "manual".to_string(),
+            direction: SortDirection::Asc,
+        }];
+    }
 
     // Obsidian merges global and per-view filters with AND.
     let filter = match (config.global_filters(), view.filters.as_ref()) {
@@ -637,7 +716,7 @@ fn evaluate_base_slice(
 
     // A view with no explicit sort uses the documented `file.name ASC`.
     let has_explicit_sort = !overrides.effective_sort_specs.is_empty();
-    let sort: Vec<(String, Expr, bool)> = if overrides.is_manual_mode {
+    let sort: Vec<(String, Expr, bool)> = if is_manual_mode {
         Vec::new()
     } else if !has_explicit_sort {
         vec![(
@@ -714,21 +793,29 @@ fn evaluate_base_slice(
         });
     }
 
-    if overrides.is_manual_mode {
-        let positions = folder_state
-            .map(FolderBaseState::manual_positions)
-            .unwrap_or_default();
-        matched.sort_by(|(_, left_row, _, _), (_, right_row, _, _)| {
-            let left_is_folder = folder_summaries.contains_key(&left_row.path);
-            let right_is_folder = folder_summaries.contains_key(&right_row.path);
-            compare_manual_rows(
-                left_row,
-                right_row,
-                left_is_folder,
-                right_is_folder,
-                &positions,
-            )
-        });
+    if is_manual_mode {
+        let positions: HashMap<&str, usize> = manual_order
+            .as_deref()
+            .unwrap_or(&[])
+            .iter()
+            .enumerate()
+            .map(|(index, key)| (key.as_str(), index))
+            .collect();
+        matched.sort_by(
+            |(_, left_row, _, left_row_id), (_, right_row, _, right_row_id)| {
+                let left_is_folder = folder_summaries.contains_key(&left_row.path);
+                let right_is_folder = folder_summaries.contains_key(&right_row.path);
+                compare_manual_rows(
+                    left_row,
+                    right_row,
+                    left_row_id,
+                    right_row_id,
+                    left_is_folder,
+                    right_is_folder,
+                    &positions,
+                )
+            },
+        );
     } else {
         let folders_first = overrides.folders_first;
         matched.sort_by(
@@ -791,6 +878,7 @@ fn evaluate_base_slice(
         this,
         matched,
         vault_props,
+        inline_keys,
         folder_summaries,
         leaf_kinds,
         errors,
@@ -810,6 +898,7 @@ struct EvaluatedResultInput<'a> {
     this: PageRow,
     matched: Vec<(Vec<Value>, PageRow, basalt_tables::Scope, String)>,
     vault_props: Vec<(String, ColumnKind)>,
+    inline_keys: &'a HashSet<String>,
     folder_summaries: HashMap<String, Option<FolderCandidateSummary>>,
     leaf_kinds: HashMap<String, basalt_types::DocumentKind>,
     errors: Vec<BaseRowError>,
@@ -820,74 +909,49 @@ struct EvaluatedResultInput<'a> {
     backing_base_path: Option<String>,
 }
 
-/// Column inference shared by the stateless slice and the cached session:
-/// view-ordered columns, the available-property catalog, and property kinds
-/// from the built-in file properties plus the vault-wide frontmatter union.
-fn derive_columns<'a>(
+/// Lowercased inline task-field keys across the vault (tasks row source
+/// only). These shadow host frontmatter on task rows but must stay
+/// read-only in Bases: the mutator has no generic inline-field write, so
+/// editing one would silently write the host note's frontmatter instead.
+fn inline_task_keys(vault: &Vault, source: BaseSource) -> HashSet<String> {
+    if source != BaseSource::Tasks {
+        return HashSet::new();
+    }
+    let mut keys = HashSet::new();
+    for (_id, _path, meta) in vault.notes() {
+        for task in &meta.tasks {
+            for (key, _) in task.inline_fields() {
+                keys.insert(key.as_str().to_ascii_lowercase());
+            }
+        }
+    }
+    keys
+}
+
+/// Column derivation shared by the stateless slice and the cached session:
+/// build the property catalog from the vault-wide discovered union, then
+/// resolve the view's persisted order against it.
+fn derive_columns(
     config: &BaseConfig,
     view: &crate::config::BaseViewConfig,
     formulas: &FormulaSet,
     vault_props: &[(String, ColumnKind)],
-    infer_rows: impl Iterator<Item = &'a PageRow>,
-) -> (Vec<BaseColumn>, Vec<String>, BTreeMap<String, ColumnKind>) {
-    let (mut columns, mut all_properties) = infer_columns(config, view.order.as_ref(), infer_rows);
-    for (spelling, kind) in vault_props {
-        if spelling.eq_ignore_ascii_case("file.name") {
-            continue;
-        }
-        if !all_properties
-            .iter()
-            .any(|existing| existing.eq_ignore_ascii_case(spelling))
-        {
-            all_properties.push(spelling.clone());
-        }
-        if view
-            .order
-            .as_ref()
-            .is_some_and(|order| order.iter().any(|entry| entry == spelling))
-            && !columns.iter().any(|col| col.id == *spelling)
-        {
-            let lower = spelling.to_ascii_lowercase();
-            let name = config
-                .display_name(spelling)
-                .or_else(|| config.display_name(&lower))
-                .unwrap_or(spelling)
-                .to_string();
-            columns.push(BaseColumn {
-                id: spelling.clone(),
-                name,
-                kind: *kind,
-            });
-        }
-    }
-    for name in formulas.names() {
-        let id = format!("formula.{name}");
-        if all_properties.contains(&id) {
-            continue;
-        }
-        all_properties.push(id.clone());
-        if view
-            .order
-            .as_ref()
-            .is_some_and(|order| order.iter().any(|entry| entry == &id))
-        {
-            let label = config.display_name(&id).unwrap_or(name).to_string();
-            columns.push(BaseColumn {
-                id,
-                name: label,
-                kind: ColumnKind::Other,
-            });
-        }
-    }
-    crate::columns::apply_order(&mut columns, view.order.as_ref());
-    let mut property_kinds = BTreeMap::new();
-    for (id, kind) in crate::columns::FILE_PROPERTIES {
-        property_kinds.insert((*id).to_string(), *kind);
-    }
-    for (spelling, kind) in vault_props {
-        property_kinds.entry(spelling.clone()).or_insert(*kind);
-    }
-    (columns, all_properties, property_kinds)
+    inline_keys: &HashSet<String>,
+) -> (Vec<BaseColumn>, Vec<PropertyDescriptor>) {
+    let source = config.base_source();
+    let formula_names: Vec<String> = formulas.names().map(str::to_string).collect();
+    let catalog = build_catalog(config, source, vault_props, inline_keys, &formula_names);
+    let columns = resolve_order(source, view.order.as_ref())
+        .iter()
+        .filter_map(|id| {
+            catalog.iter().find(|d| &d.id == id).map(|d| BaseColumn {
+                id: d.id.clone(),
+                name: d.label.clone(),
+                kind: d.kind,
+            })
+        })
+        .collect();
+    (columns, catalog)
 }
 
 /// Limit-then-group over already-limited refs, shared by the stateless slice
@@ -984,6 +1048,7 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
         this,
         matched,
         vault_props,
+        inline_keys,
         folder_summaries,
         leaf_kinds,
         errors,
@@ -1015,13 +1080,8 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
     let end = start.saturating_add(count).min(page_rows);
     let has_more = end < page_rows;
 
-    let (mut columns, all_properties, property_kinds) = derive_columns(
-        config,
-        view,
-        formulas,
-        &vault_props,
-        matched.iter().map(|(_, r, _, _)| r),
-    );
+    let (mut columns, properties) =
+        derive_columns(config, view, formulas, &vault_props, inline_keys);
     infer_kinds(&mut columns, &matched, &this);
     let summaries =
         compute_summaries_rows(config, &view.summaries, &columns, &limited_refs, &this)?;
@@ -1077,8 +1137,8 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
             .map(|entry| entry.name.clone())
             .collect(),
         columns,
-        all_properties,
-        property_kinds,
+        properties,
+        identity_property: identity_property(config.base_source()).to_string(),
         base_backlinks: this.backlinks.len() as u32,
         rows,
         summaries,
@@ -1340,6 +1400,10 @@ struct CompiledStage1 {
     needs_backlinks: bool,
     filter: Option<Expr>,
     sort: Vec<(String, Expr, bool)>,
+    /// Raw persisted `manualOrder` row keys from the view, when present.
+    manual_order: Option<Vec<String>>,
+    /// Whether manual sort is active for the selected view.
+    is_manual: bool,
 }
 
 /// 4-stage cached `base query session` supporting incremental 1-file delta
@@ -1362,11 +1426,13 @@ pub struct BaseQuerySession {
     limited_indices: Vec<usize>,
     total_matched: usize,
     columns: Vec<BaseColumn>,
-    all_properties: Vec<String>,
-    property_kinds: BTreeMap<String, ColumnKind>,
+    properties: Vec<PropertyDescriptor>,
+    inline_keys: HashSet<String>,
     groups: Vec<BaseGroup>,
     grouped: Vec<(String, usize)>,
     summaries: BTreeMap<String, TypedValue>,
+    /// Effective migrated manual order from the most recent stage-3 run.
+    manual_order: Option<Vec<String>>,
 }
 
 impl BaseQuerySession {
@@ -1397,11 +1463,12 @@ impl BaseQuerySession {
             limited_indices: Vec::new(),
             total_matched: 0,
             columns: Vec::new(),
-            all_properties: Vec::new(),
-            property_kinds: BTreeMap::new(),
+            properties: Vec::new(),
+            inline_keys: HashSet::new(),
             groups: Vec::new(),
             grouped: Vec::new(),
             summaries: BTreeMap::new(),
+            manual_order: None,
         };
         session.rebuild_all_candidates(vault);
         Ok(session)
@@ -1600,8 +1667,8 @@ impl BaseQuerySession {
                 .map(|entry| entry.name.clone())
                 .collect(),
             columns: self.columns.clone(),
-            all_properties: self.all_properties.clone(),
-            property_kinds: self.property_kinds.clone(),
+            properties: self.properties.clone(),
+            identity_property: identity_property(self.stage1.config.base_source()).to_string(),
             base_backlinks: self.this.backlinks.len() as u32,
             rows,
             summaries: self.summaries.clone(),
@@ -1617,7 +1684,7 @@ impl BaseQuerySession {
             truncated,
             backing_base_path: None,
             folders_first: None,
-            manual_order: None,
+            manual_order: self.manual_order.clone(),
         })
     }
 
@@ -1627,6 +1694,7 @@ impl BaseQuerySession {
         self.vault_props.clear();
         self.vault_prop_idx.clear();
         self.errors.clear();
+        self.inline_keys = inline_task_keys(vault, self.stage1.config.base_source());
         if !self.this.path.is_empty() {
             self.this.backlinks = vault.backlink_sources(&self.this.path);
         }
@@ -1863,9 +1931,58 @@ impl BaseQuerySession {
 
         let sort_specs = &self.stage1.sort;
         let candidates = &self.candidates;
+        // Manual sort orders by persisted row-key position first; untracked
+        // rows fall back to the view's sort keys, then row id. Migration runs
+        // here so legacy child names converge against current candidates.
+        let manual_positions: HashMap<String, usize> = if self.stage1.is_manual {
+            match self.stage1.manual_order.as_deref() {
+                Some(raw) => {
+                    let pairs: Vec<(String, String)> = candidates
+                        .iter()
+                        .map(|c| {
+                            (
+                                c.row_id.clone(),
+                                crate::manual_order_migration::file_name_of_row_key(&c.row_id)
+                                    .to_string(),
+                            )
+                        })
+                        .collect();
+                    let (migrated, _) =
+                        crate::manual_order_migration::migrate_manual_order(raw, &pairs);
+                    self.manual_order = Some(migrated.clone());
+                    migrated
+                        .into_iter()
+                        .enumerate()
+                        .map(|(index, key)| (key, index))
+                        .collect()
+                }
+                None => {
+                    self.manual_order = None;
+                    HashMap::new()
+                }
+            }
+        } else {
+            HashMap::new()
+        };
+        let is_manual = self.stage1.is_manual;
         matched_indices.sort_by(|&a, &b| {
             let left = &candidates[a];
             let right = &candidates[b];
+            if is_manual {
+                match (
+                    manual_positions.get(&left.row_id),
+                    manual_positions.get(&right.row_id),
+                ) {
+                    (Some(l), Some(r)) => {
+                        if l != r {
+                            return l.cmp(r);
+                        }
+                    }
+                    (Some(_), None) => return Ordering::Less,
+                    (None, Some(_)) => return Ordering::Greater,
+                    (None, None) => {}
+                }
+            }
             for (index, (_, _, asc)) in sort_specs.iter().enumerate() {
                 let ord = compare_values(
                     &Value::from_typed(&left.sort_keys[index]),
@@ -1876,7 +1993,7 @@ impl BaseQuerySession {
                     return ord;
                 }
             }
-            left.row.path.cmp(&right.row.path)
+            left.row_id.cmp(&right.row_id)
         });
 
         self.total_matched = matched_indices.len();
@@ -1907,23 +2024,13 @@ impl BaseQuerySession {
             .map(|(gid, rel_idx)| (gid, self.limited_indices[rel_idx]))
             .collect();
 
-        let (mut columns, all_properties, property_kinds) = derive_columns(
+        let (columns, properties) = derive_columns(
             &self.stage1.config,
             view,
             &self.stage1.formulas,
             &self.vault_props,
-            self.limited_indices
-                .iter()
-                .map(|&idx| &self.candidates[idx].row),
+            &self.inline_keys,
         );
-        for col in &mut columns {
-            if col.kind == ColumnKind::Other {
-                if let Some(kind) = property_kinds.get(&col.id) {
-                    col.kind = *kind;
-                }
-            }
-        }
-        self.property_kinds = property_kinds;
         self.summaries = crate::summaries::compute_summaries_rows(
             &self.stage1.config,
             &view.summaries,
@@ -1932,7 +2039,7 @@ impl BaseQuerySession {
             &self.this,
         )?;
         self.columns = columns;
-        self.all_properties = all_properties;
+        self.properties = properties;
         self.stage3_dirty = false;
         Ok(())
     }
@@ -1958,12 +2065,18 @@ fn compile_stage1(source: &str, view_name: Option<&str>) -> Result<CompiledStage
         (None, Some(local)) => Some(lower_filter(local)?),
         (None, None) => None,
     };
+    let manual_order = view_manual_order(view);
+    let is_manual = view_manual_active(view, manual_order.is_some());
     let sort = if view.sort.is_empty() {
-        vec![(
-            "file.name".to_string(),
-            lower_expression("file.name")?,
-            true,
-        )]
+        if is_manual {
+            vec![("manual".to_string(), lower_expression("manual")?, true)]
+        } else {
+            vec![(
+                "file.name".to_string(),
+                lower_expression("file.name")?,
+                true,
+            )]
+        }
     } else {
         view.sort
             .iter()
@@ -1985,6 +2098,8 @@ fn compile_stage1(source: &str, view_name: Option<&str>) -> Result<CompiledStage
         needs_backlinks,
         filter,
         sort,
+        manual_order,
+        is_manual,
     })
 }
 
@@ -2095,6 +2210,80 @@ mod tests {
     }
 
     #[test]
+    fn tasks_source_manual_sort_holds_distinct_positions_for_same_note_tasks() {
+        let mut vault = Vault::new();
+        vault.add_note("a.md", "- [ ] One\n- [x] Two\n");
+        vault.add_note("b.md", "- [ ] Three\n");
+        let source = "source: tasks\nviews:\n  - name: T\n    type: table\n    sort:\n      - property: manual\n        direction: ASC\n    manualOrder:\n      - a.md#2\n      - a.md#1\n";
+
+        let result = run_base(&vault, source, None, None, 0, 50).unwrap();
+        let ids: Vec<&str> = result
+            .rows
+            .iter()
+            .map(|row| row.row_id.as_deref().unwrap_or(""))
+            .collect();
+        // Two tasks in one note hold distinct manual positions; the untracked
+        // b.md task appends after them.
+        assert_eq!(ids, ["a.md#2", "a.md#1", "b.md#1"]);
+        assert_eq!(
+            result.manual_order.as_deref(),
+            Some(&["a.md#2".to_string(), "a.md#1".to_string()][..])
+        );
+
+        // Stable across reload: a fresh query over the same persisted source
+        // returns the same payload order.
+        let reloaded = run_base(&vault, source, None, None, 0, 50).unwrap();
+        let reloaded_ids: Vec<&str> = reloaded
+            .rows
+            .iter()
+            .map(|row| row.row_id.as_deref().unwrap_or(""))
+            .collect();
+        assert_eq!(reloaded_ids, ids);
+
+        // The cached session window applies the same manual order.
+        let mut session = BaseQuerySession::new(&vault, source, None, None, None).unwrap();
+        let window = session.window(0, 50).unwrap();
+        let session_ids: Vec<&str> = window
+            .rows
+            .iter()
+            .map(|row| row.row_id.as_deref().unwrap_or(""))
+            .collect();
+        assert_eq!(session_ids, ["a.md#2", "a.md#1", "b.md#1"]);
+        assert_eq!(
+            window.manual_order.as_deref(),
+            Some(&["a.md#2".to_string(), "a.md#1".to_string()][..])
+        );
+        assert_eq!(window.view_state.sort[0].property, "manual");
+
+        // A fresh session (reload) over the same source serves the same order.
+        let mut reloaded_session = BaseQuerySession::new(&vault, source, None, None, None).unwrap();
+        let reloaded_window = reloaded_session.window(0, 50).unwrap();
+        let reloaded_session_ids: Vec<&str> = reloaded_window
+            .rows
+            .iter()
+            .map(|row| row.row_id.as_deref().unwrap_or(""))
+            .collect();
+        assert_eq!(reloaded_session_ids, ["a.md#2", "a.md#1", "b.md#1"]);
+    }
+
+    #[test]
+    fn legacy_child_name_manual_order_in_view_migrates_to_row_keys() {
+        let vault = vault();
+        let source = "views:\n  - name: Table\n    type: table\n    sort:\n      - property: manual\n        direction: ASC\n    manualOrder:\n      - beta.md\n      - alpha.md\n";
+
+        let result = run_base(&vault, source, None, None, 0, 50).unwrap();
+        let paths: Vec<&str> = result.rows.iter().map(|row| row.path.as_str()).collect();
+        assert_eq!(
+            paths,
+            ["notes/beta.md", "notes/alpha.md", "assets/photo.png"]
+        );
+        assert_eq!(
+            result.manual_order.as_deref(),
+            Some(&["notes/beta.md".to_string(), "notes/alpha.md".to_string()][..])
+        );
+    }
+
+    #[test]
     fn file_rows_carry_derived_task_aggregates() {
         let mut vault = Vault::new();
         vault.add_note("a.md", "- [x] One\n- [ ] Two\n- [/] Three\n");
@@ -2129,9 +2318,38 @@ mod tests {
         assert_eq!(number(c, "tasks.done"), 0.0);
         assert_eq!(number(c, "tasks.open"), 0.0);
 
-        assert!(result.all_properties.contains(&"tasks.total".to_string()));
-        assert!(result.all_properties.contains(&"tasks.done".to_string()));
-        assert!(result.all_properties.contains(&"tasks.open".to_string()));
+        assert!(result.properties.iter().any(|p| p.id == "tasks.total"));
+        assert!(result.properties.iter().any(|p| p.id == "tasks.done"));
+        assert!(result.properties.iter().any(|p| p.id == "tasks.open"));
+    }
+
+    #[test]
+    fn tasks_source_without_order_resolves_task_default_columns() {
+        let mut vault = Vault::new();
+        vault.add_note("a.md", "- [ ] Write spec 📅 2026-12-11\n- [x] Ship it\n");
+        vault.add_note("b.md", "- [/] Review\n");
+
+        // No `order:` at all (the UI-created-then-flipped shape).
+        let source = "source: tasks\nviews:\n  - name: T\n    type: table\n";
+        let result = run_base(&vault, source, None, None, 0, 50).unwrap();
+        let column_ids: Vec<&str> = result.columns.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(column_ids, crate::catalog::default_order(BaseSource::Tasks));
+        assert_eq!(result.identity_property, "description");
+        assert_eq!(result.rows.len(), 3);
+        // Task text actually reaches the client in the identity column.
+        let first = &result.rows[0].cells["description"];
+        assert!(matches!(first, TypedValue::Text { .. }));
+        // The catalog offers conditional fields even with sparse data.
+        assert!(result.properties.iter().any(|p| p.id == "due"));
+        assert!(result.properties.iter().any(|p| p.id == "completed"));
+        assert!(result.properties.iter().any(|p| p.id == "line"));
+
+        // Session path resolves identically.
+        let mut session = BaseQuerySession::new(&vault, source, None, None, None).unwrap();
+        let window = session.window(0, 50).unwrap();
+        let ids: Vec<&str> = window.columns.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, crate::catalog::default_order(BaseSource::Tasks));
+        assert_eq!(window.identity_property, "description");
     }
 
     #[test]
@@ -2321,7 +2539,7 @@ mod tests {
         let source =
             "views:\n  - name: Table\n    type: table\n    order: [file.name, file.ctime]\n";
         let result = run_base(&vault, source, None, None, 0, 500).unwrap();
-        assert!(result.all_properties.iter().any(|id| id == "file.ctime"));
+        assert!(result.properties.iter().any(|p| p.id == "file.ctime"));
         let column = result
             .columns
             .iter()
@@ -2758,24 +2976,35 @@ mod tests {
             "file.tags",
         ] {
             assert!(
-                result.all_properties.iter().any(|id| id == prop),
+                result.properties.iter().any(|p| p.id == prop),
                 "missing built-in property {prop} in {:?}",
-                result.all_properties
+                result.properties.iter().map(|p| &p.id).collect::<Vec<_>>()
             );
         }
         assert!(
-            result.all_properties.iter().any(|id| id == "status"),
+            result.properties.iter().any(|p| p.id == "status"),
             "vault frontmatter property `status` must remain in catalog on 0-match filter"
         );
         assert!(
-            result.all_properties.iter().any(|id| id == "rating"),
+            result.properties.iter().any(|p| p.id == "rating"),
             "vault frontmatter property `rating` must remain in catalog on 0-match filter"
         );
         assert_eq!(
-            result.property_kinds.get("rating"),
-            Some(&ColumnKind::Number)
+            result
+                .properties
+                .iter()
+                .find(|p| p.id == "rating")
+                .map(|p| p.kind),
+            Some(ColumnKind::Number)
         );
-        assert_eq!(result.property_kinds.get("status"), Some(&ColumnKind::Text));
+        assert_eq!(
+            result
+                .properties
+                .iter()
+                .find(|p| p.id == "status")
+                .map(|p| p.kind),
+            Some(ColumnKind::Text)
+        );
     }
 
     #[test]

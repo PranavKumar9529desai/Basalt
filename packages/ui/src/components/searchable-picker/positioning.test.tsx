@@ -10,8 +10,8 @@ import {
   Select,
   SelectContent,
   SelectItem,
-  SelectPopup,
-  SelectPositioner,
+  SelectTrigger,
+  SelectValue,
 } from "../ui/select";
 
 describe("viewport-safe positioning primitives", () => {
@@ -51,35 +51,22 @@ describe("viewport-safe positioning primitives", () => {
     expect(popup?.className).toContain("max-h-");
   });
 
-  it("SelectPopup and SelectContent apply bounded max-height and scrollable overflow", () => {
+  it("SelectContent applies bounded max-height and scrollable overflow", () => {
     render(
-      <Select.Root open>
-        <SelectPositioner>
-          <SelectPopup>
-            <SelectItem value="a">Option A</SelectItem>
-          </SelectPopup>
-        </SelectPositioner>
-      </Select.Root>,
+      <Select open>
+        <SelectTrigger aria-label="Option">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="a">Option A</SelectItem>
+          <SelectItem value="b">Option B</SelectItem>
+        </SelectContent>
+      </Select>,
     );
 
-    const popup = screen.getByText("Option A").closest("[data-slot='select-popup']");
+    const popup = screen.getByText("Option B").closest("[data-slot='select-content']");
     expect(popup).toBeTruthy();
     expect(popup?.className).toContain("overflow-y-auto");
     expect(popup?.className).toContain("max-h-");
-
-    cleanup();
-
-    render(
-      <Select.Root open>
-        <SelectContent>
-          <SelectItem value="b">Option B</SelectItem>
-        </SelectContent>
-      </Select.Root>,
-    );
-
-    const contentPopup = screen.getByText("Option B").closest("[data-slot='select-popup']");
-    expect(contentPopup).toBeTruthy();
-    expect(contentPopup?.className).toContain("overflow-y-auto");
-    expect(contentPopup?.className).toContain("max-h-");
   });
 });

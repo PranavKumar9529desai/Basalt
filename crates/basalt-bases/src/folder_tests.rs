@@ -126,18 +126,7 @@ fn folder_base_loads_custom_source_and_excludes_self_base() {
 fn dotted_subfolder_name_preserves_full_name_in_file_name_cell() {
     let mut vault = Vault::new();
     vault.add_note("projects/v1.0/readme.md", "# v1");
-    let result = run_folder_base(
-        &vault,
-        None,
-        "projects",
-        None,
-        None,
-        None,
-        None,
-        0,
-        50,
-    )
-    .unwrap();
+    let result = run_folder_base(&vault, None, "projects", None, None, None, None, 0, 50).unwrap();
 
     assert_eq!(result.rows.len(), 1);
     assert_eq!(result.rows[0].path, "projects/v1.0");
@@ -254,28 +243,36 @@ fn folder_rows_expose_child_count_and_natural_ordered_preview_children() {
     let _ = folder_base_path("root");
 }
 
-#[test]
-fn manual_order_interleaves_folders_and_notes_appends_untracked_naturally_and_prunes_missing() {
+fn manual_order_vault() -> Vault {
     let mut vault = Vault::new();
     vault.add_note("proj/zeta.md", "# Zeta");
     vault.add_note("proj/note10.md", "# 10");
     vault.add_note("proj/note2.md", "# 2");
     vault.add_note("proj/sub-a/inner.md", "# Inner A");
     vault.add_note("proj/sub-b/inner.md", "# Inner B");
+    vault
+}
 
-    let state = FolderBaseState {
+fn manual_order_state(manual_order: Vec<String>) -> FolderBaseState {
+    FolderBaseState {
         view_type: Some("list".to_string()),
         sort: Some(vec![FolderBaseSort {
             property: "manual".to_string(),
             direction: FolderSortDirection::Asc,
         }]),
         folders_first: Some(true),
-        manual_order: Some(vec![
-            "zeta.md".to_string(),
-            "deleted.md".to_string(),
-            "sub-b".to_string(),
-        ]),
-    };
+        manual_order: Some(manual_order),
+    }
+}
+
+#[test]
+fn manual_order_interleaves_folders_and_notes_appends_untracked_naturally_and_prunes_missing() {
+    let vault = manual_order_vault();
+    let state = manual_order_state(vec![
+        "proj/zeta.md".to_string(),
+        "proj/deleted.md".to_string(),
+        "proj/sub-b".to_string(),
+    ]);
 
     let eval = run_folder_base_with_state(
         &vault,
@@ -295,11 +292,57 @@ fn manual_order_interleaves_folders_and_notes_appends_untracked_naturally_and_pr
 
     assert_eq!(eval.result.view_type, "list");
     assert_eq!(
-        eval.pruned_manual_order.as_deref(),
-        Some(&["zeta.md".to_string(), "sub-b".to_string()][..])
+        eval.migrated_manual_order.as_deref(),
+        Some(&["proj/zeta.md".to_string(), "proj/sub-b".to_string()][..])
     );
     let paths: Vec<&str> = eval.result.rows.iter().map(|r| r.path.as_str()).collect();
     // Tracked first in manual_order (zeta.md, sub-b), then untracked in natural title order (note2, note10, sub-a)
+    assert_eq!(
+        paths,
+        vec![
+            "proj/zeta.md",
+            "proj/sub-b",
+            "proj/note2.md",
+            "proj/note10.md",
+            "proj/sub-a",
+        ]
+    );
+}
+
+#[test]
+fn legacy_child_name_manual_order_migrates_to_row_keys_unchanged_in_effect() {
+    let vault = manual_order_vault();
+    let state = manual_order_state(vec![
+        "zeta.md".to_string(),
+        "deleted.md".to_string(),
+        "sub-b".to_string(),
+    ]);
+
+    let eval = run_folder_base_with_state(
+        &vault,
+        None,
+        "proj",
+        None,
+        None,
+        None,
+        None,
+        0,
+        50,
+        None,
+        Some(&state),
+        &HashMap::new(),
+    )
+    .unwrap();
+
+    assert_eq!(
+        eval.migrated_manual_order.as_deref(),
+        Some(&["proj/zeta.md".to_string(), "proj/sub-b".to_string()][..])
+    );
+    assert_eq!(
+        eval.result.manual_order.as_deref(),
+        Some(&["proj/zeta.md".to_string(), "proj/sub-b".to_string()][..])
+    );
+    let paths: Vec<&str> = eval.result.rows.iter().map(|r| r.path.as_str()).collect();
     assert_eq!(
         paths,
         vec![
@@ -330,9 +373,9 @@ fn preview_children_respects_subfolder_saved_order() {
                 direction: FolderSortDirection::Asc,
             }]),
             manual_order: Some(vec![
-                "nested".to_string(),
-                "zeta.md".to_string(),
-                "gamma.md".to_string(),
+                "root/docs/nested".to_string(),
+                "root/docs/zeta.md".to_string(),
+                "root/docs/gamma.md".to_string(),
             ]),
             ..Default::default()
         },

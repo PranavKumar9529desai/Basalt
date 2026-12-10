@@ -15,7 +15,7 @@ import {
 } from "@workspace/ui/components/ui/tooltip";
 import {
   BASE_LAYOUT_DEFINITIONS,
-  collectAvailableProperties,
+  catalogPickerOptions,
   formatPropertyLabel,
   getLayoutDefinition,
 } from "../lib/table";
@@ -66,7 +66,6 @@ export function ViewConfigPopover({
   const currentView = result?.view ?? views[0] ?? "Default view";
   const currentLayout = getLayoutDefinition(activeViewType);
   const viewData = result?.view_data ?? {};
-  const availableProps = collectAvailableProperties(result);
 
   const run = (change: ExtendedBaseConfigPatch) => {
     void patch(change).catch((err: unknown) => onNotice(String(err)));
@@ -194,7 +193,7 @@ export function ViewConfigPopover({
             </PopoverTrigger>
             <PopoverContent align="end" className="p-1.5">
               <SearchablePicker
-                options={[{ id: "", label: "None" }, ...availableProps.map((prop) => ({ id: prop, label: formatPropertyLabel(prop, result) }))]}
+                options={[{ id: "", label: "None" }, ...catalogPickerOptions(result)]}
                 selectedId={String(currentProp)}
                 searchPlaceholder="Find property…"
                 listLabel={field.label}

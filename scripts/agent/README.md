@@ -61,8 +61,8 @@ descriptions.
 ## 60-second start
 
 ```bash
-bun run agent:dev [--replace] # start or replace isolated dev instance detached
-bun run agent:stop        # stop the active isolated dev instance
+bun run agent:dev [--replace] [--id <id>] # start or replace isolated dev instance detached
+bun run agent:stop [-- --id <id>] [--force] # stop an isolated dev instance (the active one when no id given)
 bun run agent:doctor      # can I use the tools? exits 2 with the fix when it cannot
 bun run agent:list        # what can I call, with schemas (`--json` for machines)
 bun run agent:call app_state '{}'
@@ -73,6 +73,14 @@ bun run agent:witness --out /tmp/basalt-witness --seconds 5   # video for a huma
 
 `doctor` is the source of truth for environment state. If it says `usable`, the tools
 work; if it names a red line, that line contains its own fix.
+
+Several dev instances can run side by side in one worktree, each with its own
+ports, user-data, and vault copy. `--id <id>` on `agent:dev`/`agent:stop` (accepted
+alias: `--instance`) targets one instance without touching the others; `agent:call`,
+`agent:doctor`, and screenshots disambiguate with `--instance <id>`. When more than
+one instance is active, commands that resolve "the" instance refuse to guess and
+name the ids to pick from. Stopping refuses in a dirty worktree (untracked files count) unless `--force` is
+passed — automation that owns its instance passes `--force` with the scoped stop.
 
 ## Script mode — one round trip, one verdict
 
@@ -297,6 +305,9 @@ paste frame bytes or base64 into context.
 | `command_palette` | renderer | yes | open or close the Command Palette overlay (`{open}`) |
 | `command_execute` | renderer | yes | execute a registered command id through `commandService` |
 | `ui_state` | renderer | no | read open overlays, modal flags, side dock state/widths, and active element |
+| `ui_snapshot` | renderer | no | every mounted UI SDK control by accessible name: ref, kind, label, state, actions (`{items,total,truncated}`, cap 50) |
+| `ui_query` | renderer | no | find UI SDK controls or one list's choices by `text`/`within`/`kind` (`closed:true` also reads behind closed tabs/sections); same clamp, SDK `{error}` surfaces as a tool error |
+| `ui_act` | renderer | yes | run UI SDK actions by ref/label through each control's interface (`steps:[{ref,action,args}]`); `data-agent-confirm` steps need `confirm:true`; refused entirely when booted with `VITE_AGENT_MUTATE=0` |
 | `vault_fixture` | renderer | yes | seed, list, or clean up deterministic notes under `_agent_fixtures/` |
 | `layout_audit` | renderer | no | audit a mounted surface for horizontal overflow, bleed, zero-size controls, and row overlaps |
 | `preview_audit` | renderer | no | audit mounted document previews for SVG collapse, viewBox clipping, horizontal overflow, off-center media, and broken images |

@@ -97,9 +97,13 @@ describe("document preview coverage", () => {
           }),
         );
         await waitFor(() => {
-          expect(
-            container.querySelector(`[data-note-preview="${kind}"]`),
-          ).not.toBeNull();
+          const preview = container.querySelector(
+            `[data-note-preview="${kind}"]`,
+          );
+          expect(preview).not.toBeNull();
+          // The wrapper mounts before the lazy preview chunk resolves; unmounting
+          // during suspension leaves the import in flight at environment teardown.
+          expect(preview?.textContent ?? "").not.toContain("Loading…");
         });
         expect(container.querySelector("[data-asset-badge]")).toBeNull();
         unmount();

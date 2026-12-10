@@ -371,7 +371,8 @@ describe("NoteCard", () => {
 
   it("supports inline property editing inside data-note-card-meta without triggering card open", async () => {
     openNoteIpcMock.mockResolvedValue("");
-    const onMutateCell = vi.fn().mockResolvedValue(undefined);
+    const apply = vi.fn().mockResolvedValue({ applied: ["notes/alpha.md"], rejected: [] });
+    const options = vi.fn(() => ({ editorKind: "text" as const, freeText: true, values: [] }));
     onOpen.mockReset();
 
     const row = makeRow("notes/alpha.md", "alpha", {
@@ -390,21 +391,27 @@ describe("NoteCard", () => {
         mtime="2026-06-01T10:00:00Z:0"
         onOpen={onOpen}
         onOpenMenu={onOpenMenu}
-        onMutateCell={onMutateCell}
+        editor={{ apply, options }}
       />,
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Edit Status" }));
     expect(onOpen).not.toHaveBeenCalled();
+    expect(options).toHaveBeenCalledWith({
+      propertyId: "status",
+      rowKey: "notes/alpha.md",
+      currentValue: { type: "text", value: "draft" },
+    });
 
     const input = screen.getByLabelText("Edit Status") as HTMLInputElement;
     fireEvent.change(input, { target: { value: "published" } });
     fireEvent.keyDown(input, { key: "Enter" });
 
     await waitFor(() => {
-      expect(onMutateCell).toHaveBeenCalledWith("notes/alpha.md", "status", {
-        op: "set",
-        value: { type: "text", value: "published" },
+      expect(apply).toHaveBeenCalledWith({
+        propertyId: "status",
+        rowKeys: ["notes/alpha.md"],
+        edit: { kind: "set", value: { type: "text", value: "published" } },
       });
     });
   });

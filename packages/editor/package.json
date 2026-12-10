@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./task-signifiers": "./src/input/task-signifiers.ts",
+    "./task-signifier-schema": "./src/input/task-signifier-schema.ts",
     "./paste-extension": "./src/input/paste-extension.ts",
     "./formatting": "./src/input/formatting.ts",
     "./formatting-block": "./src/input/formatting-block.ts",

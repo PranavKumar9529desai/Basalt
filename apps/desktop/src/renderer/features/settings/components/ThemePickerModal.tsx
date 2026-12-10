@@ -3,6 +3,11 @@ import {
   ThemeCarousel,
   useThemePickerNavigation,
 } from "@workspace/ui/components/theme-preview";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+} from "@workspace/ui/components/ui/dialog";
 import React, { useCallback, useEffect, useState } from "react";
 import { THEME_PICKER_MODAL_ID } from "../lib/theme-transition";
 import { useLiveThemePreviewStore } from "../lib/useLiveThemePreview";
@@ -81,7 +86,10 @@ export const ThemePickerModal: React.FC = () => {
     [activeIndex, commit, setCandidate],
   );
 
-  // Keyboard navigation & quick-jump engine (T4)
+  // Keyboard navigation & quick-jump engine (T4). Its capture-phase Escape
+  // handler reverts (and stops the event before it reaches the Dialog), so
+  // Escape closes through onCancel; the Dialog below owns backdrop/outside
+  // closing, and an escape-key close reaching it is already handled.
   useThemePickerNavigation({
     themes,
     activeIndex,
@@ -95,30 +103,30 @@ export const ThemePickerModal: React.FC = () => {
   if (!isOpen) return null;
 
   return (
-    <div
-      id={THEME_PICKER_MODAL_ID}
-      style={{ viewTransitionName: "none" }}
-      className="fixed inset-0 z-[100] flex items-center justify-center select-none p-6 animate-in fade-in duration-200"
+    <Dialog
+      open={isOpen}
+      onOpenChange={(open, details) => {
+        if (!open && details.reason !== "escape-key") revert();
+      }}
     >
-      {/* ── Modal Backdrop (Exempt modal backdrop button) ── */}
-      {/* oxlint-disable-next-line basalt/no-raw-button-in-apps -- full-bleed click-away backdrop; Button adds padding, radius and focus ring */}
-      <button
-        type="button"
-        tabIndex={-1}
-        onClick={revert}
-        aria-label="Close backdrop"
-        className="fixed inset-0 bg-[var(--sat-overlay-scrim)] backdrop-blur-md cursor-default -z-10"
-      />
-
-      {/* ── Center Stage: 3D Coverflow + Theme Name ── */}
-      <div className="w-full max-w-6xl flex items-center justify-center">
-        <ThemeCarousel
-          themes={themes}
-          activeIndex={activeIndex}
-          onSelectIndex={handleSelectIndex}
-          onConfirm={handleConfirm}
-        />
-      </div>
-    </div>
+      <DialogContent
+        id={THEME_PICKER_MODAL_ID}
+        style={{ viewTransitionName: "none" }}
+        showCloseButton={false}
+        overlayClassName="backdrop-blur-md"
+        className="flex h-full max-h-full w-full max-w-none items-center justify-center gap-0 overflow-hidden rounded-none border-0 bg-transparent p-6 shadow-none select-none duration-200 sm:max-w-none"
+      >
+        <DialogTitle className="sr-only">Choose theme</DialogTitle>
+        {/* ── Center Stage: 3D Coverflow + Theme Name ── */}
+        <div className="w-full max-w-6xl flex items-center justify-center">
+          <ThemeCarousel
+            themes={themes}
+            activeIndex={activeIndex}
+            onSelectIndex={handleSelectIndex}
+            onConfirm={handleConfirm}
+          />
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 };

@@ -429,7 +429,7 @@ A declarative layout adapter (`cards`, `table`, `list`, `kanban`) declaring its 
 _Avoid_: layout switch, view type branch
 
 **base property**:
-A column or card field candidate available to a base view, drawn from the 14 built-in `file.*` properties, vault-wide frontmatter properties or `formula.*` definitions, optionally with a display name.
+A column or card field candidate available to a base view, drawn from the built-in `file.*` properties, vault-wide frontmatter properties, task properties and inline task fields (task row source), or `formula.*` definitions, optionally with a display name.
 _Avoid_: Properties widget, YAML key
 
 **base result**:
@@ -443,6 +443,18 @@ _Avoid_: paged base query, query cache, full-vault rescan
 **base property mutator**:
 The canonical Rust frontmatter mutation surface that applies single-note or batch typed property edits with key-scoped undo and open-tab coordination.
 _Avoid_: frontmatter string splitter, cell editor writer
+
+**value options**:
+The ordered set of suggested values presented while editing one base property: canonical values first where the property's value set is closed, then values observed in the current rows, with free-text entry still allowed where the set is open.
+_Avoid_: autosuggestion list, dropdown values
+
+**cell editor**:
+The in-place control that edits one base property cell, committing through the base property mutator without remounting the row or jumping scroll.
+_Avoid_: cell writer, inline form
+
+**bulk apply**:
+One property mutation applied to many row keys at once — a single cell is the one-row case — reporting applied and refused rows rather than failing silently.
+_Avoid_: batch edit, mass update
 
 **config patch**:
 A typed, explicit description of a change to a base file or one of its views — including global/view filters, layout type, data-bag options, formulas and property metadata — applied atomically by Rust; an omitted field leaves a setting unchanged and an explicit null clears it.
@@ -476,9 +488,17 @@ _Avoid_: query summary, table total
 The typed per-view projection of a base file's editable settings; toolbar edits go through the Rust config patcher and view state lives in the leaf, never in localStorage.
 _Avoid_: editor settings, workspace snapshot
 
-**base source**:
+**base file text**:
 The raw YAML text of a base file, preserved byte-for-byte across parse and save so unknown keys, order, quoting and comments survive.
-_Avoid_: source mode, block source, data-bag
+_Avoid_: source mode, block source, data-bag, base source
+
+**row source**:
+What the rows of a base view are made of: file rows (one per vault file) or task rows (one per task line in a note). The row source is base-level — every view in a base file shares it — and switching it seeds default columns only into views that still carry a default order.
+_Avoid_: source mode, base source
+
+**identity property**:
+The one base property that names a row for the current row source — `file.name` for file rows, the task text for task rows. Every layout titles a row by its identity property; other properties are context or detail.
+_Avoid_: title property, primary column
 
 **data-bag**:
 The per-view bag of layout options (`cardSize`, `image`, `imageFit`, `imageAspectRatio`, `rowHeight`, `columnSize`) and unrecognised keys kept verbatim so a base file round-trips settings the typed config does not consume.
@@ -489,8 +509,8 @@ A folder-scoped source mode of the unified `base leaf` showing a single folder's
 _Avoid_: folder leaf, folder page, folder view, Grid
 
 **manual order**:
-A per-folder custom item sequence persisted in `WorkspaceDb` by immediate child name, interleaving folders and notes when active and appending untracked items at the end.
-_Avoid_: custom order, pinned order
+A per-base custom row sequence persisted by row key — vault path for file rows, path-and-line for task rows — placing tracked rows first in stored order and appending untracked rows at the end, uniformly across file and task row sources.
+_Avoid_: custom order, pinned order, child-name order
 
 ## Knowledge model
 

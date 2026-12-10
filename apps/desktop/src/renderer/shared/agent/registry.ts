@@ -51,6 +51,7 @@ import { layoutAudit } from "./tools/layoutAudit";
 import { previewAudit, type PreviewAuditScope } from "./tools/previewAudit";
 import { vaultFixture } from "./tools/vaultFixture";
 import { switchVaultOrchestrated } from "../session/vaultSwitch";
+import { ensureUiBridge, uiAct, uiQuery, uiSnapshot, type UiStep } from "./bridge";
 
 export interface AgentToolResult {
   ok: boolean;
@@ -288,6 +289,22 @@ const IMPLEMENTATIONS: Record<string, ToolImpl> = {
     const switched = await switchVaultOrchestrated(path);
     return { path, switched };
   },
+  ui_snapshot: (args) => uiSnapshot(numberArg(args, "limit")),
+  ui_query: (args) =>
+    uiQuery({
+      text: stringArg(args, "text") || undefined,
+      within: stringArg(args, "within") || undefined,
+      kind: stringArg(args, "kind") || undefined,
+      closed: boolArg(args, "closed"),
+      from: numberArg(args, "from"),
+      limit: numberArg(args, "limit"),
+    }),
+  ui_act: (args) => {
+    if (!Array.isArray(args.steps) || args.steps.length === 0) {
+      throw new Error("ui_act requires a non-empty `steps` array");
+    }
+    return uiAct({ steps: args.steps as UiStep[], confirm: boolArg(args, "confirm") });
+  },
 };
 
 /** `Object.hasOwn` needs an ES2022 lib; the tsconfig targets older, so spell it out. */
@@ -335,6 +352,11 @@ export function install(options: InstallOptions = {}): void {
 
   const mutatingSpecs = AGENT_TOOLS.filter((tool) => tool.mutating);
   const mutate = mutatingSpecs.length > 0 && options.allowMutate === true;
+
+  // The UI SDK bridge is created here, inside the gated install, so bridge
+  // code stays out of the entry chunk. Its `allow` re-checks the boot
+  // opt-out per step.
+  ensureUiBridge(mutate);
 
   const registry: AgentRegistry = {
     version: AGENT_TOOL_SENTINEL,

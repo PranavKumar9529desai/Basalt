@@ -75,10 +75,28 @@ export interface BodyTagsReadOnlyNote {
   tags: string[];
 }
 
+type MutateBasePropertiesOutcome = Awaited<
+  ReturnType<typeof queries.mutate_base_properties>
+>;
+
+export type PropertyMutationSkipCode = Extract<
+  MutateBasePropertiesOutcome,
+  { ok: true }
+>["value"]["skipped"][number]["code"];
+
+export interface PropertyMutationSkip {
+  path: string;
+  rowId: string;
+  property: string;
+  code: PropertyMutationSkipCode;
+  message: string;
+}
+
 export interface MutateBasePropertiesResult {
   applied: number;
   undoEntries: PropertyUndoPayload[];
   bodyTagsReadOnly: BodyTagsReadOnlyNote[];
+  skipped: PropertyMutationSkip[];
 }
 
 export function runBaseWindow(args: RunBaseWindowArgs): Promise<BaseResult> {

@@ -1,3 +1,5 @@
+/* First layer declaration takes the lowest priority, so app classes win over ui-sdk styles. */
+@layer ui-sdk;
 @import "tailwindcss";
 @import "tw-animate-css";
 
