@@ -6,6 +6,7 @@ import {
   type MutateBasePropertiesResult,
   type NotePropertyMutation,
   type PropertyMutationOp,
+  type PropertyMutationSkip,
   type PropertyMutationSkipCode,
   type PropertyUndoPayload,
 } from "../lib/commands";
@@ -318,18 +319,37 @@ export function usePropertyEditor({
       mutations: NotePropertyMutation[],
     ): Promise<MutateBasePropertiesResult | null> => {
       if (mutations.length === 0) return null;
+      const editableIds = latestEditableRef.current;
+      const refused: PropertyMutationSkip[] = [];
+      const allowed =
+        editableIds === undefined
+          ? mutations
+          : mutations.filter((mutation) => {
+              if (editableIds.has(mutation.property)) return true;
+              refused.push({
+                path: mutation.path,
+                rowId: mutation.rowId ?? mutation.path,
+                property: mutation.property,
+                code: "readOnlyProperty",
+                message: `Property "${mutation.property}" is read-only and cannot be edited.`,
+              });
+              return false;
+            });
+      if (allowed.length === 0) {
+        if (refused.length > 0) onNotice?.(`${refused.length} skipped (read-only property).`);
+        return refused.length
+          ? { applied: 0, undoEntries: [], bodyTagsReadOnly: [], skipped: refused }
+          : null;
+      }
       setIsMutating(true);
       try {
-        const result = await executeBatch(mutations);
-        if (result.skipped.length > 0) {
-          const reasons = [
-            ...new Set(
-              result.skipped.map((skip) => propertyRefusalReason(skip.code)),
-            ),
-          ].join(", ");
-          onNotice?.(`${result.skipped.length} skipped (${reasons}).`);
+        const result = await executeBatch(allowed);
+        const skipped = [...refused, ...result.skipped];
+        if (skipped.length > 0) {
+          const reasons = [...new Set(skipped.map((skip) => propertyRefusalReason(skip.code)))].join(", ");
+          onNotice?.(`${skipped.length} skipped (${reasons}).`);
         }
-        return result;
+        return skipped.length === refused.length ? result : { ...result, skipped };
       } catch (err) {
         onNotice?.(err instanceof Error ? err.message : String(err));
         return null;

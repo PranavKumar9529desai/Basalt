@@ -188,7 +188,7 @@ export function SearchablePicker({
     event: ReactPointerEvent<HTMLButtonElement>,
     fromIndex: number,
   ) => {
-    if (!onReorderActive || !activeItems) return;
+    if (!onReorderActive || !activeItems || event.button !== 0 || dragCleanupRef.current) return;
     event.preventDefault();
     event.stopPropagation();
 

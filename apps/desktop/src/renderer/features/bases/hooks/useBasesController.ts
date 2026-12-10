@@ -184,8 +184,11 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
       if (ids.join("\u0000") === columns.map((column) => column.id).join("\u0000")) return;
       void patch({ order: ids }).catch((err: unknown) => {
         // A failed commit leaves the file at the old order; clearing the
-        // preview keeps the table aligned with the saved order.
-        setPreviewColumnIds(null);
+        // preview keeps the table aligned with the saved order. A newer
+        // drag's preview (different ids) survives the rejection.
+        setPreviewColumnIds((prev) =>
+          prev?.join("\u0000") === ids.join("\u0000") ? null : prev,
+        );
         setNotice(String(err));
       });
     },

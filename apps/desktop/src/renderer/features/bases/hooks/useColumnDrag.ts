@@ -110,9 +110,9 @@ export function useColumnDrag(options: UseColumnDragOptions) {
         return;
       }
       const settleLeft = commit
-        ? (latestRef.current
-            .getHeaderRects()
-            .find((rect) => rect.id === pending.columnId)?.left ?? pending.origin.left)
+        ? pending.previewIds
+            .slice(0, pending.fromIndex)
+            .reduce((sum, id) => sum + (pending.widths.get(id) ?? 0), pending.originLeft)
         : pending.origin.left;
       setGhost((prev) => (prev ? { ...prev, phase: "settling", settleLeft } : prev));
       setInsertionX(null);
@@ -140,7 +140,7 @@ export function useColumnDrag(options: UseColumnDragOptions) {
 
   const onHeaderPointerDown = useCallback(
     (columnId: string, event: ReactPointerEvent<HTMLElement>, headerEl: HTMLElement) => {
-      if (event.button !== 0) return;
+      if (event.button !== 0 || cleanupRef.current) return;
       const { columns } = latestRef.current;
       const fromIndex = columns.findIndex((column) => column.id === columnId);
       if (fromIndex < 0) return;

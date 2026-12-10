@@ -72,7 +72,7 @@ describe("KanbanBody drag-to-group", () => {
 
 describe("resolveGroupDrop", () => {
   it("writes the typed group value for a task row", () => {
-    expect(resolveGroupDrop("status", "notes/a.md#3", { type: "text", value: "done" })).toEqual({
+    expect(resolveGroupDrop("status", "notes/a.md#3", { type: "text", value: "done" }, true)).toEqual({
       kind: "apply",
       propertyId: "status",
       rowId: "notes/a.md#3",
@@ -81,7 +81,7 @@ describe("resolveGroupDrop", () => {
   });
 
   it("clears the property for the empty group", () => {
-    expect(resolveGroupDrop("status", "notes/a.md", { type: "null" })).toEqual({
+    expect(resolveGroupDrop("status", "notes/a.md", { type: "null" }, true)).toEqual({
       kind: "apply",
       propertyId: "status",
       rowId: "notes/a.md",
@@ -90,7 +90,7 @@ describe("resolveGroupDrop", () => {
   });
 
   it("moves a file row into the dropped folder group", () => {
-    expect(resolveGroupDrop("file.folder", "notes/a.md", { type: "text", value: "archive" })).toEqual({
+    expect(resolveGroupDrop("file.folder", "notes/a.md", { type: "text", value: "archive" }, true)).toEqual({
       kind: "move-to-folder",
       path: "notes/a.md",
       folderValue: "archive",
@@ -98,7 +98,7 @@ describe("resolveGroupDrop", () => {
   });
 
   it("refuses folder moves for task rows with a notice", () => {
-    expect(resolveGroupDrop("file.folder", "notes/a.md#3", { type: "text", value: "archive" })).toEqual({
+    expect(resolveGroupDrop("file.folder", "notes/a.md#3", { type: "text", value: "archive" }, true)).toEqual({
       kind: "notice",
       message:
         "Tasks cannot be moved into a folder from a group drop; move the containing note instead.",
@@ -107,7 +107,7 @@ describe("resolveGroupDrop", () => {
 
   it("writes a typed number group value without a text re-wrap", () => {
     expect(
-      resolveGroupDrop("rating", "notes/a.md", { type: "number", value: 42 }),
+      resolveGroupDrop("rating", "notes/a.md", { type: "number", value: 42 }, true),
     ).toEqual({
       kind: "apply",
       propertyId: "rating",
@@ -118,7 +118,7 @@ describe("resolveGroupDrop", () => {
 
   it("writes a typed date group value without a text re-wrap", () => {
     expect(
-      resolveGroupDrop("due", "notes/a.md", { type: "date", value: "2026-01-10" }),
+      resolveGroupDrop("due", "notes/a.md", { type: "date", value: "2026-01-10" }, true),
     ).toEqual({
       kind: "apply",
       propertyId: "due",
@@ -128,7 +128,7 @@ describe("resolveGroupDrop", () => {
   });
 
   it("clears for a null group value passed by a column with no group", () => {
-    expect(resolveGroupDrop("status", "notes/a.md", null)).toEqual({
+    expect(resolveGroupDrop("status", "notes/a.md", null, true)).toEqual({
       kind: "apply",
       propertyId: "status",
       rowId: "notes/a.md",
@@ -143,6 +143,6 @@ describe("resolveGroupDrop", () => {
   });
 
   it("does nothing without a group-by property", () => {
-    expect(resolveGroupDrop(null, "notes/a.md", { type: "text", value: "done" })).toBeNull();
+    expect(resolveGroupDrop(null, "notes/a.md", { type: "text", value: "done" }, true)).toBeNull();
   });
 });

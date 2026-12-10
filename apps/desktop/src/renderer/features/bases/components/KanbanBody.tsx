@@ -27,7 +27,7 @@ export function resolveGroupDrop(
   groupByProp: string | null,
   rowId: string,
   groupValue: BaseCellValue | null,
-  editable = true,
+  editable: boolean,
 ): GroupDropAction | null {
   if (!groupByProp) return null;
   const path = pathFromRowId(rowId);
