@@ -59,6 +59,8 @@ function MarkdownThumbnailHost({
       resolveLinkTargetKind: services?.findLinkTarget
         ? (target) => services.findLinkTarget(target)?.type ?? "unresolved"
         : undefined,
+      isMermaidTrusted: services?.isMermaidTrusted,
+      trustMermaidVault: services?.trustMermaidVault,
     });
   }, [mod, doc, cacheKey]);
 

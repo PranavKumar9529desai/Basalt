@@ -313,6 +313,8 @@ export class EditorController {
       resolveAsset: this.services.resolveAsset,
       getDrawingSvg: this.services.getDrawingSvg,
       parseFrontmatter: this.io.parseFrontmatter,
+      isMermaidTrusted: this.services.isMermaidTrusted,
+      trustMermaidVault: this.services.trustMermaidVault,
       runQuery: this.io.runQuery,
       runTasksQuery: this.io.runTasksQuery,
       keybindingService: this.keybindingService,
@@ -582,6 +584,8 @@ export class EditorController {
                 () => this.currentTab?.path ?? null,
               ),
               parseFrontmatter: this.io.parseFrontmatter,
+              isMermaidTrusted: this.services.isMermaidTrusted,
+              trustMermaidVault: this.services.trustMermaidVault,
               isFrontmatterCollapsed: () => this.isFrontmatterCollapsed(),
               setFrontmatterCollapsed: (collapsed) =>
                 this.setFrontmatterCollapsed(collapsed),

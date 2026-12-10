@@ -75,6 +75,8 @@ export interface MountMarkdownThumbnailOptions {
   resolveAsset?: (target: string) => string | null;
   getDrawingSvg?: (path: string) => Promise<string | null>;
   resolveLinkTargetKind?: (target: string) => LinkTargetKind;
+  isMermaidTrusted?: () => boolean;
+  trustMermaidVault?: () => void;
 }
 
 export function clearMarkdownThumbnailStateCache(): void {
@@ -139,7 +141,15 @@ function enqueueColdMount(task: () => void): () => void {
  */
 export function mountMarkdownThumbnail(
   parent: HTMLElement,
-  { doc, cacheKey, resolveAsset, getDrawingSvg, resolveLinkTargetKind }: MountMarkdownThumbnailOptions,
+  {
+    doc,
+    cacheKey,
+    resolveAsset,
+    getDrawingSvg,
+    resolveLinkTargetKind,
+    isMermaidTrusted,
+    trustMermaidVault,
+  }: MountMarkdownThumbnailOptions,
 ): () => void {
   const cachedState = editorStateCache.get(cacheKey);
   if (cachedState) {
@@ -176,6 +186,8 @@ export function mountMarkdownThumbnail(
             resolveAsset,
             getDrawingSvg,
             resolveLinkTargetKind,
+            isMermaidTrusted,
+            trustMermaidVault,
           }),
           THUMBNAIL_EDITOR_THEME,
         ],

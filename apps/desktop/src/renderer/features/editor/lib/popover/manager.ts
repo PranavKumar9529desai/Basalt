@@ -27,6 +27,8 @@ export interface HoverPopoverDeps {
   resolveAsset?: (path: string) => string | null;
   getDrawingSvg?: (path: string) => Promise<string | null>;
   parseFrontmatter?: EditorConfig["parseFrontmatter"];
+  isMermaidTrusted?: EditorConfig["isMermaidTrusted"];
+  trustMermaidVault?: EditorConfig["trustMermaidVault"];
   runQuery?: EditorConfig["runQuery"];
   runTasksQuery?: EditorConfig["runTasksQuery"];
   keybindingService?: KeybindingService;
@@ -388,6 +390,8 @@ export class HoverPopoverManager {
             this.deps.findLinkTarget(target)?.type ?? "unresolved",
           getDrawingSvg: this.deps.getDrawingSvg,
           parseFrontmatter: this.deps.parseFrontmatter,
+          isMermaidTrusted: this.deps.isMermaidTrusted,
+          trustMermaidVault: this.deps.trustMermaidVault,
         }),
         EditorState.readOnly.of(true),
         EditorView.editable.of(false),

@@ -28,7 +28,14 @@ export function usePreviewDeps(viewServices: ViewServices): PreviewDeps {
       openExternalLink: (url: string) => {
         void openUrl(url);
       },
+      isMermaidTrusted: viewServices.isMermaidTrusted,
+      trustMermaidVault: viewServices.trustMermaidVault,
     }),
-    [viewServices.resolveAsset, viewServices.getDrawingSvg],
+    [
+      viewServices.resolveAsset,
+      viewServices.getDrawingSvg,
+      viewServices.isMermaidTrusted,
+      viewServices.trustMermaidVault,
+    ],
   );
 }

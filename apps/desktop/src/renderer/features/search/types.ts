@@ -115,4 +115,8 @@ export interface PreviewDeps {
   onOpenLink: (name: string) => void;
   /** Open an external http(s) link in the system browser (host `host_open_url`). */
   openExternalLink: (url: string) => void;
+  /** Whether Mermaid diagrams are trusted in the active vault. */
+  isMermaidTrusted?: () => boolean;
+  /** Persist Mermaid trust for the active vault. */
+  trustMermaidVault?: () => void;
 }

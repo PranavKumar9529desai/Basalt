@@ -162,6 +162,8 @@ export function CanvasCardEditor({
       resolveLinkTargetKind: (target) =>
         services?.findLinkTarget?.(target)?.type ?? "unresolved",
       getDrawingSvg: services?.getDrawingSvg,
+      isMermaidTrusted: services?.isMermaidTrusted,
+      trustMermaidVault: services?.trustMermaidVault,
     };
 
     let extensions: Extension[];
