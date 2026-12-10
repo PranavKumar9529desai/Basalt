@@ -11,6 +11,8 @@ Definitions here describe concepts, not code. Reserved-vocabulary rules live in
 [`docs/conventions/`](./docs/conventions/), and architectural decisions in
 [`docs/adr/`](./docs/adr/).
 
+Only the `sidebar` and `strip` _Avoid_ lines are lint-enforced (`no-sidebar-vocabulary`, `no-strip-vocabulary`); every other _Avoid_ line below is guidance.
+
 ## Workspace model
 
 **workspace**:
@@ -94,10 +96,12 @@ _Avoid_: nodeMap, mappedNodes, virtual tree
 
 **windowed projection**:
 The bounded slice of flat tree nodes left after open-folder and depth filtering, handed to the virtualizer as the visible rows. Distinct from the editor's `preview window`, which bounds syntax-tree decoration work.
+(code: `visibleNodes`, fed by `filterVisibleTreeNodes`, in `features/vault/store/index.ts`)
 _Avoid_: filtered tree, expanded tree
 
 **windowed stack tabs**:
 A tab-group mode that mounts full editors only for the active leaf and its two neighbours, representing the rest with CSS spine proxies.
+(code: `isStacked` on the tab group / `useSlidingTabs` in `features/tabs/hooks/useSlidingTabs.ts`)
 _Avoid_: stacked group, horizontal carousel
 
 **reflow**:
@@ -189,6 +193,11 @@ _Avoid_: absolute path on the wire, hand-parsed path
 The canonical spelling table, with a precedence rank, that decides which wikilink forms name which file; shared by the renderer, resolver and rename rewriter.
 _Avoid_: normalized link, per-surface resolution rules
 
+**bookmark**:
+A saved shortcut to a file, folder, search, heading, or a group of bookmarks, persisted with the vault (`.basalt/bookmarks.json`).
+(code: `BookmarkItem` in `features/bookmarks/types.ts`)
+_Avoid_: favourite
+
 ## Storage model
 
 **WorkspaceDb**:
@@ -201,6 +210,7 @@ _Avoid_: BSLT bincode dump, authoritative vault database
 
 **vault index**:
 The host's authoritative in-memory repository — string arena, link and tag graph, and asset index — hydrated from `VaultDb` on warm boot or rebuilt from disk on cold boot.
+(code: `struct Vault` in `crates/basalt-vault/src/vault.rs`)
 _Avoid_: cache, metadata_cache
 
 **write choke point**:
@@ -317,6 +327,10 @@ _Avoid_: full index, reindex
 The background reconciliation pass, seeded with mtimes stored in redb, that reparses only files changed while the app was closed and reconciles search and assets.
 _Avoid_: file watcher, stale-while-revalidate
 
+**onboarding**:
+The first-run import of supported Obsidian vault settings: a plan is built and shown for confirmation, then applied, dismissed, or skipped.
+(code: `plan_import` in `crates/basalt-onboarding`; `features/onboarding`)
+
 ## Tag model
 
 **tag**:
@@ -372,6 +386,14 @@ A note whose frontmatter declares it a board.
 **daily note**:
 A dated note opened from the `daily-note calendar` or by command.
 
+**periodic note**:
+A dated note for a recurring period — weekly, monthly, quarterly, or yearly, with next/previous navigation — opened by the `periodic:` commands. Distinct from the single `daily note`.
+(code: `periodic:` commands in `commands.json`; `features/templates/periodic`)
+
+**template**:
+A reusable note body (with optional frontmatter) inserted into a note, expanding `{{title}}`, `{{date}}`, and `{{time}}` variables.
+(code: `features/templates`, `TemplateContext`/`SplitTemplate` in `features/templates/types.ts`)
+
 **daily-note calendar**:
 The right-dock mini-calendar view (`daily-calendar`) that surfaces daily-note activity and opens daily or weekly notes. Distinct from the `calendar leaf`.
 _Avoid_: full calendar, event calendar
@@ -418,6 +440,7 @@ _Avoid_: base document, Obsidian base, base token
 
 **base leaf**:
 The leaf that renders a base file or a `folder base`, showing one `base view` at a time.
+(code: no `BaseLeaf` symbol — `BasesView` in `features/bases/components/BasesView.tsx`, registered as a view)
 _Avoid_: folder leaf, base panel
 
 **base view**:
@@ -574,11 +597,13 @@ The session-owned engine pairing the `full-text index` with the `quick-switcher 
 _Avoid_: search engine as a synonym for Tantivy alone
 
 **text extractor**:
-The single stage that projects any vault leaf—built-in or plugin—into verbatim text units tagged with their `search anchor`, used identically by boot and watcher indexing.
+The single stage that projects a supported built-in leaf (markdown text, or PDF/Office bytes) into verbatim text units tagged with their `search anchor`, used identically by boot and watcher indexing. Plugin leaves are not projected by it.
+(code: `project()` / `Extraction` in `crates/basalt-doc-text/src/project.rs`)
 _Avoid_: document projector, per-kind body preparer
 
 **query matcher**:
 The single text-matching ruleset shared between the `full-text index`, backend snippet highlighting, and live cross-leaf highlighting, supporting both search-query and exact-phrase modes with UTF-16 ranges.
+(code: `struct Matcher` in `crates/basalt-matcher/src/lib.rs`)
 _Avoid_: snippet matcher, fuzzy highlight fallback
 
 **search anchor**:
@@ -683,8 +708,8 @@ _Avoid_: editor header, title bar
 
 ## Markdown syntax
 
-WYSIWYM :
-what you write is what you mean - obsidian way of showing live ui decoration while editing using cursor position 
+**WYSIWYM**:
+What you write is what you mean: live decoration of raw markdown syntax in the editor, revealed or concealed based on cursor position (see `mark hiding` and `syntax reveal`).
 
 **delimiter mark**:
 A syntax node representing a delimiter token — `WikiLinkMark`, `EmbedMark`, `HighlightMark`, `InlineMathMark` — that pairs an enclosing construct and is concealed off the active line.
@@ -741,8 +766,12 @@ The surface where the caret never reveals raw syntax; the same view and grammar 
 _Avoid_: read-only view, preview pane (the search surface is a `search preview`)
 
 **source mode**:
-The reserved render mode in which the preview engine emits no decorations and only code syntax highlighting colours raw markdown.
+The per-tab render mode (toggled via `setSourceMode` in the editor controller) in which the preview engine emits no decorations and only code syntax highlighting colours raw markdown; reading mode always wins over it.
+(code: `setSourceMode` in `features/editor/lib/controller/controller.ts`)
 _Avoid_: raw mode
+
+**search preview**:
+The preview shown for search hits: a `document preview` in its `full` variant, with match context. Not a separate implementation.
 
 **document preview**:
 The single read-only preview surface for any vault entry — registered document views (drawing, canvas, kanban, calendar), markdown, inline images, or typed asset badges — rendered in either the `full` or `compact` `preview variant`.
@@ -759,6 +788,10 @@ _Avoid_: scaled frame, preview wrapper, preview box
 **preview adapter**:
 A leaf-registered component in `previewRegistry` (`DrawingPreview`, `KanbanPreview`, `CanvasPreview`, `CalendarPreview`) that renders a domain-specific `document preview` for both `compact` and `full` variants inside `DocumentPreview`.
 _Avoid_: card renderer, thumbnail widget
+
+**export**:
+Rendering the active markdown note to PDF through the export dialog, with page size/orientation and content options (theme, properties, images, tables, code blocks).
+(code: `export:note` command and `ExportOptions` in `features/export`)
 
 **inline mark**:
 A styled span over rendered content — strong, emphasis, inline code, wikilink, tag or footnote — that leaves the source bytes in the DOM; distinct from a `delimiter mark`, which is a tree node.
@@ -915,6 +948,10 @@ _Avoid_: waiver, exception list, baseline (bare)
 **plugin**:
 A sandboxed component that contributes to the same registries as first-party features.
 _Avoid_: extension, addon, add-on
+
+**settings registry**:
+The dynamic registry of settings sections; sections register and unregister by string id, so enabling a plugin adds its settings tab and disabling it removes the tab.
+(code: `settingsRegistry` in `features/settings/lib/registry.ts`)
 
 **plugin host**:
 The runtime that discovers, loads and unloads plugins.

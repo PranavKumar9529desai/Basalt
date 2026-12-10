@@ -4,9 +4,9 @@ How the engineering skills should consume this repo's domain documentation when 
 
 This repo is **single-context**: one root `GLOSSARY.md` and `docs/adr/`.
 
-## Before exploring, read these
+## Before exploring, read on demand
 
-- **`GLOSSARY.md`** at the repo root.
+- **`GLOSSARY.md`** at the repo root: do not load it whole (it is large); grep the term or section you need and read only that entry.
 - **`docs/adr/`**: read ADRs that touch the area you're about to work in.
 
 If either is missing, proceed silently — don't flag its absence or suggest creating it upfront. The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them lazily when a term or decision actually gets resolved.
@@ -21,4 +21,4 @@ If the concept you need isn't in the glossary, that's a signal: either you're in
 
 If your output contradicts an existing ADR, surface it explicitly rather than silently overriding:
 
-> _Contradicts ADR-0007 (event-sourced orders), but worth reopening because…_
+> _Contradicts ADR-107 (vault-derived reads go through owner stores fed by `AppEventBridge`), but worth reopening because…_
