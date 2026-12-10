@@ -165,10 +165,12 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
         <div className="flex h-8 shrink-0 items-center justify-center px-2">
           <ToolbarIconButton
             label={searchOpen ? "Hide backlinks filter" : "Filter backlinks"}
+            ariaLabel="Toggle backlinks filter"
             size="icon"
             className="size-6"
             icon={<Icon name="search" size={14} stroke={1.5} />}
             active={searchOpen || filtering}
+            pressed={searchOpen}
             onClick={() => {
               setSearchOpen((open) => {
                 if (open) setFilter("");
