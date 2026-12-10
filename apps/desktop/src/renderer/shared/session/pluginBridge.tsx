@@ -10,22 +10,25 @@ import {
   type ViewDescriptor,
   type ViewProps,
 } from "@workspace/views";
-import {
-  PluginViewHost,
-  usePluginsStore,
-  type PluginCommandRegistration,
-  type PluginEditorExtensionRegistration,
-  type PluginEventMessage,
-  type PluginLeafRegistration,
-  type PluginModalPayload,
-  type PluginNoticePayload,
-  type PluginOpenLeafPayload,
-  type PluginPromptPayload,
-  type PluginRibbonRegistration,
-  type PluginStatusBarRegistration,
-  type PluginViewRegistration,
-  pluginEventBus,
-} from "../../features/plugins";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
+import { PluginViewHost } from "../../features/plugins/components/PluginViewHost";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
+import { pluginEventBus } from "../../features/plugins/lib/pluginEventBus";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
+import { usePluginsStore } from "../../features/plugins/store";
+import type {
+  PluginCommandRegistration,
+  PluginEditorExtensionRegistration,
+  PluginEventMessage,
+  PluginLeafRegistration,
+  PluginModalPayload,
+  PluginNoticePayload,
+  PluginOpenLeafPayload,
+  PluginPromptPayload,
+  PluginRibbonRegistration,
+  PluginStatusBarRegistration,
+  PluginViewRegistration,
+} from "../../features/plugins/types";
 import { useTabsStore } from "../../features/tabs";
 import { PluginIframeLeaf } from "../components/PluginIframeLeaf";
 import { PluginLeafHost } from "../components/PluginLeafHost";

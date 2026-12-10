@@ -2,7 +2,8 @@ import { expectSuccess, queries } from "@workspace/platform";
 import { keybindingService } from "@workspace/keybindings";
 import { registerBenchmarkEntries } from "../shared";
 import { openNote } from "../shared/actions/workspaceActions";
-import { setBaseOpener } from "../features/bases";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the leaf commands module only; the feature barrel pulls the heavy leaf view into the entry graph
+import { setBaseOpener } from "../features/bases/lib/commands";
 import { contributeCommands } from "../shared/commands/firstPartyDeclarations";
 
 export function runBootContributions(): void {

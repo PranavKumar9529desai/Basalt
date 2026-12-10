@@ -1,7 +1,8 @@
 import { commandDeclarationServices } from "@workspace/keybindings";
 import { viewRegistry } from "@workspace/views";
 
-import { runPluginCommand } from "../../features/plugins";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
+import { runPluginCommand } from "../../features/plugins/lib/api";
 import { ContributionHost } from "./ContributionHost";
 
 export { featureOwner, pluginOwner } from "./ContributionHost";

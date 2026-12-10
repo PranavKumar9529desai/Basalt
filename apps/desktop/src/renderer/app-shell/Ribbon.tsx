@@ -3,8 +3,10 @@ import { commandService } from "@workspace/commands";
 import { BasaltMark } from "@workspace/ui/components/brand";
 import { Icon, BacklinksViewIcon, CalendarViewIcon, CanvasViewIcon, GraphViewIcon, TagsViewIcon } from "@workspace/ui/components/icons";
 import { Ribbon as RibbonUI } from "@workspace/ui/components/ribbon";
-import { usePluginsStore } from "../features/plugins";
-import { useSearchStore } from "../features/search";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
+import { usePluginsStore } from "../features/plugins/store";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the search store module only; the search barrel re-exports DockSearch and would pull it into the boot graph
+import { useSearchStore } from "../features/search/store";
 import { useSettingsModalStore } from "../features/settings";
 import { useTabsStore } from "../features/tabs";
 import { isMacPlatform } from "./WindowControls";
