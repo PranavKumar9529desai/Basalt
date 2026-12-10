@@ -9,7 +9,7 @@ export interface PickerRowProps {
   isSelected: boolean;
   optionId: string;
   query: string;
-  onSelect: (event: MouseEvent<HTMLButtonElement>) => void;
+  onSelect(event: MouseEvent<HTMLElement>): void;
 }
 
 export const PickerRow = memo(function PickerRow({
