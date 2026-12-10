@@ -141,9 +141,46 @@ describe("manual chunk boundaries", () => {
     ],
     ["/x/node_modules/mermaid/dist/mermaid.js", "mermaid-vendor"],
     ["/x/node_modules/@excalidraw/excalidraw/index.js", "excalidraw-vendor"],
-    ["/x/node_modules/@radix-ui/react-dialog/dist/index.js", "ui-vendor"],
-    ["/x/node_modules/tabbable/dist/index.esm.js", "ui-vendor"],
-    ["/x/node_modules/dompurify/dist/purify.js", "ui-vendor"],
+    // #393 band re-cut: radix/floating emit ONLY as excalidraw's transitive
+    // popover/tabs deps (73 + 5 modules in the baseline sourcemap build), so
+    // they group with excalidraw — never the entry bands. @base-ui and the
+    // npm tabbable/reselect packages emitted zero modules (only @base-ui
+    // depended on tabbable/reselect): dead alternatives, now ungrouped.
+    ["/x/node_modules/@radix-ui/react-popover/dist/index.js", "excalidraw-vendor"],
+    ["/x/node_modules/@floating-ui/react-dom/dist/index.js", "excalidraw-vendor"],
+    ["/x/node_modules/@base-ui/react/button/dist/index.js", undefined],
+    ["/x/node_modules/tabbable/dist/index.esm.js", undefined],
+    ["/x/node_modules/reselect/dist/reselect.js", undefined],
+    // dompurify is entry-graph vendor (editor-controller/mermaid import it):
+    // it moved from the deleted ui-vendor bucket into app-shared.
+    ["/x/node_modules/dompurify/dist/purify.js", "app-shared"],
+    // @ui-sdk bands from emitted module lists (#393 audit): shell basics +
+    // shared popup/use-primitive engines are ui-core; menu vendor is its own
+    // shell-transitive band; select/popover/dialog/calendar vendor is the
+    // lazy ui-popup band. Slider/tabs/accordion/scroll-area vendor and the
+    // sheet/motion engine stay automatic (load with their lazy features).
+    ["/x/node_modules/@ui-sdk/react/dist/button.js", "ui-core"],
+    ["/x/node_modules/@ui-sdk/react/dist/tooltip.js", "ui-core"],
+    ["/x/node_modules/@ui-sdk/react/dist/popup.js", "ui-core"],
+    ["/x/node_modules/@ui-sdk/react/dist/use-primitive.js", "ui-core"],
+    ["/x/node_modules/@ui-sdk/react/dist/menu.js", "ui-menu"],
+    ["/x/node_modules/@ui-sdk/react/dist/select.js", "ui-popup"],
+    ["/x/node_modules/@ui-sdk/react/dist/popover.js", "ui-popup"],
+    ["/x/node_modules/@ui-sdk/react/dist/dialog.js", "ui-popup"],
+    ["/x/node_modules/@ui-sdk/react/dist/calendar.js", "ui-popup"],
+    ["/x/node_modules/@ui-sdk/react/dist/scroll-area.js", undefined],
+    ["/x/node_modules/@ui-sdk/core/dist/components/button/button.js", "ui-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/tooltip/tooltip.js", "ui-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/menu/menu.js", "ui-menu"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/select/select.js", "ui-popup"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/calendar/calendar.js", "ui-popup"],
+    ["/x/node_modules/@ui-sdk/core/dist/foundation/kernel/primitive.js", "ui-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/foundation/popups/popup.js", "ui-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/foundation/popups/create-popup.js", "ui-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/foundation/popups/safe-area.js", "ui-menu"],
+    ["/x/node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js", undefined],
+    ["/x/node_modules/@ui-sdk/core/dist/foundation/lists/listbox.js", "ui-popup"],
+    ["/x/node_modules/@ui-sdk/core/dist/foundation/date/plain-date.js", "ui-popup"],
     ["/x/node_modules/@tanstack/react-router/dist/index.js", "tanstack-vendor"],
     ["/x/node_modules/tiny-invariant/dist/tiny-invariant.js", "tanstack-vendor"],
     ["/x/packages/graph/src/renderer/sim.ts", "index"],
@@ -198,7 +235,9 @@ describe("renderer production config", () => {
       "codemirror-vendor",
       "xyflow-vendor",
       "excalidraw-vendor",
-      "ui-vendor",
+      "ui-core",
+      "ui-menu",
+      "ui-popup",
       "tanstack-vendor",
     ]) {
       expect(splitting?.groups?.map((group) => group.name)).toContain(name);
@@ -264,8 +303,27 @@ const namedBuckets = [
   "codemirror-vendor",
   "xyflow-vendor",
   "excalidraw-vendor",
-  "ui-vendor",
+  "ui-core",
+  "ui-menu",
+  "ui-popup",
   "tanstack-vendor",
+];
+
+// Per-band ceilings (#393): measured post-re-cut sizes from production
+// renderer builds in ui-primitives-baseline.md (#393 report), plus modest
+// headroom for engine codegen drift. ui-core superseded automatic popup-
+// (71,448) + use-primitive- (39,944) + button/tooltip/checkbox/input/switch/
+// separator vendor chunks; ui-popup superseded select-/dialog-/calendar-
+// vendor; excalidraw-vendor absorbed the radix/floating modules (+72,811
+// over its pre-cut 3,996,825) from the old 98,990-byte ui-vendor bucket,
+// whose dompurify remainder moved to app-shared. A ceiling breach means a
+// band absorbed a new primitive — re-measure and justify here, do not
+// just raise.
+const bandByteCeilings: ReadonlyArray<readonly [string, number]> = [
+  ["ui-core", 160_000], // measured 141,126
+  ["ui-menu", 45_000], // measured 36,422
+  ["ui-popup", 95_000], // measured 81,286
+  ["excalidraw-vendor", 4_300_000], // measured 4,069,636 (pre-cut 3,996,825 + radix/floating)
 ];
 
 describe.skipIf(!existsSync(`${rendererDist}/index.html`))(
@@ -290,6 +348,37 @@ describe.skipIf(!existsSync(`${rendererDist}/index.html`))(
       expect(statSync(`${rendererDist}/${entry ?? ""}`).size).toBeLessThanOrEqual(
         entryByteCeiling,
       );
+    });
+
+    it.each(bandByteCeilings)(
+      "keeps the %s band at or below its ceiling",
+      (band, ceiling) => {
+        const files = readdirSync(`${rendererDist}/assets`).filter(
+          (name) => name.startsWith(`${band}-`) && name.endsWith(".js"),
+        );
+        const total = files.reduce(
+          (sum, name) => sum + statSync(`${rendererDist}/assets/${name}`).size,
+          0,
+        );
+        expect(total, `${band} band (${files.join(", ")})`).toBeLessThanOrEqual(
+          ceiling,
+        );
+      },
+    );
+
+    it("never preloads the lazy ui-popup band from the entry", () => {
+      const html = readFileSync(`${rendererDist}/index.html`, "utf8");
+      expect(html).not.toContain("ui-popup-");
+      const entry = html.match(/src="\.\/(assets\/index-[A-Za-z0-9_-]+\.js)"/)?.[1];
+      const code = readFileSync(`${rendererDist}/${entry ?? ""}`, "utf8");
+      // No static (binding or bare) entry import of the lazy popup band;
+      // dynamic import() of lazy features may reference it only through
+      // their own adapter chunks, exactly as select/dialog/calendar
+      // vendor chunks behaved before the re-cut.
+      expect(code).not.toMatch(
+        /(?:import\{[^}]*\}from|import|;)["']\.\/ui-popup-/,
+      );
+      expect(code).not.toMatch(/from"\.\/ui-popup-/);
     });
 
     it("ships no dev/bench registration in the production bundle", () => {

@@ -144,3 +144,68 @@ them:
   and is reported by `ui_state`).
 - Named/unnamed claims: re-read the cited files; each entry above names the
   exact element and attribute (or its absence).
+
+## #393 chunk re-cut and per-row tooltip audit (2026-12-10)
+
+Before/after sizes are from two production renderer builds in this worktree
+(`bun run build:renderer` at HEAD vs with the #393 chunk rules); module
+counts are from the sourcemap audit build. The old single `ui-vendor`
+bucket (98,990 B) mixed excalidraw-only `@radix-ui`/`@floating-ui` modules
+with entry-graph `dompurify`; the automatic `popup-` (71,448 B) and
+`use-primitive-` (39,944 B) vendor chunks had no name or gate.
+
+| Band | Before | After | Gate |
+| --- | --- | --- | --- |
+| `ui-vendor` (deleted) | 98,990 B | — | — |
+| `ui-core` (shell basics + shared popup/use-primitive engines) | `popup-` 71,448 + `use-primitive-` 39,944 + button/tooltip/checkbox/input/switch/separator vendor ≈30,840 automatic | 141,126 B | ≤160,000 B |
+| `ui-menu` (menu vendor; shell mounts it via app-shell `VaultProfile`/`FileExplorerToolbar`) | automatic with dropdown adapters | 36,422 B | ≤45,000 B |
+| `ui-popup` (select/popover/dialog/calendar vendor, lazy only) | `select-` 51,462 + `dialog-` 13,426 + `calendar-` 30,963 automatic | 81,286 B | ≤95,000 B |
+| `excalidraw-vendor` | 3,996,825 B | 4,069,636 B (+72,811 radix/floating) | ≤4,300,000 B |
+| `app-shared` (gained `dompurify`) | 59,537 B | 86,365 B | via entry graph |
+| entry `index-*.js` | 145,663 B | 145,657 B | ≤750,000 B (unchanged) |
+
+Sourcemap audit of the pre-cut bundle: 73 `@radix-ui` modules and 5
+`@floating-ui` modules, every one a transitive dep of excalidraw
+(`@excalidraw/excalidraw` → `@radix-ui/react-popover`/`react-tabs` →
+`react-popper` → `@floating-ui/react-dom`), so both now group in
+`excalidraw-vendor` behind a comment naming that chain — `@floating-ui`
+is live, not a dead alternative. `@base-ui/*` emitted zero modules (no
+live importer; only it depended on the npm `tabbable`/`reselect`
+packages), so those regex alternatives are removed, not carried over.
+Post-cut, `ui-popup` is imported only by the lazy adapter chunks
+(`calendar-`, `dialog-`, `popover-`, `popup-surface-`, `select-`): the
+entry chunk and `index.html` carry no `ui-popup` reference, asserted in
+`chunks.test.ts` alongside the per-band ceilings above and the retained
+entry ceiling. Dev prebundle (`optimizeDeps.include`) lists exactly the
+15 distinct `@ui-sdk/react/*` subpaths imported under
+`packages/ui/src/components/ui/` (accordion, button, calendar, checkbox,
+dialog, input, menu, popover, scroll-area, select, separator, slider,
+switch, tabs, tooltip); no src module imports `@ui-sdk/core` directly.
+
+### Per-row tooltip instances: keep-with-numbers, no shared-instance rewrite
+
+Every audited surface is virtualized, so mounted tooltip count is bounded
+by viewport rows + overscan on both sides, independent of vault or list
+size — instance count is not the cost today:
+
+| Surface | Virtualizer (overscan, row) | Tooltips per mounted row | Content | Decision |
+| --- | --- | --- | --- | --- |
+| File tree (`FileTreeNode.tsx`) | `FileTree.tsx:58`, overscan 8, 26px | 1 | full path (label truncated; trigger already `aria-label`s the path) | keep |
+| Backlinks (`BacklinksRow.tsx`) | `BacklinksView.tsx:83`, overscan 12, 26px | note 1, mention 1, unlinked 2 (excerpt + link-action button) | full path; `name · line`; same + "Link mention" | keep |
+| Outgoing links (`OutgoingLinksRow.tsx`) | `OutgoingLinksView.tsx:92`, overscan 12, 30px | link 1 (resolved/unresolved branches exclusive); match 0 on excerpt + 1 per candidate file button | resolved path or "Not created yet"; `file · Create link` | keep |
+| Assets (`AssetRow.tsx`) | `AssetsBrowser.tsx:51`, overscan 12, 26px | 2 (file-type icon + ref-count/orphan badge; the two badges are mutually exclusive) | file type; "Referenced by N notes" / "Not referenced by any note" | keep |
+| Tag notes (`TagNotesList.tsx`) | internal, overscan 10, 26px | 1 | full path | keep |
+
+The installed ui-sdk docs (0.1.0-beta.24,
+`docs/components/tooltip.md` §Shared) do support one shared tooltip via
+`createTooltipController<Payload>()`, but only with restructured
+composition: one list-level `TooltipContent` reading the payload from
+controller state, `controller`/`payload` props on every trigger, and a
+name on every trigger. That changes the caller interface at all five
+sites, so it fails #393's "without caller interface change" condition
+and was not done speculatively — the adapter seam stays per-row
+`<Tooltip><TooltipTrigger/><TooltipContent/></Tooltip>`. Revisit only if
+a surface loses virtualization or a profile shows tooltip mount cost.
+No per-row shapes changed, so no frame probes were run for this audit;
+typing surfaces were not touched by the chunk re-cut (entry chunk size
+unchanged, table above).
