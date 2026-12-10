@@ -349,9 +349,18 @@ previewRegistry.register({
 
 if (typeof window !== "undefined") {
   setTimeout(() => {
-    void import("../features/drawing/components/DrawingPreview");
-    void import("../features/kanban/components/KanbanPreview");
-    void import("../features/canvas/components/CanvasPreview");
-    void import("../features/calendar/components/CalendarPreview");
+    // Prefetch failures are swallowed here: previews still lazy-load on
+    // demand, and a torn-down environment has nothing left to prefetch.
+    const prefetch = (load: () => Promise<unknown>) => {
+      try {
+        void load().catch(() => undefined);
+      } catch {
+        // Environment already gone (e.g. test teardown) — nothing to prefetch.
+      }
+    };
+    prefetch(() => import("../features/drawing/components/DrawingPreview"));
+    prefetch(() => import("../features/kanban/components/KanbanPreview"));
+    prefetch(() => import("../features/canvas/components/CanvasPreview"));
+    prefetch(() => import("../features/calendar/components/CalendarPreview"));
   }, 50);
 }
