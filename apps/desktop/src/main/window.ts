@@ -33,6 +33,8 @@ export function createApplicationWindow(): BrowserWindow {
   // troubleshooting compositor quirks (tiling, shadows, edge resize).
   const nativeFrame = process.env.BASALT_NATIVE_FRAME === '1';
   const win = new BrowserWindow({
+    title: 'Basalt',
+    show: false,
     width: 1280,
     height: 860,
     minWidth: 800,
@@ -89,6 +91,10 @@ export function createApplicationWindow(): BrowserWindow {
       event.preventDefault();
     }
   });
+
+  // Reveal with no activation request: the window lives on its own
+  // workspace (Hyprland rule) while other work happens elsewhere.
+  win.once('ready-to-show', () => win.showInactive());
 
   return win;
 }

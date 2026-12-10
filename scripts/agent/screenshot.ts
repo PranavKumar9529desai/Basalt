@@ -5,7 +5,8 @@
  * renderer and cannot capture their own frame, so a picture is script-side
  * protocol work that borrows the shared CDP client.
  */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { Cdp } from "./cdp";
@@ -116,6 +117,78 @@ async function readSurfaceBox(
   return json === null ? null : (JSON.parse(json) as Box);
 }
 
+function pngSize(png: Buffer): { width: number; height: number } {
+  return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+}
+
+async function captureOnce(cdp: Cdp, clip: Box, scale: number): Promise<Buffer> {
+  const shot = await cdp.send<{ data: string }>(
+    "Page.captureScreenshot",
+    {
+      format: "png",
+      clip: { ...clip, scale },
+      captureBeyondViewport: false,
+      fromSurface: false,
+    },
+    8_000,
+  );
+  return Buffer.from(shot.data, "base64");
+}
+
+async function captureFullFrame(
+  cdp: Cdp,
+): Promise<{ png: Buffer; viewport: { width: number; height: number } }> {
+  const viewport = await readViewport(cdp);
+  const clip = { x: 0, y: 0, width: viewport.width, height: viewport.height };
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      return { png: await captureOnce(cdp, clip, 1), viewport };
+    } catch (error) {
+      if (!String(error).includes("CDP timeout")) throw error;
+      lastError = error;
+    }
+  }
+  throw lastError;
+}
+
+function cropFullFrame(
+  png: Buffer,
+  viewport: { width: number; height: number },
+  clip: Box,
+  scale: number,
+  outPath: string,
+): CaptureResult {
+  const size = pngSize(png);
+  const effScale = size.width / viewport.width;
+  const x = Math.max(0, Math.round(clip.x * effScale));
+  const y = Math.max(0, Math.round(clip.y * effScale));
+  const w = Math.max(1, Math.min(Math.round(clip.width * effScale), size.width - x));
+  const h = Math.max(1, Math.min(Math.round(clip.height * effScale), size.height - y));
+  const tmpPath = outPath + ".full.png";
+  writeFileSync(tmpPath, png);
+  try {
+    const result = spawnSync(
+      "ffmpeg",
+      [
+        "-y",
+        "-i",
+        tmpPath,
+        "-vf",
+        `crop=${w}:${h}:${x}:${y},scale=${Math.max(1, Math.round(clip.width * scale))}:${Math.max(1, Math.round(clip.height * scale))}`,
+        outPath,
+      ],
+      { stdio: "ignore" },
+    );
+    if (result.status !== 0) {
+      throw new Error(`screenshot crop failed: ffmpeg exited ${result.status}`);
+    }
+  } finally {
+    rmSync(tmpPath, { force: true });
+  }
+  return { path: outPath, bytes: readFileSync(outPath).byteLength, clip };
+}
+
 async function captureClip(
   cdp: Cdp,
   clip: Box,
@@ -123,15 +196,27 @@ async function captureClip(
   scale: number,
 ): Promise<CaptureResult> {
   mkdirSync(dirname(outPath), { recursive: true });
-  const shot = await cdp.send<{ data: string }>("Page.captureScreenshot", {
-    format: "png",
-    clip: { ...clip, scale },
-    captureBeyondViewport: false,
-    fromSurface: false,
-  });
-  const bytes = Buffer.from(shot.data, "base64");
-  writeFileSync(outPath, bytes);
-  return { path: outPath, bytes: bytes.byteLength, clip };
+  // A window parked on another workspace gets no compositor frames: the
+  // clipped capture times out, and a later one comes back as a full frame
+  // ignoring the clip. Verify the frame size; when it does not match the
+  // clip, capture the whole viewport and crop it locally.
+  try {
+    const png = await captureOnce(cdp, clip, scale);
+    const size = pngSize(png);
+    const expectedWidth = Math.round(clip.width * scale);
+    const expectedHeight = Math.round(clip.height * scale);
+    if (
+      Math.abs(size.width - expectedWidth) <= 1 &&
+      Math.abs(size.height - expectedHeight) <= 1
+    ) {
+      writeFileSync(outPath, png);
+      return { path: outPath, bytes: png.byteLength, clip };
+    }
+  } catch (error) {
+    if (!String(error).includes("CDP timeout")) throw error;
+  }
+  const full = await captureFullFrame(cdp);
+  return cropFullFrame(full.png, full.viewport, clip, scale, outPath);
 }
 
 async function readViewport(cdp: Cdp): Promise<{ width: number; height: number }> {

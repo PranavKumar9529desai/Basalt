@@ -22,15 +22,11 @@ import { appEventBridge } from "./shared/events";
 // bundle-eval cost before this line is not captured — acceptable; the
 // webview navigation start remains the frontend clock's zero.
 ttiMark("js_entry");
-// Show the main window once the dark inline splash has painted. The window is
-// created `visible: false`, so the native white first frame never reaches the
-// screen (Electron's `show:false` → `ready-to-show` pattern; a custom
-// `backgroundColor` alone is not reliable for this).
-// A second launch of the app focuses this window instead of dying in the
-// single-instance lock (Rust: core/single_instance.rs). A compositor that
-// refuses an activate request still gets the window back on screen.
+// The window is created hidden and revealed by the main process on
+// ready-to-show via showInactive, so dev HMR reloads here never request
+// activation from the compositor. A second launch focuses this window
+// instead of dying in the single-instance lock (Rust: core/single_instance.rs).
 const currentWindow = getCurrentWindow();
-void currentWindow.show();
 
 void appEventBridge.init(null);
 appEventBridge.subscribe("app:focus", () => {
