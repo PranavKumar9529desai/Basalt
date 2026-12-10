@@ -31,7 +31,7 @@ describe("SearchablePicker", () => {
       />,
     );
 
-    const input = screen.getByRole("textbox", { name: "Search…" }) as HTMLInputElement;
+    const input = screen.getByRole("textbox", { name: "Search" }) as HTMLInputElement;
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "ArrowDown" });
     fireEvent.keyDown(input, { key: "Enter" });
@@ -55,7 +55,7 @@ describe("SearchablePicker", () => {
       <SearchablePicker options={makeOptions(3)} listLabel="Items" onEscape={vi.fn()} />,
     );
 
-    const input = screen.getByRole("textbox", { name: "Search…" }) as HTMLInputElement;
+    const input = screen.getByRole("textbox", { name: "Search" }) as HTMLInputElement;
     expect(input.className).toContain("border-transparent");
     expect(input.className).toContain("dark:bg-transparent");
     expect(input.className).not.toContain("border-input");
@@ -118,7 +118,7 @@ describe("SearchablePicker", () => {
       />,
     );
 
-    const input = screen.getByRole("textbox", { name: "Find or create…" }) as HTMLInputElement;
+    const input = screen.getByRole("textbox", { name: "Find or create" }) as HTMLInputElement;
     fireEvent.change(input, { target: { value: "New Property" } });
 
     const createBtn = screen.getByRole("option", { name: 'Create "New Property"' });
@@ -242,5 +242,18 @@ describe("SearchablePicker", () => {
     expect(footerBtn.closest("[role='listbox']")).toBeNull();
     fireEvent.click(footerBtn);
     expect(onAddView).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders beforeList content and option trailing content alongside the named search field", () => {
+    render(
+      <SearchablePicker
+        options={[{ id: "alpha", label: "Alpha", trailing: <span>12</span> }]}
+        beforeList={<div>Before list</div>}
+      />,
+    );
+
+    expect(screen.getByText("Before list")).toBeTruthy();
+    expect(screen.getByRole("option", { name: /Alpha/ }).textContent).toContain("12");
+    expect(screen.getByRole("textbox", { name: "Search" })).toBeTruthy();
   });
 });
