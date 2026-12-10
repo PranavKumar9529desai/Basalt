@@ -129,7 +129,6 @@
     "packages/editor/tests/syntax/link-hover-plugin.test.ts",
     "packages/keybindings/tests/scope.test.ts",
     "packages/keybindings/tests/useKeybindingScope.test.ts",
-    "packages/ui/src/components/searchable-picker/SearchablePicker.test.tsx",
     "packages/ui/src/components/theme-preview/useThemePickerNavigation.test.ts",
     "packages/utils/src/cancellation.test.ts",
     "packages/utils/src/disposable.test.ts",

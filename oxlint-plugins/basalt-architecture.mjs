@@ -303,6 +303,50 @@ const noRawButtonInApps = {
   },
 };
 
+const noRawInputInApps = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (!file.includes(SRC_APPS)) return {};
+
+    return {
+      JSXElement(node) {
+        const name = node.openingElement?.name;
+        if (!name || name.type !== "JSXIdentifier") return;
+        if (name.name !== "input" && name.name !== "textarea") return;
+        const typeAttr = node.openingElement.attributes?.find(
+          (attr) =>
+            attr.type === "JSXAttribute" && attr.name?.name === "type",
+        );
+        const rawType = typeAttr?.value;
+        const typeValue =
+          rawType?.type === "Literal"
+            ? rawType.value
+            : rawType?.type === "JSXExpressionContainer" &&
+                rawType.expression?.type === "Literal"
+              ? rawType.expression.value
+              : undefined;
+        if (
+          typeValue === "hidden" ||
+          typeValue === "color" ||
+          typeValue === "date" ||
+          typeValue === "datetime-local"
+        )
+          return;
+        context.report({
+          node: node.openingElement,
+          message:
+            `Raw <${name.name}> element in apps/. ` +
+            `Use the shared Input/Textarea/SearchInput from @workspace/ui ` +
+            `components instead (CONVENTIONS §5). For exempt sites ` +
+            `(editor-surface chrome), add an inline disable comment ` +
+            `with a reason.`,
+        });
+      },
+    };
+  },
+};
+
 /**
  * 6. no-sidebar-vocabulary / no-strip-vocabulary — vocabulary enforcement
  *    (CONVENTIONS §1.6 one-concept-one-word). "sidebar" and noun-"Strip"
@@ -1707,6 +1751,7 @@ export default {
     "packages-no-host-imports": packagesNoHostImports,
     "no-base-ui-imports-in-apps": noBaseUiImportsInApps,
     "no-raw-button-in-apps": noRawButtonInApps,
+    "no-raw-input-in-apps": noRawInputInApps,
     "no-sidebar-vocabulary": noSidebarVocabulary,
     "no-strip-vocabulary": noStripVocabulary,
     "no-deep-feature-imports": noDeepFeatureImports,

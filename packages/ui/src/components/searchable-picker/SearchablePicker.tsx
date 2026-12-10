@@ -416,9 +416,10 @@ export function SearchablePicker({
       className={cn("flex w-64 max-w-[calc(100vw-2rem)] flex-col gap-1", className)}
     >
       {showSearch && (
-        <div className="px-0.5 pt-0.5">
+        <div className="w-full">
           <SearchInput
             ref={inputRef}
+            className="border-transparent dark:bg-transparent"
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);

@@ -231,6 +231,7 @@ export function InlineTitle({
 
   return (
     <div className="block w-full">
+      {/* eslint-disable-next-line basalt/no-raw-input-in-apps -- Editor-surface chrome (exempt: CM6 inline title must stay React-free) */}
       <input
         ref={inputRef}
         value={value}

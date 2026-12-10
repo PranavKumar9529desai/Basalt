@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Input } from "../ui/input";
+import { Textarea } from "../ui/textarea";
 import { SearchablePicker } from "./SearchablePicker";
 import type { SearchablePickerOption } from "./types";
 
@@ -46,6 +48,37 @@ describe("SearchablePicker", () => {
 
     fireEvent.keyDown(input, { key: "Escape" });
     expect(onEscape).toHaveBeenCalledTimes(1);
+  });
+
+  it("search field is flush borderless across the panel with no focus ring", () => {
+    render(
+      <SearchablePicker options={makeOptions(3)} listLabel="Items" onEscape={vi.fn()} />,
+    );
+
+    const input = screen.getByRole("textbox", { name: "Search…" }) as HTMLInputElement;
+    expect(input.className).toContain("border-transparent");
+    expect(input.className).toContain("dark:bg-transparent");
+    expect(input.className).not.toContain("border-input");
+    expect(input.className).not.toContain("focus-visible:");
+    expect(input.className).not.toContain("focus:ring");
+    const wrapper = input.closest("div")?.parentElement;
+    expect(wrapper?.className).toContain("w-full");
+    expect(wrapper?.className).not.toContain("px-0.5");
+  });
+
+  it("shared Input and Textarea paint no focus ring or focus border", () => {
+    render(
+      <>
+        <Input aria-label="Title" />
+        <Textarea aria-label="Body" />
+      </>,
+    );
+
+    for (const field of [screen.getByLabelText("Title"), screen.getByLabelText("Body")]) {
+      expect(field.className).not.toContain("focus-visible:");
+      expect(field.className).not.toContain("focus:ring");
+      expect(field.className).toContain("aria-invalid:ring-3");
+    }
   });
 
   it("supports stay-open multi-select checkboxes without calling onClose", () => {
