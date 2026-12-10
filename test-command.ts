@@ -59,6 +59,34 @@ export const SUMMARY_FILE = "durations.json";
 export const RAW_RESULTS_FILE = "vitest-results.json";
 export const DEFAULT_BOUNDED_TIMEOUT_MS = 120_000;
 export const DEFAULT_FULL_TIMEOUT_MS = 900_000;
+export const TIMEOUT_MS_PER_SELECTED_SUITE = 3_000;
+
+export interface TimeoutResolution {
+  readonly form: string;
+  readonly selectedCount?: number;
+  readonly flagTimeoutMs?: number;
+  readonly envTimeoutMs?: number;
+}
+
+/**
+ * Resolve the run budget. An explicit `--timeout-ms` flag or
+ * `BASALT_TEST_TIMEOUT_MS` value wins; otherwise a large bounded selection
+ * scales by suite count, so a wide affected range is not cut off by the
+ * small-selection budget. Selections whose scaled budget is below the
+ * default keep that default unchanged.
+ */
+export function resolveTimeoutMs(options: TimeoutResolution): number {
+  if (options.flagTimeoutMs !== undefined) return options.flagTimeoutMs;
+  if (options.envTimeoutMs !== undefined && options.envTimeoutMs > 0) {
+    return options.envTimeoutMs;
+  }
+  const defaultMs =
+    options.form === "full"
+      ? DEFAULT_FULL_TIMEOUT_MS
+      : DEFAULT_BOUNDED_TIMEOUT_MS;
+  const scaledMs = (options.selectedCount ?? 0) * TIMEOUT_MS_PER_SELECTED_SUITE;
+  return Math.max(defaultMs, scaledMs);
+}
 
 /** One named selector per registered area; later tickets add area commands here. */
 export interface ProjectSelector {
@@ -1585,13 +1613,13 @@ export function main(
   }
 
   const envTimeout = Number(env.BASALT_TEST_TIMEOUT_MS ?? 0);
-  const timeoutMs =
-    flags.timeoutMs ??
-    (envTimeout > 0
-      ? envTimeout
-      : form === "full"
-        ? DEFAULT_FULL_TIMEOUT_MS
-        : DEFAULT_BOUNDED_TIMEOUT_MS);
+  const timeoutMs = resolveTimeoutMs({
+    form,
+    selectedCount:
+      runForm === "bounded" ? args.length + rustCrates.length : 0,
+    flagTimeoutMs: flags.timeoutMs,
+    envTimeoutMs: envTimeout,
+  });
   const runner = flags.runner ?? env.BASALT_TEST_RUNNER;
 
   let result: InvocationResult | undefined;

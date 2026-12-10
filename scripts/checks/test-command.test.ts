@@ -13,11 +13,15 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   BOUNDED_COMMAND,
+  DEFAULT_BOUNDED_TIMEOUT_MS,
+  DEFAULT_FULL_TIMEOUT_MS,
   DIAGNOSTICS,
   FULL_OPT_IN,
   PROJECT_SELECTORS,
   INTEGRATION_REF,
+  TIMEOUT_MS_PER_SELECTED_SUITE,
   resolveAffectedSelection,
+  resolveTimeoutMs,
   selectImpactedSuites,
   type ImpactInputs,
 } from "../../test-command";
@@ -311,6 +315,78 @@ describe("run reporting", () => {
       expect(typeof entry.durationMs).toBe("number");
       expect(typeof entry.tests).toBe("number");
     }
+  });
+});
+
+describe("timeout budget scaling", () => {
+  it("keeps today's default budget for a small selection", () => {
+    expect(resolveTimeoutMs({ form: "bounded", selectedCount: 2 })).toBe(
+      DEFAULT_BOUNDED_TIMEOUT_MS,
+    );
+    expect(resolveTimeoutMs({ form: "bounded" })).toBe(
+      DEFAULT_BOUNDED_TIMEOUT_MS,
+    );
+    expect(resolveTimeoutMs({ form: "project", selectedCount: 0 })).toBe(
+      DEFAULT_BOUNDED_TIMEOUT_MS,
+    );
+    expect(resolveTimeoutMs({ form: "full" })).toBe(DEFAULT_FULL_TIMEOUT_MS);
+  });
+
+  it("scales the budget with a large selection", () => {
+    // The 121-suite affected range that previously needed a manual override.
+    const scaled = resolveTimeoutMs({ form: "affected", selectedCount: 121 });
+    expect(scaled).toBe(121 * TIMEOUT_MS_PER_SELECTED_SUITE);
+    expect(scaled).toBeGreaterThan(DEFAULT_BOUNDED_TIMEOUT_MS);
+    expect(
+      resolveTimeoutMs({ form: "bounded", selectedCount: 41 }),
+    ).toBe(41 * TIMEOUT_MS_PER_SELECTED_SUITE);
+  });
+
+  it("lets BASALT_TEST_TIMEOUT_MS win over the scaled budget", () => {
+    expect(
+      resolveTimeoutMs({
+        form: "bounded",
+        selectedCount: 121,
+        envTimeoutMs: 25,
+      }),
+    ).toBe(25);
+    expect(
+      resolveTimeoutMs({
+        form: "bounded",
+        selectedCount: 121,
+        envTimeoutMs: 999_000,
+      }),
+    ).toBe(999_000);
+  });
+
+  it("lets the --timeout-ms flag win over env and scaled budget", () => {
+    expect(
+      resolveTimeoutMs({
+        form: "bounded",
+        selectedCount: 121,
+        envTimeoutMs: 999_000,
+        flagTimeoutMs: 25,
+      }),
+    ).toBe(25);
+  });
+
+  it("bounds a hanging large bounded run by the env override, not the scaled budget", () => {
+    const dir = freshDir();
+    const { runner } = writeRunner(dir, { hang: true });
+    const files = Array.from(
+      { length: 121 },
+      (_entry, index) => `packages/editor/tests/suite-${index}.test.ts`,
+    );
+
+    const result = runCli(
+      ["bounded", ...files, "--runner", runner, ...cliArgs(dir)],
+      { env: { BASALT_TEST_TIMEOUT_MS: "25" } },
+    );
+
+    expect(result.status).toBe(1);
+    expect(readFileSync(join(dir, "latest.log"), "utf8")).toContain(
+      DIAGNOSTICS.RUN_TIMED_OUT,
+    );
   });
 });
 
