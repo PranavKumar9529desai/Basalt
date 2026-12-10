@@ -148,6 +148,7 @@ export function BasesView({ tab }: ViewProps) {
             refresh: ctrl.refresh,
             ensureRange: ctrl.ensureRange,
             openNote: ctrl.openNote,
+            openRow: ctrl.openRow,
             onRowClick: ctrl.onRowClick,
             editor: ctrl.propertyEditor,
             onToggleTableRowSelection: ctrl.handleToggleTableRowSelection,

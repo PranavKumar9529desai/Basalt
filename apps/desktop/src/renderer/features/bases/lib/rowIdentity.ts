@@ -1,4 +1,5 @@
 import type { BaseRow } from "../types";
+import { formatCell } from "./formatCell";
 
 /** Stable identity for a base row: producer row_id, path for file rows. */
 export function rowKey(row: Pick<BaseRow, "path" | "row_id">): string {
@@ -19,6 +20,28 @@ export function pathFromRowId(rowId: string): string {
     }
   }
   return rowId;
+}
+
+/** Task line embedded in a `path#line` row id, when the row carries one. */
+export function lineFromRowId(row: Pick<BaseRow, "path" | "row_id">): number | undefined {
+  const rowId = row.row_id;
+  if (!rowId) return undefined;
+  const hash = rowId.lastIndexOf("#");
+  if (hash <= 0) return undefined;
+  const suffix = rowId.slice(hash + 1);
+  const line = Number(suffix);
+  return /^\d+$/.test(suffix) && line > 0 && line <= 4294967295 ? line : undefined;
+}
+
+/**
+ * Display title from the row's identity property (task text for task rows,
+ * file name for file rows), falling back to the stamped line description
+ * when a view hides the identity column.
+ */
+export function identityTitle(row: BaseRow, identityProperty: string): string | undefined {
+  const fromCell = formatCell(row.cells[identityProperty]);
+  if (fromCell) return fromCell;
+  return row.line_description || undefined;
 }
 
 /** File path for a row key, or the path embedded in the key itself. */

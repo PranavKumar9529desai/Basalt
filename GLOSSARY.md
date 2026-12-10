@@ -429,7 +429,7 @@ A declarative layout adapter (`cards`, `table`, `list`, `kanban`) declaring its 
 _Avoid_: layout switch, view type branch
 
 **base property**:
-A column or card field candidate available to a base view, drawn from the 14 built-in `file.*` properties, vault-wide frontmatter properties or `formula.*` definitions, optionally with a display name.
+A column or card field candidate available to a base view, drawn from the built-in `file.*` properties, vault-wide frontmatter properties, task properties and inline task fields (task row source), or `formula.*` definitions, optionally with a display name.
 _Avoid_: Properties widget, YAML key
 
 **base result**:
@@ -488,9 +488,17 @@ _Avoid_: query summary, table total
 The typed per-view projection of a base file's editable settings; toolbar edits go through the Rust config patcher and view state lives in the leaf, never in localStorage.
 _Avoid_: editor settings, workspace snapshot
 
-**base source**:
+**base file text**:
 The raw YAML text of a base file, preserved byte-for-byte across parse and save so unknown keys, order, quoting and comments survive.
-_Avoid_: source mode, block source, data-bag
+_Avoid_: source mode, block source, data-bag, base source
+
+**row source**:
+What the rows of a base view are made of: file rows (one per vault file) or task rows (one per task line in a note). The row source is base-level — every view in a base file shares it — and switching it seeds default columns only into views that still carry a default order.
+_Avoid_: source mode, base source
+
+**identity property**:
+The one base property that names a row for the current row source — `file.name` for file rows, the task text for task rows. Every layout titles a row by its identity property; other properties are context or detail.
+_Avoid_: title property, primary column
 
 **data-bag**:
 The per-view bag of layout options (`cardSize`, `image`, `imageFit`, `imageAspectRatio`, `rowHeight`, `columnSize`) and unrecognised keys kept verbatim so a base file round-trips settings the typed config does not consume.

@@ -9,7 +9,6 @@ import type { CellCoord } from "../hooks/useBaseTableKeyboard";
 import type { PropertyEditorActions } from "../hooks/usePropertyEditor";
 import type { GroupedItem } from "../lib/groupedItems";
 import { rowKey } from "../lib/rowIdentity";
-import { BUILTIN_FILE_PROPERTIES } from "../lib/table";
 import type { BaseCellValue, BaseResult, BaseRow } from "../types";
 import { type BaseSort, nextColumnSort } from "./ListBody.helpers";
 import { groupDropValue } from "./KanbanBody";
@@ -145,13 +144,7 @@ export function TableBody({
       >
         {columns.map((column) => {
           const activeSort = sort.find((entry) => entry.property === column.id);
-          const builtinLabel =
-            column.name === column.id
-              ? BUILTIN_FILE_PROPERTIES.find((b) => b.id === column.id)?.label
-              : undefined;
-          const displayLabel = builtinLabel
-            ? builtinLabel.charAt(0).toUpperCase() + builtinLabel.slice(1)
-            : column.name;
+          const displayLabel = column.name;
           return (
             <div
               key={column.id}
@@ -282,6 +275,11 @@ export function TableBody({
                     data-selected={inRange ? "true" : undefined}
                     className={cn(
                       "group/cell flex h-full min-w-0 items-center overflow-hidden border-r border-[var(--sat-layout-border)]/30 px-3 last:border-r-0",
+                      // File name is context, not identity, when it is not
+                      // the leading column (task rows).
+                      column.id === "file.name" &&
+                        colIndex > 0 &&
+                        "text-[var(--sat-text-muted)]",
                       inRange && "bg-[var(--sat-accent-fill)]/15",
                       isFocused &&
                         "ring-1 ring-inset ring-[var(--sat-accent-primary)]",
@@ -353,6 +351,11 @@ export function TableBody({
                           : undefined
                       }
                       onTabMove={isEditing ? onTabMove : undefined}
+                      className={
+                        column.id === "file.name" && colIndex > 0
+                          ? "text-[var(--sat-text-muted)]"
+                          : undefined
+                      }
                     />
                   </div>
                 );

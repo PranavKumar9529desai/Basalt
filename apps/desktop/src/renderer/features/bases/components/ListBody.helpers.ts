@@ -1,5 +1,6 @@
 import { basename, extensionOf, stemOf } from "@workspace/utils";
 import { formatCell } from "../lib/formatCell";
+import { identityTitle } from "../lib/rowIdentity";
 import type { BaseCellValue, BaseColumn, BaseResult, BaseRow } from "../types";
 
 export type BaseSort = BaseResult["view_state"]["sort"][number];
@@ -41,7 +42,20 @@ function normalizeColumnLabel(column: BaseColumn): BaseColumn {
  * Resolve List view columns: Title (3x flex), Date modified, Date created,
  * followed by any extra `base property` columns configured in `.base`.
  */
-export function resolveListColumns(columns: BaseColumn[]): BaseColumn[] {
+export function resolveListColumns(
+  columns: BaseColumn[],
+  identityProperty = "file.name",
+): BaseColumn[] {
+  if (identityProperty !== "file.name") {
+    // Task rows are titled by their identity property; the synthetic note
+    // date columns belong to file rows and are not forced here.
+    const byId = new Map(columns.map((column) => [column.id, column]));
+    const titleColumn =
+      byId.get(identityProperty) ??
+      ({ id: identityProperty, name: "Task", kind: "text" } as BaseColumn);
+    const extraColumns = columns.filter((column) => column.id !== identityProperty);
+    return [titleColumn, ...extraColumns];
+  }
   const byId = new Map(columns.map((column) => [column.id, normalizeColumnLabel(column)]));
   const titleColumn = byId.get("file.name") ?? DEFAULT_TITLE_COLUMN;
   const modifiedColumn = byId.get("file.mtime") ?? DEFAULT_MODIFIED_COLUMN;
@@ -60,8 +74,8 @@ export function resolveListColumns(columns: BaseColumn[]): BaseColumn[] {
 
 export function listDataGridTemplate(columns: BaseColumn[]): string {
   return columns
-    .map((column) =>
-      column.id === "file.name"
+    .map((column, index) =>
+      index === 0
         ? "minmax(200px, 3fr)"
         : column.kind === "date"
           ? "minmax(132px, 1fr)"
@@ -74,7 +88,12 @@ export function listHeaderGridTemplate(columns: BaseColumn[]): string {
   return `${listDataGridTemplate(columns)} ${LIST_ACTION_COL_WIDTH}`;
 }
 
-export function listRowTitle(row: BaseRow): string {
+export function listRowTitle(row: BaseRow, identityProperty = "file.name"): string {
+  if (identityProperty !== "file.name") {
+    const fromIdentity = identityTitle(row, identityProperty);
+    if (fromIdentity) return fromIdentity;
+    return stemOf(row.path) || row.path;
+  }
   const fromCell = formatCell(row.cells["file.name"]);
   if (fromCell) return fromCell;
   return row.is_folder ? basename(row.path) : stemOf(row.path) || row.path;

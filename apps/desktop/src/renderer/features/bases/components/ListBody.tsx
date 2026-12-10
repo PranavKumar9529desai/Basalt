@@ -5,7 +5,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import { cn } from "@workspace/ui/lib/utils";
-import { folderUriFor, type LeafMode } from "@workspace/utils";
+import { folderUriFor, stemOf, type LeafMode } from "@workspace/utils";
 import { useViewServices } from "@workspace/views";
 import { useExternalFileDrop } from "../hooks/useExternalFileDrop";
 import { useFolderCursor } from "../hooks/useFolderCursor";
@@ -39,6 +39,7 @@ const DRAG_PILL_HEIGHT = 40;
 interface ListBodyProps {
   rows: BaseRow[];
   columns: BaseResult["columns"];
+  identityProperty?: string;
   sort?: BaseSort[];
   folderPath?: string;
   onRefresh?: () => Promise<void>;
@@ -61,6 +62,7 @@ interface ListBodyProps {
 export function ListBody({
   rows,
   columns,
+  identityProperty = "file.name",
   sort = [],
   folderPath,
   onRefresh,
@@ -122,7 +124,10 @@ export function ListBody({
     folderZoneAxis: "vertical",
   });
 
-  const listColumns = useMemo(() => resolveListColumns(columns), [columns]);
+  const listColumns = useMemo(
+    () => resolveListColumns(columns, identityProperty),
+    [columns, identityProperty],
+  );
   const headerGridTemplate = useMemo(
     () => listHeaderGridTemplate(listColumns),
     [listColumns],
@@ -251,7 +256,7 @@ export function ListBody({
         {virtualizer.getVirtualItems().map((item) => {
           const row = orderedRows[item.index];
           if (!row) return null;
-          const title = listRowTitle(row);
+          const title = listRowTitle(row, identityProperty);
           const isMenuOpenForRow =
             activeMenuRow != null && rowKey(activeMenuRow) === rowKey(row);
           const isSelected = selectedPaths.includes(rowKey(row));
@@ -329,7 +334,7 @@ export function ListBody({
                             className="shrink-0 text-[var(--sat-text-muted)]"
                           />
                           <span className="truncate sat-type-compact text-[var(--sat-text-primary)]">
-                            {title}
+                            {listRowTitle(row)}
                           </span>
                         </div>
                       );
@@ -352,11 +357,16 @@ export function ListBody({
                     }
                     const isEditing =
                       editingCell?.key === rowKey(row) && editingCell?.colId === column.id;
+                    const isIdentityCell =
+                      column.id === identityProperty && identityProperty !== "file.name";
                     return (
                       <div
                         key={column.id}
                         data-list-cell={column.id}
-                        className="min-w-0 truncate px-3"
+                        className={cn(
+                          "min-w-0 truncate px-3",
+                          isIdentityCell && "flex items-center gap-2",
+                        )}
                       >
                         <PropertyCell
                           value={row.cells[column.id]}
@@ -392,6 +402,11 @@ export function ListBody({
                           }
                           className="text-[var(--sat-text-secondary)]"
                         />
+                        {isIdentityCell && (
+                          <span className="shrink-0 truncate sat-type-compact text-[var(--sat-text-faint)]">
+                            {stemOf(row.path)}
+                          </span>
+                        )}
                       </div>
                     );
                   })}

@@ -20,8 +20,11 @@ function fixture(overrides: Partial<BaseResult> = {}): BaseResult {
     source: "files",
     views: ["Default view", "Table view"],
     columns: [{ id: "file.name", name: "File name", kind: "text" }],
-    all_properties: ["file.name", "status"],
-    property_kinds: { "file.name": "text", status: "text" },
+    properties: [
+      { id: "file.name", label: "File name", kind: "text", group: "file", icon: "file-text", editable: false, identity: true, origin: "builtin" },
+      { id: "status", label: "Status", kind: "text", group: "frontmatter", icon: "type", editable: true, identity: false, origin: "frontmatter" },
+    ],
+    identity_property: "file.name",
     base_backlinks: 0,
     rows: [],
     summaries: {},
@@ -137,7 +140,7 @@ describe("BasesToolbar unified controls", () => {
     renderToolbar(patch);
 
     fireEvent.click(screen.getByRole("button", { name: "Properties" }));
-    fireEvent.click(await screen.findByText("status"));
+    fireEvent.click(await screen.findByText("Status"));
     expect(patch).toHaveBeenCalledWith({ order: ["file.name", "status"] });
 
     fireEvent.click(screen.getByText("Hide all"));
@@ -166,7 +169,7 @@ describe("BasesToolbar unified controls", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: /^Sort/ }));
-    fireEvent.click(await screen.findByText(/^status/));
+    fireEvent.click(await screen.findByText(/^Status/));
 
     expect(patch).toHaveBeenCalledWith({
       sort: [
@@ -301,8 +304,11 @@ describe("BasesToolbar folder:// integration", () => {
     const patch = vi.fn(async () => {});
     renderToolbar(patch, {
       columns: [{ id: "file.folder", name: "folder", kind: "text" }],
-      all_properties: ["file.folder", "file.name"],
-      property_kinds: { "file.folder": "text", "file.name": "text" },
+      properties: [
+        { id: "file.folder", label: "Folder", kind: "text", group: "file", icon: "folder", editable: false, identity: false, origin: "builtin" },
+        { id: "file.name", label: "File name", kind: "text", group: "file", icon: "file-text", editable: false, identity: true, origin: "builtin" },
+      ],
+      identity_property: "file.name",
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Filter" }));

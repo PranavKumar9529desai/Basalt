@@ -1,40 +1,21 @@
 import { isBasePath, isMarkdownPath } from "@workspace/utils";
+import { resolveIconName } from "@workspace/ui/components/icons";
+import type { SearchablePickerOption } from "@workspace/ui/components/searchable-picker";
 import type {
   BaseLayoutDefinition,
   BaseLayoutId,
   BaseLayoutOptionField,
   BaseResult,
   BaseRow,
+  ColumnKind,
   FilterConjunction,
   FilterGroupNode,
   FilterNode,
+  PropertyDescriptor,
+  PropertyGroup,
 } from "../types";
 import { formatCell } from "./formatCell";
 import { rowKey } from "./rowIdentity";
-
-export interface BuiltinPropertyMeta {
-  id: string;
-  label: string;
-  kind: "text" | "number" | "date" | "bool" | "link" | "list";
-}
-
-/** All 14 Obsidian 1.15.0 `file.*` properties exposed in Base pickers. */
-export const BUILTIN_FILE_PROPERTIES: readonly BuiltinPropertyMeta[] = [
-  { id: "file.file", label: "file", kind: "link" },
-  { id: "file.name", label: "file name", kind: "text" },
-  { id: "file.basename", label: "file base name", kind: "text" },
-  { id: "file.fullname", label: "file full name", kind: "text" },
-  { id: "file.path", label: "file path", kind: "text" },
-  { id: "file.folder", label: "folder", kind: "text" },
-  { id: "file.ext", label: "file extension", kind: "text" },
-  { id: "file.ctime", label: "created time", kind: "date" },
-  { id: "file.mtime", label: "modified time", kind: "date" },
-  { id: "file.size", label: "file size", kind: "number" },
-  { id: "file.links", label: "file links", kind: "list" },
-  { id: "file.backlinks", label: "file backlinks", kind: "list" },
-  { id: "file.embeds", label: "file embeds", kind: "list" },
-  { id: "file.tags", label: "file tags", kind: "list" },
-];
 
 const LIMIT_OPTION = { key: "limit", label: "Limit", kind: "number", min: 0, max: 10000, step: 10, placeholder: "No limit" } as const;
 const FOLDERS_FIRST_OPTION = { key: "foldersFirst", label: "Folders first", kind: "toggle", folderOnly: true } as const;
@@ -321,31 +302,65 @@ export function validateFilterExpression(expr: string): string | null {
   return null;
 }
 
-/** Merge all 14 `file.*` properties with vault-wide catalog and formulas. */
+/** Property ids offered by the pickers: the Rust catalog, in catalog order. */
 export function collectAvailableProperties(result: BaseResult | null): string[] {
-  const seen = new Set<string>();
-  const ordered: string[] = [];
-  const add = (id: string) => {
-    if (!seen.has(id)) {
-      seen.add(id);
-      ordered.push(id);
-    }
-  };
-  for (const col of result?.columns ?? []) add(col.id);
-  for (const builtin of BUILTIN_FILE_PROPERTIES) add(builtin.id);
-  for (const prop of result?.all_properties ?? []) add(prop);
-  return ordered;
+  const descriptors = result?.properties;
+  if (descriptors && descriptors.length > 0) {
+    return descriptors.map((descriptor) => descriptor.id);
+  }
+  return (result?.columns ?? []).map((column) => column.id);
+}
+
+export function propertyDescriptor(
+  result: BaseResult | null,
+  id: string,
+): PropertyDescriptor | undefined {
+  return result?.properties.find((descriptor) => descriptor.id === id);
+}
+
+export function propertyKind(result: BaseResult | null, id: string): ColumnKind | undefined {
+  return (
+    propertyDescriptor(result, id)?.kind ??
+    result?.columns.find((column) => column.id === id)?.kind
+  );
+}
+
+const PROPERTY_GROUP_LABELS: Record<PropertyGroup, string> = {
+  task: "Task",
+  file: "File",
+  frontmatter: "Frontmatter",
+  formula: "Formula",
+  advanced: "Advanced (read-only)",
+};
+
+/** Picker options built straight from the catalog descriptors. */
+export function catalogPickerOptions(result: BaseResult | null): SearchablePickerOption[] {
+  return (result?.properties ?? []).map((descriptor) => ({
+    id: descriptor.id,
+    label: descriptor.label,
+    group: PROPERTY_GROUP_LABELS[descriptor.group],
+    icon: resolveIconName(descriptor.icon),
+    keywords: descriptor.id,
+  }));
+}
+
+function humanizePropertyId(id: string): string {
+  const joined = id
+    .replace(/[_.-]+/g, " ")
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, " ");
+  return joined ? joined.charAt(0).toUpperCase() + joined.slice(1) : id;
 }
 
 export function formatPropertyLabel(id: string, result: BaseResult | null): string {
-  const displayName = result?.properties?.[id]?.displayName;
-  if (displayName) return displayName;
+  const descriptor = propertyDescriptor(result, id);
+  if (descriptor) return descriptor.label;
   const col = result?.columns.find((c) => c.id === id);
   if (col && col.name !== id) return col.name;
-  const builtin = BUILTIN_FILE_PROPERTIES.find((b) => b.id === id);
-  if (builtin) return builtin.label;
   if (id.startsWith("formula.")) return id.slice("formula.".length);
-  return id;
+  return humanizePropertyId(id);
 }
 
 /** Properties only exist on notes — editing an asset would inject a YAML block into a file type that has none. */

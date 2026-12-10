@@ -1,9 +1,10 @@
 import type { DragEvent as ReactDragEvent } from "react";
 import { useMemo } from "react";
+import { stemOf } from "@workspace/utils";
 import { Button } from "@workspace/ui/components/ui/button";
 import type { PropertyEdit } from "../hooks/usePropertyEditor";
 import { formatCell, isMutableProperty } from "../lib/formatCell";
-import { pathFromRowId, rowKey } from "../lib/rowIdentity";
+import { identityTitle, pathFromRowId, rowKey } from "../lib/rowIdentity";
 import type { BaseCellValue, BaseGroup, BaseRow, BaseResult } from "../types";
 import { useNoteActions } from "../hooks/useNoteActions";
 
@@ -85,7 +86,8 @@ export function KanbanBody({
   columns: BaseResult["columns"];
   onDropToGroup?: GroupDropHandler;
 }) {
-  const { openNote } = useNoteActions();
+  const { openRow } = useNoteActions();
+  const identityProperty = result?.identity_property ?? "file.name";
   const byId = useMemo(
     () => new Map(result?.groups.map((group) => [group.id, group]) ?? []),
     [result],
@@ -135,10 +137,18 @@ export function KanbanBody({
                   className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left"
                   draggable={Boolean(onDropToGroup) && !row.is_folder}
                   onDragStart={(event) => startRowDrag(event, row)}
-                  onClick={() => openNote(row.path)}
+                  onClick={() => openRow(row)}
                 >
-                  <span className="truncate sat-type-compact text-[var(--sat-text-primary)]">
-                    {formatCell(row.cells[columns[0]?.id ?? ""])}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate sat-type-compact text-[var(--sat-text-primary)]">
+                      {identityTitle(row, identityProperty) ??
+                        formatCell(row.cells[columns[0]?.id ?? ""])}
+                    </span>
+                    {identityProperty !== "file.name" && (
+                      <span className="block truncate sat-type-micro text-[var(--sat-text-muted)]">
+                        {stemOf(row.path)}
+                      </span>
+                    )}
                   </span>
                 </Button>
               ))}

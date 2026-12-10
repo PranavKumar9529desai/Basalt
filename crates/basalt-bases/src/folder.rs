@@ -189,6 +189,7 @@ fn run_folder_base_inner(
     );
 
     let (effective_state, migrated_manual_order) = migrate_folder_state(folder_state, &candidates);
+    let inline_keys = std::collections::HashSet::new();
 
     let result = if is_window {
         evaluate_base_window(
@@ -202,6 +203,7 @@ fn run_folder_base_inner(
             search,
             backing_base_path.map(str::to_string),
             Some(&effective_state),
+            &inline_keys,
         )?
     } else {
         evaluate_base(
@@ -215,6 +217,7 @@ fn run_folder_base_inner(
             search,
             backing_base_path.map(str::to_string),
             Some(&effective_state),
+            &inline_keys,
         )?
     };
     Ok(FolderBaseEvaluation {

@@ -711,9 +711,9 @@ try {
     api.cdp.evaluate<string>(`(() => {
       const rows = [...document.querySelectorAll('[data-table-row]')];
       const row = rows.find((r) =>
-        r.querySelector('[data-cell="description"] input[aria-label="Edit description"]'),
+        r.querySelector('[data-cell="description"] input[aria-label="Edit Task"]'),
       );
-      const input = row?.querySelector('[data-cell="description"] input[aria-label="Edit description"]');
+      const input = row?.querySelector('[data-cell="description"] input[aria-label="Edit Task"]');
       return input instanceof HTMLInputElement ? input.value : "";
     })()`);
   let descriptionValue = "";
@@ -729,7 +729,7 @@ try {
   }
   check("description editor mounts for the build task", descriptionValue === "Build the editor editor851", descriptionValue);
   await api.cdp.evaluate(`(() => {
-    const input = document.querySelector('[data-cell="description"] input[aria-label="Edit description"]');
+    const input = document.querySelector('[data-cell="description"] input[aria-label="Edit Task"]');
     if (input instanceof HTMLInputElement) input.focus();
     return true;
   })()`);
@@ -767,7 +767,7 @@ try {
     api.cdp.evaluate<string>(`(() => {
       const rows = [...document.querySelectorAll('[data-table-row]')];
       const row = rows.find((r) =>
-        r.querySelector('[data-cell="description"] input[aria-label="Edit description"]'),
+        r.querySelector('[data-cell="description"] input[aria-label="Edit Task"]'),
       );
       return (row?.textContent ?? "").trim();
     })()`);

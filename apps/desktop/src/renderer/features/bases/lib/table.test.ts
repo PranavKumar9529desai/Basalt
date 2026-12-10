@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
-import type { BaseRow } from "../types";
+import type { BaseResult, BaseRow } from "../types";
 import {
-  BUILTIN_FILE_PROPERTIES,
+  catalogPickerOptions,
+  collectAvailableProperties,
   compileFilterRule,
+  formatPropertyLabel,
   operatorsForKind,
   parseFilterValue,
+  propertyKind,
   resolveManualPathOrder,
   serializeFilterGroup,
   validateFilterExpression,
@@ -41,24 +44,43 @@ describe("compileFilterRule", () => {
   });
 });
 
-describe("BUILTIN_FILE_PROPERTIES", () => {
-  it("exposes all 14 Obsidian 1.15.0 file.* properties", () => {
-    expect(BUILTIN_FILE_PROPERTIES).toHaveLength(14);
-    const ids = BUILTIN_FILE_PROPERTIES.map((prop) => prop.id);
-    expect(ids).toContain("file.file");
-    expect(ids).toContain("file.name");
-    expect(ids).toContain("file.basename");
-    expect(ids).toContain("file.fullname");
-    expect(ids).toContain("file.path");
-    expect(ids).toContain("file.folder");
-    expect(ids).toContain("file.ext");
-    expect(ids).toContain("file.ctime");
-    expect(ids).toContain("file.mtime");
-    expect(ids).toContain("file.size");
-    expect(ids).toContain("file.links");
-    expect(ids).toContain("file.backlinks");
-    expect(ids).toContain("file.embeds");
-    expect(ids).toContain("file.tags");
+describe("property catalog helpers", () => {
+  const result = {
+    properties: [
+      { id: "description", label: "Task", kind: "text", group: "task", icon: "list-todo", editable: true, identity: true, origin: "builtin" },
+      { id: "due", label: "Due", kind: "date", group: "task", icon: "calendar", editable: true, identity: false, origin: "builtin" },
+      { id: "completed", label: "Done", kind: "bool", group: "task", icon: "check", editable: true, identity: false, origin: "builtin" },
+      { id: "line", label: "Line", kind: "number", group: "advanced", icon: "hash", editable: false, identity: false, origin: "builtin" },
+    ],
+    columns: [{ id: "description", name: "Task", kind: "text" }],
+  } as BaseResult;
+
+  it("collects available properties in catalog order", () => {
+    expect(collectAvailableProperties(result)).toEqual([
+      "description",
+      "due",
+      "completed",
+      "line",
+    ]);
+  });
+
+  it("labels from descriptors first, then formula and humanised fallbacks", () => {
+    expect(formatPropertyLabel("completed", result)).toBe("Done");
+    expect(formatPropertyLabel("formula.score", result)).toBe("score");
+    expect(formatPropertyLabel("customField", result)).toBe("Custom field");
+  });
+
+  it("reads kinds from descriptors", () => {
+    expect(propertyKind(result, "due")).toBe("date");
+    expect(propertyKind(result, "completed")).toBe("bool");
+    expect(propertyKind(result, "missing")).toBeUndefined();
+  });
+
+  it("builds grouped picker options with resolvable icons", () => {
+    const options = catalogPickerOptions(result);
+    expect(options[0]).toMatchObject({ id: "description", label: "Task", group: "Task" });
+    expect(options[3]).toMatchObject({ id: "line", group: "Advanced (read-only)" });
+    expect(options.find((option) => option.id === "due")?.icon).toBeDefined();
   });
 });
 

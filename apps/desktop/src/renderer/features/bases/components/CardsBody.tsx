@@ -43,6 +43,7 @@ export interface CardsBodyProps {
   rows: BaseRow[];
   groups?: BaseGroup[];
   columns: BaseResult["columns"];
+  identityProperty?: string;
   cardSize?: number;
   imageProperty?: string;
   imageAspectRatio: number;
@@ -68,6 +69,7 @@ export function CardsBody({
   rows,
   groups = EMPTY_GROUPS,
   columns,
+  identityProperty,
   cardSize,
   imageProperty,
   imageAspectRatio,
@@ -89,7 +91,7 @@ export function CardsBody({
   onDuplicateRow,
 }: CardsBodyProps) {
   const services = useViewServices();
-  const { openNote: fallbackOpenNote } = useNoteActions();
+  const { openNote: fallbackOpenNote, openRow: fallbackOpenRow } = useNoteActions();
   const openPath = onOpenPath ?? fallbackOpenNote;
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridContainerRef = useRef<HTMLDivElement>(null);
@@ -321,11 +323,16 @@ export function CardsBody({
       <NoteCard
         row={row}
         columns={columns}
+        identityProperty={identityProperty}
         cardWidth={actualCardWidth}
         mtime={previewVersionFor(row)}
         imageProperty={effectiveImageProperty}
         onOpen={(_path, event) =>
-          onOpenRow ? onOpenRow(row, event) : openPath(row.path, event)
+          onOpenRow
+            ? onOpenRow(row, event)
+            : onOpenPath
+              ? openPath(row.path, event)
+              : fallbackOpenRow(row, event)
         }
         onOpenMenu={handleOpenMenu}
         editor={editor}

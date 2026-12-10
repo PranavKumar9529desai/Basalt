@@ -14,7 +14,8 @@ use basalt_vault::Vault;
 use serde::Serialize;
 use serde_yaml_ng::Value as YamlValue;
 
-use crate::columns::{infer_columns, BaseColumn, ColumnKind};
+use crate::catalog::{build_catalog, identity_property, resolve_order, PropertyDescriptor};
+use crate::columns::{BaseColumn, ColumnKind};
 use crate::config::{BaseConfig, BaseSort, BaseSource, SortDirection};
 use crate::filter::{lower_expression, lower_filter, FilterError};
 use crate::folder_state::{
@@ -114,10 +115,10 @@ pub struct BaseResult {
     /// All views in the base, in document order; the first is the default.
     pub views: Vec<String>,
     pub columns: Vec<BaseColumn>,
-    /// Every property available in the vault (shown by the Properties menu).
-    pub all_properties: Vec<String>,
-    /// Type of every available property, including hidden ones.
-    pub property_kinds: std::collections::BTreeMap<String, crate::columns::ColumnKind>,
+    /// The full property catalog for this row source (shown by the pickers).
+    pub properties: Vec<PropertyDescriptor>,
+    /// The identity property naming a row (`file.name` or `description`).
+    pub identity_property: String,
     /// Incoming links to the base file, used by the status bar.
     pub base_backlinks: u32,
     pub rows: Vec<BaseRow>,
@@ -380,8 +381,19 @@ pub fn run_base_with_search(
         this.backlinks = vault.backlink_sources(&this.path);
     }
 
+    let inline_keys = inline_task_keys(vault, config.base_source());
     evaluate_base(
-        source, view_name, this, candidates, errors, page, page_size, search, None, None,
+        source,
+        view_name,
+        this,
+        candidates,
+        errors,
+        page,
+        page_size,
+        search,
+        None,
+        None,
+        &inline_keys,
     )
 }
 
@@ -576,6 +588,7 @@ pub(crate) fn evaluate_base(
     search: Option<&str>,
     backing_base_path: Option<String>,
     folder_state: Option<&FolderBaseState>,
+    inline_keys: &HashSet<String>,
 ) -> Result<BaseResult, BaseError> {
     let page_size = if page_size == 0 {
         DEFAULT_PAGE_LIMIT
@@ -596,6 +609,7 @@ pub(crate) fn evaluate_base(
         search,
         backing_base_path,
         folder_state,
+        inline_keys,
     )
 }
 
@@ -611,6 +625,7 @@ pub(crate) fn evaluate_base_window(
     search: Option<&str>,
     backing_base_path: Option<String>,
     folder_state: Option<&FolderBaseState>,
+    inline_keys: &HashSet<String>,
 ) -> Result<BaseResult, BaseError> {
     let effective_count = if count == 0 {
         DEFAULT_PAGE_LIMIT
@@ -631,6 +646,7 @@ pub(crate) fn evaluate_base_window(
         search,
         backing_base_path,
         folder_state,
+        inline_keys,
     )
 }
 
@@ -648,6 +664,7 @@ fn evaluate_base_slice(
     search: Option<&str>,
     backing_base_path: Option<String>,
     folder_state: Option<&FolderBaseState>,
+    inline_keys: &HashSet<String>,
 ) -> Result<BaseResult, BaseError> {
     let config = BaseConfig::parse(source)?;
     let formulas = FormulaSet::compile(config.formulas())?;
@@ -861,6 +878,7 @@ fn evaluate_base_slice(
         this,
         matched,
         vault_props,
+        inline_keys,
         folder_summaries,
         leaf_kinds,
         errors,
@@ -880,6 +898,7 @@ struct EvaluatedResultInput<'a> {
     this: PageRow,
     matched: Vec<(Vec<Value>, PageRow, basalt_tables::Scope, String)>,
     vault_props: Vec<(String, ColumnKind)>,
+    inline_keys: &'a HashSet<String>,
     folder_summaries: HashMap<String, Option<FolderCandidateSummary>>,
     leaf_kinds: HashMap<String, basalt_types::DocumentKind>,
     errors: Vec<BaseRowError>,
@@ -890,74 +909,49 @@ struct EvaluatedResultInput<'a> {
     backing_base_path: Option<String>,
 }
 
-/// Column inference shared by the stateless slice and the cached session:
-/// view-ordered columns, the available-property catalog, and property kinds
-/// from the built-in file properties plus the vault-wide frontmatter union.
-fn derive_columns<'a>(
+/// Lowercased inline task-field keys across the vault (tasks row source
+/// only). These shadow host frontmatter on task rows but must stay
+/// read-only in Bases: the mutator has no generic inline-field write, so
+/// editing one would silently write the host note's frontmatter instead.
+fn inline_task_keys(vault: &Vault, source: BaseSource) -> HashSet<String> {
+    if source != BaseSource::Tasks {
+        return HashSet::new();
+    }
+    let mut keys = HashSet::new();
+    for (_id, _path, meta) in vault.notes() {
+        for task in &meta.tasks {
+            for (key, _) in task.inline_fields() {
+                keys.insert(key.as_str().to_ascii_lowercase());
+            }
+        }
+    }
+    keys
+}
+
+/// Column derivation shared by the stateless slice and the cached session:
+/// build the property catalog from the vault-wide discovered union, then
+/// resolve the view's persisted order against it.
+fn derive_columns(
     config: &BaseConfig,
     view: &crate::config::BaseViewConfig,
     formulas: &FormulaSet,
     vault_props: &[(String, ColumnKind)],
-    infer_rows: impl Iterator<Item = &'a PageRow>,
-) -> (Vec<BaseColumn>, Vec<String>, BTreeMap<String, ColumnKind>) {
-    let (mut columns, mut all_properties) = infer_columns(config, view.order.as_ref(), infer_rows);
-    for (spelling, kind) in vault_props {
-        if spelling.eq_ignore_ascii_case("file.name") {
-            continue;
-        }
-        if !all_properties
-            .iter()
-            .any(|existing| existing.eq_ignore_ascii_case(spelling))
-        {
-            all_properties.push(spelling.clone());
-        }
-        if view
-            .order
-            .as_ref()
-            .is_some_and(|order| order.iter().any(|entry| entry == spelling))
-            && !columns.iter().any(|col| col.id == *spelling)
-        {
-            let lower = spelling.to_ascii_lowercase();
-            let name = config
-                .display_name(spelling)
-                .or_else(|| config.display_name(&lower))
-                .unwrap_or(spelling)
-                .to_string();
-            columns.push(BaseColumn {
-                id: spelling.clone(),
-                name,
-                kind: *kind,
-            });
-        }
-    }
-    for name in formulas.names() {
-        let id = format!("formula.{name}");
-        if all_properties.contains(&id) {
-            continue;
-        }
-        all_properties.push(id.clone());
-        if view
-            .order
-            .as_ref()
-            .is_some_and(|order| order.iter().any(|entry| entry == &id))
-        {
-            let label = config.display_name(&id).unwrap_or(name).to_string();
-            columns.push(BaseColumn {
-                id,
-                name: label,
-                kind: ColumnKind::Other,
-            });
-        }
-    }
-    crate::columns::apply_order(&mut columns, view.order.as_ref());
-    let mut property_kinds = BTreeMap::new();
-    for (id, kind) in crate::columns::FILE_PROPERTIES {
-        property_kinds.insert((*id).to_string(), *kind);
-    }
-    for (spelling, kind) in vault_props {
-        property_kinds.entry(spelling.clone()).or_insert(*kind);
-    }
-    (columns, all_properties, property_kinds)
+    inline_keys: &HashSet<String>,
+) -> (Vec<BaseColumn>, Vec<PropertyDescriptor>) {
+    let source = config.base_source();
+    let formula_names: Vec<String> = formulas.names().map(str::to_string).collect();
+    let catalog = build_catalog(config, source, vault_props, inline_keys, &formula_names);
+    let columns = resolve_order(source, view.order.as_ref())
+        .iter()
+        .filter_map(|id| {
+            catalog.iter().find(|d| &d.id == id).map(|d| BaseColumn {
+                id: d.id.clone(),
+                name: d.label.clone(),
+                kind: d.kind,
+            })
+        })
+        .collect();
+    (columns, catalog)
 }
 
 /// Limit-then-group over already-limited refs, shared by the stateless slice
@@ -1054,6 +1048,7 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
         this,
         matched,
         vault_props,
+        inline_keys,
         folder_summaries,
         leaf_kinds,
         errors,
@@ -1085,13 +1080,8 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
     let end = start.saturating_add(count).min(page_rows);
     let has_more = end < page_rows;
 
-    let (mut columns, all_properties, property_kinds) = derive_columns(
-        config,
-        view,
-        formulas,
-        &vault_props,
-        matched.iter().map(|(_, r, _, _)| r),
-    );
+    let (mut columns, properties) =
+        derive_columns(config, view, formulas, &vault_props, inline_keys);
     infer_kinds(&mut columns, &matched, &this);
     let summaries =
         compute_summaries_rows(config, &view.summaries, &columns, &limited_refs, &this)?;
@@ -1147,8 +1137,8 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
             .map(|entry| entry.name.clone())
             .collect(),
         columns,
-        all_properties,
-        property_kinds,
+        properties,
+        identity_property: identity_property(config.base_source()).to_string(),
         base_backlinks: this.backlinks.len() as u32,
         rows,
         summaries,
@@ -1436,8 +1426,8 @@ pub struct BaseQuerySession {
     limited_indices: Vec<usize>,
     total_matched: usize,
     columns: Vec<BaseColumn>,
-    all_properties: Vec<String>,
-    property_kinds: BTreeMap<String, ColumnKind>,
+    properties: Vec<PropertyDescriptor>,
+    inline_keys: HashSet<String>,
     groups: Vec<BaseGroup>,
     grouped: Vec<(String, usize)>,
     summaries: BTreeMap<String, TypedValue>,
@@ -1473,8 +1463,8 @@ impl BaseQuerySession {
             limited_indices: Vec::new(),
             total_matched: 0,
             columns: Vec::new(),
-            all_properties: Vec::new(),
-            property_kinds: BTreeMap::new(),
+            properties: Vec::new(),
+            inline_keys: HashSet::new(),
             groups: Vec::new(),
             grouped: Vec::new(),
             summaries: BTreeMap::new(),
@@ -1677,8 +1667,8 @@ impl BaseQuerySession {
                 .map(|entry| entry.name.clone())
                 .collect(),
             columns: self.columns.clone(),
-            all_properties: self.all_properties.clone(),
-            property_kinds: self.property_kinds.clone(),
+            properties: self.properties.clone(),
+            identity_property: identity_property(self.stage1.config.base_source()).to_string(),
             base_backlinks: self.this.backlinks.len() as u32,
             rows,
             summaries: self.summaries.clone(),
@@ -1704,6 +1694,7 @@ impl BaseQuerySession {
         self.vault_props.clear();
         self.vault_prop_idx.clear();
         self.errors.clear();
+        self.inline_keys = inline_task_keys(vault, self.stage1.config.base_source());
         if !self.this.path.is_empty() {
             self.this.backlinks = vault.backlink_sources(&self.this.path);
         }
@@ -2033,23 +2024,13 @@ impl BaseQuerySession {
             .map(|(gid, rel_idx)| (gid, self.limited_indices[rel_idx]))
             .collect();
 
-        let (mut columns, all_properties, property_kinds) = derive_columns(
+        let (columns, properties) = derive_columns(
             &self.stage1.config,
             view,
             &self.stage1.formulas,
             &self.vault_props,
-            self.limited_indices
-                .iter()
-                .map(|&idx| &self.candidates[idx].row),
+            &self.inline_keys,
         );
-        for col in &mut columns {
-            if col.kind == ColumnKind::Other {
-                if let Some(kind) = property_kinds.get(&col.id) {
-                    col.kind = *kind;
-                }
-            }
-        }
-        self.property_kinds = property_kinds;
         self.summaries = crate::summaries::compute_summaries_rows(
             &self.stage1.config,
             &view.summaries,
@@ -2058,7 +2039,7 @@ impl BaseQuerySession {
             &self.this,
         )?;
         self.columns = columns;
-        self.all_properties = all_properties;
+        self.properties = properties;
         self.stage3_dirty = false;
         Ok(())
     }
@@ -2337,9 +2318,38 @@ mod tests {
         assert_eq!(number(c, "tasks.done"), 0.0);
         assert_eq!(number(c, "tasks.open"), 0.0);
 
-        assert!(result.all_properties.contains(&"tasks.total".to_string()));
-        assert!(result.all_properties.contains(&"tasks.done".to_string()));
-        assert!(result.all_properties.contains(&"tasks.open".to_string()));
+        assert!(result.properties.iter().any(|p| p.id == "tasks.total"));
+        assert!(result.properties.iter().any(|p| p.id == "tasks.done"));
+        assert!(result.properties.iter().any(|p| p.id == "tasks.open"));
+    }
+
+    #[test]
+    fn tasks_source_without_order_resolves_task_default_columns() {
+        let mut vault = Vault::new();
+        vault.add_note("a.md", "- [ ] Write spec 📅 2026-12-11\n- [x] Ship it\n");
+        vault.add_note("b.md", "- [/] Review\n");
+
+        // No `order:` at all (the UI-created-then-flipped shape).
+        let source = "source: tasks\nviews:\n  - name: T\n    type: table\n";
+        let result = run_base(&vault, source, None, None, 0, 50).unwrap();
+        let column_ids: Vec<&str> = result.columns.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(column_ids, crate::catalog::default_order(BaseSource::Tasks));
+        assert_eq!(result.identity_property, "description");
+        assert_eq!(result.rows.len(), 3);
+        // Task text actually reaches the client in the identity column.
+        let first = &result.rows[0].cells["description"];
+        assert!(matches!(first, TypedValue::Text { .. }));
+        // The catalog offers conditional fields even with sparse data.
+        assert!(result.properties.iter().any(|p| p.id == "due"));
+        assert!(result.properties.iter().any(|p| p.id == "completed"));
+        assert!(result.properties.iter().any(|p| p.id == "line"));
+
+        // Session path resolves identically.
+        let mut session = BaseQuerySession::new(&vault, source, None, None, None).unwrap();
+        let window = session.window(0, 50).unwrap();
+        let ids: Vec<&str> = window.columns.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, crate::catalog::default_order(BaseSource::Tasks));
+        assert_eq!(window.identity_property, "description");
     }
 
     #[test]
@@ -2529,7 +2539,7 @@ mod tests {
         let source =
             "views:\n  - name: Table\n    type: table\n    order: [file.name, file.ctime]\n";
         let result = run_base(&vault, source, None, None, 0, 500).unwrap();
-        assert!(result.all_properties.iter().any(|id| id == "file.ctime"));
+        assert!(result.properties.iter().any(|p| p.id == "file.ctime"));
         let column = result
             .columns
             .iter()
@@ -2966,24 +2976,35 @@ mod tests {
             "file.tags",
         ] {
             assert!(
-                result.all_properties.iter().any(|id| id == prop),
+                result.properties.iter().any(|p| p.id == prop),
                 "missing built-in property {prop} in {:?}",
-                result.all_properties
+                result.properties.iter().map(|p| &p.id).collect::<Vec<_>>()
             );
         }
         assert!(
-            result.all_properties.iter().any(|id| id == "status"),
+            result.properties.iter().any(|p| p.id == "status"),
             "vault frontmatter property `status` must remain in catalog on 0-match filter"
         );
         assert!(
-            result.all_properties.iter().any(|id| id == "rating"),
+            result.properties.iter().any(|p| p.id == "rating"),
             "vault frontmatter property `rating` must remain in catalog on 0-match filter"
         );
         assert_eq!(
-            result.property_kinds.get("rating"),
-            Some(&ColumnKind::Number)
+            result
+                .properties
+                .iter()
+                .find(|p| p.id == "rating")
+                .map(|p| p.kind),
+            Some(ColumnKind::Number)
         );
-        assert_eq!(result.property_kinds.get("status"), Some(&ColumnKind::Text));
+        assert_eq!(
+            result
+                .properties
+                .iter()
+                .find(|p| p.id == "status")
+                .map(|p| p.kind),
+            Some(ColumnKind::Text)
+        );
     }
 
     #[test]

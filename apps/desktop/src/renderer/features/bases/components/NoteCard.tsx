@@ -6,7 +6,7 @@ import { basenameWithoutMd } from "@workspace/ui";
 import { getViewServices, viewRegistry } from "@workspace/views";
 import type { PropertyMutationOp } from "../lib/commands";
 import { formatCell, isMutableProperty } from "../lib/formatCell";
-import { rowKey } from "../lib/rowIdentity";
+import { identityTitle, rowKey } from "../lib/rowIdentity";
 import { isEditableNotePath } from "../lib/table";
 import type { PropertyEditorActions, PropertyEdit } from "../hooks/usePropertyEditor";
 import type { BaseResult, BaseRow } from "../types";
@@ -28,7 +28,9 @@ function cardImageSrc(
   );
 }
 
-function rowTitle(row: BaseRow): string {
+function rowTitle(row: BaseRow, identityProperty: string): string {
+  const fromIdentity = identityTitle(row, identityProperty);
+  if (fromIdentity) return fromIdentity;
   const formatted = formatCell(row.cells["file.name"]);
   return formatted || basenameWithoutMd(row.path) || row.path;
 }
@@ -51,6 +53,7 @@ export function propertyEditFromOp(op: PropertyMutationOp): PropertyEdit {
 export interface NoteCardProps {
   row: BaseRow;
   columns: BaseResult["columns"];
+  identityProperty?: string;
   cardWidth: number;
   mtime: string;
   imageProperty?: string;
@@ -63,6 +66,7 @@ export interface NoteCardProps {
 export function NoteCard({
   row,
   columns,
+  identityProperty = "file.name",
   cardWidth,
   mtime,
   imageProperty,
@@ -72,7 +76,7 @@ export function NoteCard({
   tabIndex,
 }: NoteCardProps) {
   const [editingColId, setEditingColId] = useState<string | null>(null);
-  const title = rowTitle(row);
+  const title = rowTitle(row, identityProperty);
   const coverImageSrc = cardImageSrc(row, imageProperty);
   const viewType =
     row.leaf_kind ?? viewRegistry.viewTypeForPath(row.path) ?? "markdown";
@@ -84,6 +88,7 @@ export function NoteCard({
     .filter(
       (column) =>
         column.id !== "file.name" &&
+        column.id !== identityProperty &&
         column.id !== "file.mtime" &&
         column.id !== imageProperty,
     )
@@ -113,8 +118,15 @@ export function NoteCard({
             size={14}
             aria-hidden="true"
           />
-          <span className="line-clamp-2 min-w-0 flex-1 whitespace-normal sat-type-body font-bold leading-snug text-[var(--sat-text-primary)]">
-            {title}
+          <span className="min-w-0 flex-1">
+            <span className="line-clamp-2 whitespace-normal sat-type-body font-bold leading-snug text-[var(--sat-text-primary)]">
+              {title}
+            </span>
+            {identityProperty !== "file.name" && (
+              <span className="block truncate sat-type-micro text-[var(--sat-text-muted)]">
+                {basenameWithoutMd(row.path)}
+              </span>
+            )}
           </span>
         </span>
 

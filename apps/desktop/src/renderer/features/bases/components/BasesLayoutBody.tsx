@@ -39,6 +39,7 @@ export interface BaseLayoutRenderContext {
     path: string,
     eventOrMode?: "current" | "tab" | "split" | ReactMouseEvent,
   ) => void;
+  openRow: (row: BaseRow, event?: ReactMouseEvent) => void;
   onRowClick: (row: BaseRow, event?: ReactMouseEvent) => void;
   editor: PropertyEditorActions;
   onToggleTableRowSelection: (path: string, shiftKey: boolean) => void;
@@ -59,6 +60,7 @@ function buildFolderEntryProps(ctx: BaseLayoutRenderContext) {
   return {
     rows: ctx.displayRows,
     columns: ctx.columns,
+    identityProperty: ctx.result?.identity_property,
     onRefresh: ctx.refresh,
     onOpenPath: ctx.openNote,
     selectedPaths: ctx.selectedPaths,
@@ -75,7 +77,7 @@ function buildFolderEntryProps(ctx: BaseLayoutRenderContext) {
           onMoveToFolder: ctx.onMoveToFolder,
           onMoveSelectedToFolder: ctx.onMoveSelectedToFolder,
         }
-      : { allowReorder: false }),
+      : { allowReorder: false, onOpenRow: ctx.openRow }),
   };
 }
 

@@ -70,7 +70,7 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
     [visibleRows],
   );
   const noteScope = useMemo(() => ({ tabId: tab.id, folderPaths }), [tab.id, folderPaths]);
-  const { openNote } = useNoteActions(noteScope);
+  const { openNote, openRow } = useNoteActions(noteScope);
   const [notice, setNotice] = useState<string | null>(null);
   const [dragAdoptionNotice, setDragAdoptionNotice] = useState<string | null>(null);
   const [layoutOverride, setLayoutOverride] = useState<BaseLayoutId | null>(null);
@@ -163,7 +163,7 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
     [columns, columnSizeOverrides, persistedColumnSizes],
   );
 
-  const onRowClick = (row: BaseRow, event?: ReactMouseEvent) => openNote(row.path, event);
+  const onRowClick = (row: BaseRow, event?: ReactMouseEvent) => openRow(row, event);
 
   const handleToggleTableRowSelection = useCallback(
     (key: string, shiftKey: boolean) => {
@@ -353,6 +353,7 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
     displayRows,
     folderPaths,
     openNote,
+    openRow,
     notice,
     setNotice,
     dragAdoptionNotice,

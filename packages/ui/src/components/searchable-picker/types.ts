@@ -13,6 +13,8 @@ export interface SearchablePickerSubView {
 export interface SearchablePickerOption {
   id: string;
   label: string;
+  /** Section header shown when this group first appears in the main list. */
+  group?: string;
   icon?: IconName;
   keywords?: string;
   description?: string;

@@ -291,7 +291,7 @@ fn task_bool_value(value: &TypedValue) -> Result<bool, MutatorError> {
 /// Keys a task row exposes but no edit may target: derived/internal fields
 /// that do not correspond to anything writable on the task line or in the
 /// parent note's frontmatter.
-const TASK_INTERNAL_KEYS: &[&str] = &[
+pub(crate) const TASK_INTERNAL_KEYS: &[&str] = &[
     "line",
     "path",
     "task",

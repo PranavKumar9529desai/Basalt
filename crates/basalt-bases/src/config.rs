@@ -380,6 +380,7 @@ fn apply_view_lifecycle(
         config.views.push(BaseViewConfig {
             name: name.to_string(),
             view_type: view_type.to_string(),
+            order: crate::catalog::seed_order(config.base_source, None),
             ..BaseViewConfig::default()
         });
     }
@@ -508,6 +509,7 @@ fn apply_global_fields(
     config: &mut BaseConfig,
     patch: &BaseConfigPatch,
 ) -> Result<(), BaseConfigError> {
+    let previous_source = config.base_source;
     if let Some(filters) = patch.global_filters.value() {
         match filters {
             Value::Null => config.global_filters = None,
@@ -530,6 +532,17 @@ fn apply_global_fields(
             Value::Null => config.base_source = BaseSource::Files,
             Value::String(s) => config.base_source = BaseSource::from_name(s)?,
             _ => return Err(shape("source must be a string")),
+        }
+        // An actual row-source change seeds each view whose order is still
+        // a default fingerprint; customised orders are never rewritten.
+        if config.base_source != previous_source {
+            for view in &mut config.views {
+                if let Some(seeded) =
+                    crate::catalog::seed_order(config.base_source, view.order.as_ref())
+                {
+                    view.order = Some(seeded);
+                }
+            }
         }
     }
     Ok(())
@@ -1585,5 +1598,64 @@ properties:
         assert!(!cleared.contains("source:"));
 
         assert!(BaseConfig::parse("source: bogus\n").is_err());
+    }
+
+    #[test]
+    fn source_switch_seeds_default_orders_and_preserves_custom() {
+        // No-order view seeds the tasks defaults on switch to tasks, and
+        // the identity-only default on switch back to files.
+        let plain = BaseConfig::parse("views:\n  - name: T\n    type: table\n").unwrap();
+        let to_tasks: BaseConfigPatch = serde_json::from_str(r#"{"source":"tasks"}"#).unwrap();
+        let written = plain.patch(&to_tasks).unwrap();
+        let reparsed = BaseConfig::parse(&written).unwrap();
+        assert_eq!(
+            reparsed.views()[0].order,
+            Some(crate::catalog::default_order(BaseSource::Tasks))
+        );
+        let to_files: BaseConfigPatch = serde_json::from_str(r#"{"source":null}"#).unwrap();
+        let back = reparsed.patch(&to_files).unwrap();
+        let reparsed = BaseConfig::parse(&back).unwrap();
+        assert_eq!(
+            reparsed.views()[0].order,
+            Some(crate::catalog::default_order(BaseSource::Files))
+        );
+
+        // A customised order is preserved in both directions.
+        let custom =
+            BaseConfig::parse("views:\n  - name: T\n    type: table\n    order: [due, status]\n")
+                .unwrap();
+        let written = custom.patch(&to_tasks).unwrap();
+        let reparsed = BaseConfig::parse(&written).unwrap();
+        assert_eq!(
+            reparsed.views()[0].order,
+            Some(vec!["due".to_string(), "status".to_string()])
+        );
+
+        // Re-selecting the current source does not reseed anything.
+        let written = custom.patch(&to_files).unwrap();
+        let reparsed = BaseConfig::parse(&written).unwrap();
+        assert_eq!(
+            reparsed.views()[0].order,
+            Some(vec!["due".to_string(), "status".to_string()])
+        );
+
+        // A view added under the tasks source starts with its defaults.
+        let tasks =
+            BaseConfig::parse("source: tasks\nviews:\n  - name: T\n    type: table\n").unwrap();
+        let add: BaseConfigPatch =
+            serde_json::from_str(r#"{"add_view":{"name":"New","type":"table"}}"#).unwrap();
+        let written = tasks.patch(&add).unwrap();
+        let reparsed = BaseConfig::parse(&written).unwrap();
+        assert_eq!(
+            reparsed.views()[1].order,
+            Some(crate::catalog::default_order(BaseSource::Tasks))
+        );
+
+        // An explicit order in the same patch as the switch wins.
+        let both: BaseConfigPatch =
+            serde_json::from_str(r#"{"source":"tasks","order":["status"]}"#).unwrap();
+        let written = plain.patch(&both).unwrap();
+        let reparsed = BaseConfig::parse(&written).unwrap();
+        assert_eq!(reparsed.views()[0].order, Some(vec!["status".to_string()]));
     }
 }

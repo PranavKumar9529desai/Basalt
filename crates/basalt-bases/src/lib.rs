@@ -15,6 +15,7 @@
 //! search index. It only gains a workbench surface through the frontend leaf
 //! registry.
 
+mod catalog;
 mod columns;
 mod config;
 mod filter;
@@ -28,6 +29,10 @@ mod new_item;
 mod query;
 mod summaries;
 
+pub use catalog::{
+    build_catalog, default_order, identity_property, resolve_order, seed_order, PropertyDescriptor,
+    PropertyGroup, PropertyOrigin,
+};
 pub use columns::{BaseColumn, ColumnKind};
 pub use config::{
     de_canonicalize, BaseConfig, BaseConfigError, BaseConfigPatch, BaseGroupBy, BaseSort,
