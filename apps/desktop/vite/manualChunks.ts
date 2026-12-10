@@ -112,16 +112,20 @@ const rules: readonly ChunkRule[] = [
   // automatic chunks; these rules capture only vendor modules.
   //
   // ui-core = what the shell mounts at boot: button/input/checkbox/switch/
-  // separator/tooltip vendor plus the shared engines those primitives import
+  // separator/tooltip/toggle/progress/label vendor plus the shared engines
+  // those primitives import
   // (react popup/use-primitive/render-element/controller-target/field-context/
   // text-control helpers; core kernel/forms/shortcuts/platform subset and the
-  // non-sheet foundation/popups engine tooltip drives). Slider/tabs/accordion/
+  // non-sheet foundation/popups engine tooltip drives). React textarea
+  // vendor deliberately stays automatic (lazy consumers only, spec §6.6);
+  // its core input primitive already groups here via components/input/.
+  // Slider/tabs/accordion/
   // scroll-area vendor deliberately stays automatic: measured emitted chunks
   // load them with their lazy settings/palette features, and coalescing them
   // into this boot file would make boot download them.
   {
     name: "ui-core",
-    test: /[\\/]node_modules[\\/]@ui-sdk[\\/]react[\\/]dist[\\/](button|input|checkbox|switch|separator|tooltip|popup|use-primitive|render-element|controller-target|field-context|text-control)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]components[\\/](button|input|checkbox|switch|separator|tooltip)[\\/]|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/](kernel|forms|shortcuts)[\\/]|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]platform[\\/](platform|scrollbar|layers|anchoring|moves|position|button)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]text[\\/]accessible-name\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]focus[\\/](tabbable|roving-focus)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]popups[\\/](?!sheet|theme-color|safe-area|modal-attribute)/,
+    test: /[\\/]node_modules[\\/]@ui-sdk[\\/]react[\\/]dist[\\/](button|input|checkbox|switch|separator|tooltip|popup|use-primitive|render-element|controller-target|field-context|text-control|toggle|progress|label)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]components[\\/](button|input|checkbox|switch|separator|tooltip|toggle|progress|label)[\\/]|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/](kernel|forms|shortcuts)[\\/]|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]platform[\\/](platform|scrollbar|layers|anchoring|moves|position|button)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]text[\\/]accessible-name\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]focus[\\/](tabbable|roving-focus)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]popups[\\/](?!sheet|theme-color|safe-area|modal-attribute)/,
   },
   // ui-menu = menu vendor only. Menu is popup-class, but the shell mounts it
   // (app-shell VaultProfile + FileExplorerToolbar import the dropdown-menu
@@ -133,19 +137,40 @@ const rules: readonly ChunkRule[] = [
     name: "ui-menu",
     test: /[\\/]node_modules[\\/]@ui-sdk[\\/]react[\\/]dist[\\/](menu|menubar-context|children)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]components[\\/]menu[\\/]|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]popups[\\/](safe-area|modal-attribute)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]direct-manipulation[\\/]hold\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]text[\\/]name-check-stub\.js$/,
   },
+  // ui-list = combobox/autocomplete vendor only (#404, spec §6.5), placed
+  // immediately above ui-popup so its own files win over the popup band.
+  // Shared engines these entries import (popup, list-text/list-items,
+  // foundation lists) keep their existing ui-core/ui-menu/ui-popup homes.
+  // The spec candidate foundation/text/text-match.js alternative is omitted:
+  // the baseline sourcemap build emitted zero text-match modules (combobox
+  // vendor sat in the automatic filterable-picker chunk) and neither vendor
+  // entry imports it — a dead alternative, not carried over. Combobox has a
+  // live adapter today, so this band emits from combobox alone; autocomplete
+  // joins it when its adapter lands. Ceiling + never-preload guard live in
+  // chunks.test.ts.
+  {
+    name: "ui-list",
+    test: /[\\/]node_modules[\\/]@ui-sdk[\\/]react[\\/]dist[\\/](combobox|autocomplete)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]components[\\/](combobox|autocomplete)[\\/]/,
+  },
   // ui-popup = popup-heavy vendor only lazy features mount (settings selects,
   // editor calendar/dialog, font-picker popover): react select/popover/dialog/
-  // calendar + their exclusive helpers, core select/popover/dialog/calendar
-  // components, and the foundation modules emitted only inside those chunks
+  // calendar/segmented-control/alert-dialog + their exclusive helpers, core
+  // select/popover/dialog/calendar/segmented-control components, and the
+  // foundation modules emitted only inside those chunks
   // (lists/listbox engine, date for calendar, focus recovery helpers).
   // core/renderer.js and core/index.js emit ZERO modules in the baseline
   // build (tree-shaken) — no regex alternative for them. The sheet/motion
   // engine (foundation/popups/sheet-*, foundation/motion/*) stays automatic:
   // it already loads as its own lazy chunk with its feature, and grouping it
   // here would drag it into every popup consumer.
+  // Alert-dialog contingency (spec §6.4, #404): alert-dialog ships here
+  // (its core side already under components/dialog/). If a post-build entry
+  // graph ever shows it statically reachable from the entry, move the
+  // react+core match to ui-core instead and re-measure both ceilings; the
+  // map cases in chunks.test.ts flip to ui-core in the same change.
   {
     name: "ui-popup",
-    test: /[\\/]node_modules[\\/]@ui-sdk[\\/]react[\\/]dist[\\/](select|popover|dialog|calendar|calendar-context|dialog-parts|form-inputs|list-items|list-text)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]components[\\/](select|popover|dialog|calendar)[\\/]|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]lists[\\/](listbox|composition)|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]date[\\/]|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]focus[\\/](press-keeps-focus|focus-recovery)\.js$/,
+    test: /[\\/]node_modules[\\/]@ui-sdk[\\/]react[\\/]dist[\\/](select|popover|dialog|calendar|calendar-context|dialog-parts|form-inputs|list-items|list-text|segmented-control|alert-dialog)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]components[\\/](select|popover|dialog|calendar|segmented-control)[\\/]|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]lists[\\/](listbox|composition)|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]date[\\/]|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]focus[\\/](press-keeps-focus|focus-recovery)\.js$/,
   },
   {
     name: "tanstack-vendor",

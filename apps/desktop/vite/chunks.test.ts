@@ -169,6 +169,20 @@ describe("manual chunk boundaries", () => {
     ["/x/node_modules/@ui-sdk/react/dist/dialog.js", "ui-popup"],
     ["/x/node_modules/@ui-sdk/react/dist/calendar.js", "ui-popup"],
     ["/x/node_modules/@ui-sdk/react/dist/scroll-area.js", undefined],
+    // Future-adapter pre-registration (#404, spec §6.1–§6.6): toggle/progress/
+    // label are shell-band ui-core; segmented-control/alert-dialog are lazy
+    // ui-popup (alert-dialog core already lives under components/dialog/);
+    // autocomplete/combobox form the new lazy ui-list band. React textarea
+    // deliberately stays automatic (lazy consumers, §6.6); its core input
+    // primitive is already ui-core via components/input/.
+    ["/x/node_modules/@ui-sdk/react/dist/toggle.js", "ui-core"],
+    ["/x/node_modules/@ui-sdk/react/dist/progress.js", "ui-core"],
+    ["/x/node_modules/@ui-sdk/react/dist/label.js", "ui-core"],
+    ["/x/node_modules/@ui-sdk/react/dist/textarea.js", undefined],
+    ["/x/node_modules/@ui-sdk/react/dist/segmented-control.js", "ui-popup"],
+    ["/x/node_modules/@ui-sdk/react/dist/alert-dialog.js", "ui-popup"],
+    ["/x/node_modules/@ui-sdk/react/dist/autocomplete.js", "ui-list"],
+    ["/x/node_modules/@ui-sdk/react/dist/combobox.js", "ui-list"],
     ["/x/node_modules/@ui-sdk/core/dist/components/button/button.js", "ui-core"],
     ["/x/node_modules/@ui-sdk/core/dist/components/tooltip/tooltip.js", "ui-core"],
     ["/x/node_modules/@ui-sdk/core/dist/components/menu/menu.js", "ui-menu"],
@@ -179,6 +193,13 @@ describe("manual chunk boundaries", () => {
     ["/x/node_modules/@ui-sdk/core/dist/foundation/popups/create-popup.js", "ui-core"],
     ["/x/node_modules/@ui-sdk/core/dist/foundation/popups/safe-area.js", "ui-menu"],
     ["/x/node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js", undefined],
+    ["/x/node_modules/@ui-sdk/core/dist/components/toggle/toggle.js", "ui-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/progress/progress.js", "ui-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/label/label.js", "ui-core"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/segmented-control/segmented-control.js", "ui-popup"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/dialog/alert-dialog.js", "ui-popup"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/autocomplete/autocomplete.js", "ui-list"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/combobox/combobox.js", "ui-list"],
     ["/x/node_modules/@ui-sdk/core/dist/foundation/lists/listbox.js", "ui-popup"],
     ["/x/node_modules/@ui-sdk/core/dist/foundation/date/plain-date.js", "ui-popup"],
     ["/x/node_modules/@tanstack/react-router/dist/index.js", "tanstack-vendor"],
@@ -238,6 +259,7 @@ describe("renderer production config", () => {
       "ui-core",
       "ui-menu",
       "ui-popup",
+      "ui-list",
       "tanstack-vendor",
     ]) {
       expect(splitting?.groups?.map((group) => group.name)).toContain(name);
@@ -288,6 +310,23 @@ describe("renderer production config", () => {
       else process.env.VITE_BENCH = previous;
     }
   });
+
+  it("pre-bundles every future-adapter @ui-sdk/react subpath in dev", async () => {
+    const config = await productionConfig();
+    const include = (config.optimizeDeps?.include ?? []) as unknown[];
+    for (const subpath of [
+      "@ui-sdk/react/alert-dialog",
+      "@ui-sdk/react/autocomplete",
+      "@ui-sdk/react/combobox",
+      "@ui-sdk/react/label",
+      "@ui-sdk/react/progress",
+      "@ui-sdk/react/segmented-control",
+      "@ui-sdk/react/textarea",
+      "@ui-sdk/react/toggle",
+    ]) {
+      expect(include).toContain(subpath);
+    }
+  });
 });
 
 // The suite is invoked from the repo root (root vitest config / bounded check).
@@ -306,6 +345,7 @@ const namedBuckets = [
   "ui-core",
   "ui-menu",
   "ui-popup",
+  "ui-list",
   "tanstack-vendor",
 ];
 
@@ -323,6 +363,9 @@ const bandByteCeilings: ReadonlyArray<readonly [string, number]> = [
   ["ui-core", 160_000], // measured 141,126
   ["ui-menu", 45_000], // measured 36,422
   ["ui-popup", 95_000], // measured 81,286
+  // #404: combobox-only emission today (autocomplete has no adapter yet and
+  // emits nothing) — re-measure when that adapter lands; do not silently raise.
+  ["ui-list", 32_000], // measured 28,538
   ["excalidraw-vendor", 4_300_000], // measured 4,069,636 (pre-cut 3,996,825 + radix/floating)
 ];
 
@@ -366,19 +409,20 @@ describe.skipIf(!existsSync(`${rendererDist}/index.html`))(
       },
     );
 
-    it("never preloads the lazy ui-popup band from the entry", () => {
+    it("never preloads the lazy ui-popup/ui-list bands from the entry", () => {
       const html = readFileSync(`${rendererDist}/index.html`, "utf8");
       expect(html).not.toContain("ui-popup-");
+      expect(html).not.toContain("ui-list-");
       const entry = html.match(/src="\.\/(assets\/index-[A-Za-z0-9_-]+\.js)"/)?.[1];
       const code = readFileSync(`${rendererDist}/${entry ?? ""}`, "utf8");
-      // No static (binding or bare) entry import of the lazy popup band;
+      // No static (binding or bare) entry import of a lazy popup/list band;
       // dynamic import() of lazy features may reference it only through
       // their own adapter chunks, exactly as select/dialog/calendar
       // vendor chunks behaved before the re-cut.
       expect(code).not.toMatch(
-        /(?:import\{[^}]*\}from|import|;)["']\.\/ui-popup-/,
+        /(?:import\{[^}]*\}from|import|;)["']\.\/(?:ui-popup|ui-list)-/,
       );
-      expect(code).not.toMatch(/from"\.\/ui-popup-/);
+      expect(code).not.toMatch(/from"\.\/(?:ui-popup|ui-list)-/);
     });
 
     it("ships no dev/bench registration in the production bundle", () => {
