@@ -320,7 +320,7 @@ describe("TableBody column alignment and interactions", () => {
     );
 
     expect(screen.queryByRole("textbox", { name: "Edit Status" })).toBeNull();
-    const trigger = screen.getByLabelText("Edit Status");
+    const trigger = screen.getByRole("combobox", { name: "Edit Status" });
     expect(trigger).toHaveAttribute("aria-haspopup", "listbox");
     expect(trigger).toHaveAttribute("aria-expanded", "true");
 
