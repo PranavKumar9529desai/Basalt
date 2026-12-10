@@ -567,6 +567,59 @@ fn patch_base_refreshes_session_cache_and_returns_updated_initial_window() {
 }
 
 #[test]
+fn mutate_then_requery_serves_updated_row_without_watcher_nudge() {
+    let (root, state) = temp_vault();
+    std::fs::write(root.join("task.md"), "---\nstatus: todo\n---\n# Task\n").unwrap();
+    std::fs::write(
+        root.join("task.base"),
+        "views:\n  - name: Table\n    type: table\n    order:\n      - file.name\n      - status\n",
+    )
+    .unwrap();
+    {
+        let session = state.session().unwrap();
+        let content = std::fs::read_to_string(root.join("task.md")).unwrap();
+        session.vault.write().add_note("task.md", &content);
+    }
+    let status_of = |rows: &[basalt_bases::BaseRow]| {
+        rows
+            .iter()
+            .find(|row| row.path == "task.md")
+            .and_then(|row| row.cells.get("status"))
+            .cloned()
+    };
+    let warm = run_base_window("task.base".to_string(), None, 0, 50, None, &state).expect("warm");
+    assert_eq!(
+        status_of(&warm.rows),
+        Some(basalt_types::TypedValue::Text {
+            value: "todo".to_string(),
+        })
+    );
+    let res = mutate_base_properties(
+        vec![NotePropertyMutation {
+            path: "task.md".to_string(),
+            row_id: None,
+            expected_line: None,
+            property: "status".to_string(),
+            op: basalt_bases::PropertyMutationOp::Set {
+                value: basalt_types::TypedValue::Text {
+                    value: "done".to_string(),
+                },
+            },
+        }],
+        &state,
+    )
+    .expect("mutate");
+    assert_eq!(res.applied, 1);
+    let after = run_base_window("task.base".to_string(), None, 0, 50, None, &state).expect("after");
+    assert_eq!(
+        status_of(&after.rows),
+        Some(basalt_types::TypedValue::Text {
+            value: "done".to_string(),
+        })
+    );
+}
+
+#[test]
 fn mutate_base_properties_batch_updates_notes_vault_and_returns_key_scoped_undo() {
     let (root, state) = temp_vault();
     std::fs::write(

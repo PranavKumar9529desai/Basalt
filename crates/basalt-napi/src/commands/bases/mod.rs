@@ -146,6 +146,12 @@ pub(super) fn query_cached_window(
         .map_err(to_app_error)
 }
 
+pub(super) fn invalidate_base_sessions() {
+    if let Some(cache) = BASE_SESSION_CACHE.get() {
+        cache.lock().entries.clear();
+    }
+}
+
 pub(super) fn validate_folder_path(
     raw: &str,
     state: &AppState,

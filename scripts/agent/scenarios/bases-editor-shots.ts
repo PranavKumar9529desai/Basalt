@@ -422,7 +422,8 @@ try {
 
   // Priority picker (#365): the pick above closed the status picker, so
   // open the priority cell's closed picker over the canonical priority
-  // set for a task row, capture it, then close without picking.
+  // set for a task row, capture it, then mouse-pick `medium` and read
+  // the medium marker back through the fixture bytes.
   const tablePriorityCell = `(() => {
     const rows = [...document.querySelectorAll('[data-table-row]')];
     const row = rows.find((r) => (r.textContent ?? "").includes("Write the spec"));
@@ -439,8 +440,35 @@ try {
   check("priority picker capture written", shotPriority.bytes > 10_000, outPriority);
   console.log(`wrote ${shotPriority.path} (${shotPriority.bytes} B)`);
   await assertLayoutClean("priority picker open");
-  await pressKey("Escape", "Escape", 27);
-  await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 500))`);
+  const mediumOption = await findCenterByScrolling(`(() => {
+    const opts = [...document.querySelectorAll('[data-slot="select-content"] [role="option"], [data-slot="select-popup"] [role="option"]')];
+    const opt = opts.find((el) => (el.textContent ?? "").trim() === "medium");
+    if (!opt) return null;
+    opt.scrollIntoView({ block: "nearest" });
+    const rect = opt.getBoundingClientRect();
+    return JSON.stringify({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+  })()`);
+  await clickAt(mediumOption);
+  await waitFor(
+    "mouse-picked priority lands in the fixture note",
+    fixtureBytes,
+    (bytes) => bytes.includes("\u{1F53C}"),
+    { timeoutMs: 15_000, intervalMs: 250 },
+  );
+  check("fixture task line gained medium priority marker after mouse pick", fixtureBytes().includes("\u{1F53C}"), "editor-shots-tasks.md");
+  const priorityCellText = () =>
+    api.cdp.evaluate(`(() => {
+    const rows = [...document.querySelectorAll('[data-table-row]')];
+    const row = rows.find((r) => (r.textContent ?? "").includes("Write the spec"));
+    return (row?.querySelector('[data-cell="priority"]')?.textContent ?? "").trim();
+  })()`);
+  await waitFor(
+    "table priority cell shows medium after mouse pick without nudge",
+    priorityCellText,
+    (text) => text === "medium",
+    { timeoutMs: 15_000, intervalMs: 250 },
+  );
+  check("priority cell shows medium after mouse pick without nudge", (await priorityCellText()) === "medium");
 
   // Space-cycle (#376): focus the status cell without opening the picker
   // (click the cell gutter, right of the button), then Space cycles the
@@ -770,7 +798,8 @@ try {
       const row = rows.find((r) =>
         r.querySelector('[data-cell="description"] input[aria-label="Edit Task"]'),
       );
-      return (row?.textContent ?? "").trim();
+      const input = row?.querySelector('[data-cell="description"] input[aria-label="Edit Task"]');
+      return input instanceof HTMLInputElement ? input.value : (row?.textContent ?? "").trim();
     })()`);
   const scalarMovedRowText = await waitFor(
     "editing moved to the next row description cell",

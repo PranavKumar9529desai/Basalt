@@ -330,6 +330,10 @@ pub fn mutate_base_properties(
         let mut vault = session.vault.write();
         for w in &writes {
             vault.add_note(&w.rel_path, &w.updated);
+            // Self-write watcher echo is suppressed, so update timestamps here or
+            // the vault revision never moves and query sessions serve stale rows.
+            let (mtime, ctime) = basalt_vault::tree::path_timestamps(&w.abs_path);
+            vault.set_timestamps(&w.rel_path, mtime, ctime);
             if let Some(meta) = vault.metadata(&w.rel_path) {
                 updated_meta.push((w.rel_path.clone(), w.abs_path.clone(), meta.clone()));
             }
@@ -349,6 +353,8 @@ pub fn mutate_base_properties(
             eprintln!("[recovery] failed to capture {}: {error}", w.rel_path);
         }
     }
+
+    super::invalidate_base_sessions();
 
     Ok(MutateBasePropertiesResult {
         applied: total_mutations - skipped.len(),
