@@ -141,6 +141,11 @@ function ColorGroupRow({
       <Button
         variant="ghost"
         size="icon-xs"
+        data-agent-confirm={
+          group.query
+            ? `Deletes the color group for "${group.query}"`
+            : "Deletes this empty color group"
+        }
         onClick={onRemove}
         aria-label="Remove group"
       >

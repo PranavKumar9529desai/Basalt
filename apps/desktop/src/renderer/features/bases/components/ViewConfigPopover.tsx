@@ -370,6 +370,7 @@ export function ViewConfigPopover({
               <div className="flex items-center gap-0.5">
                 {!isVirtualFolder && (
                   <ViewActionsMenu
+                    viewName={targetView}
                     deleteDisabled={views.length <= 1}
                     onDuplicate={() => {
                       const copyName = `${targetView} copy`;

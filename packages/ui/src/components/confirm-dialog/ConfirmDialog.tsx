@@ -8,6 +8,7 @@ export interface ConfirmDialogProps {
   title: string;
   description: string;
   confirmLabel?: string;
+  confirmText?: string;
   cancelLabel?: string;
   variant?: "default" | "destructive";
   onConfirm: () => void | Promise<void>;
@@ -20,6 +21,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel = "Confirm",
+  confirmText,
   cancelLabel = "Cancel",
   variant = "default",
   onConfirm,
@@ -42,6 +44,9 @@ export function ConfirmDialog({
             }
             onClick={onConfirm}
             disabled={isLoading}
+            data-agent-confirm={
+              confirmText ?? (variant === "destructive" ? description : undefined)
+            }
           >
             {isLoading ? "Loading…" : confirmLabel}
           </Button>

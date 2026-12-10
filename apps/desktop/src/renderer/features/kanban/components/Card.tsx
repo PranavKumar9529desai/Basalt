@@ -134,6 +134,7 @@ export function Card({
         {hasMenu && !editing && (
           <div onPointerDown={(e) => e.stopPropagation()}>
             <CardMenu
+              cardTitle={cardTitle}
               onArchive={onArchive ?? (() => {})}
               onDelete={onDelete ?? (() => {})}
             />
