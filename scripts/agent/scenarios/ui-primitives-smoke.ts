@@ -135,7 +135,7 @@ try {
   const opened = await waitFor(
     "settings reported open by ui_state",
     () => api.call<UiStatePayload>("ui_state"),
-    (state) => state.settings.open === true,
+    (state) => state.settings.open === true && state.openDialogCount >= 1,
     { timeoutMs: 5_000 },
   );
   check(
@@ -198,7 +198,7 @@ try {
   const opened = await waitFor(
     "settings reported open for the ScrollArea case",
     () => api.call<UiStatePayload>("ui_state"),
-    (state) => state.settings.open === true,
+    (state) => state.settings.open === true && state.openDialogCount >= 1,
     { timeoutMs: 5_000 },
   );
   check(
@@ -364,6 +364,71 @@ if (seededMenuFixture) {
   await api.call("vault_fixture", { action: "cleanup" }).catch(() => undefined);
 }
 
+// Dialog: settings renders through the Dialog adapter, so open it through
+// its command, assert the dialog role in ui_state's dialog count, and close
+// with a single Escape — the settings scope traps Escape, so one press must
+// close settings without touching anything behind it.
+let openedSettingsDialog = false;
+try {
+  await api.call("command_execute", { id: "app:open-settings" });
+  openedSettingsDialog = true;
+  const opened = await waitFor(
+    "settings reported open as a dialog",
+    () => api.call<UiStatePayload>("ui_state"),
+    (state) => state.settings.open === true && state.openDialogCount >= 1,
+    { timeoutMs: 5_000 },
+  );
+  check(
+    "ui_state reports settings open with a dialog mounted (Dialog surface)",
+    opened.settings.open === true && opened.openDialogCount >= 1,
+    JSON.stringify({
+      settings: opened.settings,
+      openDialogCount: opened.openDialogCount,
+    }),
+  );
+} catch (error) {
+  check(
+    "Dialog settings case completed",
+    false,
+    error instanceof Error ? error.message : String(error),
+  );
+} finally {
+  if (openedSettingsDialog) {
+    for (const type of ["keyDown", "keyUp"]) {
+      await api.cdp
+        .send("Input.dispatchKeyEvent", {
+          type,
+          key: "Escape",
+          code: "Escape",
+          windowsVirtualKeyCode: 27,
+        })
+        .catch(() => undefined);
+    }
+  }
+}
+
+if (openedSettingsDialog) {
+  try {
+    const closed = await waitFor(
+      "settings reported closed after the Dialog case",
+      () => api.call<UiStatePayload>("ui_state"),
+      (state) => state.settings.open === false,
+      { timeoutMs: 5_000 },
+    );
+    check(
+      "ui_state reports settings closed after one Escape (Dialog surface)",
+      closed.settings.open === false,
+      JSON.stringify(closed.settings),
+    );
+  } catch (error) {
+    check(
+      "Dialog settings close reported by ui_state",
+      false,
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+}
+
 // Calendar (right dock) has no catalog tool that opens the dock view or
 // presses a day by name, so its keyboard/pointer selection semantics ride on
 // the jsdom interface tests for the Calendar adapter in packages/ui, and its
@@ -393,7 +458,7 @@ if (seededMenuFixture) {
 // the jsdom interface tests for the Popover adapter in packages/ui, and its
 // visuals on the main-window screenshot taken alongside this smoke.
 //
-// Per-primitive cases append here: dialog, menu, popover, picker, ribbon,
+// Per-primitive cases append here: popover, picker, ribbon,
 // dock, tab strip, file tree, and calendar. Each case opens its surface
 // through a catalog tool, asserts the surface in ui_state (or
 // layout_audit), and closes it before the next case runs.
