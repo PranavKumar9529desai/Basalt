@@ -8,6 +8,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { targetIndexForSlots, type DragSlot } from "../../lib/dragTarget";
 import { useListReflow } from "../../lib/useListReflow";
 import { cn } from "../../lib/utils";
 import { Icon } from "../icons";
@@ -187,6 +188,7 @@ export function SearchablePicker({
     let currentIds = activeItems.map((item) => item.id);
     let activated = false;
     let ghost: HTMLElement | null = null;
+    let frozenSlots: DragSlot[] = [];
 
     const removeGhost = () => {
       ghost?.remove();
@@ -196,6 +198,14 @@ export function SearchablePicker({
     const activate = () => {
       activated = true;
       setDraggingIndex(fromIndex);
+      // Freeze slot geometry now: hit-testing live rects while the preview
+      // reorders feeds the animation back into detection and oscillates.
+      frozenSlots = Array.from(
+        listRef.current?.querySelectorAll<HTMLElement>("[data-picker-active-index]") ?? [],
+      ).map((row) => {
+        const rect = row.getBoundingClientRect();
+        return { start: rect.top, size: rect.height };
+      });
       const sourceRow = listRef.current?.querySelector<HTMLElement>(
         `[data-picker-active-index="${fromIndex}"]`,
       );
@@ -227,19 +237,7 @@ export function SearchablePicker({
       if (ghost) {
         ghost.style.transform = `translate(${moveEvent.clientX - startX}px, ${moveEvent.clientY - startY}px)`;
       }
-      const rows = Array.from(
-        listRef.current?.querySelectorAll<HTMLElement>("[data-picker-active-index]") ?? [],
-      );
-      let targetIndex = 0;
-      for (const row of rows) {
-        const idx = Number(row.dataset.pickerActiveIndex);
-        if (Number.isNaN(idx)) continue;
-        const rect = row.getBoundingClientRect();
-        const midY = rect.top + rect.height / 2;
-        if (moveEvent.clientY >= midY) {
-          targetIndex = idx;
-        }
-      }
+      const targetIndex = targetIndexForSlots(frozenSlots, moveEvent.clientY, fromIndex);
       if (targetIndex !== fromIndex) {
         currentIds = reorderIds(currentIds, fromIndex, targetIndex);
         onReorderActive(currentIds);

@@ -1,22 +1,9 @@
-/** Pure column-drag geometry: midpoint hit-testing and preview ordering. */
+/** Pure column-drag geometry: preview ordering over committed columns. */
 
 export interface ColumnRect {
   id: string;
   left: number;
   width: number;
-}
-
-/**
- * Index of the slot the pointer currently targets: the last column whose
- * midpoint is at or left of the pointer (the dragged column keeps its
- * placeholder slot, so indices stay comparable across crossings).
- */
-export function targetIndexForPointer(rects: readonly ColumnRect[], clientX: number): number {
-  let target = 0;
-  rects.forEach((rect, index) => {
-    if (clientX >= rect.left + rect.width / 2) target = index;
-  });
-  return target;
 }
 
 /**

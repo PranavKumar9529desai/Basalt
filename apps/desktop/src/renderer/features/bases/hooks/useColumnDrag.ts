@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
+import { targetIndexForSlots, type DragSlot } from "@workspace/ui/lib/dragTarget";
 import { reorderIds } from "@workspace/ui/components/searchable-picker";
-import { targetIndexForPointer, type ColumnRect } from "../lib/columnDrag";
+import type { ColumnRect } from "../lib/columnDrag";
 import type { BaseColumn } from "../types";
 
 export interface ColumnGhost {
@@ -23,6 +24,8 @@ interface PendingDrag {
   previewIds: string[];
   activated: boolean;
   origin: { left: number; top: number; width: number; height: number };
+  /** Slot geometry frozen at activation; hit-testing reads only this snapshot. */
+  slots: DragSlot[];
 }
 
 interface UseColumnDragOptions {
@@ -99,6 +102,7 @@ export function useColumnDrag(options: UseColumnDragOptions) {
         previewIds: columns.map((column) => column.id),
         activated: false,
         origin: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+        slots: [],
       };
       pendingRef.current = pending;
 
@@ -110,16 +114,16 @@ export function useColumnDrag(options: UseColumnDragOptions) {
         if (!current.activated) {
           if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
           current.activated = true;
+          current.slots = latestRef.current
+            .getHeaderRects()
+            .map((rect) => ({ start: rect.left, size: rect.width }));
           setDraggingId(current.columnId);
         }
         const label =
           latestRef.current.columns.find((column) => column.id === current.columnId)?.name ??
           current.columnId;
         setGhost({ columnId: current.columnId, label, ...current.origin, dx, dy });
-        const target = targetIndexForPointer(
-          latestRef.current.getHeaderRects(),
-          moveEvent.clientX,
-        );
+        const target = targetIndexForSlots(current.slots, moveEvent.clientX, current.fromIndex);
         if (target !== current.fromIndex) {
           current.previewIds = reorderIds(current.previewIds, current.fromIndex, target);
           current.fromIndex = target;

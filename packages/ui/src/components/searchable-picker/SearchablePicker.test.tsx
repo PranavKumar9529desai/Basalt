@@ -144,8 +144,9 @@ describe("SearchablePicker", () => {
     });
 
     fireEvent.pointerDown(handles[0]!, { clientY: 14 });
-    fireEvent.pointerMove(document, { clientY: 70 });
-    fireEvent.pointerUp(document, { clientY: 70 });
+    // Past the last row's midpoint + hysteresis margin (70 + 6).
+    fireEvent.pointerMove(document, { clientY: 84 });
+    fireEvent.pointerUp(document, { clientY: 84 });
     expect(onReorderActive).toHaveBeenCalledWith(["b", "c", "a"]);
   });
 
