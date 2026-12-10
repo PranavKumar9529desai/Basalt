@@ -263,6 +263,13 @@ if (openedSettingsScrollArea) {
 // Accordion (graph controls), slider keyboard, and tabs (assets, calendar)
 // have no honest catalog path today: their semantics ride on the jsdom
 // interface tests in packages/ui, and their visuals on screenshots.
+
+// Popover has no honest catalog path today: the tab overflow menu needs an
+// overflowing tab strip, and no catalog tool presses a popover trigger by
+// name or reads popover open state, so its open, Escape, outside-press,
+// focus-return, render-composition and escape-key reason semantics ride on
+// the jsdom interface tests for the Popover adapter in packages/ui, and its
+// visuals on the main-window screenshot taken alongside this smoke.
 //
 // Per-primitive cases append here: dialog, menu, popover, picker, ribbon,
 // dock, tab strip, file tree, and calendar. Each case opens its surface

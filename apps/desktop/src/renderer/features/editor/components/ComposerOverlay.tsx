@@ -101,8 +101,8 @@ export function ComposerOverlay() {
         side="bottom"
         align="start"
         sideOffset={6}
-        initialFocus={false}
-        finalFocus={false}
+        initialFocus="none"
+        finalFocus="none"
         className={cn(
           // The palette hugs its rows: a fixed width left a dead gutter on
           // short steps. The calendar needs seven 32px cells, so it stays fixed.
