@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { installViewServices, type ViewServices } from "@workspace/views";
 import type { BaseResult } from "../types";
@@ -867,7 +867,9 @@ describe("BasesView folder:// integration", () => {
     expect(
       await screen.findByText(/Delete 2 selected items\?/),
     ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }),
+    );
     await waitFor(() => {
       expect(trashPathsMock).toHaveBeenCalledWith([
         "projects/sub",

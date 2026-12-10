@@ -253,12 +253,16 @@ describe("PropertyCell select Tab", () => {
       { valueOptions: selectOptions, onTabMove },
     );
 
-    const option = await screen.findByRole("option", { name: "done" });
-    document
-      .querySelectorAll("[data-highlighted]")
-      .forEach((el) => el.removeAttribute("data-highlighted"));
-    option.setAttribute("data-highlighted", "");
-    fireEvent.keyDown(option, { key: "Tab" });
+    const todo = await screen.findByRole("option", { name: "todo" });
+    const done = screen.getByRole("option", { name: "done" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(todo);
+    });
+    fireEvent.keyDown(todo, { key: "ArrowDown" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(done);
+    });
+    fireEvent.keyDown(done, { key: "Tab" });
 
     expect(onMutate).toHaveBeenCalledWith({
       op: "set",

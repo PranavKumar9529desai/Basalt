@@ -8,6 +8,7 @@ import { LAYOUT_TOOL_SPECS } from "./layout";
 import { OVERLAY_TOOL_SPECS } from "./overlays";
 import { RECOVERY_TOOL_SPECS } from "./recovery";
 import { TAB_MOTION_TOOL_SPECS } from "./tabMotion";
+import { UI_TOOL_SPECS } from "./uiBridge";
 
 /** Composed tool spec groups kept separate from `catalog.ts`. */
 export const EXTRA_TOOL_SPECS: readonly AgentToolSpec[] = [
@@ -20,4 +21,5 @@ export const EXTRA_TOOL_SPECS: readonly AgentToolSpec[] = [
   ...APP_CONTROL_TOOL_SPECS,
   ...LAYOUT_TOOL_SPECS,
   ...EDITOR_TOOL_SPECS,
+  ...UI_TOOL_SPECS,
 ];

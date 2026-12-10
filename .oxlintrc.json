@@ -20,10 +20,12 @@
     "basalt/no-cross-feature-imports": "error",
     "basalt/no-upward-layer-imports": "error",
     "basalt/packages-no-host-imports": "error",
-    // UI policy enforcement (CONVENTIONS §5.3 / ADR-001).
-    // All headless primitives must flow through @workspace/ui wrappers;
-    // raw <button> must be replaced with shadcn Button.
-    "basalt/no-base-ui-imports-in-apps": "error",
+    // UI policy enforcement (CONVENTIONS §5.3 / ADR-0130).
+    // All headless primitives must flow through @workspace/ui wrappers:
+    // direct @ui-sdk/* (and legacy @base-ui/*, @radix-ui/*) imports in the
+    // renderer fail here, as does @ui-sdk/* anywhere in packages/ui outside
+    // the src/components/ui/ adapters. Raw <button> uses shadcn Button.
+    "basalt/no-ui-sdk-imports-in-apps": "error",
     "basalt/no-raw-button-in-apps": "error",
     "basalt/no-raw-input-in-apps": "error",
     // Vocabulary enforcement (CONVENTIONS §1.6) — sidebar/Strip are banned.

@@ -1,11 +1,15 @@
 import { Switch } from "@workspace/ui/components/ui/switch";
 import { cn } from "@workspace/ui/lib/utils";
+import { useSettingItemLabel } from "../layout/SettingItem";
 
 export interface SettingToggleProps {
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
   disabled?: boolean;
   className?: string;
+  /** Accessible name when not inside a SettingItem (which supplies it). */
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
 }
 
 /**
@@ -19,12 +23,17 @@ export function SettingToggle({
   onCheckedChange,
   disabled,
   className,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
 }: SettingToggleProps) {
+  const itemLabelledBy = useSettingItemLabel();
   return (
     <Switch.Root
       checked={checked}
       onCheckedChange={onCheckedChange}
       disabled={disabled}
+      aria-label={ariaLabel}
+      aria-labelledby={ariaLabelledBy ?? itemLabelledBy}
       className={cn("h-5 w-10", className)}
     >
       <Switch.Thumb className="data-[checked]:translate-x-[22px]" />

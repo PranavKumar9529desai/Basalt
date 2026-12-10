@@ -288,7 +288,7 @@ export function BasesToolbar({
                   </div>
                 ) : (
                   <DropdownMenuItem
-                    closeOnClick={false}
+                    closeOnSelect={false}
                     onClick={() => setCreatingFolder(true)}
                   >
                     <Icon name="folder-plus" size={14} />

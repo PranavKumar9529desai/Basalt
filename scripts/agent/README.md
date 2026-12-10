@@ -305,6 +305,9 @@ paste frame bytes or base64 into context.
 | `command_palette` | renderer | yes | open or close the Command Palette overlay (`{open}`) |
 | `command_execute` | renderer | yes | execute a registered command id through `commandService` |
 | `ui_state` | renderer | no | read open overlays, modal flags, side dock state/widths, and active element |
+| `ui_snapshot` | renderer | no | every mounted UI SDK control by accessible name: ref, kind, label, state, actions (`{items,total,truncated}`, cap 50) |
+| `ui_query` | renderer | no | find UI SDK controls or one list's choices by `text`/`within`/`kind` (`closed:true` also reads behind closed tabs/sections); same clamp, SDK `{error}` surfaces as a tool error |
+| `ui_act` | renderer | yes | run UI SDK actions by ref/label through each control's interface (`steps:[{ref,action,args}]`); `data-agent-confirm` steps need `confirm:true`; refused entirely when booted with `VITE_AGENT_MUTATE=0` |
 | `vault_fixture` | renderer | yes | seed, list, or clean up deterministic notes under `_agent_fixtures/` |
 | `layout_audit` | renderer | no | audit a mounted surface for horizontal overflow, bleed, zero-size controls, and row overlaps |
 | `preview_audit` | renderer | no | audit mounted document previews for SVG collapse, viewBox clipping, horizontal overflow, off-center media, and broken images |

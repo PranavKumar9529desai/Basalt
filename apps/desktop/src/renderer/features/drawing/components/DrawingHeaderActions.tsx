@@ -1,20 +1,15 @@
 import { Icon } from "@workspace/ui/components/icons";
-import { memo, useRef, useState } from "react";
-import { Button } from "@workspace/ui/components/ui/button";
+import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
+import { memo, useState } from "react";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuPortal,
   DropdownMenuSeparator,
+  DropdownMenuTrigger,
 } from "@workspace/ui/components/ui/dropdown-menu";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@workspace/ui/components/ui/tooltip";
 import type { DrawingViewMode } from "../types";
 
 export interface DrawingHeaderActionsProps {
@@ -44,106 +39,91 @@ export const DrawingHeaderActions = memo(function DrawingHeaderActions({
   onLoadLibraryFromUrl,
 }: DrawingHeaderActionsProps) {
   const [panelOpen, setPanelOpen] = useState(false);
-  // Base UI's Positioner anchors the popup to an element. Without a
-  // DropdownMenuTrigger (this button is a plain Button so the Tooltip can wrap
-  // it), the anchor must be passed explicitly or the popup opens unpositioned.
-  const settingsButtonRef = useRef<HTMLButtonElement>(null);
 
   return (
     <DropdownMenu open={panelOpen} onOpenChange={setPanelOpen}>
-      <div
-        className="absolute top-[72px] right-3 z-30 flex flex-col items-center gap-1 rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]/90 backdrop-blur-md p-1 shadow-sm"
-        aria-label="Drawing actions"
-      >
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                ref={settingsButtonRef}
-                variant="ghost"
-                size="icon"
-                className={ICON_BTN}
-                onClick={() => setPanelOpen((v) => !v)}
-                aria-label="Drawing settings"
-                aria-expanded={panelOpen}
-              >
-                {panelOpen ? <Icon name="x" size={15} /> : <Icon name="settings" size={15} />}
-              </Button>
-            }
-          />
-          <TooltipContent>Drawing settings</TooltipContent>
-        </Tooltip>
+      <div className="absolute top-[72px] right-3 z-30 flex flex-col items-center gap-1 rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]/90 backdrop-blur-md p-1 shadow-sm">
+        <ToolbarIconButton
+          label="Drawing settings"
+          icon={
+            panelOpen ? (
+              <Icon name="x" size={15} />
+            ) : (
+              <Icon name="settings" size={15} />
+            )
+          }
+          className={ICON_BTN}
+          composeTrigger={(trigger) => (
+            <DropdownMenuTrigger render={trigger} />
+          )}
+        />
       </div>
 
-      <DropdownMenuPortal>
-        <DropdownMenuContent
-          anchor={settingsButtonRef.current ?? undefined}
-          side="left"
-          align="start"
-          sideOffset={0}
-          className="min-w-[160px] p-2"
-        >
-          {/* Base UI Menu.GroupLabel throws MenuGroupRootContext outside a
-              Menu.Group - every label must sit in its own group. */}
-          <DropdownMenuGroup>
-            <DropdownMenuLabel className="sat-type-micro uppercase tracking-wide">
-              Drawing
-            </DropdownMenuLabel>
-            <DropdownMenuItem onClick={onToggleViewMode}>
-              {viewMode === "canvas" ? (
-                <>
-                  <Icon name="code" size={13} />
-                  <span>Raw Markdown</span>
-                </>
-              ) : (
-                <>
-                  <Icon name="palette" size={13} />
-                  <span>Canvas</span>
-                </>
-              )}
-            </DropdownMenuItem>
-
-            {viewMode === "canvas" && onZoomToFit && (
-              <DropdownMenuItem onClick={onZoomToFit}>
-                <Icon name="maximize" size={13} />
-                <span>Zoom to fit</span>
-              </DropdownMenuItem>
+      <DropdownMenuContent
+        side="left"
+        align="start"
+        sideOffset={0}
+        className="min-w-[160px] p-2"
+      >
+        {/* UI SDK menu labels sit inside a group. */}
+        <DropdownMenuGroup>
+          <DropdownMenuLabel className="sat-type-micro uppercase tracking-wide">
+            Drawing
+          </DropdownMenuLabel>
+          <DropdownMenuItem onClick={onToggleViewMode}>
+            {viewMode === "canvas" ? (
+              <>
+                <Icon name="code" size={13} />
+                <span>Raw Markdown</span>
+              </>
+            ) : (
+              <>
+                <Icon name="palette" size={13} />
+                <span>Canvas</span>
+              </>
             )}
-          </DropdownMenuGroup>
+          </DropdownMenuItem>
 
-          {viewMode === "canvas" && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuLabel className="sat-type-micro uppercase tracking-wide">
-                  Export
-                </DropdownMenuLabel>
-                <DropdownMenuItem onClick={onExportSvg}>
-                  <Icon name="download" size={13} />
-                  <span>SVG</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={onExportPng}>
-                  <Icon name="photo" size={13} />
-                  <span>PNG</span>
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-
-              <DropdownMenuSeparator />
-              <DropdownMenuGroup>
-                <DropdownMenuLabel className="sat-type-micro uppercase tracking-wide">
-                  Library
-                </DropdownMenuLabel>
-                {onLoadLibraryFromUrl && (
-                  <DropdownMenuItem onClick={onLoadLibraryFromUrl}>
-                    <Icon name="link" size={13} />
-                    <span>Load from URL</span>
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuGroup>
-            </>
+          {viewMode === "canvas" && onZoomToFit && (
+            <DropdownMenuItem onClick={onZoomToFit}>
+              <Icon name="maximize" size={13} />
+              <span>Zoom to fit</span>
+            </DropdownMenuItem>
           )}
-        </DropdownMenuContent>
-      </DropdownMenuPortal>
+        </DropdownMenuGroup>
+
+        {viewMode === "canvas" && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuLabel className="sat-type-micro uppercase tracking-wide">
+                Export
+              </DropdownMenuLabel>
+              <DropdownMenuItem onClick={onExportSvg}>
+                <Icon name="download" size={13} />
+                <span>SVG</span>
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={onExportPng}>
+                <Icon name="photo" size={13} />
+                <span>PNG</span>
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuLabel className="sat-type-micro uppercase tracking-wide">
+                Library
+              </DropdownMenuLabel>
+              {onLoadLibraryFromUrl && (
+                <DropdownMenuItem onClick={onLoadLibraryFromUrl}>
+                  <Icon name="link" size={13} />
+                  <span>Load from URL</span>
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuGroup>
+          </>
+        )}
+      </DropdownMenuContent>
     </DropdownMenu>
   );
 });

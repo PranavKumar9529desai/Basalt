@@ -64,7 +64,7 @@ Layering/registries: [`CONVENTIONS.md`](./CONVENTIONS.md) §1–§2 + ADR paths 
 Full rules: [`CONVENTIONS.md`](./CONVENTIONS.md) §3/§5/§7 and [`docs/conventions/frontend.md`](./docs/conventions/frontend.md).
 
 - 🚫 Colors from `--sat-*` tokens only; typography via `sat-type-*` / `--sat-editor-*` roles — no pixel sizes [lint: basalt/no-adhoc-font-size].
-- 🚫 shadcn-style wrappers on Base UI inside `packages/ui/`; never import `@base-ui/react/*` from `apps/` [lint: basalt/no-base-ui-imports-in-apps]; no raw buttons in `apps/` [lint: basalt/no-raw-button-in-apps]; no `title=` tooltips.
+- 🚫 shadcn-style wrappers on UI SDK inside `packages/ui/`; never import `@ui-sdk/*` from `apps/` (except the agent bridge, ADR-0136) [lint: basalt/no-ui-sdk-imports-in-apps]; no raw buttons in `apps/` [lint: basalt/no-raw-button-in-apps]; no `title=` tooltips.
 - 🚫 State: local → `useState`, shared UI → one Zustand store per feature (selector reads), data → `invoke()` in hooks, vault-derived → owning feature store fed by `AppEventBridge`. No mirror stores or sync effects [lint: basalt/no-mirror-store-fields]; no raw vault listeners [lint: basalt/no-raw-vault-listeners]; no direct vault reads [lint: basalt/no-direct-vault-reads].
 - 🚫 Paths/link identity via `@workspace/utils` and `basalt_types::link_key`; never hand-parse paths or append/strip extensions [lint: basalt/no-adhoc-path-parsing] [lint: basalt/no-adhoc-link-resolution].
 - 🚫 Barrels stay pure — no side-effectful barrels.
@@ -87,7 +87,7 @@ Pointer: [`docs/conventions/release-path.md`](./docs/conventions/release-path.md
 
 🚫 No `Co-Authored-By` or any auto-generated trailer in commit messages; commit only the change you made. Message: `type(scope): description` with `feat|fix|refactor|chore|docs|style|perf`.
 
-## 12. Local skills — `basalt-agent-tools`: inspect or drive the running app over the agent tool layer.
+## 12. Local skills — `basalt-agent-tools`: inspect or drive the running app over the agent tool layer; `basalt-ui` + vendored `ui-sdk`: build/change `packages/ui` controls (UI SDK seam, ADR-0136).
 
 ## 13. Delegated implementer finish contract
 

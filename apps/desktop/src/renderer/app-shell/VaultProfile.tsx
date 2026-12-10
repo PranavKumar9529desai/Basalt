@@ -2,7 +2,6 @@ import { Icon } from "@workspace/ui/components/icons";
 import { sashBorder } from "@workspace/ui/components/sash";
 import { commandService } from "@workspace/commands";
 import { basename } from "@workspace/ui";
-import { Button } from "@workspace/ui/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -10,11 +9,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@workspace/ui/components/ui/dropdown-menu";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@workspace/ui/components/ui/tooltip";
+import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
 import { useRef, useState } from "react";
 import { useVaultSwitcher } from "../features/vault";
 import { useViewServices } from "@workspace/views";
@@ -46,28 +41,22 @@ export function VaultProfile() {
       className={`flex h-10 shrink-0 items-center justify-between gap-1 ${sashBorder("top")} bg-[var(--sat-surface-2)] px-2`}
     >
       <DropdownMenu open={open} onOpenChange={setOpen}>
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    aria-label={`Switch vault (${name})`}
-                    className="h-8 min-w-0 flex-1 justify-start gap-2 px-2 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
-                  />
-                }
-              >
-                <Icon name="selector" size={14} stroke={2} />
-                <span className="truncate sat-type-compact">{name}</span>
-              </DropdownMenuTrigger>
-            }
-          />
-          <TooltipContent side="top">
-            <span className="sat-type-compact">{vaultPath}</span>
-          </TooltipContent>
-        </Tooltip>
+        <ToolbarIconButton
+          label={vaultPath}
+          ariaLabel={`Switch vault (${name})`}
+          size="default"
+          tooltipSide="top"
+          className="h-8 min-w-0 flex-1 justify-start gap-2 px-2 hover:bg-[var(--sat-surface-3)]"
+          icon={
+            <>
+              <Icon name="selector" size={14} stroke={2} />
+              <span className="truncate sat-type-compact">{name}</span>
+            </>
+          }
+          composeTrigger={(trigger) => (
+            <DropdownMenuTrigger render={trigger} />
+          )}
+        />
         <DropdownMenuContent
           anchor={footerRef.current}
           side="right"
@@ -115,25 +104,14 @@ export function VaultProfile() {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Open settings"
-              onClick={() => commandService.execute("app:open-settings")}
-              className="h-8 w-8 shrink-0 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
-            />
-          }
-        >
-          <Icon name="settings" size={14} stroke={2} />
-        </TooltipTrigger>
-        <TooltipContent side="top">
-          <span>Settings</span>
-        </TooltipContent>
-      </Tooltip>
+      <ToolbarIconButton
+        label="Settings"
+        ariaLabel="Open settings"
+        tooltipSide="top"
+        onClick={() => commandService.execute("app:open-settings")}
+        className="h-8 w-8 shrink-0 hover:bg-[var(--sat-surface-3)]"
+        icon={<Icon name="settings" size={14} stroke={2} />}
+      />
     </div>
   );
 }

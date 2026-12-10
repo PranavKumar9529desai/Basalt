@@ -644,7 +644,7 @@ describe("ListBody", () => {
     expect(onOpenRow).not.toHaveBeenCalled();
     expect(screen.queryByRole("textbox", { name: "Edit Status" })).toBeNull();
 
-    expect(screen.getByLabelText("Edit Status")).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("combobox", { name: "Edit Status" })).toHaveAttribute("aria-expanded", "true");
     const done = await screen.findByRole("option", { name: "done" });
     fireEvent.mouseMove(done);
     fireEvent.pointerDown(done);

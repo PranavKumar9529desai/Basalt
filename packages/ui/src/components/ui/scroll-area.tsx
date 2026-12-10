@@ -1,54 +1,91 @@
-import * as ScrollAreaPrimitive from "@radix-ui/react-scroll-area";
+import {
+  ScrollArea as ScrollAreaPrimitive,
+  ScrollAreaContent as ScrollAreaContentPrimitive,
+  ScrollAreaCorner as ScrollAreaCornerPrimitive,
+  ScrollAreaScrollbar as ScrollAreaScrollbarPrimitive,
+  ScrollAreaThumb as ScrollAreaThumbPrimitive,
+  ScrollAreaViewport as ScrollAreaViewportPrimitive,
+} from "@ui-sdk/react/scroll-area";
 import { cn } from "@workspace/ui/lib/utils";
-import * as React from "react";
+import type * as React from "react";
 
-export interface ScrollAreaProps extends React.ComponentPropsWithoutRef<
-  typeof ScrollAreaPrimitive.Root
-> {
+export type ScrollAreaVisibility = "hover" | "scroll" | "auto" | "always";
+
+export interface ScrollAreaProps
+  extends Omit<React.HTMLAttributes<HTMLDivElement>, "onScroll"> {
+  ref?: React.Ref<HTMLDivElement>;
+  /** Ref forwarded to the native scroller (the viewport element). */
   viewportRef?: React.Ref<HTMLDivElement>;
+  /** When the custom scrollbars show. */
+  type?: ScrollAreaVisibility;
+  /** How long scrollbars stay after they stop being needed, in ms. */
+  scrollHideDelay?: number;
+  /** Keep the end in view while content grows. */
+  stickToEnd?: boolean;
+  children?: React.ReactNode;
 }
 
-const ScrollArea = React.forwardRef<
-  React.ElementRef<typeof ScrollAreaPrimitive.Root>,
-  ScrollAreaProps
->(({ className, children, viewportRef, ...props }, ref) => (
-  <ScrollAreaPrimitive.Root
-    ref={ref}
-    className={cn("relative overflow-hidden", className)}
-    {...props}
-  >
-    <ScrollAreaPrimitive.Viewport
-      ref={viewportRef}
-      className="h-full w-full rounded-[inherit]"
+function ScrollArea({
+  className,
+  children,
+  viewportRef,
+  type,
+  scrollHideDelay,
+  stickToEnd,
+  ...props
+}: ScrollAreaProps) {
+  return (
+    <ScrollAreaPrimitive
+      data-slot="scroll-area"
+      type={type}
+      scrollHideDelay={scrollHideDelay}
+      stickToEnd={stickToEnd}
+      className={cn("relative overflow-hidden", className)}
+      {...props}
     >
-      {children}
-    </ScrollAreaPrimitive.Viewport>
-    <ScrollBar />
-    <ScrollAreaPrimitive.Corner />
-  </ScrollAreaPrimitive.Root>
-));
-ScrollArea.displayName = ScrollAreaPrimitive.Root.displayName;
+      <ScrollAreaViewportPrimitive
+        ref={viewportRef}
+        className="h-full w-full rounded-[inherit]"
+      >
+        <ScrollAreaContentPrimitive>{children}</ScrollAreaContentPrimitive>
+      </ScrollAreaViewportPrimitive>
+      <ScrollBar />
+      <ScrollAreaCornerPrimitive />
+    </ScrollAreaPrimitive>
+  );
+}
 
-const ScrollBar = React.forwardRef<
-  React.ElementRef<typeof ScrollAreaPrimitive.ScrollAreaScrollbar>,
-  React.ComponentPropsWithoutRef<typeof ScrollAreaPrimitive.ScrollAreaScrollbar>
->(({ className, orientation = "vertical", ...props }, ref) => (
-  <ScrollAreaPrimitive.ScrollAreaScrollbar
-    ref={ref}
-    orientation={orientation}
-    className={cn(
-      "flex touch-none select-none transition-colors",
-      orientation === "vertical" &&
-        "h-full w-2.5 border-l border-l-transparent p-[1px]",
-      orientation === "horizontal" &&
-        "h-2.5 flex-col border-t border-t-transparent p-[1px]",
-      className,
-    )}
-    {...props}
-  >
-    <ScrollAreaPrimitive.ScrollAreaThumb className="relative flex-1 rounded-full bg-border" />
-  </ScrollAreaPrimitive.ScrollAreaScrollbar>
-));
-ScrollBar.displayName = ScrollAreaPrimitive.ScrollAreaScrollbar.displayName;
+export interface ScrollBarProps
+  extends React.HTMLAttributes<HTMLDivElement> {
+  orientation?: "vertical" | "horizontal";
+  children?: React.ReactNode;
+}
+
+function ScrollBar({
+  className,
+  orientation = "vertical",
+  children,
+  ...props
+}: ScrollBarProps) {
+  return (
+    <ScrollAreaScrollbarPrimitive
+      data-slot="scroll-area-scrollbar"
+      orientation={orientation}
+      className={cn(
+        "flex touch-none opacity-0 select-none transition-opacity data-[visible]:opacity-100",
+        orientation === "vertical" &&
+          "h-full w-2.5 border-l border-l-transparent p-[1px]",
+        orientation === "horizontal" &&
+          "h-2.5 flex-col border-t border-t-transparent p-[1px]",
+        className,
+      )}
+      {...props}
+    >
+      {children ?? (
+        <ScrollAreaThumbPrimitive className="relative rounded-full bg-border" />
+      )}
+    </ScrollAreaScrollbarPrimitive>
+  );
+}
 
 export { ScrollArea, ScrollBar };

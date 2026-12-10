@@ -31,6 +31,7 @@
     "./components/recovery-toast": "./src/components/recovery-toast/index.ts",
     "./components/*": "./src/components/*.tsx",
     "./lib/*": "./src/lib/*.ts",
+    "./test/*": "./src/test/*",
     "./styles/globals.css": "./src/styles/globals.css",
     "./styles/typography.css": "./src/styles/typography.css",
     "./styles/editor.css": "./src/styles/editor.css",
@@ -42,15 +43,14 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@base-ui/react": "catalog:default",
-    "@radix-ui/react-scroll-area": "^1.2.10",
     "@tanstack/react-virtual": "^3.13.19",
+    "@ui-sdk/core": "catalog:default",
+    "@ui-sdk/react": "catalog:default",
     "@workspace/theme": "workspace:*",
     "@workspace/utils": "workspace:*",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "react": "catalog:default",
-    "react-day-picker": "^10.0.1",
     "react-dom": "catalog:default",
     "tailwind-merge": "^3.5.0"
   },

@@ -78,7 +78,7 @@ Downward only, no exception: `packages/` → `features/` → `shared/` → `app-
 | Leaf-local keymap that ignores typing | `useEventListener` with an input-target guard |
 | Any other DOM event in a component | `useEventListener` (`@workspace/utils`) |
 | Imperative class or service | `DisposableStore#addEventListener` |
-| Popover/menu/select/dialog dismissal | the `@workspace/ui` primitive (Base UI owns Escape precedence) |
+| Popover/menu/select/dialog dismissal | the `@workspace/ui` primitive (UI SDK owns Escape precedence) |
 | Inline editing in one focused input | plain `onKeyDown` prop |
 
 A hand-written `addEventListener`/`removeEventListener` pair is acceptable only when the listener must attach synchronously inside `pointerdown` (drag gestures). `{ once: true }` is exempt — the browser detaches it.
@@ -117,15 +117,15 @@ Decision tree: local UI state → `useState`; shared UI state → Zustand; serve
 
 ### shadcn-style primitives are mandatory
 
-`Button`, `Input`, `Dialog`, `ScrollArea`, `Separator`, `Tooltip`, `ContextMenu`, `Command`, etc. from `packages/ui/src/components/ui/` — shadcn-style wrappers on Base UI (`@base-ui/react/*` stays inside `packages/ui/`).
+`Button`, `Input`, `Dialog`, `ScrollArea`, `Separator`, `Tooltip`, `ContextMenu`, `Command`, etc. from `packages/ui/src/components/ui/` — shadcn-style wrappers on UI SDK (`@ui-sdk/*` stays inside `packages/ui/`).
 
-- 🚫 Never import `@base-ui/react/*` from `apps/`. If a wrapper is missing (e.g. `switch`, `slider`), add it to `packages/ui/src/components/ui/` first, then consume it.
+- 🚫 Never import `@ui-sdk/*` (or any direct `@radix-ui/*`) from `apps/` (except the agent bridge, ADR-0136) — vendor imports live only in `packages/ui/src/components/ui/` adapters (lint-enforced, ADR-0136); the `basalt-ui` skill is the seam map. If a wrapper is missing (e.g. `switch`, `slider`), add it to `packages/ui/src/components/ui/` first, then consume it.
 - 🚫 Never hand-roll a dialog, modal, context menu, or dropdown where a primitive exists. Modal chrome means `Dialog`; context menus mean `ContextMenu`.
-- 🚫 No `title=` tooltips on interactive controls — use `Tooltip` (`TooltipProvider` is mounted in `routes/__root.tsx`).
+- 🚫 No `title=` tooltips on interactive controls — use `Tooltip` (ui-sdk needs no provider).
 - ✅ Raw elements allowed: modal backdrop buttons (`aria-hidden`, `tabIndex={-1}`), the `SplitPane` sash, `<input type="date">`, hidden/color form fields, and editor chrome (`InlineTitle`, `ScrollContainer`, `StatusLine`).
-- ✅ New primitives and features use the shadcn-style `packages/ui` primitives (Base UI underneath) from day one. Migration of hand-rolled UI is complete (ADR-001) and permanent.
+- ✅ New primitives and features use shadcn from day one. Migration of hand-rolled UI is complete (ADR-001) and permanent.
 
-The base-ui-import, raw-button, and raw-input bullets are lint errors (`no-base-ui-imports-in-apps`, `no-raw-button-in-apps`, `no-raw-input-in-apps`); the hand-rolled-dialog rule is structural. Disables name the exempt category (`-- Modal backdrop`, `-- SplitPane sash`, `-- Editor chrome`); a disable for a migratable site is itself a violation — delete the site.
+The ui-sdk-import, raw-button, and raw-input bullets are lint errors (`no-ui-sdk-imports-in-apps`, `no-raw-button-in-apps`, `no-raw-input-in-apps`); the hand-rolled-dialog rule is structural. Disables name the exempt category (`-- Modal backdrop`, `-- SplitPane sash`, `-- Editor chrome`); a disable for a migratable site is itself a violation — delete the site.
 
 ### Typography is a role, not a size
 

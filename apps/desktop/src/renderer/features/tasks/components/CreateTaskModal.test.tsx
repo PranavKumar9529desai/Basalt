@@ -35,6 +35,8 @@ import { EditorState } from "@codemirror/state";
 
 import { useTaskModalStore } from "../store";
 import { CreateTaskModal } from "./create-task-modal";
+import { LabeledSelect } from "./create-task-modal/Fields";
+import { PRIORITIES } from "./create-task-modal/options";
 
 vi.mock("@workspace/platform", async (importOriginal) => {
   return {
@@ -340,6 +342,43 @@ describe("CreateTaskModal", () => {
     fireEvent.keyDown(dialog, { key: "Escape" });
 
     expect(useTaskModalStore.getState().isOpen).toBe(false);
+  });
+
+  it("shows the empty-value label and selects by typeahead + Enter", async () => {
+    setup();
+    act(() => useTaskModalStore.getState().openCreate());
+
+    const trigger = screen.getByLabelText("Priority");
+    expect(trigger.textContent).toContain("None");
+
+    fireEvent.click(trigger);
+    const none = await screen.findByRole("option", { name: "None", hidden: true });
+    fireEvent.keyDown(none, { key: "m" });
+    const medium = screen.getByRole("option", { name: "Medium", hidden: true });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(medium);
+    });
+
+    fireEvent.keyDown(medium, { key: "Enter" });
+    expect(screen.getByLabelText("Priority").textContent).toContain("Medium");
+  });
+
+  it("does not open a disabled LabeledSelect", () => {
+    render(
+      <LabeledSelect
+        id="task-priority"
+        label="Priority"
+        value=""
+        onValueChange={vi.fn()}
+        options={PRIORITIES}
+        disabled
+      />,
+    );
+
+    const trigger = screen.getByLabelText("Priority");
+    expect(trigger.getAttribute("data-disabled")).not.toBeNull();
+    fireEvent.click(trigger);
+    expect(screen.queryByRole("listbox")).toBeNull();
   });
 });
 

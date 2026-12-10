@@ -10,7 +10,6 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DockGroupStrip } from "@workspace/ui/components/dock";
 import { TabStrip } from "@workspace/ui/components/tabs";
-import { TooltipProvider } from "@workspace/ui/components/ui/tooltip";
 import { viewRegistry, type ViewProps } from "@workspace/views";
 import { useTabsStore } from "../features/tabs";
 import { CaptionInset, RightDockControl } from "./DockControl";
@@ -216,11 +215,7 @@ describe("workspace edge chrome ownership", () => {
       viewType: "markdown",
     });
 
-    const { container } = render(
-      <TooltipProvider>
-        <Workspace vaultPath="/vault" />
-      </TooltipProvider>,
-    );
+    const { container } = render(<Workspace vaultPath="/vault" />);
 
     expect(container.querySelector('[data-stub-leaf="notes/alpha.md"]')).not.toBeNull();
     expect(container.querySelector("[data-basalt-leaf-title-row]")).not.toBeNull();

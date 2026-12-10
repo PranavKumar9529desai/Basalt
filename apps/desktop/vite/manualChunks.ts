@@ -39,9 +39,14 @@ const rules: readonly ChunkRule[] = [
   // Shared deps of BOTH the entry graph and editor-controller. Rollup otherwise
   // absorbs them into editor-controller and puts heavy vendor chunks on the
   // modulepreload critical path. This rule precedes the broader editor rules.
+  // dompurify joins the entry-shared vendor set (it is statically imported by
+  // the entry graph via editor-controller/mermaid and must never co-host in a
+  // lazy feature chunk); tabbable/reselect left with the old ui-vendor bucket
+  // — baseline build emitted zero of their modules (only @base-ui depended on
+  // them), so they are dead alternatives, not moved.
   {
     name: "app-shared",
-    test: /[\\/]packages[\\/]ui[\\/]src[\\/]index\.ts|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/](paths|utils|media|format)\.ts|[\\/]packages[\\/]editor[\\/]src[\\/]pure[\\/]|[\\/]features[\\/]editor[\\/](store|lib[\\/](pluginRuntime|frontmatter|frontmatter-wasm|registry|saveManager|pasteAsPicker))|[\\/]packages[\\/]utils[\\/]|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/]asset-formats\.generated\.ts|[\\/]features[\\/]editor[\\/]components[\\/]frontmatter\.wasm|[\\/]node_modules[\\/](zustand|clsx|tailwind-merge|class-variance-authority)[\\/]|vite\/wasm-helper/,
+    test: /[\\/]packages[\\/]ui[\\/]src[\\/]index\.ts|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/](paths|utils|media|format)\.ts|[\\/]packages[\\/]editor[\\/]src[\\/]pure[\\/]|[\\/]features[\\/]editor[\\/](store|lib[\\/](pluginRuntime|frontmatter|frontmatter-wasm|registry|saveManager|pasteAsPicker))|[\\/]packages[\\/]utils[\\/]|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/]asset-formats\.generated\.ts|[\\/]features[\\/]editor[\\/]components[\\/]frontmatter\.wasm|[\\/]node_modules[\\/](zustand|clsx|tailwind-merge|class-variance-authority|dompurify)[\\/]|vite\/wasm-helper/,
   },
   // [hypothesis] Rolldown's automatic chunking hoists feature modules Rollup
   // kept lazy into the entry (unarchived observation: 164 modules, +305 kB on
@@ -92,14 +97,55 @@ const rules: readonly ChunkRule[] = [
     test: /[\\/]node_modules[\\/]@excalidraw[\\/]mermaid-to-excalidraw[\\/]|[\\/]node_modules[\\/](mermaid|@mermaid-js|pele)[\\/]/,
   },
   {
+    // @radix-ui/@floating-ui land here, NOT in an entry band: their only live
+    // consumer in the emitted bundle is excalidraw itself (`@radix-ui/react-
+    // popover` + `react-tabs`; @floating-ui arrives via react-popper). Baseline
+    // build (2026-12-10, #393 audit; ADR-0130): 73 radix + 5
+    // floating modules, all inside the old ui-vendor bucket next to dompurify.
+    // @base-ui emitted ZERO modules (no live importer) — its old regex
+    // alternative was dead and is removed, not carried over.
     name: "excalidraw-vendor",
-    test: /[\\/]node_modules[\\/]@excalidraw[\\/]excalidraw[\\/]|[\\/]node_modules[\\/](roughjs|perfect-freehand|points-on-curve|pica|image-blob-reduce)[\\/]/,
+    test: /[\\/]node_modules[\\/]@excalidraw[\\/]excalidraw[\\/]|[\\/]node_modules[\\/](roughjs|perfect-freehand|points-on-curve|pica|image-blob-reduce)[\\/]|[\\/]node_modules[\\/](@radix-ui|@floating-ui)[\\/]/,
   },
-  // dompurify is statically imported by the entry graph and must never
-  // co-host in a lazy feature vendor chunk.
+  // @ui-sdk bands, cut along the adapter seam from the emitted module lists
+  // (baseline sourcemap build, #393 audit). Adapters in packages/ui stay
+  // automatic chunks; these rules capture only vendor modules.
+  //
+  // ui-core = what the shell mounts at boot: button/input/checkbox/switch/
+  // separator/tooltip vendor plus the shared engines those primitives import
+  // (react popup/use-primitive/render-element/controller-target/field-context/
+  // text-control helpers; core kernel/forms/shortcuts/platform subset and the
+  // non-sheet foundation/popups engine tooltip drives). Slider/tabs/accordion/
+  // scroll-area vendor deliberately stays automatic: measured emitted chunks
+  // load them with their lazy settings/palette features, and coalescing them
+  // into this boot file would make boot download them.
   {
-    name: "ui-vendor",
-    test: /[\\/]node_modules[\\/](@base-ui|@radix-ui|@floating-ui)[\\/]|[\\/]node_modules[\\/](dompurify|tabbable|reselect)[\\/]/,
+    name: "ui-core",
+    test: /[\\/]node_modules[\\/]@ui-sdk[\\/]react[\\/]dist[\\/](button|input|checkbox|switch|separator|tooltip|popup|use-primitive|render-element|controller-target|field-context|text-control)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]components[\\/](button|input|checkbox|switch|separator|tooltip)[\\/]|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/](kernel|forms|shortcuts)[\\/]|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]platform[\\/](platform|scrollbar|layers|anchoring|moves|position|button)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]text[\\/]accessible-name\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]focus[\\/](tabbable|roving-focus)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]popups[\\/](?!sheet|theme-color|safe-area|modal-attribute)/,
+  },
+  // ui-menu = menu vendor only. Menu is popup-class, but the shell mounts it
+  // (app-shell VaultProfile + FileExplorerToolbar import the dropdown-menu
+  // adapter statically; entry EDGE dump, #393 audit), so this band is
+  // boot-transitive through those adapters — it is NOT in the sever/assert
+  // lists. Keeping it separate from ui-popup stops boot from downloading
+  // select/dialog/calendar vendor coalesced into one file.
+  {
+    name: "ui-menu",
+    test: /[\\/]node_modules[\\/]@ui-sdk[\\/]react[\\/]dist[\\/](menu|menubar-context|children)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]components[\\/]menu[\\/]|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]popups[\\/](safe-area|modal-attribute)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]direct-manipulation[\\/]hold\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]text[\\/]name-check-stub\.js$/,
+  },
+  // ui-popup = popup-heavy vendor only lazy features mount (settings selects,
+  // editor calendar/dialog, font-picker popover): react select/popover/dialog/
+  // calendar + their exclusive helpers, core select/popover/dialog/calendar
+  // components, and the foundation modules emitted only inside those chunks
+  // (lists/listbox engine, date for calendar, focus recovery helpers).
+  // core/renderer.js and core/index.js emit ZERO modules in the baseline
+  // build (tree-shaken) — no regex alternative for them. The sheet/motion
+  // engine (foundation/popups/sheet-*, foundation/motion/*) stays automatic:
+  // it already loads as its own lazy chunk with its feature, and grouping it
+  // here would drag it into every popup consumer.
+  {
+    name: "ui-popup",
+    test: /[\\/]node_modules[\\/]@ui-sdk[\\/]react[\\/]dist[\\/](select|popover|dialog|calendar|calendar-context|dialog-parts|form-inputs|list-items|list-text)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]components[\\/](select|popover|dialog|calendar)[\\/]|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]lists[\\/](listbox|composition)|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]date[\\/]|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]focus[\\/](press-keeps-focus|focus-recovery)\.js$/,
   },
   {
     name: "tanstack-vendor",

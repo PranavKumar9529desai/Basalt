@@ -91,6 +91,65 @@ import { Button } from "@workspace/ui/components/ui/button";
 <button className="px-4 py-2 bg-[var(--sat-accent-primary)] rounded">Save</button>
 ```
 
+## UI SDK primitives
+
+Adapters in `packages/ui/src/components/ui/` wrap `@ui-sdk/react` (pinned in
+the root catalog) and bake in `--sat-*` tokens; callers import the adapter,
+never `@ui-sdk/*` — lint enforces the seam. The version-matched docs ship in
+the package: `node_modules/@ui-sdk/react/docs/llms.txt` is the index, then
+`docs/components/<name>.md` per component. Read the page before using an unseen
+prop; never read `dist/`. Full seam map and cheat-sheet: the `basalt-ui` skill;
+upstream guidance is vendored at `.agents/skills/ui-sdk/`.
+
+```tsx
+// ✅ adapter absorbs the vendor idiom (single value is T | null, placeholder
+//    on the root); the feature sees only its own empty state
+<Select placeholder="Unassigned" value={assignee ?? null} onValueChange={setAssignee}>
+  <SelectTrigger><SelectValue /></SelectTrigger>
+  <SelectContent>{people.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent>
+</Select>
+
+// ✅ slider is array-native on the adapter surface, even for one thumb
+<Slider.Root value={[size]} onValueChange={([next]) => setSize(next ?? size)}>
+
+// ✅ menu actions ride the item-level wrapper surface (onSelect / onClick);
+//    the vendor root onAction is not exposed
+<DropdownMenu>
+  <DropdownMenuTrigger>Actions</DropdownMenuTrigger>
+  <DropdownMenuContent>
+    <DropdownMenuItem value="rename" onSelect={rename}>Rename</DropdownMenuItem>
+  </DropdownMenuContent>
+</DropdownMenu>
+
+// ✅ checkbox indeterminate is a string state, styled via data-indeterminate
+<Checkbox checked="indeterminate" onCheckedChange={toggleAll} aria-label="Select all" />
+
+// ✅ calendar values are ISO strings on the adapter surface; the adapter has
+//    no today helper — pass an ISO string via `today` or omit it (browser
+//    today) — never a Date, never a vendor import
+<Calendar value={due} onValueChange={setDue} min={today} />
+```
+
+Silent failures (no error, wrong behavior):
+
+- The bare `@layer ui-sdk;` declaration missing or below Tailwind in the
+  global stylesheet (`App.css` opens with it — that bare form is the used
+  mechanism, not a `layer.css` import): layer order is fixed at first
+  declaration, so a late or missing declaration lets vendor defaults
+  override adapter styles.
+- Bare `data-selected:` instead of `data-[selected]:` — Tailwind generates
+  nothing. Boolean attrs (`data-open`, `data-checked`) are fine bare.
+- `side="inline-start"` — accepted upstream, wrong here; use `start`/`end`.
+- Importing `Portal`/`Positioner` parts or mounting a provider (`TooltipProvider`
+  and kin) — ui-sdk has neither; popups render in place in the top layer.
+- `nativeButton` on `render` — ui-sdk has no such prop and ignores it
+  silently. Use `render` (element or `(props, state) => node`) alone.
+- A scalar (non-array) slider value, non-root select `placeholder`, boolean
+  checkbox "indeterminate", `Date` calendar values — each compiles or renders
+  and lies.
+- `z-50` / `overflow` fixes around a popup — popups are top-layer and in-place;
+  a clipped popup means a wrapping clickable ancestor is the bug.
+
 ### Typography roles (measured, not aspirational)
 
 | role               | size | tracking | used today                                                   |

@@ -7,14 +7,17 @@ import { Icon } from "@workspace/ui/components/icons";
 import type { KeyboardEvent, RefObject } from "react";
 import { Badge } from "@workspace/ui/components/ui/badge";
 import { Button } from "@workspace/ui/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@workspace/ui/components/ui/dropdown-menu";
 import { Input } from "@workspace/ui/components/ui/input";
 import { Label } from "@workspace/ui/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectItemIndicator,
+  SelectItemText,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/ui/select";
 import { cn } from "@workspace/ui/lib/utils";
 import type { SelectOption } from "./options";
 
@@ -24,17 +27,16 @@ interface LabeledSelectProps {
   value: string;
   onValueChange: (v: string) => void;
   options: readonly SelectOption[];
+  disabled?: boolean;
   /** Grid classes on the wrapper — lets a row pair/layout dropdowns. */
   className?: string;
 }
 
 /**
- * Label + single-select dropdown. Built on the shadcn DropdownMenu (base-ui
- * Menu) rather than the Select primitive — a click-to-open menu is the
- * dependable single-select primitive inside a modal (the Select popup and the
- * dialog's focus/portal layers fight in the desktop WebView, and base-ui
- * Select ties a popup to a hidden input). Controlled: selected option is
- * checked; trigger mirrors a select control's chrome.
+ * Label + single-select dropdown on the ui Select primitive (keyboard,
+ * typeahead and disabled state from the primitive). Controlled: the trigger
+ * shows the selected option's label, or the placeholder when the value
+ * matches no option.
  */
 export function LabeledSelect({
   id,
@@ -42,47 +44,50 @@ export function LabeledSelect({
   value,
   onValueChange,
   options,
+  disabled,
   className,
 }: LabeledSelectProps) {
   const selected = options.find((o) => o.value === value);
   return (
     <div className={cn("flex flex-col gap-1.5", className)}>
       {label !== undefined && <Label htmlFor={id}>{label}</Label>}
-      <DropdownMenu>
-        <DropdownMenuTrigger
+      <Select
+        value={value}
+        onValueChange={onValueChange}
+        placeholder="Select…"
+        items={[...options]}
+        disabled={disabled}
+      >
+        <SelectTrigger
           id={id}
+          aria-label={label}
           className="flex h-8 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2.5 sat-type-compact text-[var(--sat-text-primary)] outline-hidden transition-colors hover:border-[var(--sat-text-muted)] focus:ring-1 focus:ring-[var(--sat-control-focus-ring)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
         >
-          <span
+          <SelectValue
             className={cn(
-              "truncate",
+              "truncate sat-type-compact",
               selected === undefined && "text-[var(--sat-text-muted)]",
             )}
-          >
-            {selected?.label ?? "Select…"}
-          </span>
+          />
           <Icon name="chevron-down"
             size={12}
             className="shrink-0 text-[var(--sat-text-muted)]"
           />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" sideOffset={4}>
+        </SelectTrigger>
+        <SelectContent align="start" sideOffset={4}>
           {options.map((o) => (
-            <DropdownMenuItem
-              key={o.value}
-              onClick={() => onValueChange(o.value)}
-            >
-              <span className="truncate">{o.label}</span>
-              {o.value === value && (
+            <SelectItem key={o.value} value={o.value} label={o.label}>
+              <SelectItemText className="truncate">{o.label}</SelectItemText>
+              <SelectItemIndicator>
                 <Icon name="check"
                   size={12}
                   className="ml-auto shrink-0 text-[var(--sat-accent-primary)]"
                 />
-              )}
-            </DropdownMenuItem>
+              </SelectItemIndicator>
+            </SelectItem>
           ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+        </SelectContent>
+      </Select>
     </div>
   );
 }
