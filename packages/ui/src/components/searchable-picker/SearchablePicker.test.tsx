@@ -64,6 +64,7 @@ describe("SearchablePicker", () => {
     const wrapper = input.closest("div")?.parentElement;
     expect(wrapper?.className).toContain("w-full");
     expect(wrapper?.className).not.toContain("px-0.5");
+    expect(wrapper?.className).toContain("sat-sash-border-bottom");
   });
 
   it("shared Input and Textarea paint no focus ring or focus border", () => {

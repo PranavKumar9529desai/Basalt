@@ -12,6 +12,7 @@ import { targetIndexForSlots, type DragSlot } from "../../lib/dragTarget";
 import { useListReflow } from "../../lib/useListReflow";
 import { cn } from "../../lib/utils";
 import { Icon } from "../icons";
+import { sashBorder } from "../sash";
 import { Button } from "../ui/button";
 import { SearchInput } from "../ui/search-input";
 import { reorderIds } from "./reorder";
@@ -416,7 +417,7 @@ export function SearchablePicker({
       className={cn("flex w-64 max-w-[calc(100vw-2rem)] flex-col gap-1", className)}
     >
       {showSearch && (
-        <div className="w-full">
+        <div className={cn("w-full pb-1", sashBorder("bottom"))}>
           <SearchInput
             ref={inputRef}
             className="border-transparent dark:bg-transparent"
