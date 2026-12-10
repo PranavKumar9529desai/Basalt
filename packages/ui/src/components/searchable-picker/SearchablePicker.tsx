@@ -9,6 +9,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { targetIndexForSlots, type DragSlot } from "../../lib/dragTarget";
+import { deriveSearchLabel } from "../../lib/search-label";
 import { useListReflow } from "../../lib/useListReflow";
 import { cn } from "../../lib/utils";
 import { Icon } from "../icons";
@@ -56,6 +57,7 @@ export function SearchablePicker({
   footerActions,
   emptyMessage = "No matching items",
   searchPlaceholder,
+  searchLabel,
   listLabel = "Options",
   filterThreshold = 0,
   maxHeightClassName = "max-h-96",
@@ -434,7 +436,7 @@ export function SearchablePicker({
             }}
             onKeyDown={handleKeyDown}
             placeholder={resolvedPlaceholder}
-            aria-label={resolvedPlaceholder}
+            aria-label={searchLabel ?? deriveSearchLabel(resolvedPlaceholder)}
             aria-controls={listId}
             aria-activedescendant={
               clampedIndex >= 0 ? `${listId}-option-${clampedIndex}` : undefined
