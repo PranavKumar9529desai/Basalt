@@ -7,7 +7,8 @@ describe("basalt/no-adhoc-path-parsing", () => {
   it("reports .split('/').pop() in apps/desktop/src/renderer file", () => {
     const reported = [];
     const context = {
-      filename: "/home/user/Basalt/apps/desktop/src/renderer/features/notes/note.ts",
+      filename:
+        "/home/user/Basalt/apps/desktop/src/renderer/features/notes/note.ts",
       report: (diagnostic) => reported.push(diagnostic),
     };
 
@@ -36,7 +37,8 @@ describe("basalt/no-adhoc-path-parsing", () => {
   it("reports .lastIndexOf('/') in apps/desktop/src/renderer file", () => {
     const reported = [];
     const context = {
-      filename: "/home/user/Basalt/apps/desktop/src/renderer/features/notes/note.ts",
+      filename:
+        "/home/user/Basalt/apps/desktop/src/renderer/features/notes/note.ts",
       report: (diagnostic) => reported.push(diagnostic),
     };
 
@@ -79,7 +81,8 @@ describe("basalt/no-adhoc-path-parsing", () => {
   it("reports .endsWith('.excalidraw.md') as a drawing check", () => {
     const reported = [];
     const context = {
-      filename: "/home/user/Basalt/apps/desktop/src/renderer/features/drawing/note.ts",
+      filename:
+        "/home/user/Basalt/apps/desktop/src/renderer/features/drawing/note.ts",
       report: (diagnostic) => reported.push(diagnostic),
     };
 
@@ -100,7 +103,8 @@ describe("basalt/no-adhoc-path-parsing", () => {
   it("reports .replace(/\\.md$/i, '') as ad-hoc suffix stripping", () => {
     const reported = [];
     const context = {
-      filename: "/home/user/Basalt/apps/desktop/src/renderer/features/notes/note.ts",
+      filename:
+        "/home/user/Basalt/apps/desktop/src/renderer/features/notes/note.ts",
       report: (diagnostic) => reported.push(diagnostic),
     };
 
@@ -153,7 +157,8 @@ describe("basalt/no-adhoc-path-parsing", () => {
   it("ignores test files", () => {
     const reported = [];
     const context = {
-      filename: "/home/user/Basalt/apps/desktop/src/renderer/features/notes/note.test.ts",
+      filename:
+        "/home/user/Basalt/apps/desktop/src/renderer/features/notes/note.test.ts",
       report: (diagnostic) => reported.push(diagnostic),
     };
 
@@ -396,9 +401,13 @@ describe("basalt/no-ui-sdk-imports-in-apps", () => {
   };
 
   it("reports a static @ui-sdk import in the renderer", () => {
-    const reported = run("ImportDeclaration", { source: literal("@ui-sdk/react") });
+    const reported = run("ImportDeclaration", {
+      source: literal("@ui-sdk/react"),
+    });
     expect(reported).toHaveLength(1);
-    expect(reported[0].message).toContain("Direct @ui-sdk/react import in apps/");
+    expect(reported[0].message).toContain(
+      "Direct @ui-sdk/react import in apps/",
+    );
     expect(reported[0].message).toContain("@workspace/ui");
   });
 
@@ -407,25 +416,39 @@ describe("basalt/no-ui-sdk-imports-in-apps", () => {
       source: literal("@ui-sdk/react/button"),
     });
     expect(reported).toHaveLength(1);
-    expect(reported[0].message).toContain("Direct @ui-sdk/react import in apps/");
+    expect(reported[0].message).toContain(
+      "Direct @ui-sdk/react import in apps/",
+    );
   });
 
   it("reports an export-from in the renderer", () => {
-    const reported = run("ExportNamedDeclaration", { source: literal("@ui-sdk/core") });
+    const reported = run("ExportNamedDeclaration", {
+      source: literal("@ui-sdk/core"),
+    });
     expect(reported).toHaveLength(1);
-    expect(reported[0].message).toContain("Direct @ui-sdk/core import in apps/");
+    expect(reported[0].message).toContain(
+      "Direct @ui-sdk/core import in apps/",
+    );
   });
 
   it("reports a dynamic import() in the renderer", () => {
-    const reported = run("ImportExpression", { source: literal("@ui-sdk/react") });
+    const reported = run("ImportExpression", {
+      source: literal("@ui-sdk/react"),
+    });
     expect(reported).toHaveLength(1);
-    expect(reported[0].message).toContain("Direct @ui-sdk/react import in apps/");
+    expect(reported[0].message).toContain(
+      "Direct @ui-sdk/react import in apps/",
+    );
   });
 
   it("reports a template-literal dynamic import() in the renderer", () => {
-    const reported = run("ImportExpression", { source: template("@ui-sdk/react") });
+    const reported = run("ImportExpression", {
+      source: template("@ui-sdk/react"),
+    });
     expect(reported).toHaveLength(1);
-    expect(reported[0].message).toContain("Direct @ui-sdk/react import in apps/");
+    expect(reported[0].message).toContain(
+      "Direct @ui-sdk/react import in apps/",
+    );
   });
 
   it("reports an interpolated template import() in the renderer", () => {
@@ -434,13 +457,18 @@ describe("basalt/no-ui-sdk-imports-in-apps", () => {
         type: "TemplateLiteral",
         expressions: [{ type: "Identifier", name: "x" }],
         quasis: [
-          { type: "TemplateElement", value: { cooked: "@ui-sdk/react/", raw: "@ui-sdk/react/" } },
+          {
+            type: "TemplateElement",
+            value: { cooked: "@ui-sdk/react/", raw: "@ui-sdk/react/" },
+          },
           { type: "TemplateElement", value: { cooked: "", raw: "" } },
         ],
       },
     });
     expect(reported).toHaveLength(1);
-    expect(reported[0].message).toContain("Direct @ui-sdk/react import in apps/");
+    expect(reported[0].message).toContain(
+      "Direct @ui-sdk/react import in apps/",
+    );
   });
 
   it("reports a bare @ui-sdk import in the renderer", () => {
@@ -450,7 +478,9 @@ describe("basalt/no-ui-sdk-imports-in-apps", () => {
   });
 
   it("ignores @ui-sdkfoo, a different package", () => {
-    const reported = run("ImportDeclaration", { source: literal("@ui-sdkfoo") });
+    const reported = run("ImportDeclaration", {
+      source: literal("@ui-sdkfoo"),
+    });
     expect(reported).toHaveLength(0);
   });
 
@@ -465,13 +495,19 @@ describe("basalt/no-ui-sdk-imports-in-apps", () => {
       arguments: [literal("@ui-sdk/react")],
     });
     expect(reported).toHaveLength(1);
-    expect(reported[0].message).toContain("Direct @ui-sdk/react import in apps/");
+    expect(reported[0].message).toContain(
+      "Direct @ui-sdk/react import in apps/",
+    );
   });
 
   it("reports a TS import type in the renderer", () => {
-    const reported = run("TSImportType", { parameter: literal("@ui-sdk/react") });
+    const reported = run("TSImportType", {
+      parameter: literal("@ui-sdk/react"),
+    });
     expect(reported).toHaveLength(1);
-    expect(reported[0].message).toContain("Direct @ui-sdk/react import in apps/");
+    expect(reported[0].message).toContain(
+      "Direct @ui-sdk/react import in apps/",
+    );
   });
 
   it("reports a legacy @base-ui import in the renderer", () => {
@@ -479,7 +515,9 @@ describe("basalt/no-ui-sdk-imports-in-apps", () => {
       source: literal("@base-ui/react/button"),
     });
     expect(reported).toHaveLength(1);
-    expect(reported[0].message).toContain("Direct @base-ui/react import in apps/");
+    expect(reported[0].message).toContain(
+      "Direct @base-ui/react import in apps/",
+    );
   });
 
   it("reports a @radix-ui import in the renderer", () => {
@@ -516,7 +554,9 @@ describe("basalt/no-ui-sdk-imports-in-apps", () => {
       "/home/user/Basalt/apps/desktop/src/main/boot.ts",
     );
     expect(reported).toHaveLength(1);
-    expect(reported[0].message).toContain("Direct @ui-sdk/react import in apps/");
+    expect(reported[0].message).toContain(
+      "Direct @ui-sdk/react import in apps/",
+    );
   });
 
   it("reports a @base-ui import in packages/ui outside the adapters", () => {
@@ -593,5 +633,198 @@ describe("basalt/no-ui-sdk-imports-in-apps", () => {
       source: literal("@workspace/ui/components/ui/button"),
     });
     expect(reported).toHaveLength(0);
+  });
+});
+
+describe("basalt/no-native-title-tooltip", () => {
+  const rule = plugin.rules["no-native-title-tooltip"];
+  const RENDERER =
+    "/home/user/Basalt/apps/desktop/src/renderer/features/notes/Note.tsx";
+
+  const jsxName = (name) =>
+    name.split(".").reduce(
+      (object, part) =>
+        object
+          ? {
+              type: "JSXMemberExpression",
+              object,
+              property: { type: "JSXIdentifier", name: part },
+            }
+          : { type: "JSXIdentifier", name: part },
+      undefined,
+    );
+  const attr = (name, value) => ({
+    type: "JSXAttribute",
+    name: { type: "JSXIdentifier", name },
+    value: value === undefined ? null : { type: "Literal", value },
+  });
+
+  const run = (element, attributes, filename = RENDERER) => {
+    const reported = [];
+    const context = {
+      filename,
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners.JSXOpeningElement?.({
+      type: "JSXOpeningElement",
+      name: jsxName(element),
+      attributes,
+    });
+    return reported;
+  };
+
+  it("reports a DOM button title", () => {
+    const reported = run("button", [attr("title", "Close")]);
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toBe(
+      "Native title= used as a tooltip on an interactive control. Use Tooltip " +
+        "from @workspace/ui/components/ui/tooltip (or ToolbarIconButton for " +
+        "icon-only controls) instead (CONVENTIONS §5, §7). Delete-only when " +
+        "aria-label already states the action. iframe title attributes and " +
+        "prop-drilling title props (DialogFrame/EmptyState/ViewHeader) are " +
+        "exempt.",
+    );
+  });
+
+  it("reports an Input adapter title", () => {
+    expect(run("Input", [attr("title", "Name")])).toHaveLength(1);
+  });
+
+  it("reports a literal role=tab", () => {
+    expect(
+      run("div", [attr("role", "tab"), attr("title", "Note")]),
+    ).toHaveLength(1);
+  });
+
+  it("reports an onClick div", () => {
+    expect(
+      run("div", [attr("onClick", undefined), attr("title", "Open")]),
+    ).toHaveLength(1);
+  });
+
+  it("reports an anchor title", () => {
+    expect(run("a", [attr("title", "Docs")])).toHaveLength(1);
+  });
+
+  it("reports a Switch.Root title", () => {
+    expect(run("Switch.Root", [attr("title", "Enabled")])).toHaveLength(1);
+  });
+
+  it("reports an onDoubleClick div", () => {
+    expect(
+      run("div", [attr("onDoubleClick", undefined), attr("title", "Edit")]),
+    ).toHaveLength(1);
+  });
+
+  it("exempts iframe titles", () => {
+    expect(run("iframe", [attr("title", "Embedded page")])).toHaveLength(0);
+  });
+
+  it("exempts prop-drilling title props", () => {
+    expect(run("DialogFrame", [attr("title", "Delete note")])).toHaveLength(0);
+  });
+
+  it("ignores a plain span title", () => {
+    expect(run("span", [attr("title", "Words")])).toHaveLength(0);
+  });
+
+  it("ignores role=img readouts", () => {
+    expect(
+      run("span", [attr("role", "img"), attr("title", "Dirty")]),
+    ).toHaveLength(0);
+  });
+
+  it("ignores test files", () => {
+    expect(
+      run(
+        "button",
+        [attr("title", "Close")],
+        "/home/user/Basalt/apps/desktop/src/renderer/features/notes/Note.test.tsx",
+      ),
+    ).toHaveLength(0);
+  });
+
+  it("ignores files outside the renderer and packages/ui", () => {
+    expect(
+      run(
+        "button",
+        [attr("title", "Close")],
+        "/home/user/Basalt/packages/editor/src/input/note.tsx",
+      ),
+    ).toHaveLength(0);
+  });
+});
+
+describe("basalt/no-raw-button-in-apps (packages/ui scope)", () => {
+  const rule = plugin.rules["no-raw-button-in-apps"];
+
+  const run = (filename, name = "button") => {
+    const reported = [];
+    const context = {
+      filename,
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners.JSXElement?.({
+      openingElement: {
+        type: "JSXOpeningElement",
+        name: { type: "JSXIdentifier", name },
+      },
+    });
+    return reported;
+  };
+
+  it("reports a raw button in a packages/ui component", () => {
+    const reported = run(
+      "/home/user/Basalt/packages/ui/src/components/lightbox/ImageLightbox.tsx",
+    );
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("packages/ui components");
+  });
+
+  it("exempts packages/ui adapter modules", () => {
+    expect(
+      run("/home/user/Basalt/packages/ui/src/components/ui/button.tsx"),
+    ).toHaveLength(0);
+  });
+
+  it("exempts test files", () => {
+    expect(
+      run(
+        "/home/user/Basalt/packages/ui/src/components/palette/PaletteVirtualList.test.tsx",
+      ),
+    ).toHaveLength(0);
+  });
+});
+
+describe("basalt/no-raw-input-in-apps (packages/ui scope)", () => {
+  const rule = plugin.rules["no-raw-input-in-apps"];
+
+  it("reports a raw input in a packages/ui component", () => {
+    const reported = [];
+    const context = {
+      filename:
+        "/home/user/Basalt/packages/ui/src/components/palette/PaletteShell.tsx",
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners.JSXElement?.({
+      openingElement: {
+        type: "JSXOpeningElement",
+        name: { type: "JSXIdentifier", name: "input" },
+        attributes: [],
+      },
+    });
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("packages/ui components");
+  });
+
+  it("exempts packages/ui adapter modules", () => {
+    const context = {
+      filename: "/home/user/Basalt/packages/ui/src/components/ui/input.tsx",
+      report: () => {},
+    };
+    expect(rule.create(context)).toEqual({});
   });
 });

@@ -34,8 +34,16 @@ const RIBBON_TOP: RibbonItemData[] = [
     icon: <Icon name="star" size={16} stroke={2} />,
     label: "Bookmarks",
   },
-  { id: "search", icon: <Icon name="search" size={16} stroke={2} />, label: "Search" },
-  { id: "graph", icon: <Icon name="sitemap" size={16} stroke={2} />, label: "Graph" },
+  {
+    id: "search",
+    icon: <Icon name="search" size={16} stroke={2} />,
+    label: "Search",
+  },
+  {
+    id: "graph",
+    icon: <Icon name="sitemap" size={16} stroke={2} />,
+    label: "Graph",
+  },
   {
     id: "canvas",
     icon: <Icon name="layout-board-split" size={16} stroke={2} />,
@@ -46,7 +54,11 @@ const RIBBON_TOP: RibbonItemData[] = [
     icon: <Icon name="calendar-event" size={16} stroke={2} />,
     label: "Calendar",
   },
-  { id: "draw", icon: <Icon name="pencil" size={16} stroke={2} />, label: "Drawing" },
+  {
+    id: "draw",
+    icon: <Icon name="pencil" size={16} stroke={2} />,
+    label: "Drawing",
+  },
 ];
 const RIBBON_BOTTOM: RibbonItemData[] = [
   {
@@ -64,20 +76,22 @@ const MiniCaptions: React.FC = () => (
       alignItems: "center",
     }}
   >
-    {[resolveIcon("minus")!, resolveIcon("square")!, resolveIcon("x")!].map((Glyph, index) => (
-      <div
-        key={index}
-        style={{
-          width: 42,
-          height: MINI_GEOMETRY.band,
-          display: "grid",
-          placeItems: "center",
-          color: "var(--sat-text-muted)",
-        }}
-      >
-        <Glyph size={11} />
-      </div>
-    ))}
+    {[resolveIcon("minus")!, resolveIcon("square")!, resolveIcon("x")!].map(
+      (Glyph, index) => (
+        <div
+          key={index}
+          style={{
+            width: 42,
+            height: MINI_GEOMETRY.band,
+            display: "grid",
+            placeItems: "center",
+            color: "var(--sat-text-muted)",
+          }}
+        >
+          <Glyph size={11} />
+        </div>
+      ),
+    )}
   </div>
 );
 
@@ -99,10 +113,16 @@ const MiniCaptions: React.FC = () => (
  * or the accessibility tree.
  */
 export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
-  ({ theme, isSelected = false, onClick, className = "", width = MINI_CARD_WIDTH }) => {
+  ({
+    theme,
+    isSelected = false,
+    onClick,
+    className = "",
+    width = MINI_CARD_WIDTH,
+  }) => {
     // Narrow windows must still fit the fan, so the card scales instead of
     // overflowing: zoom is the only knob, geometry stays the window's.
-    const zoom = (width / MINI_GEOMETRY.width) || BASE_ZOOM;
+    const zoom = width / MINI_GEOMETRY.width || BASE_ZOOM;
     return (
       <div
         data-theme={theme.id}
@@ -114,6 +134,7 @@ export const ThemePreviewCard: React.FC<ThemePreviewCardProps> = memo(
             : "border-[var(--sat-layout-border)] shadow-[0_10px_28px_-14px_rgba(0,0,0,0.6)] hover:border-[var(--sat-text-muted)]/40"
         } ${className}`}
       >
+        {/* eslint-disable-next-line basalt/no-raw-button-in-apps -- Hit-surface overlay: a transparent button over the miniature opens the theme picker */}
         <button
           type="button"
           aria-label={`${theme.label} theme preview`}

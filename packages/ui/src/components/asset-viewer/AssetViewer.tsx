@@ -73,6 +73,7 @@ export function AssetViewer({
     <div className="flex h-full w-full items-center justify-center overflow-auto bg-[var(--sat-surface-1)] p-4">
       {kind === "image" ? (
         onOpenLightbox ? (
+          // eslint-disable-next-line basalt/no-raw-button-in-apps -- Hit-surface: a display:contents button forwards the image's click without adding a wrapper box
           <button
             type="button"
             onClick={onOpenLightbox}

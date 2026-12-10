@@ -167,6 +167,7 @@ export function ImageLightbox({
       aria-label="Image Preview"
       className="basalt-no-drag-region fixed inset-0 m-0 z-50 flex h-full w-full max-h-none max-w-none flex-col items-center justify-between select-none border-0 p-0 bg-black/92 backdrop-blur-md outline-none animate-in fade-in duration-150"
     >
+      {/* eslint-disable-next-line basalt/no-raw-button-in-apps -- Modal backdrop: the inset-0 button dismisses the lightbox on any click outside the image */}
       <button
         type="button"
         tabIndex={-1}
