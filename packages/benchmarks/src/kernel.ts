@@ -246,7 +246,20 @@ async function runSurfaceSpec(
     );
   }
 
-  for (const tier of spec.tiers) {
+  let tiersToRun = spec.tiers;
+  if (opts.tierFilter && opts.tierFilter.length > 0) {
+    const requested = new Set<string>(opts.tierFilter);
+    const known = new Set(spec.tiers.map((t) => t.id));
+    const unknown = [...requested].filter((id) => !known.has(id));
+    if (unknown.length > 0) {
+      throw new Error(
+        `[benchmarks] unknown tierFilter id(s) for ${entry.id}: ${unknown.join(", ")}`,
+      );
+    }
+    tiersToRun = spec.tiers.filter((t) => requested.has(t.id));
+  }
+
+  for (const tier of tiersToRun) {
     emit({ event: "tier-start", tier: tier.id });
     const opened: OpenedResources = {
       paths: [],

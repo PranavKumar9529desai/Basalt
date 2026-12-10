@@ -138,4 +138,13 @@ export function registerBenchmarkEntries(): void {
       return folderBaseBenchSpec;
     },
   });
+
+  registerBenchmark({
+    id: "document-preview",
+    name: "Document preview",
+    load: async () => {
+      const { documentPreviewBenchSpec } = await import("./previewBench");
+      return documentPreviewBenchSpec;
+    },
+  });
 }

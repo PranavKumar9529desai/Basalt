@@ -188,6 +188,8 @@ export interface RunOptions {
   trace?: BenchTraceHandle;
   /** Set false to leave trace lifecycle to the caller. Defaults to true. */
   manageTrace?: boolean;
+  /** Optional list of tier ids to run; when provided and non-empty, unknown ids throw. */
+  tierFilter?: readonly string[];
 }
 
 export interface SurfaceRun {

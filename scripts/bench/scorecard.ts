@@ -326,12 +326,121 @@ export function checkScorecard(path: string): void {
 }
 
 interface Cli {
+  surface: "editor-isolation" | "document-preview";
   runs: string[];
   baselineTier: string;
   probeTier: string;
   label: string;
   out: string;
   check: string | null;
+}
+
+export interface DocumentPreviewPhaseStats {
+  meanMs: number;
+  p95Ms: number;
+}
+
+export interface DocumentPreviewScorecard {
+  version: 1;
+  surface: "document-preview";
+  label: string;
+  runs: string[];
+  observations: { report: string; sha256: string }[];
+  tiers: Record<string, Record<string, DocumentPreviewPhaseStats>>;
+}
+
+function parseDocumentPreviewReport(
+  reportPath: string,
+): Record<string, Record<string, DocumentPreviewPhaseStats>> {
+  const text = readFileSync(reportPath, "utf8");
+  const tiers: Record<string, Record<string, DocumentPreviewPhaseStats>> = {};
+  let currentTier: string | null = null;
+  for (const line of text.split(/\r?\n/)) {
+    const tierMatch = /^#{2,3}\s+(?:Tier:\s*)?([a-z0-9_-]+)/i.exec(line.trim());
+    if (tierMatch?.[1]) {
+      currentTier = tierMatch[1];
+      tiers[currentTier] ??= {};
+      continue;
+    }
+    if (!currentTier) continue;
+    const phaseMatch =
+      /\b(open-cold|open-warm|scroll-sweep-forward|scroll-sweep-backward|search-switch-cached|search-switch-uncached)\b.*?([\d.]+)\s*ms.*?([\d.]+)\s*ms/i.exec(
+        line,
+      );
+    if (phaseMatch?.[1] && phaseMatch[2] && phaseMatch[3]) {
+      tiers[currentTier][phaseMatch[1]] = {
+        meanMs: Number(phaseMatch[2]),
+        p95Ms: Number(phaseMatch[3]),
+      };
+    }
+  }
+  return tiers;
+}
+
+export function buildDocumentPreviewScorecard(opts: {
+  runs: string[];
+  label: string;
+}): DocumentPreviewScorecard {
+  if (opts.runs.length === 0) {
+    throw new Error("at least one --run folder is required");
+  }
+  const observations: { report: string; sha256: string }[] = [];
+  const acc: Record<string, Record<string, { mean: number[]; p95: number[] }>> = {};
+  for (const runDir of opts.runs) {
+    const reportPath = resolve(runDir, "basalt-reports", "bench-document-preview.md");
+    const bytes = readFileSync(reportPath);
+    observations.push({
+      report: reportPath,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+    });
+    const parsed = parseDocumentPreviewReport(reportPath);
+    for (const [tier, phases] of Object.entries(parsed)) {
+      acc[tier] ??= {};
+      for (const [phase, stats] of Object.entries(phases)) {
+        acc[tier][phase] ??= { mean: [], p95: [] };
+        acc[tier][phase].mean.push(stats.meanMs);
+        acc[tier][phase].p95.push(stats.p95Ms);
+      }
+    }
+  }
+  const tiers: Record<string, Record<string, DocumentPreviewPhaseStats>> = {};
+  for (const [tier, phases] of Object.entries(acc)) {
+    tiers[tier] = {};
+    for (const [phase, vals] of Object.entries(phases)) {
+      const avg = (xs: number[]) =>
+        Math.round((xs.reduce((a, b) => a + b, 0) / xs.length) * 100) / 100;
+      tiers[tier][phase] = { meanMs: avg(vals.mean), p95Ms: avg(vals.p95) };
+    }
+  }
+  return {
+    version: 1,
+    surface: "document-preview",
+    label: opts.label,
+    runs: opts.runs,
+    observations,
+    tiers,
+  };
+}
+
+export function formatDocumentPreviewScorecardMd(sc: DocumentPreviewScorecard): string {
+  const lines = [
+    `# Scorecard: ${sc.label}`,
+    "",
+    `- surface: document-preview`,
+    `- runs: ${sc.runs.length}`,
+    "",
+    "| Tier | Phase | Mean (ms) | P95 (ms) |",
+    "| --- | --- | ---: | ---: |",
+  ];
+  for (const [tier, phases] of Object.entries(sc.tiers)) {
+    for (const [phase, stats] of Object.entries(phases)) {
+      lines.push(
+        `| ${tier} | ${phase} | ${stats.meanMs.toFixed(2)} | ${stats.p95Ms.toFixed(2)} |`,
+      );
+    }
+  }
+  lines.push("");
+  return lines.join("\n");
 }
 
 function parseCli(argv: string[]): Cli {
@@ -349,7 +458,12 @@ function parseCli(argv: string[]): Cli {
     }
   }
   const label = (get("label") ?? "falsification-probe").replace(/[^a-z0-9_.-]+/gi, "-");
+  const surfaceRaw = get("surface") ?? "editor-isolation";
+  if (surfaceRaw !== "editor-isolation" && surfaceRaw !== "document-preview") {
+    throw new Error(`unknown --surface: ${surfaceRaw}`);
+  }
   return {
+    surface: surfaceRaw,
     runs,
     baselineTier: get("baseline-tier") ?? "",
     probeTier: get("probe-tier") ?? "",
@@ -365,6 +479,15 @@ if (import.meta.main) {
     if (cli.check) {
       checkScorecard(cli.check);
       console.log(`[scorecard] ${cli.check} matches the archived report bytes`);
+    } else if (cli.surface === "document-preview") {
+      const scorecard = buildDocumentPreviewScorecard({
+        runs: cli.runs,
+        label: cli.label,
+      });
+      mkdirSync(cli.out, { recursive: true });
+      writeFileSync(join(cli.out, "scorecard.json"), `${JSON.stringify(scorecard, null, 2)}\n`);
+      writeFileSync(join(cli.out, "scorecard.md"), formatDocumentPreviewScorecardMd(scorecard));
+      console.log(`[scorecard] document-preview: ${join(cli.out, "scorecard.json")}`);
     } else {
       if (!cli.baselineTier || !cli.probeTier) {
         throw new Error("--baseline-tier and --probe-tier are required");
