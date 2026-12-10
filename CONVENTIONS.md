@@ -115,7 +115,7 @@ Decision tree: local UI state → `useState`; shared UI state → Zustand; serve
 
 `Button`, `Input`, `Dialog`, `ScrollArea`, `Separator`, `Tooltip`, `ContextMenu`, `Command`, etc. from `packages/ui/src/components/ui/`.
 
-- 🚫 Never import `@base-ui/react/*` from `apps/`. If a wrapper is missing (e.g. `switch`, `slider`), add it to `packages/ui/src/components/ui/` first, then consume it.
+- 🚫 Never import `@base-ui/react/*` or `@ui-sdk/*` from `apps/` — vendor imports live only in `packages/ui/src/components/ui/` adapters (lint-enforced); the `basalt-ui` skill is the seam map. If a wrapper is missing (e.g. `switch`, `slider`), add it to `packages/ui/src/components/ui/` first, then consume it.
 - 🚫 Never hand-roll a dialog, modal, context menu, or dropdown where a primitive exists. Modal chrome means `Dialog`; context menus mean `ContextMenu`.
 - 🚫 No `title=` tooltips on interactive controls — use `Tooltip` (`TooltipProvider` is mounted in `routes/__root.tsx`).
 - ✅ Raw elements allowed: modal backdrop buttons (`aria-hidden`, `tabIndex={-1}`), the `SplitPane` sash, `<input type="date">`, and editor chrome (`InlineTitle`, `ScrollContainer`, `StatusLine`).

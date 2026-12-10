@@ -91,6 +91,56 @@ import { Button } from "@workspace/ui/components/ui/button";
 <button className="px-4 py-2 bg-[var(--sat-accent-primary)] rounded">Save</button>
 ```
 
+## UI SDK primitives
+
+Adapters in `packages/ui/src/components/ui/` wrap `@ui-sdk/react` (pinned in
+the root catalog) and bake in `--sat-*` tokens; callers import the adapter,
+never `@ui-sdk/*` — lint enforces the seam. The version-matched docs ship in
+the package: `node_modules/@ui-sdk/react/docs/llms.txt` is the index, then
+`docs/components/<name>.md` per component. Read the page before using an unseen
+prop; never read `dist/`. Full seam map and cheat-sheet: the `basalt-ui` skill;
+upstream guidance is vendored at `.agents/skills/ui-sdk/`.
+
+```tsx
+// ✅ adapter absorbs the vendor idiom (single value is T | null, placeholder
+//    on the root); the feature sees only its own empty state
+<Select placeholder="Unassigned" value={assignee ?? null} onValueChange={setAssignee}>
+  <SelectTrigger><SelectValue /></SelectTrigger>
+  <SelectContent>{people.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent>
+</Select>
+
+// ✅ slider array value stays inside the adapter; callers keep a scalar
+// ✅ menu: onAction on the root gets the item value; the adapter preserves
+//    the item-level onSelect wrapper surface callers already use
+<Menu onAction={(value) => run(String(value))}>
+  <MenuTrigger>Actions</MenuTrigger>
+  <MenuContent><MenuItem value="rename" onSelect={rename}>Rename</MenuItem></MenuContent>
+</Menu>
+
+// ✅ checkbox indeterminate is a string state, styled via data-indeterminate
+<Checkbox checked="indeterminate" onCheckedChange={toggleAll} aria-label="Select all" />
+
+// ✅ calendar values are ISO strings; "today" comes from todayDate()
+import { todayDate } from "@ui-sdk/core/date";
+<Calendar value={due} onValueChange={setDue} min={todayDate()} />
+```
+
+Silent failures (no error, wrong behavior):
+
+- `@import "@ui-sdk/core/layer.css"` missing or below Tailwind in the global
+  stylesheet — vendor defaults override adapter styles.
+- Bare `data-selected:` instead of `data-[selected]:` — Tailwind generates
+  nothing. Boolean attrs (`data-open`, `data-checked`) are fine bare.
+- `side="inline-start"` — accepted upstream, wrong here; use `start`/`end`.
+- Importing `Portal`/`Positioner` parts or mounting a provider (`TooltipProvider`
+  and kin) — ui-sdk has neither; popups render in place in the top layer.
+- `nativeButton` on `render` — a Base UI prop; ui-sdk ignores it silently. Use
+  `render` (element or `(props, state) => node`) alone.
+- Scalar slider value, non-root select `placeholder`, boolean checkbox
+  "indeterminate", `Date` calendar values — each compiles or renders and lies.
+- `z-50` / `overflow` fixes around a popup — popups are top-layer and in-place;
+  a clipped popup means a wrapping clickable ancestor is the bug.
+
 ### Typography roles (measured, not aspirational)
 
 | role               | size | tracking | used today                                                   |

@@ -130,6 +130,8 @@ Navigation is state-driven; exactly one route (`/`). 🚫 Never add a route for 
 ## 12. Local skills
 
 - `basalt-agent-tools` — inspect or drive the running app over the agent tool layer.
+- `basalt-ui` — build/change `packages/ui` controls or consume its primitives (UI SDK seam, cheat-sheet, verification).
+- `ui-sdk` — vendored upstream skill (vercel-labs/ui, matches the 0.1.0-beta.24 pin); do not edit, re-vendor on bump.
 
 ## 13. Delegated implementer finish contract
 
