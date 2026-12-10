@@ -1,14 +1,16 @@
 /* eslint-disable jsx-a11y/prefer-tag-over-role -- virtualized grid rows/cells are CSS-positioned divs; native table elements cannot host sticky/drag/virtualized geometry */
 import { useCallback, useMemo, useRef } from "react";
-import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
+import type { MouseEvent as ReactMouseEvent } from "react";
 import type { Virtualizer } from "@tanstack/react-virtual";
 import { Icon } from "@workspace/ui/components/icons";
+import { sashBorder } from "@workspace/ui/components/sash";
 import { reorderIds } from "@workspace/ui/components/searchable-picker";
 import { UnstyledButton } from "@workspace/ui/components/ui/button";
 import { useListReflow } from "@workspace/ui/lib/useListReflow";
 import { cn } from "@workspace/ui/lib/utils";
 import type { CellCoord } from "../hooks/useBaseTableKeyboard";
 import { useColumnDrag } from "../hooks/useColumnDrag";
+import { ColumnResizeSash } from "./ColumnResizeSash";
 import { ColumnDragGhost } from "./ColumnDragGhost";
 import type { PropertyEditorActions } from "../hooks/usePropertyEditor";
 import { orderColumnsByIds } from "../lib/columnDrag";
@@ -151,38 +153,21 @@ export function TableBody({
   const range = normalizeCellRange(anchorCell, focusCell);
   const selectedPathSet = new Set(selectedPaths);
 
-  const handleResizePointerDown = (
-    columnId: string,
-    event: ReactPointerEvent<HTMLDivElement>,
-  ) => {
-    if (!onResizeColumn) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const startX = event.clientX;
-    const headerEl = headerRefs.current[columnId];
-    const startWidth = headerEl?.getBoundingClientRect().width ?? 160;
-    let latestWidth = startWidth;
-
-    const onMove = (moveEvent: PointerEvent) => {
-      latestWidth = Math.max(80, Math.round(startWidth + (moveEvent.clientX - startX)));
-      onResizeColumn(columnId, latestWidth);
-    };
-    const onUp = () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      onResizeColumn(columnId, latestWidth);
-    };
-
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-  };
+  const getColumnStartWidth = useCallback(
+    (columnId: string) =>
+      headerRefs.current[columnId]?.getBoundingClientRect().width ?? 160,
+    [],
+  );
 
   return (
     <>
     <div ref={rootRef} className="relative min-w-full w-max">
       <div
         role="rowgroup"
-        className="sticky top-0 z-10 grid border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] sat-type-compact font-medium text-[var(--sat-text-secondary)]"
+        className={cn(
+          "sticky top-0 z-10 grid bg-[var(--sat-surface-2)] sat-type-compact font-medium text-[var(--sat-text-secondary)]",
+          sashBorder("bottom"),
+        )}
         style={{ gridTemplateColumns, columnGap: 0 }}
       >
         {insertionLeft !== null && (
@@ -207,7 +192,10 @@ export function TableBody({
                 if (el) columnDrag.onHeaderPointerDown(column.id, event, el);
               }}
               className={cn(
-                "group/col relative flex min-w-0 items-center border-r border-[var(--sat-layout-border)]/40 last:border-r-0",
+                "group/col relative flex min-w-0 items-center",
+                // With a resize handler the interactive sash paints this
+                // edge; without one the static sash border does.
+                !onResizeColumn && sashBorder("end"),
                 columnDrag.draggingId === column.id && "opacity-40",
               )}
             >
@@ -245,12 +233,11 @@ export function TableBody({
                 <div className="truncate px-3 py-2">{displayLabel}</div>
               )}
               {onResizeColumn && (
-                <div
-                  role="separator"
-                  aria-orientation="vertical"
-                  aria-label={`Resize ${column.name}`}
-                  onPointerDown={(event) => handleResizePointerDown(column.id, event)}
-                  className="absolute right-0 top-0 h-full w-1.5 cursor-col-resize opacity-0 transition-opacity hover:bg-[var(--sat-accent-fill)] hover:opacity-100"
+                <ColumnResizeSash
+                  columnId={column.id}
+                  label={column.name}
+                  getStartWidth={() => getColumnStartWidth(column.id)}
+                  onResize={onResizeColumn}
                 />
               )}
             </div>
@@ -281,7 +268,10 @@ export function TableBody({
                   const rowId = event.dataTransfer.getData("text/basalt-row-path");
                   if (rowId) onDropToGroup(rowId, groupDropValue(item.group));
                 }}
-                className="absolute left-0 top-0 flex w-full items-center gap-2 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] px-3 sat-type-label text-[var(--sat-text-primary)]"
+                className={cn(
+                  "absolute left-0 top-0 flex w-full items-center gap-2 bg-[var(--sat-surface-3)] px-3 sat-type-label text-[var(--sat-text-primary)]",
+                  sashBorder("bottom"),
+                )}
                 style={style}
               >
                 <span className="truncate">{item.group.label || "(Empty)"}</span>
@@ -307,7 +297,8 @@ export function TableBody({
                 event.dataTransfer.effectAllowed = "move";
               }}
               className={cn(
-                "absolute left-0 top-0 grid w-full items-center border-b border-[var(--sat-layout-border)]/50 sat-type-compact text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]/60",
+                "absolute left-0 top-0 grid w-full items-center sat-type-compact text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]/60",
+                sashBorder("bottom"),
                 isRowSelected && "bg-[var(--sat-accent-fill)]/15",
               )}
               style={{ ...style, gridTemplateColumns, columnGap: 0, padding: 0 }}
@@ -348,7 +339,8 @@ export function TableBody({
                     data-cell={column.id}
                     data-selected={inRange ? "true" : undefined}
                     className={cn(
-                      "group/cell flex h-full min-w-0 items-center overflow-hidden border-r border-[var(--sat-layout-border)]/30 px-3 last:border-r-0",
+                      "group/cell flex h-full min-w-0 items-center overflow-hidden px-3",
+                      sashBorder("end"),
                       columnDrag.draggingId === column.id && "opacity-40",
                       // File name is context, not identity, when it is not
                       // the leading column (task rows).

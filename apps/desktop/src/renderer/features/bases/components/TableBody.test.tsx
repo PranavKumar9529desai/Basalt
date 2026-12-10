@@ -48,6 +48,65 @@ describe("TableBody column alignment and interactions", () => {
     expect(row.style.padding).toBe("0px");
   });
 
+  it("paints every column and row boundary from the shared sash, never layout-border opacity", () => {
+    const columns: BaseResult["columns"] = [
+      { id: "file.name", name: "File name", kind: "text", editable: false },
+      { id: "status", name: "Status", kind: "text", editable: true },
+    ];
+    const virtualizer = {
+      getVirtualItems: () => [{ index: 0, size: 28, start: 0, key: 0 }],
+      getTotalSize: () => 28,
+    };
+    const { container } = render(
+      <TableBody
+        items={[{ kind: "row", key: "row-0", row: { path: "a.md", cells: {}, group: null } }]}
+        virtualizer={virtualizer as never}
+        columns={columns}
+        gridTemplateColumns="180px 140px"
+        onRowClick={() => {}}
+      />,
+    );
+
+    // Header cells (2) + body cells (2) carry the static sash end border;
+    // the header bar and the row carry the sash bottom border.
+    expect(container.querySelectorAll(".sat-sash-border-end")).toHaveLength(4);
+    expect(container.querySelectorAll(".sat-sash-border-bottom")).toHaveLength(2);
+    expect(container.querySelectorAll('[class*="sat-layout-border"]')).toHaveLength(0);
+  });
+
+  it("resizes a column in 10px keyboard steps through the sash separator", () => {
+    const onResizeColumn = vi.fn();
+    const columns: BaseResult["columns"] = [
+      { id: "file.name", name: "File name", kind: "text", editable: false },
+      { id: "status", name: "Status", kind: "text", editable: true },
+    ];
+    const virtualizer = {
+      getVirtualItems: () => [{ index: 0, size: 28, start: 0, key: 0 }],
+      getTotalSize: () => 28,
+    };
+    const { container } = render(
+      <TableBody
+        items={[{ kind: "row", key: "row-0", row: { path: "a.md", cells: {}, group: null } }]}
+        virtualizer={virtualizer as never}
+        columns={columns}
+        gridTemplateColumns="200px 140px"
+        onRowClick={() => {}}
+        onResizeColumn={onResizeColumn}
+      />,
+    );
+
+    const headerCell = container.querySelector('[data-reflow-key="file.name"]') as HTMLElement;
+    headerCell.getBoundingClientRect = () =>
+      ({ width: 200, height: 28, left: 0, top: 0, right: 200, bottom: 28, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+    const sash = screen.getByRole("separator", { name: "Resize File name" });
+    sash.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    expect(onResizeColumn).toHaveBeenCalledWith("file.name", 210);
+    sash.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowLeft", shiftKey: true, bubbles: true }),
+    );
+    expect(onResizeColumn).toHaveBeenCalledWith("file.name", 150);
+  });
+
   it("opens note on clickable file.name link and sorts on column header click", () => {
     const onOpenPath = vi.fn();
     const onSortColumn = vi.fn();
