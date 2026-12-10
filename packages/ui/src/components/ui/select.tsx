@@ -15,7 +15,7 @@ import {
   type PopupAlign,
   type PopupAnchor,
   type PopupSide,
-} from "./popup-surface";
+} from "./popup-placement";
 
 /** One select choice as callers describe it; the adapter converts per item. */
 export interface SelectItemData {

@@ -72,7 +72,8 @@ atoms (`input-clear-button.tsx`, `spinner.tsx`) are marked below.
 | `input.tsx`         | `Input`                                                                                                                                                                                      |
 | `label.tsx`         | `Label`                                                                                                                                                                                      |
 | `popover.tsx`       | `Popover` + trigger/content/description/header/title                                                                                                                                         |
-| `popup-surface.tsx` | `PopupSurface`, `resolvePopupPlacement`, `resolveMenuPlacement`, `resolveSelectPlacement`, `popupSurfaceClassName` — internal placement resolvers shared by the popup adapters |
+| `popup-placement.ts` | `POPUP_PLACEMENT_DEFAULTS`, `resolvePopupPlacement`, `resolveMenuPlacement`, `resolveSelectPlacement`, `popupSurfaceClassName` (+ placement types) — pure placement resolvers shared by the popup adapters; no vendor imports |
+| `popup-surface.tsx` | `PopupSurface` — internal popover surface using the placement resolvers |
 | `scroll-area.tsx`   | `ScrollArea` (+ `ScrollAreaProps`), `ScrollBar`                                                                                                                                              |
 | `search-input.tsx`  | `SearchInput` (+ `SearchInputProps`) — custom search field with built-in clear affordance                                                                                                  |
 | `select.tsx`        | `Select` (+ `SelectItemData`), `SelectTrigger`, `SelectValue`, `SelectContent`, `SelectItem`, `SelectItemText`, `SelectItemIndicator` |
