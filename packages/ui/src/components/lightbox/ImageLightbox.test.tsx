@@ -1,5 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act } from "react";
+
+// jsdom has no popover layer or Web Animations; the themed tooltip opens into
+// one when a trigger is hovered, so the probe below needs the same stubs the
+// tooltip suite uses.
+HTMLElement.prototype.showPopover = function () {};
+HTMLElement.prototype.hidePopover = function () {};
+Element.prototype.getAnimations = () => [];
+Element.prototype.checkVisibility = () => true;
 import { ImageLightbox } from "./ImageLightbox";
 import type { LightboxImage } from "./types";
 
@@ -69,6 +78,52 @@ describe("ImageLightbox", () => {
     expect(
       screen.getByRole("dialog").classList.contains("basalt-no-drag-region"),
     ).toBe(true);
+  });
+
+  it("shows the themed tooltip and no native title on toolbar buttons", () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <ImageLightbox
+          open={true}
+          items={ITEMS}
+          activeIndex={0}
+          onIndexChange={vi.fn()}
+          onClose={vi.fn()}
+          onCopyImage={vi.fn()}
+          onOpenSystem={vi.fn()}
+        />,
+      );
+
+      const labels = [
+        "Zoom out (-)",
+        "Zoom in (+)",
+        "Reset zoom (0)",
+        "Copy image",
+        "Open in default app",
+        "Previous image (Left Arrow)",
+        "Next image (Right Arrow)",
+        "Close (Escape)",
+      ];
+      for (const label of labels) {
+        expect(
+          screen.getByRole("button", { name: label }).hasAttribute("title"),
+        ).toBe(false);
+      }
+
+      const zoomIn = screen.getByRole("button", { name: "Zoom in (+)" });
+
+      fireEvent.pointerEnter(zoomIn);
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+
+      const tip = screen.getByRole("tooltip");
+      expect(tip.textContent).toContain("Zoom in (+)");
+      expect(tip.className).toContain("sat-type-body");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("calls onClose when Escape is pressed", () => {
