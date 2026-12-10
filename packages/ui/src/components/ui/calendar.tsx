@@ -11,6 +11,7 @@ import {
 import { Icon } from "@workspace/ui/components/icons";
 import { cn } from "@workspace/ui/lib/utils";
 import type * as React from "react";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
 
 export type CalendarMode = "single" | "multiple" | "range";
 
@@ -317,16 +318,25 @@ function Calendar({
                         )}
                       >
                         {onWeekSelect ? (
-                          <button
-                            type="button"
-                            aria-label={`Open weekly note (W${weekNumber})`}
-                            onClick={() =>
-                              onWeekSelect(first.date, weekNumber)
-                            }
-                            className="flex h-(--cell-size) w-full items-center justify-center sat-type-micro text-[var(--sat-text-muted)] opacity-60 transition-opacity hover:text-[var(--sat-text-primary)] hover:opacity-100 focus-visible:ring-[3px] focus-visible:ring-[var(--sat-control-focus-ring)]/50 focus-visible:outline-none"
-                          >
-                            W{weekNumber}
-                          </button>
+                          <Tooltip>
+                            <TooltipTrigger
+                              render={
+                                <button
+                                  type="button"
+                                  aria-label={`Open weekly note (W${weekNumber})`}
+                                  onClick={() =>
+                                    onWeekSelect(first.date, weekNumber)
+                                  }
+                                  className="flex h-(--cell-size) w-full items-center justify-center sat-type-micro text-[var(--sat-text-muted)] opacity-60 transition-opacity hover:text-[var(--sat-text-primary)] hover:opacity-100 focus-visible:ring-[3px] focus-visible:ring-[var(--sat-control-focus-ring)]/50 focus-visible:outline-none"
+                                >
+                                  W{weekNumber}
+                                </button>
+                              }
+                            />
+                            <TooltipContent>
+                              {`Open weekly note (W${weekNumber})`}
+                            </TooltipContent>
+                          </Tooltip>
                         ) : (
                           `W${weekNumber}`
                         )}

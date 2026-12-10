@@ -492,6 +492,63 @@ describe("basalt/no-ui-sdk-imports-in-apps", () => {
     );
   });
 
+  it("reports a react-day-picker import in the renderer", () => {
+    const reported = run("ImportDeclaration", {
+      source: literal("react-day-picker"),
+    });
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain(
+      "Direct react-day-picker import in apps/",
+    );
+  });
+
+  it("reports a react-day-picker subpath import in the renderer", () => {
+    const reported = run("ImportDeclaration", {
+      source: literal("react-day-picker/day-picker"),
+    });
+    expect(reported).toHaveLength(1);
+  });
+
+  it("reports a direct primitive import anywhere under apps/desktop/src", () => {
+    const reported = run(
+      "ImportDeclaration",
+      { source: literal("@ui-sdk/react") },
+      "/home/user/Basalt/apps/desktop/src/main/boot.ts",
+    );
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("Direct @ui-sdk/react import in apps/");
+  });
+
+  it("reports a @base-ui import in packages/ui outside the adapters", () => {
+    const reported = run(
+      "ImportDeclaration",
+      { source: literal("@base-ui/react/button") },
+      "/home/user/Basalt/packages/ui/src/lib/utils.ts",
+    );
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain(
+      "Direct @base-ui/react import in packages/ui outside the adapters.",
+    );
+  });
+
+  it("reports a @radix-ui import in packages/ui outside the adapters", () => {
+    const reported = run(
+      "ImportDeclaration",
+      { source: literal("@radix-ui/react-tabs") },
+      "/home/user/Basalt/packages/ui/src/components/brand/Brand.tsx",
+    );
+    expect(reported).toHaveLength(1);
+  });
+
+  it("reports a react-day-picker import in packages/ui outside the adapters", () => {
+    const reported = run(
+      "ImportDeclaration",
+      { source: literal("react-day-picker") },
+      "/home/user/Basalt/packages/ui/src/lib/utils.ts",
+    );
+    expect(reported).toHaveLength(1);
+  });
+
   it("reports a @ui-sdk import in packages/ui outside the adapters", () => {
     const reported = run(
       "ImportDeclaration",

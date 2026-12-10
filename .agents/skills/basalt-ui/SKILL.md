@@ -55,10 +55,14 @@ installed copy.
 
 ## Cheat-sheet (silent failures live here)
 
-- **`@layer` first.** `@import "@ui-sdk/core/layer.css";` goes at the top of the
-  global stylesheet, above Tailwind: its layer is declared first, so our
-  utilities and unlayered adapter styles win over vendor defaults. Importing it
-  late (or not at all) makes vendor styles override ours with no error.
+- **`@layer ui-sdk;` first.** Basalt's global stylesheet (`App.css`) opens with
+  the bare declaration `@layer ui-sdk;`, above the Tailwind import — that is
+  the form in use, not an `@import "@ui-sdk/core/layer.css"`. First position
+  matters because layer order is fixed where a layer is first declared: the
+  bare declaration claims the lowest-priority slot for `ui-sdk`, so Tailwind
+  utilities and unlayered adapter styles win over vendor defaults. Moving the
+  declaration below Tailwind (or dropping it) makes vendor styles override
+  ours with no error.
 - **Bracket form for valued attributes.** Tailwind arbitrary variants need the
   bracket form: `data-[selected]:…`, `data-[state=open]:…`. The bare form
   (`data-selected:`) generates nothing and fails silently. Boolean state
@@ -74,7 +78,9 @@ installed copy.
   (element or `(props, state) => node`). ui-sdk has no `nativeButton` prop — that
   is a Base UI-ism; passing it is silently ignored.
 - **Slider values are arrays.** `value`/`onValueChange` carry `number[]` even for
-  one thumb. The adapter absorbs this; callers keep the scalar surface.
+  one thumb; the adapter surface is array-native, so a single-thumb caller
+  passes `[value]` and reads `[next]` (see `SettingSlider`, which converts to
+  its scalar prop at its own seam).
 - **Select placeholder goes on the root**, and a single select's value is
   `T | null` (`null` = nothing selected / cleared). Absorb the null at the seam:
   expose the caller's empty state outward, never leak `null` into feature state.
@@ -82,14 +88,16 @@ installed copy.
   or controlled `checked="indeterminate"`, plus `data-indeterminate` styling. It
   is not a boolean and not `aria-checked` alone.
 - **Calendar values are ISO strings** (`"2026-12-10"`), never `Date` objects.
-  Seed "today" with `todayDate()` from `@ui-sdk/core/date`.
+  The calendar adapter has no today helper and no vendor `todayDate` reaches
+  callers: pass today's ISO string via the adapter's `today` prop, or omit it
+  and the adapter defaults to the browser's today.
 - **Popups render in place.** No `z-50`, no `overflow`/`position` fixes, no
   portal wrappers. If a popup is clipped, the ancestor is the bug (a clickable
   card/link wrapping the trigger also steals its clicks — keep popups outside).
-- **Menu actions: `onAction` on the root** receives the item `value`. The adapter
-  keeps the existing item-level `onSelect` wrapper surface for callers; internally
-  it forwards to the root handler. Async `onAction`/`onSelect` keeps the item
-  pending (`data-pending`) until the promise settles.
+- **Menu actions: item-level `onSelect` on the wrapper surface.** Callers use
+  `DropdownMenuItem`/`ContextMenuItem` with `onSelect` (or `onClick`); the
+  vendor root `onAction` stays inside the adapter and is not exposed. Async
+  `onSelect` keeps the item pending (`data-pending`) until the promise settles.
 
 ## Performance rules (same as always, now with teeth)
 

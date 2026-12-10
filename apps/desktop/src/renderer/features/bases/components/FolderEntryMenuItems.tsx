@@ -99,7 +99,7 @@ export function FolderEntryMenuItems({
 
       {moveTargets.length > 0 && onMoveToFolder && (
         <DropdownMenuItem
-          closeOnClick={false}
+          closeOnSelect={false}
           onClick={() => setMoveViewOpen(true)}
         >
           <Icon name="folder" size={14} />

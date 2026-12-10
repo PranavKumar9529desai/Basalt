@@ -70,6 +70,7 @@ export function ToolbarIconButton({
       variant={variant}
       size={size}
       disabled={disabled}
+      focusableWhenDisabled={disabled ? true : undefined}
       aria-label={ariaLabel ?? label}
       onClick={onClick}
       className={cn(

@@ -88,6 +88,7 @@ export function SettingSpellcheckLanguages({
       <PopoverContent align="end" className="w-[240px] p-2">
         <Input
           value={filter}
+          aria-label="Filter spellcheck languages"
           onChange={(e) => setFilter(e.target.value)}
           placeholder="Filter languages..."
           spellCheck={false}

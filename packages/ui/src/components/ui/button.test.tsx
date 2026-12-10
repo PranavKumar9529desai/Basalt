@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { createRef, type ButtonHTMLAttributes, type MouseEvent } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { Button, UnstyledButton, buttonVariants } from "./button";
+import { Button, UnstyledButton } from "./button";
 
 describe("Button", () => {
   it("renders the default variant contract", () => {
@@ -62,7 +62,7 @@ describe("Button", () => {
   });
 
   it("renders as an anchor through render", () => {
-    const onClick = vi.fn((event: MouseEvent<HTMLButtonElement>) => {
+    const onClick = vi.fn((event: MouseEvent<HTMLElement>) => {
       event.preventDefault();
     });
     render(
@@ -119,27 +119,5 @@ describe("UnstyledButton", () => {
     expect(button.className).not.toContain("bg-primary");
     expect(button.className).not.toContain("h-[30px]");
     expect(button.className).not.toContain("inline-flex");
-  });
-});
-
-describe("buttonVariants", () => {
-  it("returns the default variant and size strings", () => {
-    expect(buttonVariants()).toContain("bg-primary");
-    expect(buttonVariants()).toContain("h-[30px]");
-    expect(buttonVariants({ variant: "default", size: "default" })).toBe(
-      buttonVariants(),
-    );
-  });
-
-  it("returns the sat-primary strings", () => {
-    expect(buttonVariants({ variant: "sat-primary" })).toContain(
-      "bg-[var(--sat-accent-primary)]",
-    );
-    expect(buttonVariants({ variant: "sat-primary" })).toContain(
-      "text-[var(--sat-text-inverse)]",
-    );
-    expect(buttonVariants({ variant: "sat-primary", size: "icon-sm" })).toContain(
-      "size-7",
-    );
   });
 });

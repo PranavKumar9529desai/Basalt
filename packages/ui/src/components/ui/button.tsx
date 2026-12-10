@@ -56,8 +56,12 @@ type PartRender<State> =
   | React.ReactElement
   | ((props: Record<string, unknown>, state: State) => React.ReactElement);
 
-type ButtonNativeProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
+type ButtonNativeProps = Omit<
+  React.ButtonHTMLAttributes<HTMLButtonElement>,
+  "onClick"
+> & {
   ref?: React.Ref<HTMLButtonElement>;
+  onClick?: (event: React.MouseEvent<HTMLElement>) => void;
   render?: PartRender<ButtonStateProps>;
   focusableWhenDisabled?: boolean;
   pendingAnnouncement?: string;

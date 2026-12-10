@@ -8,9 +8,10 @@
  *
  * The registry answers, `app_state` and `ui_state` respond, and one overlay
  * (the Quick Switcher) opens through its catalog tool and is reported back
- * by `ui_state`. Later tickets append one case per primitive surface here:
- * open the surface through its tool, assert it in `ui_state` (and
- * `layout_audit` where the surface is registered), then close it again.
+ * by `ui_state`. The bridge case snapshots settings controls by name and
+ * acts on a switch, slider and select through `ui_act`; the graph case
+ * right-clicks a sampled node. Each case opens its surface through a tool,
+ * asserts it, then closes it again.
  */
 import { check, report, waitFor } from "../checks";
 import { session } from "../session";
@@ -36,6 +37,26 @@ interface UiStatePayload {
   contextMenuOpen: boolean;
   openDialogCount: number;
   activeElement: { tag: string; ariaLabel: string | null } | null;
+}
+
+interface UiComponentEntry {
+  ref: string;
+  component: string;
+  label?: string;
+  actions: string[];
+  [key: string]: unknown;
+}
+
+interface UiClampedPayload {
+  items: UiComponentEntry[];
+  total: number;
+  truncated: boolean;
+}
+
+function entryByLabel(entries: UiComponentEntry[], label: string): UiComponentEntry | undefined {
+  // Queries also return offPage entries for unmounted sections; acts only
+  // resolve components actually on the page.
+  return entries.find((entry) => entry.label === label && entry.offPage !== true);
 }
 
 const started = Date.now();
@@ -118,10 +139,8 @@ if (openedSwitcher) {
   }
 }
 
-// Settings surface: toggles, inputs, and SettingSlider render here, but no
-// catalog tool reads or activates a control by name, so this case asserts
-// open/close only and the jsdom interface tests carry the toggle and
-// slider keyboard semantics.
+// Settings surface: open/close here; the bridge case below reads and acts
+// on the settings switch, slider and select by accessible name.
 let openedSettings = false;
 try {
   const toolNames = api.info.tools.map((tool) => tool.name);
@@ -250,8 +269,8 @@ if (openedSettingsScrollArea) {
 }
 
 // Menu: the editor context menu opens through its catalog tool, is reported
-// by ui_state, and closes on Escape. Dropdown triggers have no catalog tool
-// that presses them by name, so dropdown keyboard, checkbox/radio stay-open,
+// by ui_state, and closes on Escape. Dropdown triggers press by name through
+// ui_act (bridge case below); dropdown keyboard, checkbox/radio stay-open,
 // and submenu semantics ride on the jsdom interface tests for the menu
 // adapters in packages/ui, and nested trigger composition on the vault
 // profile and dock strip surfaces in the main-window screenshot.
@@ -429,38 +448,371 @@ if (openedSettingsDialog) {
   }
 }
 
-// Calendar (right dock) has no catalog tool that opens the dock view or
-// presses a day by name, so its keyboard/pointer selection semantics ride on
-// the jsdom interface tests for the Calendar adapter in packages/ui, and its
-// visuals on the settings/calendar screenshots taken alongside this smoke.
+// Bridge: mounted settings controls read by accessible name through
+// ui_snapshot / ui_query and act through ui_act, with state read back after
+// each change. Deep keyboard semantics for calendar, tooltip, accordion,
+// tabs, select listbox and popover ride on the jsdom interface tests for
+// the adapters in packages/ui; their visuals ride on the screenshots taken
+// alongside this smoke.
 
-// Tooltip has no catalog tool that hovers or focuses a trigger by name or
-// reads tooltip open state, so its focus/blur, Escape, and render-composition
-// semantics ride on the jsdom interface tests for the Tooltip adapter in
-// packages/ui, and its visuals on the main-window screenshot (ribbon and
-// dock chrome carry tooltips) taken alongside this smoke.
+let openedSettingsBridge = false;
+try {
+  await api.call("command_execute", { id: "app:open-settings" });
+  openedSettingsBridge = true;
+  await waitFor(
+    "settings reported open for the bridge case",
+    () => api.call<UiStatePayload>("ui_state"),
+    (state) => state.settings.open === true && state.openDialogCount >= 1,
+    { timeoutMs: 5_000 },
+  );
 
-// Accordion (graph controls), slider keyboard, and tabs (assets, calendar)
-// have no honest catalog path today: their semantics ride on the jsdom
-// interface tests in packages/ui, and their visuals on screenshots.
+  const snapshot = await api.call<UiClampedPayload>("ui_snapshot", { limit: 50 });
+  check(
+    "ui_snapshot returns the clamped component list shape",
+    Array.isArray(snapshot.items) &&
+      snapshot.items.length <= 50 &&
+      typeof snapshot.total === "number" &&
+      typeof snapshot.truncated === "boolean",
+    JSON.stringify({ items: snapshot.items?.length, total: snapshot.total }),
+  );
 
-// Select: the settings cases above mount the SettingDropdown surface, but
-// no catalog tool presses a select trigger by name or reads listbox state,
-// so open, arrow/typeahead highlight, Enter/Escape, focus-return, disabled
-// skip, and the property editor's Tab-commit semantics ride on the jsdom
-// interface tests for the Select adapter in packages/ui, and its visuals
-// on the settings screenshot taken alongside this smoke.
-//
-// Popover has no honest catalog path today: the tab overflow menu needs an
-// overflowing tab strip, and no catalog tool presses a popover trigger by
-// name or reads popover open state, so its open, Escape, outside-press,
-// focus-return, render-composition and escape-key reason semantics ride on
-// the jsdom interface tests for the Popover adapter in packages/ui, and its
-// visuals on the main-window screenshot taken alongside this smoke.
-//
-// Per-primitive cases append here: popover, picker, ribbon,
-// dock, tab strip, file tree, and calendar. Each case opens its surface
-// through a catalog tool, asserts the surface in ui_state (or
-// layout_audit), and closes it before the next case runs.
+  const search = await api.call<UiClampedPayload>("ui_query", { text: "Search settings" });
+  check(
+    "ui_query finds the settings search input by name",
+    entryByLabel(search.items, "Search settings")?.component === "input",
+    JSON.stringify(search.items),
+  );
+
+  // Switch: flip "Automatic updates", read it back, restore it. The
+  // settings section persists across opens, so navigate to General when
+  // the switch is not already mounted.
+  const pollEntry = async (text: string, label: string, timeoutMs: number) => {
+    try {
+      const found = await waitFor(
+        `${label} mounted for the bridge case`,
+        () => api.call<UiClampedPayload>("ui_query", { text }),
+        (payload) => entryByLabel(payload.items, label) !== undefined,
+        { timeoutMs },
+      );
+      return entryByLabel(found.items, label);
+    } catch {
+      return undefined;
+    }
+  };
+  if ((await pollEntry("Automatic updates", "Automatic updates", 5_000)) === undefined) {
+    await pollEntry("General", "General", 15_000);
+    await api.call("ui_act", { steps: [{ ref: "General", action: "press" }] });
+    await pollEntry("Automatic updates", "Automatic updates", 15_000);
+  }
+  const beforeSwitch = await api.call<UiClampedPayload>("ui_query", { text: "Automatic updates" });
+  const switchEntry = entryByLabel(beforeSwitch.items, "Automatic updates");
+  const checkedBefore = switchEntry?.checked;
+  check(
+    "ui_query finds the named switch with checked state",
+    switchEntry?.component === "switch" && typeof checkedBefore === "boolean",
+    JSON.stringify(switchEntry),
+  );
+  if (switchEntry && typeof checkedBefore === "boolean") {
+    await api.call("ui_act", {
+      steps: [{ ref: "Automatic updates", action: "setChecked", args: [!checkedBefore] }],
+    });
+    const afterSwitch = await api.call<UiClampedPayload>("ui_query", { text: "Automatic updates" });
+    check(
+      "ui_act toggles the switch and ui_query reads the new checked state",
+      entryByLabel(afterSwitch.items, "Automatic updates")?.checked === !checkedBefore,
+      JSON.stringify(entryByLabel(afterSwitch.items, "Automatic updates")),
+    );
+    await api.call("ui_act", {
+      steps: [{ ref: "Automatic updates", action: "setChecked", args: [checkedBefore] }],
+    });
+  }
+
+  // Slider and select live in the Appearance section.
+  if ((await pollEntry("Font size", "Font size", 3_000)) === undefined) {
+    await pollEntry("Appearance", "Appearance", 15_000);
+    await api.call("ui_act", { steps: [{ ref: "Appearance", action: "press" }] });
+    await pollEntry("Font size", "Font size", 15_000);
+  }
+
+  const beforeSlider = await api.call<UiClampedPayload>("ui_query", { text: "Font size" });
+  const sliderEntry = entryByLabel(beforeSlider.items, "Font size");
+  const sliderValue = sliderEntry?.value;
+  const sliderMax = typeof sliderEntry?.max === "number" ? sliderEntry.max : 24;
+  const sliderStep = typeof sliderEntry?.step === "number" ? sliderEntry.step : 1;
+  check(
+    "ui_query finds the named slider with its value",
+    sliderEntry?.component === "slider" && typeof sliderValue === "number",
+    JSON.stringify(sliderEntry),
+  );
+  if (typeof sliderValue === "number") {
+    const target = sliderValue + sliderStep <= sliderMax ? sliderValue + sliderStep : sliderValue - sliderStep;
+    await api.call("ui_act", {
+      steps: [{ ref: "Font size", action: "setValue", args: [target] }],
+    });
+    const afterSlider = await api.call<UiClampedPayload>("ui_query", { text: "Font size" });
+    check(
+      "ui_act sets the slider and ui_query reads the new value",
+      entryByLabel(afterSlider.items, "Font size")?.value === target,
+      JSON.stringify(entryByLabel(afterSlider.items, "Font size")),
+    );
+    await api.call("ui_act", {
+      steps: [{ ref: "Font size", action: "setValue", args: [sliderValue] }],
+    });
+  }
+
+  const beforeSelect = await api.call<UiClampedPayload>("ui_query", { text: "Graphics acceleration" });
+  const selectEntry = entryByLabel(beforeSelect.items, "Graphics acceleration");
+  const selectValue = selectEntry?.value;
+  const selectItems = Array.isArray(selectEntry?.items)
+    ? (selectEntry.items as Array<{ value: string; label: string }>)
+    : [];
+  const otherItem = selectItems.find((item) => item.value !== selectValue);
+  check(
+    "ui_query finds the named select with its choices",
+    selectEntry?.component === "select" && otherItem !== undefined,
+    JSON.stringify(selectEntry),
+  );
+  if (otherItem && typeof selectValue === "string") {
+    await api.call("ui_act", {
+      steps: [{ ref: "Graphics acceleration", action: "setValue", args: [otherItem.value] }],
+    });
+    const afterSelect = await api.call<UiClampedPayload>("ui_query", { text: "Graphics acceleration" });
+    check(
+      "ui_act sets the select and ui_query reads the new value",
+      entryByLabel(afterSelect.items, "Graphics acceleration")?.value === otherItem.value,
+      JSON.stringify(entryByLabel(afterSelect.items, "Graphics acceleration")),
+    );
+    await api.call("ui_act", {
+      steps: [{ ref: "Graphics acceleration", action: "setValue", args: [selectValue] }],
+    });
+  }
+} catch (error) {
+  check(
+    "bridge settings case completed",
+    false,
+    error instanceof Error ? error.message : String(error),
+  );
+} finally {
+  if (openedSettingsBridge) {
+    for (const type of ["keyDown", "keyUp"]) {
+      await api.cdp
+        .send("Input.dispatchKeyEvent", {
+          type,
+          key: "Escape",
+          code: "Escape",
+          windowsVirtualKeyCode: 27,
+        })
+        .catch(() => undefined);
+    }
+  }
+}
+
+if (openedSettingsBridge) {
+  try {
+    const closed = await waitFor(
+      "settings reported closed after the bridge case",
+      () => api.call<UiStatePayload>("ui_state"),
+      (state) => state.settings.open === false,
+      { timeoutMs: 5_000 },
+    );
+    check(
+      "ui_state reports settings closed again (bridge surface)",
+      closed.settings.open === false,
+      JSON.stringify(closed.settings),
+    );
+  } catch (error) {
+    check(
+      "bridge settings close reported by ui_state",
+      false,
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+}
+
+// Graph context menu: seed two linked notes, open the graph, right-click a
+// sampled node at its screen position, assert the menu, Escape closes it.
+interface GraphStatePayload {
+  open: boolean;
+  settled?: boolean;
+  nodeCount?: number;
+  view?: { placed?: boolean };
+  sample?: Array<{ path: string; screenX: number; screenY: number }>;
+}
+
+let seededGraphFixtures = false;
+let openedGraphMenu = false;
+try {
+  const seedA = await api.call<{ path: string }>("vault_fixture", {
+    action: "seed",
+    preset: "custom",
+    name: "graph-menu-a",
+    content: "# Graph menu A\n\nLink [[graph-menu-b]].\n",
+    open: false,
+  });
+  await api.call("vault_fixture", {
+    action: "seed",
+    preset: "custom",
+    name: "graph-menu-b",
+    content: "# Graph menu B\n\nBack [[graph-menu-a]].\n",
+    open: false,
+  });
+  seededGraphFixtures = true;
+
+  await api.cdp.send("Page.bringToFront").catch(() => undefined);
+  await api.call("graph_open");
+  await api.cdp.send("Page.bringToFront").catch(() => undefined);
+  await waitFor(
+    "seeded node present in the graph sample",
+    () => api.call<GraphStatePayload>("graph_state", { paths: [seedA.path] }),
+    (state) => state.open === true && (state.sample?.length ?? 0) > 0,
+    { timeoutMs: 30_000 },
+  );
+  await waitFor(
+    "graph view placed for the menu case",
+    () => api.call<GraphStatePayload>("graph_state", { sample: 1 }),
+    (state) => state.open === true && state.view?.placed === true,
+    { timeoutMs: 30_000 },
+  );
+  await api.call("graph_refit");
+
+  let lastRect: { x: number; y: number; w: number; h: number } | undefined;
+  let lastNode: { path: string; screenX: number; screenY: number } | undefined;
+  for (let attempt = 0; attempt < 5 && !openedGraphMenu; attempt++) {
+    const graphState = await api.call<GraphStatePayload>("graph_state", { sample: 300 });
+    const canvases = await api.cdp.evaluate<Array<{ x: number; y: number; w: number; h: number }>>(
+      `[...document.querySelectorAll('canvas')].map((c) => { const r = c.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })`,
+    );
+    const rect = canvases.find((r) => r.w > 200 && r.h > 200);
+    const node = graphState.sample?.find(
+      (n) =>
+        rect !== undefined &&
+        n.screenX > 10 &&
+        n.screenY > 10 &&
+        n.screenX < rect.w - 10 &&
+        n.screenY < rect.h - 10,
+    );
+    lastRect = rect;
+    lastNode = node;
+    if (!rect || !node) continue;
+
+    const x = rect.x + node.screenX;
+    const y = rect.y + node.screenY;
+    for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
+      await api.cdp.send("Input.dispatchMouseEvent", {
+        type,
+        x,
+        y,
+        button: "right",
+        clickCount: 1,
+      });
+    }
+    let menuState = await waitFor(
+      "graph context menu reported open by ui_state",
+      () => api.call<UiStatePayload>("ui_state"),
+      (state) => state.contextMenuOpen === true,
+      { timeoutMs: 2_000 },
+    ).catch(async () => api.call<UiStatePayload>("ui_state"));
+    if (menuState.contextMenuOpen !== true) {
+      // Synthetic CDP right buttons do not always raise contextmenu; dispatch
+      // the DOM event the canvas handler listens to, as tag-color-shot does.
+      await api.cdp.evaluate<void>(`(() => {
+        const c = [...document.querySelectorAll('canvas')].find((el) => {
+          const r = el.getBoundingClientRect();
+          return r.width > 200 && r.height > 200;
+        });
+        if (!c) return;
+        c.dispatchEvent(new MouseEvent('contextmenu', {
+          bubbles: true,
+          cancelable: true,
+          button: 2,
+          clientX: ${x},
+          clientY: ${y},
+        }));
+      })()`);
+      menuState = await waitFor(
+        "graph context menu reported open after the DOM event",
+        () => api.call<UiStatePayload>("ui_state"),
+        (state) => state.contextMenuOpen === true,
+        { timeoutMs: 3_000 },
+      ).catch(async () => api.call<UiStatePayload>("ui_state"));
+    }
+    openedGraphMenu = menuState.contextMenuOpen === true;
+  }
+  check(
+    "a sampled graph node sits inside the canvas",
+    lastRect !== undefined && lastNode !== undefined,
+    JSON.stringify({ rect: lastRect, node: lastNode }),
+  );
+  check(
+    "ui_state reports the graph context menu open (GraphContextMenu surface)",
+    openedGraphMenu,
+    JSON.stringify(openedGraphMenu),
+  );
+
+  if (openedGraphMenu) {
+    const menuItems = await api.cdp.evaluate<string[]>(
+      `[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((el) => el.textContent ?? '')`,
+    );
+    check(
+      "graph menu lists node actions",
+      menuItems.includes("Open") && menuItems.includes("Center in Graph"),
+      JSON.stringify(menuItems),
+    );
+
+    const focusTag = await api.cdp.evaluate<string | null>(
+      `document.activeElement?.tagName ?? null`,
+    );
+    check(
+      "focus rests on a real element while the menu is open",
+      typeof focusTag === "string" && focusTag.length > 0,
+      JSON.stringify(focusTag),
+    );
+  }
+} catch (error) {
+  check(
+    "graph context menu case completed",
+    false,
+    error instanceof Error ? error.message : String(error),
+  );
+} finally {
+  if (openedGraphMenu) {
+    for (const type of ["keyDown", "keyUp"]) {
+      await api.cdp
+        .send("Input.dispatchKeyEvent", {
+          type,
+          key: "Escape",
+          code: "Escape",
+          windowsVirtualKeyCode: 27,
+        })
+        .catch(() => undefined);
+    }
+  }
+}
+
+if (openedGraphMenu) {
+  try {
+    const closed = await waitFor(
+      "graph context menu reported closed by ui_state",
+      () => api.call<UiStatePayload>("ui_state"),
+      (state) => state.contextMenuOpen === false,
+      { timeoutMs: 5_000 },
+    );
+    check(
+      "ui_state reports the graph context menu closed again",
+      closed.contextMenuOpen === false,
+      JSON.stringify(closed.contextMenuOpen),
+    );
+  } catch (error) {
+    check(
+      "graph context menu close reported by ui_state",
+      false,
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+}
+
+if (seededGraphFixtures) {
+  await api.call("vault_fixture", { action: "cleanup" }).catch(() => undefined);
+}
 
 process.exitCode = report("ui-primitives.smoke", Date.now() - started);

@@ -100,11 +100,31 @@ describe("ToolbarIconButton", () => {
     );
 
     const button = screen.getByRole("button", { name: "Change sort order" });
-    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect((button as HTMLButtonElement).disabled).toBe(false);
 
     fireEvent.click(button);
     expect(onClick).not.toHaveBeenCalled();
     expect(screen.queryByRole("menuitem", { name: "Relevance" })).toBeNull();
+  });
+
+  it("keeps a disabled labelled button focusable so its tooltip stays reachable", () => {
+    render(
+      <ToolbarIconButton
+        label="Unavailable action"
+        icon={<span>blocked-icon</span>}
+        disabled
+        onClick={() => {}}
+      />,
+    );
+
+    const button = screen.getByRole("button", { name: "Unavailable action" });
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    expect(
+      screen.getByRole("tooltip", { hidden: true }).textContent,
+    ).toContain("Unavailable action");
   });
 
   it("opens the composed dropdown menu and keeps icon and onClick on the built button", () => {

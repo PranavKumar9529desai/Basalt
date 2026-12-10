@@ -7,7 +7,7 @@
  */
 // oxlint-disable-next-line basalt/no-ui-sdk-imports-in-apps -- createAgent is the SDK's bridge entry, not a primitive: it must share the vendor core copy the components use, and no @workspace/ui wrapper for it exists.
 import { createAgent, type AgentComponent } from "@ui-sdk/react/agent";
-import { clampList } from "./output";
+import { clampList, clampText, MAX_ROWS, MAX_TEXT_CHARS } from "./output";
 
 export interface BridgeAllowOptions {
   /** Boot opt-out, mirrors `VITE_AGENT_MUTATE`: false refuses every step. */
@@ -93,22 +93,92 @@ export async function uiQuery(args: UiQueryArgs) {
   return clampList(found, args.limit);
 }
 
-export async function uiAct(args: { steps: UiStep[]; confirm?: boolean }) {
-  state.confirmed = args.confirm === true;
-  try {
-    const result = await requireBridge().act({ steps: args.steps });
-    // The registry turns a throw into `{ ok: false, error }`; re-raising the
-    // SDK's message here keeps a failed step visibly failed, with its index.
-    if (!result.ok) {
-      const error = result.error;
-      throw new Error(
-        error
-          ? `ui_act step ${error.step} failed: ${error.message}`
-          : "ui_act failed",
-      );
-    }
-    return result;
-  } finally {
-    state.confirmed = false;
+/** Step budget for one `ui_act` call, mirroring the list-row cap. */
+export const MAX_UI_ACT_STEPS = MAX_ROWS;
+
+/**
+ * Runs tasks one at a time in FIFO order. `ui_act` confirm state lives in
+ * shared bridge state, so overlapping calls run sequentially instead of
+ * interleaving their confirms.
+ */
+let actQueue: Promise<unknown> = Promise.resolve();
+
+export function serializeUiAct<T>(task: () => Promise<T>): Promise<T> {
+  const run = actQueue.then(task, task);
+  actQueue = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+/** The SDK `act` result shape, as the registry hands it back. */
+export interface UiActResult {
+  ok: boolean;
+  appeared?: AgentComponent[];
+  values?: Record<string, unknown>;
+  open?: AgentComponent[];
+  steps?: Array<Record<string, unknown>>;
+  error?: { step: number; message: string };
+  [key: string]: unknown;
+}
+
+function clampValue(value: unknown): unknown {
+  if (typeof value === "string" && value.length > MAX_TEXT_CHARS) {
+    return clampText(value, MAX_TEXT_CHARS).text;
   }
+  return value;
+}
+
+/**
+ * Bounds an `act` result the way list and text tools bound theirs: row
+ * lists at `MAX_ROWS`, long string values at `MAX_TEXT_CHARS`.
+ */
+export function clampUiActResult(result: UiActResult): UiActResult {
+  const clamped: UiActResult = { ...result };
+  if (Array.isArray(result.steps)) {
+    clamped.steps = clampList(result.steps).items;
+  }
+  if (Array.isArray(result.appeared)) {
+    clamped.appeared = clampList(result.appeared).items;
+  }
+  if (Array.isArray(result.open)) {
+    clamped.open = clampList(result.open).items;
+  }
+  if (result.values) {
+    const values: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(result.values)) {
+      values[key] = clampValue(value);
+    }
+    clamped.values = values;
+  }
+  return clamped;
+}
+
+export async function uiAct(args: { steps: UiStep[]; confirm?: boolean }) {
+  if (args.steps.length > MAX_UI_ACT_STEPS) {
+    throw new Error(
+      `ui_act accepts at most ${MAX_UI_ACT_STEPS} steps (got ${args.steps.length})`,
+    );
+  }
+  const confirmed = args.confirm === true;
+  return serializeUiAct(async () => {
+    state.confirmed = confirmed;
+    try {
+      const result = await requireBridge().act({ steps: args.steps });
+      // The registry turns a throw into `{ ok: false, error }`; re-raising the
+      // SDK's message here keeps a failed step visibly failed, with its index.
+      if (!result.ok) {
+        const error = result.error;
+        throw new Error(
+          error
+            ? `ui_act step ${error.step} failed: ${error.message}`
+            : "ui_act failed",
+        );
+      }
+      return clampUiActResult(result);
+    } finally {
+      state.confirmed = false;
+    }
+  });
 }

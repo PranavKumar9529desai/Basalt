@@ -116,6 +116,59 @@ describe("Calendar", () => {
     expect(onValueChange).toHaveBeenCalledWith(["2026-12-03", "2026-12-06"]);
   });
 
+  it("Monday-start week select reports the ISO week start and number", () => {
+    const onWeekSelect = vi.fn();
+    render(
+      <Calendar
+        defaultMonth="2026-12"
+        today="2026-12-03"
+        weekStartsOn={1}
+        showWeekNumbers
+        onWeekSelect={onWeekSelect}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open weekly note (W49)" }),
+    );
+    expect(onWeekSelect).toHaveBeenCalledWith("2026-11-30", 49);
+    const tips = screen
+      .getAllByRole("tooltip", { hidden: true })
+      .map((el) => el.textContent ?? "");
+    expect(tips).toContain("Open weekly note (W49)");
+  });
+
+  it("Sunday-start week select reports its row start with the ISO week number", () => {
+    const onWeekSelect = vi.fn();
+    render(
+      <Calendar
+        defaultMonth="2026-12"
+        today="2026-12-03"
+        weekStartsOn={0}
+        showWeekNumbers
+        onWeekSelect={onWeekSelect}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open weekly note (W48)" }),
+    );
+    expect(onWeekSelect).toHaveBeenCalledWith("2026-11-29", 48);
+  });
+
+  it("renderDayContent lands under the day number for matching days only", () => {
+    const { container } = render(
+      <Calendar
+        defaultMonth="2026-12"
+        today="2026-12-03"
+        weekStartsOn={1}
+        renderDayContent={(day) =>
+          day.date === "2026-12-03" ? <span>★</span> : null
+        }
+      />,
+    );
+    expect(dayCell(container, "2026-12-03").textContent).toContain("★");
+    expect(dayCell(container, "2026-12-04").textContent).not.toContain("★");
+  });
+
   it("multiple mode reports a sorted array of ISO dates", () => {
     const onValueChange = vi.fn();
     const { container } = render(

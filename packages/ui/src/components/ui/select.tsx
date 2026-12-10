@@ -11,11 +11,17 @@ import {
 import { cn } from "@workspace/ui/lib/utils";
 import type * as React from "react";
 import {
-  resolvePopupPlacement,
+  resolveSelectPlacement,
   type PopupAlign,
   type PopupAnchor,
   type PopupSide,
 } from "./popup-surface";
+
+/** One select choice as callers describe it; the adapter converts per item. */
+export interface SelectItemData {
+  value: string;
+  label: string;
+}
 
 /** Select adapter over the UI SDK select parts, --sat tokens baked in. */
 export interface SelectProps {
@@ -23,7 +29,7 @@ export interface SelectProps {
   defaultValue?: string | null;
   onValueChange?: (value: string) => void;
   placeholder?: string;
-  items?: ListData<string>;
+  items?: readonly SelectItemData[];
   open?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -33,14 +39,22 @@ export interface SelectProps {
   children?: React.ReactNode;
 }
 
+function toVendorItems(
+  items: readonly SelectItemData[] | undefined,
+): ListData<string> | undefined {
+  return items?.map((item) => ({ value: item.value, label: item.label }));
+}
+
 function Select({
   onValueChange,
   onOpenChange,
   onHighlight,
+  items,
   ...props
 }: SelectProps) {
   return (
     <SelectPrimitive<string>
+      items={toVendorItems(items)}
       onValueChange={
         onValueChange
           ? (next) => {
@@ -122,9 +136,9 @@ function SelectContent({
   children,
   ...props
 }: SelectContentProps) {
-  const placement = resolvePopupPlacement({
+  const placement = resolveSelectPlacement({
     side,
-    align: align ?? "start",
+    align,
     sideOffset,
     alignOffset,
     collisionPadding,

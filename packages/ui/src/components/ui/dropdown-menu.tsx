@@ -19,7 +19,7 @@ import { Icon } from "@workspace/ui/components/icons";
 import { cn } from "@workspace/ui/lib/utils";
 import * as React from "react";
 import {
-  resolvePopupPlacement,
+  resolveMenuPlacement,
   type PopupAlign,
   type PopupAnchor,
   type PopupFinalFocus,
@@ -134,20 +134,6 @@ export interface MenuContentAdapterProps
   children?: React.ReactNode;
 }
 
-function resolveMenuPlacement(
-  surface: "dropdown" | "context",
-  props: MenuContentAdapterProps,
-) {
-  return resolvePopupPlacement({
-    side: props.side ?? (surface === "context" ? "right" : undefined),
-    align: props.align ?? "start",
-    sideOffset:
-      props.sideOffset ?? (surface === "context" ? 0 : 2),
-    alignOffset: props.alignOffset ?? (surface === "context" ? 4 : undefined),
-    collisionPadding: props.collisionPadding,
-  });
-}
-
 function MenuContentAdapter({
   className,
   side,
@@ -170,8 +156,6 @@ function MenuContentAdapter({
     sideOffset,
     alignOffset,
     collisionPadding,
-    slot,
-    surface,
   });
   return (
     <MenuContentPrimitive
@@ -216,8 +200,6 @@ function MenuSubContentAdapter({
     sideOffset,
     alignOffset,
     collisionPadding,
-    slot,
-    surface,
   });
   return (
     <MenuSubContentPrimitive
@@ -260,24 +242,21 @@ function MenuGroupAdapter({
 
 export interface MenuLabelAdapterProps
   extends React.HTMLAttributes<HTMLDivElement> {
-  inset?: boolean;
   slot: string;
   children?: React.ReactNode;
 }
 
 function MenuLabelAdapter({
   className,
-  inset,
   slot,
   children,
   ...props
 }: MenuLabelAdapterProps) {
   return (
     <MenuGroupLabelPrimitive
-      data-inset={inset}
       render={<div data-slot={slot} />}
       className={cn(
-        "px-2 py-1 sat-type-body font-medium text-[var(--sat-text-muted)] data-inset:pl-7",
+        "px-2 py-1 sat-type-body font-medium text-[var(--sat-text-muted)]",
         className,
       )}
       {...props}
@@ -290,21 +269,19 @@ function MenuLabelAdapter({
 // Items
 
 const MENU_ITEM_CLASS =
-  "group/menu-item relative flex cursor-pointer items-center gap-2 rounded-[var(--sat-radius-sm)] px-2 py-1 sat-type-body text-[var(--sat-text-primary)] outline-hidden select-none data-[highlighted]:bg-[var(--sat-surface-3)] data-[highlighted]:text-[var(--sat-text-primary)] data-[variant=destructive]:text-[var(--sat-state-danger)] data-[variant=destructive]:data-[highlighted]:bg-[var(--sat-state-danger)]/10 data-[variant=destructive]:data-[highlighted]:text-[var(--sat-state-danger)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0";
+  "group/menu-item relative flex cursor-pointer items-center gap-2 rounded-[var(--sat-radius-sm)] px-2 py-1 sat-type-body text-[var(--sat-text-primary)] outline-hidden select-none data-[highlighted]:bg-[var(--sat-surface-3)] data-[highlighted]:text-[var(--sat-text-primary)] data-[variant=destructive]:text-[var(--sat-state-danger)] data-[variant=destructive]:data-[highlighted]:bg-[var(--sat-state-danger)]/10 data-[variant=destructive]:data-[highlighted]:text-[var(--sat-state-danger)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0";
 
 const MENU_CHECKABLE_CLASS =
-  "relative flex cursor-pointer items-center gap-2 rounded-[var(--sat-radius-sm)] py-1 pr-8 pl-2 sat-type-body text-[var(--sat-text-primary)] outline-hidden select-none data-[highlighted]:bg-[var(--sat-surface-3)] data-[highlighted]:text-[var(--sat-text-primary)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0";
+  "relative flex cursor-pointer items-center gap-2 rounded-[var(--sat-radius-sm)] py-1 pr-8 pl-2 sat-type-body text-[var(--sat-text-primary)] outline-hidden select-none data-[highlighted]:bg-[var(--sat-surface-3)] data-[highlighted]:text-[var(--sat-text-primary)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0";
 
 export interface MenuItemAdapterProps
   extends Omit<React.HTMLAttributes<HTMLDivElement>, "onSelect"> {
-  inset?: boolean;
   variant?: "default" | "destructive";
   value?: string;
   label?: string;
   disabled?: boolean;
   shortcut?: string;
   closeOnSelect?: boolean;
-  closeOnClick?: boolean;
   onSelect?: MenuItemSelectHandler;
   render?: PartRender<MenuItemStateProps>;
   slot: string;
@@ -313,14 +290,12 @@ export interface MenuItemAdapterProps
 
 function MenuItemAdapter({
   className,
-  inset,
   variant = "default",
   value,
   label,
   disabled,
   shortcut,
   closeOnSelect,
-  closeOnClick,
   onSelect,
   onClick,
   render,
@@ -335,10 +310,9 @@ function MenuItemAdapter({
       disabled={disabled}
       destructive={variant === "destructive" || undefined}
       shortcut={shortcut}
-      closeOnSelect={closeOnSelect ?? closeOnClick}
+      closeOnSelect={closeOnSelect}
       onSelect={onSelect ? (event) => onSelect(event) : undefined}
       onClick={disabled ? undefined : onClick}
-      data-inset={inset}
       data-variant={variant}
       render={render ?? <div data-slot={slot} />}
       className={cn(MENU_ITEM_CLASS, className)}
@@ -351,14 +325,12 @@ function MenuItemAdapter({
 
 export interface MenuCheckboxItemAdapterProps
   extends Omit<React.HTMLAttributes<HTMLDivElement>, "onSelect"> {
-  inset?: boolean;
   value?: string;
   label?: string;
   disabled?: boolean;
   checked?: boolean;
   defaultChecked?: boolean;
   closeOnSelect?: boolean;
-  closeOnClick?: boolean;
   onCheckedChange?: (checked: boolean) => void;
   render?: PartRender<MenuCheckedItemStateProps>;
   slot: string;
@@ -374,10 +346,8 @@ function MenuCheckboxItemAdapter({
   label,
   disabled,
   closeOnSelect,
-  closeOnClick,
   onCheckedChange,
   onClick,
-  inset,
   render,
   slot,
   ...props
@@ -390,12 +360,11 @@ function MenuCheckboxItemAdapter({
       disabled={disabled}
       checked={checked}
       defaultChecked={defaultChecked}
-      closeOnSelect={closeOnSelect ?? closeOnClick}
+      closeOnSelect={closeOnSelect}
       onCheckedChange={
         onCheckedChange ? (next) => onCheckedChange(next) : undefined
       }
       onClick={disabled ? undefined : onClick}
-      data-inset={inset}
       render={render ?? <div data-slot={slot} />}
       className={cn(MENU_CHECKABLE_CLASS, className)}
       {...props}
@@ -452,12 +421,10 @@ function MenuRadioGroupAdapter({
 
 export interface MenuRadioItemAdapterProps
   extends Omit<React.HTMLAttributes<HTMLDivElement>, "onSelect"> {
-  inset?: boolean;
   value?: string;
   label?: string;
   disabled?: boolean;
   closeOnSelect?: boolean;
-  closeOnClick?: boolean;
   render?: PartRender<MenuCheckedItemStateProps>;
   slot: string;
   children?: React.ReactNode;
@@ -470,9 +437,7 @@ function MenuRadioItemAdapter({
   label,
   disabled,
   closeOnSelect,
-  closeOnClick,
   onClick,
-  inset,
   render,
   slot,
   ...props
@@ -483,9 +448,8 @@ function MenuRadioItemAdapter({
       value={itemValue}
       label={label}
       disabled={disabled}
-      closeOnSelect={closeOnSelect ?? closeOnClick}
+      closeOnSelect={closeOnSelect}
       onClick={disabled ? undefined : onClick}
-      data-inset={inset}
       render={render ?? <div data-slot={slot} />}
       className={cn(MENU_CHECKABLE_CLASS, className)}
       {...props}
@@ -540,11 +504,10 @@ function MenuSubAdapter({ onOpenChange, ...props }: MenuSubAdapterProps) {
 }
 
 const MENU_SUB_TRIGGER_CLASS =
-  "group/menu-item flex cursor-pointer items-center gap-2 rounded-[var(--sat-radius-sm)] px-2 py-1 sat-type-body text-[var(--sat-text-primary)] outline-hidden select-none data-[highlighted]:bg-[var(--sat-surface-3)] data-[highlighted]:text-[var(--sat-text-primary)] data-open:bg-[var(--sat-surface-3)] data-open:text-[var(--sat-text-primary)] data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0";
+  "group/menu-item flex cursor-pointer items-center gap-2 rounded-[var(--sat-radius-sm)] px-2 py-1 sat-type-body text-[var(--sat-text-primary)] outline-hidden select-none data-[highlighted]:bg-[var(--sat-surface-3)] data-[highlighted]:text-[var(--sat-text-primary)] data-open:bg-[var(--sat-surface-3)] data-open:text-[var(--sat-text-primary)] [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0";
 
 export interface MenuSubTriggerAdapterProps
   extends Omit<React.HTMLAttributes<HTMLDivElement>, "onSelect"> {
-  inset?: boolean;
   disabled?: boolean;
   render?: PartRender<MenuTriggerStateProps>;
   slot: string;
@@ -553,7 +516,6 @@ export interface MenuSubTriggerAdapterProps
 
 function MenuSubTriggerAdapter({
   className,
-  inset,
   disabled,
   children,
   render,
@@ -563,7 +525,6 @@ function MenuSubTriggerAdapter({
   return (
     <MenuSubTriggerPrimitive
       disabled={disabled}
-      data-inset={inset}
       render={render ?? <div data-slot={slot} />}
       className={cn(MENU_SUB_TRIGGER_CLASS, className)}
       {...props}
@@ -649,10 +610,6 @@ function DropdownMenuTrigger({
       {children}
     </MenuTriggerPrimitive>
   );
-}
-
-function DropdownMenuPortal({ children }: { children?: React.ReactNode }) {
-  return <>{children}</>;
 }
 
 interface DropdownMenuContentProps
@@ -750,7 +707,6 @@ function DropdownMenuShortcut(props: DropdownMenuShortcutProps) {
 export {
   DropdownMenu,
   DropdownMenuTrigger,
-  DropdownMenuPortal,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuLabel,

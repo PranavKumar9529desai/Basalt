@@ -109,26 +109,34 @@ upstream guidance is vendored at `.agents/skills/ui-sdk/`.
   <SelectContent>{people.map(p => <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>)}</SelectContent>
 </Select>
 
-// ✅ slider array value stays inside the adapter; callers keep a scalar
-// ✅ menu: onAction on the root gets the item value; the adapter preserves
-//    the item-level onSelect wrapper surface callers already use
-<Menu onAction={(value) => run(String(value))}>
-  <MenuTrigger>Actions</MenuTrigger>
-  <MenuContent><MenuItem value="rename" onSelect={rename}>Rename</MenuItem></MenuContent>
-</Menu>
+// ✅ slider is array-native on the adapter surface, even for one thumb
+<SliderRoot value={[size]} onValueChange={([next]) => setSize(next ?? size)}>
+
+// ✅ menu actions ride the item-level wrapper surface (onSelect / onClick);
+//    the vendor root onAction is not exposed
+<DropdownMenu>
+  <DropdownMenuTrigger>Actions</DropdownMenuTrigger>
+  <DropdownMenuContent>
+    <DropdownMenuItem value="rename" onSelect={rename}>Rename</DropdownMenuItem>
+  </DropdownMenuContent>
+</DropdownMenu>
 
 // ✅ checkbox indeterminate is a string state, styled via data-indeterminate
 <Checkbox checked="indeterminate" onCheckedChange={toggleAll} aria-label="Select all" />
 
-// ✅ calendar values are ISO strings on the adapter surface; seed "today"
-//    as an ISO string at the call site — never a Date, never a vendor import
+// ✅ calendar values are ISO strings on the adapter surface; the adapter has
+//    no today helper — pass an ISO string via `today` or omit it (browser
+//    today) — never a Date, never a vendor import
 <Calendar value={due} onValueChange={setDue} min={today} />
 ```
 
 Silent failures (no error, wrong behavior):
 
-- `@import "@ui-sdk/core/layer.css"` missing or below Tailwind in the global
-  stylesheet — vendor defaults override adapter styles.
+- The bare `@layer ui-sdk;` declaration missing or below Tailwind in the
+  global stylesheet (`App.css` opens with it — that bare form is the used
+  mechanism, not a `layer.css` import): layer order is fixed at first
+  declaration, so a late or missing declaration lets vendor defaults
+  override adapter styles.
 - Bare `data-selected:` instead of `data-[selected]:` — Tailwind generates
   nothing. Boolean attrs (`data-open`, `data-checked`) are fine bare.
 - `side="inline-start"` — accepted upstream, wrong here; use `start`/`end`.
@@ -136,8 +144,9 @@ Silent failures (no error, wrong behavior):
   and kin) — ui-sdk has neither; popups render in place in the top layer.
 - `nativeButton` on `render` — ui-sdk has no such prop and ignores it
   silently. Use `render` (element or `(props, state) => node`) alone.
-- Scalar slider value, non-root select `placeholder`, boolean checkbox
-  "indeterminate", `Date` calendar values — each compiles or renders and lies.
+- A scalar (non-array) slider value, non-root select `placeholder`, boolean
+  checkbox "indeterminate", `Date` calendar values — each compiles or renders
+  and lies.
 - `z-50` / `overflow` fixes around a popup — popups are top-layer and in-place;
   a clipped popup means a wrapping clickable ancestor is the bug.
 

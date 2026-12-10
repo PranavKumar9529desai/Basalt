@@ -7,7 +7,6 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuPortal,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -209,13 +208,13 @@ describe("DropdownMenu", () => {
     expect(document.querySelector("[role='menu']")).toBeTruthy();
   });
 
-  it("keeps the menu open for a closeOnClick={false} item", async () => {
+  it("keeps the menu open for a closeOnSelect={false} item", async () => {
     const onClick = vi.fn();
     render(
       <DropdownMenu>
         <DropdownMenuTrigger>Stay open</DropdownMenuTrigger>
         <DropdownMenuContent>
-          <DropdownMenuItem closeOnClick={false} onClick={onClick}>
+          <DropdownMenuItem closeOnSelect={false} onClick={onClick}>
             New folder
           </DropdownMenuItem>
         </DropdownMenuContent>
@@ -351,7 +350,7 @@ describe("DropdownMenu", () => {
     await expectMenuClosed();
   });
 
-  it("renders controlled content through the portal wrapper anchored to an element", async () => {
+  it("renders controlled content anchored to an element", async () => {
     function Harness() {
       const [open, setOpen] = useState(false);
       const [anchorEl, setAnchorEl] = useState<HTMLButtonElement | null>(null);
@@ -364,11 +363,9 @@ describe("DropdownMenu", () => {
           >
             Settings anchor
           </button>
-          <DropdownMenuPortal>
-            <DropdownMenuContent anchor={anchorEl ?? undefined} side="left">
-              <DropdownMenuItem>Anchored item</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenuPortal>
+          <DropdownMenuContent anchor={anchorEl ?? undefined} side="left">
+            <DropdownMenuItem>Anchored item</DropdownMenuItem>
+          </DropdownMenuContent>
         </DropdownMenu>
       );
     }

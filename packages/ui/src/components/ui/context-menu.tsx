@@ -73,10 +73,6 @@ function ContextMenuTrigger({
   );
 }
 
-function ContextMenuPortal({ children }: { children?: React.ReactNode }) {
-  return <>{children}</>;
-}
-
 interface ContextMenuContentProps
   extends Omit<MenuContentAdapterProps, "slot" | "surface"> {}
 
@@ -184,7 +180,6 @@ export {
   ContextMenuSeparator,
   ContextMenuShortcut,
   ContextMenuGroup,
-  ContextMenuPortal,
   ContextMenuSub,
   ContextMenuSubContent,
   ContextMenuSubTrigger,

@@ -74,7 +74,7 @@ Downward only, no exception: `packages/` → `features/` → `shared/` → `app-
 | Leaf-local keymap that ignores typing | `useEventListener` with an input-target guard |
 | Any other DOM event in a component | `useEventListener` (`@workspace/utils`) |
 | Imperative class or service | `DisposableStore#addEventListener` |
-| Popover/menu/select/dialog dismissal | the `@workspace/ui` primitive (Base UI owns Escape precedence) |
+| Popover/menu/select/dialog dismissal | the `@workspace/ui` primitive (UI SDK owns Escape precedence) |
 | Inline editing in one focused input | plain `onKeyDown` prop |
 
 A hand-written `addEventListener`/`removeEventListener` pair is acceptable only when the listener must attach synchronously inside `pointerdown` (drag gestures). `{ once: true }` is exempt — the browser detaches it.
@@ -115,7 +115,7 @@ Decision tree: local UI state → `useState`; shared UI state → Zustand; serve
 
 `Button`, `Input`, `Dialog`, `ScrollArea`, `Separator`, `Tooltip`, `ContextMenu`, `Command`, etc. from `packages/ui/src/components/ui/`.
 
-- 🚫 Never import `@ui-sdk/*` (or any direct `@radix-ui/*`) from `apps/` — vendor imports live only in `packages/ui/src/components/ui/` adapters (lint-enforced, ADR-0130); the `basalt-ui` skill is the seam map. If a wrapper is missing (e.g. `switch`, `slider`), add it to `packages/ui/src/components/ui/` first, then consume it.
+- 🚫 Never import `@ui-sdk/*` (or any direct `@radix-ui/*`) from `apps/` (except the agent bridge, ADR-0130) — vendor imports live only in `packages/ui/src/components/ui/` adapters (lint-enforced, ADR-0130); the `basalt-ui` skill is the seam map. If a wrapper is missing (e.g. `switch`, `slider`), add it to `packages/ui/src/components/ui/` first, then consume it.
 - 🚫 Never hand-roll a dialog, modal, context menu, or dropdown where a primitive exists. Modal chrome means `Dialog`; context menus mean `ContextMenu`.
 - 🚫 No `title=` tooltips on interactive controls — use `Tooltip` (ui-sdk needs no provider).
 - ✅ Raw elements allowed: modal backdrop buttons (`aria-hidden`, `tabIndex={-1}`), the `SplitPane` sash, `<input type="date">`, and editor chrome (`InlineTitle`, `ScrollContainer`, `StatusLine`).

@@ -11,7 +11,7 @@ export interface SeparatorProps extends React.HTMLAttributes<HTMLDivElement> {
 function Separator({
   className,
   orientation = "horizontal",
-  decorative,
+  decorative = true,
   ...props
 }: SeparatorProps) {
   return (

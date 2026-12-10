@@ -2,12 +2,7 @@ import { PopoverContent as PopoverContentPrimitive } from "@ui-sdk/react/popover
 import { cn } from "@workspace/ui/lib/utils";
 import type * as React from "react";
 
-/**
- * Internal positioned-popup surface over the UI SDK popover part: placement
- * defaults, surface classes and the in-place top-layer rendering contract
- * live here. The menu, select and dialog adapters reuse this module when
- * their migrations land; it is not exported from any public surface.
- */
+// Owns popup placement defaults (per-surface resolvers below) and shared surface classes.
 
 export type PopupSide = "top" | "bottom" | "left" | "right" | "start" | "end";
 
@@ -77,6 +72,32 @@ export function resolvePopupPlacement(
     collisionPadding:
       props.collisionPadding ?? POPUP_PLACEMENT_DEFAULTS.collisionPadding,
   };
+}
+
+export type MenuPlacementSurface = "dropdown" | "context";
+
+/** Menu placement defaults per surface; callers pass overrides only. */
+export function resolveMenuPlacement(
+  surface: MenuPlacementSurface,
+  props: PopupPlacementProps,
+): ResolvedPopupPlacement {
+  return resolvePopupPlacement({
+    side: props.side ?? (surface === "context" ? "right" : undefined),
+    align: props.align ?? "start",
+    sideOffset: props.sideOffset ?? (surface === "context" ? 0 : 2),
+    alignOffset: props.alignOffset ?? (surface === "context" ? 4 : undefined),
+    collisionPadding: props.collisionPadding,
+  });
+}
+
+/** Select placement defaults; callers pass overrides only. */
+export function resolveSelectPlacement(
+  props: PopupPlacementProps,
+): ResolvedPopupPlacement {
+  return resolvePopupPlacement({
+    ...props,
+    align: props.align ?? "start",
+  });
 }
 
 export function popupSurfaceClassName(className?: string): string {

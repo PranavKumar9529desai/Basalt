@@ -84,7 +84,7 @@ Layer contracts, feature shape, budgets, registry-first and pure barrels: [`CONV
 Full rules and examples: [`CONVENTIONS.md`](./CONVENTIONS.md) §5 and [`docs/conventions/frontend.md`](./docs/conventions/frontend.md).
 
 - 🚫 Colors from `--sat-*` tokens only; Tailwind for layout/spacing. 🚫 Typography via `sat-type-*` and `--sat-editor-*` roles — no pixel sizes or Tailwind's named ramp.
-- 🚫 shadcn primitives over raw markup; never import `@ui-sdk/*` from `apps/`. No `title=` tooltips. Raw elements only for the documented chrome exceptions.
+- 🚫 shadcn primitives over raw markup; never import `@ui-sdk/*` from `apps/` (except the agent bridge, ADR-0130). No `title=` tooltips. Raw elements only for the documented chrome exceptions.
 - 🚫 State: local → `useState`, shared UI → one Zustand store per feature with selector reads, server/data → `invoke()` in hooks, vault-derived → the owning feature store fed by `AppEventBridge`. No mirror stores or sync effects.
 - 🚫 No webview `localStorage`/`sessionStorage` for persisted state — reuse the Rust writers (`WorkspaceDb`, `app_data_dir()/config.json`, `.basalt/*.json`).
 - 🚫 Virtualize lists over ~100 rows; at most one tooltip per row; no portal-heavy primitive per row.

@@ -236,18 +236,18 @@ const packagesNoHostImports = {
  * Rule: no-ui-sdk-imports-in-apps
  *
  * Vendor primitive imports live only behind the @workspace/ui seam
- * (ADR-0130): the renderer never imports @ui-sdk/*, @base-ui/* or
- * @radix-ui/* directly, and packages/ui may import @ui-sdk/* only inside
- * its adapter modules under src/components/ui/. Everywhere else the
- * caller consumes a @workspace/ui adapter that bakes in --sat-* tokens.
+ * (ADR-0130): apps/desktop/src never imports @ui-sdk/*, @base-ui/*,
+ * @radix-ui/* or react-day-picker directly, and packages/ui outside its
+ * adapter modules is under the same ban. Everywhere else the caller
+ * consumes a @workspace/ui adapter that bakes in --sat-* tokens.
  */
-const SRC_APPS = "/apps/desktop/src/renderer/";
+const SRC_APPS = "/apps/desktop/src/";
 const SRC_VIEWS = "/packages/views/src/";
 const SRC_PACKAGES = "/packages/";
 const SRC_UI = "/packages/ui/src/";
 const UI_ADAPTERS = "/packages/ui/src/components/ui/";
-const DIRECT_PRIMITIVE_IMPORT = /^(@base-ui(\/|$)|@radix-ui(\/|$)|@ui-sdk(\/|$))/;
-const UI_SDK_IMPORT = /^@ui-sdk(\/|$)/;
+const DIRECT_PRIMITIVE_IMPORT =
+  /^(@base-ui(\/|$)|@radix-ui(\/|$)|@ui-sdk(\/|$)|react-day-picker(\/|$))/;
 
 const noUiSdkImportsInApps = {
   meta: { type: "problem" },
@@ -257,7 +257,7 @@ const noUiSdkImportsInApps = {
     const inUiNonAdapter =
       file.includes(SRC_UI) && !file.includes(UI_ADAPTERS);
     if (!inApps && !inUiNonAdapter) return {};
-    const pattern = inApps ? DIRECT_PRIMITIVE_IMPORT : UI_SDK_IMPORT;
+    const pattern = DIRECT_PRIMITIVE_IMPORT;
 
     // One extractor for every module-specifier shape: string literals and
     // template literals. For a template the leading quasi is returned even
@@ -289,7 +289,8 @@ const noUiSdkImportsInApps = {
             `live behind @workspace/ui/components/ui/. If the wrapper doesn't ` +
             `exist, add it to packages/ui/src/components/ui/ first.`
           : `Direct ${pkg} import in packages/ui outside the adapters. ` +
-            `@ui-sdk/* may be imported only by adapter modules under ` +
+            `Direct primitive imports (@ui-sdk/*, @base-ui/*, @radix-ui/*, ` +
+            `react-day-picker) live only in adapter modules under ` +
             `packages/ui/src/components/ui/ (ADR-0130); move the import into ` +
             `an adapter, or consume the adapter from @workspace/ui.`,
       });

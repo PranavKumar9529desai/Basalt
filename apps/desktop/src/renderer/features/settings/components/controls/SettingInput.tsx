@@ -1,6 +1,7 @@
 import { Input } from "@workspace/ui/components/ui/input";
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useRef, useState } from "react";
+import { useSettingItemLabel } from "../layout/SettingItem";
 
 export interface SettingInputProps {
   value: string;
@@ -12,6 +13,9 @@ export interface SettingInputProps {
   step?: number;
   disabled?: boolean;
   className?: string;
+  /** Accessible name when not inside a SettingItem (which supplies it). */
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
 }
 
 /** Debounce delay for text persistence — spec §4.4: 300ms or on blur. */
@@ -32,7 +36,10 @@ export function SettingInput({
   step,
   disabled,
   className,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
 }: SettingInputProps) {
+  const itemLabelledBy = useSettingItemLabel();
   const [draft, setDraft] = useState(value);
   const committedRef = useRef(value);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -65,6 +72,8 @@ export function SettingInput({
       max={max}
       step={step}
       disabled={disabled}
+      aria-label={ariaLabel}
+      aria-labelledby={ariaLabelledBy ?? itemLabelledBy}
       onChange={(e) => {
         setDraft(e.target.value);
         if (timerRef.current) clearTimeout(timerRef.current);

@@ -31,6 +31,7 @@
     "./components/recovery-toast": "./src/components/recovery-toast/index.ts",
     "./components/*": "./src/components/*.tsx",
     "./lib/*": "./src/lib/*.ts",
+    "./test/*": "./src/test/*",
     "./styles/globals.css": "./src/styles/globals.css",
     "./styles/typography.css": "./src/styles/typography.css",
     "./styles/editor.css": "./src/styles/editor.css",
