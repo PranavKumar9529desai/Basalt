@@ -412,6 +412,20 @@ try {
   const dragBase = { button: "left", clickCount: 1 };
   await api.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: dueHeader.x, y: dueHeader.y, ...dragBase });
   await api.cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: dueHeader.x, y: dueHeader.y, ...dragBase });
+  // Dwell on the midpoint boundary: jitter across Due's own midpoint must
+  // not flip the preview (frozen slots + hysteresis dead zone).
+  const headerOrder = () =>
+    api.cdp.evaluate<string>(`(() => {
+      const row = document.querySelector('[role="rowgroup"]');
+      return [...(row?.children ?? [])].map((el) => (el.textContent ?? "").trim()).join("|");
+    })()`);
+  const orderBeforeDwell = await headerOrder();
+  await api.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: dueHeader.x + 8, y: dueHeader.y, ...dragBase });
+  for (const offset of [-3, 3, -3, 3]) {
+    await api.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: dueHeader.x + offset, y: dueHeader.y, ...dragBase });
+    await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 200))`);
+  }
+  equal("midpoint jitter does not flip the column preview", await headerOrder(), orderBeforeDwell);
   for (const step of [0.33, 0.66, 1]) {
     const x = dueHeader.x + (priorityHeader.x + 24 - dueHeader.x) * step;
     await api.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y: dueHeader.y, ...dragBase });
