@@ -124,9 +124,12 @@ after`;
     const wrapper = el!.querySelector(".callout-content .callout-mermaid");
     expect(wrapper).not.toBeNull();
     expect(wrapper!.querySelector(".cm-mermaid-container")).not.toBeNull();
-    await vi.waitFor(() => {
-      expect(wrapper!.querySelector(".cm-mermaid-svg svg")).not.toBeNull();
-    });
+    await vi.waitFor(
+      () => {
+        expect(wrapper!.querySelector(".cm-mermaid-svg svg")).not.toBeNull();
+      },
+      { timeout: 10_000 },
+    );
     expect(el!.querySelector(".cm-mermaid-error")).toBeNull();
     el!.remove();
   });

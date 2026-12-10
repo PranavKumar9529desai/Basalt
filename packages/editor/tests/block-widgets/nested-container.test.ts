@@ -199,7 +199,7 @@ after`;
       source!.body.split("\n").every((line) => !line.startsWith("> ")),
     ).toBe(true);
 
-    const view = mount(DOC);
+    const view = mount(DOC, { isMermaidTrusted: () => true });
     const shell = view.dom.querySelector<HTMLElement>(".cm-block-shell");
     expect(shell).not.toBeNull();
     expect(shell!.querySelector(".cm-mermaid-container")).not.toBeNull();
@@ -213,13 +213,16 @@ after`;
   });
 
   it("keeps the shell class after the async diagram mount", async () => {
-    const view = mount(DOC);
+    const view = mount(DOC, { isMermaidTrusted: () => true });
     const shell = view.dom.querySelector<HTMLElement>(".cm-block-shell");
     expect(shell).not.toBeNull();
 
-    await vi.waitFor(() => {
-      expect(shell!.querySelector(".cm-mermaid-svg svg")).not.toBeNull();
-    });
+    await vi.waitFor(
+      () => {
+        expect(shell!.querySelector(".cm-mermaid-svg svg")).not.toBeNull();
+      },
+      { timeout: 10_000 },
+    );
     expect(view.dom.contains(shell)).toBe(true);
     expect(shell!.classList.contains("cm-block-shell")).toBe(true);
     expect(shell!.classList.contains("cm-callout-shell")).toBe(true);

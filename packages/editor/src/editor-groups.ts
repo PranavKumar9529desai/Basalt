@@ -418,6 +418,8 @@ export function createEditorExtensionGroups(
         getDrawingSvg: config.getDrawingSvg,
         resolveLinkTargetKind: config.resolveLinkTargetKind,
         isIndexing: config.isIndexing,
+        isMermaidTrusted: config.isMermaidTrusted,
+        trustMermaidVault: config.trustMermaidVault,
       }),
     ],
   };

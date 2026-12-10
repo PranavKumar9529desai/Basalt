@@ -152,7 +152,7 @@ function fakeUi(): BlockUi<void> {
   return {
     signal: new AbortController().signal,
     state: { status: "ready", value: undefined },
-    host: {},
+    host: { isMermaidTrusted: () => true },
     lineAt: (pos) => ({ from: pos, to: pos, number: 1, text: "" }),
     edit: () => false,
     reveal: () => {},
