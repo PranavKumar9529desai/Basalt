@@ -1,28 +1,45 @@
 import type { ComponentProps, ReactElement, ReactNode } from "react";
 import { cn } from "../lib/utils";
 import { Button } from "./ui/button";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "./ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 
-export interface ToolbarIconButtonProps {
-  /** Tooltip text and accessible name — never a native `title`. */
+type ButtonPassThrough = Omit<
+  ComponentProps<typeof Button>,
+  | "onClick"
+  | "className"
+  | "disabled"
+  | "size"
+  | "variant"
+  | "children"
+  | "type"
+  | "aria-label"
+  | "render"
+  | "ref"
+  | "title"
+>;
+
+export interface ToolbarIconButtonProps extends ButtonPassThrough {
+  /** Tooltip text. The accessible name defaults to this value. */
   label: string;
+  /** Accessible name, when it differs from the tooltip text. */
+  ariaLabel?: string;
   icon?: ReactNode;
   onClick?: () => void;
   /** Pressed/on state (e.g. a toggle the user has enabled). */
   active?: boolean;
   /**
-   * Replace the default ghost Button trigger, for buttons that must also be
-   * another primitive's trigger (e.g. a `DropdownMenuTrigger`).
+   * Wrap the built button in another primitive's trigger, e.g.
+   * `(trigger) => <DropdownMenuTrigger render={trigger} />`. The built
+   * button keeps its icon, click handler, disabled and active state.
    */
-  render?: ReactElement;
+  composeTrigger?: (trigger: ReactElement) => ReactElement;
   /** Extra Button classes — size/shape overrides for a specific toolbar. */
   className?: string;
   size?: ComponentProps<typeof Button>["size"];
+  variant?: ComponentProps<typeof Button>["variant"];
   disabled?: boolean;
+  tooltipSide?: "top" | "right" | "bottom" | "left";
+  tooltipSideOffset?: number;
 }
 
 /**
@@ -33,21 +50,27 @@ export interface ToolbarIconButtonProps {
  */
 export function ToolbarIconButton({
   label,
+  ariaLabel,
   icon,
   onClick,
   active,
-  render,
+  composeTrigger,
   className,
   size = "icon-sm",
+  variant = "ghost",
   disabled,
+  tooltipSide = "bottom",
+  tooltipSideOffset,
+  ...buttonProps
 }: ToolbarIconButtonProps) {
-  const trigger = render ?? (
+  const button = (
     <Button
+      {...buttonProps}
       type="button"
-      variant="ghost"
+      variant={variant}
       size={size}
       disabled={disabled}
-      aria-label={label}
+      aria-label={ariaLabel ?? label}
       onClick={onClick}
       className={cn(
         "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
@@ -58,11 +81,12 @@ export function ToolbarIconButton({
       {icon}
     </Button>
   );
+  const trigger = composeTrigger ? composeTrigger(button) : button;
 
   return (
     <Tooltip>
       <TooltipTrigger render={trigger} />
-      <TooltipContent side="bottom">
+      <TooltipContent side={tooltipSide} sideOffset={tooltipSideOffset}>
         <span className="sat-type-compact">{label}</span>
       </TooltipContent>
     </Tooltip>

@@ -2,8 +2,7 @@ import { Icon } from "@workspace/ui/components/icons";
 import { cn } from "@workspace/ui/lib/utils";
 import type { DragEvent, MouseEvent, PointerEvent, ReactNode } from "react";
 import { memo, useCallback, useRef } from "react";
-import { Button } from "../ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
+import { ToolbarIconButton } from "../toolbar-icon-button";
 import { Tab } from "./Tab";
 import { TAB_STRIP_CLASS } from "./tab-styles";
 import type { TabData } from "./types";
@@ -316,26 +315,14 @@ export function TabStrip({
       </div>
 
       {onCreateTab && tabs.length > 0 ? (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                type="button"
-                variant="sat-ghost"
-                size="icon-sm"
-                aria-label="New tab"
-                data-header-slot="new-tab"
-                onClick={onCreateTab}
-                className="basalt-no-drag-region ml-2 mr-1 h-7 w-7 self-center text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
-              >
-                <Icon name="plus" size={16} stroke={2} />
-              </Button>
-            }
-          />
-          <TooltipContent side="bottom">
-            <span>New tab</span>
-          </TooltipContent>
-        </Tooltip>
+        <ToolbarIconButton
+          label="New tab"
+          variant="sat-ghost"
+          data-header-slot="new-tab"
+          onClick={onCreateTab}
+          className="basalt-no-drag-region ml-2 mr-1 h-7 w-7 self-center"
+          icon={<Icon name="plus" size={16} stroke={2} />}
+        />
       ) : null}
 
       {/* Spacer owns the drag region between the strip and the tab-list

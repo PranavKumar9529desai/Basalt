@@ -1,5 +1,4 @@
 import { cn } from "@workspace/ui/lib/utils";
-import { Button } from "@workspace/ui/components/ui/button";
 import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
 
 interface SettingColorOption {
@@ -40,23 +39,17 @@ export function SettingColor({
           <ToolbarIconButton
             key={option.value}
             label={option.label}
-            render={
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                aria-label={`Accent color: ${option.label}`}
-                aria-pressed={active}
-                onClick={() => onValueChange(option.value)}
-                className={cn(
-                  "h-6 w-6 rounded-full transition-transform focus-visible:ring-2 focus-visible:ring-[var(--sat-accent-primary)]",
-                  active
-                    ? "scale-110 ring-2 ring-[var(--sat-accent-primary)] ring-offset-2 ring-offset-[var(--sat-surface-2)]"
-                    : "hover:scale-105",
-                )}
-                style={{ backgroundColor: option.value }}
-              />
-            }
+            ariaLabel={`Accent color: ${option.label}`}
+            aria-pressed={active}
+            size="icon-xs"
+            onClick={() => onValueChange(option.value)}
+            className={cn(
+              "h-6 w-6 rounded-full transition-transform focus-visible:ring-2 focus-visible:ring-[var(--sat-accent-primary)]",
+              active
+                ? "scale-110 ring-2 ring-[var(--sat-accent-primary)] ring-offset-2 ring-offset-[var(--sat-surface-2)]"
+                : "hover:scale-105",
+            )}
+            style={{ backgroundColor: option.value }}
           />
         );
       })}

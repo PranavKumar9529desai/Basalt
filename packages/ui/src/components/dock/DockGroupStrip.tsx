@@ -19,14 +19,13 @@ import {
 import { Fragment, memo, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { cn } from "@workspace/ui/lib/utils";
-import { Button } from "../ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
+import { ToolbarIconButton } from "../toolbar-icon-button";
 import { TAB_STRIP_CLASS, TAB_IDLE_CLASS } from "../tabs/tab-styles";
 
 export interface DockTabMenuItem {
@@ -85,57 +84,50 @@ const DockTabButton = memo(function DockTabButton({
   tooltipSide?: "top" | "right" | "bottom" | "left";
   dragging?: boolean;
 }) {
+  const menu = item.menuItems;
   const button = (
-    <Button
-      type="button"
+    <ToolbarIconButton
+      label={item.label}
       variant="sat-ghost"
       size="icon"
+      tooltipSide={tooltipSide}
+      active={item.active}
       data-dock-tab-id={item.id}
-      aria-label={item.label}
       aria-current={item.active ? "true" : undefined}
       onClick={() => onActivateTab(item.id)}
+      composeTrigger={
+        menu?.length
+          ? (trigger) => <ContextMenuTrigger render={trigger} />
+          : undefined
+      }
       className={cn(
         "basalt-no-drag-region relative flex h-7 w-7 shrink-0 items-center justify-center rounded-[4px] self-center",
         dragging && "opacity-40",
-        item.active
-          ? "bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]"
-          : TAB_IDLE_CLASS,
+        item.active ? "text-[var(--sat-text-primary)]" : TAB_IDLE_CLASS,
       )}
-    >
-      {item.icon}
-      {item.pinned ? (
-        <Icon name="pin"
-          size={9}
-          stroke={2.5}
-          aria-hidden="true"
-          className="absolute right-0 top-0 text-[var(--sat-accent-primary)]"
-        />
-      ) : null}
-    </Button>
+      icon={
+        <>
+          {item.icon}
+          {item.pinned ? (
+            <Icon name="pin"
+              size={9}
+              stroke={2.5}
+              aria-hidden="true"
+              className="absolute right-0 top-0 text-[var(--sat-accent-primary)]"
+            />
+          ) : null}
+        </>
+      }
+    />
   );
 
-  const trigger = <TooltipTrigger render={button}>{item.icon}</TooltipTrigger>;
-
-  const menu = item.menuItems;
   if (!menu?.length) {
-    return (
-      <Tooltip>
-        {trigger}
-        <TooltipContent side={tooltipSide}>
-          <span className="sat-type-compact">{item.label}</span>
-        </TooltipContent>
-      </Tooltip>
-    );
+    return button;
   }
 
   return (
     <ContextMenu>
-      <Tooltip>
-        <ContextMenuTrigger render={trigger}>{item.icon}</ContextMenuTrigger>
-        <TooltipContent side={tooltipSide}>
-          <span className="sat-type-compact">{item.label}</span>
-        </TooltipContent>
-      </Tooltip>
+      {button}
       <ContextMenuContent align="start" className="min-w-44">
         {menu.map((entry) =>
           "submenu" in entry ? (
@@ -280,30 +272,16 @@ export const DockGroupStrip = memo(function DockGroupStrip({
       ))}
       {overflow.length > 0 ? (
         <DropdownMenu>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="sat-ghost"
-                      size="icon"
-                      className="basalt-no-drag-region h-[35px] w-7 rounded-t-[10px] pb-1.5"
-                      aria-label="More dock tabs"
-                    />
-                  }
-                >
-                  <Icon name="dots-vertical" size={14} stroke={2} />
-                </DropdownMenuTrigger>
-              }
-            >
-              <Icon name="dots-vertical" size={14} stroke={2} />
-            </TooltipTrigger>
-            <TooltipContent side="bottom">
-              <span className="sat-type-compact">More dock tabs</span>
-            </TooltipContent>
-          </Tooltip>
+          <ToolbarIconButton
+            label="More dock tabs"
+            variant="sat-ghost"
+            size="icon"
+            className="basalt-no-drag-region h-[35px] w-7 rounded-t-[10px] pb-1.5"
+            icon={<Icon name="dots-vertical" size={14} stroke={2} />}
+            composeTrigger={(trigger) => (
+              <DropdownMenuTrigger render={trigger} />
+            )}
+          />
           <DropdownMenuContent align="start" side="bottom">
             {overflow.map((item) => (
               <DropdownMenuItem

@@ -1,5 +1,4 @@
 import { Icon } from "@workspace/ui/components/icons";
-import { Button } from "@workspace/ui/components/ui/button";
 import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
 import {
   DropdownMenu,
@@ -43,15 +42,12 @@ export function TagToolbar({
       <DropdownMenu>
         <ToolbarIconButton
           label="Change sort order"
-          render={
-            <DropdownMenuTrigger
-              render={
-                <Button type="button" variant="ghost" size="icon" aria-label="Change sort order" className="size-6">
-                  <Icon name="arrows-sort" size={14} stroke={1.5} />
-                </Button>
-              }
-            />
-          }
+          size="icon"
+          className="size-6"
+          icon={<Icon name="arrows-sort" size={14} stroke={1.5} />}
+          composeTrigger={(trigger) => (
+            <DropdownMenuTrigger render={trigger} />
+          )}
         />
         <DropdownMenuContent align="end" side="bottom">
           <DropdownMenuRadioGroup

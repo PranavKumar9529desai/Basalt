@@ -1,0 +1,135 @@
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ToolbarIconButton } from "./toolbar-icon-button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "./ui/dropdown-menu";
+
+HTMLElement.prototype.showPopover = function () {};
+HTMLElement.prototype.hidePopover = function () {};
+Element.prototype.getAnimations = () => [];
+Element.prototype.scrollIntoView = () => undefined;
+Element.prototype.checkVisibility = () => true;
+
+afterEach(cleanup);
+
+describe("ToolbarIconButton", () => {
+  it("fires click on the simple path and names the button from the label", () => {
+    const onClick = vi.fn();
+    render(
+      <ToolbarIconButton
+        label="New note"
+        icon={<span>plus-icon</span>}
+        onClick={onClick}
+      />,
+    );
+
+    const button = screen.getByRole("button", { name: "New note" });
+    expect(button.getAttribute("aria-label")).toBe("New note");
+    expect(button.textContent).toContain("plus-icon");
+    expect(
+      screen.getByRole("tooltip", { hidden: true }).textContent,
+    ).toContain("New note");
+
+    fireEvent.click(button);
+    expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses ariaLabel for the accessible name when it differs from the tooltip text", () => {
+    render(
+      <ToolbarIconButton
+        label="/vaults/my"
+        ariaLabel="Switch vault (my)"
+        icon={<span>selector-icon</span>}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Switch vault (my)" }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("tooltip", { hidden: true }).textContent,
+    ).toContain("/vaults/my");
+  });
+
+  it("passes button attributes through to the built button", () => {
+    render(
+      <ToolbarIconButton
+        label="Dock tab"
+        icon={<span>tab-icon</span>}
+        data-dock-tab-id="tab-1"
+        aria-current="true"
+      />,
+    );
+
+    const button = screen.getByRole("button", { name: "Dock tab" });
+    expect(button.getAttribute("data-dock-tab-id")).toBe("tab-1");
+    expect(button.getAttribute("aria-current")).toBe("true");
+  });
+
+  it("applies the active state to the built button", () => {
+    render(
+      <ToolbarIconButton label="Filter" icon={<span>f</span>} active />,
+    );
+
+    const button = screen.getByRole("button", { name: "Filter" });
+    expect(button.className).toContain("bg-[var(--sat-surface-3)]");
+    expect(button.className).toContain("text-[var(--sat-accent-primary)]");
+  });
+
+  it("blocks the click and the composed menu when disabled", () => {
+    const onClick = vi.fn();
+    render(
+      <DropdownMenu>
+        <ToolbarIconButton
+          label="Change sort order"
+          icon={<span>sort-icon</span>}
+          onClick={onClick}
+          disabled
+          composeTrigger={(trigger) => (
+            <DropdownMenuTrigger render={trigger} />
+          )}
+        />
+        <DropdownMenuContent>
+          <DropdownMenuItem>Relevance</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    );
+
+    const button = screen.getByRole("button", { name: "Change sort order" });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(button);
+    expect(onClick).not.toHaveBeenCalled();
+    expect(screen.queryByRole("menuitem", { name: "Relevance" })).toBeNull();
+  });
+
+  it("opens the composed dropdown menu and keeps icon and onClick on the built button", () => {
+    const onClick = vi.fn();
+    render(
+      <DropdownMenu>
+        <ToolbarIconButton
+          label="Change sort order"
+          icon={<span>sort-icon</span>}
+          onClick={onClick}
+          composeTrigger={(trigger) => (
+            <DropdownMenuTrigger render={trigger} />
+          )}
+        />
+        <DropdownMenuContent>
+          <DropdownMenuItem>Relevance</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    );
+
+    const button = screen.getByRole("button", { name: "Change sort order" });
+    expect(button.textContent).toContain("sort-icon");
+
+    fireEvent.click(button);
+    expect(onClick).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("menuitem", { name: "Relevance" })).toBeTruthy();
+  });
+});

@@ -186,21 +186,12 @@ export function DockSearch({
             <DropdownMenu>
               <ToolbarIconButton
                 label="Change sort order"
-                render={
-                  <DropdownMenuTrigger
-                    render={
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        className="h-6 w-6 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-2)]"
-                        aria-label="Change sort order"
-                      >
-                        <Icon name="arrows-sort" size={14} />
-                      </Button>
-                    }
-                  />
-                }
+                size="icon"
+                className="h-6 w-6 hover:bg-[var(--sat-surface-2)]"
+                icon={<Icon name="arrows-sort" size={14} />}
+                composeTrigger={(trigger) => (
+                  <DropdownMenuTrigger render={trigger} />
+                )}
               />
               <DropdownMenuContent
                 align="start"

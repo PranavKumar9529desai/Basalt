@@ -99,6 +99,7 @@
     "packages/ui/src/components/theme-preview/ThemeCarousel.test.tsx",
     "packages/ui/src/components/theme-preview/ThemePreviewCard.test.tsx",
     "packages/ui/src/components/theme-preview/useThemePickerNavigation.test.ts",
+    "packages/ui/src/components/toolbar-icon-button.test.tsx",
     "packages/ui/src/components/ui/accordion.test.tsx",
     "packages/ui/src/components/ui/button.test.tsx",
     "packages/ui/src/components/ui/calendar.test.tsx",
