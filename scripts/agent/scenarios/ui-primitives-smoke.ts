@@ -118,9 +118,76 @@ if (openedSwitcher) {
   }
 }
 
+// Settings surface: toggles and inputs render here, but no catalog tool reads
+// or activates a control by name, so this case asserts open/close only and
+// the jsdom interface tests carry the toggle semantics.
+let openedSettings = false;
+try {
+  const toolNames = api.info.tools.map((tool) => tool.name);
+  check(
+    "registry exposes command_execute for the settings case",
+    toolNames.includes("command_execute"),
+    `missing: command_execute`,
+  );
+  await api.call("command_execute", { id: "app:open-settings" });
+  openedSettings = true;
+  const opened = await waitFor(
+    "settings reported open by ui_state",
+    () => api.call<UiStatePayload>("ui_state"),
+    (state) => state.settings.open === true,
+    { timeoutMs: 5_000 },
+  );
+  check(
+    "ui_state reports settings open",
+    opened.settings.open === true,
+    JSON.stringify(opened.settings),
+  );
+} catch (error) {
+  check(
+    "settings case completed",
+    false,
+    error instanceof Error ? error.message : String(error),
+  );
+} finally {
+  if (openedSettings) {
+    for (const type of ["keyDown", "keyUp"]) {
+      await api.cdp
+        .send("Input.dispatchKeyEvent", {
+          type,
+          key: "Escape",
+          code: "Escape",
+          windowsVirtualKeyCode: 27,
+        })
+        .catch(() => undefined);
+    }
+  }
+}
+
+if (openedSettings) {
+  try {
+    const closed = await waitFor(
+      "settings reported closed by ui_state",
+      () => api.call<UiStatePayload>("ui_state"),
+      (state) => state.settings.open === false,
+      { timeoutMs: 5_000 },
+    );
+    check(
+      "ui_state reports settings closed again",
+      closed.settings.open === false,
+      JSON.stringify(closed.settings),
+    );
+  } catch (error) {
+    check(
+      "settings close reported by ui_state",
+      false,
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+}
+
 // Per-primitive cases append here: dialog, menu, popover, picker, ribbon,
-// dock, tab strip, file tree, calendar, and form controls. Each case opens
-// its surface through a catalog tool, asserts the surface in ui_state (or
+// dock, tab strip, file tree, and calendar. Each case opens its surface
+// through a catalog tool, asserts the surface in ui_state (or
 // layout_audit), and closes it before the next case runs.
 
 process.exitCode = report("ui-primitives.smoke", Date.now() - started);
