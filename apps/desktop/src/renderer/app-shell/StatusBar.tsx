@@ -2,7 +2,8 @@ import { useDeferredValue } from "react";
 import { commandService } from "@workspace/commands";
 import { sashBorder } from "@workspace/ui/components/sash";
 import { Button } from "@workspace/ui/components/ui/button";
-import { usePluginsStore } from "../features/plugins";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
+import { usePluginsStore } from "../features/plugins/store";
 import { useEditorStatusStore } from "../features/editor";
 import { useActiveNote } from "../shared/hooks/useActiveNote";
 

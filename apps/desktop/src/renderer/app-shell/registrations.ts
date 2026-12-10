@@ -75,7 +75,9 @@ const Graph = lazy(() =>
 );
 // Canvas pulls in WebGL2 viewport renderer — lazy-load like graph.
 const Canvas = lazy(() =>
-  import("../features/canvas").then((m) => ({ default: m.CanvasView })),
+  import("../features/canvas/components/CanvasView").then((m) => ({
+    default: m.CanvasView,
+  })),
 );
 // Drawing pulls in Excalidraw engine — lazy-load like graph and canvas.
 const Drawing = lazy(() =>
@@ -89,7 +91,9 @@ const Kanban = lazy(() =>
 );
 // Bases pulls in the virtualized table leaf — lazy like the other document leaves.
 const Base = lazy(() =>
-  import("../features/bases").then((m) => ({ default: m.BasesView })),
+  import("../features/bases/components/BasesView").then((m) => ({
+    default: m.BasesView,
+  })),
 );
 // Calendar pulls in the FullCalendar leaf UI — lazy-load like the other
 // document leaves; the marker route (`calendar-plugin:` frontmatter) is

@@ -23,12 +23,16 @@ import {
   type AssetFilter,
 } from "../../features/assets";
 import { editorControllerRegistry, pluginRuntime, type ExtensionSpec } from "../../features/editor";
-import { pluginEventBus, usePluginsStore } from "../../features/plugins";
-import {
-  noteToPickerCandidate,
-  searchFiles,
-  useSearchStore,
-} from "../../features/search";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
+import { pluginEventBus } from "../../features/plugins/lib/pluginEventBus";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
+import { usePluginsStore } from "../../features/plugins/store";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining searchApi module only; the search barrel re-exports DockSearch and would pull it into the boot graph
+import { searchFiles } from "../../features/search/lib/searchApi";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining toPickerCandidate module only; the search barrel re-exports DockSearch and would pull it into the boot graph
+import { toPickerCandidate as noteToPickerCandidate } from "../../features/search/lib/toPickerCandidate";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the feature store module only; the feature barrel pulls heavy leaf components into the entry graph
+import { useSearchStore } from "../../features/search/store";
 import { getSetting, setSetting, useSettingsStore } from "../../features/settings";
 import { projectTab, useTabsStore, type LeafViewState } from "../../features/tabs";
 import { editTaskRow, toggleTaskRow } from "../../features/tasks";
