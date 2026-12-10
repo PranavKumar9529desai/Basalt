@@ -1,16 +1,22 @@
 import { Icon } from "@workspace/ui/components/icons";
 import { cn } from "@workspace/ui/lib/utils";
 import type { DragEvent, MouseEvent, PointerEvent, ReactNode } from "react";
-import { memo, useCallback, useRef } from "react";
+import { lazy, memo, Suspense, useCallback, useRef, useState } from "react";
+import { Button } from "@workspace/ui/components/ui/button";
 import { ToolbarIconButton } from "../toolbar-icon-button";
 import { Tab } from "./Tab";
 import { TAB_STRIP_CLASS } from "./tab-styles";
 import type { TabData } from "./types";
 import { useTabDragDrop } from "./useTabDragDrop";
 import { useTabOverflow } from "./useTabOverflow";
-import { TabOverflowMenu } from "./TabOverflowMenu";
 import type { TabOverflowMenuAction } from "./TabOverflowMenu";
 import { ClosingTab, useTabReflow } from "./reflow";
+
+// The overflow popover is lazy: the chevron trigger in TabStrip renders at
+// boot, while the popover content (and its ui-popup band) loads on first open.
+const TabOverflowMenu = lazy(() =>
+  import("./TabOverflowMenu").then((m) => ({ default: m.TabOverflowMenu })),
+);
 
 export interface TabStripProps {
   tabs: TabData[];
@@ -124,6 +130,8 @@ export function TabStrip({
   actions,
 }: TabStripProps) {
   const dropdownWrapperRef = useRef<HTMLDivElement>(null);
+  const overflowTriggerRef = useRef<HTMLButtonElement>(null);
+  const [overflowOpen, setOverflowOpen] = useState(false);
 
   const {
     containerRef,
@@ -338,14 +346,37 @@ export function TabStrip({
         data-header-slot="tab-list"
         className="basalt-no-drag-region flex shrink-0 items-center self-stretch"
       >
-        <TabOverflowMenu
-          tabs={tabs}
-          visibleTabCount={visibleTabCount}
-          onSelectTab={onSelectTab}
-          isStacked={isStacked}
-          onToggleStacked={onToggleStacked}
-          actions={actions}
-        />
+        <Button
+          ref={overflowTriggerRef}
+          type="button"
+          variant="ghost"
+          aria-label="Show all tabs"
+          aria-expanded={overflowOpen}
+          aria-haspopup="dialog"
+          onClick={() => setOverflowOpen(true)}
+          className="flex h-full items-center gap-1 px-1.5 sat-type-compact font-medium text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)]"
+        >
+          <Icon name="chevron-down" size={14} stroke={2} />
+          {tabs.length > visibleTabCount && (
+            <span className="tabular-nums sat-type-label font-semibold text-[var(--sat-accent-primary)]">
+              {tabs.length - visibleTabCount}
+            </span>
+          )}
+        </Button>
+        {overflowOpen && (
+          <Suspense fallback={null}>
+            <TabOverflowMenu
+              open={overflowOpen}
+              onOpenChange={setOverflowOpen}
+              anchor={overflowTriggerRef.current ?? undefined}
+              tabs={tabs}
+              onSelectTab={onSelectTab}
+              isStacked={isStacked}
+              onToggleStacked={onToggleStacked}
+              actions={actions}
+            />
+          </Suspense>
+        )}
       </div>
       {rightSlot}
     </div>

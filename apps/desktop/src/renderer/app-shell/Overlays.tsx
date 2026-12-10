@@ -1,5 +1,4 @@
 import { basename } from "@workspace/ui";
-import { ConfirmDialog } from "@workspace/ui/components/confirm-dialog";
 import { RecoveryToast } from "@workspace/ui/components/recovery-toast";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import type { OpenNoteOptions } from "@workspace/views";
@@ -21,11 +20,8 @@ import {
   useLightboxStore,
   visiblePasteWarnings,
 } from "../features/editor";
-import {
-  PluginModalDialog,
-  PluginNoticeContainer,
-  PluginPromptDialog,
-} from "../features/plugins";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2b): import the defining plugins store only; the barrel re-exports the lazy dialogs below
+import { usePluginsStore } from "../features/plugins/store";
 import {
   IndexingProgressToast,
   useIndexingStore,
@@ -44,8 +40,8 @@ import {
 } from "../shared/actions/workspaceActions";
 // Overlay modals are lazy (ADR-043 move 3): none are visible at first paint,
 // so their code (search UI, settings UI, dialog primitives) must not be in
-// the startup bundle. Chunks load from disk in ~1ms on first open; we also
-// idle-prefetch them after boot so even that latency disappears.
+// the startup bundle. Chunks load from disk in ~1ms on first open, with no
+// idle prefetch (that would re-download them into the boot graph).
 //
 // IMPORTANT: import the COMPONENT module directly, not the feature barrel.
 // Each barrel is also statically imported by boot code (store/initSettings/
@@ -112,6 +108,28 @@ const ImageLightbox = lazy(() =>
     default: m.ImageLightbox,
   })),
 );
+const DeleteConfirmDialog = lazy(() =>
+  import("@workspace/ui/components/confirm-dialog").then((m) => ({
+    default: m.ConfirmDialog,
+  })),
+);
+const PluginModalDialog = lazy(() =>
+  import("../features/plugins/components/PluginModalDialog").then((m) => ({
+    default: m.PluginModalDialog,
+  })),
+);
+const PluginPromptDialog = lazy(() =>
+  import("../features/plugins/components/PluginPromptDialog").then((m) => ({
+    default: m.PluginPromptDialog,
+  })),
+);
+const PluginNoticeContainer = lazy(() =>
+  import("../features/plugins/components/PluginNoticeContainer").then(
+    (m) => ({
+      default: m.PluginNoticeContainer,
+    }),
+  ),
+);
 
 
 interface TaskModalProps {
@@ -157,6 +175,9 @@ export function Overlays({
   const lightboxIndex = useLightboxStore((s) => s.activeIndex);
   const setLightboxIndex = useLightboxStore((s) => s.setActiveIndex);
   const closeLightbox = useLightboxStore((s) => s.closeLightbox);
+  const hasPluginModal = usePluginsStore((s) => s.activeModal !== null);
+  const hasPluginPrompt = usePluginsStore((s) => s.pendingPrompt !== null);
+  const hasPluginNotices = usePluginsStore((s) => s.notices.length > 0);
 
 
   useEffect(() => {
@@ -213,26 +234,27 @@ export function Overlays({
   }, [recoveredPath]);
   return (
     <>
-      <ConfirmDialog
-        open={isDeleteConfirmOpen}
-        onOpenChange={setDeleteConfirmOpen}
-        title={
-          pendingDeletePaths.length > 1
-            ? "Delete selected items"
-            : "Delete note"
-        }
-        description={
-          pendingDeletePaths.length > 1
-            ? `Permanently delete ${pendingDeletePaths.length} selected items? This cannot be undone.`
-            : `Permanently delete "${pendingDeleteName}"? This cannot be undone.`
-        }
-        confirmLabel="Delete"
-        variant="destructive"
-        onConfirm={() => void confirmDeleteEntries()}
-        isLoading={isDeleting}
-      />
-
       <Suspense fallback={null}>
+        {isDeleteConfirmOpen && (
+          <DeleteConfirmDialog
+            open={isDeleteConfirmOpen}
+            onOpenChange={setDeleteConfirmOpen}
+            title={
+              pendingDeletePaths.length > 1
+                ? "Delete selected items"
+                : "Delete note"
+            }
+            description={
+              pendingDeletePaths.length > 1
+                ? `Permanently delete ${pendingDeletePaths.length} selected items? This cannot be undone.`
+                : `Permanently delete "${pendingDeleteName}"? This cannot be undone.`
+            }
+            confirmLabel="Delete"
+            variant="destructive"
+            onConfirm={() => void confirmDeleteEntries()}
+            isLoading={isDeleting}
+          />
+        )}
         <CommandPalette />
         {isSearchOpen && (
           <SearchModal onOpen={onSearchOpen} previewDeps={previewDeps} />
@@ -282,6 +304,9 @@ export function Overlays({
             }}
           />
         )}
+        {hasPluginNotices && <PluginNoticeContainer />}
+        {hasPluginModal && <PluginModalDialog />}
+        {hasPluginPrompt && <PluginPromptDialog />}
       </Suspense>
 
       <IndexingProgressToast />
@@ -302,9 +327,6 @@ export function Overlays({
         indexingSettled={indexingSettled}
         onApplied={(report) => mergeSettings(report.applied)}
       />
-      <PluginNoticeContainer />
-      <PluginModalDialog />
-      <PluginPromptDialog />
     </>
   );
 }

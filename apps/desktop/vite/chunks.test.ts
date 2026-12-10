@@ -425,6 +425,85 @@ describe.skipIf(!existsSync(`${rendererDist}/index.html`))(
       expect(code).not.toMatch(/from"\.\/(?:ui-popup|ui-list)-/);
     });
 
+    // Transitive static closure (spec §4.6): lazy bands must stay out of the
+    // entry graph even through intermediate chunks. Dynamic import() and
+    // __vite__mapDeps references are not static edges.
+    it.each(["xyflow-vendor-", "ui-popup-"])(
+      "keeps %s out of the entry static closure",
+      (prefix) => {
+        const assets = `${rendererDist}/assets`;
+        const files = readdirSync(assets);
+        // Sanity: the band is emitted at all, so its absence from the
+        // closure is severance, not a missing chunk.
+        expect(
+          files.some(
+            (name) => name.startsWith(prefix) && name.endsWith(".js"),
+          ),
+          `${prefix} chunk emitted`,
+        ).toBe(true);
+        const html = readFileSync(`${rendererDist}/index.html`, "utf8");
+        expect(html).not.toContain("xyflow-vendor-");
+        expect(html).not.toContain("ui-popup-");
+        const entry = html.match(
+          /src="\.\/(assets\/index-[A-Za-z0-9_-]+\.js)"/,
+        )?.[1];
+        expect(entry, "HTML entry script").toBeDefined();
+        const entryFile = path.basename(entry ?? "");
+
+        const staticEdges = (code: string): string[] => {
+          const targets: string[] = [];
+          for (const match of code.matchAll(/from"\.\/([^"]+\.js)"/g)) {
+            targets.push(match[1] ?? "");
+          }
+          for (const match of code.matchAll(
+            /(?<![\w.])import"\.\/([^"]+\.js)"/g,
+          )) {
+            targets.push(match[1] ?? "");
+          }
+          return targets;
+        };
+        const parent = new Map<string, string | null>([[entryFile, null]]);
+        const queue = [entryFile];
+        const missing: string[] = [];
+        const chainOf = (file: string): string => {
+          const chain: string[] = [];
+          let current: string | null = file;
+          while (current) {
+            chain.unshift(current);
+            current = parent.get(current) ?? null;
+          }
+          return chain.join(" <- ");
+        };
+        while (queue.length > 0) {
+          const current = queue.shift() ?? "";
+          const filePath = `${assets}/${current}`;
+          if (!existsSync(filePath)) {
+            missing.push(chainOf(current));
+            continue;
+          }
+          for (const target of staticEdges(readFileSync(filePath, "utf8"))) {
+            if (!parent.has(target)) {
+              parent.set(target, current);
+              queue.push(target);
+            }
+          }
+        }
+        expect(missing, `missing static targets: ${missing.join("; ")}`).toEqual(
+          [],
+        );
+        const offender = [...parent.keys()].find((file) =>
+          new RegExp("^(xyflow-vendor|ui-popup)-.*\\.js$").test(file) &&
+          file.startsWith(prefix),
+        );
+        expect(
+          offender,
+          offender
+            ? `static chain to ${prefix}: ${chainOf(offender)}`
+            : `no ${prefix} in static closure`,
+        ).toBeUndefined();
+      },
+    );
+
     it("ships no dev/bench registration in the production bundle", () => {
       const assets = `${rendererDist}/assets`;
       const files = readdirSync(assets).filter((name) => name.endsWith(".js"));
