@@ -21,6 +21,8 @@ const previewDeps: PreviewDeps = {
     throw new Error("unused in test");
   },
   resolveAsset: () => null,
+  onOpenLink: () => undefined,
+  openExternalLink: () => undefined,
 };
 
 describe("ExportDialog agent snapshot", () => {
