@@ -9,7 +9,6 @@ import type {
   BaseRowError as GeneratedBaseRowError,
   ColumnKind as GeneratedColumnKind,
   PropertyDescriptor as GeneratedPropertyDescriptor,
-  PropertyGroup as GeneratedPropertyGroup,
   TypedValue,
 } from "@workspace/platform";
 
@@ -20,7 +19,6 @@ export type BaseRow = GeneratedBaseRow;
 export type BaseRowError = GeneratedBaseRowError;
 export type ColumnKind = GeneratedColumnKind;
 export type PropertyDescriptor = GeneratedPropertyDescriptor;
-export type PropertyGroup = GeneratedPropertyGroup;
 export type BaseResult = GeneratedBaseResult & {
   offset?: number;
   global_filters?: unknown;

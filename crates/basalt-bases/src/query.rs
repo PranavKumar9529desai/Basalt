@@ -917,15 +917,19 @@ fn inline_task_keys(vault: &Vault, source: BaseSource) -> HashSet<String> {
     if source != BaseSource::Tasks {
         return HashSet::new();
     }
-    let mut keys = HashSet::new();
+    // Collect borrowed spellings first: the unique set is tiny, so lowercasing
+    // runs once per distinct key instead of once per occurrence.
+    let mut raw: HashSet<&str> = HashSet::new();
     for (_id, _path, meta) in vault.notes() {
         for task in &meta.tasks {
             for (key, _) in task.inline_fields() {
-                keys.insert(key.as_str().to_ascii_lowercase());
+                raw.insert(key.as_str());
             }
         }
     }
-    keys
+    raw.into_iter()
+        .map(|key| key.to_ascii_lowercase())
+        .collect()
 }
 
 /// Column derivation shared by the stateless slice and the cached session:

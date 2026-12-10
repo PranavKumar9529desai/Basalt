@@ -38,7 +38,6 @@ export type { BaseRow } from "./generated/types/BaseRow";
 export type { BaseRowError } from "./generated/types/BaseRowError";
 export type { ColumnKind } from "./generated/types/ColumnKind";
 export type { PropertyDescriptor } from "./generated/types/PropertyDescriptor";
-export type { PropertyGroup } from "./generated/types/PropertyGroup";
 export type { TypedValue } from "./generated/types/TypedValue";
 export type { TagRenamePlan } from "./generated/types/TagRenamePlan";
 export type { ToggleTaskArgs } from "./generated/types/ToggleTaskArgs";

@@ -66,6 +66,7 @@ export function SearchablePicker({
   const [activeIndex, setActiveIndex] = useState(0);
   const [subViewStack, setSubViewStack] = useState<SearchablePickerSubView[]>([]);
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
+  const dragCleanupRef = useRef<(() => void) | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const listId = useId();
@@ -107,6 +108,14 @@ export function SearchablePicker({
     listRef,
     filteredActive.map((item) => item.id),
     Boolean(activeItems) && !trimmedQuery,
+  );
+
+  useEffect(
+    () => () => {
+      dragCleanupRef.current?.();
+      dragCleanupRef.current = null;
+    },
+    [],
   );
 
   const showCreateRow = useMemo(() => {
@@ -215,6 +224,9 @@ export function SearchablePicker({
       ghost.removeAttribute("data-reflow-key");
       ghost.setAttribute("aria-hidden", "true");
       for (const el of ghost.querySelectorAll("[id]")) el.removeAttribute("id");
+      for (const el of ghost.querySelectorAll("button, a, input, select, textarea, [tabindex]")) {
+        el.setAttribute("tabindex", "-1");
+      }
       ghost.style.position = "fixed";
       ghost.style.left = `${rect.left}px`;
       ghost.style.top = `${rect.top}px`;
@@ -246,15 +258,19 @@ export function SearchablePicker({
       }
     };
 
-    const handlePointerUp = () => {
+    const cleanupDrag = () => {
       removeGhost();
       setDraggingIndex(null);
       document.removeEventListener("pointermove", handlePointerMove);
-      document.removeEventListener("pointerup", handlePointerUp);
+      document.removeEventListener("pointerup", cleanupDrag);
+      document.removeEventListener("pointercancel", cleanupDrag);
+      if (dragCleanupRef.current === cleanupDrag) dragCleanupRef.current = null;
     };
 
     document.addEventListener("pointermove", handlePointerMove);
-    document.addEventListener("pointerup", handlePointerUp);
+    document.addEventListener("pointerup", cleanupDrag);
+    document.addEventListener("pointercancel", cleanupDrag);
+    dragCleanupRef.current = cleanupDrag;
   };
 
   const handleKeyDown = (event: ReactKeyboardEvent<HTMLElement>) => {

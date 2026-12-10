@@ -124,7 +124,8 @@ export function TableBody({
     [displayColumns],
   );
   const columnDrag = useColumnDrag({
-    columns,
+    columns: displayColumns,
+    committedIds: columns.map((column) => column.id),
     getHeaderRects,
     onPreviewOrder: onPreviewColumnOrder ?? (() => {}),
     onCommitOrder: onReorderColumns ?? (() => {}),

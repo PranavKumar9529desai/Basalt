@@ -339,23 +339,13 @@ export function catalogPickerOptions(result: BaseResult | null): SearchablePicke
   }));
 }
 
-function humanizePropertyId(id: string): string {
-  const joined = id
-    .replace(/[_.-]+/g, " ")
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .toLowerCase()
-    .trim()
-    .replace(/\s+/g, " ");
-  return joined ? joined.charAt(0).toUpperCase() + joined.slice(1) : id;
-}
-
 export function formatPropertyLabel(id: string, result: BaseResult | null): string {
   const descriptor = propertyDescriptor(result, id);
   if (descriptor) return descriptor.label;
   const col = result?.columns.find((c) => c.id === id);
   if (col && col.name !== id) return col.name;
   if (id.startsWith("formula.")) return id.slice("formula.".length);
-  return humanizePropertyId(id);
+  return id;
 }
 
 /** Properties only exist on notes — editing an asset would inject a YAML block into a file type that has none. */

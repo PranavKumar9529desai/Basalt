@@ -48,6 +48,7 @@ export function PropertiesPickerPopover({
   const [mode, setMode] = useState<"list" | "config" | "formula">("list");
   const [configPropId, setConfigPropId] = useState<string>("");
   const [displayNameDraft, setDisplayNameDraft] = useState("");
+  const [displayNameSeed, setDisplayNameSeed] = useState("");
   const [formulaExprDraft, setFormulaExprDraft] = useState("");
   const [newFormulaName, setNewFormulaName] = useState("");
   const [newFormulaExpr, setNewFormulaExpr] = useState("");
@@ -69,7 +70,11 @@ export function PropertiesPickerPopover({
 
   const openPropertyConfig = (propId: string) => {
     setConfigPropId(propId);
-    setDisplayNameDraft("");
+    // Seed from the current label (custom display name when one is set);
+    // blur writes only when the draft actually changed from this seed.
+    const seeded = propertyDescriptor(result, propId)?.label ?? "";
+    setDisplayNameSeed(seeded);
+    setDisplayNameDraft(seeded);
     const formulaKey = propId.startsWith("formula.")
       ? propId.slice("formula.".length)
       : "";
@@ -243,15 +248,17 @@ export function PropertiesPickerPopover({
                 value={displayNameDraft}
                 placeholder={formatPropertyLabel(configPropId, result)}
                 onChange={(event) => setDisplayNameDraft(event.target.value)}
-                onBlur={() =>
+                onBlur={() => {
+                  const next = displayNameDraft.trim();
+                  if (next === displayNameSeed.trim()) return;
                   run({
                     properties: {
                       [configPropId]: {
-                        displayName: displayNameDraft.trim() || null,
+                        displayName: next || null,
                       },
                     },
-                  })
-                }
+                  });
+                }}
                 className="h-7 sat-type-compact"
               />
             </div>

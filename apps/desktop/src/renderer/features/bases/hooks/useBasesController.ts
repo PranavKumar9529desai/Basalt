@@ -173,7 +173,12 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
   const handleReorderColumns = useCallback(
     (ids: string[]) => {
       if (ids.join("\u0000") === columns.map((column) => column.id).join("\u0000")) return;
-      void patch({ order: ids }).catch((err: unknown) => setNotice(String(err)));
+      void patch({ order: ids }).catch((err: unknown) => {
+        // A failed commit leaves the file at the old order; clearing the
+        // preview keeps the table aligned with the saved order.
+        setPreviewColumnIds(null);
+        setNotice(String(err));
+      });
     },
     [columns, patch],
   );

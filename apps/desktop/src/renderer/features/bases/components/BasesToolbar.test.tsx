@@ -171,6 +171,36 @@ describe("BasesToolbar unified controls", () => {
     expect(await screen.findAllByText("File name")).toHaveLength(1);
   });
 
+  it("does not wipe a display name when the config field blurs unchanged", async () => {
+    const patch = vi.fn(async () => {});
+    renderToolbar(patch, {
+      columns: [
+        { id: "file.name", name: "File name", kind: "text" },
+        { id: "status", name: "State", kind: "text" },
+      ],
+      properties: [
+        { id: "file.name", label: "File name", kind: "text", group: "file", icon: "file-text", editable: false, identity: true, origin: "builtin" },
+        { id: "status", label: "State", kind: "text", group: "frontmatter", icon: "type", editable: true, identity: false, origin: "frontmatter" },
+      ],
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Properties" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Configure State" }));
+    const input = await screen.findByLabelText("Display name");
+    expect(input).toHaveValue("State");
+    // Blur (via a Summary click) with no edit: no displayName write at all.
+    fireEvent.click(screen.getByText("Sum"));
+    fireEvent.blur(input);
+    expect(patch).not.toHaveBeenCalledWith(
+      expect.objectContaining({
+        properties: expect.objectContaining({
+          status: { displayName: null },
+        }),
+      }),
+    );
+    expect(patch).toHaveBeenCalledWith({ summaries: { status: "Sum" } });
+  });
+
   it("makes a newly chosen sort property primary and toggles existing direction", async () => {
     const patch = vi.fn(async () => {});
     renderToolbar(patch, {

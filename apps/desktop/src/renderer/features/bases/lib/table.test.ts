@@ -64,10 +64,10 @@ describe("property catalog helpers", () => {
     ]);
   });
 
-  it("labels from descriptors first, then formula and humanised fallbacks", () => {
+  it("labels from descriptors first, then formula and raw-id fallbacks", () => {
     expect(formatPropertyLabel("completed", result)).toBe("Done");
     expect(formatPropertyLabel("formula.score", result)).toBe("score");
-    expect(formatPropertyLabel("customField", result)).toBe("Custom field");
+    expect(formatPropertyLabel("customField", result)).toBe("customField");
   });
 
   it("reads kinds from descriptors", () => {
