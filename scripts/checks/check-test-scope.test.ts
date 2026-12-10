@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,10 +25,23 @@ function writeFixture(root: string, relative: string, content: string) {
   writeFileSync(full, content);
 }
 
+function entryPath(root: string, relative: string) {
+  return join(root, "scripts/checks/test-scope.allow", `${relative}.json`);
+}
+
 function writeLedger(root: string, ledger: { dom: string[]; wiring: string[] }) {
-  const full = join(root, "scripts/checks/test-scope.baseline.json");
-  mkdirSync(dirname(full), { recursive: true });
-  writeFileSync(full, `${JSON.stringify(ledger, null, 2)}\n`);
+  for (const file of ledger.dom) {
+    const kinds = ["dom"];
+    if (ledger.wiring.includes(file)) kinds.push("wiring");
+    writeFixture(root, join("scripts/checks/test-scope.allow", `${file}.json`), `${JSON.stringify(kinds)}\n`);
+  }
+  for (const file of ledger.wiring) {
+    if (ledger.dom.includes(file)) continue;
+    writeFixture(root, join("scripts/checks/test-scope.allow", `${file}.json`), `${JSON.stringify(["wiring"])}\n`);
+  }
+  if (ledger.dom.length === 0 && ledger.wiring.length === 0) {
+    mkdirSync(join(root, "scripts/checks/test-scope.allow"), { recursive: true });
+  }
 }
 
 function run(root: string, extra: string[] = []) {
@@ -41,6 +54,13 @@ const DOM_TS = [
   'import { render } from "@testing-library/react";',
   'import { describe, expect, it } from "vitest";',
   'describe("x", () => { it("renders", () => { render(null); expect(1).toBe(1); }); });',
+].join("\n");
+
+const DOM_AND_WIRING_TS = [
+  'import { render } from "@testing-library/react";',
+  'import { describe, expect, it, vi } from "vitest";',
+  "const fn = vi.fn();",
+  'describe("x", () => { it("calls", () => { render(null); fn(); fn(); fn(); expect(fn).toHaveBeenCalledTimes(3); expect(fn).toHaveBeenCalled(); expect(fn).toHaveBeenCalledWith(1); expect(fn).toHaveBeenCalledWith(2); expect(fn).toHaveBeenCalledWith(3); }); });',
 ].join("\n");
 
 const WIRING_MAJORITY = [
@@ -62,6 +82,17 @@ describe("check-test-scope", () => {
     writeLedger(root, {
       dom: ["apps/desktop/src/a.test.ts"],
       wiring: ["apps/desktop/src/b.test.ts"],
+    });
+    const result = run(root);
+    expect(result.status, result.stderr).toBe(0);
+  });
+
+  it("passes when one entry file ledgeres both kinds for a file", () => {
+    const root = freshRoot();
+    writeFixture(root, "apps/desktop/src/a.test.ts", DOM_AND_WIRING_TS);
+    writeLedger(root, {
+      dom: ["apps/desktop/src/a.test.ts"],
+      wiring: ["apps/desktop/src/a.test.ts"],
     });
     const result = run(root);
     expect(result.status, result.stderr).toBe(0);
@@ -95,12 +126,29 @@ describe("check-test-scope", () => {
     expect(result.stderr).toContain("TEST_SCOPE_STALE_LEDGER");
   });
 
-  it("--update writes the ledger from the fixture tree", () => {
+  it("--update writes per-entry files from the fixture tree", () => {
     const root = freshRoot();
-    writeFixture(root, "apps/desktop/src/a.test.ts", DOM_TS);
+    writeFixture(root, "apps/desktop/src/a.test.ts", DOM_AND_WIRING_TS);
     writeFixture(root, "apps/desktop/src/b.test.ts", WIRING_MAJORITY);
     const result = run(root, ["--update"]);
     expect(result.status, result.stderr).toBe(0);
+    expect(readFileSync(entryPath(root, "apps/desktop/src/a.test.ts"), "utf8")).toBe(
+      '["dom","wiring"]\n',
+    );
+    expect(readFileSync(entryPath(root, "apps/desktop/src/b.test.ts"), "utf8")).toBe(
+      '["wiring"]\n',
+    );
+    const again = run(root);
+    expect(again.status, again.stderr).toBe(0);
+  });
+
+  it("--update removes entry files for files that no longer trigger", () => {
+    const root = freshRoot();
+    writeFixture(root, "apps/desktop/src/a.test.ts", PURE);
+    writeLedger(root, { dom: ["apps/desktop/src/a.test.ts"], wiring: [] });
+    const result = run(root, ["--update"]);
+    expect(result.status, result.stderr).toBe(0);
+    expect(existsSync(entryPath(root, "apps/desktop/src/a.test.ts"))).toBe(false);
     const again = run(root);
     expect(again.status, again.stderr).toBe(0);
   });

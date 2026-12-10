@@ -25,7 +25,7 @@ import {
   type PopupAlign,
   type PopupAnchor,
   type PopupSide,
-} from "./popup-surface";
+} from "./popup-placement";
 
 export interface ComboboxItemData {
   value: string;

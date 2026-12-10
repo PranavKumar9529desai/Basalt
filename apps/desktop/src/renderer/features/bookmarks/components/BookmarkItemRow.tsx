@@ -121,8 +121,10 @@ export function BookmarkItemRow({ item, onOpen }: BookmarkItemRowProps) {
           <span>Rename</span>
         </ContextMenuItem>
         <ContextMenuItem
+          variant="destructive"
+          data-agent-confirm={`Removes the "${displayTitle}" bookmark`}
           onClick={() => void removeBookmark(item.id)}
-          className="flex items-center gap-2 sat-type-compact text-[var(--sat-state-danger)]"
+          className="flex items-center gap-2 sat-type-compact"
         >
           <Icon name="trash" size={13} />
           <span>Remove bookmark</span>

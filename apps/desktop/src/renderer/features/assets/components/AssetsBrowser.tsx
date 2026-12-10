@@ -95,6 +95,11 @@ export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
                   type="button"
                   variant={hasIssues ? "ghost" : "outline"}
                   size="xs"
+                  data-agent-confirm={
+                    hasIssues
+                      ? `Deletes ${orphans} orphaned asset(s) and consolidates ${duplicates} duplicate(s)`
+                      : undefined
+                  }
                   onClick={hasIssues ? runCleanup : runReorganize}
                   className={
                     hasIssues

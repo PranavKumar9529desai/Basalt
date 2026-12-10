@@ -151,8 +151,10 @@ function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {
             <span>Rename</span>
           </ContextMenuItem>
           <ContextMenuItem
+            variant="destructive"
+            data-agent-confirm={`Deletes the "${group.title}" group and the ${group.items.length} bookmark(s) inside it`}
             onClick={() => void removeBookmark(group.id)}
-            className="flex items-center gap-2 sat-type-compact text-[var(--sat-state-danger)]"
+            className="flex items-center gap-2 sat-type-compact"
           >
             <Icon name="trash" size={13} />
             <span>Delete group</span>

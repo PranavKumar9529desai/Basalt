@@ -177,10 +177,12 @@ export const OutgoingLinksView: FC<OutgoingLinksViewProps> = ({
                 ? "Hide outgoing links filter"
                 : "Filter outgoing links"
             }
+            ariaLabel="Toggle outgoing links filter"
             size="icon"
             className="size-6"
             icon={<Icon name="search" size={14} stroke={1.5} />}
             active={searchOpen || filtering}
+            pressed={searchOpen}
             onClick={() => {
               setSearchOpen((open) => {
                 if (open) setFilter("");

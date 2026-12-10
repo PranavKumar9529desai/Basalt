@@ -40,7 +40,7 @@ export function SettingColor({
             key={option.value}
             label={option.label}
             ariaLabel={`Accent color: ${option.label}`}
-            aria-pressed={active}
+            pressed={active}
             size="icon-xs"
             onClick={() => onValueChange(option.value)}
             className={cn(

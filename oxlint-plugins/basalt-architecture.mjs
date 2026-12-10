@@ -11,6 +11,8 @@
  *  3. packages-no-host-imports  packages/ primitives must never import the
  *     host runtime (electron) — ui/ stays backend-free.
  */
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 
 const SRC_FEATURES = "/apps/desktop/src/renderer/features/";
 const FORBIDDEN_UPWARD = [
@@ -1114,24 +1116,34 @@ const noUnregisteredListeners = {
  * Keeps god-files visible. `warn` on purpose: an oxlint JS plugin sees ONE file
  * per invocation, so a cross-file "ledger may only shrink" invariant cannot be
  * enforced here — that lives in `scripts/checks/check-file-budget.mjs`, which runs from
- * `bun run lint`. Entries below are pinned at their audited size and must be
- * deleted as the files are split (Phase A).
+ * `bun run lint`. Entries in the JSON ledger are pinned at their audited size
+ * and must be deleted as the files are split (Phase A).
  */
 const FILE_BUDGET_LINES = 500;
-const FILE_BUDGET_LEDGER = new Map([
-  // 1503 → 1505: `BlockHost.isIndexing` plumbing (ADR-099 §4 — queries must not
-  // run against a partially hydrated index). 1505 → 1509: the composer host
-  // handoff (ADR-099 §1) — four unavoidable lines; splitting this controller is
-  // its own change, not a side effect of the composer. 1510 → 1570: Obsidian
-  // fold settings + per-file memento persistence (foldIndent/foldHeading). The
-  // scheduler and settings application belong beside the fold-ref restore.
-  // Live EditorView/EditorState ownership; the properties-collapsed authority
-  // is part of the same per-document view-state restore path.
-  // 1647 → 1727: the 3-doc hot LRU, serialized history ring and 64 KB body
-  // cache belong beside the existing LRU and dirty-document bookkeeping.
-  ["/features/editor/lib/controller/controller.ts", 1727],
-  ["/features/graph/lib/interactions.ts", 610],
-]);
+// Ledger lives in scripts/checks/file-budget.ledger.json (one source for this
+// rule and check-file-budget.mjs). Pinned entries, deleted as files split:
+// 1503 → 1505: `BlockHost.isIndexing` plumbing (ADR-099 §4 — queries must not
+// run against a partially hydrated index). 1505 → 1509: the composer host
+// handoff (ADR-099 §1) — four unavoidable lines; splitting this controller is
+// its own change, not a side effect of the composer. 1510 → 1570: Obsidian
+// fold settings + per-file memento persistence (foldIndent/foldHeading). The
+// scheduler and settings application belong beside the fold-ref restore.
+// Live EditorView/EditorState ownership; the properties-collapsed authority
+// is part of the same per-document view-state restore path.
+// 1647 → 1727: the 3-doc hot LRU, serialized history ring and 64 KB body
+// cache belong beside the existing LRU and dirty-document bookkeeping.
+const FILE_BUDGET_LEDGER = new Map(
+  Object.entries(
+    JSON.parse(
+      readFileSync(
+        fileURLToPath(
+          new URL("../scripts/checks/file-budget.ledger.json", import.meta.url),
+        ),
+        "utf8",
+      ),
+    ),
+  ),
+);
 
 const maxFileLines = {
   meta: { type: "problem" },
@@ -1152,7 +1164,7 @@ const maxFileLines = {
           message:
             `File is ${lines} lines (budget ${FILE_BUDGET_LINES}). ` +
             `Split it by responsibility, or add a pinned ledger entry in ` +
-            `oxlint-plugins/basalt-architecture.mjs with the reason it cannot be split yet.`,
+            `scripts/checks/file-budget.ledger.json with the reason it cannot be split yet.`,
         });
       },
     };
