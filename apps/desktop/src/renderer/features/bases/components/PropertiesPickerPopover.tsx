@@ -140,9 +140,10 @@ export function PropertiesPickerPopover({
           </Button>
         }
       />
-      <PopoverContent align="end" className="p-1.5">
+      <PopoverContent align="end" className="p-0">
         {mode === "list" && (
           <SearchablePicker
+            className="py-1.5"
             mode="multi"
             closeOnSelect={false}
             options={options}
