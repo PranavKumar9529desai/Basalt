@@ -10,6 +10,7 @@ import {
 } from "@workspace/ui/components/ui/select";
 import { cn } from "@workspace/ui/lib/utils";
 import type { SettingOption } from "../../types";
+import { useSettingItemLabel } from "../layout/SettingItem";
 
 export interface SettingDropdownProps {
   value: string;
@@ -17,6 +18,9 @@ export interface SettingDropdownProps {
   options: SettingOption[];
   disabled?: boolean;
   className?: string;
+  /** Accessible name when not inside a SettingItem (which supplies it). */
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
 }
 
 /**
@@ -29,7 +33,10 @@ export function SettingDropdown({
   options,
   disabled,
   className,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
 }: SettingDropdownProps) {
+  const itemLabelledBy = useSettingItemLabel();
   return (
     <Select
       value={value}
@@ -37,7 +44,11 @@ export function SettingDropdown({
       items={options}
       disabled={disabled}
     >
-      <SelectTrigger className={cn("min-w-[140px]", className)}>
+      <SelectTrigger
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy ?? itemLabelledBy}
+        className={cn("min-w-[140px]", className)}
+      >
         <SelectValue />
         <Icon
           name="chevron-down"

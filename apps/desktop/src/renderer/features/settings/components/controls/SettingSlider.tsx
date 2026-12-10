@@ -1,5 +1,6 @@
 import { Slider } from "@workspace/ui/components/ui/slider";
 import { cn } from "@workspace/ui/lib/utils";
+import { useSettingItemLabel } from "../layout/SettingItem";
 
 export interface SettingSliderProps {
   value: number;
@@ -11,6 +12,9 @@ export interface SettingSliderProps {
   unit?: string;
   disabled?: boolean;
   className?: string;
+  /** Accessible name when not inside a SettingItem (which supplies it). */
+  "aria-label"?: string;
+  "aria-labelledby"?: string;
 }
 
 /**
@@ -26,7 +30,10 @@ export function SettingSlider({
   unit = "",
   disabled,
   className,
+  "aria-label": ariaLabel,
+  "aria-labelledby": ariaLabelledBy,
 }: SettingSliderProps) {
+  const itemLabelledBy = useSettingItemLabel();
   return (
     <div
       className={cn(
@@ -49,7 +56,10 @@ export function SettingSlider({
         <Slider.Control>
           <Slider.Track>
             <Slider.Indicator />
-            <Slider.Thumb />
+            <Slider.Thumb
+              aria-label={ariaLabel}
+              aria-labelledby={ariaLabelledBy ?? itemLabelledBy}
+            />
           </Slider.Track>
         </Slider.Control>
       </Slider.Root>
