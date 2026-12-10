@@ -110,7 +110,7 @@ describe("BacklinksView", () => {
     );
 
     expect(screen.queryByRole("textbox", { name: "Filter backlinks" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Filter backlinks" }));
+    fireEvent.click(screen.getByRole("button", { name: "Toggle backlinks filter" }));
     const filterInput = await screen.findByRole("textbox", { name: "Filter backlinks" });
     expect(filterInput).toHaveFocus();
     fireEvent.change(filterInput, {
@@ -150,7 +150,7 @@ describe("BacklinksView", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Filter backlinks" }));
+    fireEvent.click(screen.getByRole("button", { name: "Toggle backlinks filter" }));
     fireEvent.change(await screen.findByLabelText("Filter backlinks"), {
       target: { value: "keep" },
     });
@@ -240,7 +240,7 @@ describe("BacklinksView", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Filter backlinks" }));
+    fireEvent.click(screen.getByRole("button", { name: "Toggle backlinks filter" }));
     fireEvent.change(await screen.findByLabelText("Filter backlinks"), {
       target: { value: "keep" },
     });

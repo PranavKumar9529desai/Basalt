@@ -45,7 +45,7 @@ describe("OutgoingLinksView", () => {
     ).not.toBeInTheDocument();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Filter outgoing links" }),
+      screen.getByRole("button", { name: "Toggle outgoing links filter" }),
     );
     const filterInput = await screen.findByRole("textbox", {
       name: "Filter outgoing links",

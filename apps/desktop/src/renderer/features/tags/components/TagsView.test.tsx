@@ -157,7 +157,7 @@ describe("TagsView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Expand all" }));
     expect(screen.getByText("array")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Hide nested tags" }));
+    fireEvent.click(screen.getByRole("button", { name: "Toggle nested tags" }));
     expect(screen.getByText("dsa/array")).toBeInTheDocument();
     expect(
       screen.queryByText("array", { selector: "span.truncate" }),
@@ -166,7 +166,7 @@ describe("TagsView", () => {
     expect(
       screen.queryByRole("textbox", { name: "Filter tags" }),
     ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Filter tags" }));
+    fireEvent.click(screen.getByRole("button", { name: "Toggle tag filter" }));
     const filterInput = screen.getByRole("textbox", { name: "Filter tags" });
     expect(filterInput).toHaveFocus();
     fireEvent.change(filterInput, {
