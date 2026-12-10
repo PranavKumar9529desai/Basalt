@@ -108,7 +108,7 @@ export function PropertyTagEditor({
           onQueryChange?.(next);
         }}
       >
-        <ComboboxChips className="rounded-[5px] border border-input bg-transparent px-1.5 py-0.5">
+        <ComboboxChips className="rounded-none border-0 bg-transparent px-0 py-0.5 shadow-none">
           <ComboboxValue>
             {(state) =>
               ((state.value as string[]) ?? []).map((value, index) => (

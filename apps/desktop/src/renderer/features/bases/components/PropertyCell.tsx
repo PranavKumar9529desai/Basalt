@@ -284,6 +284,14 @@ export function PropertyCell({
       );
     };
 
+    // Inline editing is seamless cell text: no boxed field chrome, the
+    // cell padding and sash borders already frame it.
+    const cellInputClassName = cn(
+      "h-6 w-full rounded-none border-0 bg-transparent px-0 py-0 shadow-none sat-type-compact dark:bg-transparent",
+      propType === "number" && "tabular-nums",
+      className,
+    );
+
     const inputElement =
       scalarOptions.length > 0 ? (
         <SuggestionInput
@@ -291,11 +299,7 @@ export function PropertyCell({
           value={draft}
           options={scalarOptions}
           ariaLabel={"Edit " + column.name}
-          inputClassName={cn(
-            "h-6 w-full px-1.5 py-0 sat-type-compact",
-            propType === "number" && "tabular-nums",
-            className,
-          )}
+          inputClassName={cellInputClassName}
           commitOnPick
           onChange={setDraft}
           onEnter={(text) => {
@@ -315,11 +319,7 @@ export function PropertyCell({
           step={propType === "number" ? "any" : undefined}
           value={draft}
           aria-label={`Edit ${column.name}`}
-          className={cn(
-            "h-6 w-full px-1.5 py-0 sat-type-compact",
-            propType === "number" && "tabular-nums",
-            className,
-          )}
+          className={cellInputClassName}
           onClick={(event) => event.stopPropagation()}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {

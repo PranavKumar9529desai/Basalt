@@ -69,7 +69,7 @@ export function PropertySelectEditor({
     >
       <SelectTrigger
         aria-label={"Edit " + columnName}
-        className="h-6 w-full px-1.5 py-0 sat-type-compact"
+        className="h-6 w-full bg-transparent px-0 py-0 sat-type-compact hover:bg-transparent focus:ring-0"
         onClick={(event) => event.stopPropagation()}
         onKeyDown={handleTab}
       >

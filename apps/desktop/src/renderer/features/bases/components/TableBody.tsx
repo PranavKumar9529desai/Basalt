@@ -347,9 +347,10 @@ export function TableBody({
                       column.id === "file.name" &&
                         colIndex > 0 &&
                         "text-[var(--sat-text-muted)]",
-                      inRange && "bg-[var(--sat-accent-fill)]/15",
+                      inRange && !isEditing && "bg-[var(--sat-accent-fill)]/15",
                       isFocused &&
-                        "ring-1 ring-inset ring-[var(--sat-accent-primary)]",
+                        !isEditing &&
+                        "ring-1 ring-inset ring-[var(--sat-layout-divider)]",
                     )}
                     onClick={(event) => {
                       if ((event.metaKey || event.ctrlKey) && onToggleRowSelection) {
