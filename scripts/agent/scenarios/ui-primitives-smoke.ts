@@ -118,9 +118,10 @@ if (openedSwitcher) {
   }
 }
 
-// Settings surface: toggles and inputs render here, but no catalog tool reads
-// or activates a control by name, so this case asserts open/close only and
-// the jsdom interface tests carry the toggle semantics.
+// Settings surface: toggles, inputs, and SettingSlider render here, but no
+// catalog tool reads or activates a control by name, so this case asserts
+// open/close only and the jsdom interface tests carry the toggle and
+// slider keyboard semantics.
 let openedSettings = false;
 try {
   const toolNames = api.info.tools.map((tool) => tool.name);
@@ -138,7 +139,7 @@ try {
     { timeoutMs: 5_000 },
   );
   check(
-    "ui_state reports settings open",
+    "ui_state reports settings open (SettingSlider surface)",
     opened.settings.open === true,
     JSON.stringify(opened.settings),
   );
@@ -185,6 +186,10 @@ if (openedSettings) {
   }
 }
 
+// Accordion (graph controls), slider keyboard, and tabs (assets, calendar)
+// have no honest catalog path today: their semantics ride on the jsdom
+// interface tests in packages/ui, and their visuals on screenshots.
+//
 // Per-primitive cases append here: dialog, menu, popover, picker, ribbon,
 // dock, tab strip, file tree, and calendar. Each case opens its surface
 // through a catalog tool, asserts the surface in ui_state (or

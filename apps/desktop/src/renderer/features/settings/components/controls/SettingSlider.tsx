@@ -36,8 +36,10 @@ export function SettingSlider({
       )}
     >
       <Slider.Root
-        value={value}
-        onValueChange={onValueChange}
+        value={[value]}
+        onValueChange={([next]) => {
+          if (next !== undefined) onValueChange(next);
+        }}
         min={min}
         max={max}
         step={step}
@@ -47,8 +49,8 @@ export function SettingSlider({
         <Slider.Control>
           <Slider.Track>
             <Slider.Indicator />
+            <Slider.Thumb />
           </Slider.Track>
-          <Slider.Thumb />
         </Slider.Control>
       </Slider.Root>
       <span className="w-8 text-right sat-type-compact font-mono text-[var(--sat-text-muted)] shrink-0">

@@ -236,8 +236,10 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
                 <div className="flex items-center gap-3">
                   <Slider.Root
                     id="export-font-size"
-                    value={options.fontSize}
-                    onValueChange={(v) => setOptions({ fontSize: v })}
+                    value={[options.fontSize]}
+                    onValueChange={([fontSize]) =>
+                      setOptions({ fontSize: fontSize ?? options.fontSize })
+                    }
                     min={10}
                     max={20}
                     step={1}
@@ -246,8 +248,8 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
                     <Slider.Control>
                       <Slider.Track>
                         <Slider.Indicator />
+                        <Slider.Thumb aria-label="Font size" />
                       </Slider.Track>
-                      <Slider.Thumb />
                     </Slider.Control>
                   </Slider.Root>
                   <span className="sat-type-compact tabular-nums text-[var(--sat-text-muted)] w-8 text-right">
