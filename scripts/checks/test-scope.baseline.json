@@ -102,6 +102,8 @@
     "packages/ui/src/components/ui/accordion.test.tsx",
     "packages/ui/src/components/ui/calendar.test.tsx",
     "packages/ui/src/components/ui/checkbox.test.tsx",
+    "packages/ui/src/components/ui/context-menu.test.tsx",
+    "packages/ui/src/components/ui/dropdown-menu.test.tsx",
     "packages/ui/src/components/ui/input.test.tsx",
     "packages/ui/src/components/ui/popover.test.tsx",
     "packages/ui/src/components/ui/scroll-area.test.tsx",

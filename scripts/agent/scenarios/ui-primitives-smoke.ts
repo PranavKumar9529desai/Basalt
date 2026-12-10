@@ -249,6 +249,121 @@ if (openedSettingsScrollArea) {
   }
 }
 
+// Menu: the editor context menu opens through its catalog tool, is reported
+// by ui_state, and closes on Escape. Dropdown triggers have no catalog tool
+// that presses them by name, so dropdown keyboard, checkbox/radio stay-open,
+// and submenu semantics ride on the jsdom interface tests for the menu
+// adapters in packages/ui, and nested trigger composition on the vault
+// profile and dock strip surfaces in the main-window screenshot.
+
+interface EditorStatePayload {
+  path: string | null;
+  hasEditor: boolean;
+}
+
+interface ContextMenuOpenPayload {
+  path: string;
+  selection: { from: number; to: number; text: string };
+  handled: boolean;
+  point: { x: number; y: number };
+}
+
+let openedMenu = false;
+let seededMenuFixture = false;
+try {
+  const toolNames = api.info.tools.map((tool) => tool.name);
+  const requiredTools = ["context_menu_open", "vault_fixture"];
+  check(
+    "registry exposes the menu-case tools",
+    requiredTools.every((name) => toolNames.includes(name)),
+    `missing: ${requiredTools.filter((name) => !toolNames.includes(name)).join(", ")}`,
+  );
+
+  const seeded = await api.call<{ path: string }>("vault_fixture", {
+    action: "seed",
+    preset: "custom",
+    name: "menu-smoke-probe",
+    content: "# Menu smoke\n\nSeeded evidence line for the context menu.\n",
+    open: true,
+  });
+  seededMenuFixture = true;
+
+  await waitFor(
+    "fixture editor mounted for the menu case",
+    () => api.call<EditorStatePayload>("editor_state"),
+    (state) => state.path === seeded.path && state.hasEditor,
+    { timeoutMs: 8_000 },
+  );
+
+  const opened = await api.call<ContextMenuOpenPayload>("context_menu_open", {
+    path: seeded.path,
+    selectWord: true,
+  });
+  openedMenu = opened.handled;
+  check(
+    "context_menu_open reports the editor handler ran",
+    opened.handled === true,
+    JSON.stringify(opened),
+  );
+
+  const openedState = await waitFor(
+    "context menu reported open by ui_state",
+    () => api.call<UiStatePayload>("ui_state"),
+    (state) => state.contextMenuOpen === true,
+    { timeoutMs: 5_000 },
+  );
+  check(
+    "ui_state reports the context menu open (Menu surface)",
+    openedState.contextMenuOpen === true,
+    JSON.stringify(openedState.contextMenuOpen),
+  );
+} catch (error) {
+  check(
+    "menu case completed",
+    false,
+    error instanceof Error ? error.message : String(error),
+  );
+} finally {
+  if (openedMenu) {
+    for (const type of ["keyDown", "keyUp"]) {
+      await api.cdp
+        .send("Input.dispatchKeyEvent", {
+          type,
+          key: "Escape",
+          code: "Escape",
+          windowsVirtualKeyCode: 27,
+        })
+        .catch(() => undefined);
+    }
+  }
+}
+
+if (openedMenu) {
+  try {
+    const closed = await waitFor(
+      "context menu reported closed by ui_state",
+      () => api.call<UiStatePayload>("ui_state"),
+      (state) => state.contextMenuOpen === false,
+      { timeoutMs: 5_000 },
+    );
+    check(
+      "ui_state reports the context menu closed again",
+      closed.contextMenuOpen === false,
+      JSON.stringify(closed.contextMenuOpen),
+    );
+  } catch (error) {
+    check(
+      "context menu close reported by ui_state",
+      false,
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+}
+
+if (seededMenuFixture) {
+  await api.call("vault_fixture", { action: "cleanup" }).catch(() => undefined);
+}
+
 // Calendar (right dock) has no catalog tool that opens the dock view or
 // presses a day by name, so its keyboard/pointer selection semantics ride on
 // the jsdom interface tests for the Calendar adapter in packages/ui, and its
