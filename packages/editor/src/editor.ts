@@ -74,6 +74,8 @@ interface ReadingSurfaceConfig {
   setFrontmatterCollapsed?: EditorConfig["setFrontmatterCollapsed"];
   openImageLightbox?: EditorConfig["openImageLightbox"];
   isIndexing?: EditorConfig["isIndexing"];
+  isMermaidTrusted?: EditorConfig["isMermaidTrusted"];
+  trustMermaidVault?: EditorConfig["trustMermaidVault"];
   /** Miniature card thumbnail preset: forces non-interactive reading mode and
    *  stubs heavy async blocks (DQL, tasks, Mermaid) as static placeholders. */
   thumbnail?: boolean;
@@ -97,6 +99,8 @@ function readingCoreExtensions(config: ReadingSurfaceConfig): Extension[] {
       getDrawingSvg: config.getDrawingSvg,
       resolveLinkTargetKind: config.resolveLinkTargetKind,
       isIndexing: config.isIndexing,
+      isMermaidTrusted: config.isMermaidTrusted,
+      trustMermaidVault: config.trustMermaidVault,
       stubAsyncBlocks: config.thumbnail,
     }),
     // Reading view renders a fenced block as a padded `<pre>` card (Obsidian's
