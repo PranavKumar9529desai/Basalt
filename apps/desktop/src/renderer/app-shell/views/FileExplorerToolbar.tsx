@@ -133,17 +133,14 @@ export function FileExplorerToolbar({
 
       <ToolbarIconButton
         className="h-6 w-7"
-        label={
-          autoReveal
-            ? "Auto-reveal active file (on)"
-            : "Auto-reveal active file"
-        }
+        label="Auto-reveal active file"
         icon={<Icon name="focus2" size={16} stroke={2} />}
         onClick={() => {
           revealActiveFile();
           setSetting("autoRevealActiveFile", !autoReveal);
         }}
         active={autoReveal}
+        pressed={autoReveal}
       />
 
       <ToolbarIconButton

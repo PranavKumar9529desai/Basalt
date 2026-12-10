@@ -42,6 +42,7 @@ export function TagDialogs({
           title="Merge tags"
           description={`Tag #${clash.target} already exists. Renaming #${clash.source} to #${clash.target} will merge all notes carrying both tags. Do you want to continue?`}
           confirmLabel="Merge"
+          confirmText={`Merges #${clash.source} into #${clash.target}`}
           isLoading={isLoading}
           onConfirm={onMerge}
         />
@@ -62,6 +63,7 @@ export function TagDialogs({
               : ""
           }. The previous text stays available through Undo.`}
           confirmLabel="Rename"
+          confirmText={`Rewrites every note carrying #${renamePlan.source} to #${renamePlan.target}`}
           isLoading={isLoading}
           onConfirm={onRenameConfirm}
         />

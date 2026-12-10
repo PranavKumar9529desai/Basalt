@@ -130,7 +130,30 @@ describe("DropdownMenu", () => {
     expect(menuItem("Open").hasAttribute("data-agent-confirm")).toBe(false);
     const destructive = menuItem("Delete");
     expect(destructive.hasAttribute("data-agent-confirm")).toBe(true);
-    expect(destructive.getAttribute("data-agent-confirm")).toBeTruthy();
+    expect(destructive.getAttribute("data-agent-confirm")).toBe(
+      "Destructive action",
+    );
+  });
+
+  it("lets an explicit data-agent-confirm win over the destructive default", async () => {
+    render(
+      <DropdownMenu>
+        <DropdownMenuTrigger>Delete view menu</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem
+            variant="destructive"
+            data-agent-confirm={`Deletes the "Main" view`}
+          >
+            Delete view
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete view menu" }));
+
+    expect(menuItem("Delete view").getAttribute("data-agent-confirm")).toBe(
+      'Deletes the "Main" view',
+    );
   });
 
   it("wraps arrow navigation and finds items by typeahead", async () => {

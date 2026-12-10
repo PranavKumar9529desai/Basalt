@@ -82,6 +82,7 @@ export function KanbanArchive({
                   variant="ghost"
                   size="icon-sm"
                   aria-label="Delete card permanently"
+                  data-agent-confirm={`Deletes the archived card "${displayTitle(entry)}" permanently`}
                   className="text-[var(--sat-state-danger)]"
                   onClick={() => onDelete(entryIndex)}
                 >

@@ -97,6 +97,89 @@ describe("ToolbarIconButton", () => {
     expect(button.className).toContain("text-[var(--sat-accent-primary)]");
   });
 
+  it("renders aria-pressed from the pressed prop", () => {
+    render(
+      <ToolbarIconButton label="Toggle filter" icon={<span>t</span>} pressed />,
+    );
+
+    const button = screen.getByRole("button", { name: "Toggle filter" });
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("renders aria-pressed=false when pressed is false", () => {
+    render(
+      <ToolbarIconButton
+        label="Toggle filter"
+        icon={<span>t</span>}
+        pressed={false}
+      />,
+    );
+
+    const button = screen.getByRole("button", { name: "Toggle filter" });
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("renders no aria-pressed when only active is set", () => {
+    render(
+      <ToolbarIconButton label="Filter" icon={<span>f</span>} active />,
+    );
+
+    const button = screen.getByRole("button", { name: "Filter" });
+    expect(button.hasAttribute("aria-pressed")).toBe(false);
+    expect(button.className).toContain("bg-[var(--sat-surface-3)]");
+  });
+
+  it("renders no aria-pressed by default", () => {
+    render(<ToolbarIconButton label="Plain" icon={<span>p</span>} />);
+
+    const button = screen.getByRole("button", { name: "Plain" });
+    expect(button.hasAttribute("aria-pressed")).toBe(false);
+  });
+
+  it("pressed wins over a pass-through aria-pressed", () => {
+    const passThrough = { "aria-pressed": false as const };
+    render(
+      <ToolbarIconButton
+        label="Toggle filter"
+        icon={<span>t</span>}
+        {...passThrough}
+        pressed
+      />,
+    );
+
+    const button = screen.getByRole("button", { name: "Toggle filter" });
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("pressed=false wins over a pass-through aria-pressed=true", () => {
+    const passThrough = { "aria-pressed": true as const };
+    render(
+      <ToolbarIconButton
+        label="Toggle filter"
+        icon={<span>t</span>}
+        {...passThrough}
+        pressed={false}
+      />,
+    );
+
+    const button = screen.getByRole("button", { name: "Toggle filter" });
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("pass-through aria-pressed applies when pressed is undefined", () => {
+    const passThrough = { "aria-pressed": true as const };
+    render(
+      <ToolbarIconButton
+        label="Toggle filter"
+        icon={<span>t</span>}
+        {...passThrough}
+      />,
+    );
+
+    const button = screen.getByRole("button", { name: "Toggle filter" });
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("blocks the click and the composed menu when disabled", () => {
     const onClick = vi.fn();
     render(

@@ -63,10 +63,12 @@ export function TagToolbar({
       </DropdownMenu>
       <ToolbarIconButton
         label={showNested ? "Hide nested tags" : "Show nested tags"}
+        ariaLabel="Toggle nested tags"
         size="icon"
         className="size-6"
         icon={<Icon name="list-tree" size={14} stroke={1.5} />}
         active={showNested}
+        pressed={showNested}
         onClick={onToggleNested}
       />
       <ToolbarIconButton
@@ -90,10 +92,12 @@ export function TagToolbar({
       />
       <ToolbarIconButton
         label={searchOpen ? "Hide tag filter" : "Filter tags"}
+        ariaLabel="Toggle tag filter"
         size="icon"
         className="size-6"
         icon={<Icon name="search" size={14} stroke={1.5} />}
         active={searchOpen || hasFilter}
+        pressed={searchOpen}
         onClick={onToggleSearch}
       />
     </div>

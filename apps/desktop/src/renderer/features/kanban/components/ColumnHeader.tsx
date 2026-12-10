@@ -101,11 +101,13 @@ export function ColumnHeader({
         />
         <DropdownMenuContent align="end">
           <DropdownMenuItem
+            variant="destructive"
+            data-agent-confirm={`Deletes the "${lane.title}" lane; its ${count} card(s) move to the archive`}
             onClick={onRemoveLane}
             className={
               isDefault
                 ? "text-[var(--sat-text-secondary)] opacity-50 cursor-not-allowed"
-                : "text-[var(--sat-state-danger)]"
+                : undefined
             }
             disabled={isDefault}
           >

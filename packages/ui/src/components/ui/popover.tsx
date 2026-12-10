@@ -6,15 +6,15 @@ import {
 } from "@ui-sdk/react/popover";
 import { cn } from "@workspace/ui/lib/utils";
 import type * as React from "react";
-import {
-  PopupSurface,
-  type PopupAlign,
-  type PopupAnchor,
-  type PopupFinalFocus,
-  type PopupInitialFocus,
-  type PopupSide,
-  type PopupSurfaceState,
-} from "./popup-surface";
+import type {
+  PopupAlign,
+  PopupAnchor,
+  PopupFinalFocus,
+  PopupInitialFocus,
+  PopupSide,
+  PopupSurfaceState,
+} from "./popup-placement";
+import { PopupSurface } from "./popup-surface";
 
 export type PopoverOpenChangeReason =
   | "trigger-press"

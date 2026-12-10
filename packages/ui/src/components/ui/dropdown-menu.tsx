@@ -24,7 +24,7 @@ import {
   type PopupAnchor,
   type PopupFinalFocus,
   type PopupSide,
-} from "./popup-surface";
+} from "./popup-placement";
 
 /**
  * Menu adapters over the UI SDK menu parts, shared by the dropdown and

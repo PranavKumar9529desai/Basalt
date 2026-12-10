@@ -14,11 +14,12 @@ import {
 import { Button } from "@workspace/ui/components/ui/button";
 
 export interface CardMenuProps {
+  cardTitle?: string;
   onArchive: () => void;
   onDelete: () => void;
 }
 
-export function CardMenu({ onArchive, onDelete }: CardMenuProps) {
+export function CardMenu({ cardTitle, onArchive, onDelete }: CardMenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -40,8 +41,13 @@ export function CardMenu({ onArchive, onDelete }: CardMenuProps) {
           Archive
         </DropdownMenuItem>
         <DropdownMenuItem
+          variant="destructive"
+          data-agent-confirm={
+            cardTitle
+              ? `Deletes the card "${cardTitle}" permanently`
+              : "Deletes this card permanently"
+          }
           onClick={onDelete}
-          className="text-[var(--sat-state-danger)]"
         >
           <Icon name="trash" className="h-3.5 w-3.5" />
           Delete
