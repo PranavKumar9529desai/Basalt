@@ -53,7 +53,7 @@ re-export them.
 
 ## File budgets
 
-Budgets are smell signals. A 400-line dense buffer manager read top-to-bottom
+Budgets are smell signals (numbers moved here from `CONVENTIONS.md` §2): 4 hooks per feature, 2 store files per feature (core + persistence), 15 barrel exports, 200 lines per component, 150 per hook, 300 per package module. A 400-line dense buffer manager read top-to-bottom
 stays whole; a 150-line file interleaving state, policy, and verbs splits. The
 test is cohesion: does size track one growing responsibility (keep) or mixed
 jobs (split)?
@@ -207,9 +207,7 @@ The write side has one choke point (ADR-063); the read side has one ingress.
   `vault://batch-file-changed` `{ generation, revision, origin, changes,
   flags, truncated }`. Generation is owned by `vault::stage`; a stale batch
   is dropped.
-- **owner store** — tags, backlinks, tree, and assets expose `apply(batch)`,
-  `ensure(key)`, `reset()`, and one coalesced refresh. An epoch captured before
-  an await discards a read that started before a vault switch.
+- **owner store** — tree (`features/vault/store/index.ts`), tags (`features/tags/vaultTagsStore.ts`), backlinks/outgoing-links (`shared/stores/backlinksStore.ts`, `shared/stores/outgoingLinksStore.ts`; backlinks view: `features/vault/components/BacklinksView.tsx` via `app-shell/views/Backlinks.tsx`), and assets (`features/assets/store.ts`) expose an apply/reset pair (`applyVaultChanges` for tree/assets, `apply` for tags/backlinks/outgoing), wired in `shared/events/vaultOwners.ts`. An epoch captured before an await discards a read that started before a vault switch.
 - **derived read** — a view renders the owner store; it does not call
   `get_tag_counts`, `get_backlinks`, `get_assets`, or `get_vault_tree` itself.
   `AppEventBridge` is the only `vault://batch-file-changed` listener.

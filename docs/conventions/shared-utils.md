@@ -62,21 +62,21 @@ A tab present in `tabs` that no pane's `tabGroup` references in the split layout
 
 ### 13.4 Registry-First Leaf Capabilities (ADR-011)
 
-Chrome capabilities (such as `canRename`, `canToggleMode`) MUST be declared on the `LeafDescriptor` in `app-shell/registrations.ts` and read by UI chrome from the resolved descriptor.
+Chrome capabilities (such as `canRename`, `canToggleMode`) MUST be declared on the `ViewDescriptor` (`packages/views/src/types/descriptor.ts`) in the `viewRegistry.register` entry in `app-shell/registrations.ts` and read by UI chrome from the resolved descriptor.
 
 ```tsx
 // ❌ WRONG — hardcoding leaf types in Shell.tsx or LeafHeader.tsx
 canRename={leaf.type === "canvas" || leaf.type === "drawing" || leaf.type === "kanban"}
 canToggleMode={leaf.type === "markdown"}
 
-// ✅ CORRECT — capability flag on LeafDescriptor
+// ✅ CORRECT — capability flag on ViewDescriptor
 canRename={Boolean(leaf.canRename)}
 canToggleMode={Boolean(leaf.canToggleMode)}
 ```
 
 ### 13.5 Command Registry Authority (packages/commands)
 
-`packages/commands/src/commands.json` is the single source of truth for command IDs, names, categories, and palette icons.
+`packages/commands/src/commands.json` is the single source of truth for command IDs, `name` fields, categories, and palette icons.
 
 - 🚫 Never declare a keybinding without registering its target command ID in `commands.json` and `icons.ts`; the default keybinding belongs on the command declaration.
 - 🚫 Never use inline metadata in `commandService.register()` to bypass `commands.json`. If a command exists, declare it in `commands.json`.
@@ -86,10 +86,9 @@ canToggleMode={Boolean(leaf.canToggleMode)}
 Vault-derived data lives in one owner store per family, fed by
 `AppEventBridge` from the single `vault://batch-file-changed` batch:
 
-- `features/vault/store` (tree), `features/tags/vaultTagsStore`,
-  `features/backlinks/store`, `features/assets/store`.
-- A store exposes `apply(batch)`, `ensure(key)`, `reset()`, and one coalesced
-  refresh. It captures an epoch before an await and discards a stale result.
+- `features/vault/store/index.ts` (`useVaultTreeStore`, tree), `features/tags/vaultTagsStore.ts` (`useVaultTagsStore`, tags),
+  `shared/stores/backlinksStore.ts` (`useBacklinksStore`, backlinks; rendered by `features/vault/components/BacklinksView.tsx` via `app-shell/views/Backlinks.tsx` — there is no `features/backlinks/store`), `shared/stores/outgoingLinksStore.ts` (outgoing links), `features/assets/store.ts` (`useAssetsStore`, assets). Wired in `shared/events/vaultOwners.ts`.
+- An owner exposes an apply/reset pair (tree/assets: `applyVaultChanges`/`reset`; tags/backlinks/outgoing: `apply`/`reset`, plus `ensure`/`load` where applicable), adapted in `shared/events/vaultOwners.ts`, with one coalesced refresh. It captures an epoch before an await and discards a stale result.
 - The bridge rejects a batch from another generation; `vault::stage` owns the
   generation and resets every store once.
 
