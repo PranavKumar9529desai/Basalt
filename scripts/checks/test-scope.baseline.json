@@ -108,6 +108,7 @@
     "packages/ui/src/components/ui/slider.test.tsx",
     "packages/ui/src/components/ui/switch.test.tsx",
     "packages/ui/src/components/ui/tabs.test.tsx",
+    "packages/ui/src/components/ui/tooltip.test.tsx",
     "packages/ui/src/components/window-controls/WindowControls.test.tsx",
     "packages/ui/src/lib/useListReflow.test.tsx",
     "packages/ui/src/styles/sash.test.tsx",

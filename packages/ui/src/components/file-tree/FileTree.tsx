@@ -1,7 +1,6 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { cn } from "@workspace/ui/lib/utils";
 import { useEffect, useRef } from "react";
-import { TooltipProvider } from "../ui/tooltip";
 import { FileTreeNode, TREE_ROW_HEIGHT } from "./FileTreeNode";
 import type { FileNode, FileTreeProps } from "./types";
 
@@ -81,91 +80,89 @@ export function FileTree<T extends FileNode = FileNode>({
   }, [selectedId, virtualizer]);
 
   return (
-    <TooltipProvider delay={400}>
-      <div
-        ref={scrollRef}
-        data-scroll-host="file-tree"
-        className={cn(
-          "flex-1 h-full overflow-y-auto overflow-x-hidden",
-          className,
-        )}
-        onContextMenu={(e) => {
-          if (!onBackgroundContextMenu) return;
-          const target = e.target as HTMLElement;
-          if (target.closest("[role='treeitem']")) return;
-          e.preventDefault();
-          onBackgroundContextMenu(e);
-        }}
-      >
-        {nodes.length === 0 ? (
-          <EmptyState />
-        ) : (
-          <div
-            role="tree"
-            aria-label="File tree"
-            style={{ height: virtualizer.getTotalSize(), position: "relative" }}
-          >
-            {virtualizer.getVirtualItems().map((vItem) => {
-              const node = nodes[vItem.index];
-              const nodeId = node.id ?? node.path ?? "";
-              const isFolder = node.isFolder ?? node.kind === "folder";
-              const isOpen = openFolders
-                ? isFolder && openFolders.has(nodeId)
-                : (node.isOpen ?? false);
-              const isCut = cutIds ? cutIds.has(nodeId) : (node.isCut ?? false);
-              const isEditing = renamingId
-                ? renamingId === nodeId
-                : (node.isEditing ?? false);
-              const displayNode =
-                isEditing && renamingName
-                  ? ({ ...node, name: renamingName, isEditing: true } as T)
-                  : isEditing
-                    ? ({ ...node, isEditing: true } as T)
-                    : node;
+    <div
+      ref={scrollRef}
+      data-scroll-host="file-tree"
+      className={cn(
+        "flex-1 h-full overflow-y-auto overflow-x-hidden",
+        className,
+      )}
+      onContextMenu={(e) => {
+        if (!onBackgroundContextMenu) return;
+        const target = e.target as HTMLElement;
+        if (target.closest("[role='treeitem']")) return;
+        e.preventDefault();
+        onBackgroundContextMenu(e);
+      }}
+    >
+      {nodes.length === 0 ? (
+        <EmptyState />
+      ) : (
+        <div
+          role="tree"
+          aria-label="File tree"
+          style={{ height: virtualizer.getTotalSize(), position: "relative" }}
+        >
+          {virtualizer.getVirtualItems().map((vItem) => {
+            const node = nodes[vItem.index];
+            const nodeId = node.id ?? node.path ?? "";
+            const isFolder = node.isFolder ?? node.kind === "folder";
+            const isOpen = openFolders
+              ? isFolder && openFolders.has(nodeId)
+              : (node.isOpen ?? false);
+            const isCut = cutIds ? cutIds.has(nodeId) : (node.isCut ?? false);
+            const isEditing = renamingId
+              ? renamingId === nodeId
+              : (node.isEditing ?? false);
+            const displayNode =
+              isEditing && renamingName
+                ? ({ ...node, name: renamingName, isEditing: true } as T)
+                : isEditing
+                  ? ({ ...node, isEditing: true } as T)
+                  : node;
 
-              return (
-                <FileTreeNode
-                  key={nodeId}
-                  node={displayNode}
-                  isOpen={isOpen}
-                  isSelected={selectedIds ? selectedIds.has(nodeId) : false}
-                  isCut={isCut}
-                  onFileClick={
-                    onSelect as (node: FileNode, e: React.UIEvent) => void
-                  }
-                  onFolderToggle={
-                    onToggleExpand as (node: FileNode, e: React.UIEvent) => void
-                  }
-                  onAuxClick={
-                    onAuxClick as
-                      | ((node: FileNode, e: React.MouseEvent) => void)
-                      | undefined
-                  }
-                  onContextMenu={
-                    onContextMenu as
-                      | ((node: FileNode, e: React.MouseEvent) => void)
-                      | undefined
-                  }
-                  onCommitEdit={
-                    onCommitEdit as
-                      | ((node: FileNode, newName: string) => void)
-                      | undefined
-                  }
-                  onCancelEdit={
-                    onCancelEdit as ((node: FileNode) => void) | undefined
-                  }
-                  onDragStart={
-                    onDragStart as
-                      | ((node: FileNode, e: React.PointerEvent) => void)
-                      | undefined
-                  }
-                  start={vItem.start}
-                />
-              );
-            })}
-          </div>
-        )}
-      </div>
-    </TooltipProvider>
+            return (
+              <FileTreeNode
+                key={nodeId}
+                node={displayNode}
+                isOpen={isOpen}
+                isSelected={selectedIds ? selectedIds.has(nodeId) : false}
+                isCut={isCut}
+                onFileClick={
+                  onSelect as (node: FileNode, e: React.UIEvent) => void
+                }
+                onFolderToggle={
+                  onToggleExpand as (node: FileNode, e: React.UIEvent) => void
+                }
+                onAuxClick={
+                  onAuxClick as
+                    | ((node: FileNode, e: React.MouseEvent) => void)
+                    | undefined
+                }
+                onContextMenu={
+                  onContextMenu as
+                    | ((node: FileNode, e: React.MouseEvent) => void)
+                    | undefined
+                }
+                onCommitEdit={
+                  onCommitEdit as
+                    | ((node: FileNode, newName: string) => void)
+                    | undefined
+                }
+                onCancelEdit={
+                  onCancelEdit as ((node: FileNode) => void) | undefined
+                }
+                onDragStart={
+                  onDragStart as
+                    | ((node: FileNode, e: React.PointerEvent) => void)
+                    | undefined
+                }
+                start={vItem.start}
+              />
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }

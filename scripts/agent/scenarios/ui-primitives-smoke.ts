@@ -254,6 +254,12 @@ if (openedSettingsScrollArea) {
 // the jsdom interface tests for the Calendar adapter in packages/ui, and its
 // visuals on the settings/calendar screenshots taken alongside this smoke.
 
+// Tooltip has no catalog tool that hovers or focuses a trigger by name or
+// reads tooltip open state, so its focus/blur, Escape, and render-composition
+// semantics ride on the jsdom interface tests for the Tooltip adapter in
+// packages/ui, and its visuals on the main-window screenshot (ribbon and
+// dock chrome carry tooltips) taken alongside this smoke.
+
 // Accordion (graph controls), slider keyboard, and tabs (assets, calendar)
 // have no honest catalog path today: their semantics ride on the jsdom
 // interface tests in packages/ui, and their visuals on screenshots.

@@ -1,26 +1,64 @@
-import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip";
-
+import {
+  Tooltip as TooltipPrimitive,
+  TooltipArrow as TooltipArrowPrimitive,
+  TooltipContent as TooltipContentPrimitive,
+  TooltipTrigger as TooltipTriggerPrimitive,
+} from "@ui-sdk/react/tooltip";
 import { cn } from "@workspace/ui/lib/utils";
+import type * as React from "react";
 
-function TooltipProvider({
-  delay = 0,
+export interface TooltipProps {
+  open?: boolean;
+  defaultOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  delay?: number;
+  disabled?: boolean;
+  children?: React.ReactNode;
+}
+
+function Tooltip({
+  delay = 400,
+  onOpenChange,
   ...props
-}: TooltipPrimitive.Provider.Props) {
+}: TooltipProps) {
   return (
-    <TooltipPrimitive.Provider
-      data-slot="tooltip-provider"
+    <TooltipPrimitive
       delay={delay}
+      onOpenChange={
+        onOpenChange ? (next) => onOpenChange(next) : undefined
+      }
       {...props}
     />
   );
 }
 
-function Tooltip({ ...props }: TooltipPrimitive.Root.Props) {
-  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />;
+export interface TooltipTriggerProps
+  extends Omit<
+    React.ButtonHTMLAttributes<HTMLButtonElement>,
+    "onChange" | "value"
+  > {
+  render?:
+    | React.ReactElement
+    | ((
+        props: Record<string, unknown>,
+        state: { open: boolean },
+      ) => React.ReactElement);
+  children?: React.ReactNode;
 }
 
-function TooltipTrigger({ ...props }: TooltipPrimitive.Trigger.Props) {
-  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />;
+function TooltipTrigger({ ...props }: TooltipTriggerProps) {
+  return (
+    <TooltipTriggerPrimitive data-slot="tooltip-trigger" {...props} />
+  );
+}
+
+export interface TooltipContentProps
+  extends Omit<React.HTMLAttributes<HTMLDivElement>, "onChange"> {
+  side?: "top" | "right" | "bottom" | "left";
+  align?: "start" | "center" | "end";
+  sideOffset?: number;
+  alignOffset?: number;
+  children?: React.ReactNode;
 }
 
 function TooltipContent({
@@ -31,34 +69,24 @@ function TooltipContent({
   alignOffset = 0,
   children,
   ...props
-}: TooltipPrimitive.Popup.Props &
-  Pick<
-    TooltipPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "side" | "sideOffset"
-  >) {
+}: TooltipContentProps) {
   return (
-    <TooltipPrimitive.Portal>
-      <TooltipPrimitive.Positioner
-        align={align}
-        alignOffset={alignOffset}
-        side={side}
-        sideOffset={sideOffset}
-        className="isolate z-50"
-      >
-        <TooltipPrimitive.Popup
-          data-slot="tooltip-content"
-          className={cn(
-            "data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-[state=delayed-open]:animate-in data-[state=delayed-open]:fade-in-0 data-[state=delayed-open]:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 rounded-[var(--sat-radius-lg)] border border-[var(--sat-layout-border)] px-3 py-2 sat-type-body leading-normal data-[side=inline-start]:slide-in-from-right-2 data-[side=inline-end]:slide-in-from-left-2 bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)] shadow-[var(--sat-shadow-md)] z-50 w-fit max-w-[300px] origin-(--transform-origin)",
-            className,
-          )}
-          {...props}
-        >
-          {children}
-          <TooltipPrimitive.Arrow className="size-2.5 translate-y-[calc(-50%-2px)] rotate-45 rounded-[2px] data-[side=inline-end]:top-1/2! data-[side=inline-end]:-left-1 data-[side=inline-end]:-translate-y-1/2 data-[side=inline-start]:top-1/2! data-[side=inline-start]:-right-1 data-[side=inline-start]:-translate-y-1/2 bg-[var(--sat-surface-3)] fill-[var(--sat-surface-3)] z-50 data-[side=bottom]:top-1 data-[side=left]:top-1/2! data-[side=left]:-right-1 data-[side=left]:-translate-y-1/2 data-[side=right]:top-1/2! data-[side=right]:-left-1 data-[side=right]:-translate-y-1/2 data-[side=top]:-bottom-2.5" />
-        </TooltipPrimitive.Popup>
-      </TooltipPrimitive.Positioner>
-    </TooltipPrimitive.Portal>
+    <TooltipContentPrimitive
+      data-slot="tooltip-content"
+      side={side}
+      sideOffset={sideOffset}
+      align={align}
+      alignOffset={alignOffset}
+      className={cn(
+        "data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 rounded-[var(--sat-radius-lg)] border border-[var(--sat-layout-border)] px-3 py-2 sat-type-body leading-normal bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)] shadow-[var(--sat-shadow-md)] w-fit max-w-[300px] origin-(--transform-origin)",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      <TooltipArrowPrimitive className="size-2.5 translate-y-[calc(-50%-2px)] rotate-45 rounded-[2px] bg-[var(--sat-surface-3)] fill-[var(--sat-surface-3)] data-[side=bottom]:top-1 data-[side=left]:top-1/2! data-[side=left]:-right-1 data-[side=left]:-translate-y-1/2 data-[side=right]:top-1/2! data-[side=right]:-left-1 data-[side=right]:-translate-y-1/2 data-[side=top]:-bottom-2.5" />
+    </TooltipContentPrimitive>
   );
 }
 
-export { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider };
+export { Tooltip, TooltipTrigger, TooltipContent };
