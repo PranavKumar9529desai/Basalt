@@ -63,7 +63,7 @@ describe("FilterablePicker", () => {
         emptyMessage="No folders match"
       />,
     );
-    const input = screen.getByRole("textbox", { name: "Filter folders…" });
+    const input = screen.getByRole("textbox", { name: "Filter folders" });
     fireEvent.change(input, { target: { value: "Folder 11" } });
     expect(screen.getAllByRole("option")).toHaveLength(1);
     expect(screen.getByRole("option", { name: "Folder 11" })).toBeTruthy();

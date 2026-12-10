@@ -59,6 +59,8 @@ export interface SearchablePickerProps {
   footerActions?: readonly SearchablePickerFooterAction[];
   emptyMessage?: string;
   searchPlaceholder?: string;
+  /** Accessible name for the search field; defaults to the label derived from the search placeholder. */
+  searchLabel?: string;
   listLabel?: string;
   /** Minimum option count before showing the search input (defaults to 0, showing the input for any list). */
   filterThreshold?: number;
