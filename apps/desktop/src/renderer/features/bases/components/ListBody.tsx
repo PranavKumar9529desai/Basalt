@@ -297,9 +297,8 @@ export function ListBody({
                 className={cn(
                   "grid h-full w-full items-center border-b border-[var(--sat-layout-border)]/60 transition-colors hover:bg-[var(--sat-surface-3)]/70",
                   isMenuOpenForRow && "bg-[var(--sat-surface-3)]/70",
-                  isSelected && "bg-[var(--sat-accent-fill)]/15 ring-1 ring-inset ring-[var(--sat-accent-primary)]",
-                  isDropTarget &&
-                    "bg-[var(--sat-accent-fill)]/10 ring-1 ring-inset ring-[var(--sat-accent-primary)]",
+                  (isSelected || isDropTarget) &&
+                    "bg-[var(--sat-table-selection)] ring-1 ring-inset ring-[var(--sat-table-focus-ring)]",
                 )}
                 style={{
                   gridTemplateColumns: headerGridTemplate,

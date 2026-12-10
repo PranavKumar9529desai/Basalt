@@ -299,7 +299,7 @@ export function TableBody({
               className={cn(
                 "absolute left-0 top-0 grid w-full items-center sat-type-compact text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]/60",
                 sashBorder("bottom"),
-                isRowSelected && "bg-[var(--sat-accent-fill)]/15",
+                isRowSelected && "bg-[var(--sat-table-selection)]",
               )}
               style={{ ...style, gridTemplateColumns, columnGap: 0, padding: 0 }}
               onClick={(event) => {
@@ -347,10 +347,10 @@ export function TableBody({
                       column.id === "file.name" &&
                         colIndex > 0 &&
                         "text-[var(--sat-text-muted)]",
-                      inRange && !isEditing && "bg-[var(--sat-accent-fill)]/15",
+                      inRange && !isEditing && "bg-[var(--sat-table-selection)]",
                       isFocused &&
                         !isEditing &&
-                        "ring-1 ring-inset ring-[var(--sat-layout-divider)]",
+                        "ring-1 ring-inset ring-[var(--sat-table-focus-ring)]",
                     )}
                     onClick={(event) => {
                       if ((event.metaKey || event.ctrlKey) && onToggleRowSelection) {

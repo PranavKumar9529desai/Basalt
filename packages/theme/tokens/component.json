@@ -208,7 +208,9 @@
   },
   "table": {
     "border": "{layout.border}",
-    "headerColor": "{text.muted}"
+    "headerColor": "{text.muted}",
+    "selection": "color-mix(in srgb, var(--sat-accent-fill) 12%, transparent)",
+    "focusRing": "{layout.divider}"
   },
   "tag": {
     "bg": "color-mix(in srgb, var(--sat-accent-fill) 14%, transparent)",

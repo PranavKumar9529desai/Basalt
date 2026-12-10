@@ -102,6 +102,8 @@ const outTabMove =
   arg("out-tab-move") || resolveArtifactPath("bases-editor-table-tab-move.png");
 const outTabScalar =
   arg("out-tab-scalar") || resolveArtifactPath("bases-editor-table-tab-scalar-move.png");
+const outSelection =
+  arg("out-selection") || resolveArtifactPath("bases-editor-table-selection.png");
 
 async function basesState(pathArg: string, search?: string): Promise<BasesPayload> {
   return api.call<BasesPayload>("bases_state", {
@@ -167,11 +169,22 @@ interface Point {
   y: number;
 }
 
-async function clickAt(point: Point): Promise<void> {
-  const base = { x: point.x, y: point.y, button: "left", clickCount: 1 };
+async function clickAt(point: Point, modifiers = 0): Promise<void> {
+  const base = { x: point.x, y: point.y, button: "left", clickCount: 1, modifiers };
   await api.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", ...base });
   await api.cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", ...base });
   await api.cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", ...base });
+}
+
+// Row hover out-specifies the selected fill, so park the pointer before
+// reading a selection colour or capturing it.
+async function movePointerAway(): Promise<void> {
+  await api.cdp.send("Input.dispatchMouseEvent", {
+    type: "mouseMoved",
+    x: 4,
+    y: 4,
+    button: "none",
+  });
 }
 
 async function centerOf(expression: string): Promise<Point | null> {
@@ -885,6 +898,111 @@ try {
   check("vault tag suggestions capture written", shotTags.bytes > 10_000, outTags);
   console.log(`wrote ${shotTags.path} (${shotTags.bytes} B)`);
   await pressKey("Escape", "Escape", 27);
+
+  // Table selection/focus roles: the selected-row fill, the cell range fill
+  // and the focused-cell ring paint the `table.*` roles added to the theme
+  // package, not ad-hoc accent opacity. Read the roles through a probe and
+  // compare the painted values, so a component drift back to
+  // `accent-fill/15` or an accent ring fails here.
+  await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 600))`);
+  const tableRoleColors = await api.cdp.evaluate<{ selection: string; focusRing: string }>(`(() => {
+    const probe = document.createElement("div");
+    probe.style.cssText = "position:fixed;left:-9999px;top:0;width:1px;height:1px";
+    document.body.appendChild(probe);
+    probe.style.background = "var(--sat-table-selection)";
+    const selection = getComputedStyle(probe).backgroundColor;
+    probe.style.background = "var(--sat-table-focus-ring)";
+    const focusRing = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return { selection, focusRing };
+  })()`);
+  check(
+    "table selection role resolves to a translucent fill",
+    tableRoleColors.selection !== "" && tableRoleColors.selection !== "rgba(0, 0, 0, 0)",
+    tableRoleColors.selection,
+  );
+  check(
+    "table focus-ring role resolves to an opaque ink",
+    tableRoleColors.focusRing !== "" && tableRoleColors.focusRing !== "rgba(0, 0, 0, 0)",
+    tableRoleColors.focusRing,
+  );
+  const tableCellPaddingPoint = (rowText: string, columnId: string) => `(() => {
+    const row = [...document.querySelectorAll('[data-table-row]')].find((r) =>
+      (r.textContent ?? "").includes(${JSON.stringify(rowText)}));
+    const cell = row?.querySelector('[data-cell="${columnId}"]');
+    if (!cell) return null;
+    cell.scrollIntoView({ block: "nearest", inline: "center" });
+    const rect = cell.getBoundingClientRect();
+    return JSON.stringify({ x: rect.x + 3, y: rect.y + rect.height / 2 });
+  })()`;
+  // The cell padding sits outside the property control, so a modifier click
+  // reaches the cell's own handler (row toggle / range extend) instead of
+  // opening a note or starting an editor.
+  const buildNameCell = await findCenterByScrolling(
+    tableCellPaddingPoint("Build the editor", "file.name"),
+  );
+  await clickAt(buildNameCell, 2);
+  await movePointerAway();
+  const selectedRowFill = () =>
+    api.cdp.evaluate<string>(`(() => {
+      const row = [...document.querySelectorAll('[data-table-row]')].find((r) =>
+        (r.textContent ?? "").includes("Build the editor"),
+      );
+      return row ? getComputedStyle(row).backgroundColor : "";
+    })()`);
+  const rowFill = await waitFor(
+    "modifier click selects the row",
+    selectedRowFill,
+    (fill) => fill === tableRoleColors.selection,
+    { timeoutMs: 10_000, intervalMs: 150 },
+  );
+  equal("selected row paints the table selection role", rowFill, tableRoleColors.selection);
+  const writeNameCell = await findCenterByScrolling(
+    tableCellPaddingPoint("Write the spec", "file.name"),
+  );
+  await clickAt(writeNameCell);
+  await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 300))`);
+  const writeStatusCell = await centerOf(tableCellPaddingPoint("Write the spec", "status"));
+  if (!writeStatusCell) throw new Error("bases-editor-shots: write status cell not found");
+  await clickAt(writeStatusCell, 8);
+  await movePointerAway();
+  const rangeState = await waitFor(
+    "shift click paints a three-cell range",
+    () =>
+      api.cdp.evaluate<string>(`(() => {
+        const cells = [...document.querySelectorAll('[data-table-row] [data-cell][data-selected="true"]')];
+        return JSON.stringify({
+          count: cells.length,
+          fills: cells.map((cell) => getComputedStyle(cell).backgroundColor),
+        });
+      })()`),
+    (raw) => {
+      const parsed = JSON.parse(raw) as { count: number; fills: string[] };
+      return parsed.count === 3 && parsed.fills.every((fill) => fill === tableRoleColors.selection);
+    },
+    { timeoutMs: 10_000, intervalMs: 150 },
+  );
+  const range = JSON.parse(rangeState) as { count: number; fills: string[] };
+  equal("range spans file name through status", range.count, 3);
+  check(
+    "range cells paint the table selection role",
+    range.fills.every((fill) => fill === tableRoleColors.selection),
+    range.fills.join(","),
+  );
+  const focusedCellShadow = await api.cdp.evaluate<string>(`(() => {
+    const cells = [...document.querySelectorAll('[data-table-row] [data-cell][data-selected="true"]')];
+    const focused = cells.find((cell) => getComputedStyle(cell).boxShadow !== "none");
+    return focused ? getComputedStyle(focused).boxShadow : "";
+  })()`);
+  check(
+    "focused range cell paints the table focus-ring role",
+    focusedCellShadow.includes(tableRoleColors.focusRing),
+    focusedCellShadow || "no focused cell ring",
+  );
+  const shotSelection = await captureWithRetry(outSelection);
+  check("selection capture written", shotSelection.bytes > 10_000, outSelection);
+  console.log(`wrote ${shotSelection.path} (${shotSelection.bytes} B)`);
+  await assertLayoutClean("table selection end state");
 
   await waitFor(
     "list payload carries the seeded build task",

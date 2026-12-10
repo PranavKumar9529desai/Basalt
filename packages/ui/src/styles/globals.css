@@ -274,6 +274,8 @@
   --sat-swatch-yellow: var(--sat-palette-accent-yellow);
   --sat-table-border: var(--sat-layout-border);
   --sat-table-header-color: var(--sat-text-muted);
+  --sat-table-selection: color-mix(in srgb, var(--sat-accent-fill) 12%, transparent);
+  --sat-table-focus-ring: var(--sat-layout-divider);
   --sat-tag-bg: color-mix(in srgb, var(--sat-accent-fill) 14%, transparent);
   --sat-tag-color: var(--sat-accent-primary);
   --sat-tag-hover-bg: color-mix(in srgb, var(--sat-accent-fill) 24%, transparent);
@@ -460,6 +462,7 @@
   --sat-swatch-yellow: var(--sat-palette-accent-yellow);
   --sat-table-border: var(--sat-layout-border);
   --sat-table-header-color: var(--sat-text-muted);
+  --sat-table-focus-ring: var(--sat-layout-divider);
   --sat-tag-color: var(--sat-accent-primary);
   --sat-frontmatter-fence-color: var(--sat-text-faint);
   --sat-frontmatter-key-color: var(--sat-accent-primary);
