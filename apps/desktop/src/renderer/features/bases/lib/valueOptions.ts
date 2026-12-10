@@ -185,10 +185,18 @@ export function deriveValueOptions({
     for (const value of Array.from(observed).sort()) push(value);
   }
 
+  // Suggestions serve closed, short value sets only. `description` is task-line
+  // prose, and any set with more distinct values than the cap or a long value
+  // is prose-shaped too; those cells edit as plain text.
+  const proseLike =
+    !listLike &&
+    (propertyId === "description" ||
+      ordered.length > cap ||
+      ordered.some((value) => value.length > 32));
   return {
     editorKind: listLike ? "list" : "text",
     freeText: true,
-    values: toOptions(ordered.slice(0, cap)),
+    values: proseLike ? [] : toOptions(ordered.slice(0, cap)),
   };
 }
 

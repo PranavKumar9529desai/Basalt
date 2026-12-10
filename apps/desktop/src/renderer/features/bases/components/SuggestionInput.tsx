@@ -90,7 +90,7 @@ export function SuggestionInput({
           className={inputClassName}
           onBlur={() => onBlurCommit?.()}
         />
-        <ComboboxContent>
+        <ComboboxContent className="max-h-56">
           <ComboboxEmpty>
             {(state) =>
               state.query ? "Press Enter to use \"" + state.query + "\"." : "No options found."}
