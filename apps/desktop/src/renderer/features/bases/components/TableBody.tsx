@@ -184,6 +184,13 @@ export function TableBody({
         className="sticky top-0 z-10 grid border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] sat-type-compact font-medium text-[var(--sat-text-secondary)]"
         style={{ gridTemplateColumns, columnGap: 0 }}
       >
+        {insertionLeft !== null && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1 bottom-1 z-10 w-0.5 rounded-full bg-[var(--sat-accent-primary)]"
+            style={{ left: insertionLeft }}
+          />
+        )}
         {displayColumns.map((column) => {
           const activeSort = sort.find((entry) => entry.property === column.id);
           const displayLabel = column.name;
@@ -249,14 +256,6 @@ export function TableBody({
           );
         })}
       </div>
-
-      {insertionLeft !== null && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute top-0 bottom-0 z-10 w-[2px] bg-[var(--sat-accent-primary)]"
-          style={{ left: insertionLeft }}
-        />
-      )}
 
       <div className="relative" style={{ height: virtualizer.getTotalSize() }}>
         {virtualizer.getVirtualItems().map((virtualRow) => {
