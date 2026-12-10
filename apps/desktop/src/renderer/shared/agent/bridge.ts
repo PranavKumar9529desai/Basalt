@@ -5,8 +5,7 @@
  * `install()` in `registry.ts`; this module is reachable only through that
  * dynamic import.
  */
-// oxlint-disable-next-line basalt/no-ui-sdk-imports-in-apps -- createAgent is the SDK's bridge entry, not a primitive: it must share the vendor core copy the components use, and no @workspace/ui wrapper for it exists.
-import { createAgent, type AgentComponent } from "@ui-sdk/react/agent";
+import { createAgent, type AgentComponent } from "@workspace/ui/components/ui/agent";
 import { clampList, clampText, MAX_ROWS, MAX_TEXT_CHARS } from "./output";
 
 export interface BridgeAllowOptions {

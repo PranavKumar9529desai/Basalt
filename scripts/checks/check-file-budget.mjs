@@ -11,34 +11,26 @@
  *      may only shrink — a stale entry silently re-raises the ceiling).
  *   3. No non-test renderer file may exceed the budget without an entry.
  *
- * The ledger itself lives in the oxlint plugin so there is exactly one source of
- * truth; this script parses it.
+ * The ledger lives in scripts/checks/file-budget.ledger.json, shared with
+ * the oxlint plugin so there is exactly one source of truth.
  */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
-const PLUGIN = path.join(ROOT, "oxlint-plugins", "basalt-architecture.mjs");
+const LEDGER_PATH = path.join(ROOT, "scripts/checks/file-budget.ledger.json");
 const RENDERER = path.join(ROOT, "apps", "desktop", "src", "renderer");
 
 const BUDGET = 500;
 
-const pluginSource = readFileSync(PLUGIN, "utf8");
-const ledgerBlock = pluginSource.match(
-  /const FILE_BUDGET_LEDGER = new Map\(\[([\s\S]*?)\]\);/,
-);
-if (!ledgerBlock) {
-  console.error("check-file-budget: FILE_BUDGET_LEDGER not found in the oxlint plugin");
+let ledgerObject;
+try {
+  ledgerObject = JSON.parse(readFileSync(LEDGER_PATH, "utf8"));
+} catch {
+  console.error("check-file-budget: file-budget.ledger.json missing or invalid JSON");
   process.exit(1);
 }
-
-const ledger = new Map();
-// Strip line comments before scanning so commented-out entries cannot be read as
-// live ones; tolerate single or double quotes.
-const ledgerSource = ledgerBlock[1].replace(/\/\/.*$/gm, "");
-for (const match of ledgerSource.matchAll(/\[\s*["']([^"']+)["']\s*,\s*(\d+)\s*\]/g)) {
-  ledger.set(match[1], Number(match[2]));
-}
+const ledger = new Map(Object.entries(ledgerObject));
 
 /**
  * Line count matching oxlint's `node.loc.end.line`: the line of the last token.
