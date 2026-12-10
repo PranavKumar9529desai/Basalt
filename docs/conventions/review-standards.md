@@ -48,7 +48,7 @@ Every causal or design claim in the change carries an inline evidence tag:
 - `[measured]` — backed by a committed scorecard or probe whose bytes can be
   re-hashed;
 - `[derived]` — follows mechanically from a measured result or an accepted
-  [ADR](../../adr/README.md), with the source named;
+  [ADR](../adr/README.md), with the source named;
 - `[hypothesis]` — a plausible explanation that has not been measured yet.
 
 A claim may not use confirmed, settled, proven or right-target wording until

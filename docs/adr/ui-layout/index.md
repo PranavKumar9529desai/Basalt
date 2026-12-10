@@ -12,7 +12,7 @@
 | [0084](0084-asset-formats.md) | One generated `ext → kind/mime/surface` table; `system` is first-class; `html` only via `widget://`, never `asset://` |
 | [0117](0117-file-picker-seam.md) | One shared file picker module; shell-installed candidate sources; caller-owned confirmation; no global picker or registry |
 | [0118](0118-tab-strip-motion.md) | One measured-FLIP path for open, close and reorder; 140 ms, rapid-close width freeze, strip-local module, no store intent |
-| [0120](0120-shared-reflow-player.md) | One shared measured-FLIP player for the tab strip and keyed lists; fixed membership policy, no public list interface yet |
 | [0125](0125-unified-card-preview-surface.md) | Unified `--sat-surface-2` card previews with transparent thumbnail editors, static asset badges, and `ViewServices.showNotice` toasts |
 | [0126](0126-workspace-state-architecture.md) | Four-tier workspace state architecture: Rust `WorkspaceDb` + Moka + sorted tree, headless `WorkspaceRuntime` (`DisposableStore`), `AppShell`/`Workspace` rename, TkDodo per-leaf stores, `TabModel`/`tabRuntime` split |
-| [0127](0127-document-preview-pipeline.md) | Unified `document preview` pipeline: keep Excalidraw `exportToSvg` with `0ms` compact debounce and 2-slot frame-yielding queue, single renderer `PreviewLruCache` tier (no Rust preview cache), `8ms` CM6 cold-mount stagger, idle `preview adapter` prefetch |
+| [0132](0132-shared-reflow-player.md) | One shared measured-FLIP player for the tab strip and keyed lists; fixed membership policy, no public list interface yet |
+| [0134](0134-document-preview-pipeline.md) | Unified `document preview` pipeline: keep Excalidraw `exportToSvg` with `0ms` compact debounce and 2-slot frame-yielding queue, single renderer `PreviewLruCache` tier (no Rust preview cache), `8ms` CM6 cold-mount stagger, idle `preview adapter` prefetch |

@@ -1,4 +1,4 @@
-# ADR-0129: Row-Source Property Catalog Owned by the Rust Bases Core
+# ADR-0135: Row-Source Property Catalog Owned by the Rust Bases Core
 
 **Decision (TL;DR):** One property catalog module in `basalt-bases` is the single authority for every base property available per row source — descriptors (label, kind, picker group, icon key, editability, identity role), default column orders, and persisted-order resolution. The base result carries the catalog to the renderer; the renderer consumes it and keeps no parallel property table.
 

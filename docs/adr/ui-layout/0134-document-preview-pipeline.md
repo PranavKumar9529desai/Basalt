@@ -1,4 +1,4 @@
-# ADR-0127: Unified Document Preview Pipeline and Renderer LRU
+# ADR-0134: Unified Document Preview Pipeline and Renderer LRU
 
 ## Context
 

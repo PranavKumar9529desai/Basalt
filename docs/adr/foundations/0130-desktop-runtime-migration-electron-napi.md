@@ -1,4 +1,4 @@
-# ADR-091: Desktop Runtime Migration: Tauri CEF / WebKitGTK -> Electron + Node-API (napi-rs)
+# ADR-0130: Desktop Runtime Migration: Tauri CEF / WebKitGTK -> Electron + Node-API (napi-rs)
 
 - **Status:** Accepted (2026-10-31)
 - **Deciders:** Basalt Core
@@ -23,7 +23,7 @@ Basalt is an Obsidian-class desktop workspace: sub-16ms input latency, <800ms TT
 │ 2. ADR-053 CEF    │ Tauri 3-alpha +   │ 825.6 MB PSS      │ 1,027.3 MB PSS  │
 │    (to 2026-10-31)│ CEF Chromium 154  │ (10 processes)    │ Flat (+201 MB)  │
 ├───────────────────┼───────────────────┼───────────────────┼─────────────────┤
-│ 3. ADR-091 (Now)  │ Electron +        │ ~280–350 MB PSS   │ ~650–820 MB PSS │
+│ 3. ADR-0130 (Now) │ Electron +        │ ~280–350 MB PSS   │ ~650–820 MB PSS │
 │    Target         │ napi-rs C-ABI     │ (3 processes)     │ Bounded & Fast  │
 └───────────────────┴───────────────────┴───────────────────┴─────────────────┘
 ```
@@ -75,7 +75,7 @@ We replace the Tauri CEF runtime with an **Electron + Node-API (`napi-rs`) in-pr
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│                     Basalt Electron Architecture (ADR-091)                  │
+│                     Basalt Electron Architecture (ADR-0130)                 │
 ├─────────────────────────────────────────────────────────────────────────────┤
 │ 1. RENDERER PROCESS (Chromium Webview — Sandboxed)                          │
 │    • React 19 UI + CodeMirror 6 (Uncontrolled) + WebGL2 Graph Engine        │
