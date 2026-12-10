@@ -144,7 +144,7 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
             render={
               <div
                 className={cn(
-                  "group flex h-[24px] my-[1px] items-center w-full text-left sat-type-body cursor-pointer select-none outline-hidden",
+                  "group flex h-[24px] my-[1px] items-center w-full text-left sat-type-body cursor-pointer select-none outline-hidden focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--sat-accent-primary)]",
                   // Avoid transform transitions causing subpixel antialiasing weirdness:
                   "transform-gpu transition-colors duration-75",
                   "rounded-[var(--sat-radius-md)] px-1.5",

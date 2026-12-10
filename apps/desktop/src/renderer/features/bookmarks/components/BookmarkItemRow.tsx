@@ -69,6 +69,7 @@ export function BookmarkItemRow({ item, onOpen }: BookmarkItemRowProps) {
         <BookmarkIcon item={item} />
         <Input
           value={renameValue}
+          aria-label={`Rename bookmark "${displayTitle}"`}
           onChange={(e) => setRenameValue(e.target.value)}
           onKeyDown={handleKeyDown}
           onBlur={() => void handleCommitRename()}

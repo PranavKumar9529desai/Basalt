@@ -2,8 +2,8 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { CardMenu } from "./CardMenu";
 
-function openMenu() {
-  fireEvent.click(screen.getByRole("button", { name: "Card actions" }));
+function openMenu(actionsName: string) {
+  fireEvent.click(screen.getByRole("button", { name: actionsName }));
   return screen.getByRole("menuitem", { name: "Delete", hidden: true });
 }
 
@@ -17,7 +17,7 @@ describe("CardMenu agent confirm gating", () => {
       />,
     );
 
-    const del = openMenu();
+    const del = openMenu('Card actions for "Plan trip"');
 
     expect(del.getAttribute("data-agent-confirm")).toBe(
       'Deletes the card "Plan trip" permanently',
@@ -33,7 +33,7 @@ describe("CardMenu agent confirm gating", () => {
   it("falls back to a generic sentence without a card title", () => {
     render(<CardMenu onArchive={vi.fn()} onDelete={vi.fn()} />);
 
-    const del = openMenu();
+    const del = openMenu("Card actions");
 
     expect(del.getAttribute("data-agent-confirm")).toBe(
       "Deletes this card permanently",

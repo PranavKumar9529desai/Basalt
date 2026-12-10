@@ -121,7 +121,6 @@ function ColorGroupRow({
           e.dataTransfer.effectAllowed = "move";
         }}
         className="cursor-grab text-[var(--sat-text-muted)] active:cursor-grabbing"
-        aria-label="Drag to reorder"
       >
         <Icon name="grip-vertical" className="size-3" />
       </span>
@@ -130,10 +129,11 @@ function ColorGroupRow({
         value={group.color.startsWith("#") ? group.color.slice(0, 7) : "#888888"}
         onChange={(e) => onChange({ ...group, color: e.target.value })}
         className="size-5 shrink-0 cursor-pointer rounded border border-[var(--sat-layout-border)] bg-transparent p-0"
-        aria-label="Color"
+        aria-label={`Color for group ${index + 1}`}
       />
       <Input
         value={group.query}
+        aria-label={`Filter for color group ${index + 1}`}
         onChange={(e) => onChange({ ...group, query: e.target.value })}
         placeholder="tag:work  -path:archive"
         className="h-6 flex-1 sat-type-compact"
@@ -147,7 +147,7 @@ function ColorGroupRow({
             : "Deletes this empty color group"
         }
         onClick={onRemove}
-        aria-label="Remove group"
+        aria-label={`Remove color group ${index + 1}`}
       >
         <Icon name="trash" className="size-3" />
       </Button>
@@ -219,6 +219,7 @@ export const GraphControls: FC<GraphControlsProps> = ({ onAnimate }) => {
           </AccordionHeader>
           <AccordionPanel>
             <Input
+              aria-label="Search files"
               placeholder="Search files…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}

@@ -122,7 +122,7 @@ export function Lane({
           </div>
         </SortableContext>
       </div>
-      <AddCardInput onAdd={onAddCard} />
+      <AddCardInput laneTitle={lane.title} onAdd={onAddCard} />
     </section>
   );
 }

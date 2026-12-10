@@ -253,6 +253,7 @@ export function SortPopover({
             };
           })}
           closeOnSelect={false}
+          searchLabel="Sort properties"
           searchPlaceholder="Sort by…"
           listLabel="Sort properties"
           onSelect={(opt) => toggleSort(opt.id)}
@@ -387,6 +388,7 @@ export function GroupPopover({ result, patch, onNotice }: GroupPopoverProps) {
           className="py-1.5"
           options={catalogPickerOptions(result)}
           selectedId={group?.property}
+          searchLabel="Group properties"
           searchPlaceholder="Group by…"
           listLabel="Group properties"
           onSelect={(opt) => {

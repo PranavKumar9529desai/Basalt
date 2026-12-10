@@ -457,7 +457,7 @@ describe("TabStrip reflow", () => {
     setLayout(["a", "c"]);
     rerender(<TabStrip tabs={tabData(["a", "c"])} onCloseTab={onCloseTab} />);
     fireEvent.click(
-      document.querySelector('[data-tab-id="c"] [aria-label="Close tab"]') as HTMLElement,
+      document.querySelector('[data-tab-id="c"] [aria-label=\'Close tab "c.md"\']') as HTMLElement,
       { clientX: 150 },
     );
 

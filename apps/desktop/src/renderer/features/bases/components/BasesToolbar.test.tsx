@@ -130,8 +130,8 @@ describe("BasesToolbar unified controls", () => {
     fireEvent.click(await screen.findByText("Add filter"));
     expect(patch).toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Toggle expression mode" }));
-    const exprInput = screen.getByLabelText("Filter expression");
+    fireEvent.click(screen.getByRole("button", { name: "Toggle expression mode for filter 1" }));
+    const exprInput = screen.getByLabelText("Filter expression 1");
     expect(exprInput).toBeInTheDocument();
   });
 

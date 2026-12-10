@@ -93,6 +93,7 @@ function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {
               />
               <Input
                 value={renameValue}
+                aria-label={`Rename group "${group.title}"`}
                 onChange={(e) => setRenameValue(e.target.value)}
                 onKeyDown={handleKeyDown}
                 onBlur={() => void handleCommitRename()}
@@ -108,7 +109,8 @@ function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {
                 size="icon"
                 onClick={() => toggleGroupCollapse(group.id)}
                 className="h-5 w-5 p-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
-                aria-label={isCollapsed ? "Expand group" : "Collapse group"}
+                aria-label={`Toggle group "${group.title}"`}
+                aria-expanded={!isCollapsed}
               >
                 {isCollapsed ? (
                   <Icon name="chevron-right" size={13} />

@@ -52,6 +52,7 @@ export function PluginPromptDialog() {
         >
           <Input
             value={value}
+            aria-label={prompt.title || "Plugin prompt"}
             onChange={(e) => setValue(e.target.value)}
             placeholder={prompt.placeholder ?? undefined}
           />

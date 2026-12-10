@@ -122,7 +122,7 @@ export function KanbanSettings({ floating = false }: KanbanSettingsProps) {
           <span className="sat-type-compact font-medium text-[var(--sat-text-secondary)]">
             Hide dates
           </span>
-          <Switch.Root checked={hideDates} onCheckedChange={setHideDates}>
+          <Switch.Root aria-label="Hide dates" checked={hideDates} onCheckedChange={setHideDates}>
             <Switch.Thumb />
           </Switch.Root>
         </div>
@@ -131,7 +131,7 @@ export function KanbanSettings({ floating = false }: KanbanSettingsProps) {
           <span className="sat-type-compact font-medium text-[var(--sat-text-secondary)]">
             Hide tags
           </span>
-          <Switch.Root checked={hideTags} onCheckedChange={setHideTags}>
+          <Switch.Root aria-label="Hide tags" checked={hideTags} onCheckedChange={setHideTags}>
             <Switch.Thumb />
           </Switch.Root>
         </div>

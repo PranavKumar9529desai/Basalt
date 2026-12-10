@@ -267,6 +267,7 @@ export function ViewConfigPopover({
               hasSubView: !isVirtualFolder,
             }))}
             selectedId={currentView}
+            searchLabel="Search views"
             searchPlaceholder="Search…"
             listLabel="Views"
             onSelect={(opt) => {

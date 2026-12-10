@@ -95,7 +95,7 @@ export const Tab = memo(function Tab({
               variant="ghost"
               size="icon-xs"
               draggable={false}
-              aria-label="Unpin tab"
+              aria-label={`Unpin tab "${tab.title}"`}
               className="h-4 w-4 min-w-4 shrink-0 rounded-sm p-0 text-[var(--sat-accent-primary)] hover:bg-transparent hover:text-[var(--sat-text-primary)]"
               onClick={(event) => {
                 event.stopPropagation();
@@ -122,7 +122,8 @@ export const Tab = memo(function Tab({
             draggable={false}
             className={cn(
               "sat-tab-close relative z-10 shrink-0 text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-4)] hover:text-[var(--sat-text-primary)]",
-              !tab.isActive && "hidden group-hover/item:flex",
+              !tab.isActive &&
+                "opacity-0 group-hover/item:opacity-100 focus-visible:opacity-100",
             )}
             onClick={(event) => {
               event.stopPropagation();
@@ -130,7 +131,7 @@ export const Tab = memo(function Tab({
             }}
             onPointerDown={(event) => event.stopPropagation()}
             onMouseDown={(event) => event.stopPropagation()}
-            aria-label="Close tab"
+            aria-label={`Close tab "${tab.title}"`}
           >
             <Icon name="x" size={14} />
           </Button>

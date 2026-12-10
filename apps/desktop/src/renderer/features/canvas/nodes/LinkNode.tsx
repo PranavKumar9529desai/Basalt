@@ -194,6 +194,7 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
                   onKeyDown={handleKeyDown}
                   onBlur={commitUrl}
                   onDoubleClick={(e) => e.stopPropagation()}
+                  aria-label="Web page address"
                   placeholder="https://example.com"
                   className="w-full sat-type-compact font-mono px-2 py-1.5 rounded border border-[var(--sat-accent-fill)] bg-[var(--sat-surface-0)] text-[var(--sat-text-primary)] outline-hidden"
                 />

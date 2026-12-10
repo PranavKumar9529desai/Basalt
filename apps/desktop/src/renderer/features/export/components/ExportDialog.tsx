@@ -171,7 +171,7 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
                     }}
                     items={PAGE_SIZES}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger aria-label="Page size" className="w-full">
                       <SelectValue />
                       <Icon
                         name="chevron-down"
@@ -203,7 +203,7 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
                     }}
                     items={ORIENTATIONS}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger aria-label="Orientation" className="w-full">
                       <SelectValue />
                       <Icon
                         name="chevron-down"

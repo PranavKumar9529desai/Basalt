@@ -64,8 +64,8 @@ export function ColumnHeader({
             if (e.key === "Escape") setEditing(false);
           }}
           onBlur={commit}
-          aria-label="Rename lane"
-          className="h-7 min-w-0 flex-1 rounded-xs border-transparent bg-[var(--sat-surface-2,#ffffff0d)] px-1 sat-type-body font-medium text-[var(--sat-text-primary)] outline-hidden focus-visible:ring-0"
+          aria-label={`Rename lane "${lane.title}"`}
+          className="h-7 min-w-0 flex-1 rounded-xs border-transparent bg-[var(--sat-surface-2,#ffffff0d)] px-1 sat-type-body font-medium text-[var(--sat-text-primary)] outline-hidden focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--sat-accent-primary)]"
         />
       ) : (
         <Button
@@ -92,8 +92,8 @@ export function ColumnHeader({
               type="button"
               variant="ghost"
               size="icon-xs"
-              className="opacity-0 transition-opacity group-hover:opacity-100"
-              aria-label="Lane actions"
+              className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+              aria-label={`Lane actions for "${lane.title}"`}
             >
               <Icon name="grip-vertical" className="h-4 w-4" />
             </Button>

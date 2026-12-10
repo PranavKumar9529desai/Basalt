@@ -28,8 +28,8 @@ export function CardMenu({ cardTitle, onArchive, onDelete }: CardMenuProps) {
             type="button"
             variant="ghost"
             size="icon-xs"
-            className="opacity-0 transition-opacity group-hover:opacity-100"
-            aria-label="Card actions"
+            className="opacity-0 transition-opacity group-hover/card:opacity-100 focus-visible:opacity-100"
+            aria-label={cardTitle ? `Card actions for "${cardTitle}"` : "Card actions"}
           >
             <Icon name="dots" className="h-3.5 w-3.5" />
           </Button>

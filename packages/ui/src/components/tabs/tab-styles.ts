@@ -20,7 +20,7 @@ export const TAB_STRIP_CLASS =
   `flex h-[var(--sat-chrome-header-height)] shrink-0 items-end gap-0 ${sashBorder("bottom")} bg-[var(--sat-surface-2)]`;
 
 export const TAB_SHELL_CLASS =
-  "relative flex h-[var(--sat-chrome-tab-height)] min-w-0 items-center rounded-t-[10px]";
+  "relative flex h-[var(--sat-chrome-tab-height)] min-w-0 items-center rounded-t-[10px] focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--sat-accent-primary)]";
 
 export const TAB_ACTIVE_CLASS =
   "bg-[var(--sat-editor-background)] text-[var(--sat-text-primary)]";
