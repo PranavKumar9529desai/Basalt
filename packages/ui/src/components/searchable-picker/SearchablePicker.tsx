@@ -55,7 +55,7 @@ export function SearchablePicker({
   searchPlaceholder,
   listLabel = "Options",
   filterThreshold = 0,
-  maxHeightClassName = "max-h-64",
+  maxHeightClassName = "max-h-96",
   autoFocus = true,
   onEscape,
   onArrowLeft,
