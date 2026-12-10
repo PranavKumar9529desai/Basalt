@@ -526,16 +526,31 @@ try {
     "status picker opens",
     () =>
       api.cdp.evaluate<string>(
-        `JSON.stringify([...document.querySelectorAll('[data-slot="select-popup"] [role="option"]')].map((el) => (el.textContent ?? "").trim()))`,
+        `JSON.stringify([...document.querySelectorAll('[data-slot="select-content"] [role="option"], [data-slot="select-popup"] [role="option"]')].map((el) => (el.textContent ?? "").trim()))`,
       ),
       (text) => text.includes("done"),
       { timeoutMs: 10_000, intervalMs: 150 },
     );
-  for (let i = 0; i < 3; i += 1) {
-    await pressKey("ArrowDown", "ArrowDown", 40);
-    await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 150))`);
-  }
-  await pressKey("Enter", "Enter", 13);
+  const tabsAtPickerOpen = await api.call("list_tabs", {});
+  check(
+    "note not opened by status cell click alone",
+    !JSON.stringify(tabsAtPickerOpen).includes(noteRel),
+    "picker-open",
+  );
+  const donePoint = await waitFor(
+    "done option mounts",
+    () => centerOf(buttonCenterExpression(`text === "done"`)),
+    (point) => point !== null,
+    { timeoutMs: 10_000, intervalMs: 150 },
+  );
+  await clickAt(donePoint);
+  await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 1200))`);
+  const tabsAfterPick = await api.call("list_tabs", {});
+  check(
+    "note tab not opened by status option click",
+    !JSON.stringify(tabsAfterPick).includes(noteRel),
+    "after-option-click",
+  );
   const noteBytes = () => fs.readFileSync(path.join(vaultCopy, noteRel), "utf8");
   await waitFor(
     "status edit lands in host note bytes",

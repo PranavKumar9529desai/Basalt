@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from "react";
 import { Icon } from "@workspace/ui/components/icons";
 import { Badge } from "@workspace/ui/components/ui/badge";
@@ -16,7 +16,10 @@ import {
 import { isEditableNotePath } from "../lib/table";
 import { mergeTagOptions, type ValueOptions } from "../lib/valueOptions";
 import { useVaultTagSuggestions } from "../hooks/useVaultTagSuggestions";
+import { CellEditorFrame, useCellEditorSession } from "./CellEditorSession";
 import { DatePresetPopover, isTaskDateField, presetDateValue } from "./DatePresetPopover";
+import { PropertyTagEditor } from "./PropertyTagEditor";
+import { SuggestionInput } from "./SuggestionInput";
 import { PropertySelectEditor } from "./PropertySelectEditor";
 import type { BaseCellValue, BaseColumn } from "../types";
 
@@ -68,9 +71,13 @@ export function PropertyCell({
   const [draft, setDraft] = useState("");
   const [tagDraft, setTagDraft] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
-  const committedRef = useRef(false);
+  const session = useCellEditorSession({
+    onMutate,
+    onFinish: onCancelEdit,
+    onTabMove,
+    active: editing,
+  });
   const inputRef = useRef<HTMLInputElement>(null);
-  const datalistId = useId();
   const isTagColumn = column.id === "file.tags" || column.id === "tags";
   const vaultTags = useVaultTagSuggestions(
     editing && isTagColumn && propType === "list",
@@ -79,7 +86,6 @@ export function PropertyCell({
 
   useEffect(() => {
     if (!editing) return;
-    committedRef.current = false;
     setPickerOpen(true);
     if (propType === "datetime") {
       setDraft(toDatetimeLocalValue(formatCell(value)));
@@ -141,16 +147,6 @@ export function PropertyCell({
   if (propType === "list") {
     const items = listItemsFromCell(value);
     const suggestions = mergeTagOptions(vaultTags, valueOptions?.values ?? [], items);
-    const commitAddTag = (raw: string) => {
-      const trimmed = raw.trim().replace(/^#/, "");
-      if (!trimmed || !onMutate) return;
-      void onMutate({
-        op: "listAdd",
-        item: { type: "text", value: trimmed },
-      });
-      setTagDraft("");
-    };
-
     const badges = items.map((item) => (
       <Badge
         key={item}
@@ -164,7 +160,7 @@ export function PropertyCell({
             className="inline-flex items-center text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
             onClick={(event) => {
               event.stopPropagation();
-              void onMutate({
+              session.add({
                 op: "listRemove",
                 item: { type: "text", value: item },
               });
@@ -178,59 +174,23 @@ export function PropertyCell({
 
     if (editing && canEdit) {
       return (
-        <div className={cn("flex min-w-0 flex-wrap items-center gap-1", className)}>
-          {badges}
-          <Input
+        <CellEditorFrame session={session}>
+          <PropertyTagEditor
             ref={inputRef}
-            list={suggestions.length > 0 ? datalistId : undefined}
-            value={tagDraft}
-            placeholder="Add item…"
-            aria-label={`Add to ${column.name}`}
-            className="h-5 w-24 min-w-16 px-1.5 py-0 sat-type-micro"
-            onClick={(event) => event.stopPropagation()}
-            onChange={(event) => setTagDraft(event.target.value)}
-            onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                event.stopPropagation();
-                if (tagDraft.trim()) {
-                  commitAddTag(tagDraft);
-                } else {
-                  onCancelEdit?.();
-                }
-              } else if (event.key === "Escape") {
-                event.preventDefault();
-                event.stopPropagation();
-                onCancelEdit?.();
-              } else if (event.key === "Tab" && onTabMove) {
-                event.preventDefault();
-                event.stopPropagation();
-                if (tagDraft.trim()) commitAddTag(tagDraft);
-                committedRef.current = true;
-                onTabMove(event.shiftKey ? -1 : 1);
-              }
-            }}
-            onBlur={() => {
-              if (committedRef.current) {
-                committedRef.current = false;
-                return;
-              }
-              if (tagDraft.trim()) {
-                commitAddTag(tagDraft);
-              }
-              onCancelEdit?.();
-            }}
+            ariaLabel={"Add to " + column.name}
+            items={items}
+            suggestions={suggestions.map((option) => option.value)}
+            onAdd={(tag) =>
+              session.add({ op: "listAdd", item: { type: "text", value: tag } })
+            }
+            onRemove={(tag) =>
+              session.add({ op: "listRemove", item: { type: "text", value: tag } })
+            }
+            onFinish={() => session.commitAndFinish()}
+            onTabMove={(direction) => session.tab(direction)}
+            onQueryChange={setTagDraft}
           />
-          {suggestions.length > 0 && (
-            <datalist id={datalistId}>
-              {suggestions.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </datalist>
-          )}
-        </div>
+        </CellEditorFrame>
       );
     }
 
@@ -264,32 +224,32 @@ export function PropertyCell({
   }
 
   if (editing && canEdit && onMutate) {
-    const commitScalar = (finish = true) => {
-      if (committedRef.current) return;
-      committedRef.current = true;
-      const nextValue = parsePropertyInput(propType, draft);
-      void onMutate({ op: "set", value: nextValue });
-      if (finish) onCancelEdit?.();
+    const setOp = (): PropertyMutationOp => ({
+      op: "set",
+      value: parsePropertyInput(propType, draft),
+    });
+
+    const commitScalar = () => {
+      session.commitAndFinish(setOp());
     };
 
     const handleTab = (event: ReactKeyboardEvent) => {
       if (event.key !== "Tab" || !onTabMove) return;
       event.preventDefault();
       event.stopPropagation();
-      commitScalar(false);
-      onTabMove(event.shiftKey ? -1 : 1);
+      session.tab(event.shiftKey ? -1 : 1, setOp());
     };
 
     if (valueOptions?.editorKind === "select") {
       return (
-        <PropertySelectEditor
-          value={value}
-          columnName={column.name}
-          options={valueOptions.values}
-          onMutate={onMutate}
-          onCancelEdit={onCancelEdit}
-          onTabMove={onTabMove}
-        />
+        <CellEditorFrame session={session}>
+          <PropertySelectEditor
+            value={value}
+            columnName={column.name}
+            options={valueOptions.values}
+            session={session}
+          />
+        </CellEditorFrame>
       );
     }
 
@@ -310,70 +270,82 @@ export function PropertyCell({
       isTaskDateField(column.id);
 
     const commitPreset = (days: number | null) => {
-      if (committedRef.current) return;
-      committedRef.current = true;
       setPickerOpen(false);
-      if (days === null) {
-        void onMutate({ op: "clear" });
-      } else {
-        void onMutate({
-          op: "set",
-          value: parsePropertyInput(propType, presetDateValue(propType, draft, days)),
-        });
-      }
-      onCancelEdit?.();
+      session.commitAndFinish(
+        days === null
+          ? { op: "clear" }
+          : {
+              op: "set",
+              value: parsePropertyInput(
+                propType,
+                presetDateValue(propType, draft, days),
+              ),
+            },
+      );
     };
 
-    const inputElement = (
-      <Input
-        ref={inputRef}
-        type={inputType}
-        step={propType === "number" ? "any" : undefined}
-        list={scalarOptions.length > 0 ? datalistId : undefined}
-        value={draft}
-        aria-label={`Edit ${column.name}`}
-        className={cn(
-          "h-6 w-full px-1.5 py-0 sat-type-compact",
-          propType === "number" && "tabular-nums",
-          className,
-        )}
-        onClick={(event) => event.stopPropagation()}
-        onChange={(event) => setDraft(event.target.value)}
-        onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            event.stopPropagation();
+    const inputElement =
+      scalarOptions.length > 0 ? (
+        <SuggestionInput
+          ref={inputRef}
+          value={draft}
+          options={scalarOptions}
+          ariaLabel={"Edit " + column.name}
+          inputClassName={cn(
+            "h-6 w-full px-1.5 py-0 sat-type-compact",
+            propType === "number" && "tabular-nums",
+            className,
+          )}
+          commitOnPick
+          onChange={setDraft}
+          onEnter={(text) => {
+            session.commitAndFinish({
+              op: "set",
+              value: parsePropertyInput(propType, text),
+            });
+          }}
+          onBlurCommit={commitScalar}
+          onTabMove={(direction) => session.tab(direction, setOp())}
+          onEscape={() => session.cancel()}
+        />
+      ) : (
+        <Input
+          ref={inputRef}
+          type={inputType}
+          step={propType === "number" ? "any" : undefined}
+          value={draft}
+          aria-label={`Edit ${column.name}`}
+          className={cn(
+            "h-6 w-full px-1.5 py-0 sat-type-compact",
+            propType === "number" && "tabular-nums",
+            className,
+          )}
+          onClick={(event) => event.stopPropagation()}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event: ReactKeyboardEvent<HTMLInputElement>) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              event.stopPropagation();
+              commitScalar();
+            } else if (event.key === "Escape") {
+              event.preventDefault();
+              event.stopPropagation();
+              session.cancel();
+            } else {
+              handleTab(event);
+            }
+          }}
+          onBlur={() => {
+            if (session.finished) return;
+            if (showDatePresets && (!document.hasFocus() || document.activeElement === document.body)) return;
             commitScalar();
-          } else if (event.key === "Escape") {
-            event.preventDefault();
-            event.stopPropagation();
-            committedRef.current = true;
-            onCancelEdit?.();
-          } else {
-            handleTab(event);
-          }
-        }}
-        onBlur={() => {
-          if (committedRef.current) return;
-          if (showDatePresets && (!document.hasFocus() || document.activeElement === document.body)) return;
-          commitScalar();
-        }}
-      />
-    );
-
-    const datalistElement = scalarOptions.length > 0 ? (
-      <datalist id={datalistId}>
-        {scalarOptions.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </datalist>
-    ) : null;
+          }}
+        />
+      );
 
     if (showDatePresets) {
       return (
-        <>
+        <CellEditorFrame session={session}>
           <DatePresetPopover
             open={pickerOpen}
             onOpenChange={(nextOpen, reason) => {
@@ -384,17 +356,11 @@ export function PropertyCell({
           >
             {inputElement}
           </DatePresetPopover>
-          {datalistElement}
-        </>
+        </CellEditorFrame>
       );
     }
 
-    return (
-      <>
-        {inputElement}
-        {datalistElement}
-      </>
-    );
+    return <CellEditorFrame session={session}>{inputElement}</CellEditorFrame>;
   }
 
   if (propType === "link" && value?.type === "link") {

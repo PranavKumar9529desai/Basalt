@@ -200,7 +200,7 @@ describe("BulkEditBar mark done", () => {
 
     await waitFor(() => expect(harness.applyCalls).toHaveLength(1));
     expect(await screen.findByText(/stale task line/)).toBeInTheDocument();
-    expect(screen.getByRole("status").textContent).toContain("1 of 2");
+    expect(screen.getByLabelText("Bulk edit result").textContent).toContain("1 of 2");
     expect(harness.cleared).toBe(0);
     expect(harness.notices[0]).toContain("1 skipped");
     expect(harness.notices[0]).toContain("(stale row)");
@@ -233,12 +233,16 @@ describe("BulkEditBar typed operations", () => {
 
     await pickOption("Bulk edit property", "Tags");
     await pickOption("Bulk edit operation", "Add item");
-    const datalistOptions = [
-      ...document.querySelectorAll("datalist option"),
-    ].map((option) => option.getAttribute("value"));
-    expect(datalistOptions).toContain("home");
+    fireEvent.click(screen.getByRole("combobox", { name: "Bulk edit value" }));
+    fireEvent.keyDown(screen.getByRole("combobox", { name: "Bulk edit value" }), { key: "ArrowDown" });
+    await waitFor(() => {
+      const optionTexts = screen
+        .queryAllByRole("option")
+        .map((option) => (option.textContent ?? "").trim());
+      expect(optionTexts).toContain("home");
+    });
 
-    fireEvent.change(screen.getByLabelText("Bulk edit value"), {
+    fireEvent.change(screen.getByRole("combobox", { name: "Bulk edit value" }), {
       target: { value: "review" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
@@ -260,16 +264,15 @@ describe("BulkEditBar typed operations", () => {
 
     await pickOption("Bulk edit property", "Tags");
     await pickOption("Bulk edit operation", "Add item");
-    fireEvent.change(screen.getByLabelText("Bulk edit value"), {
+    fireEvent.change(screen.getByRole("combobox", { name: "Bulk edit value" }), {
       target: { value: "va" },
     });
 
     await waitFor(() => {
-      const datalistOptions = [
-        ...document.querySelectorAll("datalist option"),
-      ].map((option) => option.getAttribute("value"));
-      expect(datalistOptions[0]).toBe("vault-only");
-      expect(datalistOptions).toContain("home");
+      const optionTexts = screen
+        .queryAllByRole("option")
+        .map((option) => (option.textContent ?? "").trim());
+      expect(optionTexts[0]).toBe("vault-only");
     });
     expect(autocompleteTagsMock).toHaveBeenCalledWith({ prefix: "va" });
   });
@@ -304,7 +307,7 @@ describe("BulkEditBar typed operations", () => {
     expect(
       (await screen.findAllByText(/no due date to shift/)).length,
     ).toBeGreaterThan(0);
-    expect(screen.getByRole("status").textContent).toContain("2 of 3");
+    expect(screen.getByLabelText("Bulk edit result").textContent).toContain("2 of 3");
     expect(harness.cleared).toBe(0);
     expect(harness.notices[0]).toContain("1 skipped");
   });
@@ -523,7 +526,7 @@ describe("BulkEditBar undo integration", () => {
     await waitFor(() =>
       expect(mutateBasePropertiesMock.mock.calls).toHaveLength(1),
     );
-    const statusText = screen.getByRole("status").textContent ?? "";
+    const statusText = screen.getByLabelText("Bulk edit result").textContent ?? "";
     expect(statusText).toContain("1 of 2");
     expect(statusText).toContain("(stale row)");
     expect(statusText).toContain("stale task line");

@@ -397,7 +397,7 @@ describe("TableBody column alignment and interactions", () => {
     });
   });
 
-  it("keeps free-text entry with datalist options for file-row status", () => {
+  it("keeps free-text entry with suggestion options for file-row status", async () => {
     const columns: BaseResult["columns"] = [
       { id: "file.name", name: "File name", kind: "text", editable: false },
       { id: "status", name: "Status", kind: "text", editable: true },
@@ -428,7 +428,7 @@ describe("TableBody column alignment and interactions", () => {
 
     const editor = mockEditor(rows);
 
-    const { container } = render(
+    render(
       <TableBody
         items={rows.map((row, index) => ({
           kind: "row" as const,
@@ -446,14 +446,16 @@ describe("TableBody column alignment and interactions", () => {
 
     const input = screen.getByRole("combobox", { name: "Edit Status" }) as HTMLInputElement;
     expect(input.value).toBe("blocked");
-    const listId = input.getAttribute("list");
-    expect(listId).toBeTruthy();
-    const options = [...container.querySelectorAll(`datalist#${listId} option`)].map(
-      (option) => option.getAttribute("value"),
-    );
-    expect(options).toContain("blocked");
-    expect(options).toContain("todo");
-    expect(options).toContain("doing");
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.keyDown(input, { key: "ArrowDown" });
+    await waitFor(() => {
+      const options = screen
+        .queryAllByRole("option", { hidden: true })
+        .map((option) => (option.textContent ?? "").trim());
+      expect(options).toContain("blocked");
+      expect(options).toContain("todo");
+      expect(options).toContain("doing");
+    });
   });
 
   it("offers no editor for task-internal columns", () => {

@@ -9,50 +9,41 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@workspace/ui/components/ui/select";
-import type { PropertyMutationOp } from "../lib/commands";
 import { formatCell } from "../lib/formatCell";
 import type { ValueOption } from "../lib/valueOptions";
 import type { BaseCellValue } from "../types";
+import type { CellEditorSession } from "./CellEditorSession";
 
 export interface PropertySelectEditorProps {
   value: BaseCellValue | undefined;
   columnName: string;
   options: readonly ValueOption[];
-  onMutate: (op: PropertyMutationOp) => Promise<void> | void;
-  onCancelEdit?: () => void;
-  onTabMove?: (direction: 1 | -1) => void;
+  session: CellEditorSession;
 }
 
 export function PropertySelectEditor({
   value,
   columnName,
   options,
-  onMutate,
-  onCancelEdit,
-  onTabMove,
+  session,
 }: PropertySelectEditorProps) {
   const [draft, setDraft] = useState(() => formatCell(value));
   const [pickerOpen, setPickerOpen] = useState(false);
-  const committedRef = useRef(false);
   const highlightedRef = useRef<string | null>(null);
 
-  // Open after mount: a list rendered open at mount skips ui-sdk's
-  // open-transition highlight/focus setup, and ArrowDown then throws.
   useEffect(() => {
     setPickerOpen(true);
   }, []);
 
   const handleTab = (event: ReactKeyboardEvent) => {
-    if (event.key !== "Tab" || !onTabMove) return;
+    if (event.key !== "Tab") return;
     event.preventDefault();
     event.stopPropagation();
     const nextValue = highlightedRef.current ?? draft;
-    if (!committedRef.current) {
-      committedRef.current = true;
-      setDraft(nextValue);
-      void onMutate({ op: "set", value: { type: "text", value: nextValue } });
-    }
-    onTabMove(event.shiftKey ? -1 : 1);
+    session.tab(event.shiftKey ? -1 : 1, {
+      op: "set",
+      value: { type: "text", value: nextValue },
+    });
   };
 
   return (
@@ -62,21 +53,22 @@ export function PropertySelectEditor({
       open={pickerOpen}
       onOpenChange={(nextOpen) => {
         setPickerOpen(nextOpen);
-        if (!nextOpen && !committedRef.current) onCancelEdit?.();
+        if (!nextOpen && !session.finished) session.cancel();
       }}
       onValueChange={(next) => {
         if (!next) return;
-        committedRef.current = true;
         setDraft(next);
-        void onMutate({ op: "set", value: { type: "text", value: next } });
-        onCancelEdit?.();
+        session.commitAndFinish({
+          op: "set",
+          value: { type: "text", value: next },
+        });
       }}
       onHighlight={(next) => {
         highlightedRef.current = next;
       }}
     >
       <SelectTrigger
-        aria-label={`Edit ${columnName}`}
+        aria-label={"Edit " + columnName}
         className="h-6 w-full px-1.5 py-0 sat-type-compact"
         onClick={(event) => event.stopPropagation()}
         onKeyDown={handleTab}

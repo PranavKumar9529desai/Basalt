@@ -146,25 +146,18 @@ describe("PropertyCell vault tag suggestions", () => {
       },
     );
 
-    const input = screen.getByLabelText("Add to Tags");
-    await waitFor(
-      () => {
-        const listId = input.getAttribute("list");
-        const values = listId
-          ? [...document.querySelectorAll(`datalist#${listId} option`)].map((option) =>
-              option.getAttribute("value"),
-            )
-          : [];
-        expect(values).toEqual(["vault-only", "home"]);
-      },
-      { timeout: 5_000 },
-    );
+    await waitFor(() => {
+      const values = screen
+        .queryAllByRole("option")
+        .map((option) => (option.textContent ?? "").trim());
+      expect(values).toEqual(["vault-only", "home"]);
+    });
     expect(autocompleteTagsMock).toHaveBeenCalled();
   });
 
   it("falls back to visible-row values when the vault lookup fails", async () => {
     autocompleteTagsMock.mockRejectedValue(new Error("host unavailable"));
-    const { container } = render(
+    render(
       <PropertyCell
         value={{
           type: "list",
@@ -183,17 +176,15 @@ describe("PropertyCell vault tag suggestions", () => {
       />,
     );
 
-    const input = screen.getByLabelText("Add to Tags");
     await waitFor(() => {
       expect(autocompleteTagsMock).toHaveBeenCalled();
     });
-    const listId = input.getAttribute("list");
-    const values = listId
-      ? [...container.querySelectorAll(`datalist#${CSS.escape(listId)} option`)].map(
-          (option) => option.getAttribute("value"),
-        )
-      : [];
-    expect(values).toEqual(["home"]);
+    await waitFor(() => {
+      const values = screen
+        .queryAllByRole("option")
+        .map((option) => (option.textContent ?? "").trim());
+      expect(values).toEqual(["home"]);
+    });
   });
 
   it("logs a failed vault tag lookup once and falls back to no suggestions", async () => {
@@ -288,5 +279,34 @@ describe("PropertyCell select Tab", () => {
       value: { type: "text", value: "todo" },
     });
     expect(onTabMove).toHaveBeenCalledWith(-1);
+  });
+
+  it("commits a mouse-picked option without letting the click reach ancestors", async () => {
+    const onMutate = vi.fn().mockResolvedValue(undefined);
+    const rowClick = vi.fn();
+    render(
+      // eslint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events -- test row stand-in captures bubbled clicks
+      <div onClick={rowClick}>
+        <PropertyCell
+          value={{ type: "text", value: "todo" }}
+          column={STATUS_COLUMN}
+          rowPath="notes/task.md"
+          editing
+          editable
+          onMutate={onMutate}
+          valueOptions={selectOptions}
+        />
+      </div>,
+    );
+
+    const done = await screen.findByRole("option", { name: "done" });
+    fireEvent.click(done);
+    await waitFor(() => {
+      expect(onMutate).toHaveBeenCalledWith({
+        op: "set",
+        value: { type: "text", value: "done" },
+      });
+    });
+    expect(rowClick).not.toHaveBeenCalled();
   });
 });

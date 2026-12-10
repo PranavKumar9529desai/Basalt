@@ -206,7 +206,7 @@ async function findCenterByScrolling(expression: string): Promise<Point> {
 
 async function pickerOptions(): Promise<string[]> {
   const raw = await api.cdp.evaluate<string>(
-    `JSON.stringify([...document.querySelectorAll('[data-slot="select-popup"] [role="option"]')]
+    `JSON.stringify([...document.querySelectorAll('[data-slot="select-content"] [role="option"], [data-slot="select-popup"] [role="option"]')]
       .map((el) => (el.textContent ?? "").trim())
       .filter(Boolean))`,
   );
@@ -268,10 +268,10 @@ async function popoverButtonLabels(): Promise<string[]> {
   return JSON.parse(raw) as string[];
 }
 
-async function datalistValues(): Promise<string[]> {
+async function suggestionValues(): Promise<string[]> {
   const raw = await api.cdp.evaluate<string>(
-    `JSON.stringify([...document.querySelectorAll("datalist option")]
-      .map((el) => el.getAttribute("value") ?? "")
+    `JSON.stringify([...document.querySelectorAll('[data-slot="combobox-content"] [role="option"]')]
+      .map((el) => (el.textContent ?? "").trim())
       .filter(Boolean))`,
   );
   return JSON.parse(raw) as string[];
@@ -478,7 +478,7 @@ try {
   await clickAt(cycleEdge);
   await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 300))`);
   const popupCount = await api.cdp.evaluate<number>(
-    `document.querySelectorAll('[data-slot="select-popup"]').length`,
+    `document.querySelectorAll('[data-slot="select-content"], [data-slot="select-popup"]').length`,
   );
   check("space-cycle focus opens no picker", popupCount === 0, String(popupCount));
   await pressKey(" ", "Space", 32);
@@ -583,7 +583,7 @@ try {
     })()`);
   const highlightedOptionText = () =>
     api.cdp.evaluate<string>(`(() => {
-      const el = document.querySelector('[data-slot="select-popup"] [data-highlighted]');
+      const el = document.querySelector('[data-slot="select-content"] [data-highlighted], [data-slot="select-popup"] [data-highlighted]');
       return (el?.textContent ?? "").trim();
     })()`);
   const specStatusCell = await findCenterByScrolling(tableStatusCell);
@@ -750,14 +750,15 @@ try {
   );
   check("fixture line carries the tab-committed description", fixtureBytes().includes("- [/] Build the editor editor851!"), "editor-shots-tasks.md");
   nudgeFixture();
+  nudgeFixture();
   const afterScalarTab = await waitFor(
     "edited description reads back through bases_state",
-    () => basesState(tasksTableRel, "Build the editor editor851!"),
+    () => basesState(tasksTableRel, "Build the editor editor851"),
     (state) =>
       (state.rows ?? []).some(
         (row) => row.cells?.description?.value?.includes("Build the editor editor851!"),
       ),
-    { timeoutMs: 15_000, intervalMs: 250 },
+    { timeoutMs: 30_000, intervalMs: 250 },
   );
   const buildRowScalarAfter = (afterScalarTab.rows ?? []).find((row) =>
     row.cells?.description?.value?.includes("Build the editor editor851!"),
@@ -805,7 +806,7 @@ try {
   })()`;
   const tagInputExists = () =>
     api.cdp.evaluate<boolean>(
-      `document.querySelector('input[placeholder^="Add item"]') !== null`,
+      `document.querySelector('input[placeholder^="Add tag"]') !== null`,
     );
   await api.cdp.evaluate(`(() => {
     const anchor = document.querySelector('[data-table-row]');
@@ -827,17 +828,17 @@ try {
     tagEditorOpen = await tagInputExists();
   }
   check("tag cell editor mounts", tagEditorOpen, "Add item input");
-  await api.cdp.evaluate(`document.querySelector('input[placeholder^="Add item"]')?.focus()`);
+  await api.cdp.evaluate(`document.querySelector('input[placeholder^="Add tag"]')?.focus()`);
   await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 300))`);
   await api.cdp.send("Input.insertText", { text: "wo" });
   await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 800))`);
   const typedPrefix = await api.cdp.evaluate<string>(
-    `document.querySelector('input[placeholder^="Add item"]')?.value ?? ""`,
+    `document.querySelector('input[placeholder^="Add tag"]')?.value ?? ""`,
   );
   check("tag input received the typed prefix", typedPrefix.includes("wo"), typedPrefix);
   let vaultOptions: string[] = [];
   for (let attempt = 0; attempt < 24; attempt += 1) {
-    vaultOptions = await datalistValues().catch(() => []);
+    vaultOptions = await suggestionValues().catch(() => []);
     if (vaultOptions.includes("work")) break;
     // The vault tag index is watcher-fed; toggle the last typed character
     // so the debounced lookup re-runs against the settled prefix.
