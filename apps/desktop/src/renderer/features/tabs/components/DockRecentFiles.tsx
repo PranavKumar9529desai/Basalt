@@ -1,6 +1,11 @@
 import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@workspace/ui/components/ui/tooltip";
 import { segmentsOf, stemOf } from "@workspace/ui";
 import { useRecentsStore } from "../store/recents";
 
@@ -36,7 +41,8 @@ export function DockRecentFiles({ onOpenNote }: DockRecentFilesProps) {
       <div className="flex-1 min-h-0 overflow-y-auto px-1 py-1.5">
         {paths.length === 0 ? (
           <div className="flex h-full min-h-0 flex-col items-center justify-center p-4 text-center sat-type-compact text-[var(--sat-text-muted)]">
-            <Icon name="clock"
+            <Icon
+              name="clock"
               size={28}
               className="mb-2 opacity-40 text-[var(--sat-text-muted)]"
             />
@@ -54,22 +60,28 @@ export function DockRecentFiles({ onOpenNote }: DockRecentFilesProps) {
               dir.pop();
               return (
                 <li key={path}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => onOpenNote(path)}
-                    className="w-full justify-start gap-2 px-2 py-1.5 h-auto text-left font-normal"
-                    title={path}
-                  >
-                    <span className="sat-type-body font-normal truncate">
-                      {stemOf(path)}
-                    </span>
-                    {dir.length > 0 && (
-                      <span className="ml-auto shrink-0 max-w-[45%] truncate sat-type-label text-[var(--sat-text-muted)]">
-                        {dir.join("/")}
-                      </span>
-                    )}
-                  </Button>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          onClick={() => onOpenNote(path)}
+                          className="w-full justify-start gap-2 px-2 py-1.5 h-auto text-left font-normal"
+                        >
+                          <span className="sat-type-body font-normal truncate">
+                            {stemOf(path)}
+                          </span>
+                          {dir.length > 0 && (
+                            <span className="ml-auto shrink-0 max-w-[45%] truncate sat-type-label text-[var(--sat-text-muted)]">
+                              {dir.join("/")}
+                            </span>
+                          )}
+                        </Button>
+                      }
+                    />
+                    <TooltipContent>{path}</TooltipContent>
+                  </Tooltip>
                 </li>
               );
             })}

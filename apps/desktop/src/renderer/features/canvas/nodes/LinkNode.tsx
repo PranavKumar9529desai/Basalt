@@ -118,7 +118,8 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
           onDoubleClick={startEditing}
         >
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            <Icon name="world"
+            <Icon
+              name="world"
               size={15}
               className="text-[var(--sat-accent-blue)] shrink-0"
             />
@@ -234,11 +235,19 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
                   loading="lazy"
                 />
                 {!selected && (
-                  <div
-                    className="absolute inset-0 z-10 bg-transparent cursor-pointer"
-                    onDoubleClick={startEditing}
-                    title="Click to select card · Double-click to edit URL"
-                  />
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <div
+                          className="absolute inset-0 z-10 bg-transparent cursor-pointer"
+                          onDoubleClick={startEditing}
+                        />
+                      }
+                    />
+                    <TooltipContent>
+                      Click to select card · Double-click to edit URL
+                    </TooltipContent>
+                  </Tooltip>
                 )}
               </div>
             ) : (

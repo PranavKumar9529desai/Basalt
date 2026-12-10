@@ -4,8 +4,16 @@ import { ImageLightbox } from "./ImageLightbox";
 import type { LightboxImage } from "./types";
 
 const ITEMS: LightboxImage[] = [
-  { url: "asset:///vault/photo1.png", target: "photo1.png", alt: "First photo" },
-  { url: "asset:///vault/photo2.png", target: "photo2.png", alt: "Second photo" },
+  {
+    url: "asset:///vault/photo1.png",
+    target: "photo1.png",
+    alt: "First photo",
+  },
+  {
+    url: "asset:///vault/photo2.png",
+    target: "photo2.png",
+    alt: "Second photo",
+  },
 ];
 
 describe("ImageLightbox", () => {
@@ -111,11 +119,12 @@ describe("ImageLightbox", () => {
 
     expect(screen.getByText("100%")).not.toBeNull();
 
-    const zoomInBtn = screen.getByTitle("Zoom in (+)");
+    const zoomInBtn = screen.getByRole("button", { name: "Zoom in (+)" });
+    expect(zoomInBtn.getAttribute("title")).toBeNull();
     fireEvent.click(zoomInBtn);
     expect(screen.getByText("130%")).not.toBeNull();
 
-    const resetBtn = screen.getByTitle("Reset zoom (0)");
+    const resetBtn = screen.getByRole("button", { name: "Reset zoom (0)" });
     fireEvent.click(resetBtn);
     expect(screen.getByText("100%")).not.toBeNull();
   });
@@ -133,7 +142,8 @@ describe("ImageLightbox", () => {
       />,
     );
 
-    const copyBtn = screen.getByTitle("Copy image");
+    const copyBtn = screen.getByRole("button", { name: "Copy image" });
+    expect(copyBtn.getAttribute("title")).toBeNull();
     fireEvent.click(copyBtn);
     expect(onCopyImage).toHaveBeenCalledWith(ITEMS[0]);
   });

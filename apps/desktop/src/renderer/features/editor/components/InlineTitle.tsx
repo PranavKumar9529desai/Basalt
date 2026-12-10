@@ -222,7 +222,6 @@ export function InlineTitle({
         onKeyDown={focusFirstProperty}
         onMouseDown={(e) => e.stopPropagation()}
         data-basalt-inline-title="true"
-        title="Click to rename"
       >
         {liveStem}
       </button>

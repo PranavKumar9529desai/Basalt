@@ -48,7 +48,6 @@ export function createFolderLabel(
   revealBtn.type = "button";
   revealBtn.className = "cm-wikilink-preview-open";
   revealBtn.setAttribute("aria-label", "Reveal folder in file explorer");
-  revealBtn.title = "Reveal folder in file explorer";
   const revealIcon = glyph("cm-wikilink-preview-open-icon");
   revealIcon.appendChild(
     stroke(

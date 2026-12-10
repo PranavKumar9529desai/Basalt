@@ -2,6 +2,11 @@ import { useDeferredValue } from "react";
 import { commandService } from "@workspace/commands";
 import { sashBorder } from "@workspace/ui/components/sash";
 import { Button } from "@workspace/ui/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@workspace/ui/components/ui/tooltip";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
 import { usePluginsStore } from "../features/plugins/store";
 import { useEditorStatusStore } from "../features/editor";
@@ -51,13 +56,12 @@ export function StatusBar() {
       {statusBarItems.length > 0 && (
         <div className="flex items-center gap-1">
           {statusBarItems.map((item) => {
-            return (
+            const button = (
               <Button
                 key={item.pluginId}
                 type="button"
                 variant="sat-ghost"
                 size="xs"
-                title={item.tooltip || item.text}
                 onClick={() => {
                   // Execute plugin status command if associated
                   commandService.execute(`plugin:${item.pluginId}:status`);
@@ -66,6 +70,13 @@ export function StatusBar() {
               >
                 <span>{item.text}</span>
               </Button>
+            );
+            if (!item.tooltip) return button;
+            return (
+              <Tooltip key={item.pluginId}>
+                <TooltipTrigger render={button} />
+                <TooltipContent>{item.tooltip}</TooltipContent>
+              </Tooltip>
             );
           })}
         </div>

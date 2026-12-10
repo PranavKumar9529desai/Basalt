@@ -3,6 +3,11 @@ import {
   Calendar,
   type CalendarClassNames,
 } from "@workspace/ui/components/ui/calendar";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@workspace/ui/components/ui/tooltip";
 import type { DayActivity } from "../types";
 
 /** Week-start integer (0=Sun..6=Sat). */
@@ -65,11 +70,9 @@ const CALENDAR_CLASS_NAMES: CalendarClassNames = {
   previous:
     "size-6 p-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
   next: "size-6 p-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
-  weekday:
-    "font-normal uppercase sat-type-micro text-[var(--sat-text-muted)]",
+  weekday: "font-normal uppercase sat-type-micro text-[var(--sat-text-muted)]",
   weekNumber: "sat-type-micro text-[var(--sat-text-muted)] opacity-60",
-  weekNumberHeader:
-    "sat-type-micro font-semibold text-[var(--sat-text-muted)]",
+  weekNumberHeader: "sat-type-micro font-semibold text-[var(--sat-text-muted)]",
 };
 
 /**
@@ -114,21 +117,28 @@ export const CalendarView = memo(function CalendarView({
         renderDayContent={(day) => {
           const activity = activityMap[day.date];
           if (!activity?.exists) return null;
+          const parts: string[] = [];
+          if (activity.word_count > 0)
+            parts.push(`${activity.word_count} words`);
+          if (activity.unfinished_tasks > 0)
+            parts.push(`${activity.unfinished_tasks} unfinished tasks`);
+          if (parts.length === 0) return null;
           return (
-            <span className="mt-0.5 flex items-center justify-center gap-0.5">
-              {activity.word_count > 0 && (
-                <span
-                  className="size-1 rounded-full bg-[var(--sat-state-success)]"
-                  title={`${activity.word_count} words`}
-                />
-              )}
-              {activity.unfinished_tasks > 0 && (
-                <span
-                  className="size-1 rounded-full bg-[var(--sat-state-warning)]"
-                  title={`${activity.unfinished_tasks} unfinished tasks`}
-                />
-              )}
-            </span>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <span className="mt-0.5 flex items-center justify-center gap-0.5">
+                    {activity.word_count > 0 && (
+                      <span className="size-1 rounded-full bg-[var(--sat-state-success)]" />
+                    )}
+                    {activity.unfinished_tasks > 0 && (
+                      <span className="size-1 rounded-full bg-[var(--sat-state-warning)]" />
+                    )}
+                  </span>
+                }
+              />
+              <TooltipContent>{parts.join(" · ")}</TooltipContent>
+            </Tooltip>
           );
         }}
         className="w-full p-0 [--cell-size:1.625rem] [--cell-radius:var(--sat-radius-sm)]"

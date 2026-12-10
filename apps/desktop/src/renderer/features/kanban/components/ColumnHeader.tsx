@@ -16,6 +16,11 @@ import {
 } from "@workspace/ui/components/ui/dropdown-menu";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@workspace/ui/components/ui/tooltip";
 import { cardCount, isDefaultLane } from "../lib/board";
 import type { Lane as LaneModel } from "../types";
 
@@ -89,19 +94,25 @@ export function ColumnHeader({
           </Button>
         </form>
       ) : (
-        <Button
-          type="button"
-          variant="sat-ghost"
-          title={lane.title}
-          onClick={() => {
-            cancelledRef.current = false;
-            setDraft(lane.title);
-            setEditing(true);
-          }}
-          className="h-7 min-w-0 flex-1 justify-start rounded-xs px-1 text-left sat-type-body font-medium text-[var(--sat-text-primary)]"
-        >
-          <span className="truncate">{lane.title}</span>
-        </Button>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                type="button"
+                variant="sat-ghost"
+                onClick={() => {
+                  cancelledRef.current = false;
+                  setDraft(lane.title);
+                  setEditing(true);
+                }}
+                className="h-7 min-w-0 flex-1 justify-start rounded-xs px-1 text-left sat-type-body font-medium text-[var(--sat-text-primary)]"
+              >
+                <span className="truncate">{lane.title}</span>
+              </Button>
+            }
+          />
+          <TooltipContent>{lane.title}</TooltipContent>
+        </Tooltip>
       )}
       <span className="shrink-0 rounded-full bg-[var(--sat-surface-2,#ffffff12)] px-1.5 py-0.5 sat-type-label tabular-nums text-[var(--sat-text-secondary)]">
         {count}
