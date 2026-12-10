@@ -50,12 +50,47 @@ describe("ThemePickerModal", () => {
     expect(screen.getAllByText("Basalt Workspace").length).toBeGreaterThan(0);
   });
 
-  it("calls revert when clicking the backdrop", () => {
+  it("calls revert when the backdrop is pressed", () => {
     mockState = { ...mockState, isOpen: true };
     render(<ThemePickerModal />);
 
-    const backdrop = screen.getByLabelText("Close backdrop");
-    fireEvent.click(backdrop);
+    const backdrop = document.querySelector<HTMLElement>(
+      "[data-slot='dialog-backdrop']",
+    );
+    expect(backdrop).toBeTruthy();
+    fireEvent.pointerDown(backdrop as HTMLElement);
+    fireEvent.pointerUp(backdrop as HTMLElement);
     expect(mockRevert).toHaveBeenCalledTimes(1);
+  });
+
+  it("calls revert exactly once on Escape", () => {
+    mockState = { ...mockState, isOpen: true };
+    render(<ThemePickerModal />);
+
+    const inside = screen.getByRole("button", {
+      name: "Dark theme preview",
+      hidden: true,
+    });
+    fireEvent.keyDown(inside, { key: "Escape" });
+    expect(mockRevert).toHaveBeenCalledTimes(1);
+  });
+
+  it("confirms the active theme on Enter", () => {
+    mockState = { ...mockState, isOpen: true };
+    render(<ThemePickerModal />);
+
+    const inside = screen.getByRole("button", {
+      name: "Dark theme preview",
+      hidden: true,
+    });
+    fireEvent.keyDown(inside, { key: "Enter" });
+    expect(mockCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the theme-picker modal id on the dialog content", () => {
+    mockState = { ...mockState, isOpen: true };
+    render(<ThemePickerModal />);
+
+    expect(document.getElementById("basalt-theme-picker-modal")).toBeTruthy();
   });
 });

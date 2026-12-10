@@ -1,5 +1,10 @@
 import type { FC } from "react";
-import { Button } from "@workspace/ui/components/ui/button";
+import { useMemo, useRef, useState } from "react";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+} from "@workspace/ui/components/ui/context-menu";
 
 interface GraphMenuTarget {
   x: number;
@@ -32,88 +37,82 @@ export const GraphContextMenu: FC<GraphContextMenuProps> = ({
   onFilter,
   onExpand,
 }) => {
-  if (!menu) return null;
+  const hostRef = useRef<HTMLDivElement>(null);
+  // Escape/outside dismissal is owned by the primitive; the engine owns
+  // clearing `menu` on action callbacks, but it has no close callback here,
+  // so a primitive-closed menu stays dismissed until the engine supplies a
+  // new menu target (a fresh right-click creates a new object).
+  const [dismissedMenu, setDismissedMenu] = useState<GraphMenuTarget | null>(
+    null,
+  );
+  const open = menu !== null && dismissedMenu !== menu;
+
+  // Menu coordinates are canvas-relative; the popup positions in viewport
+  // space, so anchor through the host element's live rect (the host sits at
+  // the graph wrapper's origin, which is the canvas origin).
+  const anchor = useMemo(() => {
+    if (!menu) return null;
+    return {
+      getBoundingClientRect: () => {
+        const host = hostRef.current?.getBoundingClientRect();
+        return new DOMRect(
+          (host?.left ?? 0) + menu.x + 2,
+          (host?.top ?? 0) + menu.y + 2,
+          0,
+          0,
+        );
+      },
+    };
+  }, [menu]);
+
   return (
-    <div
-      style={{
-        position: "absolute",
-        left: menu.x + 2,
-        top: menu.y + 2,
-        zIndex: 20,
-        background: "var(--sat-surface-2)",
-        border: "1px solid var(--sat-layout-border)",
-        borderRadius: 6,
-        padding: 6,
-        display: "flex",
-        flexDirection: "column",
-        gap: 2,
-      }}
-    >
-      {isTag ? (
-        <>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="justify-start w-full"
-            onClick={() => onFilter(menu.full)}
-          >
-            Filter by tag
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="justify-start w-full"
-            onClick={() => onCenter(menu.full)}
-          >
-            Center in Graph
-          </Button>
-        </>
-      ) : (
-        <>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="justify-start w-full"
-            onClick={() => onOpen(menu.full)}
-          >
-            {isFolder ? "Reveal in Files" : "Open"}
-          </Button>
-          {!isFolder && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="justify-start w-full"
-              onClick={() => onOpenInNewTab(menu.full)}
-            >
-              Open in New Tab
-            </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="sm"
-            className="justify-start w-full"
-            onClick={() => onCenter(menu.full)}
-          >
-            Center in Graph
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="justify-start w-full"
-            onClick={() => onOpenLocalGraph(menu.full)}
-          >
-            Open Local Graph
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="justify-start w-full"
-            onClick={() => onExpand(menu.full)}
-          >
-            Expand neighborhood
-          </Button>
-        </>
+    <>
+      <div
+        ref={hostRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute top-0 left-0 h-0 w-0"
+      />
+      {open && menu && (
+        <ContextMenu
+          open
+          onOpenChange={(next) => {
+            if (!next) setDismissedMenu(menu);
+          }}
+        >
+          <ContextMenuContent anchor={anchor} sideOffset={0} alignOffset={0}>
+            {isTag ? (
+              <>
+                <ContextMenuItem onClick={() => onFilter(menu.full)}>
+                  Filter by tag
+                </ContextMenuItem>
+                <ContextMenuItem onClick={() => onCenter(menu.full)}>
+                  Center in Graph
+                </ContextMenuItem>
+              </>
+            ) : (
+              <>
+                <ContextMenuItem onClick={() => onOpen(menu.full)}>
+                  {isFolder ? "Reveal in Files" : "Open"}
+                </ContextMenuItem>
+                {!isFolder && (
+                  <ContextMenuItem onClick={() => onOpenInNewTab(menu.full)}>
+                    Open in New Tab
+                  </ContextMenuItem>
+                )}
+                <ContextMenuItem onClick={() => onCenter(menu.full)}>
+                  Center in Graph
+                </ContextMenuItem>
+                <ContextMenuItem onClick={() => onOpenLocalGraph(menu.full)}>
+                  Open Local Graph
+                </ContextMenuItem>
+                <ContextMenuItem onClick={() => onExpand(menu.full)}>
+                  Expand neighborhood
+                </ContextMenuItem>
+              </>
+            )}
+          </ContextMenuContent>
+        </ContextMenu>
       )}
-    </div>
+    </>
   );
 };

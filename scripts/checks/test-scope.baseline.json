@@ -36,6 +36,7 @@
     "apps/desktop/src/renderer/features/editor/components/ContextMenu.test.tsx",
     "apps/desktop/src/renderer/features/editor/components/InlineTitle.test.tsx",
     "apps/desktop/src/renderer/features/editor/components/PasteAsPicker.test.tsx",
+    "apps/desktop/src/renderer/features/graph/components/GraphContextMenu.test.tsx",
     "apps/desktop/src/renderer/features/kanban/components/KanbanPreview.test.tsx",
     "apps/desktop/src/renderer/features/onboarding/hooks/useObsidianImport.test.tsx",
     "apps/desktop/src/renderer/features/search/components/LeafIcon.test.tsx",
