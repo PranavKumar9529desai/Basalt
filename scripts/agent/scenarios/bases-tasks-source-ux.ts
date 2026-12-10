@@ -432,11 +432,15 @@ try {
     await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 250))`);
   }
   const ghostSeen = await api.cdp.evaluate<boolean>(`(() => {
-    const ghost = [...document.querySelectorAll('div[aria-hidden="true"]')]
-      .find((el) => (el.textContent ?? "").trim() === "Due");
-    return Boolean(ghost && ghost.style.transform);
+    const ghost = document.querySelector('[data-column-drag-ghost="due"]');
+    return Boolean(
+      ghost &&
+        ghost.offsetHeight > 50 &&
+        ghost.style.transform &&
+        (ghost.textContent ?? "").includes("2026-12-11"),
+    );
   })()`);
-  check("column drag ghost follows the pointer", ghostSeen, "fixed ghost element");
+  check("solid column panel with real cells follows the pointer", ghostSeen, "ghost panel element");
   const shotColumnDrag = await captureWindow(api.cdp, outColumnDrag, 2);
   check("column drag capture written", shotColumnDrag.bytes > 10_000, outColumnDrag);
   console.log(`wrote ${shotColumnDrag.path} (${shotColumnDrag.bytes} B)`);

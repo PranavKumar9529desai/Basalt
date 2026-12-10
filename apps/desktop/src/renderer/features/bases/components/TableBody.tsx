@@ -9,8 +9,10 @@ import { useListReflow } from "@workspace/ui/lib/useListReflow";
 import { cn } from "@workspace/ui/lib/utils";
 import type { CellCoord } from "../hooks/useBaseTableKeyboard";
 import { useColumnDrag } from "../hooks/useColumnDrag";
+import { ColumnDragGhost } from "./ColumnDragGhost";
 import type { PropertyEditorActions } from "../hooks/usePropertyEditor";
 import { orderColumnsByIds } from "../lib/columnDrag";
+import { formatCell } from "../lib/formatCell";
 import type { GroupedItem } from "../lib/groupedItems";
 import { rowKey } from "../lib/rowIdentity";
 import type { BaseCellValue, BaseResult, BaseRow } from "../types";
@@ -48,6 +50,7 @@ interface TableBodyProps {
   virtualizer: Pick<Virtualizer<HTMLDivElement, Element>, "getVirtualItems" | "getTotalSize">;
   columns: BaseResult["columns"];
   gridTemplateColumns: string;
+  rowHeightPx?: number;
   sort?: BaseSort[];
   onSortColumn?: (columnId: string, nextSort: BaseSort[]) => void;
   onResizeColumn?: (columnId: string, width: number) => void;
@@ -86,6 +89,7 @@ export function TableBody({
   virtualizer,
   columns,
   gridTemplateColumns,
+  rowHeightPx = 28,
   sort = [],
   onSortColumn,
   onResizeColumn,
@@ -122,12 +126,31 @@ export function TableBody({
       }),
     [displayColumns],
   );
+  const getColumnCells = useCallback(
+    (columnId: string) =>
+      items
+        .filter((item) => item.kind === "row")
+        .slice(0, 40)
+        .map((item) => (item.kind === "row" ? formatCell(item.row.cells[columnId]) : "")),
+    [items],
+  );
+  const getPanelHeight = useCallback(
+    (top: number) => Math.max(160, window.innerHeight - top),
+    [],
+  );
   const columnDrag = useColumnDrag({
     columns,
+    cellHeight: rowHeightPx,
     getHeaderRects,
+    getPanelHeight,
+    getColumnCells,
     onPreviewOrder: onPreviewColumnOrder ?? (() => {}),
     onCommitOrder: onReorderColumns ?? (() => {}),
   });
+  const insertionLeft =
+    columnDrag.insertionX !== null && rootRef.current
+      ? columnDrag.insertionX - rootRef.current.getBoundingClientRect().left
+      : null;
   useListReflow(
     rootRef,
     displayColumns.map((column) => column.id),
@@ -173,7 +196,7 @@ export function TableBody({
 
   return (
     <>
-    <div ref={rootRef} className="min-w-full w-max">
+    <div ref={rootRef} className="relative min-w-full w-max">
       <div
         role="rowgroup"
         className="sticky top-0 z-10 grid border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] sat-type-compact font-medium text-[var(--sat-text-secondary)]"
@@ -244,6 +267,14 @@ export function TableBody({
           );
         })}
       </div>
+
+      {insertionLeft !== null && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 bottom-0 z-10 w-[2px] bg-[var(--sat-accent-primary)]"
+          style={{ left: insertionLeft }}
+        />
+      )}
 
       <div className="relative" style={{ height: virtualizer.getTotalSize() }}>
         {virtualizer.getVirtualItems().map((virtualRow) => {
@@ -336,6 +367,7 @@ export function TableBody({
                     data-selected={inRange ? "true" : undefined}
                     className={cn(
                       "group/cell flex h-full min-w-0 items-center overflow-hidden border-r border-[var(--sat-layout-border)]/30 px-3 last:border-r-0",
+                      columnDrag.draggingId === column.id && "opacity-40",
                       // File name is context, not identity, when it is not
                       // the leading column (task rows).
                       column.id === "file.name" &&
@@ -427,19 +459,7 @@ export function TableBody({
       </div>
     </div>
     {columnDrag.ghost && (
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed z-[80] flex items-center truncate border border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] px-3 sat-type-compact font-medium text-[var(--sat-text-primary)] shadow-md"
-        style={{
-          left: columnDrag.ghost.left,
-          top: columnDrag.ghost.top,
-          width: columnDrag.ghost.width,
-          height: columnDrag.ghost.height,
-          transform: `translate(${columnDrag.ghost.dx}px, ${columnDrag.ghost.dy}px)`,
-        }}
-      >
-        <span className="truncate">{columnDrag.ghost.label}</span>
-      </div>
+      <ColumnDragGhost ghost={columnDrag.ghost} onSettleComplete={columnDrag.clearGhost} />
     )}
     </>
   );
