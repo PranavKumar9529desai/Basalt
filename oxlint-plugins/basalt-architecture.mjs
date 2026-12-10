@@ -233,23 +233,31 @@ const packagesNoHostImports = {
 };
 
 /**
- * Rule: no-base-ui-imports-in-apps
+ * Rule: no-ui-sdk-imports-in-apps
  *
- * apps/desktop/src/renderer must never import @base-ui/react/* or
- * @ui-sdk/* directly — all headless primitives must flow through
- * @workspace/ui modules. This prevents styling drift (CONVENTIONS §5.3 /
- * ADR-001) and keeps the UI SDK behind the packages/ui seam.
+ * Vendor primitive imports live only behind the @workspace/ui seam
+ * (ADR-0130): the renderer never imports @ui-sdk/*, @base-ui/* or
+ * @radix-ui/* directly, and packages/ui may import @ui-sdk/* only inside
+ * its adapter modules under src/components/ui/. Everywhere else the
+ * caller consumes a @workspace/ui adapter that bakes in --sat-* tokens.
  */
 const SRC_APPS = "/apps/desktop/src/renderer/";
 const SRC_VIEWS = "/packages/views/src/";
 const SRC_PACKAGES = "/packages/";
-const DIRECT_PRIMITIVE_IMPORT = /^(@base-ui\/react|@ui-sdk(\/|$))/;
+const SRC_UI = "/packages/ui/src/";
+const UI_ADAPTERS = "/packages/ui/src/components/ui/";
+const DIRECT_PRIMITIVE_IMPORT = /^(@base-ui(\/|$)|@radix-ui(\/|$)|@ui-sdk(\/|$))/;
+const UI_SDK_IMPORT = /^@ui-sdk(\/|$)/;
 
-const noBaseUiImportsInApps = {
+const noUiSdkImportsInApps = {
   meta: { type: "problem" },
   create(context) {
     const file = toPosix(context.filename);
-    if (!file.includes(SRC_APPS)) return {};
+    const inApps = file.includes(SRC_APPS);
+    const inUiNonAdapter =
+      file.includes(SRC_UI) && !file.includes(UI_ADAPTERS);
+    if (!inApps && !inUiNonAdapter) return {};
+    const pattern = inApps ? DIRECT_PRIMITIVE_IMPORT : UI_SDK_IMPORT;
 
     // One extractor for every module-specifier shape: string literals and
     // template literals. For a template the leading quasi is returned even
@@ -271,14 +279,19 @@ const noBaseUiImportsInApps = {
 
     const reportDirectImport = (node, expr) => {
       const source = sourceString(expr);
-      if (typeof source !== "string" || !DIRECT_PRIMITIVE_IMPORT.test(source)) return;
+      if (typeof source !== "string" || !pattern.test(source)) return;
+      const pkg = source.split("/").slice(0, 2).join("/");
       context.report({
         node,
-        message:
-          `Direct ${source.split("/").slice(0, 2).join("/")} import in apps/. ` +
-          `Use a @workspace/ui module instead (CONVENTIONS §5.3) — primitives ` +
-          `live behind @workspace/ui/components/ui/. If the wrapper doesn't ` +
-          `exist, add it to packages/ui/src/components/ui/ first.`,
+        message: inApps
+          ? `Direct ${pkg} import in apps/. ` +
+            `Use a @workspace/ui module instead (CONVENTIONS §5.3) — primitives ` +
+            `live behind @workspace/ui/components/ui/. If the wrapper doesn't ` +
+            `exist, add it to packages/ui/src/components/ui/ first.`
+          : `Direct ${pkg} import in packages/ui outside the adapters. ` +
+            `@ui-sdk/* may be imported only by adapter modules under ` +
+            `packages/ui/src/components/ui/ (ADR-0130); move the import into ` +
+            `an adapter, or consume the adapter from @workspace/ui.`,
       });
     };
 
@@ -1744,7 +1757,7 @@ export default {
     "no-cross-feature-imports": noCrossFeatureImports,
     "no-upward-layer-imports": noUpwardLayerImports,
     "packages-no-host-imports": packagesNoHostImports,
-    "no-base-ui-imports-in-apps": noBaseUiImportsInApps,
+    "no-ui-sdk-imports-in-apps": noUiSdkImportsInApps,
     "no-raw-button-in-apps": noRawButtonInApps,
     "no-sidebar-vocabulary": noSidebarVocabulary,
     "no-strip-vocabulary": noStripVocabulary,

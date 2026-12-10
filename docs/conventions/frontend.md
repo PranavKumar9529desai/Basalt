@@ -120,9 +120,9 @@ upstream guidance is vendored at `.agents/skills/ui-sdk/`.
 // ✅ checkbox indeterminate is a string state, styled via data-indeterminate
 <Checkbox checked="indeterminate" onCheckedChange={toggleAll} aria-label="Select all" />
 
-// ✅ calendar values are ISO strings; "today" comes from todayDate()
-import { todayDate } from "@ui-sdk/core/date";
-<Calendar value={due} onValueChange={setDue} min={todayDate()} />
+// ✅ calendar values are ISO strings on the adapter surface; seed "today"
+//    as an ISO string at the call site — never a Date, never a vendor import
+<Calendar value={due} onValueChange={setDue} min={today} />
 ```
 
 Silent failures (no error, wrong behavior):
@@ -134,8 +134,8 @@ Silent failures (no error, wrong behavior):
 - `side="inline-start"` — accepted upstream, wrong here; use `start`/`end`.
 - Importing `Portal`/`Positioner` parts or mounting a provider (`TooltipProvider`
   and kin) — ui-sdk has neither; popups render in place in the top layer.
-- `nativeButton` on `render` — a Base UI prop; ui-sdk ignores it silently. Use
-  `render` (element or `(props, state) => node`) alone.
+- `nativeButton` on `render` — ui-sdk has no such prop and ignores it
+  silently. Use `render` (element or `(props, state) => node`) alone.
 - Scalar slider value, non-root select `placeholder`, boolean checkbox
   "indeterminate", `Date` calendar values — each compiles or renders and lies.
 - `z-50` / `overflow` fixes around a popup — popups are top-layer and in-place;

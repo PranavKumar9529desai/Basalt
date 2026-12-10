@@ -19,9 +19,10 @@ map on top of them. Worked examples live in `docs/conventions/frontend.md`
 ## Seam map
 
 - **Vendor imports live only in adapter modules** under
-  `packages/ui/src/components/ui/`. Lint rejects `@ui-sdk/*` (and
-  `@base-ui/react/*`) anywhere else (`no-base-ui-imports-in-apps` companion rule
-  in `oxlint-plugins/basalt-architecture.mjs`).
+  `packages/ui/src/components/ui/`. Lint rejects `@ui-sdk/*` anywhere else —
+  in the renderer (any direct `@radix-ui/*` too) and in `packages/ui` outside
+  the adapters (`no-ui-sdk-imports-in-apps` in
+  `oxlint-plugins/basalt-architecture.mjs`, ADR-0130).
 - An adapter exposes the surface callers already use (compound parts, `data-slot`,
   token classes) and absorbs vendor idioms at the seam — nullable values, string
   states, arrays — so features never see them.
@@ -68,8 +69,7 @@ installed copy.
   there are no `Portal`/`Positioner` parts to import or adapt. Don't invent them
   from Base UI habits.
 - **No providers.** ui-sdk needs none — no `TooltipProvider`, no theme/direction
-  provider. (The shell-mounted provider for the legacy wrapper is not a pattern
-  to copy for new adapters.)
+  provider. Do not mount one in the shell or in an adapter.
 - **`render` prop, no `nativeButton`.** Change a part's element with `render`
   (element or `(props, state) => node`). ui-sdk has no `nativeButton` prop — that
   is a Base UI-ism; passing it is silently ignored.

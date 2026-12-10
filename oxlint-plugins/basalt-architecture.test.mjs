@@ -255,7 +255,7 @@ describe("basalt/no-app-context", () => {
 
   it("allows an allowlisted local context", () => {
     const reported = run(
-      "/home/user/Basalt/apps/desktop/src/renderer/app-shell/ThemeProvider.tsx",
+      "/home/user/Basalt/apps/desktop/src/renderer/features/tabs/lib/dockTabContext.ts",
     );
     expect(reported).toHaveLength(0);
   });
@@ -373,8 +373,8 @@ describe("basalt/no-mirror-store-fields", () => {
   });
 });
 
-describe("basalt/no-base-ui-imports-in-apps", () => {
-  const rule = plugin.rules["no-base-ui-imports-in-apps"];
+describe("basalt/no-ui-sdk-imports-in-apps", () => {
+  const rule = plugin.rules["no-ui-sdk-imports-in-apps"];
   const RENDERER = "/home/user/Basalt/apps/desktop/src/renderer/features/x.ts";
 
   const literal = (value) => ({ type: "Literal", value });
@@ -474,12 +474,61 @@ describe("basalt/no-base-ui-imports-in-apps", () => {
     expect(reported[0].message).toContain("Direct @ui-sdk/react import in apps/");
   });
 
-  it("exempts packages/ui, the seam itself", () => {
+  it("reports a legacy @base-ui import in the renderer", () => {
+    const reported = run("ImportDeclaration", {
+      source: literal("@base-ui/react/button"),
+    });
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("Direct @base-ui/react import in apps/");
+  });
+
+  it("reports a @radix-ui import in the renderer", () => {
+    const reported = run("ImportDeclaration", {
+      source: literal("@radix-ui/react-scroll-area"),
+    });
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain(
+      "Direct @radix-ui/react-scroll-area import in apps/",
+    );
+  });
+
+  it("reports a @ui-sdk import in packages/ui outside the adapters", () => {
+    const reported = run(
+      "ImportDeclaration",
+      { source: literal("@ui-sdk/react/button") },
+      "/home/user/Basalt/packages/ui/src/lib/utils.ts",
+    );
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain(
+      "Direct @ui-sdk/react import in packages/ui outside the adapters.",
+    );
+    expect(reported[0].message).toContain("packages/ui/src/components/ui/");
+  });
+
+  it("reports a @ui-sdk import in a packages/ui non-ui component folder", () => {
+    const reported = run(
+      "ImportDeclaration",
+      { source: literal("@ui-sdk/core") },
+      "/home/user/Basalt/packages/ui/src/components/brand/Brand.tsx",
+    );
+    expect(reported).toHaveLength(1);
+  });
+
+  it("exempts packages/ui adapter modules, the seam itself", () => {
     const context = {
       filename: "/home/user/Basalt/packages/ui/src/components/ui/button.tsx",
       report: () => {},
     };
     expect(rule.create(context)).toEqual({});
+  });
+
+  it("allows @ui-sdk imports inside a packages/ui adapter module", () => {
+    const reported = run(
+      "ImportDeclaration",
+      { source: literal("@ui-sdk/react/button") },
+      "/home/user/Basalt/packages/ui/src/components/ui/button.tsx",
+    );
+    expect(reported).toHaveLength(0);
   });
 
   it("ignores @workspace/ui imports in the renderer", () => {
