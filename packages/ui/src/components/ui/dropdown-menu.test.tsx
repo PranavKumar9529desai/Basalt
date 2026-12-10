@@ -115,6 +115,24 @@ describe("DropdownMenu", () => {
     expect(menuItem("Note")).toBeTruthy();
   });
 
+  it("marks destructive items for agent confirmation and leaves normal items unmarked", async () => {
+    render(
+      <DropdownMenu>
+        <DropdownMenuTrigger>Delete menu</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuItem>Open</DropdownMenuItem>
+          <DropdownMenuItem variant="destructive">Delete</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Delete menu" }));
+
+    expect(menuItem("Open").hasAttribute("data-agent-confirm")).toBe(false);
+    const destructive = menuItem("Delete");
+    expect(destructive.hasAttribute("data-agent-confirm")).toBe(true);
+    expect(destructive.getAttribute("data-agent-confirm")).toBeTruthy();
+  });
+
   it("wraps arrow navigation and finds items by typeahead", async () => {
     render(<BasicMenu />);
     await openBasicMenu();

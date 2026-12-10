@@ -50,7 +50,7 @@ Every feature folder MUST have an `index.ts` barrel that re-exports the public A
 
 ## Components
 
-### `components/ui/` — primitives (22 files)
+### `components/ui/` — primitives (24 files)
 
 UI SDK adapters per [ADR-0130](../../docs/adr/ui-layout/0130-ui-sdk-primitive-seam.md):
 each wraps `@ui-sdk/react` and bakes in `--sat-*` tokens; callers import the
@@ -72,10 +72,12 @@ atoms (`input-clear-button.tsx`, `spinner.tsx`) are marked below.
 | `input.tsx`         | `Input`                                                                                                                                                                                      |
 | `label.tsx`         | `Label`                                                                                                                                                                                      |
 | `popover.tsx`       | `Popover` + trigger/content/description/header/title                                                                                                                                         |
+| `popup-surface.tsx` | `PopupSurface`, `resolvePopupPlacement`, `resolveMenuPlacement`, `resolveSelectPlacement`, `popupSurfaceClassName` — internal placement resolvers shared by the popup adapters |
 | `scroll-area.tsx`   | `ScrollArea` (+ `ScrollAreaProps`), `ScrollBar`                                                                                                                                              |
+| `search-input.tsx`  | `SearchInput` (+ `SearchInputProps`) — custom search field with built-in clear affordance                                                                                                  |
 | `select.tsx`        | `Select` (+ `SelectItemData`), `SelectTrigger`, `SelectValue`, `SelectContent`, `SelectItem`, `SelectItemText`, `SelectItemIndicator` |
 | `separator.tsx`     | `Separator`                                                                                                                                                                                  |
-| `slider.tsx`        | `Slider`, `SliderRoot`, `SliderControl`, `SliderTrack`, `SliderIndicator`, `SliderThumb`                                                                                                     |
+| `slider.tsx`        | `Slider` (Root/Control/Track/Indicator/Thumb namespace)                                                                                                                                      |
 | `spinner.tsx`       | `Spinner` (+ `SpinnerProps`) — custom ring spinner                                                                                                                                           |
 | `switch.tsx`        | `Switch`, `SwitchRoot`, `SwitchThumb`                                                                                                                                                        |
 | `tabs.tsx`          | `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent`, `tabsListVariants`                                                                                                                         |
@@ -143,7 +145,7 @@ Do not edit `@workspace/utils`' generated `asset-formats.generated.ts`; run `bun
 ## Usage
 
 ```tsx
-// Import shadcn primitives from their full path:
+// Import UI SDK adapter primitives from their full path:
 import { Button } from "@workspace/ui/components/ui/button";
 import { ScrollArea } from "@workspace/ui/components/ui/scroll-area";
 
@@ -168,10 +170,12 @@ the folder barrels).
 - ✅ Use Tailwind for layout/spacing only (`flex`, `gap-2`, `p-4`, `w-full`)
 - ❌ Never use hardcoded color values (hex, tailwind color classes, etc.)
 - ❌ Never use `@apply` directives
-- ✅ Prefer shadcn/Radix primitives over raw Tailwind markup for anything
-  interactive — keyboard nav, ARIA, focus trapping come for free
-  ([ADR-001](#footnotes)); raw Tailwind only where no primitive covers the
-  need (graph canvas, virtualized lists, layout wrappers)
+- ✅ Prefer the UI SDK adapter primitives in `components/ui/` over raw
+  Tailwind markup for anything interactive — keyboard nav, ARIA, focus
+  trapping come for free ([ADR-0130](../../docs/adr/ui-layout/0130-ui-sdk-primitive-seam.md));
+  callers import the adapter, never `@ui-sdk/*` directly; raw Tailwind only
+  where no primitive covers the need (graph canvas, virtualized lists,
+  layout wrappers)
 
 ## Vocabulary
 

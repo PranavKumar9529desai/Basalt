@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactElement, ReactNode } from "react";
+import type { ComponentProps, MouseEvent, ReactElement, ReactNode } from "react";
 import { cn } from "../lib/utils";
 import { Button } from "./ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
@@ -24,7 +24,7 @@ export interface ToolbarIconButtonProps extends ButtonPassThrough {
   /** Accessible name, when it differs from the tooltip text. */
   ariaLabel?: string;
   icon?: ReactNode;
-  onClick?: () => void;
+  onClick?: (event: MouseEvent<HTMLElement>) => void;
   /** Pressed/on state (e.g. a toggle the user has enabled). */
   active?: boolean;
   /**

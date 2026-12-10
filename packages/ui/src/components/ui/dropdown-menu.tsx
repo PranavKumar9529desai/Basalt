@@ -309,6 +309,7 @@ function MenuItemAdapter({
       label={label}
       disabled={disabled}
       destructive={variant === "destructive" || undefined}
+      data-agent-confirm={variant === "destructive" ? "Destructive action" : undefined}
       shortcut={shortcut}
       closeOnSelect={closeOnSelect}
       onSelect={onSelect ? (event) => onSelect(event) : undefined}

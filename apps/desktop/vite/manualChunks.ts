@@ -100,7 +100,7 @@ const rules: readonly ChunkRule[] = [
     // @radix-ui/@floating-ui land here, NOT in an entry band: their only live
     // consumer in the emitted bundle is excalidraw itself (`@radix-ui/react-
     // popover` + `react-tabs`; @floating-ui arrives via react-popper). Baseline
-    // build (2026-12-10, ui-primitives-baseline.md #393 audit): 73 radix + 5
+    // build (2026-12-10, #393 audit; ADR-0130): 73 radix + 5
     // floating modules, all inside the old ui-vendor bucket next to dompurify.
     // @base-ui emitted ZERO modules (no live importer) — its old regex
     // alternative was dead and is removed, not carried over.

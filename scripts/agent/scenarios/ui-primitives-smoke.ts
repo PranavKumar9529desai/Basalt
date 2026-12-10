@@ -44,6 +44,8 @@ interface UiComponentEntry {
   component: string;
   label?: string;
   actions: string[];
+  open?: boolean;
+  buttons?: string[];
   [key: string]: unknown;
 }
 
@@ -750,13 +752,21 @@ try {
   );
 
   if (openedGraphMenu) {
-    const menuItems = await api.cdp.evaluate<string[]>(
-      `[...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((el) => el.textContent ?? '')`,
+    // The bridge sees the anchor-opened graph menu as one open `menu`
+    // component whose `buttons` list its items — the items themselves are
+    // not individually addressable entries (ui_query by item label returns
+    // the menu entry, not the item), so read the labels off the menu.
+    const menuHits = await api.call<UiClampedPayload>("ui_query", {
+      text: "Center in Graph",
+    });
+    const openMenu = menuHits.items.find(
+      (entry) => entry.component === "menu" && entry.open === true,
     );
+    const menuButtons = openMenu?.buttons ?? [];
     check(
       "graph menu lists node actions",
-      menuItems.includes("Open") && menuItems.includes("Center in Graph"),
-      JSON.stringify(menuItems),
+      menuButtons.includes("Open") && menuButtons.includes("Center in Graph"),
+      JSON.stringify(openMenu ?? menuHits.items),
     );
 
     const focusTag = await api.cdp.evaluate<string | null>(

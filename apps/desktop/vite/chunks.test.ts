@@ -309,8 +309,8 @@ const namedBuckets = [
   "tanstack-vendor",
 ];
 
-// Per-band ceilings (#393): measured post-re-cut sizes from production
-// renderer builds in ui-primitives-baseline.md (#393 report), plus modest
+// Per-band ceilings (#393; ADR-0130): measured post-re-cut sizes from production
+// renderer builds (#393 report), plus modest
 // headroom for engine codegen drift. ui-core superseded automatic popup-
 // (71,448) + use-primitive- (39,944) + button/tooltip/checkbox/input/switch/
 // separator vendor chunks; ui-popup superseded select-/dialog-/calendar-

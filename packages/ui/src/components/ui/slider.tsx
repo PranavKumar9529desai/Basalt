@@ -170,11 +170,4 @@ const Slider = {
   Thumb: SliderThumb,
 };
 
-export {
-  Slider,
-  SliderRoot,
-  SliderControl,
-  SliderTrack,
-  SliderIndicator,
-  SliderThumb,
-};
+export { Slider };

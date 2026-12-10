@@ -38,6 +38,23 @@ describe("ToolbarIconButton", () => {
     expect(onClick).toHaveBeenCalledTimes(1);
   });
 
+  it("forwards the click event to an event-reading handler", () => {
+    const seen: string[] = [];
+    render(
+      <ToolbarIconButton
+        label="Event button"
+        icon={<span>event-icon</span>}
+        onClick={(event) => {
+          seen.push(event.type);
+          seen.push(event.currentTarget.getAttribute("aria-label") ?? "");
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Event button" }));
+    expect(seen).toEqual(["click", "Event button"]);
+  });
+
   it("uses ariaLabel for the accessible name when it differs from the tooltip text", () => {
     render(
       <ToolbarIconButton

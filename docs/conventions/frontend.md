@@ -110,7 +110,7 @@ upstream guidance is vendored at `.agents/skills/ui-sdk/`.
 </Select>
 
 // ✅ slider is array-native on the adapter surface, even for one thumb
-<SliderRoot value={[size]} onValueChange={([next]) => setSize(next ?? size)}>
+<Slider.Root value={[size]} onValueChange={([next]) => setSize(next ?? size)}>
 
 // ✅ menu actions ride the item-level wrapper surface (onSelect / onClick);
 //    the vendor root onAction is not exposed

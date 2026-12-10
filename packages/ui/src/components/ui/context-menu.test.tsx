@@ -53,6 +53,31 @@ describe("ContextMenu", () => {
     await expectMenuClosed();
   });
 
+  it("marks destructive items for agent confirmation and leaves normal items unmarked", async () => {
+    render(
+      <ContextMenu>
+        <ContextMenuTrigger>
+          <div>Delete area</div>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem>Open</ContextMenuItem>
+          <ContextMenuItem variant="destructive">Delete</ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>,
+    );
+
+    fireEvent.contextMenu(screen.getByText("Delete area"));
+
+    const normal = screen.getByRole("menuitem", { name: "Open", hidden: true });
+    expect(normal.hasAttribute("data-agent-confirm")).toBe(false);
+    const destructive = screen.getByRole("menuitem", {
+      name: "Delete",
+      hidden: true,
+    });
+    expect(destructive.hasAttribute("data-agent-confirm")).toBe(true);
+    expect(destructive.getAttribute("data-agent-confirm")).toBeTruthy();
+  });
+
   it("opens from the focused trigger through the event browsers dispatch for Shift+F10", async () => {
     // Browsers turn Shift+F10 (and the ContextMenu key) into a contextmenu
     // event on the focused element; the menu trigger opens from that event.
