@@ -18,13 +18,16 @@ export function AddCardInput({ onAdd, laneTitle }: AddCardInputProps) {
   const [draft, setDraft] = useState("");
   const [editing, setEditing] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const cancelledRef = useRef(false);
 
   useEffect(() => {
     if (editing) inputRef.current?.select();
   }, [editing]);
 
-  const commit = () => {
-    const title = draft.trim();
+  const commit = (nextValue: string) => {
+    if (cancelledRef.current) return;
+    cancelledRef.current = true;
+    const title = nextValue.trim();
     if (title) onAdd(title);
     setDraft("");
     setEditing(false);
@@ -35,7 +38,10 @@ export function AddCardInput({ onAdd, laneTitle }: AddCardInputProps) {
       <Button
         type="button"
         variant="sat-ghost"
-        onClick={() => setEditing(true)}
+        onClick={() => {
+          cancelledRef.current = false;
+          setEditing(true);
+        }}
         className="h-8 shrink-0 justify-start gap-1 rounded-none px-3 sat-type-body font-normal"
       >
         <span className="text-[var(--sat-accent-primary)]">+</span>
@@ -45,7 +51,13 @@ export function AddCardInput({ onAdd, laneTitle }: AddCardInputProps) {
   }
 
   return (
-    <div className="shrink-0 px-2 pb-2">
+    <form
+      className="shrink-0 px-2 pb-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        commit(inputRef.current?.value ?? draft);
+      }}
+    >
       <Input
         ref={inputRef}
         value={draft}
@@ -53,15 +65,23 @@ export function AddCardInput({ onAdd, laneTitle }: AddCardInputProps) {
         placeholder="Card title…"
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter") commit();
           if (e.key === "Escape") {
+            cancelledRef.current = true;
             setDraft("");
             setEditing(false);
           }
         }}
-        onBlur={commit}
+        onBlur={(e) => commit(e.currentTarget.value)}
         className="border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] sat-type-body text-[var(--sat-text-primary)] outline-hidden placeholder:text-[var(--sat-text-secondary)] focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--sat-accent-primary)]"
       />
-    </div>
+      <Button
+        type="submit"
+        tabIndex={-1}
+        className="sr-only"
+        aria-label={`Add card to lane "${laneTitle ?? "this lane"}"`}
+      >
+        Confirm
+      </Button>
+    </form>
   );
 }

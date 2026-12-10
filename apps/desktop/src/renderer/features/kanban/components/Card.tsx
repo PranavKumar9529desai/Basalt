@@ -59,6 +59,7 @@ export function Card({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  const cancelledRef = useRef(false);
   const cardTitle = displayTitle(card);
   const hasMenu = Boolean(onArchive || onDelete);
   const showChips = !hideDates && (card.metadata.date || card.metadata.time);
@@ -68,8 +69,10 @@ export function Card({
     if (editing) inputRef.current?.select();
   }, [editing]);
 
-  const commit = () => {
-    const title = draft.trim();
+  const commit = (nextValue: string) => {
+    if (cancelledRef.current) return;
+    cancelledRef.current = true;
+    const title = nextValue.trim();
     setEditing(false);
     if (title && title !== cardTitle) onRename(title);
   };
@@ -98,23 +101,42 @@ export function Card({
         </Checkbox.Root>
 
         {editing ? (
-          <Input
-            ref={inputRef}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") commit();
-              if (e.key === "Escape") setEditing(false);
+          <form
+            className="flex min-w-0 flex-1"
+            onSubmit={(e) => {
+              e.preventDefault();
+              commit(inputRef.current?.value ?? draft);
             }}
-            onBlur={commit}
-            aria-label={`Rename card "${cardTitle}"`}
-            className="min-w-0 flex-1 rounded-xs border-transparent bg-[var(--sat-surface-2,#ffffff0d)] px-1 py-0 sat-type-body text-[var(--sat-text-primary)] outline-hidden focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--sat-accent-primary)]"
-          />
+          >
+            <Input
+              ref={inputRef}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  cancelledRef.current = true;
+                  setEditing(false);
+                }
+              }}
+              onBlur={(e) => commit(e.currentTarget.value)}
+              aria-label={`Rename card "${cardTitle}"`}
+              className="min-w-0 flex-1 rounded-xs border-transparent bg-[var(--sat-surface-2,#ffffff0d)] px-1 py-0 sat-type-body text-[var(--sat-text-primary)] outline-hidden focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--sat-accent-primary)]"
+            />
+            <Button
+              type="submit"
+              tabIndex={-1}
+              className="sr-only"
+              aria-label={`Confirm rename of card "${cardTitle}"`}
+            >
+              Confirm
+            </Button>
+          </form>
         ) : (
           <Button
             type="button"
             variant="sat-ghost"
             onClick={() => {
+              cancelledRef.current = false;
               setDraft(cardTitle);
               setEditing(true);
             }}
