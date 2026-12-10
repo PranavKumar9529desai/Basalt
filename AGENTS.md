@@ -75,7 +75,7 @@ Pointer: [`docs/conventions/performance-work.md`](./docs/conventions/performance
 
 ## 7. Inspecting the running app
 
-Pointer: [`scripts/agent/README.md`](./scripts/agent/README.md) + the `basalt-agent-tools` skill. Use the agent tool layer (`agent:doctor/list/call/screenshot/run/dev/stop`, §3), not CDP scripts or DOM dumps. Tools are dev/`VITE_BENCH=1` only; adding a tool means updating the catalog, `scripts/agent/README.md`, and the skill in the same change.
+Pointer: [`scripts/agent/README.md`](./scripts/agent/README.md) + the `basalt-agent-tools` skill. Use the agent tool layer (`agent:doctor/list/call/screenshot/run/dev/stop`, §3), not CDP scripts or DOM dumps. Tools are dev/`VITE_BENCH=1` only; adding a tool means updating the catalog, `scripts/agent/README.md`, and the skill in the same change. Recovery after a server restart or cancellation notice starts with the recovery checklist in that skill, before spawning or editing.
 
 ## 8. Packaging & Windows invariants
 
