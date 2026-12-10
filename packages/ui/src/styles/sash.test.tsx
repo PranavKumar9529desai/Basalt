@@ -44,7 +44,7 @@ describe("sash thickness tokens", () => {
 describe("sash state contrast", () => {
   it("resolves idle, hover and active from distinct roles, with a lighter light-theme hover", () => {
     expect(component.sash).toMatchObject({
-      idle: "{layout.divider}",
+      idle: "{layout.sashDivider}",
       hover: "{accent.primary}",
       active: "{accent.strong}",
     });

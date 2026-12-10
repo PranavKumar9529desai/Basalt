@@ -57,8 +57,10 @@ describe("panes slice", () => {
     expect(rightTab).toMatchObject({
       path: "a.md",
       title: "a",
-      isDirty: false,
     });
+    // isDirty lives in session runtime (ADR-0126), not the durable model;
+    // cloneTabForSplit resets it so the new pane starts with a clean buffer.
+    expect(store.getState().tabRuntime[rightTabId]?.isDirty).toBe(false);
   });
 
   it("splitEmptyPane anchors the new pane with an empty tab and never clones the source tab", () => {
