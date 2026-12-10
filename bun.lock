@@ -207,6 +207,8 @@
         "@base-ui/react": "catalog:default",
         "@radix-ui/react-scroll-area": "^1.2.10",
         "@tanstack/react-virtual": "^3.13.19",
+        "@ui-sdk/core": "catalog:default",
+        "@ui-sdk/react": "catalog:default",
         "@workspace/theme": "workspace:*",
         "@workspace/utils": "workspace:*",
         "class-variance-authority": "^0.7.1",
@@ -273,6 +275,8 @@
       "@types/bun": "1.4.3",
       "@types/react": "^19.2.0",
       "@types/react-dom": "^19.2.0",
+      "@ui-sdk/core": "0.1.0-beta.24",
+      "@ui-sdk/react": "0.1.0-beta.24",
       "react": "^19.1.0",
       "react-dom": "^19.1.0",
       "tailwindcss": "4.3.3",
@@ -1789,6 +1793,10 @@
     "@types/yargs": ["@types/yargs@17.0.35", "", { "dependencies": { "@types/yargs-parser": "*" } }, "sha512-qUHkeCyQFxMXg79wQfTtfndEC+N9ZZg76HJftDJp+qH2tV7Gj4OJi7l+PiWwJ+pWtW8GwSmqsDj/oymhrTWXjg=="],
 
     "@types/yargs-parser": ["@types/yargs-parser@21.0.3", "", {}, "sha512-I4q9QU9MQv4oEOz4tAHJtNz1cwuLxn2F3xcc2iV5WdqLPpUnj30aUuxt1mAxYTG+oe8CZMV/+6rU4S4gRDzqtQ=="],
+
+    "@ui-sdk/core": ["@ui-sdk/core@0.1.0-beta.24", "", {}, "sha512-TuWtM1As1YzkciHUqEgdNho7KbhPYa23LDHAHZTc+Yo+epnKhEYP9EHJxHJaBc0DNqzkAueF+cnNnWSebCIKTQ=="],
+
+    "@ui-sdk/react": ["@ui-sdk/react@0.1.0-beta.24", "", { "peerDependencies": { "@types/react": ">=19.2.10", "@ui-sdk/core": "^0.1.0-beta.24", "react": ">=19", "react-dom": ">=19" }, "optionalPeers": ["@types/react"] }, "sha512-6vYEgrOlZV+pj9JD4+f2WSAgLlq1ILoX6COdzfB0dawks/mnlcOUWGRVlWJd2mFVYkf5YMfMA841D6rrrCPHcA=="],
 
     "@ungap/structured-clone": ["@ungap/structured-clone@1.4.0", "", {}, "sha512-1mEZtMKPM09vDmQt5y7YvmN2+DFTP7Tg0EWXdic8/C6VRnpb33e4ghisCIE3WZjsE2N8mf+QV1Zqh7ZFYLWInQ=="],
 

@@ -235,14 +235,15 @@ const packagesNoHostImports = {
 /**
  * Rule: no-base-ui-imports-in-apps
  *
- * apps/desktop/src/renderer must never import @base-ui/react/* directly — all
- * headless primitives must flow through @workspace/ui/components/ui/*.
- * This prevents styling drift (CONVENTIONS §5.3 / ADR-001).
+ * apps/desktop/src/renderer must never import @base-ui/react/* or
+ * @ui-sdk/* directly — all headless primitives must flow through
+ * @workspace/ui modules. This prevents styling drift (CONVENTIONS §5.3 /
+ * ADR-001) and keeps the UI SDK behind the packages/ui seam.
  */
 const SRC_APPS = "/apps/desktop/src/renderer/";
 const SRC_VIEWS = "/packages/views/src/";
 const SRC_PACKAGES = "/packages/";
-const BASE_UI_IMPORT = /^@base-ui\/react/;
+const DIRECT_PRIMITIVE_IMPORT = /^(@base-ui\/react|@ui-sdk(\/|$))/;
 
 const noBaseUiImportsInApps = {
   meta: { type: "problem" },
@@ -250,18 +251,56 @@ const noBaseUiImportsInApps = {
     const file = toPosix(context.filename);
     if (!file.includes(SRC_APPS)) return {};
 
+    // One extractor for every module-specifier shape: string literals and
+    // template literals. For a template the leading quasi is returned even
+    // with interpolations, since the runtime specifier necessarily begins
+    // with that literal segment and the pattern above prefix-matches it.
+    const sourceString = (expr) => {
+      if (!expr || typeof expr !== "object") return undefined;
+      if (typeof expr.value === "string") return expr.value;
+      if (
+        expr.type === "TemplateLiteral" &&
+        Array.isArray(expr.quasis) &&
+        expr.quasis.length >= 1
+      ) {
+        const cooked = expr.quasis[0]?.value?.cooked;
+        return typeof cooked === "string" ? cooked : undefined;
+      }
+      return undefined;
+    };
+
+    const reportDirectImport = (node, expr) => {
+      const source = sourceString(expr);
+      if (typeof source !== "string" || !DIRECT_PRIMITIVE_IMPORT.test(source)) return;
+      context.report({
+        node,
+        message:
+          `Direct ${source.split("/").slice(0, 2).join("/")} import in apps/. ` +
+          `Use a @workspace/ui module instead (CONVENTIONS §5.3) — primitives ` +
+          `live behind @workspace/ui/components/ui/. If the wrapper doesn't ` +
+          `exist, add it to packages/ui/src/components/ui/ first.`,
+      });
+    };
+
+    const onExport = (node) => {
+      reportDirectImport(node, node.source);
+    };
+
     return {
       ImportDeclaration(node) {
-        const source = node.source.value;
-        if (typeof source !== "string" || !BASE_UI_IMPORT.test(source)) return;
-        context.report({
-          node,
-          message:
-            `Direct @base-ui/react import in apps/. ` +
-            `Use the shadcn wrapper from @workspace/ui/components/ui/ instead ` +
-            `(CONVENTIONS §5.3). If the wrapper doesn't exist, add it to ` +
-            `packages/ui/src/components/ui/ first.`,
-        });
+        reportDirectImport(node, node.source);
+      },
+      ExportAllDeclaration: onExport,
+      ExportNamedDeclaration: onExport,
+      ImportExpression(node) {
+        reportDirectImport(node, node.source);
+      },
+      TSImportType(node) {
+        reportDirectImport(node, node.parameter ?? node.source);
+      },
+      CallExpression(node) {
+        if (node.callee?.type !== "Identifier" || node.callee.name !== "require") return;
+        reportDirectImport(node, node.arguments?.[0]);
       },
     };
   },

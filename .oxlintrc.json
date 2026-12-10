@@ -21,8 +21,9 @@
     "basalt/no-upward-layer-imports": "error",
     "basalt/packages-no-host-imports": "error",
     // UI policy enforcement (CONVENTIONS §5.3 / ADR-001).
-    // All headless primitives must flow through @workspace/ui wrappers;
-    // raw <button> must be replaced with shadcn Button.
+    // All headless primitives must flow through @workspace/ui wrappers:
+    // direct @base-ui/react and @ui-sdk/* imports in the renderer fail here.
+    // Raw <button> must be replaced with shadcn Button.
     "basalt/no-base-ui-imports-in-apps": "error",
     "basalt/no-raw-button-in-apps": "error",
     // Vocabulary enforcement (CONVENTIONS §1.6) — sidebar/Strip are banned.
