@@ -107,6 +107,7 @@
     "packages/ui/src/components/ui/input.test.tsx",
     "packages/ui/src/components/ui/popover.test.tsx",
     "packages/ui/src/components/ui/scroll-area.test.tsx",
+    "packages/ui/src/components/ui/select.test.tsx",
     "packages/ui/src/components/ui/separator.test.tsx",
     "packages/ui/src/components/ui/slider.test.tsx",
     "packages/ui/src/components/ui/switch.test.tsx",

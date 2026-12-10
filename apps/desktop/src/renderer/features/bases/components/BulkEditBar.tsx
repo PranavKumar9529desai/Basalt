@@ -3,7 +3,14 @@ import { basename } from "@workspace/utils";
 import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
-import { Select } from "@workspace/ui/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectItemText,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/ui/select";
 import { TASK_SIGNIFIER_SCHEMA } from "@workspace/editor/task-signifier-schema";
 import {
   propertyRefusalReason,
@@ -113,28 +120,25 @@ function BarSelect({
   children: React.ReactNode;
 }) {
   return (
-    <Select.Root
-      value={value}
-      onValueChange={(next) => {
-        if (typeof next === "string") onChange(next);
-      }}
-    >
-      <Select.Trigger aria-label={ariaLabel} className={triggerClassName}>
-        <Select.Value placeholder={placeholder} />
-        <Select.Icon />
-      </Select.Trigger>
-      <Select.Content>
-        <Select.List>{children}</Select.List>
-      </Select.Content>
-    </Select.Root>
+    <Select value={value} placeholder={placeholder} onValueChange={onChange}>
+      <SelectTrigger aria-label={ariaLabel} className={triggerClassName}>
+        <SelectValue />
+        <Icon
+          name="chevron-down"
+          size={12}
+          className="shrink-0 text-[var(--sat-text-muted)]"
+        />
+      </SelectTrigger>
+      <SelectContent>{children}</SelectContent>
+    </Select>
   );
 }
 
 function BarItem({ value, label }: { value: string; label: string }) {
   return (
-    <Select.Item value={value}>
-      <Select.ItemText>{label}</Select.ItemText>
-    </Select.Item>
+    <SelectItem value={value}>
+      <SelectItemText>{label}</SelectItemText>
+    </SelectItem>
   );
 }
 

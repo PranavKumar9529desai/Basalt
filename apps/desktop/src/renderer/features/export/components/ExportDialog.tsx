@@ -5,7 +5,15 @@ import { Dialog, DialogContent } from "@workspace/ui/components/ui/dialog";
 import { Input } from "@workspace/ui/components/ui/input";
 import { Label } from "@workspace/ui/components/ui/label";
 import { ScrollArea } from "@workspace/ui/components/ui/scroll-area";
-import { Select } from "@workspace/ui/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectItemIndicator,
+  SelectItemText,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/ui/select";
 import { Slider } from "@workspace/ui/components/ui/slider";
 import { useCallback, useState } from "react";
 import { useExportStore } from "../store";
@@ -156,73 +164,64 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
                   <span className="sat-type-compact font-medium text-[var(--sat-text-secondary)]">
                     Page Size
                   </span>
-                  <Select.Root
+                  <Select
                     value={options.pageSize}
                     onValueChange={(v) => {
-                      if (v !== null) setOptions({ pageSize: v as PageSize });
+                      setOptions({ pageSize: v as PageSize });
                     }}
                     items={PAGE_SIZES}
                   >
-                    <Select.Trigger className="w-full">
-                      <Select.Value />
-                      <Select.Icon>
-                        <Icon name="chevron-down" size={12} />
-                      </Select.Icon>
-                    </Select.Trigger>
-                    <Select.Portal>
-                      <Select.Positioner sideOffset={4} align="start">
-                        <Select.Popup className="z-[60] min-w-[140px]">
-                          <Select.List>
-                            {PAGE_SIZES.map((size) => (
-                              <Select.Item key={size.value} value={size.value}>
-                                <Select.ItemText>{size.label}</Select.ItemText>
-                                <Select.ItemIndicator>
-                                  <Icon name="check" size={12} className="shrink-0" />
-                                </Select.ItemIndicator>
-                              </Select.Item>
-                            ))}
-                          </Select.List>
-                        </Select.Popup>
-                      </Select.Positioner>
-                    </Select.Portal>
-                  </Select.Root>
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                      <Icon
+                        name="chevron-down"
+                        size={12}
+                        className="shrink-0 text-[var(--sat-text-muted)]"
+                      />
+                    </SelectTrigger>
+                    <SelectContent className="min-w-[140px]">
+                      {PAGE_SIZES.map((size) => (
+                        <SelectItem key={size.value} value={size.value}>
+                          <SelectItemText>{size.label}</SelectItemText>
+                          <SelectItemIndicator>
+                            <Icon name="check" size={12} className="shrink-0" />
+                          </SelectItemIndicator>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 <div className="space-y-1.5">
                   <span className="sat-type-compact font-medium text-[var(--sat-text-secondary)]">
                     Orientation
                   </span>
-                  <Select.Root
+                  <Select
                     value={options.orientation}
                     onValueChange={(v) => {
-                      if (v !== null)
-                        setOptions({ orientation: v as PageOrientation });
+                      setOptions({ orientation: v as PageOrientation });
                     }}
                     items={ORIENTATIONS}
                   >
-                    <Select.Trigger className="w-full">
-                      <Select.Value />
-                      <Select.Icon>
-                        <Icon name="chevron-down" size={12} />
-                      </Select.Icon>
-                    </Select.Trigger>
-                    <Select.Portal>
-                      <Select.Positioner sideOffset={4} align="start">
-                        <Select.Popup className="z-[60] min-w-[140px]">
-                          <Select.List>
-                            {ORIENTATIONS.map((o) => (
-                              <Select.Item key={o.value} value={o.value}>
-                                <Select.ItemText>{o.label}</Select.ItemText>
-                                <Select.ItemIndicator>
-                                  <Icon name="check" size={12} className="shrink-0" />
-                                </Select.ItemIndicator>
-                              </Select.Item>
-                            ))}
-                          </Select.List>
-                        </Select.Popup>
-                      </Select.Positioner>
-                    </Select.Portal>
-                  </Select.Root>
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                      <Icon
+                        name="chevron-down"
+                        size={12}
+                        className="shrink-0 text-[var(--sat-text-muted)]"
+                      />
+                    </SelectTrigger>
+                    <SelectContent className="min-w-[140px]">
+                      {ORIENTATIONS.map((o) => (
+                        <SelectItem key={o.value} value={o.value}>
+                          <SelectItemText>{o.label}</SelectItemText>
+                          <SelectItemIndicator>
+                            <Icon name="check" size={12} className="shrink-0" />
+                          </SelectItemIndicator>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
 

@@ -1,6 +1,14 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import { Select } from "@workspace/ui/components/ui/select";
+import { Icon } from "@workspace/ui/components/icons";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectItemText,
+  SelectTrigger,
+  SelectValue,
+} from "@workspace/ui/components/ui/select";
 import type { PropertyMutationOp } from "../lib/commands";
 import { formatCell } from "../lib/formatCell";
 import type { ValueOption } from "../lib/valueOptions";
@@ -24,26 +32,21 @@ export function PropertySelectEditor({
   onTabMove,
 }: PropertySelectEditorProps) {
   const [draft, setDraft] = useState(() => formatCell(value));
-  const [pickerOpen, setPickerOpen] = useState(true);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const committedRef = useRef(false);
+  const highlightedRef = useRef<string | null>(null);
+
+  // Open after mount: a list rendered open at mount skips ui-sdk's
+  // open-transition highlight/focus setup, and ArrowDown then throws.
+  useEffect(() => {
+    setPickerOpen(true);
+  }, []);
 
   const handleTab = (event: ReactKeyboardEvent) => {
     if (event.key !== "Tab" || !onTabMove) return;
     event.preventDefault();
     event.stopPropagation();
-    const scope =
-      (event.target as HTMLElement).closest('[data-slot="select-popup"]') ??
-      document;
-    const highlightedText = scope
-      .querySelector("[data-highlighted]")
-      ?.textContent?.trim();
-    const highlighted = highlightedText
-      ? options.find(
-          (option) =>
-            option.label === highlightedText || option.value === highlightedText,
-        )?.value
-      : undefined;
-    const nextValue = highlighted ?? draft;
+    const nextValue = highlightedRef.current ?? draft;
     if (!committedRef.current) {
       committedRef.current = true;
       setDraft(nextValue);
@@ -53,39 +56,45 @@ export function PropertySelectEditor({
   };
 
   return (
-    <Select.Root
+    <Select
       value={draft || null}
+      placeholder={columnName}
       open={pickerOpen}
       onOpenChange={(nextOpen) => {
         setPickerOpen(nextOpen);
         if (!nextOpen && !committedRef.current) onCancelEdit?.();
       }}
       onValueChange={(next) => {
-        if (typeof next !== "string" || !next) return;
+        if (!next) return;
         committedRef.current = true;
         setDraft(next);
         void onMutate({ op: "set", value: { type: "text", value: next } });
         onCancelEdit?.();
       }}
+      onHighlight={(next) => {
+        highlightedRef.current = next;
+      }}
     >
-      <Select.Trigger
+      <SelectTrigger
         aria-label={`Edit ${columnName}`}
         className="h-6 w-full px-1.5 py-0 sat-type-compact"
         onClick={(event) => event.stopPropagation()}
         onKeyDown={handleTab}
       >
-        <Select.Value placeholder={columnName} />
-        <Select.Icon />
-      </Select.Trigger>
-      <Select.Content onKeyDownCapture={handleTab}>
-        <Select.List>
-          {options.map((option) => (
-            <Select.Item key={option.value} value={option.value}>
-              <Select.ItemText>{option.label}</Select.ItemText>
-            </Select.Item>
-          ))}
-        </Select.List>
-      </Select.Content>
-    </Select.Root>
+        <SelectValue />
+        <Icon
+          name="chevron-down"
+          size={12}
+          className="shrink-0 text-[var(--sat-text-muted)]"
+        />
+      </SelectTrigger>
+      <SelectContent onKeyDownCapture={handleTab}>
+        {options.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            <SelectItemText>{option.label}</SelectItemText>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

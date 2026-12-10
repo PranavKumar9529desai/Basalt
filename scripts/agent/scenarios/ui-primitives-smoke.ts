@@ -379,6 +379,13 @@ if (seededMenuFixture) {
 // have no honest catalog path today: their semantics ride on the jsdom
 // interface tests in packages/ui, and their visuals on screenshots.
 
+// Select: the settings cases above mount the SettingDropdown surface, but
+// no catalog tool presses a select trigger by name or reads listbox state,
+// so open, arrow/typeahead highlight, Enter/Escape, focus-return, disabled
+// skip, and the property editor's Tab-commit semantics ride on the jsdom
+// interface tests for the Select adapter in packages/ui, and its visuals
+// on the settings screenshot taken alongside this smoke.
+//
 // Popover has no honest catalog path today: the tab overflow menu needs an
 // overflowing tab strip, and no catalog tool presses a popover trigger by
 // name or reads popover open state, so its open, Escape, outside-press,

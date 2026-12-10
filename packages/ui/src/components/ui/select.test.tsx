@@ -1,0 +1,186 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
+import { describe, expect, it, vi } from "vitest";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectItemIndicator,
+  SelectItemText,
+  SelectTrigger,
+  SelectValue,
+} from "./select";
+
+const FRUITS = [
+  { value: "apple", label: "Apple" },
+  { value: "banana", label: "Banana" },
+  { value: "cherry", label: "Cherry" },
+  { value: "date", label: "Date" },
+];
+
+interface FruitSelectProps {
+  initialValue?: string | null;
+  withItems?: boolean;
+  disabledValues?: readonly string[];
+  onValueChange?: (value: string) => void;
+  onHighlight?: (value: string | null) => void;
+}
+
+function FruitSelect({
+  initialValue = null,
+  withItems = true,
+  disabledValues = [],
+  onValueChange,
+  onHighlight,
+}: FruitSelectProps) {
+  const [value, setValue] = useState<string | null>(initialValue);
+  return (
+    <Select
+      value={value}
+      placeholder="Pick a fruit"
+      items={withItems ? FRUITS : undefined}
+      onValueChange={(next) => {
+        setValue(next);
+        onValueChange?.(next);
+      }}
+      onHighlight={onHighlight}
+    >
+      <SelectTrigger aria-label="Fruit">
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {FRUITS.map((fruit) => (
+          <SelectItem
+            key={fruit.value}
+            value={fruit.value}
+            disabled={disabledValues.includes(fruit.value)}
+          >
+            <SelectItemText>{fruit.label}</SelectItemText>
+            <SelectItemIndicator>
+              <span aria-hidden="true">✓</span>
+            </SelectItemIndicator>
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function trigger(): HTMLElement {
+  return screen.getByRole("combobox", { name: "Fruit" });
+}
+
+function option(name: string): HTMLElement {
+  return screen.getByRole("option", { name, hidden: true });
+}
+
+// fireEvent does not synthesize the click a real Enter dispatches on a
+// button, so the activation click is fired explicitly after the keydown.
+async function openWithEnter(): Promise<HTMLElement> {
+  fireEvent.keyDown(trigger(), { key: "Enter" });
+  fireEvent.click(trigger());
+  return screen.findByRole("option", { name: "Apple", hidden: true });
+}
+
+describe("Select", () => {
+  it("shows the controlled value's label before the list opens when items are passed", () => {
+    render(<FruitSelect initialValue="cherry" />);
+    expect(trigger().textContent).toContain("Cherry");
+  });
+
+  it("shows the placeholder while the value is null", () => {
+    render(<FruitSelect initialValue={null} />);
+    expect(trigger().textContent).toContain("Pick a fruit");
+  });
+
+  it("opens on pointer click", async () => {
+    render(<FruitSelect initialValue="apple" />);
+    fireEvent.click(trigger());
+    expect(await screen.findByRole("option", { name: "Banana" })).toBeTruthy();
+  });
+
+  it("opens with ArrowDown on the trigger", async () => {
+    render(<FruitSelect initialValue="apple" />);
+    fireEvent.keyDown(trigger(), { key: "ArrowDown" });
+    expect(await screen.findByRole("option", { name: "Banana" })).toBeTruthy();
+  });
+
+  it("moves the highlight with arrows, skipping disabled items, and reports it via onHighlight", async () => {
+    const onHighlight = vi.fn();
+    render(
+      <FruitSelect
+        initialValue="apple"
+        disabledValues={["banana"]}
+        onHighlight={onHighlight}
+      />,
+    );
+    const first = await openWithEnter();
+    fireEvent.keyDown(first, { key: "ArrowDown" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(option("Cherry"));
+    });
+    expect(onHighlight).toHaveBeenCalledWith("cherry");
+  });
+
+  it("typeahead jumps the highlight to the matching item", async () => {
+    const onHighlight = vi.fn();
+    render(<FruitSelect initialValue="apple" onHighlight={onHighlight} />);
+    const first = await openWithEnter();
+    fireEvent.keyDown(first, { key: "c" });
+    fireEvent.keyDown(option("Cherry"), { key: "h" });
+    await waitFor(() => {
+      expect(onHighlight).toHaveBeenLastCalledWith("cherry");
+    });
+  });
+
+  it("Enter selects the highlighted item, closes, and returns focus to the trigger", async () => {
+    const onValueChange = vi.fn();
+    render(<FruitSelect initialValue="apple" onValueChange={onValueChange} />);
+    const first = await openWithEnter();
+    const banana = option("Banana");
+    fireEvent.keyDown(first, { key: "ArrowDown" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(banana);
+    });
+    fireEvent.keyDown(banana, { key: "Enter" });
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+    expect(onValueChange).toHaveBeenCalledWith("banana");
+    await waitFor(() => {
+      expect(screen.queryByRole("listbox")).toBeNull();
+    });
+    expect(document.activeElement).toBe(trigger());
+    expect(trigger().textContent).toContain("Banana");
+  });
+
+  it("Escape closes without changing the value", async () => {
+    const onValueChange = vi.fn();
+    render(<FruitSelect initialValue="apple" onValueChange={onValueChange} />);
+    const first = await openWithEnter();
+    fireEvent.keyDown(first, { key: "ArrowDown" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(option("Banana"));
+    });
+    fireEvent.keyDown(option("Banana"), { key: "Escape" });
+    expect(onValueChange).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(screen.queryByRole("listbox")).toBeNull();
+    });
+    expect(trigger().textContent).toContain("Apple");
+  });
+
+  it("does not choose a disabled item on pointer press", async () => {
+    const onValueChange = vi.fn();
+    render(
+      <FruitSelect
+        initialValue="apple"
+        disabledValues={["banana"]}
+        onValueChange={onValueChange}
+      />,
+    );
+    fireEvent.click(trigger());
+    const banana = await screen.findByRole("option", { name: "Banana" });
+    fireEvent.click(banana);
+    expect(onValueChange).not.toHaveBeenCalled();
+    expect(screen.getByRole("listbox")).toBeTruthy();
+  });
+});
