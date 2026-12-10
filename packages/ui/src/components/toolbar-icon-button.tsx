@@ -13,6 +13,7 @@ type ButtonPassThrough = Omit<
   | "children"
   | "type"
   | "aria-label"
+  | "aria-pressed"
   | "render"
   | "ref"
   | "title"
@@ -27,6 +28,14 @@ export interface ToolbarIconButtonProps extends ButtonPassThrough {
   onClick?: (event: MouseEvent<HTMLElement>) => void;
   /** Pressed/on state (e.g. a toggle the user has enabled). */
   active?: boolean;
+  /**
+   * Toggle pressed state, rendered as aria-pressed. Wins over a
+   * pass-through aria-pressed; undefined renders no attribute.
+   * active stays visual-only.
+   */
+  pressed?: boolean;
+  /** Pass-through aria-pressed; loses to pressed when both are set. */
+  "aria-pressed"?: boolean | "true" | "false" | "mixed";
   /**
    * Wrap the built button in another primitive's trigger, e.g.
    * `(trigger) => <DropdownMenuTrigger render={trigger} />`. The built
@@ -54,6 +63,8 @@ export function ToolbarIconButton({
   icon,
   onClick,
   active,
+  pressed,
+  "aria-pressed": ariaPressed,
   composeTrigger,
   className,
   size = "icon-sm",
@@ -72,6 +83,7 @@ export function ToolbarIconButton({
       disabled={disabled}
       focusableWhenDisabled={disabled ? true : undefined}
       aria-label={ariaLabel ?? label}
+      aria-pressed={pressed ?? ariaPressed}
       onClick={onClick}
       className={cn(
         "text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]",
