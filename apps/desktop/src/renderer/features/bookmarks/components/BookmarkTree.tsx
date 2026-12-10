@@ -8,7 +8,7 @@ import {
   ContextMenuTrigger,
 } from "@workspace/ui/components/ui/context-menu";
 import { Input } from "@workspace/ui/components/ui/input";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useBookmarksStore } from "../store";
 import type { LeafMode } from "@workspace/utils";
 import type { BookmarkGroupItem, BookmarkItem } from "../types";
@@ -56,50 +56,72 @@ function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {
   const isCollapsed = Boolean(collapsedGroups[group.id]);
   const [isRenaming, setIsRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState(group.title);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const cancelledRef = useRef(false);
 
   const handleStartRename = useCallback(() => {
+    cancelledRef.current = false;
     setRenameValue(group.title);
     setIsRenaming(true);
   }, [group.title]);
 
-  const handleCommitRename = useCallback(async () => {
-    const trimmed = renameValue.trim();
-    if (trimmed && trimmed !== group.title) {
-      await renameBookmark(group.id, trimmed);
-    }
-    setIsRenaming(false);
-  }, [renameValue, group.title, renameBookmark, group.id]);
-
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLInputElement>) => {
-      if (e.key === "Enter") {
-        void handleCommitRename();
-      } else if (e.key === "Escape") {
-        setIsRenaming(false);
+  const handleCommitRename = useCallback(
+    async (nextValue: string) => {
+      if (cancelledRef.current) return;
+      cancelledRef.current = true;
+      const trimmed = nextValue.trim();
+      if (trimmed && trimmed !== group.title) {
+        await renameBookmark(group.id, trimmed);
       }
+      setIsRenaming(false);
     },
-    [handleCommitRename],
+    [group.title, renameBookmark, group.id],
   );
+
+  const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Escape") {
+      cancelledRef.current = true;
+      setIsRenaming(false);
+    }
+  }, []);
 
   return (
     <div className="flex flex-col">
       <ContextMenu>
         <ContextMenuTrigger className="w-full">
           {isRenaming ? (
-            <div className="flex items-center gap-1.5 px-2 py-0.5">
+            <form
+              className="flex items-center gap-1.5 px-2 py-0.5"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleCommitRename(inputRef.current?.value ?? renameValue);
+              }}
+            >
               <Icon name="folder"
                 size={14}
                 className="shrink-0 text-[var(--sat-text-muted)]"
               />
               <Input
                 value={renameValue}
+                aria-label={`Rename group "${group.title}"`}
                 onChange={(e) => setRenameValue(e.target.value)}
                 onKeyDown={handleKeyDown}
-                onBlur={() => void handleCommitRename()}
-                ref={(el) => el?.focus()}
+                onBlur={(e) => void handleCommitRename(e.currentTarget.value)}
+                ref={(el) => {
+                  inputRef.current = el;
+                  el?.focus();
+                }}
                 className="h-6 sat-type-compact px-1 py-0 bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]"
               />
-            </div>
+              <Button
+                type="submit"
+                tabIndex={-1}
+                className="sr-only"
+                aria-label={`Confirm rename of group "${group.title}"`}
+              >
+                Confirm
+              </Button>
+            </form>
           ) : (
             <div className="flex items-center gap-1 px-1 py-0.5 rounded hover:bg-[var(--sat-surface-1)] sat-type-compact select-none">
               <Button
@@ -108,7 +130,8 @@ function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {
                 size="icon"
                 onClick={() => toggleGroupCollapse(group.id)}
                 className="h-5 w-5 p-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
-                aria-label={isCollapsed ? "Expand group" : "Collapse group"}
+                aria-label={`Toggle group "${group.title}"`}
+                aria-expanded={!isCollapsed}
               >
                 {isCollapsed ? (
                   <Icon name="chevron-right" size={13} />

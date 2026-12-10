@@ -18,12 +18,14 @@ describe("SettingSpellcheckLanguages", () => {
     render(<SettingSpellcheckLanguages value={[]} onValueChange={vi.fn()} />);
 
     const trigger = await screen.findByRole("button", {
-      name: /System default/,
+      name: "Spellcheck languages",
     });
     fireEvent.click(trigger);
 
     expect(
       await screen.findByLabelText("Filter spellcheck languages"),
     ).toBeTruthy();
+    expect(screen.getByLabelText("Use en-US for spellcheck")).toBeTruthy();
+    expect(screen.getByLabelText("Use de-DE for spellcheck")).toBeTruthy();
   });
 });

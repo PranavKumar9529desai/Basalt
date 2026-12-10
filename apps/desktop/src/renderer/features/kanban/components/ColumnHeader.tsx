@@ -41,13 +41,16 @@ export function ColumnHeader({
   const [editing, setEditing] = useState(autoEdit ?? false);
   const [draft, setDraft] = useState(lane.title);
   const inputRef = useRef<HTMLInputElement>(null);
+  const cancelledRef = useRef(false);
 
   useEffect(() => {
     if (editing) inputRef.current?.select();
   }, [editing]);
 
-  const commit = () => {
-    const title = draft.trim();
+  const commit = (nextValue: string) => {
+    if (cancelledRef.current) return;
+    cancelledRef.current = true;
+    const title = nextValue.trim();
     setEditing(false);
     if (title && title !== lane.title) onRenameLane(laneIndex, title);
   };
@@ -55,24 +58,43 @@ export function ColumnHeader({
   return (
     <div className="flex h-9 shrink-0 items-center gap-1 border-b border-[var(--sat-layout-border)] px-2">
       {editing ? (
-        <Input
-          ref={inputRef}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") commit();
-            if (e.key === "Escape") setEditing(false);
+        <form
+          className="flex h-7 min-w-0 flex-1"
+          onSubmit={(e) => {
+            e.preventDefault();
+            commit(inputRef.current?.value ?? draft);
           }}
-          onBlur={commit}
-          aria-label="Rename lane"
-          className="h-7 min-w-0 flex-1 rounded-xs border-transparent bg-[var(--sat-surface-2,#ffffff0d)] px-1 sat-type-body font-medium text-[var(--sat-text-primary)] outline-hidden focus-visible:ring-0"
-        />
+        >
+          <Input
+            ref={inputRef}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") {
+                cancelledRef.current = true;
+                setEditing(false);
+              }
+            }}
+            onBlur={(e) => commit(e.currentTarget.value)}
+            aria-label={`Rename lane "${lane.title}"`}
+            className="h-7 min-w-0 flex-1 rounded-xs border-transparent bg-[var(--sat-surface-2,#ffffff0d)] px-1 sat-type-body font-medium text-[var(--sat-text-primary)] outline-hidden focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--sat-accent-primary)]"
+          />
+          <Button
+            type="submit"
+            tabIndex={-1}
+            className="sr-only"
+            aria-label={`Confirm rename of lane "${lane.title}"`}
+          >
+            Confirm
+          </Button>
+        </form>
       ) : (
         <Button
           type="button"
           variant="sat-ghost"
           title={lane.title}
           onClick={() => {
+            cancelledRef.current = false;
             setDraft(lane.title);
             setEditing(true);
           }}
@@ -92,8 +114,8 @@ export function ColumnHeader({
               type="button"
               variant="ghost"
               size="icon-xs"
-              className="opacity-0 transition-opacity group-hover:opacity-100"
-              aria-label="Lane actions"
+              className="opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+              aria-label={`Lane actions for "${lane.title}"`}
             >
               <Icon name="grip-vertical" className="h-4 w-4" />
             </Button>

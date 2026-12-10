@@ -77,6 +77,7 @@ export function SettingSpellcheckLanguages({
           <Button
             type="button"
             variant="outline"
+            aria-label="Spellcheck languages"
             disabled={disabled || available.length === 0}
             className="min-w-[160px] justify-between gap-2"
           />
@@ -103,6 +104,7 @@ export function SettingSpellcheckLanguages({
                 className="flex cursor-pointer items-center gap-2 rounded-[var(--sat-radius-sm)] px-2 py-1 sat-type-compact hover:bg-[var(--sat-surface-2)]"
               >
                 <Checkbox.Root
+                  aria-label={`Use ${lang} for spellcheck`}
                   checked={checked}
                   onCheckedChange={() => toggleLanguage(lang)}
                 >

@@ -23,8 +23,15 @@ describe("Tab", () => {
         onPinToggle={onPinToggle}
       />,
     );
-    fireEvent.click(screen.getByLabelText("Unpin tab"));
+    fireEvent.click(screen.getByLabelText('Unpin tab "a.md"'));
     expect(onPinToggle).toHaveBeenCalledWith("t1");
+  });
+
+  it("closes via a per-tab labelled close button", () => {
+    const onClose = vi.fn();
+    render(<Tab tab={tabData()} onClose={onClose} />);
+    fireEvent.click(screen.getByLabelText('Close tab "a.md"'));
+    expect(onClose).toHaveBeenCalledWith("t1");
   });
 
   it("closes on middle-click", () => {

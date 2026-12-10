@@ -122,7 +122,7 @@ export const CommandItemRow = memo(function CommandItemRow({
             aria-label={isPinned ? `Unpin ${command.name}` : `Pin ${command.name}`}
             aria-pressed={isPinned}
             className={cn(
-              "h-6 w-6 p-0 rounded-sm transition-all duration-150 shrink-0 flex items-center justify-center cursor-pointer focus-visible:ring-0",
+              "h-6 w-6 p-0 rounded-sm transition-all duration-150 shrink-0 flex items-center justify-center cursor-pointer focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--sat-accent-primary)] focus-visible:opacity-100",
               isPinned
                 ? "opacity-100 text-[var(--sat-accent-primary)] hover:bg-[var(--sat-surface-4)]"
                 : isSelected

@@ -166,6 +166,7 @@ export function RecurrenceField({
       {preset === "" && (
         <Input
           value={custom}
+          aria-label="Custom recurrence rule"
           onChange={(e) => onCustomChange(e.target.value)}
           placeholder="Custom rule, e.g. every 3 days"
           className="mt-1.5"

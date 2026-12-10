@@ -9,7 +9,7 @@ import {
   ContextMenuTrigger,
 } from "@workspace/ui/components/ui/context-menu";
 import { Input } from "@workspace/ui/components/ui/input";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { LeafMode } from "@workspace/utils";
 import { useBookmarksStore } from "../store";
 import type { BookmarkItem } from "../types";
@@ -26,6 +26,8 @@ export function BookmarkItemRow({ item, onOpen }: BookmarkItemRowProps) {
 
   const [isRenaming, setIsRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+  const cancelledRef = useRef(false);
 
   const displayTitle = item.title
     ? item.title
@@ -40,42 +42,62 @@ export function BookmarkItemRow({ item, onOpen }: BookmarkItemRowProps) {
             : item.title;
 
   const handleStartRename = useCallback(() => {
+    cancelledRef.current = false;
     setRenameValue(displayTitle);
     setIsRenaming(true);
   }, [displayTitle]);
 
-  const handleCommitRename = useCallback(async () => {
-    const trimmed = renameValue.trim();
-    if (trimmed && trimmed !== displayTitle) {
-      await renameBookmark(item.id, trimmed);
-    }
-    setIsRenaming(false);
-  }, [renameValue, displayTitle, renameBookmark, item.id]);
-
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent<HTMLInputElement>) => {
-      if (e.key === "Enter") {
-        void handleCommitRename();
-      } else if (e.key === "Escape") {
-        setIsRenaming(false);
+  const handleCommitRename = useCallback(
+    async (nextValue: string) => {
+      if (cancelledRef.current) return;
+      cancelledRef.current = true;
+      const trimmed = nextValue.trim();
+      if (trimmed && trimmed !== displayTitle) {
+        await renameBookmark(item.id, trimmed);
       }
+      setIsRenaming(false);
     },
-    [handleCommitRename],
+    [displayTitle, renameBookmark, item.id],
   );
+
+  const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Escape") {
+      cancelledRef.current = true;
+      setIsRenaming(false);
+    }
+  }, []);
 
   if (isRenaming) {
     return (
-      <div className="flex items-center gap-1.5 px-2 py-0.5">
+      <form
+        className="flex items-center gap-1.5 px-2 py-0.5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void handleCommitRename(inputRef.current?.value ?? renameValue);
+        }}
+      >
         <BookmarkIcon item={item} />
         <Input
           value={renameValue}
+          aria-label={`Rename bookmark "${displayTitle}"`}
           onChange={(e) => setRenameValue(e.target.value)}
           onKeyDown={handleKeyDown}
-          onBlur={() => void handleCommitRename()}
-          ref={(el) => el?.focus()}
+          onBlur={(e) => void handleCommitRename(e.currentTarget.value)}
+          ref={(el) => {
+            inputRef.current = el;
+            el?.focus();
+          }}
           className="h-6 sat-type-compact px-1 py-0 bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]"
         />
-      </div>
+        <Button
+          type="submit"
+          tabIndex={-1}
+          className="sr-only"
+          aria-label={`Confirm rename of bookmark "${displayTitle}"`}
+        >
+          Confirm
+        </Button>
+      </form>
     );
   }
 
