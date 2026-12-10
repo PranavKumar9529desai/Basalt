@@ -6,13 +6,29 @@ import { ReflowPlayer, type ReflowStep } from "./reflowPlayer";
 
 const ROW_ATTRIBUTE = "data-reflow-key";
 
-function rowsIn(container: HTMLElement): Map<string, HTMLElement> {
-  const rows = new Map<string, HTMLElement>();
+interface RowGroups {
+  /** Every element carrying each key. A key may repeat (e.g. one table
+   *  column spans a header cell plus one body cell per row). */
+  groups: Map<string, HTMLElement[]>;
+  /** First element per key, used for measurement. */
+  representatives: Map<string, HTMLElement>;
+}
+
+function rowsIn(container: HTMLElement): RowGroups {
+  const groups = new Map<string, HTMLElement[]>();
+  const representatives = new Map<string, HTMLElement>();
   for (const row of container.querySelectorAll<HTMLElement>(`[${ROW_ATTRIBUTE}]`)) {
     const key = row.dataset.reflowKey;
-    if (key) rows.set(key, row);
+    if (!key) continue;
+    const group = groups.get(key);
+    if (group) {
+      group.push(row);
+    } else {
+      groups.set(key, [row]);
+      representatives.set(key, row);
+    }
   }
-  return rows;
+  return { groups, representatives };
 }
 
 /**
@@ -53,13 +69,13 @@ export function useListReflow(
       return;
     }
 
-    const elements = rowsIn(container);
+    const { groups, representatives } = rowsIn(container);
     const enabledNow = enabledRef.current;
     const justEnabled = enabledNow && !wasEnabled.current;
     wasEnabled.current = enabledNow;
     if (!enabledNow) {
       player.cancel();
-      previousRects.current = player.measure(container, elements, currentKeys).rects;
+      previousRects.current = player.measure(container, representatives, currentKeys).rects;
       previousKeys.current = [...currentKeys];
       return;
     }
@@ -67,23 +83,25 @@ export function useListReflow(
     const changed = player.keysChanged(previousKeys.current, currentKeys);
     const playing = changed && !justEnabled;
     const source = playing && player.active > 0
-      ? player.retarget(container, elements, currentKeys).rects
+      ? player.retarget(container, representatives, currentKeys).rects
       : previousRects.current;
-    const { rects, edgeX } = player.measure(container, elements, currentKeys);
+    const { rects, edgeX } = player.measure(container, representatives, currentKeys);
 
     if (playing) {
       const plan = computeReflow(source, rects, { currentIds: currentKeys, edgeX });
       const steps: ReflowStep[] = [];
       for (const move of plan.moves) {
         if (move.dx === 0 && move.dy === 0) continue;
-        const element = elements.get(move.id);
-        if (!element || typeof element.animate !== "function") continue;
-        steps.push({ element, dx: move.dx, dy: move.dy, independentTranslate: true });
+        for (const element of groups.get(move.id) ?? []) {
+          if (typeof element.animate !== "function") continue;
+          steps.push({ element, dx: move.dx, dy: move.dy, independentTranslate: true });
+        }
       }
       for (const entry of plan.entries) {
-        const element = elements.get(entry.id);
-        if (!element || typeof element.animate !== "function") continue;
-        steps.push({ element, opacity: [0, 1] });
+        for (const element of groups.get(entry.id) ?? []) {
+          if (typeof element.animate !== "function") continue;
+          steps.push({ element, opacity: [0, 1] });
+        }
       }
       player.play(steps);
     }

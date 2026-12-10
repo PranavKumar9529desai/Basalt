@@ -1,12 +1,16 @@
 /* eslint-disable jsx-a11y/prefer-tag-over-role -- virtualized grid rows/cells are CSS-positioned divs; native table elements cannot host sticky/drag/virtualized geometry */
-import { useRef } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from "react";
 import type { Virtualizer } from "@tanstack/react-virtual";
 import { Icon } from "@workspace/ui/components/icons";
+import { reorderIds } from "@workspace/ui/components/searchable-picker";
 import { UnstyledButton } from "@workspace/ui/components/ui/button";
+import { useListReflow } from "@workspace/ui/lib/useListReflow";
 import { cn } from "@workspace/ui/lib/utils";
 import type { CellCoord } from "../hooks/useBaseTableKeyboard";
+import { useColumnDrag } from "../hooks/useColumnDrag";
 import type { PropertyEditorActions } from "../hooks/usePropertyEditor";
+import { orderColumnsByIds } from "../lib/columnDrag";
 import type { GroupedItem } from "../lib/groupedItems";
 import { rowKey } from "../lib/rowIdentity";
 import type { BaseCellValue, BaseResult, BaseRow } from "../types";
@@ -47,6 +51,9 @@ interface TableBodyProps {
   sort?: BaseSort[];
   onSortColumn?: (columnId: string, nextSort: BaseSort[]) => void;
   onResizeColumn?: (columnId: string, width: number) => void;
+  previewColumnIds?: string[] | null;
+  onPreviewColumnOrder?: (ids: string[] | null) => void;
+  onReorderColumns?: (ids: string[]) => void;
   onRowClick: (row: BaseRow, event?: ReactMouseEvent) => void;
   onOpenPath?: (path: string, event?: ReactMouseEvent) => void;
   onCellClick?: (
@@ -82,6 +89,9 @@ export function TableBody({
   sort = [],
   onSortColumn,
   onResizeColumn,
+  previewColumnIds,
+  onPreviewColumnOrder,
+  onReorderColumns,
   onRowClick,
   onOpenPath,
   onCellClick,
@@ -97,6 +107,32 @@ export function TableBody({
   onDropToGroup,
 }: TableBodyProps) {
   const headerRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const rootRef = useRef<HTMLDivElement>(null);
+  const displayColumns = useMemo(
+    () => orderColumnsByIds(columns, previewColumnIds),
+    [columns, previewColumnIds],
+  );
+  const getHeaderRects = useCallback(
+    () =>
+      displayColumns.flatMap((column) => {
+        const el = headerRefs.current[column.id];
+        if (!el) return [];
+        const rect = el.getBoundingClientRect();
+        return [{ id: column.id, left: rect.left, width: rect.width }];
+      }),
+    [displayColumns],
+  );
+  const columnDrag = useColumnDrag({
+    columns,
+    getHeaderRects,
+    onPreviewOrder: onPreviewColumnOrder ?? (() => {}),
+    onCommitOrder: onReorderColumns ?? (() => {}),
+  });
+  useListReflow(
+    rootRef,
+    displayColumns.map((column) => column.id),
+    true,
+  );
 
   if (columns.length === 0) {
     return (
@@ -136,28 +172,52 @@ export function TableBody({
   };
 
   return (
-    <div className="min-w-full w-max">
+    <>
+    <div ref={rootRef} className="min-w-full w-max">
       <div
         role="rowgroup"
         className="sticky top-0 z-10 grid border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] sat-type-compact font-medium text-[var(--sat-text-secondary)]"
         style={{ gridTemplateColumns, columnGap: 0 }}
       >
-        {columns.map((column) => {
+        {displayColumns.map((column) => {
           const activeSort = sort.find((entry) => entry.property === column.id);
           const displayLabel = column.name;
           return (
             <div
               key={column.id}
+              data-reflow-key={column.id}
               ref={(el) => {
                 headerRefs.current[column.id] = el;
               }}
-              className="group/col relative flex min-w-0 items-center border-r border-[var(--sat-layout-border)]/40 last:border-r-0"
+              onPointerDown={(event) => {
+                const el = headerRefs.current[column.id];
+                if (el) columnDrag.onHeaderPointerDown(column.id, event, el);
+              }}
+              className={cn(
+                "group/col relative flex min-w-0 items-center border-r border-[var(--sat-layout-border)]/40 last:border-r-0",
+                columnDrag.draggingId === column.id && "opacity-40",
+              )}
             >
               {onSortColumn ? (
                 <UnstyledButton
                   aria-label={`Sort by ${displayLabel}`}
                   className="flex min-w-0 flex-1 items-center gap-1.5 truncate px-3 py-2 text-left transition-colors hover:bg-[var(--sat-surface-3)]/50 hover:text-[var(--sat-text-primary)]"
-                  onClick={() => onSortColumn(column.id, nextColumnSort(sort, column.id))}
+                  onClick={() => {
+                    if (columnDrag.consumeClickSuppression()) return;
+                    onSortColumn(column.id, nextColumnSort(sort, column.id));
+                  }}
+                  onKeyDown={(event) => {
+                    if (!event.altKey || !onReorderColumns) return;
+                    const direction =
+                      event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : 0;
+                    if (direction === 0) return;
+                    event.preventDefault();
+                    const ids = columns.map((c) => c.id);
+                    const from = ids.indexOf(column.id);
+                    const to = from + direction;
+                    if (from < 0 || to < 0 || to >= ids.length) return;
+                    onReorderColumns(reorderIds(ids, from, to));
+                  }}
                 >
                   <span className="truncate">{displayLabel}</span>
                   {activeSort && (
@@ -252,7 +312,7 @@ export function TableBody({
                 }
               }}
             >
-              {columns.map((column, colIndex) => {
+              {displayColumns.map((column, colIndex) => {
                 const inRange =
                   range !== null &&
                   virtualRow.index >= range.minRow &&
@@ -271,6 +331,7 @@ export function TableBody({
                     key={column.id}
                     role="gridcell"
                     tabIndex={-1}
+                    data-reflow-key={column.id}
                     data-cell={column.id}
                     data-selected={inRange ? "true" : undefined}
                     className={cn(
@@ -365,5 +426,21 @@ export function TableBody({
         })}
       </div>
     </div>
+    {columnDrag.ghost && (
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed z-[80] flex items-center truncate border border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)] px-3 sat-type-compact font-medium text-[var(--sat-text-primary)] shadow-md"
+        style={{
+          left: columnDrag.ghost.left,
+          top: columnDrag.ghost.top,
+          width: columnDrag.ghost.width,
+          height: columnDrag.ghost.height,
+          transform: `translate(${columnDrag.ghost.dx}px, ${columnDrag.ghost.dy}px)`,
+        }}
+      >
+        <span className="truncate">{columnDrag.ghost.label}</span>
+      </div>
+    )}
+    </>
   );
 }

@@ -41,6 +41,9 @@ export interface BaseLayoutRenderContext {
   ) => void;
   openRow: (row: BaseRow, event?: ReactMouseEvent) => void;
   onRowClick: (row: BaseRow, event?: ReactMouseEvent) => void;
+  previewColumnIds: string[] | null;
+  onPreviewColumnOrder: (ids: string[] | null) => void;
+  onReorderColumns: (ids: string[]) => void;
   editor: PropertyEditorActions;
   onToggleTableRowSelection: (path: string, shiftKey: boolean) => void;
   onDropToGroup: (rowId: string, groupValue: BaseCellValue | null) => void;
@@ -125,6 +128,9 @@ const LAYOUT_RENDERERS: Record<BaseLayoutId, (ctx: BaseLayoutRenderContext) => R
       sort={ctx.activeSort}
       onSortColumn={(_columnId, nextSort) => ctx.onSortChange(nextSort)}
       onResizeColumn={ctx.onResizeColumn}
+      previewColumnIds={ctx.previewColumnIds}
+      onPreviewColumnOrder={ctx.onPreviewColumnOrder}
+      onReorderColumns={ctx.onReorderColumns}
       onRowClick={ctx.onRowClick}
       onOpenPath={ctx.openNote}
       editor={ctx.editor}

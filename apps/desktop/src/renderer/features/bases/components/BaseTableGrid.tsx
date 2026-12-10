@@ -49,6 +49,9 @@ interface BaseTableGridProps {
   sort?: BaseSort[];
   onSortColumn?: (columnId: string, nextSort: BaseSort[]) => void;
   onResizeColumn?: (columnId: string, width: number) => void;
+  previewColumnIds?: string[] | null;
+  onPreviewColumnOrder?: (ids: string[] | null) => void;
+  onReorderColumns?: (ids: string[]) => void;
   onRowClick: (row: BaseRow, event?: ReactMouseEvent) => void;
   onOpenPath?: (path: string, event?: ReactMouseEvent) => void;
   editor?: Pick<PropertyEditorActions, "apply" | "mutate" | "options">;
@@ -69,6 +72,9 @@ export function BaseTableGrid({
   sort = [],
   onSortColumn,
   onResizeColumn,
+  previewColumnIds,
+  onPreviewColumnOrder,
+  onReorderColumns,
   onRowClick,
   onOpenPath,
   editor,
@@ -317,6 +323,9 @@ export function BaseTableGrid({
             sort={sort}
             onSortColumn={onSortColumn}
             onResizeColumn={onResizeColumn}
+            previewColumnIds={previewColumnIds}
+            onPreviewColumnOrder={onPreviewColumnOrder}
+            onReorderColumns={onReorderColumns}
             onRowClick={onRowClick}
             onOpenPath={onOpenPath ?? ((path, event) => onRowClick({ path, cells: {}, group: null }, event))}
             onCellClick={(_row, _col, rowIndex, colIndex, event) => {

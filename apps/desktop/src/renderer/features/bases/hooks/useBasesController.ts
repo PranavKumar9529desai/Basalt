@@ -4,6 +4,7 @@ import { isFolderUri, useEventListener } from "@workspace/utils";
 import { useViewServices, type ViewProps } from "@workspace/views";
 import { computeGridTemplateColumns } from "../lib/formatCell";
 import { notifyBasesBenchReady } from "../lib/benchHook";
+import { orderColumnsByIds } from "../lib/columnDrag";
 import { orderItemsByPaths } from "../lib/gridDrag";
 import { rowKey } from "../lib/rowIdentity";
 import { resolveManualPathOrder } from "../lib/table";
@@ -78,6 +79,7 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
   const [manualOrder, setManualOrder] = useState<string[] | null>(null);
   const [foldersFirstOverride, setFoldersFirstOverride] = useState<boolean | null>(null);
   const [columnSizeOverrides, setColumnSizeOverrides] = useState<Record<string, number>>({});
+  const [previewColumnIds, setPreviewColumnIds] = useState<string[] | null>(null);
   const [tableSelectedPaths, setTableSelectedPaths] = useState<string[]>([]);
 
   const propertyEditor = usePropertyEditor({
@@ -143,6 +145,7 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
     setManualOrder(null);
     setFoldersFirstOverride(null);
     setColumnSizeOverrides({});
+    setPreviewColumnIds(null);
     propertyEditor.resetHistory();
   }
 
@@ -154,13 +157,34 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
     return raw as Record<string, number>;
   }, [viewData]);
 
+  // Live column-drag preview: template (and TableBody rendering) follow
+  // the preview order until the committed order catches up after drop.
+  const orderedColumns = useMemo(
+    () => orderColumnsByIds(columns, previewColumnIds),
+    [columns, previewColumnIds],
+  );
+  useEffect(() => {
+    if (!previewColumnIds) return;
+    const caughtUp =
+      previewColumnIds.join("\u0000") === columns.map((column) => column.id).join("\u0000");
+    if (caughtUp) setPreviewColumnIds(null);
+  }, [columns, previewColumnIds]);
+
+  const handleReorderColumns = useCallback(
+    (ids: string[]) => {
+      if (ids.join("\u0000") === columns.map((column) => column.id).join("\u0000")) return;
+      void patch({ order: ids }).catch((err: unknown) => setNotice(String(err)));
+    },
+    [columns, patch],
+  );
+
   const gridTemplateColumns = useMemo(
     () =>
-      computeGridTemplateColumns(columns, {
+      computeGridTemplateColumns(orderedColumns, {
         ...persistedColumnSizes,
         ...columnSizeOverrides,
       }),
-    [columns, columnSizeOverrides, persistedColumnSizes],
+    [orderedColumns, columnSizeOverrides, persistedColumnSizes],
   );
 
   const onRowClick = (row: BaseRow, event?: ReactMouseEvent) => openRow(row, event);
@@ -372,6 +396,9 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
     columns,
     viewData,
     gridTemplateColumns,
+    previewColumnIds,
+    onPreviewColumnOrder: setPreviewColumnIds,
+    onReorderColumns: handleReorderColumns,
     groupByProp,
     imageProperty,
     rowHeight,

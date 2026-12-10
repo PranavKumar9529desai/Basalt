@@ -60,6 +60,8 @@ const outProperties =
 const outPropertyConfig =
   arg("out-property-config") ||
   resolveArtifactPath("bases-tasks-source-property-config.png");
+const outColumnDrag =
+  arg("out-column-drag") || resolveArtifactPath("bases-tasks-source-column-drag.png");
 
 let createdPath: string | null = null;
 
@@ -380,6 +382,117 @@ try {
   const shotPropertyConfig = await captureWindow(api.cdp, outPropertyConfig, 2);
   check("property config capture written", shotPropertyConfig.bytes > 10_000, outPropertyConfig);
   console.log(`wrote ${shotPropertyConfig.path} (${shotPropertyConfig.bytes} B)`);
+  await pressKey("Escape", "Escape", 27);
+  await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 400))`);
+
+  // Drag the Due column header (toggled back on last, so it sits last) to
+  // the Priority slot: ghost follows the pointer, drop commits the order
+  // through the config patch.
+  const headerCenter = (label: string) => `(() => {
+    const row = document.querySelector('[role="rowgroup"]');
+    const cell = [...(row?.children ?? [])].find(
+      (el) => (el.textContent ?? "").trim() === ${JSON.stringify(label)},
+    );
+    if (!cell) return null;
+    const rect = cell.getBoundingClientRect();
+    return JSON.stringify({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+  })()`;
+  const dueHeader = await waitFor(
+    "due header mounts",
+    () => centerOf(headerCenter("Due")),
+    (point) => point !== null,
+    { timeoutMs: 15_000, intervalMs: 250 },
+  );
+  const priorityHeader = await waitFor(
+    "priority header mounts",
+    () => centerOf(headerCenter("Priority")),
+    (point) => point !== null,
+    { timeoutMs: 15_000, intervalMs: 250 },
+  );
+  const dragBase = { button: "left", clickCount: 1 };
+  await api.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: dueHeader.x, y: dueHeader.y, ...dragBase });
+  await api.cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: dueHeader.x, y: dueHeader.y, ...dragBase });
+  for (const step of [0.33, 0.66, 1]) {
+    const x = dueHeader.x + (priorityHeader.x + 24 - dueHeader.x) * step;
+    await api.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y: dueHeader.y, ...dragBase });
+    await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 250))`);
+  }
+  const ghostSeen = await api.cdp.evaluate<boolean>(`(() => {
+    const ghost = [...document.querySelectorAll('div[aria-hidden="true"]')]
+      .find((el) => (el.textContent ?? "").trim() === "Due");
+    return Boolean(ghost && ghost.style.transform);
+  })()`);
+  check("column drag ghost follows the pointer", ghostSeen, "fixed ghost element");
+  const shotColumnDrag = await captureWindow(api.cdp, outColumnDrag, 2);
+  check("column drag capture written", shotColumnDrag.bytes > 10_000, outColumnDrag);
+  console.log(`wrote ${shotColumnDrag.path} (${shotColumnDrag.bytes} B)`);
+  await api.cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: priorityHeader.x + 24, y: dueHeader.y, ...dragBase });
+  const afterColumnDrag = await waitFor(
+    "column drag commits the new order",
+    () => basesState(createdPath!),
+    (state) =>
+      (state.columns ?? []).map((c) => c.id).join("|") ===
+      "description|status|due|priority|file.name",
+    { timeoutMs: 15_000, intervalMs: 250 },
+  );
+  equal(
+    "columns after header drag",
+    (afterColumnDrag.columns ?? []).map((c) => c.id),
+    ["description", "status", "due", "priority", "file.name"],
+  );
+  const afterDragBytes = createdBytes();
+  check(
+    "committed order lands in the base file",
+    afterDragBytes.indexOf("- due") < afterDragBytes.indexOf("- priority"),
+    afterDragBytes,
+  );
+
+  // Picker grip drag: move Status below Due; table columns follow.
+  await clickByMatch("properties toolbar button (reorder)", `text === "Properties"`);
+  const gripCenter = await waitFor(
+    "status grip mounts",
+    () =>
+      centerOf(`(() => {
+        const grip = document.querySelector('button[aria-label="Reorder Status"]');
+        if (!grip) return null;
+        const rect = grip.getBoundingClientRect();
+        return JSON.stringify({ x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+      })()`),
+    (point) => point !== null,
+    { timeoutMs: 15_000, intervalMs: 250 },
+  );
+  const dueRowCenter = await waitFor(
+    "due picker row mounts",
+    () =>
+      centerOf(`(() => {
+        const scope = document.querySelector('[data-slot="popover-content"]');
+        const row = [...(scope?.querySelectorAll('[role="option"]') ?? [])]
+          .find((e) => (e.textContent ?? "").trim() === "Due");
+        if (!row) return null;
+        const rect = row.getBoundingClientRect();
+        return JSON.stringify({ x: rect.x + rect.width / 2, y: rect.y + rect.height + 12 });
+      })()`),
+    (point) => point !== null,
+    { timeoutMs: 15_000, intervalMs: 250 },
+  );
+  await api.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: gripCenter.x, y: gripCenter.y, ...dragBase });
+  await api.cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x: gripCenter.x, y: gripCenter.y, ...dragBase });
+  for (const step of [0.4, 0.7, 1]) {
+    const y = gripCenter.y + (dueRowCenter.y - gripCenter.y) * step;
+    await api.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: gripCenter.x, y, ...dragBase });
+    await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 300))`);
+  }
+  await api.cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: gripCenter.x, y: dueRowCenter.y, ...dragBase });
+  await waitFor(
+    "picker reorder reflects in columns",
+    () => basesState(createdPath!),
+    (state) => {
+      const ids = (state.columns ?? []).map((c) => c.id);
+      return ids.indexOf("status") > ids.indexOf("due");
+    },
+    { timeoutMs: 15_000, intervalMs: 250 },
+  );
+  check("picker grip drag moved Status below Due in the table", true, "bases_state columns");
   await pressKey("Escape", "Escape", 27);
   await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 400))`);
 
