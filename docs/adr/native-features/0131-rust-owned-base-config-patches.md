@@ -1,4 +1,4 @@
-# ADR-115: Rust-owned typed config patches for base views
+# ADR-0131: Rust-owned typed config patches for base views
 
 **Decision (TL;DR):** Every toolbar edit to a base view is applied as a typed config patch by the native config engine. The renderer never writes base YAML.
 

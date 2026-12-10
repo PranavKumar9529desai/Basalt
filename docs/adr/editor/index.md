@@ -12,6 +12,6 @@
 | [0104](0104-markdown-rendering.md) | One CM renderer + inline-only table renderer; DOMPurify at the render sink, `widget://` sandboxed HTML, lazy Mermaid/KaTeX |
 | [0105](0105-paste-handling.md) | Host clipboard read, pure Rust four-lane conversion, advisory provenance, plain-text-first one-undo contract, Turndown deleted |
 | [0120](0120-two-tier-live-preview-and-fold-floor.md) | Two-tier Live Preview (`ViewPlugin` inline + `StateField` blocks), bounded query row windows, O(1) foldability probe, native primary caret |
-| [0121](0121-note-open-paint-isolation-and-state-cache.md) | Post-paint dock/stats deferral, 3-doc hot state LRU + 20-entry history ring, 64 KB body cache cap, single-pass tab restore |
 | [0122](0122-cached-preview-decorations.md) | Cached inline/block decoration sets mapped through edits; rebuild on real tree/style/viewport/coverage invalidation; amends 0120's per-keystroke lookahead |
 | [0123](0123-viewport-bounded-syntax-parse.md) | Keystroke parse stops just inside the viewport; measure phase advances it; native single Lezer grammar retained; supersedes the #159 deferral |
+| [0133](0133-note-open-paint-isolation-and-state-cache.md) | Post-paint dock/stats deferral, 3-doc hot state LRU + 20-entry history ring, 64 KB body cache cap, single-pass tab restore |

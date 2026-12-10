@@ -14,3 +14,4 @@
 | [0115](0115-glyph-registry.md) | One in-repo glyph registry, semantic names in command metadata, no vendor icon imports |
 | [0119](0119-single-source-core-seam.md) | Rust `export_bindings` owns `CoreEndpoints` (`snake_case`, `deny_unknown_fields`); no `host_compat` or split core/host commands |
 | [0129](0129-vault-entry-capabilities.md) | Single vault format capability table, `Vault` candidate/composite-revision seam, and plugin extension sync |
+| [0130](0130-desktop-runtime-migration-electron-napi.md) | Desktop runtime migration from Tauri CEF/WebKitGTK to Electron + Node-API (napi-rs) |

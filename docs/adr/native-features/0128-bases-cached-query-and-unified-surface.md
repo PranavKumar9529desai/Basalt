@@ -28,7 +28,7 @@ Basalt's initial Bases implementation combined three shallow seams that degraded
 
 3. **Unified Base surface, Card view default, and declarative layout/picker seams:**
    - Default all newly created `.base` files and virtual `folder://` views to `cards` ("Card view"), keeping `folder base` as a thin source adapter preserving `ADR-0121` (`WorkspaceDb` persistence) and `ADR-0124` (pointer DnD, breadcrumbs, subfolders) while unifying toolbar controls (View Switcher → `Configure view`, `All views`/`This view` nested Filter builder, Properties picker with `Add formula`/`Hide all`, full-width Search bar below the toolbar).
-   - Extend `BaseConfigPatch` (`ADR-115`) to cover global filters, layout type switching, `view.data` options, formulas, property config, and view duplication/reordering, returning the updated initial window in the same IPC round-trip.
+   - Extend `BaseConfigPatch` (`ADR-0131`) to cover global filters, layout type switching, `view.data` options, formulas, property config, and view duplication/reordering, returning the updated initial window in the same IPC round-trip.
    - Register layouts (`cards`, `table`, `list`, and Phase 2 `kanban`) via declarative `base layout definition` adapters (`getViewOptions()` + renderer), and keep `(source, thisPath, saveTarget)` on the Base module interface so Markdown embeds (`![[...base]]` / ```` ```base ````) plug in cleanly in Phase 2.
    - Fix `collisionPadding` and bounded height defaults in `packages/ui` positioning primitives and introduce one shared `searchable picker` module used across all Base menus and workspace pickers.
 
