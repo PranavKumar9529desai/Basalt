@@ -186,6 +186,74 @@ if (openedSettings) {
   }
 }
 
+// ScrollArea: the settings content column renders inside the ScrollArea
+// adapter, so opening settings through the catalog exercises its viewport in
+// the real app. Viewport-ref and scrollbar-part semantics ride on the jsdom
+// interface tests in packages/ui; this case asserts the surface opens with a
+// section mounted and closes again.
+let openedSettingsScrollArea = false;
+try {
+  await api.call("command_execute", { id: "app:open-settings" });
+  openedSettingsScrollArea = true;
+  const opened = await waitFor(
+    "settings reported open for the ScrollArea case",
+    () => api.call<UiStatePayload>("ui_state"),
+    (state) => state.settings.open === true,
+    { timeoutMs: 5_000 },
+  );
+  check(
+    "ui_state reports settings open with a section (ScrollArea surface)",
+    opened.settings.open === true && typeof opened.settings.section === "string",
+    JSON.stringify(opened.settings),
+  );
+} catch (error) {
+  check(
+    "ScrollArea settings case completed",
+    false,
+    error instanceof Error ? error.message : String(error),
+  );
+} finally {
+  if (openedSettingsScrollArea) {
+    for (const type of ["keyDown", "keyUp"]) {
+      await api.cdp
+        .send("Input.dispatchKeyEvent", {
+          type,
+          key: "Escape",
+          code: "Escape",
+          windowsVirtualKeyCode: 27,
+        })
+        .catch(() => undefined);
+    }
+  }
+}
+
+if (openedSettingsScrollArea) {
+  try {
+    const closed = await waitFor(
+      "settings reported closed after the ScrollArea case",
+      () => api.call<UiStatePayload>("ui_state"),
+      (state) => state.settings.open === false,
+      { timeoutMs: 5_000 },
+    );
+    check(
+      "ui_state reports settings closed again (ScrollArea surface)",
+      closed.settings.open === false,
+      JSON.stringify(closed.settings),
+    );
+  } catch (error) {
+    check(
+      "ScrollArea settings close reported by ui_state",
+      false,
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+}
+
+// Calendar (right dock) has no catalog tool that opens the dock view or
+// presses a day by name, so its keyboard/pointer selection semantics ride on
+// the jsdom interface tests for the Calendar adapter in packages/ui, and its
+// visuals on the settings/calendar screenshots taken alongside this smoke.
+
 // Accordion (graph controls), slider keyboard, and tabs (assets, calendar)
 // have no honest catalog path today: their semantics ride on the jsdom
 // interface tests in packages/ui, and their visuals on screenshots.
