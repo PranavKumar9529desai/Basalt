@@ -4,7 +4,7 @@
  * Agents use this instead of writing CDP: exit 0 usable, 1 tool failure, 2 env not ready.
  */
 import path from "node:path";
-import { connect, type Cdp } from "./cdp";
+import { connect, DEFAULT_PORT, type Cdp } from "./cdp";
 import { arg, flag, positionals } from "./args";
 import { findActiveRuntime } from "./runtime";
 import {
@@ -14,7 +14,7 @@ import {
   resolveAgentPort,
   waitForRegistry,
 } from "./session";
-import { resolveArtifactPath } from "./instance";
+import { agentPortResolutionLines, findWorktreeRoot, resolveArtifactPath } from "./instance";
 import { captureSurface, SCREENSHOT_SURFACES } from "./screenshot";
 import type { AgentToolSpec } from "../../apps/desktop/src/renderer/shared/agent/catalog";
 import {
@@ -41,6 +41,18 @@ async function doctor(): Promise<number> {
 
   lines.push(`port          ${cdpPort}`);
   const activeInstance = getActiveDevInstance(arg("instance"));
+  const envPortRaw = Number(process.env.BASALT_CDP_PORT);
+  lines.push(
+    ...agentPortResolutionLines({
+      port: cdpPort,
+      explicitPort: Number(arg("port")) || undefined,
+      envPort: Number.isFinite(envPortRaw) && envPortRaw > 0 ? envPortRaw : undefined,
+      marker: activeInstance,
+      worktree: findWorktreeRoot(),
+      explicitInstanceId: arg("instance") ?? process.env.BASALT_INSTANCE_ID,
+      defaultPort: DEFAULT_PORT,
+    }),
+  );
   if (activeInstance) {
     lines.push(`instance      ${activeInstance.id}`);
     lines.push(`mode          agent`);

@@ -4,7 +4,15 @@ import path from "node:path";
 import { spawn } from "node:child_process";
 import { arg, flag } from "./args";
 import { connect } from "./cdp";
-import { readRuntimeMarker, removeRuntimeMarker, type BasaltRuntimeMarker, isPidAlive } from "./runtime";
+import {
+  readRuntimeMarker,
+  removeRuntimeMarker,
+  type BasaltRuntimeMarker,
+  isPidAlive,
+  isRegistryReady,
+  resolveReadyTimeoutMs,
+  waitForInstanceReady,
+} from "./runtime";
 import { waitForRegistry } from "./session";
 import {
   copyVaultReflink,
@@ -14,6 +22,7 @@ import {
   getBaseDevRuntimeDir,
   getAvailablePort,
   getDevInstanceLogPath,
+  getDevInstanceMarkerPath,
   isPortAvailable,
   readDevInstanceMarker,
   removeDevInstanceMarker,
@@ -229,52 +238,14 @@ async function startDevInstance(): Promise<void> {
   const wrapperPid = child.pid!;
   child.unref();
 
-  // Wait for instance to become ready
-  console.log(`[agent:dev] Waiting for Vite (port ${vitePort}) and CDP (port ${cdpPort}) readiness...`);
-  const timeoutMs = 60_000;
-  const start = Date.now();
-  let cdpConnected = false;
-
-  while (Date.now() - start < timeoutMs) {
-    if (!isPidAlive(wrapperPid)) {
-      console.error(`[agent:dev] Dev launcher process exited prematurely.`);
-      printTail(logFile);
-      process.exit(1);
-    }
-
-    try {
-      const cdp = await connect({ port: cdpPort, waitMs: 500 });
-      try {
-        const reg = await waitForRegistry(cdp, 2000);
-        if (reg.state === "present") {
-          cdpConnected = true;
-          cdp.close();
-          break;
-        }
-      } finally {
-        cdp.close();
-      }
-    } catch {
-      // Keep waiting
-    }
-
-    await new Promise((r) => setTimeout(r, 500));
-  }
-
-  if (!cdpConnected) {
-    console.error(`[agent:dev] Timed out waiting for instance "${instanceId}" readiness.`);
-    printTail(logFile);
-    process.exit(1);
-  }
-
-  const runtimeMarker = readRuntimeMarker(userDataDir);
-  const electronPid = runtimeMarker?.pid;
-
+  // Register before the readiness wait so the instance is discoverable while
+  // it warms up (and still discoverable if readiness fails). The electron pid
+  // joins the marker once the runtime marker appears.
   const marker: DevInstanceMarker = {
     id: instanceId,
     pgid: -wrapperPid,
     wrapperPid,
-    electronPid,
+    electronPid: undefined,
     vitePid: undefined,
     cdpPort,
     vitePort,
@@ -285,8 +256,56 @@ async function startDevInstance(): Promise<void> {
     artifactDir,
     startedAt: new Date().toISOString(),
   };
-
   writeDevInstanceMarker(marker);
+  const markerPath = getDevInstanceMarkerPath(worktree, instanceId);
+
+  const timeoutMs = resolveReadyTimeoutMs(process.env.BASALT_AGENT_READY_TIMEOUT_MS);
+  console.log(
+    `[agent:dev] Waiting for instance "${instanceId}" registry readiness on CDP port ${cdpPort} ` +
+      `(budget ${Math.round(timeoutMs / 1000)}s; registered at ${markerPath})...`,
+  );
+
+  const refreshElectronPid = (): void => {
+    const electronPid = readRuntimeMarker(userDataDir)?.pid;
+    if (electronPid && electronPid !== marker.electronPid) {
+      marker.electronPid = electronPid;
+      writeDevInstanceMarker(marker);
+    }
+  };
+
+  const outcome = await waitForInstanceReady({
+    timeoutMs,
+    isAlive: () => isPidAlive(wrapperPid),
+    onPoll: refreshElectronPid,
+    probeReady: async () => {
+      const cdp = await connect({ port: cdpPort, waitMs: 500 });
+      try {
+        return isRegistryReady(await waitForRegistry(cdp, 2000));
+      } finally {
+        cdp.close();
+      }
+    },
+  });
+  refreshElectronPid();
+
+  if (outcome !== "ready") {
+    if (outcome === "exited") {
+      console.error(
+        `[agent:dev] Dev launcher for instance "${instanceId}" exited before readiness.`,
+      );
+    } else {
+      console.error(
+        `[agent:dev] Timed out after ${Math.round(timeoutMs / 1000)}s waiting for instance "${instanceId}" registry readiness ` +
+          `(override with BASALT_AGENT_READY_TIMEOUT_MS).`,
+      );
+    }
+    console.error(
+      `[agent:dev] Instance marker left in place at ${markerPath} so the half-started instance stays discoverable. ` +
+        `Recycle it with: bun run agent:dev --replace — or stop it with: bun run agent:stop -- --force`,
+    );
+    printTail(logFile);
+    process.exit(1);
+  }
 
   console.log(`\n[agent:dev] Dev instance "${instanceId}" ready!`);
   console.log(`  ID:          ${instanceId}`);

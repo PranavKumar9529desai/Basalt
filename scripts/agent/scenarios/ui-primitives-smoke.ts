@@ -669,6 +669,8 @@ try {
     (state) => state.open === true && (state.sample?.length ?? 0) > 0,
     { timeoutMs: 30_000 },
   );
+  // Bring to front before the settle wait: occluded windows throttle rAF, so the simulation never settles.
+  await api.cdp.send("Page.bringToFront").catch(() => undefined);
   await waitFor(
     "graph view placed for the menu case",
     () => api.call<GraphStatePayload>("graph_state", { sample: 1 }),

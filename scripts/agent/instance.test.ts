@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  agentPortResolutionLines,
   type DevInstanceMarker,
   getAvailablePort,
   getDevInstanceMarkerPath,
@@ -16,6 +17,11 @@ import {
   writeDevInstanceMarker,
   writePrivateConfig,
 } from "./instance";
+import {
+  isRegistryReady,
+  resolveReadyTimeoutMs,
+  waitForInstanceReady,
+} from "./runtime";
 
 describe("dev instance management", () => {
   let tempWorktree: string;
@@ -338,6 +344,170 @@ describe("dev instance management", () => {
     });
   });
 
+  describe("agent readiness helpers", () => {
+    it("defaults the readiness budget to 180s and honors the env override", () => {
+      expect(resolveReadyTimeoutMs(undefined)).toBe(180_000);
+      expect(resolveReadyTimeoutMs("45000")).toBe(45_000);
+      expect(resolveReadyTimeoutMs("5000")).toBe(5_000);
+    });
+
+    it("falls back to the default for invalid budgets", () => {
+      expect(resolveReadyTimeoutMs("not-a-number")).toBe(180_000);
+      expect(resolveReadyTimeoutMs("0")).toBe(180_000);
+      expect(resolveReadyTimeoutMs("-100")).toBe(180_000);
+      expect(resolveReadyTimeoutMs("")).toBe(180_000);
+    });
+
+    it("treats only a present registry as ready", () => {
+      expect(isRegistryReady({ state: "present" })).toBe(true);
+      expect(isRegistryReady({ state: "absent" })).toBe(false);
+      expect(isRegistryReady({ state: "error" })).toBe(false);
+    });
+
+    it("sees the instance marker already on disk at the first readiness probe", async () => {
+      const marker: DevInstanceMarker = {
+        id: "warming-inst",
+        pgid: -process.pid,
+        wrapperPid: process.pid,
+        cdpPort: 9290,
+        vitePort: 1490,
+        worktree: tempWorktree,
+        sourceVault: null,
+        vaultCopy: null,
+        runtimeDir: "/tmp/runtime",
+        artifactDir: "/tmp/artifacts",
+        startedAt: new Date().toISOString(),
+      };
+      // The launch path writes the marker before the readiness wait; the
+      // probe records whether the marker was already discoverable then.
+      writeDevInstanceMarker(marker);
+      const markerSeenAtProbe: boolean[] = [];
+      const outcome = await waitForInstanceReady({
+        timeoutMs: 5_000,
+        pollMs: 5,
+        isAlive: () => true,
+        probeReady: async () => {
+          markerSeenAtProbe.push(
+            readDevInstanceMarker(tempWorktree, "warming-inst") !== null,
+          );
+          return true;
+        },
+      });
+      expect(outcome).toBe("ready");
+      expect(markerSeenAtProbe).toEqual([true]);
+    });
+
+    it("reports timeout when readiness never arrives and exited when the launcher dies", async () => {
+      const timedOut = await waitForInstanceReady({
+        timeoutMs: 40,
+        pollMs: 5,
+        isAlive: () => true,
+        probeReady: async () => false,
+      });
+      expect(timedOut).toBe("timeout");
+
+      let probes = 0;
+      const exited = await waitForInstanceReady({
+        timeoutMs: 5_000,
+        pollMs: 5,
+        isAlive: () => false,
+        probeReady: async () => {
+          probes += 1;
+          return true;
+        },
+      });
+      expect(exited).toBe("exited");
+      expect(probes).toBe(0);
+    });
+  });
+
+  describe("agentPortResolutionLines (doctor source reporting)", () => {
+    const baseMarker: DevInstanceMarker = {
+      id: "doc-inst",
+      pgid: -4241,
+      wrapperPid: 4241,
+      electronPid: 4242,
+      cdpPort: 9244,
+      vitePort: 1444,
+      worktree: tempWorktree,
+      sourceVault: null,
+      vaultCopy: null,
+      runtimeDir: "/tmp/runtime",
+      artifactDir: "/tmp/artifacts",
+      startedAt: new Date().toISOString(),
+    };
+
+    it("names the marker instance with its port and electron pid", () => {
+      const lines = agentPortResolutionLines({
+        port: 9244,
+        marker: baseMarker,
+        worktree: tempWorktree,
+        defaultPort: 9222,
+      });
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain('marker instance "doc-inst"');
+      expect(lines[0]).toContain("port 9244");
+      expect(lines[0]).toContain("pid 4242");
+    });
+
+    it("falls back to the wrapper pid when no electron pid is known yet", () => {
+      const lines = agentPortResolutionLines({
+        port: 9244,
+        marker: { ...baseMarker, electronPid: undefined },
+        worktree: tempWorktree,
+        defaultPort: 9222,
+      });
+      expect(lines[0]).toContain("pid 4241");
+    });
+
+    it("reports the default-port fallback and the checked marker path when no marker resolves", () => {
+      const lines = agentPortResolutionLines({
+        port: 9222,
+        marker: null,
+        worktree: tempWorktree,
+        defaultPort: 9222,
+      });
+      expect(lines[0]).toContain("default port 9222 fallback");
+      expect(lines[0]).toContain("no marker instance resolved");
+      expect(lines[1]).toContain("checked");
+      expect(lines[1]).toContain(path.join(tempWorktree, ".basalt", "instances"));
+      expect(lines[1]).toContain("none resolved");
+    });
+
+    it("names the checked marker file for an explicit instance id", () => {
+      const lines = agentPortResolutionLines({
+        port: 9222,
+        marker: null,
+        worktree: tempWorktree,
+        explicitInstanceId: "missing-inst",
+        defaultPort: 9222,
+      });
+      expect(lines[1]).toContain(
+        getDevInstanceMarkerPath(tempWorktree, "missing-inst"),
+      );
+    });
+
+    it("reports explicit --port and env sources ahead of the marker", () => {
+      expect(
+        agentPortResolutionLines({
+          port: 9999,
+          explicitPort: 9999,
+          marker: baseMarker,
+          worktree: tempWorktree,
+          defaultPort: 9222,
+        })[0],
+      ).toContain("explicit --port 9999");
+      expect(
+        agentPortResolutionLines({
+          port: 9333,
+          envPort: 9333,
+          marker: baseMarker,
+          worktree: tempWorktree,
+          defaultPort: 9222,
+        })[0],
+      ).toContain("BASALT_CDP_PORT env (9333)");
+    });
+  });
   describe("resolveArtifactPath", () => {
     it("returns scoped path in artifactDir when an instance is active", () => {
       const marker: DevInstanceMarker = {
