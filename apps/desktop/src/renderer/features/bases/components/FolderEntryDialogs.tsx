@@ -108,6 +108,7 @@ export function FolderEntryDialogs({
               <Button
                 type="button"
                 variant="destructive"
+                data-agent-confirm={dialog.description}
                 onClick={onConfirmDelete}
               >
                 Delete

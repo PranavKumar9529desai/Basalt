@@ -7,13 +7,14 @@ import {
 } from "@workspace/ui/components/ui/dropdown-menu";
 
 export interface ViewActionsMenuProps {
+  viewName: string;
   deleteDisabled: boolean;
   onDuplicate: () => void;
   onDelete: () => void;
 }
 
 /** "⋮" actions menu for the view being configured (duplicate / delete). */
-export function ViewActionsMenu({ deleteDisabled, onDuplicate, onDelete }: ViewActionsMenuProps) {
+export function ViewActionsMenu({ viewName, deleteDisabled, onDuplicate, onDelete }: ViewActionsMenuProps) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -25,7 +26,12 @@ export function ViewActionsMenu({ deleteDisabled, onDuplicate, onDelete }: ViewA
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onClick={onDuplicate}>Duplicate view</DropdownMenuItem>
-        <DropdownMenuItem disabled={deleteDisabled} onClick={onDelete}>
+        <DropdownMenuItem
+          variant="destructive"
+          data-agent-confirm={`Deletes the "${viewName}" view`}
+          disabled={deleteDisabled}
+          onClick={onDelete}
+        >
           Delete view
         </DropdownMenuItem>
       </DropdownMenuContent>

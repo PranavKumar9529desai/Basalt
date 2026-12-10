@@ -187,6 +187,11 @@ export function FileRecoveryModal({
               : `Replaces “${selectedName}” with this version.`
           }
           confirmLabel="Restore"
+          confirmText={
+            selectedVersion?.reason === "deleted"
+              ? `Recreates "${selectedName}"`
+              : `Replaces "${selectedName}" with this earlier version`
+          }
           isLoading={isRestoring}
           onConfirm={async () => {
             const ok = await restoreSelected();

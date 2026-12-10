@@ -9,8 +9,8 @@ describe("Button", () => {
     const button = screen.getByRole("button", { name: "Save" });
     expect(button.getAttribute("data-slot")).toBe("button");
     expect(button.getAttribute("type")).toBe("button");
-    expect(button.className).toContain("bg-primary");
-    expect(button.className).toContain("text-primary-foreground");
+    expect(button.className).toContain("bg-[var(--sat-accent-primary)]");
+    expect(button.className).toContain("text-[var(--sat-text-inverse)]");
     expect(button.className).toContain("h-[30px]");
   });
 
@@ -73,7 +73,7 @@ describe("Button", () => {
     expect(link.getAttribute("href")).toBe("#details");
     expect(link.getAttribute("data-slot")).toBe("button");
     expect(link.getAttribute("type")).toBeNull();
-    expect(link.className).toContain("bg-primary");
+    expect(link.className).toContain("bg-[var(--sat-accent-primary)]");
     fireEvent.click(link);
     expect(onClick).toHaveBeenCalledTimes(1);
   });

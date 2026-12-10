@@ -217,7 +217,11 @@ export function EventFormDialog({
             </Button>
           )}
           {isEdit && (
-            <Button variant="destructive" onClick={onDelete}>
+            <Button
+              variant="destructive"
+              data-agent-confirm={`Deletes the event "${form.title.trim() || "Untitled event"}"`}
+              onClick={onDelete}
+            >
               Delete
             </Button>
           )}
