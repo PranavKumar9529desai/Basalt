@@ -191,8 +191,9 @@ export function ViewConfigPopover({
               <span className="truncate">{currentProp ? formatPropertyLabel(String(currentProp), result) : field.placeholder ?? "None"}</span>
               <Icon name="chevron-down" size={12} className="shrink-0" />
             </PopoverTrigger>
-            <PopoverContent align="end" className="p-1.5">
+            <PopoverContent align="end" className="p-0">
               <SearchablePicker
+                className="py-1.5"
                 options={[{ id: "", label: "None" }, ...catalogPickerOptions(result)]}
                 selectedId={String(currentProp)}
                 searchPlaceholder="Find property…"
@@ -253,9 +254,10 @@ export function ViewConfigPopover({
         <span className="max-w-36 truncate">{currentView}</span>
         <Icon name="chevron-down" size={12} />
       </PopoverTrigger>
-      <PopoverContent align="start" className="p-1.5">
+      <PopoverContent align="start" className="p-0">
         {mode === "list" && (
           <SearchablePicker
+            className="py-1.5"
             options={views.map((viewName) => ({
               id: viewName,
               label: viewName,
@@ -447,8 +449,9 @@ export function ViewConfigPopover({
                   </span>
                   <Icon name="chevron-down" size={12} className="shrink-0" />
                 </PopoverTrigger>
-                <PopoverContent align="end" className="p-1.5">
+                <PopoverContent align="end" className="p-0">
                   <SearchablePicker
+                    className="py-1.5"
                     options={BASE_LAYOUT_DEFINITIONS.map((def) => ({
                       id: def.id,
                       label: def.label,

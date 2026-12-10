@@ -222,8 +222,9 @@ function FilterGroupEditor({
                   </Button>
                 }
               />
-              <PopoverContent align="start" className="p-1.5">
+              <PopoverContent align="start" className="p-0">
                 <SearchablePicker
+                  className="py-1.5"
                   options={catalogPickerOptions(result)}
                   selectedId={node.property}
                   searchPlaceholder="Property…"

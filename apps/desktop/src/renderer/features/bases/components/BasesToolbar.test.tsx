@@ -206,7 +206,7 @@ describe("BasesToolbar unified controls", () => {
     expect(patch).not.toHaveBeenCalledWith(expect.objectContaining({ properties: expect.anything() }));
   });
 
-  it("makes a newly chosen sort property primary and toggles existing direction", async () => {
+  it("appends a newly chosen sort property after existing sorts and toggles existing direction", async () => {
     const patch = vi.fn(async () => {});
     renderToolbar(patch, {
       view_state: {
@@ -223,8 +223,8 @@ describe("BasesToolbar unified controls", () => {
 
     expect(patch).toHaveBeenCalledWith({
       sort: [
-        { property: "status", direction: "asc" },
         { property: "file.name", direction: "asc" },
+        { property: "status", direction: "asc" },
       ],
     });
   });

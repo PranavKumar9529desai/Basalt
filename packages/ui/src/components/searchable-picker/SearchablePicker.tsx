@@ -51,6 +51,7 @@ export function SearchablePicker({
   activeLabel,
   inactiveLabel,
   onReorderActive,
+  beforeList,
   onDrillDown,
   footerActions,
   emptyMessage = "No matching items",
@@ -441,6 +442,8 @@ export function SearchablePicker({
           />
         </div>
       )}
+
+      {beforeList}
 
       <div
         ref={listRef}
