@@ -9,7 +9,6 @@ import { cn } from "@workspace/ui/lib/utils";
 import type { PropertyMutationOp } from "../lib/commands";
 import {
   formatCell,
-  isMutableProperty,
   listItemsFromCell,
   parsePropertyInput,
   resolvePropertyType,
@@ -63,7 +62,7 @@ export function PropertyCell({
   className,
 }: PropertyCellProps) {
   const canEdit =
-    (editable ?? (isMutableProperty(column.id) && isEditableNotePath(rowPath) && !isFolder)) &&
+    (editable ?? (column.editable && isEditableNotePath(rowPath) && !isFolder)) &&
     Boolean(onMutate);
   const propType = resolvePropertyType(column.kind, value);
   const [draft, setDraft] = useState("");

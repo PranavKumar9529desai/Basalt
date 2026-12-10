@@ -12,4 +12,8 @@ id: string,
 /**
  * Human-facing label, honoring `displayName` when configured.
  */
-name: string, kind: ColumnKind, };
+name: string, kind: ColumnKind, 
+/**
+ * Catalog editability: whether cell editors may mutate this property.
+ */
+editable: boolean, };

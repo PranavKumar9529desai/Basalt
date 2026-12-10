@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { stemOf } from "@workspace/utils";
 import { Button } from "@workspace/ui/components/ui/button";
 import type { PropertyEdit } from "../hooks/usePropertyEditor";
-import { formatCell, isMutableProperty } from "../lib/formatCell";
+import { formatCell } from "../lib/formatCell";
 import { identityTitle, pathFromRowId, rowKey } from "../lib/rowIdentity";
 import type { BaseCellValue, BaseGroup, BaseRow, BaseResult } from "../types";
 import { useNoteActions } from "../hooks/useNoteActions";
@@ -27,6 +27,7 @@ export function resolveGroupDrop(
   groupByProp: string | null,
   rowId: string,
   groupValue: BaseCellValue | null,
+  editable = true,
 ): GroupDropAction | null {
   if (!groupByProp) return null;
   const path = pathFromRowId(rowId);
@@ -43,7 +44,7 @@ export function resolveGroupDrop(
           folderValue: groupValue ? formatCell(groupValue) : "",
         };
   }
-  if (!isMutableProperty(groupByProp)) return null;
+  if (!editable) return null;
   const isEmptyGroup =
     !groupValue ||
     groupValue.type === "null" ||

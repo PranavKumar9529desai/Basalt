@@ -35,26 +35,6 @@ export function formatCell(value: BaseCellValue | undefined): string {
   }
 }
 
-const TASK_INTERNAL_PROPERTIES: ReadonlySet<string> = new Set([
-  "line",
-  "path",
-  "task",
-  "annotated",
-  "outlinks",
-  "section",
-  "id",
-  "dependsOn",
-]);
-
-/** Whether a property column can be mutated by the Rust base property mutator. */
-export function isMutableProperty(propertyId: string): boolean {
-  if (TASK_INTERNAL_PROPERTIES.has(propertyId)) return false;
-  return (
-    propertyId === "file.tags" ||
-    (!propertyId.startsWith("file.") && !propertyId.startsWith("formula."))
-  );
-}
-
 /** Resolve the logical `PropertyTypeId` from a cell value and column kind. */
 export function resolvePropertyType(
   columnKind: BaseColumn["kind"],

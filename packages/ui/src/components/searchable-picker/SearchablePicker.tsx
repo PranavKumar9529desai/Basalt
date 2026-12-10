@@ -224,9 +224,7 @@ export function SearchablePicker({
       ghost.removeAttribute("data-reflow-key");
       ghost.setAttribute("aria-hidden", "true");
       for (const el of ghost.querySelectorAll("[id]")) el.removeAttribute("id");
-      for (const el of ghost.querySelectorAll("button, a, input, select, textarea, [tabindex]")) {
-        el.setAttribute("tabindex", "-1");
-      }
+      ghost.setAttribute("inert", "");
       ghost.style.position = "fixed";
       ghost.style.left = `${rect.left}px`;
       ghost.style.top = `${rect.top}px`;

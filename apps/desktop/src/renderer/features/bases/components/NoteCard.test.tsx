@@ -41,8 +41,8 @@ vi.mock("@workspace/platform", async (importOriginal) => {
 });
 
 const BASE_COLUMNS: BaseResult["columns"] = [
-  { id: "file.name", name: "File name", kind: "text" },
-  { id: "file.mtime", name: "Modified", kind: "date" },
+  { id: "file.name", name: "File name", kind: "text", editable: false },
+  { id: "file.mtime", name: "Modified", kind: "date", editable: false },
 ];
 
 function makeRow(
@@ -226,10 +226,10 @@ describe("NoteCard", () => {
 
     const columns: BaseResult["columns"] = [
       ...BASE_COLUMNS,
-      { id: "cover", name: "Cover", kind: "text" },
-      { id: "status", name: "Status", kind: "text" },
-      { id: "priority", name: "Priority", kind: "text" },
-      { id: "owner", name: "Owner", kind: "text" },
+      { id: "cover", name: "Cover", kind: "text", editable: true },
+      { id: "status", name: "Status", kind: "text", editable: true },
+      { id: "priority", name: "Priority", kind: "text", editable: true },
+      { id: "owner", name: "Owner", kind: "text", editable: true },
     ];
     const row = makeRow("notes/meta.md", "Meta Note", {
       "file.mtime": { type: "datetime", value: "2026-06-01T10:30:00Z" },
@@ -380,7 +380,7 @@ describe("NoteCard", () => {
     });
     const columns: BaseResult["columns"] = [
       ...BASE_COLUMNS,
-      { id: "status", name: "Status", kind: "text" },
+      { id: "status", name: "Status", kind: "text", editable: true },
     ];
 
     render(

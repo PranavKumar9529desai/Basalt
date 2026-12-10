@@ -24,8 +24,8 @@ function mockEditor(rows: BaseRow[]) {
 describe("TableBody column alignment and interactions", () => {
   it("gives the header and a data row identical grid geometry", () => {
     const columns: BaseResult["columns"] = [
-      { id: "file.name", name: "File name", kind: "text" },
-      { id: "created_at", name: "created_at", kind: "date" },
+      { id: "file.name", name: "File name", kind: "text", editable: false },
+      { id: "created_at", name: "created_at", kind: "date", editable: true },
     ];
     const virtualizer = {
       getVirtualItems: () => [{ index: 0, size: 28, start: 0, key: 0 }],
@@ -52,8 +52,8 @@ describe("TableBody column alignment and interactions", () => {
     const onOpenPath = vi.fn();
     const onSortColumn = vi.fn();
     const columns: BaseResult["columns"] = [
-      { id: "file.name", name: "File name", kind: "text" },
-      { id: "status", name: "Status", kind: "text" },
+      { id: "file.name", name: "File name", kind: "text", editable: false },
+      { id: "status", name: "Status", kind: "text", editable: true },
     ];
     const row: BaseRow = {
       path: "notes/alpha.md",
@@ -90,9 +90,9 @@ describe("TableBody column alignment and interactions", () => {
 
   it("toggles checkbox cells and commits inline text edits via the editor", async () => {
     const columns: BaseResult["columns"] = [
-      { id: "file.name", name: "File name", kind: "text" },
-      { id: "done", name: "Done", kind: "bool" },
-      { id: "status", name: "Status", kind: "text" },
+      { id: "file.name", name: "File name", kind: "text", editable: false },
+      { id: "done", name: "Done", kind: "bool", editable: true },
+      { id: "status", name: "Status", kind: "text", editable: true },
     ];
     const row: BaseRow = {
       path: "notes/task.md",
@@ -148,8 +148,8 @@ describe("TableBody column alignment and interactions", () => {
 
     try {
       const columns: BaseResult["columns"] = [
-        { id: "file.name", name: "File name", kind: "text" },
-        { id: "status", name: "Status", kind: "text" },
+        { id: "file.name", name: "File name", kind: "text", editable: false },
+        { id: "status", name: "Status", kind: "text", editable: true },
       ];
       const rows: BaseRow[] = [
         {
@@ -214,8 +214,8 @@ describe("TableBody column alignment and interactions", () => {
   it("drops a row on a group header by typed value, not group identity", () => {
     const onDropToGroup = vi.fn();
     const columns: BaseResult["columns"] = [
-      { id: "file.name", name: "File name", kind: "text" },
-      { id: "status", name: "Status", kind: "text" },
+      { id: "file.name", name: "File name", kind: "text", editable: false },
+      { id: "status", name: "Status", kind: "text", editable: true },
     ];
     const row: BaseRow = {
       path: "notes/a.md",
@@ -287,8 +287,8 @@ describe("TableBody column alignment and interactions", () => {
 
   it("opens a closed canonical picker for task-row status instead of a text input", async () => {
     const columns: BaseResult["columns"] = [
-      { id: "file.name", name: "File name", kind: "text" },
-      { id: "status", name: "Status", kind: "text" },
+      { id: "file.name", name: "File name", kind: "text", editable: false },
+      { id: "status", name: "Status", kind: "text", editable: true },
     ];
     const row: BaseRow = {
       path: "notes/t.md",
@@ -340,8 +340,8 @@ describe("TableBody column alignment and interactions", () => {
 
   it("keeps free-text entry with datalist options for file-row status", () => {
     const columns: BaseResult["columns"] = [
-      { id: "file.name", name: "File name", kind: "text" },
-      { id: "status", name: "Status", kind: "text" },
+      { id: "file.name", name: "File name", kind: "text", editable: false },
+      { id: "status", name: "Status", kind: "text", editable: true },
     ];
     const rows: BaseRow[] = [
       {
@@ -399,8 +399,8 @@ describe("TableBody column alignment and interactions", () => {
 
   it("offers no editor for task-internal columns", () => {
     const columns: BaseResult["columns"] = [
-      { id: "file.name", name: "File name", kind: "text" },
-      { id: "section", name: "Section", kind: "text" },
+      { id: "file.name", name: "File name", kind: "text", editable: false },
+      { id: "section", name: "Section", kind: "text", editable: false },
     ];
     const row: BaseRow = {
       path: "notes/t.md",
@@ -443,8 +443,8 @@ describe("TableBody column alignment and interactions", () => {
 
     try {
         const columns: BaseResult["columns"] = [
-        { id: "file.name", name: "File name", kind: "text" },
-        { id: "status", name: "Status", kind: "text" },
+        { id: "file.name", name: "File name", kind: "text", editable: false },
+        { id: "status", name: "Status", kind: "text", editable: true },
       ];
       const rows: BaseRow[] = [
         {
@@ -527,8 +527,8 @@ describe("TableBody column alignment and interactions", () => {
 
     try {
         const columns: BaseResult["columns"] = [
-        { id: "file.name", name: "File name", kind: "text" },
-        { id: "status", name: "Status", kind: "text" },
+        { id: "file.name", name: "File name", kind: "text", editable: false },
+        { id: "status", name: "Status", kind: "text", editable: true },
       ];
       const rows: BaseRow[] = [
         {

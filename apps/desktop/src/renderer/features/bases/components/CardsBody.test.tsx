@@ -47,8 +47,8 @@ vi.mock("@workspace/platform", async (importOriginal) => {
 const noRefresh = async () => undefined;
 
 const COLUMNS: BaseResult["columns"] = [
-  { id: "file.name", name: "File name", kind: "text" },
-  { id: "file.mtime", name: "Modified", kind: "date" },
+  { id: "file.name", name: "File name", kind: "text", editable: false },
+  { id: "file.mtime", name: "Modified", kind: "date", editable: false },
 ];
 
 function mockCardRect(el: HTMLElement, left: number, top = 16) {
@@ -1083,7 +1083,7 @@ describe("CardsBody", () => {
     const options = vi.fn(() => ({ editorKind: "text" as const, freeText: true, values: [] }));
     const columns: BaseResult["columns"] = [
       ...COLUMNS,
-      { id: "status", name: "Status", kind: "text" },
+      { id: "status", name: "Status", kind: "text", editable: true },
     ];
     const rows = [
       makeRow("notes/a.md", "a", { status: { type: "text", value: "draft" } }),

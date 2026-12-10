@@ -17,7 +17,6 @@ import {
   recordUndoEntries,
   reloadAffectedOpenTabs,
 } from "../lib/propertyMutator";
-import { isMutableProperty } from "../lib/formatCell";
 import { pathFromRowId, rowKey } from "../lib/rowIdentity";
 import {
   deriveValueOptions,
@@ -30,6 +29,8 @@ import type { BaseCellValue, BaseRow } from "../types";
 export interface UsePropertyEditorOptions {
   containerRef?: RefObject<HTMLElement | null>;
   rows?: readonly BaseRow[];
+  /** Catalog-editable property ids; when present, edits outside this set are refused. */
+  editablePropertyIds?: ReadonlySet<string>;
   onRefresh?: () => Promise<void>;
   onNotice?: (message: string | null) => void;
 }
@@ -125,6 +126,7 @@ function editToOp(edit: PropertyEdit): PropertyMutationOp {
 export function usePropertyEditor({
   containerRef,
   rows,
+  editablePropertyIds,
   onRefresh,
   onNotice,
 }: UsePropertyEditorOptions = {}): PropertyEditorActions {
@@ -133,6 +135,8 @@ export function usePropertyEditor({
   const redoStackRef = useRef<PropertyUndoPayload[][]>([]);
   const latestRowsRef = useRef<readonly BaseRow[] | undefined>(rows);
   latestRowsRef.current = rows;
+  const latestEditableRef = useRef<ReadonlySet<string> | undefined>(editablePropertyIds);
+  latestEditableRef.current = editablePropertyIds;
   const optionsCacheRef = useRef<{
     rows: readonly BaseRow[] | undefined;
     cache: Map<string, ValueOptions>;
@@ -210,7 +214,8 @@ export function usePropertyEditor({
         mutation: NotePropertyMutation;
       }> = [];
       const rowsSnapshot = latestRowsRef.current;
-      const readOnly = !isMutableProperty(propertyId);
+      const editableIds = latestEditableRef.current;
+      const readOnly = editableIds ? !editableIds.has(propertyId) : false;
 
       const seenKeys = new Set<string>();
       for (const { rowKey: key, edit } of requestedEdits) {

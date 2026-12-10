@@ -25,8 +25,8 @@ beforeEach(() => {
   autocompleteTagsMock.mockReset();
 });
 
-const DUE_COLUMN: BaseColumn = { id: "due", name: "Due", kind: "date" };
-const TAGS_COLUMN: BaseColumn = { id: "file.tags", name: "Tags", kind: "list" };
+const DUE_COLUMN: BaseColumn = { id: "due", name: "Due", kind: "date", editable: true };
+const TAGS_COLUMN: BaseColumn = { id: "file.tags", name: "Tags", kind: "list", editable: true };
 
 function renderEditing(
   column: BaseColumn,
@@ -116,7 +116,7 @@ describe("PropertyCell due-date presets", () => {
 
   it("offers no presets for a non-task date property", async () => {
     renderEditing(
-      { id: "publish", name: "Publish", kind: "date" },
+      { id: "publish", name: "Publish", kind: "date", editable: true },
       { cells: { publish: { type: "date", value: "2026-01-10" } } },
     );
     expect(screen.queryByRole("button", { name: "Today" })).toBeNull();
@@ -216,7 +216,7 @@ describe("PropertyCell vault tag suggestions", () => {
 });
 
 describe("PropertyCell select Tab", () => {
-  const STATUS_COLUMN: BaseColumn = { id: "status", name: "Status", kind: "text" };
+  const STATUS_COLUMN: BaseColumn = { id: "status", name: "Status", kind: "text", editable: true };
   const selectOptions: PropertyCellProps["valueOptions"] = {
     editorKind: "select",
     freeText: false,

@@ -5,7 +5,7 @@ import { Button, UnstyledButton } from "@workspace/ui/components/ui/button";
 import { basenameWithoutMd } from "@workspace/ui";
 import { getViewServices, viewRegistry } from "@workspace/views";
 import type { PropertyMutationOp } from "../lib/commands";
-import { formatCell, isMutableProperty } from "../lib/formatCell";
+import { formatCell } from "../lib/formatCell";
 import { identityTitle, rowKey } from "../lib/rowIdentity";
 import { isEditableNotePath } from "../lib/table";
 import type { PropertyEditorActions, PropertyEdit } from "../hooks/usePropertyEditor";
@@ -94,7 +94,7 @@ export function NoteCard({
     )
     .filter((column) => {
       const hasVal = formatCell(row.cells[column.id]) !== "";
-      return hasVal || (Boolean(editor) && isMutableProperty(column.id) && isEditableNotePath(row.path));
+      return hasVal || (Boolean(editor) && column.editable && isEditableNotePath(row.path));
     })
     .slice(0, 2);
 

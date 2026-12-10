@@ -19,7 +19,7 @@ function fixture(overrides: Partial<BaseResult> = {}): BaseResult {
     view_data: {},
     source: "files",
     views: ["Default view", "Table view"],
-    columns: [{ id: "file.name", name: "File name", kind: "text" }],
+    columns: [{ id: "file.name", name: "File name", kind: "text", editable: false }],
     properties: [
       { id: "file.name", label: "File name", kind: "text", group: "file", icon: "file-text", editable: false, identity: true, origin: "builtin" },
       { id: "status", label: "Status", kind: "text", group: "frontmatter", icon: "type", editable: true, identity: false, origin: "frontmatter" },
@@ -160,8 +160,8 @@ describe("BasesToolbar unified controls", () => {
     const patch = vi.fn(async () => {});
     renderToolbar(patch, {
       columns: [
-        { id: "file.name", name: "File name", kind: "text" },
-        { id: "status", name: "Status", kind: "text" },
+        { id: "file.name", name: "File name", kind: "text", editable: false },
+        { id: "status", name: "Status", kind: "text", editable: true },
       ],
     });
 
@@ -175,8 +175,8 @@ describe("BasesToolbar unified controls", () => {
     const patch = vi.fn(async () => {});
     renderToolbar(patch, {
       columns: [
-        { id: "file.name", name: "File name", kind: "text" },
-        { id: "status", name: "State", kind: "text" },
+        { id: "file.name", name: "File name", kind: "text", editable: false },
+        { id: "status", name: "State", kind: "text", editable: true },
       ],
       properties: [
         { id: "file.name", label: "File name", kind: "text", group: "file", icon: "file-text", editable: false, identity: true, origin: "builtin" },
@@ -191,14 +191,19 @@ describe("BasesToolbar unified controls", () => {
     // Blur (via a Summary click) with no edit: no displayName write at all.
     fireEvent.click(screen.getByText("Sum"));
     fireEvent.blur(input);
-    expect(patch).not.toHaveBeenCalledWith(
-      expect.objectContaining({
-        properties: expect.objectContaining({
-          status: { displayName: null },
-        }),
-      }),
-    );
+    expect(patch).not.toHaveBeenCalledWith(expect.objectContaining({ properties: expect.anything() }));
     expect(patch).toHaveBeenCalledWith({ summaries: { status: "Sum" } });
+
+    // Clearing the field is the intentional removal: writes null once.
+    fireEvent.change(input, { target: { value: "" } });
+    fireEvent.blur(input);
+    expect(patch).toHaveBeenCalledWith({
+      properties: { status: { displayName: null } },
+    });
+    // And a second unchanged blur does not rewrite it.
+    patch.mockClear();
+    fireEvent.blur(input);
+    expect(patch).not.toHaveBeenCalledWith(expect.objectContaining({ properties: expect.anything() }));
   });
 
   it("makes a newly chosen sort property primary and toggles existing direction", async () => {
@@ -348,7 +353,7 @@ describe("BasesToolbar folder:// integration", () => {
   it("shows folder auto-suggestions in Filter value input and commits on click", async () => {
     const patch = vi.fn(async () => {});
     renderToolbar(patch, {
-      columns: [{ id: "file.folder", name: "folder", kind: "text" }],
+      columns: [{ id: "file.folder", name: "folder", kind: "text", editable: false }],
       properties: [
         { id: "file.folder", label: "Folder", kind: "text", group: "file", icon: "folder", editable: false, identity: false, origin: "builtin" },
         { id: "file.name", label: "File name", kind: "text", group: "file", icon: "file-text", editable: false, identity: true, origin: "builtin" },

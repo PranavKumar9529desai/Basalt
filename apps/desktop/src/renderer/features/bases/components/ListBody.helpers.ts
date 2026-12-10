@@ -10,19 +10,19 @@ export const LIST_ACTION_COL_WIDTH = "36px";
 const DEFAULT_TITLE_COLUMN: BaseColumn = {
   id: "file.name",
   name: "Title",
-  kind: "text",
+  kind: "text", editable: false,
 };
 
 const DEFAULT_MODIFIED_COLUMN: BaseColumn = {
   id: "file.mtime",
   name: "Date modified",
-  kind: "date",
+  kind: "date", editable: false,
 };
 
 const DEFAULT_CREATED_COLUMN: BaseColumn = {
   id: "file.ctime",
   name: "Date created",
-  kind: "date",
+  kind: "date", editable: false,
 };
 
 function normalizeColumnLabel(column: BaseColumn): BaseColumn {
@@ -52,7 +52,7 @@ export function resolveListColumns(
     const byId = new Map(columns.map((column) => [column.id, column]));
     const titleColumn =
       byId.get(identityProperty) ??
-      ({ id: identityProperty, name: "Task", kind: "text" } as BaseColumn);
+      ({ id: identityProperty, name: "Task", kind: "text", editable: true } as BaseColumn);
     const extraColumns = columns.filter((column) => column.id !== identityProperty);
     return [titleColumn, ...extraColumns];
   }

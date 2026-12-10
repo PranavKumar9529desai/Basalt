@@ -5,7 +5,7 @@ import type { BaseResult, BaseRow } from "../types";
 import { KanbanBody, resolveGroupDrop } from "./KanbanBody";
 
 const columns = [
-  { id: "file.name", name: "File name", kind: "text" },
+  { id: "file.name", name: "File name", kind: "text", editable: false },
 ] as unknown as BaseResult["columns"];
 
 const rows = [
@@ -134,6 +134,12 @@ describe("resolveGroupDrop", () => {
       rowId: "notes/a.md",
       edit: { kind: "clear" },
     });
+  });
+
+  it("does nothing for a read-only group property", () => {
+    expect(
+      resolveGroupDrop("line", "notes/a.md", { type: "number", value: 3 }, false),
+    ).toBeNull();
   });
 
   it("does nothing without a group-by property", () => {

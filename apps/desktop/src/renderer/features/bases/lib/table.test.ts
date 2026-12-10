@@ -52,7 +52,7 @@ describe("property catalog helpers", () => {
       { id: "completed", label: "Done", kind: "bool", group: "task", icon: "check", editable: true, identity: false, origin: "builtin" },
       { id: "line", label: "Line", kind: "number", group: "advanced", icon: "hash", editable: false, identity: false, origin: "builtin" },
     ],
-    columns: [{ id: "description", name: "Task", kind: "text" }],
+    columns: [{ id: "description", name: "Task", kind: "text", editable: true }],
   } as BaseResult;
 
   it("collects available properties in catalog order", () => {

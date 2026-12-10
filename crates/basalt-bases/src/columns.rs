@@ -13,6 +13,8 @@ pub struct BaseColumn {
     /// Human-facing label, honoring `displayName` when configured.
     pub name: String,
     pub kind: ColumnKind,
+    /// Catalog editability: whether cell editors may mutate this property.
+    pub editable: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, ts_rs::TS)]

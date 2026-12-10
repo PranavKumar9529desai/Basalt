@@ -1,4 +1,5 @@
 use super::*;
+use crate::columns::ColumnKind::{Bool, Number, Other, Text};
 use crate::mutator::TASK_INTERNAL_KEYS;
 
 fn config() -> BaseConfig {

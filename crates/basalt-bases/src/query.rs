@@ -952,6 +952,7 @@ fn derive_columns(
                 id: d.id.clone(),
                 name: d.label.clone(),
                 kind: d.kind,
+                editable: d.editable,
             })
         })
         .collect();

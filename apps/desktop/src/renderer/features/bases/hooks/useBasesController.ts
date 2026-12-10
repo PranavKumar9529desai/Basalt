@@ -82,9 +82,18 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
   const [previewColumnIds, setPreviewColumnIds] = useState<string[] | null>(null);
   const [tableSelectedPaths, setTableSelectedPaths] = useState<string[]>([]);
 
+  const editablePropertyIds = useMemo(
+    () =>
+      new Set(
+        (result?.properties ?? []).filter((descriptor) => descriptor.editable).map((d) => d.id),
+      ),
+    [result],
+  );
+
   const propertyEditor = usePropertyEditor({
     containerRef: sectionRef,
     rows: visibleRows,
+    editablePropertyIds,
     onRefresh: refresh,
     onNotice: setNotice,
   });
@@ -216,7 +225,12 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
   const groupByProp = result?.view_state.group_by?.property ?? null;
   const handleDropToGroup = useCallback(
     (rowId: string, groupValue: BaseCellValue | null) => {
-      const action = resolveGroupDrop(groupByProp, rowId, groupValue);
+      const action = resolveGroupDrop(
+        groupByProp,
+        rowId,
+        groupValue,
+        groupByProp ? editablePropertyIds.has(groupByProp) : false,
+      );
       if (!action) return;
       if (action.kind === "notice") {
         setNotice(action.message);
@@ -234,7 +248,7 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
         edit: action.edit,
       });
     },
-    [folderActions, groupByProp, propertyEditor],
+    [editablePropertyIds, folderActions, groupByProp, propertyEditor],
   );
 
   const handleResizeColumn = useCallback(

@@ -20,8 +20,6 @@ use defs::{
     TASK_MAIN_DEFS,
 };
 
-use ColumnKind::{Bool, Number, Other, Text};
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum PropertyGroup {
@@ -310,7 +308,7 @@ pub fn build_catalog(
         let descriptor = PropertyDescriptor {
             label: display_label(config, &id, name),
             id: id.clone(),
-            kind: Other,
+            kind: ColumnKind::Other,
             group: PropertyGroup::Formula,
             icon: "calculator".to_string(),
             editable: false,
@@ -323,7 +321,7 @@ pub fn build_catalog(
     if source == BaseSource::Tasks {
         for def in TASK_ADVANCED_DEFS.iter().chain(TASK_INTERNAL_DEFS.iter()) {
             let mut descriptor = PropertyDescriptor::builtin(def, false, config);
-            if descriptor.kind == Other {
+            if descriptor.kind == ColumnKind::Other {
                 if let Some(kind) = discovered_kind.get(&descriptor.id.to_ascii_lowercase()) {
                     descriptor.kind = *kind;
                 }

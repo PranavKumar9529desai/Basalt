@@ -781,6 +781,7 @@ describe("usePropertyEditor apply", () => {
           makeRow("notes/a.md", { status: { type: "text", value: "todo" } }),
           folderRow,
         ],
+        editablePropertyIds: new Set(["status"]),
       }),
     );
 

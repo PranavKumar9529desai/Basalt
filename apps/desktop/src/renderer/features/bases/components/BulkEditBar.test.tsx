@@ -58,11 +58,11 @@ afterEach(() => {
 });
 
 const COLUMNS: BaseColumn[] = [
-  { id: "file.name", name: "File", kind: "text" },
-  { id: "status", name: "Status", kind: "text" },
-  { id: "priority", name: "Priority", kind: "text" },
-  { id: "due", name: "Due", kind: "date" },
-  { id: "tags", name: "Tags", kind: "list" },
+  { id: "file.name", name: "File", kind: "text", editable: false },
+  { id: "status", name: "Status", kind: "text", editable: true },
+  { id: "priority", name: "Priority", kind: "text", editable: true },
+  { id: "due", name: "Due", kind: "date", editable: true },
+  { id: "tags", name: "Tags", kind: "list", editable: true },
 ];
 
 const FILE_KEY = "notes/plan.md";

@@ -104,8 +104,8 @@ describe("ListBody", () => {
 
   it("renders default Title (3x flex), Date modified, and Date created columns plus custom properties", () => {
     const columns: BaseResult["columns"] = [
-      { id: "file.name", name: "File name", kind: "text" },
-      { id: "status", name: "Status", kind: "text" },
+      { id: "file.name", name: "File name", kind: "text", editable: false },
+      { id: "status", name: "Status", kind: "text", editable: true },
     ];
 
     render(<ListBody rows={SAMPLE_ROWS} columns={columns} />);
@@ -135,7 +135,7 @@ describe("ListBody", () => {
     render(
       <ListBody
         rows={SAMPLE_ROWS}
-        columns={[{ id: "file.name", name: "File name", kind: "text" }]}
+        columns={[{ id: "file.name", name: "File name", kind: "text", editable: false }]}
       />,
     );
 
@@ -156,7 +156,7 @@ describe("ListBody", () => {
     const { rerender } = render(
       <ListBody
         rows={SAMPLE_ROWS}
-        columns={[{ id: "file.name", name: "File name", kind: "text" }]}
+        columns={[{ id: "file.name", name: "File name", kind: "text", editable: false }]}
         sort={[{ property: "file.name", direction: "asc" }]}
         onSortColumn={onSortColumn}
       />,
@@ -173,7 +173,7 @@ describe("ListBody", () => {
     rerender(
       <ListBody
         rows={SAMPLE_ROWS}
-        columns={[{ id: "file.name", name: "File name", kind: "text" }]}
+        columns={[{ id: "file.name", name: "File name", kind: "text", editable: false }]}
         sort={[{ property: "file.mtime", direction: "desc" }]}
         onSortColumn={onSortColumn}
       />,
@@ -192,7 +192,7 @@ describe("ListBody", () => {
     render(
       <ListBody
         rows={SAMPLE_ROWS}
-        columns={[{ id: "file.name", name: "File name", kind: "text" }]}
+        columns={[{ id: "file.name", name: "File name", kind: "text", editable: false }]}
       />,
     );
 
@@ -211,7 +211,7 @@ describe("ListBody", () => {
     const { rerender } = render(
       <ListBody
         rows={SAMPLE_ROWS}
-        columns={[{ id: "file.name", name: "File name", kind: "text" }]}
+        columns={[{ id: "file.name", name: "File name", kind: "text", editable: false }]}
         onDeleteRow={onDeleteRow}
       />,
     );
@@ -223,7 +223,7 @@ describe("ListBody", () => {
     rerender(
       <ListBody
         rows={[]}
-        columns={[{ id: "file.name", name: "File name", kind: "text" }]}
+        columns={[{ id: "file.name", name: "File name", kind: "text", editable: false }]}
       />,
     );
     expect(screen.getByText("No results.")).toBeInTheDocument();
@@ -292,7 +292,7 @@ describe("ListBody", () => {
     const { container } = render(
       <ListBody
         rows={rows}
-        columns={[{ id: "file.name", name: "File name", kind: "text" }]}
+        columns={[{ id: "file.name", name: "File name", kind: "text", editable: false }]}
         allowReorder={false}
         onReorder={onReorder}
       />,
@@ -337,7 +337,7 @@ describe("ListBody", () => {
     const { container } = render(
       <ListBody
         rows={rows}
-        columns={[{ id: "file.name", name: "File name", kind: "text" }]}
+        columns={[{ id: "file.name", name: "File name", kind: "text", editable: false }]}
         allowReorder
         onReorder={onReorder}
         onMoveToFolder={onMoveToFolder}
@@ -387,7 +387,7 @@ describe("ListBody", () => {
     const { container } = render(
       <ListBody
         rows={rows}
-        columns={[{ id: "file.name", name: "File name", kind: "text" }]}
+        columns={[{ id: "file.name", name: "File name", kind: "text", editable: false }]}
         allowReorder
         onReorder={onReorder}
         onMoveToFolder={onMoveToFolder}
@@ -431,7 +431,7 @@ describe("ListBody", () => {
     render(
       <ListBody
         rows={rows}
-        columns={[{ id: "file.name", name: "File name", kind: "text" }]}
+        columns={[{ id: "file.name", name: "File name", kind: "text", editable: false }]}
         onOpenPath={onOpenPath}
         onDuplicateRow={onDuplicateRow}
       />,
@@ -459,7 +459,7 @@ describe("ListBody", () => {
     const { container } = render(
       <ListBody
         rows={rows}
-        columns={[{ id: "file.name", name: "File name", kind: "text" }]}
+        columns={[{ id: "file.name", name: "File name", kind: "text", editable: false }]}
         onOpenRow={onOpenRow}
         onExtendSelection={onExtendSelection}
       />,
@@ -497,8 +497,8 @@ describe("ListBody", () => {
   it("supports inline PropertyCell editing in list rows without opening the row", async () => {
     const onOpenRow = vi.fn();
     const columns: BaseResult["columns"] = [
-      { id: "file.name", name: "File name", kind: "text" },
-      { id: "status", name: "Status", kind: "text" },
+      { id: "file.name", name: "File name", kind: "text", editable: false },
+      { id: "status", name: "Status", kind: "text", editable: true },
     ];
     const rows: BaseRow[] = [
       {
@@ -541,8 +541,8 @@ describe("ListBody", () => {
   it("makes list cells click-to-editable and suggests tags excluding present items", async () => {
     const onOpenRow = vi.fn();
     const columns: BaseResult["columns"] = [
-      { id: "file.name", name: "File name", kind: "text" },
-      { id: "file.tags", name: "Tags", kind: "list" },
+      { id: "file.name", name: "File name", kind: "text", editable: false },
+      { id: "file.tags", name: "Tags", kind: "list", editable: true },
     ];
     const rows: BaseRow[] = [
       {
@@ -612,8 +612,8 @@ describe("ListBody", () => {
   it("opens a closed canonical picker for task-row status in List", async () => {
     const onOpenRow = vi.fn();
     const columns: BaseResult["columns"] = [
-      { id: "file.name", name: "File name", kind: "text" },
-      { id: "status", name: "Status", kind: "text" },
+      { id: "file.name", name: "File name", kind: "text", editable: false },
+      { id: "status", name: "Status", kind: "text", editable: true },
     ];
     const rows: BaseRow[] = [
       {

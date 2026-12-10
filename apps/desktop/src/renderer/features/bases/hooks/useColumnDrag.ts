@@ -30,6 +30,9 @@ interface PendingDrag {
   origin: { left: number; top: number; width: number; height: number };
   /** Slot geometry frozen at activation; hit-testing reads only this snapshot. */
   slots: DragSlot[];
+  /** Frozen per-column widths + first-slot left, for insertion-bar geometry. */
+  widths: Map<string, number>;
+  originLeft: number;
 }
 
 interface UseColumnDragOptions {
@@ -75,7 +78,7 @@ export function useColumnDrag(options: UseColumnDragOptions) {
   }, []);
 
   const finishDrag = useCallback(
-    (commit: boolean) => {
+    (commit: boolean, viaPointerUp = false) => {
       const pending = pendingRef.current;
       if (!pending) return;
       pendingRef.current = null;
@@ -87,9 +90,14 @@ export function useColumnDrag(options: UseColumnDragOptions) {
         return;
       }
       suppressClickRef.current = true;
-      suppressTimerRef.current = setTimeout(() => {
-        suppressClickRef.current = false;
-      }, 0);
+      if (viaPointerUp) {
+        // The release click follows right away; clearing on a timer keeps
+        // suppression from eating a later keyboard activation. Cancel
+        // paths retain suppression until the click or next press consumes it.
+        suppressTimerRef.current = setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 0);
+      }
       const committedIds = latestRef.current.committedIds;
       const changed = pending.previewIds.join("\u0000") !== committedIds.join("\u0000");
       if (commit && changed) {
@@ -150,6 +158,8 @@ export function useColumnDrag(options: UseColumnDragOptions) {
         activated: false,
         origin: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
         slots: [],
+        widths: new Map(),
+        originLeft: rect.left,
       };
       pendingRef.current = pending;
 
@@ -160,10 +170,12 @@ export function useColumnDrag(options: UseColumnDragOptions) {
         const dy = moveEvent.clientY - current.startY;
         if (!current.activated) {
           if (Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
-          current.slots = latestRef.current
-            .getHeaderRects()
-            .map((rect) => ({ start: rect.left, size: rect.width }));
+          const frozenRects = latestRef.current.getHeaderRects();
+          current.slots = frozenRects.map((rect) => ({ start: rect.left, size: rect.width }));
+          current.widths = new Map(frozenRects.map((rect) => [rect.id, rect.width]));
+          current.originLeft = frozenRects[0]?.left ?? current.origin.left;
           if (current.slots.length !== current.previewIds.length) {
+            suppressClickRef.current = true;
             finishDrag(false);
             return;
           }
@@ -191,16 +203,22 @@ export function useColumnDrag(options: UseColumnDragOptions) {
           current.fromIndex = target;
           latestRef.current.onPreviewOrder(current.previewIds);
         }
-        const slot = current.slots[target];
-        setInsertionX(
-          slot && target !== current.originIndex
-            ? target > current.originIndex
-              ? slot.start + slot.size
-              : slot.start
-            : null,
-        );
+        if (target === current.originIndex) {
+          setInsertionX(null);
+        } else {
+          // Preview boundary from frozen widths over the preview order:
+          // frozen slot edges describe the pre-drag layout, so they drift
+          // from the boundary once columns of unequal width have moved.
+          const targetId = current.previewIds[target];
+          let edge = current.originLeft;
+          for (const id of current.previewIds.slice(0, target)) {
+            edge += current.widths.get(id) ?? 0;
+          }
+          if (target > current.originIndex) edge += current.widths.get(targetId ?? "") ?? 0;
+          setInsertionX(edge);
+        }
       };
-      const onUp = () => finishDrag(true);
+      const onUp = () => finishDrag(true, true);
       const onCancel = () => finishDrag(false);
       const onKeyDown = (keyEvent: KeyboardEvent) => {
         if (keyEvent.key !== "Escape") return;

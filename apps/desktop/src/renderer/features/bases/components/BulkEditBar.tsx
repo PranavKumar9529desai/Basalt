@@ -15,7 +15,6 @@ import {
   type ValueOptionsRequest,
 } from "../hooks/usePropertyEditor";
 import {
-  isMutableProperty,
   parsePropertyInput,
   resolvePropertyType,
 } from "../lib/formatCell";
@@ -150,7 +149,7 @@ export function BulkEditBar({
   onNotice,
 }: BulkEditBarProps) {
   const mutableColumns = useMemo(
-    () => columns.filter((col) => isMutableProperty(col.id)),
+    () => columns.filter((col) => col.editable),
     [columns],
   );
   const eligibleKeys = useMemo(

@@ -17,7 +17,6 @@ import type { PropertyEditorActions } from "../hooks/usePropertyEditor";
 import type { NotePropertyMutation } from "../lib/commands";
 import {
   formatCell,
-  isMutableProperty,
   parsePropertyInput,
   resolvePropertyType,
 } from "../lib/formatCell";
@@ -123,7 +122,7 @@ export function BaseTableGrid({
       if (!item || item.kind !== "row" || !column) return false;
       return (
         !item.row.is_folder &&
-        isMutableProperty(column.id) &&
+        column.editable &&
         isEditableNotePath(item.row.path)
       );
     },
@@ -174,7 +173,7 @@ export function BaseTableGrid({
       for (let c = range.minCol; c <= range.maxCol; c++) {
         const col = columns[c];
         if (!col || item.row.is_folder) continue;
-        if (!isMutableProperty(col.id) || !isEditableNotePath(item.row.path)) {
+        if (!col.editable || !isEditableNotePath(item.row.path)) {
           continue;
         }
         const raw = singleCellClip
@@ -206,7 +205,7 @@ export function BaseTableGrid({
       if (!item || item.kind !== "row" || item.row.is_folder) continue;
       for (let c = range.minCol; c <= range.maxCol; c++) {
         const col = columns[c];
-        if (!col || !isMutableProperty(col.id) || !isEditableNotePath(item.row.path)) {
+        if (!col || !col.editable || !isEditableNotePath(item.row.path)) {
           continue;
         }
         mutations.push({

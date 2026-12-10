@@ -70,7 +70,7 @@ function folderBaseResult(overrides: Partial<BaseResult> = {}): BaseResult {
     view_data: {},
     source: "files",
     views: ["Default view"],
-    columns: [{ id: "file.name", name: "File name", kind: "text" }],
+    columns: [{ id: "file.name", name: "File name", kind: "text", editable: false }],
     properties: [
       { id: "file.name", label: "File name", kind: "text", group: "file", icon: "file-text", editable: false, identity: true, origin: "builtin" },
     ],

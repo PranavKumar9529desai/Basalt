@@ -251,6 +251,7 @@ export function PropertiesPickerPopover({
                 onBlur={() => {
                   const next = displayNameDraft.trim();
                   if (next === displayNameSeed.trim()) return;
+                  setDisplayNameSeed(next);
                   run({
                     properties: {
                       [configPropId]: {
