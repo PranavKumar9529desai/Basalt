@@ -76,10 +76,17 @@ describe("property catalog helpers", () => {
     expect(propertyKind(result, "missing")).toBeUndefined();
   });
 
-  it("builds grouped picker options with resolvable icons", () => {
+  it("builds prioritized flat picker options with resolvable icons", () => {
     const options = catalogPickerOptions(result);
-    expect(options[0]).toMatchObject({ id: "description", label: "Task", group: "Task" });
-    expect(options[3]).toMatchObject({ id: "line", group: "Advanced (read-only)" });
+    // Catalog order is the priority order: task fields first on a tasks
+    // source, read-only internals last — no grouping headers.
+    expect(options.map((option) => option.id)).toEqual([
+      "description",
+      "due",
+      "completed",
+      "line",
+    ]);
+    expect(options[0]).toMatchObject({ id: "description", label: "Task" });
     expect(options.find((option) => option.id === "due")?.icon).toBeDefined();
   });
 });

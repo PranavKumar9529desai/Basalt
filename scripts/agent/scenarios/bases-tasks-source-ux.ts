@@ -6,7 +6,8 @@
  * scenario asserts the backend-seeded default columns
  * (Task, Status, Due, Priority, File name), the identity property, the
  * seeded `order:` bytes in the created base file, the Properties picker
- * Task/Advanced groups, a UI toggle of the Due column off and back on,
+ * presenting each property exactly once in source-prioritized order, a
+ * UI toggle of the Due column off and back on,
  * and a status cell edit landing in the host note's bytes on disk.
  * Screenshots are the visual evidence, probes are the truth.
  *
@@ -56,6 +57,9 @@ const outTable =
   arg("out-table") || resolveArtifactPath("bases-tasks-source-table.png");
 const outProperties =
   arg("out-properties") || resolveArtifactPath("bases-tasks-source-properties.png");
+const outPropertyConfig =
+  arg("out-property-config") ||
+  resolveArtifactPath("bases-tasks-source-property-config.png");
 
 let createdPath: string | null = null;
 
@@ -209,6 +213,14 @@ try {
   });
 
   // The base originates in the UI: palette command creates and opens it.
+  // Snapshot pre-existing base tabs first: a restored session may have
+  // another .base active, and only the newly created tab proves origin.
+  const tabsBefore = await api.call<{ items: Array<{ path: string; active: boolean }> }>(
+    "list_tabs",
+  );
+  const knownBasePaths = new Set(
+    tabsBefore.items.filter((tab) => tab.path.endsWith(".base")).map((tab) => tab.path),
+  );
   await api.call("bases_create", {});
   createdPath = await waitFor(
     "created base tab is active",
@@ -216,7 +228,11 @@ try {
       const tabs = await api.call<{ items: Array<{ path: string; active: boolean }> }>(
         "list_tabs",
       );
-      return tabs.items.find((tab) => tab.active && tab.path.endsWith(".base"))?.path ?? "";
+      return (
+        tabs.items.find(
+          (tab) => tab.active && tab.path.endsWith(".base") && !knownBasePaths.has(tab.path),
+        )?.path ?? ""
+      );
     },
     (pathFound) => pathFound.length > 0,
     { timeoutMs: 15_000, intervalMs: 200 },
@@ -280,16 +296,23 @@ try {
   check("table capture written", shotTable.bytes > 10_000, outTable);
   console.log(`wrote ${shotTable.path} (${shotTable.bytes} B)`);
 
-  // Properties picker: Task group pinned first, Advanced group last.
+  // Properties picker: one prioritized flat list under In view; the
+  // first remaining task field (Tags) follows the in-view rows.
   await clickByMatch("properties toolbar button", `text === "Properties"`);
   const pickerGroups = await waitFor(
-    "properties picker shows catalog groups",
+    "properties picker shows remaining task fields",
     () =>
       api.cdp.evaluate<string>(`JSON.stringify(document.body.innerText)`),
-    (text) => text.includes("Advanced (read-only)") && text.includes("Due"),
+    (text) => text.includes("Tags") && text.includes("Due"),
     { timeoutMs: 15_000, intervalMs: 200 },
   );
-  check("properties picker shows Advanced group", pickerGroups.includes("Advanced (read-only)"), "picker groups");
+  check("properties picker lists remaining task fields", pickerGroups.includes("Tags"), "picker list");
+  const dueOccurrences = await api.cdp.evaluate<number>(`(() => {
+    const scope = document.querySelector('[data-slot="popover-content"]');
+    return [...(scope?.querySelectorAll('[role="option"]') ?? [])]
+      .filter((e) => (e.textContent ?? "").trim() === "Due").length;
+  })()`);
+  equal("in-view Due appears exactly once in the picker", dueOccurrences, 1);
   const shotProperties = await captureWindow(api.cdp, outProperties, 2);
   check("properties capture written", shotProperties.bytes > 10_000, outProperties);
   console.log(`wrote ${shotProperties.path} (${shotProperties.bytes} B)`);
@@ -332,6 +355,31 @@ try {
     { timeoutMs: 15_000, intervalMs: 250 },
   );
   check("due column toggled off and back on via picker", true, "bases_state columns");
+
+  // Property config drill-in: bounded picker width, friendly header.
+  await clickByMatch(
+    "configure task drill button",
+    `(e.getAttribute("aria-label") ?? "") === "Configure Task"`,
+  );
+  const configPopoverWidth = await waitFor(
+    "property config panel mounts at picker width",
+    () =>
+      api.cdp.evaluate<number>(`(() => {
+        const popover = document.querySelector('[data-slot="popover-content"]');
+        if (!popover || !popover.textContent?.includes("Display name")) return -1;
+        return popover.getBoundingClientRect().width;
+      })()`),
+    (width) => width > 0,
+    { timeoutMs: 15_000, intervalMs: 200 },
+  );
+  check(
+    "property config popover stays at picker width",
+    configPopoverWidth > 0 && configPopoverWidth <= 300,
+    `${configPopoverWidth}px`,
+  );
+  const shotPropertyConfig = await captureWindow(api.cdp, outPropertyConfig, 2);
+  check("property config capture written", shotPropertyConfig.bytes > 10_000, outPropertyConfig);
+  console.log(`wrote ${shotPropertyConfig.path} (${shotPropertyConfig.bytes} B)`);
   await pressKey("Escape", "Escape", 27);
   await api.cdp.evaluate(`new Promise((r) => setTimeout(() => r(true), 400))`);
 

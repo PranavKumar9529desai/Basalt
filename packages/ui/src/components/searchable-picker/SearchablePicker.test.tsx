@@ -48,27 +48,6 @@ describe("SearchablePicker", () => {
     expect(onEscape).toHaveBeenCalledTimes(1);
   });
 
-  it("renders a section header when the option group changes", () => {
-    render(
-      <SearchablePicker
-        options={[
-          { id: "description", label: "Task", group: "Task fields" },
-          { id: "status", label: "Status", group: "Task fields" },
-          { id: "line", label: "Line", group: "Advanced (read-only)" },
-        ]}
-        listLabel="Properties"
-      />,
-    );
-
-    expect(screen.getByText("Task fields")).toBeTruthy();
-    expect(screen.getByText("Advanced (read-only)")).toBeTruthy();
-    // Filtering keeps only the matching group's header.
-    const input = screen.getByRole("textbox", { name: "Search…" }) as HTMLInputElement;
-    fireEvent.change(input, { target: { value: "Line" } });
-    expect(screen.queryByText("Task fields")).toBeNull();
-    expect(screen.getByText("Advanced (read-only)")).toBeTruthy();
-  });
-
   it("supports stay-open multi-select checkboxes without calling onClose", () => {
     const onToggle = vi.fn();
     const onClose = vi.fn();

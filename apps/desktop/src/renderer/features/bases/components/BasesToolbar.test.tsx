@@ -156,6 +156,21 @@ describe("BasesToolbar unified controls", () => {
     });
   });
 
+  it("lists in-view properties only once in the Properties popover", async () => {
+    const patch = vi.fn(async () => {});
+    renderToolbar(patch, {
+      columns: [
+        { id: "file.name", name: "File name", kind: "text" },
+        { id: "status", name: "Status", kind: "text" },
+      ],
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Properties" }));
+    // In view owns Status; All properties must not repeat it.
+    expect(await screen.findAllByText("Status")).toHaveLength(1);
+    expect(await screen.findAllByText("File name")).toHaveLength(1);
+  });
+
   it("makes a newly chosen sort property primary and toggles existing direction", async () => {
     const patch = vi.fn(async () => {});
     renderToolbar(patch, {

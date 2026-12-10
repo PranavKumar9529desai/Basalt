@@ -1,6 +1,5 @@
 /* eslint-disable jsx-a11y/prefer-tag-over-role -- custom styled listbox/option rows with icons, checkboxes, drag handles, and drill-down have no native select/option equivalent */
 import {
-  Fragment,
   useEffect,
   useId,
   useMemo,
@@ -436,30 +435,21 @@ export function SearchablePicker({
                 )}
                 {filteredOptions.map((option, offsetIndex) => {
                   const index = filteredActive.length + offsetIndex;
-                  const showGroupHeader =
-                    option.group !== undefined &&
-                    filteredOptions[offsetIndex - 1]?.group !== option.group;
                   return (
-                    <Fragment key={option.id}>
-                      {showGroupHeader && (
-                        <div className="px-2 pt-1 pb-0.5 sat-type-label font-medium text-[var(--sat-text-muted)]">
-                          {option.group}
-                        </div>
-                      )}
-                      <SearchablePickerRow
-                        id={`${listId}-option-${index}`}
-                        option={option}
-                        index={index}
-                        mode={mode}
-                        isHighlighted={index === clampedIndex}
-                        isSelected={
-                          mode === "multi" ? selectedSet.has(option.id) : selectedId === option.id
-                        }
-                        onHighlight={setActiveIndex}
-                        onActivate={activateOption}
-                        onDrillDown={handleDrillDown}
-                      />
-                    </Fragment>
+                    <SearchablePickerRow
+                      key={option.id}
+                      id={`${listId}-option-${index}`}
+                      option={option}
+                      index={index}
+                      mode={mode}
+                      isHighlighted={index === clampedIndex}
+                      isSelected={
+                        mode === "multi" ? selectedSet.has(option.id) : selectedId === option.id
+                      }
+                      onHighlight={setActiveIndex}
+                      onActivate={activateOption}
+                      onDrillDown={handleDrillDown}
+                    />
                   );
                 })}
               </>

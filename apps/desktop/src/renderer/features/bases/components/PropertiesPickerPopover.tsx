@@ -116,10 +116,14 @@ export function PropertiesPickerPopover({
   });
 
   const activeItems = order.map(toActiveOption);
-  const options = catalogPickerOptions(result).map((option) => ({
-    ...option,
-    hasSubView: true,
-  }));
+  // Each property appears exactly once: the In view section owns the
+  // selected ones, All properties lists only the rest.
+  const options = catalogPickerOptions(result)
+    .filter((option) => !order.includes(option.id))
+    .map((option) => ({
+      ...option,
+      hasSubView: true,
+    }));
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
@@ -169,7 +173,7 @@ export function PropertiesPickerPopover({
         )}
 
         {mode === "formula" && (
-          <div className="flex flex-col gap-2 p-1">
+          <div className="flex w-64 flex-col gap-2 p-1">
             <div className="flex items-center justify-between">
               <Button
                 type="button"
@@ -211,7 +215,7 @@ export function PropertiesPickerPopover({
         )}
 
         {mode === "config" && (
-          <div className="flex flex-col gap-2 p-1">
+          <div className="flex w-64 flex-col gap-3 p-1">
             <div className="flex items-center justify-between border-b border-[var(--sat-layout-border)] pb-1">
               <Button
                 type="button"
@@ -220,7 +224,9 @@ export function PropertiesPickerPopover({
                 onClick={() => setMode("list")}
               >
                 <Icon name="chevron-left" size={14} />
-                <span className="max-w-44 truncate">{configPropId}</span>
+                <span className="max-w-44 truncate">
+                  {formatPropertyLabel(configPropId, result)}
+                </span>
               </Button>
             </div>
 

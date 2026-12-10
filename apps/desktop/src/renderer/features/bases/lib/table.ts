@@ -12,7 +12,6 @@ import type {
   FilterGroupNode,
   FilterNode,
   PropertyDescriptor,
-  PropertyGroup,
 } from "../types";
 import { formatCell } from "./formatCell";
 import { rowKey } from "./rowIdentity";
@@ -325,20 +324,16 @@ export function propertyKind(result: BaseResult | null, id: string): ColumnKind 
   );
 }
 
-const PROPERTY_GROUP_LABELS: Record<PropertyGroup, string> = {
-  task: "Task",
-  file: "File",
-  frontmatter: "Frontmatter",
-  formula: "Formula",
-  advanced: "Advanced (read-only)",
-};
-
-/** Picker options built straight from the catalog descriptors. */
+/**
+ * Picker options built straight from the catalog descriptors, in catalog
+ * order: the catalog itself is source-prioritized (task fields first on
+ * the tasks row source, file fields first on files), so the list needs
+ * no grouping headers to be scannable.
+ */
 export function catalogPickerOptions(result: BaseResult | null): SearchablePickerOption[] {
   return (result?.properties ?? []).map((descriptor) => ({
     id: descriptor.id,
     label: descriptor.label,
-    group: PROPERTY_GROUP_LABELS[descriptor.group],
     icon: resolveIconName(descriptor.icon),
     keywords: descriptor.id,
   }));
