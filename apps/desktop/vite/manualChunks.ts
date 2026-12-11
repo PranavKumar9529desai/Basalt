@@ -116,7 +116,7 @@ const rules: readonly ChunkRule[] = [
   // automatic chunks; these rules capture only vendor modules.
   //
   // ui-core = what the shell mounts at boot: button/input/checkbox/switch/
-  // separator/tooltip/toggle/progress/label vendor plus the shared engines
+  // separator/tooltip/toggle/progress/label/menu vendor plus the shared engines
   // those primitives import
   // (react popup/use-primitive/render-element/controller-target/field-context/
   // text-control helpers; core kernel/forms/shortcuts/platform subset and the
@@ -127,24 +127,23 @@ const rules: readonly ChunkRule[] = [
   // scroll-area vendor deliberately stays automatic: measured emitted chunks
   // load them with their lazy settings/palette features, and coalescing them
   // into this boot file would make boot download them.
+  // Menu vendor is in this band (not its own ui-menu chunk): the shell mounts
+  // menus statically, so a separate chunk saved no boot bytes — but the
+  // cross-chunk cycle ui-core -> shared -> dropdown-menu -> ui-menu -> ui-core
+  // made ESM evaluate ui-menu before ui-core, and menu-parts' top-level
+  // selects() hit the kernel's isReader var before its assignment ran
+  // (packaged-app crash: "en is not a function").
   {
     name: "ui-core",
-    test: /[\\/]node_modules[\\/]@ui-sdk[\\/]react[\\/]dist[\\/](button|input|checkbox|switch|separator|tooltip|popup|use-primitive|render-element|controller-target|field-context|text-control|toggle|progress|label)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]components[\\/](button|input|checkbox|switch|separator|tooltip|toggle|progress|label)[\\/]|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/](kernel|forms|shortcuts)[\\/]|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]platform[\\/](platform|scrollbar|layers|anchoring|moves|position|button)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]text[\\/]accessible-name\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]focus[\\/](tabbable|roving-focus)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]popups[\\/](?!sheet|theme-color|safe-area|modal-attribute)/,
+    test: /[\\/]node_modules[\\/]@ui-sdk[\\/]react[\\/]dist[\\/](button|input|checkbox|switch|separator|tooltip|popup|use-primitive|render-element|controller-target|field-context|text-control|toggle|progress|label|menu|menubar-context|children)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]components[\\/](button|input|checkbox|switch|separator|tooltip|toggle|progress|label|menu)[\\/]|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/](kernel|forms|shortcuts)[\\/]|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]platform[\\/](platform|scrollbar|layers|anchoring|moves|position|button)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]text[\\/]accessible-name\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]focus[\\/](tabbable|roving-focus)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]popups[\\/](?!sheet|theme-color|safe-area|modal-attribute)|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]popups[\\/](safe-area|modal-attribute)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]direct-manipulation[\\/]hold\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]text[\\/]name-check-stub\.js$/,
   },
-  // ui-menu = menu vendor only. Menu is popup-class, but the shell mounts it
-  // (app-shell VaultProfile + FileExplorerToolbar import the dropdown-menu
-  // adapter statically; entry EDGE dump, #393 audit), so this band is
-  // boot-transitive through those adapters — it is NOT in the sever/assert
-  // lists. Keeping it separate from ui-popup stops boot from downloading
-  // select/dialog/calendar vendor coalesced into one file.
-  {
-    name: "ui-menu",
-    test: /[\\/]node_modules[\\/]@ui-sdk[\\/]react[\\/]dist[\\/](menu|menubar-context|children)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]components[\\/]menu[\\/]|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]popups[\\/](safe-area|modal-attribute)\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]direct-manipulation[\\/]hold\.js$|[\\/]node_modules[\\/]@ui-sdk[\\/]core[\\/]dist[\\/]foundation[\\/]text[\\/]name-check-stub\.js$/,
-  },
+  // ui-menu band merged into ui-core above: a separate chunk formed a cycle
+  // (ui-core -> shared -> dropdown-menu -> ui-menu) that evaluated ui-menu
+  // before ui-core, crashing packaged boot (kernel var isReader uninitialized).
   // ui-list = combobox/autocomplete vendor only (#404, spec §6.5), placed
   // immediately above ui-popup so its own files win over the popup band.
   // Shared engines these entries import (popup, list-text/list-items,
-  // foundation lists) keep their existing ui-core/ui-menu/ui-popup homes.
+  // foundation lists) keep their existing ui-core/ui-popup homes.
   // The spec candidate foundation/text/text-match.js alternative is omitted:
   // the baseline sourcemap build emitted zero text-match modules (combobox
   // vendor sat in the automatic filterable-picker chunk) and neither vendor

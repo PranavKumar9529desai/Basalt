@@ -155,15 +155,16 @@ describe("manual chunk boundaries", () => {
     // it moved from the deleted ui-vendor bucket into app-shared.
     ["/x/node_modules/dompurify/dist/purify.js", "app-shared"],
     // @ui-sdk bands from emitted module lists (#393 audit): shell basics +
-    // shared popup/use-primitive engines are ui-core; menu vendor is its own
-    // shell-transitive band; select/popover/dialog/calendar vendor is the
+    // shared popup/use-primitive engines + menu vendor are ui-core (menu merged
+    // in: a separate ui-menu chunk evaluated before ui-core in a chunk cycle
+    // and crashed packaged boot — see manualChunks.ts); select/popover/dialog/calendar vendor is the
     // lazy ui-popup band. Slider/tabs/accordion/scroll-area vendor and the
     // sheet/motion engine stay automatic (load with their lazy features).
     ["/x/node_modules/@ui-sdk/react/dist/button.js", "ui-core"],
     ["/x/node_modules/@ui-sdk/react/dist/tooltip.js", "ui-core"],
     ["/x/node_modules/@ui-sdk/react/dist/popup.js", "ui-core"],
     ["/x/node_modules/@ui-sdk/react/dist/use-primitive.js", "ui-core"],
-    ["/x/node_modules/@ui-sdk/react/dist/menu.js", "ui-menu"],
+    ["/x/node_modules/@ui-sdk/react/dist/menu.js", "ui-core"],
     ["/x/node_modules/@ui-sdk/react/dist/select.js", "ui-popup"],
     ["/x/node_modules/@ui-sdk/react/dist/popover.js", "ui-popup"],
     ["/x/node_modules/@ui-sdk/react/dist/dialog.js", "ui-popup"],
@@ -185,13 +186,13 @@ describe("manual chunk boundaries", () => {
     ["/x/node_modules/@ui-sdk/react/dist/combobox.js", "ui-list"],
     ["/x/node_modules/@ui-sdk/core/dist/components/button/button.js", "ui-core"],
     ["/x/node_modules/@ui-sdk/core/dist/components/tooltip/tooltip.js", "ui-core"],
-    ["/x/node_modules/@ui-sdk/core/dist/components/menu/menu.js", "ui-menu"],
+    ["/x/node_modules/@ui-sdk/core/dist/components/menu/menu.js", "ui-core"],
     ["/x/node_modules/@ui-sdk/core/dist/components/select/select.js", "ui-popup"],
     ["/x/node_modules/@ui-sdk/core/dist/components/calendar/calendar.js", "ui-popup"],
     ["/x/node_modules/@ui-sdk/core/dist/foundation/kernel/primitive.js", "ui-core"],
     ["/x/node_modules/@ui-sdk/core/dist/foundation/popups/popup.js", "ui-core"],
     ["/x/node_modules/@ui-sdk/core/dist/foundation/popups/create-popup.js", "ui-core"],
-    ["/x/node_modules/@ui-sdk/core/dist/foundation/popups/safe-area.js", "ui-menu"],
+    ["/x/node_modules/@ui-sdk/core/dist/foundation/popups/safe-area.js", "ui-core"],
     ["/x/node_modules/@ui-sdk/core/dist/foundation/popups/sheet-presentation.js", undefined],
     ["/x/node_modules/@ui-sdk/core/dist/components/toggle/toggle.js", "ui-core"],
     ["/x/node_modules/@ui-sdk/core/dist/components/progress/progress.js", "ui-core"],
@@ -257,7 +258,6 @@ describe("renderer production config", () => {
       "xyflow-vendor",
       "excalidraw-vendor",
       "ui-core",
-      "ui-menu",
       "ui-popup",
       "ui-list",
       "tanstack-vendor",
@@ -343,7 +343,6 @@ const namedBuckets = [
   "xyflow-vendor",
   "excalidraw-vendor",
   "ui-core",
-  "ui-menu",
   "ui-popup",
   "ui-list",
   "tanstack-vendor",
@@ -360,8 +359,8 @@ const namedBuckets = [
 // band absorbed a new primitive — re-measure and justify here, do not
 // just raise. [measured: T26 production renderer build]
 const bandByteCeilings: ReadonlyArray<readonly [string, number]> = [
-  ["ui-core", 160_000], // measured 156,503 [measured: T26 production renderer build]
-  ["ui-menu", 45_000], // measured 36,434 [measured: T26 production renderer build]
+  ["ui-core", 205_000], // measured 192,205 post-merge (was 156,503 + 36,434 ex-ui-menu);
+  // menu merged in because a separate chunk cycled before ui-core at boot.
   ["ui-popup", 95_000], // measured 86,759 [measured: T26 production renderer build]
   // #404 sized this band for combobox alone (28,538); the autocomplete
   // adapter landed in T20 (#420) as the band's second intended member
