@@ -880,60 +880,156 @@ describe("basalt/no-bridge-token-classes", () => {
     listeners.Literal({ value: "some-other-class" });
     expect(reported).toHaveLength(0);
   });
-});
 
-describe("basalt/no-aria-pressed-on-button", () => {
-  const rule = plugin.rules["no-aria-pressed-on-button"];
-
-  it("reports button with aria-pressed in apps", () => {
-    const reported = [];
-    const context = {
-      filename: "/apps/desktop/src/renderer/some-file.tsx",
-      report: (diagnostic) => reported.push(diagnostic),
-    };
-    const listeners = rule.create(context);
-    listeners.JSXElement?.({
-      openingElement: {
-        name: { type: "JSXIdentifier", name: "button" },
-        attributes: [{ type: "JSXAttribute", name: "aria-pressed", value: { type: "Literal", value: "true" } }],
-        children: [],
-      },
-    });
-    expect(reported).toHaveLength(1);
-    expect(reported[0].message).toContain("Toggle adapter");
-  });
-
-  it("exempts ToolbarIconButton", () => {
-    const reported = [];
-    const context = {
-      filename: "/packages/ui/src/components/toolbar/ToolbarIconButton.tsx",
-      report: (diagnostic) => reported.push(diagnostic),
-    };
-    const listeners = rule.create(context);
-    listeners.JSXElement?.({
-      openingElement: {
-        name: { type: "JSXIdentifier", name: "button" },
-        attributes: [{ type: "JSXAttribute", name: "aria-pressed", value: { type: "Literal", value: "true" } }],
-        children: [],
-      },
-    });
-    expect(reported).toHaveLength(0);
-  });
-
-  it("exempts buttons without aria-pressed", () => {
+  it("reports a banned token inside a cn() string argument", () => {
     const reported = [];
     const context = {
       filename: "/packages/ui/src/components/ui/button.tsx",
       report: (diagnostic) => reported.push(diagnostic),
     };
     const listeners = rule.create(context);
-    listeners.JSXElement?.({
-      openingElement: {
-        name: { type: "JSXIdentifier", name: "button" },
-        attributes: [],
-        children: [],
-      },
-    });
+    listeners.Literal({ value: "bg-muted" });
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain('"bg-muted"');
+  });
+
+  it("reports a banned token in a className expression literal", () => {
+    const reported = [];
+    const context = {
+      filename: "/packages/ui/src/components/ui/button.tsx",
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners.Literal({ value: "bg-primary" });
+    expect(reported).toHaveLength(1);
+  });
+
+  it("reports a banned token with a variant prefix in a template quasi", () => {
+    const reported = [];
+    const context = {
+      filename: "/packages/ui/src/components/ui/button.tsx",
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners.TemplateElement({ value: { cooked: "hover:bg-primary/50 " } });
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain('"bg-primary"');
+    expect(reported[0].message).toContain("template");
+  });
+
+  it("reports a banned token in a later cva quasi", () => {
+    const reported = [];
+    const context = {
+      filename: "/packages/ui/src/components/ui/button.tsx",
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners.TemplateElement({ value: { cooked: " bg-secondary " } });
+    expect(reported).toHaveLength(1);
+  });
+
+  it("does not report a token that merely contains a banned class as a prefix", () => {
+    const reported = [];
+    const context = {
+      filename: "/packages/ui/src/components/ui/button.tsx",
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners.Literal({ value: "bg-primary-foreground" });
+    expect(reported).toHaveLength(0);
+  });
+});
+
+describe("basalt/no-aria-pressed-on-button", () => {
+  const rule = plugin.rules["no-aria-pressed-on-button"];
+
+  const element = (name, attributes = []) => ({
+    openingElement: {
+      name,
+      attributes,
+      children: [],
+    },
+  });
+  const pressed = [
+    { type: "JSXAttribute", name: "aria-pressed", value: { type: "Literal", value: "true" } },
+  ];
+
+  it("reports the Button component with aria-pressed in app code", () => {
+    const reported = [];
+    const context = {
+      filename: "/apps/desktop/src/renderer/some-file.tsx",
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners.JSXElement?.(element({ type: "JSXIdentifier", name: "Button" }, pressed));
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("Toggle adapter");
+  });
+
+  it("reports a namespaced Button by its root name", () => {
+    const reported = [];
+    const context = {
+      filename: "/apps/desktop/src/renderer/some-file.tsx",
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners.JSXElement?.(
+      element(
+        {
+          type: "JSXMemberExpression",
+          object: { type: "JSXIdentifier", name: "Button" },
+          property: { type: "JSXIdentifier", name: "Root" },
+        },
+        pressed,
+      ),
+    );
+    expect(reported).toHaveLength(1);
+  });
+
+  it("does not report a lowercase native button (the rule targets Button)", () => {
+    const reported = [];
+    const context = {
+      filename: "/apps/desktop/src/renderer/some-file.tsx",
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners.JSXElement?.(element({ type: "JSXIdentifier", name: "button" }, pressed));
+    expect(reported).toHaveLength(0);
+  });
+
+  it("does not report the ToolbarIconButton component", () => {
+    const reported = [];
+    const context = {
+      filename: "/apps/desktop/src/renderer/some-file.tsx",
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners.JSXElement?.(
+      element({ type: "JSXIdentifier", name: "ToolbarIconButton" }, pressed),
+    );
+    expect(reported).toHaveLength(0);
+  });
+
+  it("exempts the ToolbarIconButton definition that forwards pressed to Button", () => {
+    const reported = [];
+    const context = {
+      filename:
+        "/packages/ui/src/components/toolbar-icon-button.tsx",
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners.JSXElement?.(element({ type: "JSXIdentifier", name: "Button" }, pressed));
+    expect(reported).toHaveLength(0);
+  });
+
+  it("exempts Button without aria-pressed", () => {
+    const reported = [];
+    const context = {
+      filename: "/packages/ui/src/components/ui/button.tsx",
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners.JSXElement?.(element({ type: "JSXIdentifier", name: "Button" }));
     expect(reported).toHaveLength(0);
   });
 });

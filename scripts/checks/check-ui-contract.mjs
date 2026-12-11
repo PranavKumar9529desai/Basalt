@@ -1,76 +1,118 @@
 #!/usr/bin/env node
 /**
- * UI contract check — verifies deleted modules are absent and importer allowlists
- * are enforced. Part of T27 guardrails (boundary/guardrail ticket).
+ * UI contract check — the source-level half of the boundary guardrails
+ * (spec §7.5). Two contracts:
  *
- *  Deleted modules (must be absent from source):
- *   - pane-filter-input.tsx (whole file)
- *   - filterable-picker/ directory
- *   - TemplatePicker store fields: query, selectedIndex, setQuery, selectNext, selectPrev
- *   - Picker.tsx scrollIntoView effect + manual list
- *   - WindowControls 4 inline SVGs
- *   - IndexingToast bare progress divs
- *   - SettingToggle thumb override
- *   - label.tsx stale comment
- *   - false data-slot props (vendor owns the slot)
- *   - AccordionRoot name (renamed, no alias)
- *
- *  InputClearButton importer allowlist: {search-input, PaletteShell, input}
+ * 1. Deleted modules stay deleted. `PaneFilterInput` and the whole
+ *    `filterable-picker/` directory were replaced by `SearchInput` /
+ *    `SearchablePicker`; their paths must never reappear.
+ * 2. `InputClearButton` has exactly one job and a small set of consumers.
+ *    Every import of it must live in an allowlisted module
+ *    (`search-input`, `PaletteShell`, `input`), so a new search field cannot
+ *    clone the clear affordance instead of using `SearchInput`.
  *
  *   node scripts/checks/check-ui-contract.mjs [--root <dir>]
  */
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const DEFAULT_ROOT = path.resolve(import.meta.dirname, "../..");
 
-// Deleted module paths (repo-relative, without extension)
-const DELETED_MODULES = new Set([
-  "pane-filter-input",
-  "filterable-picker",
-  "templates/store/query",
-  "templates/store/selectedIndex",
-  "templates/store/setQuery",
-  "templates/store/selectNext",
-  "templates/store/selectPrev",
-  "packages/ui/src/components/palette-shell/Picker",
-  "packages/ui/src/components/window-controls/WindowControls",
-  "features/filter-value-input/portal-issue",
-  "IndexingToast",
-  "SettingToggle/thumb-override",
-  "label/stale-comment",
-  "packages/ui/src/components/accordion/AccordionRoot",
-]);
+/** Repo-relative paths that a completed deletion must leave absent. */
+export const DELETED_MODULES = [
+  "packages/ui/src/components/pane-filter-input.tsx",
+  "packages/ui/src/components/filterable-picker",
+];
 
-/** Check that deleted modules are truly absent from source. */
-function checkDeletedModules(root) {
+/** Modules allowed to import InputClearButton (basename, no extension). */
+export const INPUT_CLEAR_ALLOWLIST = new Set(["search-input", "PaletteShell", "input"]);
+
+const SOURCE_ROOTS = ["apps/desktop/src", "packages/ui/src"];
+const SKIP_DIRS = new Set(["node_modules", "dist", "dist-bench", "dist-packages", "target", ".git"]);
+const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]);
+
+/** Import statements that bind InputClearButton, including multi-line ones. */
+const INPUT_CLEAR_IMPORT =
+  /import\s+(?:[^;]*?\bInputClearButton\b[^;]*?)\s+from\s+["']([^"']+)["']/g;
+
+function walk(dir) {
+  const out = [];
+  let entries;
+  try {
+    entries = readdirSync(dir);
+  } catch {
+    return out;
+  }
+  for (const entry of entries) {
+    if (SKIP_DIRS.has(entry)) continue;
+    const full = path.join(dir, entry);
+    if (statSync(full).isDirectory()) out.push(...walk(full));
+    else if (SOURCE_EXTENSIONS.has(path.extname(full))) out.push(full);
+  }
+  return out;
+}
+
+/** Deleted modules are checked by path, file or whole directory. */
+export function checkDeletedModules(root) {
   const problems = [];
   for (const rel of DELETED_MODULES) {
-    const full = path.join(root, rel.replace(/\//g, path.sep));
-    if (existsSync(full)) {
-      problems.push(`DELETED_MODULE_STILL_EXISTS: ${rel} still present at ${full}`);
+    if (existsSync(path.join(root, rel))) {
+      problems.push(`DELETED_MODULE_STILL_EXISTS: ${rel} still present`);
     }
   }
   return problems;
 }
 
+/** Every InputClearButton import must come from an allowlisted module. */
+export function checkInputClearImporters(root) {
+  const problems = [];
+  for (const sourceRoot of SOURCE_ROOTS) {
+    for (const file of walk(path.join(root, sourceRoot))) {
+      // A module's own test imports it relatively; that is not a consumer.
+      if (/\.(test|spec)\.[cm]?[jt]sx?$/.test(file)) continue;
+      const contents = readFileSync(file, "utf8");
+      for (const match of contents.matchAll(INPUT_CLEAR_IMPORT)) {
+        const importer = path.basename(file, path.extname(file));
+        if (!INPUT_CLEAR_ALLOWLIST.has(importer)) {
+          problems.push(
+            `INPUT_CLEAR_NON_ALLOWLIST: ${path.relative(root, file)} imports InputClearButton from "${match[1]}" (allowlist: ${[...INPUT_CLEAR_ALLOWLIST].join(", ")})`,
+          );
+        }
+      }
+    }
+  }
+  return problems;
+}
+
+export function checkUiContract(root) {
+  return [...checkDeletedModules(root), ...checkInputClearImporters(root)];
+}
+
 function main(argv) {
   let root = DEFAULT_ROOT;
   for (let i = 0; i < argv.length; i += 1) {
-    if (argv[i] === "--root") root = path.resolve(argv[++i] ?? "");
+    if (argv[i] !== "--root") continue;
+    const value = argv[i + 1];
+    if (value === undefined) {
+      console.error("check-ui-contract: --root needs a directory");
+      return 2;
+    }
+    root = path.resolve(value);
+    i += 1;
   }
 
-  const problems = checkDeletedModules(root);
+  const problems = checkUiContract(root);
   if (problems.length > 0) {
     for (const problem of problems) console.error(`check-ui-contract: ${problem}`);
     return 1;
   }
-  console.log(`check-ui-contract: all checks passed`);
+  console.log(
+    `check-ui-contract: OK (${DELETED_MODULES.length} deleted modules absent, InputClearButton importers allowlisted)`,
+  );
   return 0;
 }
 
-// Version-proof main check
 const isMain =
   process.argv[1] !== undefined &&
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);

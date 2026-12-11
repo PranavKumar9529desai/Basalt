@@ -1,0 +1,105 @@
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it } from "vitest";
+
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const SCRIPT = join(ROOT, "scripts/checks/check-ui-contract.mjs");
+const dirs: string[] = [];
+
+const freshRoot = () => {
+  const dir = mkdtempSync(join(tmpdir(), "ui-contract-"));
+  dirs.push(dir);
+  return dir;
+};
+
+afterEach(() => {
+  while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true });
+});
+
+function writeFixture(root: string, relative: string, content: string) {
+  const full = join(root, relative);
+  mkdirSync(dirname(full), { recursive: true });
+  writeFileSync(full, content);
+}
+
+function run(root: string) {
+  return spawnSync(process.execPath, [SCRIPT, "--root", root], {
+    cwd: ROOT,
+    encoding: "utf8",
+  });
+}
+
+describe("check-ui-contract", () => {
+  it("passes on an empty fixture root", () => {
+    expect(run(freshRoot()).status).toBe(0);
+  });
+
+  it("fails when the deleted PaneFilterInput file reappears", () => {
+    const root = freshRoot();
+    writeFixture(root, "packages/ui/src/components/pane-filter-input.tsx", "export const x = 1;\n");
+
+    const result = run(root);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("DELETED_MODULE_STILL_EXISTS");
+    expect(result.stderr).toContain("pane-filter-input.tsx");
+  });
+
+  it("fails when the deleted filterable-picker directory reappears", () => {
+    const root = freshRoot();
+    writeFixture(root, "packages/ui/src/components/filterable-picker/index.ts", "export {};\n");
+
+    const result = run(root);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("DELETED_MODULE_STILL_EXISTS");
+    expect(result.stderr).toContain("filterable-picker");
+  });
+
+  it("fails when a non-allowlisted module imports InputClearButton", () => {
+    const root = freshRoot();
+    writeFixture(
+      root,
+      "packages/ui/src/components/ui/button.tsx",
+      'import { InputClearButton } from "./input-clear-button";\nexport const Button = InputClearButton;\n',
+    );
+
+    const result = run(root);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("INPUT_CLEAR_NON_ALLOWLIST");
+    expect(result.stderr).toContain("button.tsx");
+  });
+
+  it("allows the documented InputClearButton importers", () => {
+    const root = freshRoot();
+    for (const [relative, importer] of [
+      ["packages/ui/src/components/ui/search-input.tsx", "search-input"],
+      ["packages/ui/src/components/palette-shell/PaletteShell.tsx", "PaletteShell"],
+      ["packages/ui/src/components/ui/input.tsx", "input"],
+    ] as const) {
+      writeFixture(
+        root,
+        relative,
+        'import { InputClearButton } from "@workspace/ui/components/ui/input-clear-button";\n' +
+          `export const ${importer}Consumer = InputClearButton;\n`,
+      );
+    }
+
+    expect(run(root).status).toBe(0);
+  });
+
+  it("ignores a module's own test importing it relatively", () => {
+    const root = freshRoot();
+    writeFixture(
+      root,
+      "packages/ui/src/components/ui/input-clear-button.test.tsx",
+      'import { InputClearButton } from "./input-clear-button";\nexport const t = InputClearButton;\n',
+    );
+
+    expect(run(root).status).toBe(0);
+  });
+});

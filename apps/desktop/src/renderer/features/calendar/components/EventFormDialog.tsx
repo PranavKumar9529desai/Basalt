@@ -119,6 +119,7 @@ export function EventFormDialog({
               {/* Swatch grid: explicit non-migrant for Toggle (spec §6.1 — Radio decision §6.2). */}
               <div className="event-calendar-colors">
                 {EVENT_COLORS.map((c) => (
+                  // oxlint-disable-next-line basalt/no-aria-pressed-on-button -- swatch grid is a documented non-migrant pending the radio/segmented decision (spec §6.2)
                   <Button
                     key={c.id}
                     type="button"

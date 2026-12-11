@@ -111,6 +111,7 @@ export function HtmlWidgetView({ path, onOpenSystem }: HtmlWidgetViewProps) {
         }
         actions={
           <>
+            {/* oxlint-disable-next-line basalt/no-aria-pressed-on-button -- the visible label swaps with state; a Toggle would change the accessible name (spec §6.1) */}
             <Button
               ref={sourceButtonRef}
               type="button"
