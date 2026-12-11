@@ -26,8 +26,7 @@ and keywords.
 Parts: `AutocompleteLabel`, `AutocompleteInput`, `AutocompleteTrigger`,
 `AutocompleteClear`, `AutocompleteContent`, `AutocompleteList`,
 `AutocompleteItem`, `AutocompleteItemText`, `AutocompleteItemIcon`,
-`AutocompleteEmpty`, `AutocompleteStatus?` (vendor part not adapted; see
-source), `AutocompleteGroup`, `AutocompleteGroupLabel`, `AutocompleteSeparator`.
+`AutocompleteEmpty`, `AutocompleteGroup`, `AutocompleteGroupLabel`, `AutocompleteSeparator`.
 Only exported parts are public. Trigger and Clear require `aria-label`; trigger
 defaults to chevron-down, clear to close icon, size 14. Item props include
 `value`, `label?`, `keywords?`, `disabled?`, `index?`; item icon is
@@ -35,8 +34,7 @@ decorative; item text marks matched text. Empty/list render state includes query
 items, status, open, presentation where vendor supplies it. Parts accept
 `render?: PartRender<State>` in addition to normal attributes/children where
 shipped; root accepts no `render`. Required `AutocompleteItemIcon` children are
-caller-provided icons. (`AutocompleteStatus` in this doc note is vendor-only;
-it is not exported by this adapter.)
+caller-provided icons.
 
 ## Placement
 
