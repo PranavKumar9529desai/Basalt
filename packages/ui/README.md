@@ -56,40 +56,46 @@ Every feature folder MUST have an `index.ts` barrel that re-exports the public A
 
 ## Components
 
-### `components/ui/` — primitives (24 files)
+### `components/ui/` — primitives (31 files)
 
 UI SDK adapters per [ADR-0136](../../docs/adr/ui-layout/0136-ui-sdk-primitive-seam.md):
 each wraps `@ui-sdk/react` and bakes in `--sat-*` tokens; callers import the
 adapter, never the vendor package. Custom
 atoms (`input-clear-button.tsx`, `spinner.tsx`) are marked below.
 
-| File                | Exports                                                                                                                                                                                      |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `accordion.tsx`     | `Accordion` + root/item/header/trigger/panel primitives                                                                                                                                      |
-| `badge.tsx`         | `Badge`, `badgeVariants`                                                                                                                                                                     |
-| `button.tsx`        | `Button`, `buttonVariants`                                                                                                                                                                   |
-| `calendar.tsx`      | `Calendar`, `CalendarDayButton`                                                                                                                                                              |
-| `checkbox.tsx`      | `Checkbox`, `CheckboxRoot`, `CheckboxIndicator`                                                                                                                                              |
-| `context-menu.tsx`  | `ContextMenu` + trigger/content/item/checkbox-item/radio-item/label/separator/shortcut/group/sub/sub-content/sub-trigger/radio-group                                                  |
-| `dialog.tsx`        | `Dialog` + close/content/description/footer/header/title/trigger                                                                                                              |
-| `dialog-frame.tsx`  | `DialogFrame` (+ `DialogFrameProps`) — styled dialog shell on top of `Dialog`                                                                                                                |
-| `dropdown-menu.tsx` | `DropdownMenu` + trigger/content/group/label/item/checkbox-item/radio-group/radio-item/separator/sub/sub-trigger/sub-content/shortcut                                                 |
-| `input-clear-button.tsx` | `InputClearButton` (+ `InputClearButtonProps`) — custom shared clear/close disc with Obsidian glyph                                                                                      |
-| `input.tsx`         | `Input`                                                                                                                                                                                      |
-| `label.tsx`         | `Label`                                                                                                                                                                                      |
-| `popover.tsx`       | `Popover` + trigger/content/description/header/title                                                                                                                                         |
+| File | Exports |
+| --- | --- |
+| `accordion.tsx` | `Accordion` + root/item/header/trigger/panel primitives |
+| `alert-dialog.tsx` | `AlertDialog` + backdrop/content/title/description/close primitives |
+| `autocomplete.tsx` | `Autocomplete` + input/label/trigger/clear/content/list/item/group/empty primitives |
+| `badge.tsx` | `Badge` |
+| `button.tsx` | `Button`, `UnstyledButton` (+ variant/size props) |
+| `calendar.tsx` | `Calendar`, `createCalendarController` (+ mode/value types) |
+| `checkbox.tsx` | `Checkbox`, `createCheckboxController` (+ root/indicator props) |
+| `combobox.tsx` | `Combobox` + input/trigger/content/list/item/chips/value/create primitives |
+| `context-menu.tsx` | `ContextMenu` + trigger/content/item/checkbox-item/separator/sub/sub-content/sub-trigger, `createMenuController` |
+| `dialog.tsx` | `Dialog` + close/content/description/footer/header/title, `createDialogController` |
+| `dialog-frame.tsx` | `DialogFrame` (+ `DialogFrameProps`) — styled dialog shell on top of `Dialog` |
+| `dropdown-menu.tsx` | `DropdownMenu` + trigger/content/group/label/item/checkbox-item/radio-group/radio-item/separator, `createMenuController` |
+| `input-clear-button.tsx` | `InputClearButton`, `InputClearGlyph` (+ props) — custom shared clear/close disc with Obsidian glyph |
+| `input.tsx` | `Input`, `InputGroup`, `InputClear`, `createInputController` |
+| `label.tsx` | `Label` (+ `LabelProps`) |
+| `popover.tsx` | `Popover`, `PopoverTrigger`, `PopoverContent`, `createPopoverController` |
 | `popup-placement.ts` | `POPUP_PLACEMENT_DEFAULTS`, `resolvePopupPlacement`, `resolveMenuPlacement`, `resolveSelectPlacement`, `popupSurfaceClassName` (+ placement types) — pure placement resolvers shared by the popup adapters; no vendor imports |
-| `popup-surface.tsx` | `PopupSurface` — internal popover surface using the placement resolvers |
-| `scroll-area.tsx`   | `ScrollArea` (+ `ScrollAreaProps`), `ScrollBar`                                                                                                                                              |
-| `search-input.tsx`  | `SearchInput` (+ `SearchInputProps`) — custom search field with built-in clear affordance                                                                                                  |
-| `select.tsx`        | `Select` (+ `SelectItemData`), `SelectTrigger`, `SelectValue`, `SelectContent`, `SelectItem`, `SelectItemText`, `SelectItemIndicator` |
-| `separator.tsx`     | `Separator`                                                                                                                                                                                  |
-| `slider.tsx`        | `Slider` (Root/Control/Track/Indicator/Thumb namespace)                                                                                                                                      |
-| `spinner.tsx`       | `Spinner` (+ `SpinnerProps`) — custom ring spinner                                                                                                                                           |
-| `switch.tsx`        | `Switch`, `SwitchRoot`, `SwitchThumb`                                                                                                                                                        |
-| `tabs.tsx`          | `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent`, `tabsListVariants`                                                                                                                         |
-| `textarea.tsx`      | `Textarea`                                                                                                                                                                                   |
-| `tooltip.tsx`       | `Tooltip`, `TooltipTrigger`, `TooltipContent` (no provider; ui-sdk needs none)                                                                                                                             |
+| `popup-surface.tsx` | `PopupSurface` (+ `PopupSurfaceProps`) — internal popover surface using the placement resolvers |
+| `progress.tsx` | `Progress`, `ProgressTrack`, `ProgressIndicator`, `ProgressLabel`, `ProgressValue` |
+| `scroll-area.tsx` | `ScrollArea`, `createScrollAreaController` (+ `ScrollAreaProps`) |
+| `search-input.tsx` | `SearchInput` (+ `SearchInputProps`) — custom search field with built-in clear affordance |
+| `segmented-control.tsx` | `SegmentedControl`, `SegmentedControlItem`, `SegmentedControlIndicator`, `createSegmentedControlController` |
+| `select.tsx` | `Select` (+ `SelectItemData`), `SelectTrigger`, `SelectValue`, `SelectContent`, `SelectItem`, `SelectItemText`, `SelectItemIndicator`, `SelectClear`, `createSelectController` |
+| `separator.tsx` | `Separator` (+ `SeparatorProps`) |
+| `slider.tsx` | `Slider` (Root/Control/Track/Indicator/Thumb namespace), `createSliderController` |
+| `spinner.tsx` | `Spinner` (+ `SpinnerProps`) — custom ring spinner |
+| `switch.tsx` | `Switch`, `createSwitchController` (+ root/thumb props) |
+| `tabs.tsx` | `Tabs`, `TabsList`, `TabsTrigger`, `TabsIndicator`, `createTabsController` |
+| `textarea.tsx` | `Textarea` (+ `TextareaProps`) |
+| `toggle.tsx` | `Toggle`, `ToggleGroup`, `ToggleIcon`, `createToggleController`, `createToggleGroupController` |
+| `tooltip.tsx` | `Tooltip`, `TooltipTrigger`, `TooltipContent`, `createTooltipController` (no provider; ui-sdk needs none) |
 
 ### Feature components (folders with barrels)
 

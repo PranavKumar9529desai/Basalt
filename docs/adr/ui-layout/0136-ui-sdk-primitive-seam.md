@@ -38,10 +38,13 @@ A shared tooltip instance (`createTooltipController`) was rejected at current nu
 **Module inventory.** Current adapter surface derived from `ls packages/ui/src/components/ui/ *.tsx` + `packages/ui/package.json` exports:
 
 **Behavior adapters (ui-sdk + --sat-* token baking):**
-accordion, alert-dialog, autocomplete, button, calendar, checkbox, combobox, context-menu, dialog-frame, dialog, dropdown-menu, input, input-clear-button, label, popover, progress, popup-surface, scroll-area, segmented-control, select, separator, slider, spinner, switch, tabs, textarea, toggle, tooltip
+accordion, alert-dialog, autocomplete, button, calendar, checkbox, combobox, context-menu, dialog-frame, dialog, dropdown-menu, input, input-clear-button, label, menu-shared, popover, progress, popup-surface, scroll-area, search-input, segmented-control, select, separator, slider, spinner, switch, tabs, textarea, toggle, tooltip
 
 **Plain-DOM (styling only, no popup/focus/selection behavior):**
 badge, label, textarea, spinner, input-clear-button, search-input, dialog-frame
+
+**Shared seams:** `popup-placement` (pure placement resolvers and shared popup
+types), `agent` (the UI SDK agent bridge re-export).
 
 *Note: `label` and `input-clear-button` appear in both categories because they have both a DOM rendering and ui-sdk adapter variants; the adapter absorbs the token baking while the DOM element persists for backwards compatibility.*
 
@@ -51,6 +54,6 @@ badge, label, textarea, spinner, input-clear-button, search-input, dialog-frame
 - lightbox (fullscreen media viewer)
 - the calendar feature's event grid `EventCalendarView` (a domain month grid, distinct from the Calendar date-picker adapter)
 - the editor floating toolbar in `packages/editor` (CodeMirror-coordinate selection popover)
-- the virtualized pickers (`palette-shell`, `file-picker`, `filterable-picker`, `searchable-picker`, `command-palette` — virtualization plus domain filtering owned by callers)
+- the virtualized pickers (`palette-shell`, `file-picker`, `searchable-picker`, `command-palette` — virtualization plus domain filtering owned by callers)
 
 **Chunk-gate note.** The per-band byte ceilings in `apps/desktop/vite/chunks.test.ts` run only against an emitted renderer build (`describe.skipIf` when `apps/desktop/dist/renderer/index.html` is absent), so they are post-build gates: run them after `bun run build:renderer`, not in a bare test pass.
