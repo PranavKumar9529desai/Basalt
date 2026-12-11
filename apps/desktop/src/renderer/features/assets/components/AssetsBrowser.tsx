@@ -6,6 +6,7 @@ import { Button } from "@workspace/ui/components/ui/button";
 import { FileTreeSkeleton } from "@workspace/ui/components/file-tree";
 import { Input } from "@workspace/ui/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/ui/tabs";
+import { Toggle } from "@workspace/ui/components/ui/toggle";
 import {
   Tooltip,
   TooltipContent,
@@ -164,17 +165,15 @@ export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
         <Tooltip>
           <TooltipTrigger
             render={
-              <Button
-                type="button"
-                variant="ghost"
+              <Toggle
                 size="icon-sm"
-                onClick={() => setShowOrphansOnly(!showOrphansOnly)}
+                pressed={showOrphansOnly}
+                onPressedChange={() => setShowOrphansOnly(!showOrphansOnly)}
                 aria-label="Show only orphaned assets"
-                aria-pressed={showOrphansOnly}
                 className={toggleClass(showOrphansOnly, "sat-state-warning")}
               >
                 <Icon name="tag" size={14} />
-              </Button>
+              </Toggle>
             }
           />
           <TooltipContent>Show only orphaned assets</TooltipContent>
@@ -182,17 +181,15 @@ export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
         <Tooltip>
           <TooltipTrigger
             render={
-              <Button
-                type="button"
-                variant="ghost"
+              <Toggle
                 size="icon-sm"
-                onClick={() => setShowDuplicatesOnly(!showDuplicatesOnly)}
+                pressed={showDuplicatesOnly}
+                onPressedChange={() => setShowDuplicatesOnly(!showDuplicatesOnly)}
                 aria-label="Show only duplicates"
-                aria-pressed={showDuplicatesOnly}
                 className={toggleClass(showDuplicatesOnly, "sat-state-danger")}
               >
                 <Icon name="copy" size={14} />
-              </Button>
+              </Toggle>
             }
           />
           <TooltipContent>Show only duplicates</TooltipContent>

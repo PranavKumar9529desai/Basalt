@@ -4,6 +4,11 @@ import { SearchablePicker } from "@workspace/ui/components/searchable-picker";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
 import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@workspace/ui/components/ui/segmented-control";
+import { Toggle } from "@workspace/ui/components/ui/toggle";
+import {
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -122,19 +127,18 @@ export function ViewConfigPopover({
       return (
         <div key={field.key} className="flex items-center justify-between gap-3 py-1">
           <span className="shrink-0 whitespace-nowrap sat-type-compact text-[var(--sat-text-secondary)]">{field.label}</span>
-          <Button
-            type="button"
-            variant={foldersFirst ? "secondary" : "ghost"}
+          <Toggle
             size="xs"
-            aria-pressed={foldersFirst}
-            onClick={() =>
+            aria-label={field.label}
+            pressed={foldersFirst}
+            onPressedChange={() =>
               isVirtualFolder
                 ? onToggleFoldersFirst?.()
                 : run({ view: targetView || currentView, view_data: { [field.key]: !foldersFirst } })
             }
           >
             {foldersFirst ? "On" : "Off"}
-          </Button>
+          </Toggle>
         </div>
       );
     }
@@ -143,32 +147,35 @@ export function ViewConfigPopover({
       return (
         <div key={field.key} className="flex items-center justify-between gap-3 py-1">
           <span className="shrink-0 whitespace-nowrap sat-type-compact text-[var(--sat-text-secondary)]">{field.label}</span>
-          <div className="inline-flex items-center gap-0.5 rounded-[var(--sat-radius-sm)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-0.5">
+          <SegmentedControl
+            name={`view-field-${field.key}`}
+            aria-label={field.label}
+            value={currentVal}
+            onValueChange={(next) =>
+              run({ view: targetView || currentView, view_data: { [field.key]: next } })
+            }
+            className="rounded-[var(--sat-radius-sm)]"
+          >
             {field.options.map((opt) => {
-              const active = currentVal === opt.value;
-              const button = (
-                <Button
+              const item = (
+                <SegmentedControlItem
                   key={opt.value}
-                  type="button"
-                  variant={active ? "secondary" : "ghost"}
-                  size={opt.icon ? "icon-xs" : "xs"}
+                  value={opt.value}
                   aria-label={opt.label}
-                  aria-pressed={active}
-                  className={opt.icon ? "h-6 w-7" : "h-6 px-2"}
-                  onClick={() => run({ view: targetView || currentView, view_data: { [field.key]: opt.value } })}
+                  className={opt.icon ? "px-1.5" : undefined}
                 >
                   {opt.icon ? <Icon name={opt.icon} size={14} /> : opt.label}
-                </Button>
+                </SegmentedControlItem>
               );
-              if (!opt.icon) return button;
+              if (!opt.icon) return item;
               return (
                 <Tooltip key={opt.value}>
-                  <TooltipTrigger render={button} />
+                  <TooltipTrigger render={item} />
                   <TooltipContent>{opt.label}</TooltipContent>
                 </Tooltip>
               );
             })}
-          </div>
+          </SegmentedControl>
         </div>
       );
     }
@@ -331,18 +338,19 @@ export function ViewConfigPopover({
               className="h-7 sat-type-compact"
             />
             <div className="flex items-center gap-1">
-              {BASE_LAYOUT_DEFINITIONS.map((def) => (
-                <Button
-                  key={def.id}
-                  type="button"
-                  variant={newViewLayout === def.id ? "secondary" : "ghost"}
-                  size="xs"
-                  onClick={() => setNewViewLayout(def.id)}
-                >
-                  <Icon name={def.icon} size={12} />
-                  <span>{def.label}</span>
-                </Button>
-              ))}
+              <SegmentedControl
+                name="new-view-layout"
+                aria-label="New view layout"
+                value={newViewLayout}
+                onValueChange={setNewViewLayout}
+              >
+                {BASE_LAYOUT_DEFINITIONS.map((def) => (
+                  <SegmentedControlItem key={def.id} value={def.id}>
+                    <Icon name={def.icon} size={12} />
+                    <span>{def.label}</span>
+                  </SegmentedControlItem>
+                ))}
+              </SegmentedControl>
             </div>
             <Button
               type="button"

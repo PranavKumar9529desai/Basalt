@@ -1,5 +1,10 @@
 import { cn } from "@workspace/ui/lib/utils";
 import { Button } from "@workspace/ui/components/ui/button";
+import {
+  Progress,
+  ProgressIndicator,
+  ProgressTrack,
+} from "@workspace/ui/components/ui/progress";
 
 export interface IndexingToastProps {
   total: number;
@@ -75,13 +80,15 @@ export function IndexingToast({
         )}
       </div>
 
-      {/* Progress bar */}
-      <div className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--sat-surface-3)]">
-        <div
-          className="h-full rounded-full bg-[var(--sat-accent-primary)] transition-all duration-150 ease-out"
-          style={{ width: `${displayPercentage}%` }}
-        />
-      </div>
+      <Progress
+        value={displayPercentage}
+        aria-label="Vault indexing"
+        className="mt-2.5"
+      >
+        <ProgressTrack>
+          <ProgressIndicator />
+        </ProgressTrack>
+      </Progress>
 
       {/* Progress count & percentage */}
       <div className="mt-1.5 flex items-center justify-between sat-type-micro text-[var(--sat-text-muted)] font-mono">

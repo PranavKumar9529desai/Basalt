@@ -103,11 +103,19 @@ describe("BasesToolbar unified controls", () => {
     const drillButtons = await screen.findAllByRole("button", { name: /Configure/i });
     fireEvent.click(drillButtons[0]);
 
-    fireEvent.click(await screen.findByRole("button", { name: "Tasks" }));
-    expect(patch).toHaveBeenCalledWith({ source: "tasks" });
+    const tasks = await screen.findByRole("radio", { name: "Tasks" });
+    expect(screen.getByRole("radio", { name: "Files" }).getAttribute("aria-checked")).toBe("true");
+    fireEvent.click(tasks);
+    expect(patch).toHaveBeenLastCalledWith({ source: "tasks" });
 
-    fireEvent.click(await screen.findByRole("button", { name: "Files" }));
-    expect(patch).toHaveBeenCalledWith({ source: null });
+    cleanup();
+    renderToolbar(patch, { source: "tasks" });
+    fireEvent.click(screen.getByRole("button", { name: "View switcher" }));
+    const reconfigure = await screen.findAllByRole("button", { name: /Configure/i });
+    fireEvent.click(reconfigure[0]);
+
+    fireEvent.click(await screen.findByRole("radio", { name: "Files" }));
+    expect(patch).toHaveBeenLastCalledWith({ source: null });
   });
 
   it("applies grouping when a property is clicked in Group popover", async () => {
@@ -383,9 +391,9 @@ describe("BasesToolbar folder:// integration", () => {
     fireEvent.click(drillButtons[0]);
 
     for (const label of ["Short", "Medium", "Tall", "Extra tall"]) {
-      expect(await screen.findByRole("button", { name: label })).toBeInTheDocument();
+      expect(await screen.findByRole("radio", { name: label })).toBeInTheDocument();
     }
-    fireEvent.click(screen.getByRole("button", { name: "Tall" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Tall" }));
     expect(patch).toHaveBeenCalledWith({
       view: "Default view",
       view_data: { rowHeight: "tall" },

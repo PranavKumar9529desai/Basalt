@@ -176,7 +176,7 @@ describe("workspace edge chrome ownership", () => {
 
     const plus = screen.getByRole("button", { name: "New tab" });
     const chevron = screen.getByRole("button", { name: "Show all tabs" });
-    const toggle = screen.getByRole("button", { name: "Expand right dock" });
+    const toggle = screen.getByRole("button", { name: "Toggle right dock" });
     const inset = document.querySelector("[data-caption-inset]");
     const FOLLOWING = Node.DOCUMENT_POSITION_FOLLOWING;
     expect(plus.compareDocumentPosition(chevron) & FOLLOWING).toBe(FOLLOWING);

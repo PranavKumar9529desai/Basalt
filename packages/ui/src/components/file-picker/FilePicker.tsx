@@ -6,6 +6,10 @@ import {
   PaletteVirtualList,
 } from "@workspace/ui/components/palette-shell";
 import { Button } from "@workspace/ui/components/ui/button";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@workspace/ui/components/ui/segmented-control";
 import { label } from "@workspace/utils";
 import {
   useEffect,
@@ -152,20 +156,21 @@ export function FilePicker({
       />
 
       {source.kinds && source.kinds.length > 0 && (
-        <div className="flex items-center gap-1 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]/40 px-4 py-1.5 sat-type-compact select-none">
-          {source.kinds.map((kind) => (
-            <Button
-              key={kind}
-              type="button"
-              variant={source.kind === kind ? "default" : "ghost"}
-              size="sm"
-              aria-pressed={source.kind === kind}
-              className="h-6 rounded px-2 py-0.5 sat-type-compact capitalize"
-              onClick={() => source.onKindChange?.(kind)}
-            >
-              {kind}
-            </Button>
-          ))}
+        <div className="flex items-center border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)]/40 px-4 py-1.5 select-none">
+          <SegmentedControl
+            name="file-picker-kind"
+            aria-label="File kind"
+            size="sm"
+            value={source.kind ?? null}
+            onValueChange={(next) => source.onKindChange?.(next)}
+            className="rounded-[var(--sat-radius-sm)]"
+          >
+            {source.kinds.map((kind) => (
+              <SegmentedControlItem key={kind} value={kind} className="capitalize">
+                {kind}
+              </SegmentedControlItem>
+            ))}
+          </SegmentedControl>
         </div>
       )}
 

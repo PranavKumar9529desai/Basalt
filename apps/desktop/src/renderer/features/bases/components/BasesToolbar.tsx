@@ -2,6 +2,7 @@ import { useState, type MouseEvent as ReactMouseEvent } from "react";
 import { commandService } from "@workspace/commands";
 import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
+import { Toggle } from "@workspace/ui/components/ui/toggle";
 import { SearchInput } from "@workspace/ui/components/ui/search-input";
 import {
   DropdownMenu,
@@ -210,13 +211,11 @@ export function BasesToolbar({
             onNotice={onNotice}
           />
 
-          <Button
-            type="button"
-            variant={searchOpen || search.length > 0 ? "secondary" : "ghost"}
+          <Toggle
             size="icon-xs"
+            pressed={searchOpen || search.length > 0}
             aria-label="Search this view"
-            aria-pressed={searchOpen || search.length > 0}
-            onClick={() => {
+            onPressedChange={() => {
               if (searchOpen && !search) {
                 setSearchOpen(false);
               } else {
@@ -225,7 +224,7 @@ export function BasesToolbar({
             }}
           >
             <Icon name="search" size={14} />
-          </Button>
+          </Toggle>
 
           {isFolder ? (
             <DropdownMenu
