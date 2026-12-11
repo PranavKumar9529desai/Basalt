@@ -4,7 +4,8 @@ import {
   useIndexingStore,
   useVaultTreeStore,
 } from "../../features/vault";
-import { useVaultTagsStore } from "../../features/tags";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import the defining tags store only; the barrel re-exports TagDialogs which pulls ui-popup into the boot graph
+import { useVaultTagsStore } from "../../features/tags/vaultTagsStore";
 import { useBacklinksStore } from "../stores/backlinksStore";
 import { useOutgoingLinksStore } from "../stores/outgoingLinksStore";
 import { refreshAssets, useAssetsStore } from "../../features/assets";
