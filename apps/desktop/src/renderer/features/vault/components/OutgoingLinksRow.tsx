@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Icon } from "@workspace/ui/components/icons";
 import { stemOf } from "@workspace/ui";
 import { cn } from "@workspace/ui/lib/utils";
@@ -13,14 +14,20 @@ import type {
   OutgoingMatchRow,
   OutgoingSectionRow,
 } from "../lib/outgoingRows";
-import type { OutgoingLinkEntry } from "../types";
+import type {
+  OutgoingLinkEntry,
+  OutgoingUnlinkedMatch,
+} from "../types";
 
 interface SectionRowProps {
   row: OutgoingSectionRow;
-  onToggle: () => void;
+  onToggle: (sectionId: string) => void;
 }
 
-export function OutgoingSectionHeaderRow({ row, onToggle }: SectionRowProps) {
+export const OutgoingSectionHeaderRow = memo(function OutgoingSectionHeaderRow({
+  row,
+  onToggle,
+}: SectionRowProps) {
   return (
     <Button
       type="button"
@@ -28,7 +35,7 @@ export function OutgoingSectionHeaderRow({ row, onToggle }: SectionRowProps) {
       size="xs"
       aria-expanded={!row.collapsed}
       aria-label={`${row.collapsed ? "Expand" : "Collapse"} ${row.label.toLowerCase()}`}
-      onClick={onToggle}
+      onClick={() => onToggle(row.id)}
       className="h-6 w-full justify-start gap-1 rounded-[var(--sat-radius-sm)] px-1.5 sat-type-label font-medium text-[var(--sat-text-muted)] hover:bg-transparent hover:text-[var(--sat-text-primary)]"
     >
       <Icon name="chevron-right"
@@ -46,7 +53,7 @@ export function OutgoingSectionHeaderRow({ row, onToggle }: SectionRowProps) {
       )}
     </Button>
   );
-}
+});
 
 /** Row glyph mirrors Obsidian: link / heading / block / missing anchor /
  *  unresolved ("Not created yet"). */
@@ -67,12 +74,12 @@ function LinkGlyph({ entry }: { entry: OutgoingLinkEntry }) {
   }
 }
 
-export function OutgoingLinkRowView({
+export const OutgoingLinkRowView = memo(function OutgoingLinkRowView({
   row,
   onOpen,
 }: {
   row: OutgoingLinkRow;
-  onOpen: () => void;
+  onOpen: (entry: OutgoingLinkEntry) => void;
 }) {
   const entry = row.entry;
   const unresolved = entry.resolvedPath === null;
@@ -117,7 +124,7 @@ export function OutgoingLinkRowView({
             type="button"
             variant="ghost"
             size="xs"
-            onClick={onOpen}
+            onClick={() => onOpen(entry)}
             className="h-full w-full justify-start gap-2 rounded-[var(--sat-radius-md)] px-1.5 font-normal hover:bg-[var(--sat-surface-3)]"
           >
             {body}
@@ -127,17 +134,17 @@ export function OutgoingLinkRowView({
       <TooltipContent side="bottom">{tooltip}</TooltipContent>
     </Tooltip>
   );
-}
+});
 
-export function OutgoingMatchRowView({
+export const OutgoingMatchRowView = memo(function OutgoingMatchRowView({
   row,
   onOpen,
   onLink,
   linking,
 }: {
   row: OutgoingMatchRow;
-  onOpen: () => void;
-  onLink: (file: string) => void;
+  onOpen: (match: OutgoingUnlinkedMatch) => void;
+  onLink: (match: OutgoingUnlinkedMatch, file: string) => void;
   linking: ReadonlySet<string>;
 }) {
   const { match } = row;
@@ -148,7 +155,7 @@ export function OutgoingMatchRowView({
           type="button"
           variant="ghost"
           size="xs"
-          onClick={onOpen}
+          onClick={() => onOpen(match)}
           className="h-6 min-w-0 flex-1 justify-start gap-2 rounded-[var(--sat-radius-sm)] px-1 sat-type-body font-normal text-[var(--sat-text-secondary)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
         >
           <span className="w-7 shrink-0 sat-type-micro tabular-nums text-[var(--sat-text-faint)]">
@@ -159,7 +166,9 @@ export function OutgoingMatchRowView({
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
         {match.files.map((file) => {
-          const busy = linking.has(file);
+          const busy = linking.has(
+            `${file}:${match.line}:${match.startColumn}`,
+          );
           return (
             <Tooltip key={file}>
               <TooltipTrigger
@@ -170,7 +179,7 @@ export function OutgoingMatchRowView({
                     size="xs"
                     disabled={busy}
                     aria-label={`Create link to ${stemOf(file)}`}
-                    onClick={() => onLink(file)}
+                    onClick={() => onLink(match, file)}
                     className="h-6 max-w-28 gap-1 rounded-[var(--sat-radius-sm)] px-1 sat-type-micro font-normal text-[var(--sat-text-muted)] hover:bg-transparent hover:text-[var(--sat-accent-primary)]"
                   >
                     {busy ? (
@@ -192,4 +201,4 @@ export function OutgoingMatchRowView({
       </div>
     </div>
   );
-}
+});

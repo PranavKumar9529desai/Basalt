@@ -1,4 +1,9 @@
-import { OutgoingLinksView as OutgoingLinksList } from "../../features/vault";
+import { useCallback } from "react";
+import {
+  OutgoingLinksView as OutgoingLinksList,
+  type OutgoingLinkEntry,
+  type OutgoingUnlinkedMatch,
+} from "../../features/vault";
 import { useOutgoingPanel } from "../../shared";
 import { openNote } from "../../shared/actions/workspaceActions";
 
@@ -11,6 +16,17 @@ import { openNote } from "../../shared/actions/workspaceActions";
  */
 export function OutgoingLinksView() {
   const panel = useOutgoingPanel();
+  const handleOpenLink = useCallback((entry: OutgoingLinkEntry) => {
+    if (entry.resolvedPath) {
+      openNote(entry.resolvedPath, entry.targetLine ?? undefined);
+    }
+  }, []);
+  const handleOpenMatch = useCallback(
+    (match: OutgoingUnlinkedMatch) => {
+      if (panel.targetPath) openNote(panel.targetPath, match.line);
+    },
+    [panel.targetPath],
+  );
 
   return (
     <OutgoingLinksList
@@ -20,14 +36,8 @@ export function OutgoingLinksView() {
       unlinkedMentions={panel.unlinkedMentions}
       unlinkedExpanded={panel.unlinkedExpanded}
       onToggleUnlinked={panel.toggleUnlinked}
-      onOpenLink={(entry) => {
-        if (entry.resolvedPath) {
-          openNote(entry.resolvedPath, entry.targetLine ?? undefined);
-        }
-      }}
-      onOpenMatch={(match) => {
-        if (panel.targetPath) openNote(panel.targetPath, match.line);
-      }}
+      onOpenLink={handleOpenLink}
+      onOpenMatch={handleOpenMatch}
       onLinkMatch={panel.onLinkMatch}
       targetPath={panel.targetPath}
     />

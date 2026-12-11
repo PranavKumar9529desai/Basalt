@@ -8,7 +8,7 @@
  * on add the strip smooth-scrolls to reveal it.
  */
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DndContext, DragOverlay } from "@dnd-kit/core";
 import {
   SortableContext,
@@ -18,6 +18,7 @@ import type { KanbanBoard as BoardModel } from "../types";
 import { laneIndexFromId } from "../lib/dnd";
 import type { KanbanDnd } from "../hooks/useKanbanDnd";
 import { AddLane } from "./AddLane";
+import { CardMenu, type CardMenuTarget } from "./CardMenu";
 import { CardPreview } from "./CardPreview";
 import { Lane } from "./Lane";
 import { LanePreview } from "./LanePreview";
@@ -62,6 +63,13 @@ export function Board({
 }: BoardProps) {
   const internalScrollRef = useRef<HTMLDivElement | null>(null);
   const activeRef = containerRef ?? internalScrollRef;
+  const [menuTarget, setMenuTarget] = useState<CardMenuTarget | null>(null);
+  const closeMenu = useCallback(() => setMenuTarget(null), []);
+
+  // A drag starting under an open menu would leave the anchor stale.
+  useEffect(() => {
+    if (dnd.activeDrag) setMenuTarget(null);
+  }, [dnd.activeDrag]);
 
   // New lane extends the w-max strip past the viewport edge — reveal it,
   // then clear the flag so a later rename doesn't reopen the editor.
@@ -121,12 +129,7 @@ export function Board({
                   onRemoveLane={() => onRemoveLane(laneIndex)}
                   autoEditLane={laneIndex === freshLaneIndex}
                   onAddCard={(title) => onAddCard(laneIndex, title)}
-                  onArchiveCard={(entryIndex) =>
-                    onArchiveCard(laneIndex, entryIndex)
-                  }
-                  onDeleteCard={(entryIndex) =>
-                    onDeleteCard(laneIndex, entryIndex)
-                  }
+                  onOpenCardMenu={setMenuTarget}
                 />
               );
             })}
@@ -136,6 +139,12 @@ export function Board({
         <DragOverlay dropAnimation={null} zIndex={50}>
           {overlay}
         </DragOverlay>
+        <CardMenu
+          target={menuTarget}
+          onClose={closeMenu}
+          onArchive={onArchiveCard}
+          onDelete={onDeleteCard}
+        />
       </DndContext>
     </div>
   );

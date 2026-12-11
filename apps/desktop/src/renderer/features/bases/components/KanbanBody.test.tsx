@@ -68,6 +68,31 @@ describe("KanbanBody drag-to-group", () => {
 
     expect(onDropToGroup).toHaveBeenCalledWith("notes/a.md#2", { type: "text", value: "done" });
   });
+
+  it("virtualizes a 200-row column to a bounded button window", () => {
+    installViewServices({
+      openNote: vi.fn(),
+    } as unknown as ViewServices);
+    const manyRows = Array.from({ length: 200 }, (_, index) => ({
+      path: `notes/${index}.md`,
+      row_id: `notes/${index}.md#${index}`,
+      group: "string:todo",
+      cells: { "file.name": { type: "text", value: `Note ${index}` } },
+    })) as unknown as BaseRow[];
+
+    render(
+      <KanbanBody
+        result={result}
+        visibleRows={manyRows}
+        columns={columns}
+        onDropToGroup={vi.fn()}
+      />,
+    );
+
+    const buttons = screen.getAllByRole("button");
+    expect(buttons.length).toBeGreaterThan(0);
+    expect(buttons.length).toBeLessThan(40);
+  });
 });
 
 describe("resolveGroupDrop", () => {

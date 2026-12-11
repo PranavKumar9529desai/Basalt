@@ -2,7 +2,14 @@ import { Icon } from "@workspace/ui/components/icons";
 import { SearchInput } from "@workspace/ui/components/ui/search-input";
 import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useMemo, useRef, useState, type FC } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FC,
+} from "react";
 import type { OutgoingLinkEntry, OutgoingUnlinkedMatch } from "../types";
 import {
   buildOutgoingRows,
@@ -65,10 +72,10 @@ export const OutgoingLinksView: FC<OutgoingLinksViewProps> = ({
   const unlinkedOpen = onToggleUnlinked
     ? unlinkedExpanded
     : fallbackUnlinkedExpanded;
-  const toggleUnlinked = () => {
+  const toggleUnlinked = useCallback(() => {
     if (onToggleUnlinked) onToggleUnlinked();
     else setFallbackUnlinkedExpanded((open) => !open);
-  };
+  }, [onToggleUnlinked]);
 
   const rows = useMemo(
     () =>
@@ -94,70 +101,68 @@ export const OutgoingLinksView: FC<OutgoingLinksViewProps> = ({
     paddingEnd: 32,
   });
 
-  async function handleLinkMatch(
-    match: OutgoingUnlinkedMatch,
-    file: string,
-  ): Promise<void> {
-    const key = `${file}:${match.line}:${match.startColumn}`;
-    setLinkError(null);
-    setLinkingKeys((keys) => new Set(keys).add(key));
-    try {
-      if (!(await onLinkMatch(match, file))) {
-        setLinkError("Mention changed or editor unavailable. Reopen and retry.");
+  const handleLinkMatch = useCallback(
+    async (match: OutgoingUnlinkedMatch, file: string): Promise<void> => {
+      const key = `${file}:${match.line}:${match.startColumn}`;
+      setLinkError(null);
+      setLinkingKeys((keys) => new Set(keys).add(key));
+      try {
+        if (!(await onLinkMatch(match, file))) {
+          setLinkError(
+            "Mention changed or editor unavailable. Reopen and retry.",
+          );
+        }
+      } catch (error) {
+        setLinkError(String(error));
+      } finally {
+        setLinkingKeys((keys) => {
+          const next = new Set(keys);
+          next.delete(key);
+          return next;
+        });
       }
-    } catch (error) {
-      setLinkError(String(error));
-    } finally {
-      setLinkingKeys((keys) => {
-        const next = new Set(keys);
-        next.delete(key);
-        return next;
-      });
-    }
-  }
+    },
+    [onLinkMatch],
+  );
+
+  const handleOpenMatch = useCallback(
+    (match: OutgoingUnlinkedMatch) => onOpenMatch(match),
+    [onOpenMatch],
+  );
+
+  const handleOpenLink = useCallback(
+    (entry: OutgoingLinkEntry) => onOpenLink(entry),
+    [onOpenLink],
+  );
+
+  const handleToggleSection = useCallback(
+    (sectionId: string) => {
+      if (sectionId === "links") {
+        setLinksCollapsed((collapsed) => !collapsed);
+      } else {
+        toggleUnlinked();
+      }
+    },
+    [toggleUnlinked],
+  );
 
   const renderRow = (row: OutgoingRow) => {
     switch (row.kind) {
       case "section":
         return (
-          <OutgoingSectionHeaderRow
-            row={row}
-            onToggle={() => {
-              if (row.id === "links") {
-                setLinksCollapsed((collapsed) => !collapsed);
-              } else {
-                toggleUnlinked();
-              }
-            }}
-          />
+          <OutgoingSectionHeaderRow row={row} onToggle={handleToggleSection} />
         );
       case "link":
-        return (
-          <OutgoingLinkRowView
-            row={row}
-            onOpen={() => onOpenLink(row.entry)}
-          />
-        );
-      case "match": {
-        const linkingForRow = new Set<string>();
-        for (const file of row.match.files) {
-          if (
-            linkingKeys.has(
-              `${file}:${row.match.line}:${row.match.startColumn}`,
-            )
-          ) {
-            linkingForRow.add(file);
-          }
-        }
+        return <OutgoingLinkRowView row={row} onOpen={handleOpenLink} />;
+      case "match":
         return (
           <OutgoingMatchRowView
             row={row}
-            linking={linkingForRow}
-            onOpen={() => onOpenMatch(row.match)}
-            onLink={(file) => void handleLinkMatch(row.match, file)}
+            linking={linkingKeys}
+            onOpen={handleOpenMatch}
+            onLink={handleLinkMatch}
           />
         );
-      }
       case "empty":
         return (
           <p className="flex h-full items-center pl-5 sat-type-label text-[var(--sat-text-muted)]">

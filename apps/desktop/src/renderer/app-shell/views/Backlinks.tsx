@@ -1,3 +1,4 @@
+import { useCallback } from "react";
 import { BacklinksView as BacklinksList } from "../../features/vault";
 import { useBacklinkPanel } from "../../shared";
 import { openNote } from "../../shared/actions/workspaceActions";
@@ -11,6 +12,11 @@ import { openNote } from "../../shared/actions/workspaceActions";
  */
 export function BacklinksView() {
   const panel = useBacklinkPanel();
+  const handleOpenNote = useCallback(
+    (path: string, line?: number) =>
+      line === undefined ? openNote(path) : openNote(path, line),
+    [],
+  );
 
   return (
     <BacklinksList
@@ -20,7 +26,7 @@ export function BacklinksView() {
       unlinkedMentions={panel.unlinkedMentions}
       unlinkedExpanded={panel.unlinkedExpanded}
       onToggleUnlinked={panel.toggleUnlinked}
-      onOpenNote={(path, line) => openNote(path, line)}
+      onOpenNote={handleOpenNote}
       onLinkMention={panel.onLinkMention}
     />
   );

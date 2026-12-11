@@ -1,11 +1,24 @@
 /**
- * Agent snapshot seam for CardMenu naming + confirm gating: the trigger is
- * labelled per card, Delete is refused without approval and runs with it.
+ * Agent snapshot seam for the lifted card menu: the trigger is labelled per
+ * card and Delete is refused without approval and runs with it.
  */
+import { DndContext } from "@dnd-kit/core";
 import { render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAgent } from "@workspace/ui/components/ui/agent";
-import { CardMenu } from "./CardMenu";
+import type { Card as CardModel } from "../types";
+import { Card } from "./Card";
+import { CardMenu, type CardMenuTarget } from "./CardMenu";
+
+const card: CardModel = {
+  prefix: "- [ ] ",
+  check_char: " ",
+  title_raw: "Plan trip",
+  block_id: null,
+  metadata: { date: null, time: null, tags: [] },
+  lines: [],
+};
 
 let approved = true;
 const agent = createAgent({ allow: () => approved });
@@ -14,16 +27,39 @@ afterEach(() => {
   approved = true;
 });
 
+function Harness({ onDelete }: { onDelete: () => void }) {
+  const [target, setTarget] = useState<CardMenuTarget | null>(null);
+  return (
+    <DndContext>
+      <Card
+        id="card-0"
+        card={card}
+        onToggle={vi.fn()}
+        onRename={vi.fn()}
+        onOpenMenu={(anchor) =>
+          setTarget({
+            cardId: "card-0",
+            laneIndex: 0,
+            entryIndex: 0,
+            anchor,
+            cardTitle: "Plan trip",
+          })
+        }
+      />
+      <CardMenu
+        target={target}
+        onClose={() => setTarget(null)}
+        onArchive={vi.fn()}
+        onDelete={onDelete}
+      />
+    </DndContext>
+  );
+}
+
 describe("CardMenu agent snapshot", () => {
   it("labels the trigger per card and gates Delete behind approval", async () => {
     const onDelete = vi.fn();
-    render(
-      <CardMenu
-        onArchive={vi.fn()}
-        onDelete={onDelete}
-        cardTitle="Plan trip"
-      />,
-    );
+    render(<Harness onDelete={onDelete} />);
 
     const trigger = agent
       .snapshot()

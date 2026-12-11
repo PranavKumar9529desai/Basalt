@@ -2,7 +2,7 @@ import { Icon } from "@workspace/ui/components/icons";
 import { SearchInput } from "@workspace/ui/components/ui/search-input";
 import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useMemo, useRef, useState, type FC } from "react";
+import { useCallback, useMemo, useRef, useState, type FC } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
 import type { BacklinkEntry, BacklinkMention } from "../types";
 import {
@@ -59,10 +59,10 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
   const unlinkedOpen = onToggleUnlinked
     ? unlinkedExpanded
     : fallbackUnlinkedExpanded;
-  const toggleUnlinked = () => {
+  const toggleUnlinked = useCallback(() => {
     if (onToggleUnlinked) onToggleUnlinked();
     else setFallbackUnlinkedExpanded((open) => !open);
-  };
+  }, [onToggleUnlinked]);
 
   const rows = useMemo(
     () =>
@@ -89,54 +89,55 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
     backlinks.length > 0 || unlinkedMentions.length > 0;
   const filtering = filter.trim().length > 0;
 
-  async function handleLinkMention(
-    entry: BacklinkEntry,
-    mention: BacklinkMention,
-  ): Promise<void> {
-    const key = `${entry.path}:${mention.line}`;
-    setLinkError(null);
-    setLinkingKeys((keys) => new Set(keys).add(key));
-    try {
-      if (!(await onLinkMention(entry.path, mention))) {
-        setLinkError("Mention changed or editor unavailable. Reopen and retry.");
+  const handleLinkMention = useCallback(
+    async (entry: BacklinkEntry, mention: BacklinkMention): Promise<void> => {
+      const key = `${entry.path}:${mention.line}`;
+      setLinkError(null);
+      setLinkingKeys((keys) => new Set(keys).add(key));
+      try {
+        if (!(await onLinkMention(entry.path, mention))) {
+          setLinkError(
+            "Mention changed or editor unavailable. Reopen and retry.",
+          );
+        }
+      } catch (error) {
+        setLinkError(String(error));
+      } finally {
+        setLinkingKeys((keys) => {
+          const next = new Set(keys);
+          next.delete(key);
+          return next;
+        });
       }
-    } catch (error) {
-      setLinkError(String(error));
-    } finally {
-      setLinkingKeys((keys) => {
-        const next = new Set(keys);
-        next.delete(key);
-        return next;
-      });
-    }
-  }
+    },
+    [onLinkMention],
+  );
+
+  const handleOpenNote = useCallback(
+    (path: string, line?: number) =>
+      line === undefined ? onOpenNote(path) : onOpenNote(path, line),
+    [onOpenNote],
+  );
+
+  const handleToggleSection = useCallback(
+    (sectionId: string) => {
+      if (sectionId === "linked") {
+        setLinkedCollapsed((collapsed) => !collapsed);
+      } else {
+        toggleUnlinked();
+      }
+    },
+    [toggleUnlinked],
+  );
 
   const renderRow = (row: BacklinksRow) => {
     switch (row.kind) {
       case "section":
-        return (
-          <BacklinkSectionRow
-            row={row}
-            onToggle={() => {
-              if (row.id === "linked") setLinkedCollapsed((collapsed) => !collapsed);
-              else toggleUnlinked();
-            }}
-          />
-        );
+        return <BacklinkSectionRow row={row} onToggle={handleToggleSection} />;
       case "note":
-        return (
-          <BacklinkNoteRow
-            row={row}
-            onOpen={() => onOpenNote(row.entry.path)}
-          />
-        );
+        return <BacklinkNoteRow row={row} onOpen={handleOpenNote} />;
       case "mention":
-        return (
-          <BacklinkMentionRow
-            row={row}
-            onOpen={() => onOpenNote(row.entry.path, row.mention.line)}
-          />
-        );
+        return <BacklinkMentionRow row={row} onOpen={handleOpenNote} />;
       case "hint":
         return <BacklinkHintRow />;
       case "empty":
@@ -151,8 +152,8 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
           <BacklinkUnlinkedRow
             row={row}
             linking={linkingKeys.has(key)}
-            onOpen={() => onOpenNote(row.entry.path, row.mention.line)}
-            onLink={() => void handleLinkMention(row.entry, row.mention)}
+            onOpen={handleOpenNote}
+            onLink={handleLinkMention}
           />
         );
       }

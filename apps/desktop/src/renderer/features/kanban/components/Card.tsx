@@ -13,13 +13,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useSortable } from "@dnd-kit/sortable";
+import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Checkbox } from "@workspace/ui/components/ui/checkbox";
 import { Input } from "@workspace/ui/components/ui/input";
 import { cn } from "@workspace/ui/lib/utils";
 import type { Card as CardModel } from "../types";
 import { transformString } from "../lib/dnd";
-import { CardMenu } from "./CardMenu";
 import { displayTitle } from "../lib/board";
 
 export interface CardProps {
@@ -30,9 +30,8 @@ export interface CardProps {
   onRename: (title: string) => void;
   hideDates?: boolean;
   hideTags?: boolean;
-  /** Menu actions; when either is provided the hover menu renders. */
-  onArchive?: () => void;
-  onDelete?: () => void;
+  /** Opens the board's single lifted menu anchored at the trigger. */
+  onOpenMenu?: (anchor: HTMLElement) => void;
 }
 
 export function Card({
@@ -42,8 +41,7 @@ export function Card({
   onRename,
   hideDates,
   hideTags,
-  onArchive,
-  onDelete,
+  onOpenMenu,
 }: CardProps) {
   const {
     setNodeRef,
@@ -61,7 +59,6 @@ export function Card({
   const inputRef = useRef<HTMLInputElement>(null);
   const cancelledRef = useRef(false);
   const cardTitle = displayTitle(card);
-  const hasMenu = Boolean(onArchive || onDelete);
   const showChips = !hideDates && (card.metadata.date || card.metadata.time);
   const showTags = !hideTags && card.metadata.tags.length > 0;
 
@@ -154,13 +151,21 @@ export function Card({
           </Button>
         )}
 
-        {hasMenu && !editing && (
+        {onOpenMenu && !editing && (
           <div onPointerDown={(e) => e.stopPropagation()}>
-            <CardMenu
-              cardTitle={cardTitle}
-              onArchive={onArchive ?? (() => {})}
-              onDelete={onDelete ?? (() => {})}
-            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-haspopup="menu"
+              aria-label={
+                cardTitle ? `Card actions for "${cardTitle}"` : "Card actions"
+              }
+              onClick={(event) => onOpenMenu(event.currentTarget)}
+              className="opacity-0 transition-opacity group-hover/card:opacity-100 focus-visible:opacity-100"
+            >
+              <Icon name="dots" className="h-3.5 w-3.5" />
+            </Button>
           </div>
         )}
       </div>

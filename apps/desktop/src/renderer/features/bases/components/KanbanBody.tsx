@@ -1,12 +1,11 @@
 import type { DragEvent as ReactDragEvent } from "react";
-import { useMemo } from "react";
-import { stemOf } from "@workspace/utils";
-import { Button } from "@workspace/ui/components/ui/button";
+import { useCallback, useMemo } from "react";
 import type { PropertyEdit } from "../hooks/usePropertyEditor";
 import { formatCell } from "../lib/formatCell";
-import { identityTitle, pathFromRowId, rowKey } from "../lib/rowIdentity";
+import { pathFromRowId, rowKey } from "../lib/rowIdentity";
 import type { BaseCellValue, BaseGroup, BaseRow, BaseResult } from "../types";
 import { useNoteActions } from "../hooks/useNoteActions";
+import { KanbanColumn } from "./KanbanColumn";
 
 export const ROW_PATH_DRAG_TYPE = "text/basalt-row-path";
 
@@ -89,6 +88,12 @@ export function KanbanBody({
 }) {
   const { openRow } = useNoteActions();
   const identityProperty = result?.identity_property ?? "file.name";
+  const firstColumnId = columns[0]?.id ?? "";
+  const handleOpenRow = useCallback((row: BaseRow) => openRow(row), [openRow]);
+  const handleDragStart = useCallback(
+    (event: ReactDragEvent, row: BaseRow) => startRowDrag(event, row),
+    [],
+  );
   const byId = useMemo(
     () => new Map(result?.groups.map((group) => [group.id, group]) ?? []),
     [result],
@@ -122,38 +127,23 @@ export function KanbanBody({
           const rows = buckets.get(column.id) ?? [];
           const group = byId.get(column.id);
           return (
-            <div
+            <KanbanColumn
               key={column.id}
-              data-kanban-column={column.id}
-              className="flex w-[300px] shrink-0 flex-col gap-2 rounded-lg bg-[var(--sat-surface-3)] p-2"
-              {...(onDropToGroup
-                ? groupDropProps(group ? groupDropValue(group) : null, onDropToGroup)
-                : {})}
-            >
-              {rows.map((row) => (
-                <Button
-                  key={rowKey(row)}
-                  type="button"
-                  variant="ghost"
-                  className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-left"
-                  draggable={Boolean(onDropToGroup) && !row.is_folder}
-                  onDragStart={(event) => startRowDrag(event, row)}
-                  onClick={() => openRow(row)}
-                >
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate sat-type-compact text-[var(--sat-text-primary)]">
-                      {identityTitle(row, identityProperty) ??
-                        formatCell(row.cells[columns[0]?.id ?? ""])}
-                    </span>
-                    {identityProperty !== "file.name" && (
-                      <span className="block truncate sat-type-micro text-[var(--sat-text-muted)]">
-                        {stemOf(row.path)}
-                      </span>
-                    )}
-                  </span>
-                </Button>
-              ))}
-            </div>
+              columnId={column.id}
+              rows={rows}
+              identityProperty={identityProperty}
+              firstColumnId={firstColumnId}
+              dropProps={
+                onDropToGroup
+                  ? groupDropProps(
+                      group ? groupDropValue(group) : null,
+                      onDropToGroup,
+                    )
+                  : undefined
+              }
+              onOpenRow={handleOpenRow}
+              onDragStart={handleDragStart}
+            />
           );
         })}
       </div>

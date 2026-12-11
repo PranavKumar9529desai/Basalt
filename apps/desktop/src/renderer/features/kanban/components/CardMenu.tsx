@@ -1,7 +1,8 @@
 /**
- * Card hover menu — Archive (move to the board's Archive section) and
- * Delete (permanent removal). Both are pure mutations committed through the
- * board's autosave pipeline.
+ * Board-level card menu shell: one dropdown for the whole board, anchored at
+ * the hover trigger of the card that opened it. Archive and Delete are pure
+ * mutations committed through the board's autosave pipeline; the menu closes
+ * before the mutation runs because archiving unmounts the anchor.
  */
 
 import { Icon } from "@workspace/ui/components/icons";
@@ -9,50 +10,64 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuTrigger,
 } from "@workspace/ui/components/ui/dropdown-menu";
-import { Button } from "@workspace/ui/components/ui/button";
 
-export interface CardMenuProps {
+export interface CardMenuTarget {
+  cardId: string;
+  laneIndex: number;
+  entryIndex: number;
+  anchor: HTMLElement;
   cardTitle?: string;
-  onArchive: () => void;
-  onDelete: () => void;
 }
 
-export function CardMenu({ cardTitle, onArchive, onDelete }: CardMenuProps) {
+export interface CardMenuProps {
+  target: CardMenuTarget | null;
+  onClose: () => void;
+  onArchive: (laneIndex: number, entryIndex: number) => void;
+  onDelete: (laneIndex: number, entryIndex: number) => void;
+}
+
+export function CardMenu({
+  target,
+  onClose,
+  onArchive,
+  onDelete,
+}: CardMenuProps) {
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            className="opacity-0 transition-opacity group-hover/card:opacity-100 focus-visible:opacity-100"
-            aria-label={cardTitle ? `Card actions for "${cardTitle}"` : "Card actions"}
+    <DropdownMenu
+      open={target !== null}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      {target && (
+        <DropdownMenuContent anchor={target.anchor} align="end">
+          <DropdownMenuItem
+            onClick={() => {
+              onClose();
+              onArchive(target.laneIndex, target.entryIndex);
+            }}
           >
-            <Icon name="dots" className="h-3.5 w-3.5" />
-          </Button>
-        }
-      />
-      <DropdownMenuContent align="end">
-        <DropdownMenuItem onClick={onArchive}>
-          <Icon name="archive" className="h-3.5 w-3.5" />
-          Archive
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          variant="destructive"
-          data-agent-confirm={
-            cardTitle
-              ? `Deletes the card "${cardTitle}" permanently`
-              : "Deletes this card permanently"
-          }
-          onClick={onDelete}
-        >
-          <Icon name="trash" className="h-3.5 w-3.5" />
-          Delete
-        </DropdownMenuItem>
-      </DropdownMenuContent>
+            <Icon name="archive" className="h-3.5 w-3.5" />
+            Archive
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            variant="destructive"
+            data-agent-confirm={
+              target.cardTitle
+                ? `Deletes the card "${target.cardTitle}" permanently`
+                : "Deletes this card permanently"
+            }
+            onClick={() => {
+              onClose();
+              onDelete(target.laneIndex, target.entryIndex);
+            }}
+          >
+            <Icon name="trash" className="h-3.5 w-3.5" />
+            Delete
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      )}
     </DropdownMenu>
   );
 }

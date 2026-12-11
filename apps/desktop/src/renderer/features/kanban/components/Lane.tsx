@@ -13,8 +13,10 @@ import {
 import { cn } from "@workspace/ui/lib/utils";
 import type { Lane as LaneModel } from "../types";
 import { cardId, laneIndexFromId, transformString } from "../lib/dnd";
+import { displayTitle } from "../lib/board";
 import { AddCardInput } from "./AddCardInput";
 import { Card } from "./Card";
+import type { CardMenuTarget } from "./CardMenu";
 import { ColumnHeader } from "./ColumnHeader";
 
 export interface LaneProps {
@@ -34,8 +36,7 @@ export interface LaneProps {
   /** Open the header editor on mount (just-created lane). */
   autoEditLane?: boolean;
   onAddCard: (title: string) => void;
-  onArchiveCard: (entryIndex: number) => void;
-  onDeleteCard: (entryIndex: number) => void;
+  onOpenCardMenu: (target: CardMenuTarget) => void;
   hideDates: boolean;
   hideTags: boolean;
   laneWidth: number;
@@ -52,8 +53,7 @@ export function Lane({
   onRemoveLane,
   autoEditLane,
   onAddCard,
-  onArchiveCard,
-  onDeleteCard,
+  onOpenCardMenu,
   hideDates,
   hideTags,
   laneWidth,
@@ -114,8 +114,15 @@ export function Lane({
                   hideTags={hideTags}
                   onToggle={() => onToggle(entryIndex)}
                   onRename={(title) => onRename(entryIndex, title)}
-                  onArchive={() => onArchiveCard(entryIndex)}
-                  onDelete={() => onDeleteCard(entryIndex)}
+                  onOpenMenu={(anchor) =>
+                    onOpenCardMenu({
+                      cardId: cardId(entry, laneIndex, entryIndex),
+                      laneIndex,
+                      entryIndex,
+                      anchor,
+                      cardTitle: displayTitle(entry),
+                    })
+                  }
                 />
               ),
             )}

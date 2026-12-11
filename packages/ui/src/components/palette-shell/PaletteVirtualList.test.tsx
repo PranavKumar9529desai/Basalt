@@ -268,6 +268,33 @@ describe("PaletteVirtualList", () => {
     expect(recorded).toHaveLength(during);
   });
 
+  it("re-renders only the rows whose selection changed", () => {
+    const items = ["a", "b", "c", "d"];
+    const renderItem = vi.fn(
+      (item: string, selected: boolean, optionId: string, select: () => void) => (
+        <button type="button" id={optionId} role="option" aria-selected={selected} onClick={select}>
+          {item}
+        </button>
+      ),
+    );
+    const onSelect = vi.fn();
+    const renderList = (selectedIndex: number) => (
+      <PaletteVirtualList
+        items={items}
+        selectedIndex={selectedIndex}
+        getItemKey={(item) => item}
+        renderItem={renderItem}
+        onSelect={onSelect}
+      />
+    );
+    const { rerender } = render(renderList(1));
+    renderItem.mockClear();
+
+    rerender(renderList(2));
+
+    expect(renderItem.mock.calls.map((call) => call[0])).toEqual(["b", "c"]);
+  });
+
   it("does not reflow on selection changes or scrolling", () => {
     const items = Array.from({ length: 30 }, (_, index) => `item-${index}`);
     const renderList = (selectedIndex: number) => (

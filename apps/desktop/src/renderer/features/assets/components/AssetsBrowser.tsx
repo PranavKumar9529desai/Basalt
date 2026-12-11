@@ -1,5 +1,5 @@
 import { Icon } from "@workspace/ui/components/icons";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Badge } from "@workspace/ui/components/ui/badge";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -40,6 +40,7 @@ export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
   const { refresh, runCleanup, runReorganize } = useAssetsActions();
   const filteredAssets = useFilteredAssets();
   const parentRef = useRef<HTMLDivElement>(null);
+  const handleOpen = useCallback((path: string) => onOpen(path), [onOpen]);
 
   useEffect(() => {
     refresh();
@@ -223,7 +224,7 @@ export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
                     height: virtualRow.size,
                   }}
                 >
-                  <AssetRow asset={asset} onOpen={onOpen} />
+                  <AssetRow asset={asset} onOpen={handleOpen} />
                 </div>
               );
             })}

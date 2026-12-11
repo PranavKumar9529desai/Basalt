@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Icon } from "@workspace/ui/components/icons";
 import { stemOf } from "@workspace/ui";
 import { cn } from "@workspace/ui/lib/utils";
@@ -15,13 +16,17 @@ import type {
   BacklinksSectionRow,
   BacklinksUnlinkedRow,
 } from "../lib/backlinkRows";
+import type { BacklinkEntry, BacklinkMention } from "../types";
 
 interface SectionRowProps {
   row: BacklinksSectionRow;
-  onToggle: () => void;
+  onToggle: (sectionId: string) => void;
 }
 
-export function BacklinkSectionRow({ row, onToggle }: SectionRowProps) {
+export const BacklinkSectionRow = memo(function BacklinkSectionRow({
+  row,
+  onToggle,
+}: SectionRowProps) {
   return (
     <Button
       type="button"
@@ -29,7 +34,7 @@ export function BacklinkSectionRow({ row, onToggle }: SectionRowProps) {
       size="xs"
       aria-expanded={!row.collapsed}
       aria-label={`${row.collapsed ? "Expand" : "Collapse"} ${row.label.toLowerCase()}`}
-      onClick={onToggle}
+      onClick={() => onToggle(row.id)}
       className="h-6 w-full justify-start gap-1 rounded-[var(--sat-radius-sm)] px-1.5 sat-type-label font-medium text-[var(--sat-text-muted)] hover:bg-transparent hover:text-[var(--sat-text-primary)]"
     >
       <Icon name="chevron-right"
@@ -47,21 +52,21 @@ export function BacklinkSectionRow({ row, onToggle }: SectionRowProps) {
       )}
     </Button>
   );
-}
+});
 
-export function BacklinkNoteRow({
+export const BacklinkNoteRow = memo(function BacklinkNoteRow({
   row,
   onOpen,
 }: {
   row: BacklinksNoteRow;
-  onOpen: () => void;
+  onOpen: (path: string) => void;
 }) {
   return (
     <Button
       type="button"
       variant="ghost"
       size="xs"
-      onClick={onOpen}
+      onClick={() => onOpen(row.entry.path)}
       className="h-6 w-full justify-start gap-2 rounded-[var(--sat-radius-md)] px-1.5 sat-type-body font-normal text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]"
     >
       <FileIcon />
@@ -80,14 +85,14 @@ export function BacklinkNoteRow({
       </span>
     </Button>
   );
-}
+});
 
-export function BacklinkMentionRow({
+export const BacklinkMentionRow = memo(function BacklinkMentionRow({
   row,
   onOpen,
 }: {
   row: BacklinksMentionRow;
-  onOpen: () => void;
+  onOpen: (path: string, line: number) => void;
 }) {
   return (
     <div className="flex h-full items-center pl-3">
@@ -96,7 +101,7 @@ export function BacklinkMentionRow({
           type="button"
           variant="ghost"
           size="xs"
-          onClick={onOpen}
+          onClick={() => onOpen(row.entry.path, row.mention.line)}
           className="h-6 w-full justify-start gap-2 rounded-[var(--sat-radius-sm)] px-1 sat-type-body font-normal text-[var(--sat-text-secondary)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
         >
           <span className="w-7 shrink-0 sat-type-micro tabular-nums text-[var(--sat-text-faint)]">
@@ -118,9 +123,9 @@ export function BacklinkMentionRow({
       </div>
     </div>
   );
-}
+});
 
-export function BacklinkHintRow() {
+export const BacklinkHintRow = memo(function BacklinkHintRow() {
   return (
     <div className="flex h-full items-center pl-3">
       <p className="flex h-6 w-full items-center border-l border-[var(--sat-layout-border)] pl-3 sat-type-label italic text-[var(--sat-text-muted)]">
@@ -128,17 +133,17 @@ export function BacklinkHintRow() {
       </p>
     </div>
   );
-}
+});
 
-export function BacklinkUnlinkedRow({
+export const BacklinkUnlinkedRow = memo(function BacklinkUnlinkedRow({
   row,
   onOpen,
   onLink,
   linking,
 }: {
   row: BacklinksUnlinkedRow;
-  onOpen: () => void;
-  onLink: () => void;
+  onOpen: (path: string, line: number) => void;
+  onLink: (entry: BacklinkEntry, mention: BacklinkMention) => void;
   linking: boolean;
 }) {
   return (
@@ -148,7 +153,7 @@ export function BacklinkUnlinkedRow({
           type="button"
           variant="ghost"
           size="xs"
-          onClick={onOpen}
+          onClick={() => onOpen(row.entry.path, row.mention.line)}
           className="h-6 min-w-0 flex-1 justify-start gap-2 rounded-[var(--sat-radius-sm)] px-1 sat-type-body font-normal text-[var(--sat-text-secondary)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
         >
           <span className="w-7 shrink-0 sat-type-micro tabular-nums text-[var(--sat-text-faint)]">
@@ -177,7 +182,7 @@ export function BacklinkUnlinkedRow({
               size="icon-xs"
               disabled={!row.mention.matchText || linking}
               aria-label={`Link mention in ${row.entry.name}`}
-              onClick={onLink}
+              onClick={() => onLink(row.entry, row.mention)}
               className="size-6 shrink-0 text-[var(--sat-text-muted)] hover:bg-transparent hover:text-[var(--sat-accent-primary)]"
             >
               {linking ? (
@@ -195,4 +200,4 @@ export function BacklinkUnlinkedRow({
       </Tooltip>
     </div>
   );
-}
+});
