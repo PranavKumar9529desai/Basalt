@@ -10,7 +10,7 @@ import {
   ZoomOutIcon,
 } from "../icons";
 import { useEventListener } from "@workspace/utils";
-import { Button } from "../ui/button";
+import { ToolbarIconButton } from "../toolbar-icon-button";
 import type { ImageLightboxProps } from "./types";
 
 const MIN_ZOOM = 0.5;
@@ -167,6 +167,7 @@ export function ImageLightbox({
       aria-label="Image Preview"
       className="basalt-no-drag-region fixed inset-0 m-0 z-50 flex h-full w-full max-h-none max-w-none flex-col items-center justify-between select-none border-0 p-0 bg-black/92 backdrop-blur-md outline-none animate-in fade-in duration-150"
     >
+      {/* eslint-disable-next-line basalt/no-raw-button-in-apps -- Modal backdrop: the inset-0 button dismisses the lightbox on any click outside the image */}
       <button
         type="button"
         tabIndex={-1}
@@ -194,72 +195,60 @@ export function ImageLightbox({
 
         {/* Toolbar Controls */}
         <div className="flex items-center gap-1 shrink-0">
-          <Button
-            variant="ghost"
+          <ToolbarIconButton
             size="icon"
+            label="Zoom out (-)"
             onClick={handleZoomOut}
-            title="Zoom out (-)"
             className="h-8 w-8 text-white/70 hover:text-white hover:bg-white/10"
-          >
-            <ZoomOutIcon size={16} />
-          </Button>
+            icon={<ZoomOutIcon size={16} />}
+          />
           <span className="w-12 text-center font-mono sat-type-label text-white/70">
             {Math.round(zoom * 100)}%
           </span>
-          <Button
-            variant="ghost"
+          <ToolbarIconButton
             size="icon"
+            label="Zoom in (+)"
             onClick={handleZoomIn}
-            title="Zoom in (+)"
             className="h-8 w-8 text-white/70 hover:text-white hover:bg-white/10"
-          >
-            <ZoomInIcon size={16} />
-          </Button>
-          <Button
-            variant="ghost"
+            icon={<ZoomInIcon size={16} />}
+          />
+          <ToolbarIconButton
             size="icon"
+            label="Reset zoom (0)"
             onClick={handleZoomReset}
-            title="Reset zoom (0)"
             className="h-8 w-8 text-white/70 hover:text-white hover:bg-white/10"
-          >
-            <RotateCcwIcon size={16} />
-          </Button>
+            icon={<RotateCcwIcon size={16} />}
+          />
 
           {onCopyImage && (
-            <Button
-              variant="ghost"
+            <ToolbarIconButton
               size="icon"
+              label="Copy image"
               onClick={() => onCopyImage(currentItem)}
-              title="Copy image"
               className="h-8 w-8 text-white/70 hover:text-white hover:bg-white/10"
-            >
-              <CopyIcon size={16} />
-            </Button>
+              icon={<CopyIcon size={16} />}
+            />
           )}
 
           {onOpenSystem && (
-            <Button
-              variant="ghost"
+            <ToolbarIconButton
               size="icon"
+              label="Open in default app"
               onClick={() => onOpenSystem(currentItem.target)}
-              title="Open in default app"
               className="h-8 w-8 text-white/70 hover:text-white hover:bg-white/10"
-            >
-              <ExternalLinkIcon size={16} />
-            </Button>
+              icon={<ExternalLinkIcon size={16} />}
+            />
           )}
 
           <div className="h-4 w-px bg-white/20 mx-1" />
 
-          <Button
-            variant="ghost"
+          <ToolbarIconButton
             size="icon"
+            label="Close (Escape)"
             onClick={onClose}
-            title="Close (Escape)"
             className="h-8 w-8 text-white/70 hover:text-white hover:bg-white/10"
-          >
-            <XIcon size={18} />
-          </Button>
+            icon={<XIcon size={18} />}
+          />
         </div>
       </div>
 
@@ -273,17 +262,14 @@ export function ImageLightbox({
         onPointerCancel={onPointerUp}
         onDoubleClick={onDoubleClick}
         style={{
-          cursor:
-            zoom > 1
-              ? isDragging
-                ? "grabbing"
-                : "grab"
-              : "zoom-in",
+          cursor: zoom > 1 ? (isDragging ? "grabbing" : "grab") : "zoom-in",
         }}
       >
         {hasError ? (
           <div className="flex flex-col items-center gap-2 p-6 text-center text-white/60">
-            <span className="sat-type-body">Could not load {currentItem.target}</span>
+            <span className="sat-type-body">
+              Could not load {currentItem.target}
+            </span>
           </div>
         ) : (
           <img
@@ -306,24 +292,20 @@ export function ImageLightbox({
       {/* Left / Right Carousel Controls */}
       {items.length > 1 && (
         <>
-          <Button
-            variant="ghost"
+          <ToolbarIconButton
             size="icon"
+            label="Previous image (Left Arrow)"
             onClick={handlePrev}
-            title="Previous image (Left Arrow)"
             className="absolute left-4 top-1/2 -translate-y-1/2 h-10 w-10 rounded-full bg-black/40 text-white/70 hover:bg-black/70 hover:text-white"
-          >
-            <ChevronLeftIcon size={24} />
-          </Button>
-          <Button
-            variant="ghost"
+            icon={<ChevronLeftIcon size={24} />}
+          />
+          <ToolbarIconButton
             size="icon"
+            label="Next image (Right Arrow)"
             onClick={handleNext}
-            title="Next image (Right Arrow)"
             className="absolute right-4 top-1/2 -translate-y-1/2 h-10 w-10 rounded-full bg-black/40 text-white/70 hover:bg-black/70 hover:text-white"
-          >
-            <ChevronRightIcon size={24} />
-          </Button>
+            icon={<ChevronRightIcon size={24} />}
+          />
         </>
       )}
 

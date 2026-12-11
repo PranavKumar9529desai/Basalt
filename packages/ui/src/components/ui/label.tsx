@@ -1,18 +1,23 @@
+import { Label as LabelPrimitive } from "@ui-sdk/react/label";
 import { cn } from "@workspace/ui/lib/utils";
-import * as React from "react";
+import type * as React from "react";
+import type { PartRender } from "./popup-placement";
+
+export interface LabelProps
+  extends Omit<React.ComponentProps<"label">, "children"> {
+  render?: PartRender<Record<string, never>>;
+  children?: React.ReactNode;
+}
 
 /**
- * Label — shadcn-style primitives wrapper. This base-ui version has no
- * dedicated Label part, so this is a plain styled `<label>` following the
- * same data-slot / `cn` convention as the other ui/ primitives (ADR-001).
- * The a11y rule fires on the bare element; call sites always pass `htmlFor`.
+ * Label — wraps the vendor label part, which names any control by htmlFor
+ * or wrapping (including non-labelable controls like a slider thumb) and
+ * activates the control on a press. The vendor renders `data-slot="label"`.
  */
-// eslint-disable-next-line jsx-a11y/label-has-associated-control -- primitives cannot know the control id; every call site passes htmlFor
-function Label({ className, ...props }: React.ComponentProps<"label">) {
+function Label({ className, render, ...props }: LabelProps) {
   return (
-    // oxlint-disable-next-line jsx-a11y/label-has-associated-control -- primitives can't know the control id; call sites pass htmlFor
-    <label
-      data-slot="label"
+    <LabelPrimitive
+      render={render}
       className={cn(
         "sat-type-compact font-medium text-[var(--sat-text-secondary)]",
         className,

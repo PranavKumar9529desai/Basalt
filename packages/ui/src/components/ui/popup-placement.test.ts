@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  POPUP_ANIMATION_CLASS,
   POPUP_PLACEMENT_DEFAULTS,
+  POPUP_SCROLL_CLASS,
+  menuContentClassName,
+  popoverContentClassName,
+  popupSurfaceClassName,
   resolveMenuPlacement,
   resolvePopupPlacement,
   resolveSelectPlacement,
+  selectContentClassName,
+  tooltipContentClassName,
 } from "./popup-placement";
 
 describe("POPUP_PLACEMENT_DEFAULTS", () => {
@@ -110,5 +117,57 @@ describe("resolveSelectPlacement", () => {
       alignOffset: 0,
       collisionPadding: 12,
     });
+  });
+});
+
+describe("popup content class builders", () => {
+  it("bakes sat tokens into the popover builder and keeps the surface alias", () => {
+    const classes = popoverContentClassName("extra-pop");
+    expect(classes).toContain("bg-[var(--sat-surface-2)]");
+    expect(classes).toContain("text-[var(--sat-text-primary)]");
+    expect(classes).toContain("ring-[var(--sat-layout-border)]");
+    expect(classes).not.toContain("bg-popover");
+    expect(classes).not.toContain("text-popover-foreground");
+    expect(classes).not.toContain("ring-foreground");
+    expect(classes).toContain(POPUP_ANIMATION_CLASS);
+    expect(classes).toContain(POPUP_SCROLL_CLASS);
+    expect(classes).toContain("extra-pop");
+    // popup-surface.tsx (T01) imports the old name; both builders return the same string.
+    expect(popupSurfaceClassName("extra-pop")).toBe(classes);
+  });
+
+  it("builds the menu content class with the lg shadow token", () => {
+    const classes = menuContentClassName();
+    expect(classes).toContain("min-w-40");
+    expect(classes).toContain("bg-[var(--sat-surface-2)]");
+    expect(classes).toContain("shadow-[var(--sat-shadow-lg)]");
+    expect(classes).not.toContain("shadow-2xl");
+    expect(classes).toContain(POPUP_ANIMATION_CLASS);
+    expect(classes).toContain(POPUP_SCROLL_CLASS);
+    expect(menuContentClassName("mine")).toContain("mine");
+  });
+
+  it("builds the select content class with animation and the lg shadow token", () => {
+    const classes = selectContentClassName();
+    expect(classes).toContain("min-w-[160px]");
+    expect(classes).toContain("shadow-[var(--sat-shadow-lg)]");
+    expect(classes).not.toContain("shadow-2xl");
+    expect(classes).toContain(POPUP_ANIMATION_CLASS);
+    expect(classes).toContain(POPUP_SCROLL_CLASS);
+  });
+
+  it("builds the tooltip content class without scroll classes", () => {
+    const classes = tooltipContentClassName("mine");
+    expect(classes).toContain("max-w-[300px]");
+    expect(classes).toContain("bg-[var(--sat-surface-3)]");
+    expect(classes).toContain(POPUP_ANIMATION_CLASS);
+    expect(classes).not.toContain("overflow-y-auto");
+    expect(classes).not.toContain("--available-height");
+    expect(classes).toContain("mine");
+  });
+
+  it("keeps animation and scroll constants non-empty", () => {
+    expect(POPUP_ANIMATION_CLASS).toContain("data-open:animate-in");
+    expect(POPUP_SCROLL_CLASS).toContain("overflow-y-auto");
   });
 });

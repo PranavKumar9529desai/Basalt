@@ -13,7 +13,12 @@ interface Props {
  *  The map is drawn from `coordsAtPos`, which forces a layout read, so it is
  *  refreshed by an explicit button instead of on a timer: a debug panel that
  *  reads layout every 400ms would be measuring its own interference. */
-export function EditorLensStructure({ nodes, truncated, rects, onMeasure }: Props) {
+export function EditorLensStructure({
+  nodes,
+  truncated,
+  rects,
+  onMeasure,
+}: Props) {
   return (
     <section className="flex flex-col gap-2">
       <header className="flex items-center justify-between">
@@ -31,7 +36,6 @@ export function EditorLensStructure({ nodes, truncated, rects, onMeasure }: Prop
           {rects.map((rect, index) => (
             <div
               key={`${rect.kind}-${rect.from}-${index}`}
-              title={`${rect.kind} ${rect.from}–${rect.to}`}
               className="absolute border border-[var(--sat-accent-primary)]"
               style={{
                 left: `${rect.left}px`,

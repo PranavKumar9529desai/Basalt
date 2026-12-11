@@ -28,6 +28,10 @@
     "basalt/no-ui-sdk-imports-in-apps": "error",
     "basalt/no-raw-button-in-apps": "error",
     "basalt/no-raw-input-in-apps": "error",
+    // Native title= tooltips are OS chrome; interactive controls use Tooltip /
+    // ToolbarIconButton (CONVENTIONS §5, §7). Both raw-element rules cover the
+    // non-adapter packages/ui components too.
+    "basalt/no-native-title-tooltip": "error",
     // Vocabulary enforcement (CONVENTIONS §1.6) — sidebar/Strip are banned.
     "basalt/no-sidebar-vocabulary": "error",
     "basalt/no-strip-vocabulary": "error",

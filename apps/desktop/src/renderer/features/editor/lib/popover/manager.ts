@@ -255,7 +255,6 @@ export class HoverPopoverManager {
     openBtn.type = "button";
     openBtn.className = "cm-wikilink-preview-open";
     openBtn.setAttribute("aria-label", "Open note");
-    openBtn.title = "Open note";
 
     const openIconSvg = document.createElementNS(
       "http://www.w3.org/2000/svg",
@@ -326,12 +325,14 @@ export class HoverPopoverManager {
     measureSize = false,
   ): void {
     popoverEl.addEventListener("mouseover", (e) => {
-      if (e.relatedTarget && popoverEl.contains(e.relatedTarget as Node)) return;
+      if (e.relatedTarget && popoverEl.contains(e.relatedTarget as Node))
+        return;
       this.onPopover = true;
       this.clearGraceTimer();
     });
     popoverEl.addEventListener("mouseout", (e) => {
-      if (e.relatedTarget && popoverEl.contains(e.relatedTarget as Node)) return;
+      if (e.relatedTarget && popoverEl.contains(e.relatedTarget as Node))
+        return;
       this.onPopover = false;
       this.startGraceTimer();
     });
@@ -354,7 +355,11 @@ export class HoverPopoverManager {
       this.scope = scope;
     }
 
-    this.windowListeners.addEventListener(window, "blur", this.handleWindowBlur);
+    this.windowListeners.addEventListener(
+      window,
+      "blur",
+      this.handleWindowBlur,
+    );
     this.windowListeners.addEventListener(
       window,
       "pointerdown",

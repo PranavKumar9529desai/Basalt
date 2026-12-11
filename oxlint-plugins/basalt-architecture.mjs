@@ -26,6 +26,12 @@ function toPosix(p) {
   return p.split("\\").join("/");
 }
 
+/** Test/spec modules are fixtures, not shipped UI: policy rules skip them. */
+const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
+function isTestFile(file) {
+  return TEST_FILE.test(file);
+}
+
 function featureOf(absPath) {
   const i = absPath.indexOf(SRC_FEATURES);
   if (i === -1) return null;
@@ -248,6 +254,10 @@ const SRC_VIEWS = "/packages/views/src/";
 const SRC_PACKAGES = "/packages/";
 const SRC_UI = "/packages/ui/src/";
 const UI_ADAPTERS = "/packages/ui/src/components/ui/";
+const UI_COMPONENTS = "/packages/ui/src/components/";
+/** Non-adapter packages/ui components: the shipped surface raw-element rules cover. */
+const isUiComponentFile = (file) =>
+  file.includes(UI_COMPONENTS) && !file.includes(UI_ADAPTERS);
 const DIRECT_PRIMITIVE_IMPORT =
   /^(@base-ui(\/|$)|@radix-ui(\/|$)|@ui-sdk(\/|$)|react-day-picker(\/|$))/;
 
@@ -256,8 +266,7 @@ const noUiSdkImportsInApps = {
   create(context) {
     const file = toPosix(context.filename);
     const inApps = file.includes(SRC_APPS);
-    const inUiNonAdapter =
-      file.includes(SRC_UI) && !file.includes(UI_ADAPTERS);
+    const inUiNonAdapter = file.includes(SRC_UI) && !file.includes(UI_ADAPTERS);
     if (!inApps && !inUiNonAdapter) return {};
     const pattern = DIRECT_PRIMITIVE_IMPORT;
 
@@ -315,7 +324,11 @@ const noUiSdkImportsInApps = {
         reportDirectImport(node, node.parameter ?? node.source);
       },
       CallExpression(node) {
-        if (node.callee?.type !== "Identifier" || node.callee.name !== "require") return;
+        if (
+          node.callee?.type !== "Identifier" ||
+          node.callee.name !== "require"
+        )
+          return;
         reportDirectImport(node, node.arguments?.[0]);
       },
     };
@@ -337,7 +350,9 @@ const noRawButtonInApps = {
   meta: { type: "problem" },
   create(context) {
     const file = toPosix(context.filename);
-    if (!file.includes(SRC_APPS)) return {};
+    const inApps = file.includes(SRC_APPS);
+    const inUiComponents = isUiComponentFile(file);
+    if ((!inApps && !inUiComponents) || isTestFile(file)) return {};
 
     return {
       JSXElement(node) {
@@ -346,12 +361,17 @@ const noRawButtonInApps = {
           return;
         context.report({
           node: node.openingElement,
-          message:
-            `Raw <button> element in apps/. ` +
-            `Use the shadcn Button from @workspace/ui/components/ui/button ` +
-            `instead (CONVENTIONS §5.3). ` +
-            `For exempt sites (modal backdrops, SplitPane sash, editor chrome), ` +
-            `add an inline disable comment.`,
+          message: inApps
+            ? `Raw <button> element in apps/. ` +
+              `Use the shadcn Button from @workspace/ui/components/ui/button ` +
+              `instead (CONVENTIONS §5.3). ` +
+              `For exempt sites (modal backdrops, SplitPane sash, editor chrome), ` +
+              `add an inline disable comment.`
+            : `Raw <button> element in packages/ui components. ` +
+              `Use the Button adapter from @workspace/ui/components/ui/button ` +
+              `instead (CONVENTIONS §5.3). For exempt sites (modal backdrop, ` +
+              `hit-surface overlay, virtualized-row adjunct), add an inline ` +
+              `disable comment naming the category.`,
         });
       },
     };
@@ -362,7 +382,9 @@ const noRawInputInApps = {
   meta: { type: "problem" },
   create(context) {
     const file = toPosix(context.filename);
-    if (!file.includes(SRC_APPS)) return {};
+    const inApps = file.includes(SRC_APPS);
+    const inUiComponents = isUiComponentFile(file);
+    if ((!inApps && !inUiComponents) || isTestFile(file)) return {};
 
     return {
       JSXElement(node) {
@@ -370,8 +392,7 @@ const noRawInputInApps = {
         if (!name || name.type !== "JSXIdentifier") return;
         if (name.name !== "input" && name.name !== "textarea") return;
         const typeAttr = node.openingElement.attributes?.find(
-          (attr) =>
-            attr.type === "JSXAttribute" && attr.name?.name === "type",
+          (attr) => attr.type === "JSXAttribute" && attr.name?.name === "type",
         );
         const rawType = typeAttr?.value;
         const typeValue =
@@ -390,12 +411,17 @@ const noRawInputInApps = {
           return;
         context.report({
           node: node.openingElement,
-          message:
-            `Raw <${name.name}> element in apps/. ` +
-            `Use the shared Input/Textarea/SearchInput from @workspace/ui ` +
-            `components instead (CONVENTIONS §5). For exempt sites ` +
-            `(editor-surface chrome), add an inline disable comment ` +
-            `with a reason.`,
+          message: inApps
+            ? `Raw <${name.name}> element in apps/. ` +
+              `Use the shared Input/Textarea/SearchInput from @workspace/ui ` +
+              `components instead (CONVENTIONS §5). For exempt sites ` +
+              `(editor-surface chrome), add an inline disable comment ` +
+              `with a reason.`
+            : `Raw <${name.name}> element in packages/ui components. ` +
+              `Use the shared Input/Textarea/SearchInput adapter from ` +
+              `@workspace/ui/components/ui instead (CONVENTIONS §5). For ` +
+              `exempt sites, add an inline disable comment naming the ` +
+              `category.`,
         });
       },
     };
@@ -1808,6 +1834,130 @@ const noMirrorStoreFields = {
   },
 };
 
+/**
+ * Rule: no-native-title-tooltip
+ *
+ * Native title= is OS chrome (grey box, OS font, ~1 s delay); interactive
+ * controls use the themed Tooltip / ToolbarIconButton instead (CONVENTIONS
+ * §5, §7). Fires only when the title-bearing JSX element is interactive:
+ * a DOM interactive tag, an interactive adapter, a literal interactive
+ * role=, or a click handler. Readouts (span/div without a role or handler,
+ * role="img") never fire, so the sweep fixes those sites rather than
+ * suppressing the rule.
+ *
+ * Exempt first: iframe titles (accessible frame names) and components that
+ * drill a `title` prop through to their own chrome (DialogFrame,
+ * ConfirmDialog, EmptyState, ViewHeader, DeferredView, PluginViewHost).
+ * Tests/specs are not shipped UI and are skipped.
+ *
+ * Escape hatch: an inline disable is acceptable only for a non-interactive
+ * data readout, with the reason starting "Non-interactive data readout:".
+ *
+ * Accepted limits (JSX-only): spread-carried titles are invisible to this
+ * rule, and imperative `.title =` assignments / HTML strings (CM6 popovers)
+ * are out of scope.
+ */
+const INTERACTIVE_DOM_TAGS = new Set([
+  "button",
+  "input",
+  "select",
+  "textarea",
+  "a",
+  "label",
+  "summary",
+]);
+const INTERACTIVE_COMPONENTS = new Set([
+  "Button",
+  "UnstyledButton",
+  "Input",
+  "SearchInput",
+  "ToolbarIconButton",
+  "Switch",
+  "Checkbox",
+]);
+const INTERACTIVE_ROLE =
+  /^(?:button|tab|option|menuitem[a-z]*|checkbox|switch|radio|link|textbox|searchbox|combobox|slider|spinbutton|treeitem)$/;
+const TITLE_PROP_DRILLING_COMPONENTS = new Set([
+  "DialogFrame",
+  "ConfirmDialog",
+  "EmptyState",
+  "ViewHeader",
+  "DeferredView",
+  "PluginViewHost",
+]);
+
+/** Root identifier of a JSX name: Switch.Root -> Switch. */
+function jsxRootName(name) {
+  let current = name;
+  while (current?.type === "JSXMemberExpression") current = current.object;
+  return current?.type === "JSXIdentifier" ? current.name : undefined;
+}
+
+function jsxAttributeName(attribute) {
+  return attribute?.type === "JSXAttribute" &&
+    attribute.name?.type === "JSXIdentifier"
+    ? attribute.name.name
+    : undefined;
+}
+
+/** String value of a literal attribute (role="tab" / role={"tab"}). */
+function jsxAttributeString(attribute) {
+  const value = attribute?.value;
+  if (value?.type === "Literal" && typeof value.value === "string")
+    return value.value;
+  if (
+    value?.type === "JSXExpressionContainer" &&
+    value.expression?.type === "Literal" &&
+    typeof value.expression.value === "string"
+  )
+    return value.expression.value;
+  return undefined;
+}
+
+const NATIVE_TITLE_MESSAGE =
+  "Native title= used as a tooltip on an interactive control. Use Tooltip " +
+  "from @workspace/ui/components/ui/tooltip (or ToolbarIconButton for " +
+  "icon-only controls) instead (CONVENTIONS §5, §7). Delete-only when " +
+  "aria-label already states the action. iframe title attributes and " +
+  "prop-drilling title props (DialogFrame/EmptyState/ViewHeader) are exempt.";
+
+const noNativeTitleTooltip = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    const inScope = file.includes(SRC_APPS) || file.includes(SRC_UI);
+    if (!inScope || isTestFile(file)) return {};
+
+    return {
+      JSXOpeningElement(node) {
+        const rootName = jsxRootName(node.name);
+        if (!rootName) return;
+        const attributes = node.attributes ?? [];
+        const titleAttribute = attributes.find(
+          (attribute) => jsxAttributeName(attribute) === "title",
+        );
+        if (!titleAttribute) return;
+        if (rootName === "iframe") return;
+        if (TITLE_PROP_DRILLING_COMPONENTS.has(rootName)) return;
+
+        const interactive =
+          INTERACTIVE_DOM_TAGS.has(rootName) ||
+          INTERACTIVE_COMPONENTS.has(rootName) ||
+          attributes.some((attribute) => {
+            const name = jsxAttributeName(attribute);
+            if (name === "onClick" || name === "onDoubleClick") return true;
+            if (name !== "role") return false;
+            const role = jsxAttributeString(attribute);
+            return typeof role === "string" && INTERACTIVE_ROLE.test(role);
+          });
+        if (!interactive) return;
+
+        context.report({ node, message: NATIVE_TITLE_MESSAGE });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "basalt" },
   rules: {
@@ -1836,5 +1986,6 @@ export default {
     "no-app-context": noAppContext,
     "no-raw-vault-listeners": noRawVaultListeners,
     "no-mirror-store-fields": noMirrorStoreFields,
+    "no-native-title-tooltip": noNativeTitleTooltip,
   },
 };

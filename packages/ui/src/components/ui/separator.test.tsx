@@ -24,4 +24,22 @@ describe("Separator", () => {
     expect(separator.getAttribute("aria-orientation")).toBe("vertical");
     expect(separator.getAttribute("data-slot")).toBe("separator");
   });
+  it("bakes the sat layout-border token instead of the bridge bg-border", () => {
+    const { container } = render(<Separator />);
+    const el = container.querySelector('[data-slot="separator"]');
+    expect(el?.className).toContain("bg-[var(--sat-layout-border)]");
+    expect((el?.className ?? "").split(" ")).not.toContain("bg-border");
+  });
+
+  it("renders through a caller element given by render", () => {
+    render(
+      <Separator
+        decorative={false}
+        render={<hr data-testid="sep-custom" />}
+      />,
+    );
+    const el = screen.getByTestId("sep-custom");
+    expect(el.getAttribute("data-slot")).toBe("separator");
+    expect(el.getAttribute("role")).toBe("separator");
+  });
 });

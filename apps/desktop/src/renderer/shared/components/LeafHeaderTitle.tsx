@@ -1,6 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@workspace/ui/components/ui/tooltip";
 import { cn } from "@workspace/ui/lib/utils";
 import { isMarkdownPath } from "@workspace/ui";
 import { type ViewTabInfo, type RenameResult } from "@workspace/views";
@@ -21,7 +26,10 @@ export interface LeafHeaderTitleProps {
   canEdit: boolean;
   /** Whether this leaf is the active tab in the active pane. */
   isActive?: boolean;
-  renameNote?: (info: { id: string; path: string }, next: string) => Promise<RenameResult>;
+  renameNote?: (
+    info: { id: string; path: string },
+    next: string,
+  ) => Promise<RenameResult>;
   onRevealFolder?: (relPath: string) => void;
   onConsumeRenameOnOpen?: (tabId: string) => void;
 }
@@ -38,7 +46,7 @@ export function LeafHeaderTitle({
   onRevealFolder,
   onConsumeRenameOnOpen,
 }: LeafHeaderTitleProps) {
-// Inline title rename for file-backed leaves. Markdown leaves allow header rename
+  // Inline title rename for file-backed leaves. Markdown leaves allow header rename
   // on direct click, while F2 and creation-time rename route to InlineTitle so dual
   // editors never open simultaneously.
   const [mode, setMode] = useState<"display" | "edit">("display");
@@ -191,17 +199,28 @@ export function LeafHeaderTitle({
           {breadcrumbs && breadcrumbs.length > 0 && (
             <div className="flex min-w-0 shrink items-center gap-0.5">
               {breadcrumbs.map((crumb) => (
-                <span key={crumb.path} className="flex min-w-0 items-center gap-0.5">
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => onRevealFolder?.(crumb.path)}
-                    title={`Reveal "${crumb.name}" in file explorer`}
-                    aria-label={`Folder ${crumb.name}`}
-                    className="h-auto min-w-0 shrink max-w-[140px] cursor-pointer border-none bg-transparent px-1 py-0.5 sat-type-body font-normal text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)] transition-colors focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]"
-                  >
-                    <span className="min-w-0 truncate">{crumb.name}</span>
-                  </Button>
+                <span
+                  key={crumb.path}
+                  className="flex min-w-0 items-center gap-0.5"
+                >
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          onClick={() => onRevealFolder?.(crumb.path)}
+                          aria-label={`Folder ${crumb.name}`}
+                          className="h-auto min-w-0 shrink max-w-[140px] cursor-pointer border-none bg-transparent px-1 py-0.5 sat-type-body font-normal text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-2)] hover:text-[var(--sat-text-primary)] transition-colors focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]"
+                        >
+                          <span className="min-w-0 truncate">{crumb.name}</span>
+                        </Button>
+                      }
+                    />
+                    <TooltipContent>
+                      {`Reveal "${crumb.name}" in file explorer`}
+                    </TooltipContent>
+                  </Tooltip>
                   <span
                     className="shrink-0 sat-type-label text-[var(--sat-text-faint)] select-none"
                     aria-hidden="true"
@@ -217,7 +236,6 @@ export function LeafHeaderTitle({
               type="button"
               variant="ghost"
               onClick={() => startEdit(nameStem)}
-              title="Click to rename"
               aria-label={`Rename ${displayTitle}`}
               className={cn(
                 "h-auto min-w-0 max-w-full shrink-0 cursor-text truncate border-none bg-transparent px-1 py-0.5 text-left sat-type-body font-normal hover:bg-transparent transition-colors focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)]",

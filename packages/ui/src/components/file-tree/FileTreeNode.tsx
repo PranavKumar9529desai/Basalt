@@ -199,10 +199,13 @@ export const FileTreeNode: FC<FileTreeNodeProps> = memo(
                 100ms ease-in-out }`, rotating to 90deg when expanded. */}
             <span className="w-4 flex items-center justify-center shrink-0">
               {isFolder && (
+                // eslint-disable-next-line basalt/no-raw-button-in-apps -- Virtualized-row adjunct: the 16px chevron is part of the row hit target, not a standalone control
                 <button
                   type="button"
                   tabIndex={-1}
-                  aria-label={isOpen ? `Collapse ${displayName}` : `Expand ${displayName}`}
+                  aria-label={
+                    isOpen ? `Collapse ${displayName}` : `Expand ${displayName}`
+                  }
                   data-folder-chevron=""
                   onClick={(e) => {
                     if (isEditing) return;
