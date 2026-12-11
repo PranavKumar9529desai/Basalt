@@ -363,9 +363,10 @@ const bandByteCeilings: ReadonlyArray<readonly [string, number]> = [
   ["ui-core", 160_000], // measured 141,126
   ["ui-menu", 45_000], // measured 36,422
   ["ui-popup", 95_000], // measured 81,286
-  // #404: combobox-only emission today (autocomplete has no adapter yet and
-  // emits nothing) — re-measure when that adapter lands; do not silently raise.
-  ["ui-list", 32_000], // measured 28,538
+  // #404 sized this band for combobox alone (28,538); the autocomplete
+  // adapter landed in T20 (#420) as the band's second intended member
+  // (spec §6.5), so re-measured at 41,255 on the post-T18 production build.
+  ["ui-list", 48_000], // measured 41,255 (combobox + autocomplete)
   ["excalidraw-vendor", 4_300_000], // measured 4,069,636 (pre-cut 3,996,825 + radix/floating)
 ];
 
