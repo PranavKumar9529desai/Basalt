@@ -5,7 +5,7 @@ import {
   type OutgoingUnlinkedMatch,
 } from "../../features/vault";
 import { useOutgoingPanel } from "../../shared";
-import { openNote } from "../../shared/actions/workspaceActions";
+import { createNoteFromQuery, openNote } from "../../shared/actions/workspaceActions";
 
 /**
  * Outgoing links view — the right dock's registered view (ADR-011).
@@ -19,6 +19,9 @@ export function OutgoingLinksView() {
   const handleOpenLink = useCallback((entry: OutgoingLinkEntry) => {
     if (entry.resolvedPath) {
       openNote(entry.resolvedPath, entry.targetLine ?? undefined);
+    } else {
+      // Unresolved target: Obsidian parity — create the note, then open it.
+      void createNoteFromQuery(entry.rawTarget);
     }
   }, []);
   const handleOpenMatch = useCallback(
