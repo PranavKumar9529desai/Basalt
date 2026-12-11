@@ -28,7 +28,6 @@ export interface PickerSource {
   kinds?: readonly string[];
   kind?: string;
   onKindChange?: (kind: string) => void;
-  recents?: readonly string[];
   /** Whether the create row is available; the caller owns canonical detection. */
   canCreate?: boolean;
   footerHints?: PaletteShellFooterHint[];

@@ -10,7 +10,6 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@workspace/ui/components/ui/segmented-control";
-import { label } from "@workspace/utils";
 import {
   useEffect,
   useMemo,
@@ -53,24 +52,9 @@ export function FilePicker({
     return () => clearTimeout(timer);
   }, [open]);
 
-  // Recents are prioritised only while the query is empty; ranked results stay
-  // untouched as soon as the caller starts typing.
-  const displayResults = useMemo(() => {
-    const recents = source.recents;
-    if (state.query.trim() || !recents || recents.length === 0)
-      return state.results;
-    const byId = new Map(
-      state.results.map((candidate) => [candidate.id, candidate]),
-    );
-    const recentIds = new Set(recents);
-    return [
-      ...recents.map(
-        (path): PickerCandidate =>
-          byId.get(path) ?? { id: path, title: label(path), subtitle: "" },
-      ),
-      ...state.results.filter((candidate) => !recentIds.has(candidate.id)),
-    ];
-  }, [state.query, state.results, source.recents]);
+  // Callers supply the exact row list (the switcher merges its recents
+  // upstream); the picker renders it untouched.
+  const displayResults = state.results;
 
   // The caller owns canonical create detection (`source.canCreate`): a
   // same-stem non-Markdown row (e.g. `Projects.base`) does not suppress
@@ -189,8 +173,8 @@ export function FilePicker({
         emptyText={state.query ? source.emptyLabel : "No files found"}
         maxHeight={360}
         estimateSize={46}
-        // The empty query shows recents from a different source; the first
-        // character swaps that source and lands as a plain layout change.
+        // The empty query shows a caller-merged list; the first character
+        // swaps to ranked results and lands as a plain layout change.
         reflowEnabled={state.query.trim().length > 0}
         onSelect={() => {}}
         renderItem={(candidate, isSelected, optionId) => (

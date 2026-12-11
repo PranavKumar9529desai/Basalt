@@ -42,9 +42,42 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   };
 });
 
+// The shared ResizeObserver stub fires synchronously inside observe(),
+// which re-enters the virtualizer when a row node is replaced while its
+// cache entry is pending (the recents-merge transition on clear). A real
+// ResizeObserver never fires synchronously, so guard re-entrant callbacks.
+class GuardedResizeObserver {
+  private firing = false;
+  constructor(private cb: ResizeObserverCallback) {}
+  observe(el: Element) {
+    if (this.firing) return;
+    this.firing = true;
+    try {
+      this.cb(
+        [
+          {
+            target: el,
+            contentRect: el.getBoundingClientRect(),
+            borderBoxSize: [],
+            contentBoxSize: [],
+            devicePixelContentBoxSize: [],
+          } as unknown as ResizeObserverEntry,
+        ],
+        this as unknown as ResizeObserver,
+      );
+    } finally {
+      this.firing = false;
+    }
+  }
+  unobserve() {}
+  disconnect() {}
+}
+
 // @tanstack/react-virtual measures the scroll element via offsetHeight /
 // offsetWidth, which are 0 in jsdom. Force a viewport so rows render.
 beforeAll(() => {
+  globalThis.ResizeObserver =
+    GuardedResizeObserver as unknown as typeof ResizeObserver;
   Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
     configurable: true,
     get: () => 600,
@@ -62,8 +95,6 @@ describe("QuickSwitcher create row", () => {
       isSwitcherOpen: false,
       switcherQuery: "",
       switcherResults: [],
-      switcherSelectedIndex: 0,
-      switcherCanCreate: false,
       isSwitcherLoading: false,
       switcherError: null,
     });
@@ -197,7 +228,6 @@ describe("QuickSwitcher create row", () => {
           indices: [],
         },
       ],
-      switcherSelectedIndex: 0,
     });
     render(<QuickSwitcher onOpen={onOpen} onCreate={vi.fn()} />);
     const input = screen.getByRole("combobox");
@@ -218,7 +248,6 @@ describe("QuickSwitcher create row", () => {
         { path: "/vault/alpha.md", title: "alpha", score: 0, indices: [] },
         { path: "/vault/beta.md", title: "beta", score: 0, indices: [] },
       ],
-      switcherSelectedIndex: 0,
     });
     render(
       <QuickSwitcher
@@ -247,7 +276,6 @@ describe("QuickSwitcher create row", () => {
           indicesBasis: "path",
         },
       ],
-      switcherSelectedIndex: 0,
     });
     render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
     expect(screen.getByRole("option")).toHaveTextContent(
@@ -275,7 +303,6 @@ describe("QuickSwitcher create row", () => {
           indices: [],
         },
       ],
-      switcherSelectedIndex: 0,
     });
     render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
     expect(screen.queryByText("Vault root")).not.toBeInTheDocument();
@@ -295,7 +322,6 @@ describe("QuickSwitcher create row", () => {
         },
         { path: "Projects.md", title: "Projects", score: 0, indices: [] },
       ],
-      switcherSelectedIndex: 0,
     });
     render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
     const rows = screen.getAllByRole("option");
@@ -318,7 +344,6 @@ describe("QuickSwitcher create row", () => {
           indices: [],
         },
       ],
-      switcherSelectedIndex: 0,
     });
     render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
     expect(screen.getByText(/Create new note: Projects/)).toBeInTheDocument();
@@ -331,9 +356,115 @@ describe("QuickSwitcher create row", () => {
       switcherResults: [
         { path: "Projects.md", title: "Projects", score: 0, indices: [] },
       ],
-      switcherSelectedIndex: 0,
     });
     render(<QuickSwitcher onOpen={vi.fn()} onCreate={vi.fn()} />);
     expect(screen.queryByText(/Create new note:/)).not.toBeInTheDocument();
+  });
+
+  it("renders a recent that is not in the results with an icon and folder", () => {
+    useSearchStore.setState({
+      isSwitcherOpen: true,
+      switcherQuery: "",
+      switcherResults: [
+        { path: "notes/alpha.md", title: "alpha", score: 0, indices: [] },
+      ],
+    });
+    render(
+      <QuickSwitcher
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        recentPaths={["notes/beta.md"]}
+      />,
+    );
+    const rows = screen.getAllByRole("option");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("notes/beta");
+    expect(rows[0].querySelector("svg")).not.toBeNull();
+    expect(rows[1]).toHaveTextContent("notes/alpha");
+    expect(rows[1].querySelector("svg")).not.toBeNull();
+  });
+
+  it("keeps the extension in a non-Markdown recent's title, with an icon", () => {
+    useSearchStore.setState({
+      isSwitcherOpen: true,
+      switcherQuery: "",
+      switcherResults: [],
+    });
+    render(
+      <QuickSwitcher
+        onOpen={vi.fn()}
+        onCreate={vi.fn()}
+        recentPaths={["Projects.base"]}
+      />,
+    );
+    const row = screen.getByRole("option");
+    expect(row).toHaveTextContent("Projects.base");
+    expect(row.querySelector("svg")).not.toBeNull();
+  });
+
+  it("reaches the last merged row by keyboard and clamps there", async () => {
+    const onOpen = vi.fn();
+    useSearchStore.setState({
+      isSwitcherOpen: true,
+      switcherQuery: "",
+      switcherResults: [
+        { path: "notes/alpha.md", title: "alpha", score: 0, indices: [] },
+        { path: "notes/beta.md", title: "beta", score: 0, indices: [] },
+      ],
+    });
+    render(
+      <QuickSwitcher
+        onOpen={onOpen}
+        onCreate={vi.fn()}
+        recentPaths={["notes/gamma.md"]}
+      />,
+    );
+    const input = screen.getByRole("combobox");
+    // Display order is gamma (recent), alpha, beta; the third press must
+    // clamp on beta instead of running past the merged list.
+    await act(async () => {
+      fireEvent.keyDown(input, { key: "ArrowDown" });
+      fireEvent.keyDown(input, { key: "ArrowDown" });
+      fireEvent.keyDown(input, { key: "ArrowDown" });
+    });
+    await act(async () => {
+      fireEvent.keyDown(input, { key: "Enter" });
+    });
+    expect(onOpen.mock.calls[0][0]).toBe("notes/beta.md");
+  });
+
+  it("restores the merged list, recents first, when the query is cleared", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(hostCall).mockResolvedValue([
+        { path: "notes/alpha.md", title: "alpha", score: 0, indices: [] },
+      ]);
+      useSearchStore.setState({
+        isSwitcherOpen: true,
+        switcherQuery: "alp",
+        switcherResults: [
+          { path: "notes/alpha.md", title: "alpha", score: 0, indices: [] },
+        ],
+      });
+      render(
+        <QuickSwitcher
+          onOpen={vi.fn()}
+          onCreate={vi.fn()}
+          recentPaths={["notes/gamma.md"]}
+        />,
+      );
+      const clear = screen.getByRole("button", { name: "Clear search" });
+      await act(async () => {
+        fireEvent.click(clear);
+        vi.advanceTimersByTime(200);
+      });
+      const rows = screen.getAllByRole("option");
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).toHaveTextContent("notes/gamma");
+      expect(rows[0].querySelector("svg")).not.toBeNull();
+      expect(rows[1]).toHaveTextContent("notes/alpha");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

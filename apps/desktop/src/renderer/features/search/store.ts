@@ -1,7 +1,6 @@
 import { create } from "zustand";
 
 import {
-  canCreateSwitcher,
   createSeqGuard,
   openFileForPreview,
   searchContent,
@@ -55,17 +54,13 @@ interface SearchStore {
   isSwitcherOpen: boolean;
   switcherQuery: string;
   switcherResults: FileResult[];
-  switcherSelectedIndex: number;
   isSwitcherLoading: boolean;
   switcherError: string | null;
-  switcherCanCreate: boolean;
 
   openSwitcher: () => void;
   closeSwitcher: () => void;
   setSwitcherQuery: (query: string) => void;
   runSwitcher: (query: string) => Promise<void>;
-  switcherSelectNext: () => void;
-  switcherSelectPrev: () => void;
 }
 
 const PREVIEW_CACHE_MAX = 50;
@@ -80,10 +75,6 @@ interface ResultChannel {
   run: (query: string) => Promise<void>;
   /** Bump the sequence so in-flight responses are dropped. */
   invalidate: () => void;
-  /** True when `seq` is this channel's newest allocation. */
-  isCurrent: (seq: number) => boolean;
-  /** Allocate the next sequence number (for open-time preloads). */
-  nextSeq: () => number;
   /** Move selection forward (null if channel has no selection). */
   selectNext: (() => void) | null;
   /** Move selection backward (null if channel has no selection). */
@@ -92,11 +83,9 @@ interface ResultChannel {
 
 interface SelectionConfig {
   /** State field holding the selected index. */
-  field: "searchSelectedIndex" | "switcherSelectedIndex";
+  field: "searchSelectedIndex";
   /** Current selectable item count. */
   count: (s: SearchStore) => number;
-  /** "cycle" wraps around (modal), "clamp" stops at ends (switcher). */
-  mode: "cycle" | "clamp";
 }
 
 interface ChannelConfig<R> {
@@ -155,11 +144,7 @@ function createResultChannel<R>(
         const total = config.selection!.count(s);
         if (total === 0) return;
         const cur = s[config.selection!.field];
-        if (config.selection!.mode === "cycle") {
-          set({ [config.selection!.field]: (cur + 1) % total });
-        } else {
-          set({ [config.selection!.field]: Math.min(cur + 1, total - 1) });
-        }
+        set({ [config.selection!.field]: (cur + 1) % total });
       }
     : null;
 
@@ -169,19 +154,13 @@ function createResultChannel<R>(
         const total = config.selection!.count(s);
         if (total === 0) return;
         const cur = s[config.selection!.field];
-        if (config.selection!.mode === "cycle") {
-          set({ [config.selection!.field]: (cur - 1 + total) % total });
-        } else {
-          set({ [config.selection!.field]: Math.max(cur - 1, 0) });
-        }
+        set({ [config.selection!.field]: (cur - 1 + total) % total });
       }
     : null;
 
   return {
     run,
     invalidate: () => guard.next(),
-    isCurrent: guard.isCurrent,
-    nextSeq: guard.next,
     selectNext,
     selectPrev,
   };
@@ -215,7 +194,6 @@ export const useSearchStore = create<SearchStore>((set, get) => {
       selection: {
         field: "searchSelectedIndex",
         count: (s) => countMatchRows(s.searchResults),
-        mode: "cycle",
       },
       onSkip: () => ({
         searchResults: [],
@@ -270,23 +248,18 @@ export const useSearchStore = create<SearchStore>((set, get) => {
     get,
     {
       fetch: (q) => searchFiles(q, 20),
-      minQueryLength: 1,
-      selection: {
-        field: "switcherSelectedIndex",
-        count: (s) => s.switcherResults.length + (s.switcherCanCreate ? 1 : 0),
-        mode: "clamp",
-      },
-      onSkip: (q) => ({
+      // Zero: the empty query is a real fetch (the open-time list), so open
+      // and clear-to-empty run the same pipeline.
+      minQueryLength: 0,
+      onSkip: () => ({
         switcherResults: [],
         isSwitcherLoading: false,
         switcherError: null,
-        switcherCanCreate: canCreateSwitcher(q, []),
       }),
       onStart: () => ({ isSwitcherLoading: true, switcherError: null }),
-      onSuccess: (results, q) => ({
+      onSuccess: (results) => ({
         switcherResults: results,
         isSwitcherLoading: false,
-        switcherCanCreate: canCreateSwitcher(q, results),
       }),
       onError: () => ({
         isSwitcherLoading: false,
@@ -425,49 +398,25 @@ export const useSearchStore = create<SearchStore>((set, get) => {
     isSwitcherOpen: false,
     switcherQuery: "",
     switcherResults: [],
-    switcherSelectedIndex: 0,
     isSwitcherLoading: false,
     switcherError: null,
-    switcherCanCreate: false,
 
     openSwitcher: () => {
-      const seq = switcherChannel.nextSeq();
       set({
         isSwitcherOpen: true,
         switcherQuery: "",
         switcherResults: [],
-        switcherSelectedIndex: 0,
-        isSwitcherLoading: true,
-        switcherError: null,
-        switcherCanCreate: false,
       });
-      // Pre-load all files immediately so the switcher isn't empty on open.
-      searchFiles("", 20)
-        .then((results) => {
-          if (switcherChannel.isCurrent(seq)) {
-            set({ switcherResults: results, isSwitcherLoading: false });
-          }
-        })
-        .catch((err) => {
-          if (!switcherChannel.isCurrent(seq)) return;
-          console.error("[search] search_files error:", err);
-          set({ isSwitcherLoading: false, switcherError: "File search failed." });
-        });
+      // Pre-load through the channel so the switcher isn't empty on open.
+      void get().runSwitcher("");
     },
     closeSwitcher: () => {
       switcherChannel.invalidate();
       set({ isSwitcherOpen: false, isSwitcherLoading: false });
     },
 
-    setSwitcherQuery: (query) =>
-      set((s) => ({
-        switcherQuery: query,
-        switcherCanCreate: canCreateSwitcher(query, s.switcherResults),
-      })),
+    setSwitcherQuery: (query) => set({ switcherQuery: query }),
 
     runSwitcher: (query) => switcherChannel.run(query),
-
-    switcherSelectNext: () => switcherChannel.selectNext?.(),
-    switcherSelectPrev: () => switcherChannel.selectPrev?.(),
   };
 });

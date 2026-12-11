@@ -109,7 +109,7 @@ describe("FilePicker seam", () => {
     expect(await screen.findByText(/Create new note:/)).not.toBeNull();
   });
 
-  it("never animates the recents-to-ranked swap or the create row", async () => {
+  it("never animates the empty-to-first-character swap or the create row", async () => {
     const animated: (string | null)[] = [];
     Object.defineProperty(Element.prototype, "animate", {
       configurable: true,
@@ -160,7 +160,6 @@ describe("FilePicker seam", () => {
     const beta = { id: "notes/beta.md", title: "beta", subtitle: "notes" };
     const injected = source({
       canCreate: true,
-      recents: [alpha.id, beta.id],
       query: vi.fn(async (text: string) =>
         text === "al" ? [beta, alpha] : [alpha, beta],
       ),
@@ -177,7 +176,7 @@ describe("FilePicker seam", () => {
     await screen.findByRole("option", { name: /alpha/ });
     expect(animated).toEqual([]);
 
-    // The first character swaps recents for ranked results; no beat is played.
+    // The first character swaps the empty-query list for ranked results; no beat is played.
     await act(async () => {
       fireEvent.change(screen.getByRole("combobox"), {
         target: { value: "a" },
