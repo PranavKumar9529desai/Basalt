@@ -72,7 +72,7 @@ export function AddCardInput({ onAdd, laneTitle }: AddCardInputProps) {
           }
         }}
         onBlur={(e) => commit(e.currentTarget.value)}
-        className="border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] sat-type-body text-[var(--sat-text-primary)] outline-hidden placeholder:text-[var(--sat-text-secondary)] focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--sat-accent-primary)]"
+        className="border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] sat-type-body text-[var(--sat-text-primary)] outline-hidden placeholder:text-[var(--sat-text-secondary)] focus-visible:ring-0"
       />
       <Button
         type="submit"
