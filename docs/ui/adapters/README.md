@@ -16,7 +16,7 @@ This file was regenerated as part of T27 guardrails implementation.
 | select | chips, navigation, keyboard |
 | textarea | multiline, input clear |
 | toggle | pressed, group, orientation |
-| window-controls | close, minimize, restore, copy |
+
 
 ## How to read this index
 

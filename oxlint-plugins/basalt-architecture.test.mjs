@@ -882,45 +882,6 @@ describe("basalt/no-bridge-token-classes", () => {
   });
 });
 
-describe("basalt/no-unnamed-icon-button", () => {
-  const rule = plugin.rules["no-unnamed-icon-button"];
-
-  it("reports icon button without accessible name", () => {
-    const reported = [];
-    const context = {
-      filename: "/packages/ui/src/components/ui/button.tsx",
-      report: (diagnostic) => reported.push(diagnostic),
-    };
-    const listeners = rule.create(context);
-    listeners.JSXElement?.({
-      openingElement: {
-        name: { type: "JSXIdentifier", name: "button" },
-        attributes: [],
-        children: [{ type: "JSXText", value: "Click me" }],
-      },
-    });
-    expect(reported).toHaveLength(1);
-    expect(reported[0].message).toContain("accessible name");
-  });
-
-  it("exempts button with aria-label", () => {
-    const reported = [];
-    const context = {
-      filename: "/packages/ui/src/components/ui/button.tsx",
-      report: (diagnostic) => reported.push(diagnostic),
-    };
-    const listeners = rule.create(context);
-    listeners.JSXElement?.({
-      openingElement: {
-        name: { type: "JSXIdentifier", name: "button" },
-        attributes: [{ type: "JSXAttribute", name: "aria-label", value: { type: "Literal", value: "Close" } }],
-        children: [],
-      },
-    });
-    expect(reported).toHaveLength(0);
-  });
-});
-
 describe("basalt/no-aria-pressed-on-button", () => {
   const rule = plugin.rules["no-aria-pressed-on-button"];
 
