@@ -5,9 +5,22 @@ import {
   ScrollAreaScrollbar as ScrollAreaScrollbarPrimitive,
   ScrollAreaThumb as ScrollAreaThumbPrimitive,
   ScrollAreaViewport as ScrollAreaViewportPrimitive,
+  createScrollAreaController,
+  type ScrollAreaController,
 } from "@ui-sdk/react/scroll-area";
 import { cn } from "@workspace/ui/lib/utils";
 import type * as React from "react";
+import type { PartRender } from "./popup-placement";
+
+export interface ScrollAreaStateProps {
+  overflowX: boolean;
+  overflowY: boolean;
+  atStart: boolean;
+  atEnd: boolean;
+  scrolling: boolean;
+  hovering: boolean;
+  sticking: boolean;
+}
 
 export type ScrollAreaVisibility = "hover" | "scroll" | "auto" | "always";
 
@@ -22,6 +35,9 @@ export interface ScrollAreaProps
   scrollHideDelay?: number;
   /** Keep the end in view while content grows. */
   stickToEnd?: boolean;
+  /** Reads and writes the scroller from anywhere. Create one with `createScrollAreaController()`. */
+  controller?: ScrollAreaController;
+  render?: PartRender<ScrollAreaStateProps>;
   children?: React.ReactNode;
 }
 
@@ -32,6 +48,8 @@ function ScrollArea({
   type,
   scrollHideDelay,
   stickToEnd,
+  controller,
+  render,
   ...props
 }: ScrollAreaProps) {
   return (
@@ -40,6 +58,8 @@ function ScrollArea({
       type={type}
       scrollHideDelay={scrollHideDelay}
       stickToEnd={stickToEnd}
+      controller={controller}
+      render={render}
       className={cn("relative overflow-hidden", className)}
       {...props}
     >
@@ -82,10 +102,10 @@ function ScrollBar({
       {...props}
     >
       {children ?? (
-        <ScrollAreaThumbPrimitive className="relative rounded-full bg-border" />
+        <ScrollAreaThumbPrimitive className="relative rounded-full bg-[var(--sat-layout-border)]" />
       )}
     </ScrollAreaScrollbarPrimitive>
   );
 }
 
-export { ScrollArea, ScrollBar };
+export { ScrollArea, ScrollBar, createScrollAreaController };

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -9,6 +9,7 @@ import {
   SelectItemText,
   SelectTrigger,
   SelectValue,
+  createSelectController,
 } from "./select";
 
 const FRUITS = [
@@ -119,7 +120,10 @@ describe("Select", () => {
     await waitFor(() => {
       expect(document.activeElement).toBe(option("Cherry"));
     });
-    expect(onHighlight).toHaveBeenCalledWith("cherry");
+    expect(onHighlight).toHaveBeenCalledWith(
+      "cherry",
+      expect.objectContaining({ index: 2 }),
+    );
   });
 
   it("typeahead jumps the highlight to the matching item", async () => {
@@ -129,7 +133,10 @@ describe("Select", () => {
     fireEvent.keyDown(first, { key: "c" });
     fireEvent.keyDown(option("Cherry"), { key: "h" });
     await waitFor(() => {
-      expect(onHighlight).toHaveBeenLastCalledWith("cherry");
+      expect(onHighlight).toHaveBeenLastCalledWith(
+        "cherry",
+        expect.objectContaining({ index: expect.any(Number) }),
+      );
     });
   });
 
@@ -182,5 +189,77 @@ describe("Select", () => {
     fireEvent.click(banana);
     expect(onValueChange).not.toHaveBeenCalled();
     expect(screen.getByRole("listbox")).toBeTruthy();
+  });
+  it("forwards value-change details to a direct onValueChange handler", async () => {
+    const onValueChange = vi.fn();
+    function DirectSelect() {
+      const [value, setValue] = useState<string | null>("apple");
+      return (
+        <Select
+          value={value}
+          items={FRUITS}
+          onValueChange={(next, details) => {
+            onValueChange(next, details);
+            setValue(next);
+          }}
+        >
+          <SelectTrigger aria-label="Fruit">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {FRUITS.map((fruit) => (
+              <SelectItem key={fruit.value} value={fruit.value}>
+                <SelectItemText>{fruit.label}</SelectItemText>
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      );
+    }
+    render(<DirectSelect />);
+    fireEvent.click(trigger());
+    fireEvent.click(await screen.findByRole("option", { name: "Banana" }));
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+    expect(onValueChange.mock.calls[0]?.[0]).toBe("banana");
+    const details = onValueChange.mock.calls[0]?.[1] as {
+      reason: string;
+      cancel: unknown;
+    };
+    expect(details.reason).toBe("item-press");
+    expect(typeof details.cancel).toBe("function");
+  });
+
+  it("opens through a vendor controller", async () => {
+    const controller = createSelectController();
+    render(
+      <Select
+        defaultValue="apple"
+        items={FRUITS}
+        controller={controller}
+      >
+        <SelectTrigger aria-label="Fruit">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {FRUITS.map((fruit) => (
+            <SelectItem key={fruit.value} value={fruit.value}>
+              <SelectItemText>{fruit.label}</SelectItemText>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>,
+    );
+    expect(controller.isOpen()).toBe(false);
+    let opened = false;
+    act(() => {
+      opened = controller.setOpen(true);
+    });
+    expect(opened).toBe(true);
+    expect(controller.isOpen()).toBe(true);
+    expect(await screen.findByRole("option", { name: "Banana" })).toBeTruthy();
+    act(() => {
+      controller.setOpen(false);
+    });
+    expect(controller.isOpen()).toBe(false);
   });
 });

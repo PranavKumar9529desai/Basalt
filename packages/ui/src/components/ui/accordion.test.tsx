@@ -1,11 +1,12 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import {
   AccordionHeader,
   AccordionItem,
   AccordionPanel,
   AccordionRoot,
   AccordionTrigger,
+  createAccordionController,
 } from "./accordion";
 
 Element.prototype.scrollIntoView = () => undefined;
@@ -79,5 +80,117 @@ describe("Accordion", () => {
     expect(
       screen.getByRole("button", { name: /Alpha/ }).getAttribute("aria-expanded"),
     ).toBe("false");
+  });
+  it("renders the vendor slot names for every part", () => {
+    const { container } = renderAccordion(["a"]);
+    for (const slot of [
+      "accordion",
+      "accordion-item",
+      "accordion-header",
+      "accordion-trigger",
+      "accordion-panel",
+    ]) {
+      expect(container.querySelector('[data-slot="' + slot + '"]')).toBeTruthy();
+    }
+  });
+
+  it("opens one item at a time when multiple is false", () => {
+    render(
+      <AccordionRoot multiple={false} defaultValue={["a"]}>
+        {ITEMS.map((item) => (
+          <AccordionItem key={item.value} value={item.value}>
+            <AccordionHeader>
+              <AccordionTrigger>{item.label}</AccordionTrigger>
+            </AccordionHeader>
+            <AccordionPanel>{item.panel}</AccordionPanel>
+          </AccordionItem>
+        ))}
+      </AccordionRoot>,
+    );
+    pressEnter(screen.getByRole("button", { name: /Beta/ }));
+    expect(screen.queryByText("Panel A")).toBeNull();
+    expect(screen.getByText("Panel B")).toBeTruthy();
+    expect(screen.queryByText("Panel C")).toBeNull();
+  });
+
+  it("keeps the open item open when collapsible is false", () => {
+    render(
+      <AccordionRoot multiple={false} collapsible={false} defaultValue={["a"]}>
+        {ITEMS.map((item) => (
+          <AccordionItem key={item.value} value={item.value}>
+            <AccordionHeader>
+              <AccordionTrigger>{item.label}</AccordionTrigger>
+            </AccordionHeader>
+            <AccordionPanel>{item.panel}</AccordionPanel>
+          </AccordionItem>
+        ))}
+      </AccordionRoot>,
+    );
+    pressEnter(screen.getByRole("button", { name: /Alpha/ }));
+    expect(screen.getByText("Panel A")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: /Alpha/ }).getAttribute("aria-expanded"),
+    ).toBe("true");
+  });
+
+  it("forwards value-change details and honours cancel()", () => {
+    const onValueChange = vi.fn();
+    render(
+      <AccordionRoot
+        defaultValue={[]}
+        onValueChange={(value, details) => {
+          onValueChange(value, details);
+          details.cancel();
+        }}
+      >
+        {ITEMS.map((item) => (
+          <AccordionItem key={item.value} value={item.value}>
+            <AccordionHeader>
+              <AccordionTrigger>{item.label}</AccordionTrigger>
+            </AccordionHeader>
+            <AccordionPanel>{item.panel}</AccordionPanel>
+          </AccordionItem>
+        ))}
+      </AccordionRoot>,
+    );
+    pressEnter(screen.getByRole("button", { name: /Alpha/ }));
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+    expect(onValueChange.mock.calls[0]?.[0]).toEqual(["a"]);
+    const details = onValueChange.mock.calls[0]?.[1] as {
+      reason: string;
+      cancel: unknown;
+    };
+    expect(details.reason).toBe("trigger-press");
+    expect(typeof details.cancel).toBe("function");
+    expect(screen.queryByText("Panel A")).toBeNull();
+  });
+
+  it("drives items through a vendor controller", () => {
+    const controller = createAccordionController<string>();
+    render(
+      <AccordionRoot defaultValue={[]} controller={controller}>
+        {ITEMS.map((item) => (
+          <AccordionItem key={item.value} value={item.value}>
+            <AccordionHeader>
+              <AccordionTrigger>{item.label}</AccordionTrigger>
+            </AccordionHeader>
+            <AccordionPanel>{item.panel}</AccordionPanel>
+          </AccordionItem>
+        ))}
+      </AccordionRoot>,
+    );
+    expect(controller.getValue()).toEqual([]);
+    let result = false;
+    act(() => {
+      result = controller.open("b");
+    });
+    expect(result).toBe(true);
+    expect(controller.isOpen("b")).toBe(true);
+    expect(screen.getByText("Panel B")).toBeTruthy();
+    act(() => {
+      controller.close("b");
+    });
+    expect(controller.isOpen("b")).toBe(false);
+    expect(screen.queryByText("Panel B")).toBeNull();
   });
 });

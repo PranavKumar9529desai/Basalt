@@ -233,8 +233,9 @@ describe("ContextMenu", () => {
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
 
     await expectMenuClosed();
-    expect(onOpenChange).toHaveBeenCalledWith(false, {
-      reason: "escape-key",
-    });
+    expect(onOpenChange).toHaveBeenCalledWith(
+      false,
+      expect.objectContaining({ reason: "escape-key" }),
+    );
   });
 });

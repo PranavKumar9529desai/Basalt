@@ -1,8 +1,11 @@
 import {
   MenuContextTrigger as MenuContextTriggerPrimitive,
+  createMenuController,
+  type MenuController,
 } from "@ui-sdk/react/menu";
 import { cn } from "@workspace/ui/lib/utils";
-import * as React from "react";
+import type * as React from "react";
+import type { PartRender } from "./popup-placement";
 import {
   MenuCheckboxItemAdapter,
   MenuContentAdapter,
@@ -35,6 +38,7 @@ interface ContextMenuProps {
   open?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean, details: MenuOpenChangeDetails) => void;
+  controller?: MenuController;
   children?: React.ReactNode;
 }
 
@@ -42,15 +46,15 @@ function ContextMenu(props: ContextMenuProps) {
   return <MenuRootAdapter {...props} />;
 }
 
+export interface ContextMenuTriggerStateProps {
+  open: boolean;
+  disabled: boolean;
+}
+
 interface ContextMenuTriggerProps
   extends Omit<React.HTMLAttributes<HTMLDivElement>, "onSelect"> {
   disabled?: boolean;
-  render?:
-    | React.ReactElement
-    | ((
-        props: Record<string, unknown>,
-        state: { open: boolean; disabled: boolean },
-      ) => React.ReactElement);
+  render?: PartRender<ContextMenuTriggerStateProps>;
   children?: React.ReactNode;
 }
 
@@ -64,7 +68,7 @@ function ContextMenuTrigger({
   return (
     <MenuContextTriggerPrimitive
       disabled={disabled}
-      render={render ?? <div data-slot="context-menu-trigger" />}
+      render={render ?? <div />}
       className={cn("select-none", className)}
       {...props}
     >
@@ -184,4 +188,5 @@ export {
   ContextMenuSubContent,
   ContextMenuSubTrigger,
   ContextMenuRadioGroup,
+  createMenuController,
 };

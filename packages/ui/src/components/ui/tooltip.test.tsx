@@ -1,7 +1,12 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  createTooltipController,
+} from "./tooltip";
 
 HTMLElement.prototype.showPopover = function () {};
 HTMLElement.prototype.hidePopover = function () {};
@@ -60,11 +65,11 @@ describe("Tooltip", () => {
     const tip = screen.getByRole("tooltip", { hidden: true });
 
     focusViaKeyboard(trigger);
-    expect(onOpenChange).toHaveBeenCalledWith(true);
+    expect(onOpenChange.mock.calls.map((call) => call[0])).toContain(true);
     expect(tip.hidden).toBe(false);
 
     act(() => trigger.blur());
-    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(onOpenChange.mock.calls.map((call) => call[0])).toContain(false);
   });
 
   it("closes on Escape and leaves focus on the trigger", () => {
@@ -74,10 +79,10 @@ describe("Tooltip", () => {
     render(<Hint onOpenChange={onOpenChange} />);
     const trigger = screen.getByRole("button", { name: "Save" });
     focusViaKeyboard(trigger);
-    expect(onOpenChange).toHaveBeenCalledWith(true);
+    expect(onOpenChange.mock.calls.map((call) => call[0])).toContain(true);
 
     fireEvent.keyDown(trigger, { key: "Escape" });
-    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(onOpenChange.mock.calls.map((call) => call[0])).toContain(false);
     expect(document.activeElement).toBe(trigger);
   });
 
@@ -126,7 +131,7 @@ describe("Tooltip", () => {
       </Tooltip>,
     );
     focusViaKeyboard(screen.getByRole("button", { name: "Edit" }));
-    expect(onOpenChange).not.toHaveBeenCalledWith(true);
+    expect(onOpenChange.mock.calls.map((call) => call[0])).not.toContain(true);
   });
 
   it("keeps a render element's own children when the trigger wraps the content", () => {
@@ -146,5 +151,67 @@ describe("Tooltip", () => {
     expect(screen.getByRole("tab", { name: "Note tab" }).textContent).toContain(
       "Note title",
     );
+  });
+  it("forwards open-change details with reason, source and cancel", () => {
+    const onOpenChange = vi.fn();
+    render(<Hint onOpenChange={onOpenChange} />);
+    focusViaKeyboard(screen.getByRole("button", { name: "Save" }));
+    expect(onOpenChange.mock.calls.length).toBeGreaterThan(0);
+    const details = onOpenChange.mock.calls[0]?.[1] as {
+      reason: string;
+      source: string;
+      cancel: unknown;
+    };
+    expect(details.reason).toBe("trigger-focus");
+    expect(typeof details.source).toBe("string");
+    expect(typeof details.cancel).toBe("function");
+  });
+
+  it("honours cancel() on a focus open", () => {
+    render(
+      <Tooltip
+        onOpenChange={(_open, details) => {
+          if (details.reason === "trigger-focus") details.cancel();
+        }}
+      >
+        <TooltipTrigger aria-label="Save">Save</TooltipTrigger>
+        <TooltipContent>Saved hint</TooltipContent>
+      </Tooltip>,
+    );
+    focusViaKeyboard(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByRole("tooltip", { hidden: true }).hidden).toBe(true);
+  });
+
+  it("accepts a logical start side and a collision padding", () => {
+    render(
+      <Tooltip defaultOpen>
+        <TooltipTrigger aria-label="Save">Save</TooltipTrigger>
+        <TooltipContent side="start" collisionPadding={8}>
+          Saved hint
+        </TooltipContent>
+      </Tooltip>,
+    );
+    const tip = screen.getByRole("tooltip", { hidden: true });
+    expect(["start", "left"]).toContain(tip.getAttribute("data-side"));
+  });
+
+  it("drives the tooltip through a vendor controller", () => {
+    const controller = createTooltipController();
+    render(
+      <Tooltip controller={controller}>
+        <TooltipTrigger aria-label="Export">Export</TooltipTrigger>
+        <TooltipContent>Download as CSV</TooltipContent>
+      </Tooltip>,
+    );
+    const tip = screen.getByRole("tooltip", { hidden: true });
+    expect(tip.hidden).toBe(true);
+    act(() => {
+      expect(controller.setOpen(true)).toBe(true);
+    });
+    expect(tip.hidden).toBe(false);
+    act(() => {
+      expect(controller.setOpen(false)).toBe(true);
+    });
+    expect(controller.isOpen()).toBe(false);
   });
 });

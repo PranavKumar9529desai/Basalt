@@ -1,7 +1,7 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { Checkbox } from "./checkbox";
+import { Checkbox, createCheckboxController } from "./checkbox";
 
 Element.prototype.getAnimations = () => [];
 
@@ -43,7 +43,7 @@ describe("Checkbox", () => {
     fireEvent.keyUp(checkbox, { key: " ", code: "Space" });
     fireEvent.click(checkbox);
     expect(checkbox.getAttribute("aria-checked")).toBe("true");
-    expect(onCheckedChange).toHaveBeenCalledWith(true);
+    expect(onCheckedChange.mock.calls[0]?.[0]).toBe(true);
   });
 
   it("follows the controlled value on click", () => {
@@ -76,7 +76,102 @@ describe("Checkbox", () => {
     expect(checkbox.getAttribute("aria-checked")).toBe("mixed");
     fireEvent.click(checkbox);
     expect(onCheckedChange).toHaveBeenCalledTimes(1);
-    expect(onCheckedChange).toHaveBeenCalledWith(true);
+    expect(onCheckedChange.mock.calls[0]?.[0]).toBe(true);
     expect(checkbox.getAttribute("aria-checked")).toBe("mixed");
+  });
+  it("forwards press details and honours cancel()", () => {
+    const onCheckedChange = vi.fn(
+      (_checked: boolean, details: { reason: string }) => {
+        void details;
+      },
+    );
+    render(
+      <Checkbox.Root
+        aria-label="Details checkbox"
+        defaultChecked={false}
+        onCheckedChange={onCheckedChange}
+      >
+        <Checkbox.Indicator />
+      </Checkbox.Root>,
+    );
+    const checkbox = screen.getByRole("checkbox", {
+      name: "Details checkbox",
+    });
+    fireEvent.click(checkbox);
+    const details = onCheckedChange.mock.calls[0]?.[1] as {
+      reason: string;
+      cancel: unknown;
+    };
+    expect(details.reason).toBe("press");
+    expect(typeof details.cancel).toBe("function");
+  });
+
+  it("keeps the checkbox unchecked when details.cancel() is called", () => {
+    render(
+      <Checkbox.Root
+        aria-label="Cancellable checkbox"
+        defaultChecked={false}
+        onCheckedChange={(_checked, details) => details.cancel()}
+      >
+        <Checkbox.Indicator />
+      </Checkbox.Root>,
+    );
+    const checkbox = screen.getByRole("checkbox", {
+      name: "Cancellable checkbox",
+    });
+    fireEvent.click(checkbox);
+    expect(checkbox.getAttribute("aria-checked")).toBe("false");
+  });
+
+  it("drives the checkbox through a vendor controller", () => {
+    const controller = createCheckboxController();
+    render(
+      <Checkbox.Root
+        aria-label="Controlled checkbox"
+        defaultChecked={false}
+        controller={controller}
+      >
+        <Checkbox.Indicator />
+      </Checkbox.Root>,
+    );
+    const checkbox = screen.getByRole("checkbox", {
+      name: "Controlled checkbox",
+    });
+    expect(controller.getChecked()).toBe(false);
+    let setResult = false;
+    act(() => {
+      setResult = controller.setChecked(true);
+    });
+    expect(setResult).toBe(true);
+    expect(checkbox.getAttribute("aria-checked")).toBe("true");
+    let toggleResult = false;
+    act(() => {
+      toggleResult = controller.toggle();
+    });
+    expect(toggleResult).toBe(true);
+    expect(checkbox.getAttribute("aria-checked")).toBe("false");
+    controller.focus();
+    expect(document.activeElement).toBe(checkbox);
+  });
+
+  it("renders a caller element for the root via render", () => {
+    render(
+      <Checkbox.Root
+        aria-label="Rendered checkbox"
+        defaultChecked
+        render={
+          <button
+            type="button"
+            aria-label="Rendered checkbox"
+            data-testid="checkbox-root"
+          />
+        }
+      >
+        <Checkbox.Indicator />
+      </Checkbox.Root>,
+    );
+    const root = screen.getByTestId("checkbox-root");
+    expect(root.getAttribute("role")).toBe("checkbox");
+    expect(root.getAttribute("aria-checked")).toBe("true");
   });
 });
