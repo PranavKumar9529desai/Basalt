@@ -10,7 +10,8 @@ import { Button } from "@workspace/ui/components/ui/button";
 import { EmptyState } from "@workspace/ui/components/empty-state";
 import { WorkspaceFrame } from "@workspace/ui/components/workspace-frame";
 import { viewRegistry, type ViewProps } from "@workspace/views";
-import { TagColorStyles } from "../features/tags";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import the defining tags component only; the barrel re-exports TagDialogs which pulls ui-popup into the boot graph
+import { TagColorStyles } from "../features/tags/components/TagColorStyles";
 import {
   PaneRenderer,
   TabDragGhost,

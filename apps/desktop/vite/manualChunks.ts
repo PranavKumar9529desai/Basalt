@@ -57,8 +57,11 @@ const rules: readonly ChunkRule[] = [
     test: /[\\/]packages[\\/]editor[\\/]src[\\/]|[\\/]packages[\\/]views[\\/]src[\\/]|[\\/]packages[\\/]benchmarks[\\/]|[\\/]packages[\\/]ui[\\/]src[\\/]components[\\/]icons[\\/]|[\\/]features[\\/]editor[\\/]lib[\\/](composerOverlay|noteIO)|[\\/]node_modules[\\/]@lezer[\\/](markdown|html|css|javascript)[\\/]|[\\/]node_modules[\\/]@codemirror[\\/](lang-(css|html|javascript|markdown)|language-data)[\\/]/,
   },
   { name: "index", test: /[\\/]features[\\/]graph[\\/]|[\\/]packages[\\/]graph[\\/]/ },
-  { name: "index", test: /[\\/]features[\\/]bases[\\/]/ },
-  { name: "Tags", test: /[\\/]features[\\/]tags[\\/]/ },
+  // Boot-needed bases commands stay out so they do not co-host with select-using BasesView UI.
+  { name: "index", test: /[\\/]features[\\/]bases[\\/](?!lib[\\/]commands\.ts$)/ },
+  // Boot-needed tags store stays out; only UI/components belong in the lazy Tags chunk.
+  // Boot-needed tags store/color-styles stay out; only lazy tag UI belongs in Tags chunk.
+  { name: "Tags", test: /[\\/]features[\\/]tags[\\/](?!vaultTagsStore\.ts$|store\.ts$|types\.ts$|components[\\/]TagColorStyles\.tsx$|lib[\\/])/ },
   // Outgoing wins when a path mentions both directions, as in the old rule.
   {
     name: "OutgoingLinks",
@@ -68,7 +71,8 @@ const rules: readonly ChunkRule[] = [
     name: "Backlinks",
     test: /[\\/]features[\\/]vault[\\/].*(backlink|outgoing)|[\\/]shared[\\/]hooks[\\/]use(Backlink|Outgoing)/i,
   },
-  { name: "SearchView", test: /[\\/]features[\\/]search[\\/]/ },
+  // Boot-needed search store/commands/api stay out; only UI/components belong in the lazy SearchView chunk.
+  { name: "SearchView", test: /[\\/]features[\\/]search[\\/](?!store\.ts$|types\.ts$|lib[\\/])/ },
   { name: "BookmarksView", test: /[\\/]features[\\/]bookmarks[\\/]/ },
   { name: "AssetsView", test: /[\\/]features[\\/]assets[\\/]/ },
   { name: "editorBench", test: /[\\/]benchmarks[\\/]editorBench/ },

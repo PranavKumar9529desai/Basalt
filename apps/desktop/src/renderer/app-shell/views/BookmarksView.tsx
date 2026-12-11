@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { DockBookmarks } from "../../features/bookmarks";
-import { useSearchStore } from "../../features/search";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import the defining search store only; the barrel re-exports DockSearch/SearchModal into the boot graph
+import { useSearchStore } from "../../features/search/store";
 import { useTabsStore } from "../../features/tabs";
 import { openNote, revealFolder } from "../../shared/actions/workspaceActions";
 

@@ -2,8 +2,9 @@ import { basename } from "@workspace/ui";
 import { RecoveryToast } from "@workspace/ui/components/recovery-toast";
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import type { OpenNoteOptions } from "@workspace/views";
-import type { PreviewDeps } from "../features/search";
-import { useSearchStore } from "../features/search";
+import type { PreviewDeps } from "../features/search/types";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import the defining search store only; the barrel re-exports DockSearch/SearchModal into the boot graph
+import { useSearchStore } from "../features/search/store";
 import {
   useSettingsModalStore,
   useLiveThemePreviewStore,
