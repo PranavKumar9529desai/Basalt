@@ -123,7 +123,7 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
             Export as PDF
           </h2>
           <Button
-            variant="sat-ghost"
+            variant="ghost"
             size="icon-sm"
             onClick={close}
             aria-label="Close"
@@ -304,11 +304,11 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
         </div>
 
         <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-[var(--sat-layout-border)]">
-          <Button variant="sat-ghost" size="sm" onClick={close}>
+          <Button variant="ghost" size="sm" onClick={close}>
             Cancel
           </Button>
           <Button
-            variant="sat-primary"
+            variant="default"
             size="sm"
             onClick={handleExport}
             disabled={isExporting || !noteContent}

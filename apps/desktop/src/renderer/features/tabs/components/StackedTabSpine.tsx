@@ -81,7 +81,7 @@ export const StackedTabSpine = memo(function StackedTabSpine({
             {/* 1. Top Close Button */}
             <Button
               type="button"
-              variant="sat-ghost"
+              variant="ghost"
               size="icon-xs"
               className="h-6 w-6 p-0 shrink-0 flex items-center justify-center rounded-[var(--sat-radius-sm)] text-[var(--sat-text-muted)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)]"
               aria-label={`Close ${tab.title || "tab"}`}

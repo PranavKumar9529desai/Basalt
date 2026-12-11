@@ -60,7 +60,7 @@ export function StatusBar() {
               <Button
                 key={item.pluginId}
                 type="button"
-                variant="sat-ghost"
+                variant="ghost"
                 size="xs"
                 onClick={() => {
                   // Execute plugin status command if associated
