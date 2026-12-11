@@ -8,6 +8,7 @@ import { DndContext } from "@dnd-kit/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAgent } from "@workspace/ui/components/ui/agent";
+import { expectChromeLess } from "../../../test/test-utils";
 import type { Card as CardModel, Lane } from "../types";
 import { AddCardInput } from "./AddCardInput";
 import { Card } from "./Card";
@@ -54,33 +55,6 @@ async function agentRename(inputLabel: string, submitLabel: string, value: strin
     steps: [{ ref: submit!.ref, action: "press" }],
   });
   expect(pressed.ok).toBe(true);
-}
-
-function expectChromeLess(el: HTMLElement) {
-  const tokens = el.className.split(/\s+/);
-  // A zero-width border wins over any adapter border color/width token.
-  const zeroBorder = tokens.some(
-    (token) => token === "border-0" || token === "border-none",
-  );
-  const invalid = el.getAttribute("aria-invalid") !== null;
-  const chrome = tokens.filter((token) => {
-    if (token === "border") return !zeroBorder;
-    if (
-      token.startsWith("border-") &&
-      token !== "border-0" &&
-      token !== "border-none"
-    ) {
-      return !zeroBorder;
-    }
-    if (token.includes("ring-") && !token.endsWith("ring-0")) {
-      // aria-invalid ring tokens never paint on a valid rename input.
-      return !(token.startsWith("aria-invalid:") && !invalid);
-    }
-    if (token.startsWith("shadow-") && token !== "shadow-none") return true;
-    if (token.startsWith("bg-") && token !== "bg-transparent") return true;
-    return false;
-  });
-  expect(chrome).toEqual([]);
 }
 
 describe("kanban rename agent snapshot", () => {
@@ -142,6 +116,14 @@ describe("kanban rename agent snapshot", () => {
     const onAdd = vi.fn();
     render(<AddCardInput onAdd={onAdd} laneTitle="To Do" />);
     fireEvent.click(screen.getByRole("button", { name: /Add a card/ }));
+
+    const input = screen.getByLabelText('New card title in "To Do"');
+    expect(input.className).toContain("focus-visible:ring-0");
+    expect(input.className).not.toContain("focus-visible:ring-1");
+    expect(input.className).not.toContain("focus-visible:ring-inset");
+    expect(input.className).not.toContain(
+      "ring-[var(--sat-accent-primary)]",
+    );
 
     await agentRename(
       'New card title in "To Do"',

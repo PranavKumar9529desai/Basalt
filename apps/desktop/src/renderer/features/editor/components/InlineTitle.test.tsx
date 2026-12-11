@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { DEFAULT_EDITOR_SETTINGS, type EditorSettings } from "@workspace/editor";
 import type { ViewServices, ViewTabInfo } from "@workspace/views";
 import { InlineTitle } from "./InlineTitle";
+import { expectChromeLess } from "../../../test/test-utils";
 
 function makeServices(overrides: Partial<ViewServices> = {}): ViewServices {
   return {
@@ -27,33 +28,6 @@ const tab: ViewTabInfo = {
   path: "Note.md",
   title: "Note",
 };
-
-function expectChromeLess(el: HTMLElement) {
-  const tokens = el.className.split(/\s+/);
-  // A zero-width border wins over any adapter border color/width token.
-  const zeroBorder = tokens.some(
-    (token) => token === "border-0" || token === "border-none",
-  );
-  const invalid = el.getAttribute("aria-invalid") !== null;
-  const chrome = tokens.filter((token) => {
-    if (token === "border") return !zeroBorder;
-    if (
-      token.startsWith("border-") &&
-      token !== "border-0" &&
-      token !== "border-none"
-    ) {
-      return !zeroBorder;
-    }
-    if (token.includes("ring-") && !token.endsWith("ring-0")) {
-      // aria-invalid ring tokens never paint on a valid rename input.
-      return !(token.startsWith("aria-invalid:") && !invalid);
-    }
-    if (token.startsWith("shadow-") && token !== "shadow-none") return true;
-    if (token.startsWith("bg-") && token !== "bg-transparent") return true;
-    return false;
-  });
-  expect(chrome).toEqual([]);
-}
 
 describe("InlineTitle", () => {
   beforeEach(() => {

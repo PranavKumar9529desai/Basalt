@@ -35,7 +35,7 @@ export function SettingsSearch({
       // eslint-disable-next-line jsx-a11y/no-autofocus -- Intentional: focus search when settings opens (spec §2.1)
       autoFocus={autoFocus}
       size="default"
-      groupClassName="h-8 rounded-md"
+      groupClassName="h-8"
     />
   );
 }
