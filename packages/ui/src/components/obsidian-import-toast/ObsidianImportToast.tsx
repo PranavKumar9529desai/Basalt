@@ -1,5 +1,6 @@
 import { Button } from "@workspace/ui/components/ui/button";
 import { CheckboxIndicator, CheckboxRoot } from "@workspace/ui/components/ui/checkbox";
+import { Label } from "@workspace/ui/components/ui/label";
 import { cn } from "@workspace/ui/lib/utils";
 
 export interface ObsidianImportToastProps {
@@ -65,9 +66,9 @@ export function ObsidianImportToast({
         </p>
       ) : null}
 
-      <label
+      <Label
         htmlFor="obsidian-import-dont-ask-again"
-        className="mt-3 flex cursor-pointer items-center gap-2 sat-type-compact text-[var(--sat-text-secondary)]"
+        className="mt-3 flex cursor-pointer items-center gap-2 sat-type-compact font-normal text-[var(--sat-text-secondary)]"
       >
         <CheckboxRoot
           id="obsidian-import-dont-ask-again"
@@ -78,7 +79,7 @@ export function ObsidianImportToast({
           <CheckboxIndicator />
         </CheckboxRoot>
         Don’t ask again for this vault
-      </label>
+      </Label>
 
       {error ? (
         <p className="mt-2 sat-type-compact text-[var(--sat-state-danger)]">{error}</p>

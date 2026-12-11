@@ -18,7 +18,6 @@
     "./components/palette-shell": "./src/components/palette-shell/index.ts",
     "./components/palette-shell/HighlightedText": "./src/components/palette-shell/HighlightedText.tsx",
     "./components/file-picker": "./src/components/file-picker/index.ts",
-    "./components/filterable-picker": "./src/components/filterable-picker/index.ts",
     "./components/searchable-picker": "./src/components/searchable-picker/index.ts",
     "./components/command-palette": "./src/components/command-palette/index.ts",
     "./components/indexing-toast": "./src/components/indexing-toast/index.ts",

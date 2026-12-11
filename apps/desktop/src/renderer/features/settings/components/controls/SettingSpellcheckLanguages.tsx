@@ -4,6 +4,7 @@ import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Checkbox } from "@workspace/ui/components/ui/checkbox";
 import { Input } from "@workspace/ui/components/ui/input";
+import { Label } from "@workspace/ui/components/ui/label";
 import {
   Popover,
   PopoverContent,
@@ -99,9 +100,9 @@ export function SettingSpellcheckLanguages({
           {filtered.map((lang) => {
             const checked = selected.includes(lang);
             return (
-              <label
+              <Label
                 key={lang}
-                className="flex cursor-pointer items-center gap-2 rounded-[var(--sat-radius-sm)] px-2 py-1 sat-type-compact hover:bg-[var(--sat-surface-2)]"
+                className="flex cursor-pointer items-center gap-2 rounded-[var(--sat-radius-sm)] px-2 py-1 sat-type-compact font-normal hover:bg-[var(--sat-surface-2)]"
               >
                 <Checkbox.Root
                   aria-label={`Use ${lang} for spellcheck`}
@@ -111,7 +112,7 @@ export function SettingSpellcheckLanguages({
                   <Checkbox.Indicator />
                 </Checkbox.Root>
                 <span className="text-[var(--sat-text-primary)]">{lang}</span>
-              </label>
+              </Label>
             );
           })}
           {filtered.length === 0 && (

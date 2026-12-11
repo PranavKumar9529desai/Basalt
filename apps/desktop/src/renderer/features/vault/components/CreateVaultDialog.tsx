@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@workspace/ui/components/ui/dialog";
 import { Input } from "@workspace/ui/components/ui/input";
+import { Label } from "@workspace/ui/components/ui/label";
 import { validateVaultName } from "../lib/vaultValidation";
 
 export interface CreateVaultDialogProps {
@@ -129,12 +130,9 @@ export const CreateVaultDialog: FC<CreateVaultDialogProps> = ({
           <input type="hidden" name="parentPath" value={parentPath} />
           {/* Vault Name */}
           <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="vault-name-input"
-              className="sat-type-compact font-medium text-[var(--sat-text-secondary)]"
-            >
+            <Label htmlFor="vault-name-input">
               Vault Name
-            </label>
+            </Label>
             <Input
               id="vault-name-input"
               name="name"
@@ -150,12 +148,9 @@ export const CreateVaultDialog: FC<CreateVaultDialogProps> = ({
 
           {/* Location Picker */}
           <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="vault-location-input"
-              className="sat-type-compact font-medium text-[var(--sat-text-secondary)]"
-            >
+            <Label htmlFor="vault-location-input">
               Location
-            </label>
+            </Label>
             <div className="flex gap-2">
               <Input
                 id="vault-location-input"

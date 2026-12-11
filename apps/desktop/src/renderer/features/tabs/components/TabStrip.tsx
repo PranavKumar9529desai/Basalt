@@ -1,5 +1,4 @@
-import { TabStrip as UITabStrip } from "@workspace/ui/components/tabs";
-import type { TabOverflowMenuAction } from "@workspace/ui/components/tabs/TabOverflowMenu";
+import { TabStrip as UITabStrip, type TabOverflowMenuAction } from "@workspace/ui/components/tabs";
 import { cn } from "@workspace/ui/lib/utils";
 import { viewRegistry } from "@workspace/views";
 import {

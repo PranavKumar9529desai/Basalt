@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { FilterablePicker } from "@workspace/ui/components/filterable-picker";
+import { SearchablePicker } from "@workspace/ui/components/searchable-picker";
 import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
@@ -67,11 +67,13 @@ export function FolderEntryMenuItems({
             <span>Move to…</span>
           </Button>
         </div>
-        <FilterablePicker
+        <SearchablePicker
           options={folderMoveOptions(moveTargets)}
           searchPlaceholder="Filter folders…"
           listLabel="Destination folders"
           emptyMessage="No folders match"
+          filterThreshold={8}
+          maxHeightClassName="max-h-64"
           onEscape={() => setMoveViewOpen(false)}
           onArrowLeft={() => setMoveViewOpen(false)}
           onSelect={(option) => {

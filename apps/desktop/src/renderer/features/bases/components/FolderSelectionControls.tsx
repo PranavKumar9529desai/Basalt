@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { FilterablePicker } from "@workspace/ui/components/filterable-picker";
+import { SearchablePicker } from "@workspace/ui/components/searchable-picker";
 import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import {
@@ -90,11 +90,13 @@ export function FolderSelectionControls({
               <span>Move to…</span>
             </PopoverTrigger>
             <PopoverContent align="end" className="w-auto p-1.5">
-              <FilterablePicker
+              <SearchablePicker
                 options={folderMoveOptions(moveTargets)}
                 searchPlaceholder="Filter folders…"
                 listLabel="Destination folders"
                 emptyMessage="No folders match"
+                filterThreshold={8}
+                maxHeightClassName="max-h-64"
                 onEscape={() => setMoveOpen(false)}
                 onSelect={(option) => {
                   setMoveOpen(false);

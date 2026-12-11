@@ -258,4 +258,36 @@ describe("SearchablePicker", () => {
     expect(screen.getByRole("option", { name: /Alpha/ }).textContent).toContain("12");
     expect(screen.getByRole("textbox", { name: "Search" })).toBeTruthy();
   });
+
+  it("hides search below filterThreshold and filters with an empty state above it", () => {
+    const { unmount } = render(
+      <SearchablePicker
+        options={makeOptions(4)}
+        onSelect={vi.fn()}
+        filterThreshold={8}
+        listLabel="Destination folders"
+      />,
+    );
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getAllByRole("option")).toHaveLength(4);
+    unmount();
+
+    render(
+      <SearchablePicker
+        options={makeOptions(12)}
+        onSelect={vi.fn()}
+        filterThreshold={8}
+        searchPlaceholder="Filter folders…"
+        emptyMessage="No folders match"
+      />,
+    );
+    const input = screen.getByRole("textbox", { name: "Filter folders" });
+    fireEvent.change(input, { target: { value: "Item 11" } });
+    expect(screen.getAllByRole("option")).toHaveLength(1);
+    expect(screen.getByRole("option", { name: "Item 11" })).toBeTruthy();
+
+    fireEvent.change(input, { target: { value: "nonexistent" } });
+    expect(screen.queryAllByRole("option")).toHaveLength(0);
+    expect(screen.getByText("No folders match")).toBeTruthy();
+  });
 });
