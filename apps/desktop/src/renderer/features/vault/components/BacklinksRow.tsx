@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from "react";
+import { memo } from "react";
 import { Icon } from "@workspace/ui/components/icons";
 import { stemOf } from "@workspace/ui";
 import { cn } from "@workspace/ui/lib/utils";
@@ -18,9 +18,10 @@ import type {
   BacklinksSectionRow,
   BacklinksUnlinkedRow,
 } from "../lib/backlinkRows";
+import { highlightSegments } from "../lib/highlight";
 import type { BacklinkEntry, BacklinkMention } from "../types";
 
-/** Splits `excerpt` on `matchText` (case-insensitive); the match is tinted. */
+/** Splits excerpt on every case-insensitive match; matches are tinted. */
 function HighlightedExcerpt({
   excerpt,
   matchText,
@@ -28,29 +29,22 @@ function HighlightedExcerpt({
   excerpt: string;
   matchText?: string | null;
 }) {
-  if (!matchText) return <>{excerpt}</>;
-  const parts: ReactNode[] = [];
-  const lower = excerpt.toLowerCase();
-  const needle = matchText.toLowerCase();
-  let from = 0;
-  let key = 0;
-  for (;;) {
-    const at = lower.indexOf(needle, from);
-    if (at < 0) break;
-    if (at > from) parts.push(excerpt.slice(from, at));
-    parts.push(
-      <mark
-        key={key++}
-        className="rounded-[2px] bg-[var(--sat-accent-primary)]/15 text-[var(--sat-accent-primary)]"
-      >
-        {excerpt.slice(at, at + matchText.length)}
-      </mark>,
-    );
-    from = at + matchText.length;
-  }
-  if (parts.length === 0) return <>{excerpt}</>;
-  if (from < excerpt.length) parts.push(excerpt.slice(from));
-  return <>{parts}</>;
+  return (
+    <>
+      {highlightSegments(excerpt, matchText).map((segment, index) =>
+        segment.match ? (
+          <mark
+            key={index}
+            className="rounded-[2px] bg-[var(--sat-accent-primary)]/15 text-[var(--sat-accent-primary)]"
+          >
+            {segment.text}
+          </mark>
+        ) : (
+          <span key={index}>{segment.text}</span>
+        ),
+      )}
+    </>
+  );
 }
 
 interface SectionRowProps {
@@ -72,7 +66,8 @@ export const BacklinkSectionRow = memo(function BacklinkSectionRow({
       onClick={() => onToggle(row.id)}
       className="h-6 w-full justify-start gap-1 rounded-[var(--sat-radius-sm)] px-1.5 sat-type-label font-medium text-[var(--sat-text-muted)] hover:bg-transparent hover:text-[var(--sat-text-primary)]"
     >
-      <Icon name="chevron-right"
+      <Icon
+        name="chevron-right"
         size={12}
         className={cn(
           "shrink-0 transition-transform duration-100",
@@ -106,7 +101,8 @@ export const BacklinkFolderRow = memo(function BacklinkFolderRow({
       onClick={() => onToggle(row.folder)}
       className="h-6 w-full justify-start gap-1 rounded-[var(--sat-radius-sm)] px-1.5 sat-type-label font-medium text-[var(--sat-text-muted)] hover:bg-transparent hover:text-[var(--sat-text-primary)]"
     >
-      <Icon name="chevron-right"
+      <Icon
+        name="chevron-right"
         size={12}
         className={cn(
           "shrink-0 transition-transform duration-100",
@@ -144,7 +140,8 @@ export const BacklinkNoteRow = memo(function BacklinkNoteRow({
         onClick={() => onToggleMentions(row.entry.path)}
         className="size-5 shrink-0 text-[var(--sat-text-muted)] hover:bg-transparent hover:text-[var(--sat-text-primary)]"
       >
-        <Icon name="chevron-right"
+        <Icon
+          name="chevron-right"
           size={12}
           className={cn(
             "transition-transform duration-100",
@@ -317,7 +314,9 @@ export const BacklinkUnlinkedRow = memo(function BacklinkUnlinkedRow({
                 <Icon name="link-plus" size={13} />
               )}
               {row.mention.matchText && (
-                <span className="whitespace-nowrap">{row.mention.matchText}</span>
+                <span className="whitespace-nowrap">
+                  {row.mention.matchText}
+                </span>
               )}
             </Button>
           }

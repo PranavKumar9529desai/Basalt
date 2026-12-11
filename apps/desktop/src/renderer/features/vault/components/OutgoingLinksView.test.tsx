@@ -45,9 +45,12 @@ function renderView(
   links: OutgoingLinkEntry[],
   unlinkedMentions: OutgoingUnlinkedMatch[] = emptyUnlinked,
   handlers: {
-    onOpenLink?: (entry: OutgoingLinkEntry) => void;
+    onOpenLink?: (entry: OutgoingLinkEntry) => void | Promise<boolean>;
     onOpenMatch?: (match: OutgoingUnlinkedMatch) => void;
-    onLinkMatch?: (match: OutgoingUnlinkedMatch, file: string) => Promise<boolean>;
+    onLinkMatch?: (
+      match: OutgoingUnlinkedMatch,
+      file: string,
+    ) => Promise<boolean>;
   } = {},
 ) {
   return render(
@@ -121,7 +124,11 @@ describe("OutgoingLinksView", () => {
 
   it("shows heading and block kind labels", () => {
     renderView([
-      link("note", { subpath: "Intro", subpathKind: "heading", display: "Intro" }),
+      link("note", {
+        subpath: "Intro",
+        subpathKind: "heading",
+        display: "Intro",
+      }),
       link("note", { subpath: "^abc", subpathKind: "block", display: "abc" }),
     ]);
     expect(screen.getByText("heading")).toBeInTheDocument();
@@ -137,7 +144,7 @@ describe("OutgoingLinksView", () => {
     ).toBeInTheDocument();
   });
 
-  it("renders candidate files as wrapping full-name chips", () => {
+  it("renders candidate files as nowrap truncating full-name chips", () => {
     renderView([], [match], {});
     expect(
       screen.getByRole("button", { name: "Create link to one/alpha.md" }),
@@ -145,9 +152,88 @@ describe("OutgoingLinksView", () => {
     expect(
       screen.getByRole("button", { name: "Create link to two/beta.md" }),
     ).toBeInTheDocument();
-    expect(screen.getByTestId("outgoing-match-chips").className).toContain(
-      "flex-wrap",
+    const chips = screen.getByTestId("outgoing-match-chips");
+    expect(chips.className).toContain("flex-nowrap");
+    expect(chips.className).toContain("overflow-hidden");
+    expect(chips.className).toContain("min-w-0");
+    expect(chips.className).not.toContain("flex-wrap");
+  });
+
+  it("keeps two long-name candidate chips inside the fixed-height match row", () => {
+    const longMatch: OutgoingUnlinkedMatch = {
+      ...match,
+      files: [
+        "a-very-long-folder-name/the-first-candidate-note.md",
+        "another-long-folder-name/the-second-candidate-note.md",
+      ],
+    };
+    renderView([], [longMatch], {});
+    const chips = screen.getByTestId("outgoing-match-chips");
+    const first = screen.getByRole("button", {
+      name: "Create link to a-very-long-folder-name/the-first-candidate-note.md",
+    });
+    expect(chips.className).toContain("flex-nowrap");
+    expect(chips.className).toContain("overflow-hidden");
+    expect(chips.className).not.toContain("flex-wrap");
+    expect(first.className).toContain("min-w-0");
+    // The chip label truncates (with the full name on the span) instead of
+    // wrapping onto a second line that paints over the next virtual row.
+    const label = first.querySelector("span");
+    expect(label?.textContent).toBe(
+      "a-very-long-folder-name/the-first-candidate-note.md",
     );
+    expect(label?.className).toContain("truncate");
+    expect(label).toHaveAttribute(
+      "title",
+      "a-very-long-folder-name/the-first-candidate-note.md",
+    );
+  });
+
+  it("shows a create-failure alert when opening an unresolved link resolves false", async () => {
+    const onOpenLink = vi.fn().mockResolvedValue(false);
+    const ghost = link("Ghost", { resolvedPath: null, subtext: "Ghost" });
+    renderView([ghost], emptyUnlinked, { onOpenLink });
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Ghost.*not created yet/i }),
+    );
+    expect(
+      await screen.findByText(
+        'Couldn\'t create "Ghost" \u2014 the name may not be a valid path.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      'Couldn\'t create "Ghost"',
+    );
+    // The panel itself stays put so the user can retry or correct the name.
+    expect(screen.getByText("Outgoing links")).toBeInTheDocument();
+    expect(screen.getByText("Not created yet")).toBeInTheDocument();
+  });
+
+  it("has no sort menu (links keep first-occurrence order)", () => {
+    renderView([link("alpha")]);
+    expect(
+      screen.queryByRole("button", { name: "Sort outgoing links" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows one centered no-matches state when a filter matches nothing", async () => {
+    renderView([link("alpha")], [match], {});
+    fireEvent.click(
+      screen.getByRole("button", { name: "Toggle outgoing links filter" }),
+    );
+    const filterInput = await screen.findByRole("textbox", {
+      name: "Filter outgoing links",
+    });
+    fireEvent.change(filterInput, { target: { value: "no-such-mention" } });
+    expect(screen.getByText(/No matches for/)).toBeInTheDocument();
+    expect(screen.queryByText("No matching links.")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("No matching unlinked mentions."),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear filter" }));
+    expect(screen.getAllByText("alpha").length).toBeGreaterThan(0);
   });
 
   it("filters unlinked mentions by candidate file path", async () => {

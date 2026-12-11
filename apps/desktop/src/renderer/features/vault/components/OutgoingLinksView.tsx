@@ -1,12 +1,7 @@
 import { Icon } from "@workspace/ui/components/icons";
 import { SearchInput } from "@workspace/ui/components/ui/search-input";
 import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@workspace/ui/components/ui/dropdown-menu";
+import { Button } from "@workspace/ui/components/ui/button";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import {
   useCallback,
@@ -17,11 +12,7 @@ import {
   type FC,
 } from "react";
 import type { OutgoingLinkEntry, OutgoingUnlinkedMatch } from "../types";
-import {
-  buildOutgoingRows,
-  type OutgoingRow,
-  type OutgoingSort,
-} from "../lib/outgoingRows";
+import { buildOutgoingRows, type OutgoingRow } from "../lib/outgoingRows";
 import {
   OutgoingLinkRowView,
   OutgoingMatchRowView,
@@ -29,7 +20,7 @@ import {
 } from "./OutgoingLinksRow";
 
 const ROW_HEIGHT = 26;
-/** Unlinked rows carry a wrapping chip sub-row under the excerpt. */
+/** Unlinked rows carry a single-line chip sub-row under the excerpt. */
 const MATCH_ROW_HEIGHT = 52;
 
 function rowHeight(row: OutgoingRow | undefined): number {
@@ -44,7 +35,7 @@ interface OutgoingLinksViewProps {
   unlinkedMentions: OutgoingUnlinkedMatch[];
   unlinkedExpanded?: boolean;
   onToggleUnlinked?: () => void;
-  onOpenLink: (entry: OutgoingLinkEntry) => void;
+  onOpenLink: (entry: OutgoingLinkEntry) => void | Promise<boolean>;
   onOpenMatch: (match: OutgoingUnlinkedMatch) => void;
   onLinkMatch: (match: OutgoingUnlinkedMatch, file: string) => Promise<boolean>;
   /** The note currently shown; a change clears a stale link error. */
@@ -72,7 +63,6 @@ export const OutgoingLinksView: FC<OutgoingLinksViewProps> = ({
   const parentRef = useRef<HTMLDivElement>(null);
   const [filter, setFilter] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
-  const [sort, setSort] = useState<OutgoingSort>("first");
   const [linksCollapsed, setLinksCollapsed] = useState(false);
   const [fallbackUnlinkedExpanded, setFallbackUnlinkedExpanded] =
     useState(unlinkedExpanded);
@@ -97,11 +87,10 @@ export const OutgoingLinksView: FC<OutgoingLinksViewProps> = ({
         links,
         unlinked: unlinkedMentions,
         filter,
-        sort,
         linksCollapsed,
         unlinkedCollapsed: !unlinkedOpen,
       }),
-    [links, unlinkedMentions, filter, sort, linksCollapsed, unlinkedOpen],
+    [links, unlinkedMentions, filter, linksCollapsed, unlinkedOpen],
   );
 
   const hasAnyItems = links.length > 0 || unlinkedMentions.length > 0;
@@ -153,7 +142,23 @@ export const OutgoingLinksView: FC<OutgoingLinksViewProps> = ({
   );
 
   const handleOpenLink = useCallback(
-    (entry: OutgoingLinkEntry) => onOpenLink(entry),
+    async (entry: OutgoingLinkEntry): Promise<boolean> => {
+      try {
+        const opened = await onOpenLink(entry);
+        if (opened === false) {
+          setLinkError(
+            `Couldn't create "${entry.rawTarget}" \u2014 the name may not be a valid path.`,
+          );
+          return false;
+        }
+        return true;
+      } catch {
+        setLinkError(
+          `Couldn't create "${entry.rawTarget}" \u2014 the name may not be a valid path.`,
+        );
+        return false;
+      }
+    },
     [onOpenLink],
   );
 
@@ -238,38 +243,10 @@ export const OutgoingLinksView: FC<OutgoingLinksViewProps> = ({
               });
             }}
           />
-          <DropdownMenu>
-            <ToolbarIconButton
-              label="Sort outgoing links"
-              size="icon"
-              className="size-6"
-              icon={<Icon name="arrows-sort" size={14} stroke={1.5} />}
-              composeTrigger={(trigger) => (
-                <DropdownMenuTrigger render={trigger} />
-              )}
-            />
-            <DropdownMenuContent
-              align="end"
-              className="w-40 sat-type-compact"
-            >
-              <DropdownMenuItem
-                onClick={() => setSort("first")}
-                className="flex items-center justify-between"
-              >
-                <span>First in note</span>
-                {sort === "first" && <Icon name="check" size={13} />}
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onClick={() => setSort("name")}
-                className="flex items-center justify-between"
-              >
-                <span>Name A–Z</span>
-                {sort === "name" && <Icon name="check" size={13} />}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
           <ToolbarIconButton
-            label={allCollapsed ? "Expand all sections" : "Collapse all sections"}
+            label={
+              allCollapsed ? "Expand all sections" : "Collapse all sections"
+            }
             size="icon"
             className="size-6"
             icon={
@@ -333,6 +310,20 @@ export const OutgoingLinksView: FC<OutgoingLinksViewProps> = ({
           <p className="max-w-48 sat-type-label leading-relaxed">
             Links you add to this note will appear here.
           </p>
+        </div>
+      ) : rows.length === 0 ? (
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 pb-8 text-center">
+          <p className="sat-type-compact text-[var(--sat-text-muted)]">
+            No matches for “{filter}”.
+          </p>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={() => setFilter("")}
+          >
+            Clear filter
+          </Button>
         </div>
       ) : (
         <div

@@ -60,19 +60,26 @@ describe("BacklinksView", () => {
     expect(await screen.findByText("Backlinks")).toBeInTheDocument();
     const headerCount = screen.getByTestId("backlinks-total-count");
     expect(headerCount.textContent).toBe("2");
+    expect(headerCount.className).toContain("sat-type-micro");
+    expect(headerCount.className).toContain("tabular-nums");
+    expect(headerCount.className).not.toContain("sat-type-label");
   });
 
   it("keeps mentions collapsed by default and expands them from the chevron", async () => {
     render(
       <BacklinksView
-        backlinks={[entry("a", [{ line: 3, excerpt: "See [[b]] for the plan" }])]}
+        backlinks={[
+          entry("a", [{ line: 3, excerpt: "See [[b]] for the plan" }]),
+        ]}
         unlinkedMentions={emptyUnlinked}
         onOpenNote={() => {}}
         onLinkMention={noLink}
       />,
     );
     expect(await screen.findByText("a")).toBeInTheDocument();
-    expect(screen.queryByText("See [[b]] for the plan")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("See [[b]] for the plan"),
+    ).not.toBeInTheDocument();
 
     const toggle = screen.getByRole("button", { name: "Expand mentions in a" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -152,7 +159,9 @@ describe("BacklinksView", () => {
     fireEvent.click(screen.getByRole("button", { name: "+2 more mentions" }));
     expect(screen.getByText("Mention 4")).toBeInTheDocument();
     expect(screen.getByText("Mention 5")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "+2 more mentions" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "+2 more mentions" }),
+    ).not.toBeInTheDocument();
   });
 
   it("highlights the matched text inside an excerpt", async () => {
@@ -160,7 +169,11 @@ describe("BacklinksView", () => {
       <BacklinksView
         backlinks={[
           entry("a", [
-            { line: 2, excerpt: "Read about Basalt today", matchText: "basalt" },
+            {
+              line: 2,
+              excerpt: "Read about Basalt today",
+              matchText: "basalt",
+            },
             { line: 3, excerpt: "Plain excerpt without a match" },
           ]),
         ]}
@@ -206,16 +219,24 @@ describe("BacklinksView", () => {
         onLinkMention={noLink}
       />,
     );
-    expect(screen.queryByRole("textbox", { name: "Filter backlinks" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Toggle backlinks filter" }));
-    const filterInput = await screen.findByRole("textbox", { name: "Filter backlinks" });
+    expect(
+      screen.queryByRole("textbox", { name: "Filter backlinks" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Toggle backlinks filter" }),
+    );
+    const filterInput = await screen.findByRole("textbox", {
+      name: "Filter backlinks",
+    });
     expect(filterInput).toHaveFocus();
     fireEvent.change(filterInput, { target: { value: "alp" } });
     expect(screen.getByText("alpha")).toBeInTheDocument();
     expect(screen.queryByText("beta")).not.toBeInTheDocument();
 
     fireEvent.keyDown(filterInput, { key: "Escape" });
-    expect(screen.queryByRole("textbox", { name: "Filter backlinks" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("textbox", { name: "Filter backlinks" }),
+    ).not.toBeInTheDocument();
     expect(screen.getByText("beta")).toBeInTheDocument();
   });
 
@@ -233,7 +254,9 @@ describe("BacklinksView", () => {
         onLinkMention={noLink}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Toggle backlinks filter" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Toggle backlinks filter" }),
+    );
     fireEvent.change(await screen.findByLabelText("Filter backlinks"), {
       target: { value: "keep" },
     });
@@ -253,11 +276,15 @@ describe("BacklinksView", () => {
         onLinkMention={noLink}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Toggle backlinks filter" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Toggle backlinks filter" }),
+    );
     fireEvent.change(await screen.findByLabelText("Filter backlinks"), {
       target: { value: "keep" },
     });
-    const linkedSection = screen.getByRole("button", { name: /Collapse linked mentions/i });
+    const linkedSection = screen.getByRole("button", {
+      name: /Collapse linked mentions/i,
+    });
     expect(within(linkedSection).getByText("1")).toBeInTheDocument();
     expect(within(linkedSection).queryByText("2")).not.toBeInTheDocument();
   });
@@ -280,12 +307,18 @@ describe("BacklinksView", () => {
     );
     await screen.findByText("alpha");
     const orderBefore = container.textContent ?? "";
-    expect(orderBefore.indexOf("alpha")).toBeLessThan(orderBefore.indexOf("beta"));
+    expect(orderBefore.indexOf("alpha")).toBeLessThan(
+      orderBefore.indexOf("beta"),
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Sort backlinks" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: /Most mentions/ }));
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: /Most mentions/ }),
+    );
     const orderAfter = container.textContent ?? "";
-    expect(orderAfter.indexOf("beta")).toBeLessThan(orderAfter.indexOf("alpha"));
+    expect(orderAfter.indexOf("beta")).toBeLessThan(
+      orderAfter.indexOf("alpha"),
+    );
   });
 
   it("collapses every folder and note group from collapse-all", async () => {
@@ -320,6 +353,7 @@ describe("BacklinksView", () => {
         unlinkedMentions={[
           entry("c", [{ line: 3, excerpt: "loose mention", matchText: "c" }]),
         ]}
+        unlinkedExpanded
         onToggleUnlinked={onToggleUnlinked}
         onOpenNote={() => {}}
         onLinkMention={noLink}
@@ -329,11 +363,15 @@ describe("BacklinksView", () => {
     expandNote("a");
     expect(screen.getByText("Some excerpt")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Collapse linked mentions" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Collapse linked mentions" }),
+    );
     expect(screen.queryByText("Some excerpt")).not.toBeInTheDocument();
     expect(screen.getByText("Linked mentions")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Collapse unlinked mentions" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Collapse unlinked mentions" }),
+    );
     expect(onToggleUnlinked).toHaveBeenCalled();
   });
 
@@ -353,7 +391,9 @@ describe("BacklinksView", () => {
       await screen.findByRole("button", { name: "Expand unlinked mentions" }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/0 unlinked/)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Expand unlinked mentions" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Expand unlinked mentions" }),
+    );
     expect(onToggleUnlinked).toHaveBeenCalled();
   });
 
@@ -383,13 +423,34 @@ describe("BacklinksView", () => {
       <BacklinksView
         backlinks={[]}
         unlinkedMentions={[entry("source", [mention])]}
+        unlinkedExpanded
         onOpenNote={() => {}}
         onLinkMention={onLinkMention}
       />,
     );
-    const chip = await screen.findByRole("button", { name: "Link mention in source" });
+    const chip = await screen.findByRole("button", {
+      name: "Link mention in source",
+    });
     expect(chip.textContent).toContain("Basalt");
     fireEvent.click(chip);
     expect(onLinkMention).toHaveBeenCalledWith("notes/source.md", mention);
+  });
+  it("starts the unlinked section collapsed by default", async () => {
+    render(
+      <BacklinksView
+        backlinks={[entry("a", [{ line: 1, excerpt: "Some excerpt" }])]}
+        unlinkedMentions={[
+          entry("c", [{ line: 3, excerpt: "loose mention", matchText: "c" }]),
+        ]}
+        onOpenNote={() => {}}
+        onLinkMention={noLink}
+      />,
+    );
+    expect(
+      await screen.findByRole("button", { name: "Expand unlinked mentions" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Link mention in c" }),
+    ).not.toBeInTheDocument();
   });
 });

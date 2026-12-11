@@ -51,7 +51,7 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
   loading = false,
   loadError = false,
   unlinkedMentions,
-  unlinkedExpanded = true,
+  unlinkedExpanded = false,
   onToggleUnlinked,
   onOpenNote,
   onLinkMention,
@@ -68,9 +68,8 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
   const [showAllMentions, setShowAllMentions] = useState<Set<string>>(
     new Set(),
   );
-  const [fallbackUnlinkedExpanded, setFallbackUnlinkedExpanded] = useState(
-    unlinkedExpanded,
-  );
+  const [fallbackUnlinkedExpanded, setFallbackUnlinkedExpanded] =
+    useState(unlinkedExpanded);
   const [linkingKeys, setLinkingKeys] = useState<Set<string>>(new Set());
   const [linkError, setLinkError] = useState<string | null>(null);
 
@@ -117,8 +116,7 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
     paddingEnd: 32,
   });
 
-  const hasAnyMentions =
-    backlinks.length > 0 || unlinkedMentions.length > 0;
+  const hasAnyMentions = backlinks.length > 0 || unlinkedMentions.length > 0;
   const filtering = filter.trim().length > 0;
   const linkedSection = rows.find(
     (row) => row.kind === "section" && row.id === "linked",
@@ -232,7 +230,10 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
         return <BacklinkMentionRow row={row} onOpen={handleOpenNote} />;
       case "more-mentions":
         return (
-          <BacklinkMoreMentionsRow row={row} onShowAll={handleShowAllMentions} />
+          <BacklinkMoreMentionsRow
+            row={row}
+            onShowAll={handleShowAllMentions}
+          />
         );
       case "hint":
         return <BacklinkHintRow />;
@@ -265,7 +266,7 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
           </span>
           <span
             data-testid="backlinks-total-count"
-            className="sat-type-label tabular-nums text-[var(--sat-text-muted)]"
+            className="sat-type-micro tabular-nums text-[var(--sat-text-muted)]"
           >
             {totalCount}
           </span>

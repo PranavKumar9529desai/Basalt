@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OutgoingLinkEntry, OutgoingUnlinkedMatch } from "../types";
-import { buildOutgoingRows, highlightSegments } from "./outgoingRows";
+import { buildOutgoingRows } from "./outgoingRows";
 
 function link(
   rawTarget: string,
@@ -91,12 +91,14 @@ describe("buildOutgoingRows", () => {
     expect(rows[2]).toMatchObject({ id: "unlinked", count: 1 });
   });
 
-  it("adds folder subtext only to colliding display names", () => {
+  it("shows the resolved parent folder inline on every resolved row", () => {
     const rows = buildOutgoingRows({
       links: [
         link("Meeting", { resolvedPath: "work/Meeting.md" }),
         link("Meeting", { resolvedPath: "home/Meeting.md" }),
         link("Solo", { resolvedPath: "work/Solo.md" }),
+        link("Deep", { resolvedPath: "projects/notes/Deep.md" }),
+        link("Root", { resolvedPath: "Root.md" }),
       ],
       unlinked: [],
       linksCollapsed: false,
@@ -105,35 +107,33 @@ describe("buildOutgoingRows", () => {
     const links = rows.filter((row) => row.kind === "link");
     expect(links[0]).toMatchObject({ folderSubtext: "work" });
     expect(links[1]).toMatchObject({ folderSubtext: "home" });
-    expect(links[2]).toMatchObject({ folderSubtext: null });
+    expect(links[2]).toMatchObject({ folderSubtext: "work" });
+    expect(links[3]).toMatchObject({ folderSubtext: "projects/notes" });
+    expect(links[4]).toMatchObject({ folderSubtext: null });
   });
 
-  it("sorts links by name when asked, keeping first-in-note by default", () => {
-    const links = [link("Zeta"), link("alpha"), link("Beta")];
-    const first = buildOutgoingRows({
-      links,
-      unlinked: [],
+  it("returns no rows when filtering matches neither links nor mentions", () => {
+    const rows = buildOutgoingRows({
+      links: [link("alpha")],
+      unlinked: [match],
+      filter: "no-such-thing",
       linksCollapsed: false,
-      unlinkedCollapsed: true,
-    }).filter((row) => row.kind === "link");
-    expect(first.map((row) => row.kind === "link" && row.entry.display)).toEqual([
-      "Zeta",
-      "alpha",
-      "Beta",
-    ]);
+      unlinkedCollapsed: false,
+    });
+    expect(rows).toEqual([]);
+  });
 
-    const byName = buildOutgoingRows({
+  it("keeps links in first-occurrence order", () => {
+    const links = [link("Zeta"), link("alpha"), link("Beta")];
+    const rows = buildOutgoingRows({
       links,
       unlinked: [],
-      sort: "name",
       linksCollapsed: false,
       unlinkedCollapsed: true,
     }).filter((row) => row.kind === "link");
-    expect(byName.map((row) => row.kind === "link" && row.entry.display)).toEqual([
-      "alpha",
-      "Beta",
-      "Zeta",
-    ]);
+    expect(rows.map((row) => row.kind === "link" && row.entry.display)).toEqual(
+      ["Zeta", "alpha", "Beta"],
+    );
   });
 
   it("labels heading and block links and flags missing anchors", () => {
@@ -149,8 +149,14 @@ describe("buildOutgoingRows", () => {
       unlinkedCollapsed: true,
     });
     const links = rows.filter((row) => row.kind === "link");
-    expect(links[0]).toMatchObject({ kindLabel: "heading", missingAnchor: false });
-    expect(links[1]).toMatchObject({ kindLabel: "block", missingAnchor: false });
+    expect(links[0]).toMatchObject({
+      kindLabel: "heading",
+      missingAnchor: false,
+    });
+    expect(links[1]).toMatchObject({
+      kindLabel: "block",
+      missingAnchor: false,
+    });
     expect(links[2]).toMatchObject({ kindLabel: null, missingAnchor: true });
     expect(links[3]).toMatchObject({ kindLabel: null, missingAnchor: false });
   });
@@ -165,28 +171,5 @@ describe("buildOutgoingRows", () => {
     expect(rows.find((row) => row.kind === "link")).toMatchObject({
       unresolved: true,
     });
-  });
-});
-
-describe("highlightSegments", () => {
-  it("splits the excerpt around the matched text", () => {
-    expect(highlightSegments("The alpha note", "alpha")).toEqual([
-      { text: "The ", match: false },
-      { text: "alpha", match: true },
-      { text: " note", match: false },
-    ]);
-  });
-
-  it("matches case-insensitively and keeps the source casing", () => {
-    expect(highlightSegments("Alpha one", "alpha")).toEqual([
-      { text: "Alpha", match: true },
-      { text: " one", match: false },
-    ]);
-  });
-
-  it("returns the whole text when the match is absent", () => {
-    expect(highlightSegments("nothing here", "alpha")).toEqual([
-      { text: "nothing here", match: false },
-    ]);
   });
 });

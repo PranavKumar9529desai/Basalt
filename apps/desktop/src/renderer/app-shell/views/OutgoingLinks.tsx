@@ -5,7 +5,10 @@ import {
   type OutgoingUnlinkedMatch,
 } from "../../features/vault";
 import { useOutgoingPanel } from "../../shared";
-import { createNoteFromQuery, openNote } from "../../shared/actions/workspaceActions";
+import {
+  createNoteFromQuery,
+  openNote,
+} from "../../shared/actions/workspaceActions";
 
 /**
  * Outgoing links view — the right dock's registered view (ADR-011).
@@ -16,14 +19,18 @@ import { createNoteFromQuery, openNote } from "../../shared/actions/workspaceAct
  */
 export function OutgoingLinksView() {
   const panel = useOutgoingPanel();
-  const handleOpenLink = useCallback((entry: OutgoingLinkEntry) => {
-    if (entry.resolvedPath) {
-      openNote(entry.resolvedPath, entry.targetLine ?? undefined);
-    } else {
+  const handleOpenLink = useCallback(
+    async (entry: OutgoingLinkEntry): Promise<boolean> => {
+      if (entry.resolvedPath) {
+        openNote(entry.resolvedPath, entry.targetLine ?? undefined);
+        return true;
+      }
       // Unresolved target: Obsidian parity — create the note, then open it.
-      void createNoteFromQuery(entry.rawTarget);
-    }
-  }, []);
+      // The result propagates so the panel can surface a failed create.
+      return createNoteFromQuery(entry.rawTarget);
+    },
+    [],
+  );
   const handleOpenMatch = useCallback(
     (match: OutgoingUnlinkedMatch) => {
       if (panel.targetPath) openNote(panel.targetPath, match.line);

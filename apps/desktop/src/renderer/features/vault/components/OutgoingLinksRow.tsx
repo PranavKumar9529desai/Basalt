@@ -8,16 +8,13 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@workspace/ui/components/ui/tooltip";
-import {
-  highlightSegments,
-  type OutgoingLinkRow,
-  type OutgoingMatchRow,
-  type OutgoingSectionRow,
-} from "../lib/outgoingRows";
+import { highlightSegments } from "../lib/highlight";
 import type {
-  OutgoingLinkEntry,
-  OutgoingUnlinkedMatch,
-} from "../types";
+  OutgoingLinkRow,
+  OutgoingMatchRow,
+  OutgoingSectionRow,
+} from "../lib/outgoingRows";
+import type { OutgoingLinkEntry, OutgoingUnlinkedMatch } from "../types";
 
 interface SectionRowProps {
   row: OutgoingSectionRow;
@@ -38,7 +35,8 @@ export const OutgoingSectionHeaderRow = memo(function OutgoingSectionHeaderRow({
       onClick={() => onToggle(row.id)}
       className="h-6 w-full justify-start gap-1 rounded-[var(--sat-radius-sm)] px-1.5 sat-type-label font-medium text-[var(--sat-text-muted)] hover:bg-transparent hover:text-[var(--sat-text-primary)]"
     >
-      <Icon name="chevron-right"
+      <Icon
+        name="chevron-right"
         size={12}
         className={cn(
           "shrink-0 transition-transform duration-100",
@@ -92,7 +90,7 @@ export const OutgoingLinkRowView = memo(function OutgoingLinkRowView({
   onOpen,
 }: {
   row: OutgoingLinkRow;
-  onOpen: (entry: OutgoingLinkEntry) => void;
+  onOpen: (entry: OutgoingLinkEntry) => void | Promise<boolean>;
 }) {
   const entry = row.entry;
   const body = (
@@ -193,7 +191,7 @@ export const OutgoingMatchRowView = memo(function OutgoingMatchRowView({
         </Button>
       </div>
       <div
-        className="flex flex-wrap items-center gap-1 pl-9"
+        className="flex min-w-0 flex-nowrap items-center gap-1 overflow-hidden pl-9"
         data-testid="outgoing-match-chips"
       >
         {match.files.map((file) => {
@@ -209,7 +207,7 @@ export const OutgoingMatchRowView = memo(function OutgoingMatchRowView({
               disabled={busy}
               aria-label={`Create link to ${file}`}
               onClick={() => onLink(match, file)}
-              className="h-5 max-w-full gap-1 rounded-[var(--sat-radius-sm)] bg-[var(--sat-surface-3)] px-1.5 sat-type-micro font-normal text-[var(--sat-text-muted)] hover:text-[var(--sat-accent-primary)]"
+              className="h-5 min-w-0 max-w-full gap-1 rounded-[var(--sat-radius-sm)] bg-[var(--sat-surface-3)] px-1.5 sat-type-micro font-normal text-[var(--sat-text-muted)] hover:text-[var(--sat-accent-primary)]"
             >
               {busy ? (
                 <Spinner
@@ -217,9 +215,11 @@ export const OutgoingMatchRowView = memo(function OutgoingMatchRowView({
                   className="border-[var(--sat-text-muted)] border-t-[var(--sat-accent-primary)]"
                 />
               ) : (
-                <Icon name="link-plus" size={11} />
+                <Icon name="link-plus" size={11} className="shrink-0" />
               )}
-              <span className="truncate">{file}</span>
+              <span className="min-w-0 truncate" title={file}>
+                {file}
+              </span>
             </Button>
           );
         })}
