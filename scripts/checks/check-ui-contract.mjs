@@ -40,7 +40,7 @@ const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx",
 const INPUT_CLEAR_BINDINGS = [
   /import\s+(?:[^;]*?\bInputClearButton\b[^;]*?)\s+from\s+["']([^"']+)["']/g,
   /export\s+(?:type\s+)?\{[^}]*?\bInputClearButton\b[^}]*?\}\s+from\s+["']([^"']+)["']/g,
-  /export\s+\*\s+from\s+["']([^"']*input-clear-button[^"']*)["']/g,
+  /export\s+\*\s+(?:as\s+\w+\s+)?from\s+["']([^"']*input-clear-button(?:\.(?:ts|tsx|js|jsx|mts|cts))?)["']/g,
 ];
 
 function walk(dir) {

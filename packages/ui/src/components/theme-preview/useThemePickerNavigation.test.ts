@@ -33,7 +33,7 @@ describe("useThemePickerNavigation", () => {
     act(() => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
     });
-    expect(handleSelect).toHaveBeenCalledWith(3); // "dracula"
+    expect(handleSelect).toHaveBeenCalledWith(3); // "Dracula" label (id: ristretto)
 
     act(() => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
@@ -67,7 +67,7 @@ describe("useThemePickerNavigation", () => {
     });
     expect(handleSelect).toHaveBeenCalledWith(2);
 
-    // Update active index to 2 and press 'd' -> jumps to "dracula" (index 3)
+    // Update active index to 2 and press 'd' -> jumps to the "Dracula" label (index 3)
     rerender({ activeIndex: 2 });
     act(() => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "d" }));
