@@ -7,6 +7,7 @@ import {
   AlertDialogTitle,
   AlertDialogDescription,
 } from "../ui/alert-dialog";
+import { Button } from "../ui/button";
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -92,10 +93,17 @@ export function ConfirmDialog({
             {errorText(error)}
           </output>
         )}
-        <AlertDialogClose>{cancelLabel}</AlertDialogClose>
+        <AlertDialogClose render={<Button variant="outline" />}>
+          {cancelLabel}
+        </AlertDialogClose>
         <AlertDialogClose
           value="confirm"
           variant={variant}
+          render={
+            <Button
+              variant={variant === "destructive" ? "destructive" : "default"}
+            />
+          }
           data-agent-confirm={agentConfirm !== undefined ? agentConfirm : undefined}
           action={handleConfirm}
         >

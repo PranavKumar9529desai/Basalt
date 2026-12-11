@@ -153,6 +153,7 @@ export function PropertiesPickerPopover({
             activeLabel="In view"
             inactiveLabel="All properties"
             searchPlaceholder="Find or create…"
+            searchLabel="Find or create property"
             listLabel="Properties"
             onToggle={(opt, nextSelected) =>
               toggleProperty(opt.id, nextSelected)

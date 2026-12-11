@@ -68,6 +68,18 @@ describe("ConfirmDialog agent confirm gating", () => {
     expect(button.className).toContain("text-[var(--sat-text-inverse)]");
   });
 
+  it("renders both closes through the canonical Button", () => {
+    render(<ConfirmDialog {...base} variant="destructive" confirmLabel="Delete" />);
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    const confirm = screen.getByRole("button", { name: "Delete" });
+    for (const button of [cancel, confirm]) {
+      expect(button.className).toContain("h-[30px]");
+      expect(button.className).toContain("px-3");
+      expect(button.getAttribute("data-slot")).toBe("button");
+    }
+    expect(confirm.className).toContain("hover:opacity-90");
+  });
+
   it("leaves the confirm button ungated for the default variant", () => {
     render(<ConfirmDialog {...base} />);
     const button = screen.getByRole("button", { name: "Confirm" });

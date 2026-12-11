@@ -31,11 +31,11 @@ const DIRECTION_PILL_CLASS =
 
 function DirectionPill({
   direction,
-  label,
+  property,
   onToggle,
 }: {
   direction: BaseSort["direction"];
-  label: string;
+  property: string;
   onToggle: () => void;
 }) {
   const text = direction === "asc" ? "Asc" : "Desc";
@@ -44,7 +44,7 @@ function DirectionPill({
       type="button"
       variant="ghost"
       size="xs"
-      aria-label={label + " " + text.toLowerCase() + "ending, activate to toggle direction"}
+      aria-label={`Toggle sort direction for ${property} (currently ${direction === "asc" ? "ascending" : "descending"})`}
       onClick={onToggle}
       className={cn(DIRECTION_PILL_CLASS, "hover:bg-[var(--sat-surface-4)]")}
     >
@@ -306,7 +306,7 @@ export function SortPopover({
                         </span>
                         <DirectionPill
                           direction={entry.direction}
-                          label={label}
+                          property={entry.property}
                           onToggle={() => toggleDirection(entry.property)}
                         />
                         <Button

@@ -209,6 +209,31 @@ describe("AlertDialog destructive variant", () => {
     expect(confirm.getAttribute("data-agent-confirm")).toBe("Destructive action");
   });
 
+  it("renders the canonical Button geometry for both closes by default", () => {
+    render(
+      <AlertDialog open onOpenChange={() => {}}>
+        <AlertDialogBackdrop />
+        <AlertDialogContent>
+          <AlertDialogTitle>Delete this?</AlertDialogTitle>
+          <AlertDialogDescription>Description</AlertDialogDescription>
+          <AlertDialogClose>Cancel</AlertDialogClose>
+          <AlertDialogClose value="confirm" variant="destructive">
+            Delete
+          </AlertDialogClose>
+        </AlertDialogContent>
+      </AlertDialog>,
+    );
+
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    const confirm = screen.getByRole("button", { name: "Delete" });
+    for (const button of [cancel, confirm]) {
+      expect(button.className).toContain("h-[30px]");
+      expect(button.className).toContain("px-3");
+      expect(button.getAttribute("data-slot")).toBe("button");
+    }
+    expect(confirm.className).toContain("hover:opacity-90");
+  });
+
   it("lets an explicit data-agent-confirm win over the destructive default", () => {
     render(
       <AlertDialog open onOpenChange={() => {}}>

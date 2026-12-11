@@ -38,15 +38,13 @@ A shared tooltip instance (`createTooltipController`) was rejected at current nu
 **Module inventory.** Current adapter surface derived from `ls packages/ui/src/components/ui/ *.tsx` + `packages/ui/package.json` exports:
 
 **Behavior adapters (ui-sdk + --sat-* token baking):**
-accordion, alert-dialog, autocomplete, button, calendar, checkbox, combobox, context-menu, dialog-frame, dialog, dropdown-menu, input, input-clear-button, label, menu-shared, popover, progress, popup-surface, scroll-area, search-input, segmented-control, select, separator, slider, spinner, switch, tabs, textarea, toggle, tooltip
+accordion, alert-dialog, autocomplete, button, calendar, checkbox, combobox, context-menu, dialog, dialog-frame, dropdown-menu, input, label, menu-shared, popover, progress, popup-surface, scroll-area, search-input, segmented-control, select, separator, slider, switch, tabs, textarea, toggle, tooltip
 
 **Plain-DOM (styling only, no popup/focus/selection behavior):**
-badge, label, textarea, spinner, input-clear-button, search-input, dialog-frame
+badge, input-clear-button, spinner
 
 **Shared seams:** `popup-placement` (pure placement resolvers and shared popup
 types), `agent` (the UI SDK agent bridge re-export).
-
-*Note: `label` and `input-clear-button` appear in both categories because they have both a DOM rendering and ui-sdk adapter variants; the adapter absorbs the token baking while the DOM element persists for backwards compatibility.*
 
 **Domain composites kept outside the adapter seam, each for one reason:**
 - sash (pointer-drag resize geometry)

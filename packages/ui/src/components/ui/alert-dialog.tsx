@@ -11,6 +11,7 @@ import {
 } from "@ui-sdk/react/alert-dialog";
 import { cn } from "@workspace/ui/lib/utils";
 import type * as React from "react";
+import { Button } from "./button";
 import type { PartRender } from "./popup-placement";
 
 export interface AlertDialogStateProps {
@@ -50,13 +51,6 @@ export interface AlertDialogCloseProps
   "data-agent-confirm"?: string;
   children?: React.ReactNode;
 }
-
-const ALERT_DIALOG_CLOSE_CLASS =
-  "inline-flex items-center justify-center rounded-[5px] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] sat-type-body hover:bg-[var(--sat-surface-3)] focus-visible:ring-[length:var(--sat-focus-width)] focus-visible:ring-[var(--sat-control-focus-ring)]";
-
-// Mirrors the Button destructive variant so a destructive confirm is not a grey button.
-const ALERT_DIALOG_CLOSE_DESTRUCTIVE_CLASS =
-  "border-[var(--sat-state-danger)] bg-[var(--sat-state-danger)] text-[var(--sat-text-inverse)] hover:bg-[var(--sat-state-danger)]/90";
 
 export function AlertDialog({
   open,
@@ -159,7 +153,6 @@ export function AlertDialogClose({
   action,
   variant = "default",
   render,
-  className,
   children,
   "data-agent-confirm": dataAgentConfirm,
   ...props
@@ -171,12 +164,12 @@ export function AlertDialogClose({
     <VAlertDialogClose
       value={value}
       action={action}
-      render={render}
-      className={cn(
-        ALERT_DIALOG_CLOSE_CLASS,
-        variant === "destructive" && ALERT_DIALOG_CLOSE_DESTRUCTIVE_CLASS,
-        className,
-      )}
+      render={
+        render ??
+        <Button
+          variant={variant === "destructive" ? "destructive" : "outline"}
+        />
+      }
       {...props}
       {...(agentConfirm !== undefined ? { "data-agent-confirm": agentConfirm } : {})}
     >

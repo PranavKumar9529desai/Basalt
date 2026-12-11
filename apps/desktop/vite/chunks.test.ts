@@ -358,16 +358,16 @@ const namedBuckets = [
 // over its pre-cut 3,996,825) from the old 98,990-byte ui-vendor bucket,
 // whose dompurify remainder moved to app-shared. A ceiling breach means a
 // band absorbed a new primitive — re-measure and justify here, do not
-// just raise.
+// just raise. [measured: T26 production renderer build]
 const bandByteCeilings: ReadonlyArray<readonly [string, number]> = [
-  ["ui-core", 160_000], // measured 156,503
-  ["ui-menu", 45_000], // measured 36,434
-  ["ui-popup", 95_000], // measured 86,759
+  ["ui-core", 160_000], // measured 156,503 [measured: T26 production renderer build]
+  ["ui-menu", 45_000], // measured 36,434 [measured: T26 production renderer build]
+  ["ui-popup", 95_000], // measured 86,759 [measured: T26 production renderer build]
   // #404 sized this band for combobox alone (28,538); the autocomplete
   // adapter landed in T20 (#420) as the band's second intended member
-  // (spec §6.5), so re-measured at 41,252 on the post-T18 production build.
-  ["ui-list", 48_000], // measured 41,252 (combobox + autocomplete)
-  ["excalidraw-vendor", 4_300_000], // measured 4,069,636 (pre-cut 3,996,825 + radix/floating)
+  // (spec §6.5), so re-measured at 41,252 on the post-T18 production build. [measured: T26 production renderer build]
+  ["ui-list", 48_000], // measured 41,252 (combobox + autocomplete) [measured: T26 production renderer build]
+  ["excalidraw-vendor", 4_300_000], // measured 4,069,636 (pre-cut 3,996,825 + radix/floating) [measured: T26 production renderer build]
 ];
 
 describe.skipIf(!existsSync(`${rendererDist}/index.html`))(

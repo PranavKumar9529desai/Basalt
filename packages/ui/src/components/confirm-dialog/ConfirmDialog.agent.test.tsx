@@ -36,6 +36,15 @@ function pressTarget(buttonLabel: string): PressTarget {
   return { entry: container!, args: [buttonLabel] };
 }
 
+function dialogEntry(title: string): AgentComponent {
+  const entry = agent
+    .snapshot()
+    .filter((item) => !item.offPage)
+    .find((item) => item.label === title);
+  expect(entry, `dialog entry "${title}"`).toBeTruthy();
+  return entry!;
+}
+
 function press(buttonLabel: string) {
   const target = pressTarget(buttonLabel);
   return agent.act({
@@ -67,7 +76,7 @@ describe("ConfirmDialog agent snapshot", () => {
       />,
     );
 
-    const dialog = pressTarget("Delete").entry;
+    const dialog = dialogEntry("Delete thing?");
     expect(dialog.label).toBe("Delete thing?");
     expect(dialog.text).toContain("Deletes the thing everywhere");
     expect(dialog.buttons).toContain("Cancel");
@@ -100,7 +109,7 @@ describe("ConfirmDialog agent snapshot", () => {
       />,
     );
 
-    const dialog = pressTarget("Confirm").entry;
+    const dialog = dialogEntry("Proceed?");
     expect(dialog.buttons).toContain("Confirm");
     const button = screen.getByRole("button", { name: "Confirm" });
     expect(button.hasAttribute("data-agent-confirm")).toBe(false);
@@ -126,7 +135,7 @@ describe("ConfirmDialog agent snapshot", () => {
       />,
     );
 
-    expect(pressTarget("Merge").entry.buttons).toContain("Merge");
+    expect(dialogEntry("Merge tags?").buttons).toContain("Merge");
     expect(
       screen.getByRole("button", { name: "Merge" }).getAttribute("data-agent-confirm"),
     ).toBe("Merges #a into #b");

@@ -69,7 +69,7 @@ atoms (`input-clear-button.tsx`, `spinner.tsx`) are marked below.
 | `autocomplete.tsx` | `Autocomplete` + input/label/trigger/clear/content/list/item/group/empty primitives |
 | `badge.tsx` | `Badge` |
 | `button.tsx` | `Button`, `UnstyledButton` (+ variant/size props) |
-| `calendar.tsx` | `Calendar`, `createCalendarController` (+ mode/value types) |
+| `calendar.tsx` | `Calendar` (+ mode/value types) |
 | `checkbox.tsx` | `Checkbox`, `createCheckboxController` (+ root/indicator props) |
 | `combobox.tsx` | `Combobox` + input/trigger/content/list/item/chips/value/create primitives |
 | `context-menu.tsx` | `ContextMenu` + trigger/content/item/checkbox-item/separator/sub/sub-content/sub-trigger, `createMenuController` |

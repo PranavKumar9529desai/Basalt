@@ -6,7 +6,6 @@ import {
   CalendarNext as CalendarNextPrimitive,
   CalendarPrevious as CalendarPreviousPrimitive,
   CalendarWeekday as CalendarWeekdayPrimitive,
-  createCalendarController,
   type CalendarController,
   type CalendarDayState as CalendarDayPrimitiveState,
   type CalendarMonthChangeReason,
@@ -396,4 +395,4 @@ function Calendar({
   );
 }
 
-export { Calendar, createCalendarController };
+export { Calendar };
