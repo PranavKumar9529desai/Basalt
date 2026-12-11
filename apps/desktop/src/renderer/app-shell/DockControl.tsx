@@ -58,7 +58,7 @@ function DockToggle({
             aria-label={label}
             pressed={!collapsed}
             data-workspace-control={`dock-${side}`}
-            onPressedChange={() => dockSetCollapsed(side, collapsed)}
+            onPressedChange={(pressed) => dockSetCollapsed(side, !pressed)}
             className={`basalt-no-drag-region h-7 self-center text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] ${className}`}
           />
         }

@@ -6,7 +6,7 @@
  * while it is open (Obsidian's updateFrameless re-parenting). The caption
  * inset follows the same owner.
  */
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DockGroupStrip } from "@workspace/ui/components/dock";
 import { TabStrip } from "@workspace/ui/components/tabs";
@@ -184,6 +184,16 @@ describe("workspace edge chrome ownership", () => {
     expect(
       inset && toggle.compareDocumentPosition(inset) & FOLLOWING,
     ).toBe(FOLLOWING);
+  });
+
+  it("Toggle right dock flips collapsed on click, both ways", () => {
+    setDock(true);
+    render(<RightDockControl owner="pane" />);
+    const toggle = screen.getByRole("button", { name: "Toggle right dock" });
+    fireEvent.click(toggle);
+    expect(useTabsStore.getState().docks.right?.collapsed).toBe(false);
+    fireEvent.click(toggle);
+    expect(useTabsStore.getState().docks.right?.collapsed).toBe(true);
   });
 
   it("hides the new-tab button while the pane has no tabs", () => {
