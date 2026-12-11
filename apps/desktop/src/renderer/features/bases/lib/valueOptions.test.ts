@@ -19,12 +19,17 @@ describe("deriveValueOptions suggestion gating", () => {
     expect(options.values).toEqual([]);
   });
 
-  it("offers no suggestions when distinct values exceed the cap", () => {
+  it("caps suggestions at the cap when distinct values exceed it", () => {
     const rows = Array.from({ length: 25 }, (_, i) =>
       textRow(`n${i}.md`, "mood", `m${i}`),
     );
     const options = deriveValueOptions({ propertyId: "mood", rows });
-    expect(options.values).toEqual([]);
+    const values = options.values.map((option) => option.value);
+    expect(values).toHaveLength(20);
+    expect(values).toEqual([
+      "m0", "m1", "m10", "m11", "m12", "m13", "m14", "m15", "m16", "m17",
+      "m18", "m19", "m2", "m20", "m21", "m22", "m23", "m24", "m3", "m4",
+    ]);
   });
 
   it("offers no suggestions when a value is prose-length", () => {

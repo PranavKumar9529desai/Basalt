@@ -186,12 +186,12 @@ export function deriveValueOptions({
   }
 
   // Suggestions serve closed, short value sets only. `description` is task-line
-  // prose, and any set with more distinct values than the cap or a long value
-  // is prose-shaped too; those cells edit as plain text.
+  // prose, and any set containing a long value is prose-shaped too; those
+  // cells edit as plain text. Larger short-value sets are capped below
+  // instead of dropping suggestions entirely.
   const proseLike =
     !listLike &&
     (propertyId === "description" ||
-      ordered.length > cap ||
       ordered.some((value) => value.length > 32));
   return {
     editorKind: listLike ? "list" : "text",
