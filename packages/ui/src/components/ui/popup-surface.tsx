@@ -1,7 +1,7 @@
 import { PopoverContent as PopoverContentPrimitive } from "@ui-sdk/react/popover";
 import type * as React from "react";
 import {
-  popupSurfaceClassName,
+  popoverContentClassName,
   resolvePopupPlacement,
   type PopupAlign,
   type PopupAnchor,
@@ -69,7 +69,7 @@ function PopupSurface({
       keepMounted={keepMounted}
       inline={inline}
       render={render}
-      className={popupSurfaceClassName(className)}
+      className={popoverContentClassName(className)}
       {...props}
     >
       {children}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -37,28 +37,38 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const generationRef = useRef(0);
 
-  // A rejected action keeps the dialog open with its error; closing clears it
-  // so the next open starts clean.
+  // Each open/close transition starts a new generation; closing clears local
+  // state and opening clears any prior error so the next open starts clean.
   useEffect(() => {
+    generationRef.current += 1;
     if (!open) {
       setPending(false);
-      setError(null);
     }
+    setError(null);
   }, [open]);
 
   const handleConfirm = async () => {
+    const generation = generationRef.current;
+    const isCurrent = () => generationRef.current === generation;
     setError(null);
     setPending(true);
     try {
       await onConfirm();
     } catch (caught) {
-      setError(caught);
+      // Drop local state from a previous open generation (vendor pending
+      // handling is unchanged: still re-throw below).
+      if (isCurrent()) {
+        setError(caught);
+      }
       // Re-throw so the vendor keeps the dialog open and marks the part pending
       // (and puts the reason in its own error state) until it settles.
       throw caught;
     } finally {
-      setPending(false);
+      if (isCurrent()) {
+        setPending(false);
+      }
     }
   };
 

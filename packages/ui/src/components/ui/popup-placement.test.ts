@@ -5,7 +5,6 @@ import {
   POPUP_SCROLL_CLASS,
   menuContentClassName,
   popoverContentClassName,
-  popupSurfaceClassName,
   resolveMenuPlacement,
   resolvePopupPlacement,
   resolveSelectPlacement,
@@ -121,7 +120,7 @@ describe("resolveSelectPlacement", () => {
 });
 
 describe("popup content class builders", () => {
-  it("bakes sat tokens into the popover builder and keeps the surface alias", () => {
+  it("bakes sat tokens into the popover builder", () => {
     const classes = popoverContentClassName("extra-pop");
     expect(classes).toContain("bg-[var(--sat-surface-2)]");
     expect(classes).toContain("text-[var(--sat-text-primary)]");
@@ -132,8 +131,6 @@ describe("popup content class builders", () => {
     expect(classes).toContain(POPUP_ANIMATION_CLASS);
     expect(classes).toContain(POPUP_SCROLL_CLASS);
     expect(classes).toContain("extra-pop");
-    // popup-surface.tsx (T01) imports the old name; both builders return the same string.
-    expect(popupSurfaceClassName("extra-pop")).toBe(classes);
   });
 
   it("builds the menu content class with the lg shadow token", () => {

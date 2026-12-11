@@ -134,6 +134,23 @@ describe("ConfirmDialog pending contract", () => {
     expect(screen.getByRole("button", { name: "Confirm" })).toBeTruthy();
   });
 
+  it("ignores a rejection that settles after a force-close and reopen", async () => {
+    const pending = deferred<void>();
+    const props = { ...base, onConfirm: () => pending.promise };
+    const { rerender } = render(<ConfirmDialog {...props} open />);
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+
+    rerender(<ConfirmDialog {...props} open={false} />);
+    rerender(<ConfirmDialog {...props} open />);
+
+    await act(async () => {
+      pending.reject(new Error("Late failure from previous open"));
+    });
+
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("clears a rejection error when it is opened again", async () => {
     const pending = deferred<void>();
     render(<Harness onConfirm={() => pending.promise} />);
