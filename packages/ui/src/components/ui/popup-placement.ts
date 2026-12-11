@@ -157,9 +157,6 @@ export function popoverContentClassName(className?: string): string {
   );
 }
 
-/** Retained name for popup-surface.tsx (T01-owned); same builder output. */
-export const popupSurfaceClassName = popoverContentClassName;
-
 export function menuContentClassName(className?: string): string {
   return cn(
     POPUP_ANIMATION_CLASS,
