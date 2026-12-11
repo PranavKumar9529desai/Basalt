@@ -239,9 +239,10 @@ describe("ConfirmDialog footer layout", () => {
     );
     const cancel = screen.getByRole("button", { name: "Cancel" });
     const confirm = screen.getByRole("button", { name: "Delete" });
-    const footer = cancel.parentElement;
-    expect(footer?.className).toContain("flex-row");
-    expect(footer?.className).toContain("justify-end");
+    const footer = document.querySelector('[data-slot="dialog-footer"]');
+    expect(footer).toBeTruthy();
+    expect(footer?.className).toContain("sm:flex-row");
+    expect(footer?.className).toContain("sm:justify-end");
     expect(footer?.contains(confirm)).toBe(true);
     expect(cancel.className).not.toContain("w-full");
     expect(confirm.className).not.toContain("w-full");
@@ -249,5 +250,27 @@ describe("ConfirmDialog footer layout", () => {
     expect(cancel.className).toContain("hover:bg-transparent");
     expect(cancel.className).not.toContain("border-[var(--sat-layout-border)]");
     expect(confirm.className).toContain("bg-[var(--sat-state-danger)]");
+  });
+
+  it("keeps the footer mounted with a long description", () => {
+    render(
+      <ConfirmDialog
+        {...base}
+        description={"A very long description. ".repeat(200)}
+        variant="destructive"
+        confirmLabel="Delete"
+      />,
+    );
+    const content = screen.getByRole("alertdialog");
+    expect(content.className).toContain("overflow-hidden");
+    expect(content.className).toContain("flex-col");
+    const footer = document.querySelector('[data-slot="dialog-footer"]');
+    expect(footer).toBeTruthy();
+    expect(
+      footer?.contains(screen.getByRole("button", { name: "Cancel" })),
+    ).toBe(true);
+    expect(
+      footer?.contains(screen.getByRole("button", { name: "Delete" })),
+    ).toBe(true);
   });
 });

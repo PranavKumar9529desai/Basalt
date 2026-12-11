@@ -8,6 +8,7 @@ import {
   AlertDialogDescription,
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
+import { DialogFooter } from "../ui/dialog";
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -82,9 +83,11 @@ export function ConfirmDialog({
       pendingAnnouncement={`${confirmLabel} in progress`}
     >
       <AlertDialogBackdrop />
-      <AlertDialogContent>
+      <AlertDialogContent className="flex flex-col overflow-hidden">
         <AlertDialogTitle>{title}</AlertDialogTitle>
-        <AlertDialogDescription>{description}</AlertDialogDescription>
+        <AlertDialogDescription className="min-h-0 overflow-y-auto">
+          {description}
+        </AlertDialogDescription>
         {error !== null && (
           <output
             role="alert"
@@ -93,7 +96,7 @@ export function ConfirmDialog({
             {errorText(error)}
           </output>
         )}
-        <div className="-mx-4 -mb-4 flex flex-row justify-end gap-2 rounded-b-[var(--sat-radius-lg)] border-t border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)]/50 p-4">
+        <DialogFooter>
           <AlertDialogClose render={<Button variant="ghost" />}>
             {cancelLabel}
           </AlertDialogClose>
@@ -110,7 +113,7 @@ export function ConfirmDialog({
           >
             {pending ? "Working…" : confirmLabel}
           </AlertDialogClose>
-        </div>
+        </DialogFooter>
       </AlertDialogContent>
     </AlertDialog>
   );
