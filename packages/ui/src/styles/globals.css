@@ -339,6 +339,7 @@
   --input: var(--sat-layout-border);
   --ring: var(--sat-accent-fill);
   --radius: var(--sat-radius-md);
+  --sat-control-thumb-bg: #ffffff;
 }
 
 [data-theme] {

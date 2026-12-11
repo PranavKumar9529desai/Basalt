@@ -1,7 +1,13 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it } from "vitest";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "./tabs";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  createTabsController,
+} from "./tabs";
 
 Element.prototype.scrollIntoView = () => undefined;
 Element.prototype.getAnimations = () => [];
@@ -64,5 +70,120 @@ describe("Tabs", () => {
     render(<ControlledTabs />);
     const list = screen.getByRole("tablist");
     expect(list.getAttribute("data-variant")).toBe("line");
+  });
+  it("renders the vendor slot names, not the old adapter names", () => {
+    const { container } = render(<ControlledTabs />);
+    expect(container.querySelector('[data-slot="tabs"]')).toBeTruthy();
+    expect(container.querySelector('[data-slot="tabs-list"]')).toBeTruthy();
+    expect(container.querySelector('[data-slot="tabs-tab"]')).toBeTruthy();
+    expect(container.querySelector('[data-slot="tabs-panel"]')).toBeTruthy();
+    expect(container.querySelector('[data-slot="tabs-trigger"]')).toBeNull();
+    expect(container.querySelector('[data-slot="tabs-content"]')).toBeNull();
+  });
+
+  it("bakes sat tokens into the trigger instead of shadcn bridge classes", () => {
+    render(<ControlledTabs />);
+    const trigger = screen.getByRole("tab", { name: "One" });
+    expect(trigger.className).toContain("text-[var(--sat-text-muted)]");
+    expect(trigger.className).toContain("bg-[var(--sat-surface-1)]");
+    expect(trigger.className).not.toContain("bg-background");
+    expect(trigger.className).not.toContain("text-foreground/60");
+    expect(trigger.className).not.toContain("ring-ring");
+  });
+
+  it("moves focus without selecting under manual activation until Enter", () => {
+    render(
+      <Tabs defaultValue="one" activation="manual">
+        <TabsList aria-label="Manual tabs">
+          {TABS.map((tab) => (
+            <TabsTrigger key={tab.id} value={tab.id}>
+              {tab.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {TABS.map((tab) => (
+          <TabsContent key={tab.id} value={tab.id}>
+            {tab.panel}
+          </TabsContent>
+        ))}
+      </Tabs>,
+    );
+    const one = screen.getByRole("tab", { name: "One" });
+    const two = screen.getByRole("tab", { name: "Two" });
+    one.focus();
+    fireEvent.keyDown(one, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(two);
+    expect(one.getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByText("Panel one")).toBeTruthy();
+
+    fireEvent.keyDown(two, { key: "Enter" });
+    fireEvent.click(two);
+    expect(two.getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByText("Panel two")).toBeTruthy();
+  });
+
+  it("forwards value-change details and honours cancel()", () => {
+    const seen: string[] = [];
+    render(
+      <Tabs
+        defaultValue="one"
+        onValueChange={(value, details) => {
+          seen.push(value ?? "null");
+          expect(details.reason).toBe("item-press");
+          details.cancel();
+        }}
+      >
+        <TabsList aria-label="Cancellable tabs">
+          {TABS.map((tab) => (
+            <TabsTrigger key={tab.id} value={tab.id}>
+              {tab.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {TABS.map((tab) => (
+          <TabsContent key={tab.id} value={tab.id}>
+            {tab.panel}
+          </TabsContent>
+        ))}
+      </Tabs>,
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "Two" }));
+    expect(seen).toEqual(["two"]);
+    expect(screen.getByRole("tab", { name: "One" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByText("Panel one")).toBeTruthy();
+  });
+
+  it("drives selection through a vendor controller", () => {
+    const controller = createTabsController<string>();
+    render(
+      <Tabs defaultValue="one" controller={controller}>
+        <TabsList aria-label="Controller tabs">
+          {TABS.map((tab) => (
+            <TabsTrigger key={tab.id} value={tab.id}>
+              {tab.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {TABS.map((tab) => (
+          <TabsContent key={tab.id} value={tab.id}>
+            {tab.panel}
+          </TabsContent>
+        ))}
+      </Tabs>,
+    );
+    expect(controller.getValue()).toBe("one");
+    let result = false;
+    act(() => {
+      result = controller.setValue("three");
+    });
+    expect(result).toBe(true);
+    expect(controller.getValue()).toBe("three");
+    expect(screen.getByText("Panel three")).toBeTruthy();
+    act(() => {
+      controller.focus();
+    });
+    expect(document.activeElement).toBe(
+      screen.getByRole("tab", { name: "Three" }),
+    );
   });
 });
