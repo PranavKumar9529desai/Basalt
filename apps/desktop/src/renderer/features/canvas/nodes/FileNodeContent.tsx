@@ -80,7 +80,7 @@ export function FileNodeContent({
               render={
                 <Button
                   type="button"
-                  variant="sat-ghost"
+                  variant="ghost"
                   size="icon-xs"
                   onClick={onOpenNote}
                   className="hover:bg-[var(--sat-surface-3)]"
