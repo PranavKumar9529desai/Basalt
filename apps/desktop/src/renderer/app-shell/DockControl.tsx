@@ -1,9 +1,4 @@
-import { Toggle } from "@workspace/ui/components/ui/toggle";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@workspace/ui/components/ui/tooltip";
+import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
 import { useTabsStore } from "../features/tabs";
 import { isMacPlatform } from "./WindowControls";
 
@@ -45,30 +40,21 @@ function DockToggle({
   className: string;
 }) {
   const dockSetCollapsed = useTabsStore((s) => s.dockSetCollapsed);
-  // The name stays constant; pressed state is surfaced by aria-pressed.
+  // Same ghost icon button as the ribbon items; name stays constant,
+  // pressed state is surfaced by aria-pressed.
   const label = `Toggle ${side} dock`;
   const hint = collapsed ? `Expand ${side} dock` : `Collapse ${side} dock`;
 
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <Toggle
-            size="icon-sm"
-            aria-label={label}
-            pressed={!collapsed}
-            data-workspace-control={`dock-${side}`}
-            onPressedChange={(pressed) => dockSetCollapsed(side, !pressed)}
-            className={`basalt-no-drag-region h-7 self-center text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] ${className}`}
-          />
-        }
-      >
-        <DockToggleIcon side={side} expanded={!collapsed} />
-      </TooltipTrigger>
-      <TooltipContent side="bottom">
-        <span>{hint}</span>
-      </TooltipContent>
-    </Tooltip>
+    <ToolbarIconButton
+      label={hint}
+      ariaLabel={label}
+      icon={<DockToggleIcon side={side} expanded={!collapsed} />}
+      pressed={!collapsed}
+      data-workspace-control={`dock-${side}`}
+      onClick={() => dockSetCollapsed(side, !collapsed)}
+      className={`basalt-no-drag-region h-7 self-center ${className}`}
+    />
   );
 }
 
