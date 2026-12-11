@@ -7,10 +7,18 @@ import {
   DialogDescription as DialogDescriptionPrimitive,
   DialogTitle as DialogTitlePrimitive,
   DialogTrigger as DialogTriggerPrimitive,
+  createDialogController,
+  type DialogController,
 } from "@ui-sdk/react/dialog";
 import { Button } from "@workspace/ui/components/ui/button";
 import { cn } from "@workspace/ui/lib/utils";
 import * as React from "react";
+import type {
+  OpenChangeDetails,
+  PartRender,
+  PopupFinalFocus,
+  PopupInitialFocus,
+} from "./popup-placement";
 
 export type DialogOpenChangeReason =
   | "trigger-press"
@@ -24,10 +32,8 @@ export type DialogOpenChangeReason =
   | "swipe"
   | "imperative";
 
-export interface DialogOpenChangeDetails {
-  reason: DialogOpenChangeReason;
-  returnValue?: string;
-}
+export type DialogOpenChangeDetails =
+  OpenChangeDetails<DialogOpenChangeReason>;
 
 export interface DialogProps {
   open?: boolean;
@@ -35,6 +41,7 @@ export interface DialogProps {
   modal?: boolean | "trap-focus";
   onOpenChange?: (open: boolean, details: DialogOpenChangeDetails) => void;
   onOpenChangeComplete?: (open: boolean) => void;
+  controller?: DialogController;
   children?: React.ReactNode;
 }
 
@@ -52,11 +59,7 @@ function Dialog({
         modal={modal}
         onOpenChange={
           onOpenChange
-            ? (next, details) =>
-                onOpenChange(next, {
-                  reason: details.reason,
-                  returnValue: details.returnValue,
-                })
+            ? (next, details) => onOpenChange(next, details)
             : undefined
         }
         {...props}
@@ -64,10 +67,6 @@ function Dialog({
     </DialogModalContext.Provider>
   );
 }
-
-type PartRender<State> =
-  | React.ReactElement
-  | ((props: Record<string, unknown>, state: State) => React.ReactElement);
 
 interface DialogTriggerStateProps {
   open: boolean;
@@ -109,20 +108,14 @@ function DialogClose({ ...props }: DialogCloseProps) {
   return <DialogClosePrimitive data-slot="dialog-close" {...props} />;
 }
 
-export type DialogInitialFocus =
-  | "auto"
-  | "content"
-  | "none"
-  | (string & {})
-  | HTMLElement
-  | (() => HTMLElement | null | undefined);
+export type DialogInitialFocus = PopupInitialFocus;
 
-export type DialogFinalFocus =
-  | "trigger"
-  | "none"
-  | (string & {})
-  | HTMLElement
-  | (() => HTMLElement | null | undefined);
+export type DialogFinalFocus = PopupFinalFocus;
+
+export interface DialogContentStateProps {
+  open: boolean;
+  modal: boolean | "trap-focus";
+}
 
 export interface DialogContentProps
   extends Omit<React.HTMLAttributes<HTMLDivElement>, "children"> {
@@ -132,6 +125,7 @@ export interface DialogContentProps
   initialFocus?: DialogInitialFocus;
   finalFocus?: DialogFinalFocus;
   keepMounted?: boolean;
+  render?: PartRender<DialogContentStateProps>;
   children?: React.ReactNode;
 }
 
@@ -149,6 +143,7 @@ function DialogContent({
   initialFocus,
   finalFocus,
   keepMounted,
+  render,
   ...props
 }: DialogContentProps) {
   const modal = React.useContext(DialogModalContext);
@@ -156,7 +151,6 @@ function DialogContent({
     <>
       {modal !== false && (
         <DialogBackdropPrimitive
-          data-slot="dialog-overlay"
           className={cn(DIALOG_OVERLAY_CLASS, overlayClassName)}
         />
       )}
@@ -165,6 +159,7 @@ function DialogContent({
         initialFocus={initialFocus}
         finalFocus={finalFocus}
         keepMounted={keepMounted}
+        render={render}
         className={cn(DIALOG_CONTENT_CLASS, className)}
         {...props}
       >
@@ -213,7 +208,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "bg-muted/50 -mx-4 -mb-4 rounded-b-xl border-t border-[var(--sat-layout-border)] p-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end",
+        "bg-[var(--sat-surface-3)]/50 -mx-4 -mb-4 rounded-b-xl border-t border-[var(--sat-layout-border)] p-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end",
         className,
       )}
       {...props}
@@ -230,12 +225,7 @@ function DialogFooter({
 
 export interface DialogTitleProps
   extends Omit<React.HTMLAttributes<HTMLHeadingElement>, "children"> {
-  render?:
-    | React.ReactElement
-    | ((
-        props: Record<string, unknown>,
-        state: Record<string, never>,
-      ) => React.ReactElement);
+  render?: PartRender<Record<string, never>>;
   children?: React.ReactNode;
 }
 
@@ -251,12 +241,7 @@ function DialogTitle({ className, ...props }: DialogTitleProps) {
 
 export interface DialogDescriptionProps
   extends Omit<React.HTMLAttributes<HTMLParagraphElement>, "children"> {
-  render?:
-    | React.ReactElement
-    | ((
-        props: Record<string, unknown>,
-        state: Record<string, never>,
-      ) => React.ReactElement);
+  render?: PartRender<Record<string, never>>;
   children?: React.ReactNode;
 }
 
@@ -268,7 +253,7 @@ function DialogDescription({
     <DialogDescriptionPrimitive
       data-slot="dialog-description"
       className={cn(
-        "text-muted-foreground *:[a]:hover:text-foreground sat-type-body *:[a]:underline *:[a]:underline-offset-3",
+        "text-[var(--sat-text-muted)] *:[a]:hover:text-[var(--sat-text-primary)] sat-type-body *:[a]:underline *:[a]:underline-offset-3",
         className,
       )}
       {...props}
@@ -285,4 +270,5 @@ export {
   DialogHeader,
   DialogTitle,
   DialogTrigger,
+  createDialogController,
 };

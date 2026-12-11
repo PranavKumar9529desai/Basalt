@@ -14,12 +14,20 @@ import {
   MenuSubContent as MenuSubContentPrimitive,
   MenuSubTrigger as MenuSubTriggerPrimitive,
   MenuTrigger as MenuTriggerPrimitive,
+  createMenuController,
+  type MenuCheckedChangeReason,
+  type MenuController,
+  type MenuValueChangeReason,
 } from "@ui-sdk/react/menu";
 import { Icon } from "@workspace/ui/components/icons";
 import { cn } from "@workspace/ui/lib/utils";
 import * as React from "react";
 import {
+  menuContentClassName,
   resolveMenuPlacement,
+  type ChangeDetails,
+  type OpenChangeDetails,
+  type PartRender,
   type PopupAlign,
   type PopupAnchor,
   type PopupFinalFocus,
@@ -51,9 +59,15 @@ export type MenuOpenChangeReason =
   | "anchor-hidden"
   | "imperative";
 
-export interface MenuOpenChangeDetails {
-  reason: MenuOpenChangeReason;
-}
+export type MenuOpenChangeDetails =
+  OpenChangeDetails<MenuOpenChangeReason>;
+
+/** Item-level check details: the shared change details (the item knows its own value). */
+export type MenuCheckedChangeDetails =
+  ChangeDetails<MenuCheckedChangeReason>;
+
+/** Item-level radio details: the shared change details (the group knows its own name). */
+export type MenuValueChangeDetails = ChangeDetails<MenuValueChangeReason>;
 
 type MenuItemSelectHandler = (event: Event) => unknown;
 
@@ -82,10 +96,6 @@ interface MenuContentStateProps {
   payload: unknown;
 }
 
-type PartRender<State> =
-  | React.ReactElement
-  | ((props: Record<string, unknown>, state: State) => React.ReactElement);
-
 function useFallbackValue(value: string | undefined): string {
   const generated = React.useId().replace(/[^a-zA-Z0-9_-]/g, "");
   return value ?? generated;
@@ -97,6 +107,7 @@ export interface MenuRootAdapterProps {
   open?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean, details: MenuOpenChangeDetails) => void;
+  controller?: MenuController;
   children?: React.ReactNode;
 }
 
@@ -105,7 +116,7 @@ function MenuRootAdapter({ onOpenChange, ...props }: MenuRootAdapterProps) {
     <MenuPrimitive
       onOpenChange={
         onOpenChange
-          ? (next, details) => onOpenChange(next, { reason: details.reason })
+          ? (next, details) => onOpenChange(next, details)
           : undefined
       }
       {...props}
@@ -115,8 +126,6 @@ function MenuRootAdapter({ onOpenChange, ...props }: MenuRootAdapterProps) {
 
 // Content
 
-const MENU_CONTENT_CLASS =
-  "data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 max-h-[min(var(--available-height),calc(100vh-1.5rem))] max-w-[calc(100vw-1.5rem)] origin-(--transform-origin) min-w-40 overflow-x-hidden overflow-y-auto overscroll-contain rounded-[var(--sat-radius-md)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-1.5 shadow-2xl outline-hidden";
 
 export interface MenuContentAdapterProps
   extends React.HTMLAttributes<HTMLDivElement> {
@@ -168,7 +177,7 @@ function MenuContentAdapter({
       finalFocus={finalFocus}
       keepMounted={keepMounted}
       render={render ?? <div data-slot={slot} />}
-      className={cn(MENU_CONTENT_CLASS, className)}
+      className={cn(menuContentClassName(), className)}
       {...props}
     >
       {children}
@@ -212,7 +221,7 @@ function MenuSubContentAdapter({
       finalFocus={finalFocus}
       keepMounted={keepMounted}
       render={render ?? <div data-slot={slot} />}
-      className={cn(MENU_CONTENT_CLASS, className)}
+      className={cn(menuContentClassName(), className)}
       {...props}
     >
       {children}
@@ -332,7 +341,10 @@ export interface MenuCheckboxItemAdapterProps
   checked?: boolean;
   defaultChecked?: boolean;
   closeOnSelect?: boolean;
-  onCheckedChange?: (checked: boolean) => void;
+  onCheckedChange?: (
+    checked: boolean,
+    details: MenuCheckedChangeDetails,
+  ) => void;
   render?: PartRender<MenuCheckedItemStateProps>;
   slot: string;
   children?: React.ReactNode;
@@ -363,7 +375,9 @@ function MenuCheckboxItemAdapter({
       defaultChecked={defaultChecked}
       closeOnSelect={closeOnSelect}
       onCheckedChange={
-        onCheckedChange ? (next) => onCheckedChange(next) : undefined
+        onCheckedChange
+          ? (next, details) => onCheckedChange(next, details)
+          : undefined
       }
       onClick={disabled ? undefined : onClick}
       render={render ?? <div data-slot={slot} />}
@@ -388,7 +402,7 @@ export interface MenuRadioGroupAdapterProps
   value?: string | null;
   defaultValue?: string | null;
   name?: string;
-  onValueChange?: (value: string) => void;
+  onValueChange?: (value: string, details: MenuValueChangeDetails) => void;
   render?: PartRender<{ value: string | null }>;
   slot: string;
   children?: React.ReactNode;
@@ -410,7 +424,9 @@ function MenuRadioGroupAdapter({
       defaultValue={defaultValue}
       name={name}
       onValueChange={
-        onValueChange ? (next) => onValueChange(next) : undefined
+        onValueChange
+          ? (next, details) => onValueChange(next, details)
+          : undefined
       }
       render={render ?? <div data-slot={slot} />}
       {...props}
@@ -488,6 +504,7 @@ export interface MenuSubAdapterProps {
   open?: boolean;
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean, details: MenuOpenChangeDetails) => void;
+  controller?: MenuController;
   children?: React.ReactNode;
 }
 
@@ -496,7 +513,7 @@ function MenuSubAdapter({ onOpenChange, ...props }: MenuSubAdapterProps) {
     <MenuSubPrimitive
       onOpenChange={
         onOpenChange
-          ? (next, details) => onOpenChange(next, { reason: details.reason })
+          ? (next, details) => onOpenChange(next, details)
           : undefined
       }
       {...props}
@@ -600,11 +617,7 @@ function DropdownMenuTrigger({
   return (
     <MenuTriggerPrimitive
       focusableWhenDisabled={focusableWhenDisabled}
-      render={
-        render ?? (
-          <button data-slot="dropdown-menu-trigger">{children}</button>
-        )
-      }
+      render={render ?? <button>{children}</button>}
       className={cn("cursor-pointer select-none", className)}
       {...props}
     >
@@ -720,4 +733,5 @@ export {
   DropdownMenuSubTrigger,
   DropdownMenuSubContent,
   DropdownMenuShortcut,
+  createMenuController,
 };

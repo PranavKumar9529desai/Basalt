@@ -3,33 +3,51 @@ import {
   TooltipArrow as TooltipArrowPrimitive,
   TooltipContent as TooltipContentPrimitive,
   TooltipTrigger as TooltipTriggerPrimitive,
+  createTooltipController,
+  type TooltipController,
+  type TooltipOpenChangeReason,
 } from "@ui-sdk/react/tooltip";
 import { cn } from "@workspace/ui/lib/utils";
 import type * as React from "react";
+import {
+  resolvePopupPlacement,
+  tooltipContentClassName,
+  type ChangeDetails,
+  type PartRender,
+  type PopupSide,
+} from "./popup-placement";
+
+export type { TooltipOpenChangeReason };
 
 export interface TooltipProps {
   open?: boolean;
   defaultOpen?: boolean;
-  onOpenChange?: (open: boolean) => void;
+  onOpenChange?: (
+    open: boolean,
+    details: ChangeDetails<TooltipOpenChangeReason>,
+  ) => void;
+  controller?: TooltipController;
   delay?: number;
   disabled?: boolean;
   children?: React.ReactNode;
 }
 
-function Tooltip({
-  delay = 400,
-  onOpenChange,
-  ...props
-}: TooltipProps) {
+function Tooltip({ delay = 400, onOpenChange, ...props }: TooltipProps) {
   return (
     <TooltipPrimitive
       delay={delay}
       onOpenChange={
-        onOpenChange ? (next) => onOpenChange(next) : undefined
+        onOpenChange
+          ? (next, details) => onOpenChange(next, details)
+          : undefined
       }
       {...props}
     />
   );
+}
+
+export interface TooltipTriggerStateProps {
+  open: boolean;
 }
 
 export interface TooltipTriggerProps
@@ -37,12 +55,7 @@ export interface TooltipTriggerProps
     React.ButtonHTMLAttributes<HTMLButtonElement>,
     "onChange" | "value"
   > {
-  render?:
-    | React.ReactElement
-    | ((
-        props: Record<string, unknown>,
-        state: { open: boolean },
-      ) => React.ReactElement);
+  render?: PartRender<TooltipTriggerStateProps>;
   children?: React.ReactNode;
 }
 
@@ -52,12 +65,18 @@ function TooltipTrigger({ ...props }: TooltipTriggerProps) {
   );
 }
 
+export interface TooltipContentStateProps {
+  open: boolean;
+}
+
 export interface TooltipContentProps
   extends Omit<React.HTMLAttributes<HTMLDivElement>, "onChange"> {
-  side?: "top" | "right" | "bottom" | "left";
+  side?: PopupSide;
   align?: "start" | "center" | "end";
   sideOffset?: number;
   alignOffset?: number;
+  collisionPadding?: number;
+  render?: PartRender<TooltipContentStateProps>;
   children?: React.ReactNode;
 }
 
@@ -67,20 +86,28 @@ function TooltipContent({
   sideOffset = 4,
   align = "center",
   alignOffset = 0,
+  collisionPadding = 0,
+  render,
   children,
   ...props
 }: TooltipContentProps) {
+  const placement = resolvePopupPlacement({
+    side,
+    align,
+    sideOffset,
+    alignOffset,
+    collisionPadding,
+  });
   return (
     <TooltipContentPrimitive
       data-slot="tooltip-content"
-      side={side}
-      sideOffset={sideOffset}
-      align={align}
-      alignOffset={alignOffset}
-      className={cn(
-        "data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 rounded-[var(--sat-radius-lg)] border border-[var(--sat-layout-border)] px-3 py-2 sat-type-body leading-normal bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)] shadow-[var(--sat-shadow-md)] w-fit max-w-[300px] origin-(--transform-origin)",
-        className,
-      )}
+      side={placement.side}
+      sideOffset={placement.sideOffset}
+      align={placement.align}
+      alignOffset={placement.alignOffset}
+      collisionPadding={placement.collisionPadding}
+      render={render}
+      className={cn(tooltipContentClassName(), className)}
       {...props}
     >
       {children}
@@ -89,4 +116,4 @@ function TooltipContent({
   );
 }
 
-export { Tooltip, TooltipTrigger, TooltipContent };
+export { Tooltip, TooltipTrigger, TooltipContent, createTooltipController };
