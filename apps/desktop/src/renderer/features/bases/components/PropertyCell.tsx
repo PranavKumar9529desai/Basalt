@@ -137,9 +137,7 @@ export function PropertyCell({
               value: { type: "checkbox", value: next === true },
             });
           }}
-        >
-          <Checkbox.Indicator />
-        </Checkbox.Root>
+        />
       </div>
     );
   }

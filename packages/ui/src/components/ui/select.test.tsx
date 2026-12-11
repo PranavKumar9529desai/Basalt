@@ -1,12 +1,18 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { SelectInput, SelectList } from "@ui-sdk/react/select";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
   Select,
+  SelectClear,
   SelectContent,
+  SelectGroup,
+  SelectGroupLabel,
   SelectItem,
   SelectItemIndicator,
   SelectItemText,
+  SelectLabel,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
   createSelectController,
@@ -42,7 +48,7 @@ function FruitSelect({
       items={withItems ? FRUITS : undefined}
       onValueChange={(next) => {
         setValue(next);
-        onValueChange?.(next);
+        if (next !== null) onValueChange?.(next);
       }}
       onHighlight={onHighlight}
     >
@@ -261,5 +267,131 @@ describe("Select", () => {
       controller.setOpen(false);
     });
     expect(controller.isOpen()).toBe(false);
+  });
+
+  it("renders the chevron by default and lets a caller turn it off", () => {
+    const { rerender } = render(
+      <Select items={FRUITS}>
+        <SelectTrigger aria-label="Fruit">
+          <SelectValue />
+        </SelectTrigger>
+      </Select>,
+    );
+    expect(
+      screen.getByRole("combobox", { name: "Fruit" }).querySelector("svg"),
+    ).toBeTruthy();
+    rerender(
+      <Select items={FRUITS}>
+        <SelectTrigger aria-label="Fruit" chevron={false}>
+          <SelectValue />
+        </SelectTrigger>
+      </Select>,
+    );
+    expect(
+      screen.getByRole("combobox", { name: "Fruit" }).querySelector("svg"),
+    ).toBeNull();
+  });
+
+  it("applies the sm trigger size", () => {
+    render(
+      <Select items={FRUITS}>
+        <SelectTrigger aria-label="Fruit" size="sm">
+          <SelectValue />
+        </SelectTrigger>
+      </Select>,
+    );
+    const trigger = screen.getByRole("combobox", { name: "Fruit" });
+    expect(trigger.className).toContain("h-7");
+    expect(trigger.className).toContain("sat-type-compact");
+  });
+
+  it("forwards item keywords to filtering and disabled to the option", async () => {
+    render(
+      <Select
+        items={[
+          { value: "apple", label: "Apple", keywords: ["red"] },
+          { value: "banana", label: "Banana", keywords: ["yellow"] },
+        ]}
+      >
+        <SelectTrigger aria-label="Fruit">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectInput aria-label="Search fruit" />
+          <SelectList>
+            <SelectItem value="apple">Apple</SelectItem>
+            <SelectItem value="banana" disabled>
+              Banana
+            </SelectItem>
+          </SelectList>
+        </SelectContent>
+      </Select>,
+    );
+    fireEvent.click(trigger());
+    fireEvent.change(screen.getByRole("combobox", { name: "Search fruit" }), {
+      target: { value: "yellow" },
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole("option", { name: "Apple" })).toBeNull();
+    });
+    expect(option("Banana").getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("reports null to onValueChange when the clear button is pressed", async () => {
+    const onValueChange = vi.fn();
+    render(
+      <Select
+        defaultValue="apple"
+        placeholder="Pick a fruit"
+        items={FRUITS}
+        onValueChange={onValueChange}
+      >
+        <div>
+          <SelectTrigger aria-label="Fruit">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectClear aria-label="Clear fruit" />
+        </div>
+        <SelectContent>
+          {FRUITS.map((fruit) => (
+            <SelectItem key={fruit.value} value={fruit.value}>
+              <SelectItemText>{fruit.label}</SelectItemText>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Clear fruit" }));
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+    expect(onValueChange.mock.calls[0]?.[0]).toBeNull();
+    expect(trigger().textContent).toContain("Pick a fruit");
+  });
+
+  it("renders the group, label and separator parts", async () => {
+    const { container } = render(
+      <Select items={FRUITS}>
+        <SelectTrigger aria-label="Fruit">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectLabel>Fruits</SelectLabel>
+          <SelectGroup>
+            <SelectGroupLabel>Citrus</SelectGroupLabel>
+            <SelectItem value="apple">Apple</SelectItem>
+          </SelectGroup>
+          <SelectSeparator />
+        </SelectContent>
+      </Select>,
+    );
+    fireEvent.click(trigger());
+    await screen.findByRole("option", { name: "Apple" });
+    for (const slot of [
+      "select-label",
+      "select-group",
+      "select-group-label",
+      "select-separator",
+    ]) {
+      expect(container.querySelector('[data-slot="' + slot + '"]')).toBeTruthy();
+    }
   });
 });

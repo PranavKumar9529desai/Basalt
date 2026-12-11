@@ -53,7 +53,9 @@ export function LabeledSelect({
       {label !== undefined && <Label htmlFor={id}>{label}</Label>}
       <Select
         value={value}
-        onValueChange={onValueChange}
+        onValueChange={(next) => {
+          if (next !== null) onValueChange(next);
+        }}
         placeholder="Select…"
         items={[...options]}
         disabled={disabled}
@@ -61,17 +63,14 @@ export function LabeledSelect({
         <SelectTrigger
           id={id}
           aria-label={label}
-          className="flex h-8 w-full min-w-0 items-center justify-between gap-2 rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-2.5 sat-type-compact text-[var(--sat-text-primary)] outline-hidden transition-colors hover:border-[var(--sat-text-muted)] focus:ring-1 focus:ring-[var(--sat-control-focus-ring)] data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
+          size="sm"
+          className="w-full border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] hover:border-[var(--sat-text-muted)]"
         >
           <SelectValue
             className={cn(
-              "truncate sat-type-compact",
+              "truncate",
               selected === undefined && "text-[var(--sat-text-muted)]",
             )}
-          />
-          <Icon name="chevron-down"
-            size={12}
-            className="shrink-0 text-[var(--sat-text-muted)]"
           />
         </SelectTrigger>
         <SelectContent align="start" sideOffset={4}>

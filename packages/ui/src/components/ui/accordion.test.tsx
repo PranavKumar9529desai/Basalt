@@ -4,7 +4,7 @@ import {
   AccordionHeader,
   AccordionItem,
   AccordionPanel,
-  AccordionRoot,
+  Accordion,
   AccordionTrigger,
   createAccordionController,
 } from "./accordion";
@@ -20,7 +20,7 @@ const ITEMS = [
 
 function renderAccordion(defaultValue?: string[]) {
   return render(
-    <AccordionRoot defaultValue={defaultValue}>
+    <Accordion defaultValue={defaultValue}>
       {ITEMS.map((item) => (
         <AccordionItem key={item.value} value={item.value}>
           <AccordionHeader>
@@ -29,7 +29,7 @@ function renderAccordion(defaultValue?: string[]) {
           <AccordionPanel>{item.panel}</AccordionPanel>
         </AccordionItem>
       ))}
-    </AccordionRoot>,
+    </Accordion>,
   );
 }
 
@@ -96,7 +96,7 @@ describe("Accordion", () => {
 
   it("opens one item at a time when multiple is false", () => {
     render(
-      <AccordionRoot multiple={false} defaultValue={["a"]}>
+      <Accordion multiple={false} defaultValue={["a"]}>
         {ITEMS.map((item) => (
           <AccordionItem key={item.value} value={item.value}>
             <AccordionHeader>
@@ -105,7 +105,7 @@ describe("Accordion", () => {
             <AccordionPanel>{item.panel}</AccordionPanel>
           </AccordionItem>
         ))}
-      </AccordionRoot>,
+      </Accordion>,
     );
     pressEnter(screen.getByRole("button", { name: /Beta/ }));
     expect(screen.queryByText("Panel A")).toBeNull();
@@ -115,7 +115,7 @@ describe("Accordion", () => {
 
   it("keeps the open item open when collapsible is false", () => {
     render(
-      <AccordionRoot multiple={false} collapsible={false} defaultValue={["a"]}>
+      <Accordion multiple={false} collapsible={false} defaultValue={["a"]}>
         {ITEMS.map((item) => (
           <AccordionItem key={item.value} value={item.value}>
             <AccordionHeader>
@@ -124,7 +124,7 @@ describe("Accordion", () => {
             <AccordionPanel>{item.panel}</AccordionPanel>
           </AccordionItem>
         ))}
-      </AccordionRoot>,
+      </Accordion>,
     );
     pressEnter(screen.getByRole("button", { name: /Alpha/ }));
     expect(screen.getByText("Panel A")).toBeTruthy();
@@ -136,7 +136,7 @@ describe("Accordion", () => {
   it("forwards value-change details and honours cancel()", () => {
     const onValueChange = vi.fn();
     render(
-      <AccordionRoot
+      <Accordion
         defaultValue={[]}
         onValueChange={(value, details) => {
           onValueChange(value, details);
@@ -151,7 +151,7 @@ describe("Accordion", () => {
             <AccordionPanel>{item.panel}</AccordionPanel>
           </AccordionItem>
         ))}
-      </AccordionRoot>,
+      </Accordion>,
     );
     pressEnter(screen.getByRole("button", { name: /Alpha/ }));
     expect(onValueChange).toHaveBeenCalledTimes(1);
@@ -168,7 +168,7 @@ describe("Accordion", () => {
   it("drives items through a vendor controller", () => {
     const controller = createAccordionController<string>();
     render(
-      <AccordionRoot defaultValue={[]} controller={controller}>
+      <Accordion defaultValue={[]} controller={controller}>
         {ITEMS.map((item) => (
           <AccordionItem key={item.value} value={item.value}>
             <AccordionHeader>
@@ -177,7 +177,7 @@ describe("Accordion", () => {
             <AccordionPanel>{item.panel}</AccordionPanel>
           </AccordionItem>
         ))}
-      </AccordionRoot>,
+      </Accordion>,
     );
     expect(controller.getValue()).toEqual([]);
     let result = false;

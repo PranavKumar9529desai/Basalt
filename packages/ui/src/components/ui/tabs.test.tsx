@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   Tabs,
   TabsContent,
+  TabsIndicator,
   TabsList,
   TabsTrigger,
   createTabsController,
@@ -151,6 +152,48 @@ describe("Tabs", () => {
     expect(seen).toEqual(["two"]);
     expect(screen.getByRole("tab", { name: "One" }).getAttribute("aria-selected")).toBe("true");
     expect(screen.getByText("Panel one")).toBeTruthy();
+  });
+
+  it("renders the indicator marker inside the relative list", () => {
+    const { container } = render(
+      <Tabs defaultValue="one">
+        <TabsList aria-label="Indicator tabs">
+          <TabsIndicator data-testid="indicator" />
+          {TABS.map((tab) => (
+            <TabsTrigger key={tab.id} value={tab.id}>
+              {tab.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>,
+    );
+    const indicator = screen.getByTestId("indicator");
+    expect(indicator.getAttribute("data-slot")).toBe("tabs-indicator");
+    expect(indicator.className).toContain("absolute");
+    expect(indicator.className).toContain("left-(--active-tab-left)");
+    expect(
+      container.querySelector('[data-slot="tabs-list"]')?.className,
+    ).toContain("relative");
+  });
+
+  it("swallows an imperative null instead of leaking it to onValueChange", () => {
+    const controller = createTabsController<string>();
+    const onValueChange = vi.fn();
+    render(
+      <Tabs defaultValue="one" controller={controller} onValueChange={onValueChange}>
+        <TabsList aria-label="Null tabs">
+          {TABS.map((tab) => (
+            <TabsTrigger key={tab.id} value={tab.id}>
+              {tab.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>,
+    );
+    act(() => {
+      controller.setValue(null);
+    });
+    expect(onValueChange).not.toHaveBeenCalled();
   });
 
   it("drives selection through a vendor controller", () => {

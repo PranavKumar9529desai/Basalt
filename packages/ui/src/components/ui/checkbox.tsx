@@ -20,7 +20,8 @@ export interface CheckboxStateProps {
   required: boolean;
 }
 
-// checked accepts "indeterminate" as a value; presses report boolean (a press from mixed reports true).
+// checked accepts "indeterminate" as a value; the change callback forwards the
+// vendor's boolean | "indeterminate" verbatim (a press from mixed reports true).
 export interface CheckboxRootProps
   extends Omit<
     React.ButtonHTMLAttributes<HTMLButtonElement>,
@@ -29,7 +30,7 @@ export interface CheckboxRootProps
   checked?: boolean | "indeterminate";
   defaultChecked?: boolean | "indeterminate";
   onCheckedChange?: (
-    checked: boolean,
+    checked: boolean | "indeterminate",
     details: ChangeDetails<CheckboxCheckedChangeReason>,
   ) => void;
   controller?: CheckboxController;
@@ -40,6 +41,7 @@ export interface CheckboxRootProps
   children?: React.ReactNode;
 }
 
+/** Root auto-renders its indicator when no children are given (convenience form). */
 function CheckboxRoot({
   className,
   onCheckedChange,
@@ -59,12 +61,12 @@ function CheckboxRoot({
       )}
       onCheckedChange={
         onCheckedChange
-          ? (next, details) => onCheckedChange(next === true, details)
+          ? (next, details) => onCheckedChange(next, details)
           : undefined
       }
       {...props}
     >
-      {children}
+      {children ?? <CheckboxIndicator />}
     </CheckboxPrimitive>
   );
 }

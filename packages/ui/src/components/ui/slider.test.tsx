@@ -176,6 +176,21 @@ describe("Slider", () => {
     expect(document.activeElement).toBe(thumb);
   });
 
+  it("renders the standard parts and names the thumb in convenience form", () => {
+    const { container } = render(
+      <Slider.Root defaultValue={[40]} min={0} max={100} thumbLabel="Volume" />,
+    );
+    for (const slot of [
+      "slider-control",
+      "slider-track",
+      "slider-indicator",
+      "slider-thumb",
+    ]) {
+      expect(container.querySelector('[data-slot="' + slot + '"]')).toBeTruthy();
+    }
+    expect(screen.getByRole("slider", { name: "Volume" })).toBeTruthy();
+  });
+
   it("renders a caller element for the thumb via render", () => {
     render(
       <Slider.Root defaultValue={[50]} min={0} max={100}>

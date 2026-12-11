@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import { Icon } from "@workspace/ui/components/icons";
 import {
   Select,
   SelectContent,
@@ -74,11 +73,6 @@ export function PropertySelectEditor({
         onKeyDown={handleTab}
       >
         <SelectValue />
-        <Icon
-          name="chevron-down"
-          size={12}
-          className="shrink-0 text-[var(--sat-text-muted)]"
-        />
       </SelectTrigger>
       <SelectContent onKeyDownCapture={handleTab}>
         {options.map((option) => (

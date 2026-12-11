@@ -120,14 +120,15 @@ function BarSelect({
   children: React.ReactNode;
 }) {
   return (
-    <Select value={value} placeholder={placeholder} onValueChange={onChange}>
+    <Select
+      value={value}
+      placeholder={placeholder}
+      onValueChange={(next) => {
+        if (next !== null) onChange(next);
+      }}
+    >
       <SelectTrigger aria-label={ariaLabel} className={triggerClassName}>
         <SelectValue />
-        <Icon
-          name="chevron-down"
-          size={12}
-          className="shrink-0 text-[var(--sat-text-muted)]"
-        />
       </SelectTrigger>
       <SelectContent>{children}</SelectContent>
     </Select>

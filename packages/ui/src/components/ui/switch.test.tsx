@@ -124,6 +124,13 @@ describe("Switch", () => {
     expect(document.activeElement).toBe(toggle);
   });
 
+  it("renders the standard thumb when no children are given", () => {
+    const { container } = render(
+      <Switch.Root aria-label="Convenience switch" defaultChecked />,
+    );
+    expect(container.querySelector('[data-slot="switch-thumb"]')).toBeTruthy();
+  });
+
   it("renders a caller element for the root and the thumb via render", () => {
     render(
       <Switch.Root

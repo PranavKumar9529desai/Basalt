@@ -93,9 +93,7 @@ export function Card({
           onCheckedChange={() => onToggle()}
           aria-label={`${done ? "Mark incomplete" : "Mark complete"} "${cardTitle}"`}
           className="mt-0.5"
-        >
-          <Checkbox.Indicator />
-        </Checkbox.Root>
+        />
 
         {editing ? (
           <form

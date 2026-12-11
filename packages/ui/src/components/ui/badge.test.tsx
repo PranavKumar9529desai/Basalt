@@ -20,6 +20,21 @@ describe("Badge", () => {
     expect(badge.className).not.toContain("bg-[var(--sat-surface-2)]");
   });
 
+  it("renders the success and danger state variants", () => {
+    render(
+      <>
+        <Badge variant="success">Loaded</Badge>
+        <Badge variant="danger">Failed</Badge>
+      </>,
+    );
+    const loaded = screen.getByText("Loaded");
+    expect(loaded.className).toContain("text-[var(--sat-state-success)]");
+    expect(loaded.className).toContain("bg-[var(--sat-surface-2)]");
+    const failed = screen.getByText("Failed");
+    expect(failed.className).toContain("text-[var(--sat-state-danger)]");
+    expect(failed.className).toContain("bg-[var(--sat-surface-2)]");
+  });
+
   it("merges a caller className over the variant classes", () => {
     render(
       <Badge className="bg-[var(--sat-accent-primary)] text-[var(--sat-text-inverse)]">

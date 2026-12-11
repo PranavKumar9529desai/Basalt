@@ -1,5 +1,6 @@
 import {
   Tabs as TabsPrimitive,
+  TabsIndicator as TabsIndicatorPrimitive,
   TabsList as TabsListPrimitive,
   TabsPanel as TabsPanelPrimitive,
   TabsTab as TabsTabPrimitive,
@@ -27,10 +28,8 @@ export interface TabsProps<T extends string = string>
   > {
   value?: T | null;
   defaultValue?: T | null;
-  onValueChange?: (
-    value: T | null,
-    details: ChangeDetails<TabsValueChangeReason>,
-  ) => void;
+  // Swallowed at the seam: the vendor's null has no user gesture here (§6.7).
+  onValueChange?: (value: T, details: ChangeDetails<TabsValueChangeReason>) => void;
   controller?: TabsController<T>;
   orientation?: "horizontal" | "vertical";
   activation?: "automatic" | "manual";
@@ -56,7 +55,9 @@ function Tabs<T extends string = string>({
       render={render}
       onValueChange={
         onValueChange
-          ? (next, details) => onValueChange(next as T | null, details)
+          ? (next, details) => {
+              if (next !== null) onValueChange(next as T, details);
+            }
           : undefined
       }
       className={cn(
@@ -71,7 +72,7 @@ function Tabs<T extends string = string>({
 }
 
 const tabsListVariants = cva(
-  "group/tabs-list inline-flex w-fit items-center justify-center rounded-lg p-[3px] text-[var(--sat-text-muted)] group-data-[orientation=horizontal]/tabs:h-8 group-data-[orientation=vertical]/tabs:h-fit group-data-[orientation=vertical]/tabs:flex-col data-[variant=line]:rounded-none",
+  "group/tabs-list relative inline-flex w-fit items-center justify-center rounded-lg p-[3px] text-[var(--sat-text-muted)] group-data-[orientation=horizontal]/tabs:h-8 group-data-[orientation=vertical]/tabs:h-fit group-data-[orientation=vertical]/tabs:flex-col data-[variant=line]:rounded-none",
   {
     variants: {
       variant: {
@@ -108,6 +109,34 @@ function TabsList({
       data-variant={variant}
       render={render}
       className={cn(tabsListVariants({ variant }), className)}
+      {...props}
+    />
+  );
+}
+
+
+export interface TabsIndicatorStateProps {
+  orientation: "horizontal" | "vertical";
+  direction: "none" | "left" | "right" | "up" | "down";
+}
+
+export interface TabsIndicatorProps
+  extends React.HTMLAttributes<HTMLSpanElement> {
+  render?: PartRender<TabsIndicatorStateProps>;
+}
+
+/**
+ * Marks the selected tab from the vendor --active-tab-* variables. Place it
+ * inside TabsList; the list is already relative. Hidden until measured.
+ */
+function TabsIndicator({ className, render, ...props }: TabsIndicatorProps) {
+  return (
+    <TabsIndicatorPrimitive
+      render={render}
+      className={cn(
+        "pointer-events-none absolute top-(--active-tab-top) left-(--active-tab-left) h-(--active-tab-height) w-(--active-tab-width) rounded-md bg-[var(--sat-surface-1)] opacity-0 shadow-sm transition-[top,left,width,height] duration-200 data-[visible]:opacity-100 motion-reduce:transition-none",
+        className,
+      )}
       {...props}
     />
   );
@@ -173,6 +202,7 @@ function TabsContent({
 
 export {
   Tabs,
+  TabsIndicator,
   TabsList,
   TabsTrigger,
   TabsContent,

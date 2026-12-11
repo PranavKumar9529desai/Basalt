@@ -12,7 +12,7 @@ function ControlledCheckbox() {
       <Checkbox.Root
         aria-label="Terms"
         checked={checked}
-        onCheckedChange={(next: boolean) => setChecked(next)}
+        onCheckedChange={(next) => setChecked(next === true)}
       >
         <Checkbox.Indicator />
       </Checkbox.Root>
@@ -23,7 +23,7 @@ function ControlledCheckbox() {
 
 describe("Checkbox", () => {
   it("toggles when Space activates it", () => {
-    const onCheckedChange = vi.fn((checked: boolean) => {
+    const onCheckedChange = vi.fn((checked: boolean | "indeterminate") => {
       void checked;
     });
     render(
@@ -60,7 +60,7 @@ describe("Checkbox", () => {
   });
 
   it("renders indeterminate as mixed and a press reports checked", () => {
-    const onCheckedChange = vi.fn((checked: boolean) => {
+    const onCheckedChange = vi.fn((checked: boolean | "indeterminate") => {
       void checked;
     });
     render(
@@ -81,7 +81,10 @@ describe("Checkbox", () => {
   });
   it("forwards press details and honours cancel()", () => {
     const onCheckedChange = vi.fn(
-      (_checked: boolean, details: { reason: string }) => {
+      (
+        _checked: boolean | "indeterminate",
+        details: { reason: string; cancel: unknown },
+      ) => {
         void details;
       },
     );
@@ -152,6 +155,32 @@ describe("Checkbox", () => {
     expect(checkbox.getAttribute("aria-checked")).toBe("false");
     controller.focus();
     expect(document.activeElement).toBe(checkbox);
+  });
+
+  it("renders the standard indicator when no children are given", () => {
+    const { container } = render(
+      <Checkbox.Root aria-label="Convenience checkbox" defaultChecked />,
+    );
+    expect(
+      container.querySelector('[data-slot="checkbox-indicator"]'),
+    ).toBeTruthy();
+  });
+
+  it("forwards indeterminate from the controller instead of collapsing it", () => {
+    const controller = createCheckboxController();
+    const onCheckedChange = vi.fn();
+    render(
+      <Checkbox.Root
+        aria-label="Tri-state checkbox"
+        controller={controller}
+        onCheckedChange={onCheckedChange}
+      />,
+    );
+    act(() => {
+      controller.setChecked("indeterminate");
+    });
+    expect(onCheckedChange).toHaveBeenCalledTimes(1);
+    expect(onCheckedChange.mock.calls[0]?.[0]).toBe("indeterminate");
   });
 
   it("renders a caller element for the root via render", () => {

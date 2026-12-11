@@ -47,7 +47,7 @@ function SmartCheckbox({
       <Checkbox.Root
         id={id}
         checked={checked}
-        onCheckedChange={onChange}
+        onCheckedChange={(next) => onChange(next === true)}
         className="h-4 w-4"
       />
       <Label htmlFor={id} className="sat-type-compact text-[var(--sat-text-secondary)]">
@@ -167,17 +167,12 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
                   <Select
                     value={options.pageSize}
                     onValueChange={(v) => {
-                      setOptions({ pageSize: v as PageSize });
+                      if (v !== null) setOptions({ pageSize: v as PageSize });
                     }}
                     items={PAGE_SIZES}
                   >
                     <SelectTrigger aria-label="Page size" className="w-full">
                       <SelectValue />
-                      <Icon
-                        name="chevron-down"
-                        size={12}
-                        className="shrink-0 text-[var(--sat-text-muted)]"
-                      />
                     </SelectTrigger>
                     <SelectContent className="min-w-[140px]">
                       {PAGE_SIZES.map((size) => (
@@ -199,17 +194,13 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
                   <Select
                     value={options.orientation}
                     onValueChange={(v) => {
-                      setOptions({ orientation: v as PageOrientation });
+                      if (v !== null)
+                        setOptions({ orientation: v as PageOrientation });
                     }}
                     items={ORIENTATIONS}
                   >
                     <SelectTrigger aria-label="Orientation" className="w-full">
                       <SelectValue />
-                      <Icon
-                        name="chevron-down"
-                        size={12}
-                        className="shrink-0 text-[var(--sat-text-muted)]"
-                      />
                     </SelectTrigger>
                     <SelectContent className="min-w-[140px]">
                       {ORIENTATIONS.map((o) => (
@@ -243,14 +234,8 @@ export function ExportDialog({ previewDeps }: ExportDialogProps) {
                     max={20}
                     step={1}
                     className="flex-1"
-                  >
-                    <Slider.Control>
-                      <Slider.Track>
-                        <Slider.Indicator />
-                        <Slider.Thumb aria-label="Font size" />
-                      </Slider.Track>
-                    </Slider.Control>
-                  </Slider.Root>
+                    thumbLabel="Font size"
+                  />
                   <span className="sat-type-compact tabular-nums text-[var(--sat-text-muted)] w-8 text-right">
                     {options.fontSize}px
                   </span>

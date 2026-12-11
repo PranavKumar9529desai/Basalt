@@ -108,9 +108,7 @@ export function SettingSpellcheckLanguages({
                   aria-label={`Use ${lang} for spellcheck`}
                   checked={checked}
                   onCheckedChange={() => toggleLanguage(lang)}
-                >
-                  <Checkbox.Indicator />
-                </Checkbox.Root>
+                />
                 <span className="text-[var(--sat-text-primary)]">{lang}</span>
               </Label>
             );

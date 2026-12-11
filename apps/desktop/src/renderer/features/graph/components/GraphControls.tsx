@@ -6,7 +6,7 @@ import { Label } from "@workspace/ui/components/ui/label";
 import { Slider } from "@workspace/ui/components/ui/slider";
 import { Switch } from "@workspace/ui/components/ui/switch";
 import {
-  AccordionRoot,
+  Accordion,
   AccordionItem,
   AccordionHeader,
   AccordionTrigger,
@@ -67,14 +67,8 @@ function SliderRow({
         value={[value]}
         onValueChange={([next]) => onChange(next ?? min)}
         className="flex-1"
-      >
-        <Slider.Control>
-          <Slider.Track>
-            <Slider.Indicator />
-            <Slider.Thumb aria-label={label} />
-          </Slider.Track>
-        </Slider.Control>
-      </Slider.Root>
+        thumbLabel={label}
+      />
       <span className="w-8 text-right tabular-nums text-[var(--sat-text-muted)]">
         {format ? format(value) : value}
       </span>
@@ -212,7 +206,7 @@ export const GraphControls: FC<GraphControlsProps> = ({ onAnimate }) => {
   };
   return (
     <div className="absolute top-12 right-3 z-40 w-60 rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)]/95 backdrop-blur-sm shadow-[var(--sat-shadow-md)]">
-      <AccordionRoot defaultValue={["filters", "display"]}>
+      <Accordion defaultValue={["filters", "display"]}>
         {/* ── Filters ── */}
         <AccordionItem value="filters">
           <AccordionHeader>
@@ -244,14 +238,8 @@ export const GraphControls: FC<GraphControlsProps> = ({ onAnimate }) => {
                     value={[localDepth]}
                     onValueChange={([next]) => setLocalDepth(next ?? 1)}
                     className="flex-1"
-                  >
-                    <Slider.Control>
-                      <Slider.Track>
-                        <Slider.Indicator />
-                        <Slider.Thumb aria-label="Depth" />
-                      </Slider.Track>
-                    </Slider.Control>
-                  </Slider.Root>
+                    thumbLabel="Depth"
+                  />
                   <span className="w-6 text-right tabular-nums">{localDepth}</span>
                 </div>
                 <ToggleRow label="Forelinks" checked={localForelinks} onChange={() => setLocalForelinks(!localForelinks)} />
@@ -397,7 +385,7 @@ export const GraphControls: FC<GraphControlsProps> = ({ onAnimate }) => {
           </AccordionPanel>
         </AccordionItem>
 
-      </AccordionRoot>
+      </Accordion>
     </div>
   );
 };

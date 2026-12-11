@@ -36,6 +36,7 @@ export interface SwitchRootProps
   children?: React.ReactNode;
 }
 
+/** Root auto-renders its thumb when no children are given (convenience form). */
 function SwitchRoot({
   className,
   onCheckedChange,
@@ -60,7 +61,7 @@ function SwitchRoot({
       }
       {...props}
     >
-      {children}
+      {children ?? <SwitchThumb />}
     </SwitchPrimitive>
   );
 }

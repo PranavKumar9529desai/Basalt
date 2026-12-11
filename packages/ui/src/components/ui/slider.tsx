@@ -71,6 +71,10 @@ export interface SliderRootProps
   name?: string;
   form?: string;
   render?: PartRender<SliderStateProps>;
+  /** Accessible name for the auto-rendered thumb (convenience form only). */
+  thumbLabel?: string;
+  /** Ids that label the auto-rendered thumb (convenience form only). */
+  thumbLabelledBy?: string;
   children?: React.ReactNode;
 }
 
@@ -102,6 +106,8 @@ function SliderRoot({
   required,
   name,
   form,
+  thumbLabel,
+  thumbLabelledBy,
   children,
   ...props
 }: SliderRootProps) {
@@ -138,7 +144,17 @@ function SliderRoot({
       form={form}
       {...props}
     >
-      {children}
+      {children ?? (
+        <SliderControl>
+          <SliderTrack>
+            <SliderIndicator />
+            <SliderThumb
+              aria-label={thumbLabel}
+              aria-labelledby={thumbLabelledBy}
+            />
+          </SliderTrack>
+        </SliderControl>
+      )}
     </SliderPrimitive>
   );
 }

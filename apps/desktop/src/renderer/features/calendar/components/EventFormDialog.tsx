@@ -106,12 +106,10 @@ export function EventFormDialog({
             <Checkbox.Root
               id="event-allday"
               checked={form.allDay}
-              onCheckedChange={(checked: boolean) =>
-                setForm((f) => setDraftAllDay(f, checked))
+              onCheckedChange={(checked) =>
+                setForm((f) => setDraftAllDay(f, checked === true))
               }
-            >
-              <Checkbox.Indicator />
-            </Checkbox.Root>
+            />
             <Label htmlFor="event-allday">All day</Label>
           </div>
 

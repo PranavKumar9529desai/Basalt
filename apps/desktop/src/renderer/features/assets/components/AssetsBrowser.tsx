@@ -5,7 +5,12 @@ import { Badge } from "@workspace/ui/components/ui/badge";
 import { Button } from "@workspace/ui/components/ui/button";
 import { FileTreeSkeleton } from "@workspace/ui/components/file-tree";
 import { SearchInput } from "@workspace/ui/components/ui/search-input";
-import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/ui/tabs";
+import {
+  Tabs,
+  TabsIndicator,
+  TabsList,
+  TabsTrigger,
+} from "@workspace/ui/components/ui/tabs";
 import { Toggle } from "@workspace/ui/components/ui/toggle";
 import {
   Tooltip,
@@ -122,26 +127,17 @@ export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
         </div>
       </div>
 
-      <Tabs
-        value={filter}
-        onValueChange={(v) => {
-          if (v !== null) setFilter(v);
-        }}
-      >
+      <Tabs value={filter} onValueChange={setFilter}>
         <TabsList
           variant="line"
           className="h-7 w-full shrink-0 justify-start gap-3 overflow-x-auto rounded-none border-b border-[var(--sat-layout-border)] px-2 group-data-[orientation=horizontal]/tabs:h-7"
         >
+          <TabsIndicator className="top-auto bottom-0 h-0.5 rounded-none bg-[var(--sat-accent-primary)] shadow-none" />
           {FILTER_TABS.map((tab) => (
             <TabsTrigger
               key={tab.key}
               value={tab.key}
               className="h-7 flex-none rounded-none border-x-0 border-t-0 border-b-2 border-transparent px-0 sat-type-compact font-normal text-[var(--sat-text-muted)] data-[selected]:font-medium data-[selected]:text-[var(--sat-text-primary)]"
-              style={
-                filter === tab.key
-                  ? { borderBottomColor: "var(--sat-accent-primary)" }
-                  : undefined
-              }
             >
               {tab.label}
             </TabsTrigger>

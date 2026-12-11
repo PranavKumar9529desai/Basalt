@@ -101,7 +101,7 @@ export function EventCalendarHeader({
       <div className="event-calendar-header-center">
         <Tabs
           value={view}
-          onValueChange={(v) => onSwitchView(v as CalendarViewId)}
+          onValueChange={onSwitchView}
         >
           <TabsList className="event-calendar-view-tabs">
             {VIEW_TABS.map((t) => (

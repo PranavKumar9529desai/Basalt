@@ -26,7 +26,7 @@ export interface AccordionItemStateProps {
   index: number;
 }
 
-export interface AccordionRootProps
+export interface AccordionProps
   extends Omit<
     React.HTMLAttributes<HTMLDivElement>,
     "defaultValue" | "onChange"
@@ -47,7 +47,7 @@ export interface AccordionRootProps
   children?: React.ReactNode;
 }
 
-function AccordionRoot({
+function Accordion({
   className,
   value,
   defaultValue,
@@ -60,7 +60,7 @@ function AccordionRoot({
   keepMounted,
   children,
   ...props
-}: AccordionRootProps) {
+}: AccordionProps) {
   return (
     <AccordionPrimitive
       className={cn("flex flex-col gap-0", className)}
@@ -207,7 +207,7 @@ function AccordionPanel({
 }
 
 export {
-  AccordionRoot,
+  Accordion,
   AccordionItem,
   AccordionHeader,
   AccordionTrigger,

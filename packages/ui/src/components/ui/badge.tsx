@@ -11,6 +11,10 @@ const badgeVariants = cva(
           "border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] text-[var(--sat-text-secondary)]",
         outline:
           "border-[var(--sat-layout-border)] text-[var(--sat-text-muted)]",
+        success:
+          "border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] text-[var(--sat-state-success)]",
+        danger:
+          "border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] text-[var(--sat-state-danger)]",
       },
     },
     defaultVariants: {
