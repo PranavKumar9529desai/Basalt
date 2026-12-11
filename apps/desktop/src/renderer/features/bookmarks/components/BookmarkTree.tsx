@@ -8,19 +8,61 @@ import {
   ContextMenuTrigger,
 } from "@workspace/ui/components/ui/context-menu";
 import { Input } from "@workspace/ui/components/ui/input";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useBookmarksStore } from "../store";
 import type { LeafMode } from "@workspace/utils";
 import type { BookmarkGroupItem, BookmarkItem } from "../types";
-import { BookmarkItemRow } from "./BookmarkItemRow";
+import { BookmarkItemRow, bookmarkTitleKey } from "./BookmarkItemRow";
 
 interface BookmarkTreeProps {
   items: BookmarkItem[];
   depth?: number;
   onOpen: (item: BookmarkItem, options?: { mode?: LeafMode }) => void;
+  collisionKeys?: ReadonlySet<string>;
 }
 
-export function BookmarkTree({ items, depth = 0, onOpen }: BookmarkTreeProps) {
+/** Leaf bookmarks below a node, counting nested groups recursively. */
+export function countBookmarkLeaves(items: readonly BookmarkItem[]): number {
+  return items.reduce(
+    (total, item) =>
+      total + (item.type === "group" ? countBookmarkLeaves(item.items) : 1),
+    0,
+  );
+}
+
+/** Titles shared by more than one file/heading bookmark in the whole tree. */
+export function collectCollisionTitles(
+  items: readonly BookmarkItem[],
+): ReadonlySet<string> {
+  const counts = new Map<string, number>();
+  const visit = (nodes: readonly BookmarkItem[]) => {
+    for (const node of nodes) {
+      if (node.type === "group") {
+        visit(node.items);
+        continue;
+      }
+      const key = bookmarkTitleKey(node);
+      if (key !== null) counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  };
+  visit(items);
+  return new Set(
+    [...counts].filter(([, count]) => count > 1).map(([key]) => key),
+  );
+}
+
+export function BookmarkTree({
+  items,
+  depth = 0,
+  onOpen,
+  collisionKeys,
+}: BookmarkTreeProps) {
+  const computedCollisions = useMemo(
+    () => collectCollisionTitles(items),
+    [items],
+  );
+  const collisions = collisionKeys ?? computedCollisions;
+
   return (
     <div className="flex flex-col space-y-0.5">
       {items.map((item) => {
@@ -31,10 +73,18 @@ export function BookmarkTree({ items, depth = 0, onOpen }: BookmarkTreeProps) {
               group={item}
               depth={depth}
               onOpen={onOpen}
+              collisionKeys={collisions}
             />
           );
         }
-        return <BookmarkItemRow key={item.id} item={item} onOpen={onOpen} />;
+        return (
+          <BookmarkItemRow
+            key={item.id}
+            item={item}
+            onOpen={onOpen}
+            collisionKeys={collisions}
+          />
+        );
       })}
     </div>
   );
@@ -44,9 +94,15 @@ interface BookmarkGroupRowProps {
   group: BookmarkGroupItem;
   depth: number;
   onOpen: (item: BookmarkItem, options?: { mode?: LeafMode }) => void;
+  collisionKeys?: ReadonlySet<string>;
 }
 
-function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {
+function BookmarkGroupRow({
+  group,
+  depth,
+  onOpen,
+  collisionKeys,
+}: BookmarkGroupRowProps) {
   const collapsedGroups = useBookmarksStore((s) => s.collapsedGroups);
   const toggleGroupCollapse = useBookmarksStore((s) => s.toggleGroupCollapse);
   const removeBookmark = useBookmarksStore((s) => s.removeBookmark);
@@ -54,6 +110,7 @@ function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {
   const createGroup = useBookmarksStore((s) => s.createGroup);
 
   const isCollapsed = Boolean(collapsedGroups[group.id]);
+  const descendantCount = countBookmarkLeaves(group.items);
   const [isRenaming, setIsRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState(group.title);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -78,12 +135,15 @@ function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {
     [group.title, renameBookmark, group.id],
   );
 
-  const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Escape") {
-      cancelledRef.current = true;
-      setIsRenaming(false);
-    }
-  }, []);
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLInputElement>) => {
+      if (e.key === "Escape") {
+        cancelledRef.current = true;
+        setIsRenaming(false);
+      }
+    },
+    [],
+  );
 
   return (
     <div className="flex flex-col">
@@ -97,7 +157,8 @@ function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {
                 void handleCommitRename(inputRef.current?.value ?? renameValue);
               }}
             >
-              <Icon name="folder"
+              <Icon
+                name="folder"
                 size={14}
                 className="shrink-0 text-[var(--sat-text-muted)]"
               />
@@ -143,15 +204,17 @@ function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {
                 type="button"
                 variant="ghost"
                 onClick={() => toggleGroupCollapse(group.id)}
+                aria-label={`${group.title} ${descendantCount}`}
                 className="flex flex-1 items-center gap-1.5 min-w-0 text-left h-auto py-0.5 px-1 justify-start font-medium text-[var(--sat-text-primary)] hover:bg-transparent"
               >
-                <Icon name="folder"
+                <Icon
+                  name="folder"
                   size={14}
                   className="shrink-0 text-[var(--sat-text-muted)]"
                 />
-                <span className="flex-1 truncate">{group.title}</span>
-                <span className="shrink-0 rounded bg-[var(--sat-surface-2)] px-1.5 py-0.2 sat-type-micro tabular-nums text-[var(--sat-text-muted)]">
-                  {group.items.length}
+                <span className="min-w-0 flex-1 truncate">{group.title}</span>
+                <span className="ml-auto shrink-0 sat-type-micro tabular-nums text-[var(--sat-text-muted)]">
+                  {descendantCount}
                 </span>
               </Button>
             </div>
@@ -175,7 +238,7 @@ function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {
           </ContextMenuItem>
           <ContextMenuItem
             variant="destructive"
-            data-agent-confirm={`Deletes the "${group.title}" group and the ${group.items.length} bookmark(s) inside it`}
+            data-agent-confirm={`Deletes the "${group.title}" group and the ${descendantCount} bookmark(s) inside it`}
             onClick={() => void removeBookmark(group.id)}
             className="flex items-center gap-2 sat-type-compact"
           >
@@ -196,6 +259,7 @@ function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {
               items={group.items}
               depth={depth + 1}
               onOpen={onOpen}
+              collisionKeys={collisionKeys}
             />
           )}
         </div>

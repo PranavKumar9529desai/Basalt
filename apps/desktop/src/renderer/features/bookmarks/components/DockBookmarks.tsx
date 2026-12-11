@@ -4,11 +4,14 @@ import { useCallback, useEffect, useState } from "react";
 import { useBookmarksStore } from "../store";
 import type { BookmarkItem } from "../types";
 import type { LeafMode } from "@workspace/utils";
-import { BookmarkTree } from "./BookmarkTree";
+import { BookmarkTree, countBookmarkLeaves } from "./BookmarkTree";
 
 import { useShallow } from "zustand/react/shallow";
 interface DockBookmarksProps {
-  onOpenNote: (path: string, options?: { line?: number; mode?: LeafMode }) => void;
+  onOpenNote: (
+    path: string,
+    options?: { line?: number; mode?: LeafMode },
+  ) => void;
   onOpenSearch?: (query: string) => void;
   onRevealFolder?: (path: string) => void;
 }
@@ -38,6 +41,7 @@ export function DockBookmarks({
   );
 
   const [allCollapsed, setAllCollapsed] = useState(false);
+  const leafCount = countBookmarkLeaves(items);
 
   useEffect(() => {
     void loadBookmarks();
@@ -76,9 +80,14 @@ export function DockBookmarks({
     <div className="flex h-full min-h-0 flex-col text-[var(--sat-text-primary)]">
       {/* Top Header Actions */}
       <div className="flex items-center justify-between px-2 py-1 border-b border-[var(--sat-layout-border)] text-[var(--sat-text-muted)]">
-        <span className="sat-type-label font-medium text-[var(--sat-text-muted)] uppercase tracking-wider">
-          Bookmarks
-        </span>
+        <div className="flex min-w-0 items-baseline gap-1.5">
+          <span className="sat-type-label font-medium text-[var(--sat-text-primary)]">
+            Bookmarks
+          </span>
+          <span className="sat-type-micro tabular-nums text-[var(--sat-text-muted)]">
+            {leafCount}
+          </span>
+        </div>
         <div className="flex items-center gap-0.5">
           <ToolbarIconButton
             size="icon"
@@ -92,7 +101,13 @@ export function DockBookmarks({
             label={allCollapsed ? "Expand all groups" : "Collapse all groups"}
             onClick={handleToggleCollapseAll}
             className="h-6 w-6 hover:bg-[var(--sat-surface-2)]"
-            icon={allCollapsed ? <Icon name="fold-down" size={14} /> : <Icon name="fold" size={14} />}
+            icon={
+              allCollapsed ? (
+                <Icon name="fold-down" size={14} />
+              ) : (
+                <Icon name="fold" size={14} />
+              )
+            }
           />
         </div>
       </div>
@@ -101,12 +116,13 @@ export function DockBookmarks({
       <div className="flex-1 min-h-0 overflow-y-auto px-1 py-1.5">
         {items.length === 0 ? (
           <div className="flex h-full min-h-0 flex-col items-center justify-center p-4 text-center sat-type-compact text-[var(--sat-text-muted)]">
-            <Icon name="bookmark"
+            <Icon
+              name="bookmark"
               size={28}
               className="mb-2 opacity-40 text-[var(--sat-text-muted)]"
             />
             <p className="font-medium text-[var(--sat-text-primary)] mb-1">
-              No Bookmarks
+              No bookmarks
             </p>
             <p className="max-w-44 sat-type-label leading-relaxed">
               Bookmark notes, searches, and headings for quick access.
