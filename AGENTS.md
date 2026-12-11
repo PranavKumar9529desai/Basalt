@@ -68,6 +68,7 @@ Full rules: [`CONVENTIONS.md`](./CONVENTIONS.md) §3/§5/§7 and [`docs/conventi
 - 🚫 State: local → `useState`, shared UI → one Zustand store per feature (selector reads), data → `invoke()` in hooks, vault-derived → owning feature store fed by `AppEventBridge`. No mirror stores or sync effects [lint: basalt/no-mirror-store-fields]; no raw vault listeners [lint: basalt/no-raw-vault-listeners]; no direct vault reads [lint: basalt/no-direct-vault-reads].
 - 🚫 Paths/link identity via `@workspace/utils` and `basalt_types::link_key`; never hand-parse paths or append/strip extensions [lint: basalt/no-adhoc-path-parsing] [lint: basalt/no-adhoc-link-resolution].
 - 🚫 Barrels stay pure — no side-effectful barrels.
+- 🚫 Adapters stay agent-legible: render vendor parts and forward label/state — the `ui_snapshot` descriptor is a contract, and a hand-rolled lookalike that severs vendor registration is a correctness bug. New adapters ship an `.agent.test.tsx` (canonical: basalt-ui SKILL § Agent surface).
 
 ## 6. Performance
 
@@ -89,22 +90,11 @@ Pointer: [`docs/conventions/release-path.md`](./docs/conventions/release-path.md
 
 
 
-## 12a. T27 Agent Decision Rules (pointer-style, context-doc caps)
-
-- **toggle vs segmented vs radio**: radio is a no-go (no shipped adapter); toggle owns pressed semantics via Toggle adapter; segmentedControl is the shipped adapter for single-select rows (basalt/no-bridge-token-classes guards token classes).
-
-- **combobox policy**: ship the autocomplete adapter (FilterValueInput) as the canonical surface; use combobox/autocomplete adapters for typed input; never hand-roll portal/positioning — the adapter absorbs it.
-
-- **alert-dialog semantics**: ConfirmDialog on the alert-dialog adapter uses explicit `data-agent-confirm` sentences; pending actions refuse Escape; destructive deletals surface inline errors rather than silent close.
-
-- **per-row mount budget**: at most one popup/menu/tooltip per data row outside virtualization; virtualized per-row tooltips are accepted per ADR-0136; closed menu/popover per row is a no-go.
-
-- **sat-token baking rules**: adapters bake `--sat-*` tokens (basalt/no-bridge-token-classes enforces this). No shadcn token classes (`bg-primary`, etc.) in adapter string/className literals or `cn()`/`cva()` templates.
-
-- **SearchInput is the only search field**: all search-like inputs should resolve to the canonical SearchInput adapter; no clone constructions (PaneFilterInput, inline copies) — they are guardrailed away.
-
-- **Context-doc caps**: each rule name cited here exists in `basalt-architecture.mjs` exports and is enforced by `bun run lint` on the real tree; additions stay within the existing budget (shorten elsewhere in the same file only if forced, owned paths only).
 ## 12. Local skills — `basalt-agent-tools`: inspect or drive the running app over the agent tool layer; `basalt-ui` + vendored `ui-sdk`: build/change `packages/ui` controls (UI SDK seam, ADR-0136).
+
+## 12a. Agent decision rules
+
+Pointer only — canonical text: [`docs/conventions/frontend.md`](./docs/conventions/frontend.md) § "T27 Agent Decision Rules" (toggle vs segmented vs radio, combobox policy, alert-dialog semantics, per-row mount budget, sat-token baking, SearchInput-only). Adapter builders: basalt-ui SKILL § "Agent surface" is canonical for keeping controls agent-legible.
 
 ## 13. Delegated implementer finish contract
 

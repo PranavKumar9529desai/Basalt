@@ -137,18 +137,12 @@ Escape, focus) in the smoke scenario or a bounded test.
   report; do not loosen the pin to make it install.
 
 
-## T27 Agent Decision Rules (pointer-style, context-doc caps)
+## Agent surface (ui-sdk `createAgent`) — preserve it when building adapters
 
-- **toggle vs segmented vs radio**: radio is a no-go (no shipped adapter); toggle owns pressed semantics via Toggle adapter; segmentedControl is the shipped adapter for single-select rows (basalt/no-bridge-token-classes guards token classes).
+- Registration is automatic: ui-sdk parts publish a descriptor (label, value/pressed/open, items, pending/error, actions) as they mount. You don't register manually — but you CAN sever it: rendering a lookalike div/button instead of the vendor part, swallowing props, or deriving label/state internally makes the control invisible or stateless to `ui_snapshot`/`ui_act`.
+- Preserve: vendor root parts, constant accessible name, pressed/value/open pass-through, dialog `buttons`/`pending`/`error` (AlertDialogClose), listbox `items` (Select/Combobox).
+- Bridge rules live in the renderer, not adapters: one `createAgent` before first render (`ensureUiBridge`, mutate-gated); ui-package tests use raw `createAgent` with a flippable `allow`.
+- Destructive steps: adapter default `data-agent-confirm="Destructive action"` on destructive menu/alert closes; explicit sentences at call sites win. Never add `data-agent-hidden`/`-secret` to hide broken UI — reserved for genuinely sensitive values.
+- New adapter checklist: vendor parts rendered + props forwarded · `.agent.test.tsx` (snapshot → act → read-back, refuse-without-confirm where destructive) · own `test-scope.allow` entry · doc row exports verified by `check-ui-docs`.
 
-- **combobox policy**: ship the autocomplete adapter (FilterValueInput) as the canonical surface; use combobox/autocomplete adapters for typed input; never hand-roll portal/positioning logic — the adapter absorbs it.
-
-- **alert-dialog semantics**: ConfirmDialog on the alert-dialog adapter uses explicit `data-agent-confirm` sentences; pending actions refuse Escape; destructive deletals surface inline errors rather than silent close. `data-agent-confirm` gates immediate destructive actions (see AC1 guardrail).
-
-- **per-row mount budget**: at most one popup/menu/tooltip per data row outside virtualization; virtualized per-row tooltips are accepted per ADR-0136; closed menu/popover per row is a no-go.
-
-- **sat-token baking rules**: adapters bake `--sat-*` tokens (basalt/no-bridge-token-classes enforces this). No shadcn token classes (`bg-primary`, etc.) in adapter string/className literals or `cn()`/`cva()` templates. The guardrail passes on the real tree when adapters use `--sat-*` exclusively.
-
-- **SearchInput is the only search field**: all search-like inputs should resolve to the canonical SearchInput adapter; no clone constructions (PaneFilterInput, inline clones) — they are guardrailed away.
-
-- **Context-doc caps**: each rule name cited here exists in `basalt-architecture.mjs` exports and is enforced by `bun run lint` on the real tree; additions stay within the existing budget (shorten elsewhere in the same file only if forced, owned paths only).
+Component-choice rules (toggle vs segmented vs radio, combobox policy, alert-dialog semantics, per-row mount budget, sat-token baking, SearchInput-only): canonical text in [`docs/conventions/frontend.md`](../../../docs/conventions/frontend.md) § "T27 Agent Decision Rules".
