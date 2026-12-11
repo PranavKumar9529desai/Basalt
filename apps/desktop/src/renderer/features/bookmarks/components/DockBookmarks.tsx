@@ -1,10 +1,14 @@
 import { Icon } from "@workspace/ui/components/icons";
 import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useBookmarksStore } from "../store";
 import type { BookmarkItem } from "../types";
 import type { LeafMode } from "@workspace/utils";
-import { BookmarkTree, countBookmarkLeaves } from "./BookmarkTree";
+import {
+  BookmarkTree,
+  collectCollisionTitles,
+  countBookmarkLeaves,
+} from "./BookmarkTree";
 
 import { useShallow } from "zustand/react/shallow";
 interface DockBookmarksProps {
@@ -41,7 +45,8 @@ export function DockBookmarks({
   );
 
   const [allCollapsed, setAllCollapsed] = useState(false);
-  const leafCount = countBookmarkLeaves(items);
+  const leafCount = useMemo(() => countBookmarkLeaves(items), [items]);
+  const collisionKeys = useMemo(() => collectCollisionTitles(items), [items]);
 
   useEffect(() => {
     void loadBookmarks();
@@ -132,7 +137,11 @@ export function DockBookmarks({
             </p>
           </div>
         ) : (
-          <BookmarkTree items={items} onOpen={handleOpenItem} />
+          <BookmarkTree
+            items={items}
+            onOpen={handleOpenItem}
+            collisionKeys={collisionKeys}
+          />
         )}
       </div>
     </div>

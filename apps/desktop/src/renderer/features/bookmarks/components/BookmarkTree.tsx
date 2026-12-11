@@ -8,7 +8,7 @@ import {
   ContextMenuTrigger,
 } from "@workspace/ui/components/ui/context-menu";
 import { Input } from "@workspace/ui/components/ui/input";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useBookmarksStore } from "../store";
 import type { LeafMode } from "@workspace/utils";
 import type { BookmarkGroupItem, BookmarkItem } from "../types";
@@ -18,7 +18,7 @@ interface BookmarkTreeProps {
   items: BookmarkItem[];
   depth?: number;
   onOpen: (item: BookmarkItem, options?: { mode?: LeafMode }) => void;
-  collisionKeys?: ReadonlySet<string>;
+  collisionKeys: ReadonlySet<string>;
 }
 
 /** Leaf bookmarks below a node, counting nested groups recursively. */
@@ -57,12 +57,6 @@ export function BookmarkTree({
   onOpen,
   collisionKeys,
 }: BookmarkTreeProps) {
-  const computedCollisions = useMemo(
-    () => collectCollisionTitles(items),
-    [items],
-  );
-  const collisions = collisionKeys ?? computedCollisions;
-
   return (
     <div className="flex flex-col space-y-0.5">
       {items.map((item) => {
@@ -73,7 +67,7 @@ export function BookmarkTree({
               group={item}
               depth={depth}
               onOpen={onOpen}
-              collisionKeys={collisions}
+              collisionKeys={collisionKeys}
             />
           );
         }
@@ -82,7 +76,7 @@ export function BookmarkTree({
             key={item.id}
             item={item}
             onOpen={onOpen}
-            collisionKeys={collisions}
+            collisionKeys={collisionKeys}
           />
         );
       })}
@@ -94,7 +88,7 @@ interface BookmarkGroupRowProps {
   group: BookmarkGroupItem;
   depth: number;
   onOpen: (item: BookmarkItem, options?: { mode?: LeafMode }) => void;
-  collisionKeys?: ReadonlySet<string>;
+  collisionKeys: ReadonlySet<string>;
 }
 
 function BookmarkGroupRow({
@@ -195,9 +189,9 @@ function BookmarkGroupRow({
                 aria-expanded={!isCollapsed}
               >
                 {isCollapsed ? (
-                  <Icon name="chevron-right" size={13} />
+                  <Icon name="chevron-right" size={12} />
                 ) : (
-                  <Icon name="chevron-down" size={13} />
+                  <Icon name="chevron-down" size={12} />
                 )}
               </Button>
               <Button
@@ -213,7 +207,7 @@ function BookmarkGroupRow({
                   className="shrink-0 text-[var(--sat-text-muted)]"
                 />
                 <span className="min-w-0 flex-1 truncate">{group.title}</span>
-                <span className="ml-auto shrink-0 sat-type-micro tabular-nums text-[var(--sat-text-muted)]">
+                <span className="ml-auto shrink-0 rounded-full bg-[var(--sat-surface-3)] px-1.5 sat-type-micro tabular-nums text-[var(--sat-text-muted)]">
                   {descendantCount}
                 </span>
               </Button>

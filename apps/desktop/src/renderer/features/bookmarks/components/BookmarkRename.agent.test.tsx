@@ -86,7 +86,13 @@ describe("BookmarkRename agent snapshot", () => {
     expectChromeLess(screen.getByLabelText('Rename bookmark "Old bookmark"'));
     unmount();
 
-    render(<BookmarkTree items={[groupItem]} onOpen={vi.fn()} />);
+    render(
+      <BookmarkTree
+        items={[groupItem]}
+        onOpen={vi.fn()}
+        collisionKeys={new Set()}
+      />,
+    );
     await openRename("Work group");
     expectChromeLess(screen.getByLabelText('Rename group "Work group"'));
   });
@@ -121,15 +127,17 @@ describe("BookmarkRename agent snapshot", () => {
     expect(pressed.ok).toBe(true);
 
     await vi.waitFor(() => {
-      expect(useBookmarksStore.getState().items[0]?.title).toBe(
-        "New bookmark",
-      );
+      expect(useBookmarksStore.getState().items[0]?.title).toBe("New bookmark");
     });
   });
 
   it("commits a group rename via agent setValue + press", async () => {
     render(
-      <BookmarkTree items={[groupItem]} onOpen={vi.fn()} />,
+      <BookmarkTree
+        items={[groupItem]}
+        onOpen={vi.fn()}
+        collisionKeys={new Set()}
+      />,
     );
     await openRename("Work group");
 
@@ -187,9 +195,7 @@ describe("BookmarkRename agent snapshot", () => {
     fireEvent.blur(input);
 
     await vi.waitFor(() => {
-      expect(useBookmarksStore.getState().items[0]?.title).toBe(
-        "Blurred name",
-      );
+      expect(useBookmarksStore.getState().items[0]?.title).toBe("Blurred name");
     });
   });
 });

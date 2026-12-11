@@ -70,19 +70,33 @@ describe("<DockBookmarks />", () => {
     ).toBeInTheDocument();
   });
 
-  it("shows folder subtext only for items whose titles collide", () => {
+  it("shows the full folder path only for items whose titles collide", () => {
     renderPanel([
-      file("c1", "notes/meeting.md", "Meeting"),
+      file("c1", "projects/notes/meeting.md", "Meeting"),
       group("archive-group", "Archive", [
-        file("c2", "archive/meeting.md", "Meeting"),
+        file("c2", "archive/notes/meeting.md", "Meeting"),
       ]),
       file("c3", "misc/solo.md", "Solo"),
     ]);
 
     expect(screen.getAllByText("Meeting")).toHaveLength(2);
-    expect(screen.getAllByText("· notes")).toHaveLength(1);
-    expect(screen.getAllByText("· archive")).toHaveLength(1);
+    expect(screen.getAllByText("· projects/notes")).toHaveLength(1);
+    expect(screen.getAllByText("· archive/notes")).toHaveLength(1);
+    expect(screen.queryByText("· notes")).not.toBeInTheDocument();
     expect(screen.queryByText("· misc")).not.toBeInTheDocument();
+  });
+
+  it("renders group counts as pills matching the other dock panels", () => {
+    renderPanel([group("work", "Work", [file("f1", "notes/a.md")])]);
+    const row = screen.getByRole("button", { name: "Work 1" });
+    const pill = [...row.querySelectorAll("span")].find(
+      (el) => el.textContent === "1",
+    );
+    expect(pill?.className).toContain("rounded-full");
+    expect(pill?.className).toContain("bg-[var(--sat-surface-3)]");
+    expect(pill?.className).toContain("px-1.5");
+    expect(pill?.className).toContain("sat-type-micro");
+    expect(pill?.className).toContain("tabular-nums");
   });
 
   it("renders heading and search type context after the title", () => {

@@ -47,7 +47,7 @@ export function bookmarkTitleKey(item: BookmarkItem): string | null {
 
 function bookmarkFolderContext(item: BookmarkItem): string {
   return item.type === "file" || item.type === "heading"
-    ? basename(dirname(item.path))
+    ? dirname(item.path)
     : "";
 }
 
@@ -156,7 +156,7 @@ export function BookmarkItemRow({
           <span className="flex min-w-0 flex-1 items-baseline gap-1">
             <span className="min-w-0 truncate">{displayTitle}</span>
             {folderContext && (
-              <span className="shrink-0 sat-type-micro text-[var(--sat-text-muted)]">
+              <span className="min-w-0 truncate sat-type-micro text-[var(--sat-text-muted)]">
                 {" · "}
                 {folderContext}
               </span>
