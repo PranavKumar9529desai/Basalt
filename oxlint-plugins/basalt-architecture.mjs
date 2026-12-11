@@ -1958,7 +1958,10 @@ const noNativeTitleTooltip = {
   },
 };
 
-// no-bridge-token-classes rule — bans shadcn token classes in ui adapter components
+// no-bridge-token-classes rule — bans shadcn token classes in ui adapter components.
+// Matches a banned class as a token inside any string or template quasi, so
+// cn("bg-muted", x), className={"bg-primary"}, hover:bg-primary and later cva
+// quasis are all covered; a whole-literal equality check missed every one.
 const noBridgeTokenClasses = {
   meta: { type: "problem" },
   create(context) {
@@ -1971,132 +1974,76 @@ const noBridgeTokenClasses = {
       'bg-primary', 'bg-muted', 'border-input', 'text-muted-foreground',
       'bg-popover', 'ring-ring', 'border-ring', 'bg-background',
       'text-foreground', 'bg-border', 'bg-destructive', 'bg-secondary',
+      'bg-white',
     ]);
-    const bannedInAdapter = new Set(['bg-white']);
+
+    // A utility may carry a variant prefix (hover:) and an opacity modifier (/50).
+    const bannedToken = (value) => {
+      for (const raw of value.split(/\s+/)) {
+        if (raw.length === 0) continue;
+        const token = raw
+          .replace(/^.*:/, '')
+          .replace(/^!/, '')
+          .replace(/\/\d+$/, '');
+        if (bannedTokenClasses.has(token)) return token;
+      }
+      return null;
+    };
+
+    const check = (node, value, where) => {
+      if (typeof value !== 'string') return;
+      const token = bannedToken(value);
+      if (token !== null) {
+        context.report({
+          node,
+          message: `Ad-hoc shadcn token class "${token}"${where}. Use --sat-* tokens instead.`,
+        });
+      }
+    };
 
     return {
       Literal(node) {
-        const value = node.value;
-        if (typeof value === 'string') {
-          for (const bc of bannedTokenClasses) {
-            if (value === bc) {
-              context.report({
-                node,
-                message: `Ad-hoc shadcn token class "${bc}". Use --sat-* tokens instead.`,
-              });
-              break;
-            }
-          }
-          for (const bc of bannedInAdapter) {
-            if (value === bc) {
-              context.report({
-                node,
-                message: `Ad-hoc shadcn token class "${bc}". Use --sat-* tokens instead.`,
-              });
-              break;
-            }
-          }
-        }
+        check(node, node.value, '');
       },
       TemplateElement(node) {
-        const value = node.value?.cooked;
-        if (typeof value === 'string') {
-          for (const bc of bannedTokenClasses) {
-            if (value === bc) {
-              context.report({
-                node,
-                message: `Ad-hoc shadcn token class "${bc}" in template. Use --sat-* tokens instead.`,
-              });
-              break;
-            }
-          }
-          for (const bc of bannedInAdapter) {
-            if (value === bc) {
-              context.report({
-                node,
-                message: `Ad-hoc shadcn token class "${bc}" in template. Use --sat-* tokens instead.`,
-              });
-              break;
-            }
-          }
-        }
-      },
-      JSXAttribute(node) {
-        if (node.name?.name === 'className' || node.name?.name === 'class') {
-          const value = node.value?.value?.cooked || node.value?.value || '';
-          const classList = value.split(/\s+/);
-          for (const cls of classList) {
-            if (bannedTokenClasses.has(cls) || bannedInAdapter.has(cls)) {
-              context.report({
-                node,
-                message: `Ad-hoc shadcn token class "${cls}" in className. Use --sat-* tokens instead.`,
-              });
-            }
-          }
-        }
-      },
-      CallExpression(node) {
-        if (node.callee?.type === 'Identifier' && node.callee.name === 'cn') {
-          const args = node.arguments;
-          if (args.length > 0 && args[0]?.type === 'TemplateLiteral') {
-            const value = args[0].quasis[0]?.value?.cooked || '';
-            const classList = value.split(/\s+/);
-            for (const cls of classList) {
-              if (bannedTokenClasses.has(cls) || bannedInAdapter.has(cls)) {
-                context.report({
-                  node,
-                  message: `Ad-hoc shadcn token class "${cls}" in cn(). Use --sat-* tokens instead.`,
-                });
-              }
-            }
-          }
-        }
-        if (node.callee?.type === 'Identifier' && node.callee.name === 'cva') {
-          for (const arg of node.arguments) {
-            if (arg?.type === 'TemplateLiteral') {
-              const value = arg.quasis[0]?.value?.cooked || '';
-              const classList = value.split(/\s+/);
-              for (const cls of classList) {
-                if (bannedTokenClasses.has(cls) || bannedInAdapter.has(cls)) {
-                  context.report({
-                    node,
-                    message: `Ad-hoc shadcn token class "${cls}" in cva(). Use --sat-* tokens instead.`,
-                  });
-                }
-              }
-            }
-          }
-        }
+        check(node, node.value?.cooked, ' in template');
       },
     };
   },
 };
 
-// no-aria-pressed-on-button rule — Buttons must not have aria-pressed
+// no-aria-pressed-on-button rule — the Button component must not carry aria-pressed.
+// The Toggle adapter owns press semantics; ToolbarIconButton is the one component
+// whose job is forwarding `pressed` to Button, so its own definition is exempt.
+function ariaPressedRootName(name) {
+  if (!name) return null;
+  if (name.type === 'JSXIdentifier') return name.name;
+  if (name.type === 'JSXMemberExpression') return ariaPressedRootName(name.object);
+  return null;
+}
+
 const noAriaPressedOnButton = {
   meta: { type: "problem" },
   create(context) {
-    const file = context.filename;
+    const file = context.filename ?? '';
+    // The wrapper that implements the pressed pass-through; every other Button
+    // site must use Toggle (or a reasoned inline disable).
+    const isPressedWrapper = file.endsWith('/components/toolbar-icon-button.tsx');
 
     return {
       JSXElement(node) {
-        const name = node.openingElement?.name;
-        if (!name || name.type !== 'JSXIdentifier' || name.name !== 'button') return;
+        if (isPressedWrapper) return;
+        if (ariaPressedRootName(node.openingElement?.name) !== 'Button') return;
 
         const hasAriaPressed = node.openingElement.attributes?.some(
           attr => attr.type === 'JSXAttribute' && (attr.name === 'aria-pressed' || attr.name?.name === 'aria-pressed')
         );
 
         if (hasAriaPressed) {
-          const isToolbarIconButton = file.includes('ToolbarIconButton') ||
-            file.includes('/toolbar/');
-
-          if (!isToolbarIconButton) {
-            context.report({
-              node: node.openingElement,
-              message: 'Button elements must not have aria-pressed. Use the Toggle adapter or ToolbarIconButton with pressed prop instead.',
-            });
-          }
+          context.report({
+            node: node.openingElement,
+            message: 'Button must not have aria-pressed. Use the Toggle adapter, or ToolbarIconButton with pressed, or an inline disable with a reason.',
+          });
         }
       },
     };

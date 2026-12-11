@@ -130,6 +130,7 @@ export function SettingFontPicker({
             {virtualizer.getVirtualItems().map((item) => {
               const option = options[item.index];
               return (
+                // oxlint-disable-next-line basalt/no-aria-pressed-on-button -- virtualized option rows are a documented Toggle non-migrant (spec §6.1); pressed is the selected state, not a binary toggle
                 <Button
                   key={`${option.value}:${option.label}`}
                   type="button"

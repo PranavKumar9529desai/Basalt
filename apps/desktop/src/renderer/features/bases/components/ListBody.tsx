@@ -305,6 +305,7 @@ export function ListBody({
                   columnGap: 0,
                 }}
               >
+                {/* oxlint-disable-next-line basalt/no-aria-pressed-on-button -- row selection, not a binary toggle (spec §6.1) */}
                 <Button
                   type="button"
                   variant="ghost"
