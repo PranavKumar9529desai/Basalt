@@ -227,3 +227,27 @@ describe("ConfirmDialog nested in a dialog", () => {
     expect(screen.getByRole("dialog")).toBeTruthy();
   });
 });
+
+describe("ConfirmDialog footer layout", () => {
+  it("renders Cancel and confirm in a single right-aligned row at content width", () => {
+    render(
+      <ConfirmDialog
+        {...base}
+        variant="destructive"
+        confirmLabel="Delete"
+      />,
+    );
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    const confirm = screen.getByRole("button", { name: "Delete" });
+    const footer = cancel.parentElement;
+    expect(footer?.className).toContain("flex-row");
+    expect(footer?.className).toContain("justify-end");
+    expect(footer?.contains(confirm)).toBe(true);
+    expect(cancel.className).not.toContain("w-full");
+    expect(confirm.className).not.toContain("w-full");
+    // Older ghost cancel (no boxed outline) + destructive confirm.
+    expect(cancel.className).toContain("hover:bg-transparent");
+    expect(cancel.className).not.toContain("border-[var(--sat-layout-border)]");
+    expect(confirm.className).toContain("bg-[var(--sat-state-danger)]");
+  });
+});

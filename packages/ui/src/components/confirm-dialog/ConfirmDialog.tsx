@@ -93,22 +93,24 @@ export function ConfirmDialog({
             {errorText(error)}
           </output>
         )}
-        <AlertDialogClose render={<Button variant="outline" />}>
-          {cancelLabel}
-        </AlertDialogClose>
-        <AlertDialogClose
-          value="confirm"
-          variant={variant}
-          render={
-            <Button
-              variant={variant === "destructive" ? "destructive" : "default"}
-            />
-          }
-          data-agent-confirm={agentConfirm !== undefined ? agentConfirm : undefined}
-          action={handleConfirm}
-        >
-          {pending ? "Working…" : confirmLabel}
-        </AlertDialogClose>
+        <div className="-mx-4 -mb-4 flex flex-row justify-end gap-2 rounded-b-[var(--sat-radius-lg)] border-t border-[var(--sat-layout-border)] bg-[var(--sat-surface-3)]/50 p-4">
+          <AlertDialogClose render={<Button variant="ghost" />}>
+            {cancelLabel}
+          </AlertDialogClose>
+          <AlertDialogClose
+            value="confirm"
+            variant={variant}
+            render={
+              <Button
+                variant={variant === "destructive" ? "destructive" : "default"}
+              />
+            }
+            data-agent-confirm={agentConfirm !== undefined ? agentConfirm : undefined}
+            action={handleConfirm}
+          >
+            {pending ? "Working…" : confirmLabel}
+          </AlertDialogClose>
+        </div>
       </AlertDialogContent>
     </AlertDialog>
   );
