@@ -1,206 +1,244 @@
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
+import type * as React from "react";
 import { describe, expect, it, vi } from "vitest";
-import { AlertDialog, AlertDialogBackdrop, AlertDialogContent, AlertDialogTitle, AlertDialogDescription, AlertDialogClose } from "./alert-dialog";
+import {
+  AlertDialog,
+  AlertDialogBackdrop,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+  createAlertDialogController,
+  createConfirm,
+} from "./alert-dialog";
 
-vi.useFakeTimers();
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+type OpenChangeDetails = { reason: string; returnValue?: string };
+
+interface HarnessProps {
+  onOpenChange?: (open: boolean, details: OpenChangeDetails) => void;
+  onConfirm?: (event: Event | undefined, details: { source: string }) => unknown;
+}
+
+function Harness({ onOpenChange, onConfirm }: HarnessProps) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button onClick={() => setOpen(true)}>Open dialog</button>
+      <AlertDialog
+        open={open}
+        onOpenChange={(next, details) => {
+          setOpen(next);
+          onOpenChange?.(next, details);
+        }}
+      >
+        <AlertDialogBackdrop />
+        <AlertDialogContent>
+          <AlertDialogTitle>Delete this?</AlertDialogTitle>
+          <AlertDialogDescription>
+            This permanently deletes the item.
+          </AlertDialogDescription>
+          <AlertDialogClose>Cancel</AlertDialogClose>
+          <AlertDialogClose value="confirm" action={onConfirm}>
+            Delete
+          </AlertDialogClose>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}
+
+function openDialog() {
+  fireEvent.click(screen.getByRole("button", { name: "Open dialog" }));
+  return screen.getByRole("alertdialog");
+}
 
 describe("AlertDialog surface", () => {
-  it("renders with title and description", () => {
-    render(
-      <AlertDialog open onOpenChange={() => {}}>
-        <AlertDialogBackdrop />
-        <AlertDialogContent>
-          <AlertDialogTitle>Delete this?</AlertDialogTitle>
-          <AlertDialogDescription>This will permanently delete the item.</AlertDialogDescription>
-          <AlertDialogClose>Cancel</AlertDialogClose>
-          <AlertDialogClose value="confirm">Delete</AlertDialogClose>
-        </AlertDialogContent>
-      </AlertDialog>,
-    );
-    const title = screen.getByRole("heading", { name: "Delete this?" });
-    const description = screen.getByText("This will permanently delete the item.");
-    expect(title).toBeTruthy();
-    expect(description).toBeTruthy();
+  it("stays unmounted until the trigger opens it, then names and describes itself", () => {
+    render(<Harness />);
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+
+    const dialog = openDialog();
+    expect(within(dialog).getByRole("heading", { name: "Delete this?" })).toBeTruthy();
+    expect(within(dialog).getByText("This permanently deletes the item.")).toBeTruthy();
   });
 
-  it("close button renders with Cancel label", () => {
-    render(
-      <AlertDialog open onOpenChange={() => {}}>
-        <AlertDialogBackdrop />
-        <AlertDialogContent>
-          <AlertDialogTitle>Test</AlertDialogTitle>
-          <AlertDialogDescription>Description</AlertDialogDescription>
-          <AlertDialogClose>Cancel</AlertDialogClose>
-        </AlertDialogContent>
-      </AlertDialog>,
+  it("focuses Cancel when it opens", async () => {
+    render(<Harness />);
+    openDialog();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Cancel" }),
+      ),
     );
-    const cancel = screen.getByRole("button", { name: "Cancel" });
-    expect(cancel).toBeTruthy();
   });
 
-  it("confirm button renders with Delete label", () => {
-    render(
-      <AlertDialog open onOpenChange={() => {}}>
-        <AlertDialogBackdrop />
-        <AlertDialogContent>
-          <AlertDialogTitle>Test</AlertDialogTitle>
-          <AlertDialogDescription>Description</AlertDialogDescription>
-          <AlertDialogClose value="confirm">Delete</AlertDialogClose>
-        </AlertDialogContent>
-      </AlertDialog>,
-    );
-    const deleteBtn = screen.getByRole("button", { name: "Delete" });
-    expect(deleteBtn).toBeTruthy();
+  it("closes on Escape while idle", () => {
+    render(<Harness />);
+    const dialog = openDialog();
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  it("refuses an outside press (always modal)", () => {
+    render(<Harness />);
+    openDialog();
+    const backdrop = document.querySelector(
+      '[data-slot="alert-dialog-backdrop"]',
+    ) as HTMLElement;
+    expect(backdrop).not.toBeNull();
+    fireEvent.pointerDown(backdrop, { clientX: 1, clientY: 1 });
+    fireEvent.pointerUp(backdrop, { clientX: 1, clientY: 1 });
+    fireEvent.click(backdrop, { clientX: 1, clientY: 1 });
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
   });
 });
 
-describe("AlertDialog pending", () => {
-  it("actionable and open while promise pending", async () => {
-    const onConfirm = vi.fn(() => Promise.resolve(true));
+describe("AlertDialog pending action", () => {
+  it("marks the confirm pending, shows its pending label, and refuses Escape until it resolves", async () => {
+    const pending = deferred<void>();
+    const onOpenChange = vi.fn();
     render(
-      <AlertDialog open onOpenChange={() => {}}>
+      <AlertDialog open onOpenChange={onOpenChange}>
         <AlertDialogBackdrop />
         <AlertDialogContent>
           <AlertDialogTitle>Delete this?</AlertDialogTitle>
-          <AlertDialogDescription>This will permanently delete the item.</AlertDialogDescription>
+          <AlertDialogDescription>This permanently deletes the item.</AlertDialogDescription>
           <AlertDialogClose>Cancel</AlertDialogClose>
           <AlertDialogClose
             value="confirm"
-            action={onConfirm}
-          >
-            Delete
-          </AlertDialogClose>
+            action={() => pending.promise}
+            render={(props, state) => (
+              <button {...(props as React.ComponentProps<"button">)}>
+                {state.pending ? "Working…" : "Delete"}
+              </button>
+            )}
+          />
         </AlertDialogContent>
       </AlertDialog>,
     );
-    const deleteBtn = screen.getByRole("button", { name: "Delete" });
-    expect(deleteBtn).toBeTruthy();
-    await vi.runAllTimers();
-    // After promise resolves, dialog is still open (vendor keeps open attribute)
-    const dialog = screen.getByRole("alertdialog", { hidden: false });
-    expect(dialog).toBeTruthy();
-  });
 
-  it("Escape and outside press refused while promise pending", async () => {
-    const onConfirm = vi.fn(() => Promise.resolve(true));
-    render(
-      <AlertDialog open onOpenChange={() => {}}>
-        <AlertDialogBackdrop />
-        <AlertDialogContent>
-          <AlertDialogTitle>Delete this?</AlertDialogTitle>
-          <AlertDialogDescription>Description</AlertDialogDescription>
-          <AlertDialogClose>Cancel</AlertDialogClose>
-          <AlertDialogClose
-            value="confirm"
-            action={onConfirm}
-          >
-            Delete
-          </AlertDialogClose>
-        </AlertDialogContent>
-      </AlertDialog>,
-    );
-    const backdrop = screen.getByRole("alertdialog");
-    const escEvent = new KeyboardEvent("keydown", { key: "Escape" });
-    backdrop.dispatchEvent(escEvent);
-    // Dialog should still be open while pending
-    expect(screen.getByRole("alertdialog", { hidden: false })).toBeTruthy();
-    await vi.runAllTimers();
-    // After promise resolves, dialog should still be open (vendor behavior)
-    const dialog = screen.getByRole("alertdialog", { hidden: false });
-    expect(dialog).toBeTruthy();
-  });
-});
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    const working = screen.getByRole("button", { name: "Working…" });
+    expect(working.getAttribute("data-pending")).toBe("");
+    expect(working.getAttribute("aria-busy")).toBe("true");
+    expect(working.getAttribute("aria-disabled")).toBe("true");
 
-describe("AlertDialog rejection", () => {
-  it("stays open when promise rejects", async () => {
-    const onConfirm = vi.fn(() => Promise.reject(new Error("Action failed")));
-    render(
-      <AlertDialog open onOpenChange={() => {}}>
-        <AlertDialogBackdrop />
-        <AlertDialogContent>
-          <AlertDialogTitle>Delete this?</AlertDialogTitle>
-          <AlertDialogDescription>Description</AlertDialogDescription>
-          <AlertDialogClose>Cancel</AlertDialogClose>
-          <AlertDialogClose
-            value="confirm"
-            action={onConfirm}
-          >
-            Delete
-          </AlertDialogClose>
-        </AlertDialogContent>
-      </AlertDialog>,
-    );
-    await vi.runAllTimers();
-    // Dialog should still be open (rejection kept it open)
-    expect(screen.getByRole("alertdialog", { hidden: false })).toBeTruthy();
-  });
+    fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    expect(onOpenChange).not.toHaveBeenCalled();
 
-  it("description text present after rejection", async () => {
-    const onConfirm = vi.fn(() => Promise.reject(new Error("Action failed")));
-    render(
-      <AlertDialog open onOpenChange={() => {}}>
-        <AlertDialogBackdrop />
-        <AlertDialogContent>
-          <AlertDialogTitle>Delete this?</AlertDialogTitle>
-          <AlertDialogDescription>Description</AlertDialogDescription>
-          <AlertDialogClose>Cancel</AlertDialogClose>
-          <AlertDialogClose
-            value="confirm"
-            action={onConfirm}
-          >
-            Delete
-          </AlertDialogClose>
-        </AlertDialogContent>
-      </AlertDialog>,
-    );
-    await vi.runAllTimers();
-    // Description text should be present in the dialog
-    const description = screen.getByText("Description");
-    expect(description).toBeTruthy();
-  });
-});
-
-describe("AlertDialog dismissal", () => {
-  it("Escape closes dialog when no pending action", () => {
-    render(
-      <AlertDialog open onOpenChange={() => {}}>
-        <AlertDialogBackdrop />
-        <AlertDialogContent>
-          <AlertDialogTitle>Delete this?</AlertDialogTitle>
-          <AlertDialogDescription>Description</AlertDialogDescription>
-          <AlertDialogClose>Cancel</AlertDialogClose>
-          <AlertDialogClose value="confirm">Delete</AlertDialogClose>
-        </AlertDialogContent>
-      </AlertDialog>,
-    );
-    const backdrop = screen.getByRole("alertdialog");
-    const escEvent = new KeyboardEvent("keydown", { key: "Escape" });
-    backdrop.dispatchEvent(escEvent);
-    // Dialog should still have open attribute (vendor keeps it in DOM)
-    const d = screen.getByRole("alertdialog");
-    expect(d).toBeTruthy();
-    expect(d.getAttribute("open")).not.toBeNull();
-  });
-
-  it("outside press does not close (modal)", () => {
-    render(
-      <AlertDialog open onOpenChange={() => {}}>
-        <AlertDialogBackdrop />
-        <AlertDialogContent>
-          <AlertDialogTitle>Delete this?</AlertDialogTitle>
-          <AlertDialogDescription>Description</AlertDialogDescription>
-          <AlertDialogClose>Cancel</AlertDialogClose>
-        </AlertDialogContent>
-      </AlertDialog>,
-    );
-    const backdrop = screen.getByRole("alertdialog");
-    const backdropRect = backdrop.getBoundingClientRect();
-    const clickEvent = new MouseEvent("click", {
-      clientX: backdropRect.left - 10,
-      clientY: backdropRect.top - 10,
+    await act(async () => {
+      pending.resolve();
     });
-    backdrop.dispatchEvent(clickEvent);
-    // Dialog should still be open (modal)
-    expect(screen.getByRole("alertdialog", { hidden: false })).toBeTruthy();
+    await waitFor(() =>
+      expect(onOpenChange).toHaveBeenCalledWith(
+        false,
+        expect.objectContaining({ returnValue: "confirm" }),
+      ),
+    );
+  });
+
+  it("stays open and surfaces the rejection through render", async () => {
+    const pending = deferred<void>();
+    render(
+      <AlertDialog open onOpenChange={() => {}}>
+        <AlertDialogBackdrop />
+        <AlertDialogContent>
+          <AlertDialogTitle>Delete this?</AlertDialogTitle>
+          <AlertDialogDescription>Description</AlertDialogDescription>
+          <AlertDialogClose>Cancel</AlertDialogClose>
+          <AlertDialogClose
+            value="confirm"
+            action={() => pending.promise}
+            render={(props, state) => (
+              <span>
+                <button {...(props as React.ComponentProps<"button">)}>
+                  {state.pending ? "Working…" : "Delete"}
+                </button>
+                {state.error instanceof Error && (
+                  <output role="alert">{state.error.message}</output>
+                )}
+              </span>
+            )}
+          />
+        </AlertDialogContent>
+      </AlertDialog>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await act(async () => {
+      pending.reject(new Error("Could not delete"));
+    });
+
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe("Could not delete");
+    expect(screen.getByRole("button", { name: "Delete" })).toBeTruthy();
+  });
+});
+
+describe("AlertDialog destructive variant", () => {
+  it("renders destructive classes and the default agent gate", () => {
+    render(
+      <AlertDialog open onOpenChange={() => {}}>
+        <AlertDialogBackdrop />
+        <AlertDialogContent>
+          <AlertDialogTitle>Delete this?</AlertDialogTitle>
+          <AlertDialogDescription>Description</AlertDialogDescription>
+          <AlertDialogClose>Cancel</AlertDialogClose>
+          <AlertDialogClose value="confirm" variant="destructive">
+            Delete
+          </AlertDialogClose>
+        </AlertDialogContent>
+      </AlertDialog>,
+    );
+
+    const confirm = screen.getByRole("button", { name: "Delete" });
+    expect(confirm.className).toContain("bg-[var(--sat-state-danger)]");
+    expect(confirm.className).toContain("text-[var(--sat-text-inverse)]");
+    expect(confirm.getAttribute("data-agent-confirm")).toBe("Destructive action");
+  });
+
+  it("lets an explicit data-agent-confirm win over the destructive default", () => {
+    render(
+      <AlertDialog open onOpenChange={() => {}}>
+        <AlertDialogBackdrop />
+        <AlertDialogContent>
+          <AlertDialogTitle>Delete this?</AlertDialogTitle>
+          <AlertDialogDescription>Description</AlertDialogDescription>
+          <AlertDialogClose>Cancel</AlertDialogClose>
+          <AlertDialogClose
+            value="confirm"
+            variant="destructive"
+            data-agent-confirm="Deletes the note permanently"
+          >
+            Delete
+          </AlertDialogClose>
+        </AlertDialogContent>
+      </AlertDialog>,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Delete" }).getAttribute("data-agent-confirm"),
+    ).toBe("Deletes the note permanently");
+  });
+});
+
+describe("AlertDialog factories", () => {
+  it("exposes the controller and confirm factories", () => {
+    expect(typeof createAlertDialogController).toBe("function");
+    expect(typeof createConfirm).toBe("function");
+    expect(typeof createAlertDialogController().open).toBe("function");
+    expect(typeof createConfirm().controller.open).toBe("function");
   });
 });

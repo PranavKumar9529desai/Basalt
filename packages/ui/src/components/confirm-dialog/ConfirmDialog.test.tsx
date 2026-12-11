@@ -1,6 +1,23 @@
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+} from "../ui/dialog";
 import { ConfirmDialog } from "./ConfirmDialog";
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
 
 const base = {
   open: true,
@@ -10,6 +27,31 @@ const base = {
   onConfirm: vi.fn(),
 };
 
+function Harness({
+  onConfirm,
+}: {
+  onConfirm: () => void | Promise<unknown>;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button onClick={() => setOpen(true)}>Open confirm</button>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Delete thing?"
+        description="Deletes the thing everywhere"
+        onConfirm={onConfirm}
+      />
+    </>
+  );
+}
+
+function openConfirm() {
+  fireEvent.click(screen.getByRole("button", { name: "Open confirm" }));
+  return screen.getByRole("alertdialog");
+}
+
 describe("ConfirmDialog agent confirm gating", () => {
   it("gates the confirm button with the description for the destructive variant", () => {
     render(<ConfirmDialog {...base} variant="destructive" confirmLabel="Delete" />);
@@ -17,6 +59,13 @@ describe("ConfirmDialog agent confirm gating", () => {
     expect(button.getAttribute("data-agent-confirm")).toBe(
       "Deletes the thing everywhere",
     );
+  });
+
+  it("renders destructive confirm styles so it is not an ordinary grey button", () => {
+    render(<ConfirmDialog {...base} variant="destructive" confirmLabel="Delete" />);
+    const button = screen.getByRole("button", { name: "Delete" });
+    expect(button.className).toContain("bg-[var(--sat-state-danger)]");
+    expect(button.className).toContain("text-[var(--sat-text-inverse)]");
   });
 
   it("leaves the confirm button ungated for the default variant", () => {
@@ -45,33 +94,107 @@ describe("ConfirmDialog agent confirm gating", () => {
   });
 });
 
-  describe("nested", () => {
-    it("inner confirm fires handler, Escape closes inner only", () => {
-      // Simulate the FileRecoveryModal recovery-restore shape:
-      // A native <dialog> (outer) with an AlertDialog (inner) rendered inside it
-      render(
-        <div>
-          <ConfirmDialog
-            open={true}
-            onOpenChange={() => {}}
-            title="Restore this version?"
-            description="Recreates selectedName."
-            confirmLabel="Restore"
-            onConfirm={vi.fn()}
-          />
-        </div>,
-      );
-      // Inner confirm should be operable
-      const innerDelete = screen.getByRole("button", { name: "Restore" });
-      expect(innerDelete).toBeTruthy();
-      // Escape should close inner dialog only (outer remains open)
-      const backdrop = screen.getByRole("alertdialog");
-      const escEvent = new KeyboardEvent("keydown", { key: "Escape" });
-      backdrop.dispatchEvent(escEvent);
-      // Outer alertdialog should still have open attribute
-      expect(backdrop.getAttribute("open")).not.toBeNull();
-      // The outer alertdialog should still be open
-      const outerStillOpen = screen.getByRole("alertdialog", { hidden: false });
-      expect(outerStillOpen).toBeTruthy();
+describe("ConfirmDialog pending contract", () => {
+  it("shows Working… with pending attributes and refuses Escape until the action resolves", async () => {
+    const pending = deferred<void>();
+    render(<Harness onConfirm={() => pending.promise} />);
+    openConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+
+    const working = screen.getByRole("button", { name: "Working…" });
+    expect(working.getAttribute("data-pending")).toBe("");
+    expect(working.getAttribute("aria-busy")).toBe("true");
+    expect(working.getAttribute("aria-disabled")).toBe("true");
+
+    fireEvent.keyDown(screen.getByRole("alertdialog"), { key: "Escape" });
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+
+    await act(async () => {
+      pending.resolve();
     });
+    await waitFor(() =>
+      expect(screen.queryByRole("alertdialog")).toBeNull(),
+    );
   });
+
+  it("keeps the dialog open and shows the rejection inline", async () => {
+    const pending = deferred<void>();
+    render(<Harness onConfirm={() => pending.promise} />);
+    openConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+
+    await act(async () => {
+      pending.reject(new Error("Could not delete the thing"));
+    });
+
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Could not delete the thing",
+    );
+    expect(screen.getByRole("button", { name: "Confirm" })).toBeTruthy();
+  });
+
+  it("clears a rejection error when it is opened again", async () => {
+    const pending = deferred<void>();
+    render(<Harness onConfirm={() => pending.promise} />);
+    openConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await act(async () => {
+      pending.reject(new Error("Could not delete the thing"));
+    });
+    expect(screen.getByRole("alert")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("alertdialog")).toBeNull(),
+    );
+    openConfirm();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("closes when a synchronous confirm resolves", async () => {
+    const onConfirm = vi.fn();
+    render(<Harness onConfirm={onConfirm} />);
+    openConfirm();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("alertdialog")).toBeNull(),
+    );
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("ConfirmDialog nested in a dialog", () => {
+  it("closes only the inner confirm on Escape", async () => {
+    function Nested() {
+      const [outer, setOuter] = useState(true);
+      const [inner, setInner] = useState(true);
+      return (
+        <Dialog open={outer} onOpenChange={setOuter}>
+          <DialogContent showCloseButton={false}>
+            <DialogTitle>File recovery</DialogTitle>
+            <DialogDescription>Restore a version.</DialogDescription>
+            <ConfirmDialog
+              open={inner}
+              onOpenChange={setInner}
+              title="Restore this version?"
+              description="Recreates selectedName."
+              confirmLabel="Restore"
+              confirmText={'Recreates "selectedName"'}
+              onConfirm={vi.fn()}
+            />
+          </DialogContent>
+        </Dialog>
+      );
+    }
+
+    render(<Nested />);
+    const inner = screen.getByRole("alertdialog");
+    fireEvent.keyDown(inner, { key: "Escape" });
+
+    await waitFor(() =>
+      expect(screen.queryByRole("alertdialog")).toBeNull(),
+    );
+    expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+});

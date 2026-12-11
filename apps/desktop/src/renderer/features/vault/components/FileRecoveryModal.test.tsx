@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { FakePlatform } from "@workspace/platform/test-utils";
@@ -146,11 +146,12 @@ describe("FileRecoveryModal", () => {
 
     confirmed();
 
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "restore failed",
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(
+      "Restore failed",
     );
     expect(restored).toEqual([]);
-    expect(screen.getByRole("button", { name: "Restore" })).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "Restore" })).toBeTruthy();
     expect(screen.getByText("restored body")).toBeTruthy();
     expect(
       fakePlatform().invocations.filter(

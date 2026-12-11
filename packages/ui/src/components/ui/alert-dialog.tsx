@@ -6,6 +6,7 @@ import {
   AlertDialogTitle as VAlertDialogTitle,
   AlertDialogDescription as VAlertDialogDescription,
   createAlertDialogController,
+  createConfirm,
   type AlertDialogOptions,
 } from "@ui-sdk/react/alert-dialog";
 import { cn } from "@workspace/ui/lib/utils";
@@ -28,12 +29,6 @@ export interface AlertDialogCloseStateProps {
   error: unknown;
 }
 
-export interface AlertDialogTriggerProps {
-  disabled?: boolean;
-  focusableWhenDisabled?: boolean;
-  payload?: unknown;
-}
-
 export interface AlertDialogContentProps {
   initialFocus?: "auto" | "content" | "none" | HTMLElement | (() => HTMLElement | null | undefined);
   finalFocus?: "trigger" | "none" | HTMLElement | (() => HTMLElement | null | undefined);
@@ -43,13 +38,33 @@ export interface AlertDialogContentProps {
   children?: React.ReactNode;
 }
 
+export interface AlertDialogCloseProps
+  extends Omit<
+    React.ButtonHTMLAttributes<HTMLButtonElement>,
+    "value" | "defaultValue" | "onChange"
+  > {
+  value?: string;
+  action?: (event: Event | undefined, details: { source: string }) => unknown;
+  variant?: "default" | "destructive";
+  render?: PartRender<AlertDialogCloseStateProps>;
+  "data-agent-confirm"?: string;
+  children?: React.ReactNode;
+}
+
+const ALERT_DIALOG_CLOSE_CLASS =
+  "inline-flex items-center justify-center rounded-[5px] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] sat-type-body hover:bg-[var(--sat-surface-3)] focus-visible:ring-[length:var(--sat-focus-width)] focus-visible:ring-[var(--sat-control-focus-ring)]";
+
+// Mirrors the Button destructive variant so a destructive confirm is not a grey button.
+const ALERT_DIALOG_CLOSE_DESTRUCTIVE_CLASS =
+  "border-[var(--sat-state-danger)] bg-[var(--sat-state-danger)] text-[var(--sat-text-inverse)] hover:bg-[var(--sat-state-danger)]/90";
+
 export function AlertDialog({
   open,
   onOpenChange,
   ...props
 }: AlertDialogOptions & {
   open: boolean;
-  onOpenChange: (open: boolean, details: { reason: string }) => void;
+  onOpenChange: (open: boolean, details: { reason: string; returnValue?: string }) => void;
   children?: React.ReactNode;
 }) {
   return (
@@ -98,7 +113,7 @@ export function AlertDialogContent({
       inline={inline}
       render={render}
       className={cn(
-        "bg-[var(--sat-surface-2)] data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-closed:fill-mode-both grid max-h-[85vh] max-w-[calc(100%-2rem)] gap-4 overflow-auto rounded-[var(--sat-radius-lg)] border border-[var(--sat-layout-border)] p-4 sat-type-body duration-100 sm:max-w-[560px] fixed top-1/2 left-1/2 w-full -translate-x-1/2 -translate-y-1/2 outline-hidden",
+        "bg-[var(--sat-surface-2)] data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 data-closed:fill-mode-both grid max-h-[85vh] max-w-[calc(100%-2rem)] gap-4 overflow-auto rounded-[var(--sat-radius-lg)] border border-[var(--sat-layout-border)] p-4 sat-type-body duration-100 sm:max-w-[400px] fixed top-1/2 left-1/2 w-full -translate-x-1/2 -translate-y-1/2 outline-hidden",
         className,
       )}
       {...props}
@@ -142,31 +157,32 @@ export function AlertDialogDescription({
 export function AlertDialogClose({
   value,
   action,
-  children,
+  variant = "default",
+  render,
   className,
+  children,
+  "data-agent-confirm": dataAgentConfirm,
   ...props
-}: React.HTMLAttributes<HTMLButtonElement> & {
-  value?: string;
-  action?: (event: Event | undefined, details: { source: string }) => unknown;
-  className?: string;
-}) {
+}: AlertDialogCloseProps) {
+  const agentConfirm =
+    dataAgentConfirm ??
+    (variant === "destructive" ? "Destructive action" : undefined);
   return (
     <VAlertDialogClose
       value={value}
       action={action}
+      render={render}
       className={cn(
-        "inline-flex items-center justify-center rounded-[5px] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] sat-type-body hover:bg-[var(--sat-surface-3)] focus-visible:ring-[length:var(--sat-focus-width)] focus-visible:ring-[var(--sat-control-focus-ring)]",
+        ALERT_DIALOG_CLOSE_CLASS,
+        variant === "destructive" && ALERT_DIALOG_CLOSE_DESTRUCTIVE_CLASS,
         className,
       )}
       {...props}
+      {...(agentConfirm !== undefined ? { "data-agent-confirm": agentConfirm } : {})}
     >
       {children}
     </VAlertDialogClose>
   );
 }
 
-export function createAlertDialogControllerWrapper() {
-  return createAlertDialogController();
-}
-
-// No group export at bottom - individual components are used internally
+export { createAlertDialogController, createConfirm };

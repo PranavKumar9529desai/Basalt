@@ -14,6 +14,8 @@ import {
   AlertDialogContent,
   AlertDialogTitle,
   AlertDialogDescription,
+  createAlertDialogController,
+  createConfirm,
 } from "@workspace/ui/components/ui/alert-dialog";
 
 interface ConfirmDialogProps {
@@ -25,7 +27,7 @@ interface ConfirmDialogProps {
   confirmText?: string;
   cancelLabel?: string;
   variant?: "default" | "destructive";
-  onConfirm: () => void | Promise<void>;
+  onConfirm: () => void | Promise<unknown>;
 }
 ```
 
@@ -39,6 +41,10 @@ interface ConfirmDialogProps {
 - The vendor `AlertDialog` is always modal, never closes on outside press,
   and focuses on Cancel on open — matching Basalt's confirmed dialog
   behavior.
+- `createAlertDialogController` and `createConfirm` are re-exported from the
+  vendor. `createConfirm().controller` works with a caller's own
+  `AlertDialog`; the shared `confirm()` helper still needs an
+  `OverlayHost`, which Basalt does not mount.
 
 ## Confirm gating (`data-agent-confirm`)
 
@@ -47,6 +53,9 @@ interface ConfirmDialogProps {
   verbatim; no string changes across the migration.
 - Destructive variant gates with the description sentence; default variant
   is ungated unless `confirmText` is provided explicitly.
+- `AlertDialogClose` itself defaults `data-agent-confirm="Destructive action"`
+  when `variant="destructive"` and the caller passes no explicit string; an
+  explicit `data-agent-confirm` always wins.
 - Overlays (`Overlays.tsx:255`), `TagDialogs` (merge/rename/delete), and
   `FileRecoveryModal` (`FileRecoveryModal.tsx:199`) all pass `onConfirm`
   handlers that return promises; the `AlertDialogClose` `action` prop
@@ -55,16 +64,31 @@ interface ConfirmDialogProps {
 ## Components
 
 - `AlertDialog` — root modal dialog (always modal, outside press refused,
-  Escape closes, focus on Cancel)
+  Escape closes, focus on Cancel); `pendingAnnouncement` is forwarded.
 - `AlertDialogBackdrop` — dims the page behind the dialog
 - `AlertDialogContent` — dialog content area with shared classes
-  (`bg-[var(--sat-surface-2)]`, `sm:max-w-[560px]`, etc.)
+  (`bg-[var(--sat-surface-2)]`, `sm:max-w-[400px]`, etc.)
 - `AlertDialogTitle` — question, rendered as `h2`
 - `AlertDialogDescription` — what agreeing does, rendered as `p`
 - `AlertDialogClose` — action button; `value="confirm"` for agree,
   plain for cancel; `action` prop runs before close; Promise keeps dialog
-  open while pending; `data-pending`/`aria-busy`/`aria-disabled` during
-  pending; rejection keeps dialog open with inline error
+  open while pending; vendor `data-pending`/`aria-busy`/`aria-disabled`
+  during pending; rejection keeps dialog open. Adds `variant` (destructive
+  button classes + default gate) and `render` (`{pending, error}` state).
+
+## Pending and error contract
+
+`ConfirmDialog` owns the person-facing pending/error UI on top of the vendor
+state machine:
+
+- While its `onConfirm` promise is pending, the confirm button reads
+  `"Working…"` and carries `data-pending`, `aria-busy="true"`, and
+  `aria-disabled="true"`; Cancel and Escape cannot close the dialog.
+- A rejection keeps the dialog open and renders
+  `<output role="alert">{error instanceof Error ? error.message : String(error)}</output>`
+  under the description. Resolving closes the dialog (the action's close
+  reason is `"action"`, with `returnValue="confirm"`).
+- Closing resets the local error so the next open starts clean.
 
 ## Behavior contrasts
 
@@ -89,8 +113,12 @@ interface ConfirmDialogProps {
   confirmText="Deletes the item permanently"
   onConfirm={async () => {
     const ok = await deleteItem();
-    if (ok) onRestored?.(path);
-    setConfirmOpen(false);
+    if (!ok) throw new Error("Delete failed");
+    onRestored?.(path);
   }}
 />
 ```
+
+A resolved action closes the dialog; a thrown error keeps it open and shows
+the message inline, so callers must throw on failure instead of closing
+manually.

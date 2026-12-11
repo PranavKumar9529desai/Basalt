@@ -195,11 +195,11 @@ export function FileRecoveryModal({
           }
           onConfirm={async () => {
             const ok = await restoreSelected();
-            setConfirmRestore(false);
-            if (ok) {
-              onRestored?.(selectedPath);
-              onOpenChange(false);
-            }
+            // Keep the confirm open (and show the reason inline) when the
+            // restore fails; a resolved action closes it on success.
+            if (!ok) throw new Error("Restore failed");
+            onRestored?.(selectedPath);
+            onOpenChange(false);
           }}
         />
       </DialogContent>
