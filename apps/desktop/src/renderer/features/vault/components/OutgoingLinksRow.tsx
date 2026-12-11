@@ -39,7 +39,7 @@ export const OutgoingSectionHeaderRow = memo(function OutgoingSectionHeaderRow({
       className="h-6 w-full justify-start gap-1 rounded-[var(--sat-radius-sm)] px-1.5 sat-type-label font-medium text-[var(--sat-text-muted)] hover:bg-transparent hover:text-[var(--sat-text-primary)]"
     >
       <Icon name="chevron-right"
-        size={11}
+        size={12}
         className={cn(
           "shrink-0 transition-transform duration-100",
           !row.collapsed && "rotate-90",
@@ -47,7 +47,7 @@ export const OutgoingSectionHeaderRow = memo(function OutgoingSectionHeaderRow({
       />
       <span>{row.label}</span>
       {row.count !== null && (
-        <span className="ml-auto sat-type-micro tabular-nums text-[var(--sat-text-faint)]">
+        <span className="ml-auto shrink-0 rounded-full bg-[var(--sat-surface-3)] px-1.5 sat-type-micro tabular-nums text-[var(--sat-text-muted)]">
           {row.count}
         </span>
       )}

@@ -260,7 +260,7 @@ export const BacklinksView: FC<BacklinksViewProps> = ({
     <div className="flex h-full flex-col overflow-hidden bg-[var(--sat-surface-2)]">
       <div className="flex h-8 shrink-0 items-center justify-between px-2">
         <div className="flex items-baseline gap-1.5">
-          <span className="sat-type-label font-medium text-[var(--sat-text-primary)]">
+          <span className="sat-type-body font-medium text-[var(--sat-text-primary)]">
             Backlinks
           </span>
           <span

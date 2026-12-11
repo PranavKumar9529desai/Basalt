@@ -208,7 +208,7 @@ export const OutgoingLinksView: FC<OutgoingLinksViewProps> = ({
     <div className="flex h-full flex-col overflow-hidden bg-[var(--sat-surface-2)]">
       <div className="flex h-8 shrink-0 items-center justify-between gap-2 px-2">
         <div className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate sat-type-label font-medium text-[var(--sat-text-primary)]">
+          <span className="truncate sat-type-body font-medium text-[var(--sat-text-primary)]">
             Outgoing links
           </span>
           <span

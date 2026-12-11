@@ -81,7 +81,7 @@ export function DockBookmarks({
       {/* Top Header Actions */}
       <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-[var(--sat-layout-border)] px-2">
         <div className="flex min-w-0 items-baseline gap-1.5">
-          <span className="truncate sat-type-label font-medium text-[var(--sat-text-primary)]">
+          <span className="truncate sat-type-body font-medium text-[var(--sat-text-primary)]">
             Bookmarks
           </span>
           <span
