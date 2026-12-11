@@ -120,14 +120,14 @@ export function DockRecentFiles({ onOpenNote }: DockRecentFilesProps) {
                   >
                     <Icon
                       name="chevron-right"
-                      size={11}
+                      size={12}
                       className={cn(
                         "shrink-0 transition-transform duration-100",
                         !collapsed && "rotate-90",
                       )}
                     />
                     <span className="min-w-0 truncate">{group.label}</span>
-                    <span className="ml-auto sat-type-micro tabular-nums text-[var(--sat-text-muted)]">
+                    <span className="ml-auto shrink-0 rounded-full bg-[var(--sat-surface-3)] px-1.5 sat-type-micro tabular-nums text-[var(--sat-text-muted)]">
                       {group.paths.length}
                     </span>
                   </Button>

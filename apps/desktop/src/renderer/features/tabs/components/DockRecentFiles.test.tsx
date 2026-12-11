@@ -31,7 +31,13 @@ describe("<DockRecentFiles />", () => {
 
     const notes = screen.getByRole("region", { name: "notes" });
     expect(within(notes).getAllByRole("listitem")).toHaveLength(2);
-    expect(within(notes).getByText("2")).toBeInTheDocument();
+    const pill = within(notes).getByText("2");
+    expect(pill).toBeInTheDocument();
+    expect(pill.className).toContain("rounded-full");
+    expect(pill.className).toContain("bg-[var(--sat-surface-3)]");
+    expect(pill.className).toContain("px-1.5");
+    expect(pill.className).toContain("sat-type-micro");
+    expect(pill.className).toContain("tabular-nums");
 
     const archive = screen.getByRole("region", { name: "archive" });
     expect(within(archive).getAllByRole("listitem")).toHaveLength(1);
