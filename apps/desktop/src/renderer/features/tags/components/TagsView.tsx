@@ -81,7 +81,6 @@ export const TagsView: FC = () => {
     notes: number;
     subtags: number;
   } | null>(null);
-  const [isOperating, setIsOperating] = useState(false);
   const [canUndo, setCanUndo] = useState(false);
 
   const refreshTags = () => void load();
@@ -136,7 +135,7 @@ export const TagsView: FC = () => {
       return;
     }
 
-    setIsOperating(true);
+    ;
     try {
       const plan = await queries
         .plan_tag_rename({
@@ -154,13 +153,13 @@ export const TagsView: FC = () => {
     } catch (err) {
       setError(String(err));
     } finally {
-      setIsOperating(false);
+      ;
     }
   };
 
   const handleApplyRename = async () => {
     if (!renamePlan) return;
-    setIsOperating(true);
+    ;
     try {
       await queries
         .tag_rename({
@@ -174,13 +173,13 @@ export const TagsView: FC = () => {
     } catch (err) {
       setError(String(err));
     } finally {
-      setIsOperating(false);
+      ;
     }
   };
 
   const handleUndoRename = async () => {
     if (!canUndo) return;
-    setIsOperating(true);
+    ;
     try {
       await queries.undo_tag_rename().then(expectSuccess);
       setCanUndo(false);
@@ -195,13 +194,13 @@ export const TagsView: FC = () => {
         setError(message);
       }
     } finally {
-      setIsOperating(false);
+      ;
     }
   };
 
   const handleConfirmMerge = async () => {
     if (!clashModal) return;
-    setIsOperating(true);
+    ;
     try {
       await queries
         .tag_rename({
@@ -214,14 +213,14 @@ export const TagsView: FC = () => {
     } catch (err) {
       setError(String(err));
     } finally {
-      setIsOperating(false);
+      ;
       setClashModal(null);
     }
   };
 
   const handleConfirmDelete = async () => {
     if (!deletingTag) return;
-    setIsOperating(true);
+    ;
     try {
       await queries.tag_delete({ tag: deletingTag }).then(expectSuccess);
       setCanUndo(true);
@@ -229,7 +228,7 @@ export const TagsView: FC = () => {
     } catch (err) {
       setError(String(err));
     } finally {
-      setIsOperating(false);
+      ;
       setDeletingTag(null);
     }
   };
@@ -482,7 +481,6 @@ export const TagsView: FC = () => {
         deletingTag={deletingTag}
         onDeleteOpenChange={(open) => !open && setDeletingTag(null)}
         onDeleteConfirm={handleConfirmDelete}
-        isLoading={isOperating}
       />
     </div>
   );
