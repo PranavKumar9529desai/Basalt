@@ -21,7 +21,7 @@ export function PluginModalDialog() {
           {activeModal.body}
         </div>
         <DialogFooter className="mt-4">
-          <Button variant="sat-primary" onClick={closeModal}>
+          <Button variant="default" onClick={closeModal}>
             OK
           </Button>
         </DialogFooter>

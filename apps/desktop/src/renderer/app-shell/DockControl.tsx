@@ -53,7 +53,7 @@ function DockToggle({
         render={
           <Button
             type="button"
-            variant="sat-ghost"
+            variant="ghost"
             size="icon-sm"
             aria-label={label}
             aria-pressed={!collapsed}

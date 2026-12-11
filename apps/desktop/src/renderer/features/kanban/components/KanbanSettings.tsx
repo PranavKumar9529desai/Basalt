@@ -60,7 +60,7 @@ export function KanbanSettings({ floating = false }: KanbanSettingsProps) {
         render={
           <Button
             type="button"
-            variant={floating ? "sat-primary" : "ghost"}
+            variant={floating ? "default" : "ghost"}
             size="icon"
             aria-label="Board settings"
             className={cn(floating && "h-10 w-10 rounded-full shadow-lg")}
@@ -80,7 +80,7 @@ export function KanbanSettings({ floating = false }: KanbanSettingsProps) {
                 key={pos}
                 type="button"
                 size="xs"
-                variant={newCardPosition === pos ? "sat-primary" : "ghost"}
+                variant={newCardPosition === pos ? "default" : "ghost"}
                 onClick={() => setNewCardPosition(pos)}
                 className={cn(
                   "rounded-none",
@@ -104,7 +104,7 @@ export function KanbanSettings({ floating = false }: KanbanSettingsProps) {
                 key={value}
                 type="button"
                 size="xs"
-                variant={laneWidth === value ? "sat-primary" : "ghost"}
+                variant={laneWidth === value ? "default" : "ghost"}
                 onClick={() => setLaneWidth(value)}
                 className={cn(
                   "rounded-none",

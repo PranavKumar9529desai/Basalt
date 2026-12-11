@@ -14,15 +14,8 @@ const buttonVariants = cva(
         secondary:
           "bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]/80 aria-expanded:bg-[var(--sat-surface-3)] aria-expanded:text-[var(--sat-text-primary)]",
         ghost:
-          "hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] dark:hover:bg-[var(--sat-surface-3)]/50 aria-expanded:bg-[var(--sat-surface-3)] aria-expanded:text-[var(--sat-text-primary)]",
-        destructive:
-          "bg-[var(--sat-state-danger)]/10 hover:bg-[var(--sat-state-danger)]/20 focus-visible:ring-[var(--sat-state-danger)]/20 dark:focus-visible:ring-[var(--sat-state-danger)]/40 dark:bg-[var(--sat-state-danger)]/20 text-[var(--sat-state-danger)] focus-visible:border-[var(--sat-state-danger)]/40 dark:hover:bg-[var(--sat-state-danger)]/30",
-        link: "text-[var(--sat-accent-primary)] underline-offset-4 hover:underline",
-        "sat-primary":
-          "bg-[var(--sat-accent-primary)] text-[var(--sat-text-inverse)] hover:opacity-90",
-        "sat-ghost":
           "text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)] hover:bg-transparent",
-        "sat-destructive":
+        destructive:
           "bg-[var(--sat-state-danger)] text-[var(--sat-text-inverse)] hover:opacity-90",
       },
       size: {

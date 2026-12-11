@@ -12,6 +12,7 @@ function openNote(path: string) {
 describe("<StatusBar />", () => {
   beforeEach(() => {
     useEditorStatusStore.setState({ docStats: null, selectionStats: null });
+    usePluginsStore.setState({ statusBarItems: {} });
   });
 
   it("renders without infinite loop and shows default ready state", () => {

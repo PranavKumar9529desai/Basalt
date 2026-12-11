@@ -134,7 +134,7 @@ export function Card({
         ) : (
           <Button
             type="button"
-            variant="sat-ghost"
+            variant="ghost"
             onClick={() => {
               cancelledRef.current = false;
               setDraft(cardTitle);

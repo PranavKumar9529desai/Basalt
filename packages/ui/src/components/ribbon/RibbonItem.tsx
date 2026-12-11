@@ -26,7 +26,7 @@ export const RibbonItem: FC<RibbonItemProps> = ({
   return (
     <ToolbarIconButton
       label={label}
-      variant="sat-ghost"
+      variant="ghost"
       tooltipSide="right"
       tooltipSideOffset={8}
       active={isActive}

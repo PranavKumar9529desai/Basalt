@@ -325,7 +325,7 @@ export function TabStrip({
       {onCreateTab && tabs.length > 0 ? (
         <ToolbarIconButton
           label="New tab"
-          variant="sat-ghost"
+          variant="ghost"
           data-header-slot="new-tab"
           onClick={onCreateTab}
           className="basalt-no-drag-region ml-2 mr-1 h-7 w-7 self-center"

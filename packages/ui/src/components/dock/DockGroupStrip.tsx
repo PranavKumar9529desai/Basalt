@@ -88,7 +88,7 @@ const DockTabButton = memo(function DockTabButton({
   const button = (
     <ToolbarIconButton
       label={item.label}
-      variant="sat-ghost"
+      variant="ghost"
       size="icon"
       tooltipSide={tooltipSide}
       active={item.active}
@@ -274,7 +274,7 @@ export const DockGroupStrip = memo(function DockGroupStrip({
         <DropdownMenu>
           <ToolbarIconButton
             label="More dock tabs"
-            variant="sat-ghost"
+            variant="ghost"
             size="icon"
             className="basalt-no-drag-region h-[35px] w-7 rounded-t-[10px] pb-1.5"
             icon={<Icon name="dots-vertical" size={14} stroke={2} />}
