@@ -423,7 +423,7 @@ export function SearchablePicker({
         <div className={cn("w-full pb-1", sashBorder("bottom"))}>
           <SearchInput
             ref={inputRef}
-            className="border-transparent dark:bg-transparent"
+            groupClassName="border-transparent bg-transparent"
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);

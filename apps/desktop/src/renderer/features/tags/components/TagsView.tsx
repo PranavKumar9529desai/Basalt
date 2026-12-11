@@ -10,7 +10,7 @@ import {
   type TagTreeSortOrder,
 } from "../lib/tagTree";
 import { useVaultTagsStore } from "../vaultTagsStore";
-import { PaneFilterInput } from "@workspace/ui/components/pane-filter-input";
+import { SearchInput } from "@workspace/ui/components/ui/search-input";
 import { TagBrowseView } from "./TagBrowseView";
 import { TagDialogs } from "./TagDialogs";
 import { TagHygieneFooter } from "./TagHygieneFooter";
@@ -416,15 +416,20 @@ export const TagsView: FC = () => {
 
       {searchOpen && Boolean(tags && tags.length > 0) && (
         <div className="shrink-0 px-2 pt-2">
-          <PaneFilterInput
-            value={filter}
-            onChange={setFilter}
-            onClose={() => {
-              setSearchOpen(false);
-              setFilter("");
-            }}
+          <SearchInput
+            aria-label="Filter tags"
             placeholder="Filter tags…"
-            ariaLabel="Filter tags"
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+            onClear={() => setFilter("")}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                setSearchOpen(false);
+                setFilter("");
+              }
+            }}
+            // eslint-disable-next-line jsx-a11y/no-autofocus -- the filter mounts focused; Escape closes it
+            autoFocus
           />
         </div>
       )}

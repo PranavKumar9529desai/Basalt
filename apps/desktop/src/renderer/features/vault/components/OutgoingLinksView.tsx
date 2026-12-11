@@ -1,5 +1,5 @@
 import { Icon } from "@workspace/ui/components/icons";
-import { PaneFilterInput } from "@workspace/ui/components/pane-filter-input";
+import { SearchInput } from "@workspace/ui/components/ui/search-input";
 import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useMemo, useRef, useState, type FC } from "react";
@@ -195,15 +195,20 @@ export const OutgoingLinksView: FC<OutgoingLinksViewProps> = ({
 
       {hasAnyItems && searchOpen && (
         <div className="shrink-0 px-2 py-1.5">
-          <PaneFilterInput
-            value={filter}
-            onChange={setFilter}
-            onClose={() => {
-              setSearchOpen(false);
-              setFilter("");
-            }}
+          <SearchInput
+            aria-label="Filter outgoing links"
             placeholder="Filter outgoing links…"
-            ariaLabel="Filter outgoing links"
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+            onClear={() => setFilter("")}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                setSearchOpen(false);
+                setFilter("");
+              }
+            }}
+            // eslint-disable-next-line jsx-a11y/no-autofocus -- the filter mounts focused; Escape closes it
+            autoFocus
           />
         </div>
       )}

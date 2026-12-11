@@ -73,7 +73,7 @@ function HighlightSpans({
 }
 
 /** Absolute position for a virtualized row inside the list's fixed container. */
-function rowStyle(top: number): CSSProperties {
+export function rowStyle(top: number): CSSProperties {
   return {
     position: "absolute",
     top: 0,

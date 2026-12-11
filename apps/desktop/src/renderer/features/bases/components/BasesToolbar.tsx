@@ -392,11 +392,9 @@ export function BasesToolbar({
             value={search}
             showClear
             onChange={(event) => onSearch(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                onSearch("");
-                setSearchOpen(false);
-              }
+            onEscape={() => {
+              onSearch("");
+              setSearchOpen(false);
             }}
             onClear={() => {
               onSearch("");

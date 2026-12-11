@@ -56,15 +56,17 @@ describe("SearchablePicker", () => {
     );
 
     const input = screen.getByRole("textbox", { name: "Search" }) as HTMLInputElement;
-    expect(input.className).toContain("border-transparent");
-    expect(input.className).toContain("dark:bg-transparent");
+    const group = input.closest('[data-slot="input-group"]');
+    expect(group?.className).toContain("border-transparent");
+    expect(group?.className).toContain("bg-transparent");
+    expect(group?.className).toContain("[&>[data-slot=input]]:focus-visible:ring-0");
     expect(input.className).not.toContain("border-input");
     expect(input.className).not.toContain("focus-visible:");
     expect(input.className).not.toContain("focus:ring");
-    const wrapper = input.closest("div")?.parentElement;
+    const wrapper = group?.parentElement;
     expect(wrapper?.className).toContain("w-full");
     expect(wrapper?.className).not.toContain("px-0.5");
-    expect(wrapper?.className).toContain("sat-sash-border-bottom");
+    expect(wrapper?.parentElement?.className).toContain("sat-sash-border-bottom");
   });
 
   it("shared Input and Textarea paint no focus ring or focus border", () => {

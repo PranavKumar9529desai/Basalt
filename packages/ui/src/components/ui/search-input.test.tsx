@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { createRef } from "react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createRef, useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { SearchInput } from "./search-input";
 
@@ -35,13 +35,13 @@ describe("SearchInput ref forwarding (Phase 0 probe)", () => {
     expect(screen.getByRole("button", { name: "Clear search" })).toBeTruthy();
   });
 
-  it("calls onClear from the clear button with the default label", () => {
+  it("calls onClear from the clear button with the default label", async () => {
     const onClear = vi.fn();
     render(
       <SearchInput aria-label="Search notes" value="query" onClear={onClear} />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
-    expect(onClear).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onClear).toHaveBeenCalledTimes(1));
   });
 
   it("uses a caller clearLabel and reserves right padding for the button", () => {
@@ -76,5 +76,104 @@ describe("SearchInput ref forwarding (Phase 0 probe)", () => {
         .querySelector("div")
         ?.className,
     ).toContain("relative");
+  });
+});
+
+function ControlledSearch({
+  onClear,
+  onEscape,
+  events,
+  placeholder,
+}: {
+  onClear?: () => void;
+  onEscape?: () => void;
+  events?: string[];
+  placeholder?: string;
+}) {
+  const [value, setValue] = useState("query");
+  return (
+    <SearchInput
+      aria-label="Controlled search"
+      placeholder={placeholder}
+      value={value}
+      onChange={(event) => {
+        events?.push(`change:${event.target.value}`);
+        setValue(event.target.value);
+      }}
+      onClear={() => {
+        events?.push("clear");
+        onClear?.();
+      }}
+      onEscape={onEscape}
+    />
+  );
+}
+
+describe("SearchInput clear and Escape semantics", () => {
+  it("clears through the vendor path with onChange first, then onClear, and refocuses", async () => {
+    const events: string[] = [];
+    render(<ControlledSearch events={events} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+
+    await waitFor(() =>
+      expect((screen.getByLabelText("Controlled search") as HTMLInputElement).value).toBe(""),
+    );
+    expect(events).toEqual(["change:", "clear"]);
+    expect(document.activeElement).toBe(screen.getByLabelText("Controlled search"));
+  });
+
+  it("clears a filled field on Escape without calling onEscape", () => {
+    const onEscape = vi.fn();
+    render(<ControlledSearch onEscape={onEscape} />);
+    const input = screen.getByLabelText("Controlled search") as HTMLInputElement;
+
+    fireEvent.keyDown(input, { key: "Escape" });
+
+    expect(input.value).toBe("");
+    expect(onEscape).not.toHaveBeenCalled();
+  });
+
+  it("calls onEscape for an empty field without cancelling the event", () => {
+    const onEscape = vi.fn();
+    const onKeyDown = vi.fn();
+    render(
+      <SearchInput
+        aria-label="Empty search"
+        value=""
+        onEscape={onEscape}
+        onKeyDown={onKeyDown}
+      />,
+    );
+    const input = screen.getByLabelText("Empty search");
+
+    const allowed = fireEvent.keyDown(input, { key: "Escape" });
+
+    expect(allowed).toBe(true);
+    expect(onEscape).toHaveBeenCalledTimes(1);
+    expect(onKeyDown).toHaveBeenCalledTimes(1);
+  });
+
+  it("sizes the field and pads for the leading glyph", () => {
+    const { rerender } = render(<SearchInput aria-label="Sized search" value="" />);
+    const input = screen.getByLabelText("Sized search");
+    expect(input.className).toContain("pl-7");
+
+    rerender(<SearchInput aria-label="Sized search" value="" size="default" />);
+    expect(screen.getByLabelText("Sized search").className).toContain("pl-8");
+
+    rerender(<SearchInput aria-label="Sized search" value="" size="lg" />);
+    expect(screen.getByLabelText("Sized search").className).toContain("pl-8");
+
+    rerender(<SearchInput aria-label="Sized search" value="" leadingIcon={false} />);
+    expect(screen.getByLabelText("Sized search").className).toContain("pl-2");
+  });
+
+  it("supports autofocus through the native passthrough", () => {
+    render(
+      // eslint-disable-next-line jsx-a11y/no-autofocus -- the probe asserts the native passthrough
+      <SearchInput aria-label="Autofocus search" autoFocus value="" />,
+    );
+    expect(document.activeElement).toBe(screen.getByLabelText("Autofocus search"));
   });
 });

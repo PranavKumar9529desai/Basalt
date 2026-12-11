@@ -1,6 +1,4 @@
 import { Icon } from "@workspace/ui/components/icons";
-import { HighlightedText } from "@workspace/ui/components/palette-shell";
-import { Button } from "@workspace/ui/components/ui/button";
 import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
 import {
   DropdownMenu,
@@ -8,15 +6,14 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@workspace/ui/components/ui/dropdown-menu";
-import { Input } from "@workspace/ui/components/ui/input";
+import { SearchInput } from "@workspace/ui/components/ui/search-input";
 import { Separator } from "@workspace/ui/components/ui/separator";
 import { cn } from "@workspace/ui/lib/utils";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
 import { useSearchStore } from "../store";
-import { countMatchRows } from "../lib/resultRows";
-import type { FileMatch } from "../types";
-import { LeafIcon } from "./LeafIcon";
-import { getDocumentBadge } from "../lib/documentBadge";
+import { buildDockSearchRows, countMatchRows } from "../lib/resultRows";
+import { DockFileHeaderRow, DockMatchRow } from "./DockSearchRows";
 import { SearchOptionToggles } from "./SearchOptionToggles";
 
 interface DockSearchProps {
@@ -45,6 +42,7 @@ export function DockSearch({
   const searchOptions = useSearchStore((s) => s.searchOptions);
   const toggleSearchOption = useSearchStore((s) => s.toggleSearchOption);
 
+  const scrollRef = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
   const [collapsedFiles, setCollapsedFiles] = useState<Record<string, boolean>>(
     {},
@@ -113,42 +111,58 @@ export function DockSearch({
     }
   }, [dockSearchQuery, onBookmarkSearch]);
 
-  const isFileCollapsed = (path: string) => {
-    if (dockCollapseAll) {
-      return collapsedFiles[path] !== false;
-    }
-    return Boolean(collapsedFiles[path]);
-  };
+  const isFileCollapsed = useCallback(
+    (path: string) => {
+      if (dockCollapseAll) {
+        return collapsedFiles[path] !== false;
+      }
+      return Boolean(collapsedFiles[path]);
+    },
+    [dockCollapseAll, collapsedFiles],
+  );
+
+  const rows = useMemo(
+    () => buildDockSearchRows(sortedResults, isFileCollapsed),
+    [sortedResults, isFileCollapsed],
+  );
+
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize: (index) => {
+      const row = rows[index];
+      if (!row || row.kind === "file-header") return 30;
+      return (
+        44 +
+        (dockShowMoreContext
+          ? (row.match.contextBefore.length + row.match.contextAfter.length) * 16
+          : 0)
+      );
+    },
+    overscan: 10,
+    initialRect: { width: 320, height: 600 },
+  });
+
+  const handleOpen = useCallback(
+    (path: string, line?: number) => onOpenNote(path, line),
+    [onOpenNote],
+  );
 
   return (
     <div className="flex h-full min-h-0 flex-col text-[var(--sat-text-primary)]">
       {/* Top Search Controls */}
       <div className="flex flex-col gap-1.5 p-2 border-b border-[var(--sat-layout-border)]">
-        <div className="relative flex items-center">
-          <Icon name="search"
-            size={14}
-            className="pointer-events-none absolute left-2.5 text-[var(--sat-text-muted)]"
-          />
-          <Input
-            value={dockSearchQuery}
-            onChange={handleQueryChange}
-            onKeyDown={handleKeyDown}
-            placeholder="Search in vault…"
-            className="h-8 pl-8 pr-7 sat-type-compact bg-[var(--sat-surface-1)] dark:bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)] focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)] placeholder:text-[var(--sat-text-muted)]"
-          />
-          {dockSearchQuery && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={clearDockSearch}
-              aria-label="Clear search query"
-              className="absolute right-1 top-1/2 -translate-y-1/2 h-6 w-6 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
-            >
-              <Icon name="x" size={13} />
-            </Button>
-          )}
-        </div>
+        <SearchInput
+          aria-label="Search in vault (dock)"
+          placeholder="Search in vault…"
+          value={dockSearchQuery}
+          onChange={handleQueryChange}
+          onKeyDown={handleKeyDown}
+          clearLabel="Clear search query"
+          onClear={clearDockSearch}
+          size="default"
+          groupClassName="h-8"
+        />
 
         {/* Action Toolbar */}
         <div className="flex items-center justify-between text-[var(--sat-text-muted)]">
@@ -297,150 +311,54 @@ export function DockSearch({
       </div>
 
       {/* Results Tree List */}
-      <div className="flex-1 min-h-0 overflow-y-auto px-1 py-1 basalt-slim-scroll">
-        {sortedResults.map((file) => {
-          const collapsed = isFileCollapsed(file.path);
-          return (
-            <FileResultSection
-              key={file.path}
-              file={file}
-              collapsed={collapsed}
-              query={dockSearchQuery}
-              showMoreContext={dockShowMoreContext}
-              onToggleCollapse={() => toggleFileCollapse(file.path)}
-              onOpenNote={onOpenNote}
-            />
-          );
-        })}
+      <div
+        ref={scrollRef}
+        className="flex-1 min-h-0 overflow-y-auto px-1 py-1 basalt-slim-scroll"
+      >
+        {rows.length > 0 && (
+          <div
+            style={{
+              height: virtualizer.getTotalSize(),
+              position: "relative",
+              width: "100%",
+            }}
+          >
+            {virtualizer.getVirtualItems().map((item) => {
+              const row = rows[item.index];
+              if (!row) return null;
+              if (row.kind === "file-header") {
+                return (
+                  <DockFileHeaderRow
+                    key={row.key}
+                    file={row.file}
+                    collapsed={row.collapsed}
+                    query={dockSearchQuery}
+                    top={item.start}
+                    index={item.index}
+                    measureRef={virtualizer.measureElement}
+                    onToggle={toggleFileCollapse}
+                    onOpen={handleOpen}
+                  />
+                );
+              }
+              return (
+                <DockMatchRow
+                  key={row.key}
+                  file={row.file}
+                  match={row.match}
+                  propertyOnly={row.propertyOnly}
+                  query={dockSearchQuery}
+                  showMoreContext={dockShowMoreContext}
+                  top={item.start}
+                  index={item.index}
+                  measureRef={virtualizer.measureElement}
+                  onOpen={handleOpen}
+                />
+              );
+            })}
+          </div>
+        )}
       </div>
-    </div>
-  );
-}
-
-interface FileResultSectionProps {
-  file: FileMatch;
-  collapsed: boolean;
-  query: string;
-  showMoreContext: boolean;
-  onToggleCollapse: () => void;
-  onOpenNote: (path: string, line?: number) => void;
-}
-
-function FileResultSection({
-  file,
-  collapsed,
-  query,
-  showMoreContext,
-  onToggleCollapse,
-  onOpenNote,
-}: FileResultSectionProps) {
-  const badge = getDocumentBadge(file.path);
-  return (
-    <div className="group mb-1 rounded">
-      {/* File row */}
-      <div className="flex items-center gap-0.5 px-1 py-0.5 rounded hover:bg-[var(--sat-surface-1)] sat-type-compact select-none">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleCollapse();
-          }}
-          className="h-5 w-5 p-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
-          aria-label={collapsed ? "Expand file matches" : "Collapse file matches"}
-        >
-          {collapsed ? (
-            <Icon name="chevron-right" size={13} />
-          ) : (
-            <Icon name="chevron-down" size={13} />
-          )}
-        </Button>
-
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={() => onOpenNote(file.path)}
-          className="flex flex-1 items-center gap-1.5 min-w-0 text-left h-auto py-1 px-1 justify-start font-normal hover:bg-transparent"
-        >
-          <LeafIcon
-            path={file.path}
-            leafKind={file.leafKind}
-            className="size-3.5 shrink-0 text-[var(--sat-text-muted)]"
-          />
-          <span className="flex-1 truncate font-medium text-[var(--sat-text-primary)] sat-type-compact">
-            <HighlightedText text={file.title} query={query} />
-          </span>
-          {badge && (
-            <span className="shrink-0 rounded bg-[var(--sat-surface-2)] px-1 py-0.2 sat-type-micro font-semibold uppercase tracking-wide text-[var(--sat-text-muted)]">
-              {badge}
-            </span>
-          )}
-          <span className="shrink-0 rounded bg-[var(--sat-surface-2)] px-1.5 py-0.2 sat-type-micro tabular-nums text-[var(--sat-text-muted)]">
-            {file.matches.length}
-          </span>
-        </Button>
-      </div>
-
-      {/* Match Snippets */}
-      {!collapsed && (
-        <div className="ml-4 pl-1.5 border-l border-[var(--sat-layout-border)] space-y-0.5 mt-0.5">
-          {file.matches.length === 0 ? (
-            <Button
-              key="property-only"
-              type="button"
-              variant="ghost"
-              onClick={() => onOpenNote(file.path, 0)}
-              className="w-full text-left px-2 py-1 h-auto rounded sat-type-label leading-snug hover:bg-[var(--sat-surface-1)] hover:text-[var(--sat-text-primary)] text-[var(--sat-text-muted)] group/match transition-colors block justify-start font-normal"
-            >
-              <div className="flex items-center gap-1 sat-type-micro tabular-nums text-[var(--sat-text-muted)] opacity-70">
-                <span>•</span>
-              </div>
-              <div className="truncate text-[var(--sat-text-primary)] sat-type-label">
-                Matched by tag or property
-              </div>
-            </Button>
-          ) : (
-            file.matches.map((match) => (
-            <Button
-              key={`${match.lineNumber}-${match.text}`}
-              type="button"
-              variant="ghost"
-              onClick={() => onOpenNote(file.path, match.lineNumber)}
-              className="w-full text-left px-2 py-1 h-auto rounded sat-type-label leading-snug hover:bg-[var(--sat-surface-1)] hover:text-[var(--sat-text-primary)] text-[var(--sat-text-muted)] group/match transition-colors block justify-start font-normal"
-            >
-              <div className="flex items-center gap-1 sat-type-micro tabular-nums text-[var(--sat-text-muted)] opacity-70">
-                <span>Ln {match.lineNumber}</span>
-              </div>
-
-              {showMoreContext && match.contextBefore.length > 0 && (
-                <div className="sat-type-micro opacity-60 font-mono truncate">
-                  {match.contextBefore.map((c) => (
-                    <div key={c.lineNumber} className="truncate">
-                      {c.text}
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="truncate text-[var(--sat-text-primary)] font-mono sat-type-label">
-                <HighlightedText text={match.text} query={query} />
-              </div>
-
-              {showMoreContext && match.contextAfter.length > 0 && (
-                <div className="sat-type-micro opacity-60 font-mono truncate">
-                  {match.contextAfter.map((c) => (
-                    <div key={c.lineNumber} className="truncate">
-                      {c.text}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Button>
-            ))
-          )}
-        </div>
-      )}
     </div>
   );
 }

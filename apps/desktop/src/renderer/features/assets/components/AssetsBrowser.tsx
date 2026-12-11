@@ -4,7 +4,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { Badge } from "@workspace/ui/components/ui/badge";
 import { Button } from "@workspace/ui/components/ui/button";
 import { FileTreeSkeleton } from "@workspace/ui/components/file-tree";
-import { Input } from "@workspace/ui/components/ui/input";
+import { SearchInput } from "@workspace/ui/components/ui/search-input";
 import { Tabs, TabsList, TabsTrigger } from "@workspace/ui/components/ui/tabs";
 import { Toggle } from "@workspace/ui/components/ui/toggle";
 import {
@@ -149,19 +149,13 @@ export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
       </Tabs>
 
       <div className="flex shrink-0 items-center gap-1.5 px-2 py-1.5">
-        <div className="relative flex min-w-0 flex-1 items-center">
-          <Icon name="search"
-            size={12}
-            className="pointer-events-none absolute left-2 text-[var(--sat-text-muted)]"
-          />
-          <Input
-            type="text"
-            placeholder="Filter assets…"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            className="h-7 w-full rounded-[var(--sat-radius-sm)] border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] py-0 pl-6 pr-2 sat-type-compact text-[var(--sat-text-primary)] placeholder:text-[var(--sat-text-muted)] focus:border-[var(--sat-accent-primary)] focus:outline-hidden"
-          />
-        </div>
+        <SearchInput
+          aria-label="Filter assets"
+          placeholder="Filter assets…"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          containerClassName="min-w-0 flex-1"
+        />
         <Tooltip>
           <TooltipTrigger
             render={

@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { Input, createInputController } from "./input";
+import { Input, InputClear, InputGroup, createInputController } from "./input";
 
 function ControlledInput() {
   const [value, setValue] = useState("");
@@ -138,5 +138,83 @@ describe("Input", () => {
     expect(input.value).toBe("hi");
     fireEvent.change(input, { target: { value: "next" } });
     expect(onChange).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("InputGroup and InputClear", () => {
+  it("focuses the field when the group's text is pressed", () => {
+    render(
+      <InputGroup>
+        <span>https://</span>
+        <Input aria-label="Website" />
+      </InputGroup>,
+    );
+    fireEvent.click(screen.getByText("https://"));
+    expect(document.activeElement).toBe(screen.getByLabelText("Website"));
+  });
+
+  it("clears through the vendor path and reports the clear-press reason", () => {
+    const reasons: string[] = [];
+    function Harness() {
+      const [value, setValue] = useState("hollis");
+      return (
+        <InputGroup>
+          <Input
+            aria-label="Website"
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
+            onValueChange={(_value, details) => reasons.push(details.reason)}
+          />
+          <InputClear aria-label="Clear website" />
+        </InputGroup>
+      );
+    }
+    render(<Harness />);
+    const clear = screen.getByRole("button", { name: "Clear website" });
+    fireEvent.click(clear);
+    expect((screen.getByLabelText("Website") as HTMLInputElement).value).toBe("");
+    expect(reasons).toContain("clear-press");
+    expect(document.activeElement).toBe(screen.getByLabelText("Website"));
+    expect(screen.queryByRole("button", { name: "Clear website" })).toBeNull();
+  });
+
+  it("clears a filled field on Escape and cancels the outer handler", () => {
+    function Harness() {
+      const [value, setValue] = useState("query");
+      return (
+        <InputGroup>
+          <Input
+            aria-label="Website"
+            value={value}
+            onChange={(event) => setValue(event.target.value)}
+          />
+          <InputClear aria-label="Clear website" />
+        </InputGroup>
+      );
+    }
+    render(<Harness />);
+    const input = screen.getByLabelText("Website") as HTMLInputElement;
+    const allowed = fireEvent.keyDown(input, { key: "Escape" });
+    expect(input.value).toBe("");
+    expect(allowed).toBe(false);
+  });
+
+  it("maps sizes to field heights", () => {
+    const { container, rerender } = render(
+      <InputGroup size="sm">
+        <Input aria-label="Small" />
+      </InputGroup>,
+    );
+    expect(container.querySelector('[data-slot="input-group"]')?.className).toContain(
+      "h-7",
+    );
+    rerender(
+      <InputGroup size="lg">
+        <Input aria-label="Large" />
+      </InputGroup>,
+    );
+    expect(container.querySelector('[data-slot="input-group"]')?.className).toContain(
+      "h-9",
+    );
   });
 });
