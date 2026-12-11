@@ -1,10 +1,15 @@
 import { Icon } from "@workspace/ui/components/icons";
 import { Spinner } from "@workspace/ui/components/ui/spinner";
 import type { FC } from "react";
-import { useState, useEffect, useId } from "react";
+import { lazy, Suspense, useState, useEffect, useId } from "react";
 import { BasaltMark, BasaltWordmark } from "@workspace/ui/components/brand";
 import { Button } from "@workspace/ui/components/ui/button";
-import { CreateVaultDialog } from "./CreateVaultDialog";
+
+const CreateVaultDialog = lazy(() =>
+  import("./CreateVaultDialog").then((m) => ({
+    default: m.CreateVaultDialog,
+  })),
+);
 
 interface VaultSplashProps {
   isIndexing: boolean;
@@ -210,14 +215,18 @@ export const VaultSplash: FC<VaultSplashProps> = ({
         </div>
 
         {/* ── Create New Vault Modal Dialog ── */}
-        <CreateVaultDialog
-          open={isCreateOpen}
-          onOpenChange={setIsCreateOpen}
-          onSubmit={handleCreateSubmit}
-          onPickParent={onPickParentPath}
-          getDefaultParent={getDefaultParentPath}
-          defaultParentPath={defaultParentPath}
-        />
+        {isCreateOpen && (
+          <Suspense fallback={null}>
+            <CreateVaultDialog
+              open={isCreateOpen}
+              onOpenChange={setIsCreateOpen}
+              onSubmit={handleCreateSubmit}
+              onPickParent={onPickParentPath}
+              getDefaultParent={getDefaultParentPath}
+              defaultParentPath={defaultParentPath}
+            />
+          </Suspense>
+        )}
 
         {/* ── Status / Indexing Indicator ── */}
         <div className="min-h-[28px] flex items-center justify-center">

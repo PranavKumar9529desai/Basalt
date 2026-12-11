@@ -27,12 +27,19 @@ import { editorControllerRegistry, pluginRuntime, type ExtensionSpec } from "../
 import { pluginEventBus } from "../../features/plugins/lib/pluginEventBus";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
 import { usePluginsStore } from "../../features/plugins/store";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining searchApi module only; the search barrel re-exports DockSearch and would pull it into the boot graph
-import { searchFiles } from "../../features/search/lib/searchApi";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining toPickerCandidate module only; the search barrel re-exports DockSearch and would pull it into the boot graph
-import { toPickerCandidate as noteToPickerCandidate } from "../../features/search/lib/toPickerCandidate";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the feature store module only; the feature barrel pulls heavy leaf components into the entry graph
-import { useSearchStore } from "../../features/search/store";
+async function loadSearchStore() {
+  // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1/4.2d): keep the search store out of the static boot graph
+  return (await import("../../features/search/store")).useSearchStore;
+}
+async function loadSearchApi() {
+  // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1/4.2d): keep search UI chunks out of the static boot graph
+  return await import("../../features/search/lib/searchApi");
+}
+async function loadNoteToPickerCandidate() {
+  // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1/4.2d): keep search UI chunks out of the static boot graph
+  return (await import("../../features/search/lib/toPickerCandidate"))
+    .toPickerCandidate;
+}
 import { getSetting, setSetting, useSettingsStore } from "../../features/settings";
 import { projectTab, useTabsStore, type LeafViewState } from "../../features/tabs";
 import { editTaskRow, toggleTaskRow } from "../../features/tasks";
@@ -197,7 +204,9 @@ export const workbenchServices: ViewServices = {
     });
   },
   openSearch: (query) => {
-    void useSearchStore.getState().openSearchWithQuery(query);
+    void loadSearchStore().then((useSearchStore) =>
+      useSearchStore.getState().openSearchWithQuery(query),
+    );
   },
   getPastePolicy: () => ({
     defaultPasteMode: getSetting("defaultPasteMode"),
@@ -319,8 +328,12 @@ export const workbenchServices: ViewServices = {
 
 export const pickerServices: PickerServices = {
   searchNotes: async (query) => {
+    const [{ searchFiles }, toPickerCandidate] = await Promise.all([
+      loadSearchApi(),
+      loadNoteToPickerCandidate(),
+    ]);
     const results = await searchFiles(query, 20);
-    return results.map(noteToPickerCandidate);
+    return results.map(toPickerCandidate);
   },
   listAssets: async (query, kind) => {
     const assets = await fetchAssets();

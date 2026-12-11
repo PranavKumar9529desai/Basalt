@@ -9,34 +9,10 @@ import {
   TooltipTrigger,
 } from "@workspace/ui/components/ui/tooltip";
 import type { DayActivity } from "../types";
+import { resolveWeekStart, type WeekStartsOn } from "../lib/resolveWeekStart";
 
-/** Week-start integer (0=Sun..6=Sat). */
-export type WeekStartsOn = 0 | 1 | 2 | 3 | 4 | 5 | 6;
-
-/**
- * Resolve the week-start integer from the user setting or the system
- * locale's first day of week (Intl.Locale#weekInfo, modern runtimes).
- * Pure helper — no cross-feature imports.
- */
-export function resolveWeekStart(
-  setting: string,
-  localeCode: string,
-): WeekStartsOn {
-  if (setting !== "auto" && setting !== "") {
-    const n = Number(setting);
-    if (!Number.isNaN(n) && n >= 0 && n <= 6) return n as WeekStartsOn;
-  }
-  // Locale-aware: Intl.Locale#weekInfo — firstDay is 1-7 (TS 5.9 lacks the
-  // type; cast through an interface).
-  try {
-    type WeekInfoLocale = Intl.Locale & { weekInfo?: { firstDay: number } };
-    const info = (new Intl.Locale(localeCode ?? "en") as WeekInfoLocale)
-      .weekInfo;
-    return info ? ((info.firstDay % 7) as WeekStartsOn) : 1;
-  } catch {
-    return 1; // Monday fallback
-  }
-}
+export type { WeekStartsOn };
+export { resolveWeekStart };
 
 /** `YYYY-MM-DD` → local midnight. The calendar seam is ISO strings; this
  *  feature's callers hold `Date`s, so conversion stays at this boundary. */

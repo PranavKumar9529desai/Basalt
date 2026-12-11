@@ -62,7 +62,7 @@ describe("VaultSplash", () => {
     expect(onOpen).not.toHaveBeenCalled();
   });
 
-  it("opens Create New Vault dialog when clicking 'Create New Vault'", () => {
+  it("opens Create New Vault dialog when clicking 'Create New Vault'", async () => {
     const onOpen = vi.fn();
     render(
       <VaultSplash isIndexing={false} status={null} onOpenVault={onOpen} />,
@@ -73,7 +73,7 @@ describe("VaultSplash", () => {
     fireEvent.click(createCard!);
 
     expect(onOpen).not.toHaveBeenCalled();
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
     expect(screen.getByLabelText(/vault name/i)).toBeInTheDocument();
   });
 

@@ -18,12 +18,13 @@ import {
   segmentsOf,
 } from "@workspace/utils";
 import type { OpenNoteOptions, RenameResult } from "@workspace/views";
-import {
-  refreshVaultTree,
-  useVaultExplorerStore,
-  useVaultTreeStore,
-  type CreateNoteResult,
-} from "../../features/vault";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import defining vault modules only; the barrel re-exports dialogs that pull ui-popup into the boot graph
+import { refreshVaultTree } from "../../features/vault/lib/refreshTree";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import defining vault store only; the barrel re-exports dialogs that pull ui-popup into the boot graph
+import { useVaultExplorerStore } from "../../features/vault/store/explorer";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import defining vault store only; the barrel re-exports dialogs that pull ui-popup into the boot graph
+import { useVaultTreeStore } from "../../features/vault/store";
+import type { CreateNoteResult } from "../../features/vault/types";
 import { useTabsStore, type LeafViewState } from "../../features/tabs";
 import { openInSystem, routeEntry } from "./openEntry";
 import { editorControllerRegistry, prefetchNote } from "../../features/editor";
