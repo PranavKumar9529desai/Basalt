@@ -187,6 +187,21 @@ scope: app-shell | editor | tabs | vault | search | settings | ui | packages | r
 - **Testing** (placement, shared helpers, what tests may assert, custom assertions, CI): [`docs/conventions/testing.md`](./docs/conventions/testing.md).
 - **Frontend examples and rationale** (code samples for §1–§8, typography table, budgets reasoning): [`docs/conventions/frontend.md`](./docs/conventions/frontend.md).
 
+
+
+## 15a. T27 Agent Decision Rules (pointer-style, context-doc caps)
+
+- **toggle vs segmented vs radio**: radio is a no-go (no shipped adapter); toggle owns pressed semantics via Toggle adapter; segmentedControl is the shipped adapter for single-select rows (basalt/no-bridge-token-classes guards token classes).
+
+- **combobox policy**: ship the autocomplete adapter (FilterValueInput) as the canonical surface; use combobox/autocomplete adapters for typed input; never hand-roll portal/positioning — the adapter absorbs it.
+
+- **alert-dialog semantics**: ConfirmDialog on the alert-dialog adapter uses explicit `data-agent-confirm` sentences; pending actions refuse Escape; destructive deletals surface inline errors rather than silent close.
+
+- **per-row mount budget**: at most one popup/menu/tooltip per data row outside virtualization; virtualized per-row tooltips are accepted per ADR-0136; closed menu/popover per row is a no-go.
+
+- **sat-token baking rules**: adapters bake `--sat-*` tokens (basalt/no-bridge-token-classes enforces this). No shadcn token classes (`bg-primary`, etc.) in adapter string/className literals or `cn()`/`cva()` templates.
+
+- **SearchInput is the only search field**: all search-like inputs should resolve to the canonical SearchInput adapter; no clone constructions (PaneFilterInput, inline copies) — they are guardrailed away.
 ## 15. Doc Economy
 
 `AGENTS.md` and `CONVENTIONS.md` load every session; `GLOSSARY.md` is read on demand and stays at the root (skills resolve it by that path). Everything else is lazy detail under `docs/conventions/` and `docs/adr/`.

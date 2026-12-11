@@ -23,6 +23,12 @@ They MAY contain:
 - Event handlers that call prop callbacks
 - Layout/styling using Tailwind + `--sat-*` CSS variables (see `@workspace/theme`)
 
+## Adapter Documentation
+
+Each adapter component has documentation in `docs/ui/adapters/<name>.md` and a row in the adapter index at `docs/ui/adapters/README.md`. See that file for the full list of shipped adapters and their exports.
+
+## Package Layout
+
 ## Package Layout
 
 `package.json` exposes deep import paths — every module is importable on its

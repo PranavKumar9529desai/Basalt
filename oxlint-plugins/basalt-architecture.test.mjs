@@ -828,3 +828,151 @@ describe("basalt/no-raw-input-in-apps (packages/ui scope)", () => {
     expect(rule.create(context)).toEqual({});
   });
 });
+
+
+describe("basalt/no-bridge-token-classes", () => {
+  const rule = plugin.rules["no-bridge-token-classes"];
+
+  it("reports ad-hoc shadcn token class bg-primary in packages/ui", () => {
+    const reported = [];
+    const context = {
+      filename: "/packages/ui/src/components/ui/button.tsx",
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners.Literal({ value: "bg-primary" });
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("--sat-* tokens");
+  });
+
+  it("reports ad-hoc shadcn token class bg-white in packages/ui adapter", () => {
+    const reported = [];
+    const context = {
+      filename: "/packages/ui/src/components/ui/input.tsx",
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners.Literal({ value: "bg-white" });
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("--sat-* tokens");
+  });
+
+  it("does not report non-ui files", () => {
+    const reported = [];
+    const context = {
+      filename: "/apps/desktop/src/renderer/some-file.tsx",
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    if (Object.keys(listeners).length > 0) {
+      listeners.Literal({ value: "bg-primary" });
+    }
+    expect(reported).toHaveLength(0);
+  });
+
+  it("does not report non-banned classes", () => {
+    const reported = [];
+    const context = {
+      filename: "/packages/ui/src/components/ui/button.tsx",
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners.Literal({ value: "some-other-class" });
+    expect(reported).toHaveLength(0);
+  });
+});
+
+describe("basalt/no-unnamed-icon-button", () => {
+  const rule = plugin.rules["no-unnamed-icon-button"];
+
+  it("reports icon button without accessible name", () => {
+    const reported = [];
+    const context = {
+      filename: "/packages/ui/src/components/ui/button.tsx",
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners.JSXElement?.({
+      openingElement: {
+        name: { type: "JSXIdentifier", name: "button" },
+        attributes: [],
+        children: [{ type: "JSXText", value: "Click me" }],
+      },
+    });
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("accessible name");
+  });
+
+  it("exempts button with aria-label", () => {
+    const reported = [];
+    const context = {
+      filename: "/packages/ui/src/components/ui/button.tsx",
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners.JSXElement?.({
+      openingElement: {
+        name: { type: "JSXIdentifier", name: "button" },
+        attributes: [{ type: "JSXAttribute", name: "aria-label", value: { type: "Literal", value: "Close" } }],
+        children: [],
+      },
+    });
+    expect(reported).toHaveLength(0);
+  });
+});
+
+describe("basalt/no-aria-pressed-on-button", () => {
+  const rule = plugin.rules["no-aria-pressed-on-button"];
+
+  it("reports button with aria-pressed in apps", () => {
+    const reported = [];
+    const context = {
+      filename: "/apps/desktop/src/renderer/some-file.tsx",
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners.JSXElement?.({
+      openingElement: {
+        name: { type: "JSXIdentifier", name: "button" },
+        attributes: [{ type: "JSXAttribute", name: "aria-pressed", value: { type: "Literal", value: "true" } }],
+        children: [],
+      },
+    });
+    expect(reported).toHaveLength(1);
+    expect(reported[0].message).toContain("Toggle adapter");
+  });
+
+  it("exempts ToolbarIconButton", () => {
+    const reported = [];
+    const context = {
+      filename: "/packages/ui/src/components/toolbar/ToolbarIconButton.tsx",
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners.JSXElement?.({
+      openingElement: {
+        name: { type: "JSXIdentifier", name: "button" },
+        attributes: [{ type: "JSXAttribute", name: "aria-pressed", value: { type: "Literal", value: "true" } }],
+        children: [],
+      },
+    });
+    expect(reported).toHaveLength(0);
+  });
+
+  it("exempts buttons without aria-pressed", () => {
+    const reported = [];
+    const context = {
+      filename: "/packages/ui/src/components/ui/button.tsx",
+      report: (diagnostic) => reported.push(diagnostic),
+    };
+    const listeners = rule.create(context);
+    listeners.JSXElement?.({
+      openingElement: {
+        name: { type: "JSXIdentifier", name: "button" },
+        attributes: [],
+        children: [],
+      },
+    });
+    expect(reported).toHaveLength(0);
+  });
+});

@@ -1958,6 +1958,151 @@ const noNativeTitleTooltip = {
   },
 };
 
+// no-bridge-token-classes rule — bans shadcn token classes in ui adapter components
+const noBridgeTokenClasses = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = context.filename;
+    // Only check in packages/ui/src/components/ui/ (tests exempt)
+    if (!file.includes('/packages/ui/src/components/ui/')) return {};
+    if (/\.test\.[cm]?[jt]sx?$/.test(file)) return {};
+
+    const bannedTokenClasses = new Set([
+      'bg-primary', 'bg-muted', 'border-input', 'text-muted-foreground',
+      'bg-popover', 'ring-ring', 'border-ring', 'bg-background',
+      'text-foreground', 'bg-border', 'bg-destructive', 'bg-secondary',
+    ]);
+    const bannedInAdapter = new Set(['bg-white']);
+
+    return {
+      Literal(node) {
+        const value = node.value;
+        if (typeof value === 'string') {
+          for (const bc of bannedTokenClasses) {
+            if (value === bc) {
+              context.report({
+                node,
+                message: `Ad-hoc shadcn token class "${bc}". Use --sat-* tokens instead.`,
+              });
+              break;
+            }
+          }
+          for (const bc of bannedInAdapter) {
+            if (value === bc) {
+              context.report({
+                node,
+                message: `Ad-hoc shadcn token class "${bc}". Use --sat-* tokens instead.`,
+              });
+              break;
+            }
+          }
+        }
+      },
+      TemplateElement(node) {
+        const value = node.value?.cooked;
+        if (typeof value === 'string') {
+          for (const bc of bannedTokenClasses) {
+            if (value === bc) {
+              context.report({
+                node,
+                message: `Ad-hoc shadcn token class "${bc}" in template. Use --sat-* tokens instead.`,
+              });
+              break;
+            }
+          }
+          for (const bc of bannedInAdapter) {
+            if (value === bc) {
+              context.report({
+                node,
+                message: `Ad-hoc shadcn token class "${bc}" in template. Use --sat-* tokens instead.`,
+              });
+              break;
+            }
+          }
+        }
+      },
+      JSXAttribute(node) {
+        if (node.name?.name === 'className' || node.name?.name === 'class') {
+          const value = node.value?.value?.cooked || node.value?.value || '';
+          const classList = value.split(/\s+/);
+          for (const cls of classList) {
+            if (bannedTokenClasses.has(cls) || bannedInAdapter.has(cls)) {
+              context.report({
+                node,
+                message: `Ad-hoc shadcn token class "${cls}" in className. Use --sat-* tokens instead.`,
+              });
+            }
+          }
+        }
+      },
+      CallExpression(node) {
+        if (node.callee?.type === 'Identifier' && node.callee.name === 'cn') {
+          const args = node.arguments;
+          if (args.length > 0 && args[0]?.type === 'TemplateLiteral') {
+            const value = args[0].quasis[0]?.value?.cooked || '';
+            const classList = value.split(/\s+/);
+            for (const cls of classList) {
+              if (bannedTokenClasses.has(cls) || bannedInAdapter.has(cls)) {
+                context.report({
+                  node,
+                  message: `Ad-hoc shadcn token class "${cls}" in cn(). Use --sat-* tokens instead.`,
+                });
+              }
+            }
+          }
+        }
+        if (node.callee?.type === 'Identifier' && node.callee.name === 'cva') {
+          for (const arg of node.arguments) {
+            if (arg?.type === 'TemplateLiteral') {
+              const value = arg.quasis[0]?.value?.cooked || '';
+              const classList = value.split(/\s+/);
+              for (const cls of classList) {
+                if (bannedTokenClasses.has(cls) || bannedInAdapter.has(cls)) {
+                  context.report({
+                    node,
+                    message: `Ad-hoc shadcn token class "${cls}" in cva(). Use --sat-* tokens instead.`,
+                  });
+                }
+              }
+            }
+          }
+        }
+      },
+    };
+  },
+};
+
+// no-aria-pressed-on-button rule — Buttons must not have aria-pressed
+const noAriaPressedOnButton = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = context.filename;
+
+    return {
+      JSXElement(node) {
+        const name = node.openingElement?.name;
+        if (!name || name.type !== 'JSXIdentifier' || name.name !== 'button') return;
+
+        const hasAriaPressed = node.openingElement.attributes?.some(
+          attr => attr.type === 'JSXAttribute' && (attr.name === 'aria-pressed' || attr.name?.name === 'aria-pressed')
+        );
+
+        if (hasAriaPressed) {
+          const isToolbarIconButton = file.includes('ToolbarIconButton') ||
+            file.includes('/toolbar/');
+
+          if (!isToolbarIconButton) {
+            context.report({
+              node: node.openingElement,
+              message: 'Button elements must not have aria-pressed. Use the Toggle adapter or ToolbarIconButton with pressed prop instead.',
+            });
+          }
+        }
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "basalt" },
   rules: {
@@ -1987,5 +2132,7 @@ export default {
     "no-raw-vault-listeners": noRawVaultListeners,
     "no-mirror-store-fields": noMirrorStoreFields,
     "no-native-title-tooltip": noNativeTitleTooltip,
+    "no-bridge-token-classes": noBridgeTokenClasses,
+    "no-aria-pressed-on-button": noAriaPressedOnButton,
   },
 };
