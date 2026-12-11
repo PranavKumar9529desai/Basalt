@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { createRef, type ButtonHTMLAttributes, type MouseEvent } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { Button, UnstyledButton } from "./button";
+import { Button, UnstyledButton, buttonVariants } from "./button";
 
 describe("Button", () => {
   it("renders the default variant contract", () => {
@@ -14,11 +14,35 @@ describe("Button", () => {
     expect(button.className).toContain("h-[30px]");
   });
 
-  it("renders the sat-primary variant contract", () => {
-    render(<Button variant="sat-primary">Save</Button>);
-    const button = screen.getByRole("button", { name: "Save" });
-    expect(button.className).toContain("bg-[var(--sat-accent-primary)]");
+  it("renders the canonical ghost variant with the sat-ghost visual", () => {
+    render(<Button variant="ghost">Ghost</Button>);
+    const button = screen.getByRole("button", { name: "Ghost" });
+    expect(button.className).toContain("text-[var(--sat-text-secondary)]");
+    expect(button.className).toContain("hover:text-[var(--sat-text-primary)]");
+    expect(button.className).toContain("hover:bg-transparent");
+    expect(button.className).not.toContain("hover:bg-[var(--sat-surface-3)]");
+  });
+
+  it("renders the canonical destructive variant as a solid danger fill", () => {
+    render(<Button variant="destructive">Delete</Button>);
+    const button = screen.getByRole("button", { name: "Delete" });
+    expect(button.className).toContain("bg-[var(--sat-state-danger)]");
     expect(button.className).toContain("text-[var(--sat-text-inverse)]");
+    expect(button.className).toContain("hover:opacity-90");
+    expect(button.className).not.toContain("bg-[var(--sat-state-danger)]/10");
+  });
+
+  it("no longer exposes the legacy sat/link variants", () => {
+    const unregistered = buttonVariants({ variant: "__unregistered__" as never });
+    for (const variant of [
+      "sat-primary",
+      "sat-ghost",
+      "sat-destructive",
+      "link",
+    ]) {
+      // @ts-expect-error legacy variant was deleted from the Button contract
+      expect(buttonVariants({ variant })).toBe(unregistered);
+    }
   });
 
   it("renders icon size classes", () => {
