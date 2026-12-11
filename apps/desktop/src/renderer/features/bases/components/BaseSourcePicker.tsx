@@ -1,4 +1,7 @@
-import { Button } from "@workspace/ui/components/ui/button";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@workspace/ui/components/ui/segmented-control";
 
 const SOURCE_OPTIONS = [
   { value: "files", label: "Files" },
@@ -17,24 +20,19 @@ export function BaseSourcePicker({ source, onSelect }: BaseSourcePickerProps) {
       <span className="shrink-0 whitespace-nowrap sat-type-compact text-[var(--sat-text-secondary)]">
         Source
       </span>
-      <div className="inline-flex items-center gap-0.5 rounded-[var(--sat-radius-sm)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-0.5">
-        {SOURCE_OPTIONS.map((opt) => {
-          const active = source === opt.value;
-          return (
-            <Button
-              key={opt.value}
-              type="button"
-              variant={active ? "default" : "ghost"}
-              size="xs"
-              aria-pressed={active}
-              className="h-6 px-2"
-              onClick={() => onSelect(opt.value)}
-            >
-              {opt.label}
-            </Button>
-          );
-        })}
-      </div>
+      <SegmentedControl
+        name="base-source"
+        aria-label="Source"
+        value={source}
+        onValueChange={(next) => onSelect(next as "files" | "tasks")}
+        className="rounded-[var(--sat-radius-sm)]"
+      >
+        {SOURCE_OPTIONS.map((opt) => (
+          <SegmentedControlItem key={opt.value} value={opt.value}>
+            {opt.label}
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
     </div>
   );
 }

@@ -262,7 +262,7 @@ describe("FilePicker seam", () => {
         onClose={vi.fn()}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "image" }));
+    fireEvent.click(screen.getByRole("radio", { name: "image" }));
     expect(onKindChange).toHaveBeenCalledWith("image");
   });
 });

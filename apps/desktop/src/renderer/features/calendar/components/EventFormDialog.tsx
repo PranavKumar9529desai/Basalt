@@ -13,6 +13,10 @@ import {
   DialogTitle,
 } from "@workspace/ui/components/ui/dialog";
 import { Input } from "@workspace/ui/components/ui/input";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@workspace/ui/components/ui/segmented-control";
 import { Label } from "@workspace/ui/components/ui/label";
 import { Textarea } from "@workspace/ui/components/ui/textarea";
 import {
@@ -114,6 +118,7 @@ export function EventFormDialog({
           <div className="event-calendar-two-col">
             <div className="event-calendar-field">
               <Label>Color</Label>
+              {/* Swatch grid: explicit non-migrant for Toggle (spec §6.1 — Radio decision §6.2). */}
               <div className="event-calendar-colors">
                 {EVENT_COLORS.map((c) => (
                   <Button
@@ -138,26 +143,35 @@ export function EventFormDialog({
             </div>
 
             <div className="event-calendar-field">
-              <Label>Priority</Label>
-              <fieldset
-                className="event-calendar-row border-0 m-0 p-0"
+              <SegmentedControl
+                name="event-priority"
                 aria-label="Priority"
+                value={
+                  priorityBucket === undefined ? "none" : String(priorityBucket)
+                }
+                onValueChange={(next) =>
+                  setForm((f) => ({
+                    ...f,
+                    priority: PRIORITY_OPTIONS.find(
+                      (opt) =>
+                        (opt.value === undefined ? "none" : String(opt.value)) ===
+                        next,
+                    )?.value,
+                  }))
+                }
+                className="event-calendar-row"
               >
                 {PRIORITY_OPTIONS.map((opt) => (
-                  <Button
+                  <SegmentedControlItem
                     key={opt.label}
-                    type="button"
-                    size="sm"
-                    variant={priorityBucket === opt.value ? "default" : "secondary"}
-                    aria-pressed={priorityBucket === opt.value}
-                    onClick={() =>
-                      setForm((f) => ({ ...f, priority: opt.value }))
+                    value={
+                      opt.value === undefined ? "none" : String(opt.value)
                     }
                   >
                     {opt.label}
-                  </Button>
+                  </SegmentedControlItem>
                 ))}
-              </fieldset>
+              </SegmentedControl>
             </div>
           </div>
 

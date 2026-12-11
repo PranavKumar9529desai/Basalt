@@ -1,6 +1,6 @@
 import { Icon } from "@workspace/ui/components/icons";
 import { memo, useEffect, useState } from "react";
-import { Button } from "../ui/button";
+import { Toggle } from "../ui/toggle";
 import { cn } from "@workspace/ui/lib/utils";
 import { HighlightedText } from "../palette-shell/HighlightedText";
 import type { CommandItemProps } from "./types";
@@ -126,23 +126,20 @@ export const CommandItemRow = memo(function CommandItemRow({
           </kbd>
         )}
         {onTogglePin && (
-          <Button
-            type="button"
-            variant="ghost"
-            aria-label={
-              isPinned ? `Unpin ${command.name}` : `Pin ${command.name}`
-            }
-            aria-pressed={isPinned}
+          <Toggle
+            size="icon-xs"
+            aria-label={`Pin ${command.name}`}
+            pressed={isPinned}
             className={cn(
-              "h-6 w-6 p-0 rounded-sm transition-all duration-150 shrink-0 flex items-center justify-center cursor-pointer focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--sat-accent-primary)] focus-visible:opacity-100",
+              "h-6 w-6 p-0 border-0 bg-transparent transition-all duration-150 shrink-0 cursor-pointer focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--sat-accent-primary)] focus-visible:opacity-100 data-[pressed]:bg-transparent data-[pressed]:border-transparent",
               isPinned
-                ? "opacity-100 text-[var(--sat-accent-primary)] hover:bg-[var(--sat-surface-4)]"
+                ? "opacity-100 text-[var(--sat-accent-primary)] data-[pressed]:text-[var(--sat-accent-primary)] hover:bg-[var(--sat-surface-4)]"
                 : isSelected
                   ? "opacity-60 hover:opacity-100 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-4)]"
                   : "opacity-0 group-hover:opacity-60 hover:!opacity-100 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-4)]",
             )}
-            onClick={(event) => {
-              event.stopPropagation();
+            onClick={(event) => event.stopPropagation()}
+            onPressedChange={() => {
               setLocalPinned((prev) => !prev);
               onTogglePin();
             }}
@@ -154,7 +151,7 @@ export const CommandItemRow = memo(function CommandItemRow({
               fill={isPinned ? "currentColor" : "none"}
               aria-hidden="true"
             />
-          </Button>
+          </Toggle>
         )}
       </span>
     </div>

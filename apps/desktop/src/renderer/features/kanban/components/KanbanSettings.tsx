@@ -12,6 +12,10 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@workspace/ui/components/ui/popover";
+import {
+  SegmentedControl,
+  SegmentedControlItem,
+} from "@workspace/ui/components/ui/segmented-control";
 import { Switch } from "@workspace/ui/components/ui/switch";
 import { cn } from "@workspace/ui/lib/utils";
 import {
@@ -74,48 +78,36 @@ export function KanbanSettings({ floating = false }: KanbanSettingsProps) {
           <span className="sat-type-compact font-medium text-[var(--sat-text-secondary)]">
             New cards
           </span>
-          <div className="flex overflow-hidden rounded-md border border-[var(--sat-layout-border)]">
+          <SegmentedControl
+            name="new-card-position"
+            aria-label="New cards position"
+            value={newCardPosition}
+            onValueChange={setNewCardPosition}
+          >
             {(["append", "prepend"] as NewCardPosition[]).map((pos) => (
-              <Button
-                key={pos}
-                type="button"
-                size="xs"
-                variant={newCardPosition === pos ? "default" : "ghost"}
-                onClick={() => setNewCardPosition(pos)}
-                className={cn(
-                  "rounded-none",
-                  newCardPosition !== pos &&
-                    "text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)]",
-                )}
-              >
+              <SegmentedControlItem key={pos} value={pos}>
                 {pos === "append" ? "Bottom" : "Top"}
-              </Button>
+              </SegmentedControlItem>
             ))}
-          </div>
+          </SegmentedControl>
         </div>
 
         <div className="flex items-center justify-between">
           <span className="sat-type-compact font-medium text-[var(--sat-text-secondary)]">
             Lane width
           </span>
-          <div className="flex overflow-hidden rounded-md border border-[var(--sat-layout-border)]">
+          <SegmentedControl
+            name="lane-width"
+            aria-label="Lane width"
+            value={String(laneWidth)}
+            onValueChange={(next) => setLaneWidth(Number(next) as LaneWidth)}
+          >
             {LANE_WIDTHS.map(({ label, value }) => (
-              <Button
-                key={value}
-                type="button"
-                size="xs"
-                variant={laneWidth === value ? "default" : "ghost"}
-                onClick={() => setLaneWidth(value)}
-                className={cn(
-                  "rounded-none",
-                  laneWidth !== value &&
-                    "text-[var(--sat-text-secondary)] hover:text-[var(--sat-text-primary)]",
-                )}
-              >
+              <SegmentedControlItem key={value} value={String(value)}>
                 {label}
-              </Button>
+              </SegmentedControlItem>
             ))}
-          </div>
+          </SegmentedControl>
         </div>
 
         <div className="flex items-center justify-between">

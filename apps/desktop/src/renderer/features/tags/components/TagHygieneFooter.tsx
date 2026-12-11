@@ -1,4 +1,6 @@
 import { Button } from "@workspace/ui/components/ui/button";
+import { Toggle } from "@workspace/ui/components/ui/toggle";
+import { cn } from "@workspace/ui/lib/utils";
 
 interface TagHygieneFooterProps {
   untaggedCount: number;
@@ -38,23 +40,23 @@ export function TagHygieneFooter({
         <span aria-hidden="true">·</span>
       )}
       {singletonsCount > 0 && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-pressed={singletonOnly}
-          onClick={onToggleSingletonOnly}
-          className={
+        <Toggle
+          size="xs"
+          pressed={singletonOnly}
+          aria-label="Used once"
+          onPressedChange={onToggleSingletonOnly}
+          className={cn(
+            "h-5 gap-1 rounded-[var(--sat-radius-sm)] border-transparent bg-transparent px-0.5 sat-type-label font-normal hover:bg-transparent data-[pressed]:border-transparent data-[pressed]:bg-transparent",
             singletonOnly
-              ? "h-5 gap-1 rounded-[var(--sat-radius-sm)] px-0.5 sat-type-label font-normal text-[var(--sat-accent-primary)] hover:bg-transparent hover:text-[var(--sat-accent-primary)]"
-              : "h-5 gap-1 rounded-[var(--sat-radius-sm)] px-0.5 sat-type-label font-normal text-[var(--sat-text-faint)] hover:bg-transparent hover:text-[var(--sat-text-primary)]"
-          }
+              ? "text-[var(--sat-accent-primary)] hover:text-[var(--sat-accent-primary)] data-[pressed]:text-[var(--sat-accent-primary)]"
+              : "text-[var(--sat-text-faint)] hover:text-[var(--sat-text-primary)]",
+          )}
         >
           Used once
           <span className="tabular-nums text-[var(--sat-text-muted)]">
             {singletonsCount}
           </span>
-        </Button>
+        </Toggle>
       )}
       <span className="ml-auto tabular-nums text-[var(--sat-text-muted)]">
         {totalTagsCount} tags

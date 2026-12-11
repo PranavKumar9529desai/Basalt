@@ -123,7 +123,7 @@ describe("EventCalendarView", () => {
       target: { value: "Release prep" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Teal" }));
-    fireEvent.click(screen.getByRole("button", { name: "High" }));
+    fireEvent.click(screen.getByRole("radio", { name: "High" }));
     fireEvent.change(screen.getByLabelText("Location"), {
       target: { value: "HQ" },
     });
@@ -163,7 +163,7 @@ describe("EventCalendarView", () => {
     // Edit existing event (priority 2 maps to High), toggle done, then delete
     fireEvent.click(screen.getByText("Design sync"));
     expect(
-      screen.getByRole("button", { name: "High" }).getAttribute("aria-pressed"),
+      screen.getByRole("radio", { name: "High" }).getAttribute("aria-checked"),
     ).toBe("true");
     fireEvent.click(await screen.findByRole("button", { name: "Mark done" }));
     await screen.findByRole("button", { name: "Mark not done" });
