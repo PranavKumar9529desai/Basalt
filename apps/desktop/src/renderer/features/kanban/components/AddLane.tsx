@@ -38,7 +38,7 @@ export function AddLane({ onAdd, laneWidth }: AddLaneProps) {
       >
         <Button
           type="button"
-          variant="sat-ghost"
+          variant="ghost"
           onClick={() => setEditing(true)}
           className="h-8 justify-start gap-1 sat-type-body font-normal"
         >
