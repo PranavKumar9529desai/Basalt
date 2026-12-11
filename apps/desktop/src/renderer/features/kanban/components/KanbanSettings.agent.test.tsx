@@ -22,9 +22,9 @@ describe("KanbanSettings agent snapshot", () => {
     useBoardPrefsStore.setState({ hideDates: false, hideTags: false });
     const { unmount } = render(<KanbanSettings />);
     const docked = screen.getByRole("button", { name: "Board settings" });
-    // canonical ghost, not the legacy sat-ghost wash
-    expect(docked.className).toContain("hover:bg-[var(--sat-surface-3)]");
-    expect(docked.className).not.toContain("hover:bg-transparent");
+    // canonical ghost (post-flip contract)
+    expect(docked.className).toContain("hover:bg-transparent");
+    expect(docked.className).not.toContain("hover:bg-[var(--sat-surface-3)]");
     unmount();
 
     render(<KanbanSettings floating />);
@@ -38,8 +38,8 @@ describe("KanbanSettings agent snapshot", () => {
 
     render(<AddCardInput onAdd={() => undefined} />);
     const addCard = screen.getByRole("button", { name: /Add a card/ });
-    expect(addCard.className).toContain("hover:bg-[var(--sat-surface-3)]");
-    expect(addCard.className).not.toContain("hover:bg-transparent");
+    expect(addCard.className).toContain("hover:bg-transparent");
+    expect(addCard.className).not.toContain("hover:bg-[var(--sat-surface-3)]");
   });
 
   it("labels Hide dates / Hide tags switches and toggles them", async () => {
