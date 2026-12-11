@@ -35,6 +35,22 @@ Basalt's headless primitives are `@ui-sdk/react` / `@ui-sdk/core`, consumed only
 
 A shared tooltip instance (`createTooltipController`) was rejected at current numbers: it changes the caller interface at all five sites for no measured mount-cost win. Revisit only if a surface loses virtualization or profiling shows tooltip mount cost.
 
-**Module inventory.** Migrated to ui-sdk adapters in `packages/ui/src/components/ui/`: accordion, button, calendar, checkbox, context-menu, dialog (plus internal `popup-surface`), dropdown-menu, input, popover, scroll-area, select, separator, slider, switch, tabs, tooltip — behavior (focus, keyboard, popup, selection) that ui-sdk ships and the adapter bakes tokens into. Plain-DOM kept in the same folder: badge, label, textarea, spinner, input-clear-button, search-input, dialog-frame — styling only, no popup/focus/selection behavior to gain (dialog-frame composes the Dialog adapter). Domain composites kept outside the adapter seam, each for one reason: sash (pointer-drag resize geometry), file-tree (virtualized domain tree), lightbox (fullscreen media viewer), the calendar feature's event grid `EventCalendarView` (a domain month grid, distinct from the Calendar date-picker adapter), the editor floating toolbar in `packages/editor` (CodeMirror-coordinate selection popover), and the virtualized pickers (`palette-shell`, `file-picker`, `filterable-picker`, `searchable-picker`, `command-palette` — virtualization plus domain filtering owned by callers).
+**Module inventory.** Current adapter surface derived from `ls packages/ui/src/components/ui/ *.tsx` + `packages/ui/package.json` exports:
+
+**Behavior adapters (ui-sdk + --sat-* token baking):**
+accordion, alert-dialog, autocomplete, button, calendar, checkbox, combobox, context-menu, dialog-frame, dialog, dropdown-menu, input, input-clear-button, label, popover, progress, popup-surface, scroll-area, segmented-control, select, separator, slider, spinner, switch, tabs, textarea, toggle, tooltip
+
+**Plain-DOM (styling only, no popup/focus/selection behavior):**
+badge, label, textarea, spinner, input-clear-button, search-input, dialog-frame
+
+*Note: `label` and `input-clear-button` appear in both categories because they have both a DOM rendering and ui-sdk adapter variants; the adapter absorbs the token baking while the DOM element persists for backwards compatibility.*
+
+**Domain composites kept outside the adapter seam, each for one reason:**
+- sash (pointer-drag resize geometry)
+- file-tree (virtualized domain tree)
+- lightbox (fullscreen media viewer)
+- the calendar feature's event grid `EventCalendarView` (a domain month grid, distinct from the Calendar date-picker adapter)
+- the editor floating toolbar in `packages/editor` (CodeMirror-coordinate selection popover)
+- the virtualized pickers (`palette-shell`, `file-picker`, `filterable-picker`, `searchable-picker`, `command-palette` — virtualization plus domain filtering owned by callers)
 
 **Chunk-gate note.** The per-band byte ceilings in `apps/desktop/vite/chunks.test.ts` run only against an emitted renderer build (`describe.skipIf` when `apps/desktop/dist/renderer/index.html` is absent), so they are post-build gates: run them after `bun run build:renderer`, not in a bare test pass.

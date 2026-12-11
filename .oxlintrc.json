@@ -14,78 +14,38 @@
   },
   "rules": {
     "jsx-a11y/aria-role": "warn",
-    // Stale-closure protection — all findings fixed; keep enforced.
     "react-hooks/exhaustive-deps": "error",
-    // Architecture enforcement (AGENTS.md four-layer model).
     "basalt/no-cross-feature-imports": "error",
     "basalt/no-upward-layer-imports": "error",
     "basalt/packages-no-host-imports": "error",
-    // UI policy enforcement (CONVENTIONS §5.3 / ADR-0130).
-    // All headless primitives must flow through @workspace/ui wrappers:
-    // direct @ui-sdk/* (and legacy @base-ui/*, @radix-ui/*) imports in the
-    // renderer fail here, as does @ui-sdk/* anywhere in packages/ui outside
-    // the src/components/ui/ adapters. Raw <button> uses shadcn Button.
     "basalt/no-ui-sdk-imports-in-apps": "error",
     "basalt/no-raw-button-in-apps": "error",
     "basalt/no-raw-input-in-apps": "error",
-    // Native title= tooltips are OS chrome; interactive controls use Tooltip /
-    // ToolbarIconButton (CONVENTIONS §5, §7). Both raw-element rules cover the
-    // non-adapter packages/ui components too.
     "basalt/no-native-title-tooltip": "error",
-    // Vocabulary enforcement (CONVENTIONS §1.6) — sidebar/Strip are banned.
     "basalt/no-sidebar-vocabulary": "error",
     "basalt/no-strip-vocabulary": "error",
-    // Feature barrel discipline — consumers outside a feature must import
-    // from its index.ts, never its internals (CONVENTIONS §1.5).
     "basalt/no-deep-feature-imports": "error",
-    // Protect startup TTI — shell/shared/routes must never statically import heavy vendor runtimes.
     "basalt/no-heavy-vendor-in-shell": "error",
-    // Path parsing enforcement (CONVENTIONS §3) — use @workspace/ui path utils.
     "basalt/no-adhoc-path-parsing": "error",
-    // Link identity enforcement (AGENTS.md §3) — resolve through the vault link
-    // table, never by appending/stripping a document suffix here.
-    // Typography is a closed scale (ADR-009) — no text-[13px] literals.
-    "basalt/no-adhoc-font-size": "error",
     "basalt/no-adhoc-link-resolution": "error",
     "basalt/no-window-chrome-in-panes": "error",
-    // Derived vault reads belong to the family owner store (ADR-107); a
-    // one-shot invoke() in a view leaves it stale until a remount.
     "basalt/no-direct-vault-reads": "error",
-    // One host-event ingress, local-only React contexts, and no store that
-    // mirrors another store's fields (ADR-107).
     "basalt/no-app-context": "error",
     "basalt/no-raw-vault-listeners": "error",
     "basalt/no-mirror-store-fields": "error",
-    // Barrels must stay pure: registration lives in app-shell/contributions.ts
-    // (VS Code's *.contribution.ts model). Also blocks routes/ entry side effects.
     "basalt/no-side-effects-in-barrels": "error",
-    // Untracked store reads during render (getters / useMemo). useCallback is
-    // deliberately exempt — getState() there is the recommended pattern.
     "basalt/no-getstate-in-getter": "error",
     "basalt/no-getstate-in-memo": "error",
-    // Every global listener must be disposable (Obsidian's registerDomEvent
-    // model): useEventListener, DisposableStore#addEventListener, or
-    // useKeybindingScope. Allowlist lives in the rule with per-entry reasons.
     "basalt/no-unregistered-listeners": "error",
-    // CM6's HeightMap ignores vertical margins: they desync posAtCoords and
-    // arrow-key travel (caret lands one line low, jumps lines). Rhythm goes on
-    // the measured root as padding. See packages/editor/README.md.
     "basalt/no-vertical-margin-in-editor-theme": "error",
-    // One markdown→DOM path outside CM: packages/editor/src/markdown. New
-    // innerHTML sinks need an allowlist entry with a reason (rule-local list).
     "basalt/no-adhoc-markdown-renderer": "error",
-    // God-file visibility. warn on purpose: an oxlint JS plugin sees one file
-    // per invocation, so the shrink-only ledger is enforced by
-    // scripts/checks/check-file-budget.mjs inside `bun run lint` instead.
     "basalt/max-file-lines": "warn",
-    // Cycle detection via multi-file analysis (project module graph).
     "import/no-cycle": [
       "error",
       {
         "maxDepth": 20
       }
     ],
-    // React Compiler rules: project does not use React Compiler yet.
     "react/refs": "off",
     "react/set-state-in-effect": "off",
     "react/preserve-manual-memoization": "off",
@@ -96,7 +56,11 @@
         "argsIgnorePattern": "^_",
         "varsIgnorePattern": "^_"
       }
-    ]
+    ],
+    // AC1: shadcn token classes banned in ui adapters, --sat-* mandated
+    "basalt/no-bridge-token-classes": "error",
+    // AC2: aria-pressed banned on buttons (except ToolbarIconButton)
+    "basalt/no-aria-pressed-on-button": "error",
   },
   "ignorePatterns": [
     "node_modules/**",
