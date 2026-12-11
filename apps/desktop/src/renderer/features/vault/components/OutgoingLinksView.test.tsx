@@ -14,7 +14,10 @@ beforeAll(() => {
   });
 });
 
-function link(rawTarget: string): OutgoingLinkEntry {
+function link(
+  rawTarget: string,
+  overrides: Partial<OutgoingLinkEntry> = {},
+): OutgoingLinkEntry {
   return {
     rawTarget,
     subpath: "",
@@ -23,22 +26,45 @@ function link(rawTarget: string): OutgoingLinkEntry {
     display: rawTarget,
     subtext: null,
     targetLine: null,
+    ...overrides,
   };
 }
 
 const emptyUnlinked: OutgoingUnlinkedMatch[] = [];
 
+const match: OutgoingUnlinkedMatch = {
+  line: 7,
+  startColumn: 4,
+  endColumn: 9,
+  excerpt: "The alpha note",
+  matchText: "alpha",
+  files: ["one/alpha.md", "two/beta.md"],
+};
+
+function renderView(
+  links: OutgoingLinkEntry[],
+  unlinkedMentions: OutgoingUnlinkedMatch[] = emptyUnlinked,
+  handlers: {
+    onOpenLink?: (entry: OutgoingLinkEntry) => void;
+    onOpenMatch?: (match: OutgoingUnlinkedMatch) => void;
+    onLinkMatch?: (match: OutgoingUnlinkedMatch, file: string) => Promise<boolean>;
+  } = {},
+) {
+  return render(
+    <OutgoingLinksView
+      links={links}
+      unlinkedMentions={unlinkedMentions}
+      unlinkedExpanded
+      onOpenLink={handlers.onOpenLink ?? vi.fn()}
+      onOpenMatch={handlers.onOpenMatch ?? vi.fn()}
+      onLinkMatch={handlers.onLinkMatch ?? (async () => false)}
+    />,
+  );
+}
+
 describe("OutgoingLinksView", () => {
   it("hides the filter input by default and toggles it from the search icon", async () => {
-    render(
-      <OutgoingLinksView
-        links={[link("alpha"), link("beta")]}
-        unlinkedMentions={emptyUnlinked}
-        onOpenLink={vi.fn()}
-        onOpenMatch={vi.fn()}
-        onLinkMatch={async () => false}
-      />,
-    );
+    renderView([link("alpha"), link("beta")]);
 
     expect(
       screen.queryByRole("textbox", { name: "Filter outgoing links" }),
@@ -61,5 +87,85 @@ describe("OutgoingLinksView", () => {
       screen.queryByRole("textbox", { name: "Filter outgoing links" }),
     ).not.toBeInTheDocument();
     expect(screen.getByText("beta")).toBeInTheDocument();
+  });
+
+  it("shows the title and total link count in the header", () => {
+    renderView([link("alpha"), link("beta")]);
+    expect(screen.getByText("Outgoing links")).toBeInTheDocument();
+    expect(screen.getByTestId("outgoing-links-count")).toHaveTextContent("2");
+  });
+
+  it("renders an unresolved link as a real button that reports the entry", () => {
+    const onOpenLink = vi.fn();
+    const ghost = link("Ghost", { resolvedPath: null, subtext: "Ghost" });
+    renderView([ghost], emptyUnlinked, { onOpenLink });
+
+    expect(screen.getByText("Not created yet")).toBeInTheDocument();
+    const button = screen.getByRole("button", {
+      name: /Ghost.*not created yet/i,
+    });
+    fireEvent.click(button);
+    expect(onOpenLink).toHaveBeenCalledWith(ghost);
+  });
+
+  it("states a missing anchor inline", () => {
+    renderView([
+      link("Target", {
+        subpath: "Gone",
+        subpathKind: "missing",
+        display: "Gone",
+      }),
+    ]);
+    expect(screen.getByText("Heading not found")).toBeInTheDocument();
+  });
+
+  it("shows heading and block kind labels", () => {
+    renderView([
+      link("note", { subpath: "Intro", subpathKind: "heading", display: "Intro" }),
+      link("note", { subpath: "^abc", subpathKind: "block", display: "abc" }),
+    ]);
+    expect(screen.getByText("heading")).toBeInTheDocument();
+    expect(screen.getByText("block")).toBeInTheDocument();
+  });
+
+  it("highlights the matched text inside an unlinked excerpt", () => {
+    renderView([], [match], {});
+    const accent = screen.getByText("alpha");
+    expect(accent.className).toContain("accent");
+    expect(
+      screen.getByRole("button", { name: /The alpha note · line 7/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("renders candidate files as wrapping full-name chips", () => {
+    renderView([], [match], {});
+    expect(
+      screen.getByRole("button", { name: "Create link to one/alpha.md" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Create link to two/beta.md" }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("outgoing-match-chips").className).toContain(
+      "flex-wrap",
+    );
+  });
+
+  it("filters unlinked mentions by candidate file path", async () => {
+    renderView([], [match], {});
+    fireEvent.click(
+      screen.getByRole("button", { name: "Toggle outgoing links filter" }),
+    );
+    const filterInput = await screen.findByRole("textbox", {
+      name: "Filter outgoing links",
+    });
+    fireEvent.change(filterInput, { target: { value: "no-such-mention" } });
+    expect(
+      screen.queryByRole("button", { name: "Create link to one/alpha.md" }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.change(filterInput, { target: { value: "two/beta" } });
+    expect(
+      screen.getByRole("button", { name: "Create link to two/beta.md" }),
+    ).toBeInTheDocument();
   });
 });

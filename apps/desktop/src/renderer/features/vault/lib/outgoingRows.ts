@@ -1,4 +1,8 @@
+import { dirname } from "@workspace/utils";
 import type { OutgoingLinkEntry, OutgoingUnlinkedMatch } from "../types";
+
+/** Link ordering inside the Links section. */
+export type OutgoingSort = "first" | "name";
 
 export interface OutgoingSectionRow {
   kind: "section";
@@ -11,6 +15,14 @@ export interface OutgoingSectionRow {
 export interface OutgoingLinkRow {
   kind: "link";
   entry: OutgoingLinkEntry;
+  /** Quiet type label for anchored links; plain links carry none. */
+  kindLabel: "heading" | "block" | null;
+  /** Folder context, present only when another row shares this display text. */
+  folderSubtext: string | null;
+  /** The target exists but the anchor does not. */
+  missingAnchor: boolean;
+  /** The target note does not exist yet. */
+  unresolved: boolean;
 }
 
 export interface OutgoingMatchRow {
@@ -34,6 +46,7 @@ interface BuildOutgoingRowsArgs {
   links: OutgoingLinkEntry[];
   unlinked: OutgoingUnlinkedMatch[];
   filter?: string;
+  sort?: OutgoingSort;
   linksCollapsed: boolean;
   unlinkedCollapsed: boolean;
 }
@@ -56,6 +69,40 @@ function unlinkedMatches(match: OutgoingUnlinkedMatch, query: string): boolean {
   );
 }
 
+/** Folder context for a row: the resolved target's folder, else the raw
+ *  spelling the backend recorded for anchored rows. */
+function folderContext(entry: OutgoingLinkEntry): string | null {
+  if (entry.resolvedPath) {
+    const folder = dirname(entry.resolvedPath);
+    if (folder && folder !== ".") return folder;
+  }
+  return entry.subtext ?? null;
+}
+
+function kindLabelOf(
+  entry: OutgoingLinkEntry,
+): OutgoingLinkRow["kindLabel"] {
+  if (entry.subpathKind === "heading") return "heading";
+  if (entry.subpathKind === "block") return "block";
+  return null;
+}
+
+/** Split an excerpt around its matched text so the row can accent it. */
+export function highlightSegments(
+  text: string,
+  matchText: string,
+): Array<{ text: string; match: boolean }> {
+  if (!matchText) return [{ text, match: false }];
+  const at = text.toLowerCase().indexOf(matchText.toLowerCase());
+  if (at < 0) return [{ text, match: false }];
+  const segments: Array<{ text: string; match: boolean }> = [];
+  if (at > 0) segments.push({ text: text.slice(0, at), match: false });
+  segments.push({ text: text.slice(at, at + matchText.length), match: true });
+  const rest = text.slice(at + matchText.length);
+  if (rest) segments.push({ text: rest, match: false });
+  return segments;
+}
+
 /**
  * Row model for the outgoing panel: both section headers stay visible
  * (Obsidian keeps them even when empty), counts hide while a section is
@@ -65,6 +112,7 @@ export function buildOutgoingRows({
   links,
   unlinked,
   filter = "",
+  sort = "first",
   linksCollapsed,
   unlinkedCollapsed,
 }: BuildOutgoingRowsArgs): OutgoingRow[] {
@@ -75,24 +123,53 @@ export function buildOutgoingRows({
   const visibleUnlinked = query
     ? unlinked.filter((match) => unlinkedMatches(match, query))
     : unlinked;
+
+  // Disambiguation uses every link, not the filtered subset, so a folder
+  // subtext stays put while the filter changes.
+  const displayCounts = new Map<string, number>();
+  for (const entry of links) {
+    displayCounts.set(entry.display, (displayCounts.get(entry.display) ?? 0) + 1);
+  }
+
+  const orderedLinks =
+    sort === "name"
+      ? [...visibleLinks].sort(
+          (a, b) =>
+            a.display.localeCompare(b.display) ||
+            a.rawTarget.localeCompare(b.rawTarget),
+        )
+      : visibleLinks;
+
   const rows: OutgoingRow[] = [];
 
   rows.push({
     kind: "section",
     id: "links",
     label: "Links",
-    count: linksCollapsed ? null : visibleLinks.length,
+    count: linksCollapsed ? null : orderedLinks.length,
     collapsed: linksCollapsed,
   });
   if (!linksCollapsed) {
-    if (visibleLinks.length === 0) {
+    if (orderedLinks.length === 0) {
       rows.push({
         kind: "empty",
         id: "links",
         message: query ? "No matching links." : "No outgoing links.",
       });
     } else {
-      for (const entry of visibleLinks) rows.push({ kind: "link", entry });
+      for (const entry of orderedLinks) {
+        rows.push({
+          kind: "link",
+          entry,
+          kindLabel: kindLabelOf(entry),
+          folderSubtext:
+            (displayCounts.get(entry.display) ?? 0) > 1
+              ? folderContext(entry)
+              : null,
+          missingAnchor: entry.subpathKind === "missing",
+          unresolved: entry.resolvedPath === null,
+        });
+      }
     }
   }
 
