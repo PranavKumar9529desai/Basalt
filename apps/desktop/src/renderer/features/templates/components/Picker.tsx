@@ -3,21 +3,25 @@ import {
   PaletteShell,
   PaletteShellFooter,
   PaletteShellHeader,
+  PaletteVirtualList,
+  usePaletteController,
 } from "@workspace/ui/components/palette-shell";
 import { Button } from "@workspace/ui/components/ui/button";
 import { basenameWithoutMd } from "@workspace/ui";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 
 import { insertTemplate } from "../lib/commands";
 import { filterTemplates, useTemplatePickerStore } from "../store";
 
 import { useShallow } from "zustand/react/shallow";
 function TemplateRow({
+  id,
   name,
   query,
   isSelected,
   onClick,
 }: {
+  id: string;
   name: string;
   query: string;
   isSelected: boolean;
@@ -26,6 +30,7 @@ function TemplateRow({
   const displayName = basenameWithoutMd(name);
   return (
     <Button
+      id={id}
       // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- row is a Button for styling; the listbox owns focus
       role="option"
       aria-selected={isSelected}
@@ -52,69 +57,43 @@ function TemplateRow({
  * the active editor.
  */
 export function TemplatePicker() {
-  const {
-    isOpen,
-    templates,
-    query,
-    selectedIndex,
-    isLoading,
-    error,
-    close,
-    setQuery,
-    selectNext,
-    selectPrev,
-  } = useTemplatePickerStore(
-    useShallow((s) => ({
-      isOpen: s.isOpen,
-      templates: s.templates,
-      query: s.query,
-      selectedIndex: s.selectedIndex,
-      isLoading: s.isLoading,
-      error: s.error,
-      close: s.close,
-      setQuery: s.setQuery,
-      selectNext: s.selectNext,
-      selectPrev: s.selectPrev,
-    })),
-  );
+  const { isOpen, templates, isLoading, error, close } =
+    useTemplatePickerStore(
+      useShallow((s) => ({
+        isOpen: s.isOpen,
+        templates: s.templates,
+        isLoading: s.isLoading,
+        error: s.error,
+        close: s.close,
+      })),
+    );
 
   const inputRef = useRef<HTMLInputElement>(null);
-  const resultsRef = useRef<HTMLDivElement>(null);
 
-  const filtered = filterTemplates(templates, query);
+  const getItems = useCallback(
+    (query: string) => filterTemplates(templates, query),
+    [templates],
+  );
+  // Confirm semantics: close first, then insert (fire-and-forget).
+  const confirm = useCallback(
+    (name: string) => {
+      close();
+      void insertTemplate(name);
+    },
+    [close],
+  );
+  const controller = usePaletteController({
+    open: isOpen,
+    getItems,
+    onSelect: confirm,
+    onClose: close,
+  });
+  const items = useMemo(() => [...controller.items], [controller.items]);
 
   // Focus input when modal opens.
   useEffect(() => {
     if (isOpen) inputRef.current?.focus();
   }, [isOpen]);
-
-  // Keep the selected row visible without stealing focus from the input.
-  useEffect(() => {
-    const el = resultsRef.current?.querySelector('[aria-selected="true"]');
-    el?.scrollIntoView({ block: "nearest" });
-  }, [selectedIndex, filtered.length, isOpen]);
-
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.key === "ArrowDown") {
-        e.preventDefault();
-        selectNext();
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        selectPrev();
-      } else if (e.key === "Enter") {
-        e.preventDefault();
-        const name = filtered[selectedIndex];
-        if (name) {
-          close();
-          void insertTemplate(name);
-        }
-      } else if (e.key === "Escape") {
-        close();
-      }
-    },
-    [filtered, selectedIndex, close, selectNext, selectPrev],
-  );
 
   return (
     <PaletteShell
@@ -126,53 +105,60 @@ export function TemplatePicker() {
     >
       <PaletteShellHeader
         inputRef={inputRef}
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={handleKeyDown}
+        value={controller.query}
+        onChange={(e) => controller.setQuery(e.target.value)}
+        onKeyDown={controller.onKeyDown}
         placeholder="Insert template…"
         isLoading={isLoading}
         inputProps={{
           role: "combobox",
-          "aria-expanded": filtered.length > 0,
+          "aria-expanded": controller.items.length > 0,
           "aria-controls": "template-picker-results",
-          "aria-activedescendant": filtered[selectedIndex]
-            ? `template-${selectedIndex}`
+          "aria-activedescendant": controller.items[controller.selectedIndex]
+            ? `template-picker-results-item-${controller.selectedIndex}`
             : undefined,
           "aria-autocomplete": "list",
         }}
       />
-      <div
-        ref={resultsRef}
-        id="template-picker-results"
-        // Virtualized rows require an ARIA listbox container rather than native select.
-        // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized rows need a listbox container; no native equivalent scales
-        role="listbox"
-        aria-label="Templates"
-        className="max-h-[320px] overflow-y-auto px-2"
-      >
-        {error ? (
-          <p className="px-4 py-3 sat-type-body text-[var(--sat-state-danger)]">
-            {error}
-          </p>
-        ) : filtered.length === 0 && !isLoading ? (
-          <p className="px-4 py-3 sat-type-body text-[var(--sat-text-muted)]">
-            No templates yet — add Markdown files to your template folder
-          </p>
-        ) : (
-          filtered.map((name, i) => (
+      {!error && !isLoading && controller.items.length > 0 ? (
+        <PaletteVirtualList
+          items={items}
+          selectedIndex={controller.selectedIndex}
+          getItemKey={(name) => name}
+          onSelect={controller.onSelectItem}
+          id="template-picker-results"
+          ariaLabel="Templates"
+          maxHeight={320}
+          renderItem={(name, isSelected, optionId, onSelect) => (
             <TemplateRow
-              key={name}
+              id={optionId}
               name={name}
-              isSelected={i === selectedIndex}
-              query={query}
-              onClick={() => {
-                close();
-                void insertTemplate(name);
-              }}
+              query={controller.query}
+              isSelected={isSelected}
+              onClick={onSelect}
             />
-          ))
-        )}
-      </div>
+          )}
+        />
+      ) : (
+        <div
+          id="template-picker-results"
+          // Virtualized rows require an ARIA listbox container rather than native select.
+          // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized rows need a listbox container; no native equivalent scales
+          role="listbox"
+          aria-label="Templates"
+          className="max-h-[320px] overflow-y-auto px-2"
+        >
+          {error ? (
+            <p className="px-4 py-3 sat-type-body text-[var(--sat-state-danger)]">
+              {error}
+            </p>
+          ) : isLoading ? null : (
+            <p className="px-4 py-3 sat-type-body text-[var(--sat-text-muted)]">
+              No templates yet — add Markdown files to your template folder
+            </p>
+          )}
+        </div>
+      )}
 
       <PaletteShellFooter />
     </PaletteShell>

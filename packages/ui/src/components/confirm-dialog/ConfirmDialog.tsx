@@ -1,6 +1,11 @@
-import { Button } from "../ui/button";
-import { Dialog, DialogFooter } from "../ui/dialog";
-import { DialogFrame } from "../ui/dialog-frame";
+import {
+  AlertDialog,
+  AlertDialogBackdrop,
+  AlertDialogClose,
+  AlertDialogContent,
+  AlertDialogTitle,
+  AlertDialogDescription,
+} from "../ui/alert-dialog";
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -11,8 +16,7 @@ export interface ConfirmDialogProps {
   confirmText?: string;
   cancelLabel?: string;
   variant?: "default" | "destructive";
-  onConfirm: () => void | Promise<void>;
-  isLoading?: boolean;
+  onConfirm: () => void | Promise<any>;
 }
 
 export function ConfirmDialog({
@@ -25,33 +29,24 @@ export function ConfirmDialog({
   cancelLabel = "Cancel",
   variant = "default",
   onConfirm,
-  isLoading,
 }: ConfirmDialogProps) {
+  const agentConfirm = confirmText ?? (variant === "destructive" ? description : undefined);
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogFrame title={title} description={description}>
-        <DialogFooter className="mt-4">
-          <Button
-            variant="ghost"
-            onClick={() => onOpenChange(false)}
-            disabled={isLoading}
-          >
-            {cancelLabel}
-          </Button>
-          <Button
-            variant={
-              variant === "destructive" ? "destructive" : "default"
-            }
-            onClick={onConfirm}
-            disabled={isLoading}
-            data-agent-confirm={
-              confirmText ?? (variant === "destructive" ? description : undefined)
-            }
-          >
-            {isLoading ? "Loading…" : confirmLabel}
-          </Button>
-        </DialogFooter>
-      </DialogFrame>
-    </Dialog>
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogBackdrop />
+      <AlertDialogContent>
+        <AlertDialogTitle>{title}</AlertDialogTitle>
+        <AlertDialogDescription>{description}</AlertDialogDescription>
+        <AlertDialogClose>{cancelLabel}</AlertDialogClose>
+        <AlertDialogClose
+          value="confirm"
+          data-agent-confirm={agentConfirm !== undefined ? agentConfirm : undefined}
+          action={onConfirm}
+        >
+          {confirmLabel}
+        </AlertDialogClose>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

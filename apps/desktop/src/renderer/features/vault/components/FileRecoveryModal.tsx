@@ -193,7 +193,6 @@ export function FileRecoveryModal({
               ? `Recreates "${selectedName}"`
               : `Replaces "${selectedName}" with this earlier version`
           }
-          isLoading={isRestoring}
           onConfirm={async () => {
             const ok = await restoreSelected();
             setConfirmRestore(false);

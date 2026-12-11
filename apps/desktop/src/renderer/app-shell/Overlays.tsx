@@ -213,7 +213,6 @@ export function Overlays({
     (s) => s.pendingDeletePaths,
   );
   const pendingDeleteName = useVaultExplorerStore((s) => s.pendingDeleteName);
-  const isDeleting = useVaultExplorerStore((s) => s.isDeleting);
   const indexingSettled = useIndexingStore(
     (state) => !state.isIndexing || state.isComplete,
   );
@@ -252,8 +251,7 @@ export function Overlays({
             }
             confirmLabel="Delete"
             variant="destructive"
-            onConfirm={() => void confirmDeleteEntries()}
-            isLoading={isDeleting}
+            onConfirm={confirmDeleteEntries}
           />
         )}
         <CommandPalette />

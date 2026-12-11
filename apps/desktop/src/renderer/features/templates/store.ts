@@ -27,28 +27,21 @@ interface TemplatePickerStore {
   isOpen: boolean;
   /** Template file names from the template folder (sorted, e.g. `meeting.md`). */
   templates: string[];
-  query: string;
-  selectedIndex: number;
   isLoading: boolean;
   error: string | null;
   open: () => void;
   close: () => void;
-  setQuery: (query: string) => void;
-  selectNext: () => void;
-  selectPrev: () => void;
 }
 
 export const useTemplatePickerStore = create<TemplatePickerStore>()(
-  (set, get) => ({
+  (set) => ({
     isOpen: false,
     templates: [],
-    query: "",
-    selectedIndex: 0,
     isLoading: false,
     error: null,
 
     open: () => {
-      set({ isOpen: true, query: "", selectedIndex: 0 });
+      set({ isOpen: true });
       void (async () => {
         set({ isLoading: true, error: null });
         try {
@@ -64,18 +57,6 @@ export const useTemplatePickerStore = create<TemplatePickerStore>()(
       })();
     },
     close: () => set({ isOpen: false }),
-    setQuery: (query) => set({ query, selectedIndex: 0 }),
-    selectNext: () => {
-      const { templates, query, selectedIndex } = get();
-      const count = filterTemplates(templates, query).length;
-      if (count > 0) set({ selectedIndex: (selectedIndex + 1) % count });
-    },
-    selectPrev: () => {
-      const { templates, query, selectedIndex } = get();
-      const count = filterTemplates(templates, query).length;
-      if (count > 0)
-        set({ selectedIndex: (selectedIndex - 1 + count) % count });
-    },
   }),
 );
 
