@@ -42,7 +42,7 @@ export function RecoveryToast({
           type="button"
           onClick={onDismiss}
           aria-label="Dismiss"
-          variant="sat-ghost"
+          variant="ghost"
           size="icon-xs"
           className="shrink-0 text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
         >
@@ -63,7 +63,7 @@ export function RecoveryToast({
         </Button>
       </div>
       <div className="mt-2 flex justify-end">
-        <Button variant="sat-primary" size="sm" onClick={onOpen}>
+        <Button variant="default" size="sm" onClick={onOpen}>
           Open
         </Button>
       </div>
