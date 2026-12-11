@@ -22,6 +22,7 @@ const RECENT_FILES_MAX = 55;
 export interface RecentFilesState {
   paths: string[];
   pushRecent: (path: string) => void;
+  removeRecent: (path: string) => void;
   pruneRecents: (existingPaths: readonly string[]) => void;
   normalizePathsForVault: (vaultPath: string) => void;
   clearRecents: () => void;
@@ -48,39 +49,44 @@ export function pruneRecentPaths(
 
 export const useRecentsStore = create<RecentFilesState>()(
   subscribeWithSelector((set) => ({
-  paths: [],
-  setRecents: (paths) =>
-    set({
-      paths: paths.slice(0, RECENT_FILES_MAX),
-    }),
-  normalizePathsForVault: (vaultPath) =>
-    set((state) => {
-      const paths = state.paths.flatMap((path) => {
-        const migrated = migrateLegacyVaultPath(vaultPath, path);
-        return migrated === null || migrated === "" ? [] : [migrated];
-      });
-      if (
-        paths.length === state.paths.length &&
-        paths.every((path, index) => path === state.paths[index])
-      ) {
-        return state;
-      }
-      return { paths };
-    }),
-  pushRecent: (path) =>
-    set((s) => ({
-      paths: pushRecentPath(s.paths, path),
-    })),
-  pruneRecents: (existingPaths) =>
-    set((s) => {
-      const paths = pruneRecentPaths(s.paths, existingPaths);
-      if (paths.length === s.paths.length) return s;
-      return { paths };
-    }),
-  clearRecents: () =>
-    set((s) => {
-      if (s.paths.length === 0) return s;
-      return { paths: [] };
-    }),
+    paths: [],
+    setRecents: (paths) =>
+      set({
+        paths: paths.slice(0, RECENT_FILES_MAX),
+      }),
+    normalizePathsForVault: (vaultPath) =>
+      set((state) => {
+        const paths = state.paths.flatMap((path) => {
+          const migrated = migrateLegacyVaultPath(vaultPath, path);
+          return migrated === null || migrated === "" ? [] : [migrated];
+        });
+        if (
+          paths.length === state.paths.length &&
+          paths.every((path, index) => path === state.paths[index])
+        ) {
+          return state;
+        }
+        return { paths };
+      }),
+    pushRecent: (path) =>
+      set((s) => ({
+        paths: pushRecentPath(s.paths, path),
+      })),
+    removeRecent: (path) =>
+      set((s) => {
+        if (!s.paths.includes(path)) return s;
+        return { paths: s.paths.filter((recent) => recent !== path) };
+      }),
+    pruneRecents: (existingPaths) =>
+      set((s) => {
+        const paths = pruneRecentPaths(s.paths, existingPaths);
+        if (paths.length === s.paths.length) return s;
+        return { paths };
+      }),
+    clearRecents: () =>
+      set((s) => {
+        if (s.paths.length === 0) return s;
+        return { paths: [] };
+      }),
   })),
 );

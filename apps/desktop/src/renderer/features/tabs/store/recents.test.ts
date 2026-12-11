@@ -13,9 +13,11 @@ describe("pushRecentPath", () => {
   });
 
   it("moves a re-opened duplicate to the front", () => {
-    expect(
-      pushRecentPath(["a.md", "b.md", "c.md"], "b.md"),
-    ).toEqual(["b.md", "a.md", "c.md"]);
+    expect(pushRecentPath(["a.md", "b.md", "c.md"], "b.md")).toEqual([
+      "b.md",
+      "a.md",
+      "c.md",
+    ]);
   });
 
   it("bounds the list at the LRU maximum", () => {
@@ -33,10 +35,7 @@ describe("pushRecentPath", () => {
 describe("pruneRecentPaths", () => {
   it("drops notes that no longer exist", () => {
     expect(
-      pruneRecentPaths(
-        ["a.md", "gone.md", "b.md"],
-        ["a.md", "b.md"],
-      ),
+      pruneRecentPaths(["a.md", "gone.md", "b.md"], ["a.md", "b.md"]),
     ).toEqual(["a.md", "b.md"]);
   });
 
@@ -53,10 +52,7 @@ describe("useRecentsStore", () => {
     useRecentsStore.getState().pushRecent("a.md");
     useRecentsStore.getState().pushRecent("b.md");
 
-    expect(useRecentsStore.getState().paths).toEqual([
-      "b.md",
-      "a.md",
-    ]);
+    expect(useRecentsStore.getState().paths).toEqual(["b.md", "a.md"]);
 
     useRecentsStore.getState().clearRecents();
     expect(useRecentsStore.getState().paths).toEqual([]);
@@ -80,6 +76,25 @@ describe("useRecentsStore", () => {
   });
   it("sets recents directly from snapshot", () => {
     useRecentsStore.getState().setRecents(["snap-1.md", "snap-2.md"]);
-    expect(useRecentsStore.getState().paths).toEqual(["snap-1.md", "snap-2.md"]);
+    expect(useRecentsStore.getState().paths).toEqual([
+      "snap-1.md",
+      "snap-2.md",
+    ]);
+  });
+
+  it("removes a single recent file without disturbing the LRU order", () => {
+    useRecentsStore.setState({ paths: ["c.md", "b.md", "a.md"] });
+
+    useRecentsStore.getState().removeRecent("b.md");
+
+    expect(useRecentsStore.getState().paths).toEqual(["c.md", "a.md"]);
+  });
+
+  it("leaves the list untouched when removing a path that is not recent", () => {
+    useRecentsStore.setState({ paths: ["a.md"] });
+
+    useRecentsStore.getState().removeRecent("missing.md");
+
+    expect(useRecentsStore.getState().paths).toEqual(["a.md"]);
   });
 });

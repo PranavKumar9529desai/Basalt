@@ -18,8 +18,75 @@ describe("<DockRecentFiles />", () => {
     expect(rows[0]).toHaveTextContent("new");
     expect(rows[1]).toHaveTextContent("old");
 
-    fireEvent.click(within(rows[0]).getByRole("button"));
+    fireEvent.click(within(rows[0]).getByRole("button", { name: "new" }));
     expect(onOpenNote).toHaveBeenCalledWith("notes/new.md");
+  });
+
+  it("groups rows by parent folder and counts each section", () => {
+    useRecentsStore.setState({
+      paths: ["notes/a.md", "notes/b.md", "archive/c.md"],
+    });
+
+    render(<DockRecentFiles onOpenNote={vi.fn()} />);
+
+    const notes = screen.getByRole("region", { name: "notes" });
+    expect(within(notes).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(notes).getByText("2")).toBeInTheDocument();
+
+    const archive = screen.getByRole("region", { name: "archive" });
+    expect(within(archive).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(archive).getByText("1")).toBeInTheDocument();
+
+    expect(screen.getByText("3")).toBeInTheDocument();
+  });
+
+  it("labels root-level notes as the vault root section", () => {
+    useRecentsStore.setState({ paths: ["root-note.md", "notes/a.md"] });
+
+    render(<DockRecentFiles onOpenNote={vi.fn()} />);
+
+    const root = screen.getByRole("region", { name: "Vault root" });
+    expect(within(root).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(root).getByText("root-note")).toBeInTheDocument();
+  });
+
+  it("collapses and expands a folder section from its header", () => {
+    useRecentsStore.setState({
+      paths: ["notes/a.md", "archive/c.md"],
+    });
+
+    render(<DockRecentFiles onOpenNote={vi.fn()} />);
+
+    const collapse = screen.getByRole("button", { name: "Collapse notes" });
+    expect(collapse).toHaveAttribute("aria-expanded", "true");
+
+    fireEvent.click(collapse);
+
+    const expand = screen.getByRole("button", { name: "Expand notes" });
+    expect(expand).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("button", { name: "a" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "archive" })).toBeInTheDocument();
+  });
+
+  it("removes a single recent file without opening it", () => {
+    useRecentsStore.setState({
+      paths: ["notes/a.md", "notes/b.md"],
+    });
+    const onOpenNote = vi.fn();
+
+    render(<DockRecentFiles onOpenNote={onOpenNote} />);
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Remove a from recent files",
+      }),
+    );
+
+    expect(useRecentsStore.getState().paths).toEqual(["notes/b.md"]);
+    expect(onOpenNote).not.toHaveBeenCalled();
+    expect(screen.queryByText("a")).not.toBeInTheDocument();
+    const header = screen.getByText("Recent files").parentElement!;
+    expect(within(header).getByText("1")).toBeInTheDocument();
   });
 
   it("clears the list from the header action", () => {
@@ -27,9 +94,7 @@ describe("<DockRecentFiles />", () => {
 
     render(<DockRecentFiles onOpenNote={vi.fn()} />);
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Clear recent files" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Clear recent files" }));
     expect(useRecentsStore.getState().paths).toEqual([]);
   });
 

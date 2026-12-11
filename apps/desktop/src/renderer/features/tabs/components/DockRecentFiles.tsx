@@ -1,32 +1,75 @@
 import { Icon } from "@workspace/ui/components/icons";
+import { FileIcon } from "@workspace/ui/components/file-tree";
 import { Button } from "@workspace/ui/components/ui/button";
 import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@workspace/ui/components/ui/tooltip";
-import { segmentsOf, stemOf } from "@workspace/ui";
+import { dirname, stemOf } from "@workspace/ui";
+import { cn } from "@workspace/ui/lib/utils";
+import { useMemo, useState } from "react";
 import { useRecentsStore } from "../store/recents";
 
 interface DockRecentFilesProps {
   onOpenNote: (path: string) => void;
 }
 
+interface RecentFolderGroup {
+  folder: string;
+  label: string;
+  paths: string[];
+}
+
+/** Newest-first paths folded into one section per parent folder. */
+function groupPathsByFolder(paths: readonly string[]): RecentFolderGroup[] {
+  const groups = new Map<string, string[]>();
+  for (const path of paths) {
+    const folder = dirname(path);
+    const bucket = groups.get(folder);
+    if (bucket) bucket.push(path);
+    else groups.set(folder, [path]);
+  }
+  return [...groups].map(([folder, groupPaths]) => ({
+    folder,
+    label: folder || "Vault root",
+    paths: groupPaths,
+  }));
+}
+
 /**
- * Recent-files dock list (T4): newest-first from the recents LRU. Rows open
- * the note; the header button clears the list.
+ * Recent-files dock list (T4): newest-first from the recents LRU, grouped by
+ * parent folder. Rows open the note; each row removes itself and the header
+ * button clears the list.
  */
 export function DockRecentFiles({ onOpenNote }: DockRecentFilesProps) {
   const paths = useRecentsStore((s) => s.paths);
   const clearRecents = useRecentsStore((s) => s.clearRecents);
+  const removeRecent = useRecentsStore((s) => s.removeRecent);
+  const [collapsedFolders, setCollapsedFolders] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+
+  const groups = useMemo(() => groupPathsByFolder(paths), [paths]);
+
+  const toggleFolder = (folder: string) => {
+    setCollapsedFolders((previous) => {
+      const next = new Set(previous);
+      if (next.has(folder)) next.delete(folder);
+      else next.add(folder);
+      return next;
+    });
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col text-[var(--sat-text-primary)]">
       <div className="flex items-center justify-between px-2 py-1 border-b border-[var(--sat-layout-border)] text-[var(--sat-text-muted)]">
-        <span className="sat-type-label font-medium uppercase tracking-wider">
-          Recent files
-        </span>
+        <div className="flex min-w-0 items-baseline gap-1.5">
+          <span className="sat-type-label font-medium text-[var(--sat-text-primary)]">
+            Recent files
+          </span>
+          {paths.length > 0 && (
+            <span className="sat-type-micro tabular-nums text-[var(--sat-text-muted)]">
+              {paths.length}
+            </span>
+          )}
+        </div>
         {paths.length > 0 && (
           <ToolbarIconButton
             size="icon"
@@ -54,38 +97,70 @@ export function DockRecentFiles({ onOpenNote }: DockRecentFilesProps) {
             </p>
           </div>
         ) : (
-          <ul className="flex flex-col gap-0.5">
-            {paths.map((path) => {
-              const dir = segmentsOf(path);
-              dir.pop();
+          <div className="flex flex-col gap-1">
+            {groups.map((group) => {
+              const collapsed = collapsedFolders.has(group.folder);
               return (
-                <li key={path}>
-                  <Tooltip>
-                    <TooltipTrigger
-                      render={
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          onClick={() => onOpenNote(path)}
-                          className="w-full justify-start gap-2 px-2 py-1.5 h-auto text-left font-normal"
-                        >
-                          <span className="sat-type-body font-normal truncate">
-                            {stemOf(path)}
-                          </span>
-                          {dir.length > 0 && (
-                            <span className="ml-auto shrink-0 max-w-[45%] truncate sat-type-label text-[var(--sat-text-muted)]">
-                              {dir.join("/")}
-                            </span>
-                          )}
-                        </Button>
-                      }
+                <section
+                  key={group.folder}
+                  aria-label={group.label}
+                  className="flex flex-col gap-0.5"
+                >
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    aria-expanded={!collapsed}
+                    aria-label={`${collapsed ? "Expand" : "Collapse"} ${group.label.toLowerCase()}`}
+                    onClick={() => toggleFolder(group.folder)}
+                    className="h-6 w-full justify-start gap-1 rounded-[var(--sat-radius-sm)] px-1.5 sat-type-label font-medium text-[var(--sat-text-muted)] hover:bg-transparent hover:text-[var(--sat-text-primary)]"
+                  >
+                    <Icon
+                      name="chevron-right"
+                      size={11}
+                      className={cn(
+                        "shrink-0 transition-transform duration-100",
+                        !collapsed && "rotate-90",
+                      )}
                     />
-                    <TooltipContent>{path}</TooltipContent>
-                  </Tooltip>
-                </li>
+                    <span className="min-w-0 truncate">{group.label}</span>
+                    <span className="ml-auto sat-type-micro tabular-nums text-[var(--sat-text-muted)]">
+                      {group.paths.length}
+                    </span>
+                  </Button>
+                  {!collapsed && (
+                    <ul className="flex flex-col gap-0.5 pl-3">
+                      {group.paths.map((path) => (
+                        <li
+                          key={path}
+                          className="group flex items-center rounded-[var(--sat-radius-md)] hover:bg-[var(--sat-surface-3)]"
+                        >
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            onClick={() => onOpenNote(path)}
+                            className="h-6 min-w-0 flex-1 justify-start gap-2 rounded-[var(--sat-radius-md)] px-1.5 sat-type-body font-normal text-[var(--sat-text-primary)] hover:bg-transparent"
+                          >
+                            <FileIcon />
+                            <span className="min-w-0 truncate text-left">
+                              {stemOf(path)}
+                            </span>
+                          </Button>
+                          <ToolbarIconButton
+                            size="icon"
+                            label={`Remove ${stemOf(path)} from recent files`}
+                            onClick={() => removeRecent(path)}
+                            className="mr-1 size-5 shrink-0 opacity-0 focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100"
+                            icon={<Icon name="x" size={12} />}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
               );
             })}
-          </ul>
+          </div>
         )}
       </div>
     </div>
