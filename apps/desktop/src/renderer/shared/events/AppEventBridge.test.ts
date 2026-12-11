@@ -146,6 +146,19 @@ vi.mock("../../features/tags", () => ({
   },
 }));
 
+// vaultOwners deep-imports the defining store module (boot severance);
+// mock that path too or the real store runs against the platform mock.
+vi.mock("../../features/tags/vaultTagsStore", () => ({
+  useVaultTagsStore: {
+    getState: () => ({
+      apply: stores.tags.apply,
+      load: stores.tags.load,
+      loadRecords: stores.tags.loadRecords,
+      reset: stores.tags.reset,
+    }),
+  },
+}));
+
 vi.mock("../stores/backlinksStore", () => ({
   useBacklinksStore: {
     getState: () => ({
