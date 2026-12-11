@@ -77,4 +77,5 @@ function PopupSurface({
   );
 }
 
+// Internal by convention: PopoverContent imports this directly; not a public surface.
 export { PopupSurface };

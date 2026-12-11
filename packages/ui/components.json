@@ -4,7 +4,6 @@
   "rsc": false,
   "tsx": true,
   "tailwind": {
-    "config": "tailwind.config.ts",
     "css": "src/styles/globals.css",
     "baseColor": "neutral",
     "cssVariables": true,
@@ -14,6 +13,5 @@
     "components": "@workspace/ui/components",
     "utils": "@workspace/ui/lib/utils",
     "lib": "@workspace/ui/lib"
-  },
-  "iconLibrary": "tabler"
+  }
 }

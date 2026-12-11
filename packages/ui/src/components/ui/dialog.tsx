@@ -6,7 +6,6 @@ import {
   DialogContent as DialogContentPrimitive,
   DialogDescription as DialogDescriptionPrimitive,
   DialogTitle as DialogTitlePrimitive,
-  DialogTrigger as DialogTriggerPrimitive,
   createDialogController,
   type DialogController,
 } from "@ui-sdk/react/dialog";
@@ -68,26 +67,6 @@ function Dialog({
   );
 }
 
-interface DialogTriggerStateProps {
-  open: boolean;
-  disabled: boolean;
-}
-
-export interface DialogTriggerProps
-  extends Omit<
-    React.ButtonHTMLAttributes<HTMLButtonElement>,
-    "value" | "defaultValue" | "onChange"
-  > {
-  focusableWhenDisabled?: boolean;
-  render?: PartRender<DialogTriggerStateProps>;
-  children?: React.ReactNode;
-}
-
-function DialogTrigger({ ...props }: DialogTriggerProps) {
-  return (
-    <DialogTriggerPrimitive data-slot="dialog-trigger" {...props} />
-  );
-}
 
 interface DialogCloseStateProps {
   pending: boolean;
@@ -269,6 +248,5 @@ export {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
   createDialogController,
 };

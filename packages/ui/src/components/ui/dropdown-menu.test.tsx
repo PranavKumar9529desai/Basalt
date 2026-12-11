@@ -10,13 +10,15 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
   createMenuController,
 } from "./dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip";
+import {
+  MenuSubAdapter as DropdownMenuSub,
+  MenuSubContentAdapter as DropdownMenuSubContent,
+  MenuSubTriggerAdapter as DropdownMenuSubTrigger,
+} from "./menu-shared";
 
 HTMLElement.prototype.showPopover = function () {};
 HTMLElement.prototype.hidePopover = function () {};
@@ -359,8 +361,8 @@ describe("DropdownMenu", () => {
         <DropdownMenuContent>
           <DropdownMenuItem>Undo</DropdownMenuItem>
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger>Find</DropdownMenuSubTrigger>
-            <DropdownMenuSubContent>
+            <DropdownMenuSubTrigger slot="dropdown-menu-sub-trigger">Find</DropdownMenuSubTrigger>
+            <DropdownMenuSubContent slot="dropdown-menu-sub-content" surface="dropdown">
               <DropdownMenuItem>Find next</DropdownMenuItem>
             </DropdownMenuSubContent>
           </DropdownMenuSub>

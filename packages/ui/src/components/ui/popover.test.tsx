@@ -1,10 +1,10 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
+import { PopoverTitle } from "@ui-sdk/react/popover";
 import { describe, expect, it, vi } from "vitest";
 import {
   Popover,
   PopoverContent,
-  PopoverTitle,
   PopoverTrigger,
   createPopoverController,
 } from "./popover";

@@ -396,4 +396,4 @@ function Calendar({
   );
 }
 
-export { Calendar, CalendarDayButton, createCalendarController };
+export { Calendar, createCalendarController };

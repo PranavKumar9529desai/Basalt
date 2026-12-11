@@ -2,7 +2,6 @@ import {
   Tabs as TabsPrimitive,
   TabsIndicator as TabsIndicatorPrimitive,
   TabsList as TabsListPrimitive,
-  TabsPanel as TabsPanelPrimitive,
   TabsTab as TabsTabPrimitive,
   createTabsController,
   type TabsController,
@@ -170,42 +169,11 @@ function TabsTrigger({ className, render, ...props }: TabsTriggerProps) {
   );
 }
 
-export interface TabsContentStateProps {
-  selected: boolean;
-}
-
-export interface TabsContentProps
-  extends Omit<React.HTMLAttributes<HTMLDivElement>, "onChange"> {
-  value: string;
-  keepMounted?: boolean;
-  render?: PartRender<TabsContentStateProps>;
-  children?: React.ReactNode;
-}
-
-function TabsContent({
-  className,
-  value,
-  keepMounted,
-  render,
-  ...props
-}: TabsContentProps) {
-  return (
-    <TabsPanelPrimitive
-      value={value}
-      keepMounted={keepMounted}
-      render={render}
-      className={cn("flex-1 sat-type-body outline-hidden", className)}
-      {...props}
-    />
-  );
-}
 
 export {
   Tabs,
   TabsIndicator,
   TabsList,
   TabsTrigger,
-  TabsContent,
-  tabsListVariants,
   createTabsController,
 };

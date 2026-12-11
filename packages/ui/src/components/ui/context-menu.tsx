@@ -9,30 +9,20 @@ import type { PartRender } from "./popup-placement";
 import {
   MenuCheckboxItemAdapter,
   MenuContentAdapter,
-  MenuGroupAdapter,
   MenuItemAdapter,
-  MenuLabelAdapter,
-  MenuRadioGroupAdapter,
-  MenuRadioItemAdapter,
   MenuRootAdapter,
   MenuSeparatorAdapter,
-  MenuShortcutAdapter,
   MenuSubAdapter,
   MenuSubContentAdapter,
   MenuSubTriggerAdapter,
   type MenuCheckboxItemAdapterProps,
   type MenuContentAdapterProps,
-  type MenuGroupAdapterProps,
   type MenuItemAdapterProps,
-  type MenuLabelAdapterProps,
   type MenuOpenChangeDetails,
-  type MenuRadioGroupAdapterProps,
-  type MenuRadioItemAdapterProps,
   type MenuSeparatorAdapterProps,
-  type MenuShortcutAdapterProps,
   type MenuSubAdapterProps,
   type MenuSubTriggerAdapterProps,
-} from "./dropdown-menu";
+} from "./menu-shared";
 
 interface ContextMenuProps {
   open?: boolean;
@@ -101,37 +91,11 @@ function ContextMenuCheckboxItem(props: ContextMenuCheckboxItemProps) {
   );
 }
 
-interface ContextMenuRadioItemProps
-  extends Omit<MenuRadioItemAdapterProps, "slot"> {}
-
-function ContextMenuRadioItem(props: ContextMenuRadioItemProps) {
-  return <MenuRadioItemAdapter slot="context-menu-radio-item" {...props} />;
-}
-
-interface ContextMenuLabelProps extends Omit<MenuLabelAdapterProps, "slot"> {}
-
-function ContextMenuLabel(props: ContextMenuLabelProps) {
-  return <MenuLabelAdapter slot="context-menu-label" {...props} />;
-}
-
 interface ContextMenuSeparatorProps
   extends Omit<MenuSeparatorAdapterProps, "slot"> {}
 
 function ContextMenuSeparator(props: ContextMenuSeparatorProps) {
   return <MenuSeparatorAdapter slot="context-menu-separator" {...props} />;
-}
-
-interface ContextMenuShortcutProps
-  extends Omit<MenuShortcutAdapterProps, "slot"> {}
-
-function ContextMenuShortcut(props: ContextMenuShortcutProps) {
-  return <MenuShortcutAdapter slot="context-menu-shortcut" {...props} />;
-}
-
-interface ContextMenuGroupProps extends Omit<MenuGroupAdapterProps, "slot"> {}
-
-function ContextMenuGroup(props: ContextMenuGroupProps) {
-  return <MenuGroupAdapter slot="context-menu-group" {...props} />;
 }
 
 function ContextMenuSub(props: MenuSubAdapterProps) {
@@ -164,29 +128,15 @@ function ContextMenuSubTrigger(props: ContextMenuSubTriggerProps) {
   );
 }
 
-interface ContextMenuRadioGroupProps
-  extends Omit<MenuRadioGroupAdapterProps, "slot"> {}
-
-function ContextMenuRadioGroup(props: ContextMenuRadioGroupProps) {
-  return (
-    <MenuRadioGroupAdapter slot="context-menu-radio-group" {...props} />
-  );
-}
-
 export {
   ContextMenu,
   ContextMenuTrigger,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuCheckboxItem,
-  ContextMenuRadioItem,
-  ContextMenuLabel,
   ContextMenuSeparator,
-  ContextMenuShortcut,
-  ContextMenuGroup,
   ContextMenuSub,
   ContextMenuSubContent,
   ContextMenuSubTrigger,
-  ContextMenuRadioGroup,
   createMenuController,
 };

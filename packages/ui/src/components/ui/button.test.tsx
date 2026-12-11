@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { createRef, type ButtonHTMLAttributes, type MouseEvent } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { Button, UnstyledButton, buttonVariants } from "./button";
+import { Button, UnstyledButton } from "./button";
 
 describe("Button", () => {
   it("renders the default variant contract", () => {
@@ -33,15 +33,22 @@ describe("Button", () => {
   });
 
   it("no longer exposes the legacy sat/link variants", () => {
-    const unregistered = buttonVariants({ variant: "__unregistered__" as never });
+    const classesFor = (variant: string) => {
+      const { container, unmount } = render(
+        <Button variant={variant as never}>Probe</Button>,
+      );
+      const className = container.querySelector("button")?.className;
+      unmount();
+      return className;
+    };
+    const unregistered = classesFor("__unregistered__");
     for (const variant of [
       "sat-primary",
       "sat-ghost",
       "sat-destructive",
       "link",
     ]) {
-      // @ts-expect-error legacy variant was deleted from the Button contract
-      expect(buttonVariants({ variant })).toBe(unregistered);
+      expect(classesFor(variant)).toBe(unregistered);
     }
   });
 

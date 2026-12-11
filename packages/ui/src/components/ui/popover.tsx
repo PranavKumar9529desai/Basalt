@@ -1,12 +1,9 @@
 import {
   Popover as PopoverPrimitive,
-  PopoverDescription as PopoverDescriptionPrimitive,
-  PopoverTitle as PopoverTitlePrimitive,
   PopoverTrigger as PopoverTriggerPrimitive,
   createPopoverController,
   type PopoverController,
 } from "@ui-sdk/react/popover";
-import { cn } from "@workspace/ui/lib/utils";
 import type * as React from "react";
 import type {
   OpenChangeDetails,
@@ -109,54 +106,9 @@ function PopoverContent({
   );
 }
 
-function PopoverHeader({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="popover-header"
-      className={cn("flex flex-col gap-0.5 sat-type-body", className)}
-      {...props}
-    />
-  );
-}
-
-export interface PopoverTitleProps
-  extends Omit<React.HTMLAttributes<HTMLHeadingElement>, "children"> {
-  render?: PartRender<Record<string, never>>;
-  children?: React.ReactNode;
-}
-
-function PopoverTitle({ className, ...props }: PopoverTitleProps) {
-  return (
-    <PopoverTitlePrimitive
-      data-slot="popover-title"
-      className={cn("font-medium", className)}
-      {...props}
-    />
-  );
-}
-
-export interface PopoverDescriptionProps
-  extends Omit<React.HTMLAttributes<HTMLParagraphElement>, "children"> {
-  render?: PartRender<Record<string, never>>;
-  children?: React.ReactNode;
-}
-
-function PopoverDescription({ className, ...props }: PopoverDescriptionProps) {
-  return (
-    <PopoverDescriptionPrimitive
-      data-slot="popover-description"
-      className={cn("text-[var(--sat-text-muted)]", className)}
-      {...props}
-    />
-  );
-}
-
 export {
   Popover,
   PopoverContent,
-  PopoverDescription,
-  PopoverHeader,
-  PopoverTitle,
   PopoverTrigger,
   createPopoverController,
 };

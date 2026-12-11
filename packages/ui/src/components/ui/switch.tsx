@@ -92,4 +92,4 @@ const Switch = {
   Thumb: SwitchThumb,
 };
 
-export { Switch, SwitchRoot, SwitchThumb, createSwitchController };
+export { Switch, createSwitchController };

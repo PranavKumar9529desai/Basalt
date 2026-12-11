@@ -114,4 +114,4 @@ const Checkbox = {
   Indicator: CheckboxIndicator,
 };
 
-export { Checkbox, CheckboxRoot, CheckboxIndicator, createCheckboxController };
+export { Checkbox, createCheckboxController };

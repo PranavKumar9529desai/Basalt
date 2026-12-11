@@ -108,4 +108,4 @@ function ScrollBar({
   );
 }
 
-export { ScrollArea, ScrollBar, createScrollAreaController };
+export { ScrollArea, createScrollAreaController };

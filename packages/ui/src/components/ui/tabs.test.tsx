@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
+import { TabsPanel as TabsContent } from "@ui-sdk/react/tabs";
 import { describe, expect, it, vi } from "vitest";
 import {
   Tabs,
-  TabsContent,
   TabsIndicator,
   TabsList,
   TabsTrigger,

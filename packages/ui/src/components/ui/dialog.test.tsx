@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
+import { DialogTrigger } from "@ui-sdk/react/dialog";
 import { describe, expect, it, vi } from "vitest";
 import {
   Dialog,
@@ -7,7 +8,6 @@ import {
   DialogDescription,
   DialogFooter,
   DialogTitle,
-  DialogTrigger,
   createDialogController,
 } from "./dialog";
 import { DialogFrame } from "./dialog-frame";
