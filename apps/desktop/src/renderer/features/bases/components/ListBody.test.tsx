@@ -578,7 +578,7 @@ describe("ListBody", () => {
     const editor = mockEditor(rows);
     const apply = editor.apply;
 
-    const { container } = render(
+    render(
       <ListBody
         rows={rows}
         columns={columns}
@@ -590,11 +590,12 @@ describe("ListBody", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Edit Tags" })[0]!);
     expect(onOpenRow).not.toHaveBeenCalled();
 
-    const input = screen.getByLabelText("Add to Tags") as HTMLInputElement;
-    const listId = input.getAttribute("list");
+    const input = screen.getByRole("combobox", { name: "Add to Tags" }) as HTMLInputElement;
+    const listId = input.getAttribute("aria-controls");
     expect(listId).toBeTruthy();
-    const suggestions = [...container.querySelectorAll(`datalist#${listId} option`)].map(
-      (option) => option.getAttribute("value"),
+    const listbox = document.getElementById(listId!);
+    const suggestions = [...(listbox?.querySelectorAll('[role="option"]') ?? [])].map(
+      (option) => option.textContent?.trim(),
     );
     expect(suggestions).toEqual(["home"]);
 
