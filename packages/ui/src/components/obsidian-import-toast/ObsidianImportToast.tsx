@@ -85,10 +85,10 @@ export function ObsidianImportToast({
       ) : null}
 
       <div className="mt-3 flex justify-end gap-2">
-        <Button type="button" variant="sat-ghost" size="sm" disabled={busy} onClick={onNotNow}>
+        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={onNotNow}>
           Not now
         </Button>
-        <Button type="button" variant="sat-primary" size="sm" disabled={busy} onClick={onApply}>
+        <Button type="button" variant="default" size="sm" disabled={busy} onClick={onApply}>
           {busy ? "Applying…" : "Apply settings"}
         </Button>
       </div>

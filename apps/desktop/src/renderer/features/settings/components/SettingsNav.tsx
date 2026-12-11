@@ -91,7 +91,7 @@ export function SettingsNav() {
                       <Button
                         key={section.id}
                         type="button"
-                        variant="sat-ghost"
+                        variant="ghost"
                         size="xs"
                         onClick={() => setActiveSection(section.id)}
                         aria-current={active ? "true" : undefined}

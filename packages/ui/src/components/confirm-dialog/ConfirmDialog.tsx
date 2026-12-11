@@ -32,7 +32,7 @@ export function ConfirmDialog({
       <DialogFrame title={title} description={description}>
         <DialogFooter className="mt-4">
           <Button
-            variant="sat-ghost"
+            variant="ghost"
             onClick={() => onOpenChange(false)}
             disabled={isLoading}
           >
@@ -40,7 +40,7 @@ export function ConfirmDialog({
           </Button>
           <Button
             variant={
-              variant === "destructive" ? "sat-destructive" : "sat-primary"
+              variant === "destructive" ? "destructive" : "default"
             }
             onClick={onConfirm}
             disabled={isLoading}

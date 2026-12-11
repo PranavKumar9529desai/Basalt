@@ -157,7 +157,7 @@ export function FilePicker({
             <Button
               key={kind}
               type="button"
-              variant={source.kind === kind ? "sat-primary" : "ghost"}
+              variant={source.kind === kind ? "default" : "ghost"}
               size="sm"
               aria-pressed={source.kind === kind}
               className="h-6 rounded px-2 py-0.5 sat-type-compact capitalize"

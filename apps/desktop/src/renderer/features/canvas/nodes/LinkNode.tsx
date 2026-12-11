@@ -135,7 +135,7 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
                   render={
                     <Button
                       type="button"
-                      variant="sat-ghost"
+                      variant="ghost"
                       size="icon-xs"
                       onClick={() =>
                         commitUrl(inputRef.current?.value ?? inputUrl)
@@ -156,7 +156,7 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
                     render={
                       <Button
                         type="button"
-                        variant="sat-ghost"
+                        variant="ghost"
                         size="icon-xs"
                         onClick={startEditing}
                         className="hover:bg-[var(--sat-surface-3)]"
@@ -173,7 +173,7 @@ function LinkNodeInner({ id, data, selected }: NodeProps<CanvasXYNode>) {
                     render={
                       <Button
                         type="button"
-                        variant="sat-ghost"
+                        variant="ghost"
                         size="icon-xs"
                         onClick={handleOpen}
                         className="hover:bg-[var(--sat-surface-3)]"

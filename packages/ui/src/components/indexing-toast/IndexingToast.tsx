@@ -54,7 +54,7 @@ export function IndexingToast({
             type="button"
             onClick={onDismiss}
             aria-label="Dismiss"
-            variant="sat-ghost"
+            variant="ghost"
             size="icon-xs"
             className="text-[var(--sat-text-muted)] hover:text-[var(--sat-text-primary)]"
           >
