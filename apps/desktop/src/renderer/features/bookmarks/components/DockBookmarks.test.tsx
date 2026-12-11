@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DockBookmarks } from "./DockBookmarks";
@@ -46,9 +46,7 @@ function renderPanel(items: BookmarkItem[]) {
 }
 
 function headerCount(): HTMLElement {
-  return within(screen.getByText("Bookmarks").parentElement!).getByText(
-    /^\d+$/,
-  );
+  return screen.getByTestId("bookmarks-total-count");
 }
 
 describe("<DockBookmarks />", () => {
