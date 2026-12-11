@@ -80,7 +80,7 @@ export const FrameNode = memo(function FrameNode({
         {onOpenNote && (
           <Button
             type="button"
-            variant="sat-ghost"
+            variant="ghost"
             size="icon-xs"
             aria-label={`Open ${title}`}
             onClick={(e) => {

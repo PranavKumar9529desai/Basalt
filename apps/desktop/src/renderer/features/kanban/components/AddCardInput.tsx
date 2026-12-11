@@ -37,7 +37,7 @@ export function AddCardInput({ onAdd, laneTitle }: AddCardInputProps) {
     return (
       <Button
         type="button"
-        variant="sat-ghost"
+        variant="ghost"
         onClick={() => {
           cancelledRef.current = false;
           setEditing(true);
