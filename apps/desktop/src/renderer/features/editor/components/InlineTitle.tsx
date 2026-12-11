@@ -245,7 +245,7 @@ export function InlineTitle({
         disabled={pending}
         spellCheck={spellcheck}
         aria-label="Note title"
-        className="block w-full bg-transparent py-0 outline-hidden"
+        className="block w-full border-none bg-transparent py-0 outline-hidden"
       />
       {error && (
         <div className="pt-1 sat-type-compact text-[var(--sat-state-danger,var(--sat-accent-primary))]">

@@ -18,6 +18,33 @@ const node: FileNode = {
   depth: 0,
 };
 
+function expectChromeLess(el: HTMLElement) {
+  const tokens = el.className.split(/\s+/);
+  // A zero-width border wins over any adapter border color/width token.
+  const zeroBorder = tokens.some(
+    (token) => token === "border-0" || token === "border-none",
+  );
+  const invalid = el.getAttribute("aria-invalid") !== null;
+  const chrome = tokens.filter((token) => {
+    if (token === "border") return !zeroBorder;
+    if (
+      token.startsWith("border-") &&
+      token !== "border-0" &&
+      token !== "border-none"
+    ) {
+      return !zeroBorder;
+    }
+    if (token.includes("ring-") && !token.endsWith("ring-0")) {
+      // aria-invalid ring tokens never paint on a valid rename input.
+      return !(token.startsWith("aria-invalid:") && !invalid);
+    }
+    if (token.startsWith("shadow-") && token !== "shadow-none") return true;
+    if (token.startsWith("bg-") && token !== "bg-transparent") return true;
+    return false;
+  });
+  expect(chrome).toEqual([]);
+}
+
 describe("InlineEditInput agent snapshot", () => {
   afterEach(() => {
     cleanup();
@@ -60,6 +87,11 @@ describe("InlineEditInput agent snapshot", () => {
     expect(onCommitEdit).toHaveBeenCalledTimes(1);
     expect(onCommitEdit).toHaveBeenCalledWith(node, "b.md");
     expect(onCancelEdit).not.toHaveBeenCalled();
+  });
+
+  it("renders a chrome-less rename input (no border, ring, shadow or fill)", () => {
+    render(<InlineEditInput node={node} onCommitEdit={vi.fn()} />);
+    expectChromeLess(screen.getByLabelText('Rename "a.md"'));
   });
 
   it("Escape cancels and a following blur does not commit", () => {

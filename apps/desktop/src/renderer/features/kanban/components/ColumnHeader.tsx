@@ -82,7 +82,7 @@ export function ColumnHeader({
             }}
             onBlur={(e) => commit(e.currentTarget.value)}
             aria-label={`Rename lane "${lane.title}"`}
-            className="h-7 min-w-0 flex-1 rounded-xs border-transparent bg-[var(--sat-surface-2,#ffffff0d)] px-1 sat-type-body font-medium text-[var(--sat-text-primary)] outline-hidden focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--sat-accent-primary)]"
+            className="h-7 min-w-0 flex-1 rounded-xs border-0 bg-transparent px-1 sat-type-body font-medium text-[var(--sat-text-primary)] outline-hidden focus-visible:ring-0"
           />
           <Button
             type="submit"

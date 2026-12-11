@@ -39,6 +39,33 @@ async function openRename(title: string) {
   fireEvent.click(await screen.findByText("Rename"));
 }
 
+function expectChromeLess(el: HTMLElement) {
+  const tokens = el.className.split(/\s+/);
+  // A zero-width border wins over any adapter border color/width token.
+  const zeroBorder = tokens.some(
+    (token) => token === "border-0" || token === "border-none",
+  );
+  const invalid = el.getAttribute("aria-invalid") !== null;
+  const chrome = tokens.filter((token) => {
+    if (token === "border") return !zeroBorder;
+    if (
+      token.startsWith("border-") &&
+      token !== "border-0" &&
+      token !== "border-none"
+    ) {
+      return !zeroBorder;
+    }
+    if (token.includes("ring-") && !token.endsWith("ring-0")) {
+      // aria-invalid ring tokens never paint on a valid rename input.
+      return !(token.startsWith("aria-invalid:") && !invalid);
+    }
+    if (token.startsWith("shadow-") && token !== "shadow-none") return true;
+    if (token.startsWith("bg-") && token !== "bg-transparent") return true;
+    return false;
+  });
+  expect(chrome).toEqual([]);
+}
+
 describe("BookmarkRename agent snapshot", () => {
   beforeEach(() => {
     useBookmarksStore.setState({
@@ -49,6 +76,19 @@ describe("BookmarkRename agent snapshot", () => {
 
   afterEach(() => {
     cleanup();
+  });
+
+  it("renders chrome-less bookmark rename inputs (no border, ring or fill)", async () => {
+    const { unmount } = render(
+      <BookmarkItemRow item={fileItem} onOpen={vi.fn()} />,
+    );
+    await openRename("Old bookmark");
+    expectChromeLess(screen.getByLabelText('Rename bookmark "Old bookmark"'));
+    unmount();
+
+    render(<BookmarkTree items={[groupItem]} onOpen={vi.fn()} />);
+    await openRename("Work group");
+    expectChromeLess(screen.getByLabelText('Rename group "Work group"'));
   });
 
   it("commits a bookmark rename via agent setValue + press", async () => {

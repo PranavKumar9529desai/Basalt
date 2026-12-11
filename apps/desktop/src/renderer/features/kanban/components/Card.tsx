@@ -115,7 +115,7 @@ export function Card({
               }}
               onBlur={(e) => commit(e.currentTarget.value)}
               aria-label={`Rename card "${cardTitle}"`}
-              className="min-w-0 flex-1 rounded-xs border-transparent bg-[var(--sat-surface-2,#ffffff0d)] px-1 py-0 sat-type-body text-[var(--sat-text-primary)] outline-hidden focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--sat-accent-primary)]"
+              className="min-w-0 flex-1 rounded-xs border-0 bg-transparent px-1 py-0 sat-type-body text-[var(--sat-text-primary)] outline-hidden focus-visible:ring-0"
             />
             <Button
               type="submit"

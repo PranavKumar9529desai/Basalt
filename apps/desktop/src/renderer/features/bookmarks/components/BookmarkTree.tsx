@@ -111,7 +111,7 @@ function BookmarkGroupRow({ group, depth, onOpen }: BookmarkGroupRowProps) {
                   inputRef.current = el;
                   el?.focus();
                 }}
-                className="h-6 sat-type-compact px-1 py-0 bg-[var(--sat-surface-1)] border-[var(--sat-layout-border)]"
+                className="h-6 sat-type-compact px-1 py-0 bg-transparent border-0 focus-visible:ring-0"
               />
               <Button
                 type="submit"

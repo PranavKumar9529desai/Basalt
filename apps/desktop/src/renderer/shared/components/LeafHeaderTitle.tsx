@@ -186,7 +186,7 @@ export function LeafHeaderTitle({
             spellCheck={false}
             aria-label="Note title"
             data-basalt-leaf-title="true"
-            className="h-6 min-w-[120px] max-w-[min(400px,60vw)] bg-[var(--sat-surface-2)] px-2 py-0 text-left sat-type-body font-normal text-[var(--sat-text-primary)] rounded border border-[var(--sat-layout-border)] focus-visible:ring-1 focus-visible:ring-[var(--sat-accent-primary)] shadow-xs"
+            className="h-6 min-w-[120px] max-w-[min(400px,60vw)] bg-transparent px-2 py-0 text-left sat-type-body font-normal text-[var(--sat-text-primary)] rounded border-0 focus-visible:ring-0 shadow-none"
           />
           {error && (
             <div className="pt-0.5 text-center sat-type-compact text-[var(--sat-state-danger,var(--sat-accent-primary))]">

@@ -56,7 +56,7 @@ export function InlineEditInput({
     >
       <Input
         ref={inputRef}
-        className="flex-1 min-w-0 h-[18px] px-1 sat-type-body leading-4 bg-transparent border border-[var(--sat-accent-primary)] rounded-xs text-[var(--sat-text-primary)] outline-hidden focus:outline-hidden focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--sat-accent-primary)] focus-visible:border-[var(--sat-accent-primary)] shadow-none placeholder:text-[var(--sat-text-muted)]"
+        className="flex-1 min-w-0 h-[18px] px-1 sat-type-body leading-4 bg-transparent border-0 rounded-xs text-[var(--sat-text-primary)] outline-hidden focus:outline-hidden focus-visible:ring-0 shadow-none placeholder:text-[var(--sat-text-muted)]"
         aria-label={`Rename "${node.name}"`}
         defaultValue={node.name}
         placeholder={node.isFolder ? "Folder name" : "Note title"}
