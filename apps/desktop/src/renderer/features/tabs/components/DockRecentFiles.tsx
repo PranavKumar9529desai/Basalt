@@ -59,13 +59,16 @@ export function DockRecentFiles({ onOpenNote }: DockRecentFilesProps) {
 
   return (
     <div className="flex h-full min-h-0 flex-col text-[var(--sat-text-primary)]">
-      <div className="flex items-center justify-between px-2 py-1 border-b border-[var(--sat-layout-border)] text-[var(--sat-text-muted)]">
+      <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-[var(--sat-layout-border)] px-2">
         <div className="flex min-w-0 items-baseline gap-1.5">
-          <span className="sat-type-label font-medium text-[var(--sat-text-primary)]">
+          <span className="truncate sat-type-label font-medium text-[var(--sat-text-primary)]">
             Recent files
           </span>
           {paths.length > 0 && (
-            <span className="sat-type-micro tabular-nums text-[var(--sat-text-muted)]">
+            <span
+              data-testid="recents-count"
+              className="shrink-0 sat-type-micro tabular-nums text-[var(--sat-text-muted)]"
+            >
               {paths.length}
             </span>
           )}

@@ -37,7 +37,7 @@ describe("<DockRecentFiles />", () => {
     expect(within(archive).getAllByRole("listitem")).toHaveLength(1);
     expect(within(archive).getByText("1")).toBeInTheDocument();
 
-    expect(screen.getByText("3")).toBeInTheDocument();
+    expect(screen.getByTestId("recents-count")).toHaveTextContent("3");
   });
 
   it("labels root-level notes as the vault root section", () => {
@@ -85,8 +85,7 @@ describe("<DockRecentFiles />", () => {
     expect(useRecentsStore.getState().paths).toEqual(["notes/b.md"]);
     expect(onOpenNote).not.toHaveBeenCalled();
     expect(screen.queryByText("a")).not.toBeInTheDocument();
-    const header = screen.getByText("Recent files").parentElement!;
-    expect(within(header).getByText("1")).toBeInTheDocument();
+    expect(screen.getByTestId("recents-count")).toHaveTextContent("1");
   });
 
   it("clears the list from the header action", () => {
