@@ -8,6 +8,7 @@ import {
   DialogClose,
   DialogContent,
 } from "@workspace/ui/components/ui/dialog";
+import { Label } from "@workspace/ui/components/ui/label";
 import { Switch } from "@workspace/ui/components/ui/switch";
 import { label } from "@workspace/ui";
 import { useFileRecovery } from "../hooks/useFileRecovery";
@@ -119,12 +120,12 @@ export function FileRecoveryModal({
               )}
             </div>
 
-            <label
+            <Label
               htmlFor="recovery-show-changes"
-              className="flex shrink-0 cursor-default items-center gap-2 sat-type-compact text-[var(--sat-text-muted)]"
+              className="flex shrink-0 cursor-default items-center gap-2 sat-type-compact font-normal text-[var(--sat-text-muted)]"
             >
               Show changes
-            </label>
+            </Label>
             <Switch.Root
               id="recovery-show-changes"
               checked={showDiff}

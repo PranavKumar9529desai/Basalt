@@ -1,5 +1,5 @@
 import { expectSuccess, queries } from "@workspace/platform";
-import type { PickerOption } from "@workspace/ui/components/filterable-picker";
+import type { SearchablePickerOption } from "@workspace/ui/components/searchable-picker";
 import { basename, joinPath, normalizePath } from "@workspace/utils";
 import type { BaseRow } from "../types";
 import { canMovePathIntoFolder } from "./gridDrag";
@@ -81,8 +81,8 @@ export function resolveMoveTargets(
   });
 }
 
-/** Map folder rows to `FilterablePicker` options. */
-export function folderMoveOptions(folders: readonly BaseRow[]): PickerOption[] {
+/** Map folder rows to `SearchablePicker` options. */
+export function folderMoveOptions(folders: readonly BaseRow[]): SearchablePickerOption[] {
   return folders.map((folder) =>
     folder.path === ""
       ? {

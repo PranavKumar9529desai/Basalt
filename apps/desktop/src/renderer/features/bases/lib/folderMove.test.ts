@@ -59,7 +59,7 @@ describe("folderMove", () => {
     ).toEqual(["", "a", "z/sub"]);
   });
 
-  it("maps folder rows to FilterablePicker options", () => {
+  it("maps folder rows to SearchablePicker options", () => {
     expect(
       folderMoveOptions([row("", true), row("vault/sub/Archive", true)]),
     ).toEqual([

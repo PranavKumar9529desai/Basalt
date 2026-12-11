@@ -3,6 +3,7 @@ import { Icon, type IconName } from "@workspace/ui/components/icons";
 import { SearchablePicker } from "@workspace/ui/components/searchable-picker";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
+import { Label } from "@workspace/ui/components/ui/label";
 import {
   SegmentedControl,
   SegmentedControlItem,
@@ -219,9 +220,9 @@ export function ViewConfigPopover({
     const rawVal = field.key === "limit" ? result?.view_state.limit || "" : viewData[field.key] ?? "";
     return (
       <div key={field.key} className="flex items-center justify-between gap-3 py-1">
-        <label htmlFor={`view-opt-${field.key}`} className="shrink-0 whitespace-nowrap sat-type-compact text-[var(--sat-text-secondary)]">
+        <Label htmlFor={`view-opt-${field.key}`} className="shrink-0 whitespace-nowrap sat-type-compact font-normal text-[var(--sat-text-secondary)]">
           {field.label}
-        </label>
+        </Label>
         <Input
           id={`view-opt-${field.key}`}
           type="number"
@@ -410,12 +411,12 @@ export function ViewConfigPopover({
 
             {!isVirtualFolder && (
               <div className="flex items-center justify-between gap-3 py-0.5">
-                <label
+                <Label
                   htmlFor="configure-view-name"
-                  className="shrink-0 whitespace-nowrap sat-type-compact text-[var(--sat-text-secondary)]"
+                  className="shrink-0 whitespace-nowrap sat-type-compact font-normal text-[var(--sat-text-secondary)]"
                 >
                   Name
-                </label>
+                </Label>
                 <Input
                   id="configure-view-name"
                   aria-label="View name"

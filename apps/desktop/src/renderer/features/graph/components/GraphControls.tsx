@@ -2,6 +2,7 @@ import { Icon } from "@workspace/ui/components/icons";
 import type { FC } from "react";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Input } from "@workspace/ui/components/ui/input";
+import { Label } from "@workspace/ui/components/ui/label";
 import { Slider } from "@workspace/ui/components/ui/slider";
 import { Switch } from "@workspace/ui/components/ui/switch";
 import {
@@ -25,7 +26,7 @@ function ToggleRow({
   onChange: () => void;
 }) {
   return (
-    <label className="flex items-center gap-2 py-1.5 sat-type-compact text-[var(--sat-text-primary)]">
+    <Label className="flex items-center gap-2 py-1.5 sat-type-compact font-normal text-[var(--sat-text-primary)]">
       <Switch.Root
         checked={checked}
         onCheckedChange={onChange}
@@ -35,7 +36,7 @@ function ToggleRow({
         <Switch.Thumb className="size-3 translate-x-[3px] bg-[var(--sat-text-muted)] transition-transform data-[checked]:translate-x-[15px] data-[checked]:bg-[var(--sat-text-inverse)]" />
       </Switch.Root>
       <span>{label}</span>
-    </label>
+    </Label>
   );
 }
 
