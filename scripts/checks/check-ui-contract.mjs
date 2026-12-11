@@ -32,9 +32,16 @@ const SOURCE_ROOTS = ["apps/desktop/src", "packages/ui/src"];
 const SKIP_DIRS = new Set(["node_modules", "dist", "dist-bench", "dist-packages", "target", ".git"]);
 const SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]);
 
-/** Import statements that bind InputClearButton, including multi-line ones. */
-const INPUT_CLEAR_IMPORT =
-  /import\s+(?:[^;]*?\bInputClearButton\b[^;]*?)\s+from\s+["']([^"']+)["']/g;
+/**
+ * Statements that bind or forward InputClearButton, including multi-line ones:
+ * a direct import, a named re-export, and a star re-export of the clear
+ * button module (which forwards every export without naming it).
+ */
+const INPUT_CLEAR_BINDINGS = [
+  /import\s+(?:[^;]*?\bInputClearButton\b[^;]*?)\s+from\s+["']([^"']+)["']/g,
+  /export\s+(?:type\s+)?\{[^}]*?\bInputClearButton\b[^}]*?\}\s+from\s+["']([^"']+)["']/g,
+  /export\s+\*\s+from\s+["']([^"']*input-clear-button[^"']*)["']/g,
+];
 
 function walk(dir) {
   const out = [];
@@ -72,12 +79,14 @@ export function checkInputClearImporters(root) {
       // A module's own test imports it relatively; that is not a consumer.
       if (/\.(test|spec)\.[cm]?[jt]sx?$/.test(file)) continue;
       const contents = readFileSync(file, "utf8");
-      for (const match of contents.matchAll(INPUT_CLEAR_IMPORT)) {
-        const importer = path.basename(file, path.extname(file));
-        if (!INPUT_CLEAR_ALLOWLIST.has(importer)) {
-          problems.push(
-            `INPUT_CLEAR_NON_ALLOWLIST: ${path.relative(root, file)} imports InputClearButton from "${match[1]}" (allowlist: ${[...INPUT_CLEAR_ALLOWLIST].join(", ")})`,
-          );
+      for (const pattern of INPUT_CLEAR_BINDINGS) {
+        for (const match of contents.matchAll(pattern)) {
+          const importer = path.basename(file, path.extname(file));
+          if (!INPUT_CLEAR_ALLOWLIST.has(importer)) {
+            problems.push(
+              `INPUT_CLEAR_NON_ALLOWLIST: ${path.relative(root, file)} imports or re-exports InputClearButton from "${match[1]}" (allowlist: ${[...INPUT_CLEAR_ALLOWLIST].join(", ")})`,
+            );
+          }
         }
       }
     }

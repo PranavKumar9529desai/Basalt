@@ -42,7 +42,7 @@ describe("Toggle", () => {
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-pressed")).toBe("false");
     expect(onPressedChange).toHaveBeenCalledTimes(1);
-    const details = onPressedChange.mock.calls[0]?.[1] as { reason: string };
+    const details = onPressedChange.mock.calls[0]?.[1] as unknown as { reason: string };
     expect(details.reason).toBe("press");
   });
 

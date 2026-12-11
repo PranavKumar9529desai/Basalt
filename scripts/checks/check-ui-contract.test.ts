@@ -92,6 +92,47 @@ describe("check-ui-contract", () => {
     expect(run(root).status).toBe(0);
   });
 
+  it("fails when a non-allowlisted module re-exports InputClearButton", () => {
+    const root = freshRoot();
+    writeFixture(
+      root,
+      "packages/ui/src/components/ui/button.tsx",
+      'export { InputClearButton } from "./input-clear-button";\n',
+    );
+
+    const result = run(root);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("INPUT_CLEAR_NON_ALLOWLIST");
+    expect(result.stderr).toContain("button.tsx");
+  });
+
+  it("fails when a non-allowlisted module star-re-exports the clear button module", () => {
+    const root = freshRoot();
+    writeFixture(
+      root,
+      "packages/ui/src/components/ui/button.tsx",
+      'export * from "@workspace/ui/components/ui/input-clear-button";\n',
+    );
+
+    const result = run(root);
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("INPUT_CLEAR_NON_ALLOWLIST");
+    expect(result.stderr).toContain("button.tsx");
+  });
+
+  it("allows an allowlisted module to re-export InputClearButton", () => {
+    const root = freshRoot();
+    writeFixture(
+      root,
+      "packages/ui/src/components/ui/search-input.tsx",
+      'export { InputClearButton } from "./input-clear-button";\n',
+    );
+
+    expect(run(root).status).toBe(0);
+  });
+
   it("ignores a module's own test importing it relatively", () => {
     const root = freshRoot();
     writeFixture(

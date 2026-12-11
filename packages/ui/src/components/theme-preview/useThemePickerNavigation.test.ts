@@ -10,7 +10,7 @@ const mockThemes: ThemeMeta[] = [
   { id: "catppuccin-latte", label: "Catppuccin Latte", mode: "light" },
   { id: "catppuccin-mocha", label: "Catppuccin Mocha", mode: "dark" },
   { id: "dark", label: "Dark", mode: "dark" },
-  { id: "dracula", label: "Dracula", mode: "dark" },
+  { id: "ristretto", label: "Dracula", mode: "dark" },
   { id: "light", label: "Light", mode: "light" },
   { id: "solarized-dark", label: "Solarized Dark", mode: "dark" },
 ];

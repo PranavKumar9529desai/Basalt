@@ -29,8 +29,6 @@ Each adapter component has documentation in `docs/ui/adapters/<name>.md` and a r
 
 ## Package Layout
 
-## Package Layout
-
 `package.json` exposes deep import paths — every module is importable on its
 own for tree-shaking. The root barrel (`src/index.ts`) re-exports **only
 utilities**; components are never imported from `@workspace/ui` itself.
@@ -56,7 +54,7 @@ Every feature folder MUST have an `index.ts` barrel that re-exports the public A
 
 ## Components
 
-### `components/ui/` — primitives (31 files)
+### `components/ui/` — primitives (33 modules)
 
 UI SDK adapters per [ADR-0136](../../docs/adr/ui-layout/0136-ui-sdk-primitive-seam.md):
 each wraps `@ui-sdk/react` and bakes in `--sat-*` tokens; callers import the
@@ -66,6 +64,7 @@ atoms (`input-clear-button.tsx`, `spinner.tsx`) are marked below.
 | File | Exports |
 | --- | --- |
 | `accordion.tsx` | `Accordion` + root/item/header/trigger/panel primitives |
+| `agent.ts` | `createAgent`, `AgentComponent` — adapter door for the vendor agent factory; the vendor package appears only here (ADR-0136) |
 | `alert-dialog.tsx` | `AlertDialog` + backdrop/content/title/description/close primitives |
 | `autocomplete.tsx` | `Autocomplete` + input/label/trigger/clear/content/list/item/group/empty primitives |
 | `badge.tsx` | `Badge` |
@@ -80,8 +79,9 @@ atoms (`input-clear-button.tsx`, `spinner.tsx`) are marked below.
 | `input-clear-button.tsx` | `InputClearButton`, `InputClearGlyph` (+ props) — custom shared clear/close disc with Obsidian glyph |
 | `input.tsx` | `Input`, `InputGroup`, `InputClear`, `createInputController` |
 | `label.tsx` | `Label` (+ `LabelProps`) |
+| `menu-shared.tsx` | `MenuRootAdapter`, `MenuContentAdapter`, `MenuSubContentAdapter`, `MenuGroupAdapter`, `MenuLabelAdapter`, `MenuItemAdapter`, `MenuCheckboxItemAdapter`, `MenuRadioGroupAdapter`, `MenuRadioItemAdapter`, `MenuSeparatorAdapter`, `MenuSubAdapter`, `MenuSubTriggerAdapter`, `MenuShortcutAdapter` (+ adapter props, change-detail types) — **internal**: bound by `dropdown-menu.tsx` and `context-menu.tsx`; import those surfaces |
 | `popover.tsx` | `Popover`, `PopoverTrigger`, `PopoverContent`, `createPopoverController` |
-| `popup-placement.ts` | `POPUP_PLACEMENT_DEFAULTS`, `resolvePopupPlacement`, `resolveMenuPlacement`, `resolveSelectPlacement`, `popupSurfaceClassName` (+ placement types) — pure placement resolvers shared by the popup adapters; no vendor imports |
+| `popup-placement.ts` | `POPUP_PLACEMENT_DEFAULTS`, `resolvePopupPlacement`, `resolveMenuPlacement`, `resolveSelectPlacement`, `popoverContentClassName` (+ placement types) — pure placement resolvers shared by the popup adapters; no vendor imports |
 | `popup-surface.tsx` | `PopupSurface` (+ `PopupSurfaceProps`) — internal popover surface using the placement resolvers |
 | `progress.tsx` | `Progress`, `ProgressTrack`, `ProgressIndicator`, `ProgressLabel`, `ProgressValue` |
 | `scroll-area.tsx` | `ScrollArea`, `createScrollAreaController` (+ `ScrollAreaProps`) |

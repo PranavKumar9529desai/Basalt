@@ -360,13 +360,13 @@ const namedBuckets = [
 // band absorbed a new primitive — re-measure and justify here, do not
 // just raise.
 const bandByteCeilings: ReadonlyArray<readonly [string, number]> = [
-  ["ui-core", 160_000], // measured 141,126
-  ["ui-menu", 45_000], // measured 36,422
-  ["ui-popup", 95_000], // measured 81,286
+  ["ui-core", 160_000], // measured 156,503
+  ["ui-menu", 45_000], // measured 36,434
+  ["ui-popup", 95_000], // measured 86,759
   // #404 sized this band for combobox alone (28,538); the autocomplete
   // adapter landed in T20 (#420) as the band's second intended member
-  // (spec §6.5), so re-measured at 41,255 on the post-T18 production build.
-  ["ui-list", 48_000], // measured 41,255 (combobox + autocomplete)
+  // (spec §6.5), so re-measured at 41,252 on the post-T18 production build.
+  ["ui-list", 48_000], // measured 41,252 (combobox + autocomplete)
   ["excalidraw-vendor", 4_300_000], // measured 4,069,636 (pre-cut 3,996,825 + radix/floating)
 ];
 
