@@ -34,7 +34,7 @@ export interface SearchInputProps
   ariaLabel?: string;
   /** Optional className for the outer wrapper div. */
   containerClassName?: string;
-  /** Optional className for the grouped field (border, background, height). */
+  /** Optional className for the grouped field (e.g. height). Chrome-less by default. */
   groupClassName?: string;
 }
 
@@ -108,7 +108,7 @@ export function SearchInput({
 
   return (
     <div className={cn("relative flex w-full items-center", containerClassName)}>
-      <InputGroup size={size} className={groupClassName}>
+      <InputGroup size={size} chrome="none" className={groupClassName}>
         {leadingIcon && (
           <Icon
             name="search"

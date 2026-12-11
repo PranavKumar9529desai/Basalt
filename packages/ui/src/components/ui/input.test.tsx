@@ -199,6 +199,30 @@ describe("InputGroup and InputClear", () => {
     expect(allowed).toBe(false);
   });
 
+  it("chrome=none drops the border, background, and has-focus ring", () => {
+    const { container } = render(
+      <InputGroup chrome="none">
+        <Input aria-label="Chromeless" />
+      </InputGroup>,
+    );
+    const group = container.querySelector('[data-slot="input-group"]');
+    expect(group?.className).not.toContain("border-[var(--sat-layout-border)]");
+    expect(group?.className).not.toContain("bg-[var(--sat-surface-1)]");
+    expect(group?.className).not.toContain("has-[[data-slot=input]:focus-visible]:ring");
+    expect(group?.className).not.toContain("sat-control-focus-ring");
+  });
+
+  it("keeps the bordered chrome by default", () => {
+    const { container } = render(
+      <InputGroup>
+        <Input aria-label="Bordered" />
+      </InputGroup>,
+    );
+    const group = container.querySelector('[data-slot="input-group"]');
+    expect(group?.className).toContain("border-[var(--sat-layout-border)]");
+    expect(group?.className).toContain("has-[[data-slot=input]:focus-visible]:ring");
+  });
+
   it("maps sizes to field heights", () => {
     const { container, rerender } = render(
       <InputGroup size="sm">

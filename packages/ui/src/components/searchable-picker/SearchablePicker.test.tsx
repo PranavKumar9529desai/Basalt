@@ -57,9 +57,11 @@ describe("SearchablePicker", () => {
 
     const input = screen.getByRole("textbox", { name: "Search" }) as HTMLInputElement;
     const group = input.closest('[data-slot="input-group"]');
-    expect(group?.className).toContain("border-transparent");
-    expect(group?.className).toContain("bg-transparent");
-    expect(group?.className).toContain("[&>[data-slot=input]]:focus-visible:ring-0");
+    expect(group?.className).not.toContain("border-[var(--sat-layout-border)]");
+    expect(group?.className).not.toContain("border-transparent");
+    expect(group?.className).not.toContain("bg-[var(--sat-surface-1)]");
+    expect(group?.className).not.toContain("has-[[data-slot=input]:focus-visible]:ring");
+    expect(group?.className).not.toContain("sat-control-focus-ring");
     expect(input.className).not.toContain("border-input");
     expect(input.className).not.toContain("focus-visible:");
     expect(input.className).not.toContain("focus:ring");

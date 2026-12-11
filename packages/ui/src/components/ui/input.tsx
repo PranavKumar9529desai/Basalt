@@ -74,23 +74,30 @@ export interface InputGroupProps extends React.HTMLAttributes<HTMLDivElement> {
   ref?: React.Ref<HTMLDivElement>;
   /** Field height; the inner Input stretches to it. */
   size?: InputGroupSize;
+  /** "none" drops the border, surface background, and has-focus ring. */
+  chrome?: "bordered" | "none";
 }
 
 /**
  * Input plus the text and buttons around it. Pressing the group's own text or
- * icons focuses the field, and the focus ring lives on the group.
+ * icons focuses the field, and the focus ring lives on the group
+ * (unless `chrome="none"`).
  */
 function InputGroup({
   className,
   size = "default",
+  chrome = "bordered",
   ...props
 }: InputGroupProps) {
   return (
     <InputGroupPrimitive
       className={cn(
-        "relative flex w-full min-w-0 items-center gap-1 rounded-[5px] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] transition-colors outline-hidden has-[[data-slot=input]:focus-visible]:ring-[length:var(--sat-focus-width)] has-[[data-slot=input]:focus-visible]:ring-[var(--sat-control-focus-ring)] has-aria-invalid:border-[var(--sat-state-danger)]",
+        "relative flex w-full min-w-0 items-center gap-1 transition-colors outline-hidden",
+        chrome === "bordered" &&
+          "rounded-[5px] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] has-[[data-slot=input]:focus-visible]:ring-[length:var(--sat-focus-width)] has-[[data-slot=input]:focus-visible]:ring-[var(--sat-control-focus-ring)] has-aria-invalid:border-[var(--sat-state-danger)]",
         GROUP_HEIGHT[size],
-        "[&>[data-slot=input]]:h-full [&>[data-slot=input]]:rounded-none [&>[data-slot=input]]:border-0 [&>[data-slot=input]]:bg-transparent [&>[data-slot=input]]:focus-visible:ring-0",
+        "[&>[data-slot=input]]:h-full [&>[data-slot=input]]:rounded-none [&>[data-slot=input]]:border-0 [&>[data-slot=input]]:bg-transparent",
+        chrome === "bordered" && "[&>[data-slot=input]]:focus-visible:ring-0",
         className,
       )}
       {...props}

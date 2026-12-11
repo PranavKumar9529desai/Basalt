@@ -169,6 +169,18 @@ describe("SearchInput clear and Escape semantics", () => {
     expect(screen.getByLabelText("Sized search").className).toContain("pl-2");
   });
 
+  it("renders a chrome-less group: no border, surface background, or focus ring", () => {
+    render(<SearchInput aria-label="Chrome-less search" value="" />);
+    const input = screen.getByLabelText("Chrome-less search");
+    const group = input.closest('[data-slot="input-group"]');
+    expect(group).toBeTruthy();
+    expect(group?.className).not.toContain("border-[var(--sat-layout-border)]");
+    expect(group?.className).not.toContain("bg-[var(--sat-surface-1)]");
+    expect(group?.className).not.toContain("has-[[data-slot=input]:focus-visible]:ring");
+    expect(group?.className).not.toContain("sat-control-focus-ring");
+    expect(group?.className).not.toContain("sat-focus-width");
+  });
+
   it("supports autofocus through the native passthrough", () => {
     render(
       // eslint-disable-next-line jsx-a11y/no-autofocus -- the probe asserts the native passthrough
