@@ -145,7 +145,7 @@ function ComboboxTrigger({ className, ...props }: ComboboxTriggerProps) {
 }
 
 const COMBOBOX_CONTENT_CLASS =
-  "max-h-[min(var(--available-height),calc(100vh-1.5rem))] min-w-[160px] max-w-[calc(100vw-1.5rem)] origin-(--transform-origin) overflow-x-hidden overflow-y-auto overscroll-contain rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-1 shadow-2xl outline-hidden";
+  "max-h-[min(var(--available-height),calc(100vh-1.5rem))] min-w-[160px] max-w-[min(20rem,calc(100vw-1.5rem))] origin-(--transform-origin) overflow-x-hidden overflow-y-auto overscroll-contain rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-1 shadow-2xl outline-hidden";
 
 export interface ComboboxContentProps
   extends Omit<React.HTMLAttributes<HTMLDivElement>, "children"> {
@@ -239,10 +239,11 @@ export interface ComboboxItemTextProps
   children?: React.ReactNode;
 }
 
-function ComboboxItemText({ children, ...props }: ComboboxItemTextProps) {
+function ComboboxItemText({ className, children, ...props }: ComboboxItemTextProps) {
   return (
     <ComboboxItemTextPrimitive
       data-slot="combobox-item-text"
+      className={cn("min-w-0 flex-1 truncate", className)}
       {...props}
     >
       {children}
@@ -277,7 +278,7 @@ function ComboboxEmpty({ className, children, ...props }: ComboboxEmptyProps) {
   return (
     <ComboboxEmptyPrimitive
       data-slot="combobox-empty"
-      className={cn("px-2 py-3 text-center sat-type-compact text-[var(--sat-text-muted)]", className)}
+      className={cn("px-2 py-3 text-center sat-type-compact text-[var(--sat-text-muted)] [overflow-wrap:anywhere]", className)}
       {...props}
     >
       {children as React.ReactNode}

@@ -109,7 +109,7 @@ export function FolderBreadcrumbs({
                   onClick={(event) => onNavigate(folderUriFor(crumb.path), event)}
                 >
                   <Icon name="folder" size={13} />
-                  <span className="truncate">{crumb.name}</span>
+                  <span className="min-w-0 truncate">{crumb.name}</span>
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>

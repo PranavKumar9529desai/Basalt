@@ -189,7 +189,7 @@ function AutocompleteContent({
       collisionPadding={placement.collisionPadding}
       anchor={anchor}
       keepMounted={keepMounted}
-      className={cn(selectContentClassName(), "min-w-(--anchor-width)", className)}
+      className={cn(selectContentClassName(), "min-w-[min(var(--anchor-width),20rem)]", className)}
       {...props}
     >
       {children}
@@ -272,7 +272,7 @@ function AutocompleteItemText({ className, children, ...props }: AutocompleteIte
   return (
     <AutocompleteItemTextPrimitive
       data-slot="autocomplete-item-text"
-      className={cn("[&_mark]:bg-[var(--sat-highlight-bg)]", className)}
+      className={cn("[&_mark]:bg-[var(--sat-highlight-bg)] min-w-0 flex-1 truncate", className)}
       {...props}
     >
       {children}

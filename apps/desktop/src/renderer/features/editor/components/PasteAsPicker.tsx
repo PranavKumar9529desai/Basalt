@@ -56,7 +56,7 @@ function PasteWarnings() {
           key={warning.id}
           className="flex items-start gap-1 sat-type-compact text-[var(--sat-text-muted)]"
         >
-          <span className="flex-1">{warning.text}</span>
+          <span className="min-w-0 flex-1">{warning.text}</span>
           <Button
             variant="ghost"
             size="icon-xs"

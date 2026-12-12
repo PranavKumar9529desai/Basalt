@@ -161,7 +161,7 @@ export function menuContentClassName(className?: string): string {
   return cn(
     POPUP_ANIMATION_CLASS,
     POPUP_SCROLL_CLASS,
-    "max-w-[calc(100vw-1.5rem)] origin-(--transform-origin) min-w-40 rounded-[var(--sat-radius-md)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-1.5 shadow-[var(--sat-shadow-lg)] outline-hidden",
+    "max-w-[min(20rem,calc(100vw-1.5rem))] origin-(--transform-origin) min-w-40 rounded-[var(--sat-radius-md)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-1.5 shadow-[var(--sat-shadow-lg)] outline-hidden",
     className,
   );
 }
@@ -170,7 +170,7 @@ export function selectContentClassName(className?: string): string {
   return cn(
     POPUP_ANIMATION_CLASS,
     POPUP_SCROLL_CLASS,
-    "min-w-[160px] max-w-[calc(100vw-1.5rem)] origin-(--transform-origin) rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-1 shadow-[var(--sat-shadow-lg)] outline-hidden",
+    "min-w-[160px] max-w-[min(20rem,calc(100vw-1.5rem))] origin-(--transform-origin) rounded-md border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] p-1 shadow-[var(--sat-shadow-lg)] outline-hidden",
     className,
   );
 }

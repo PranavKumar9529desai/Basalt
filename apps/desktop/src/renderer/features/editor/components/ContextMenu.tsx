@@ -117,7 +117,7 @@ export function ContextMenu({
         <ContextMenuSub key={`submenu-${node.id}`}>
           <ContextMenuSubTrigger className="gap-2">
             {node.icon && <span className={ICON_SLOT}>{node.icon}</span>}
-            <span>{node.title}</span>
+            <span className="min-w-0 truncate">{node.title}</span>
           </ContextMenuSubTrigger>
           <ContextMenuSubContent>
             {node.children.map(renderMenuNode)}
@@ -140,7 +140,7 @@ export function ContextMenu({
           className="gap-2"
         >
           {icon}
-          <span>{node.label}</span>
+          <span className="min-w-0 truncate">{node.label}</span>
         </ContextMenuCheckboxItem>
       );
     }
@@ -153,7 +153,7 @@ export function ContextMenu({
         className="gap-2"
       >
         {icon}
-        <span>{node.label}</span>
+        <span className="min-w-0 truncate">{node.label}</span>
       </ContextMenuItem>
     );
   };
@@ -189,7 +189,7 @@ export function ContextMenu({
                     <span className={ICON_SLOT}>
                       <Icon name="replace" size={16} />
                     </span>
-                    <span>{suggestion}</span>
+                    <span className="min-w-0 truncate">{suggestion}</span>
                   </ContextMenuItem>
                 ))
               ) : (

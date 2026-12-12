@@ -389,11 +389,12 @@ export interface SelectItemTextProps
   children?: React.ReactNode;
 }
 
-function SelectItemText({ children, render, ...props }: SelectItemTextProps) {
+function SelectItemText({ className, children, render, ...props }: SelectItemTextProps) {
   return (
     <SelectItemTextPrimitive
       data-slot="select-item-text"
       render={render}
+      className={cn("min-w-0 flex-1 truncate", className)}
       {...props}
     >
       {children}

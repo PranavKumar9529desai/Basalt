@@ -136,6 +136,7 @@ describe("popup content class builders", () => {
   it("builds the menu content class with the lg shadow token", () => {
     const classes = menuContentClassName();
     expect(classes).toContain("min-w-40");
+    expect(classes).toContain("max-w-[min(20rem,calc(100vw-1.5rem))]");
     expect(classes).toContain("bg-[var(--sat-surface-2)]");
     expect(classes).toContain("shadow-[var(--sat-shadow-lg)]");
     expect(classes).not.toContain("shadow-2xl");
@@ -147,6 +148,7 @@ describe("popup content class builders", () => {
   it("builds the select content class with animation and the lg shadow token", () => {
     const classes = selectContentClassName();
     expect(classes).toContain("min-w-[160px]");
+    expect(classes).toContain("max-w-[min(20rem,calc(100vw-1.5rem))]");
     expect(classes).toContain("shadow-[var(--sat-shadow-lg)]");
     expect(classes).not.toContain("shadow-2xl");
     expect(classes).toContain(POPUP_ANIMATION_CLASS);
