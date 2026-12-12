@@ -102,7 +102,10 @@ export function DockToggleIcon({
 /**
  * Space for the frameless caption buttons, owned by the header on the window's
  * trailing edge: the right dock header while it is open, the top-right pane
- * while it is closed. macOS draws traffic lights on the left.
+ * while it is closed. macOS draws traffic lights on the left. No-drag, not
+ * drag: native hit-testing applies drag rects in document order, so this
+ * carve-out (Obsidian's hidden-titlebar pattern) is what keeps the overlay
+ * caption buttons clickable.
  */
 export function CaptionInset({ owner }: { owner: DockControlOwner }) {
   const collapsed = useTabsStore((s) => s.docks.right?.collapsed ?? true);
@@ -113,7 +116,7 @@ export function CaptionInset({ owner }: { owner: DockControlOwner }) {
     <div
       aria-hidden="true"
       data-caption-inset=""
-      className="basalt-drag-region h-full w-[var(--sat-chrome-caption-gutter)] shrink-0"
+      className="basalt-no-drag-region h-full w-[var(--sat-chrome-caption-gutter)] shrink-0"
     />
   );
 }

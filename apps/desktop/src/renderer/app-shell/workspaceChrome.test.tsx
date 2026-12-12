@@ -186,6 +186,33 @@ describe("workspace edge chrome ownership", () => {
     ).toBe(FOLLOWING);
   });
 
+  it("carves the caption gutter out of the drag region in both owner states", () => {
+    // Native hit-testing applies drag/no-drag rects in document order, so the
+    // gutter under the overlay caption buttons must be no-drag (Obsidian's
+    // hidden-titlebar carve-out); as drag it swallows their clicks entirely.
+    const expectNoDragInset = (root: HTMLElement) => {
+      const insets = root.querySelectorAll("[data-caption-inset]");
+      expect(insets).toHaveLength(1);
+      expect(insets[0].classList.contains("basalt-no-drag-region")).toBe(true);
+      expect(insets[0].classList.contains("basalt-drag-region")).toBe(false);
+    };
+
+    setDock(true);
+    expectNoDragInset(renderPanes().container);
+    cleanup();
+
+    setDock(false);
+    const { container } = render(
+      <DockGroupStrip
+        tabs={[]}
+        groupId="dock-right"
+        onActivateTab={noop}
+        trailing={<CaptionInset owner="dock" />}
+      />,
+    );
+    expectNoDragInset(container);
+  });
+
   it("Toggle right dock flips collapsed on click, both ways", () => {
     setDock(true);
     render(<RightDockControl owner="pane" />);
