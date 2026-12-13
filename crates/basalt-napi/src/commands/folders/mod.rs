@@ -383,6 +383,12 @@ pub fn finalize_delete_paths(
                     target.rel_path
                 );
             }
+            if let Err(error) = db.prune_deleted_folder_view_entry(&target.rel_path, target.is_dir) {
+                eprintln!(
+                    "[folder_view] failed to prune deleted {}: {error}",
+                    target.rel_path
+                );
+            }
             if target.is_dir {
                 if let Err(error) = db.delete_file_view_state_prefix(&target.rel_path) {
                     eprintln!(

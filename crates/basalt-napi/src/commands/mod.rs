@@ -12,6 +12,7 @@ pub mod drawing;
 pub mod entry;
 pub mod event_calendar;
 pub mod files;
+pub mod folder_view;
 pub mod folders;
 pub mod fonts;
 pub mod hotkeys;
@@ -79,6 +80,7 @@ pub use bases::{
     run_base, save_base, save_folder_as_base, CreateBaseItemResult, CreateBaseResult,
     SaveBaseResult,
 };
+pub use folder_view::{patch_folder_view, reset_folder_view, run_folder_view_window};
 pub use calendar::calendar_activity;
 pub use canvas::{canvas_anchor, create_untitled_canvas, open_canvas, save_canvas};
 pub use dailies::open_daily_note;

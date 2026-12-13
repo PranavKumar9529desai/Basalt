@@ -7,6 +7,7 @@ members = [
   "crates/basalt-vault",
   "crates/basalt-tables",
   "crates/basalt-bases",
+  "crates/basalt-folder-view",
   "crates/basalt-task",
   "crates/basalt-search",
   "crates/basalt-matcher",

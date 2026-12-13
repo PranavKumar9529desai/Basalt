@@ -258,6 +258,9 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     sync_ep!("patch_folder_base", crate::workspace::FolderBaseStatePatch, basalt_bases::FolderBaseState, |st, patch| {
         commands::patch_folder_base(patch, st)
     }),
+    sync_ep!("patch_folder_view", commands::folder_view::PatchFolderViewArgs, basalt_folder_view::FolderViewResult, |st, a| {
+        commands::patch_folder_view(a, st)
+    }),
     async_ep!("plan_obsidian_import", PlanObsidianImportArgs, commands::onboarding::ObsidianImportStatus, |st, a| {
         commands::plan_obsidian_import(st, a.force)
     }),
@@ -318,6 +321,9 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     sync_ep!("reset_folder_base", PathArgs, SuccessResult, |st, a| {
         commands::reset_folder_base(a.path, st)
     }),
+    sync_ep!("reset_folder_view", commands::folder_view::ResetFolderViewArgs, basalt_folder_view::FolderViewResult, |st, a| {
+        commands::reset_folder_view(a, st)
+    }),
     sync_ep!("resolve_system_open_path", PathArgs, String, commands::resolve_system_open_path),
     sync_ep!("restore_recovery_version", RecoveryVersionArgs, (), |st, a| {
         commands::restore_recovery_version(a.path, a.timestamp.0, st)
@@ -330,6 +336,9 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     }),
     sync_ep!("run_base_window", commands::bases::RunBaseWindowArgs, basalt_bases::BaseResult, |st, a| {
         commands::bases::run_base_window(a.path, a.view, a.offset, a.count, a.search, st)
+    }),
+    sync_ep!("run_folder_view_window", commands::folder_view::RunFolderViewWindowArgs, basalt_folder_view::FolderViewResult, |st, a| {
+        commands::run_folder_view_window(a, st)
     }),
     async_ep!("run_plugin_command", RunPluginCommandArgs, (), |st, a| {
         commands::run_plugin_command(a.command_id, st)

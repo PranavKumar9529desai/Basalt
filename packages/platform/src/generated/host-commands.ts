@@ -208,6 +208,8 @@ export const queries = {
     send(queryId("patch_base_and_query"), ...args),
   patch_folder_base: (...args: RequestArgs<CoreEndpoints["patch_folder_base"]["args"]>) =>
     send(queryId("patch_folder_base"), ...args),
+  patch_folder_view: (...args: RequestArgs<CoreEndpoints["patch_folder_view"]["args"]>) =>
+    send(queryId("patch_folder_view"), ...args),
   plan_obsidian_import: (...args: RequestArgs<CoreEndpoints["plan_obsidian_import"]["args"]>) =>
     send(queryId("plan_obsidian_import"), ...args),
   plan_tag_rename: (...args: RequestArgs<CoreEndpoints["plan_tag_rename"]["args"]>) =>
@@ -242,6 +244,8 @@ export const queries = {
     send(queryId("reorganize_assets"), ...args),
   reset_folder_base: (...args: RequestArgs<CoreEndpoints["reset_folder_base"]["args"]>) =>
     send(queryId("reset_folder_base"), ...args),
+  reset_folder_view: (...args: RequestArgs<CoreEndpoints["reset_folder_view"]["args"]>) =>
+    send(queryId("reset_folder_view"), ...args),
   resolve_system_open_path: (...args: RequestArgs<CoreEndpoints["resolve_system_open_path"]["args"]>) =>
     send(queryId("resolve_system_open_path"), ...args),
   restore_recovery_version: (...args: RequestArgs<CoreEndpoints["restore_recovery_version"]["args"]>) =>
@@ -252,6 +256,8 @@ export const queries = {
     send(queryId("run_base"), ...args),
   run_base_window: (...args: RequestArgs<CoreEndpoints["run_base_window"]["args"]>) =>
     send(queryId("run_base_window"), ...args),
+  run_folder_view_window: (...args: RequestArgs<CoreEndpoints["run_folder_view_window"]["args"]>) =>
+    send(queryId("run_folder_view_window"), ...args),
   run_plugin_command: (...args: RequestArgs<CoreEndpoints["run_plugin_command"]["args"]>) =>
     send(queryId("run_plugin_command"), ...args),
   run_query: (...args: RequestArgs<CoreEndpoints["run_query"]["args"]>) =>

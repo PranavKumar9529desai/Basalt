@@ -211,6 +211,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "basalt-folder-view"
+version = "0.1.0"
+dependencies = [
+ "basalt-types",
+ "basalt-vault",
+ "serde",
+ "serde_json",
+ "ts-rs",
+]
+
+[[package]]
 name = "basalt-graph"
 version = "0.1.0"
 dependencies = [
@@ -259,6 +270,7 @@ dependencies = [
  "basalt-calendar",
  "basalt-canvas",
  "basalt-drawing",
+ "basalt-folder-view",
  "basalt-graph",
  "basalt-kanban",
  "basalt-media",

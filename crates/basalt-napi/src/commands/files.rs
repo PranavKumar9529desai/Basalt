@@ -173,6 +173,14 @@ pub fn duplicate_file(path: String, state: &AppState) -> AppResult<DuplicateFile
     }
 
     if let Some(db) = state.current_workspace_db() {
+        if let Err(error) = db.insert_duplicate_in_folder_view(&src_rel, &dst_rel) {
+            tracing::warn!(
+                src = %src_rel,
+                dst = %dst_rel,
+                %error,
+                "failed to update folder_view manual_order for duplicated file"
+            );
+        }
         if let Err(error) = db.insert_duplicate_in_folder_base(&src_rel, &dst_rel) {
             tracing::warn!(
                 src = %src_rel,

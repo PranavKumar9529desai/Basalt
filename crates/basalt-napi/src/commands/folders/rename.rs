@@ -140,6 +140,9 @@ fn rename_path_impl(path: &str, new_name: &str, state: &AppState) -> AppResult<R
         if let Err(error) = db.migrate_folder_base_move(&old_rel, &new_rel, is_folder) {
             eprintln!("[folder_base] failed to migrate rename {old_rel} -> {new_rel}: {error}");
         }
+        if let Err(error) = db.migrate_folder_view_move(&old_rel, &new_rel, is_folder) {
+            eprintln!("[folder_view] failed to migrate rename {old_rel} -> {new_rel}: {error}");
+        }
         if let Err(error) = db.migrate_recovery_paths(&[(old_rel.clone(), new_rel.clone())]) {
             eprintln!("[recovery] failed to migrate rename {old_rel} -> {new_rel}: {error}");
         }

@@ -130,6 +130,9 @@ pub fn move_paths(
                 if let Err(error) = db.migrate_folder_base_move(&src_rel, &dst_rel, is_dir) {
                     eprintln!("[folder_base] failed to migrate move: {error}");
                 }
+                if let Err(error) = db.migrate_folder_view_move(&src_rel, &dst_rel, is_dir) {
+                    eprintln!("[folder_view] failed to migrate move: {error}");
+                }
                 let rekey_res = if is_dir {
                     db.rekey_file_view_state_prefix(&src_rel, &dst_rel)
                 } else {
