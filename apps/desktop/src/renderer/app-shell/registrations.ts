@@ -95,6 +95,12 @@ const Base = lazy(() =>
     default: m.BasesView,
   })),
 );
+// Folder view is the dedicated `folder://` leaf — lazy like the other leaves.
+const FolderView = lazy(() =>
+  import("../features/folder-view/components/FolderView").then((m) => ({
+    default: m.FolderView,
+  })),
+);
 // Calendar pulls in the FullCalendar leaf UI — lazy-load like the other
 // document leaves; the marker route (`calendar-plugin:` frontmatter) is
 // resolved by the backend document classifier (`classify_entry`).
@@ -288,6 +294,14 @@ viewRegistry.register({
   component: AssetView,
   canRename: false,
   canToggleMode: false,
+});
+
+viewRegistry.register({
+  type: "folder",
+  name: "Folder",
+  icon: resolveIcon("folder")!,
+  placement: "pane",
+  component: FolderView,
 });
 
 viewRegistry.register({

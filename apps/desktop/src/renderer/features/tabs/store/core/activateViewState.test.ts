@@ -23,7 +23,7 @@ describe("outgoing tab viewState capture on tab switch", () => {
       .openTab({ path: "Excalidraw/kubernetes.excalidraw.md", viewType: "drawing" });
     const vaultId = store
       .getState()
-      .openTab({ path: "folder://", viewType: "base" }, { activate: false });
+      .openTab({ path: "folder://", viewType: "folder" }, { activate: false });
 
     const camera = {
       type: "drawing" as const,

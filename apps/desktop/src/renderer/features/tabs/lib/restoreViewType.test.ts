@@ -39,6 +39,11 @@ describe("restoredViewType", () => {
     expect(restoredViewType("note.md", "drawing")).toBe("drawing");
   });
 
+  it("routes folder:// paths to the folder view regardless of the persisted type", () => {
+    expect(restoredViewType("folder://projects", "base")).toBe("folder");
+    expect(restoredViewType("folder://", "markdown")).toBe("folder");
+  });
+
   it("keeps markdown when no view claims the path", () => {
     expect(restoredViewType("data.unknownext", "markdown")).toBe("markdown");
   });

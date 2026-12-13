@@ -43,7 +43,7 @@ export async function routeEntry(
     return { kind: "view", type: path.slice("view://".length) };
   }
   if (isFolderUri(path) || lookupTreeNode(path, treeNodes)?.kind === "folder") {
-    return { kind: "view", type: "base" };
+    return { kind: "view", type: "folder" };
   }
   const facts = await entryFactsFor(path, treeNodes);
   return viewRegistry.resolve(path, facts, getSetting("fileAssociations"));

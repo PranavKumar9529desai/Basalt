@@ -125,17 +125,17 @@ describe("routeEntry", () => {
     expect(hostCall).not.toHaveBeenCalled();
   });
 
-  it("routes folder:// URIs and folder tree nodes to the base view without IPC", async () => {
+  it("routes folder:// URIs and folder tree nodes to the folder view without IPC", async () => {
     await expect(routeEntry("folder://projects/sub", [])).resolves.toEqual({
       kind: "view",
-      type: "base",
+      type: "folder",
     });
     const nodes = [
       { kind: "folder", path: "projects/sub" },
     ] as unknown as FlatTreeNode[];
     await expect(routeEntry("projects/sub", nodes)).resolves.toEqual({
       kind: "view",
-      type: "base",
+      type: "folder",
     });
     expect(hostCall).not.toHaveBeenCalled();
   });

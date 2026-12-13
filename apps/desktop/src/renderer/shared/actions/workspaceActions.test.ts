@@ -51,13 +51,13 @@ describe("workspaceActions folder:// navigation", () => {
     });
   });
 
-  it("opens folder:// in a base tab, navigates subfolders in-place with history, and opens new tab on mode=tab", async () => {
+  it("opens folder:// in a folder tab, navigates subfolders in-place with history, and opens new tab on mode=tab", async () => {
     const tabId = await openNote("folder://projects");
     expect(tabId).toBeTruthy();
     expect(useTabsStore.getState().tabs[tabId!]).toMatchObject({
       path: "folder://projects",
       title: "projects",
-      viewType: "base",
+      viewType: "folder",
     });
 
     // Open subfolder in a new tab first to ensure sourceTabId still navigates in-place
@@ -66,7 +66,7 @@ describe("workspaceActions folder:// navigation", () => {
     expect(useTabsStore.getState().tabs[secondTabId!]).toMatchObject({
       path: "folder://projects/v1.0",
       title: "v1.0",
-      viewType: "base",
+      viewType: "folder",
     });
 
     // In-place drill-down from the first tab stays in tabId and appends history
@@ -89,12 +89,12 @@ describe("workspaceActions folder:// navigation", () => {
     const kept = useTabsStore.getState().openTab({
       path: "folder://projects",
       title: "projects",
-      viewType: "base",
+      viewType: "folder",
     });
     const gone = useTabsStore.getState().openTab({
       path: "folder://deleted",
       title: "deleted",
-      viewType: "base",
+      viewType: "folder",
     });
 
     reconcileRestoredTabs(useVaultTreeStore.getState().treeNodes);
