@@ -1,0 +1,57 @@
+/*
+ * Unified pointer drag chrome (ADR-0139). Geometry arrives from inline
+ * styles written by the overlay; this sheet paints the shield, the
+ * morphing drop box and the fake-target clone with sat tokens only.
+ */
+
+.workspace-drag-shield {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background-color: color-mix(in srgb, var(--sat-surface-0) 14%, transparent);
+  cursor: grabbing;
+  touch-action: none;
+}
+
+.workspace-drop-overlay {
+  position: fixed;
+  z-index: 100;
+  box-sizing: border-box;
+  border: 1px solid var(--sat-accent-primary);
+  border-radius: var(--sat-radius-sm);
+  background-color: color-mix(
+    in srgb,
+    var(--sat-accent-primary) 18%,
+    transparent
+  );
+  box-shadow: var(--sat-shadow-md);
+  pointer-events: none;
+  transition: all 100ms ease-in-out;
+}
+
+.workspace-drop-overlay.mod-pill {
+  border-radius: var(--sat-radius-pill);
+  background-color: var(--sat-accent-primary);
+  box-shadow: none;
+}
+
+.workspace-fake-target-overlay {
+  position: fixed;
+  z-index: 95;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--sat-layout-border);
+  border-radius: var(--sat-radius-md);
+  background-color: var(--sat-surface-1);
+  color: var(--sat-text-primary);
+  box-shadow: var(--sat-shadow-md);
+  pointer-events: none;
+  transition: all 100ms ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-drop-overlay,
+  .workspace-fake-target-overlay {
+    transition: none;
+  }
+}

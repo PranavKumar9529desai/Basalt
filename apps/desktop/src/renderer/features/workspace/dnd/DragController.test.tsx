@@ -1,0 +1,440 @@
+import { act, useEffect, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Workspace } from "../core/Workspace";
+import type { WorkspaceLeaf } from "../core/WorkspaceLeaf";
+import type { WorkspaceTabs } from "../core/WorkspaceTabs";
+import { LeafPortalHost } from "../portal/LeafPortalHost";
+import { WorkspacePersistenceController } from "../persistence/PersistenceController";
+import type { WorkspaceSnapshotV4 } from "../persistence/schema";
+import { DragController } from "./DragController";
+
+(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+
+interface ProbeStats {
+  mounts: Map<string, number>;
+  unmounts: Map<string, number>;
+}
+
+interface Harness {
+  workspace: Workspace;
+  persistence: WorkspacePersistenceController;
+  controller: DragController;
+  stats: ProbeStats;
+  root: Root;
+  host: HTMLDivElement;
+  portalHostEl: HTMLDivElement;
+}
+
+let harness: Harness | null = null;
+
+function mdLeaf(id: string, path: string, pinned = false) {
+  return {
+    id,
+    type: "leaf" as const,
+    ...(pinned ? { pinned: true } : {}),
+    state: { type: "markdown", state: { path } },
+  };
+}
+
+function snapshot(): WorkspaceSnapshotV4 {
+  return {
+    version: 4,
+    main: {
+      id: "main-split",
+      type: "split",
+      direction: "horizontal",
+      children: [
+        {
+          id: "pane-main-a",
+          type: "tabs",
+          currentTab: 0,
+          children: [mdLeaf("leaf-a", "a.md"), mdLeaf("leaf-b", "b.md", true)],
+        },
+        {
+          id: "pane-main-b",
+          type: "tabs",
+          currentTab: 0,
+          children: [mdLeaf("leaf-c", "c.md")],
+        },
+      ],
+    },
+    left: {
+      id: "sidedock-left",
+      type: "split",
+      direction: "vertical",
+      collapsed: false,
+      width: 252,
+      children: [
+        {
+          id: "pane-left",
+          type: "tabs",
+          currentTab: 0,
+          children: [
+            { id: "leaf-l", type: "leaf" as const, state: { type: "file-explorer", state: {} } },
+          ],
+        },
+      ],
+    },
+    right: {
+      id: "sidedock-right",
+      type: "split",
+      direction: "vertical",
+      collapsed: true,
+      width: 252,
+      children: [
+        {
+          id: "pane-right",
+          type: "tabs",
+          currentTab: 0,
+          children: [
+            { id: "leaf-r", type: "leaf" as const, state: { type: "calendar", state: {} } },
+          ],
+        },
+      ],
+    },
+    active: "leaf-a",
+  };
+}
+
+async function makeHarness(): Promise<Harness> {
+  const stats: ProbeStats = { mounts: new Map(), unmounts: new Map() };
+  function ProbeView({ leaf }: { leaf: WorkspaceLeaf }) {
+    useEffect(() => {
+      stats.mounts.set(leaf.id, (stats.mounts.get(leaf.id) ?? 0) + 1);
+      return () => {
+        stats.unmounts.set(leaf.id, (stats.unmounts.get(leaf.id) ?? 0) + 1);
+      };
+    }, [leaf.id]);
+    const content: ReactNode = (
+      <div className="probe-view" data-probe={leaf.id}>
+        <div className="probe-scroll">
+          <p>{leaf.getTitle()}</p>
+        </div>
+      </div>
+    );
+    return content;
+  }
+  let workspace!: Workspace;
+  const persistence = new WorkspacePersistenceController({
+    capture: () => workspace.serialize(),
+    write: vi.fn(() => undefined),
+  });
+  workspace = new Workspace({
+    views: { isNavigation: (type) => type === "markdown" },
+    persistence,
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  workspace.attachTo(host);
+  act(() => workspace.hydrate(snapshot()));
+
+  const portalHostEl = document.createElement("div");
+  document.body.append(portalHostEl);
+  const root = createRoot(portalHostEl);
+  const app = { views: { get: () => ({ component: ProbeView }) } };
+  act(() => {
+    root.render(<LeafPortalHost workspace={workspace} app={app} />);
+  });
+  const controller = new DragController(workspace);
+  harness = { workspace, persistence, controller, stats, root, host, portalHostEl };
+  return harness;
+}
+
+afterEach(() => {
+  if (!harness) return;
+  const current = harness;
+  harness = null;
+  current.controller.dispose();
+  act(() => current.root.unmount());
+  current.workspace.dispose();
+  current.persistence.dispose();
+  current.host.remove();
+  current.portalHostEl.remove();
+  document.querySelectorAll(".workspace-drag-shield, .workspace-drop-overlay, .workspace-fake-target-overlay").forEach((el) => el.remove());
+});
+
+function leaf(id: string): WorkspaceLeaf {
+  const found = harness?.workspace.getLeafById(id);
+  if (!found) throw new Error(`leaf ${id} missing`);
+  return found;
+}
+
+function tabsById(paneId: string): WorkspaceTabs {
+  const found = harness?.workspace
+    .getAllLeaves()
+    .find((candidate) => candidate.parent?.id === paneId);
+  if (!found?.parent) throw new Error(`pane ${paneId} missing`);
+  return found.parent as unknown as WorkspaceTabs;
+}
+
+interface R {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+function stubRect(el: Element | null | undefined, rect: R): void {
+  if (!el) throw new Error("stub target missing");
+  Object.defineProperty(el, "getBoundingClientRect", {
+    configurable: true,
+    value: () =>
+      ({
+        x: rect.x, y: rect.y, width: rect.width, height: rect.height,
+        left: rect.x, top: rect.y,
+        right: rect.x + rect.width, bottom: rect.y + rect.height,
+        toJSON: () => ({}),
+      }) as unknown as DOMRect,
+  });
+}
+
+function stubTabs(
+  tabs: WorkspaceTabs,
+  container: R,
+  header: R,
+  body: R,
+  tabRects: Record<string, R>,
+): void {
+  stubRect(tabs.containerEl, container);
+  stubRect(tabs.headerEl, header);
+  stubRect(tabs.bodyEl, body);
+  for (const item of tabs.leaves) {
+    const rect = tabRects[item.id];
+    if (rect) stubRect(item.tabHeaderEl, rect);
+  }
+}
+
+function stubStandardLayout(): void {
+  const workspace = harness!.workspace;
+  stubRect(workspace.leftRibbon.containerEl, { x: 0, y: 0, width: 48, height: 800 });
+  stubRect(workspace.leftRibbon.leftDockToggleEl, { x: 4, y: 8, width: 40, height: 36 });
+  stubRect(workspace.leftRibbon.rightDockToggleEl, { x: 4, y: 52, width: 40, height: 36 });
+  stubRect(workspace.leftSplit.containerEl, { x: 48, y: 0, width: 252, height: 800 });
+  stubRect(workspace.rightSplit.containerEl, { x: 1200, y: 0, width: 0, height: 800 });
+  const stubPane = (paneId: string, container: R, header: R, body: R, tabRects: Record<string, R>) => {
+    try {
+      stubTabs(tabsById(paneId), container, header, body, tabRects);
+    } catch {
+      // The normalizer prunes panes emptied by an earlier move in a test.
+    }
+  };
+  stubPane("pane-left", { x: 48, y: 0, width: 252, height: 800 }, { x: 48, y: 0, width: 252, height: 36 }, { x: 48, y: 36, width: 252, height: 764 }, { "leaf-l": { x: 52, y: 4, width: 80, height: 28 } });
+  stubPane("pane-main-a", { x: 300, y: 0, width: 450, height: 800 }, { x: 300, y: 0, width: 450, height: 36 }, { x: 300, y: 36, width: 450, height: 764 }, { "leaf-a": { x: 304, y: 4, width: 120, height: 28 }, "leaf-b": { x: 428, y: 4, width: 120, height: 28 } });
+  stubPane("pane-main-b", { x: 750, y: 0, width: 450, height: 800 }, { x: 750, y: 0, width: 450, height: 36 }, { x: 750, y: 36, width: 450, height: 764 }, { "leaf-c": { x: 754, y: 4, width: 120, height: 28 } });
+  stubPane("pane-right", { x: 1200, y: 0, width: 0, height: 800 }, { x: 1200, y: 0, width: 0, height: 36 }, { x: 1200, y: 36, width: 0, height: 764 }, { "leaf-r": { x: 1200, y: 4, width: 0, height: 28 } });
+}
+
+function firePointer(target: EventTarget, type: string, x: number, y: number): void {
+  const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 });
+  act(() => {
+    target.dispatchEvent(event);
+  });
+}
+
+function beginDrag(leafId: string, x: number, y: number): void {
+  stubStandardLayout();
+  const tab = leaf(leafId).tabHeaderEl;
+  if (!tab) throw new Error(`tab header for ${leafId} missing`);
+  firePointer(tab, "pointerdown", x, y);
+}
+
+function moveTo(x: number, y: number): void {
+  firePointer(window, "pointermove", x, y);
+}
+
+function upAt(x: number, y: number): void {
+  firePointer(window, "pointerup", x, y);
+}
+
+function overlayEl(): HTMLElement | null {
+  return document.querySelector(".workspace-drop-overlay");
+}
+
+describe("DragController pointer behaviour", () => {
+  it("docks a main leaf into the left dock header without unmounting or losing scroll", async () => {
+    const { workspace, stats, persistence } = await makeHarness();
+    const leafA = leaf("leaf-a");
+    const containerBefore = leafA.containerEl;
+    const scroller = leafA.contentEl.querySelector<HTMLElement>(".probe-scroll");
+    if (!scroller) throw new Error("probe scroller missing");
+    scroller.scrollTop = 121;
+    scroller.scrollLeft = 33;
+
+    beginDrag("leaf-a", 350, 18);
+    moveTo(352, 19);
+    expect(document.querySelector(".workspace-drag-shield")).toBeNull();
+    moveTo(140, 24);
+    expect(document.querySelector(".workspace-drag-shield")).not.toBeNull();
+    const pillApproach = overlayEl();
+    expect(pillApproach?.classList.contains("mod-pill")).toBe(true);
+    expect(pillApproach?.dataset.dropDirection).toBe("center");
+    upAt(140, 24);
+
+    expect(leafA.containerEl).toBe(containerBefore);
+    expect(leafA.isInSidedock()).toBe(true);
+    expect(leafA.containerEl.closest(".mod-left-split")).not.toBeNull();
+    expect(tabsById("pane-left").leaves.map((item) => item.id)).toEqual(["leaf-l", "leaf-a"]);
+    expect(stats.mounts.get("leaf-a")).toBe(1);
+    expect(stats.unmounts.get("leaf-a") ?? 0).toBe(0);
+    expect(scroller.scrollTop).toBe(121);
+    expect(scroller.scrollLeft).toBe(33);
+    expect(document.querySelector(".workspace-drag-shield")).toBeNull();
+    expect(overlayEl()).toBeNull();
+    expect(persistence.isScheduled).toBe(true);
+    expect(workspace.getLeafById("leaf-a")).toBe(leafA);
+  });
+
+  it("moves a dock leaf into main and across pane bodies with the same element", async () => {
+    const { stats } = await makeHarness();
+    const leafL = leaf("leaf-l");
+    const containerBefore = leafL.containerEl;
+
+    beginDrag("leaf-l", 80, 18);
+    moveTo(900, 400);
+    expect(overlayEl()?.dataset.dropDirection).toBe("center");
+    upAt(900, 400);
+    expect(leafL.containerEl).toBe(containerBefore);
+    expect(leafL.isInSidedock()).toBe(false);
+    expect(leafL.containerEl.closest(".mod-root")).not.toBeNull();
+    expect(tabsById("pane-main-b").leaves.map((item) => item.id)).toEqual(["leaf-c", "leaf-l"]);
+    expect(stats.mounts.get("leaf-l")).toBe(1);
+    expect(stats.unmounts.get("leaf-l") ?? 0).toBe(0);
+
+    beginDrag("leaf-l", 800, 18);
+    moveTo(500, 400);
+    upAt(500, 400);
+    expect(tabsById("pane-main-a").leaves.map((item) => item.id)).toContain("leaf-l");
+    expect(leafL.containerEl).toBe(containerBefore);
+    expect(stats.mounts.get("leaf-l")).toBe(1);
+  });
+
+  it("creates a recursive vertical split inside a dock on bottom-edge hover", async () => {
+    const { workspace, stats } = await makeHarness();
+    const leafA = leaf("leaf-a");
+    const dockTabs = tabsById("pane-left");
+
+    beginDrag("leaf-a", 350, 18);
+    moveTo(50, 400);
+    const centreOverlay = overlayEl();
+    expect(centreOverlay?.dataset.dropDirection).toBe("center");
+    expect(document.querySelector(".workspace-fake-target-overlay")).toBeNull();
+    expect(dockTabs.containerEl.style.opacity).not.toBe("0");
+
+    moveTo(150, 790);
+    expect(overlayEl()).toBe(centreOverlay);
+    expect(overlayEl()?.dataset.dropDirection).toBe("bottom");
+    expect(document.querySelector(".workspace-fake-target-overlay")).not.toBeNull();
+    expect(dockTabs.containerEl.style.opacity).toBe("0");
+
+    upAt(150, 790);
+    expect(document.querySelector(".workspace-fake-target-overlay")).toBeNull();
+    expect(overlayEl()).toBeNull();
+    expect(workspace.leftSplit.children).toHaveLength(2);
+    expect(workspace.leftSplit.direction).toBe("vertical");
+    const secondPane = workspace.leftSplit.children[1] as WorkspaceTabs;
+    expect(secondPane.leaves.map((item) => item.id)).toEqual(["leaf-a"]);
+    expect(tabsById("pane-left").leaves.map((item) => item.id)).toEqual(["leaf-l"]);
+    expect(leafA.isInSidedock()).toBe(true);
+    expect(stats.mounts.get("leaf-a")).toBe(1);
+    expect(stats.unmounts.get("leaf-a") ?? 0).toBe(0);
+    const serialized = workspace.serialize();
+    expect(serialized.left.type).toBe("split");
+    if (serialized.left.type === "split") {
+      expect(serialized.left.direction).toBe("vertical");
+    }
+  });
+
+  it("expands a collapsed dock when dropping on its ribbon toggle", async () => {
+    const { workspace, stats } = await makeHarness();
+    expect(workspace.rightSplit.collapsed).toBe(true);
+    const leafB = leaf("leaf-b");
+
+    beginDrag("leaf-b", 460, 18);
+    moveTo(24, 70);
+    expect(overlayEl()?.dataset.dropKind).toBe("dock");
+    expect(overlayEl()?.dataset.dropSide).toBe("right");
+    upAt(24, 70);
+
+    expect(workspace.rightSplit.collapsed).toBe(false);
+    expect(leafB.isInSidedock()).toBe(true);
+    expect(tabsById("pane-right").leaves.map((item) => item.id)).toEqual(["leaf-r", "leaf-b"]);
+    expect(stats.mounts.get("leaf-b")).toBe(1);
+    expect(stats.unmounts.get("leaf-b") ?? 0).toBe(0);
+
+    const leafL = leaf("leaf-l");
+    beginDrag("leaf-l", 80, 18);
+    stubRect(workspace.rightSplit.containerEl, { x: 1200, y: 0, width: 252, height: 800 });
+    stubTabs(
+      tabsById("pane-right"),
+      { x: 1200, y: 0, width: 252, height: 800 },
+      { x: 1200, y: 0, width: 252, height: 36 },
+      { x: 1200, y: 36, width: 252, height: 764 },
+      { "leaf-r": { x: 1204, y: 4, width: 80, height: 28 } },
+    );
+    moveTo(1326, 400);
+    upAt(1326, 400);
+    expect(leafL.isInSidedock()).toBe(true);
+    expect(leafL.containerEl.closest(".mod-right-split")).not.toBeNull();
+    expect(tabsById("pane-right").leaves.map((item) => item.id)).toEqual(["leaf-r", "leaf-b", "leaf-l"]);
+    expect(stats.mounts.get("leaf-l")).toBe(1);
+    expect(stats.unmounts.get("leaf-l") ?? 0).toBe(0);
+  });
+
+  it("splits a main pane on a bottom-edge drop and shows the fake target mid-drag", async () => {
+    const { workspace, stats } = await makeHarness();
+    const paneB = tabsById("pane-main-b");
+
+    beginDrag("leaf-a", 350, 18);
+    moveTo(900, 790);
+    expect(overlayEl()?.dataset.dropDirection).toBe("bottom");
+    expect(document.querySelector(".workspace-fake-target-overlay")).not.toBeNull();
+    expect(paneB.containerEl.style.opacity).toBe("0");
+    upAt(900, 790);
+
+    expect(paneB.containerEl.style.opacity).not.toBe("0");
+    const viaPaneB = leaf("leaf-a");
+    expect(viaPaneB.parent?.id).not.toBe("pane-main-b");
+    expect(viaPaneB.containerEl.closest(".mod-root")).not.toBeNull();
+    expect(workspace.rootSplit.children.length).toBeGreaterThanOrEqual(2);
+    expect(stats.mounts.get("leaf-a")).toBe(1);
+    expect(stats.unmounts.get("leaf-a") ?? 0).toBe(0);
+  });
+
+  it("aborts cleanly on Escape and on pointercancel, restoring opacity and layout", async () => {
+    const { workspace } = await makeHarness();
+    const before = JSON.stringify(workspace.serialize());
+    const paneB = tabsById("pane-main-b");
+
+    beginDrag("leaf-a", 350, 18);
+    moveTo(900, 790);
+    expect(document.querySelector(".workspace-fake-target-overlay")).not.toBeNull();
+    expect(paneB.containerEl.style.opacity).toBe("0");
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+    expect(document.querySelector(".workspace-drag-shield")).toBeNull();
+    expect(overlayEl()).toBeNull();
+    expect(document.querySelector(".workspace-fake-target-overlay")).toBeNull();
+    expect(paneB.containerEl.style.opacity).toBe("");
+    expect(JSON.stringify(workspace.serialize())).toBe(before);
+
+    const paneLeft = tabsById("pane-left");
+    beginDrag("leaf-a", 350, 18);
+    moveTo(150, 790);
+    expect(paneLeft.containerEl.style.opacity).toBe("0");
+    firePointer(window, "pointercancel", 150, 790);
+    expect(document.querySelector(".workspace-drag-shield")).toBeNull();
+    expect(overlayEl()).toBeNull();
+    expect(document.querySelector(".workspace-fake-target-overlay")).toBeNull();
+    expect(paneLeft.containerEl.style.opacity).toBe("");
+    expect(JSON.stringify(workspace.serialize())).toBe(before);
+    expect(leaf("leaf-a").parent?.id).toBe("pane-main-a");
+
+    stubStandardLayout();
+    firePointer(tabsById("pane-main-a").headerEl, "pointerdown", 700, 18);
+    moveTo(900, 400);
+    upAt(900, 400);
+    expect(leaf("leaf-a").parent?.id).toBe("pane-main-b");
+  });
+});
