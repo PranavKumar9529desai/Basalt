@@ -834,7 +834,7 @@ Everything a block widget styles that is not prose content — container geometr
 _Avoid_: widget theme (bare), widget skin
 
 **root-geometry invariant**:
-The rule that a block-widget root carries no vertical margin, because CM6 measures border boxes and untracked margins make clicks land a line low; a root that opts into the `content scope` still follows it, so the painted surface sits inside the measured root; enforced by lint and a dev probe.
+The rule that the kernel's measured frame (`.cm-block-frame`, with any container shell classes on the same element) carries no vertical margin, because CM6 measures border boxes and untracked margins make clicks land a line low; widget content inside the frame may use margin or padding for rhythm, since the frame measures it with the content; documented in the editor README and reported by a dev-only probe, with no static lint rule.
 _Avoid_: padding convention, CSS convention
 
 **callout fold**:
