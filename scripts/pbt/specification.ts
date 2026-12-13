@@ -99,8 +99,28 @@ const probeAction = registerCustomAction("probe", async (_document, window) => {
     return;
   }
   try {
-    const app = await call(registry, "app_state");
-    const editor = await call(registry, "editor_state");
+    let app = await call(registry, "app_state");
+    let editor = await call(registry, "editor_state");
+    // A just-mounted editor can report 0 lines before its document loads.
+    // Re-read once after a short settle so laws judge the mounted state,
+    // not the mount instant.
+    let settled = false;
+    for (let i = 0; i < 8; i += 1) {
+      if (
+        !(
+          typeof field<unknown>(editor, "path") === "string" &&
+          field<number>(editor, "lines") === 0
+        )
+      ) {
+        break;
+      }
+      settled = true;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      editor = await call(registry, "editor_state");
+    }
+    // app_state was read before the settle loop; re-read so workspace and
+    // editor fields in one mirror come from the same settled moment.
+    if (settled) app = await call(registry, "app_state");
     const tabPaths: string[] = [];
     let leafTabTotal = 0;
     for (const leaf of (field<unknown[]>(app, "leaves") ?? [])) {
@@ -117,9 +137,17 @@ const probeAction = registerCustomAction("probe", async (_document, window) => {
     let overlaps = 0;
     let concealed = 0;
     if (notePath !== null) {
-      const preview = await call(registry, "preview_state", { path: notePath });
-      overlaps = (field<unknown[]>(preview, "overlaps") ?? []).length;
-      concealed = field<{ total?: number }>(preview, "concealed")?.total ?? 0;
+      try {
+        const preview = await call(registry, "preview_state", { path: notePath });
+        overlaps = (field<unknown[]>(preview, "overlaps") ?? []).length;
+        concealed = field<{ total?: number }>(preview, "concealed")?.total ?? 0;
+      } catch (error) {
+        // A deferred (unmounted) tab has no editor view yet; that transient
+        // is not a broken tool. Anything else still poisons the mirror.
+        if (!(error instanceof Error) || !error.message.includes("no editor view")) {
+          throw error;
+        }
+      }
     }
     window.__pbt = {
       probes,
@@ -197,7 +225,9 @@ const mirror = mirrorCell as unknown as Cell<Mirror | null>;
 /** Tabs the last probe saw, so navigation only ever targets real paths. */
 const openTabs = actions(() =>
   state0()
-    .tabPaths.filter((path) => !path.startsWith("view://"))
+    .tabPaths.filter(
+      (path) => !path.startsWith("view://") && path !== state0().activeNotePath,
+    )
     .map((path) => activateTab(path)),
 );
 
@@ -216,7 +246,8 @@ const probeOnce = actions(() => [probeAction()]);
 const blur = actions(() => [blurAction()]);
 
 /**
- * Open the first vault note when the workspace has no tabs at all. Without this
+ * Open the first vault note when no note tab is open. A fresh workspace has
+ * one empty view tab, so gating on zero tabs would never seed. Without this
  * a fresh app runs the whole exploration over an empty workspace, where every
  * law passes because nothing was exercised — the vacuous green the field notes
  * warn about. `search` is the vault index, so the path is a real note.
@@ -225,14 +256,67 @@ const seedNote = registerCustomAction("seedNote", async (_document, window) => {
   const registry = registryOf(window);
   if (!registry) return;
   const found = await registry.call("search", { query: "a", limit: 20 });
+  if (!found.ok) throw new Error(`seedNote search: ${found.error ?? "failed"}`);
   const items = (field<unknown[]>(found.data, "items") ?? []) as unknown[];
   const path = items
     .map((item) => field<string>(item, "path"))
     .find((candidate): candidate is string => typeof candidate === "string" && candidate.endsWith(".md"));
-  if (path) await registry.call("note_open", { path });
+  if (path) {
+    // The mirror this generator read may be stale (no probe has run since
+    // the last seed), so re-check live before opening a duplicate tab.
+    let alreadyOpen = false;
+    try {
+      const app = await call(registry, "app_state");
+      alreadyOpen = ((field<unknown[]>(app, "leaves") ?? []).some((leaf) =>
+        ((field<unknown[]>(leaf, "tabs") ?? []).some(
+          (tab) => field<string>(tab, "path") === path,
+        )),
+      ));
+    } catch {
+      alreadyOpen = false;
+    }
+    let alreadyActive = false;
+    try {
+      const editorNow = await call(registry, "editor_state");
+      alreadyActive =
+        field<string>(editorNow, "path") === path &&
+        (field<number>(editorNow, "lines") ?? 0) > 0;
+    } catch {
+      alreadyActive = false;
+    }
+    // Already the active loaded editor: re-activating would remount it
+    // and blank every capture taken right after this action.
+    if (alreadyActive) return;
+    if (!alreadyOpen) {
+      const opened = await registry.call("note_open", { path });
+      if (!opened.ok) throw new Error(`seedNote note_open: ${opened.error ?? "failed"}`);
+    }
+    // note_open can leave a deferred tab; activating mounts its editor so
+    // preview_state has a view to inspect on the next probe. Mounting is
+    // async: wait until the editor reports the loaded document.
+    const activated = await registry.call("tab_activate", { path });
+    if (!activated.ok) {
+      throw new Error(`seedNote tab_activate: ${activated.error ?? "failed"}`);
+    }
+    for (let i = 0; i < 16; i += 1) {
+      const state = await call(registry, "editor_state").catch(() => null);
+      if (
+        state &&
+        field<string>(state, "path") === path &&
+        (field<number>(state, "lines") ?? 0) > 0
+      ) {
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  }
 });
 
-const seed = actions(() => (state0().probes > 0 && state0().tabCount === 0 ? [seedNote()] : []));
+const seed = actions(() =>
+  state0().probes > 0 && !state0().tabPaths.some((path) => !path.startsWith("view://"))
+    ? [seedNote()]
+    : [],
+);
 
 /**
  * Weights, not a schedule: the probe dominates so most captured states carry

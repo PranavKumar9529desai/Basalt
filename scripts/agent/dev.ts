@@ -229,9 +229,28 @@ async function startDevInstance(): Promise<void> {
   const wrapperPid = child.pid!;
   child.unref();
 
+  // Write the marker before readiness so a timed-out launch stays
+  // addressable: scoped stop can kill the wrapper process group even
+  // when Electron never came up (marker otherwise only exists on success).
+  writeDevInstanceMarker({
+    id: instanceId,
+    pgid: -wrapperPid,
+    wrapperPid,
+    cdpPort,
+    vitePort,
+    worktree,
+    sourceVault: emptyVault ? null : sourceVault,
+    vaultCopy: vaultDir,
+    runtimeDir,
+    artifactDir,
+    startedAt: new Date().toISOString(),
+  });
+
   // Wait for instance to become ready
   console.log(`[agent:dev] Waiting for Vite (port ${vitePort}) and CDP (port ${cdpPort}) readiness...`);
-  const timeoutMs = 60_000;
+  // Budget covers wrapper-side host/addon builds (cold worktree) plus
+  // Vite cold start plus registry appearance, not just Electron boot.
+  const timeoutMs = 180_000;
   const start = Date.now();
   let cdpConnected = false;
 
@@ -264,6 +283,11 @@ async function startDevInstance(): Promise<void> {
   if (!cdpConnected) {
     console.error(`[agent:dev] Timed out waiting for instance "${instanceId}" readiness.`);
     printTail(logFile);
+    try {
+      process.kill(-wrapperPid, "SIGTERM");
+    } catch {
+      // Wrapper already gone.
+    }
     process.exit(1);
   }
 

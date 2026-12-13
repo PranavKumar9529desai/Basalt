@@ -82,6 +82,7 @@ export const PROJECT_SELECTORS: readonly ProjectSelector[] = [
   { key: "agent-tools", project: "@workspace/agent-tools", paths: ["scripts/agent"] },
   { key: "bench-tools", project: "@workspace/bench-tools", paths: ["scripts/bench"] },
   { key: "check-tools", project: "@workspace/check-tools", paths: ["scripts/checks"] },
+  { key: "pbt-tools", project: "@workspace/pbt-tools", paths: ["scripts/pbt"] },
 ];
 
 export const TEST_FILE_PATTERN = /\.(?:test|spec)\.(?:ts|tsx|mjs)$/;
@@ -209,6 +210,9 @@ function isEntrypointFile(file: string): boolean {
   // Benchmark surfaces are path-invoked entries (the bench kernel loads
   // them by registration id at run time), never imported by a suite.
   if (/(^|\/)shared\/benchmarks\/[^/]+$/.test(file)) return true;
+  // Bombadil specifications are path-invoked entries (Bombadil loads one
+  // by path at run time), never imported by a suite.
+  if (/(^|\/)pbt\/[^/]+$/.test(file)) return true;
   if (/^main\.(?:ts|tsx|mts|js|jsx|mjs|cjs)$/.test(base)) return true;
   if (/(^|\/)src\/main\/index\.[^/]+$/.test(file)) return true;
   if (/(^|\/)src\/preload\/index\.[^/]+$/.test(file)) return true;

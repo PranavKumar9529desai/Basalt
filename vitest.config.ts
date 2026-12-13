@@ -124,6 +124,15 @@ export default defineConfig({
           include: ["scripts/checks/**/*.test.ts"],
         },
       },
+      {
+        // PBT runner helpers are pure (fixture bytes, verdict mapping, log
+        // parsing); the live Bombadil/Electron run stays manual/nightly.
+        test: {
+          name: "@workspace/pbt-tools",
+          environment: "node",
+          include: ["scripts/pbt/**/*.test.ts"],
+        },
+      },
     ],
   },
 });
