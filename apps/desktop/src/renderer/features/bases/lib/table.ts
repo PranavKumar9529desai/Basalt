@@ -6,7 +6,6 @@ import type {
   BaseLayoutId,
   BaseLayoutOptionField,
   BaseResult,
-  BaseRow,
   ColumnKind,
   FilterConjunction,
   FilterGroupNode,
@@ -14,17 +13,14 @@ import type {
   PropertyDescriptor,
 } from "../types";
 import { formatCell } from "./formatCell";
-import { rowKey } from "./rowIdentity";
 
 const LIMIT_OPTION = { key: "limit", label: "Limit", kind: "number", min: 0, max: 10000, step: 10, placeholder: "No limit" } as const;
-const FOLDERS_FIRST_OPTION = { key: "foldersFirst", label: "Folders first", kind: "toggle", folderOnly: true } as const;
 
 const CARDS_OPTIONS: readonly BaseLayoutOptionField[] = [
   { key: "cardSize", label: "Card size", kind: "number", min: 120, max: 480, step: 20, placeholder: "240" },
   { key: "image", label: "Image property", kind: "property", placeholder: "None" },
   { key: "imageFit", label: "Image fit", kind: "select", options: [{ value: "cover", label: "Cover" }, { value: "contain", label: "Contain" }] },
   { key: "imageAspectRatio", label: "Image aspect ratio", kind: "number", min: 0.25, max: 3, step: 0.25, placeholder: "1" },
-  FOLDERS_FIRST_OPTION,
   LIMIT_OPTION,
 ];
 
@@ -43,7 +39,7 @@ const TABLE_OPTIONS: readonly BaseLayoutOptionField[] = [
   LIMIT_OPTION,
 ];
 
-const LIST_OPTIONS: readonly BaseLayoutOptionField[] = [FOLDERS_FIRST_OPTION, LIMIT_OPTION];
+const LIST_OPTIONS: readonly BaseLayoutOptionField[] = [LIMIT_OPTION];
 const KANBAN_OPTIONS: readonly BaseLayoutOptionField[] = [LIMIT_OPTION];
 
 /** Declarative `base layout definition` registry (Cards default). */
@@ -351,37 +347,6 @@ export function formatPropertyLabel(id: string, result: BaseResult | null): stri
 /** Properties only exist on notes — editing an asset would inject a YAML block into a file type that has none. */
 export function isEditableNotePath(path: string): boolean {
   return isMarkdownPath(path) && !isBasePath(path);
-}
-
-/** Merge persisted row-key `manual_order` with the current visible rows. */
-export function resolveManualPathOrder(
-  visibleRows: readonly BaseRow[],
-  savedManualOrder?: readonly string[],
-): string[] {
-  if (!savedManualOrder?.length) {
-    return visibleRows.map((row) => rowKey(row));
-  }
-  const byKey = new Map<string, BaseRow>();
-  for (const row of visibleRows) {
-    if (!byKey.has(rowKey(row))) byKey.set(rowKey(row), row);
-    if (!byKey.has(row.path)) byKey.set(row.path, row);
-  }
-  const seen = new Set<BaseRow>();
-  const ordered: BaseRow[] = [];
-  for (const entry of savedManualOrder) {
-    const row = byKey.get(entry);
-    if (row && !seen.has(row)) {
-      seen.add(row);
-      ordered.push(row);
-    }
-  }
-  for (const row of visibleRows) {
-    if (!seen.has(row)) {
-      seen.add(row);
-      ordered.push(row);
-    }
-  }
-  return ordered.map((row) => rowKey(row));
 }
 
 /** Export the current result as CSV: header row, then one row per result row. */

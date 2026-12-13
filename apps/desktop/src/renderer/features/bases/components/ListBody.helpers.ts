@@ -1,11 +1,9 @@
-import { basename, extensionOf, stemOf } from "@workspace/utils";
+import { stemOf } from "@workspace/utils";
 import { formatCell } from "../lib/formatCell";
 import { identityTitle } from "../lib/rowIdentity";
 import type { BaseCellValue, BaseColumn, BaseResult, BaseRow } from "../types";
 
 export type BaseSort = BaseResult["view_state"]["sort"][number];
-
-export const LIST_ACTION_COL_WIDTH = "36px";
 
 const DEFAULT_TITLE_COLUMN: BaseColumn = {
   id: "file.name",
@@ -85,7 +83,7 @@ export function listDataGridTemplate(columns: BaseColumn[]): string {
 }
 
 export function listHeaderGridTemplate(columns: BaseColumn[]): string {
-  return `${listDataGridTemplate(columns)} ${LIST_ACTION_COL_WIDTH}`;
+  return listDataGridTemplate(columns);
 }
 
 export function listRowTitle(row: BaseRow, identityProperty = "file.name"): string {
@@ -96,7 +94,7 @@ export function listRowTitle(row: BaseRow, identityProperty = "file.name"): stri
   }
   const fromCell = formatCell(row.cells["file.name"]);
   if (fromCell) return fromCell;
-  return row.is_folder ? basename(row.path) : stemOf(row.path) || row.path;
+  return stemOf(row.path) || row.path;
 }
 
 export function formatListCell(value: BaseCellValue | undefined): string {
@@ -118,72 +116,4 @@ export function nextColumnSort(currentSort: BaseSort[], columnId: string): BaseS
     { property: columnId, direction: "asc" },
     ...currentSort.filter((entry) => entry.property !== columnId),
   ];
-}
-
-const naturalCollator = new Intl.Collator(undefined, {
-  numeric: true,
-  sensitivity: "base",
-});
-
-function sortKeyFor(row: BaseRow, property: string): string | number | null {
-  if (property === "file.name") return listRowTitle(row);
-  if (property === "file.ext") {
-    if (row.is_folder) return "";
-    return extensionOf(row.path);
-  }
-  const cell = row.cells[property];
-  if (!cell || cell.type === "null") return null;
-  if (cell.type === "number") return Number.isFinite(cell.value) ? cell.value : null;
-  if (cell.type === "checkbox") return cell.value ? 1 : 0;
-  return formatCell(cell);
-}
-
-function compareSortKeys(
-  left: string | number | null,
-  right: string | number | null,
-  asc: boolean,
-): number {
-  if (left === null && right === null) return 0;
-  if (left === null) return 1;
-  if (right === null) return -1;
-  let cmp = 0;
-  if (typeof left === "number" && typeof right === "number") {
-    cmp = left - right;
-  } else {
-    cmp = naturalCollator.compare(String(left), String(right));
-  }
-  return asc ? cmp : -cmp;
-}
-
-/** Client-side sort for virtual folder bases before `.base` materialization. */
-export function sortBaseRows(
-  rows: BaseRow[],
-  sort: BaseSort[],
-  foldersFirst: boolean,
-): BaseRow[] {
-  if (rows.length <= 1) return rows;
-  const effectiveSort: BaseSort[] =
-    sort.length > 0 ? sort : [{ property: "file.name", direction: "asc" }];
-  return [...rows].sort((a, b) => {
-    if (foldersFirst) {
-      const aFolder = a.is_folder ? 1 : 0;
-      const bFolder = b.is_folder ? 1 : 0;
-      if (aFolder !== bFolder) return bFolder - aFolder;
-    }
-    for (const entry of effectiveSort) {
-      const asc = entry.direction !== "desc";
-      if (entry.property === "file.ext" && (a.is_folder || b.is_folder)) {
-        const aFolder = a.is_folder ? 1 : 0;
-        const bFolder = b.is_folder ? 1 : 0;
-        if (aFolder !== bFolder) return asc ? bFolder - aFolder : aFolder - bFolder;
-      }
-      const cmp = compareSortKeys(
-        sortKeyFor(a, entry.property),
-        sortKeyFor(b, entry.property),
-        asc,
-      );
-      if (cmp !== 0) return cmp;
-    }
-    return naturalCollator.compare(a.path, b.path);
-  });
 }

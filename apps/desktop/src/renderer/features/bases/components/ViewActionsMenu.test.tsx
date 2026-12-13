@@ -24,4 +24,20 @@ describe("ViewActionsMenu agent confirm gating", () => {
     );
     expect(del.getAttribute("data-variant")).toBe("destructive");
   });
+
+  it("offers duplicate/delete view only, with no Export as .base action", () => {
+    render(
+      <ViewActionsMenu
+        viewName="Main"
+        deleteDisabled={false}
+        onDuplicate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "View actions" }));
+    expect(screen.getByRole("menuitem", { name: "Duplicate view" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /Export as \.base/i })).toBeNull();
+    expect(screen.queryByText(/Export as \.base/)).toBeNull();
+  });
 });

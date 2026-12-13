@@ -28,7 +28,7 @@ function initialState(tab: ViewProps["tab"]): BaseViewState {
   return { type: "base", page: 0 };
 }
 
-/** Loads continuous viewport windows of a `.base` or `folder://` query. */
+/** Loads continuous viewport windows of a `.base` query. */
 export function useBaseTable(tab: ViewProps["tab"], search: string) {
   const initialRef = useRef<BaseViewState>(initialState(tab));
   const [view, setView] = useState<string | undefined>(initialRef.current.view);

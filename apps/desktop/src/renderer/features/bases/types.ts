@@ -44,15 +44,13 @@ export type BaseLayoutId = "cards" | "table" | "list" | "kanban";
 export type BaseLayoutOptionKind =
   | "select"
   | "number"
-  | "property"
-  | "toggle";
+  | "property";
 
 export interface BaseLayoutOptionField {
   key: string;
   label: string;
   kind: BaseLayoutOptionKind;
   options?: ReadonlyArray<{ value: string; label: string; icon?: IconName }>;
-  folderOnly?: boolean;
   min?: number;
   max?: number;
   step?: number;
@@ -68,7 +66,7 @@ export interface BaseLayoutDefinition<TRenderContext = unknown> {
   render?: (context: TRenderContext) => ReactNode;
 }
 
-/** Unified `(source, thisPath, saveTarget)` controller input for `.base`, `folder://`, and future embeds. */
+/** Unified `(source, thisPath, saveTarget)` controller input for `.base` and future embeds. */
 export interface BaseControllerSource {
   source: string;
   thisPath?: string;

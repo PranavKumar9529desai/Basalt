@@ -1,5 +1,4 @@
 import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
-import { folderPathFromUri, isFolderUri } from "@workspace/utils";
 import type { PropertyEditorActions } from "../hooks/usePropertyEditor";
 import { getLayoutDefinition } from "../lib/table";
 import type {
@@ -17,19 +16,14 @@ import { ListBody } from "./ListBody";
 import type { BaseSort } from "./ListBody.helpers";
 
 export interface BaseLayoutRenderContext {
-  tabPath: string;
   navKey: string;
   result: BaseResult | null;
   visibleRows: BaseRow[];
-  displayRows: BaseRow[];
   columns: BaseColumn[];
   viewData: Record<string, unknown>;
   gridTemplateColumns: string;
   rowHeight: TableRowHeight;
   activeSort: BaseSort[];
-  isFolderEntrySurface: boolean;
-  isManualSort: boolean;
-  selectedPaths: string[];
   tableSelectedPaths: string[];
   groupByProp: string | null;
   imageProperty: string | undefined;
@@ -49,45 +43,14 @@ export interface BaseLayoutRenderContext {
   onDropToGroup: (rowId: string, groupValue: BaseCellValue | null) => void;
   onSortChange: (nextSort: BaseSort[]) => void;
   onResizeColumn: (columnId: string, width: number) => void;
-  onManualReorder: (nextPaths: string[]) => void;
-  onExtendSelection: (path: string) => void;
-  onOpenRow: (row: BaseRow) => void;
-  onRenameRow: (row: BaseRow) => void;
-  onDeleteRow: (row: BaseRow) => void;
-  onDuplicateRow: (row: BaseRow) => void;
-  onMoveToFolder: (sourcePath: string, targetFolderPath: string) => void;
-  onMoveSelectedToFolder: (sourcePaths: string[], targetFolderPath: string) => void;
-}
-
-function buildFolderEntryProps(ctx: BaseLayoutRenderContext) {
-  return {
-    rows: ctx.displayRows,
-    columns: ctx.columns,
-    identityProperty: ctx.result?.identity_property,
-    onRefresh: ctx.refresh,
-    onOpenPath: ctx.openNote,
-    selectedPaths: ctx.selectedPaths,
-    ...(ctx.isFolderEntrySurface
-      ? {
-          folderPath: isFolderUri(ctx.tabPath) ? folderPathFromUri(ctx.tabPath) : undefined,
-          onExtendSelection: ctx.onExtendSelection,
-          onOpenRow: ctx.onOpenRow,
-          allowReorder: ctx.isManualSort,
-          onReorder: ctx.onManualReorder,
-          onRenameRow: ctx.onRenameRow,
-          onDeleteRow: ctx.onDeleteRow,
-          onDuplicateRow: ctx.onDuplicateRow,
-          onMoveToFolder: ctx.onMoveToFolder,
-          onMoveSelectedToFolder: ctx.onMoveSelectedToFolder,
-        }
-      : { allowReorder: false, onOpenRow: ctx.openRow }),
-  };
 }
 
 const LAYOUT_RENDERERS: Record<BaseLayoutId, (ctx: BaseLayoutRenderContext) => ReactNode> = {
   cards: (ctx) => (
     <CardsBody
-      {...buildFolderEntryProps(ctx)}
+      rows={ctx.visibleRows}
+      columns={ctx.columns}
+      identityProperty={ctx.result?.identity_property}
       groups={ctx.result?.groups ?? []}
       cardSize={typeof ctx.viewData.cardSize === "number" ? ctx.viewData.cardSize : undefined}
       imageProperty={ctx.imageProperty}
@@ -97,22 +60,27 @@ const LAYOUT_RENDERERS: Record<BaseLayoutId, (ctx: BaseLayoutRenderContext) => R
       editor={ctx.editor}
       onDropToGroup={ctx.groupByProp ? ctx.onDropToGroup : undefined}
       onVisibleRangeChange={ctx.ensureRange}
-      onRefresh={ctx.refresh}
+      onOpenPath={ctx.openNote}
+      onOpenRow={ctx.openRow}
     />
   ),
   list: (ctx) => (
     <ListBody
-      {...buildFolderEntryProps(ctx)}
+      rows={ctx.visibleRows}
+      columns={ctx.columns}
+      identityProperty={ctx.result?.identity_property}
       sort={ctx.activeSort}
       onSortColumn={(_columnId, nextSort) => ctx.onSortChange(nextSort)}
       editor={ctx.editor}
       onVisibleRangeChange={ctx.ensureRange}
+      onOpenPath={ctx.openNote}
+      onOpenRow={ctx.openRow}
     />
   ),
   kanban: (ctx) => (
     <KanbanBody
       result={ctx.result}
-      visibleRows={ctx.displayRows}
+      visibleRows={ctx.visibleRows}
       columns={ctx.columns}
       onDropToGroup={ctx.groupByProp ? ctx.onDropToGroup : undefined}
     />

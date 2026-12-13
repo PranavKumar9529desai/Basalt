@@ -18,10 +18,6 @@ import type { BaseSort } from "./ListBody.helpers";
 export interface SortPopoverProps {
   result: BaseResult | null;
   activeSort: BaseSort[];
-  isFolder: boolean;
-  foldersFirst: boolean;
-  onSortChange?: (sort: BaseSort[]) => void;
-  onToggleFoldersFirst?: () => void;
   patch: (change: ExtendedBaseConfigPatch) => Promise<void>;
   onNotice: (message: string) => void;
 }
@@ -66,19 +62,13 @@ function DirectionBadge({ direction }: { direction: BaseSort["direction"] }) {
 export function SortPopover({
   result,
   activeSort,
-  isFolder,
-  foldersFirst,
-  onSortChange,
-  onToggleFoldersFirst,
   patch,
   onNotice,
 }: SortPopoverProps) {
   const [open, setOpen] = useState(false);
   const [previewSort, setPreviewSort] = useState<BaseSort[] | null>(null);
   const sortOptions = catalogPickerOptions(result);
-  const pickerOptions = isFolder
-    ? [...sortOptions, { id: "manual", label: "Manual" }]
-    : sortOptions;
+  const pickerOptions = sortOptions;
   const displaySort = previewSort ?? activeSort;
   const activeListRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef(new Map<string, HTMLDivElement>());
@@ -97,14 +87,9 @@ export function SortPopover({
     };
   }, []);
 
-  const labelFor = (property: string) =>
-    property === "manual" ? "Manual" : formatPropertyLabel(property, result);
+  const labelFor = (property: string) => formatPropertyLabel(property, result);
 
   const commitSort = (next: BaseSort[]) => {
-    if (onSortChange && isFolder) {
-      onSortChange(next);
-      return;
-    }
     void patch({ sort: next.length ? next : null }).catch((err: unknown) =>
       onNotice(String(err)),
     );
@@ -330,20 +315,6 @@ export function SortPopover({
                 </div>
               </div>
             ) : undefined
-          }
-          footerActions={
-            isFolder && onToggleFoldersFirst
-              ? [
-                  {
-                    id: "folders-first",
-                    label: foldersFirst
-                      ? "Folders first: On"
-                      : "Folders first: Off",
-                    icon: "folder",
-                    onSelect: onToggleFoldersFirst,
-                  },
-                ]
-              : undefined
           }
           onEscape={() => setOpen(false)}
         />

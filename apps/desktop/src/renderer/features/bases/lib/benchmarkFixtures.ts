@@ -1,7 +1,4 @@
-/**
- * Fixture builders and DOM interaction helpers shared by `basesBenchSpec`
- * and `folderBaseBenchSpec`.
- */
+/** Fixture builders and DOM interaction helpers for `basesBenchSpec`. */
 import { expectSuccess, queries } from "@workspace/platform";
 import { benchTrace, frame, type MountHook } from "@workspace/benchmarks";
 import { getBasesRenderSeq, waitForBasesReady } from "./benchHook";
@@ -19,14 +16,6 @@ export interface BasesBenchFixture {
   baseName: string;
   folderPath?: string;
   basePath?: string;
-  seeded: boolean;
-}
-
-export interface FolderBaseBenchFixture {
-  id: string;
-  size: number;
-  folderName: string;
-  folderPath?: string;
   seeded: boolean;
 }
 
@@ -145,49 +134,6 @@ export async function ensureBasesFixtureSeeded(
     );
   }
   return { folderPath: fixture.folderPath, basePath: fixture.basePath };
-}
-
-export async function ensureFolderFixtureSeeded(
-  h: MountHook,
-  fixture: FolderBaseBenchFixture,
-): Promise<string> {
-  if (!fixture.folderPath) {
-    fixture.folderPath = await h.writeFixtureFile(`${fixture.folderName}/`, "");
-  }
-  if (!fixture.seeded) {
-    const subCount = Math.max(2, Math.min(12, Math.floor(fixture.size * 0.12)));
-    const noteCount = Math.max(1, fixture.size - subCount);
-    const noteEntries = Array.from({ length: noteCount }, (_, i) => {
-      const prefix = i % 5 === 0 ? "alpha" : "entry";
-      return {
-        parent: fixture.folderPath!,
-        name: `${prefix}-${String(i).padStart(4, "0")}`,
-        content: `---\npriority: ${(i % 5) + 1}\n---\n# Folder note ${i}\n\nPreview body text ${i}.\n`,
-      };
-    });
-    await seedNoteBatch(noteEntries);
-
-    for (let s = 0; s < subCount; s += 1) {
-      const subName = `sub-${String(s).padStart(2, "0")}`;
-      await queries
-        .create_folder({ name: subName, parent: fixture.folderPath })
-        .then(expectSuccess);
-      await seedNoteBatch([
-        {
-          parent: `${fixture.folderPath}/${subName}`,
-          name: `child-${s}-a`,
-          content: `# Child ${s} A\n\nPreview content.`,
-        },
-        {
-          parent: `${fixture.folderPath}/${subName}`,
-          name: `child-${s}-b`,
-          content: `# Child ${s} B\n\nPreview content.`,
-        },
-      ]);
-    }
-    fixture.seeded = true;
-  }
-  return fixture.folderPath;
 }
 
 export function activeBaseSection(): HTMLElement {

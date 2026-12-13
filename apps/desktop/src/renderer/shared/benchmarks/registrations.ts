@@ -131,15 +131,6 @@ export function registerBenchmarkEntries(): void {
   });
 
   registerBenchmark({
-    id: "folder-base",
-    name: "Virtual folder view",
-    load: async () => {
-      const { folderBaseBenchSpec } = await import("../../features/bases/lib/benchmark");
-      return folderBaseBenchSpec;
-    },
-  });
-
-  registerBenchmark({
     id: "document-preview",
     name: "Document preview",
     load: async () => {

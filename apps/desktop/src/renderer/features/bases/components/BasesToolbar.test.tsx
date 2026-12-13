@@ -261,16 +261,14 @@ describe("BasesToolbar unified controls", () => {
   });
 });
 
-describe("BasesToolbar folder:// integration", () => {
+describe("BasesToolbar pure .base controls", () => {
   const openNote = vi.fn();
-  const revealFolder = vi.fn();
 
   beforeEach(() => {
     openNote.mockReset();
-    revealFolder.mockReset();
     installViewServices({
       openNote,
-      revealFolder,
+      revealFolder: vi.fn(),
       openSearch: vi.fn(),
       listFolders: () => ["projects", "projects/basalt", "notes"],
     } as unknown as ViewServices);
@@ -281,81 +279,37 @@ describe("BasesToolbar folder:// integration", () => {
     vi.restoreAllMocks();
   });
 
-  it("places Back, Forward, and FolderBreadcrumbs inside data-folder-toolbar", () => {
-    const { container } = render(
-      <BasesToolbar
-        path="folder://projects/sub"
-        result={fixture({ view_type: "cards" })}
-        search=""
-        onSearch={vi.fn()}
-        onView={vi.fn()}
-        onNotice={vi.fn()}
-        patch={vi.fn(async () => {})}
-        newItem={vi.fn(async () => ({ matched: true, partial: false }))}
-        canGoBack
-        canGoForward={false}
-      />,
-    );
-
-    const strip = container.querySelector('[data-folder-toolbar="true"]');
-    expect(strip).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Back" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Forward" })).toBeDisabled();
-    expect(screen.getByRole("navigation", { name: "Folder breadcrumbs" })).toBeInTheDocument();
+  it("renders Filter, Sort, Group, Properties, Search, and New controls", () => {
+    renderToolbar(vi.fn(async () => {}));
+    expect(screen.getByRole("button", { name: /Filter/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Sort/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Group/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Properties/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Search this view" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "View switcher" })).toBeInTheDocument();
   });
 
-  it("creates a new note or subfolder from the New menu", async () => {
-    const onCreateNote = vi.fn(async () => {});
-    const onCreateFolder = vi.fn(async () => {});
+  it("exposes Export CSV and Open source in the overflow menu, with no Export as .base", async () => {
     render(
       <BasesToolbar
-        path="folder://projects"
-        result={fixture({ view_type: "cards" })}
+        path="notes/tasks.base"
+        result={fixture({ view_type: "cards", backing_base_path: "notes/tasks.base" })}
         search=""
         onSearch={vi.fn()}
         onView={vi.fn()}
         onNotice={vi.fn()}
         patch={vi.fn(async () => {})}
         newItem={vi.fn(async () => ({ matched: true, partial: false }))}
-        onCreateNote={onCreateNote}
-        onCreateFolder={onCreateFolder}
-      />,
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: "New item" }));
-    fireEvent.click(await screen.findByText("New note"));
-    expect(onCreateNote).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(screen.getByRole("button", { name: "New item" }));
-    fireEvent.click(await screen.findByText("New folder"));
-    fireEvent.change(screen.getByLabelText("Folder name"), { target: { value: "notes" } });
-    fireEvent.click(screen.getByRole("button", { name: "Create" }));
-    expect(onCreateFolder).toHaveBeenCalledWith("notes");
-  });
-
-  it("exposes Refresh, Export CSV, Open source, and Reveal in file explorer in overflow menu", async () => {
-    const onRefresh = vi.fn();
-    render(
-      <BasesToolbar
-        path="folder://projects/sub"
-        result={fixture({ view_type: "cards", backing_base_path: "projects/sub/sub.base" })}
-        search=""
-        onSearch={vi.fn()}
-        onView={vi.fn()}
-        onNotice={vi.fn()}
-        patch={vi.fn(async () => {})}
-        newItem={vi.fn(async () => ({ matched: true, partial: false }))}
-        onRefresh={onRefresh}
       />,
     );
 
     fireEvent.click(screen.getByRole("button", { name: "More actions" }));
-    fireEvent.click(await screen.findByText("Reveal in file explorer"));
-    expect(revealFolder).toHaveBeenCalledWith("projects/sub");
-
-    fireEvent.click(screen.getByRole("button", { name: "More actions" }));
-    fireEvent.click(await screen.findByText("Open source"));
-    expect(openNote).toHaveBeenCalledWith("projects/sub/sub.base", { mode: "current" });
+    expect(await screen.findByText("Export CSV")).toBeInTheDocument();
+    expect(screen.queryByText(/Export as \.base/i)).toBeNull();
+    expect(screen.queryByText(/Save as \.base/i)).toBeNull();
+    fireEvent.click(screen.getByText("Open source"));
+    expect(openNote).toHaveBeenCalledWith("notes/tasks.base", { mode: "current" });
   });
 
   it("shows folder auto-suggestions in Filter value input and commits on click", async () => {

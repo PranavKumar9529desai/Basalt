@@ -8,7 +8,6 @@ import {
   SegmentedControl,
   SegmentedControlItem,
 } from "@workspace/ui/components/ui/segmented-control";
-import { Toggle } from "@workspace/ui/components/ui/toggle";
 import {
   Popover,
   PopoverContent,
@@ -36,26 +35,16 @@ import type {
 
 export interface ViewConfigPopoverProps {
   result: BaseResult | null;
-  isFolder: boolean;
-  isVirtualFolder: boolean;
   activeViewType: string;
-  foldersFirst: boolean;
   onView: (name: string) => void;
-  onLayoutChange?: (viewType: BaseLayoutId) => void;
-  onToggleFoldersFirst?: () => void;
   patch: (change: ExtendedBaseConfigPatch) => Promise<void>;
   onNotice: (message: string) => void;
 }
 
 export function ViewConfigPopover({
   result,
-  isFolder,
-  isVirtualFolder,
   activeViewType,
-  foldersFirst,
   onView,
-  onLayoutChange,
-  onToggleFoldersFirst,
   patch,
   onNotice,
 }: ViewConfigPopoverProps) {
@@ -115,34 +104,10 @@ export function ViewConfigPopover({
 
   const handleSelectLayout = (nextId: BaseLayoutId) => {
     setLayoutPickerOpen(false);
-    if (isVirtualFolder) {
-      onLayoutChange?.(nextId);
-      return;
-    }
     run({ view: targetView || currentView, view_type: nextId });
   };
 
   const renderOptionField = (field: BaseLayoutOptionField) => {
-    if (field.folderOnly && !isFolder) return null;
-    if (field.kind === "toggle") {
-      return (
-        <div key={field.key} className="flex items-center justify-between gap-3 py-1">
-          <span className="shrink-0 whitespace-nowrap sat-type-compact text-[var(--sat-text-secondary)]">{field.label}</span>
-          <Toggle
-            size="xs"
-            aria-label={field.label}
-            pressed={foldersFirst}
-            onPressedChange={() =>
-              isVirtualFolder
-                ? onToggleFoldersFirst?.()
-                : run({ view: targetView || currentView, view_data: { [field.key]: !foldersFirst } })
-            }
-          >
-            {foldersFirst ? "On" : "Off"}
-          </Toggle>
-        </div>
-      );
-    }
     if (field.kind === "select" && field.options) {
       const currentVal = String(viewData[field.key] ?? field.options[0]?.value ?? "");
       return (
@@ -272,7 +237,7 @@ export function ViewConfigPopover({
               icon: (viewName === currentView
                 ? currentLayout.icon
                 : "layout-grid") as IconName,
-              hasSubView: !isVirtualFolder,
+              hasSubView: true,
             }))}
             selectedId={currentView}
             searchLabel="Search views"
@@ -283,25 +248,14 @@ export function ViewConfigPopover({
               setOpen(false);
             }}
             onDrillDown={(opt) => openConfigure(opt.id)}
-            footerActions={
-              isVirtualFolder
-                ? [
-                    {
-                      id: "configure-current",
-                      label: "Configure view",
-                      icon: "settings",
-                      onSelect: () => openConfigure(currentView),
-                    },
-                  ]
-                : [
-                    {
-                      id: "add-view",
-                      label: "Add view",
-                      icon: "plus",
-                      onSelect: () => setMode("create"),
-                    },
-                  ]
-            }
+            footerActions={[
+              {
+                id: "add-view",
+                label: "Add view",
+                icon: "plus",
+                onSelect: () => setMode("create"),
+              },
+            ]}
             onEscape={() => setOpen(false)}
           />
         )}
@@ -378,25 +332,23 @@ export function ViewConfigPopover({
                 <span>Configure view</span>
               </Button>
               <div className="flex items-center gap-0.5">
-                {!isVirtualFolder && (
-                  <ViewActionsMenu
-                    viewName={targetView}
-                    deleteDisabled={views.length <= 1}
-                    onDuplicate={() => {
-                      const copyName = `${targetView} copy`;
-                      run({
-                        duplicate_view: { from: targetView, to: copyName },
-                        view: copyName,
-                      });
-                      onView(copyName);
-                      setOpen(false);
-                    }}
-                    onDelete={() => {
-                      run({ delete_view: targetView });
-                      setOpen(false);
-                    }}
-                  />
-                )}
+                <ViewActionsMenu
+                  viewName={targetView}
+                  deleteDisabled={views.length <= 1}
+                  onDuplicate={() => {
+                    const copyName = `${targetView} copy`;
+                    run({
+                      duplicate_view: { from: targetView, to: copyName },
+                      view: copyName,
+                    });
+                    onView(copyName);
+                    setOpen(false);
+                  }}
+                  onDelete={() => {
+                    run({ delete_view: targetView });
+                    setOpen(false);
+                  }}
+                />
                 <Button
                   type="button"
                   variant="ghost"
@@ -409,34 +361,30 @@ export function ViewConfigPopover({
               </div>
             </div>
 
-            {!isVirtualFolder && (
-              <div className="flex items-center justify-between gap-3 py-0.5">
-                <Label
-                  htmlFor="configure-view-name"
-                  className="shrink-0 whitespace-nowrap sat-type-compact font-normal text-[var(--sat-text-secondary)]"
-                >
-                  Name
-                </Label>
-                <Input
-                  id="configure-view-name"
-                  aria-label="View name"
-                  value={draftName}
-                  onChange={(event) => setDraftName(event.target.value)}
-                  onBlur={commitRename}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") commitRename();
-                  }}
-                  className="h-7 w-36 sat-type-compact"
-                />
-              </div>
-            )}
-
-            {!isFolder && (
-              <BaseSourcePicker
-                source={result?.source ?? "files"}
-                onSelect={(next) => run({ source: next === "files" ? null : next })}
+            <div className="flex items-center justify-between gap-3 py-0.5">
+              <Label
+                htmlFor="configure-view-name"
+                className="shrink-0 whitespace-nowrap sat-type-compact font-normal text-[var(--sat-text-secondary)]"
+              >
+                Name
+              </Label>
+              <Input
+                id="configure-view-name"
+                aria-label="View name"
+                value={draftName}
+                onChange={(event) => setDraftName(event.target.value)}
+                onBlur={commitRename}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") commitRename();
+                }}
+                className="h-7 w-36 sat-type-compact"
               />
-            )}
+            </div>
+
+            <BaseSourcePicker
+              source={result?.source ?? "files"}
+              onSelect={(next) => run({ source: next === "files" ? null : next })}
+            />
 
             <div className="flex items-center justify-between gap-3 py-0.5">
               <span className="shrink-0 whitespace-nowrap sat-type-compact text-[var(--sat-text-secondary)]">

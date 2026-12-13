@@ -27,8 +27,6 @@ describe("SortPopover direction labels", () => {
           { property: "file.name", direction: "asc" },
           { property: "status", direction: "desc" },
         ]}
-        isFolder={false}
-        foldersFirst={false}
         patch={vi.fn().mockResolvedValue(null)}
         onNotice={vi.fn()}
       />,
@@ -48,5 +46,22 @@ describe("SortPopover direction labels", () => {
         name: "Toggle sort direction for status (currently descending)",
       }),
     ).toBeTruthy();
+  });
+
+  it("does not offer a Manual sort option", async () => {
+    render(
+      <SortPopover
+        result={result}
+        activeSort={[]}
+        patch={vi.fn().mockResolvedValue(null)}
+        onNotice={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Sort/ }));
+
+    await waitFor(() => expect(screen.getByText("Status")).toBeInTheDocument());
+    expect(screen.queryByText("Manual")).toBeNull();
+    expect(screen.queryByText(/Folders first/)).toBeNull();
   });
 });
