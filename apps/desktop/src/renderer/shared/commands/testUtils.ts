@@ -140,25 +140,36 @@ export function mountActiveEditor(doc: string, paneId: string): EditorView {
   if (paneId !== activePaneId) {
     editorControllerRegistry.register(paneId, fakeController);
   }
+  if (workspace.activeLeaf) {
+    editorControllerRegistry.register(workspace.activeLeaf.id, fakeController);
+  }
   return view;
 }
 
-/** Register a fake editor controller under both its alias and real pane keys. */
+/**
+ * Register a fake editor controller under its alias, the real pane key, and
+ * the active leaf id (the key `resolveActiveController` reads first).
+ */
 export function registerTestEditor(
   paneId: string,
   controller: Parameters<typeof editorControllerRegistry.register>[1],
 ): void {
   editorControllerRegistry.register(paneId, controller);
   const active = getTestWorkspace().activeLeaf;
-  if (active)
+  if (active) {
     editorControllerRegistry.register(paneIdOfLeaf(active), controller);
+    editorControllerRegistry.register(active.id, controller);
+  }
 }
 
-/** Unregister the fake active editor under both its alias and pane keys. */
+/** Unregister the fake active editor under its alias, pane, and leaf keys. */
 export function unregisterTestEditor(paneId: string): void {
   editorControllerRegistry.unregister?.(paneId);
   const active = getTestWorkspace().activeLeaf;
-  if (active) editorControllerRegistry.unregister?.(paneIdOfLeaf(active));
+  if (active) {
+    editorControllerRegistry.unregister?.(paneIdOfLeaf(active));
+    editorControllerRegistry.unregister?.(active.id);
+  }
 }
 
 export function note(path: string): FlatTreeNode {

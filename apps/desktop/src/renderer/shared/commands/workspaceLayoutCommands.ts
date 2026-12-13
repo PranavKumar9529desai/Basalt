@@ -2,6 +2,7 @@ import {
   commandDeclaration,
   type CommandDeclaration,
 } from "@workspace/commands";
+import { basenameWithoutMd } from "@workspace/utils";
 import { getAppRuntime } from "../actions/appRuntimeRef";
 import {
   adjacentTabs,
@@ -12,6 +13,45 @@ import {
 
 function workspace() {
   return getAppRuntime()?.workspace ?? null;
+}
+
+/**
+ * Apply one history entry (back or forward) to the leaf. Title handling is
+ * symmetric in both directions: the entry's own title wins, else the title
+ * derived from the restored state — rather than the stale explicit title from
+ * the note being left.
+ */
+function applyHistoryEntry(
+  active: NonNullable<ReturnType<typeof workspace>>["activeLeaf"],
+  entry: Record<string, unknown>,
+): void {
+  if (!active) return;
+  const entryTitle = entry.title;
+  const entryPath = entry.path;
+  const derivedTitle =
+    typeof entryTitle === "string" && entryTitle.length > 0
+      ? entryTitle
+      : typeof entryPath === "string" && entryPath.length > 0
+        ? basenameWithoutMd(entryPath)
+        : null;
+  active.setViewState(
+    {
+      state: {
+        ...active.state,
+        ...entry,
+        // An entry without its own title would otherwise inherit the
+        // outgoing note's stale `state.title` through the spread above.
+        ...(derivedTitle ? { title: derivedTitle } : {}),
+        historyIndex: active.history.index,
+      },
+    },
+    { pushHistory: false },
+  );
+  if (derivedTitle) {
+    active.setTitle(derivedTitle);
+  } else if (leafPath(active)) {
+    active.setTitle(leafTitle(active));
+  }
 }
 
 export function workspaceLayoutDeclarations(): CommandDeclaration[] {
@@ -66,20 +106,7 @@ export function workspaceLayoutDeclarations(): CommandDeclaration[] {
         const active = ws?.activeLeaf ?? null;
         if (!ws || !active || !active.history.canGoBack()) return;
         const entry = active.history.back();
-        if (entry) {
-          active.setViewState(
-            {
-              state: {
-                ...active.state,
-                ...entry,
-                historyIndex: active.history.index,
-              },
-            },
-            { pushHistory: false },
-          );
-          const path = leafPath(active);
-          if (path) active.setTitle(leafTitle(active));
-        }
+        if (entry) applyHistoryEntry(active, entry);
       },
       defaultBindings: [
         { key: "Alt+ArrowLeft", when: "!editorFocused" },
@@ -94,18 +121,7 @@ export function workspaceLayoutDeclarations(): CommandDeclaration[] {
         const active = ws?.activeLeaf ?? null;
         if (!ws || !active || !active.history.canGoForward()) return;
         const entry = active.history.forward();
-        if (entry) {
-          active.setViewState(
-            {
-              state: {
-                ...active.state,
-                ...entry,
-                historyIndex: active.history.index,
-              },
-            },
-            { pushHistory: false },
-          );
-        }
+        if (entry) applyHistoryEntry(active, entry);
       },
       defaultBindings: [
         { key: "Alt+ArrowRight", when: "!editorFocused" },

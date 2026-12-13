@@ -40,6 +40,9 @@ function legacyLeafWrapper(
     const paneId = paneIdOfLeaf(leaf);
     // The pane-body contract the legacy shell gave every view: a flex column
     // filling the leaf, so fragment-rooted views (the editor) size correctly.
+    // Non-stacked panes mount every leaf at once, so the controller key the
+    // editor registers under is the leaf id, not the shared pane id —
+    // keying by pane let two Markdown tabs in one pane clobber each other.
     return createElement(
       "div",
       { className: "flex h-full min-h-0 flex-col" },
@@ -52,7 +55,7 @@ function legacyLeafWrapper(
         },
         createElement(Component, {
           tab: leafTabInfo(leaf),
-          paneId,
+          paneId: leaf.id,
           leaf,
           app,
         } as ViewProps),

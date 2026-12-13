@@ -86,8 +86,13 @@ export function useTagCounts(
         if (epoch === epochRef.current) setError("Could not load tags.");
       })
       .finally(() => {
-        inFlightRef.current = false;
-        setLoading(false);
+        // Epoch guard: a hard invalidation may already have started a newer
+        // pull — an older fetch settling does not clear its in-flight flag
+        // or flip its loading state.
+        if (epoch === epochRef.current) {
+          inFlightRef.current = false;
+          setLoading(false);
+        }
         if (pendingRef.current && epoch === epochRef.current) {
           pendingRef.current = false;
           pullRef.current();
@@ -112,11 +117,14 @@ export function useTagCounts(
         epochRef.current += 1;
         inFlightRef.current = false;
         pendingRef.current = false;
-        setCounts(null);
       }
       staleRef.current = true;
+      // Hidden: ref-only staleness, zero setState (and zero fetches) — the
+      // reveal pull reads `staleRef` and fetches exactly once.
+      if (!visibleRef.current) return;
+      if (hard) setCounts(null);
       setStale(true);
-      if (visibleRef.current) schedulerRef.current?.schedule();
+      schedulerRef.current?.schedule();
     };
     const offs = [
       app.events.on("vault:changed", (batch) => {
@@ -158,7 +166,6 @@ export function useTagCounts(
   const refresh = useCallback(() => {
     if (!visibleRef.current) {
       staleRef.current = true;
-      setStale(true);
       return;
     }
     staleRef.current = false;

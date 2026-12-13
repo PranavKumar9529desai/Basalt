@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TagEntry } from "../types";
@@ -35,18 +41,26 @@ vi.mock("@workspace/views", () => ({
   useViewServices: () => ({ openNote: openNoteMock }),
 }));
 
-const { getTagCountsMock, openNoteMock, tagsState } = vi.hoisted(() => ({
-  getTagCountsMock: vi.fn(),
-  openNoteMock: vi.fn().mockResolvedValue("tab-1"),
-  tagsState: {
-    counts: null as Array<{
-      tag: string;
-      count: number;
-      recursive: number;
-    }> | null,
-    records: {} as Record<string, unknown>,
-  },
-}));
+const { getTagCountsMock, openNoteMock, tagsState, tagEventHandlers } =
+  vi.hoisted(() => ({
+    getTagCountsMock: vi.fn(),
+    openNoteMock: vi.fn().mockResolvedValue("tab-1"),
+    tagsState: {
+      counts: null as Array<{
+        tag: string;
+        count: number;
+        recursive: number;
+      }> | null,
+      records: {} as Record<string, unknown>,
+    },
+    tagEventHandlers: new Map<string, Set<(payload: never) => void>>(),
+  }));
+
+function emitTagEvent(topic: string, payload: unknown) {
+  for (const handler of tagEventHandlers.get(topic) ?? []) {
+    handler(payload as never);
+  }
+}
 
 import { resetTagRecords } from "../lib/tagRecords";
 import type { TagCountsAppLike } from "../types";
@@ -66,7 +80,19 @@ const fakeApp: TagCountsAppLike = {
         : { tags: tagsState.counts?.length ?? 0, singletons: 0 };
     },
   },
-  events: { on: () => () => {} },
+  events: {
+    on: (topic: string, listener: (payload: never) => void) => {
+      let set = tagEventHandlers.get(topic);
+      if (!set) {
+        set = new Set();
+        tagEventHandlers.set(topic, set);
+      }
+      set.add(listener);
+      return () => {
+        set.delete(listener);
+      };
+    },
+  },
 } as unknown as TagCountsAppLike;
 
 // @tanstack/react-virtual measures the scroll element via offsetHeight /
@@ -449,6 +475,40 @@ describe("TagsView", () => {
     await screen.findByText("notes/a");
     expect(screen.getAllByText("Note")).toHaveLength(2);
     expect(screen.getByText("notes/b")).toBeInTheDocument();
+  });
+
+  it("does not let a stale pull clobber a newer epoch", async () => {
+    const stalePull =
+      Promise.withResolvers<
+        Array<{ tag: string; count: number; recursive: number }>
+      >();
+    getTagCountsMock
+      .mockImplementationOnce(() => stalePull.promise)
+      .mockImplementation(async () => [
+        { tag: "fresh", count: 2, recursive: 2 },
+      ]);
+
+    render(<TagsView app={fakeApp} />);
+    expect(getTagCountsMock).toHaveBeenCalledTimes(1);
+
+    // Hard reset bumps the epoch and (after the debounce) pulls fresh rows.
+    act(() => {
+      emitTagEvent("vault:reset", {
+        epoch: 1,
+        generation: null,
+        reason: "test",
+      });
+    });
+    expect(await screen.findByText("fresh")).toBeInTheDocument();
+
+    // The older in-flight fetch settling late must not overwrite the fresh
+    // rows or its loading state.
+    await act(async () => {
+      stalePull.resolve([{ tag: "stale", count: 1, recursive: 1 }]);
+      await stalePull.promise;
+    });
+    expect(screen.getByText("fresh")).toBeInTheDocument();
+    expect(screen.queryByText("stale")).not.toBeInTheDocument();
   });
 
   it("opens the clicked note through the view services", async () => {

@@ -46,47 +46,10 @@ import { openNote } from "../actions/workspaceActions";
 
 const NO_BACKLINKS: BacklinkEntry[] = [];
 
-/**
- * Freeze the panel on one note while its dock tab is pinned (ADR-043). A
- * pin that lands while the live pull is still in flight captures once that
- * pull settles for the same note — freezing the loading placeholder would
- * pin an empty panel until unpin.
- */
-function usePinnedBacklinks(
-  pinned: boolean,
-  live: BacklinkEntry[],
-  livePath: string | null,
-  liveLoaded: boolean,
-): { path: string | null; backlinks: BacklinkEntry[] } | null {
-  const [frozen, setFrozen] = useState<{
-    path: string | null;
-    backlinks: BacklinkEntry[];
-  } | null>(null);
-  const prevPinned = useRef(false);
-  const awaitingPull = useRef(false);
-
-  useEffect(() => {
-    if (pinned && !prevPinned.current) {
-      // No loaded rows for the pin target yet: capture again once the
-      // in-flight pull lands instead of freezing the empty placeholder.
-      awaitingPull.current = !liveLoaded;
-      setFrozen({ path: livePath, backlinks: live });
-    } else if (!pinned) {
-      awaitingPull.current = false;
-      setFrozen(null);
-    } else if (
-      awaitingPull.current &&
-      liveLoaded &&
-      livePath === frozen?.path
-    ) {
-      awaitingPull.current = false;
-      setFrozen({ path: livePath, backlinks: live });
-    }
-    prevPinned.current = pinned;
-  }, [pinned, live, livePath, liveLoaded, frozen]);
-
-  return pinned ? frozen : null;
-}
+type FrozenBacklinks = {
+  path: string | null;
+  backlinks: BacklinkEntry[];
+};
 
 export interface BacklinkPanel {
   backlinks: BacklinkEntry[];
@@ -109,8 +72,24 @@ export function useBacklinkPanel(
   const resolvedApp = app ?? getAppRuntime()?.app ?? null;
 
   const livePath = useDeferredValue(activeNote?.path ?? null);
+
+  // Freeze on one note while pinned (ADR-043). Once the freeze has captured
+  // loaded rows, the live query stops entirely (`targetPath: null`): a
+  // keeping it running would fetch the
+  // live note and leak its loading/error state. While a pin lands mid-pull, the query stays on the
+  // pin target until that pull settles, then captures and stops.
+  const [frozen, setFrozen] = useState<FrozenBacklinks | null>(null);
+  const [awaitingCapture, setAwaitingCapture] = useState(false);
+  const prevPinnedRef = useRef(false);
+  const queryTarget: string | null = pinned
+    ? frozen && !awaitingCapture
+      ? null
+      : frozen
+        ? frozen.path
+        : livePath
+    : livePath;
   const query = useVisiblePathQuery<BacklinkEntry[]>({
-    targetPath: livePath,
+    targetPath: queryTarget,
     visible: isVisible,
     events: resolvedApp?.events,
     query: resolvedApp
@@ -119,14 +98,39 @@ export function useBacklinkPanel(
     relevant: (batch) => batch.truncated || batch.needsLinkRefresh,
   });
   const liveBacklinks = query.value ?? NO_BACKLINKS;
+  const liveLoaded = query.value !== null;
 
-  const frozen = usePinnedBacklinks(
+  useEffect(() => {
+    if (pinned && !prevPinnedRef.current) {
+      // No loaded rows for the pin target yet: capture again once the
+      // in-flight pull lands instead of freezing the empty placeholder.
+      setAwaitingCapture(!liveLoaded);
+      setFrozen({ path: livePath, backlinks: liveBacklinks });
+    } else if (!pinned) {
+      setAwaitingCapture(false);
+      setFrozen(null);
+    } else if (
+      awaitingCapture &&
+      liveLoaded &&
+      frozen &&
+      queryTarget === frozen.path
+    ) {
+      setAwaitingCapture(false);
+      setFrozen({ path: frozen.path, backlinks: liveBacklinks });
+    }
+    prevPinnedRef.current = pinned;
+  }, [
     pinned,
     liveBacklinks,
     livePath,
-    query.value !== null,
-  );
-  const targetPath = frozen ? frozen.path : livePath;
+    liveLoaded,
+    frozen,
+    awaitingCapture,
+    queryTarget,
+  ]);
+
+  const shownFrozen = pinned ? frozen : null;
+  const targetPath = shownFrozen ? shownFrozen.path : livePath;
 
   const [unlinkedExpanded, setUnlinkedExpanded] = useState(false);
   useEffect(() => {
@@ -142,9 +146,9 @@ export function useBacklinkPanel(
   });
 
   return {
-    backlinks: frozen?.backlinks ?? liveBacklinks,
-    loading: query.loading,
-    loadError: query.loadError,
+    backlinks: shownFrozen?.backlinks ?? liveBacklinks,
+    loading: shownFrozen && !awaitingCapture ? false : query.loading,
+    loadError: shownFrozen && !awaitingCapture ? false : query.loadError,
     unlinkedMentions,
     unlinkedExpanded,
     toggleUnlinked: () => setUnlinkedExpanded((prev) => !prev),

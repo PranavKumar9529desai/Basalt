@@ -229,9 +229,14 @@ export function tabClose(args: { path: string; force?: boolean }): unknown {
 export function editorState(): unknown {
   const note = getActiveNote();
   const path = note?.path;
-  const controller = path
-    ? editorControllerRegistry.findByPath(path)
-    : undefined;
+  // Controllers register by leaf id (non-stacked panes mount every tab at
+  // once, so a path lookup can land on a hidden sibling tab); resolve the
+  // navigation leaf's own controller first, then fall back to the path.
+  const workspace = getAppRuntime()?.workspace;
+  const navLeaf = workspace?.mostRecentNavigationLeaf ?? workspace?.activeLeaf;
+  const controller =
+    (navLeaf ? editorControllerRegistry.get(navLeaf.id) : undefined) ??
+    (path ? editorControllerRegistry.findByPath(path) : undefined);
   const view = controller?.getView?.();
   const doc = view?.state.doc;
   const head = view?.state.selection.main.head ?? 0;

@@ -162,6 +162,32 @@ describe("useOutgoingPanel", () => {
     await waitFor(() => expect(result.current.links).toEqual(links(["b1"])));
   });
 
+  it("does not fetch the live note while pinned", async () => {
+    setNote("B.md");
+    setOutgoing({ "B.md": links(["b1"]), "D.md": links(["d1"]) });
+    const { result, rerender } = renderHook(() =>
+      useOutgoingPanel(fakeLeaf, fakeApp as never),
+    );
+    await waitFor(() => expect(result.current.links).toEqual(links(["b1"])));
+
+    fakeLeaf.pinned = true;
+    rerender();
+    await waitFor(() => expect(result.current.targetPath).toBe("B.md"));
+    getOutgoingLinksMock.mockClear();
+
+    setNote("D.md");
+    rerender();
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(getOutgoingLinksMock).not.toHaveBeenCalledWith("D.md");
+    expect(getOutgoingLinksMock).not.toHaveBeenCalled();
+    expect(result.current.links).toEqual(links(["b1"]));
+    expect(result.current.loading).toBe(false);
+    expect(result.current.loadError).toBe(false);
+  });
+
   it("does not pull links while the dock is collapsed", async () => {
     fakeLeaf.visible = false;
     setNote("A.md");

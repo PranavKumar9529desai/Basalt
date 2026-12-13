@@ -27,10 +27,13 @@ function toUnsubscribe(result: unknown): () => void {
 
 /**
  * Subscribe to every signal that can flip `leaf.isVisible()`: layout changes
- * (tab activation, moves), leaf state changes (pin, view state), and the DOM
- * restyle a dock collapse/expand performs without bumping the workspace
- * version — the sidedock ancestor's `mod-collapsed` class and the leaf's
- * `hidden` flag (stacked-tab windowing).
+ * (tab activation, moves, dock expand/collapse — the workspace bumps its
+ * change version for all of them), leaf state changes (pin, view state),
+ * and the leaf's own `hidden` flag (stacked-tab windowing) on its stable
+ * container element. The sidedock ancestor is deliberately not observed:
+ * it changes when the leaf is reparented into/between docks, which a
+ * one-shot `closest(".mod-sidedock")` observer captured at subscribe time
+ * would miss — the workspace subscription covers every reparenting.
  */
 export function subscribeLeafVisibility(
   leaf: LeafVisibilityLike | null | undefined,
@@ -38,18 +41,15 @@ export function subscribeLeafVisibility(
   listener: () => void,
 ): () => void {
   const offs: Array<() => void> = [];
-  if (subscribeLayout) offs.push(subscribeLayout(listener));
+  const runtime = getAppRuntime();
+  const layoutSub =
+    subscribeLayout ??
+    (runtime ? (cb: () => void) => runtime.workspace.subscribe(cb) : null);
+  if (layoutSub) offs.push(layoutSub(listener));
   if (leaf?.onDidChange) offs.push(toUnsubscribe(leaf.onDidChange(listener)));
   const containerEl = leaf?.containerEl;
   if (containerEl && typeof MutationObserver !== "undefined") {
     const observer = new MutationObserver(listener);
-    const sidedock = containerEl.closest(".mod-sidedock");
-    if (sidedock) {
-      observer.observe(sidedock, {
-        attributes: true,
-        attributeFilter: ["class"],
-      });
-    }
     observer.observe(containerEl, {
       attributes: true,
       attributeFilter: ["hidden", "class"],

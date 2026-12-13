@@ -5,6 +5,10 @@
  * toggle, what order the tab-header slots sit in, and the measured widths that
  * the recovered Obsidian metrics expect. Reading it here means a layout
  * regression is one tool call instead of a screenshot and a CDP script.
+ *
+ * Selectors target the real imperative Workspace DOM (ADR-0139):
+ * `.workspace-ribbon`, `.workspace-tab-header-container`,
+ * `.workspace-tab-header`, `.workspace-split.mod-sidedock`, `.view-header`.
  */
 interface Box {
   x: number;
@@ -31,18 +35,9 @@ function box(el: Element | null): Box | null {
 
 /** A direct child's role in the header, independent of class churn. */
 function slotOf(el: Element): string {
-  const explicit = el.getAttribute("data-header-slot");
-  if (explicit) return explicit;
-  const control = el.getAttribute("data-workspace-control");
-  if (control) return control;
+  if (el.classList.contains("workspace-tab-header-item")) return "tab";
+  if (el.classList.contains("workspace-tab-overflow-button")) return "overflow";
   if (el.hasAttribute("data-caption-inset")) return "caption-inset";
-  if (
-    el.hasAttribute("data-tab-id") ||
-    el.hasAttribute("data-dock-tab-id") ||
-    el.hasAttribute("data-leaf-id")
-  ) {
-    return "tab";
-  }
   return el.tagName.toLowerCase();
 }
 
@@ -52,7 +47,7 @@ export function workspaceChrome(): unknown {
   );
   const ribbon =
     document.querySelector<HTMLElement>(".workspace-ribbon.mod-left") ??
-    document.querySelector<HTMLElement>(".sat-ribbon");
+    document.querySelector<HTMLElement>(".workspace-ribbon");
   const root = document.querySelector<HTMLElement>(".workspace-split.mod-root");
   const ribbonItems = ribbon
     ? Array.from(ribbon.querySelectorAll("button")).map((el) => box(el))
@@ -69,16 +64,6 @@ export function workspaceChrome(): unknown {
     box: box(el),
     width: Math.round(el.getBoundingClientRect().width),
   }));
-  const dockPanels =
-    sidedocks.length > 0
-      ? sidedocks
-      : Array.from(
-          document.querySelectorAll<HTMLElement>("[data-dock-panel]"),
-        ).map((el) => ({
-          side: el.getAttribute("data-dock-panel"),
-          box: box(el),
-          width: Math.round(el.getBoundingClientRect().width),
-        }));
   const leaves = Array.from(
     document.querySelectorAll<HTMLElement>(".workspace-leaf[data-leaf-id]"),
   ).map((el) => ({
@@ -94,18 +79,14 @@ export function workspaceChrome(): unknown {
   }));
 
   const headers = Array.from(
-    document.querySelectorAll<HTMLElement>(
-      '[role="tablist"], [data-dock-group-id]',
-    ),
+    document.querySelectorAll<HTMLElement>(".workspace-tab-header-container"),
   ).map((el) => {
     const style = getComputedStyle(el);
+    const tabsEl = el.closest<HTMLElement>(".workspace-tabs");
     return {
-      kind:
-        el.hasAttribute("data-dock-group-id") || el.closest(".mod-sidedock")
-          ? "dock"
-          : "pane",
+      kind: el.closest(".mod-sidedock") ? "dock" : "pane",
       box: box(el),
-      group: el.getAttribute("data-dock-group-id"),
+      group: tabsEl?.dataset.workspaceItemId ?? null,
       height: Math.round(el.getBoundingClientRect().height),
       paddingLeft: px(style.paddingLeft),
       paddingRight: px(style.paddingRight),
@@ -115,46 +96,45 @@ export function workspaceChrome(): unknown {
   });
 
   const toggles = Array.from(
-    document.querySelectorAll<HTMLElement>("[data-workspace-control]"),
-  ).map((el) => ({
-    side: el.getAttribute("data-workspace-control"),
-    host: el.closest("[data-dock-group-id]")
-      ? "dock"
-      : el.closest('[role="tablist"]')
-        ? "pane"
-        : el.closest("[data-basalt-workspace-frame]")
-          ? "frame"
-          : "other",
-    label: el.getAttribute("aria-label"),
-    box: box(el),
-  }));
+    document.querySelectorAll<HTMLElement>(".workspace-ribbon-button"),
+  ).map((el) => {
+    const label = el.getAttribute("aria-label");
+    return {
+      side: label?.toLowerCase().includes("left")
+        ? "left"
+        : label?.toLowerCase().includes("right")
+          ? "right"
+          : null,
+      host: "ribbon",
+      label,
+      box: box(el),
+    };
+  });
 
-  const paneHeader = document.querySelector<HTMLElement>('[role="tablist"]');
-  const strip = paneHeader?.querySelector<HTMLElement>(
-    '[data-header-slot="strip"]',
-  );
-  const newTab = paneHeader?.querySelector<HTMLElement>(
-    '[data-header-slot="new-tab"]',
-  );
-  const firstTab = paneHeader?.querySelector<HTMLElement>("[data-tab-id]");
-  const activeDockTab =
+  const paneHeader =
     document.querySelector<HTMLElement>(
-      '[data-dock-tab-id][aria-current="true"]',
-    ) ??
-    document.querySelector<HTMLElement>(
-      ".mod-sidedock .workspace-tab-header.mod-active",
-    );
+      ".mod-root .workspace-tab-header-container",
+    ) ?? document.querySelector<HTMLElement>(".workspace-tab-header-container");
+  const strip = paneHeader;
+  const overflowButton = paneHeader?.querySelector<HTMLElement>(
+    ".workspace-tab-overflow-button",
+  );
+  const firstTab = paneHeader?.querySelector<HTMLElement>(
+    ".workspace-tab-header",
+  );
+  const activeDockTab = document.querySelector<HTMLElement>(
+    ".mod-sidedock .workspace-tab-header.mod-active",
+  );
   const vaultProfile = document.querySelector<HTMLElement>(
     "[data-vault-profile]",
   );
   const vaultSwitcher = vaultProfile?.querySelector<HTMLElement>("button");
   const tabStyle = firstTab ? getComputedStyle(firstTab) : null;
-  const titleRow = document.querySelector<HTMLElement>(
-    "[data-basalt-leaf-title-row]",
-  );
-  const titleEl = titleRow?.querySelector<HTMLElement>(
-    "[data-basalt-leaf-title]",
-  );
+  const titleRow =
+    document.querySelector<HTMLElement>(
+      ".workspace-leaf.mod-active .view-header",
+    ) ?? document.querySelector<HTMLElement>(".view-header");
+  const titleEl = titleRow?.querySelector<HTMLElement>(".view-header-title");
 
   return {
     workspace: box(workspace),
@@ -173,16 +153,16 @@ export function workspaceChrome(): unknown {
         }
       : null,
     rootSplit: box(root),
-    docks: dockPanels,
+    docks: sidedocks,
     sidedocks,
     leaves,
     headers,
     toggles,
-    toggleCount: document.querySelectorAll("[data-workspace-control]").length,
+    toggleCount: toggles.length,
     header: {
       strip: box(strip ?? null),
       row: box(strip?.firstElementChild ?? null),
-      newTab: box(newTab ?? null),
+      newTab: box(overflowButton ?? null),
     },
     tab: firstTab
       ? {

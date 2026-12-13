@@ -68,6 +68,20 @@ describe("workspace_chrome over the imperative workspace", () => {
       sidedocks: Array<{ side: string | null; collapsed: boolean }>;
       leaves: Array<{ leafId: string | null; side: string }>;
       docks: Array<{ side: string | null }>;
+      ribbon: {
+        items: { count: number; first: unknown; second: unknown };
+      } | null;
+      headers: Array<{ kind: string; group: string | null; slots: string[] }>;
+      toggles: Array<{
+        side: string | null;
+        host: string;
+        label: string | null;
+      }>;
+      toggleCount: number;
+      tab: { box: unknown } | null;
+      dockTab: { box: unknown } | null;
+      title: { row: unknown; title: unknown } | null;
+      header: { strip: unknown; row: unknown };
     };
 
     expect(report.sidedocks).toEqual(
@@ -84,6 +98,28 @@ describe("workspace_chrome over the imperative workspace", () => {
       ]),
     );
     expect(report.docks.map((dock) => dock.side)).toEqual(
+      expect.arrayContaining(["left", "right"]),
+    );
+
+    // Real imperative DOM selectors: ribbon buttons, tab header containers,
+    // active tab/title rows all resolve to non-null measurements.
+    expect(report.ribbon).not.toBeNull();
+    expect(report.ribbon!.items.count).toBeGreaterThanOrEqual(2);
+    expect(report.ribbon!.items.first).not.toBeNull();
+    expect(report.headers.map((h) => h.kind)).toEqual(
+      expect.arrayContaining(["pane", "dock"]),
+    );
+    expect(report.headers.some((h) => h.slots.includes("tab"))).toBe(true);
+    expect(report.tab).not.toBeNull();
+    expect(report.tab!.box).not.toBeNull();
+    expect(report.dockTab).not.toBeNull();
+    expect(report.title).not.toBeNull();
+    expect(report.title!.row).not.toBeNull();
+    expect(report.header.strip).not.toBeNull();
+    expect(report.toggles).toHaveLength(2);
+    expect(report.toggleCount).toBe(2);
+    expect(report.toggles.every((t) => t.host === "ribbon")).toBe(true);
+    expect(report.toggles.map((t) => t.side)).toEqual(
       expect.arrayContaining(["left", "right"]),
     );
 

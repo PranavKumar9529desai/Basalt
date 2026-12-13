@@ -1,4 +1,4 @@
-import { useDeferredValue } from "react";
+import { useDeferredValue, useEffect, useState } from "react";
 import { commandService } from "@workspace/commands";
 import { sashBorder } from "@workspace/ui/components/sash";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -10,7 +10,24 @@ import {
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
 import { usePluginsStore } from "../features/plugins/store";
 import { useEditorStatusStore } from "../features/editor";
+import { getAppRuntime } from "../shared/actions/appRuntimeRef";
 import { useActiveNote } from "../shared/hooks/useActiveNote";
+import type { IndexingProgressPayload } from "../shared/app/types";
+
+interface IndexingSnapshot {
+  indexing: boolean;
+  progress: IndexingProgressPayload | null;
+}
+
+/** Initial snapshot from the hub vault client (it tracks the same events),
+ *  so a late-mounted bar does not flash "Ready" over a running index. */
+function readIndexingSnapshot(): IndexingSnapshot {
+  const vault = getAppRuntime()?.app?.vault;
+  return {
+    indexing: vault?.isIndexing ?? false,
+    progress: vault?.indexingProgress ?? null,
+  };
+}
 
 /**
  * StatusBar — Obsidian-style floating status pill (ADR-049).
@@ -32,13 +49,49 @@ export function StatusBar() {
   // Selection counts override document totals while a selection is live.
   const stats = selectionStats ?? docStats;
 
+  const [indexingState, setIndexingState] =
+    useState<IndexingSnapshot>(readIndexingSnapshot);
+  useEffect(() => {
+    const events = getAppRuntime()?.app?.events;
+    if (!events) return;
+    setIndexingState(readIndexingSnapshot());
+    const offs = [
+      events.on("vault:indexing-progress", (payload) => {
+        if (payload.total <= 0) return;
+        setIndexingState({
+          indexing: !(
+            payload.indexed >= payload.total || payload.percentage >= 100
+          ),
+          progress: payload,
+        });
+      }),
+      events.on("vault:indexing-complete", () => {
+        setIndexingState((prev) => ({
+          indexing: false,
+          progress: prev.progress,
+        }));
+      }),
+      events.on("vault:reset", () =>
+        setIndexingState({ indexing: false, progress: null }),
+      ),
+    ];
+    return () => {
+      for (const off of offs) off();
+    };
+  }, []);
+  const indexingLabel = indexingState.indexing
+    ? indexingState.progress && indexingState.progress.total > 0
+      ? `Indexing ${indexingState.progress.indexed}/${indexingState.progress.total}`
+      : "Indexing…"
+    : "Ready";
+
   return (
     <footer
       data-basalt-status-bar=""
       className={`fixed bottom-0 right-0 z-40 flex min-h-[var(--sat-chrome-status-bar-height)] w-auto items-center justify-end gap-1 rounded-tl-[var(--sat-radius-md)] ${sashBorder("top", "start")} bg-[var(--sat-surface-2)] px-1 py-1 sat-type-compact tabular-nums text-[var(--sat-text-muted)] select-none`}
     >
       <div className="flex items-center gap-3">
-        <span className="opacity-70">Ready</span>
+        <span className="opacity-70">{indexingLabel}</span>
         {activeNote && stats && (
           <div className="flex items-center gap-3 font-normal">
             <span data-testid="status-word-count">

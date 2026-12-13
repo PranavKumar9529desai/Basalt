@@ -143,6 +143,36 @@ describe("useBacklinkPanel", () => {
     );
   });
 
+  it("does not fetch the live note while pinned", async () => {
+    setNote("B.md");
+    setBacklinks({ "B.md": entries(["b1"]), "D.md": entries(["d1"]) });
+    const { result, rerender } = renderHook(() =>
+      useBacklinkPanel(fakeLeaf, fakeApp as never),
+    );
+    await waitFor(() =>
+      expect(result.current.backlinks).toEqual(entries(["b1"])),
+    );
+
+    fakeLeaf.pinned = true;
+    rerender();
+    await waitFor(() =>
+      expect(result.current.backlinks).toEqual(entries(["b1"])),
+    );
+    getBacklinksMock.mockClear();
+
+    setNote("D.md");
+    rerender();
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(getBacklinksMock).not.toHaveBeenCalledWith("D.md");
+    expect(getBacklinksMock).not.toHaveBeenCalled();
+    expect(result.current.backlinks).toEqual(entries(["b1"]));
+    expect(result.current.loading).toBe(false);
+    expect(result.current.loadError).toBe(false);
+  });
+
   it("resumes live tracking after unpinning", async () => {
     setNote("A.md");
     setBacklinks({ "A.md": entries(["a1"]) });

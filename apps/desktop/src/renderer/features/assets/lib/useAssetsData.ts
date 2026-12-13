@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AssetInfo, AssetsAppLike, AssetsLeafLike, AuditReport } from "../types";
+import type {
+  AssetInfo,
+  AssetsAppLike,
+  AssetsLeafLike,
+  AuditReport,
+} from "../types";
 import { fetchAssetAudit, fetchAssets, toAssetInfo } from "./assetIPC";
 import { useVisibleLeaf } from "./useVisibleLeaf";
 
@@ -70,8 +75,12 @@ export function useAssetsData(
         console.error("[assets] refresh failed:", error);
       })
       .finally(() => {
-        inFlightRef.current = false;
-        if (epoch === epochRef.current) setLoading(false);
+        // Epoch guard: does not clear a newer pull's in-flight flag or loading
+        // state when an older fetch settles late.
+        if (epoch === epochRef.current) {
+          inFlightRef.current = false;
+          setLoading(false);
+        }
         if (pendingRef.current && epoch === epochRef.current) {
           pendingRef.current = false;
           pullRef.current();
@@ -91,12 +100,16 @@ export function useAssetsData(
         epochRef.current += 1;
         inFlightRef.current = false;
         pendingRef.current = false;
+      }
+      staleRef.current = true;
+      // Hidden: ref-only staleness, zero setState and zero fetches.
+      if (!visibleRef.current) return;
+      if (hard) {
         setAssets([]);
         setAuditReport(null);
         setLoading(false);
       }
-      staleRef.current = true;
-      if (visibleRef.current) pull();
+      pull();
     };
     const offs = [
       app.events.on("vault:changed", (batch) => {

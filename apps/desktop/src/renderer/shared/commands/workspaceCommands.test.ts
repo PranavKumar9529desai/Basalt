@@ -60,6 +60,25 @@ describe("workspace tab commands", () => {
     expect(active?.id).not.toBe(noteId);
   });
 
+  it("tabs:navigate-back/forward restore the entry title symmetrically", () => {
+    const id = openNote("a.md");
+    const leaf = getTestWorkspace().getLeafById(id)!;
+    leaf.setTitle("a");
+    leaf.setViewState({
+      state: { ...leaf.state, path: "b.md", title: "Bee" },
+    });
+    leaf.setTitle("Bee");
+    expect(leaf.getTitle()).toBe("Bee");
+
+    commandService.execute("tabs:navigate-back");
+    expect(leaf.state.path).toBe("a.md");
+    expect(leaf.getTitle()).toBe("a");
+
+    commandService.execute("tabs:navigate-forward");
+    expect(leaf.state.path).toBe("b.md");
+    expect(leaf.getTitle()).toBe("Bee");
+  });
+
   it("tabs:close-active unpins a pinned tab before closing it", () => {
     const id = openNote("a.md");
     pinTab(id);

@@ -164,6 +164,12 @@ describe("repointPaths", () => {
       ) ?? [];
     expect(history).toContain("notes/a.md");
     expect(history).not.toContain("docs/a.md");
+    // The live LeafHistory stack (what back/forward walk) repoints too.
+    const liveHistory = leafOf(id)
+      .history.serialize()
+      .entries.map((entry) => entry.path);
+    expect(liveHistory).toContain("notes/a.md");
+    expect(liveHistory).not.toContain("docs/a.md");
   });
 
   it("keeps a stable id so a recycled path opens a separate tab", async () => {

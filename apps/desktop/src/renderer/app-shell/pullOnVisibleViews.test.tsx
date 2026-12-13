@@ -64,7 +64,11 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   };
 });
 
-function leafNode(id: string, type: string, state: Record<string, unknown> = {}) {
+function leafNode(
+  id: string,
+  type: string,
+  state: Record<string, unknown> = {},
+) {
   return { id, type: "leaf" as const, state: { type, state } };
 }
 
@@ -106,7 +110,10 @@ function snapshot(): WorkspaceSnapshotV4 {
           id: "pane-right",
           type: "tabs",
           currentTab: 0,
-          children: [leafNode("tags-1", "tags"), leafNode("assets-1", "assets")],
+          children: [
+            leafNode("tags-1", "tags"),
+            leafNode("assets-1", "assets"),
+          ],
         },
       ],
     },
@@ -326,5 +333,34 @@ describe("pull-on-visible-view (App + Workspace seam)", () => {
     await flushPromises();
     expect(transport.callsTo("get_assets")).toHaveLength(1);
     expect(leafEl("assets-1").textContent).toContain("cat.png");
+  });
+
+  it("tracks visibility after a leaf is reparented into another dock", async () => {
+    const { app, transport, workspace } = await makeHarness();
+    await waitForCalls(transport, "get_backlinks", 1);
+    await flushPromises();
+
+    // Move Backlinks from the expanded left dock into the right dock pane
+    // behind the Tags tab: hidden there, so invalidations fetch nothing.
+    act(() => {
+      workspace.moveLeafToSide(workspace.getLeafById("bl-1")!, "right");
+      workspace.setActiveLeaf(workspace.getLeafById("tags-1")!, {
+        focus: false,
+      });
+    });
+    await flushPromises();
+    transport.clearCalls();
+    emitVaultChanged(app);
+    await flushPromises();
+    await flushPromises();
+    expect(transport.callsTo("get_backlinks")).toHaveLength(0);
+
+    // Dock expand/collapse bumps reach the reparented leaf: activating it
+    // in its new dock pulls exactly once.
+    act(() => workspace.setActiveLeaf(workspace.getLeafById("bl-1")!));
+    await waitForCalls(transport, "get_backlinks", 1);
+    await flushPromises();
+    expect(transport.callsTo("get_backlinks")).toHaveLength(1);
+    expect(leafEl("bl-1").textContent).toContain("src.md");
   });
 });

@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { basename } from "@workspace/utils";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -28,6 +34,7 @@ const { fetchAssetsMock, fetchAssetAuditMock } = vi.hoisted(() => ({
 vi.mock("../lib/assetIPC", () => ({
   fetchAssets: fetchAssetsMock,
   fetchAssetAudit: fetchAssetAuditMock,
+  toAssetInfo: (row: unknown) => row,
   cleanupAssets: vi.fn(async () => undefined),
   reorganizeAssets: vi.fn(async () => undefined),
 }));
@@ -68,10 +75,63 @@ describe("AssetsBrowser search field", () => {
     const filter = screen.getByLabelText("Filter assets");
     fireEvent.change(filter, { target: { value: "cat" } });
 
-    await waitFor(() =>
-      expect(screen.queryByText("dog.png")).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByText("dog.png")).toBeNull());
     expect(screen.getByText("cat.png")).toBeTruthy();
+  });
+
+  it("does not let a stale pull clobber a newer epoch", async () => {
+    const handlers = new Map<string, Set<(payload: never) => void>>();
+    const events = {
+      on: (topic: string, listener: (payload: never) => void) => {
+        let set = handlers.get(topic);
+        if (!set) {
+          set = new Set();
+          handlers.set(topic, set);
+        }
+        set.add(listener);
+        return () => {
+          set.delete(listener);
+        };
+      },
+      emit: (topic: string, payload: unknown) => {
+        for (const handler of handlers.get(topic) ?? []) {
+          handler(payload as never);
+        }
+      },
+    };
+    const stalePull = Promise.withResolvers<AssetInfo[]>();
+    const getAssetsMock = vi
+      .fn()
+      .mockImplementationOnce(() => stalePull.promise)
+      .mockResolvedValue([sampleAsset("_attachments/fresh.png")]);
+    fetchAssetAuditMock.mockResolvedValue({
+      orphan_count: 0,
+      duplicate_count: 0,
+      assets: [],
+    });
+    const fakeApp = {
+      metadata: { getAssets: getAssetsMock },
+      events,
+    };
+
+    render(<AssetsBrowser onOpen={vi.fn()} app={fakeApp as never} />);
+    expect(getAssetsMock).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      events.emit("vault:reset", {
+        epoch: 1,
+        generation: null,
+        reason: "test",
+      });
+    });
+    expect(await screen.findByText("fresh.png")).toBeTruthy();
+
+    await act(async () => {
+      stalePull.resolve([sampleAsset("_attachments/stale.png")]);
+      await stalePull.promise;
+    });
+    expect(screen.getByText("fresh.png")).toBeTruthy();
+    expect(screen.queryByText("stale.png")).toBeNull();
   });
 
   it("renders no clear affordance on the asset filter", async () => {

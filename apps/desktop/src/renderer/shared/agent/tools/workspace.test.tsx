@@ -5,7 +5,14 @@ import {
   setAppRuntime,
   type AppRuntimeLike,
 } from "../../actions/appRuntimeRef";
-import { appState, listTabs, tabActivate, tabClose } from "./workspace";
+import { editorControllerRegistry } from "../../../features/editor";
+import {
+  appState,
+  editorState,
+  listTabs,
+  tabActivate,
+  tabClose,
+} from "./workspace";
 
 describe("agent workspace tools over the imperative runtime", () => {
   let workspace: Workspace;
@@ -121,6 +128,35 @@ describe("agent workspace tools over the imperative runtime", () => {
       paneId: "pane-main",
       side: "main",
     });
+  });
+
+  it("editor_state resolves the active leaf's controller by leaf id", () => {
+    const fakeController = (lines: number) =>
+      ({
+        getView: () => ({
+          state: {
+            doc: {
+              lines,
+              length: lines * 10,
+              lineAt: () => ({ number: 1, from: 0 }),
+            },
+            selection: { main: { head: 0 }, ranges: [] },
+          },
+        }),
+        activeTab: () => ({ viewType: "markdown" }),
+      }) as never;
+    const off1 = editorControllerRegistry.register("n1", fakeController(1));
+    const off2 = editorControllerRegistry.register("n2", fakeController(2));
+    try {
+      expect((editorState() as { lines: number }).lines).toBe(1);
+      workspace.setActiveLeaf(workspace.getLeafById("n2"), { focus: false });
+      const state = editorState() as { lines: number; path: string | null };
+      expect(state.lines).toBe(2);
+      expect(state.path).toBe("b.md");
+    } finally {
+      off1.dispose();
+      off2.dispose();
+    }
   });
 
   it("tab_activate reveals the leaf and tab_close refuses pinned leaves", () => {

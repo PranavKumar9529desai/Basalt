@@ -7,7 +7,7 @@
  */
 
 import { useEffect } from "react";
-import { useLoaderData } from "@tanstack/react-router";
+import { useLoaderData, useRouter } from "@tanstack/react-router";
 import {
   useVaultMutations,
   VaultSplash,
@@ -26,6 +26,7 @@ export interface AppShellProps {
 }
 
 function VaultSplashView() {
+  const router = useRouter();
   const {
     isIndexing,
     status,
@@ -33,7 +34,13 @@ function VaultSplashView() {
     createNewVault,
     getDefaultVaultParent,
     pickVaultParent,
-  } = useVaultMutations({ onSwitchVault: switchVaultOrchestrated });
+  } = useVaultMutations({
+    // No WorkspaceHost is mounted on the splash, so there is no runtime to
+    // read `invalidateRoute` from — pass the router invalidator explicitly
+    // or the switch's hydration step no-ops and the splash stays put.
+    onSwitchVault: (path: string) =>
+      switchVaultOrchestrated(path, () => router.invalidate()),
+  });
 
   return (
     <div className="relative flex h-screen w-full flex-col">
@@ -117,6 +124,7 @@ export function AppShell({ boot: propBoot }: AppShellProps = {}) {
         key={boot.vault_path}
         vaultPath={boot.vault_path}
         bootWorkspace={boot.workspace}
+        initialSettings={{ ...boot.settings, ...boot.vault_settings }}
       />
       <VaultTransitionOverlay />
     </>

@@ -1,10 +1,15 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import { useRouter } from "@tanstack/react-router";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import the defining tags component only; the barrel re-exports TagDialogs which pulls ui-popup into the boot graph
 import { TagColorStyles } from "../features/tags/components/TagColorStyles";
-import { LeafPortalHost } from "../features/workspace";
+import { LeafPortalHost, type Workspace } from "../features/workspace";
 import { useGestures } from "../shared";
-import { refreshEditorContext } from "../shared/actions/activeEditor";
 import {
   createNoteFromQuery,
   openNote,
@@ -16,8 +21,8 @@ import { createAppRuntime, type AppRuntime } from "./appRuntime";
 import { Overlays } from "./Overlays";
 import { StatusBar } from "./StatusBar";
 import { ttiMark } from "./tti";
+import { VaultProfile } from "./VaultProfile";
 import { WindowControls } from "./WindowControls";
-import "./workspaceHost.css";
 
 export interface WorkspaceHostProps {
   vaultPath: string;
@@ -27,12 +32,55 @@ export interface WorkspaceHostProps {
 }
 
 /**
+ * Left-dock footer: the vault switcher row under the left sidedock.
+ * Renders as a shell footer row (ribbon spacer + dock-width profile) so it
+ * reserves layout height instead of overlaying dock content, and disappears
+ * with the dock when collapsed.
+ */
+function LeftDockVaultProfile({ workspace }: { workspace: Workspace }) {
+  const [dock, setDock] = useState(() => ({
+    collapsed: workspace.leftSplit.collapsed,
+    width: workspace.leftSplit.width,
+  }));
+  useEffect(
+    () =>
+      workspace.subscribe(() =>
+        setDock({
+          collapsed: workspace.leftSplit.collapsed,
+          width: workspace.leftSplit.width,
+        }),
+      ),
+    [workspace],
+  );
+  if (dock.collapsed) return null;
+  return (
+    <div className="flex h-10 shrink-0">
+      <div
+        aria-hidden="true"
+        className="shrink-0"
+        style={{ width: "var(--sat-chrome-ribbon-width)" }}
+      />
+      <div className="shrink-0" style={{ width: `${dock.width}px` }}>
+        <VaultProfile />
+      </div>
+    </div>
+  );
+}
+
+/**
  * Live shell host for the imperative workspace (ADR-0139 §2.2): builds the
  * headless `App` + `Workspace` runtime once per vault, hydrates the
  * persisted snapshot before first paint (v3 vaults migrate in
  * `hydrateWorkspaceSnapshot`), mounts the imperative tree into
  * `[data-basalt-workspace-frame]`, and renders every leaf through the one
  * React tree in `LeafPortalHost` — moves reparent DOM only.
+ *
+ * The runtime is created during render (leaf views need it on first paint)
+ * and disposed from an effect cleanup. StrictMode's simulated unmount
+ * disposes it and clears the ref; the remount setup recreates it and forces
+ * a rerender, so dev double-mount neither leaks the first runtime nor
+ * leaves a disposed one attached. Editor-context sync runs once inside
+ * `createAppRuntime` — this host does not subscribe a second time.
  */
 export function WorkspaceHost({
   vaultPath,
@@ -40,6 +88,7 @@ export function WorkspaceHost({
   initialSettings,
 }: WorkspaceHostProps) {
   const router = useRouter();
+  const [, forceRemount] = useReducer((n: number) => n + 1, 0);
   const runtimeRef = useRef<AppRuntime | null>(null);
   if (runtimeRef.current === null) {
     const runtime = createAppRuntime({
@@ -56,6 +105,28 @@ export function WorkspaceHost({
   const previewDeps = usePreviewDeps(runtime.viewServices);
   const hostRef = useRef<HTMLDivElement | null>(null);
 
+  // Runtime lifecycle: dispose on unmount, recreate on StrictMode remount.
+  useLayoutEffect(() => {
+    if (runtimeRef.current === null) {
+      const created = createAppRuntime({
+        vaultPath,
+        initialSettings,
+        invalidateRoute: () => router.invalidate(),
+      });
+      if (bootWorkspace !== undefined) created.hydrate(bootWorkspace);
+      runtimeRef.current = created;
+      forceRemount();
+    }
+    const active = runtimeRef.current;
+    return () => {
+      active.dispose();
+      if (runtimeRef.current === active) runtimeRef.current = null;
+    };
+    // Mount-only by design: vault switches remount this host via `key`, and
+    // the StrictMode remount path reads the ref rather than this closure.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- mount-only lifecycle; see above
+  }, []);
+
   useLayoutEffect(() => {
     ttiMark("shell_committed");
     markInitialMountComplete();
@@ -67,12 +138,7 @@ export function WorkspaceHost({
     const host = hostRef.current;
     if (!host) return;
     runtime.workspace.attachTo(host);
-    refreshEditorContext();
-    const unsubscribe = runtime.workspace.subscribe(() =>
-      refreshEditorContext(),
-    );
     return () => {
-      unsubscribe();
       runtime.workspace.containerEl.remove();
     };
   }, [runtime]);
@@ -109,6 +175,7 @@ export function WorkspaceHost({
         </div>
       </div>
       <div ref={hostRef} className="flex min-h-0 min-w-0 flex-1" />
+      <LeftDockVaultProfile workspace={runtime.workspace} />
       <TagColorStyles app={runtime.app} />
       <LeafPortalHost workspace={runtime.workspace} app={runtime.app} />
       <Overlays

@@ -159,11 +159,13 @@ export function movedPath(path: string, moves: PathMove[]): string | undefined {
   return undefined;
 }
 
-/** Repoint every leaf (and its recorded history) after a disk move. */
+/** Repoint every leaf (and both of its histories) after a disk move. */
 export function repointLeafPaths(
   workspace: Workspace,
   moves: PathMove[],
 ): void {
+  const moveEntryPath = (entryPath: string): string | undefined =>
+    movedPath(entryPath, moves);
   for (const leaf of workspace.getAllLeaves()) {
     const path = leafPath(leaf);
     const nextPath = path ? movedPath(path, moves) : undefined;
@@ -180,14 +182,38 @@ export function repointLeafPaths(
           return entry;
         }
         const entryPath = (entry as { path: string }).path;
-        const moved = movedPath(entryPath, moves);
+        const moved = moveEntryPath(entryPath);
         if (!moved) return entry;
         changed = true;
         return { ...entry, path: moved, title: label(moved) };
       });
       if (!changed) nextHistory = history;
     }
-    if (!nextPath && nextHistory === history) continue;
+    // The live `LeafHistory` stack is what back/forward actually walk;
+    // `leaf.state.history` above is only the hydrated legacy projection.
+    // Repoint its entries directly or navigation resurrects dead paths.
+    const historySnapshot = leaf.history.serialize();
+    let historyChanged = false;
+    const nextEntries = historySnapshot.entries.map((entry) => {
+      if (
+        !entry ||
+        typeof entry !== "object" ||
+        typeof entry.path !== "string"
+      ) {
+        return entry;
+      }
+      const moved = movedPath(entry.path, moves);
+      if (!moved) return entry;
+      historyChanged = true;
+      return { ...entry, path: moved, title: label(moved) };
+    });
+    if (!nextPath && nextHistory === history && !historyChanged) continue;
+    if (historyChanged) {
+      leaf.history.restore({
+        entries: nextEntries,
+        index: historySnapshot.index,
+      });
+    }
     leaf.setViewState(
       {
         state: {

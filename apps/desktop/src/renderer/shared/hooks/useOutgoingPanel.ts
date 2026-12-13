@@ -27,47 +27,10 @@ import { openNote } from "../actions/workspaceActions";
 
 const NO_LINKS: OutgoingLinkEntry[] = [];
 
-/**
- * Freeze the panel on one note while its dock tab is pinned (ADR-043). A
- * pin that lands while the live pull is still in flight captures once that
- * pull settles for the same note — freezing the loading placeholder would
- * pin an empty panel until unpin.
- */
-function usePinnedLinks(
-  pinned: boolean,
-  live: OutgoingLinkEntry[],
-  livePath: string | null,
-  liveLoaded: boolean,
-): { path: string | null; links: OutgoingLinkEntry[] } | null {
-  const [frozen, setFrozen] = useState<{
-    path: string | null;
-    links: OutgoingLinkEntry[];
-  } | null>(null);
-  const prevPinned = useRef(false);
-  const awaitingPull = useRef(false);
-
-  useEffect(() => {
-    if (pinned && !prevPinned.current) {
-      // No loaded rows for the pin target yet: capture again once the
-      // in-flight pull lands instead of freezing the empty placeholder.
-      awaitingPull.current = !liveLoaded;
-      setFrozen({ path: livePath, links: live });
-    } else if (!pinned) {
-      awaitingPull.current = false;
-      setFrozen(null);
-    } else if (
-      awaitingPull.current &&
-      liveLoaded &&
-      livePath === frozen?.path
-    ) {
-      awaitingPull.current = false;
-      setFrozen({ path: livePath, links: live });
-    }
-    prevPinned.current = pinned;
-  }, [pinned, live, livePath, liveLoaded, frozen]);
-
-  return pinned ? frozen : null;
-}
+type FrozenLinks = {
+  path: string | null;
+  links: OutgoingLinkEntry[];
+};
 
 export interface OutgoingPanel {
   links: OutgoingLinkEntry[];
@@ -91,8 +54,24 @@ export function useOutgoingPanel(
   const resolvedApp = app ?? getAppRuntime()?.app ?? null;
 
   const livePath = useDeferredValue(activeNote?.path ?? null);
+
+  // Freeze on one note while pinned (ADR-043). Once the freeze has captured
+  // loaded rows, the live query stops entirely (`targetPath: null`): a
+  // keeping it running would fetch the
+  // live note and leak its loading/error state. While a pin lands mid-pull, the query stays on the
+  // pin target until that pull settles, then captures and stops.
+  const [frozen, setFrozen] = useState<FrozenLinks | null>(null);
+  const [awaitingCapture, setAwaitingCapture] = useState(false);
+  const prevPinnedRef = useRef(false);
+  const queryTarget: string | null = pinned
+    ? frozen && !awaitingCapture
+      ? null
+      : frozen
+        ? frozen.path
+        : livePath
+    : livePath;
   const query = useVisiblePathQuery<OutgoingLinkEntry[]>({
-    targetPath: livePath,
+    targetPath: queryTarget,
     visible: isVisible,
     events: resolvedApp?.events,
     query: resolvedApp
@@ -102,14 +81,39 @@ export function useOutgoingPanel(
     relevant: (batch) => batch.truncated || batch.needsLinkRefresh,
   });
   const liveLinks = query.value ?? NO_LINKS;
+  const liveLoaded = query.value !== null;
 
-  const frozen = usePinnedLinks(
+  useEffect(() => {
+    if (pinned && !prevPinnedRef.current) {
+      // No loaded rows for the pin target yet: capture again once the
+      // in-flight pull lands instead of freezing the empty placeholder.
+      setAwaitingCapture(!liveLoaded);
+      setFrozen({ path: livePath, links: liveLinks });
+    } else if (!pinned) {
+      setAwaitingCapture(false);
+      setFrozen(null);
+    } else if (
+      awaitingCapture &&
+      liveLoaded &&
+      frozen &&
+      queryTarget === frozen.path
+    ) {
+      setAwaitingCapture(false);
+      setFrozen({ path: frozen.path, links: liveLinks });
+    }
+    prevPinnedRef.current = pinned;
+  }, [
     pinned,
     liveLinks,
     livePath,
-    query.value !== null,
-  );
-  const targetPath = frozen ? frozen.path : livePath;
+    liveLoaded,
+    frozen,
+    awaitingCapture,
+    queryTarget,
+  ]);
+
+  const shownFrozen = pinned ? frozen : null;
+  const targetPath = shownFrozen ? shownFrozen.path : livePath;
 
   const [unlinkedExpanded, setUnlinkedExpanded] = useState(false);
   const [unlinkedMentions, setUnlinkedMentions] = useState<
@@ -184,11 +188,11 @@ export function useOutgoingPanel(
   }
 
   return {
-    links: frozen?.links ?? liveLinks,
+    links: shownFrozen?.links ?? liveLinks,
     // Status follows the note the panel actually shows, so a pinned panel
     // keeps its frozen rows while the live note loads or fails.
-    loading: query.loading,
-    loadError: query.loadError,
+    loading: shownFrozen && !awaitingCapture ? false : query.loading,
+    loadError: shownFrozen && !awaitingCapture ? false : query.loadError,
     unlinkedMentions,
     unlinkedExpanded,
     targetPath,

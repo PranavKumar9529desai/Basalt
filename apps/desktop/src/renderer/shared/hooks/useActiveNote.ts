@@ -57,9 +57,15 @@ export function getActiveNote(): ActiveNote | null {
   return activeNavigationLeafPath();
 }
 
-/** True when `paneId` is the pane holding focus. */
+/**
+ * True when `paneId` names the leaf holding focus. Editors now register by
+ * leaf id (non-stacked panes mount every tab at once), so the leaf id is the
+ * primary key; the shared pane id still matches for legacy callers.
+ */
 export function isActiveEditorPane(paneId?: string): boolean {
   if (!paneId) return false;
   const active = getAppRuntime()?.workspace.activeLeaf;
-  return active ? paneIdOfLeaf(active) === paneId : false;
+  return active
+    ? active.id === paneId || paneIdOfLeaf(active) === paneId
+    : false;
 }

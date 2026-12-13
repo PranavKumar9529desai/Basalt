@@ -1,7 +1,16 @@
-import { defaultThemeId, type ThemeId, themes } from "@workspace/theme/manifest";
+import {
+  defaultThemeId,
+  type ThemeId,
+  themes,
+} from "@workspace/theme/manifest";
 import { applyThemeAttributes } from "@workspace/ui/lib/theme";
 import { shallow } from "zustand/shallow";
-import { applyContrastLevel, useSettingsStore } from "../../features/settings";
+import {
+  applyContrastLevel,
+  applyThemeBundle,
+  useSettingsStore,
+} from "../../features/settings";
+import type { ThemeBundlePayload } from "../app/types";
 
 const STORAGE_KEY = "basalt.theme";
 
@@ -53,6 +62,16 @@ function readThemeAndContrast(values: Record<string, unknown>): {
       : initialThemeId;
   const contrastLevel = Number(values.themeContrast ?? 0);
   return { themeId, contrastLevel };
+}
+
+/**
+ * Apply one `theme:bundle-updated` ingress payload (custom theme CSS +
+ * enabled snippets, recompiled by the core) to the document. The app
+ * runtime subscribes this to `app.events` so a snippet/custom-theme edit
+ * lands without a reload, mirroring the boot-time `applyThemeBundle`.
+ */
+export function applyThemeBundlePayload(payload: ThemeBundlePayload): void {
+  applyThemeBundle(payload.compiledCss);
 }
 
 let started = false;

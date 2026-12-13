@@ -77,6 +77,9 @@ export function useVisiblePathQuery<T>({
   queryRef.current = query;
   const relevantRef = useRef(relevant);
   relevantRef.current = relevant;
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  const staleRef = useRef(false);
   const epochRef = useRef(0);
   const pullSeqRef = useRef(0);
   const attemptRef = useRef<string | null>(null);
@@ -84,7 +87,9 @@ export function useVisiblePathQuery<T>({
 
   // Invalidation subscription: events only advance the stale epoch (and, on
   // reset/generation change, drop the held rows). The pull effect below is
-  // the sole fetcher, and it is visibility-gated.
+  // the sole fetcher, and it is visibility-gated. While hidden, events
+  // touch refs only — ZERO setState calls — so a collapsed dock does not
+  // re-render; the reveal pull keys off the bumped epoch instead.
   useEffect(() => {
     if (!events) return;
     const invalidate = (hard: boolean) => {
@@ -92,6 +97,17 @@ export function useVisiblePathQuery<T>({
         epochRef.current += 1;
         pullSeqRef.current += 1;
         attemptRef.current = null;
+      }
+      staleRef.current = true;
+      if (!visibleRef.current) {
+        // Ref-only staleness: cancel any in-flight attempt's claim so the
+        // reveal performs exactly one fresh pull.
+        epochRef.current += 1;
+        pullSeqRef.current += 1;
+        attemptRef.current = null;
+        return;
+      }
+      if (hard) {
         setCache(null);
         setStatus((s) => ({ path: s.path, loading: false, failed: false }));
       }
@@ -125,6 +141,7 @@ export function useVisiblePathQuery<T>({
     const key = `${epochRef.current}:${targetPath}:${staleEpoch}`;
     if (attemptRef.current === key) return;
     attemptRef.current = key;
+    staleRef.current = false;
     const seq = (pullSeqRef.current += 1);
     const epoch = epochRef.current;
     setStatus({ path: targetPath, loading: true, failed: false });

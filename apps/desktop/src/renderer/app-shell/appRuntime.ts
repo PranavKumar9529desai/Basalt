@@ -1,5 +1,7 @@
 import { collectNoteOutline } from "@workspace/editor";
 import { getPinnedCommands } from "@workspace/commands";
+import { keybindingService } from "@workspace/keybindings";
+import { DisposableStore } from "@workspace/utils";
 import { bumpVaultRevision, viewStateRegistry } from "@workspace/views";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining frontmatter module only; the editor barrel would pull the full leaf graph into the boot runtime
 import { parseFrontmatterSync } from "../features/editor/lib/frontmatter-wasm";
@@ -11,19 +13,25 @@ import {
   useVaultTreeStore,
   type FileSortOrder,
 } from "../features/vault";
-import { Workspace, type WorkspaceLeaf } from "../features/workspace";
+import {
+  DragController,
+  Workspace,
+  type WorkspaceLeaf,
+} from "../features/workspace";
 import {
   installPickerServices,
   installViewServices,
   type ViewServices,
 } from "@workspace/views";
-// oxlint-disable basalt/no-deep-feature-imports -- the imperative workspace dnd/persistence modules have no barrel surface yet (features/workspace is read-only in this slice); import their defining modules directly
-import { DragController } from "../features/workspace/dnd";
+// oxlint-disable basalt/no-deep-feature-imports -- the persistence module has no barrel surface yet; import its defining module directly
 import {
   WorkspacePersistenceController,
+  createDefaultWorkspaceSnapshot,
   hydrateWorkspaceSnapshot,
   toWorkspaceDbPayload,
+  type SerializedSidedock,
   type SerializedWorkspaceNode,
+  type SerializedWorkspaceTabs,
   type WorkspaceSnapshotV4,
 } from "../features/workspace/persistence";
 import "../features/workspace/styles/workspace.css";
@@ -46,6 +54,7 @@ import { flushBeforeQuit } from "../shared/actions/quitFlush";
 import { startEditorContextSync } from "../shared/actions/activeEditor";
 import { pruneLeavesMissingFromTree } from "../shared/actions/workspaceLeaves";
 import { trackClosedLeaves } from "../shared/actions/closedLeaves";
+import { applyThemeBundlePayload } from "../shared/session/themeSync";
 import { registerAppViews } from "./appViews";
 import { createViewServices, type ViewServicesBundle } from "./viewServices";
 import "./registrations";
@@ -109,9 +118,9 @@ export async function saveWorkspaceSnapshot(
   const merged = {
     ...toWorkspaceDbPayload(snapshot),
     pinnedCommands: getPinnedCommands(),
-    treeExpandedFolders:
-      snapshot.vaultTree?.expandedPaths ??
-      Array.from(useVaultTreeStore.getState().openFolders),
+    // Live open folders are authoritative: the snapshot's vaultTree slice is
+    // the hydrated value and goes stale the moment the user folds a folder.
+    treeExpandedFolders: Array.from(useVaultTreeStore.getState().openFolders),
     recentFiles: [...useRecentsStore.getState().paths],
     recentTemplates: [...useTemplateRecentsStore.getState().recentTemplates],
   };
@@ -197,6 +206,60 @@ function pruneRestoredLeaves(workspace: Workspace): void {
   pruneLeavesMissingFromTree(workspace, validPaths);
 }
 
+const DEFAULT_LEFT_DOCK_VIEWS = ["file-explorer", "search", "bookmarks"];
+const DEFAULT_RIGHT_DOCK_VIEWS = [
+  "backlinks",
+  "outgoing-links",
+  "outline",
+  "tags",
+];
+
+function defaultDockTabs(
+  side: "left" | "right",
+  types: readonly string[],
+  hasView: (type: string) => boolean,
+): SerializedWorkspaceTabs | null {
+  const children = types
+    .filter((type) => hasView(type))
+    .map((type) => ({
+      id: `default-${side}-${type}`,
+      type: "leaf" as const,
+      state: { type, state: {} },
+    }));
+  if (children.length === 0) return null;
+  return {
+    id: `default-${side}-tabs`,
+    type: "tabs",
+    currentTab: 0,
+    children,
+  };
+}
+
+/**
+ * Registry-backed default layout for fresh/recovered vaults: the standard
+ * dock tool views (left: Files/Search/Bookmarks, right: Backlinks/Outgoing
+ * Links/Outline/Tags) that are actually registered, so a vault with no
+ * readable snapshot boots with filled docks rather than empty auto-collapsed ones.
+ */
+function createRegistryDefaultSnapshot(app: App): WorkspaceSnapshotV4 {
+  const base = createDefaultWorkspaceSnapshot();
+  const leftTabs = defaultDockTabs("left", DEFAULT_LEFT_DOCK_VIEWS, (type) =>
+    app.views.has(type),
+  );
+  const rightTabs = defaultDockTabs("right", DEFAULT_RIGHT_DOCK_VIEWS, (type) =>
+    app.views.has(type),
+  );
+  const left: SerializedSidedock = {
+    ...base.left,
+    children: leftTabs ? [leftTabs] : base.left.children,
+  };
+  const right: SerializedSidedock = {
+    ...base.right,
+    children: rightTabs ? [rightTabs] : base.right.children,
+  };
+  return { ...base, left, right };
+}
+
 /**
  * Build the live runtime: headless `App` hub, imperative `Workspace`,
  * pointer `DragController`, and the debounced v4 persistence controller.
@@ -208,6 +271,11 @@ export function createAppRuntime(
 ): AppRuntime {
   const previous = getAppRuntime();
   if (previous) previous.dispose();
+
+  // Every listener this runtime installs lives on one store, disposed in
+  // `runtime.dispose()`: view-registry sync, vault-change owners, the theme
+  // bundle subscription, the request-close listener, and page-exit flushes.
+  const disposables = new DisposableStore();
 
   const transport = options.transport ?? createPlatformTransport();
   const app = createApp({
@@ -244,7 +312,17 @@ export function createAppRuntime(
   });
   workspaceRef = workspace;
 
-  registerAppViews(app);
+  // Fill the hub's wiring slots and seed the vault session snapshot:
+  // `app.workspace` / `app.keymap` are attachable by design (ADR-0139 §2.6),
+  // and consumers read the vault path/name/boot readiness synchronously.
+  (app as { workspace?: unknown }).workspace = workspace;
+  (app as { keymap?: unknown }).keymap = keybindingService;
+  app.vault.setSessionInfo({
+    vaultPath: options.vaultPath ?? null,
+    bootReady: Boolean(options.vaultPath),
+  });
+
+  disposables.add(registerAppViews(app));
   const drag = new DragController(workspace);
   trackClosedLeaves(workspace);
 
@@ -273,7 +351,7 @@ export function createAppRuntime(
       void refreshVaultTree({ sortOrder, sortOnly: true });
     }
   };
-  const vaultChangeOffs = [
+  for (const off of [
     app.events.on("vault:changed", (batch) =>
       useVaultTreeStore.getState().applyVaultChanges(batch),
     ),
@@ -283,10 +361,15 @@ export function createAppRuntime(
     app.events.on("vault:revalidated", refreshTreeAndGraph),
     app.events.on("vault:indexing-complete", refreshTreeAndGraph),
     app.events.on("vault:indexing-complete", resortTreeOnComplete),
-  ];
-  const closeListen = transport.listen<void>("app://request-close", () => {
-    void flushBeforeQuit();
-  });
+    app.events.on("theme:bundle-updated", applyThemeBundlePayload),
+  ]) {
+    disposables.add(off);
+  }
+  disposables.add(
+    transport.listen<void>("app://request-close", () => {
+      void flushBeforeQuit();
+    }),
+  );
 
   let disposed = false;
   let stopEditorContextSync: (() => void) | null = null;
@@ -305,6 +388,7 @@ export function createAppRuntime(
     hydrate(raw: unknown): string {
       const result = hydrateWorkspaceSnapshot(raw, {
         vaultPath: options.vaultPath ?? undefined,
+        createDefault: () => createRegistryDefaultSnapshot(app),
       });
       // `Workspace.hydrate` commits the tree, then marks the layout ready
       // (which opens the persistence gate) — boot cannot overwrite the
@@ -320,12 +404,7 @@ export function createAppRuntime(
     dispose(): void {
       if (disposed) return;
       disposed = true;
-      if (typeof window !== "undefined") {
-        window.removeEventListener("beforeunload", flushOnPageExit);
-        window.removeEventListener("pagehide", flushOnPageExit);
-      }
-      for (const off of vaultChangeOffs) off();
-      void closeListen.then((off) => off()).catch(() => {});
+      disposables.dispose();
       stopEditorContextSync?.();
       drag.dispose();
       workspace.dispose();
@@ -340,8 +419,8 @@ export function createAppRuntime(
   };
 
   if (typeof window !== "undefined") {
-    window.addEventListener("beforeunload", flushOnPageExit);
-    window.addEventListener("pagehide", flushOnPageExit);
+    disposables.addEventListener(window, "beforeunload", flushOnPageExit);
+    disposables.addEventListener(window, "pagehide", flushOnPageExit);
     (window as unknown as Record<string, unknown>).__basaltAppRuntime = runtime;
   }
 
