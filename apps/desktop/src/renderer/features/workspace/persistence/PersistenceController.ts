@@ -1,0 +1,111 @@
+import { RunOnceScheduler } from "@workspace/utils";
+import type { WorkspaceSnapshotV4 } from "./schema";
+
+export const WORKSPACE_SAVE_DEBOUNCE_MS = 1000;
+
+export type PersistenceFlushOutcome = "clean" | "written" | "failed";
+
+export interface PersistenceWriteOptions {
+  /** `true` for quit and vault-switch writes (durable commit). */
+  immediate: boolean;
+}
+
+export interface PersistenceControllerOptions {
+  /** Reads the current layout at write time. */
+  capture: () => WorkspaceSnapshotV4;
+  write: (
+    snapshot: WorkspaceSnapshotV4,
+    options: PersistenceWriteOptions,
+  ) => Promise<void> | void;
+  debounceMs?: number;
+}
+
+/** Coalesces layout writes and holds them until the layout is ready. */
+export class WorkspacePersistenceController {
+  private readonly scheduler: RunOnceScheduler;
+  private readonly capture: () => WorkspaceSnapshotV4;
+  private readonly write: PersistenceControllerOptions["write"];
+  private ready = false;
+  private disposed = false;
+  private dirty = false;
+  private inFlight: Promise<PersistenceFlushOutcome> | null = null;
+  private lastError: unknown = null;
+
+  constructor(options: PersistenceControllerOptions) {
+    this.capture = options.capture;
+    this.write = options.write;
+    this.scheduler = new RunOnceScheduler(() => {
+      void this.drain(false);
+    }, options.debounceMs ?? WORKSPACE_SAVE_DEBOUNCE_MS);
+  }
+
+  get layoutReady(): boolean {
+    return this.ready;
+  }
+
+  get isScheduled(): boolean {
+    return this.scheduler.isScheduled;
+  }
+
+  get isDirty(): boolean {
+    return this.dirty;
+  }
+
+  get lastWriteError(): unknown {
+    return this.lastError;
+  }
+
+  /** Opens the write gate once initial hydration has committed. */
+  markLayoutReady(): void {
+    if (this.disposed) return;
+    this.ready = true;
+  }
+
+  /** Records a layout change. Calls before the layout is ready are ignored. */
+  schedule(): void {
+    if (this.disposed || !this.ready) return;
+    this.dirty = true;
+    this.scheduler.schedule();
+  }
+
+  /** Cancels the pending debounce and writes now when dirty. */
+  flush(): Promise<PersistenceFlushOutcome> {
+    this.scheduler.cancel();
+    return this.drain(true);
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.ready = false;
+    this.dirty = false;
+    this.scheduler.dispose();
+  }
+
+  private async drain(immediate: boolean): Promise<PersistenceFlushOutcome> {
+    while (this.inFlight) await this.inFlight;
+    if (this.disposed || !this.ready || !this.dirty) return "clean";
+    this.dirty = false;
+    const pending = this.writeSnapshot(immediate);
+    this.inFlight = pending;
+    try {
+      return await pending;
+    } finally {
+      this.inFlight = null;
+    }
+  }
+
+  private async writeSnapshot(
+    immediate: boolean,
+  ): Promise<PersistenceFlushOutcome> {
+    try {
+      await this.write(this.capture(), { immediate });
+      this.lastError = null;
+      return "written";
+    } catch (error) {
+      this.lastError = error;
+      this.dirty = true;
+      return "failed";
+    }
+  }
+}
