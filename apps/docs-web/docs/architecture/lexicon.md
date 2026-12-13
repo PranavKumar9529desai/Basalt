@@ -14,7 +14,7 @@ Basalt enforces a strict **one concept, one word** vocabulary rule (CONVENTIONS 
 | :-------------- | :------------------------------------------------------------------ | :-------------------------------------------------- |
 | **view**        | A side-dock panel hosted in the left or right dock.                 | `viewRegistry`, `FileExplorerView`, `BacklinksView` |
 | **leaf**        | The visual content type rendered inside an active tab.              | `leafRegistry`, `MarkdownLeaf`, `tab.leafType`      |
-| **tab**         | A single open document item in a pane's tab strip.                  | `TabModel`, `useTabsStore`, `WorkspaceTabStrip`      |
+| **tab**         | A single open document item in a pane's tab strip.                  | `TabModel`, `Workspace`, `app.workspace`, `WorkspaceTabStrip` |
 | **pane**        | A container node in the split-layout tree hosting one or more tabs. | `PaneId`, `LayoutNode`, `ROOT_PANE_ID`              |
 | **ribbon**      | The narrow, far-left quick-access action icon bar.                  | `Ribbon`, `RibbonItem`                              |
 | **dock**        | The collapsible side panel container (left or right).               | `SideDock`, `dockCommands`                          |

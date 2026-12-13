@@ -33,5 +33,11 @@ export type {
   ViewDescriptor,
   ViewDescriptorInput,
 } from "./types";
-export { VaultClient, type RenameNoteResult, type RenamePathResult } from "./VaultClient";
+export {
+  VaultClient,
+  type RenameNoteResult,
+  type RenamePathResult,
+  type VaultIndexingProgress,
+  type VaultSessionInfo,
+} from "./VaultClient";
 export { defaultNavigationFor, ViewRegistry } from "./ViewRegistry";

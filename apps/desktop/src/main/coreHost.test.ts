@@ -26,10 +26,30 @@ type Posted = Record<string, unknown>;
 
 class FakeCore {
   readonly posted: Posted[] = [];
-  private readonly listeners = new Map<string, Array<(value: unknown) => void>>();
+  private readonly listeners = new Map<
+    string,
+    Array<(value: unknown) => void>
+  >();
+
+  /** When set, `set_vault` responses wait for {@link releaseSetVault}. */
+  holdSetVault = false;
+  private heldSetVaultId: number | null = null;
 
   constructor(private readonly vaultPath: string | null = "/vault/one") {
     queueMicrotask(() => this.emit("message", { type: "ready" }));
+  }
+
+  releaseSetVault(): void {
+    const id = this.heldSetVaultId;
+    this.heldSetVaultId = null;
+    queueMicrotask(() =>
+      this.emit("message", {
+        type: "rpc-result",
+        id,
+        ok: true,
+        result: { vault_path: this.vaultPath },
+      }),
+    );
   }
 
   on(event: string, listener: (value: unknown) => void): void {
@@ -44,6 +64,10 @@ class FakeCore {
     const payload = message.payload as { path?: string } | undefined;
     switch (message.type) {
       case "rpc": {
+        if (message.command === "set_vault" && this.holdSetVault) {
+          this.heldSetVaultId = id as number;
+          return;
+        }
         const result = VAULT_COMMANDS.has(String(message.command))
           ? { vault_path: payload?.path ?? this.vaultPath }
           : { generation: 1, revision: 1 };
@@ -54,7 +78,12 @@ class FakeCore {
       }
       case "stats":
         queueMicrotask(() =>
-          this.emit("message", { type: "stats-result", id, ok: true, result: "" }),
+          this.emit("message", {
+            type: "stats-result",
+            id,
+            ok: true,
+            result: "",
+          }),
         );
         return;
       default:
@@ -80,11 +109,14 @@ function fakeWindow(): BrowserWindow {
 
 describe("core supervisor recovery", () => {
   const children: FakeCore[] = [];
+  let holdSetVault = false;
 
   beforeEach(() => {
     children.length = 0;
+    holdSetVault = false;
     mocks.fork.mockImplementation(() => {
       const child = new FakeCore();
+      child.holdSetVault = holdSetVault;
       children.push(child);
       return child;
     });
@@ -172,6 +204,42 @@ describe("core supervisor recovery", () => {
     // The scheduled respawn leaves the early-spawned process in place.
     await vi.advanceTimersByTimeAsync(500);
     expect(children).toHaveLength(2);
+  });
+
+  it("holds an external call issued during respawn until set_vault completes", async () => {
+    vi.useFakeTimers();
+    holdSetVault = true;
+    const host = new CoreHost();
+    host.setWindow(fakeWindow());
+    host.start();
+    await host.whenReady();
+    await host.call("boot");
+    holdSetVault = false;
+
+    children[0].emit("exit", 1);
+    // Arm the gate for the respawned child before the backoff spawns it.
+    holdSetVault = true;
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(children).toHaveLength(2);
+    const respawned = children[1];
+    const commandsBeforeRelease = () =>
+      respawned.posted
+        .filter((message) => message.type === "rpc")
+        .map((message) => message.command);
+    expect(commandsBeforeRelease()).toEqual(["set_vault"]);
+
+    const external = host.call("get_vault_revision");
+    await vi.advanceTimersByTimeAsync(1);
+    // The external RPC stays gated behind the held re-attach.
+    expect(commandsBeforeRelease()).toEqual(["set_vault"]);
+
+    respawned.releaseSetVault();
+    await expect(external).resolves.toEqual({ generation: 1, revision: 1 });
+    expect(commandsBeforeRelease()).toEqual([
+      "set_vault",
+      "get_vault_revision",
+    ]);
   });
 
   it("brokers a port without a set_vault when no vault was attached", async () => {

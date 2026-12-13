@@ -22,9 +22,7 @@ describe("App clients", () => {
         blocks: [],
       }),
       parseFrontmatter: (text) =>
-        text.includes("title:")
-          ? { entries: [{ key: "title" }] }
-          : null,
+        text.includes("title:") ? { entries: [{ key: "title" }] } : null,
     });
   });
 
@@ -47,14 +45,22 @@ describe("App clients", () => {
     });
     expect(transport.calls).toEqual([
       { kind: "query", endpoint: "read_file", args: { path: "notes/a.md" } },
-      { kind: "bulk", endpoint: "get_vault_tree", args: { sortOrder: "name-asc" } },
+      {
+        kind: "bulk",
+        endpoint: "get_vault_tree",
+        args: { sortOrder: "name-asc" },
+      },
       { kind: "query", endpoint: "get_vault_revision", args: undefined },
     ]);
   });
 
   it("writes, renames, and trashes through the transport", async () => {
     transport.setResult("save_note", "notes/a.md");
-    transport.setResult("rename_note", { path: "b.md", name: "b", updated_files: [] });
+    transport.setResult("rename_note", {
+      path: "b.md",
+      name: "b",
+      updated_files: [],
+    });
     transport.setResult("rename_path", {
       path: "folder",
       name: "folder",
@@ -71,7 +77,9 @@ describe("App clients", () => {
       name: "b",
       updated_files: [],
     });
-    await expect(app.vault.renamePath("folder", "folder2")).resolves.toBeDefined();
+    await expect(
+      app.vault.renamePath("folder", "folder2"),
+    ).resolves.toBeDefined();
     await expect(app.vault.trashPaths(["notes/a.md"])).resolves.toEqual({
       success: true,
     });
@@ -108,6 +116,93 @@ describe("App clients", () => {
 
     transport.setResult("suggest", []);
     await expect(app.vault.findLinkTarget("Missing")).resolves.toBeUndefined();
+  });
+
+  it("exposes session and indexing state tracked from app.events", () => {
+    expect(app.vault.vaultPath).toBeNull();
+    expect(app.vault.vaultName).toBeNull();
+    expect(app.vault.bootReady).toBe(false);
+    expect(app.vault.isIndexing).toBe(false);
+    expect(app.vault.indexingProgress).toBeNull();
+
+    app.vault.setSessionInfo({
+      vaultPath: "/vaults/My Vault",
+      bootReady: true,
+    });
+    expect(app.vault.vaultPath).toBe("/vaults/My Vault");
+    expect(app.vault.vaultName).toBe("My Vault");
+    expect(app.vault.bootReady).toBe(true);
+    expect(app.vault.sessionInfo).toEqual({
+      vaultPath: "/vaults/My Vault",
+      vaultName: "My Vault",
+      bootReady: true,
+    });
+
+    transport.emit("vault://indexing-progress", {
+      total: 10,
+      indexed: 4,
+      percentage: 40,
+      phase: "indexing",
+    });
+    expect(app.vault.isIndexing).toBe(true);
+    expect(app.vault.indexingProgress).toEqual({
+      total: 10,
+      indexed: 4,
+      percentage: 40,
+      phase: "indexing",
+    });
+
+    transport.emit("vault://indexing-progress", {
+      total: 10,
+      indexed: 10,
+      percentage: 100,
+      phase: "indexing",
+    });
+    expect(app.vault.isIndexing).toBe(false);
+
+    transport.emit("vault://indexing-progress", {
+      total: 2,
+      indexed: 1,
+      percentage: 50,
+      phase: "indexing",
+    });
+    expect(app.vault.isIndexing).toBe(true);
+    transport.emit("vault://indexing-complete", { total: 2, duration_ms: 5 });
+    expect(app.vault.isIndexing).toBe(false);
+    expect(app.vault.indexingProgress).toEqual({
+      total: 2,
+      indexed: 2,
+      percentage: 100,
+      phase: "indexing",
+    });
+
+    transport.emit("vault://indexing-progress", {
+      total: 3,
+      indexed: 1,
+      percentage: 33,
+      phase: "indexing",
+    });
+    app.resetIngressEpoch("generation-advanced");
+    expect(app.vault.isIndexing).toBe(false);
+    expect(app.vault.indexingProgress).toBeNull();
+    // An epoch reset keeps the session identity and readiness.
+    expect(app.vault.vaultPath).toBe("/vaults/My Vault");
+    expect(app.vault.bootReady).toBe(true);
+
+    app.vault.setSessionInfo({ bootReady: false });
+    transport.emit("vault::stage", { generation: 1, stage: "ready" });
+    expect(app.vault.bootReady).toBe(true);
+
+    app.vault.setSessionInfo({ vaultPath: "/vaults/Other" });
+    expect(app.vault.vaultName).toBe("Other");
+    app.vault.setSessionInfo({ vaultPath: null, bootReady: false });
+    expect(app.vault.vaultPath).toBeNull();
+    expect(app.vault.vaultName).toBeNull();
+    expect(app.vault.sessionInfo).toEqual({
+      vaultPath: null,
+      vaultName: null,
+      bootReady: false,
+    });
   });
 
   it("pulls metadata through the transport and injected parsers", async () => {
@@ -236,9 +331,9 @@ describe("App clients", () => {
     await expect(app.commands.execute("app:hidden")).resolves.toBeUndefined();
     await expect(app.commands.execute("app:missing")).resolves.toBeUndefined();
     expect(ran).toEqual([[1, 2]]);
-    expect(app.commands.list().map((command) => [command.id, command.title])).toEqual([
-      ["app:echo", "Echo"],
-    ]);
+    expect(
+      app.commands.list().map((command) => [command.id, command.title]),
+    ).toEqual([["app:echo", "Echo"]]);
 
     handle.dispose();
     expect(app.commands.has("app:echo")).toBe(false);

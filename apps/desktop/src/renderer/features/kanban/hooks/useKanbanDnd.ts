@@ -16,11 +16,13 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type PointerEvent as ReactPointerEvent,
   type RefObject,
 } from "react";
+import { DisposableStore } from "@workspace/utils";
 import type { KanbanBoard } from "../types";
 import {
   buildItems,
@@ -93,7 +95,14 @@ export function useKanbanDnd({
   const previewRef = useRef<HTMLDivElement | null>(null);
   const pendingRef = useRef<PendingDrag | null>(null);
   const overIdRef = useRef<string | null>(null);
-  const cleanupRef = useRef<(() => void) | null>(null);
+  // Window listeners for the armed gesture live here; clearing the store
+  // removes them and restores `userSelect` (registered per gesture below).
+  const [dragStore] = useState(() => new DisposableStore());
+  // Latest pointer position for the preview, applied once React mounts the
+  // overlay element (the ref is still null inside the activating move).
+  const previewPosRef = useRef<{ x: number; y: number; width: number } | null>(
+    null,
+  );
 
   const commitItems = useCallback((next: Items) => {
     itemsRef.current = next;
@@ -114,18 +123,35 @@ export function useKanbanDnd({
     commitItems(buildItems(board));
   }, [board, commitItems]);
 
+  // Unmount mid-gesture: drop every window listener and unfreeze selection.
+  useEffect(() => {
+    return () => {
+      dragStore.dispose();
+      document.body.style.userSelect = "";
+    };
+  }, [dragStore]);
+
+  // Position the preview overlay as soon as React mounts it, pre-paint.
+  useLayoutEffect(() => {
+    const preview = previewRef.current;
+    const pos = previewPosRef.current;
+    if (!preview || !pos) return;
+    preview.style.width = `${pos.width}px`;
+    preview.style.transform = `translate3d(${pos.x}px, ${pos.y}px, 0)`;
+  }, [activeDrag]);
+
   const endDrag = useCallback(() => {
-    cleanupRef.current?.();
-    cleanupRef.current = null;
+    dragStore.clear();
     pendingRef.current = null;
     snapshotRef.current = null;
     overIdRef.current = null;
+    previewPosRef.current = null;
     setActiveDrag(null);
     setActiveId(null);
     setOverLaneId(null);
     setOverCardId(null);
     commitItems(buildItems(boardRef.current));
-  }, [commitItems]);
+  }, [commitItems, dragStore]);
 
   const activateDrag = useCallback(
     (pending: PendingDrag, event: PointerEvent) => {
@@ -158,11 +184,14 @@ export function useKanbanDnd({
           }
         }
       }
-      const preview = previewRef.current;
-      if (preview) {
-        preview.style.width = `${pending.sourceWidth}px`;
-        preview.style.transform = `translate3d(${event.clientX - pending.offsetX}px, ${event.clientY - pending.offsetY}px, 0)`;
-      }
+      // The overlay mounts on the render this state change schedules, so
+      // stash the position for the layout effect instead of styling a
+      // ref that is still null here.
+      previewPosRef.current = {
+        x: event.clientX - pending.offsetX,
+        y: event.clientY - pending.offsetY,
+        width: pending.sourceWidth,
+      };
       document.body.style.userSelect = "none";
       return true;
     },
@@ -231,8 +260,9 @@ export function useKanbanDnd({
         return;
       }
       // Cross-lane move: pull out of the source lane, insert at the over
-      // card (pointer past its bottom edge → after it) or at the lane end.
-      const below = overRect !== null && clientY > overRect.bottom;
+      // card (pointer past its midpoint → after it) or at the lane end.
+      const below =
+        overRect !== null && clientY > overRect.top + overRect.height / 2;
       updateItems((it) => ({
         ...it,
         cards: {
@@ -255,6 +285,16 @@ export function useKanbanDnd({
   const onItemPointerDown = useCallback(
     (id: string) => (event: ReactPointerEvent) => {
       if (event.button !== 0 || pendingRef.current) return;
+      // Interactive descendants own the gesture (rename inputs, the card
+      // toggle/menu buttons): arming a drag from them breaks inline edits.
+      const eventTarget = event.target as Element | null;
+      if (
+        eventTarget?.closest(
+          'input, textarea, select, button, [contenteditable="true"], [data-no-drag]',
+        )
+      ) {
+        return;
+      }
       const target = event.currentTarget as HTMLElement;
       const rect = target.getBoundingClientRect();
       const pending: PendingDrag = {
@@ -268,15 +308,6 @@ export function useKanbanDnd({
       };
       pendingRef.current = pending;
 
-      const cleanup = () => {
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", onUp);
-        window.removeEventListener("pointercancel", onCancel);
-        window.removeEventListener("keydown", onKeyDown);
-        document.body.style.userSelect = "";
-      };
-      cleanupRef.current = cleanup;
-
       const onMove = (moveEvent: PointerEvent) => {
         if (!pending.activated) {
           const dx = moveEvent.clientX - pending.startX;
@@ -288,8 +319,14 @@ export function useKanbanDnd({
           }
           pending.activated = true;
         }
+        previewPosRef.current = {
+          x: moveEvent.clientX - pending.offsetX,
+          y: moveEvent.clientY - pending.offsetY,
+          width: pending.sourceWidth,
+        };
         const preview = previewRef.current;
         if (preview) {
+          preview.style.width = `${pending.sourceWidth}px`;
           preview.style.transform = `translate3d(${moveEvent.clientX - pending.offsetX}px, ${moveEvent.clientY - pending.offsetY}px, 0)`;
         }
         dragOver(pending.id, moveEvent.clientX, moveEvent.clientY);
@@ -312,12 +349,17 @@ export function useKanbanDnd({
         if (keyEvent.key === "Escape") endDrag();
       };
 
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", onUp);
-      window.addEventListener("pointercancel", onCancel);
-      window.addEventListener("keydown", onKeyDown);
+      // One store per gesture: endDrag clears it, unmount disposes it.
+      dragStore.clear();
+      dragStore.add(() => {
+        document.body.style.userSelect = "";
+      });
+      dragStore.addEventListener(window, "pointermove", onMove);
+      dragStore.addEventListener(window, "pointerup", onUp);
+      dragStore.addEventListener(window, "pointercancel", onCancel);
+      dragStore.addEventListener(window, "keydown", onKeyDown);
     },
-    [activateDrag, applyMutation, dragOver, endDrag],
+    [activateDrag, applyMutation, dragOver, dragStore, endDrag],
   );
 
   return {

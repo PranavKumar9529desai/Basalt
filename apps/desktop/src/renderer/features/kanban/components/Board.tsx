@@ -105,6 +105,7 @@ export function Board({
               key={id}
               id={id}
               lane={lane}
+              board={board}
               cardIds={dnd.items.cards[id] ?? []}
               onLaneDragPointerDown={dnd.onItemPointerDown(id)}
               onCardDragPointerDown={dnd.onItemPointerDown}
@@ -119,10 +120,8 @@ export function Board({
               hideDates={hideDates}
               hideTags={hideTags}
               laneWidth={laneWidth}
-              onToggle={(entryIndex) => onToggle(laneIndex, entryIndex)}
-              onRename={(entryIndex, title) =>
-                onRename(laneIndex, entryIndex, title)
-              }
+              onToggle={onToggle}
+              onRename={onRename}
               onRenameLane={onRenameLane}
               onRemoveLane={() => onRemoveLane(laneIndex)}
               autoEditLane={laneIndex === freshLaneIndex}

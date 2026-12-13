@@ -11,7 +11,7 @@ const NON_NAVIGATION_TYPES: ReadonlySet<string> = new Set([
   "backlinks",
   "outgoing-links",
   "outline",
-  "calendar",
+  "daily-calendar",
   "tags",
   "tag-wrangler",
   "bookmarks",
@@ -85,7 +85,10 @@ export class ViewRegistry {
     let best: { type: string; len: number } | null = null;
     for (const view of this.views.values()) {
       for (const ext of view.extensions ?? []) {
-        if (lower.endsWith(ext.toLowerCase()) && (!best || ext.length > best.len)) {
+        if (
+          lower.endsWith(ext.toLowerCase()) &&
+          (!best || ext.length > best.len)
+        ) {
           best = { type: view.type, len: ext.length };
         }
       }

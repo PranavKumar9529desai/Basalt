@@ -7,8 +7,8 @@
  */
 
 import { cn } from "@workspace/ui/lib/utils";
-import type { Lane as LaneModel } from "../types";
-import { cardId, laneIndexFromId } from "../lib/dnd";
+import type { KanbanBoard, Lane as LaneModel } from "../types";
+import { laneIndexFromId, resolveLaneCards } from "../lib/dnd";
 import { displayTitle } from "../lib/board";
 import { AddCardInput } from "./AddCardInput";
 import { Card } from "./Card";
@@ -19,6 +19,8 @@ export interface LaneProps {
   /** Lane dnd id (`lane-<index>`). */
   id: string;
   lane: LaneModel;
+  /** Whole board model: cross-lane dragged cards resolve against it. */
+  board: KanbanBoard;
   /** Card ids in live drag order (cards render from the lane model). */
   cardIds: string[];
   /** Pointer-drag activator for the lane header (board-owned gesture). */
@@ -37,8 +39,8 @@ export interface LaneProps {
    * dragged over any of its cards (the column's own `isOver` only fires
    * when the lane itself is the collision target). */
   overLaneId: string | null;
-  onToggle: (entryIndex: number) => void;
-  onRename: (entryIndex: number, title: string) => void;
+  onToggle: (laneIndex: number, entryIndex: number) => void;
+  onRename: (laneIndex: number, entryIndex: number, title: string) => void;
   onRenameLane: (laneIndex: number, title: string) => void;
   onRemoveLane: () => void;
   /** Open the header editor on mount (just-created lane). */
@@ -53,6 +55,7 @@ export interface LaneProps {
 export function Lane({
   id,
   lane,
+  board,
   cardIds,
   onLaneDragPointerDown,
   onCardDragPointerDown,
@@ -74,24 +77,10 @@ export function Lane({
   const laneIndex = laneIndexFromId(id);
   const isDragging = draggingLaneId === id;
   const isOver = overLaneId === id && draggingCardId !== null;
-  // Live drag order: during a drag `cardIds` carries the reordered layout;
-  // outside a drag it mirrors the lane model order.
-  const entryByCardId = new Map<
-    string,
-    { entry: Exclude<LaneModel["entries"][number], string>; entryIndex: number }
-  >();
-  lane.entries.forEach((entry, entryIndex) => {
-    if (typeof entry !== "string") {
-      entryByCardId.set(cardId(entry, laneIndex, entryIndex), {
-        entry,
-        entryIndex,
-      });
-    }
-  });
-  const orderedEntries = cardIds.flatMap((cid) => {
-    const found = entryByCardId.get(cid);
-    return found ? [found] : [];
-  });
+  // Live drag order: during a drag `cardIds` carries the reordered layout
+  // and can name a card whose entry still lives in another lane — resolve
+  // against the whole board so the dragged card stays visible on the way.
+  const orderedEntries = resolveLaneCards(board, cardIds);
 
   return (
     <section
@@ -119,9 +108,8 @@ export function Lane({
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
         <div className="flex flex-col gap-1.5">
-          {orderedEntries.map(({ entry, entryIndex }) => {
-            const cid = cardId(entry, laneIndex, entryIndex);
-            return (
+          {orderedEntries.map(
+            ({ cid, entry, entryIndex, laneIndex: originLaneIndex }) => (
               <Card
                 key={cid}
                 id={cid}
@@ -131,20 +119,22 @@ export function Lane({
                 card={entry}
                 hideDates={hideDates}
                 hideTags={hideTags}
-                onToggle={() => onToggle(entryIndex)}
-                onRename={(title) => onRename(entryIndex, title)}
+                onToggle={() => onToggle(originLaneIndex, entryIndex)}
+                onRename={(title) =>
+                  onRename(originLaneIndex, entryIndex, title)
+                }
                 onOpenMenu={(anchor) =>
                   onOpenCardMenu({
-                    cardId: cardId(entry, laneIndex, entryIndex),
-                    laneIndex,
+                    cardId: cid,
+                    laneIndex: originLaneIndex,
                     entryIndex,
                     anchor,
                     cardTitle: displayTitle(entry),
                   })
                 }
               />
-            );
-          })}
+            ),
+          )}
         </div>
       </div>
       <AddCardInput laneTitle={lane.title} onAdd={onAddCard} />

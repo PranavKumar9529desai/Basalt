@@ -102,6 +102,38 @@ export function buildSnapshot(board: KanbanBoard | null): DragSnapshot | null {
   return { board, cards, lanes };
 }
 
+/** One card resolved from the board model, with its origin position. */
+export interface ResolvedLaneCard {
+  cid: string;
+  entry: Card;
+  entryIndex: number;
+  laneIndex: number;
+}
+
+/**
+ * Resolve live card ids (in drag order) against the whole board. A card
+ * dragged across lanes appears in the target lane's `cardIds` while its
+ * entry still lives in the origin lane, so resolving against one lane's
+ * entries alone drops it from the board mid-drag.
+ */
+export function resolveLaneCards(
+  board: KanbanBoard,
+  cardIds: readonly string[],
+): ResolvedLaneCard[] {
+  const byId = new Map<string, ResolvedLaneCard>();
+  board.lanes.forEach((lane, laneIndex) => {
+    lane.entries.forEach((entry, entryIndex) => {
+      if (typeof entry === "string") return;
+      const cid = cardId(entry, laneIndex, entryIndex);
+      byId.set(cid, { cid, entry, entryIndex, laneIndex });
+    });
+  });
+  return cardIds.flatMap((cid) => {
+    const found = byId.get(cid);
+    return found ? [found] : [];
+  });
+}
+
 /** The lane a droppable id (lane or card) currently belongs to. */
 export function findLaneOf(items: Items, id: string): string | null {
   if (id in items.cards) return id;
@@ -111,7 +143,7 @@ export function findLaneOf(items: Items, id: string): string | null {
 
 /** Insert `activeId` into a lane's card list before `overId` (append when
  * `overId` is the lane itself / not found). `below` = pointer is past the
- * over item's bottom edge → insert after it. */
+ * over item's midpoint → insert after it. */
 export function insertCardInto(
   cards: string[],
   activeId: string,

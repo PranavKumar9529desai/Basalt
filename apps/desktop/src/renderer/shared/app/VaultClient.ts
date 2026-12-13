@@ -1,5 +1,25 @@
+import { basename } from "@workspace/utils";
+import type { EventBus } from "./EventBus";
 import type { CoreTransport } from "./transport";
-import type { LinkTargetResult, VaultRevisionPayload } from "./types";
+import type {
+  IndexingProgressPayload,
+  LinkTargetResult,
+  VaultRevisionPayload,
+} from "./types";
+
+/** Live indexing progress, as last reported on `vault:indexing-progress`. */
+export type VaultIndexingProgress = IndexingProgressPayload;
+
+/**
+ * Session facts the wiring layer seeds after boot / vault switch. Fields
+ * left undefined keep their current values; `vaultPath: null` clears the
+ * session (and the derived name) again.
+ */
+export interface VaultSessionInfo {
+  vaultPath?: string | null;
+  vaultName?: string | null;
+  bootReady?: boolean;
+}
 
 /** Wire result of `rename_note` (the platform barrel does not re-export it). */
 export interface RenameNoteResult {
@@ -23,11 +43,117 @@ interface SuggestRow {
 }
 
 /**
- * Pull-on-read vault access. Every method is one transport call; nothing is
- * cached on this side — freshness is driven by `app.events` invalidation.
+ * Vault access on the hub: pull-on-read transport calls, plus the
+ * lightweight session + indexing snapshot consumers (StatusBar and
+ * session wiring) read synchronously. The snapshot tracks
+ * `vault:indexing-progress`, `vault:indexing-complete`, `vault:reset`
+ * and `vault:stage` on `app.events`; session identity itself is seeded
+ * through {@link setSessionInfo} because the boot result, not an event,
+ * carries the vault path.
  */
 export class VaultClient {
-  constructor(private readonly transport: CoreTransport) {}
+  private sessionVaultPath: string | null = null;
+  private sessionVaultName: string | null = null;
+  private sessionBootReady = false;
+  private progress: IndexingProgressPayload | null = null;
+  private indexing = false;
+  private readonly unsubscribe: Array<() => void> = [];
+
+  constructor(
+    private readonly transport: CoreTransport,
+    events?: Pick<EventBus, "on">,
+  ) {
+    if (!events) return;
+    this.unsubscribe.push(
+      events.on("vault:indexing-progress", (payload) => {
+        if (payload.total <= 0) return;
+        this.progress = { ...payload };
+        this.indexing = !(
+          payload.indexed >= payload.total || payload.percentage >= 100
+        );
+      }),
+      events.on("vault:indexing-complete", (payload) => {
+        this.indexing = false;
+        const total =
+          payload.total > 0 ? payload.total : (this.progress?.total ?? 0);
+        this.progress = {
+          total,
+          indexed:
+            payload.total > 0
+              ? payload.total
+              : (this.progress?.indexed ?? total),
+          percentage: 100,
+          phase: this.progress?.phase ?? "",
+        };
+      }),
+      events.on("vault:reset", () => {
+        this.indexing = false;
+        this.progress = null;
+      }),
+      events.on("vault:stage", (payload) => {
+        if (payload.stage === "ready") this.sessionBootReady = true;
+      }),
+    );
+  }
+
+  /** Drop the `app.events` subscriptions; transport calls keep working. */
+  dispose(): void {
+    for (const off of this.unsubscribe.splice(0)) off();
+  }
+
+  /** Active vault root, as seeded by the wiring layer; null pre-boot. */
+  get vaultPath(): string | null {
+    return this.sessionVaultPath;
+  }
+
+  /** Display name: an explicit session name wins, else the path basename. */
+  get vaultName(): string | null {
+    if (this.sessionVaultName) return this.sessionVaultName;
+    if (!this.sessionVaultPath) return null;
+    return basename(this.sessionVaultPath) || null;
+  }
+
+  /** True once the boot stage reported ready (or seeded as such). */
+  get bootReady(): boolean {
+    return this.sessionBootReady;
+  }
+
+  /** True while the last progress report was incomplete. */
+  get isIndexing(): boolean {
+    return this.indexing;
+  }
+
+  /** Last indexing progress report; null before the first one / on reset. */
+  get indexingProgress(): IndexingProgressPayload | null {
+    return this.progress ? { ...this.progress } : null;
+  }
+
+  /** Session snapshot for consumers that read all three facts at once. */
+  get sessionInfo(): Required<VaultSessionInfo> {
+    return {
+      vaultPath: this.vaultPath,
+      vaultName: this.vaultName,
+      bootReady: this.sessionBootReady,
+    };
+  }
+
+  /**
+   * Seed session facts from the boot result or a vault switch. Naming a
+   * new `vaultPath` without a `vaultName` re-derives the name from the
+   * new path instead of keeping the previous vault's name.
+   */
+  setSessionInfo(info: VaultSessionInfo): void {
+    if ("vaultPath" in info) {
+      this.sessionVaultPath = info.vaultPath ?? null;
+      if (!("vaultName" in info)) this.sessionVaultName = null;
+    }
+    if ("vaultName" in info) {
+      this.sessionVaultName = info.vaultName ?? null;
+    }
+    if (info.bootReady !== undefined) {
+      this.sessionBootReady = info.bootReady;
+    }
+  }
 
   /** Current vault generation + revision (the focus revalidation pull). */
   getRevision(): Promise<VaultRevisionPayload> {
@@ -126,7 +252,12 @@ export class VaultClient {
     const first = rows[0];
     if (!first) return undefined;
     return {
-      type: first.kind === "folder" ? "folder" : first.kind === "asset" ? "asset" : "note",
+      type:
+        first.kind === "folder"
+          ? "folder"
+          : first.kind === "asset"
+            ? "asset"
+            : "note",
       path: first.path,
       name: first.name,
     };

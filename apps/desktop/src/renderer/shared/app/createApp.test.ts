@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VaultChangeBatch } from "@workspace/platform";
 import { createApp, type App } from "./index";
 import { createFakeTransport, type FakeTransport } from "./testing";
@@ -34,7 +34,9 @@ class FakeTarget implements FocusTargetLike {
   }
 }
 
-function makeBatch(overrides: Partial<VaultChangeBatch> = {}): VaultChangeBatch {
+function makeBatch(
+  overrides: Partial<VaultChangeBatch> = {},
+): VaultChangeBatch {
   return {
     generation: 1,
     revision: 1,
@@ -80,7 +82,10 @@ describe("createApp", () => {
 
   it("constructs the full hub around the injected transport", () => {
     expect(app.transport).toBe(transport);
-    expect(app.events.listenerCount()).toBe(1);
+    // One ingress focus listener plus the vault client's four session feeds.
+    expect(app.events.listenerCount()).toBe(5);
+    expect(app.workspace).toBeUndefined();
+    expect(app.keymap).toBeUndefined();
     expect(app.vault).toBeDefined();
     expect(app.metadata).toBeDefined();
     expect(app.views).toBeDefined();
@@ -90,6 +95,22 @@ describe("createApp", () => {
     expect(transport.listenerCount()).toBe(5);
     expect(focusTarget.count()).toBe(1);
     expect(visibilityTarget.count()).toBe(1);
+  });
+
+  it("carries workspace and keymap slots attached by the wiring layer", () => {
+    const workspace = { kind: "workspace" };
+    const keymap = { kind: "keymap" };
+    const wired = createApp({
+      transport,
+      focusTarget: null,
+      visibilityTarget: null,
+      workspace,
+      keymap,
+    });
+
+    expect(wired.workspace).toBe(workspace);
+    expect(wired.keymap).toBe(keymap);
+    wired.dispose();
   });
 
   it("disposes deterministically with no leaked listeners", () => {
@@ -116,7 +137,9 @@ describe("createApp", () => {
   it("forwards indexing-complete and theme bundle events", () => {
     const indexing: unknown[] = [];
     const themes: unknown[] = [];
-    app.events.on("vault:indexing-complete", (payload) => indexing.push(payload));
+    app.events.on("vault:indexing-complete", (payload) =>
+      indexing.push(payload),
+    );
     app.events.on("theme:bundle-updated", (payload) => themes.push(payload));
 
     transport.emit("vault://indexing-complete", { total: 3, duration_ms: 9 });
@@ -129,7 +152,12 @@ describe("createApp", () => {
 
     expect(indexing).toEqual([{ total: 3, duration_ms: 9 }]);
     expect(themes).toEqual([
-      { compiledCss: "css", enabledSnippets: ["x"], customTheme: null, mtimes: {} },
+      {
+        compiledCss: "css",
+        enabledSnippets: ["x"],
+        customTheme: null,
+        mtimes: {},
+      },
     ]);
   });
 
@@ -266,5 +294,62 @@ describe("createApp", () => {
 
     expect(stages).toEqual([{ generation: 1, stage: "ready" }]);
     expect(changed).toEqual([1, 1]);
+  });
+
+  it("ignores a focus pull that resolves after resetEpoch", async () => {
+    let resolveRevision: (value: unknown) => void = () => {};
+    const pending = new Promise<unknown>((resolve) => {
+      resolveRevision = resolve;
+    });
+    transport.setResult("get_vault_revision", () => pending);
+    const revalidated: unknown[] = [];
+    const resets: unknown[] = [];
+    app.events.on("vault:revalidated", (payload) => revalidated.push(payload));
+    app.events.on("vault:reset", (payload) => resets.push(payload));
+
+    app.requestFocusCheck();
+    await flush();
+    expect(transport.callsTo("get_vault_revision")).toHaveLength(1);
+
+    app.resetIngressEpoch("vault-switch");
+    resolveRevision({ generation: 5, revision: 9 });
+    await flush();
+
+    expect(revalidated).toEqual([]);
+    expect(resets).toEqual([
+      { epoch: 1, generation: null, reason: "vault-switch" },
+    ]);
+
+    // The discarded pull clears the in-flight slot for the next check.
+    transport.setResult("get_vault_revision", { generation: 5, revision: 4 });
+    app.requestFocusCheck();
+    await flush();
+    expect(revalidated).toEqual([
+      { generation: 5, revision: 4, previousRevision: 0 },
+    ]);
+  });
+
+  it("ignores a focus pull that resolves after dispose", async () => {
+    let resolveRevision: (value: unknown) => void = () => {};
+    const pending = new Promise<unknown>((resolve) => {
+      resolveRevision = resolve;
+    });
+    transport.setResult("get_vault_revision", () => pending);
+    const emitSpy = vi.spyOn(app.events, "emit");
+
+    app.requestFocusCheck();
+    await flush();
+    expect(transport.callsTo("get_vault_revision")).toHaveLength(1);
+
+    app.dispose();
+    emitSpy.mockClear();
+    resolveRevision({ generation: 5, revision: 9 });
+    await flush();
+
+    expect(emitSpy).not.toHaveBeenCalledWith(
+      "vault:revalidated",
+      expect.anything(),
+    );
+    expect(emitSpy).not.toHaveBeenCalledWith("vault:reset", expect.anything());
   });
 });
