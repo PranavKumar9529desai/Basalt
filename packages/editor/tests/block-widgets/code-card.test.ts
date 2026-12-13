@@ -65,7 +65,7 @@ function clipboardSpy() {
 describe("reading-mode code card", () => {
   it("mounts one pre card with the code and no fence lines", () => {
     const view = mount(DOC, readingExtensions({}));
-    const card = view.dom.querySelector<HTMLElement>("pre.cm-code-card");
+    const card = view.dom.querySelector<HTMLElement>(".cm-code-card");
     expect(card).not.toBeNull();
     expect(card!.querySelector("code")?.className).toBe("language-js");
     expect(card!.textContent).toContain("const answer = 42;");
@@ -73,9 +73,23 @@ describe("reading-mode code card", () => {
     expect(card!.querySelector(".cm-code-card-copy")).not.toBeNull();
   });
 
+  it("uses a neutral measured root with the code inside the prose scope", () => {
+    const view = mount(DOC, readingExtensions({}));
+    const card = view.dom.querySelector<HTMLElement>(".cm-code-card");
+    expect(card).not.toBeNull();
+    expect(card!.tagName).toBe("DIV");
+    expect(card!.classList.contains("sat-prose")).toBe(true);
+    const pre = card!.querySelector("pre");
+    expect(pre).not.toBeNull();
+    expect(pre!.closest(".sat-prose")).toBe(card);
+    const style = getComputedStyle(card!);
+    expect(style.marginTop).toBe("0px");
+    expect(style.marginBottom).toBe("0px");
+  });
+
   it("highlights the code with the editor's syntax classes", async () => {
     const view = mount(DOC, readingExtensions({}));
-    const card = view.dom.querySelector<HTMLElement>("pre.cm-code-card");
+    const card = view.dom.querySelector<HTMLElement>(".cm-code-card");
     expect(card).not.toBeNull();
     await vi.waitFor(() => {
       expect(card!.querySelector("span.sat-syntax-keyword")).not.toBeNull();
@@ -97,7 +111,7 @@ describe("reading-mode code card", () => {
     const writeText = clipboardSpy();
     const doc = "before\n\n```js\nconst answer = 42;\n\n```\n\nafter";
     const view = mount(doc, readingExtensions({}));
-    const card = view.dom.querySelector<HTMLElement>("pre.cm-code-card");
+    const card = view.dom.querySelector<HTMLElement>(".cm-code-card");
     expect(card!.textContent).toContain("const answer = 42;\n");
     card!.querySelector<HTMLElement>(".cm-code-card-copy")!.dispatchEvent(
       new MouseEvent("click", { bubbles: true }),
@@ -109,7 +123,7 @@ describe("reading-mode code card", () => {
 
   it("keeps the line-based chrome in live preview", () => {
     const view = mount(DOC, createEditorExtensions(config()));
-    expect(view.dom.querySelector("pre.cm-code-card")).toBeNull();
+    expect(view.dom.querySelector(".cm-code-card")).toBeNull();
     expect(view.dom.querySelector(".cm-line.cm-live-code")).not.toBeNull();
   });
 });

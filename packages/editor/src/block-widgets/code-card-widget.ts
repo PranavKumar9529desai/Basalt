@@ -44,47 +44,23 @@ async function highlight(code: string, info: string): Promise<Node[]> {
   }
 }
 
-const CODE_BACKGROUND =
-  "var(--code-background, var(--sat-editor-code-bg, var(--sat-surface-2)))";
-const CODE_FOREGROUND =
-  "var(--code-normal, var(--sat-editor-code-fg, var(--sat-text-primary)))";
-const CODE_RADIUS =
-  "var(--code-radius, var(--sat-editor-code-radius, var(--sat-radius-sm, 4px)))";
-const CODE_BORDER_WIDTH =
-  "var(--code-border-width, var(--sat-editor-code-border-width, 0px))";
-const CODE_BORDER_COLOR =
-  "var(--code-border-color, var(--sat-editor-code-border-color, transparent))";
-
 export const CODE_CARD_THEME = EditorView.baseTheme({
+  // Geometry only: the measured root is a neutral div, not the painted code
+  // surface. The prose recipe paints background, padding, radius, font and
+  // white-space on the inner <pre>.
   ".cm-code-card": {
     position: "relative",
     margin: "0",
-    padding:
-      "var(--sat-editor-code-card-padding-block, 12px) var(--sat-editor-code-card-padding-inline, 16px)",
     minHeight: "var(--sat-editor-code-card-min-height, 38px)",
-    backgroundColor: CODE_BACKGROUND,
-    color: CODE_FOREGROUND,
-    border: `${CODE_BORDER_WIDTH} solid ${CODE_BORDER_COLOR}`,
-    borderRadius: CODE_RADIUS,
-    whiteSpace:
-      "var(--code-white-space, var(--sat-editor-code-card-white-space, pre-wrap))",
-    overflowX: "auto",
     boxSizing: "border-box",
-    fontFamily:
-      "var(--font-monospace, var(--sat-font-mono, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace))",
-    fontSize: "var(--code-size, var(--sat-editor-code-font-size, 0.875em))",
-    lineHeight: "var(--sat-editor-code-line-height, 1.5)",
-    tabSize: 4,
+  },
+  // The prose block's rhythm margin would show as a gap inside the card; the
+  // card's own box already supplies the padding.
+  ".cm-code-card > pre": {
+    margin: "0",
   },
   ".cm-code-card code": {
     display: "block",
-    font: "inherit",
-    color: "inherit",
-    backgroundColor: "transparent",
-    border: "none",
-    padding: "0",
-    whiteSpace: "inherit",
-    tabSize: "inherit",
   },
   // Obsidian's reading card reveals the copy button on hover; the button sits
   // inside the card with a 6px margin.
@@ -97,7 +73,7 @@ export const CODE_CARD_THEME = EditorView.baseTheme({
     padding: "6px 8px",
     backgroundColor: "transparent",
     border: "none",
-    borderRadius: CODE_RADIUS,
+    borderRadius: "var(--sat-editor-code-radius, var(--sat-radius-sm, 4px))",
     color:
       "var(--text-muted, var(--sat-editor-code-muted, var(--sat-text-muted)))",
     fontFamily: "var(--font-interface, var(--sat-font-sans))",
@@ -140,8 +116,9 @@ export const codeCardSpec: BlockWidgetSpec<Node[]> = {
   mount: (source, ui) => {
     let current: BlockSource = source;
     let lastKey = "";
+    const card = document.createElement("div");
+    card.className = "cm-code-card sat-prose";
     const pre = document.createElement("pre");
-    pre.className = "cm-code-card";
     const code = document.createElement("code");
     if (source.info) code.className = `language-${source.info}`;
     pre.appendChild(code);
@@ -171,7 +148,8 @@ export const codeCardSpec: BlockWidgetSpec<Node[]> = {
           setTimeout(restore, 1500);
         });
     });
-    pre.appendChild(copy);
+    card.appendChild(pre);
+    card.appendChild(copy);
 
     const paint = (next: BlockSource, state: typeof ui.state) => {
       const key = `${state.status}:${next.info}:${next.body}`;
@@ -187,7 +165,7 @@ export const codeCardSpec: BlockWidgetSpec<Node[]> = {
     paint(source, ui.state);
 
     return {
-      el: pre,
+      el: card,
       update(next, nextUi) {
         current = next;
         if (next.info) code.className = `language-${next.info}`;
