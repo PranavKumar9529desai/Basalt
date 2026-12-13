@@ -12,6 +12,8 @@
  * never hands the widget a complete wikilink. (Real embed READMEs rely on the
  * non-table embed paths for aliases.)
  */
+import { existsSync, readFileSync } from "node:fs";
+import path, { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
@@ -350,5 +352,143 @@ describe("table block widget embeds (ADR-084 part B)", () => {
     } finally {
       view.destroy();
     }
+  });
+});
+
+/**
+ * The table theme owns chrome only. Cell grid, header weight, zebra rows and
+ * cell inline styling come from the shared prose recipe, so a Markdown table
+ * and a raw-HTML table cannot drift apart (spec #430).
+ */
+const CONTENT_PROPERTIES = new Set([
+  "padding",
+  "padding-top",
+  "padding-right",
+  "padding-bottom",
+  "padding-left",
+  "border",
+  "border-top",
+  "border-right",
+  "border-bottom",
+  "border-left",
+  "border-color",
+  "border-style",
+  "border-width",
+  "border-collapse",
+  "font-weight",
+  "font-family",
+  "font-size",
+  "font-variant-numeric",
+  "color",
+  "background",
+  "background-color",
+  "min-width",
+  "max-width",
+  "width",
+  "white-space",
+  "overflow-wrap",
+  "word-break",
+  "vertical-align",
+  "text-align",
+]);
+
+const CELL_ELEMENTS = new Set(["th", "td", "table", "tr"]);
+
+function subjectElement(selector: string): string | null {
+  const last = selector.split(/[\s>+~]+/).filter(Boolean).pop() ?? "";
+  const match = /^([a-z][a-z0-9]*)/i.exec(last);
+  return match ? match[1].toLowerCase() : null;
+}
+
+interface ThemeRule {
+  selector: string;
+  properties: string[];
+}
+
+function styleRules(): ThemeRule[] {
+  const found: ThemeRule[] = [];
+  for (const sheet of Array.from(document.styleSheets)) {
+    let rules: CSSRuleList | undefined;
+    try {
+      rules = sheet.cssRules;
+    } catch {
+      continue;
+    }
+    for (const rule of Array.from(rules ?? [])) {
+      const styleRule = rule as CSSStyleRule;
+      const selector = styleRule.selectorText;
+      if (!selector || !styleRule.style) continue;
+      found.push({ selector, properties: Array.from(styleRule.style) });
+    }
+  }
+  return found;
+}
+
+/** Rules that style a table cell, header or the table box itself. */
+function tableContentRules(): ThemeRule[] {
+  return styleRules().filter(
+    (rule) =>
+      rule.selector.includes(".cm-table-block") &&
+      !rule.selector.includes(":focus") &&
+      rule.selector
+        .split(",")
+        .map((group) => subjectElement(group.trim()))
+        .some((element) => element !== null && CELL_ELEMENTS.has(element)),
+  );
+}
+
+function proseRecipe(): string {
+  const repoRoot = [process.cwd(), resolve(process.cwd(), "..")].find((dir) =>
+    existsSync(resolve(dir, "packages/ui/src/styles/editor.css")),
+  );
+  if (!repoRoot) {
+    throw new Error("cannot locate packages/ui/src/styles/editor.css");
+  }
+  const css = readFileSync(
+    path.resolve(repoRoot, "packages/ui/src/styles/editor.css"),
+    "utf8",
+  );
+  const start = css.indexOf("/* ==== prose-scope:start ==== */");
+  const end = css.indexOf("/* ==== prose-scope:end ==== */");
+  return css.slice(start, end);
+}
+
+describe("table theme chrome-only", () => {
+  it("declares no cell, header, zebra or inline-content styling", () => {
+    // Mounting a table widget publishes TABLE_BLOCK_THEME into the document.
+    tableWidgetHtml(liveTableFixture("| a | b |\n| --- | --- |\n| 1 | 2 |"));
+    const offenders = tableContentRules().flatMap((rule) =>
+      rule.properties
+        .filter((property) => CONTENT_PROPERTIES.has(property))
+        .map((property) => `${rule.selector} { ${property} }`),
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it("keeps the interactive chrome: scroll box, add strips, copy control", () => {
+    const state = liveTableFixture("| a | b |\n| --- | --- |\n| 1 | 2 |");
+    const html = tableWidgetHtml(state);
+    expect(html).not.toBeNull();
+    expect(html!.classList.contains("cm-table-block")).toBe(true);
+    expect(html!.querySelector(".cm-table-btn-code")).not.toBeNull();
+    const selectors = styleRules()
+      .map((rule) => rule.selector)
+      .join(" ");
+    expect(selectors).toContain(".cm-table-btn-code");
+    expect(selectors).toContain(".cm-table-interactive");
+  });
+
+  it("publishes the canonical grid in the prose recipe", () => {
+    const prose = proseRecipe();
+    for (const selector of [
+      ":where(.sat-prose) :where(table)",
+      ":where(.sat-prose) :where(th)",
+      ":where(.sat-prose) :where(td)",
+    ]) {
+      expect(prose).toContain(selector);
+    }
+    expect(prose).toContain("font-variant-numeric: tabular-nums");
+    expect(prose).toContain("min-width: 6ch");
+    expect(prose).toContain(":where(tr:nth-child(even))");
   });
 });
