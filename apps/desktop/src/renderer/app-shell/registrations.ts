@@ -1,7 +1,16 @@
 import { createElement, lazy, useLayoutEffect } from "react";
 import { ttiMark } from "./tti";
 import { ASSET_VIEW_EXTENSIONS, LEAF_EXTENSIONS } from "@workspace/ui";
-import { resolveIcon, BacklinksViewIcon, CalendarViewIcon, CanvasViewIcon, FilesViewIcon, GraphViewIcon, OutgoingLinksViewIcon, TagsViewIcon } from "@workspace/ui/components/icons";
+import {
+  resolveIcon,
+  BacklinksViewIcon,
+  CalendarViewIcon,
+  CanvasViewIcon,
+  FilesViewIcon,
+  GraphViewIcon,
+  OutgoingLinksViewIcon,
+  TagsViewIcon,
+} from "@workspace/ui/components/icons";
 import {
   previewRegistry,
   viewRegistry,
@@ -17,7 +26,9 @@ const BookmarksView = lazy(() =>
   import("./views/BookmarksView").then((m) => ({ default: m.BookmarksView })),
 );
 const RecentFilesView = lazy(() =>
-  import("./views/RecentFilesView").then((m) => ({ default: m.RecentFilesView })),
+  import("./views/RecentFilesView").then((m) => ({
+    default: m.RecentFilesView,
+  })),
 );
 
 // Right-dock views are not needed to render the initial workspace. Keep their

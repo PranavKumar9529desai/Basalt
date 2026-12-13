@@ -3,6 +3,8 @@ import {
   type CommandDeclaration,
 } from "@workspace/commands";
 import { useTabsStore } from "../../features/tabs";
+import { getAppRuntime } from "../actions/appRuntimeRef";
+import { openDockView } from "../actions/workspaceLeaves";
 
 const DOCK_VIEWS = [
   { type: "file-explorer", side: "left" },
@@ -27,6 +29,11 @@ export function dockCommandDeclarations(): CommandDeclaration[] {
     commandDeclaration("dock:toggle-left", {
       available: () => true,
       action: () => {
+        const runtime = getAppRuntime();
+        if (runtime) {
+          runtime.workspace.leftSplit.toggle();
+          return;
+        }
         const dock = store().docks.left;
         store().dockSetCollapsed("left", dock ? !dock.collapsed : true);
       },
@@ -37,6 +44,11 @@ export function dockCommandDeclarations(): CommandDeclaration[] {
     commandDeclaration("dock:toggle-right", {
       available: () => true,
       action: () => {
+        const runtime = getAppRuntime();
+        if (runtime) {
+          runtime.workspace.rightSplit.toggle();
+          return;
+        }
         const dock = store().docks.right;
         store().dockSetCollapsed("right", dock ? !dock.collapsed : true);
       },
@@ -45,6 +57,19 @@ export function dockCommandDeclarations(): CommandDeclaration[] {
     commandDeclaration("dock:toggle-both", {
       available: () => true,
       action: () => {
+        const runtime = getAppRuntime();
+        if (runtime) {
+          const { leftSplit, rightSplit } = runtime.workspace;
+          const anyOpen = !leftSplit.collapsed || !rightSplit.collapsed;
+          if (anyOpen) {
+            leftSplit.collapse();
+            rightSplit.collapse();
+          } else {
+            leftSplit.expand();
+            rightSplit.expand();
+          }
+          return;
+        }
         const sides = ["left", "right"] as const;
         for (const side of sides) store().dockBuildDefaults(side);
         const docks = store().docks;
@@ -58,13 +83,21 @@ export function dockCommandDeclarations(): CommandDeclaration[] {
   ];
 
   for (const view of DOCK_VIEWS) {
-    const commandType = "commandSuffix" in view && view.commandSuffix ? view.commandSuffix : view.type;
+    const commandType =
+      "commandSuffix" in view && view.commandSuffix
+        ? view.commandSuffix
+        : view.type;
     declarations.push(
       commandDeclaration(
         `dock:open-${commandType}` as CommandDeclaration["id"],
         {
           available: () => true,
           action: () => {
+            const runtime = getAppRuntime();
+            if (runtime) {
+              openDockView(runtime.workspace, view.side, view.type);
+              return;
+            }
             store().dockOpenView(view.side, view.type, { expand: true });
           },
         },

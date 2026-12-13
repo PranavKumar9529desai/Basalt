@@ -15,7 +15,13 @@
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { useActiveNote } from "./useActiveNote";
 import { useBacklinksStore } from "../stores/backlinksStore";
-import { useDockTabContext, useTabsStore } from "../../features/tabs";
+
+/** Structural slice of a workspace leaf the panel reads (ADR-0139 §2.2). */
+export interface PanelLeafLike {
+  pinned: boolean;
+  isVisible(): boolean;
+  isInSidedock(): boolean;
+}
 import type { BacklinkEntry, BacklinkMention } from "../../features/vault";
 import { useVaultTreeStore } from "../../features/vault";
 import { useBacklinkMentions } from "./useBacklinkMentions";
@@ -57,26 +63,16 @@ export interface BacklinkPanel {
   onLinkMention: (path: string, mention: BacklinkMention) => Promise<boolean>;
 }
 
-export function useBacklinkPanel(): BacklinkPanel {
+export function useBacklinkPanel(leaf?: PanelLeafLike | null): BacklinkPanel {
   const treeNodes = useVaultTreeStore((s) => s.treeNodes);
   const byPath = useBacklinksStore((s) => s.byPath);
   const pending = useBacklinksStore((s) => s.pending);
   const failed = useBacklinksStore((s) => s.failed);
   const ensure = useBacklinksStore((s) => s.ensure);
-  const dockTab = useDockTabContext();
-  const pinned = dockTab?.pinned ?? false;
-
-  const side = dockTab?.side ?? "right";
-  const isDockOpen = useTabsStore((s) =>
-    Boolean(s.docks[side] && !s.docks[side]!.collapsed),
-  );
-  const isTabActive = useTabsStore((s) => {
-    const dock = s.docks[side];
-    if (!dock || !dockTab?.groupId) return true;
-    const group = dock.groups.find((g) => g.id === dockTab.groupId);
-    return group ? group.activeTabId === dockTab.tabId : true;
-  });
-  const isVisible = isDockOpen && isTabActive;
+  // The hosting leaf supersedes the deleted DockTabContext: pin state and
+  // on-screen visibility (expanded dock, current tab) read straight off it.
+  const pinned = leaf?.pinned ?? false;
+  const isVisible = leaf ? leaf.isVisible() : true;
   const activeNote = useActiveNote(isVisible);
 
   const livePath = useDeferredValue(activeNote?.path ?? null);

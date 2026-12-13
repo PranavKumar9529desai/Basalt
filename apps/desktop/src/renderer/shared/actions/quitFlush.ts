@@ -5,6 +5,7 @@ import {
   type FlushVerdict,
 } from "../services/workspacePersistence";
 import { workingCopyRegistry } from "@workspace/views";
+import { getAppRuntime } from "./appRuntimeRef";
 
 /**
  * How long the quit handshake may take before the window closes anyway.
@@ -26,6 +27,7 @@ const QUIT_FLUSH_TIMEOUT_MS = 1500;
  */
 export async function flushBeforeQuit(): Promise<void> {
   let verdict: FlushVerdict | undefined;
+  const runtime = getAppRuntime();
 
   try {
     verdict = await Promise.race([
@@ -34,6 +36,20 @@ export async function flushBeforeQuit(): Promise<void> {
           editorControllerRegistry.flushAllDirty(),
           workingCopyRegistry.flushAllDirty(),
         ]);
+        if (runtime) {
+          // The imperative runtime owns the snapshot write (its flush is the
+          // immediate v4 commit); the legacy flush would rewrite v3 over it.
+          const outcome = await runtime.flush();
+          return (
+            outcome === "failed"
+              ? {
+                  status: "failed",
+                  revision: 0,
+                  reason: new Error("workspace flush failed"),
+                }
+              : { status: "durable", revision: 0 }
+          ) as FlushVerdict;
+        }
         return flushWorkspaceSaveNow({ immediate: true });
       })(),
       new Promise<undefined>((resolve) =>

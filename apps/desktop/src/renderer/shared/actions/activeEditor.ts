@@ -3,14 +3,12 @@
  *
  * VS Code model, adapted: commands, keybinding actions, and context
  * derivation never capture a per-pane editor at registration time. They
- * resolve the ACTIVE editor here, at execution time, from two sources of
- * truth that already exist:
- *   - `tabsStore.activePaneId` — the focused pane (set by LeafPane focus)
- *   - `editorControllerRegistry` — paneId → EditorController (set on mount)
+ * resolve the ACTIVE editor here, at execution time.
  *
- * This file sits in shared/ because it wires features/editor + features/tabs
- * together at the shell boundary: keybinding context and status-bar refresh
- * follow the focused pane.
+ * Live resolution reads the imperative `Workspace` registered at boot
+ * (`app.workspace.activeLeaf`, pane id = the leaf's tab-group id, which is
+ * also the id editors register under). Before boot — unit tests and
+ * pre-hydration surfaces — it falls back to the legacy tabs store.
  */
 import { ContextKey, keybindingService } from "@workspace/keybindings";
 import {
@@ -18,11 +16,23 @@ import {
   useEditorStatusStore,
 } from "../../features/editor";
 import type { EditorController } from "../../features/editor";
-import { selectActiveTab, useTabsStore, type TabModel } from "../../features/tabs";
+import {
+  selectActiveTab,
+  useTabsStore,
+  type TabModel,
+} from "../../features/tabs";
+import { getAppRuntime } from "./appRuntimeRef";
+import { leafToTabModel, paneIdOfLeaf } from "./workspaceLeaves";
 
 /** The controller of the currently active pane, or null when it isn't an
  *  editor pane (or isn't mounted yet). */
 export function resolveActiveController(): EditorController | null {
+  const runtime = getAppRuntime();
+  if (runtime) {
+    const active = runtime.workspace.activeLeaf;
+    if (!active) return null;
+    return editorControllerRegistry.get(paneIdOfLeaf(active)) ?? null;
+  }
   const { activePaneId } = useTabsStore.getState();
   if (!activePaneId) return null;
   return editorControllerRegistry.get(activePaneId) ?? null;
@@ -30,7 +40,32 @@ export function resolveActiveController(): EditorController | null {
 
 /** The active pane's active tab, or null when there's no open note. */
 export function resolveActiveTab(): TabModel | null {
+  const runtime = getAppRuntime();
+  if (runtime) {
+    const active = runtime.workspace.activeLeaf;
+    return active ? leafToTabModel(active) : null;
+  }
   return selectActiveTab(useTabsStore.getState());
+}
+
+function clearStats(): void {
+  const status = useEditorStatusStore.getState();
+  status.setDocStats(null);
+  status.setSelectionStats(null);
+}
+
+/**
+ * Republish the editor-focused keybinding context and status-bar stats from
+ * the current active leaf. Called by the shell host on every workspace
+ * change while the imperative runtime is live.
+ */
+export function refreshEditorContext(): void {
+  const controller = resolveActiveController();
+  keybindingService.updateContext({
+    [ContextKey.EditorFocused]: controller !== null,
+  });
+  if (controller) controller.refreshStatusStats();
+  else clearStats();
 }
 
 /**
@@ -38,57 +73,27 @@ export function resolveActiveTab(): TabModel | null {
  * writes the context flags — mount/unmount writes from per-pane hooks were
  * owner-unsafe (closing pane B would clear the flag while pane A was live).
  *
- * Subscribes to both the controller registry (pane mounts/disappear) and the
- * tabs store's `activePaneId` (focus moves between panes). Returns the
- * unsubscribe — call once from the shell.
+ * Subscribes to the controller registry and to whichever workspace owns
+ * focus (imperative tree when booted, legacy store before that).
  */
 export function startEditorContextSync(): () => void {
-  const clearStats = () => {
-    const status = useEditorStatusStore.getState();
-    status.setDocStats(null);
-    status.setSelectionStats(null);
-  };
+  const unsubRegistry =
+    editorControllerRegistry.subscribe(refreshEditorContext);
 
-  const sync = () => {
-    const controller = resolveActiveController();
-    keybindingService.updateContext({
-      [ContextKey.EditorFocused]: controller !== null,
-    });
-    // The status bar follows the focused editor: ask it to republish its
-    // counts when focus or the active tab moves, clearing statistics from the
-    // pane that was focused before.
-    if (controller) controller.refreshStatusStats();
-    else clearStats();
-  };
-
-  const unsubRegistry = editorControllerRegistry.subscribe(sync);
-
-  let lastPaneId = useTabsStore.getState().activePaneId;
-  let lastTabPath = resolveActiveTab()?.path;
   const unsubTabs = useTabsStore.subscribe(() => {
-    const currentPath = resolveActiveTab()?.path;
-
-    if (useTabsStore.getState().activePaneId !== lastPaneId) {
-      // Pane focus moved: the old counts describe another note, and the
-      // newly focused controller republishes its own immediately.
-      lastPaneId = useTabsStore.getState().activePaneId;
-      lastTabPath = currentPath;
-      clearStats();
-      sync();
-      return;
-    }
-
-    if (currentPath !== lastTabPath) {
-      // A different note is becoming active; the controller's showTab fills
-      // the counts once (and only when) that document is on screen.
-      lastTabPath = currentPath;
-      clearStats();
-    }
+    if (!getAppRuntime()) refreshEditorContext();
   });
-  sync();
+
+  const runtime = getAppRuntime();
+  const unsubWorkspace = runtime
+    ? runtime.workspace.subscribe(refreshEditorContext)
+    : null;
+
+  refreshEditorContext();
 
   return () => {
     unsubRegistry();
     unsubTabs();
+    unsubWorkspace?.();
   };
 }

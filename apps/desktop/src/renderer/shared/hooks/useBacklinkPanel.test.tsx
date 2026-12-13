@@ -8,23 +8,14 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BacklinkEntry } from "../../features/vault";
-import type { DockTabContextValue } from "../../features/tabs";
 
-const {
-  activeNoteRef,
-  dockTabRef,
-  dockState,
-  backlinksState,
-  ensureMock,
-  useBacklinkMentionsMock,
-} = vi.hoisted(() => ({
-  activeNoteRef: { current: null as { path: string; name: string } | null },
-  dockTabRef: { current: null as DockTabContextValue | null },
-  dockState: { collapsed: false, activeTabId: "dock-right:backlinks" },
-  backlinksState: { byPath: {} as Record<string, BacklinkEntry[]> },
-  ensureMock: vi.fn().mockResolvedValue(undefined),
-  useBacklinkMentionsMock: vi.fn(),
-}));
+const { activeNoteRef, backlinksState, ensureMock, useBacklinkMentionsMock } =
+  vi.hoisted(() => ({
+    activeNoteRef: { current: null as { path: string; name: string } | null },
+    backlinksState: { byPath: {} as Record<string, BacklinkEntry[]> },
+    ensureMock: vi.fn().mockResolvedValue(undefined),
+    useBacklinkMentionsMock: vi.fn(),
+  }));
 
 vi.mock("../stores/backlinksStore", () => ({
   useBacklinksStore: (
@@ -43,19 +34,6 @@ vi.mock("../stores/backlinksStore", () => ({
     }),
 }));
 
-vi.mock("../../features/tabs", () => ({
-  useDockTabContext: () => dockTabRef.current,
-  useTabsStore: (selector: (s: unknown) => unknown) =>
-    selector({
-      docks: {
-        right: {
-          collapsed: dockState.collapsed,
-          groups: [{ id: "dock-right", activeTabId: dockState.activeTabId }],
-        },
-      },
-    }),
-}));
-
 vi.mock("../actions/workspaceActions", () => ({
   openNote: vi.fn(),
 }));
@@ -70,16 +48,12 @@ function entries(paths: string[]): BacklinkEntry[] {
   return paths.map((path) => ({ path, name: path, mentions: [] }));
 }
 
-function tabContext(pinned: boolean): DockTabContextValue {
-  return {
-    side: "right",
-    groupId: "dock-right",
-    tabId: "dock-right:backlinks",
-    viewType: "backlinks",
-    pinned,
-    setPinned: vi.fn(),
-  };
-}
+const fakeLeaf = {
+  pinned: false,
+  visible: true,
+  isVisible: () => fakeLeaf.visible,
+  isInSidedock: () => true,
+};
 
 vi.mock("./useActiveNote", () => ({
   useActiveNote: () => activeNoteRef.current,
@@ -95,9 +69,8 @@ function setBacklinks(byPath: Record<string, BacklinkEntry[]>) {
 
 describe("useBacklinkPanel", () => {
   beforeEach(() => {
-    dockTabRef.current = tabContext(false);
-    dockState.collapsed = false;
-    dockState.activeTabId = "dock-right:backlinks";
+    fakeLeaf.pinned = false;
+    fakeLeaf.visible = true;
     backlinksState.byPath = {};
     ensureMock.mockClear();
     useBacklinkMentionsMock.mockReturnValue({
@@ -113,7 +86,7 @@ describe("useBacklinkPanel", () => {
   it("tracks the active note live while unpinned", async () => {
     setNote("A.md");
     setBacklinks({ "A.md": entries(["a1"]) });
-    const { result, rerender } = renderHook(() => useBacklinkPanel());
+    const { result, rerender } = renderHook(() => useBacklinkPanel(fakeLeaf));
     await waitFor(() =>
       expect(result.current.backlinks).toEqual(entries(["a1"])),
     );
@@ -129,12 +102,12 @@ describe("useBacklinkPanel", () => {
   it("freezes on the note active at pin time and stops following", async () => {
     setNote("B.md");
     setBacklinks({ "B.md": entries(["b1"]) });
-    const { result, rerender } = renderHook(() => useBacklinkPanel());
+    const { result, rerender } = renderHook(() => useBacklinkPanel(fakeLeaf));
     await waitFor(() =>
       expect(result.current.backlinks).toEqual(entries(["b1"])),
     );
 
-    dockTabRef.current = tabContext(true);
+    fakeLeaf.pinned = true;
     rerender();
     await waitFor(() =>
       expect(result.current.backlinks).toEqual(entries(["b1"])),
@@ -151,15 +124,15 @@ describe("useBacklinkPanel", () => {
   it("resumes live tracking after unpinning", async () => {
     setNote("A.md");
     setBacklinks({ "A.md": entries(["a1"]) });
-    dockTabRef.current = tabContext(true);
-    const { result, rerender } = renderHook(() => useBacklinkPanel());
+    fakeLeaf.pinned = true;
+    const { result, rerender } = renderHook(() => useBacklinkPanel(fakeLeaf));
     await waitFor(() =>
       expect(result.current.backlinks).toEqual(entries(["a1"])),
     );
 
     setNote("Z.md");
     setBacklinks({ "Z.md": entries(["z1"]) });
-    dockTabRef.current = tabContext(false);
+    fakeLeaf.pinned = false;
     rerender();
     await waitFor(() =>
       expect(result.current.backlinks).toEqual(entries(["z1"])),
@@ -167,12 +140,12 @@ describe("useBacklinkPanel", () => {
   });
 
   it("does not ensure backlinks while the dock is collapsed", async () => {
-    dockState.collapsed = true;
+    fakeLeaf.visible = false;
     setNote("A.md");
-    const { rerender } = renderHook(() => useBacklinkPanel());
+    const { rerender } = renderHook(() => useBacklinkPanel(fakeLeaf));
     expect(ensureMock).not.toHaveBeenCalled();
 
-    dockState.collapsed = false;
+    fakeLeaf.visible = true;
     rerender();
     await waitFor(() => expect(ensureMock).toHaveBeenCalledWith("A.md"));
   });
@@ -180,7 +153,7 @@ describe("useBacklinkPanel", () => {
   it("starts with unlinked mentions collapsed (lazy accordion)", () => {
     setNote("A.md");
     setBacklinks({ "A.md": entries(["a1"]) });
-    const { result } = renderHook(() => useBacklinkPanel());
+    const { result } = renderHook(() => useBacklinkPanel(fakeLeaf));
     expect(result.current.unlinkedExpanded).toBe(false);
     expect(useBacklinkMentionsMock).toHaveBeenCalledWith(
       expect.objectContaining({ enabled: false }),

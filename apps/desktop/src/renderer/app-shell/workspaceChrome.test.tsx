@@ -1,271 +1,93 @@
 /**
- * Window-edge chrome ownership.
- *
- * The right toggle has two legal hosts and exactly one mounts it: the
- * top-right pane header while the dock is closed, the right dock's top header
- * while it is open (Obsidian's updateFrameless re-parenting). The caption
- * inset follows the same owner.
+ * `workspace_chrome` against the imperative workspace DOM: leaves report
+ * across main, left and right, and sidedocks carry collapsed state —
+ * the geometry contract the agent tool layer asserts on `agent:dev`.
  */
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DockGroupStrip } from "@workspace/ui/components/dock";
-import { TabStrip } from "@workspace/ui/components/tabs";
-import { viewRegistry, type ViewProps } from "@workspace/views";
-import { useTabsStore } from "../features/tabs";
-import { CaptionInset, RightDockControl } from "./DockControl";
-import { PaneTopBar } from "./PaneTopBar";
-import { Workspace } from "./Workspace";
+import { render } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { Workspace } from "../features/workspace";
+import { workspaceChrome } from "../shared/agent/tools/workspaceChrome";
 
-const { mockQueries } = vi.hoisted(() => ({
-  mockQueries: () => {
-    const hostCall = vi.fn<
-      (endpoint: string, args?: unknown) => Promise<unknown>
-    >(async () => []);
-    return new Proxy(
-      {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
-      {
-        get(_target, endpoint: string) {
-          return (...args: unknown[]) =>
-            hostCall(endpoint, ...args).then((value) => ({ ok: true, value }));
-        },
+function leaf(id: string, viewType: string, title: string) {
+  return {
+    id,
+    type: "leaf" as const,
+    state: { type: viewType, state: { title } },
+  };
+}
+
+describe("workspace_chrome over the imperative workspace", () => {
+  it("reports leaves in main, left dock and right dock", () => {
+    const workspace = new Workspace();
+    workspace.hydrate({
+      version: 4,
+      main: {
+        id: "pane-main",
+        type: "tabs",
+        currentTab: 0,
+        children: [leaf("main-1", "markdown", "Note")],
       },
-    );
-  },
-}));
-
-vi.mock("@workspace/platform", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@workspace/platform")>()),
-  listen: vi.fn(() => Promise.resolve(() => {})),
-  queries: mockQueries(),
-}));
-
-vi.mock("@tanstack/react-router", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@tanstack/react-router")>()),
-  CatchBoundary: ({ children }: { children: React.ReactNode }) => children,
-  useRouter: () => ({ invalidate: vi.fn(), navigate: vi.fn() }),
-}));
-
-const noop = () => {};
-
-function pane(
-  id: string,
-  edge: { isTopLeft?: boolean; isTopRight?: boolean } = {},
-) {
-  return (
-    <PaneTopBar
-      paneId={id}
-      onSelectTab={noop}
-      onCloseTab={noop}
-      {...edge}
-    />
-  );
-}
-
-function setDock(collapsed: boolean) {
-  useTabsStore.setState((s) => ({
-    docks: {
-      ...s.docks,
-      right: {
-        ...(s.docks.right ?? { width: 300, groups: [], tabs: {} }),
-        collapsed,
-      },
-    } as typeof s.docks,
-  }));
-}
-
-function renderPanes() {
-  return render(
-    <div className="flex">
-      {pane("pane-1", { isTopLeft: true })}
-      {pane("pane-2", { isTopRight: true })}
-    </div>,
-  );
-}
-
-describe("workspace edge chrome ownership", () => {
-  beforeEach(() => {
-    useTabsStore.getState().reset();
-  });
-
-  afterEach(cleanup);
-
-  it("mounts one toggle in the top-right pane while the dock is closed", () => {
-    setDock(true);
-    const { container } = renderPanes();
-
-    const toggles = container.querySelectorAll(
-      '[data-workspace-control="dock-right"]',
-    );
-    expect(toggles).toHaveLength(1);
-    expect(toggles[0].closest('[role="tablist"]')).not.toBeNull();
-    expect(toggles[0].closest("[data-dock-group-id]")).toBeNull();
-  });
-
-  it("keeps the toggle in the pane on Linux while the dock is open", () => {
-    setDock(false);
-    const { container } = renderPanes();
-
-    const toggles = container.querySelectorAll(
-      '[data-workspace-control="dock-right"]',
-    );
-    expect(toggles).toHaveLength(1);
-    expect(toggles[0].closest('[role="tablist"]')).not.toBeNull();
-    expect(toggles[0].closest("[data-dock-group-id]")).toBeNull();
-  });
-
-  it("keeps the dock header toggle-free on Linux while it owns the inset", () => {
-    setDock(false);
-    const { container } = render(
-      <DockGroupStrip
-        tabs={[]}
-        groupId="dock-right"
-        onActivateTab={noop}
-        trailing={
-          <>
-            <RightDockControl owner="dock" />
-            <CaptionInset owner="dock" />
-          </>
-        }
-      />,
-    );
-
-    expect(
-      container.querySelectorAll('[data-workspace-control="dock-right"]'),
-    ).toHaveLength(0);
-    expect(container.querySelector("[data-caption-inset]")).not.toBeNull();
-  });
-
-  it("moves the toggle into the dock header on macOS while the dock is open", () => {
-    document.documentElement.setAttribute("data-platform", "macos");
-    setDock(false);
-    const { container } = render(
-      <DockGroupStrip
-        tabs={[]}
-        groupId="dock-right"
-        onActivateTab={noop}
-        trailing={<RightDockControl owner="dock" />}
-      />,
-    );
-    expect(
-      container.querySelectorAll('[data-workspace-control="dock-right"]'),
-    ).toHaveLength(1);
-    document.documentElement.removeAttribute("data-platform");
-  });
-
-  it("orders + before the chevron, the toggle, then the caption inset", () => {
-    setDock(true);
-    render(
-      <TabStrip
-        tabs={[
+      left: {
+        id: "sidedock-left",
+        type: "split",
+        direction: "vertical",
+        collapsed: false,
+        width: 280,
+        children: [
           {
-            id: "tab-1",
-            title: "Note",
-            isActive: true,
-            canClose: true,
+            id: "pane-left",
+            type: "tabs",
+            currentTab: 0,
+            children: [leaf("left-1", "file-explorer", "Files")],
           },
-        ]}
-        onCreateTab={noop}
-        rightSlot={
-          <>
-            <RightDockControl owner="pane" />
-            <CaptionInset owner="pane" />
-          </>
-        }
-      />,
+        ],
+      },
+      right: {
+        id: "sidedock-right",
+        type: "split",
+        direction: "vertical",
+        collapsed: true,
+        width: 320,
+        children: [
+          {
+            id: "pane-right",
+            type: "tabs",
+            currentTab: 0,
+            children: [leaf("right-1", "backlinks", "Backlinks")],
+          },
+        ],
+      },
+      active: "main-1",
+    });
+    const { container, unmount } = render(
+      <div data-basalt-workspace-frame="" />,
     );
+    workspace.attachTo(container.firstElementChild as HTMLElement);
 
-    const plus = screen.getByRole("button", { name: "New tab" });
-    const chevron = screen.getByRole("button", { name: "Show all tabs" });
-    const toggle = screen.getByRole("button", { name: "Toggle right dock" });
-    const inset = document.querySelector("[data-caption-inset]");
-    const FOLLOWING = Node.DOCUMENT_POSITION_FOLLOWING;
-    expect(plus.compareDocumentPosition(chevron) & FOLLOWING).toBe(FOLLOWING);
-    expect(chevron.compareDocumentPosition(toggle) & FOLLOWING).toBe(FOLLOWING);
-    expect(
-      inset && toggle.compareDocumentPosition(inset) & FOLLOWING,
-    ).toBe(FOLLOWING);
-  });
-
-  it("carves the caption gutter out of the drag region in both owner states", () => {
-    // Native hit-testing applies drag/no-drag rects in document order, so the
-    // gutter under the overlay caption buttons must be no-drag (Obsidian's
-    // hidden-titlebar carve-out); as drag it swallows their clicks entirely.
-    const expectNoDragInset = (root: HTMLElement) => {
-      const insets = root.querySelectorAll("[data-caption-inset]");
-      expect(insets).toHaveLength(1);
-      expect(insets[0].classList.contains("basalt-no-drag-region")).toBe(true);
-      expect(insets[0].classList.contains("basalt-drag-region")).toBe(false);
+    const report = workspaceChrome() as {
+      sidedocks: Array<{ side: string | null; collapsed: boolean }>;
+      leaves: Array<{ leafId: string | null; side: string }>;
+      docks: Array<{ side: string | null }>;
     };
 
-    setDock(true);
-    expectNoDragInset(renderPanes().container);
-    cleanup();
-
-    setDock(false);
-    const { container } = render(
-      <DockGroupStrip
-        tabs={[]}
-        groupId="dock-right"
-        onActivateTab={noop}
-        trailing={<CaptionInset owner="dock" />}
-      />,
+    expect(report.sidedocks).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ side: "left", collapsed: false }),
+        expect.objectContaining({ side: "right", collapsed: true }),
+      ]),
     );
-    expectNoDragInset(container);
-  });
+    expect(report.leaves).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ leafId: "main-1", side: "main" }),
+        expect.objectContaining({ leafId: "left-1", side: "left" }),
+        expect.objectContaining({ leafId: "right-1", side: "right" }),
+      ]),
+    );
+    expect(report.docks.map((dock) => dock.side)).toEqual(
+      expect.arrayContaining(["left", "right"]),
+    );
 
-  it("Toggle right dock flips collapsed on click, both ways", () => {
-    setDock(true);
-    render(<RightDockControl owner="pane" />);
-    const toggle = screen.getByRole("button", { name: "Toggle right dock" });
-    fireEvent.click(toggle);
-    expect(useTabsStore.getState().docks.right?.collapsed).toBe(false);
-    fireEvent.click(toggle);
-    expect(useTabsStore.getState().docks.right?.collapsed).toBe(true);
-  });
-
-  it("hides the new-tab button while the pane has no tabs", () => {
-    const { queryByRole } = render(<TabStrip tabs={[]} onCreateTab={noop} />);
-    expect(queryByRole("button", { name: "New tab" })).toBeNull();
-  });
-
-  it("suppresses LeafHeader on folder:// tabs while rendering it on .md tabs", () => {
-    viewRegistry.register({
-      type: "markdown",
-      name: "Markdown",
-      extensions: [".md"],
-      dataMode: "text",
-      canRename: true,
-      canToggleMode: true,
-      component: ({ tab }: ViewProps) => <div data-stub-leaf={tab.path} />,
-    });
-    viewRegistry.register({
-      type: "base",
-      name: "Base",
-      extensions: [".base"],
-      dataMode: "text",
-      component: ({ tab }: ViewProps) => <div data-stub-leaf={tab.path} />,
-    });
-
-    useTabsStore.getState().openTab({
-      path: "notes/alpha.md",
-      title: "alpha",
-      viewType: "markdown",
-    });
-
-    const { container } = render(<Workspace vaultPath="/vault" />);
-
-    expect(container.querySelector('[data-stub-leaf="notes/alpha.md"]')).not.toBeNull();
-    expect(container.querySelector("[data-basalt-leaf-title-row]")).not.toBeNull();
-
-    act(() => {
-      useTabsStore.getState().openTab({
-        path: "folder://projects",
-        title: "projects",
-        viewType: "base",
-      });
-    });
-
-    expect(container.querySelector('[data-stub-leaf="folder://projects"]')).not.toBeNull();
-    expect(container.querySelector("[data-basalt-leaf-title-row]")).toBeNull();
+    workspace.dispose();
+    unmount();
   });
 });

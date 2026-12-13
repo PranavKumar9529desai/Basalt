@@ -3,20 +3,23 @@
  *
  * Consumes boot data from the route loader, manages TTI frame
  * instrumentation and deferred preloads, and mounts either VaultSplash
- * or the keyed `<Workspace />`. Zero store subscriptions.
+ * or the keyed `<WorkspaceHost />` (App hub + imperative workspace).
  */
 
 import { useEffect } from "react";
 import { useLoaderData } from "@tanstack/react-router";
-import { useVaultMutations, VaultSplash, type BootResult } from "../features/vault";
+import {
+  useVaultMutations,
+  VaultSplash,
+  type BootResult,
+} from "../features/vault";
 import { switchVaultOrchestrated } from "../shared/session";
 import { runBootContributions } from "./contributions";
 import { scheduleDeferredPreloads } from "./deferred";
 import { forceLayoutFlush, ttiMark, writeTtiReport } from "./tti";
 import { VaultTransitionOverlay } from "./VaultTransitionOverlay";
 import { WindowControls } from "./WindowControls";
-import { Workspace } from "./Workspace";
-import "./registrations";
+import { WorkspaceHost } from "./WorkspaceHost";
 
 export interface AppShellProps {
   boot?: BootResult;
@@ -110,7 +113,11 @@ export function AppShell({ boot: propBoot }: AppShellProps = {}) {
 
   return (
     <>
-      <Workspace key={boot.vault_path} vaultPath={boot.vault_path} />
+      <WorkspaceHost
+        key={boot.vault_path}
+        vaultPath={boot.vault_path}
+        bootWorkspace={boot.workspace}
+      />
       <VaultTransitionOverlay />
     </>
   );

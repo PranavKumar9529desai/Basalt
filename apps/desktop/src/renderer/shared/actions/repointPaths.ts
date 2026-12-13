@@ -1,10 +1,20 @@
-import { basename, folderPathFromUri, folderUriFor, isFolderUri, joinPath, label, segmentsOf } from "@workspace/utils";
+import {
+  basename,
+  folderPathFromUri,
+  folderUriFor,
+  isFolderUri,
+  joinPath,
+  label,
+  segmentsOf,
+} from "@workspace/utils";
 import { editorControllerRegistry } from "../../features/editor";
 import {
   useTabsStore,
   type TabModel,
   type TabsState,
 } from "../../features/tabs";
+import { getAppRuntime } from "./appRuntimeRef";
+import { repointLeafPaths } from "./workspaceLeaves";
 
 export interface PathMove {
   from: string;
@@ -22,7 +32,8 @@ function movedPath(path: string, moves: PathMove[]): string | undefined {
   for (const { from, to } of moves) {
     const source = segmentsOf(from);
     if (source.length === 0 || source.length > segments.length) continue;
-    if (!source.every((segment, index) => segments[index] === segment)) continue;
+    if (!source.every((segment, index) => segments[index] === segment))
+      continue;
     const suffix = segments.slice(source.length).join("/");
     return suffix ? joinPath(to, suffix) : joinPath(to, basename(from));
   }
@@ -75,6 +86,8 @@ export async function repointPaths(
   await editorControllerRegistry.flushAllDirty();
   const moves = await applyMove();
   editorControllerRegistry.rekeyPaths(moves);
+  const runtime = getAppRuntime();
+  if (runtime) repointLeafPaths(runtime.workspace, moves);
   applyPathMoves(moves);
   await refreshTree();
 }

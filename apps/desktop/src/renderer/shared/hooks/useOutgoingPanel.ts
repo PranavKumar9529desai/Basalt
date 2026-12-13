@@ -14,7 +14,7 @@ import { pathWithoutExt } from "@workspace/ui";
 import { useDeferredValue, useEffect, useRef, useState } from "react";
 import { useActiveNote } from "./useActiveNote";
 import { useOutgoingLinksStore } from "../stores/outgoingLinksStore";
-import { useDockTabContext, useTabsStore } from "../../features/tabs";
+import type { PanelLeafLike } from "./useBacklinkPanel";
 import type {
   OutgoingLinkEntry,
   OutgoingUnlinkedMatch,
@@ -60,26 +60,14 @@ export interface OutgoingPanel {
   onLinkMatch: (match: OutgoingUnlinkedMatch, file: string) => Promise<boolean>;
 }
 
-export function useOutgoingPanel(): OutgoingPanel {
+export function useOutgoingPanel(leaf?: PanelLeafLike | null): OutgoingPanel {
   const byPath = useOutgoingLinksStore((s) => s.byPath);
   const pending = useOutgoingLinksStore((s) => s.pending);
   const failed = useOutgoingLinksStore((s) => s.failed);
   const ensure = useOutgoingLinksStore((s) => s.ensure);
   const revision = useOutgoingLinksStore((s) => s.revision);
-  const dockTab = useDockTabContext();
-  const pinned = dockTab?.pinned ?? false;
-
-  const side = dockTab?.side ?? "right";
-  const isDockOpen = useTabsStore((s) =>
-    Boolean(s.docks[side] && !s.docks[side]!.collapsed),
-  );
-  const isTabActive = useTabsStore((s) => {
-    const dock = s.docks[side];
-    if (!dock || !dockTab?.groupId) return true;
-    const group = dock.groups.find((g) => g.id === dockTab.groupId);
-    return group ? group.activeTabId === dockTab.tabId : true;
-  });
-  const isVisible = isDockOpen && isTabActive;
+  const pinned = leaf?.pinned ?? false;
+  const isVisible = leaf ? leaf.isVisible() : true;
   const activeNote = useActiveNote(isVisible);
 
   const livePath = useDeferredValue(activeNote?.path ?? null);

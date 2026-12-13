@@ -1,6 +1,9 @@
 import { useCallback } from "react";
 import { BacklinksView as BacklinksList } from "../../features/vault";
-import { useBacklinkPanel } from "../../shared";
+import {
+  useBacklinkPanel,
+  type PanelLeafLike,
+} from "../../shared/hooks/useBacklinkPanel";
 import { openNote } from "../../shared/actions/workspaceActions";
 
 /**
@@ -10,8 +13,8 @@ import { openNote } from "../../shared/actions/workspaceActions";
  * linked/unlinked queries) lives in `shared/useBacklinkPanel`, so this file
  * never touches the tabs or vault features directly.
  */
-export function BacklinksView() {
-  const panel = useBacklinkPanel();
+export function BacklinksView({ leaf }: { leaf?: PanelLeafLike | null } = {}) {
+  const panel = useBacklinkPanel(leaf);
   const handleOpenNote = useCallback(
     (path: string, line?: number) =>
       line === undefined ? openNote(path) : openNote(path, line),

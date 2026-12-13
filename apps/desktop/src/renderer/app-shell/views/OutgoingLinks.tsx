@@ -5,6 +5,7 @@ import {
   type OutgoingUnlinkedMatch,
 } from "../../features/vault";
 import { useOutgoingPanel } from "../../shared";
+import type { PanelLeafLike } from "../../shared/hooks/useBacklinkPanel";
 import {
   createNoteFromQuery,
   openNote,
@@ -17,8 +18,10 @@ import {
  * per-target resolution and the unlinked-mention scan) lives in
  * `shared/useOutgoingPanel`, so this file stays a thin renderer.
  */
-export function OutgoingLinksView() {
-  const panel = useOutgoingPanel();
+export function OutgoingLinksView({
+  leaf,
+}: { leaf?: PanelLeafLike | null } = {}) {
+  const panel = useOutgoingPanel(leaf);
   const handleOpenLink = useCallback(
     async (entry: OutgoingLinkEntry): Promise<boolean> => {
       if (entry.resolvedPath) {

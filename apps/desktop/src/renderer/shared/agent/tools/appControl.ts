@@ -2,7 +2,10 @@
  * App-control tools: `search_modal`, `quick_switcher`, `command_palette`, `command_execute`, and `ui_state`.
  */
 import { commandService } from "@workspace/commands";
-import { useCommandPaletteStore, useLightboxStore } from "../../../features/editor";
+import {
+  useCommandPaletteStore,
+  useLightboxStore,
+} from "../../../features/editor";
 import { useExportStore } from "../../../features/export";
 import { useSearchStore } from "../../../features/search";
 import {
@@ -13,6 +16,8 @@ import { useTabsStore } from "../../../features/tabs";
 import { useTaskModalStore } from "../../../features/tasks";
 import { useTemplatePickerStore } from "../../../features/templates";
 import { useVaultModalStore } from "../../../features/vault";
+import { getAppRuntime } from "../../actions/appRuntimeRef";
+import { sidedockOfLeaf } from "../../actions/workspaceLeaves";
 
 export async function searchModal(args: {
   open?: boolean;
@@ -31,7 +36,10 @@ export async function searchModal(args: {
     } else if (!store.isSearchOpen) {
       store.openSearch();
     }
-    if (typeof args.selectedIndex === "number" && Number.isFinite(args.selectedIndex)) {
+    if (
+      typeof args.selectedIndex === "number" &&
+      Number.isFinite(args.selectedIndex)
+    ) {
       const results = useSearchStore.getState().searchResults;
       const totalRows = results.reduce((acc, f) => acc + f.matches.length, 0);
       const target =
@@ -121,7 +129,28 @@ export function commandExecute(args: {
 
 function dockSnapshot(
   dock: ReturnType<typeof useTabsStore.getState>["docks"]["left"],
+  side: "left" | "right",
 ) {
+  const runtime = getAppRuntime();
+  if (runtime) {
+    const sidedock =
+      side === "left"
+        ? runtime.workspace.leftSplit
+        : runtime.workspace.rightSplit;
+    const active = runtime.workspace.activeLeaf;
+    const activeView =
+      active && sidedockOfLeaf(active) === sidedock
+        ? active.viewType
+        : (runtime.workspace
+            .getAllLeaves()
+            .find((leaf) => sidedockOfLeaf(leaf) === sidedock)?.viewType ??
+          null);
+    return {
+      open: !sidedock.collapsed,
+      width: sidedock.width,
+      activeView,
+    };
+  }
   const activeTabId = dock?.groups[0]?.activeTabId;
   const activeView =
     activeTabId && dock?.tabs[activeTabId]
@@ -187,8 +216,8 @@ export function uiState(): unknown {
       path: vaultModal.recoveryPath,
     },
     docks: {
-      left: dockSnapshot(docks.left),
-      right: dockSnapshot(docks.right),
+      left: dockSnapshot(docks.left, "left"),
+      right: dockSnapshot(docks.right, "right"),
     },
     contextMenuOpen: document.querySelector('[role="menu"]') !== null,
     openDialogCount: document.querySelectorAll('[role="dialog"]').length,

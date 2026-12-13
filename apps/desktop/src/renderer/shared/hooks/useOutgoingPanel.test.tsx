@@ -8,20 +8,15 @@ import type {
   OutgoingLinkEntry,
   OutgoingUnlinkedMatch,
 } from "../../features/vault";
-import type { DockTabContextValue } from "../../features/tabs";
 
 const {
   activeNoteRef,
-  dockTabRef,
-  dockState,
   outgoingState,
   ensureMock,
   linkMentionMock,
   controllerRef,
 } = vi.hoisted(() => ({
   activeNoteRef: { current: null as { path: string; name: string } | null },
-  dockTabRef: { current: null as DockTabContextValue | null },
-  dockState: { collapsed: false, activeTabId: "dock-right:outgoing-links" },
   outgoingState: { byPath: {} as Record<string, OutgoingLinkEntry[]> },
   ensureMock: vi.fn().mockResolvedValue(undefined),
   linkMentionMock: vi.fn().mockResolvedValue(true),
@@ -49,19 +44,6 @@ vi.mock("../stores/outgoingLinksStore", () => ({
       pending: {},
       failed: {},
       ensure: ensureMock,
-    }),
-}));
-
-vi.mock("../../features/tabs", () => ({
-  useDockTabContext: () => dockTabRef.current,
-  useTabsStore: (selector: (s: unknown) => unknown) =>
-    selector({
-      docks: {
-        right: {
-          collapsed: dockState.collapsed,
-          groups: [{ id: "dock-right", activeTabId: dockState.activeTabId }],
-        },
-      },
     }),
 }));
 
@@ -108,16 +90,12 @@ function links(targets: string[]): OutgoingLinkEntry[] {
   }));
 }
 
-function tabContext(pinned: boolean): DockTabContextValue {
-  return {
-    side: "right",
-    groupId: "dock-right",
-    tabId: "dock-right:outgoing-links",
-    viewType: "outgoing-links",
-    pinned,
-    setPinned: vi.fn(),
-  };
-}
+const fakeLeaf = {
+  pinned: false,
+  visible: true,
+  isVisible: () => fakeLeaf.visible,
+  isInSidedock: () => true,
+};
 
 vi.mock("./useActiveNote", () => ({
   useActiveNote: () => activeNoteRef.current,
@@ -142,9 +120,8 @@ const match: OutgoingUnlinkedMatch = {
 
 describe("useOutgoingPanel", () => {
   beforeEach(() => {
-    dockTabRef.current = tabContext(false);
-    dockState.collapsed = false;
-    dockState.activeTabId = "dock-right:outgoing-links";
+    fakeLeaf.pinned = false;
+    fakeLeaf.visible = true;
     outgoingState.byPath = {};
     ensureMock.mockClear();
     hostCall.mockReset();
@@ -163,7 +140,7 @@ describe("useOutgoingPanel", () => {
   it("tracks the active note live while unpinned", async () => {
     setNote("A.md");
     setOutgoing({ "A.md": links(["a1"]) });
-    const { result, rerender } = renderHook(() => useOutgoingPanel());
+    const { result, rerender } = renderHook(() => useOutgoingPanel(fakeLeaf));
     await waitFor(() => expect(result.current.links).toEqual(links(["a1"])));
 
     setNote("B.md");
@@ -175,10 +152,10 @@ describe("useOutgoingPanel", () => {
   it("freezes on the note active at pin time and stops following", async () => {
     setNote("B.md");
     setOutgoing({ "B.md": links(["b1"]) });
-    const { result, rerender } = renderHook(() => useOutgoingPanel());
+    const { result, rerender } = renderHook(() => useOutgoingPanel(fakeLeaf));
     await waitFor(() => expect(result.current.links).toEqual(links(["b1"])));
 
-    dockTabRef.current = tabContext(true);
+    fakeLeaf.pinned = true;
     rerender();
     await waitFor(() => expect(result.current.targetPath).toBe("B.md"));
 
@@ -189,12 +166,12 @@ describe("useOutgoingPanel", () => {
   });
 
   it("does not ensure links while the dock is collapsed", async () => {
-    dockState.collapsed = true;
+    fakeLeaf.visible = false;
     setNote("A.md");
-    const { rerender } = renderHook(() => useOutgoingPanel());
+    const { rerender } = renderHook(() => useOutgoingPanel(fakeLeaf));
     expect(ensureMock).not.toHaveBeenCalled();
 
-    dockState.collapsed = false;
+    fakeLeaf.visible = true;
     rerender();
     await waitFor(() => expect(ensureMock).toHaveBeenCalledWith("A.md"));
   });
@@ -202,7 +179,7 @@ describe("useOutgoingPanel", () => {
   it("fetches unlinked mentions only once the accordion is expanded", async () => {
     setNote("A.md");
     setOutgoing({ "A.md": links([]) });
-    const { result } = renderHook(() => useOutgoingPanel());
+    const { result } = renderHook(() => useOutgoingPanel(fakeLeaf));
     expect(result.current.unlinkedExpanded).toBe(false);
     expect(hostCall).not.toHaveBeenCalled();
 
@@ -220,7 +197,7 @@ describe("useOutgoingPanel", () => {
   it("links a mention in the active note and drops the row", async () => {
     setNote("A.md");
     setOutgoing({ "A.md": links([]) });
-    const { result } = renderHook(() => useOutgoingPanel());
+    const { result } = renderHook(() => useOutgoingPanel(fakeLeaf));
 
     act(() => result.current.toggleUnlinked());
     await waitFor(() =>
