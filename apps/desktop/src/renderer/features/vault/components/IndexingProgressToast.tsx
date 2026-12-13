@@ -1,13 +1,18 @@
 import { IndexingToast } from "@workspace/ui/components/indexing-toast";
-import { useIndexingProgress } from "../hooks/useIndexingProgress";
+import {
+  useIndexingProgress,
+  type IndexingEventsLike,
+} from "../hooks/useIndexingProgress";
 
 /**
  * Connected toast component that wires the vault indexing event stream
  * into the dumb UI IndexingToast component.
  */
-export function IndexingProgressToast() {
+export function IndexingProgressToast({
+  events,
+}: { events?: IndexingEventsLike | null } = {}) {
   const { isIndexing, isComplete, total, indexed, percentage, dismiss } =
-    useIndexingProgress();
+    useIndexingProgress(events);
 
   if (!isIndexing && !isComplete) {
     return null;

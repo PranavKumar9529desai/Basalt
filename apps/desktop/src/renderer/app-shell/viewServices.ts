@@ -47,11 +47,7 @@ async function loadNoteToPickerCandidate() {
 }
 import { getSetting, setSetting, useSettingsStore } from "../features/settings";
 import { editTaskRow, toggleTaskRow } from "../features/tasks";
-import {
-  refreshVaultTree,
-  useIndexingStore,
-  useVaultTreeStore,
-} from "../features/vault";
+import { refreshVaultTree, useVaultTreeStore } from "../features/vault";
 import { openInSystem } from "../shared/actions/openEntry";
 import {
   findLinkTarget,
@@ -154,6 +150,33 @@ export function createViewServices(
   const { app, workspace, vaultPath } = options;
   const pendingFileViewStates = new Map<string, unknown>();
 
+  // Indexing gate off the hub stream (ADR-0139): active from the first
+  // incomplete progress event until completion (indexing-complete or 100%
+  // progress) or a vault reset. `isIndexing` settles exactly once per run.
+  let indexing = false;
+  const indexingSettledListeners = new Set<() => void>();
+  const markIndexing = (active: boolean): void => {
+    const settled = indexing && !active;
+    indexing = active;
+    if (!settled) return;
+    for (const listener of indexingSettledListeners) {
+      try {
+        listener();
+      } catch (err) {
+        console.error("[viewServices] indexing-settled listener failed:", err);
+      }
+    }
+  };
+  app.events?.on("vault:indexing-progress", (payload) => {
+    if (payload.total > 0) {
+      markIndexing(
+        !(payload.indexed >= payload.total || payload.percentage >= 100),
+      );
+    }
+  });
+  app.events?.on("vault:indexing-complete", () => markIndexing(false));
+  app.events?.on("vault:reset", () => markIndexing(false));
+
   const leafById = (tabId: string): WorkspaceLeaf | null =>
     workspace.getLeafById(tabId);
 
@@ -186,16 +209,18 @@ export function createViewServices(
       });
     },
     isActiveEditorPane,
-    isIndexing: () => useIndexingStore.getState().isIndexing,
+    isIndexing: () => indexing,
     isMermaidTrusted: () => getSetting("mermaidVaultTrust"),
     trustMermaidVault: () => {
       setSetting("mermaidVaultTrust", true);
     },
     refreshVaultTree: () => refreshVaultTree(),
-    onIndexingSettled: (cb) =>
-      useIndexingStore.subscribe((state, prev) => {
-        if (prev.isIndexing && !state.isIndexing) cb();
-      }),
+    onIndexingSettled: (cb) => {
+      indexingSettledListeners.add(cb);
+      return () => {
+        indexingSettledListeners.delete(cb);
+      };
+    },
     getOpenTabIds: () => new Set(workspace.getAllLeaves().map((l) => l.id)),
     getOpenTabPaths: () =>
       new Set(

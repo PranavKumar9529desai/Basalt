@@ -8,7 +8,7 @@ vi.mock("@workspace/platform", async (importOriginal) => {
 });
 
 import { useVaultTreeStore, type FlatTreeNode } from "../features/vault";
-import type { App } from "../shared/app";
+import { EventBus, type App } from "../shared/app";
 import type { Workspace } from "../features/workspace";
 import { clearAssetUrlCache, createViewServices } from "./viewServices";
 
@@ -160,5 +160,76 @@ describe("viewServices - resolveAsset", () => {
     expect(
       makeServices("/home/user/vault").resolveAsset?.("/etc/shadow.png"),
     ).toBeNull();
+  });
+});
+
+describe("viewServices - indexing gate", () => {
+  function makeIndexingServices() {
+    const events = new EventBus();
+    const services = createViewServices({
+      app: { events } as unknown as App,
+      workspace: {} as Workspace,
+      vaultPath: "/vault",
+    }).services;
+    return { events, services };
+  }
+
+  it("tracks indexing progress and fires settled once on completion", () => {
+    const { events, services } = makeIndexingServices();
+    const settled = vi.fn();
+    const off = services.onIndexingSettled?.(settled);
+
+    expect(services.isIndexing?.()).toBe(false);
+
+    events.emit("vault:indexing-progress", {
+      total: 100,
+      indexed: 40,
+      percentage: 40,
+      phase: "indexing",
+    });
+    expect(services.isIndexing?.()).toBe(true);
+    expect(settled).not.toHaveBeenCalled();
+
+    events.emit("vault:indexing-complete", { total: 100, duration_ms: 900 });
+    expect(services.isIndexing?.()).toBe(false);
+    expect(settled).toHaveBeenCalledTimes(1);
+
+    // A second completion without a new run does not re-fire.
+    events.emit("vault:indexing-complete", { total: 100, duration_ms: 900 });
+    expect(settled).toHaveBeenCalledTimes(1);
+
+    off?.();
+  });
+
+  it("settles on 100% progress and on vault reset", () => {
+    const { events, services } = makeIndexingServices();
+    const settled = vi.fn();
+    services.onIndexingSettled?.(settled);
+
+    events.emit("vault:indexing-progress", {
+      total: 10,
+      indexed: 5,
+      percentage: 50,
+      phase: "indexing",
+    });
+    events.emit("vault:indexing-progress", {
+      total: 10,
+      indexed: 10,
+      percentage: 100,
+      phase: "complete",
+    });
+    expect(services.isIndexing?.()).toBe(false);
+    expect(settled).toHaveBeenCalledTimes(1);
+
+    events.emit("vault:indexing-progress", {
+      total: 10,
+      indexed: 5,
+      percentage: 50,
+      phase: "indexing",
+    });
+    expect(services.isIndexing?.()).toBe(true);
+    events.emit("vault:reset", { epoch: 2, generation: null, reason: "stage" });
+    expect(services.isIndexing?.()).toBe(false);
+    expect(settled).toHaveBeenCalledTimes(2);
   });
 });

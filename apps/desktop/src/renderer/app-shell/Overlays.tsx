@@ -25,9 +25,10 @@ import {
 import { usePluginsStore } from "../features/plugins/store";
 import {
   IndexingProgressToast,
-  useIndexingStore,
+  useIndexingProgress,
   useVaultExplorerStore,
   useVaultModalStore,
+  type IndexingEventsLike,
 } from "../features/vault";
 import { ObsidianImportPrompt } from "../features/onboarding";
 import { mergeSettings, useSetting } from "../features/settings";
@@ -143,6 +144,7 @@ interface OverlaysProps {
   previewDeps: PreviewDeps;
   taskModal: TaskModalProps;
   vaultPath?: string;
+  app?: { events: IndexingEventsLike } | null;
 }
 
 export function Overlays({
@@ -151,6 +153,7 @@ export function Overlays({
   previewDeps,
   taskModal,
   vaultPath,
+  app,
 }: OverlaysProps) {
   const isSearchOpen = useSearchStore((s) => s.isSearchOpen);
   const isSwitcherOpen = useSearchStore((s) => s.isSwitcherOpen);
@@ -207,9 +210,9 @@ export function Overlays({
   );
   const pendingDeletePaths = useVaultExplorerStore((s) => s.pendingDeletePaths);
   const pendingDeleteName = useVaultExplorerStore((s) => s.pendingDeleteName);
-  const indexingSettled = useIndexingStore(
-    (state) => !state.isIndexing || state.isComplete,
-  );
+  const indexingProgress = useIndexingProgress(app?.events);
+  const indexingSettled =
+    !indexingProgress.isIndexing || indexingProgress.isComplete;
   const isFileRecoveryOpen = useVaultModalStore((s) => s.isRecoveryOpen);
   const fileRecoveryPath = useVaultModalStore((s) => s.recoveryPath);
   const closeFileRecovery = useCallback((open: boolean) => {
@@ -302,7 +305,7 @@ export function Overlays({
         {hasPluginPrompt && <PluginPromptDialog />}
       </Suspense>
 
-      <IndexingProgressToast />
+      <IndexingProgressToast events={app?.events} />
       {recoveredPath && (
         <RecoveryToast
           fileName={basename(recoveredPath)}

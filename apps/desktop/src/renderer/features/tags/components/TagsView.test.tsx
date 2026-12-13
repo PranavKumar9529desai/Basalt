@@ -69,11 +69,6 @@ const fakeApp: TagCountsAppLike = {
   events: { on: () => () => {} },
 } as unknown as TagCountsAppLike;
 
-vi.mock("../../vault", () => ({
-  useIndexingStore: (selector: (state: { isIndexing: boolean }) => unknown) =>
-    selector({ isIndexing: false }),
-}));
-
 // @tanstack/react-virtual measures the scroll element via offsetHeight /
 // offsetWidth, which are 0 in jsdom. Force a non-zero viewport so the rows
 // are actually rendered and assertable.

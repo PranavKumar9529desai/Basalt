@@ -1,11 +1,16 @@
 import { collectNoteOutline } from "@workspace/editor";
 import { getPinnedCommands } from "@workspace/commands";
-import { viewStateRegistry } from "@workspace/views";
+import { bumpVaultRevision, viewStateRegistry } from "@workspace/views";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining frontmatter module only; the editor barrel would pull the full leaf graph into the boot runtime
 import { parseFrontmatterSync } from "../features/editor/lib/frontmatter-wasm";
 import { useRecentsStore } from "../features/workspace";
 import { useTemplateRecentsStore } from "../features/templates";
-import { useVaultTreeStore } from "../features/vault";
+import { useSettingsStore } from "../features/settings";
+import {
+  refreshVaultTree,
+  useVaultTreeStore,
+  type FileSortOrder,
+} from "../features/vault";
 import { Workspace, type WorkspaceLeaf } from "../features/workspace";
 import {
   installPickerServices,
@@ -41,8 +46,6 @@ import { flushBeforeQuit } from "../shared/actions/quitFlush";
 import { startEditorContextSync } from "../shared/actions/activeEditor";
 import { pruneLeavesMissingFromTree } from "../shared/actions/workspaceLeaves";
 import { trackClosedLeaves } from "../shared/actions/closedLeaves";
-import { registerVaultOwners } from "../shared/events";
-import { useIndexingStore } from "../features/vault";
 import { registerAppViews } from "./appViews";
 import { createViewServices, type ViewServicesBundle } from "./viewServices";
 import "./registrations";
@@ -254,13 +257,33 @@ export function createAppRuntime(
   installViewServices(viewServices.services);
   installPickerServices(viewServices.pickerServices);
 
-  // Remaining vault-change owners (tree/indexing/graph) ride the hub
-  // ingress events; link/tag/asset views pull on the visible-view cycle.
-  const unregisterVaultOwners = registerVaultOwners(app.events);
-  const unregisterIndexingProgress = app.events.on(
-    "vault:indexing-progress",
-    (payload) => useIndexingStore.getState().setProgress(payload),
-  );
+  // Vault-change owners ride the hub ingress events (ADR-0139): the tree
+  // projection patches/resets/revalidates here, the graph revision bumps on
+  // every invalidation, and mtime/ctime sorts re-sort once indexing lands.
+  // Link/tag/asset views pull on the visible-view cycle instead.
+  const bumpGraphRevision = () => bumpVaultRevision();
+  const refreshTreeAndGraph = () => {
+    void refreshVaultTree();
+    bumpVaultRevision();
+  };
+  const resortTreeOnComplete = () => {
+    const sortOrder = (useSettingsStore.getState().values.fileSortOrder ??
+      "name-asc") as FileSortOrder;
+    if (sortOrder.startsWith("mtime-") || sortOrder.startsWith("ctime-")) {
+      void refreshVaultTree({ sortOrder, sortOnly: true });
+    }
+  };
+  const vaultChangeOffs = [
+    app.events.on("vault:changed", (batch) =>
+      useVaultTreeStore.getState().applyVaultChanges(batch),
+    ),
+    app.events.on("vault:changed", bumpGraphRevision),
+    app.events.on("vault:reset", () => useVaultTreeStore.getState().reset()),
+    app.events.on("vault:reset", bumpGraphRevision),
+    app.events.on("vault:revalidated", refreshTreeAndGraph),
+    app.events.on("vault:indexing-complete", refreshTreeAndGraph),
+    app.events.on("vault:indexing-complete", resortTreeOnComplete),
+  ];
   const closeListen = transport.listen<void>("app://request-close", () => {
     void flushBeforeQuit();
   });
@@ -301,8 +324,7 @@ export function createAppRuntime(
         window.removeEventListener("beforeunload", flushOnPageExit);
         window.removeEventListener("pagehide", flushOnPageExit);
       }
-      unregisterVaultOwners();
-      unregisterIndexingProgress();
+      for (const off of vaultChangeOffs) off();
       void closeListen.then((off) => off()).catch(() => {});
       stopEditorContextSync?.();
       drag.dispose();

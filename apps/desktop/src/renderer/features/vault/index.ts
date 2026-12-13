@@ -5,12 +5,15 @@ export { VaultSplash } from "./components/VaultSplash";
 
 export { IndexingProgressToast } from "./components/IndexingProgressToast";
 
-export { 
+export {
   setActiveVaultSortOrder,
   useVaultModalStore,
-  useIndexingStore,
   useVaultTreeStore,
 } from "./store";
+export {
+  useIndexingProgress,
+  type IndexingEventsLike,
+} from "./hooks/useIndexingProgress";
 export { useVaultExplorerStore } from "./store/explorer";
 
 

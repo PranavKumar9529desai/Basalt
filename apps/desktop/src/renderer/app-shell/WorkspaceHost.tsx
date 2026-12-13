@@ -119,6 +119,7 @@ export function WorkspaceHost({
           getActivePath: () => getActiveNote()?.path ?? null,
         }}
         vaultPath={vaultPath}
+        app={runtime.app}
       />
       <StatusBar />
     </div>

@@ -10,12 +10,10 @@ import { setTaskContext } from "../../features/tasks";
 import {
   refreshVaultTree,
   setActiveVaultSortOrder,
-  useIndexingStore,
   type FileSortOrder,
 } from "../../features/vault";
 import { getAppRuntime } from "../actions/appRuntimeRef";
 import { getActiveNote } from "../hooks/useActiveNote";
-import { useSessionStore } from "./sessionStore";
 import { registerShellCommands } from "./shellCommands";
 import { startPluginBridge } from "./pluginBridge";
 import { startPluginExtensionSync } from "./pluginExtensionSync";
@@ -117,26 +115,15 @@ function startSessionRuntime(boot: BootResult): void {
     (useSettingsStore.getState().values.fileSortOrder ??
       "name-asc") as FileSortOrder,
   );
-  let wasComplete = useIndexingStore.getState().isComplete;
-  store.add({
-    dispose: useIndexingStore.subscribe((s) => {
-      if (s.isComplete === wasComplete) return;
-      wasComplete = s.isComplete;
-      if (!s.isComplete) return;
-      const sortOrder = (useSettingsStore.getState().values.fileSortOrder ??
-        "name-asc") as FileSortOrder;
-      if (sortOrder.startsWith("mtime-") || sortOrder.startsWith("ctime-")) {
-        void refreshVaultTree({ sortOrder, sortOnly: true });
-      }
-    }),
-  });
+  // The indexing-complete re-sort rides `app.events` in the app runtime
+  // (see `app-shell/appRuntime.ts`); the active vault path reads from the
+  // boot result's `vault_path` / the runtime's `vaultPath`.
 }
 
 export function bootstrapSession(boot: BootResult): void {
   // Always tear down any prior runtime first (covers createNewVault, reindexVault, etc.).
   disposeSessionRuntime();
   clearMermaidCache();
-  useSessionStore.getState().setVaultPath(boot.vault_path ?? null);
 
   // 1. Settings state (theme, font, user prefs)
   hydrateStep("settings", () => {

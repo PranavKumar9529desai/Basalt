@@ -3,12 +3,7 @@ import { subscribeWithSelector } from "zustand/middleware";
 import { RunOnceScheduler, segmentsOf } from "@workspace/utils";
 import { VaultTreeIndex } from "../lib/treeIndex";
 import { filterVisibleTreeNodes } from "../lib/visibleNodes";
-import type {
-  FileSortOrder,
-  FlatTreeNode,
-  IndexingCompletePayload,
-  IndexingProgressPayload,
-} from "../types";
+import type { FileSortOrder, FlatTreeNode } from "../types";
 
 /**
  * The batch fields the tree reads. Structurally compatible with the shared
@@ -39,78 +34,6 @@ export const useVaultModalStore = create<VaultModalState>()((set) => ({
   openRecovery: (path = null) =>
     set({ isRecoveryOpen: true, recoveryPath: path }),
   closeRecovery: () => set({ isRecoveryOpen: false, recoveryPath: null }),
-}));
-
-export interface IndexingState {
-  isIndexing: boolean;
-  isComplete: boolean;
-  total: number;
-  indexed: number;
-  percentage: number;
-  setProgress: (payload: IndexingProgressPayload) => void;
-  setComplete: (payload: IndexingCompletePayload) => void;
-  dismiss: () => void;
-  reset: () => void;
-}
-
-const dismissScheduler = new RunOnceScheduler(() => {
-  useIndexingStore.setState({ isIndexing: false, isComplete: false });
-}, 1500);
-
-export const useIndexingStore = create<IndexingState>((set, get) => ({
-  isIndexing: false,
-  isComplete: false,
-  total: 0,
-  indexed: 0,
-  percentage: 0,
-  setProgress: (p) => {
-    if (p.total > 0) {
-      const isComplete = p.indexed >= p.total || p.percentage >= 100;
-      if (isComplete) {
-        dismissScheduler.schedule();
-      } else {
-        dismissScheduler.cancel();
-      }
-      set({
-        isIndexing: true,
-        isComplete,
-        total: p.total,
-        indexed: p.indexed,
-        percentage: p.percentage,
-      });
-    }
-  },
-  setComplete: (payload) => {
-    const { total } = get();
-    dismissScheduler.schedule();
-    set({
-      // The index is usable the moment completion lands — `isIndexing` is the
-      // gate every data-backed block widget reads before fetching. Keep the
-      // toast up (`isComplete`) for its dismissal window, but never keep the
-      // gate closed for it.
-      isIndexing: false,
-      isComplete: true,
-      percentage: 100,
-      total: payload.total > 0 ? payload.total : total,
-      indexed: payload.total > 0 ? payload.total : total,
-    });
-  },
-
-  dismiss: () => {
-    dismissScheduler.cancel();
-    set({ isIndexing: false, isComplete: false });
-  },
-
-  reset: () => {
-    dismissScheduler.cancel();
-    set({
-      isIndexing: false,
-      isComplete: false,
-      total: 0,
-      indexed: 0,
-      percentage: 0,
-    });
-  },
 }));
 
 export interface VaultTreeState {

@@ -7,7 +7,7 @@ import type {
 } from "../app/types";
 
 /** Structural slice of `app.events` the pull subscription needs. Per-topic
- *  overloads mirror `EventBus.on` instantiation (see `vaultOwners`). */
+ *  overloads mirror `EventBus.on` instantiation. */
 export interface VaultQueryEventsLike {
   on(
     topic: "vault:changed",
