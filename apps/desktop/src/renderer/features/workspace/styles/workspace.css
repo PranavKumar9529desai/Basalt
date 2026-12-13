@@ -1,0 +1,440 @@
+/*
+ * Imperative workspace chrome (ADR-0139). The shell owns geometry in DOM
+ * styles; this sheet only paints it. Root vs. sidedock presentation is pure
+ * descendant scoping: `.mod-root` panes get full tab titles and headers,
+ * `.mod-sidedock` panes get icon-only tabs, no view header, compact spacing.
+ * Colours and type come from `--sat-*` tokens and `sat-type-*` roles only.
+ */
+
+.workspace-layout {
+  display: flex;
+  flex-direction: row;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  background-color: var(--sat-surface-0);
+  color: var(--sat-text-primary);
+}
+
+.workspace-ribbon.mod-left {
+  flex: 0 0 var(--sat-chrome-ribbon-width);
+  width: var(--sat-chrome-ribbon-width);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sat-spacing-xs);
+  padding-block: var(--sat-spacing-xs);
+  background-color: var(--sat-surface-1);
+  border-inline-end: 1px solid var(--sat-layout-border-light);
+}
+
+.workspace-ribbon-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: var(--sat-chrome-tab-height);
+  border: 0;
+  border-radius: var(--sat-radius-sm);
+  background-color: transparent;
+  color: var(--sat-text-muted);
+  cursor: pointer;
+}
+
+.workspace-ribbon-button:hover {
+  background-color: var(--sat-surface-2);
+  color: var(--sat-text-primary);
+}
+
+.workspace-ribbon-button.mod-active {
+  background-color: var(--sat-surface-3);
+  color: var(--sat-accent-primary);
+}
+
+.workspace-ribbon-button:focus-visible {
+  outline: var(--sat-focus-width) solid var(--sat-control-focus-ring);
+  outline-offset: 1px;
+}
+
+.workspace-split {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+.workspace-split.mod-horizontal {
+  flex-direction: row;
+}
+
+.workspace-split.mod-vertical {
+  flex-direction: column;
+}
+
+.workspace-split > * {
+  min-width: 0;
+  min-height: 0;
+}
+
+.workspace-split.mod-root {
+  flex: 1 1 auto;
+}
+
+.workspace-split.mod-sidedock {
+  background-color: var(--sat-surface-1);
+  overflow: hidden;
+  transition:
+    flex-basis var(--sat-motion-fast) var(--sat-motion-ease-out),
+    width var(--sat-motion-fast) var(--sat-motion-ease-out);
+}
+
+.workspace-split.mod-sidedock.mod-left-split {
+  border-inline-end: 1px solid var(--sat-layout-border-light);
+}
+
+.workspace-split.mod-sidedock.mod-right-split {
+  border-inline-start: 1px solid var(--sat-layout-border-light);
+}
+
+.workspace-leaf-resize-handle {
+  flex: 0 0 4px;
+  width: 4px;
+  align-self: stretch;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background-color: var(--sat-sash-idle);
+  touch-action: none;
+  cursor: col-resize;
+}
+
+.workspace-split.mod-vertical > .workspace-leaf-resize-handle {
+  width: auto;
+  height: 4px;
+  flex-basis: 4px;
+  cursor: row-resize;
+}
+
+.workspace-leaf-resize-handle:hover {
+  background-color: var(--sat-sash-hover);
+}
+
+.workspace-leaf-resize-handle:active {
+  background-color: var(--sat-sash-active);
+}
+
+.workspace-leaf-resize-handle:focus-visible {
+  background-color: var(--sat-sash-hover);
+  outline: var(--sat-focus-width) solid var(--sat-control-focus-ring);
+  outline-offset: 0;
+}
+
+.workspace-leaf-resize-handle.mod-collapsed {
+  display: none;
+}
+
+.workspace-tabs {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+.workspace-tab-header-container {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: var(--sat-spacing-xs) var(--sat-spacing-xs) 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background-color: var(--sat-surface-1);
+  border-bottom: 1px solid var(--sat-layout-border-light);
+}
+
+.mod-root .workspace-tab-header-container {
+  min-height: var(--sat-chrome-tab-height);
+}
+
+.workspace-tab-header-item {
+  display: inline-flex;
+  align-items: stretch;
+  flex: 0 0 auto;
+}
+
+.workspace-tab-header {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sat-spacing-xs);
+  max-width: 220px;
+  padding: 4px var(--sat-spacing-xs);
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: var(--sat-radius-sm) var(--sat-radius-sm) 0 0;
+  background-color: transparent;
+  color: var(--sat-text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.workspace-tab-header:hover {
+  background-color: var(--sat-surface-2);
+  color: var(--sat-text-primary);
+}
+
+.workspace-tab-header.mod-active {
+  background-color: var(--sat-surface-0);
+  border-color: var(--sat-layout-border-light);
+  color: var(--sat-text-primary);
+}
+
+.workspace-tab-header:focus-visible,
+.workspace-tab-header-close:focus-visible,
+.workspace-tab-overflow-button:focus-visible,
+.workspace-tab-overflow-item:focus-visible {
+  outline: var(--sat-focus-width) solid var(--sat-control-focus-ring);
+  outline-offset: 1px;
+}
+
+.workspace-tab-header-glyph {
+  display: none;
+}
+
+.workspace-tab-header-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.workspace-tab-pin-mark {
+  color: var(--sat-accent-primary);
+}
+
+.workspace-tab-header-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 2px;
+  border: 0;
+  background-color: transparent;
+  color: var(--sat-text-faint);
+  cursor: pointer;
+}
+
+.workspace-tab-header-close:hover {
+  color: var(--sat-text-primary);
+}
+
+.workspace-tab-overflow-button {
+  flex: 0 0 auto;
+  align-self: center;
+  border: 0;
+  border-radius: var(--sat-radius-sm);
+  background-color: transparent;
+  color: var(--sat-text-secondary);
+  cursor: pointer;
+}
+
+.workspace-tab-overflow-button:hover {
+  background-color: var(--sat-surface-2);
+  color: var(--sat-text-primary);
+}
+
+.workspace-tab-overflow-menu {
+  position: absolute;
+  top: 100%;
+  inset-inline-end: var(--sat-spacing-xs);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: var(--sat-spacing-xs);
+  border: 1px solid var(--sat-layout-border);
+  border-radius: var(--sat-radius-md);
+  background-color: var(--sat-surface-2);
+  box-shadow: var(--sat-shadow-md);
+}
+
+.workspace-tab-overflow-item {
+  display: flex;
+  align-items: center;
+  padding: 4px var(--sat-spacing-xs);
+  border: 0;
+  border-radius: var(--sat-radius-sm);
+  background-color: transparent;
+  color: var(--sat-text-secondary);
+  cursor: pointer;
+  text-align: start;
+}
+
+.workspace-tab-overflow-item:hover,
+.workspace-tab-overflow-item.mod-active {
+  background-color: var(--sat-surface-3);
+  color: var(--sat-text-primary);
+}
+
+.workspace-tab-container {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+}
+
+.workspace-leaf {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background-color: var(--sat-surface-0);
+  color: var(--sat-text-primary);
+  outline: none;
+}
+
+.workspace-leaf[hidden] {
+  display: none !important;
+}
+
+@keyframes workspace-tab-enter {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.mod-root .workspace-leaf.mod-active {
+  animation: workspace-tab-enter 200ms var(--sat-motion-ease-out);
+}
+
+.view-header {
+  display: flex;
+  align-items: center;
+  gap: var(--sat-spacing-xs);
+  flex: 0 0 auto;
+  min-height: var(--sat-chrome-tab-height);
+  padding-inline: var(--sat-spacing-xs);
+  border-bottom: 1px solid var(--sat-layout-border-light);
+  background-color: var(--sat-surface-0);
+  color: var(--sat-text-secondary);
+}
+
+.view-header-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+}
+
+.view-header-close-button {
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: var(--sat-radius-sm);
+  background-color: transparent;
+  color: var(--sat-text-faint);
+  cursor: pointer;
+}
+
+.view-header-close-button:hover {
+  background-color: var(--sat-surface-2);
+  color: var(--sat-text-primary);
+}
+
+.view-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+}
+
+/* Sidedock adaptation: icon-only tabs, no view header, compact chrome. */
+.mod-sidedock .view-header {
+  display: none;
+}
+
+.mod-sidedock .workspace-tab-header-container {
+  padding: 2px;
+  gap: 0;
+  border-bottom-color: var(--sat-layout-divider);
+}
+
+.mod-sidedock .workspace-tab-header {
+  max-width: none;
+  padding: 4px;
+  border-radius: var(--sat-radius-sm);
+  border-bottom: 1px solid transparent;
+}
+
+.mod-sidedock .workspace-tab-header-title,
+.mod-sidedock .workspace-tab-pin-mark {
+  display: none;
+}
+
+.mod-sidedock .workspace-tab-header-glyph {
+  display: inline;
+}
+
+.mod-sidedock .workspace-tab-header-close {
+  padding-inline: 1px;
+}
+
+.mod-sidedock .workspace-leaf {
+  background-color: var(--sat-surface-1);
+}
+
+/* Stacked (windowed) tabs: neighbours peek as offset panes, distant tabs
+   collapse to spine proxies in the header column. */
+.workspace-tabs.mod-stacked .workspace-tab-header-container {
+  flex-direction: column;
+  align-items: stretch;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.workspace-tabs.mod-stacked .workspace-tab-header.mod-spine-proxy {
+  justify-content: center;
+  min-width: var(--sat-tab-stacked-header-width);
+  color: var(--sat-text-faint);
+}
+
+.workspace-tabs.mod-stacked .workspace-tab-container {
+  flex-direction: row;
+}
+
+.workspace-tabs.mod-stacked .workspace-leaf {
+  box-shadow: var(--sat-tab-stacked-shadow);
+}
+
+.workspace-tabs.mod-stacked .workspace-tab-header-title {
+  display: none;
+}
+
+.workspace-tabs.mod-stacked .workspace-tab-header-glyph {
+  display: inline;
+}
+
+.workspace-view-unavailable,
+.workspace-view-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--sat-text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-split.mod-sidedock {
+    transition: none;
+  }
+
+  .mod-root .workspace-leaf.mod-active {
+    animation: none;
+  }
+}

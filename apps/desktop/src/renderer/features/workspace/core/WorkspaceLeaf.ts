@@ -1,0 +1,233 @@
+import { Emitter, basenameWithoutMd, type Event } from "@workspace/utils";
+import { LeafHistory } from "./LeafHistory";
+import {
+  WorkspaceItem,
+  cloneStateRecord,
+  createDomElement,
+  type SerializedWorkspaceItem,
+} from "./WorkspaceItem";
+import type { SerializedWorkspaceLeaf } from "../persistence/schema";
+
+export interface WorkspaceLeafOptions {
+  id: string;
+  viewType: string;
+  state?: Record<string, unknown>;
+  pinned?: boolean;
+  title?: string;
+}
+
+export interface SetViewStateOptions {
+  pushHistory?: boolean;
+}
+
+interface TabsParentLike {
+  currentTab?: unknown;
+  children?: readonly WorkspaceItem[];
+  refreshHeader?: () => void;
+}
+
+/**
+ * One open view (note, dock tool, graph, …). The leaf owns its DOM shell —
+ * `.view-header` plus `.view-content` (`contentEl`) — while the React view
+ * itself is portalled into `contentEl` by `LeafPortalHost`, so reparenting
+ * this element between panes keeps the React view mounted (ADR-0139 §2.2).
+ */
+export class WorkspaceLeaf extends WorkspaceItem {
+  readonly kind = "leaf" as const;
+  viewType: string;
+  state: Record<string, unknown>;
+  pinned: boolean;
+  readonly history = new LeafHistory<Record<string, unknown>>();
+  /** Re-entrancy guard against overlapping view operations. */
+  working = false;
+  /** Set by the owning tabs/workspace: handle a close affordance click. */
+  onCloseRequest: ((leaf: WorkspaceLeaf) => void) | null = null;
+
+  readonly contentEl: HTMLElement;
+  readonly viewHeaderEl: HTMLElement;
+  private readonly viewTitleEl: HTMLElement;
+  tabHeaderEl: HTMLButtonElement | null = null;
+
+  private explicitTitle: string | null;
+  private readonly changeEmitter = new Emitter<void>();
+
+  readonly onDidChange: Event<void> = this.changeEmitter.event;
+
+  constructor(options: WorkspaceLeafOptions) {
+    const containerEl = createDomElement("div", "workspace-leaf");
+    super(options.id, containerEl);
+    this.viewType = options.viewType;
+    this.state = cloneStateRecord(options.state ?? {});
+    this.pinned = options.pinned ?? false;
+    this.explicitTitle = options.title ?? null;
+    containerEl.dataset.leafId = options.id;
+    containerEl.tabIndex = -1;
+
+    this.viewHeaderEl = createDomElement("div", "view-header");
+    this.viewTitleEl = createDomElement(
+      "span",
+      "view-header-title sat-type-compact",
+    );
+    const closeButton = createDomElement(
+      "button",
+      "view-header-close-button sat-type-compact",
+      "×",
+    );
+    closeButton.type = "button";
+    closeButton.setAttribute("aria-label", "Close view");
+    closeButton.addEventListener("click", () => {
+      if (this.onCloseRequest) this.onCloseRequest(this);
+      else this.detach();
+    });
+    this.viewHeaderEl.append(this.viewTitleEl, closeButton);
+
+    this.contentEl = createDomElement("div", "view-content");
+    containerEl.append(this.viewHeaderEl, this.contentEl);
+    this.history.seed(cloneStateRecord(this.state));
+    this.syncTitle();
+  }
+
+  getTitle(): string {
+    if (this.explicitTitle) return this.explicitTitle;
+    const fromState = this.state.title;
+    if (typeof fromState === "string" && fromState.length > 0) return fromState;
+    const path = this.state.path;
+    if (typeof path === "string" && path.length > 0) {
+      return basenameWithoutMd(path);
+    }
+    return this.viewType;
+  }
+
+  setTitle(title: string): void {
+    this.explicitTitle = title;
+    this.syncTitle();
+    this.refreshTabsHeader();
+    this.changeEmitter.fire();
+  }
+
+  getState(): SerializedWorkspaceLeaf["state"] {
+    return { type: this.viewType, state: cloneStateRecord(this.state) };
+  }
+
+  getViewState(): SerializedWorkspaceLeaf["state"] {
+    return this.getState();
+  }
+
+  setViewState(
+    next: { type?: string; state?: Record<string, unknown> },
+    options: SetViewStateOptions = {},
+  ): void {
+    if (next.type !== undefined) this.viewType = next.type;
+    if (next.state !== undefined) this.state = cloneStateRecord(next.state);
+    if (options.pushHistory !== false) {
+      this.history.push(cloneStateRecord(this.state));
+    }
+    this.syncTitle();
+    this.refreshTabsHeader();
+    this.changeEmitter.fire();
+    this.notifyLayoutChanged();
+  }
+
+  setPinned(pinned: boolean): void {
+    if (this.pinned === pinned) return;
+    this.pinned = pinned;
+    this.refreshTabsHeader();
+    this.changeEmitter.fire();
+    this.notifyLayoutChanged();
+  }
+
+  togglePinned(): boolean {
+    this.setPinned(!this.pinned);
+    return this.pinned;
+  }
+
+  /** Run `fn` unless an operation is already in flight on this leaf. */
+  runExclusive<T>(fn: () => T): T | undefined {
+    if (this.working) return undefined;
+    this.working = true;
+    try {
+      return fn();
+    } finally {
+      this.working = false;
+    }
+  }
+
+  beginWork(): boolean {
+    if (this.working) return false;
+    this.working = true;
+    return true;
+  }
+
+  endWork(): void {
+    this.working = false;
+  }
+
+  isVisible(): boolean {
+    if (this.containerEl.hidden) return false;
+    let ancestor = this.parent;
+    while (ancestor) {
+      const classes = ancestor.containerEl.classList;
+      if (classes.contains("mod-sidedock") && classes.contains("mod-collapsed")) {
+        return false;
+      }
+      ancestor = ancestor.parent;
+    }
+    const parent = this.parent as TabsParentLike | null;
+    if (
+      parent &&
+      typeof parent.currentTab === "number" &&
+      Array.isArray(parent.children)
+    ) {
+      return parent.children[parent.currentTab] === this;
+    }
+    return true;
+  }
+
+  isInSidedock(): boolean {
+    let ancestor = this.parent;
+    while (ancestor) {
+      if (ancestor.containerEl.classList.contains("mod-sidedock")) return true;
+      ancestor = ancestor.parent;
+    }
+    return false;
+  }
+
+  focus(): void {
+    try {
+      this.containerEl.focus({ preventScroll: true });
+    } catch {
+      this.containerEl.focus();
+    }
+  }
+
+  override serialize(): SerializedWorkspaceItem {
+    const leaf: SerializedWorkspaceLeaf = {
+      id: this.id,
+      type: "leaf",
+      state: this.getState(),
+    };
+    if (this.pinned) leaf.pinned = true;
+    return leaf;
+  }
+
+  override detach(): void {
+    this.parent?.removeChild(this);
+  }
+
+  dispose(): void {
+    this.history.dispose();
+    this.changeEmitter.dispose();
+    this.onCloseRequest = null;
+  }
+
+  private syncTitle(): void {
+    this.viewTitleEl.textContent = this.getTitle();
+  }
+
+  private refreshTabsHeader(): void {
+    const parent = this.parent as TabsParentLike | null;
+    if (parent && typeof parent.refreshHeader === "function") {
+      parent.refreshHeader();
+    }
+  }
+}
