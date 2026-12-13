@@ -181,6 +181,7 @@ export class CoreHost {
 
   private handleExit(code: number): void {
     console.error(`[CoreHost] core exited with code ${code}`);
+    this.spawnToken += 1;
     this.child = null;
     const failure = new Error(`core exited (${code})`);
     for (const entry of this.pending.values()) entry.reject(failure);
@@ -220,7 +221,7 @@ export class CoreHost {
         );
       }
     }
-    if (token !== this.spawnToken || this.shuttingDown) return;
+    if (!this.child || token !== this.spawnToken || this.shuttingDown) return;
     this.needsRecovery = false;
 
     if (this.window && !this.window.isDestroyed()) {

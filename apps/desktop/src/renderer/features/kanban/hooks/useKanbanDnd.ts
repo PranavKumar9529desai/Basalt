@@ -285,12 +285,13 @@ export function useKanbanDnd({
   const onItemPointerDown = useCallback(
     (id: string) => (event: ReactPointerEvent) => {
       if (event.button !== 0 || pendingRef.current) return;
-      // Interactive descendants own the gesture (rename inputs, the card
-      // toggle/menu buttons): arming a drag from them breaks inline edits.
+      // Interactive descendants own the gesture (rename inputs, checkboxes,
+      // menu triggers, and explicit non-drag controls): arming a drag from
+      // them breaks inline edits, while card/lane title buttons remain draggable.
       const eventTarget = event.target as Element | null;
       if (
         eventTarget?.closest(
-          'input, textarea, select, button, [contenteditable="true"], [data-no-drag]',
+          'input, textarea, select, [role="checkbox"], [aria-haspopup="menu"], [contenteditable="true"], [data-no-drag]',
         )
       ) {
         return;
@@ -340,8 +341,21 @@ export function useKanbanDnd({
         // from the board: `commitDrop` reads the final positions there.
         const liveItems = itemsRef.current;
         endDrag();
-        if (wasActivated && snapshot && overId) {
-          commitDrop(snapshot, liveItems, activeDragId, overId, applyMutation);
+        if (wasActivated) {
+          // Suppress the trailing click after a title-button drag so release
+          // does not trigger inline rename.
+          dragStore.addEventListener(
+            window,
+            "click",
+            (clickEvent) => {
+              clickEvent.preventDefault();
+              clickEvent.stopPropagation();
+            },
+            { capture: true, once: true },
+          );
+          if (snapshot && overId) {
+            commitDrop(snapshot, liveItems, activeDragId, overId, applyMutation);
+          }
         }
       };
       const onCancel = () => endDrag();

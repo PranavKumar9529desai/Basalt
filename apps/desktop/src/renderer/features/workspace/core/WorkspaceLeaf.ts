@@ -201,10 +201,19 @@ export class WorkspaceLeaf extends WorkspaceItem {
   }
 
   override serialize(): SerializedWorkspaceItem {
+    const viewState = this.getState();
+    if (this.history.length > 1) {
+      const snap = this.history.serialize();
+      viewState.state = {
+        ...viewState.state,
+        history: snap.entries,
+        historyIndex: snap.index,
+      };
+    }
     const leaf: SerializedWorkspaceLeaf = {
       id: this.id,
       type: "leaf",
-      state: this.getState(),
+      state: viewState,
     };
     if (this.pinned) leaf.pinned = true;
     return leaf;

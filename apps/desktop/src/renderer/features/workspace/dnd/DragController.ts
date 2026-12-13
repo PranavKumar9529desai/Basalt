@@ -311,18 +311,20 @@ export class DragController {
         const at = parent.children.indexOf(tabs);
         parent.insertChild(newTabs, before ? at : at + 1);
       } else if (parent instanceof WorkspaceParent) {
-        const wrap = new WorkspaceSplit({
-          id: createWorkspaceId("split"),
-          direction: needed,
+        withScrollPreservation(tabs.containerEl, () => {
+          const wrap = new WorkspaceSplit({
+            id: createWorkspaceId("split"),
+            direction: needed,
+          });
+          parent.replaceChild(tabs, wrap);
+          if (before) {
+            wrap.insertChild(newTabs, 0);
+            wrap.insertChild(tabs, 1);
+          } else {
+            wrap.insertChild(tabs, 0);
+            wrap.insertChild(newTabs, 1);
+          }
         });
-        parent.replaceChild(tabs, wrap);
-        if (before) {
-          wrap.insertChild(newTabs, 0);
-          wrap.insertChild(tabs, 1);
-        } else {
-          wrap.insertChild(tabs, 0);
-          wrap.insertChild(newTabs, 1);
-        }
       } else {
         this.commitTab(leaf, target);
         return;

@@ -119,9 +119,15 @@ export function useTagCounts(
         pendingRef.current = false;
       }
       staleRef.current = true;
-      // Hidden: ref-only staleness, zero setState (and zero fetches) — the
-      // reveal pull reads `staleRef` and fetches exactly once.
-      if (!visibleRef.current) return;
+      // Hidden: ref-only staleness, zero setState and zero fetches. Bump the
+      // epoch so an in-flight pull started before hiding cannot clear staleRef
+      // when it settles.
+      if (!visibleRef.current) {
+        epochRef.current += 1;
+        inFlightRef.current = false;
+        pendingRef.current = false;
+        return;
+      }
       if (hard) setCounts(null);
       setStale(true);
       schedulerRef.current?.schedule();

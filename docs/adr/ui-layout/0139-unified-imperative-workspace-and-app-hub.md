@@ -116,7 +116,7 @@ interface App {
 
 - **One teardown.** `App` owns a `DisposableStore`; vault switches and HMR dispose and rebuild deterministically.
 - **Push invalidation, pull on read.** Rust remains the single source of truth. Rust emits targeted invalidation events (file modify/rename/delete, index update, active leaf change); visible views pull from `app.vault` / `app.metadata` on mount and on those events. The six mirror Zustand stores are deleted. Hidden and collapsed views perform zero fetches and zero state updates.
-- **Transport fixes land first (Phase 1).** Bulk arguments survive the `MessagePort` (typed sort-order argument included), binary payloads transfer zero-copy as `Transferable`s, a `core` crash respawn re-syncs the active vault and generation counter, `indexing-complete` and theme-bundle events are wired, window-focus revision checks are deduplicated, and app-origin saves (`origin: "app"`) skip external-change invalidation.
+- **Transport fixes land first (Phase 1).** Bulk arguments survive the `MessagePort` (typed sort-order argument included), binary frames post as structured clones (Electron `MessagePortMain` transfer lists only accept `MessagePort` objects; documented as the platform floor), a `core` crash respawn re-syncs the active vault and generation counter, `indexing-complete` and theme-bundle events are wired, window-focus revision checks are deduplicated, and app-origin saves (`origin: "app"`) skip external-change invalidation.
 - **The hub is a plain object, not a React context.** Leaf views receive what they render through props and `leaf`; nothing broadcasts app state through context.
 
 ### 2.7 Landing order and governance

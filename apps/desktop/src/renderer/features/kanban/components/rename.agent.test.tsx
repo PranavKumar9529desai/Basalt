@@ -251,7 +251,9 @@ describe("kanban rename agent snapshot", () => {
           onPointerDown={dnd.onItemPointerDown("card-0-0")}
         >
           <Input aria-label="Rename activator" />
-          <Button type="button">Rename trigger</Button>
+          <Button type="button" data-no-drag>
+            Rename trigger
+          </Button>
           <span>Card surface</span>
         </div>
         <div data-testid="active-id">{dnd.activeId ?? "none"}</div>

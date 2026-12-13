@@ -64,6 +64,7 @@ export class WorkspaceSidedock extends WorkspaceSplit {
       this.width = DEFAULT_SIDEDOCK_WIDTH;
       this.applyWidth();
       this.notifyLayoutChanged();
+      this.onDockStateChange?.();
     });
     this.applyWidth();
   }
@@ -102,6 +103,7 @@ export class WorkspaceSidedock extends WorkspaceSplit {
       MAX_SIDEDOCK_WIDTH,
     );
     this.applyWidth();
+    this.onDockStateChange?.();
   }
 
   override serialize(): SerializedSidedock {
@@ -178,6 +180,7 @@ export class WorkspaceSidedock extends WorkspaceSplit {
         this.width = latest;
         this.applyWidth();
         this.notifyLayoutChanged();
+        this.onDockStateChange?.();
       } else {
         this.applyWidth();
       }

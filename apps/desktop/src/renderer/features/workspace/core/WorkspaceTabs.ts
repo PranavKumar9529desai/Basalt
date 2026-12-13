@@ -135,7 +135,10 @@ export class WorkspaceTabs extends WorkspaceParent {
     }
   }
 
-  override removeChild(child: WorkspaceItem): void {
+  override removeChild(
+    child: WorkspaceItem,
+    options?: { notify?: boolean },
+  ): void {
     const removedIndex = this.leaves.indexOf(child as WorkspaceLeaf);
     const previousTab = this.currentTab;
     const wasCurrent = removedIndex === previousTab;
@@ -151,7 +154,9 @@ export class WorkspaceTabs extends WorkspaceParent {
     }
     this.refreshHeader();
     this.refreshVisibility();
-    if (wasCurrent) this.onCurrentTabChange?.(this);
+    if (wasCurrent && options?.notify !== false) {
+      this.onCurrentTabChange?.(this);
+    }
   }
 
   override syncChildrenDom(): void {
@@ -175,14 +180,18 @@ export class WorkspaceTabs extends WorkspaceParent {
     this.leaves.forEach((leaf, index) => {
       this.headerEl.append(this.createTabButton(leaf, index));
     });
-    if (this.leaves.length > 1) {
+    if (this.leaves.length > 0) {
       this.overflowButtonEl = this.createOverflowButton();
       this.headerEl.append(this.overflowButtonEl);
     }
     if (this.overflowMenuEl) {
-      this.containerEl.append(this.overflowMenuEl);
-      this.buildOverflowMenuItems(this.overflowMenuEl);
-      this.positionOverflowMenu();
+      if (this.leaves.length === 0) {
+        this.closeOverflowMenu();
+      } else {
+        this.containerEl.append(this.overflowMenuEl);
+        this.buildOverflowMenuItems(this.overflowMenuEl);
+        this.positionOverflowMenu();
+      }
     }
   }
 

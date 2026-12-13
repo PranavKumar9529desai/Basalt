@@ -26,7 +26,7 @@ interface PillRect {
 
 type Rects = Record<string, PillRect>;
 
-const PILL_SELECTOR = "[data-tab-id], [data-leaf-id]";
+const PILL_SELECTOR = ".workspace-tab-header[data-leaf-id], [data-tab-id]";
 
 function pillId(pill: HTMLElement): string | undefined {
   return pill.dataset.tabId ?? pill.dataset.leafId;

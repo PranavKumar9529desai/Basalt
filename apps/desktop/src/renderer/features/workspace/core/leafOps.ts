@@ -226,13 +226,14 @@ export function createLeafOps(ctx: LeafOpsContext): LeafOps {
       const sourceTabs = tabsOfLeaf(leaf);
       withScrollPreservation(leaf.containerEl, () => {
         ctx.withSuppressedLayoutChange(() => {
-          if (sourceTabs) sourceTabs.removeChild(leaf);
+          if (sourceTabs) sourceTabs.removeChild(leaf, { notify: false });
           else leaf.detach();
           targetTabs.insertChild(leaf, index);
         });
         ws.normalizeLayout();
       });
       ctx.handleLayoutChange();
+      ctx.bumpVersion();
       if (wasActive) ws.setActiveLeaf(leaf, { focus: false });
       return leaf;
     },
