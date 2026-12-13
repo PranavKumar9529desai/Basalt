@@ -74,6 +74,13 @@
   -webkit-app-region: no-drag;
 }
 
+/* Top-layer popovers (tooltips, menus, popovers, dialogs) mount inline in
+   their parent DOM tree; ensure those inside a drag band never inherit
+   `-webkit-app-region: drag`. */
+[popover] {
+  -webkit-app-region: no-drag;
+}
+
 /* Native View Transitions (theme change wipe): disable cross-fade so clip-path animates smoothly */
 ::view-transition-old(root),
 ::view-transition-new(root) {
