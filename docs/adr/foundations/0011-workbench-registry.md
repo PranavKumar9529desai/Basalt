@@ -1,6 +1,6 @@
 # Workbench registry
 
-- Status: accepted
+- Status: accepted — registry contract amended by [ADR-0139](../ui-layout/0139-unified-imperative-workspace-and-app-hub.md) §2.3: one `ViewDescriptor` on `app.views` replaces the leaf/view split, and `navigation: boolean` is the capability that decides whether a focused leaf updates the active note target. Registry-first rendering, declarative chrome flags and boot registration stand.
 
 **The workbench shell renders from registries; features and plugins contribute to registries. The shell imports no feature component directly.** This is the single architectural spine for side docks, central editor panes, modal card previews, commands and plugin contributions.
 

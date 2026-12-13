@@ -16,14 +16,26 @@ Only the `sidebar` and `strip` _Avoid_ lines are lint-enforced (`no-sidebar-voca
 ## Workspace model
 
 **workspace**:
-The top-level desktop container governing the outer grid: ribbon, side docks and split tree. The status bar is a floating overlay on the workspace, not a grid row. Distinct from `WorkspaceDb`, the authoritative store of its persisted state.
+The top-level desktop container governing one recursive, imperative layout tree: ribbon, left and right sidedocks, the main workspace area, and every leaf inside them. The status bar is a floating overlay on the workspace, not a grid row. Distinct from `WorkspaceDb`, the authoritative store of its persisted state, and from the `App` hub that owns it.
+
+**app hub**:
+The single headless `App` object owning frontend services and their disposal — `app.events`, `app.transport`, `app.vault`, `app.metadata`, `app.workspace`, `app.views`, `app.commands`, `app.keymap`, `app.settings`. It is a plain object, never a React context, and replaces the former singletons (`workspaceRuntime`, `AppEventBridge`, `workbenchServices`, `workspacePersistence`, `viewStateRegistry`, …).
+_Avoid_: app context, service locator, global singleton
+
+**pull-on-read**:
+The data rule that a visible view reads `app.vault` / `app.metadata` when it mounts and when a targeted invalidation event names its data, instead of duplicating Rust state into a renderer store. Hidden and collapsed views fetch nothing.
+_Avoid_: mirror store, eager cache, fetch-all
+
+**push invalidation**:
+The data rule that Rust remains the single writer and pushes targeted change events (file modify/rename/delete, index update, active-leaf change) which the `App` hub fans out to subscribers; no renderer store owns vault truth.
+_Avoid_: polling, renderer-owned vault cache
 
 **split**:
-A container dividing screen space along a horizontal or vertical axis with a sash.
+A `WorkspaceSplit` container dividing its children along one axis with an imperative sash; recursive in `main`, `left` and `right`.
 
 **pane**:
-A tab container in the split-layout tree — the geometry node that holds a set of tabs.
-_Avoid_: group, panel
+A `WorkspaceTabs` container in the layout tree — the geometry node that holds an ordered set of leaves. Panes live in the main area and inside either sidedock.
+_Avoid_: group, panel, tab group (as a container name)
 
 **tab strip**:
 The container within a pane that holds its ordered tabs and the active-tab pointer.
@@ -41,54 +53,68 @@ The popover at the right end of a tab strip that lists every open tab in the pan
 _Avoid_: tab switcher, tab list, dropdown, "show all tabs"
 
 **leaf**:
-An individual view host within a pane, rendering the active view component — Markdown, Canvas, Graph or Kanban.
-_Avoid_: editor type, content kind (a separate text-versus-binary classification)
+A `WorkspaceLeaf`: one view host — its tab header plus content container — rendering one `view descriptor` component in any pane of `main`, `left` or `right`. The leaf owns `viewType`, `state`, `pinned`, `history` and its `contentEl`; a move reparents that DOM without remounting the view.
+_Avoid_: editor type, content kind (a separate text-versus-binary classification), tab content
 
 **view**:
-A side-dock panel, in the VS Code sense, distinct from a leaf.
-_Avoid_: panel, sidebar tab
+A registered surface — one `view descriptor` on `app.views`; a leaf renders a view, and the same view may appear in the main area and in either sidedock.
+_Avoid_: panel, sidebar tab, dock-only view
+
+**view descriptor**:
+The single registration record on `app.views`: stable `type`, `component`, extension contract, chrome flags (`canRename`, `canToggleMode`, `canPin`, `closable`, `defaultOpen`, `keepAlive`) and `navigation: boolean` — false for tool views (File Explorer, Backlinks, Outgoing Links, Outline, Calendar, Bookmarks, Tags, Search), which never take the active note target or `Escape` focus. Replaces the former leaf-registry / dock-view split.
+_Avoid_: leafRegistry, placement, dock view registration
 
 **sash**:
 The divider between workspace regions — either an interactive resize handle on a split or side dock, or a static chrome boundary (ribbon edge, tab strip rule, active-tab outline, status bar).
 
 **self-healing normalizer**:
-The invariant process that prunes dead branches, unwraps single-child splits and keeps partition fractions summing to one.
+The invariant process that prunes empty panes, unwraps single-child splits and keeps partition fractions summing to one across `main`, `left` and `right`.
 
 **drag shield**:
-The transparent full-viewport veil used during pointer drags to stop sandboxed iframes and editors stealing pointer capture.
+The transparent full-viewport veil the workspace `DragController` mounts for the duration of a pointer drag, stopping sandboxed iframes and editors from stealing pointer capture.
+_Avoid_: drag mask, pointer blocker
+
+**drop overlay**:
+The single fixed-position overlay the `DragController` morphs between a narrow tab-insertion pill and a split-zone highlight box, so the destination is always visible before release.
+_Avoid_: drop indicator, drop ghost
+
+**fake target**:
+The clone of a destination pane that the `DragController` slides into the post-split complement rectangle while the real pane is hidden, previewing the resulting geometry.
+_Avoid_: split preview, drag preview pane
+
+**leaf portal host**:
+The one `LeafPortalHost` React component that mounts every leaf view into `leaf.contentEl` with `createPortal(<LeafView leaf={leaf} />, …)`, keyed by stable `leaf.id`. It is the only React host of the workspace shell; moving a leaf reparents DOM instead of React.
+_Avoid_: per-pane React root, pane portal registry
 
 **canonical document authority**:
 The principle that dirty state, title and disk synchronization are keyed by canonical path, keeping cloned tabs consistent.
 
 **ribbon**:
-The far-left quick-access bar.
+The far-left quick-access bar; its sidedock toggles double as drop targets for collapsed docks.
 
-**dock**:
-A collapsible side-panel host. Its content surface is the only concept permitted to carry the "panel" suffix.
-_Avoid_: sidebar, side panel
-
-**dock group**:
-A named cluster of views hosted by a dock.
+**sidedock**:
+A `WorkspaceSidedock` — the collapsible left or right host (short form: dock), itself a recursive vertical layout tree of panes and splits with a pointer width. Its content surface is the only concept permitted to carry the "panel" suffix.
+_Avoid_: sidebar, side panel, dock group
 
 **header band**:
 The top row of the workspace grid.
 
 **active note**:
-The note open in the focused tab.
+The note open in the most recently focused navigation leaf (`Workspace.mostRecentNavigationLeaf`) — a leaf whose view descriptor declares `navigation: true`. Tool views never become the active note.
 
 ## Layout & rendering model
 
 **layout tree**:
-The recursive split-and-leaf geometry tree whose root and active pane id are the single source of truth for workspace geometry.
-_Avoid_: partition tree, flat pane
+The recursive, imperative `Workspace` tree — `WorkspaceSplit` / `WorkspaceRoot` / `WorkspaceSidedock` / `WorkspaceTabs` / `WorkspaceLeaf` — whose `main`, `left` and `right` roots are all first-class and whose DOM is the geometry authority. The active leaf id lives on the `Workspace`.
+_Avoid_: partition tree, flat pane, dock groups
 
 **serialized layout tree**:
-The persistence form of the layout tree: split and leaf nodes with branded ids, orientation or tab group, children and size fractions, validated before hydration.
+The persistence form of the layout tree: typed split / tabs / leaf nodes with stable ids, direction, optional dimension, `currentTab`, `stacked`, `pinned` and `{ type, state }`, validated before hydration.
 _Avoid_: layout snapshot, serialized split tree
 
 **workspace snapshot**:
-The versioned envelope carrying the serialized layout tree, tabs, active pane, docks and tree UI state — `TabsWorkspaceSnapshot` in the renderer, the typed `WorkspaceSnapshot` in `WorkspaceDb`.
-_Avoid_: session state, workspace.json as live state
+The versioned envelope persisted in `WorkspaceDb` — v4 `{ version: 4, main, left, right, active, vaultTree? }`, with a one-way v3→v4 migration on boot. The only persisted workspace geometry.
+_Avoid_: session state, workspace.json as live state, layout snapshot
 
 **flat tree node**:
 One row of the pre-order, pre-annotated vault tree built by Rust and decoded once in the renderer; the only tree shape the file tree consumes.
@@ -100,9 +126,9 @@ The bounded slice of flat tree nodes left after open-folder and depth filtering,
 _Avoid_: filtered tree, expanded tree
 
 **windowed stack tabs**:
-A tab-group mode that mounts full editors only for the active leaf and its two neighbours, representing the rest with CSS spine proxies.
-(code: `isStacked` on the tab group / `useSlidingTabs` in `features/tabs/hooks/useSlidingTabs.ts`)
-_Avoid_: stacked group, horizontal carousel
+A pane mode (`WorkspaceTabs.stacked`) that mounts full leaf views only for the active leaf and its two neighbours, representing the rest with CSS spine proxies.
+(code: `stacked` on `WorkspaceTabs`, projected by the imperative tab strip)
+_Avoid_: stacked group, horizontal carousel, sliding group
 
 **reflow**:
 The brief, single-beat motion of a keyed list's surviving entries from their previous slots to new slots when the ordered key sequence changes. Filtering, opening, closing and reordering are triggers of reflow, not separate motion concepts.
@@ -201,7 +227,7 @@ _Avoid_: favourite
 ## Storage model
 
 **WorkspaceDb**:
-The authoritative redb store for live per-vault state — layout, tabs, active pane, docks, settings and tag records — persisted at `.basalt/workspace.redb` as one typed `workspace snapshot`.
+The authoritative redb store for live per-vault state — the v4 `workspace snapshot` (`main`/`left`/`right`/`active`, vault-tree UI), settings and tag records — persisted at `.basalt/workspace.redb`.
 _Avoid_: workspace.json as a live store, workspace cache
 
 **VaultDb**:
@@ -273,9 +299,9 @@ _Avoid_: OS command, main-process command
 The privileged, unsandboxed `asset://` scheme registered by the host so the renderer can load vault media; paths use a `localhost` authority sentinel and per-segment encoding.
 _Avoid_: file:// URL for vault media, widget:// URL
 
-**AppEventBridge**:
-The single renderer ingress for host events: all channels installed before `listen()` resolves, early batches buffered and replayed, stale generations dropped, and one revisioned batch dispatched once to each registered owner; components never install raw vault listeners.
-_Avoid_: event bus, second bus, raw `vault://batch-file-changed` listener
+**app events**:
+The `App` hub's single renderer ingress for host events (`app.events`): all channels installed before subscription resolves, early batches buffered and replayed, stale generations dropped, and one revisioned batch dispatched once to each subscriber; components never install raw vault listeners. Supersedes the `AppEventBridge` module, deleted in the same cutover (ADR-0139).
+_Avoid_: event bus, second bus, raw `vault://batch-file-changed` listener, AppEventBridge
 
 **ChangePublisher**:
 The session-owned coalescer that turns committed mutations and watcher batches into one revisioned `VaultChangeBatch`, dropping batches from stale generations.

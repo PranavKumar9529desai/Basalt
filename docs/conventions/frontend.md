@@ -51,6 +51,66 @@ import { useTabsStore } from "../features/tabs";
 A feature may import **types only** from another feature's `types.ts`, never
 re-export them.
 
+## Imperative workspace shell (ADR-0139)
+
+`features/workspace/core|dnd|persistence` build their own DOM; only
+`features/workspace/portal/` is React.
+
+```ts
+// ✅ a workspace class owns its element and its children's geometry
+class WorkspaceLeaf extends WorkspaceItem {
+  readonly containerEl: HTMLElement;
+  readonly contentEl: HTMLElement;
+  detach(): void { this.containerEl.remove(); }
+}
+
+// ❌ React inside core/ — the move path must not reconcile a component tree
+import { useState } from "react";
+```
+
+One `LeafPortalHost` mounts every leaf view; reparenting `leaf.containerEl`
+never changes the React parent, so nothing unmounts:
+
+```tsx
+// ✅ in features/workspace/portal/
+createPortal(<LeafView key={leaf.id} leaf={leaf} />, leaf.contentEl);
+
+// ❌ a React root per pane: moving the pane destroys CodeMirror scroll,
+//    selection and undo history
+```
+
+The shell's gesture modules own frame-wide listeners per gesture through one
+`DisposableStore`; the `DragController` is the only drag pipeline (no
+`@dnd-kit/*`), and its hit-testing, drop-overlay morph and fake-target preview
+are plain functions over bounding rects.
+
+Each workspace class keeps its own file under `core/` (`item.ts`, `parent.ts`,
+`split.ts`, `root.ts`, `sidedock.ts`, `tabs.ts`, `leaf.ts`, `ribbon.ts`,
+`workspace.ts`), so `max-file-lines` stays green without a ledger entry; the
+only compatibility module is `persistence/migrateV3.ts`.
+
+## App hub and pull-on-read (ADR-0139)
+
+```ts
+// ✅ read on mount, refresh on the event that names your data
+const app = useApp();
+useEffect(() => {
+  void load();
+  return app.events.on("vault:file-changed", (batch) => {
+    if (batch.changes.some(touchesMyFamily)) void load();
+  });
+}, [app, path]);
+
+// ❌ mirror store fed by the event bridge — a second copy that drifts
+useEffect(() => {
+  useBacklinksStore.getState().set(app.metadata.backlinks(path));
+}, [path, revision]);
+```
+
+The hub is a plain object (`shared/app/`), never a React context; hidden and
+collapsed views issue no reads. Teardown is one `DisposableStore`, rebuilt on
+vault switch.
+
 ## File budgets
 
 Budgets are smell signals (numbers moved here from `CONVENTIONS.md` §2): 4 hooks per feature, 2 store files per feature (core + persistence), 15 barrel exports, 200 lines per component, 150 per hook, 300 per package module. A 400-line dense buffer manager read top-to-bottom
@@ -269,22 +329,27 @@ When a rule needs a new example, add it here and leave the rule one line long.
 - **sat-token baking rules**: adapters bake `--sat-*` tokens (basalt/no-bridge-token-classes enforces this). No shadcn token classes (`bg-primary`, etc.) in adapter string/className literals or `cn()`/`cva()` templates.
 
 - **SearchInput is the only search field**: all search-like inputs should resolve to the canonical SearchInput adapter; no clone constructions (PaneFilterInput, inline copies) — they are guardrailed away.
-## Vault read model (ADR-107)
+## Vault read model (ADR-107, read side superseded by ADR-0139)
 
 The write side has one choke point (ADR-063); the read side has one ingress.
 
 - **data family** — the four vault-derived read groups: tree, tags, links,
-  assets. Each has exactly one owner store; a new surface picks a family
-  instead of inventing a refresh rule.
+  assets. Each is served by one `App` hub client method (`app.vault`,
+  `app.metadata`); a new surface reads that method instead of inventing a
+  refresh rule.
 - **change batch** — `Vault` emits one `VaultChange` per mutation. The host
   `ChangePublisher` coalesces app and external changes into one
   `vault://batch-file-changed` `{ generation, revision, origin, changes,
   flags, truncated }`. Generation is owned by `vault::stage`; a stale batch
   is dropped.
-- **owner store** — tree (`features/vault/store/index.ts`), tags (`features/tags/vaultTagsStore.ts`), backlinks/outgoing-links (`shared/stores/backlinksStore.ts`, `shared/stores/outgoingLinksStore.ts`; backlinks view: `features/vault/components/BacklinksView.tsx` via `app-shell/views/Backlinks.tsx`), and assets (`features/assets/store.ts`) expose an apply/reset pair (`applyVaultChanges` for tree/assets, `apply` for tags/backlinks/outgoing), wired in `shared/events/vaultOwners.ts`. An epoch captured before an await discards a read that started before a vault switch.
-- **derived read** — a view renders the owner store; it does not call
-  `get_tag_counts`, `get_backlinks`, `get_assets`, or `get_vault_tree` itself.
-  `AppEventBridge` is the only `vault://batch-file-changed` listener.
+- **invalidation** — `app.events` is the only `vault://batch-file-changed`
+  listener; it fans a targeted invalidation to subscribers. A view re-reads
+  the family it renders; it does not keep a copy. An epoch captured before an
+  await discards a read that started before a vault switch.
+- **derived read** — a view renders data pulled from `app.vault` /
+  `app.metadata` on mount and after a targeted invalidation; it never calls
+  `get_tag_counts`, `get_backlinks`, `get_assets` or `get_vault_tree` itself.
+  Raw `listen("vault:…")` is lint-rejected outside `shared/app/`.
 - **invalid frontmatter** — a block the indexer cannot parse. The properties
   widget is not offered; the note shows the raw YAML with an `InvalidYaml`
   diagnostic so the text stays editable and the panel cannot disagree with the

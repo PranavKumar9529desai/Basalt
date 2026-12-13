@@ -59,13 +59,16 @@ Limits: only `lint:rust` wraps `scripts/with-limits.sh` directly; `test` reaches
 
 Layering/registries: [`CONVENTIONS.md`](./CONVENTIONS.md) §1–§2 + ADR paths under `docs/adr/`. Dependency direction down only: `packages/` → `features/` → `shared/` → `app-shell/` → `routes/`. No cycles.
 
+Workspace shell (ADR-0139): `features/workspace/core|dnd|persistence` is imperative DOM with no React; leaf views stay React through `LeafPortalHost` portals into `leaf.contentEl`. The headless `App` hub (`shared/app/`) owns events, transport, vault, metadata, workspace, views, commands, keymap and settings, and disposes through one `DisposableStore`.
+
 ## 5. Frontend hard rules
 
 Full rules: [`CONVENTIONS.md`](./CONVENTIONS.md) §3/§5/§7 and [`docs/conventions/frontend.md`](./docs/conventions/frontend.md).
 
 - 🚫 Colors from `--sat-*` tokens only; typography via `sat-type-*` / `--sat-editor-*` roles — no pixel sizes [lint: basalt/no-adhoc-font-size].
 - 🚫 shadcn-style wrappers on UI SDK inside `packages/ui/`; never import `@ui-sdk/*` from `apps/` (except the agent bridge, ADR-0136) [lint: basalt/no-ui-sdk-imports-in-apps]; no raw buttons in `apps/` [lint: basalt/no-raw-button-in-apps]; no `title=` tooltips.
-- 🚫 State: local → `useState`, shared UI → one Zustand store per feature (selector reads), data → `invoke()` in hooks, vault-derived → owning feature store fed by `AppEventBridge`. No mirror stores or sync effects [lint: basalt/no-mirror-store-fields]; no raw vault listeners [lint: basalt/no-raw-vault-listeners]; no direct vault reads [lint: basalt/no-direct-vault-reads].
+- 🚫 State: local → `useState`, shared presentation → one Zustand store per feature (selector reads), workspace geometry → the imperative `Workspace` tree, vault/metadata → pull-on-read from `app.vault`/`app.metadata` on mount plus targeted `app.events` invalidation. No mirror stores or sync effects [lint: basalt/no-mirror-store-fields]; no raw vault listeners [lint: basalt/no-raw-vault-listeners]; no direct vault reads [lint: basalt/no-direct-vault-reads].
+- 🚫 Workspace shell is imperative: `features/workspace/core|dnd|persistence` build DOM, own geometry and carry no React; every leaf view stays React inside `LeafPortalHost` (`createPortal(<LeafView leaf={leaf} />, leaf.contentEl)`), so a move reparents DOM instead of remounting (ADR-0139). No `@dnd-kit/*`; one pointer `DragController`.
 - 🚫 Paths/link identity via `@workspace/utils` and `basalt_types::link_key`; never hand-parse paths or append/strip extensions [lint: basalt/no-adhoc-path-parsing] [lint: basalt/no-adhoc-link-resolution].
 - 🚫 Barrels stay pure — no side-effectful barrels.
 - 🚫 Adapters stay agent-legible: render vendor parts and forward label/state — the `ui_snapshot` descriptor is a contract, and a hand-rolled lookalike that severs vendor registration is a correctness bug. New adapters ship an `.agent.test.tsx` (canonical: basalt-ui SKILL § Agent surface).

@@ -1,6 +1,6 @@
 # Workspace persistence
 
-- Status: accepted
+- Status: accepted — snapshot envelope amended by [ADR-0139](../ui-layout/0139-unified-imperative-workspace-and-app-hub.md) §2.5: the live record becomes the v4 unified tree (`main`/`left`/`right`/`active`) with one-way v3→v4 migration at hydrate. `WorkspaceDb` tables, the recovery ladder, typed `VaultPath` invariants and the single-transaction commit stand.
 - Absorbs: ADR-067
 
 A dedicated `WorkspaceDb` backed by `redb` at `.basalt/workspace.redb` is the authoritative store for live per-vault workspace state. `VaultDb` stays a separate, disposable cache of vault-derived metadata (note metadata, mtimes, graph edges, tag indexes) under the app cache dir, with its own delete-and-recreate corruption policy. `.basalt/workspace.json` is a migration/export format only, never a second live source of truth. No webview `localStorage` for workspace state, preferences, pinned commands or layout settings — it is origin-isolated, subject to partition flushes and eviction, does not travel with the vault and has no ACID semantics; all vault-scoped customization persists natively via `save_workspace_snapshot` / `WorkspaceDb`.

@@ -10,6 +10,13 @@
  *     shared/, app-shell/, or routes/.
  *  3. packages-no-host-imports  packages/ primitives must never import the
  *     host runtime (electron) — ui/ stays backend-free.
+ *
+ * Data-flow rules encode ADR-0139: one `App` hub (`shared/app/`) owns reads and
+ * invalidation, leaf views pull on mount, and mirror stores are forbidden. The
+ * imperative workspace shell (`features/workspace/core|dnd|persistence`) is a
+ * sanctioned DOM-construction boundary: its raw-element rules never fire there
+ * because those modules author DOM imperatively, not JSX, and its gesture
+ * modules own frame-wide listeners through one DisposableStore.
  */
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -248,6 +255,11 @@ const packagesNoHostImports = {
  * @radix-ui/* or react-day-picker directly, and packages/ui outside its
  * adapter modules is under the same ban. Everywhere else the caller
  * consumes a @workspace/ui adapter that bakes in --sat-* tokens.
+ *
+ * The workspace shell is imperative (ADR-0139), so `features/workspace/core|
+ * dnd|persistence` has no adapter to import: it authors DOM and styles through
+ * `--sat-*` tokens. React leaf views — including `portal/LeafPortalHost` — stay
+ * under this rule and keep using @workspace/ui adapters.
  */
 const SRC_APPS = "/apps/desktop/src/";
 const SRC_VIEWS = "/packages/views/src/";
@@ -345,6 +357,11 @@ const noUiSdkImportsInApps = {
  *  - Modal backdrop buttons (aria-hidden="true", tabIndex={-1})
  *  - SplitPane resize sash
  *  - Editor-surface chrome (InlineTitle, ScrollContainer, StatusLine)
+ *
+ * Imperative workspace chrome (ADR-0139) creates `<button>` with
+ * `document.createElement`, which a JSX rule never inspects — the contract
+ * there is the same one: real button semantics, `aria-label`, `--sat-*`
+ * styling, no clickable `div`. JSX anywhere in apps/ stays bound to this rule.
  */
 const noRawButtonInApps = {
   meta: { type: "problem" },
@@ -769,7 +786,7 @@ const noAdhocLinkResolution = {
         node,
         message:
           `Ad-hoc link resolution (appending "${suffix}"). Link identity lives once in Rust ` +
-          `(basalt_types::link_key); resolve through VaultTreeIndex.findLinkTarget / ws.findLinkTarget instead.`,
+          `(basalt_types::link_key); resolve through VaultTreeIndex.findLinkTarget / app.vault.findLinkTarget instead.`,
       });
 
     return {
@@ -832,7 +849,8 @@ const noWindowChromeInPanes = {
         node,
         message:
           `Per-pane chrome must not read window chrome state (${what}). ` +
-          `Render window-owned controls once in WorkspaceFrame — see RightDockToggle / BandTrailingGap.`,
+          `Window-owned controls render once in the imperative Workspace frame ` +
+          `(rootSplit / leftSplit / rightSplit), never per pane (ADR-0139).`,
       });
 
     return {
@@ -1039,6 +1057,13 @@ const noGetStateInMemo = {
  *   - React components: `useEventListener` from `@workspace/utils`
  *   - imperative classes: `DisposableStore#addEventListener`
  *   - app-level shortcuts: `useKeybindingScope` from `@workspace/keybindings`
+ *
+ * Workspace gesture modules are the one exemption: `WorkspaceSplit` sashes,
+ * dock resizes and `DragController` attach frame-wide pointer listeners on
+ * gesture start and dispose the whole set on gesture end through a single
+ * `DisposableStore`. The add/remove pairing lives in that store, not in a
+ * literal `window.removeEventListener("…")` per event, so the count check cannot
+ * see it — while every other renderer module stays enforced.
  */
 const LISTENER_ALLOWLIST = new Map([
   [
@@ -1046,6 +1071,15 @@ const LISTENER_ALLOWLIST = new Map([
     "cross-origin iframe `message` channel; parent listener is long-lived by design",
   ],
 ]);
+
+const WORKSPACE_GESTURE_OWNER_DIRS = [
+  "/features/workspace/core/",
+  "/features/workspace/dnd/",
+];
+
+function isWorkspaceGestureOwner(file) {
+  return WORKSPACE_GESTURE_OWNER_DIRS.some((dir) => file.includes(dir));
+}
 
 function isGlobalListenerTarget(object) {
   if (!object) return false;
@@ -1084,6 +1118,7 @@ const noUnregisteredListeners = {
   create(context) {
     const file = toPosix(context.filename);
     if (!file.includes(RENDERER)) return {};
+    if (isWorkspaceGestureOwner(file)) return {};
     for (const allowed of LISTENER_ALLOWLIST.keys()) {
       if (file.endsWith(allowed)) return {};
     }
@@ -1354,12 +1389,13 @@ const noAdhocMarkdownRenderer = {
 };
 
 /**
- * Rule: no-direct-vault-reads (ADR-107)
+ * Rule: no-direct-vault-reads (ADR-107, read side per ADR-0139)
  *
  * A view that calls a vault-derived read endpoint directly owns a snapshot it
  * has no way to invalidate — the original "tag pane needs a restart" bug.
- * Reads belong to the family's owner store/module, which `AppEventBridge`
- * invalidates; only those owners may call the endpoint.
+ * Reads belong to the `App` hub data clients (`app.vault` / `app.metadata` in
+ * `shared/app/`), whose results views pull on mount and after a targeted
+ * `app.events` invalidation; only those clients may call the endpoint.
  *
  * This map is the single source of truth for endpoint ownership.
  */
@@ -1385,7 +1421,9 @@ const DERIVED_READS = new Map([
   ["get_asset_audit", ["/features/assets/lib/assetIPC.ts"]],
 ]);
 
+const APP_HUB = "/apps/desktop/src/renderer/shared/app/";
 const DATAFLOW_SCOPE = [SRC_APPS, SRC_VIEWS];
+const isAppHubFile = (file) => file.includes(APP_HUB);
 const isDataflowFile = (file) =>
   DATAFLOW_SCOPE.some((scope) => file.includes(scope)) &&
   !/\.(test|spec|bench)\.[cm]?[jt]sx?$/.test(file);
@@ -1395,6 +1433,7 @@ const noDirectVaultReads = {
   create(context) {
     const file = toPosix(context.filename);
     if (!isDataflowFile(file)) return {};
+    if (isAppHubFile(file)) return {};
 
     return {
       CallExpression(node) {
@@ -1412,8 +1451,9 @@ const noDirectVaultReads = {
           node,
           message:
             `Direct vault read "${command.value}" outside its owner. ` +
-            `Derived reads belong to ${owners.join(", ")}; views consume that ` +
-            `store so AppEventBridge can invalidate it (ADR-107).`,
+            `Derived reads belong to ${owners.join(", ")} and the App hub ` +
+            `clients; views pull the result on mount and on a targeted ` +
+            `app.events invalidation (ADR-0139).`,
         });
       },
     };
@@ -1423,9 +1463,10 @@ const noDirectVaultReads = {
 /**
  * Rule: no-app-context
  *
- * Application data belongs in owner stores, not React context: the old
- * `AppContext` broadcast every state change to every consumer (ADR-088).
- * Only local UI contexts that do not carry vault/workspace data are allowed.
+ * Application data belongs to the `App` hub and owner stores, not React
+ * context: the old `AppContext` broadcast every state change to every consumer
+ * (ADR-0088), and `App` itself is a plain object by design (ADR-0139). Only
+ * local UI contexts that do not carry vault/workspace data are allowed.
  */
 const LOCAL_CONTEXT_ALLOWLIST = [
   "/features/graph/store/graphLeafStore.ts",
@@ -1455,8 +1496,8 @@ const noAppContext = {
           node,
           message:
             "createContext outside the local-context allowlist. Application " +
-            "data uses owner stores; only local UI contexts are allowlisted " +
-            "(ADR-107).",
+            "data uses the App hub (app.vault / app.metadata / app.events); " +
+            "only local UI contexts are allowlisted (ADR-0139).",
         });
       },
     };
@@ -1466,18 +1507,21 @@ const noAppContext = {
 /**
  * Rule: no-raw-vault-listeners
  *
- * Exactly one host-event ingress: `AppEventBridge`. A second raw
- * `listen("vault:…")` gets its own generation/revision handling, so vault
- * switches and dropped batches diverge between panes (ADR-107).
+ * Exactly one host-event ingress: the `App` hub's event bus (`app.events` in
+ * `shared/app/`, ADR-0139). A second raw `listen("vault:…")` gets its own
+ * generation/revision handling, so vault switches and dropped batches diverge
+ * between panes (ADR-107). The legacy `AppEventBridge` module stays exempt
+ * until the cutover slice deletes it.
  */
-const VAULT_EVENT_INGRESS = "/shared/events/AppEventBridge.ts";
+const LEGACY_VAULT_EVENT_INGRESS = "/shared/events/AppEventBridge.ts";
 
 const noRawVaultListeners = {
   meta: { type: "problem" },
   create(context) {
     const file = toPosix(context.filename);
     if (!isDataflowFile(file)) return {};
-    if (file.endsWith(VAULT_EVENT_INGRESS)) return {};
+    if (isAppHubFile(file) || file.endsWith(LEGACY_VAULT_EVENT_INGRESS))
+      return {};
 
     return {
       CallExpression(node) {
@@ -1496,7 +1540,7 @@ const noRawVaultListeners = {
           node,
           message:
             `Raw vault event listener "${topic.value}". Subscribe through ` +
-            `AppEventBridge (ADR-107) so generation resets and dropped-batch ` +
+            `app.events (ADR-0139) so generation resets and dropped-batch ` +
             `recovery have one owner.`,
         });
       },
@@ -1509,7 +1553,8 @@ const noRawVaultListeners = {
  *
  * A store must not copy a field owned by another store: the two copies update
  * on different schedules, so one pane shows the previous note/tag/sort order.
- * Read the owner store through its selector instead (ADR-107).
+ * Read the owner store through its selector instead (ADR-107); vault-derived
+ * facts are pulled from the `App` hub rather than mirrored (ADR-0139).
  */
 const MIRROR_FIELD_OWNERS = new Map([
   ["activeNote", ["/features/tabs/"]],
@@ -1566,8 +1611,8 @@ const noMirrorStoreFields = {
                 node: current,
                 message:
                   `Store declares mirror field '${field}'; its owner is ` +
-                  `${label}. Read the owner store through a selector instead ` +
-                  `(ADR-107).`,
+                  `${label}. Read the owner store through a selector, or pull ` +
+                  `the value from the App hub, instead (ADR-0139).`,
               });
             }
           }

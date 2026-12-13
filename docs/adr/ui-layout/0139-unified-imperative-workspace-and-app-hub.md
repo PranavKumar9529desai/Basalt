@@ -1,0 +1,150 @@
+# ADR-0139: Unified Imperative Workspace Tree & Headless App Hub
+
+**Decision (TL;DR):** Basalt's workspace becomes one imperative DOM tree — `Workspace` over `WorkspaceItem` → `WorkspaceParent` → `WorkspaceSplit` / `WorkspaceSidedock` / `WorkspaceRoot` / `WorkspaceTabs` / `WorkspaceLeaf` plus `WorkspaceRibbon` — where the main area and both side docks are first-class recursive splits, all leaf views mount through one React tree via `LeafPortalHost` (`createPortal(<LeafView leaf={leaf} />, leaf.contentEl)`) so a move never unmounts, one zero-dependency pointer `DragController` replaces `@dnd-kit/*` across every surface, and layout persists as a single v4 `WorkspaceSnapshot`. Above it, one headless `App` hub (`app.vault`, `app.metadata`, `app.workspace`, `app.views`, `app.commands`, `app.keymap`, `app.events`) replaces the fragmented singletons and six mirror stores with push-invalidation / pull-on-read data flow over the Rust `core` utility process.
+
+- **Date:** 2026-12-14
+- **Status:** proposed
+- **Cost claims:** yes
+- **Amends:** ADR-0005 (state decision tree), ADR-0011 (one `ViewDescriptor` registry), ADR-0043 (workspace geometry), ADR-0044 (`app.views` resolution), ADR-0056 (snapshot envelope), ADR-0090 (snapshot schema, pinned-`Mod+W`), ADR-0118 (motion seam)
+- **Supersedes (in part):** ADR-0088 (workspace store dataflow), ADR-0126 (Tier 2 `WorkspaceRuntime` and the mirror Zustand feeds)
+- **Spec:** issue #445; implementation slices #447–#452
+
+---
+
+## 1. Context & Verified Defects
+
+Basalt today runs two incompatible workspace models. The main area is a recursive split tree (`root: LayoutNode`, `SplitNode`/`LeafNode`, `activePaneId`), while the left and right docks are a flat `docks: Record<ViewSide, DockState>` of dock groups with their own tab model that carries no `VaultPath`, title, history or view mode. The cost is structural, not cosmetic:
+
+1. **Cross-surface docking is impossible by construction.** A note, canvas, graph or Bases leaf has no representation in `DockState.groups`, and a dock view (File Explorer, Backlinks, Outgoing Links, Outline, Calendar) has no representation in `LayoutNode`. Dragging either direction, or left dock → right dock, has no legal destination — so users cannot build the layouts Obsidian users build every day.
+2. **Dock splits do not exist.** `DockGroupState` is a flat vertical stack; a dock pane cannot be recursively split, so two dock views never coexist at once and dropping on a dock pane edge is not a gesture.
+3. **Reparenting risks unmounting.** Individually mounted React trees per pane/dock mean any move that changes the React parent destroys and remounts the subtree: CodeMirror 6 loses scroll, selection, undo history and the unsaved buffer; Graph loses camera; File Explorer loses expansion.
+4. **Two DnD pipelines, two vocabularies, one dependency.** `useTabDnD` and `useDockDnd` (plus the old `lib/dnd/`) duplicate threshold, shield, overlay and abort logic; `@dnd-kit/core` + `@dnd-kit/sortable` are a third-party geometry model layered over Basalt's own pointer handling.
+5. **Chrome runs through React.** Splits, sashes, tab strips, docks and drag previews subscribe to stores, so tab switches and 60 fps resizes reconcile React trees that only ever change DOM geometry.
+6. **Data flow is fragmented.** Eight disconnected singletons (`workspaceRuntime`, `AppEventBridge`, `workbenchServices`, `workspacePersistence`, `editorControllerRegistry`, `workingCopyRegistry`, `viewStateRegistry`, `routerInvalidator`) and six mirror Zustand stores eagerly duplicate Rust-owned vault/metadata state into JavaScript; they drift, they fetch for hidden views, and they obscure ownership. The `MessagePort` transport underneath them also drops bulk arguments, copies buffers instead of transferring them, fails to re-sync after a `core` respawn, and double-fires focus revision checks.
+
+The documentation is part of the defect: ADR-0043 (dock of groups), ADR-0126 (`WorkspaceRuntime` + mirror stores), ADR-0088 (`useWorkspaceStore`), ADR-0011 (`placement`) and ADR-0090/0056 (v2/v3 snapshots) described the model being replaced, so an agent reading the ADR set could rebuild the old architecture in good faith.
+
+## 2. Decision
+
+### 2.1 One imperative workspace hierarchy
+
+Every region of the workspace is the same recursive tree of imperative DOM classes, owned by one `Workspace`:
+
+| Class | Role |
+| --- | --- |
+| `WorkspaceItem` | base: `id`, `parent`, `containerEl`, `getRoot()`, `getContainer()`, `recomputeChildrenDimensions()`, `serialize()`, `onResize()`, `detach()` |
+| `WorkspaceParent extends WorkspaceItem` | children collection: `children`, `insertChild()`, `removeChild()`, `replaceChild()`, `forEach()` |
+| `WorkspaceSplit extends WorkspaceParent` | `direction: "horizontal" \| "vertical"`, `dimension: number \| null`, imperative 4px sashes with double-click reset to equal flex; unwraps when a non-root split drops to one child |
+| `WorkspaceRoot extends WorkspaceSplit` | `.workspace-split.mod-root`; always keeps at least one `WorkspaceTabs` pane |
+| `WorkspaceSidedock extends WorkspaceSplit` | `.workspace-split.mod-sidedock.mod-left-split` / `.mod-right-split`; `collapsed`, `size` (px), `expand()` / `collapse()` / `toggle()` (140 ms width transition), auto-collapse when emptied, vertical axis only |
+| `WorkspaceTabs extends WorkspaceParent` | pane: ordered `WorkspaceLeaf` children, `currentTab`, `stacked` (windowed stack tabs), imperative tab strip header, tab overflow trigger, `.workspace-tab-container` |
+| `WorkspaceLeaf extends WorkspaceItem` | `tabHeaderEl` + `containerEl` (`.view-header` + `.view-content` = `contentEl`), `viewType`, `state`, `pinned`, `history: LeafHistory`, `working` re-entrancy guard, `isVisible()`, `isInSidedock()`, `setViewState()`, `setPinned()`, `detach()` |
+| `WorkspaceRibbon` | far-left quick-access bar; its dock toggle buttons are drop targets for collapsed docks |
+| `Workspace` | owns `rootSplit`, `leftSplit`, `rightSplit`, `leftRibbon`, `activeLeaf`, `mostRecentNavigationLeaf`, `layoutReady`; one `queueMicrotask`-coalesced `requestUpdateLayout`, 10 ms `requestLayoutChangeEvents`, 1000 ms `requestSaveLayout`; `getLeaf()`, `iterateAllLeaves()`, `getLeavesOfType()`, `revealLeaf()`, `detachLeavesOfType()`, `setActiveLeaf()`, `onLayoutReady()` |
+
+Invariants:
+
+- **Axis constraint.** A `WorkspaceSidedock` never hosts a horizontal child split; only `"center"` (tab insert) and `"top"`/`"bottom"` (vertical split) are legal there. A narrow dock must not degrade into side-by-side slivers.
+- **Self-healing normalizer.** One normalizer prunes empty panes and unwraps single-child splits across `main`, `left` and `right`; no degenerate branch survives a close, a move or a hydration.
+- **Chrome is CSS.** A leaf adopts dock presentation purely through descendant scoping (`.mod-root` vs `.mod-sidedock` / `.mod-top`): icon-only tabs, hidden `.view-header`, compact margins and `sat-type-*` roles. No per-surface component variant exists.
+- **Focus and history.** Non-navigation views never overwrite `mostRecentNavigationLeaf` or the active note target; `Escape` in a non-navigation dock view returns focus to `mostRecentNavigationLeaf`; each `WorkspaceLeaf` keeps its own `LeafHistory` across moves; `Mod+W` unpins a pinned leaf and closes an unpinned one.
+- **Leaf allocation.** Opening a note reuses the active unpinned navigation leaf, opens a new tab when the active leaf is pinned or a modifier is held, and splits only when asked. Pinned tabs and dock tool views are never overwritten.
+- **Windowed stack tabs** stay: only the active leaf and its immediate neighbours stay mounted, distant tabs render as spine proxies, and the overflow menu reaches every tab.
+
+### 2.2 `LeafPortalHost`: one React tree, zero-unmount reparenting
+
+Existing React views (Markdown editor, File Explorer, Graph, Canvas, Bases, Backlinks, Outgoing Links, Outline, Calendar, Bookmarks, plugin iframe, asset preview) are **not rewritten**. One top-level `LeafPortalHost` sits inside the app's provider tree — preserving error boundaries, `@workspace/ui` providers and theme context — subscribes to `app.workspace` leaf mount/unmount events, and renders one portal per mounted leaf:
+
+```tsx
+createPortal(<LeafView leaf={leaf} />, leaf.contentEl, leaf.id)
+```
+
+A move, split or dock transfer reparents `leaf.containerEl` directly in the DOM while snapshotting and restoring scroll positions of scrollable descendants through a `WeakMap<HTMLElement, { top: number; left: number }>`. `leaf.id` and `leaf.contentEl` are stable, so React never unmounts the view. `DockTabContext` is deleted: views read `leaf.pinned`, `leaf.isVisible()` and `leaf.isInSidedock()` from the leaf instance passed by the host, subscribing through `leaf.events` when they need change notification.
+
+### 2.3 One `ViewDescriptor` registry
+
+The separate leaf and view registrations collapse into one `ViewDescriptor` on `app.views`: stable `type`, `component`, extension contract, chrome capabilities, and `navigation: boolean` (default `true` for notes, canvas, graph, bases and assets; `false` for tool views such as File Explorer, Backlinks, Outgoing Links, Outline, Calendar, Bookmarks, Tags and Search). `navigation` is the single fact that decides whether focusing a leaf updates the active note target. There is no second registry, no `placement` fork between "dock view" and "leaf", and no component switch in the shell.
+
+### 2.4 One zero-dependency pointer `DragController`
+
+`@dnd-kit/core` and `@dnd-kit/sortable` are removed with `useTabDnD`, `useDockDnd` and `lib/dnd/`. One imperative pointer `DragController` handles every surface (`main`, `left`, `right`, ribbon, collapsed dock toggles):
+
+- Drag threshold, full-viewport drag shield over iframes/editors, `Escape` / `pointercancel` abort with no layout mutation.
+- Bounding-rect hit-testing over `rootSplit`, `leftSplit`, `rightSplit`, collapsed dock toggles and ribbon edges.
+- Sidedock constraint as in §2.1; non-stacked tab strips split on the top third and insert on the bottom two-thirds, so reordering never accidentally splits.
+- Pane-body outer edge wedges are `Math.max(dim / 3, 40)` px; centre inserts into the pane's tab strip.
+- One morphing `.workspace-drop-overlay` (`position: fixed`, `transition: all 100ms ease-in-out`) between a 10 px tab-insertion pill and the split-zone box, plus a `.workspace-fake-target-overlay` that hides the real pane and slides a clone into the complement rectangle.
+- Sash drags and dock resizes write DOM styles inside `requestAnimationFrame` and commit once on pointer-up; no React render and no store write per frame.
+
+Motion is CSS/token driven: 140 ms dock width, 200 ms root tab transitions, `prefers-reduced-motion` honoured.
+
+### 2.5 One v4 `WorkspaceSnapshot`
+
+Layout serializes as a single envelope stored in Rust `WorkspaceDb`:
+
+```ts
+type WorkspaceSnapshotV4 = {
+  version: 4;
+  main: SerializedWorkspaceNode;
+  left: SerializedSidedock;
+  right: SerializedSidedock;
+  active: string | null;
+  vaultTree?: { expandedPaths: string[]; sortOrder?: string };
+};
+```
+
+Split nodes carry `direction`, optional `dimension` and children; tabs nodes carry `currentTab`, optional `stacked` and leaf children; leaf nodes carry `pinned` and `{ type, state }`. A dedicated migration module performs the one-way **v3 → v4** mapping on boot (v3 `root` + `TabModel` → `main`; v3 `docks.left`/`docks.right` `DockGroupState[]` → vertical sidedock trees, preserving `VaultPath` normalization and pin flags). Hydration validates the envelope and falls back to the last-known-good record or registry defaults on corruption, never deleting user state. Saves stay debounced (1000 ms), gated until initial hydration completes, and flush immediately on quit or vault switch. `WorkspaceDb`'s tables and recovery ladder are unchanged: `root`/`docks` were already opaque JSON.
+
+### 2.6 Headless `App` hub with push-invalidation / pull-on-read
+
+Eight singletons collapse into one constructor-injected `App`:
+
+```ts
+interface App {
+  readonly events: EventBus;
+  readonly transport: CoreTransport;
+  readonly vault: VaultClient;
+  readonly metadata: MetadataClient;
+  readonly workspace: Workspace;
+  readonly views: ViewRegistry;
+  readonly commands: CommandService;
+  readonly keymap: KeymapService;
+  readonly settings: SettingsClient;
+  dispose(): void;
+}
+```
+
+- **One teardown.** `App` owns a `DisposableStore`; vault switches and HMR dispose and rebuild deterministically.
+- **Push invalidation, pull on read.** Rust remains the single source of truth. Rust emits targeted invalidation events (file modify/rename/delete, index update, active leaf change); visible views pull from `app.vault` / `app.metadata` on mount and on those events. The six mirror Zustand stores are deleted. Hidden and collapsed views perform zero fetches and zero state updates.
+- **Transport fixes land first (Phase 1).** Bulk arguments survive the `MessagePort` (typed sort-order argument included), binary payloads transfer zero-copy as `Transferable`s, a `core` crash respawn re-syncs the active vault and generation counter, `indexing-complete` and theme-bundle events are wired, window-focus revision checks are deduplicated, and app-origin saves (`origin: "app"`) skip external-change invalidation.
+- **The hub is a plain object, not a React context.** Leaf views receive what they render through props and `leaf`; nothing broadcasts app state through context.
+
+### 2.7 Landing order and governance
+
+Implementation lands as bounded slices, not one drop: transport (#447), App hub (#448), persistence v4 (#449), workspace tree + portal (#450), drag controller (#451), app-shell/commands/agent-tools cutover (#452). This ADR, the amended ADRs, `GLOSSARY.md`, `CONVENTIONS.md`, `AGENTS.md`, `docs/conventions/frontend.md` and `oxlint-plugins/basalt-architecture.mjs` land first so every slice has one written target.
+
+Lint keeps its existing force and gains the shell boundary: `no-sidebar-vocabulary`, `no-strip-vocabulary`, `max-file-lines`, `no-unregistered-listeners`, `--sat-*` / `sat-type-*` enforcement and the React-view `@workspace/ui` adapter contract all stay green. Imperative modules under `features/workspace/core|dnd|persistence` build DOM directly (the JSX-only raw-element rules do not inspect them) and carry no React; the gesture modules own their window listeners through one `DisposableStore`, which is why they are the sole listener-ledger exemption. The v3→v4 migration module is the only compatibility code, per the no-legacy-code rule.
+
+## 3. Consequences
+
+**Positive.** Any leaf lives in any pane, including recursive splits inside a dock; moves preserve editor/scroll/camera/expansion state; drag geometry is Basalt's own and identical on every surface; workspace chrome stops reconciling React; one snapshot restores the whole workspace; one `App` object replaces eight singletons and six mirror stores, so ownership is greppable and hidden views cost nothing.
+
+**Negative / cost.** The imperative layer is hand-written DOM and needs its own tests (normalizer, hit-testing, sash math, migration); the React shell components (`AppShell`, `Workspace.tsx`, `SideDock`, `DockGroup`, `DockTab`, `PaneTopBar`, tab strip DnD hooks) are deleted in the cutover slice, which is a large, strictly ordered change; every agent tool that reports workspace chrome must learn the new DOM.
+
+**Risks and mitigations.** Portal reparenting bugs are the highest-risk area, so `LeafPortalHost` keys by `leaf.id` and reparenting asserts scroll restore; migration correctness is covered by v3 fixture snapshots; drag regressions are covered by pure hit-test unit tests plus the `agent:dev` `layout_audit` + `agent:screenshot` behavioral probe.
+
+## 4. Verification targets
+
+- Zero unmount/remount on leaf moves: editor scroll, selection, undo history and unsaved buffer survive a main ↔ dock ↔ split move.
+- No React render on sash drag, dock resize or pointer drag of a tab.
+- 60 fps drag/resize at 25k notes; sub-16 ms typing and hidden-view silence with heavy leaves open.
+- v3 → v4 migration restores every legacy tab, pin and dock width losslessly; corrupt snapshots recover without deleting vault data.
+- Behavioural proof at ≥25k notes is required before promotion from `proposed` to `accepted`, archived under `docs/benchmarks/` (the ADR-evidence rule in `docs/adr/README.md`).
+
+## 5. Alternatives rejected
+
+- **Keep `root` + `docks` and add cross-dock transfer gestures.** Rejected: the two models differ in tab shape (no `VaultPath`/history/view mode in a dock), so every transfer needs a lossy conversion, and dock recursion stays impossible.
+- **One React tree per pane, with panes re-parented in React.** Rejected: changing a React parent unmounts the subtree — the exact regression this ADR exists to prevent.
+- **Keep `@dnd-kit/*` and add a dock sensor.** Rejected: the geometry model must know leaf/root/sidedock constraints and morph between tab-pill and split-box; a generic sensor cannot express that without duplicating Basalt's own hit-testing anyway.
+- **Keep mirror stores and sync them harder.** Rejected: mirror stores are the drift; push-invalidation with pull-on-read has one writer (Rust) and one read path.
+- **Bump the snapshot to v4 without migrating v3.** Rejected by the no-data-loss rule; existing users would lose their workspace on upgrade.

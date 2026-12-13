@@ -1,6 +1,6 @@
 # Workspace lifecycle
 
-- Status: accepted
+- Status: accepted — snapshot schema amended by [ADR-0139](../ui-layout/0139-unified-imperative-workspace-and-app-hub.md) §2.5: v2/v3 envelopes below are replaced by v4 `{ version: 4, main, left, right, active, vaultTree? }` with one-way v3→v4 migration. Tab identity, pin and close-selection rules, keybinding scopes and the flush barrier stand, extended by per-`WorkspaceLeaf` `LeafHistory` and pinned-`Mod+W` unpin.
 - Absorbs: ADR-018, ADR-089
 
 ## Tab lifecycle and persistence

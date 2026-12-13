@@ -1,6 +1,6 @@
 # Workspace layout
 
-- Status: accepted
+- Status: accepted — amended by [ADR-0139](0139-unified-imperative-workspace-and-app-hub.md) §2.1: `root: LayoutNode` + `docks` are replaced by one imperative tree whose `main`, `left` and `right` are all recursive. The dock-of-groups model and the React tab-DnD clauses below are superseded; sash geometry, the self-healing normalizer, windowed stack tabs and the rendered-tree authority carry forward.
 - Absorbs: ADR-013, ADR-025, ADR-031, ADR-076, ADR-087, ADR-099 (single geometry authority)
 
 JS renders pixels; Rust owns every byte of truth. React never touches data at scale. The desktop-tier target is <16 ms input and <800 ms TTI at ≥25k notes (ADR-043): boot runs on a preboot thread in parallel with webview spawn and `invoke("boot")` serves the cached result from a `PREBOOT` mutex; interactive-rate compute compiles from Basalt's own crates to WASM and ticks inside a Web Worker (`basalt-graph` → force simulation → WebGL2 renderer) with zero React involvement per frame. Bulk payloads stay out of the hot path; Criterion benches at ≥25k are required for any performance claim. Deferred and never built: binary IPC for bulk payloads, Rust-windowed virtualization protocol, and channel event streams.

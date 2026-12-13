@@ -1,6 +1,6 @@
 # Frontend fundamentals
 
-- Status: accepted
+- Status: accepted — amended by [ADR-0139](../ui-layout/0139-unified-imperative-workspace-and-app-hub.md): navigation stays state-driven and Zustand stays the rule for leaf-view UI state; workspace geometry moves to the imperative `Workspace` tree and vault/metadata reads move to `App` hub pull-on-read instead of mirror stores.
 - Absorbs: ADR-003, ADR-004
 
 **Navigation is state-driven.** There is exactly one live route, `/` (the main workspace: sidebar + tabs + editor). First-run and vault-picker experiences are workspace state (overlays, panels), not routes. Opening a file opens a tab in the current pane; graph, settings and backlinks are tabs or sidebar panels; splits, active pane and panel collapse are workspace state. Never create a route for a tab, panel, graph, settings view, backlinks or canvas. A genuinely distinct top-level mode may earn a route only by definitional boundary — nothing in the app does. Layout and navigation are fully serializable, so restart restores exact state; deep-linking goes through workspace state APIs, never URLs.

@@ -1,6 +1,6 @@
 # Tab strip motion
 
-- Status: accepted
+- Status: accepted — amended by [ADR-0139](0139-unified-imperative-workspace-and-app-hub.md) §2.4: the tab strip is the imperative `WorkspaceTabs` header, so the measured-FLIP timings live in that strip's DOM motion rather than in the React `useTabReflow` seam. The timing, easing, rapid-close freeze and skip rules below stand unchanged.
 
 Opening, closing and reordering a tab all animate on one measured-FLIP path: survivors move to their new slots in 140 ms, the closing tab survives only as a presentational overlay, and nothing in the store or the feature layer knows an animation exists. Only the pane tab strip is in scope; the dock strip is a fixed-size icon row with no reflow, and windowed stack mode renders no pills at all.
 
