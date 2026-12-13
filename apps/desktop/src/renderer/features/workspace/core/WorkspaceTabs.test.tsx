@@ -1,0 +1,344 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { Workspace } from "./Workspace";
+import { WorkspaceLeaf } from "./WorkspaceLeaf";
+import { WorkspaceRoot } from "./WorkspaceRoot";
+import { WorkspaceTabs } from "./WorkspaceTabs";
+import { DropOverlay } from "../dnd/dropOverlay";
+import type { DropTarget } from "../dnd/hitTest";
+import {
+  DragController,
+  DropOverlay as BarrelDropOverlay,
+  hitTest as barrelHitTest,
+} from "../index";
+import type { WorkspaceSnapshotV4 } from "../persistence/schema";
+import { firstTabsIn } from "./treeWalk";
+
+let host: HTMLDivElement | null = null;
+let workspace: Workspace | null = null;
+
+afterEach(() => {
+  workspace?.dispose();
+  workspace = null;
+  host?.remove();
+  host = null;
+});
+
+function mdLeaf(id: string, path: string, pinned = false) {
+  return {
+    id,
+    type: "leaf" as const,
+    ...(pinned ? { pinned: true } : {}),
+    state: { type: "markdown", state: { path } },
+  };
+}
+
+function snapshot(): WorkspaceSnapshotV4 {
+  return {
+    version: 4,
+    main: {
+      id: "pane-main",
+      type: "tabs",
+      currentTab: 1,
+      children: [
+        mdLeaf("leaf-pinned", "pinned.md", true),
+        mdLeaf("leaf-a", "a.md"),
+        mdLeaf("leaf-b", "b.md"),
+      ],
+    },
+    left: {
+      id: "sidedock-left",
+      type: "split",
+      direction: "vertical",
+      collapsed: false,
+      width: 280,
+      children: [],
+    },
+    right: {
+      id: "sidedock-right",
+      type: "split",
+      direction: "vertical",
+      collapsed: true,
+      width: 280,
+      children: [],
+    },
+    active: "leaf-a",
+  };
+}
+
+function makeWorkspace(): Workspace {
+  host = document.createElement("div");
+  document.body.append(host);
+  workspace = new Workspace({ views: { isNavigation: () => true } });
+  workspace.attachTo(host);
+  workspace.hydrate(snapshot());
+  return workspace;
+}
+
+function makeLeaf(id: string): WorkspaceLeaf {
+  return new WorkspaceLeaf({
+    id,
+    viewType: "markdown",
+    state: { path: `${id}.md` },
+  });
+}
+
+function tabsWith(ids: string[], currentTab = 0) {
+  const tabs = new WorkspaceTabs({ id: "pane-test" });
+  const events: Array<string | null> = [];
+  for (const id of ids) tabs.insertChild(makeLeaf(id));
+  tabs.setCurrentTab(currentTab, { notify: false });
+  tabs.onCurrentTabChange = (pane) => events.push(pane.getActiveLeaf()?.id ?? null);
+  return { tabs, events };
+}
+
+function click(el: Element): void {
+  el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+}
+
+describe("WorkspaceTabs overflow menu", () => {
+  it("mounts on the container, survives header refresh, and lists pane actions", () => {
+    const ws = makeWorkspace();
+    const tabs = firstTabsIn(ws.rootSplit);
+    if (!tabs) throw new Error("no tabs");
+
+    tabs.showOverflowMenu();
+    const menu = tabs.containerEl.querySelector(".workspace-tab-overflow-menu");
+    expect(menu).not.toBeNull();
+    expect(tabs.headerEl.contains(menu)).toBe(false);
+    expect(tabs.containerEl.contains(menu)).toBe(true);
+    expect(menu?.querySelectorAll("[data-leaf-id]").length).toBe(3);
+
+    tabs.setCurrentTab(2);
+    expect(tabs.headerEl.contains(menu)).toBe(false);
+    expect(tabs.containerEl.contains(menu)).toBe(true);
+
+    const actions = Array.from(
+      menu?.querySelectorAll("[data-pane-action]") ?? [],
+    ).map((el) => el.getAttribute("data-pane-action"));
+    expect(actions).toEqual([
+      "split-right",
+      "split-down",
+      "toggle-stacked",
+      "close-all-tabs",
+    ]);
+    tabs.closeOverflowMenu();
+  });
+
+  it("split-right opens an empty leaf in a new pane and activates it", () => {
+    const ws = makeWorkspace();
+    const tabs = firstTabsIn(ws.rootSplit);
+    if (!tabs) throw new Error("no tabs");
+
+    tabs.showOverflowMenu();
+    const item = tabs.containerEl.querySelector(
+      '[data-pane-action="split-right"]',
+    );
+    if (!item) throw new Error("split-right item missing");
+    click(item);
+
+    expect(ws.activeLeaf?.viewType).toBe("empty");
+    expect(ws.getLeavesOfType("empty").length).toBe(1);
+    expect(tabs.isOverflowMenuOpen()).toBe(false);
+  });
+
+  it("toggle-stacked flips the pane stacking state", () => {
+    const ws = makeWorkspace();
+    const tabs = firstTabsIn(ws.rootSplit);
+    if (!tabs) throw new Error("no tabs");
+
+    tabs.showOverflowMenu();
+    const item = tabs.containerEl.querySelector(
+      '[data-pane-action="toggle-stacked"]',
+    );
+    if (!item) throw new Error("toggle-stacked item missing");
+    click(item);
+    expect(tabs.stacked).toBe(true);
+  });
+
+  it("close-all-tabs closes unpinned leaves and keeps pinned ones", () => {
+    const ws = makeWorkspace();
+    const tabs = firstTabsIn(ws.rootSplit);
+    if (!tabs) throw new Error("no tabs");
+
+    tabs.showOverflowMenu();
+    const item = tabs.containerEl.querySelector(
+      '[data-pane-action="close-all-tabs"]',
+    );
+    if (!item) throw new Error("close-all-tabs item missing");
+    click(item);
+
+    expect(ws.getLeafById("leaf-pinned")).not.toBeNull();
+    expect(ws.getLeafById("leaf-a")).toBeNull();
+    expect(ws.getLeafById("leaf-b")).toBeNull();
+  });
+
+  it("invokes onPaneAction and falls back to a local toggle when unset", () => {
+    const { tabs } = tabsWith(["leaf-1", "leaf-2"]);
+    const seen: string[] = [];
+    tabs.onPaneAction = (action) => seen.push(action);
+
+    tabs.showOverflowMenu();
+    const splitItem = tabs.containerEl.querySelector(
+      '[data-pane-action="split-down"]',
+    );
+    if (!splitItem) throw new Error("split-down item missing");
+    click(splitItem);
+    expect(seen).toEqual(["split-down"]);
+    expect(tabs.stacked).toBe(false);
+
+    const standalone = tabsWith(["leaf-1", "leaf-2"]).tabs;
+    standalone.showOverflowMenu();
+    const toggle = standalone.containerEl.querySelector(
+      '[data-pane-action="toggle-stacked"]',
+    );
+    if (!toggle) throw new Error("toggle-stacked item missing");
+    click(toggle);
+    expect(standalone.stacked).toBe(true);
+  });
+});
+
+describe("WorkspaceTabs currentTab shifting", () => {
+  it("increments currentTab when inserting at or before the active tab", () => {
+    const { tabs, events } = tabsWith(["leaf-a", "leaf-b", "leaf-c"], 1);
+    tabs.insertChild(makeLeaf("leaf-x"), 0);
+    expect(tabs.currentTab).toBe(2);
+    expect(tabs.getActiveLeaf()?.id).toBe("leaf-b");
+    expect(events).toEqual([]);
+
+    const atCurrent = tabsWith(["leaf-a", "leaf-b", "leaf-c"], 1);
+    atCurrent.tabs.insertChild(makeLeaf("leaf-y"), 1);
+    expect(atCurrent.tabs.currentTab).toBe(2);
+    expect(atCurrent.tabs.getActiveLeaf()?.id).toBe("leaf-b");
+    expect(atCurrent.events).toEqual([]);
+  });
+
+  it("does not shift currentTab on append or first insert", () => {
+    const { tabs } = tabsWith(["leaf-a", "leaf-b"], 0);
+    tabs.insertChild(makeLeaf("leaf-c"));
+    expect(tabs.currentTab).toBe(0);
+    expect(tabs.getActiveLeaf()?.id).toBe("leaf-a");
+
+    const empty = new WorkspaceTabs({ id: "pane-empty" });
+    empty.insertChild(makeLeaf("leaf-only"));
+    expect(empty.currentTab).toBe(0);
+    expect(empty.getActiveLeaf()?.id).toBe("leaf-only");
+  });
+
+  it("decrements currentTab when removing a leaf before the active tab", () => {
+    const { tabs, events } = tabsWith(["leaf-a", "leaf-b", "leaf-c"], 2);
+    const first = tabs.leaves[0];
+    if (!first) throw new Error("missing leaf");
+    tabs.removeChild(first);
+    expect(tabs.currentTab).toBe(1);
+    expect(tabs.getActiveLeaf()?.id).toBe("leaf-c");
+    expect(events).toEqual([]);
+  });
+
+  it("fires onCurrentTabChange only when the active leaf is removed", () => {
+    const middle = tabsWith(["leaf-a", "leaf-b", "leaf-c"], 1);
+    const leafB = middle.tabs.leaves[1];
+    if (!leafB) throw new Error("missing leaf");
+    middle.tabs.removeChild(leafB);
+    expect(middle.tabs.getActiveLeaf()?.id).toBe("leaf-c");
+    expect(middle.events).toEqual(["leaf-c"]);
+
+    const last = tabsWith(["leaf-a", "leaf-b", "leaf-c"], 2);
+    const leafC = last.tabs.leaves[2];
+    if (!leafC) throw new Error("missing leaf");
+    last.tabs.removeChild(leafC);
+    expect(last.tabs.getActiveLeaf()?.id).toBe("leaf-b");
+    expect(last.events).toEqual(["leaf-b"]);
+  });
+});
+
+describe("minimal DOM reconciliation", () => {
+  it("tabs sync inserts only the new leaf element into the body", () => {
+    const { tabs } = tabsWith(["leaf-a", "leaf-b", "leaf-c"]);
+    const observer = new MutationObserver(() => {});
+    observer.observe(tabs.bodyEl, { childList: true });
+    const inserted = makeLeaf("leaf-x");
+    tabs.insertChild(inserted, 1);
+    const records = observer.takeRecords();
+    observer.disconnect();
+
+    const added = records.flatMap((r) => Array.from(r.addedNodes));
+    const removed = records.flatMap((r) => Array.from(r.removedNodes));
+    expect(added).toEqual([inserted.containerEl]);
+    expect(removed).toEqual([]);
+    expect(Array.from(tabs.bodyEl.children)).toEqual(
+      tabs.leaves.map((leaf) => leaf.containerEl),
+    );
+  });
+
+  it("split sync never detaches unchanged sibling panes", () => {
+    const root = new WorkspaceRoot("root-test");
+    const paneA = new WorkspaceTabs({ id: "pane-a" });
+    const paneB = new WorkspaceTabs({ id: "pane-b" });
+    root.insertChild(paneA);
+    root.insertChild(paneB);
+
+    const observer = new MutationObserver(() => {});
+    observer.observe(root.containerEl, { childList: true });
+    const paneC = new WorkspaceTabs({ id: "pane-c" });
+    root.insertChild(paneC);
+    const records = observer.takeRecords();
+    observer.disconnect();
+
+    const added = records.flatMap((r) => Array.from(r.addedNodes));
+    const removed = records.flatMap((r) => Array.from(r.removedNodes));
+    expect(added).toContain(paneC.containerEl);
+    expect(added).not.toContain(paneA.containerEl);
+    expect(added).not.toContain(paneB.containerEl);
+    expect(removed).not.toContain(paneA.containerEl);
+    expect(removed).not.toContain(paneB.containerEl);
+  });
+});
+
+describe("drop overlay fake target", () => {
+  it("strips iframes from the clone and lands on the complement rect", () => {
+    const tabs = new WorkspaceTabs({ id: "pane-fake" });
+    const leaf = makeLeaf("leaf-fake");
+    tabs.insertChild(leaf);
+    const frame = document.createElement("iframe");
+    frame.src = "about:blank";
+    leaf.contentEl.append(frame);
+
+    const overlayHost = document.createElement("div");
+    document.body.append(overlayHost);
+    const overlay = new DropOverlay({ host: overlayHost });
+    const rect = { x: 50, y: 0, width: 100, height: 200 };
+    const target: DropTarget = {
+      kind: "split",
+      direction: "right",
+      side: "main",
+      tabs,
+      overlayRect: rect,
+      rect,
+      complementRect: rect,
+      insertIndex: null,
+      pill: false,
+    };
+    overlay.setTarget(target);
+
+    const fake = overlay.fakeTargetEl;
+    expect(fake).not.toBeNull();
+    expect(fake?.querySelector("iframe")).toBeNull();
+    expect(fake?.querySelector(".workspace-fake-target-placeholder")).not.toBeNull();
+    expect(fake?.style.left).toBe("50px");
+    expect(fake?.style.width).toBe("100px");
+    expect(tabs.containerEl.style.opacity).toBe("0");
+
+    overlay.dispose();
+    expect(overlay.fakeTargetEl).toBeNull();
+    expect(tabs.containerEl.style.opacity).toBe("");
+    overlayHost.remove();
+  });
+});
+
+describe("workspace barrel exports", () => {
+  it("re-exports the drag surface", () => {
+    expect(typeof DragController).toBe("function");
+    expect(typeof BarrelDropOverlay).toBe("function");
+    expect(typeof barrelHitTest).toBe("function");
+  });
+});

@@ -1,11 +1,11 @@
 import { DisposableStore, RunOnceScheduler } from "@workspace/utils";
-import { WorkspaceItem, createDomElement, createWorkspaceId } from "./WorkspaceItem";
+import { createDomElement, createWorkspaceId } from "./WorkspaceItem";
 import { WorkspaceLeaf } from "./WorkspaceLeaf";
 import { WorkspaceParent } from "./WorkspaceParent";
 import { WorkspaceRibbon } from "./WorkspaceRibbon";
 import { WorkspaceRoot } from "./WorkspaceRoot";
 import { WorkspaceSidedock } from "./WorkspaceSidedock";
-import { WorkspaceSplit, type SplitDirection } from "./WorkspaceSplit";
+import type { SplitDirection } from "./WorkspaceSplit";
 import { WorkspaceTabs } from "./WorkspaceTabs";
 import {
   buildRoot,
@@ -21,6 +21,7 @@ import {
 import { normalizeLayoutTree } from "./normalizer";
 import {
   collectLeaves,
+  disposeTree,
   firstTabsIn,
   leafFromEvent,
   sidedockOfLeaf,
@@ -57,7 +58,7 @@ export interface WorkspaceOptions {
 }
 
 const DEFAULT_NON_NAVIGATION_TYPES: ReadonlySet<string> = new Set([
-  "file-explorer", "backlinks", "outgoing-links", "outline", "calendar",
+  "file-explorer", "backlinks", "outgoing-links", "outline", "daily-calendar",
   "tags", "tag-wrangler", "bookmarks", "search", "explorer",
 ]);
 
@@ -111,6 +112,7 @@ export class Workspace {
       workspace: this,
       createId: (prefix) => this.createId(prefix),
       bumpVersion: () => this.bumpVersion(),
+      onActiveLeafChange: (leaf) => this.onActiveLeafChange?.(leaf),
       handleLayoutChange: () => this.handleLayoutChange(),
       withSuppressedLayoutChange: (fn) => this.withSuppressedLayoutChange(fn),
     });
@@ -125,9 +127,9 @@ export class Workspace {
     this.leftSplit = new WorkspaceSidedock({ id: this.createId("sidedock-left"), side: "left", collapsed: false });
     this.rightSplit = new WorkspaceSidedock({ id: this.createId("sidedock-right"), side: "right", collapsed: true });
     this.layoutShellDom();
-    this.bindTopLevel(this.rootSplit);
-    this.bindTopLevel(this.leftSplit);
-    this.bindTopLevel(this.rightSplit);
+    this.leafOps.bindTree(this.rootSplit);
+    this.leafOps.bindTree(this.leftSplit);
+    this.leafOps.bindTree(this.rightSplit);
     this.store.add(this.layoutChangeScheduler);
     this.store.add(this.saveScheduler);
     this.store.addEventListener(this.containerEl, "keydown", (event) => {
@@ -383,14 +385,16 @@ export class Workspace {
     try {
       const ctx = defaultHydrateContext();
       ctx.createId = this.createId;
+      const oldTrees = [this.rootSplit, this.leftSplit, this.rightSplit];
       this.rootSplit = buildRoot(snapshot.main, ctx);
       this.leftSplit = buildSidedock(snapshot.left, "left", ctx);
       this.rightSplit = buildSidedock(snapshot.right, "right", ctx);
       this.vaultTree = snapshot.vaultTree;
       this.layoutShellDom();
-      this.bindTopLevel(this.rootSplit);
-      this.bindTopLevel(this.leftSplit);
-      this.bindTopLevel(this.rightSplit);
+      for (const tree of oldTrees) disposeTree(tree);
+      this.leafOps.bindTree(this.rootSplit);
+      this.leafOps.bindTree(this.leftSplit);
+      this.leafOps.bindTree(this.rightSplit);
       this.normalizeLayout();
       this.activeLeaf = null;
       this.mostRecentNavigationLeaf = null;
@@ -423,19 +427,10 @@ export class Workspace {
     this.listeners.clear();
     this.readyCallbacks.clear();
     for (const tree of [this.rootSplit, this.leftSplit, this.rightSplit]) {
-      walkTree(tree, (item) => {
-        if (item instanceof WorkspaceTabs) item.dispose();
-        if (item instanceof WorkspaceSidedock) item.dispose();
-        else if (item instanceof WorkspaceSplit) item.dispose();
-        if (item instanceof WorkspaceLeaf) item.dispose();
-      });
+      disposeTree(tree);
     }
     this.leftRibbon.dispose();
     this.containerEl.remove();
-  }
-
-  private bindTopLevel(tree: WorkspaceItem): void {
-    this.leafOps.bindTree(tree);
   }
 
   /**
@@ -454,9 +449,9 @@ export class Workspace {
 
   private handleLayoutChange(): void {
     if (this.disposed || this.suppressLayoutEvents) return;
-    this.bindTopLevel(this.rootSplit);
-    this.bindTopLevel(this.leftSplit);
-    this.bindTopLevel(this.rightSplit);
+    this.leafOps.bindTree(this.rootSplit);
+    this.leafOps.bindTree(this.leftSplit);
+    this.leafOps.bindTree(this.rightSplit);
     this.syncActiveLeafValidity();
     this.requestUpdateLayout();
     this.requestLayoutChangeEvents();

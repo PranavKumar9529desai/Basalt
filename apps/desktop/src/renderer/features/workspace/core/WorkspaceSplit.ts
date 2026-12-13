@@ -1,5 +1,5 @@
 import { DisposableStore } from "@workspace/utils";
-import { WorkspaceParent } from "./WorkspaceParent";
+import { WorkspaceParent, reconcileDomChildren } from "./WorkspaceParent";
 import { createDomElement } from "./WorkspaceItem";
 import type {
   SerializedWorkspaceNode,
@@ -61,7 +61,7 @@ export class WorkspaceSplit extends WorkspaceParent {
       if (index > 0) nodes.push(this.createSash(index - 1));
       nodes.push(child.containerEl);
     });
-    this.containerEl.replaceChildren(...nodes);
+    reconcileDomChildren(this.containerEl, nodes);
   }
 
   override recomputeChildrenDimensions(): void {
@@ -162,6 +162,10 @@ export class WorkspaceSplit extends WorkspaceParent {
     let framePending = false;
 
     const gesture = new DisposableStore();
+    // Register on the split's own store so disposing the split mid-drag
+    // tears down the window pointer listeners instead of leaking them.
+    const unregisterGesture = this.sashStore.add(gesture);
+    gesture.add(unregisterGesture);
     const applyFrame = () => {
       framePending = false;
       first.containerEl.style.flexBasis = `${latestFirst}%`;
@@ -180,9 +184,11 @@ export class WorkspaceSplit extends WorkspaceParent {
         Math.max(baseFirst + deltaPct, MIN_CHILD_PERCENT),
         Math.max(pairSum - MIN_CHILD_PERCENT, MIN_CHILD_PERCENT),
       );
-      if (!framePending && typeof requestAnimationFrame === "function") {
-        framePending = true;
-        frame = requestAnimationFrame(applyFrame);
+      if (typeof requestAnimationFrame === "function") {
+        if (!framePending) {
+          framePending = true;
+          frame = requestAnimationFrame(applyFrame);
+        }
       } else {
         applyFrame();
       }

@@ -1,5 +1,5 @@
 import { createDomElement } from "../core/WorkspaceItem";
-import type { DropRect, DropTarget } from "./hitTest";
+import { rectOf, type DropRect, type DropTarget } from "./hitTest";
 
 export interface DropOverlayOptions {
   host?: HTMLElement;
@@ -97,15 +97,27 @@ export class DropOverlay {
     clone.setAttribute("aria-hidden", "true");
     clone.querySelectorAll("[id]").forEach((node) => node.removeAttribute("id"));
     clone.removeAttribute("id");
+    clone.querySelectorAll("iframe").forEach((frame) => {
+      const placeholder = createDomElement(
+        "div",
+        "workspace-fake-target-placeholder",
+      );
+      placeholder.style.width = "100%";
+      placeholder.style.height = "100%";
+      frame.replaceWith(placeholder);
+    });
+    const paneRect = rectOf(paneEl);
     const previousOpacity = paneEl.style.opacity;
     this.hiddenOpacity = previousOpacity;
     this.hiddenPaneEl = paneEl;
     paneEl.style.opacity = "0";
     clone.style.opacity = "1";
     clone.style.pointerEvents = "none";
-    applyRect(clone, complement);
+    applyRect(clone, paneRect);
     this.host.append(clone);
     this.fakeTargetEl = clone;
+    void clone.offsetHeight;
+    applyRect(clone, complement);
   }
 
   private clearFakeTarget(): void {

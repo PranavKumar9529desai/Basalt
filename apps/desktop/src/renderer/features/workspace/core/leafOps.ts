@@ -5,12 +5,7 @@ import { WorkspaceSidedock } from "./WorkspaceSidedock";
 import { WorkspaceSplit, type SplitDirection } from "./WorkspaceSplit";
 import { WorkspaceTabs } from "./WorkspaceTabs";
 import { withScrollPreservation } from "./scrollPreservation";
-import {
-  firstTabsIn,
-  leafFromEvent,
-  tabsOfLeaf,
-  walkTree,
-} from "./treeWalk";
+import { firstTabsIn, tabsOfLeaf, walkTree } from "./treeWalk";
 import type { Workspace } from "./Workspace";
 
 export interface GetLeafOptions {
@@ -28,6 +23,7 @@ export interface LeafOpsContext {
   workspace: Workspace;
   createId: (prefix: string) => string;
   bumpVersion: () => void;
+  onActiveLeafChange: (leaf: WorkspaceLeaf | null) => void;
   handleLayoutChange: () => void;
   withSuppressedLayoutChange: <T>(fn: () => T) => T;
 }
@@ -87,13 +83,18 @@ export function createLeafOps(ctx: LeafOpsContext): LeafOps {
     viewType: string,
     state?: Record<string, unknown>,
   ): WorkspaceLeaf {
-    const tabs =
-      (ws.activeLeaf ? tabsOfLeaf(ws.activeLeaf) : null) ??
-      (ws.mostRecentNavigationLeaf
-        ? tabsOfLeaf(ws.mostRecentNavigationLeaf)
-        : null) ??
-      firstTabsIn(ws.rootSplit) ??
-      ensureRootTabs();
+    const activeTabs = ws.activeLeaf ? tabsOfLeaf(ws.activeLeaf) : null;
+    const activeIsNavigation = ws.activeLeaf
+      ? ws.isNavigationView(ws.activeLeaf.viewType)
+      : false;
+    let tabs: WorkspaceTabs | null = null;
+    if (activeTabs && (!ws.isNavigationView(viewType) || activeIsNavigation)) {
+      tabs = activeTabs;
+    }
+    if (!tabs && ws.mostRecentNavigationLeaf) {
+      tabs = tabsOfLeaf(ws.mostRecentNavigationLeaf);
+    }
+    tabs ??= firstTabsIn(ws.rootSplit) ?? ensureRootTabs();
     const leaf = new WorkspaceLeaf({
       id: ctx.createId("leaf"),
       viewType,
@@ -114,36 +115,44 @@ export function createLeafOps(ctx: LeafOpsContext): LeafOps {
       viewType,
       state: state ?? {},
     });
-    const anchorTabs = anchor ? tabsOfLeaf(anchor) : null;
-    if (!anchorTabs || !anchorTabs.parent) {
-      ensureRootTabs().insertChild(newLeaf);
-      return newLeaf;
-    }
-    const newTabs = new WorkspaceTabs({ id: ctx.createId("pane") });
-    newTabs.insertChild(newLeaf);
-    const desired: SplitDirection = anchor?.isInSidedock()
-      ? "vertical"
-      : direction;
-    const parent = anchorTabs.parent as unknown as WorkspaceParent;
-    if (
-      parent instanceof WorkspaceSplit &&
-      !(parent instanceof WorkspaceSidedock) &&
-      parent.direction === desired
-    ) {
-      parent.insertChild(newTabs, parent.children.indexOf(anchorTabs) + 1);
-    } else if (parent instanceof WorkspaceParent) {
-      const wrap = new WorkspaceSplit({
-        id: ctx.createId("split"),
-        direction: desired,
-      });
-      parent.replaceChild(anchorTabs, wrap);
-      wrap.insertChild(anchorTabs, 0);
-      wrap.insertChild(newTabs, 1);
-    } else {
-      ensureRootTabs().insertChild(newLeaf);
-    }
-    ws.normalizeLayout();
-    return newLeaf;
+    return withScrollPreservation(
+      anchor?.containerEl ?? newLeaf.containerEl,
+      () => {
+        const anchorTabs = anchor ? tabsOfLeaf(anchor) : null;
+        if (!anchorTabs || !anchorTabs.parent) {
+          ensureRootTabs().insertChild(newLeaf);
+          return newLeaf;
+        }
+        const newTabs = new WorkspaceTabs({ id: ctx.createId("pane") });
+        newTabs.insertChild(newLeaf);
+        const desired: SplitDirection = anchor?.isInSidedock()
+          ? "vertical"
+          : direction;
+        const parent = anchorTabs.parent as unknown as WorkspaceParent;
+        if (
+          parent instanceof WorkspaceSplit &&
+          !(parent instanceof WorkspaceSidedock) &&
+          parent.direction === desired
+        ) {
+          parent.insertChild(
+            newTabs,
+            parent.children.indexOf(anchorTabs) + 1,
+          );
+        } else if (parent instanceof WorkspaceParent) {
+          const wrap = new WorkspaceSplit({
+            id: ctx.createId("split"),
+            direction: desired,
+          });
+          parent.replaceChild(anchorTabs, wrap);
+          wrap.insertChild(anchorTabs, 0);
+          wrap.insertChild(newTabs, 1);
+        } else {
+          ensureRootTabs().insertChild(newLeaf);
+        }
+        ws.normalizeLayout();
+        return newLeaf;
+      },
+    );
   }
 
   function syncLeafSubscriptions(): void {
@@ -215,14 +224,14 @@ export function createLeafOps(ctx: LeafOpsContext): LeafOps {
     ): WorkspaceLeaf {
       const wasActive = ws.activeLeaf === leaf;
       const sourceTabs = tabsOfLeaf(leaf);
-      withScrollPreservation(leaf.containerEl, () =>
+      withScrollPreservation(leaf.containerEl, () => {
         ctx.withSuppressedLayoutChange(() => {
           if (sourceTabs) sourceTabs.removeChild(leaf);
           else leaf.detach();
           targetTabs.insertChild(leaf, index);
-        }),
-      );
-      ws.normalizeLayout();
+        });
+        ws.normalizeLayout();
+      });
       ctx.handleLayoutChange();
       if (wasActive) ws.setActiveLeaf(leaf, { focus: false });
       return leaf;
@@ -245,35 +254,40 @@ export function createLeafOps(ctx: LeafOpsContext): LeafOps {
     },
 
     handleKeydown(event: KeyboardEvent): void {
-      if (event.key === "Escape") {
-        const target = event.target as HTMLElement | null;
-        if (target?.closest?.(".workspace-tab-overflow-menu")) return;
-        const active = ws.activeLeaf;
-        if (
-          active &&
-          !ws.isNavigationView(active.viewType) &&
-          ws.mostRecentNavigationLeaf &&
-          ws.mostRecentNavigationLeaf !== active
-        ) {
-          event.preventDefault();
-          ws.setActiveLeaf(ws.mostRecentNavigationLeaf);
-        }
+      if (event.key !== "Escape") return;
+      if (event.defaultPrevented) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest?.(".workspace-tab-overflow-menu")) return;
+      if (
+        target?.closest?.(
+          "input, textarea, select, [contenteditable], [role=\"dialog\"]",
+        )
+      ) {
         return;
       }
-      const mod = event.metaKey || event.ctrlKey;
-      if (mod && !event.altKey && event.key.toLowerCase() === "w") {
-        const leaf =
-          leafFromEvent(event, (id) => ws.getLeafById(id)) ?? ws.activeLeaf;
-        if (leaf) {
-          event.preventDefault();
-          ws.closeActiveOrUnpin(leaf);
-        }
+      const active = ws.activeLeaf;
+      if (
+        active &&
+        !ws.isNavigationView(active.viewType) &&
+        ws.mostRecentNavigationLeaf &&
+        ws.mostRecentNavigationLeaf !== active
+      ) {
+        event.preventDefault();
+        ws.setActiveLeaf(ws.mostRecentNavigationLeaf);
       }
     },
 
     bindTree(tree: WorkspaceItem): void {
       tree.layoutChangeListener = () => ctx.handleLayoutChange();
       walkTree(tree, (item) => {
+        if (item instanceof WorkspaceLeaf) {
+          item.onCloseRequest = (leaf) => {
+            ws.closeActiveOrUnpin(leaf);
+          };
+        }
+        if (item instanceof WorkspaceSidedock) {
+          item.onDockStateChange = () => ctx.bumpVersion();
+        }
         if (item instanceof WorkspaceTabs) {
           item.onCurrentTabChange = (tabs) => {
             const leaf = tabs.getActiveLeaf();
@@ -282,11 +296,36 @@ export function createLeafOps(ctx: LeafOpsContext): LeafOps {
           item.onLeafCloseRequest = (leaf) => {
             ws.closeActiveOrUnpin(leaf);
           };
+          item.onPaneAction = (action, tabs) => {
+            const active = tabs.getActiveLeaf();
+            if (action === "toggle-stacked") {
+              tabs.setStacked(!tabs.stacked);
+              return;
+            }
+            if (action === "close-all-tabs") {
+              for (const leaf of tabs.leaves.filter(
+                (candidate) => !candidate.pinned,
+              )) {
+                ws.closeLeaf(leaf);
+              }
+              return;
+            }
+            if (!active) return;
+            const created = splitLeafToNewLeaf(
+              active,
+              "empty",
+              {},
+              action === "split-down" ? "vertical" : "horizontal",
+            );
+            ws.setActiveLeaf(created);
+            ctx.handleLayoutChange();
+          };
         }
       });
     },
 
     syncActiveLeafValidity(): void {
+      const previousActive = ws.activeLeaf;
       if (ws.activeLeaf && ws.getLeafById(ws.activeLeaf.id) !== ws.activeLeaf) {
         ws.activeLeaf = null;
       }
@@ -304,6 +343,9 @@ export function createLeafOps(ctx: LeafOpsContext): LeafOps {
           ws.activeLeaf = fallback;
           if (ws.isNavigationView(fallback.viewType)) {
             ws.mostRecentNavigationLeaf = fallback;
+          }
+          if (fallback !== previousActive) {
+            ctx.onActiveLeafChange(fallback);
           }
         }
       } else if (

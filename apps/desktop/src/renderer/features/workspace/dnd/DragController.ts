@@ -6,6 +6,7 @@ import { WorkspaceParent } from "../core/WorkspaceParent";
 import { WorkspaceSidedock } from "../core/WorkspaceSidedock";
 import { WorkspaceSplit } from "../core/WorkspaceSplit";
 import { WorkspaceTabs } from "../core/WorkspaceTabs";
+import { withScrollPreservation } from "../core/scrollPreservation";
 import { firstTabsIn, tabsOfLeaf } from "../core/treeWalk";
 import { DropOverlay } from "./dropOverlay";
 import { hitTest, type DropSide, type DropTarget } from "./hitTest";
@@ -284,51 +285,53 @@ export class DragController {
   }
 
   private commitSplit(leaf: WorkspaceLeaf, target: DropTarget): void {
-    const tabs = target.tabs;
-    if (!tabs || target.direction === "center") return;
-    if (target.side !== "main" && (target.direction === "left" || target.direction === "right")) {
-      this.commitTab(leaf, { ...target, kind: "tab", direction: "center" });
-      return;
-    }
-    const needed =
-      target.direction === "top" || target.direction === "bottom"
-        ? "vertical"
-        : "horizontal";
-    const parent = tabs.parent as unknown as WorkspaceParent | null;
-    if (!parent) {
-      this.commitTab(leaf, target);
-      return;
-    }
-    const newTabs = new WorkspaceTabs({ id: createWorkspaceId("pane") });
-    const before = target.direction === "top" || target.direction === "left";
-    if (
-      parent instanceof WorkspaceSplit &&
-      parent.direction === needed &&
-      (needed === "vertical" || !(parent instanceof WorkspaceSidedock))
-    ) {
-      const at = parent.children.indexOf(tabs);
-      parent.insertChild(newTabs, before ? at : at + 1);
-    } else if (parent instanceof WorkspaceParent) {
-      const wrap = new WorkspaceSplit({
-        id: createWorkspaceId("split"),
-        direction: needed,
-      });
-      parent.replaceChild(tabs, wrap);
-      if (before) {
-        wrap.insertChild(newTabs, 0);
-        wrap.insertChild(tabs, 1);
-      } else {
-        wrap.insertChild(tabs, 0);
-        wrap.insertChild(newTabs, 1);
+    withScrollPreservation(leaf.containerEl, () => {
+      const tabs = target.tabs;
+      if (!tabs || target.direction === "center") return;
+      if (target.side !== "main" && (target.direction === "left" || target.direction === "right")) {
+        this.commitTab(leaf, { ...target, kind: "tab", direction: "center" });
+        return;
       }
-    } else {
-      this.commitTab(leaf, target);
-      return;
-    }
-    this.workspace.moveLeaf(leaf, newTabs);
-    this.expandSide(target.side);
-    this.workspace.normalizeLayout();
-    this.workspace.setActiveLeaf(leaf, { focus: false });
+      const needed =
+        target.direction === "top" || target.direction === "bottom"
+          ? "vertical"
+          : "horizontal";
+      const parent = tabs.parent as unknown as WorkspaceParent | null;
+      if (!parent) {
+        this.commitTab(leaf, target);
+        return;
+      }
+      const newTabs = new WorkspaceTabs({ id: createWorkspaceId("pane") });
+      const before = target.direction === "top" || target.direction === "left";
+      if (
+        parent instanceof WorkspaceSplit &&
+        parent.direction === needed &&
+        (needed === "vertical" || !(parent instanceof WorkspaceSidedock))
+      ) {
+        const at = parent.children.indexOf(tabs);
+        parent.insertChild(newTabs, before ? at : at + 1);
+      } else if (parent instanceof WorkspaceParent) {
+        const wrap = new WorkspaceSplit({
+          id: createWorkspaceId("split"),
+          direction: needed,
+        });
+        parent.replaceChild(tabs, wrap);
+        if (before) {
+          wrap.insertChild(newTabs, 0);
+          wrap.insertChild(tabs, 1);
+        } else {
+          wrap.insertChild(tabs, 0);
+          wrap.insertChild(newTabs, 1);
+        }
+      } else {
+        this.commitTab(leaf, target);
+        return;
+      }
+      this.workspace.moveLeaf(leaf, newTabs);
+      this.expandSide(target.side);
+      this.workspace.normalizeLayout();
+      this.workspace.setActiveLeaf(leaf, { focus: false });
+    });
   }
 
   private commitDrop(leaf: WorkspaceLeaf, target: DropTarget): void {

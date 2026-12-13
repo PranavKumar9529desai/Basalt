@@ -1,6 +1,7 @@
 import {
   Suspense,
   createElement,
+  memo,
   useCallback,
   useSyncExternalStore,
   type ComponentType,
@@ -42,6 +43,53 @@ function resolveLeafComponent(
   return null;
 }
 
+interface LeafPortalContentProps {
+  leaf: WorkspaceLeaf;
+  app: LeafPortalAppLike;
+  renderLeaf?: (leaf: WorkspaceLeaf) => ReactNode;
+  contentKey: string;
+}
+
+function leafContentKey(leaf: WorkspaceLeaf): string {
+  let stateJson = "";
+  try {
+    stateJson = JSON.stringify(leaf.state);
+  } catch {
+    stateJson = "";
+  }
+  return `${leaf.viewType}|${leaf.getTitle()}|${leaf.pinned}|${leaf.history.index}|${stateJson}`;
+}
+
+const LeafPortalContent = memo(
+  function LeafPortalContent({
+    leaf,
+    app,
+    renderLeaf,
+  }: LeafPortalContentProps) {
+    const content = renderLeaf ? (
+      renderLeaf(leaf)
+    ) : (
+      <LeafViewFromRegistry app={app} leaf={leaf} />
+    );
+    return (
+      <Suspense
+        fallback={
+          <div className="workspace-view-loading sat-type-compact">
+            Loading…
+          </div>
+        }
+      >
+        {content}
+      </Suspense>
+    );
+  },
+  (previous, next) =>
+    previous.leaf === next.leaf &&
+    previous.app === next.app &&
+    previous.renderLeaf === next.renderLeaf &&
+    previous.contentKey === next.contentKey,
+);
+
 function LeafViewFromRegistry({
   app,
   leaf,
@@ -81,22 +129,14 @@ export function LeafPortalHost({
   return (
     <>
       {leaves.map((leaf) => {
-        const content = renderLeaf ? (
-          renderLeaf(leaf)
-        ) : (
-          <LeafViewFromRegistry app={app} leaf={leaf} />
-        );
         return createPortal(
-          <Suspense
+          <LeafPortalContent
             key={leaf.id}
-            fallback={
-              <div className="workspace-view-loading sat-type-compact">
-                Loading…
-              </div>
-            }
-          >
-            {content}
-          </Suspense>,
+            leaf={leaf}
+            app={app}
+            renderLeaf={renderLeaf}
+            contentKey={leafContentKey(leaf)}
+          />,
           leaf.contentEl,
           leaf.id,
         );

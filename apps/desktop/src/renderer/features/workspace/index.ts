@@ -20,7 +20,11 @@ export {
   type SidedockSide,
   type WorkspaceSidedockOptions,
 } from "./core/WorkspaceSidedock";
-export { WorkspaceTabs, type WorkspaceTabsOptions } from "./core/WorkspaceTabs";
+export {
+  WorkspaceTabs,
+  type WorkspacePaneAction,
+  type WorkspaceTabsOptions,
+} from "./core/WorkspaceTabs";
 export {
   WorkspaceLeaf,
   type SetViewStateOptions,
@@ -60,3 +64,27 @@ export {
   type LeafPortalHostProps,
   type LeafViewProps,
 } from "./portal/LeafPortalHost";
+export {
+  DragController,
+  DEFAULT_DRAG_THRESHOLD,
+  type DragControllerOptions,
+} from "./dnd/DragController";
+export { DropOverlay, type DropOverlayOptions } from "./dnd/dropOverlay";
+export {
+  hitTest,
+  computeTabInsertIndex,
+  edgeWedgeSize,
+  normalizeRect,
+  rectContains,
+  rectOf,
+  splitZoneRects,
+  type DropDirection,
+  type DropKind,
+  type DropRect,
+  type DropSide,
+  type DropTarget,
+  type PointLike,
+  type RectLike,
+  type SplitZoneRects,
+  type TabInsertPosition,
+} from "./dnd/hitTest";

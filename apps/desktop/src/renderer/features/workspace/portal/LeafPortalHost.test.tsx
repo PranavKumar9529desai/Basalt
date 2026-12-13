@@ -332,7 +332,7 @@ describe("imperative workspace + LeafPortalHost", () => {
     expect(saved.active).toBe("leaf-a");
   });
 
-  it("keeps mostRecentNavigationLeaf across non-navigation focus, restores it on Escape, and unpins on Mod+W before closing", async () => {
+  it("keeps mostRecentNavigationLeaf across non-navigation focus, restores it on Escape, and leaves Mod+W to the global keybindings", async () => {
     const { workspace } = await makeHarness(roundTripSnapshot());
     const leafA = leaf("leaf-a");
     const leafB = leaf("leaf-b");
@@ -355,19 +355,24 @@ describe("imperative workspace + LeafPortalHost", () => {
     expect(workspace.activeLeaf).toBe(leafA);
 
     act(() => leafA.setPinned(true));
-    act(() => {
-      leafA.contentEl.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "w", metaKey: true, bubbles: true }),
-      );
+    const modW = new KeyboardEvent("keydown", {
+      key: "w",
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
     });
+    act(() => {
+      leafA.contentEl.dispatchEvent(modW);
+    });
+    expect(modW.defaultPrevented).toBe(false);
+    expect(leafA.pinned).toBe(true);
+    expect(workspace.getLeafById("leaf-a")).toBe(leafA);
+
+    act(() => workspace.closeActiveOrUnpin(leafA));
     expect(leafA.pinned).toBe(false);
     expect(workspace.getLeafById("leaf-a")).toBe(leafA);
 
-    act(() => {
-      leafA.contentEl.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "w", metaKey: true, bubbles: true }),
-      );
-    });
+    act(() => workspace.closeActiveOrUnpin(leafA));
     expect(workspace.getLeafById("leaf-a")).toBeNull();
   });
 
@@ -461,8 +466,11 @@ describe("imperative workspace + LeafPortalHost", () => {
     act(() => tabs.showOverflowMenu());
     const menu = harness?.host.querySelector(".workspace-tab-overflow-menu");
     expect(menu).not.toBeNull();
-    const items = menu?.querySelectorAll(".workspace-tab-overflow-item");
+    expect(menu?.contains(tabs.headerEl)).toBe(false);
+    expect(tabs.containerEl.contains(menu as unknown as Node)).toBe(true);
+    const items = menu?.querySelectorAll("[data-leaf-id]");
     expect(items?.length).toBe(4);
+    expect(menu?.querySelectorAll("[data-pane-action]").length).toBe(4);
 
     act(() => {
       items?.[3]?.dispatchEvent(new MouseEvent("click", { bubbles: true }));

@@ -2,6 +2,7 @@ import { WorkspaceItem } from "./WorkspaceItem";
 import { WorkspaceLeaf } from "./WorkspaceLeaf";
 import { WorkspaceParent } from "./WorkspaceParent";
 import { WorkspaceSidedock } from "./WorkspaceSidedock";
+import { WorkspaceSplit } from "./WorkspaceSplit";
 import { WorkspaceTabs } from "./WorkspaceTabs";
 
 export function walkTree(
@@ -12,6 +13,16 @@ export function walkTree(
   if (item instanceof WorkspaceParent) {
     for (const child of item.children.slice()) walkTree(child, visit);
   }
+}
+
+/** Dispose every disposable node in a tree (tabs, splits, docks, leaves). */
+export function disposeTree(item: WorkspaceItem): void {
+  walkTree(item, (node) => {
+    if (node instanceof WorkspaceTabs) node.dispose();
+    if (node instanceof WorkspaceSidedock) node.dispose();
+    else if (node instanceof WorkspaceSplit) node.dispose();
+    if (node instanceof WorkspaceLeaf) node.dispose();
+  });
 }
 
 export function tabsOfLeaf(leaf: WorkspaceLeaf): WorkspaceTabs | null {

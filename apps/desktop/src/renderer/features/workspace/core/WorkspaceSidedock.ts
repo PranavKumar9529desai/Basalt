@@ -28,6 +28,8 @@ export class WorkspaceSidedock extends WorkspaceSplit {
   width: number;
   /** Outer-edge resize sash, placed by the owning workspace next to the dock. */
   readonly outerSashEl: HTMLButtonElement;
+  /** Set by the owning workspace: notified after expand()/collapse(). */
+  onDockStateChange: (() => void) | null = null;
 
   private readonly sashGestureStore = new DisposableStore();
 
@@ -71,6 +73,7 @@ export class WorkspaceSidedock extends WorkspaceSplit {
     this.collapsed = false;
     this.applyWidth();
     this.notifyLayoutChanged();
+    this.onDockStateChange?.();
   }
 
   collapse(): void {
@@ -78,6 +81,7 @@ export class WorkspaceSidedock extends WorkspaceSplit {
     this.collapsed = true;
     this.applyWidth();
     this.notifyLayoutChanged();
+    this.onDockStateChange?.();
   }
 
   toggle(): boolean {
@@ -114,6 +118,7 @@ export class WorkspaceSidedock extends WorkspaceSplit {
   }
 
   dispose(): void {
+    this.onDockStateChange = null;
     super.dispose();
     this.sashGestureStore.dispose();
   }
@@ -137,6 +142,10 @@ export class WorkspaceSidedock extends WorkspaceSplit {
     const startX = event.clientX;
     const startWidth = this.width;
     const gesture = new DisposableStore();
+    // Register on the dock's own store so disposing it mid-drag tears
+    // down the window pointer listeners instead of leaking them.
+    const unregisterGesture = this.sashGestureStore.add(gesture);
+    gesture.add(unregisterGesture);
     let latest = startWidth;
     let frame = 0;
     let framePending = false;
@@ -154,9 +163,11 @@ export class WorkspaceSidedock extends WorkspaceSplit {
         Math.max(startWidth + delta, MIN_SIDEDOCK_WIDTH),
         MAX_SIDEDOCK_WIDTH,
       );
-      if (!framePending && typeof requestAnimationFrame === "function") {
-        framePending = true;
-        frame = requestAnimationFrame(applyFrame);
+      if (typeof requestAnimationFrame === "function") {
+        if (!framePending) {
+          framePending = true;
+          frame = requestAnimationFrame(applyFrame);
+        }
       } else {
         applyFrame();
       }

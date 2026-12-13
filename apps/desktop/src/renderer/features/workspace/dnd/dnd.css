@@ -49,6 +49,12 @@
   transition: all 100ms ease-in-out;
 }
 
+.workspace-fake-target-placeholder {
+  width: 100%;
+  height: 100%;
+  background-color: var(--sat-surface-3);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .workspace-drop-overlay,
   .workspace-fake-target-overlay {

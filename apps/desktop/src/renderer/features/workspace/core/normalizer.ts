@@ -2,6 +2,7 @@ import { WorkspaceItem, createWorkspaceId } from "./WorkspaceItem";
 import { WorkspaceParent } from "./WorkspaceParent";
 import { WorkspaceRoot } from "./WorkspaceRoot";
 import { WorkspaceSidedock } from "./WorkspaceSidedock";
+import { WorkspaceSplit } from "./WorkspaceSplit";
 import { WorkspaceTabs } from "./WorkspaceTabs";
 
 export function countLeaves(item: WorkspaceItem): number {
@@ -58,6 +59,7 @@ function normalizeChildren(parent: WorkspaceParent, isRoot: boolean): void {
       if (child instanceof WorkspaceTabs && child.children.length === 0) {
         if (isRoot && soleChild) continue;
         parent.removeChild(child);
+        child.dispose();
         changed = true;
         continue;
       }
@@ -68,6 +70,7 @@ function normalizeChildren(parent: WorkspaceParent, isRoot: boolean): void {
       ) {
         if (isRoot && soleChild) continue;
         parent.removeChild(child);
+        if (child instanceof WorkspaceSplit) child.dispose();
         changed = true;
         continue;
       }
@@ -81,6 +84,7 @@ function normalizeChildren(parent: WorkspaceParent, isRoot: boolean): void {
           only.dimension = child.dimension;
         }
         parent.replaceChild(child, only);
+        if (child instanceof WorkspaceSplit) child.dispose();
         changed = true;
       }
     }

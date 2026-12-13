@@ -1,6 +1,6 @@
 import { DisposableStore } from "@workspace/utils";
-import { WorkspaceParent } from "./WorkspaceParent";
-import { createDomElement } from "./WorkspaceItem";
+import { WorkspaceParent, reconcileDomChildren } from "./WorkspaceParent";
+import { createDomElement, type WorkspaceItem } from "./WorkspaceItem";
 import type { WorkspaceLeaf } from "./WorkspaceLeaf";
 import type { SerializedWorkspaceTabs } from "../persistence/schema";
 
@@ -9,6 +9,13 @@ export interface WorkspaceTabsOptions {
   stacked?: boolean;
   dimension?: number | null;
 }
+
+/** Pane-level actions offered alongside the tab list in the overflow menu. */
+export type WorkspacePaneAction =
+  | "split-right"
+  | "split-down"
+  | "toggle-stacked"
+  | "close-all-tabs";
 
 /**
  * A tab pane: ordered leaves, one current tab, and an imperative header.
@@ -26,6 +33,8 @@ export class WorkspaceTabs extends WorkspaceParent {
   onCurrentTabChange: ((tabs: WorkspaceTabs) => void) | null = null;
   /** Set by the owning workspace; handles unpin-before-close semantics. */
   onLeafCloseRequest: ((leaf: WorkspaceLeaf) => void) | null = null;
+  /** Set by the owning workspace to handle overflow-menu pane actions. */
+  onPaneAction: ((action: WorkspacePaneAction, tabs: WorkspaceTabs) => void) | null = null;
 
   private readonly headerStore = new DisposableStore();
   private readonly menuStore = new DisposableStore();
@@ -108,16 +117,37 @@ export class WorkspaceTabs extends WorkspaceParent {
     else leaf.detach();
   }
 
-  override removeChild(child: import("./WorkspaceItem").WorkspaceItem): void {
-    const wasCurrent =
-      this.leaves[this.currentTab] === (child as WorkspaceLeaf);
+  override insertChild(child: WorkspaceItem, index?: number): void {
+    const hadLeaves = this.leaves.length > 0;
+    const previousTab = this.currentTab;
+    const at =
+      index === undefined
+        ? this.leaves.length
+        : Math.min(Math.max(0, index), this.leaves.length);
+    super.insertChild(child, index);
+    if (hadLeaves && at <= previousTab && this.leaves.length > 1) {
+      this.currentTab = Math.min(
+        this.currentTab + 1,
+        this.leaves.length - 1,
+      );
+      this.refreshHeader();
+      this.refreshVisibility();
+    }
+  }
+
+  override removeChild(child: WorkspaceItem): void {
+    const removedIndex = this.leaves.indexOf(child as WorkspaceLeaf);
+    const previousTab = this.currentTab;
+    const wasCurrent = removedIndex === previousTab;
     super.removeChild(child);
     if (this.leaves.length === 0) {
       this.currentTab = 0;
     } else if (wasCurrent) {
-      this.currentTab = Math.min(this.currentTab, this.leaves.length - 1);
-    } else if (this.currentTab >= this.leaves.length) {
-      this.currentTab = this.leaves.length - 1;
+      this.currentTab = Math.min(previousTab, this.leaves.length - 1);
+    } else if (removedIndex !== -1 && removedIndex < previousTab) {
+      this.currentTab = previousTab - 1;
+    } else {
+      this.currentTab = Math.min(previousTab, this.leaves.length - 1);
     }
     this.refreshHeader();
     this.refreshVisibility();
@@ -125,8 +155,9 @@ export class WorkspaceTabs extends WorkspaceParent {
   }
 
   override syncChildrenDom(): void {
-    this.bodyEl.replaceChildren(
-      ...this.leaves.map((leaf) => leaf.containerEl),
+    reconcileDomChildren(
+      this.bodyEl,
+      this.leaves.map((leaf) => leaf.containerEl),
     );
     this.refreshHeader();
     this.refreshVisibility();
@@ -149,8 +180,9 @@ export class WorkspaceTabs extends WorkspaceParent {
       this.headerEl.append(this.overflowButtonEl);
     }
     if (this.overflowMenuEl) {
-      this.headerEl.append(this.overflowMenuEl);
+      this.containerEl.append(this.overflowMenuEl);
       this.buildOverflowMenuItems(this.overflowMenuEl);
+      this.positionOverflowMenu();
     }
   }
 
@@ -166,8 +198,9 @@ export class WorkspaceTabs extends WorkspaceParent {
     }
     this.buildOverflowMenuItems(this.overflowMenuEl);
     if (!this.overflowMenuEl.isConnected) {
-      this.headerEl.append(this.overflowMenuEl);
+      this.containerEl.append(this.overflowMenuEl);
     }
+    this.positionOverflowMenu();
     this.overflowButtonEl?.setAttribute("aria-expanded", "true");
     this.menuStore.clear();
     this.menuStore.addEventListener(document, "pointerdown", (event) => {
@@ -296,6 +329,23 @@ export class WorkspaceTabs extends WorkspaceParent {
     return button;
   }
 
+  private positionOverflowMenu(): void {
+    const menu = this.overflowMenuEl;
+    const button = this.overflowButtonEl;
+    if (!menu || !button) return;
+    const containerRect = this.containerEl.getBoundingClientRect();
+    const buttonRect = button.getBoundingClientRect();
+    menu.style.top = `${Math.max(0, buttonRect.bottom - containerRect.top)}px`;
+  }
+
+  private runPaneAction(action: WorkspacePaneAction): void {
+    if (this.onPaneAction) {
+      this.onPaneAction(action, this);
+      return;
+    }
+    if (action === "toggle-stacked") this.setStacked(!this.stacked);
+  }
+
   private buildOverflowMenuItems(menu: HTMLElement): void {
     menu.replaceChildren();
     this.leaves.forEach((leaf, index) => {
@@ -320,6 +370,39 @@ export class WorkspaceTabs extends WorkspaceParent {
       );
       menu.append(item);
     });
+    const separator = createDomElement(
+      "div",
+      "workspace-tab-overflow-separator",
+    );
+    separator.setAttribute("role", "separator");
+    menu.append(separator);
+    const paneActions: Array<{ action: WorkspacePaneAction; label: string }> = [
+      { action: "split-right", label: "Split Right" },
+      { action: "split-down", label: "Split Down" },
+      { action: "toggle-stacked", label: "Toggle Stacked Tabs" },
+      { action: "close-all-tabs", label: "Close All Tabs" },
+    ];
+    for (const { action, label } of paneActions) {
+      const item = createDomElement(
+        "button",
+        action === "toggle-stacked" && this.stacked
+          ? "workspace-tab-overflow-item mod-active sat-type-compact"
+          : "workspace-tab-overflow-item sat-type-compact",
+        label,
+      );
+      item.type = "button";
+      item.setAttribute("role", "menuitem");
+      item.dataset.paneAction = action;
+      item.addEventListener(
+        "click",
+        () => {
+          this.closeOverflowMenu();
+          this.runPaneAction(action);
+        },
+        { once: true },
+      );
+      menu.append(item);
+    }
   }
 
   private refreshVisibility(): void {

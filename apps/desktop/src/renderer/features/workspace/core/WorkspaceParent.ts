@@ -4,6 +4,24 @@ import {
   type WorkspaceParentLike,
 } from "./WorkspaceItem";
 
+export function reconcileDomChildren(
+  container: HTMLElement,
+  desired: readonly HTMLElement[],
+): void {
+  const wanted = new Set<HTMLElement>(desired);
+  for (const child of Array.from(container.childNodes)) {
+    if (!(child instanceof HTMLElement) || !wanted.has(child)) child.remove();
+  }
+  let cursor: ChildNode | null = container.firstChild;
+  for (const el of desired) {
+    if (cursor === el) {
+      cursor = el.nextSibling;
+      continue;
+    }
+    container.insertBefore(el, cursor);
+  }
+}
+
 /**
  * A workspace item that owns ordered children (split, sidedock, tabs).
  * Child containers are kept in `containerEl` in child order; subclasses
@@ -71,8 +89,9 @@ export abstract class WorkspaceParent
   }
 
   protected syncChildrenDom(): void {
-    this.containerEl.replaceChildren(
-      ...this.children.map((child) => child.containerEl),
+    reconcileDomChildren(
+      this.containerEl,
+      this.children.map((child) => child.containerEl),
     );
   }
 

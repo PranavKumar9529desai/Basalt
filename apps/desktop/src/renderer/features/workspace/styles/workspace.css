@@ -134,6 +134,7 @@
 }
 
 .workspace-tabs {
+  position: relative;
   display: flex;
   flex-direction: column;
   width: 100%;
@@ -243,7 +244,8 @@
 
 .workspace-tab-overflow-menu {
   position: absolute;
-  top: 100%;
+  /* Inline `top` (anchored to the overflow button) overrides this fallback. */
+  top: var(--sat-chrome-tab-height);
   inset-inline-end: var(--sat-spacing-xs);
   z-index: 30;
   display: flex;
@@ -276,6 +278,11 @@
   color: var(--sat-text-primary);
 }
 
+.workspace-tab-overflow-separator {
+  border-top: 1px solid var(--sat-layout-border-light);
+  margin-block: var(--sat-spacing-xs);
+}
+
 .workspace-tab-container {
   position: relative;
   display: flex;
@@ -299,6 +306,13 @@
 
 .workspace-leaf[hidden] {
   display: none !important;
+}
+
+/* Non-stacked panes keep every leaf mounted; only the active one paints. */
+.workspace-tabs:not(.mod-stacked)
+  .workspace-tab-container
+  > .workspace-leaf:not(.mod-active) {
+  display: none;
 }
 
 @keyframes workspace-tab-enter {

@@ -22,12 +22,29 @@ export function defaultHydrateContext(): HydrateTreeContext {
 function buildLeaf(
   node: SerializedWorkspaceTabs["children"][number],
 ): WorkspaceLeaf {
-  return new WorkspaceLeaf({
+  const leaf = new WorkspaceLeaf({
     id: node.id,
     viewType: node.state.type,
     state: node.state.state,
     pinned: node.pinned ?? false,
   });
+  // Persisted back/forward stacks ride in the view state
+  // (`state.history` / `state.historyIndex`, see migrateV3ToV4).
+  const rawHistory = node.state.state.history;
+  if (Array.isArray(rawHistory) && rawHistory.length > 0) {
+    const entries = rawHistory.filter(
+      (entry): entry is Record<string, unknown> =>
+        typeof entry === "object" && entry !== null && !Array.isArray(entry),
+    );
+    if (entries.length > 0) {
+      const rawIndex = node.state.state.historyIndex;
+      leaf.history.restore({
+        entries: entries.map((entry) => ({ ...entry })),
+        index: typeof rawIndex === "number" ? rawIndex : entries.length - 1,
+      });
+    }
+  }
+  return leaf;
 }
 
 function buildTabs(
