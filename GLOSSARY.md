@@ -821,8 +821,20 @@ _Avoid_: widget input, widget props
 A second copy of the same widget mounted below a block while the caret reveals its raw source, so rendered output stays visible during editing.
 _Avoid_: live preview, inline preview, ghost
 
+**content recipe**:
+The single declaration set for rendered note prose — headings, text, marks, links, lists, quotes, code, the table grid, media and rules — kept in the marked `prose-scope` section of `packages/ui/src/styles/editor.css`; every selector is zero-specificity and reads `--sat-*` tokens.
+_Avoid_: typography sheet, prose styles, HTML typography CSS
+
+**content scope**:
+The `.sat-prose` class a root carries to declare that its subtree is authored note prose rendered as native DOM, binding it to the `content recipe`; opt-in, not a skin for a particular widget.
+_Avoid_: prose mode, markdown class, typography root
+
+**widget chrome**:
+Everything a block widget styles that is not prose content — container geometry, gutters, add/copy/source controls, tooltips, focus rings and pointer affordances — declared in its own base theme over its own classes rather than over bare native elements.
+_Avoid_: widget theme (bare), widget skin
+
 **root-geometry invariant**:
-The rule that a block-widget root carries no vertical margin, because CM6 measures border boxes and untracked margins make clicks land a line low; enforced by lint and a dev probe.
+The rule that a block-widget root carries no vertical margin, because CM6 measures border boxes and untracked margins make clicks land a line low; a root that opts into the `content scope` still follows it, so the painted surface sits inside the measured root; enforced by lint and a dev probe.
 _Avoid_: padding convention, CSS convention
 
 **callout fold**:

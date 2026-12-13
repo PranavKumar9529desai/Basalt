@@ -579,6 +579,42 @@ The `EditorExtensionGroups` decomposition feeds the isolation benchmark
 ADR-012 targets p95 ≤ 2 ms. In-viewport 100 KB typing measures at **2.50 ms mean / 3.30 ms p95**.
 `perf/watchdog.ts` is the dev main-thread watchdog.
 
+### Content scope — prose vs chrome
+
+A widget that renders authored note prose as native DOM opts its root into the
+shared content recipe by adding `sat-prose` (ADR-0137):
+
+```ts
+const root = document.createElement("div");
+root.className = "cm-code-card sat-prose";
+```
+
+The recipe is the marked `prose-scope` section of
+`packages/ui/src/styles/editor.css`: headings, paragraphs, marks, links, lists,
+quotes, inline code, `pre`, the table grid, media and rules, all reading
+`--sat-*` tokens. Every selector is wrapped in `:where()`, so the recipe has
+zero specificity and a widget's own class rule wins by cascade order instead of
+by a selector arms race.
+
+- **Opt in** when the root renders the note body as native DOM. The sanitized
+  HTML block, the Markdown table and the reading code card do.
+- **Own your theme** when the root renders query results or computed rows
+  (DQL, tasks), controls, a diagram or foreign document (Mermaid, KaTeX, an
+  HTML widget iframe, a drawing, a canvas), or an error fallback.
+- **Chrome only** for an opted-in widget: container scroll and padding, add
+  strips, copy and source controls, tooltips, focus rings and pointer
+  affordances, addressed through the widget's own classes. A widget theme does
+  not restyle a bare `pre`, `td` or `h1`; the property either belongs in the
+  recipe or is a stated difference on the widget's own element.
+- The measured root keeps the geometry rule above, so the painted box sits
+  inside it. The code card is `div.cm-code-card.sat-prose` (measured, zero
+  margin) wrapping the `pre` the recipe paints.
+
+`tests/guard/prose-scope.test.ts` enforces the shape of the section, the
+absence of native-element rules outside it, and heading parity with
+`.cm-line.cm-live-heading-N`; `basalt/basalt-architecture` allowlists only
+`.sat-prose` as an editor-content selector.
+
 ---
 
 ## Architecture
