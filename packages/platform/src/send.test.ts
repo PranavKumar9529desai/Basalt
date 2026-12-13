@@ -1,10 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { FrameKind, decodeFrame, encodeFrame } from "./wire/frame";
+import {
+  FrameKind,
+  decodeCommandRequest,
+  decodeFrame,
+  encodeFrame,
+} from "./wire/frame";
 import type { HostEndpoint } from "./hostEndpoints";
+
+type EventHandler = (payload: unknown) => void;
 
 class FakeBridge {
   readonly calls: Array<[string, unknown]> = [];
   readonly results = new Map<string, unknown>();
+  readonly listeners = new Map<string, Set<EventHandler>>();
   fail = false;
 
   async invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -15,8 +23,20 @@ class FakeBridge {
     return { cmd, args } as T;
   }
 
-  listen(): () => void {
-    return () => {};
+  listen<T>(event: string, handler: (payload: T) => void): () => void {
+    let set = this.listeners.get(event);
+    if (!set) {
+      set = new Set();
+      this.listeners.set(event, set);
+    }
+    set.add(handler as EventHandler);
+    return () => {
+      set.delete(handler as EventHandler);
+    };
+  }
+
+  emit(event: string, payload: unknown): void {
+    for (const handler of this.listeners.get(event) ?? []) handler(payload);
   }
 }
 
@@ -169,7 +189,27 @@ describe("send seam", () => {
     expect(port.sent).toHaveLength(1);
     const request = decodeFrame(port.sent[0]);
     expect(request.kind).toBe(FrameKind.Request);
-    expect(new TextDecoder().decode(request.payload)).toBe("get_vault_tree");
+    expect(decodeCommandRequest(request.payload)).toEqual({
+      command: "get_vault_tree",
+    });
+  });
+
+  it("delivers typed bulk arguments over the core port", async () => {
+    const bridge = new FakeBridge();
+    const win = new FakeWindow(bridge);
+    const port = new FakePort();
+    win.queuePort(port as unknown as MessagePort);
+    vi.stubGlobal("window", win);
+    const { bulk } = await import("./generated/host-commands");
+
+    const outcome = await bulk.get_vault_tree({ sortOrder: "name-asc" });
+
+    expect(outcome.ok).toBe(true);
+    expect(bridge.calls).toEqual([]);
+    expect(decodeCommandRequest(decodeFrame(port.sent[0]).payload)).toEqual({
+      command: "get_vault_tree",
+      args: { sortOrder: "name-asc" },
+    });
   });
 
   it("routes get_graph over the core port as typed bytes", async () => {
@@ -185,9 +225,9 @@ describe("send seam", () => {
     expect(outcome.ok).toBe(true);
     if (outcome.ok) expect(outcome.value).toBeInstanceOf(Uint8Array);
     expect(bridge.calls).toEqual([]);
-    expect(new TextDecoder().decode(decodeFrame(port.sent[0]).payload)).toBe(
-      "get_graph",
-    );
+    expect(decodeCommandRequest(decodeFrame(port.sent[0]).payload)).toEqual({
+      command: "get_graph",
+    });
   });
 
   it("shapes a failed bulk read as a typed failure, not an empty success", async () => {
@@ -255,6 +295,76 @@ describe("send seam", () => {
 
     expect(outcome.ok).toBe(true);
     expect(decodeFrame(port.sent[0]).generation).toBe(4);
+  });
+
+  it("adopts the generation carried by a core event", async () => {
+    const win = new FakeWindow(new FakeBridge());
+    vi.stubGlobal("window", win);
+    const { listen } = await import("./index");
+    const { snapshotGeneration } = await import("./send");
+    const bridge = win.basalt as FakeBridge;
+
+    const unsubscribe = await listen("vault::stage", () => {});
+    bridge.emit("vault::stage", { generation: 5, stage: "ready" });
+
+    expect(snapshotGeneration()).toBe(5);
+    unsubscribe();
+  });
+
+  it("adopts the generation reported by a vault revision response", async () => {
+    const bridge = new FakeBridge();
+    bridge.results.set("get_vault_revision", { generation: 6, revision: 2 });
+    vi.stubGlobal("window", new FakeWindow(bridge));
+    const { queries } = await import("./generated/host-commands");
+    const { snapshotGeneration } = await import("./send");
+
+    await queries.get_vault_revision();
+
+    expect(snapshotGeneration()).toBe(6);
+  });
+
+  it("drops bytes for a generation a core event already superseded", async () => {
+    const bridge = new FakeBridge();
+    const win = new FakeWindow(bridge);
+    const port = new FakePort();
+    port.stall = true;
+    win.queuePort(port as unknown as MessagePort);
+    vi.stubGlobal("window", win);
+    const { listen } = await import("./index");
+    const { bulk } = await import("./generated/host-commands");
+    const { snapshotGeneration } = await import("./send");
+
+    const unsubscribe = await listen("vault::stage", () => {});
+    bridge.emit("vault::stage", { generation: 4, stage: "ready" });
+
+    const pending = bulk.get_vault_tree();
+    await Promise.resolve();
+    expect(decodeFrame(port.sent[0]).generation).toBe(4);
+
+    // The index finished for a newer generation while the read was in flight.
+    bridge.emit("vault::stage", { generation: 5, stage: "ready" });
+    expect(snapshotGeneration()).toBe(5);
+    port.onmessage?.({
+      data: encodeFrame(
+        FrameKind.Response,
+        decodeFrame(port.sent[0]).requestId,
+        4,
+        new TextEncoder().encode("ok"),
+      ),
+    });
+
+    const outcome = await pending;
+
+    expect(outcome).toMatchObject({
+      ok: false,
+      error: {
+        code: "stale_generation",
+        endpoint: "get_vault_tree",
+        expected: 5,
+        received: 4,
+      },
+    });
+    unsubscribe();
   });
 
   it("returns a typed stale outcome when the vault switches before bytes land", async () => {

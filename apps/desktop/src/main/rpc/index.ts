@@ -2,12 +2,6 @@ import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import { handleHostCommand, isHostCommand } from './hostAdapter';
 import { coreHost } from '../coreHost';
 
-const VAULT_BEARING_COMMANDS: Record<string, true> = {
-  boot: true,
-  set_vault: true,
-  open_vault: true,
-};
-
 export function setupRpcRouter(getMainWindow: () => BrowserWindow | null): void {
   ipcMain.handle(
     'basalt:rpc',
@@ -19,13 +13,10 @@ export function setupRpcRouter(getMainWindow: () => BrowserWindow | null): void 
         return handleHostCommand(cmd, args, window);
       }
 
-      // Domain operations run in the core process.
-      const result = await coreHost.call(cmd, args ?? {});
-      if (VAULT_BEARING_COMMANDS[cmd]) {
-        const vaultPath = (result as { vault_path?: unknown } | null)?.vault_path;
-        if (typeof vaultPath === 'string') coreHost.activeVaultPath = vaultPath;
-      }
-      return result;
+      // Domain operations run in the core process. The supervisor records the
+      // vault a boot / switch attached to for respawn re-sync and the asset
+      // protocol, so the router stays a pass-through.
+      return coreHost.call(cmd, args ?? {});
     },
   );
 

@@ -85,7 +85,11 @@ export interface SendTransport {
     endpoint: string,
     args?: Record<string, unknown>,
   ): Promise<unknown>;
-  bulkRequest(endpoint: BulkEndpoint, generation: number): Promise<Uint8Array>;
+  bulkRequest(
+    endpoint: BulkEndpoint,
+    generation: number,
+    args?: Record<string, unknown>,
+  ): Promise<Uint8Array>;
 }
 
 function electronTransport(): SendTransport {
@@ -97,7 +101,8 @@ function electronTransport(): SendTransport {
       if (dispatchMs > 0) emitIpcTiming(endpoint, dispatchMs);
       return result;
     },
-    bulkRequest: (endpoint, generation) => coreBulk(endpoint, generation),
+    bulkRequest: (endpoint, generation, args) =>
+      coreBulk(endpoint, generation, args),
   };
 }
 

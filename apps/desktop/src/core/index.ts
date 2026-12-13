@@ -12,10 +12,13 @@
  */
 import {
   FrameKind,
-  decodeCommandRequest,
+  FRAME_HEADER_BYTES,
+  answerRequest,
   decodeFrame,
   encodeError,
-  encodeFrame,
+  resolveCoreBinary,
+  type CoreBulkSurface,
+  type Frame,
 } from "@workspace/platform/wire";
 import { loadAddon } from "./addon";
 
@@ -42,33 +45,41 @@ if (hostUserData) process.env.BASALT_USER_DATA_DIR = hostUserData;
 const addon = loadAddon();
 console.log(addon.initApp());
 
+/** The addon behind the cache/invoke policy shared by both channels. */
+const coreSurface: CoreBulkSurface = {
+  cachedBinary: (command) => addon.cachedBinary(command),
+  invokeBinary: (command, args) => addon.invokeBinary(command, args),
+};
+
 const parentPort = process.parentPort;
 
 function reply(message: Record<string, unknown>): void {
   parentPort.postMessage(message);
 }
 
+// Frames post as structured clones. Electron's `MessagePortMain` transfer list
+// only accepts other ports (`ParentPort` has no transfer argument at all), and
+// its deserializer rejects transferred buffers, so listing one would throw and
+// drop the response. The platform's single copy is the floor here.
 async function serveFrame(port: CorePort, data: unknown): Promise<void> {
-  const frame = decodeFrame(data as ArrayBuffer | ArrayBufferView);
+  let frame: Frame;
+  try {
+    frame = decodeFrame(data as ArrayBuffer | ArrayBufferView);
+  } catch (error) {
+    console.error("[Core] undecodable port frame:", error);
+    return;
+  }
   if (frame.kind !== FrameKind.Request) return;
 
-  const command = decodeCommandRequest(frame.payload);
   try {
-    const cached = addon.cachedBinary(command);
-    const bytes = cached ?? (await addon.invokeBinary(command, {}));
+    const answer = await answerRequest(frame, coreSurface);
     if (process.env.BASALT_DEBUG_IPC) {
+      const bytes = answer.frame.length - FRAME_HEADER_BYTES;
       console.log(
-        `[Core] port ${command} ${bytes.length}B ${cached ? "hit" : "miss"}`,
+        `[Core] port ${answer.command} ${bytes}B ${answer.cacheHit ? "hit" : "miss"}`,
       );
     }
-    port.postMessage(
-      encodeFrame(
-        FrameKind.Response,
-        frame.requestId,
-        frame.generation,
-        bytes,
-      ),
-    );
+    port.postMessage(answer.frame);
   } catch (error) {
     port.postMessage(
       encodeError(frame.requestId, String(error), frame.generation),
@@ -103,11 +114,14 @@ parentPort.on("message", (event) => {
     case "rpc-binary": {
       const id = data.id;
       const command = data.command ?? "";
-      const payload = data.payload ?? {};
+      const payload = (data.payload ?? {}) as Record<string, unknown>;
       void (async () => {
         try {
-          const cached = addon.cachedBinary(command);
-          const bytes = cached ?? (await addon.invokeBinary(command, payload));
+          const { bytes } = await resolveCoreBinary(
+            command,
+            payload,
+            coreSurface,
+          );
           reply({ type: "rpc-binary-result", id, ok: true, result: bytes });
         } catch (error) {
           reply({

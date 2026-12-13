@@ -1,6 +1,9 @@
 import { getSendTransport } from "./bridge";
 import { CoreRestartedError, StaleGenerationError } from "./corePort";
-import { snapshotGeneration } from "./generation";
+import {
+  adoptGenerationFromPayload,
+  snapshotGeneration,
+} from "./generation";
 
 export {
   advanceGeneration,
@@ -145,6 +148,7 @@ export async function send(
       getSendTransport().bulkRequest(
         endpoint as BulkEndpoint,
         id.generation ?? snapshotGeneration(),
+        args as Record<string, unknown> | undefined,
       ),
     );
   }
@@ -162,12 +166,16 @@ export async function send(
     );
   if (namespace === "query" && !queryNames.has(endpoint))
     return failure("unknown_endpoint", endpoint, `not a query: ${endpoint}`);
-  return request(endpoint, () =>
-    getSendTransport().hostRequest(
+  return request(endpoint, async () => {
+    const result = await getSendTransport().hostRequest(
       endpoint,
       args as Record<string, unknown> | undefined,
-    ),
-  );
+    );
+    // A response such as `get_vault_revision` is the core reporting which
+    // generation it is on; adopting it keeps the next dispatch stamped to match.
+    adoptGenerationFromPayload(result);
+    return result;
+  });
 }
 
 const hostNames: ReadonlySet<string> = new Set<string>(hostCommandEndpoints);
