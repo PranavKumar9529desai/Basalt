@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { FRAME_HEADER_BYTES, FrameKind, decodeFrame, encodeFrame } from "./wire/frame";
+import {
+  FRAME_HEADER_BYTES,
+  FrameKind,
+  decodeCommandRequest,
+  decodeFrame,
+  encodeFrame,
+} from "./wire/frame";
 
 /** Minimal stand-in for the renderer window's message channel API. */
 class FakePort {
@@ -97,8 +103,27 @@ describe("coreBulk", () => {
     expect(port.sent).toHaveLength(1);
     const request = decodeFrame(port.sent[0]);
     expect(request.kind).toBe(FrameKind.Request);
-    expect(new TextDecoder().decode(request.payload)).toBe("get_vault_tree");
-    expect(port.sent[0].byteLength).toBe(FRAME_HEADER_BYTES + "get_vault_tree".length);
+    expect(decodeCommandRequest(request.payload)).toEqual({
+      command: "get_vault_tree",
+    });
+    expect(port.sent[0].byteLength).toBe(
+      FRAME_HEADER_BYTES + request.payload.byteLength,
+    );
+  });
+
+  it("transmits bulk arguments in the request frame", async () => {
+    const win = new FakeWindow();
+    const port = echoPort();
+    win.queuePort(port as unknown as MessagePort);
+    vi.stubGlobal("window", win);
+
+    const { coreBulk } = await import("./corePort");
+    await coreBulk("get_vault_tree", 0, { sortOrder: "name-asc" });
+
+    expect(decodeCommandRequest(decodeFrame(port.sent[0]).payload)).toEqual({
+      command: "get_vault_tree",
+      args: { sortOrder: "name-asc" },
+    });
   });
 
   it("rejects an in-flight request when the core restarts", async () => {
@@ -201,6 +226,50 @@ describe("coreBulk", () => {
       code: "stale_generation",
       expected: 4,
       received: 3,
+    });
+  });
+
+  it("advances the generation when the core process is replaced", async () => {
+    const win = new FakeWindow();
+    const first = new FakePort(null);
+    win.queuePort(first as unknown as MessagePort);
+    vi.stubGlobal("window", win);
+
+    // Dynamic import is the point: each case needs a fresh module instance
+    // because the generation and port connection are module-scoped state.
+    const { coreBulk } = await import("./corePort");
+    const generation = await import("./generation");
+    generation.adoptGeneration(2);
+
+    const inFlight = coreBulk("get_vault_tree", 2);
+    await Promise.resolve();
+    expect(first.sent).toHaveLength(1);
+
+    const replacement = new FakePort(null);
+    win.deliver(replacement as unknown as MessagePort);
+
+    await expect(inFlight).rejects.toMatchObject({ code: "core_restarted" });
+    expect(generation.snapshotGeneration()).toBe(3);
+
+    // Bytes from the dead process carry the old epoch and are refused even
+    // though the request they answer was dispatched before the replacement.
+    const next = coreBulk("get_graph", generation.snapshotGeneration());
+    await Promise.resolve();
+    await Promise.resolve();
+    const request = decodeFrame(replacement.sent[0]);
+    replacement.onmessage?.({
+      data: encodeFrame(
+        FrameKind.Response,
+        request.requestId,
+        2,
+        new Uint8Array([1]),
+      ),
+    });
+
+    await expect(next).rejects.toMatchObject({
+      code: "stale_generation",
+      expected: 3,
+      received: 2,
     });
   });
 });

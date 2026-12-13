@@ -19,6 +19,7 @@ import {
   type PlatformBridge,
   type UnlistenFn,
 } from "./bridge";
+import { adoptGenerationFromPayload } from "./generation";
 import { hostCommands, queries } from "./generated/host-commands";
 import type { Suggestion } from "./generated/types/Suggestion";
 import type { ClipboardPayload } from "./hostEndpoints";
@@ -159,12 +160,21 @@ export {
 } from "./send";
 export type { ClipboardPayload } from "./hostEndpoints";
 
-/** Subscribe to a host event. The handler receives the payload, not an envelope. */
+/**
+ * Subscribe to a host event. The handler receives the payload, not an envelope.
+ *
+ * An event that names the core's vault generation (`vault::stage`,
+ * `vault://batch-file-changed`) advances the transport's generation, so a bulk
+ * response still in flight for the superseded generation is refused.
+ */
 export function listen<T = unknown>(
   event: string,
   handler: (payload: T) => void,
 ): Promise<UnlistenFn> {
-  return bridge.listen<T>(event, handler);
+  return bridge.listen<T>(event, (payload) => {
+    adoptGenerationFromPayload(payload);
+    handler(payload);
+  });
 }
 
 /**

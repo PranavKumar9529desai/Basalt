@@ -9,12 +9,17 @@
  *
  * Every request carries the generation active at dispatch time. A response
  * stamped with the superseded generation is rejected before its bytes return.
- * A core restart settles both in-flight requests and pending port waiters.
+ * A core restart settles both in-flight requests and pending port waiters, and
+ * moves the generation epoch forward so bytes from the dead process cannot
+ * satisfy a request made against the replacement one.
  *
- * Bulk responses resolve with a `Uint8Array` **view** into the received buffer
- * — no copy, and every binary decoder in the app already accepts views.
+ * Bulk requests carry their arguments in the request frame, so a call such as
+ * `get_vault_tree({ sortOrder })` delivers the order it asks for instead of
+ * racing a settings write. Bulk responses resolve with a `Uint8Array` **view**
+ * into the received buffer — no copy, and every binary decoder in the app
+ * already accepts views.
  */
-import { snapshotGeneration } from "./generation";
+import { advanceGeneration, snapshotGeneration } from "./generation";
 import type { BulkEndpoint } from "./generated/core-contract";
 import { emitIpcTiming, hasIpcTimingListener } from "./ipcTiming";
 import { FrameKind, decodeFrame, encodeCommandRequest } from "./wire/frame";
@@ -121,6 +126,10 @@ function acceptPort(port: MessagePort): void {
   if (restarting) {
     rejectAll(new CoreRestartedError());
     rejectWaiters(new CoreRestartedError());
+    // A replacement port means a fresh core process, whose generation counter
+    // started over. Moving ours forward keeps every response stamped with the
+    // old epoch behind the stale check instead of landing in a new session.
+    advanceGeneration();
   }
   activePort = port;
   attachPort(port);
@@ -157,13 +166,14 @@ function getPort(): Promise<MessagePort> {
 export async function coreBulk(
   command: BulkEndpoint,
   generation: number,
+  args?: Record<string, unknown>,
 ): Promise<Uint8Array> {
   const dispatchMs = hasIpcTimingListener() ? performance.now() : 0;
   const port = await getPort();
   const requestId = nextRequestId++;
   const { promise, resolve, reject } = Promise.withResolvers<Uint8Array>();
   pending.set(requestId, { resolve, reject });
-  port.postMessage(encodeCommandRequest(requestId, command, generation));
+  port.postMessage(encodeCommandRequest(requestId, command, generation, args));
   const payload = await promise;
   if (dispatchMs > 0) emitIpcTiming(command, dispatchMs);
   return payload;
