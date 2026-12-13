@@ -42,6 +42,8 @@ export class CoreHost {
   private spawnToken = 0;
   /** A crash happened and the replacement has not re-attached the vault yet. */
   private needsRecovery = false;
+  /** In-flight post-respawn vault re-attach; external RPCs wait on this. */
+  private recoveryPromise: Promise<void> | null = null;
 
   /** Active vault root, maintained from boot / set_vault results for the
    *  asset protocol. This replaces the old synchronous `config.json` read on
@@ -138,7 +140,12 @@ export class CoreHost {
     // so recovery hangs off the spawn rather than the timer alone.
     if (this.needsRecovery) {
       const token = this.spawnToken;
-      void this.recoverAfterRespawn(token);
+      const recovery = this.recoverAfterRespawn(token);
+      this.recoveryPromise = recovery;
+      const clearRecovery = () => {
+        if (this.recoveryPromise === recovery) this.recoveryPromise = null;
+      };
+      void recovery.then(clearRecovery, clearRecovery);
     }
   }
 
@@ -203,9 +210,14 @@ export class CoreHost {
     const vaultPath = this.activeVaultPath;
     if (vaultPath) {
       try {
-        await this.call("set_vault", { path: vaultPath });
+        // Internal re-attach goes through callInternal, bypassing the
+        // recoveryPromise wait below so this cannot deadlock on itself.
+        await this.callInternal("set_vault", { path: vaultPath });
       } catch (error) {
-        console.error("[CoreHost] vault re-attach after respawn failed:", error);
+        console.error(
+          "[CoreHost] vault re-attach after respawn failed:",
+          error,
+        );
       }
     }
     if (token !== this.spawnToken || this.shuttingDown) return;
@@ -221,15 +233,20 @@ export class CoreHost {
     return this.readyPromise ?? Promise.resolve();
   }
 
-  async call<T = unknown>(command: string, payload: unknown = {}): Promise<T> {
-    await this.whenReady();
-    const child = this.child;
-    if (!child) throw new Error("[CoreHost] core process unavailable");
-    const id = this.nextRequestId++;
-    const { promise, resolve, reject } = Promise.withResolvers<unknown>();
-    this.pending.set(id, { resolve, reject });
-    child.postMessage({ type: "rpc", id, command, payload });
-    const result = (await promise) as T;
+  /** Wait out an in-flight respawn re-attach before posting external RPCs. */
+  private async awaitRecovery(): Promise<void> {
+    while (this.recoveryPromise) {
+      const recovery = this.recoveryPromise;
+      await recovery;
+    }
+  }
+
+  /** Post one RPC without the recovery wait (internal re-attach path). */
+  private async callInternal<T = unknown>(
+    command: string,
+    payload: unknown = {},
+  ): Promise<T> {
+    const result = (await this.postCommand(command, payload, "rpc")) as T;
     if (VAULT_BEARING_COMMANDS.has(command)) {
       const vaultPath = (result as { vault_path?: unknown } | null)?.vault_path;
       if (typeof vaultPath === "string") this.activeVaultPath = vaultPath;
@@ -237,15 +254,30 @@ export class CoreHost {
     return result;
   }
 
-  async callBinary(command: string, payload: unknown = {}): Promise<Buffer> {
-    await this.whenReady();
+  private async postCommand(
+    command: string,
+    payload: unknown,
+    messageType: "rpc" | "rpc-binary",
+  ): Promise<unknown> {
     const child = this.child;
     if (!child) throw new Error("[CoreHost] core process unavailable");
     const id = this.nextRequestId++;
     const { promise, resolve, reject } = Promise.withResolvers<unknown>();
     this.pending.set(id, { resolve, reject });
-    child.postMessage({ type: "rpc-binary", id, command, payload });
-    return (await promise) as Buffer;
+    child.postMessage({ type: messageType, id, command, payload });
+    return promise;
+  }
+
+  async call<T = unknown>(command: string, payload: unknown = {}): Promise<T> {
+    await this.whenReady();
+    await this.awaitRecovery();
+    return this.callInternal<T>(command, payload);
+  }
+
+  async callBinary(command: string, payload: unknown = {}): Promise<Buffer> {
+    await this.whenReady();
+    await this.awaitRecovery();
+    return (await this.postCommand(command, payload, "rpc-binary")) as Buffer;
   }
 
   trim(): void {

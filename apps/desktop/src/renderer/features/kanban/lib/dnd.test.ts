@@ -16,6 +16,7 @@ import {
   commitDrop,
   findLaneOf,
   insertCardInto,
+  resolveLaneCards,
 } from "./dnd";
 
 function makeBoard(): KanbanBoard {
@@ -69,6 +70,30 @@ describe("buildItems / buildSnapshot", () => {
     expect(findLaneOf(items, "lane-0")).toBe("lane-0");
     expect(findLaneOf(items, card)).toBe("lane-0");
     expect(findLaneOf(items, "nope")).toBeNull();
+  });
+});
+
+describe("resolveLaneCards", () => {
+  it("resolves a cross-lane dragged card from the board, with origin indices", () => {
+    const board = makeBoard();
+    const items = buildItems(board);
+    const dragged = items.cards["lane-0"][0];
+    const target = items.cards["lane-1"][0];
+    // Live layout mid-drag: the lane-0 card now sits in lane-1's list.
+    const resolved = resolveLaneCards(board, [dragged, target]);
+
+    expect(resolved.map((card) => card.cid)).toEqual([dragged, target]);
+    expect(resolved[0].entry).toMatchObject({
+      title_raw: expect.stringContaining("Buy milk"),
+    });
+    expect(resolved[0].laneIndex).toBe(0);
+    expect(resolved[0].entryIndex).toBe(0);
+    expect(resolved[1].laneIndex).toBe(1);
+  });
+
+  it("drops ids the board no longer holds instead of inventing entries", () => {
+    const board = makeBoard();
+    expect(resolveLaneCards(board, ["card-missing"])).toEqual([]);
   });
 });
 

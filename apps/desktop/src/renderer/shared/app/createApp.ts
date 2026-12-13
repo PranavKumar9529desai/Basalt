@@ -25,6 +25,10 @@ export interface CreateAppOptions {
   collectOutline?: (text: string) => NoteOutline;
   /** Canonical frontmatter parser injected by the wiring layer. */
   parseFrontmatter?: (text: string) => unknown;
+  /** Imperative Workspace tree slot, filled by the wiring layer. */
+  workspace?: unknown;
+  /** Keymap service slot, filled by the wiring layer. */
+  keymap?: unknown;
 }
 
 function defaultFocusTarget(): FocusTargetLike | null {
@@ -68,12 +72,17 @@ export function createApp(options: CreateAppOptions): App {
     schedule: options.schedule,
   });
 
+  const vault = new VaultClient(options.transport, events);
+  store.add(() => vault.dispose());
+
   let disposed = false;
 
   return {
     events,
     transport: options.transport,
-    vault: new VaultClient(options.transport),
+    vault,
+    workspace: options.workspace,
+    keymap: options.keymap,
     metadata: new MetadataClient(options.transport, {
       collectOutline: options.collectOutline,
       parseFrontmatter: options.parseFrontmatter,

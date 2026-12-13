@@ -15,12 +15,12 @@
 
 Basalt today runs two incompatible workspace models. The main area is a recursive split tree (`root: LayoutNode`, `SplitNode`/`LeafNode`, `activePaneId`), while the left and right docks are a flat `docks: Record<ViewSide, DockState>` of dock groups with their own tab model that carries no `VaultPath`, title, history or view mode. The cost is structural, not cosmetic:
 
-1. **Cross-surface docking is impossible by construction.** A note, canvas, graph or Bases leaf has no representation in `DockState.groups`, and a dock view (File Explorer, Backlinks, Outgoing Links, Outline, Calendar) has no representation in `LayoutNode`. Dragging either direction, or left dock → right dock, has no legal destination — so users cannot build the layouts Obsidian users build every day.
-2. **Dock splits do not exist.** `DockGroupState` is a flat vertical stack; a dock pane cannot be recursively split, so two dock views never coexist at once and dropping on a dock pane edge is not a gesture.
-3. **Reparenting risks unmounting.** Individually mounted React trees per pane/dock mean any move that changes the React parent destroys and remounts the subtree: CodeMirror 6 loses scroll, selection, undo history and the unsaved buffer; Graph loses camera; File Explorer loses expansion.
-4. **Two DnD pipelines, two vocabularies, one dependency.** `useTabDnD` and `useDockDnd` (plus the old `lib/dnd/`) duplicate threshold, shield, overlay and abort logic; `@dnd-kit/core` + `@dnd-kit/sortable` are a third-party geometry model layered over Basalt's own pointer handling.
-5. **Chrome runs through React.** Splits, sashes, tab strips, docks and drag previews subscribe to stores, so tab switches and 60 fps resizes reconcile React trees that only ever change DOM geometry.
-6. **Data flow is fragmented.** Eight disconnected singletons (`workspaceRuntime`, `AppEventBridge`, `workbenchServices`, `workspacePersistence`, `editorControllerRegistry`, `workingCopyRegistry`, `viewStateRegistry`, `routerInvalidator`) and six mirror Zustand stores eagerly duplicate Rust-owned vault/metadata state into JavaScript; they drift, they fetch for hidden views, and they obscure ownership. The `MessagePort` transport underneath them also drops bulk arguments, copies buffers instead of transferring them, fails to re-sync after a `core` respawn, and double-fires focus revision checks.
+1. **Cross-surface docking is impossible by construction.** A note, canvas, graph or Bases leaf has no representation in `DockState.groups`, and a dock view (File Explorer, Backlinks, Outgoing Links, Outline, Calendar) has no representation in `LayoutNode`. Dragging either direction, or left dock → right dock, has no legal destination — so users cannot build the layouts Obsidian users build every day. [derived]
+2. **Dock splits do not exist.** `DockGroupState` is a flat vertical stack; a dock pane cannot be recursively split, so two dock views never coexist at once and dropping on a dock pane edge is not a gesture. [derived]
+3. **Reparenting risks unmounting.** Individually mounted React trees per pane/dock mean any move that changes the React parent destroys and remounts the subtree: CodeMirror 6 loses scroll, selection, undo history and the unsaved buffer; Graph loses camera; File Explorer loses expansion. [derived]
+4. **Two DnD pipelines, two vocabularies, one dependency.** `useTabDnD` and `useDockDnd` (plus the old `lib/dnd/`) duplicate threshold, shield, overlay and abort logic; `@dnd-kit/core` + `@dnd-kit/sortable` are a third-party geometry model layered over Basalt's own pointer handling. [derived]
+5. **Chrome runs through React.** Splits, sashes, tab strips, docks and drag previews subscribe to stores, so tab switches and 60 fps resizes reconcile React trees that only ever change DOM geometry. [hypothesis]
+6. **Data flow is fragmented.** Eight disconnected singletons (`workspaceRuntime`, `AppEventBridge`, `workbenchServices`, `workspacePersistence`, `editorControllerRegistry`, `workingCopyRegistry`, `viewStateRegistry`, `routerInvalidator`) and six mirror Zustand stores eagerly duplicate Rust-owned vault/metadata state into JavaScript; they drift, they fetch for hidden views, and they obscure ownership. The `MessagePort` transport underneath them also drops bulk arguments, copies buffers instead of transferring them, fails to re-sync after a `core` respawn, and double-fires focus revision checks. [derived]
 
 The documentation is part of the defect: ADR-0043 (dock of groups), ADR-0126 (`WorkspaceRuntime` + mirror stores), ADR-0088 (`useWorkspaceStore`), ADR-0011 (`placement`) and ADR-0090/0056 (v2/v3 snapshots) described the model being replaced, so an agent reading the ADR set could rebuild the old architecture in good faith.
 
@@ -127,18 +127,18 @@ Lint keeps its existing force and gains the shell boundary: `no-sidebar-vocabula
 
 ## 3. Consequences
 
-**Positive.** Any leaf lives in any pane, including recursive splits inside a dock; moves preserve editor/scroll/camera/expansion state; drag geometry is Basalt's own and identical on every surface; workspace chrome stops reconciling React; one snapshot restores the whole workspace; one `App` object replaces eight singletons and six mirror stores, so ownership is greppable and hidden views cost nothing.
+**Positive.** Any leaf lives in any pane, including recursive splits inside a dock; moves preserve editor/scroll/camera/expansion state [derived]; drag geometry is Basalt's own and identical on every surface [derived]; workspace chrome stops reconciling React [derived]; one snapshot restores the whole workspace [derived]; one `App` object replaces eight singletons and six mirror stores, so ownership is greppable and hidden views cost nothing [hypothesis].
 
-**Negative / cost.** The imperative layer is hand-written DOM and needs its own tests (normalizer, hit-testing, sash math, migration); the React shell components (`AppShell`, `Workspace.tsx`, `SideDock`, `DockGroup`, `DockTab`, `PaneTopBar`, tab strip DnD hooks) are deleted in the cutover slice, which is a large, strictly ordered change; every agent tool that reports workspace chrome must learn the new DOM.
+**Negative / cost.** The imperative layer is hand-written DOM and needs its own tests (normalizer, hit-testing, sash math, migration) [derived]; the React shell components (`AppShell`, `Workspace.tsx`, `SideDock`, `DockGroup`, `DockTab`, `PaneTopBar`, tab strip DnD hooks) are deleted in the cutover slice, which is a large, strictly ordered change; every agent tool that reports workspace chrome must learn the new DOM [hypothesis].
 
-**Risks and mitigations.** Portal reparenting bugs are the highest-risk area, so `LeafPortalHost` keys by `leaf.id` and reparenting asserts scroll restore; migration correctness is covered by v3 fixture snapshots; drag regressions are covered by pure hit-test unit tests plus the `agent:dev` `layout_audit` + `agent:screenshot` behavioral probe.
+**Risks and mitigations.** Portal reparenting bugs are the highest-risk area, so `LeafPortalHost` keys by `leaf.id` and reparenting asserts scroll restore [hypothesis]; migration correctness is covered by v3 fixture snapshots; drag regressions are covered by pure hit-test unit tests plus the `agent:dev` `layout_audit` + `agent:screenshot` behavioral probe.
 
 ## 4. Verification targets
 
-- Zero unmount/remount on leaf moves: editor scroll, selection, undo history and unsaved buffer survive a main ↔ dock ↔ split move.
-- No React render on sash drag, dock resize or pointer drag of a tab.
-- 60 fps drag/resize at 25k notes; sub-16 ms typing and hidden-view silence with heavy leaves open.
-- v3 → v4 migration restores every legacy tab, pin and dock width losslessly; corrupt snapshots recover without deleting vault data.
+- Zero unmount/remount on leaf moves: editor scroll, selection, undo history and unsaved buffer survive a main ↔ dock ↔ split move. [hypothesis]
+- No React render on sash drag, dock resize or pointer drag of a tab. [derived]
+- 60 fps drag/resize at 25k notes; sub-16 ms typing and hidden-view silence with heavy leaves open. [hypothesis]
+- v3 → v4 migration restores every legacy tab, pin and dock width losslessly; corrupt snapshots recover without deleting vault data. [hypothesis]
 - Behavioural proof at ≥25k notes is required before promotion from `proposed` to `accepted`, archived under `docs/benchmarks/` (the ADR-evidence rule in `docs/adr/README.md`).
 
 ## 5. Alternatives rejected

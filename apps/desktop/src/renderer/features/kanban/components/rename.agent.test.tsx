@@ -2,16 +2,21 @@
  * Agent snapshot seam for kanban rename editors: agent setValue + press
  * of the sr-only submit commits Card, ColumnHeader, and AddCardInput
  * exactly once with trimmed values; Escape cancels; blur and form
- * submit (human Enter) still commit.
+ * submit (human Enter) still commit. The drag activator guard, midpoint
+ * insertion, unmount cleanup, and cross-lane lane rendering sit at the end.
  */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAgent } from "@workspace/ui/components/ui/agent";
+import { Button } from "@workspace/ui/components/ui/button";
+import { Input } from "@workspace/ui/components/ui/input";
 import { expectChromeLess } from "../../../test/test-utils";
-import type { Card as CardModel, Lane } from "../types";
+import { useKanbanDnd } from "../hooks/useKanbanDnd";
+import type { Card as CardModel, KanbanBoard, Lane } from "../types";
 import { AddCardInput } from "./AddCardInput";
 import { Card } from "./Card";
 import { ColumnHeader } from "./ColumnHeader";
+import { Lane as LaneView } from "./Lane";
 
 const agent = createAgent();
 
@@ -199,5 +204,151 @@ describe("kanban rename agent snapshot", () => {
 
     expect(onRename).toHaveBeenCalledTimes(1);
     expect(onRename).toHaveBeenCalledWith("Blurred card");
+  });
+
+  function makeDragBoard(): KanbanBoard {
+    // Null block ids keep the positional card ids (`card-<lane>-<entry>`).
+    const dragCard = (title: string): CardModel => ({
+      prefix: "- [ ] ",
+      check_char: " ",
+      title_raw: title,
+      block_id: null,
+      metadata: { date: null, time: null, tags: [] },
+      lines: [],
+    });
+    const lane = (
+      title: string,
+      entries: KanbanBoard["lanes"][number]["entries"],
+    ): KanbanBoard["lanes"][number] => ({
+      heading: `## ${title}\n`,
+      title,
+      wip_limit: null,
+      should_mark_complete: false,
+      collapsed: false,
+      prelude: [],
+      entries,
+    });
+    return {
+      frontmatter: null,
+      prelude: [],
+      lanes: [
+        lane("To Do", [dragCard("Buy milk"), dragCard("Plan week")]),
+        lane("Done", [dragCard("Ship v0.1")]),
+      ],
+      archive: null,
+      settings: null,
+      trailing_raw: [],
+      trailing_newline: true,
+    };
+  }
+
+  function DragHarness({ board }: { board: KanbanBoard }) {
+    const dnd = useKanbanDnd({ board, applyMutation: vi.fn() });
+    return (
+      <div>
+        <div
+          data-testid="activator"
+          onPointerDown={dnd.onItemPointerDown("card-0-0")}
+        >
+          <Input aria-label="Rename activator" />
+          <Button type="button">Rename trigger</Button>
+          <span>Card surface</span>
+        </div>
+        <div data-testid="active-id">{dnd.activeId ?? "none"}</div>
+        <div data-testid="items">{JSON.stringify(dnd.items.cards)}</div>
+        <div data-kanban-card-id="card-1-0" data-testid="over-card">
+          Ship v0.1
+        </div>
+        {dnd.activeDrag && (
+          <div ref={dnd.previewRef} data-testid="preview">
+            dragging
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  it("renders a cross-lane dragged card in the target lane", () => {
+    const board = makeDragBoard();
+    const onToggle = vi.fn();
+    render(
+      <LaneView
+        id="lane-1"
+        lane={board.lanes[1]}
+        board={board}
+        cardIds={["card-0-0", "card-1-0"]}
+        overLaneId={null}
+        onToggle={onToggle}
+        onRename={vi.fn()}
+        onRenameLane={vi.fn()}
+        onRemoveLane={vi.fn()}
+        onAddCard={vi.fn()}
+        onOpenCardMenu={vi.fn()}
+        hideDates={false}
+        hideTags={false}
+        laneWidth={280}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Buy milk" })).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: 'Mark complete "Buy milk"' }),
+    );
+    // Origin indices (lane 0), not the lane the card is visiting.
+    expect(onToggle).toHaveBeenCalledWith(0, 0);
+  });
+
+  it("guards rename controls, inserts past the midpoint, and cleans up on unmount", () => {
+    const { unmount } = render(<DragHarness board={makeDragBoard()} />);
+    const overCard = screen.getByTestId("over-card");
+    overCard.getBoundingClientRect = () =>
+      ({
+        x: 0,
+        y: 100,
+        width: 100,
+        height: 40,
+        top: 100,
+        right: 100,
+        bottom: 140,
+        left: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    document.elementsFromPoint = () => [overCard];
+
+    const down = { button: 0, clientX: 0, clientY: 0 };
+    fireEvent.pointerDown(
+      screen.getByRole("button", { name: "Rename trigger" }),
+      down,
+    );
+    fireEvent.pointerMove(window, { clientX: 30, clientY: 30 });
+    expect(screen.getByTestId("active-id").textContent).toBe("none");
+
+    fireEvent.pointerDown(screen.getByLabelText("Rename activator"), down);
+    fireEvent.pointerMove(window, { clientX: 30, clientY: 30 });
+    expect(screen.getByTestId("active-id").textContent).toBe("none");
+
+    fireEvent.pointerDown(screen.getByText("Card surface"), down);
+    // Past the over card's midpoint (120), short of its bottom edge (140).
+    fireEvent.pointerMove(window, { clientX: 10, clientY: 130 });
+    expect(screen.getByTestId("active-id").textContent).toBe("card-0-0");
+    const preview = screen.getByTestId("preview") as HTMLDivElement;
+    expect(preview.style.width).toBe("0px");
+    expect(preview.style.transform).toBe("translate3d(10px, 130px, 0)");
+    expect(screen.getByTestId("items").textContent).toContain(
+      '"lane-1":["card-1-0","card-0-0"]',
+    );
+    expect(document.body.style.userSelect).toBe("none");
+
+    // Back above the midpoint: the card lands before the over card.
+    fireEvent.pointerMove(window, { clientX: 10, clientY: 110 });
+    expect(screen.getByTestId("items").textContent).toContain(
+      '"lane-1":["card-0-0","card-1-0"]',
+    );
+
+    unmount();
+    expect(document.body.style.userSelect).toBe("");
+    fireEvent.pointerMove(window, { clientX: 10, clientY: 10 });
+    expect(document.body.style.userSelect).toBe("");
+    document.elementsFromPoint = () => [];
   });
 });

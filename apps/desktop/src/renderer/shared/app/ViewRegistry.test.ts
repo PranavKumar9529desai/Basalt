@@ -5,7 +5,11 @@ describe("ViewRegistry", () => {
   it("resolves navigation defaults from the view type", () => {
     const registry = new ViewRegistry();
     registry.register({ type: "markdown", name: "Markdown" });
-    registry.register({ type: "canvas", title: "Canvas", extensions: [".canvas"] });
+    registry.register({
+      type: "canvas",
+      title: "Canvas",
+      extensions: [".canvas"],
+    });
     registry.register({ type: "file-explorer", title: "Files" });
     registry.register({ type: "backlinks", title: "Backlinks" });
 
@@ -15,6 +19,9 @@ describe("ViewRegistry", () => {
     expect(registry.get("backlinks")?.navigation).toBe(false);
     expect(defaultNavigationFor("graph")).toBe(true);
     expect(defaultNavigationFor("outline")).toBe(false);
+    // The right-dock mini calendar is a tool view; the calendar leaf navigates.
+    expect(defaultNavigationFor("daily-calendar")).toBe(false);
+    expect(defaultNavigationFor("calendar")).toBe(true);
   });
 
   it("honors an explicit navigation flag and falls back for titles", () => {

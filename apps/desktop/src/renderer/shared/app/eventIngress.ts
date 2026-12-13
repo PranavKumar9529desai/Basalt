@@ -51,8 +51,16 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
 
   let focusScheduled = false;
   let focusInFlight: Promise<void> | null = null;
+  let disposed = false;
+  store.add(() => {
+    disposed = true;
+  });
 
-  const snapshot = (): EventIngressSnapshot => ({ epoch, generation, revision });
+  const snapshot = (): EventIngressSnapshot => ({
+    epoch,
+    generation,
+    revision,
+  });
 
   function emitReset(reason: string): void {
     epoch += 1;
@@ -128,12 +136,14 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
   }
 
   function pullRevision(): Promise<void> {
+    if (disposed) return Promise.resolve();
     if (focusInFlight) return focusInFlight;
+    const callEpoch = epoch;
     focusInFlight = (async () => {
       try {
-        const host = await transport.query<VaultRevisionPayload>(
-          "get_vault_revision",
-        );
+        const host =
+          await transport.query<VaultRevisionPayload>("get_vault_revision");
+        if (disposed || callEpoch !== epoch) return;
         reconcile({
           generation: Number(host.generation),
           revision: Number(host.revision),
@@ -157,11 +167,12 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
   }
 
   store.add(
-    transport.listen<VaultChangeBatch>("vault://batch-file-changed", acceptBatch),
+    transport.listen<VaultChangeBatch>(
+      "vault://batch-file-changed",
+      acceptBatch,
+    ),
   );
-  store.add(
-    transport.listen<BootStagePayload>("vault::stage", acceptStage),
-  );
+  store.add(transport.listen<BootStagePayload>("vault::stage", acceptStage));
   store.add(
     transport.listen<IndexingCompletePayload>(
       "vault://indexing-complete",
@@ -190,9 +201,13 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
   }
   const visibilityTarget = deps.visibilityTarget ?? null;
   if (visibilityTarget) {
-    store.addEventListener(visibilityTarget as EventTarget, "visibilitychange", () => {
-      if (visibilityTarget.visibilityState !== "hidden") requestFocusCheck();
-    });
+    store.addEventListener(
+      visibilityTarget as EventTarget,
+      "visibilitychange",
+      () => {
+        if (visibilityTarget.visibilityState !== "hidden") requestFocusCheck();
+      },
+    );
   }
 
   return { resetEpoch, requestFocusCheck, snapshot };
