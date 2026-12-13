@@ -5,87 +5,87 @@ import { tags as t } from "@lezer/highlight";
 
 const CODE_HIGHLIGHT_THEME = EditorView.theme({
   /** Keywords: if, else, for, while, return, import, class, etc. */
-  "& .cm-line.cm-live-code .sat-syntax-keyword": {
+  "& :is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-keyword": {
     color: "var(--sat-syntax-keyword, #c678dd)",
   },
   /** Strings (single/double quoted, template literals) */
-  "& .cm-line.cm-live-code .sat-syntax-string": {
+  "& :is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-string": {
     color: "var(--sat-syntax-string, #98c379)",
   },
   /** Numbers (integers, floats) */
-  "& .cm-line.cm-live-code .sat-syntax-number": {
+  "& :is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-number": {
     color: "var(--sat-syntax-number, #d19a66)",
   },
   /** Comments (//, /*, #, etc.) */
-  "& .cm-line.cm-live-code .sat-syntax-comment": {
+  "& :is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-comment": {
     color: "var(--sat-syntax-comment, #5c6370)",
     fontStyle: "italic",
   },
   /** Function / method names */
-  "& .cm-line.cm-live-code .sat-syntax-function": {
+  "& :is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-function": {
     color: "var(--sat-syntax-function, #61afef)",
   },
   /** Type names / classes */
-  "& .cm-line.cm-live-code .sat-syntax-type": {
+  "& :is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-type": {
     color: "var(--sat-syntax-type, #e5c07b)",
   },
   /** Variable names */
-  "& .cm-line.cm-live-code .sat-syntax-variable": {
+  "& :is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-variable": {
     color: "var(--sat-syntax-variable, #e06c75)",
   },
   /** Boolean, null, undefined */
-  "& .cm-line.cm-live-code .sat-syntax-atom": {
+  "& :is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-atom": {
     color: "var(--sat-syntax-atom, #d19a66)",
   },
   /** Operators (+, -, *, /, &&, ||, etc.) */
-  "& .cm-line.cm-live-code .sat-syntax-operator": {
+  "& :is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-operator": {
     color: "var(--sat-syntax-operator, #abb2bf)",
   },
   /** Property / attribute names */
-  "& .cm-line.cm-live-code .sat-syntax-property": {
+  "& :is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-property": {
     color: "var(--sat-syntax-property, #e06c75)",
   },
   /** Tag names (HTML/JSX/XML) */
-  "& .cm-line.cm-live-code .sat-syntax-tag": {
+  "& :is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-tag": {
     color: "var(--sat-syntax-tag, #e06c75)",
   },
   /** Attribute names (HTML/JSX/XML) */
-  "& .cm-line.cm-live-code .sat-syntax-attribute": {
+  "& :is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-attribute": {
     color: "var(--sat-syntax-attribute, #d19a66)",
   },
   /** Punctuation / brackets / parens */
-  "& .cm-line.cm-live-code .sat-syntax-punctuation": {
+  "& :is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-punctuation": {
     color: "var(--sat-syntax-punctuation, #abb2bf)",
   },
   /** Regex literals */
-  "& .cm-line.cm-live-code .sat-syntax-regexp": {
+  "& :is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-regexp": {
     color: "var(--sat-syntax-regexp, #98c379)",
   },
   /** Doc comments / JSDoc / Javadoc */
-  "& .cm-line.cm-live-code .sat-syntax-doc": {
+  "& :is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-doc": {
     color: "var(--sat-syntax-doc, #5c6370)",
     fontStyle: "italic",
   },
   /** Macros / preprocessor directives */
-  "& .cm-line.cm-live-code .sat-syntax-macro": {
+  "& :is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-macro": {
     color: "var(--sat-syntax-macro, #c678dd)",
   },
   /** Meta / preprocessor */
-  "& .cm-line.cm-live-code .sat-syntax-meta": {
+  "& :is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-meta": {
     color: "var(--sat-syntax-meta, #5c6370)",
   },
   /** Changed / deleted / inserted (diff highlighting) */
-  "& .cm-line.cm-live-code .sat-syntax-changed": {
+  "& :is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-changed": {
     color: "var(--sat-syntax-changed, #e5c07b)",
   },
-  "& .cm-line.cm-live-code .sat-syntax-deleted": {
+  "& :is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-deleted": {
     color: "var(--sat-syntax-deleted, #e06c75)",
   },
-  "& .cm-line.cm-live-code .sat-syntax-inserted": {
+  "& :is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-inserted": {
     color: "var(--sat-syntax-inserted, #98c379)",
   },
   /** Link / URL */
-  "& .cm-line.cm-live-code .sat-syntax-link": {
+  "& :is(.cm-line.cm-live-code, .cm-code-card) .sat-syntax-link": {
     color: "var(--sat-syntax-link, #61afef)",
     textDecoration: "underline",
   },

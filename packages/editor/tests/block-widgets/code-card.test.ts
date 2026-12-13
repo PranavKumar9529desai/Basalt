@@ -100,6 +100,15 @@ describe("reading-mode code card", () => {
     await vi.waitFor(() => {
       expect(card!.querySelector("span.sat-syntax-keyword")).not.toBeNull();
     });
+    // jsdom leaves var() unresolved; reaching the span with the token
+    // declaration (rather than the inherited pre color) is the assertion.
+    // A browser resolves it to the token value or the #c678dd fallback.
+    const keyword = card!.querySelector<HTMLElement>(
+      "span.sat-syntax-keyword",
+    )!;
+    expect(getComputedStyle(keyword).color).toBe(
+      "var(--sat-syntax-keyword, #c678dd)",
+    );
   });
 
   it("copies the code body without the trailing newline", async () => {
