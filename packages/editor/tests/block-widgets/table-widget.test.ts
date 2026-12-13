@@ -467,10 +467,13 @@ describe("table theme chrome-only", () => {
 
   it("keeps the interactive chrome: scroll box, add strips, copy control", () => {
     const state = liveTableFixture("| a | b |\n| --- | --- |\n| 1 | 2 |");
-    const html = tableWidgetHtml(state);
-    expect(html).not.toBeNull();
-    expect(html!.classList.contains("cm-table-block")).toBe(true);
-    expect(html!.querySelector(".cm-table-btn-code")).not.toBeNull();
+    const frame = tableWidgetHtml(state);
+    expect(frame).not.toBeNull();
+    expect(frame!.classList.contains("cm-block-frame")).toBe(true);
+    expect(
+      frame!.firstElementChild?.classList.contains("cm-table-block"),
+    ).toBe(true);
+    expect(frame!.querySelector(".cm-table-btn-code")).not.toBeNull();
     const selectors = styleRules()
       .map((rule) => rule.selector)
       .join(" ");

@@ -20,6 +20,7 @@ import {
   type BlockUi,
   type BlockWidgetSpec,
 } from "../../src/block-widgets/registry";
+import { warnOnBlockFrameVerticalMargin } from "../../src/block-widgets/root-geometry";
 import { buildPreviewState } from "../../src/preview/collector";
 import { renderModeFacet } from "../../src/preview/render-mode";
 import { createEditorState } from "../_helpers/parse-markdown";
@@ -47,6 +48,13 @@ interface WidgetHandle {
   updateDOM(dom: HTMLElement): boolean;
   toDOM(view: EditorView): HTMLElement;
   destroy(dom: HTMLElement): void;
+}
+
+/** The kernel frame's content root: the element a spec returned. */
+function contentOf(el: HTMLElement): HTMLElement {
+  const content = el.firstElementChild as HTMLElement | null;
+  if (!content) throw new Error("kernel frame has no content");
+  return content;
 }
 
 function widgetsIn(decorations: DecorationSet): WidgetHandle[] {
@@ -223,7 +231,7 @@ describe("unavailable data source", () => {
     const view = new EditorView({ state });
     try {
       const el = widget.toDOM(view);
-      expect(el.dataset.status).toBe("idle");
+      expect(contentOf(el).dataset.status).toBe("idle");
     } finally {
       view.destroy();
     }
@@ -238,7 +246,7 @@ describe("unavailable data source", () => {
     const view = new EditorView({ state });
     try {
       const el = widget.toDOM(view);
-      expect(el.dataset.status).toBe("idle");
+      expect(contentOf(el).dataset.status).toBe("idle");
     } finally {
       view.destroy();
     }
@@ -431,9 +439,9 @@ describe("shared load lifetime", () => {
 
     resolveLoad("value");
     await vi.waitFor(() =>
-      expect(second.el.dataset.status).toBe("ready"),
+      expect(contentOf(second.el).dataset.status).toBe("ready"),
     );
-    expect(second.el.dataset.value).toBe("value");
+    expect(contentOf(second.el).dataset.value).toBe("value");
     expect(aborts).toBe(0);
 
     second.widget.destroy(second.el);
@@ -719,6 +727,35 @@ describe("diagnostic phase spans", () => {
       expect(phaseSpans().filter((s) => s.phase === "widget-dom")).toEqual([]);
     } finally {
       view.destroy();
+    }
+  });
+});
+
+describe("dev margin probe", () => {
+  it("names the frame when a margin reaches it and stays silent otherwise", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const dirty = document.createElement("div");
+    dirty.className = "cm-block-frame";
+    dirty.style.marginTop = "8px";
+    document.body.appendChild(dirty);
+    const clean = document.createElement("div");
+    clean.className = "cm-block-frame";
+    clean.style.marginTop = "0";
+    document.body.appendChild(clean);
+    try {
+      warnOnBlockFrameVerticalMargin(dirty, "kernel-probe-dirty");
+      await vi.waitFor(() => expect(error).toHaveBeenCalledTimes(1));
+      const message = String(error.mock.calls[0][0]);
+      expect(message).toContain("kernel-probe-dirty");
+      expect(message).toContain("frame");
+
+      warnOnBlockFrameVerticalMargin(clean, "kernel-probe-clean");
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(error).toHaveBeenCalledTimes(1);
+    } finally {
+      error.mockRestore();
+      dirty.remove();
+      clean.remove();
     }
   });
 });

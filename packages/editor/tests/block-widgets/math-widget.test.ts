@@ -256,9 +256,10 @@ describe("math beside-source preview", () => {
     const { state, points } = build(doc, 3);
     const view = new EditorView({ state });
     const el = points[0].widget.toDOM(view);
-    expect(el.getAttribute("aria-hidden")).toBe("true");
-    expect(el.querySelector(".cm-code-btn-toggle")).toBeNull();
-    expect(el.querySelector(".cm-math-content")).not.toBeNull();
+    const content = el.firstElementChild as HTMLElement;
+    expect(content.getAttribute("aria-hidden")).toBe("true");
+    expect(content.querySelector(".cm-code-btn-toggle")).toBeNull();
+    expect(content.querySelector(".cm-math-content")).not.toBeNull();
     view.destroy();
   });
 
@@ -267,7 +268,9 @@ describe("math beside-source preview", () => {
     const { state, points } = build(doc, 3);
     const view = new EditorView({ state });
     const el = points[0].widget.toDOM(view);
-    el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+    el.firstElementChild!.dispatchEvent(
+      new MouseEvent("mousedown", { bubbles: true, button: 0 }),
+    );
     const selection = view.state.selection.main;
     // `$$` excluded: 2..10, anchor at the end so typing rewrites the body.
     expect(selection.from).toBe(2);

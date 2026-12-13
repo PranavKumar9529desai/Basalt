@@ -73,6 +73,9 @@ export interface DataRequest<T> {
 }
 
 export interface Mounted<T> {
+  /** The widget's content root. The kernel wraps it in the measured frame, so
+   *  vertical rhythm here is inside a measured box; this is not the element
+   *  CodeMirror measures. */
   readonly el: HTMLElement;
   update?(source: BlockSource, ui: BlockUi<T>): void;
 }
@@ -164,10 +167,10 @@ export interface BlockWidgetSpec<T = unknown> {
     source: BlockSource,
     host: BlockHost,
   ) => DataRequest<T> | null;
-  /** Build the widget DOM. The returned `el` **is** the element CM6 measures,
-   *  and HeightMap reads border-box heights: keep vertical margins at 0 and put
-   *  the rhythm in padding on that root, or clicks land one line low and arrow
-   *  keys skip lines. See `packages/editor/README.md` → "Block widget geometry". */
+  /** Build the widget content. The kernel returns one measured frame around
+   *  it, so the widget keeps its own layout and margins; geometry on the frame
+   *  itself would desync clicks. See `packages/editor/README.md` → "Block
+   *  widget geometry". */
   readonly mount: (source: BlockSource, ui: BlockUi<T>) => Mounted<T>;
   /** REQUIRED. `-1` = unknown (CM substitutes one line height). */
   readonly height: (source: BlockSource) => number;
@@ -228,11 +231,12 @@ export const blockWidgetSpecsFacet = Facet.define<
 });
 
 /** A container (e.g. a callout) may claim a block widget for styling by
- *  returning shell classes. The kernel wraps the widget root in
- *  `<div class="cm-block-shell …">`; the shell owns container background,
- *  border, and padding so the widget's own layout stays untouched. `null`
- *  means "no container": the widget root is mounted as-is. `to` is the span
- *  end, so a provider can tell whether the widget closes the container. */
+ *  returning shell classes. The kernel adds them, plus `.cm-block-shell`, to
+ *  the measured frame — the same element, no extra wrapper — so the container
+ *  owns background, border, and padding while the widget's own layout stays
+ *  untouched. `null` means "no container": the frame carries no container
+ *  classes. `to` is the span end, so a provider can tell whether the widget
+ *  closes the container. */
 export type BlockShellClassProvider = (
   state: EditorState,
   from: number,
