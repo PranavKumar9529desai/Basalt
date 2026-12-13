@@ -45,12 +45,11 @@ async function highlight(code: string, info: string): Promise<Node[]> {
 }
 
 export const CODE_CARD_THEME = EditorView.baseTheme({
-  // Geometry only: the measured root is a neutral div, not the painted code
-  // surface. The prose recipe paints background, padding, radius, font and
-  // white-space on the inner <pre>.
+  // Positioning and sizing for the card root, a content root inside the
+  // kernel frame. The prose recipe paints background, padding, radius, font
+  // and white-space on the inner <pre>.
   ".cm-code-card": {
     position: "relative",
-    margin: "0",
     minHeight: "var(--sat-editor-code-card-min-height, 38px)",
     boxSizing: "border-box",
   },

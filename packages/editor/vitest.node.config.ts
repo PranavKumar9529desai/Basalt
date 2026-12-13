@@ -13,7 +13,6 @@ import { defineConfig } from "vitest/config";
 export const PURE_EDITOR_SUITES = [
   "tests/api/public-api.test.ts",
   "tests/block-widgets/cache.test.ts",
-  "tests/guard/theme-margin-rule.test.ts",
   "tests/input/paste-cleaner.test.ts",
   "tests/input/table-advanced.test.ts",
   "tests/input/table-mutations.test.ts",

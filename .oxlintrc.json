@@ -37,7 +37,6 @@
     "basalt/no-getstate-in-getter": "error",
     "basalt/no-getstate-in-memo": "error",
     "basalt/no-unregistered-listeners": "error",
-    "basalt/no-vertical-margin-in-editor-theme": "error",
     "basalt/no-adhoc-markdown-renderer": "error",
     "basalt/max-file-lines": "warn",
     "import/no-cycle": [

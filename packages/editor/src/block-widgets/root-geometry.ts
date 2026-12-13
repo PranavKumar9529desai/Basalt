@@ -14,10 +14,9 @@
  * The kernel returns one frame per widget (`frame-theme.ts`), so the frame is
  * the only widget element whose margin matters: a content root's margin sits
  * inside the frame and is measured. The invariant is documented in
- * `packages/editor/README.md` ("Block widget geometry") and enforced statically
- * by the oxlint rule `basalt/no-vertical-margin-in-editor-theme`. This dev-only
- * probe closes what the static rule cannot see: margins from a plain
- * stylesheet, margins set inline, and third-party plugin specifications.
+ * `packages/editor/README.md` ("Block widget geometry"). This dev-only probe
+ * reports a frame margin from any source: a plain stylesheet, an inline style,
+ * or a third-party plugin specification.
  */
 const reported = new Set<string>();
 

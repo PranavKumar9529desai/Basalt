@@ -255,4 +255,28 @@ describe("container shell is the frame", () => {
     expect(frame.classList.contains("cm-block-frame")).toBe(true);
     expect(frame.classList.contains("cm-block-shell")).toBe(false);
   });
+
+  it("keeps one rhythm gap between stacked plugin blocks", () => {
+    const alias = `frame-stack-${registrations.length}`;
+    const registration = registerBlockLanguage({
+      id: `frame-stack-${registrations.length}`,
+      aliases: [alias],
+      nodeName: "FrameStackBlock",
+      className: "frame-stack",
+    });
+    if (!registration) throw new Error("expected a plugin registration");
+    registrations.push(registration);
+    const doc =
+      `\`\`\`${alias}\nfirst\n\`\`\`\n\`\`\`${alias}\nsecond\n\`\`\`\n\nafter`;
+    const view = mount(doc, [
+      ...createEditorExtensions(config()),
+      defineBlockWidget(registration.spec),
+    ]);
+    const roots = view.contentDOM.querySelectorAll<HTMLElement>(
+      ".cm-plugin-block-root",
+    );
+    expect(roots).toHaveLength(2);
+    expect(getComputedStyle(roots[0]).paddingTop).toBe("8px");
+    expect(getComputedStyle(roots[1]).paddingTop).toBe("0px");
+  });
 });

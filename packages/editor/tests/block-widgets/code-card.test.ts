@@ -73,7 +73,7 @@ describe("reading-mode code card", () => {
     expect(card!.querySelector(".cm-code-card-copy")).not.toBeNull();
   });
 
-  it("uses a neutral measured root with the code inside the prose scope", () => {
+  it("renders the code inside the prose scope within the kernel frame", () => {
     const view = mount(DOC, readingExtensions({}));
     const card = view.dom.querySelector<HTMLElement>(".cm-code-card");
     expect(card).not.toBeNull();
@@ -82,9 +82,15 @@ describe("reading-mode code card", () => {
     const pre = card!.querySelector("pre");
     expect(pre).not.toBeNull();
     expect(pre!.closest(".sat-prose")).toBe(card);
-    const style = getComputedStyle(card!);
-    expect(style.marginTop).toBe("0px");
-    expect(style.marginBottom).toBe("0px");
+    // The measured element is the kernel frame around the card; the card
+    // root declares no margin of its own and the inner <pre> stays at zero.
+    const frame = card!.closest<HTMLElement>(".cm-block-frame");
+    expect(frame).not.toBeNull();
+    const frameStyle = getComputedStyle(frame!);
+    expect(frameStyle.marginTop).toBe("0px");
+    expect(frameStyle.marginBottom).toBe("0px");
+    expect(getComputedStyle(pre!).marginTop).toBe("0px");
+    expect(getComputedStyle(pre!).marginBottom).toBe("0px");
   });
 
   it("highlights the code with the editor's syntax classes", async () => {

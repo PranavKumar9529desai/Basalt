@@ -55,8 +55,8 @@ export function createPluginWidgetSpec(
     // source through `ui.reveal()`, and typing must reach the document.
     events: "editor",
     mount: (source, ui) => {
-      // Measured root: CM6 reads border-box heights, so the transparent gap is
-      // padding here, never a margin on `.cm-plugin-block` (README "Block
+      // Content root inside the kernel frame: the transparent outer rhythm
+      // is padding on this root, outside the painted box (README "Block
       // widget geometry").
       const root = document.createElement("div");
       root.className = "cm-plugin-block-root";
@@ -88,17 +88,17 @@ export function createPluginWidgetSpec(
 
 /** Theme for plugin block widgets. */
 const PLUGIN_BLOCK_THEME = EditorView.baseTheme({
-  // Root = the measured element. Vertical rhythm is padding, never margin:
-  // HeightMap ignores margins and the caret desyncs (README "Block widget
-  // geometry"; lint rule no-vertical-margin-in-editor-theme).
+  // Outer rhythm padding on the content root, outside the painted box; the
+  // kernel frame contains it in the measured height.
   ".cm-plugin-block-root": {
     padding: "0.5rem 0",
   },
-  // The margin this replaced collapsed between two stacked widgets; padding
-  // does not, so the follow-on root drops its top padding to keep one 0.5rem gap.
-  ".cm-plugin-block-root + .cm-plugin-block-root": {
-    paddingTop: "0",
-  },
+  // Padding does not collapse between stacked widgets, so the follow-on widget
+  // drops its top padding to keep one 0.5rem gap. Frames are the siblings here.
+  ".cm-block-frame:has(> .cm-plugin-block-root) + .cm-block-frame > .cm-plugin-block-root":
+    {
+      paddingTop: "0",
+    },
   ".cm-plugin-block": {
     border: "1px solid var(--sat-layout-divider, rgba(255,255,255,0.1))",
     borderRadius: "6px",
