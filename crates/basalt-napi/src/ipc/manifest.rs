@@ -255,9 +255,6 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     sync_ep!("patch_base_and_query", commands::bases::PatchBaseAndQueryArgs, commands::bases::PatchBaseAndQueryResult, |st, a| {
         commands::bases::patch_base_and_query(a.path, a.patch, a.count, a.search, st)
     }),
-    sync_ep!("patch_folder_base", crate::workspace::FolderBaseStatePatch, basalt_bases::FolderBaseState, |st, patch| {
-        commands::patch_folder_base(patch, st)
-    }),
     sync_ep!("patch_folder_view", commands::folder_view::PatchFolderViewArgs, basalt_folder_view::FolderViewResult, |st, a| {
         commands::patch_folder_view(a, st)
     }),
@@ -318,9 +315,6 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
         commands::rename_path(a.path, a.new_name, st)
     }),
     sync_unit_ep!("reorganize_assets", commands::assets::ReorganizeResult, commands::reorganize_assets),
-    sync_ep!("reset_folder_base", PathArgs, SuccessResult, |st, a| {
-        commands::reset_folder_base(a.path, st)
-    }),
     sync_ep!("reset_folder_view", commands::folder_view::ResetFolderViewArgs, basalt_folder_view::FolderViewResult, |st, a| {
         commands::reset_folder_view(a, st)
     }),
@@ -363,9 +357,6 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     }),
     async_ep!("save_file_view_state", SaveFileViewStateArgs, (), |st, a| {
         commands::save_file_view_state(a.path, a.state, st)
-    }),
-    sync_ep!("save_folder_as_base", PathArgs, commands::bases::SaveBaseResult, |st, a| {
-        commands::save_folder_as_base(a.path, st)
     }),
     sync_ep!("save_hotkeys", BookmarksArgs, (), |st, a| commands::save_hotkeys(st, a.data)),
     sync_ep!("save_kanban", SaveKanbanArgs, (), |st, a| {

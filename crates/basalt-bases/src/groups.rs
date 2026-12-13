@@ -176,7 +176,7 @@ mod tests {
 
     #[test]
     fn groups_by_property_and_reports_honest_counts() {
-        let rows = vec![
+        let rows = [
             row("a.md", "done"),
             row("b.md", "todo"),
             row("c.md", "done"),
@@ -193,7 +193,7 @@ mod tests {
 
     #[test]
     fn group_order_selects_and_orders_groups() {
-        let rows = vec![row("a.md", "todo"), row("b.md", "done")];
+        let rows = [row("a.md", "todo"), row("b.md", "done")];
         let order: Vec<YamlValue> = from_str("[done, todo]").unwrap();
         let refs: Vec<_> = rows.iter().map(|(_, r, s)| (r, s)).collect();
         let (groups, _) = group_matched_rows(
@@ -209,7 +209,7 @@ mod tests {
 
     #[test]
     fn empty_group_order_hides_all_groups() {
-        let rows = vec![row("a.md", "done")];
+        let rows = [row("a.md", "done")];
         let order: Vec<YamlValue> = from_str("[]").unwrap();
         let refs: Vec<_> = rows.iter().map(|(_, r, s)| (r, s)).collect();
         let (groups, flat) = group_matched_rows(

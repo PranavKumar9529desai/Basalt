@@ -38,8 +38,6 @@ import type { EntryFacts } from "./types/EntryFacts";
 import type { ExpectedGenerationArgs } from "./types/ExpectedGenerationArgs";
 import type { FileResult } from "./types/FileResult";
 import type { FinalizeDeletePathsArgs } from "./types/FinalizeDeletePathsArgs";
-import type { FolderBaseState } from "./types/FolderBaseState";
-import type { FolderBaseStatePatch } from "./types/FolderBaseStatePatch";
 import type { FolderViewResult } from "./types/FolderViewResult";
 import type { GetVaultTreeArgs } from "./types/GetVaultTreeArgs";
 import type { IdArgs } from "./types/IdArgs";
@@ -209,7 +207,6 @@ export interface CoreEndpoints {
   parse_kanban_content: { args: ContentArgs; result: KanbanBoard };
   patch_base: { args: PatchBaseArgs; result: SaveBaseResult };
   patch_base_and_query: { args: PatchBaseAndQueryArgs; result: PatchBaseAndQueryResult };
-  patch_folder_base: { args: FolderBaseStatePatch; result: FolderBaseState };
   patch_folder_view: { args: PatchFolderViewArgs; result: FolderViewResult };
   plan_obsidian_import: { args: PlanObsidianImportArgs; result: ObsidianImportStatus };
   plan_tag_rename: { args: TagRenameArgs; result: TagRenamePlan };
@@ -227,7 +224,6 @@ export interface CoreEndpoints {
   rename_note: { args: RenamePathArgs; result: RenameNoteResult };
   rename_path: { args: RenamePathArgs; result: RenamePathResult };
   reorganize_assets: { args: EmptyArgs; result: ReorganizeResult };
-  reset_folder_base: { args: PathArgs; result: SuccessResult };
   reset_folder_view: { args: ResetFolderViewArgs; result: FolderViewResult };
   resolve_system_open_path: { args: PathArgs; result: string };
   restore_recovery_version: { args: RecoveryVersionArgs; result: void };
@@ -245,7 +241,6 @@ export interface CoreEndpoints {
   save_conflict_copy: { args: SaveNoteArgs; result: SaveConflictCopyResult };
   save_drawing: { args: SaveDrawingArgs; result: void };
   save_file_view_state: { args: SaveFileViewStateArgs; result: void };
-  save_folder_as_base: { args: PathArgs; result: SaveBaseResult };
   save_hotkeys: { args: BookmarksArgs; result: void };
   save_kanban: { args: SaveKanbanArgs; result: void };
   save_named_workspace: { args: SaveNamedWorkspaceArgs; result: void };

@@ -377,12 +377,6 @@ pub fn finalize_delete_paths(
     if let Some(db) = state.current_workspace_db() {
         let mut deleted_files: Vec<String> = Vec::new();
         for target in &trashed_targets {
-            if let Err(error) = db.prune_deleted_folder_base_entry(&target.rel_path, target.is_dir) {
-                eprintln!(
-                    "[folder_base] failed to prune deleted {}: {error}",
-                    target.rel_path
-                );
-            }
             if let Err(error) = db.prune_deleted_folder_view_entry(&target.rel_path, target.is_dir) {
                 eprintln!(
                     "[folder_view] failed to prune deleted {}: {error}",

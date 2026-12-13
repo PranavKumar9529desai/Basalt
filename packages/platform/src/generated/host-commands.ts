@@ -206,8 +206,6 @@ export const queries = {
     send(queryId("patch_base"), ...args),
   patch_base_and_query: (...args: RequestArgs<CoreEndpoints["patch_base_and_query"]["args"]>) =>
     send(queryId("patch_base_and_query"), ...args),
-  patch_folder_base: (...args: RequestArgs<CoreEndpoints["patch_folder_base"]["args"]>) =>
-    send(queryId("patch_folder_base"), ...args),
   patch_folder_view: (...args: RequestArgs<CoreEndpoints["patch_folder_view"]["args"]>) =>
     send(queryId("patch_folder_view"), ...args),
   plan_obsidian_import: (...args: RequestArgs<CoreEndpoints["plan_obsidian_import"]["args"]>) =>
@@ -242,8 +240,6 @@ export const queries = {
     send(queryId("rename_path"), ...args),
   reorganize_assets: (...args: RequestArgs<CoreEndpoints["reorganize_assets"]["args"]>) =>
     send(queryId("reorganize_assets"), ...args),
-  reset_folder_base: (...args: RequestArgs<CoreEndpoints["reset_folder_base"]["args"]>) =>
-    send(queryId("reset_folder_base"), ...args),
   reset_folder_view: (...args: RequestArgs<CoreEndpoints["reset_folder_view"]["args"]>) =>
     send(queryId("reset_folder_view"), ...args),
   resolve_system_open_path: (...args: RequestArgs<CoreEndpoints["resolve_system_open_path"]["args"]>) =>
@@ -278,8 +274,6 @@ export const queries = {
     send(queryId("save_drawing"), ...args),
   save_file_view_state: (...args: RequestArgs<CoreEndpoints["save_file_view_state"]["args"]>) =>
     send(queryId("save_file_view_state"), ...args),
-  save_folder_as_base: (...args: RequestArgs<CoreEndpoints["save_folder_as_base"]["args"]>) =>
-    send(queryId("save_folder_as_base"), ...args),
   save_hotkeys: (...args: RequestArgs<CoreEndpoints["save_hotkeys"]["args"]>) =>
     send(queryId("save_hotkeys"), ...args),
   save_kanban: (...args: RequestArgs<CoreEndpoints["save_kanban"]["args"]>) =>

@@ -127,9 +127,6 @@ pub fn move_paths(
                 let src_rel = src_rel.into_inner();
                 let dst_rel = dst_rel.into_inner();
                 let is_dir = destination_item.is_dir();
-                if let Err(error) = db.migrate_folder_base_move(&src_rel, &dst_rel, is_dir) {
-                    eprintln!("[folder_base] failed to migrate move: {error}");
-                }
                 if let Err(error) = db.migrate_folder_view_move(&src_rel, &dst_rel, is_dir) {
                     eprintln!("[folder_view] failed to migrate move: {error}");
                 }

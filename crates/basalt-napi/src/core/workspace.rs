@@ -21,13 +21,9 @@ pub const THEME_BUNDLE_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::ne
 /// Per-tag user data (color, display, description, pin). One row per tag
 /// (ADR-056 §2.7: no sidecar, no whole-map rewrite).
 pub const TAG_RECORDS_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("tag_records");
-/// Per-folder `folder base` customization (`view_type`, `sort`, `folders_first`, `manual_order`).
-pub const FOLDER_BASE_STATE_TABLE: TableDefinition<&str, &[u8]> =
-    TableDefinition::new("folder_base_state");
 /// Per-folder native folder-view customization (`layout`, `sort`, `folders_first`, `manual_order`).
 pub const FOLDER_VIEW_STATE_TABLE: TableDefinition<&str, &[u8]> =
     TableDefinition::new("folder_view_state");
-mod folder_base;
 mod folder_view;
 mod named;
 mod onboarding_state;
@@ -39,7 +35,6 @@ mod theme;
 mod vault_settings;
 mod view_state;
 
-pub use folder_base::FolderBaseStatePatch;
 pub use folder_view::FolderViewStatePatch;
 pub use named::NAMED_WORKSPACES_TABLE;
 pub use onboarding_state::OnboardingStateError;
@@ -194,10 +189,6 @@ impl WorkspaceDb {
         // v3 → v4 (ADR-108): per-tag records; older databases upgrade in place.
         write_txn
             .open_table(TAG_RECORDS_TABLE)
-            .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
-        // v4 → v5 (ADR-0121): per-folder folder_base_state; older databases upgrade in place.
-        write_txn
-            .open_table(FOLDER_BASE_STATE_TABLE)
             .map_err(|error| WorkspaceDbError::Storage(error.to_string()))?;
         // Per-folder native folder-view state; older databases upgrade in place.
         write_txn

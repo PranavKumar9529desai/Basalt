@@ -18,9 +18,6 @@ use crate::catalog::{build_catalog, identity_property, resolve_order, PropertyDe
 use crate::columns::{BaseColumn, ColumnKind};
 use crate::config::{BaseConfig, BaseSort, BaseSource, SortDirection};
 use crate::filter::{lower_expression, lower_filter, FilterError};
-use crate::folder_state::{
-    compare_manual_keys, compare_natural_file_names, FolderBaseSort, FolderBaseState,
-};
 use crate::formula::{FormulaError, FormulaSet};
 use crate::groups::{BaseGroup, GroupError, GroupedResult};
 use crate::summaries::compute_summaries_rows;
@@ -62,18 +59,12 @@ pub struct BaseRow {
     pub cells: BTreeMap<String, TypedValue>,
     /// Group id this row belongs to; `None` when the view has no `groupBy`.
     pub group: Option<String>,
-    /// Present and `true` when this row represents an immediate subfolder in a folder base.
+    /// Retained for renderer wire compatibility; Bases rows are never folders
+    /// (folder rows belong to the native folder view), so this is always
+    /// omitted.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub is_folder: Option<bool>,
-    /// Immediate files and subfolders inside a folder row, excluding hidden entries and self `.base`.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub child_count: Option<u32>,
-    /// Up to three immediate file paths in natural display order for folder card previews.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub preview_children: Option<Vec<String>>,
     /// Content-derived document surface (`markdown`, `drawing`, `canvas`, `kanban`, `calendar`) when known.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
@@ -141,30 +132,16 @@ pub struct BaseResult {
     pub page_size: usize,
     pub has_more: bool,
     pub truncated: bool,
-    /// Vault-relative path to `<folderName>.base` when a folder base is backed by a `.base` file.
+    /// Retained for renderer wire compatibility; a plain `.base` query has no
+    /// backing folder base, so this is always omitted.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub backing_base_path: Option<String>,
-    /// Whether folders sort before files in a folder base (defaults to `true` when omitted).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub folders_first: Option<bool>,
-    /// Persisted row-key manual order (file path, or path-and-line for task rows), if any.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub manual_order: Option<Vec<String>>,
-}
-
-pub(crate) struct FolderCandidateSummary {
-    pub child_count: u32,
-    pub preview_children: Vec<String>,
 }
 
 pub(crate) struct CandidateRow {
     pub row: PageRow,
     pub row_id: String,
-    pub is_folder: bool,
-    pub folder_summary: Option<FolderCandidateSummary>,
     pub leaf_kind: Option<basalt_types::DocumentKind>,
 }
 
@@ -370,8 +347,6 @@ pub fn run_base_with_search(
         .map(|c| CandidateRow {
             row_id: c.row_id,
             row: c.row,
-            is_folder: false,
-            folder_summary: None,
             leaf_kind: c.leaf_kind,
         })
         .collect();
@@ -391,8 +366,6 @@ pub fn run_base_with_search(
         page,
         page_size,
         search,
-        None,
-        None,
         &inline_keys,
     )
 }
@@ -464,116 +437,17 @@ fn yaml_references_backlinks(value: &YamlValue) -> bool {
     }
 }
 
-fn row_display_title(row: &PageRow, is_folder: bool) -> &str {
-    if is_folder {
-        row.file_name()
-    } else {
-        basalt_types::stem_of(&row.path).unwrap_or_else(|| row.name())
-    }
-}
-
-fn compare_manual_rows(
-    left_row: &PageRow,
-    right_row: &PageRow,
-    left_row_id: &str,
-    right_row_id: &str,
-    left_is_folder: bool,
-    right_is_folder: bool,
-    positions: &HashMap<&str, usize>,
-) -> Ordering {
-    compare_manual_keys(
-        left_row_id,
-        row_display_title(left_row, left_is_folder),
-        left_row.file_name(),
-        right_row_id,
-        row_display_title(right_row, right_is_folder),
-        right_row.file_name(),
-        positions,
-    )
-    .then_with(|| left_row_id.cmp(right_row_id))
-}
-
-/// Raw persisted manual order from a view's data-bag (`manualOrder` row keys).
-/// A non-string entry invalidates the whole list rather than silently dropping
-/// positions the user saved.
-fn view_manual_order(view: &crate::config::BaseViewConfig) -> Option<Vec<String>> {
-    let value = view
-        .data
+/// A view's sort specs with legacy `manual` entries removed. Manual sort is
+/// no longer supported: a `manual` entry is dropped (and any persisted
+/// `manualOrder` data-bag key is left untouched and simply not consulted),
+/// so the remaining specs — or the `file.name` default when none remain —
+/// decide row order.
+fn effective_sort_specs(view: &crate::config::BaseViewConfig) -> Vec<BaseSort> {
+    view.sort
         .iter()
-        .find(|(key, _)| key.as_str() == Some("manualOrder"))
-        .map(|(_, value)| value)?;
-    let items = value.as_sequence()?;
-    let mut out = Vec::with_capacity(items.len());
-    for item in items {
-        out.push(item.as_str()?.to_string());
-    }
-    Some(out)
-}
-
-/// Whether a view's own sort/manual-order settings activate manual sort:
-/// a leading `manual` sort entry, or a persisted `manualOrder` with no sort.
-fn view_manual_active(view: &crate::config::BaseViewConfig, has_manual_order: bool) -> bool {
-    match view.sort.first() {
-        Some(first) => first.property == "manual",
-        None => has_manual_order,
-    }
-}
-
-struct FolderOverrides {
-    view_type: String,
-    effective_sort_specs: Vec<BaseSort>,
-    is_manual_mode: bool,
-    reported_sort: Vec<BaseSort>,
-    folders_first: bool,
-    reported_folders_first: Option<bool>,
-    manual_order: Option<Vec<String>>,
-}
-
-fn apply_folder_overrides(
-    view: &crate::config::BaseViewConfig,
-    folder_state: Option<&FolderBaseState>,
-) -> Result<FolderOverrides, BaseError> {
-    let view_type = folder_state
-        .and_then(|s| s.view_type.as_ref())
+        .filter(|entry| entry.property != "manual")
         .cloned()
-        .unwrap_or_else(|| view.view_type.clone());
-    // The same row pipeline powers every view; the renderer dispatches on this
-    // type. Obsidian's table view is the default of the supported set.
-    if !is_supported_view_type(&view_type) {
-        return Err(BaseError::UnsupportedViewType(view.name.clone(), view_type));
-    }
-
-    let effective_sort_specs: Vec<BaseSort> = match folder_state.and_then(|s| s.sort.as_ref()) {
-        Some(entries) if !entries.is_empty() => {
-            entries.iter().map(FolderBaseSort::to_base_sort).collect()
-        }
-        _ => view.sort.clone(),
-    };
-    let is_manual_mode =
-        folder_state.is_some_and(|state| state.is_manual_active(&effective_sort_specs));
-    let reported_sort = if is_manual_mode && effective_sort_specs.is_empty() {
-        vec![BaseSort {
-            property: "manual".to_string(),
-            direction: SortDirection::Asc,
-        }]
-    } else {
-        effective_sort_specs.clone()
-    };
-    let has_explicit_sort = !effective_sort_specs.is_empty();
-    let folders_first = match folder_state {
-        Some(state) => state.folders_first.unwrap_or(true),
-        None => !has_explicit_sort,
-    };
-
-    Ok(FolderOverrides {
-        view_type,
-        effective_sort_specs,
-        is_manual_mode,
-        reported_sort,
-        folders_first,
-        reported_folders_first: folder_state.map(|s| s.folders_first.unwrap_or(true)),
-        manual_order: folder_state.and_then(|s| s.manual_order.clone()),
-    })
+        .collect()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -586,8 +460,6 @@ pub(crate) fn evaluate_base(
     page: usize,
     page_size: usize,
     search: Option<&str>,
-    backing_base_path: Option<String>,
-    folder_state: Option<&FolderBaseState>,
     inline_keys: &HashSet<String>,
 ) -> Result<BaseResult, BaseError> {
     let page_size = if page_size == 0 {
@@ -607,45 +479,6 @@ pub(crate) fn evaluate_base(
         page,
         page_size,
         search,
-        backing_base_path,
-        folder_state,
-        inline_keys,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn evaluate_base_window(
-    source: &str,
-    view_name: Option<&str>,
-    this: PageRow,
-    candidates: Vec<CandidateRow>,
-    errors: Vec<BaseRowError>,
-    offset: usize,
-    count: usize,
-    search: Option<&str>,
-    backing_base_path: Option<String>,
-    folder_state: Option<&FolderBaseState>,
-    inline_keys: &HashSet<String>,
-) -> Result<BaseResult, BaseError> {
-    let effective_count = if count == 0 {
-        DEFAULT_PAGE_LIMIT
-    } else {
-        count
-    };
-    let page = offset.checked_div(effective_count).unwrap_or(0);
-    evaluate_base_slice(
-        source,
-        view_name,
-        this,
-        candidates,
-        errors,
-        offset,
-        effective_count,
-        page,
-        effective_count,
-        search,
-        backing_base_path,
-        folder_state,
         inline_keys,
     )
 }
@@ -662,46 +495,20 @@ fn evaluate_base_slice(
     page: usize,
     page_size: usize,
     search: Option<&str>,
-    backing_base_path: Option<String>,
-    folder_state: Option<&FolderBaseState>,
     inline_keys: &HashSet<String>,
 ) -> Result<BaseResult, BaseError> {
     let config = BaseConfig::parse(source)?;
     let formulas = FormulaSet::compile(config.formulas())?;
     let view = select_view(&config, view_name)?;
-    let mut overrides = apply_folder_overrides(view, folder_state)?;
-
-    // Effective manual order: folder persisted state wins; otherwise the
-    // view's own persisted `manualOrder` row keys, migrated against the
-    // current candidates so legacy child-name entries converge to row keys.
-    let raw_view_manual_order = view_manual_order(view);
-    let manual_order: Option<Vec<String>> = match folder_state.and_then(|s| s.manual_order.clone())
-    {
-        Some(order) => Some(order),
-        None => raw_view_manual_order.as_ref().map(|raw| {
-            let pairs: Vec<(String, String)> = candidates
-                .iter()
-                .map(|c| {
-                    (
-                        c.row_id.clone(),
-                        crate::manual_order_migration::file_name_of_row_key(&c.row_id).to_string(),
-                    )
-                })
-                .collect();
-            crate::manual_order_migration::migrate_manual_order(raw, &pairs).0
-        }),
-    };
-    let is_manual_mode = overrides.is_manual_mode
-        || (folder_state.is_none()
-            && manual_order.is_some()
-            && view_manual_active(view, raw_view_manual_order.is_some()));
-    overrides.manual_order = manual_order.clone();
-    if is_manual_mode && overrides.reported_sort.is_empty() {
-        overrides.reported_sort = vec![BaseSort {
-            property: "manual".to_string(),
-            direction: SortDirection::Asc,
-        }];
+    // The same row pipeline powers every view; the renderer dispatches on this
+    // type. Obsidian's table view is the default of the supported set.
+    if !is_supported_view_type(&view.view_type) {
+        return Err(BaseError::UnsupportedViewType(
+            view.name.clone(),
+            view.view_type.clone(),
+        ));
     }
+    let reported_sort = effective_sort_specs(view);
 
     // Obsidian merges global and per-view filters with AND.
     let filter = match (config.global_filters(), view.filters.as_ref()) {
@@ -715,18 +522,14 @@ fn evaluate_base_slice(
     };
 
     // A view with no explicit sort uses the documented `file.name ASC`.
-    let has_explicit_sort = !overrides.effective_sort_specs.is_empty();
-    let sort: Vec<(String, Expr, bool)> = if is_manual_mode {
-        Vec::new()
-    } else if !has_explicit_sort {
+    let sort: Vec<(String, Expr, bool)> = if reported_sort.is_empty() {
         vec![(
             "file.name".to_string(),
             lower_expression("file.name")?,
             true,
         )]
     } else {
-        overrides
-            .effective_sort_specs
+        reported_sort
             .iter()
             .map(|entry| {
                 let asc = matches!(entry.direction, SortDirection::Asc);
@@ -739,7 +542,6 @@ fn evaluate_base_slice(
             .collect::<Result<_, BaseError>>()?
     };
 
-    let mut folder_summaries: HashMap<String, Option<FolderCandidateSummary>> = HashMap::new();
     let mut leaf_kinds: HashMap<String, basalt_types::DocumentKind> = HashMap::new();
     let mut matched: Vec<(Vec<Value>, PageRow, basalt_tables::Scope, String)> = Vec::new();
     let mut vault_props: Vec<(String, ColumnKind)> = Vec::new();
@@ -758,9 +560,7 @@ fn evaluate_base_slice(
                 vault_props.push((property.key.clone(), kind));
             }
         }
-        if candidate.is_folder {
-            folder_summaries.insert(candidate.row.path.clone(), candidate.folder_summary);
-        } else if let Some(kind) = candidate.leaf_kind {
+        if let Some(kind) = candidate.leaf_kind {
             leaf_kinds.insert(candidate.row.path.clone(), kind);
         }
         let row_id = candidate.row_id;
@@ -793,100 +593,32 @@ fn evaluate_base_slice(
         });
     }
 
-    if is_manual_mode {
-        let positions: HashMap<&str, usize> = manual_order
-            .as_deref()
-            .unwrap_or(&[])
-            .iter()
-            .enumerate()
-            .map(|(index, key)| (key.as_str(), index))
-            .collect();
-        matched.sort_by(
-            |(_, left_row, _, left_row_id), (_, right_row, _, right_row_id)| {
-                let left_is_folder = folder_summaries.contains_key(&left_row.path);
-                let right_is_folder = folder_summaries.contains_key(&right_row.path);
-                compare_manual_rows(
-                    left_row,
-                    right_row,
-                    left_row_id,
-                    right_row_id,
-                    left_is_folder,
-                    right_is_folder,
-                    &positions,
-                )
-            },
-        );
-    } else {
-        let folders_first = overrides.folders_first;
-        matched.sort_by(
-            |(left_keys, left_row, _, _), (right_keys, right_row, _, _)| {
-                let left_is_folder = folder_summaries.contains_key(&left_row.path);
-                let right_is_folder = folder_summaries.contains_key(&right_row.path);
-                if folders_first {
-                    let folder_ord = right_is_folder.cmp(&left_is_folder);
-                    if folder_ord != Ordering::Equal {
-                        return folder_ord;
-                    }
-                }
-                for (index, (prop, _, asc)) in sort.iter().enumerate() {
-                    let ordering = if folder_state.is_some() && prop == "file.name" {
-                        let cmp = compare_natural_file_names(
-                            row_display_title(left_row, left_is_folder),
-                            left_row.file_name(),
-                            row_display_title(right_row, right_is_folder),
-                            right_row.file_name(),
-                        );
-                        if *asc {
-                            cmp
-                        } else {
-                            cmp.reverse()
-                        }
-                    } else if folder_state.is_some()
-                        && prop == "file.ext"
-                        && (left_is_folder || right_is_folder)
-                    {
-                        let folder_cmp = right_is_folder.cmp(&left_is_folder);
-                        if folder_cmp != Ordering::Equal {
-                            if *asc {
-                                folder_cmp
-                            } else {
-                                folder_cmp.reverse()
-                            }
-                        } else {
-                            compare_values(&left_keys[index], &right_keys[index], *asc)
-                        }
-                    } else {
-                        compare_values(&left_keys[index], &right_keys[index], *asc)
-                    };
-                    if ordering != Ordering::Equal {
-                        return ordering;
-                    }
-                }
-                // Deterministic tie-break when two files share a name/value.
-                right_is_folder
-                    .cmp(&left_is_folder)
-                    .then_with(|| left_row.path.cmp(&right_row.path))
-            },
-        );
-    }
+    matched.sort_by(|(left_keys, left_row, _, _), (right_keys, right_row, _, _)| {
+        for (index, (_, _, asc)) in sort.iter().enumerate() {
+            let ordering = compare_values(&left_keys[index], &right_keys[index], *asc);
+            if ordering != Ordering::Equal {
+                return ordering;
+            }
+        }
+        // Deterministic tie-break when two files share a name/value.
+        left_row.path.cmp(&right_row.path)
+    });
 
     build_evaluated_result(EvaluatedResultInput {
         config: &config,
         view,
         formulas: &formulas,
-        overrides,
+        reported_sort,
         this,
         matched,
         vault_props,
         inline_keys,
-        folder_summaries,
         leaf_kinds,
         errors,
         start,
         count,
         page,
         page_size,
-        backing_base_path,
     })
 }
 
@@ -894,19 +626,17 @@ struct EvaluatedResultInput<'a> {
     config: &'a BaseConfig,
     view: &'a crate::config::BaseViewConfig,
     formulas: &'a FormulaSet,
-    overrides: FolderOverrides,
+    reported_sort: Vec<BaseSort>,
     this: PageRow,
     matched: Vec<(Vec<Value>, PageRow, basalt_tables::Scope, String)>,
     vault_props: Vec<(String, ColumnKind)>,
     inline_keys: &'a HashSet<String>,
-    folder_summaries: HashMap<String, Option<FolderCandidateSummary>>,
     leaf_kinds: HashMap<String, basalt_types::DocumentKind>,
     errors: Vec<BaseRowError>,
     start: usize,
     count: usize,
     page: usize,
     page_size: usize,
-    backing_base_path: Option<String>,
 }
 
 /// Lowercased inline task-field keys across the vault (tasks row source
@@ -983,8 +713,7 @@ fn group_limited(
     }
 }
 
-/// Project one evaluated row into its wire shape; folder rows override the
-/// file.name and file.ext cells and carry their child summary.
+/// Project one evaluated row into its wire shape.
 fn project_row(
     row: &PageRow,
     scope: &basalt_tables::Scope,
@@ -992,34 +721,14 @@ fn project_row(
     this: &PageRow,
     row_id: &str,
     group: Option<String>,
-    folder_summary: Option<Option<&FolderCandidateSummary>>,
     leaf_kind: Option<basalt_types::DocumentKind>,
 ) -> BaseRow {
-    let is_folder = folder_summary.is_some();
     let ctx = EvalCtx::PageWithThis { page: row, this };
     let mut cells = BTreeMap::new();
     for column in columns {
-        let value = if is_folder && column.id == "file.name" {
-            TypedValue::Text {
-                value: row.file_name().to_string(),
-            }
-        } else if is_folder && column.id == "file.ext" {
-            TypedValue::Text {
-                value: String::new(),
-            }
-        } else {
-            eval_with_scope(&column.expr(), &ctx, scope).to_typed()
-        };
+        let value = eval_with_scope(&column.expr(), &ctx, scope).to_typed();
         cells.insert(column.id.clone(), value);
     }
-    let (child_count, preview_children) = match folder_summary {
-        Some(Some(summary)) => (
-            Some(summary.child_count),
-            Some(summary.preview_children.clone()),
-        ),
-        Some(None) => (Some(0), Some(Vec::new())),
-        None => (None, None),
-    };
     let line_description = if row_id != row.path {
         row.frontmatter
             .iter()
@@ -1037,9 +746,7 @@ fn project_row(
         line_description,
         cells,
         group,
-        is_folder: if is_folder { Some(true) } else { None },
-        child_count,
-        preview_children,
+        is_folder: None,
         leaf_kind,
     }
 }
@@ -1049,19 +756,17 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
         config,
         view,
         formulas,
-        overrides,
+        reported_sort,
         this,
         matched,
         vault_props,
         inline_keys,
-        folder_summaries,
         leaf_kinds,
         errors,
         start,
         count,
         page,
         page_size,
-        backing_base_path,
     } = input;
 
     let total = matched.len();
@@ -1095,12 +800,7 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
     if start < end {
         for (group_id, index) in &grouped[start..end] {
             let (_, row, scope, row_id) = &limited[*index];
-            let folder_summary = folder_summaries.get(&row.path).map(|s| s.as_ref());
-            let leaf_kind = if folder_summary.is_some() {
-                None
-            } else {
-                leaf_kinds.get(&row.path).copied()
-            };
+            let leaf_kind = leaf_kinds.get(&row.path).copied();
             rows.push(project_row(
                 row,
                 scope,
@@ -1112,7 +812,6 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
                 } else {
                     None
                 },
-                folder_summary,
                 leaf_kind,
             ));
         }
@@ -1127,13 +826,13 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
     Ok(BaseResult {
         view: view.name.clone(),
         view_state: BaseViewState {
-            sort: overrides.reported_sort,
+            sort: reported_sort,
             group_by: view.group_by.clone(),
             order: view.order.clone(),
             limit: view.limit,
             filters: view.filters.clone(),
         },
-        view_type: overrides.view_type,
+        view_type: view.view_type.clone(),
         view_data,
         source: config.base_source(),
         views: config
@@ -1157,9 +856,7 @@ fn build_evaluated_result(input: EvaluatedResultInput<'_>) -> Result<BaseResult,
         page_size,
         has_more,
         truncated,
-        backing_base_path,
-        folders_first: overrides.reported_folders_first,
-        manual_order: overrides.manual_order,
+        backing_base_path: None,
     })
 }
 
@@ -1405,10 +1102,6 @@ struct CompiledStage1 {
     needs_backlinks: bool,
     filter: Option<Expr>,
     sort: Vec<(String, Expr, bool)>,
-    /// Raw persisted `manualOrder` row keys from the view, when present.
-    manual_order: Option<Vec<String>>,
-    /// Whether manual sort is active for the selected view.
-    is_manual: bool,
 }
 
 /// 4-stage cached `base query session` supporting incremental 1-file delta
@@ -1436,8 +1129,6 @@ pub struct BaseQuerySession {
     groups: Vec<BaseGroup>,
     grouped: Vec<(String, usize)>,
     summaries: BTreeMap<String, TypedValue>,
-    /// Effective migrated manual order from the most recent stage-3 run.
-    manual_order: Option<Vec<String>>,
 }
 
 impl BaseQuerySession {
@@ -1473,7 +1164,6 @@ impl BaseQuerySession {
             groups: Vec::new(),
             grouped: Vec::new(),
             summaries: BTreeMap::new(),
-            manual_order: None,
         };
         session.rebuild_all_candidates(vault);
         Ok(session)
@@ -1629,7 +1319,6 @@ impl BaseQuerySession {
                 } else {
                     None
                 },
-                None,
                 cand.leaf_kind,
             ));
         }
@@ -1688,8 +1377,6 @@ impl BaseQuerySession {
             has_more,
             truncated,
             backing_base_path: None,
-            folders_first: None,
-            manual_order: self.manual_order.clone(),
         })
     }
 
@@ -1936,58 +1623,9 @@ impl BaseQuerySession {
 
         let sort_specs = &self.stage1.sort;
         let candidates = &self.candidates;
-        // Manual sort orders by persisted row-key position first; untracked
-        // rows fall back to the view's sort keys, then row id. Migration runs
-        // here so legacy child names converge against current candidates.
-        let manual_positions: HashMap<String, usize> = if self.stage1.is_manual {
-            match self.stage1.manual_order.as_deref() {
-                Some(raw) => {
-                    let pairs: Vec<(String, String)> = candidates
-                        .iter()
-                        .map(|c| {
-                            (
-                                c.row_id.clone(),
-                                crate::manual_order_migration::file_name_of_row_key(&c.row_id)
-                                    .to_string(),
-                            )
-                        })
-                        .collect();
-                    let (migrated, _) =
-                        crate::manual_order_migration::migrate_manual_order(raw, &pairs);
-                    self.manual_order = Some(migrated.clone());
-                    migrated
-                        .into_iter()
-                        .enumerate()
-                        .map(|(index, key)| (key, index))
-                        .collect()
-                }
-                None => {
-                    self.manual_order = None;
-                    HashMap::new()
-                }
-            }
-        } else {
-            HashMap::new()
-        };
-        let is_manual = self.stage1.is_manual;
         matched_indices.sort_by(|&a, &b| {
             let left = &candidates[a];
             let right = &candidates[b];
-            if is_manual {
-                match (
-                    manual_positions.get(&left.row_id),
-                    manual_positions.get(&right.row_id),
-                ) {
-                    (Some(l), Some(r)) => {
-                        if l != r {
-                            return l.cmp(r);
-                        }
-                    }
-                    (Some(_), None) => return Ordering::Less,
-                    (None, Some(_)) => return Ordering::Greater,
-                    (None, None) => {}
-                }
-            }
             for (index, (_, _, asc)) in sort_specs.iter().enumerate() {
                 let ord = compare_values(
                     &Value::from_typed(&left.sort_keys[index]),
@@ -2070,20 +1708,15 @@ fn compile_stage1(source: &str, view_name: Option<&str>) -> Result<CompiledStage
         (None, Some(local)) => Some(lower_filter(local)?),
         (None, None) => None,
     };
-    let manual_order = view_manual_order(view);
-    let is_manual = view_manual_active(view, manual_order.is_some());
-    let sort = if view.sort.is_empty() {
-        if is_manual {
-            vec![("manual".to_string(), lower_expression("manual")?, true)]
-        } else {
-            vec![(
-                "file.name".to_string(),
-                lower_expression("file.name")?,
-                true,
-            )]
-        }
+    let specs = effective_sort_specs(view);
+    let sort = if specs.is_empty() {
+        vec![(
+            "file.name".to_string(),
+            lower_expression("file.name")?,
+            true,
+        )]
     } else {
-        view.sort
+        specs
             .iter()
             .map(|entry| {
                 let asc = matches!(entry.direction, SortDirection::Asc);
@@ -2103,8 +1736,6 @@ fn compile_stage1(source: &str, view_name: Option<&str>) -> Result<CompiledStage
         needs_backlinks,
         filter,
         sort,
-        manual_order,
-        is_manual,
     })
 }
 
@@ -2215,37 +1846,33 @@ mod tests {
     }
 
     #[test]
-    fn tasks_source_manual_sort_holds_distinct_positions_for_same_note_tasks() {
+    fn legacy_manual_sort_is_ignored_and_manual_order_preserved_in_view_data() {
         let mut vault = Vault::new();
         vault.add_note("a.md", "- [ ] One\n- [x] Two\n");
         vault.add_note("b.md", "- [ ] Three\n");
         let source = "source: tasks\nviews:\n  - name: T\n    type: table\n    sort:\n      - property: manual\n        direction: ASC\n    manualOrder:\n      - a.md#2\n      - a.md#1\n";
 
+        // The legacy `manual` sort entry and `manualOrder` no longer affect
+        // ordering: rows fall back to the `file.name ASC` default (row-id
+        // tie-break within one note), while the persisted `manualOrder`
+        // data-bag key round-trips verbatim for an explicit save.
         let result = run_base(&vault, source, None, None, 0, 50).unwrap();
         let ids: Vec<&str> = result
             .rows
             .iter()
             .map(|row| row.row_id.as_deref().unwrap_or(""))
             .collect();
-        // Two tasks in one note hold distinct manual positions; the untracked
-        // b.md task appends after them.
-        assert_eq!(ids, ["a.md#2", "a.md#1", "b.md#1"]);
-        assert_eq!(
-            result.manual_order.as_deref(),
-            Some(&["a.md#2".to_string(), "a.md#1".to_string()][..])
-        );
+        assert_eq!(ids, ["a.md#1", "a.md#2", "b.md#1"]);
+        assert!(result.view_state.sort.is_empty());
+        let preserved: Vec<&str> = result
+            .view_data
+            .get("manualOrder")
+            .and_then(|value| value.as_sequence())
+            .map(|items| items.iter().filter_map(|item| item.as_str()).collect())
+            .unwrap_or_default();
+        assert_eq!(preserved, ["a.md#2", "a.md#1"]);
 
-        // Stable across reload: a fresh query over the same persisted source
-        // returns the same payload order.
-        let reloaded = run_base(&vault, source, None, None, 0, 50).unwrap();
-        let reloaded_ids: Vec<&str> = reloaded
-            .rows
-            .iter()
-            .map(|row| row.row_id.as_deref().unwrap_or(""))
-            .collect();
-        assert_eq!(reloaded_ids, ids);
-
-        // The cached session window applies the same manual order.
+        // The cached session window applies the same fallback ordering.
         let mut session = BaseQuerySession::new(&vault, source, None, None, None).unwrap();
         let window = session.window(0, 50).unwrap();
         let session_ids: Vec<&str> = window
@@ -2253,26 +1880,12 @@ mod tests {
             .iter()
             .map(|row| row.row_id.as_deref().unwrap_or(""))
             .collect();
-        assert_eq!(session_ids, ["a.md#2", "a.md#1", "b.md#1"]);
-        assert_eq!(
-            window.manual_order.as_deref(),
-            Some(&["a.md#2".to_string(), "a.md#1".to_string()][..])
-        );
-        assert_eq!(window.view_state.sort[0].property, "manual");
-
-        // A fresh session (reload) over the same source serves the same order.
-        let mut reloaded_session = BaseQuerySession::new(&vault, source, None, None, None).unwrap();
-        let reloaded_window = reloaded_session.window(0, 50).unwrap();
-        let reloaded_session_ids: Vec<&str> = reloaded_window
-            .rows
-            .iter()
-            .map(|row| row.row_id.as_deref().unwrap_or(""))
-            .collect();
-        assert_eq!(reloaded_session_ids, ["a.md#2", "a.md#1", "b.md#1"]);
+        assert_eq!(session_ids, ["a.md#1", "a.md#2", "b.md#1"]);
+        assert_eq!(window.view_state.sort[0].property, "file.name");
     }
 
     #[test]
-    fn legacy_child_name_manual_order_in_view_migrates_to_row_keys() {
+    fn legacy_child_name_manual_order_is_not_migrated_or_applied() {
         let vault = vault();
         let source = "views:\n  - name: Table\n    type: table\n    sort:\n      - property: manual\n        direction: ASC\n    manualOrder:\n      - beta.md\n      - alpha.md\n";
 
@@ -2280,12 +1893,16 @@ mod tests {
         let paths: Vec<&str> = result.rows.iter().map(|row| row.path.as_str()).collect();
         assert_eq!(
             paths,
-            ["notes/beta.md", "notes/alpha.md", "assets/photo.png"]
+            ["notes/alpha.md", "notes/beta.md", "assets/photo.png"]
         );
-        assert_eq!(
-            result.manual_order.as_deref(),
-            Some(&["notes/beta.md".to_string(), "notes/alpha.md".to_string()][..])
-        );
+        // No migration: the persisted child names surface unchanged.
+        let preserved: Vec<&str> = result
+            .view_data
+            .get("manualOrder")
+            .and_then(|value| value.as_sequence())
+            .map(|items| items.iter().filter_map(|item| item.as_str()).collect())
+            .unwrap_or_default();
+        assert_eq!(preserved, ["beta.md", "alpha.md"]);
     }
 
     #[test]

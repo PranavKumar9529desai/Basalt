@@ -189,299 +189,6 @@ fn create_base_item_applies_filter_derived_frontmatter() {
 }
 
 #[test]
-fn run_base_with_folder_uri_evaluates_without_writing_to_disk() {
-    let (root, state) = temp_vault();
-    std::fs::create_dir_all(root.join("projects/sub")).unwrap();
-    std::fs::create_dir_all(root.join("projects/empty")).unwrap();
-    std::fs::write(root.join("projects/one.md"), "# One").unwrap();
-    std::fs::write(root.join("projects/sub/two.md"), "# Two").unwrap();
-    {
-        let session = state.session().unwrap();
-        let mut vault = session.vault.write();
-        vault.add_note("projects/one.md", "# One");
-        vault.add_note("projects/sub/two.md", "# Two");
-    }
-
-    let result = run_base(
-        "folder://projects".to_string(),
-        None,
-        Some(0),
-        Some(20),
-        None,
-        &state,
-    )
-    .expect("virtual folder base");
-
-    assert!(!root.join("projects/projects.base").exists());
-    assert_eq!(result.backing_base_path, None);
-    assert_eq!(result.view_type, "cards");
-    let rows: Vec<(&str, bool)> = result
-        .rows
-        .iter()
-        .map(|row| (row.path.as_str(), row.is_folder.unwrap_or(false)))
-        .collect();
-    assert_eq!(
-        rows,
-        vec![
-            ("projects/empty", true),
-            ("projects/sub", true),
-            ("projects/one.md", false),
-        ]
-    );
-}
-
-#[test]
-fn run_base_with_folder_uri_loads_existing_folder_base_and_excludes_self() {
-    let (root, state) = temp_vault();
-    std::fs::create_dir_all(root.join("projects/sub")).unwrap();
-    std::fs::write(root.join("projects/one.md"), "# One").unwrap();
-    let base_source = "views:\n  - name: Folder List\n    type: list\n";
-    std::fs::write(root.join("projects/projects.base"), base_source).unwrap();
-    {
-        let session = state.session().unwrap();
-        let mut vault = session.vault.write();
-        vault.add_note("projects/one.md", "# One");
-        if let Some(info) =
-            basalt_vault::build_asset_info(&root.join("projects/projects.base"), &root)
-        {
-            vault.upsert_asset(info);
-        }
-    }
-
-    let result = run_folder_base(
-        "projects".to_string(),
-        None,
-        Some(0),
-        Some(20),
-        None,
-        &state,
-    )
-    .expect("existing folder base");
-
-    assert_eq!(result.view, "Folder List");
-    assert_eq!(result.view_type, "list");
-    assert_eq!(
-        result.backing_base_path.as_deref(),
-        Some("projects/projects.base")
-    );
-    assert!(result
-        .rows
-        .iter()
-        .all(|row| row.path != "projects/projects.base"));
-    assert!(result.rows.iter().any(|row| row.path == "projects/one.md"));
-    assert!(result
-        .rows
-        .iter()
-        .any(|row| row.path == "projects/sub" && row.is_folder == Some(true)));
-}
-
-#[test]
-fn run_folder_base_rejects_missing_folder_and_vault_escape() {
-    let (_root, state) = temp_vault();
-    let escape = run_base(
-        "folder://../outside".to_string(),
-        None,
-        Some(0),
-        Some(20),
-        None,
-        &state,
-    )
-    .unwrap_err();
-    assert!(matches!(escape, AppError::Validation(_)));
-
-    let missing = run_base(
-        "folder://does-not-exist".to_string(),
-        None,
-        Some(0),
-        Some(20),
-        None,
-        &state,
-    )
-    .unwrap_err();
-    assert!(matches!(missing, AppError::Validation(_)));
-}
-
-#[test]
-fn folder_base_workspacedb_persistence_preview_reset_and_explicit_export() {
-    let (root, state) = temp_vault();
-    state
-        .install_workspace_db(&root.to_string_lossy())
-        .expect("install workspace db");
-
-    std::fs::create_dir_all(root.join("projects/sub")).unwrap();
-    std::fs::write(root.join("projects/one.md"), "# One").unwrap();
-    std::fs::write(root.join("projects/two.md"), "# Two").unwrap();
-    std::fs::write(root.join("projects/sub/a.md"), "# A").unwrap();
-    std::fs::write(root.join("projects/sub/z.md"), "# Z").unwrap();
-    {
-        let session = state.session().unwrap();
-        let mut vault = session.vault.write();
-        vault.add_note("projects/one.md", "# One");
-        vault.add_note("projects/two.md", "# Two");
-        vault.add_note("projects/sub/a.md", "# A");
-        vault.add_note("projects/sub/z.md", "# Z");
-    }
-
-    // Persist customization on root (`folder://`), `projects`, and `projects/sub` without writing any .base files.
-    let root_patch: crate::workspace::FolderBaseStatePatch =
-        serde_json::from_value(serde_json::json!({
-            "path": "folder://",
-            "view_type": "list",
-            "folders_first": false,
-            "sort": [{ "property": "manual", "direction": "asc" }],
-            "manual_order": ["beta.md", "projects", "alpha.md"],
-        }))
-        .unwrap();
-    patch_folder_base(root_patch, &state).expect("patch root");
-
-    let sub_patch: crate::workspace::FolderBaseStatePatch =
-        serde_json::from_value(serde_json::json!({
-            "path": "projects/sub",
-            "sort": [{ "property": "manual", "direction": "asc" }],
-            "manual_order": ["z.md", "missing.md", "a.md"],
-        }))
-        .unwrap();
-    patch_folder_base(sub_patch, &state).expect("patch sub");
-
-    let proj_patch: crate::workspace::FolderBaseStatePatch =
-        serde_json::from_value(serde_json::json!({
-            "path": "projects",
-            "sort": [{ "property": "manual", "direction": "asc" }],
-            "manual_order": ["two.md", "gone.md", "sub"],
-        }))
-        .unwrap();
-    patch_folder_base(proj_patch, &state).expect("patch proj");
-
-    // Zero .base files created in the vault.
-    assert!(!root.join("projects/projects.base").exists());
-    assert!(!root.join("projects/sub/sub.base").exists());
-    assert!(!root.join("Untitled.base").exists());
-
-    // Root evaluation reflects saved state.
-    let root_res = run_base(
-        "folder://".to_string(),
-        None,
-        Some(0),
-        Some(20),
-        None,
-        &state,
-    )
-    .unwrap();
-    assert_eq!(root_res.view_type, "list");
-    assert_eq!(root_res.folders_first, Some(false));
-    let root_paths: Vec<&str> = root_res.rows.iter().map(|r| r.path.as_str()).collect();
-    assert_eq!(root_paths, vec!["beta.md", "projects", "alpha.md"]);
-
-    // Projects evaluation migrates legacy child names to row keys, drops "gone.md", appends untracked "one.md", and orders sub's preview_children.
-    let proj_res = run_base(
-        "folder://projects".to_string(),
-        None,
-        Some(0),
-        Some(20),
-        None,
-        &state,
-    )
-    .unwrap();
-    let proj_paths: Vec<&str> = proj_res.rows.iter().map(|r| r.path.as_str()).collect();
-    assert_eq!(
-        proj_paths,
-        vec!["projects/two.md", "projects/sub", "projects/one.md"]
-    );
-    assert_eq!(
-        proj_res.manual_order.as_deref(),
-        Some(&["projects/two.md".to_string(), "projects/sub".to_string()][..])
-    );
-    let sub_row = proj_res
-        .rows
-        .iter()
-        .find(|r| r.path == "projects/sub")
-        .unwrap();
-    assert_eq!(
-        sub_row.preview_children.as_deref(),
-        Some(
-            &[
-                "projects/sub/z.md".to_string(),
-                "projects/sub/a.md".to_string()
-            ][..]
-        )
-    );
-
-    // Migrated row-key order persisted to WorkspaceDb.
-    let stored_proj = state
-        .current_workspace_db()
-        .unwrap()
-        .get_folder_base_state("projects")
-        .unwrap()
-        .unwrap();
-    assert_eq!(
-        stored_proj.manual_order.as_deref(),
-        Some(&["projects/two.md".to_string(), "projects/sub".to_string()][..])
-    );
-
-    // Explicit Save as .base exports valid YAML without "manual" sort and clears WorkspaceDb overrides.
-    let exported = save_folder_as_base("projects".to_string(), &state).expect("export");
-    assert!(exported.saved);
-    assert_eq!(exported.path, "projects/projects.base");
-    let yaml = std::fs::read_to_string(root.join("projects/projects.base")).unwrap();
-    assert!(
-        !yaml.contains("manual"),
-        "Obsidian .base export must omit Basalt-only manual sort: {yaml}"
-    );
-    assert!(yaml.contains("file.inFolder(\"projects\")"), "{yaml}");
-    assert_eq!(
-        state
-            .current_workspace_db()
-            .unwrap()
-            .get_folder_base_state("projects")
-            .unwrap(),
-        None,
-        "save_folder_as_base must clear WorkspaceDb entry"
-    );
-
-    // Even if stale WorkspaceDb state exists alongside <folderName>.base, the .base file is authoritative.
-    patch_folder_base(
-        serde_json::from_value(serde_json::json!({
-            "path": "projects",
-            "view_type": "table",
-            "manual_order": ["one.md", "two.md"],
-        }))
-        .unwrap(),
-        &state,
-    )
-    .expect("patch stale state");
-    let backed_res = run_base(
-        "folder://projects".to_string(),
-        None,
-        Some(0),
-        Some(20),
-        None,
-        &state,
-    )
-    .unwrap();
-    assert_eq!(
-        backed_res.backing_base_path.as_deref(),
-        Some("projects/projects.base")
-    );
-    assert_eq!(backed_res.view_type, "cards");
-    assert_eq!(backed_res.manual_order, None);
-
-    // Reset to default clears WorkspaceDb entry.
-    reset_folder_base("folder://".to_string(), &state).expect("reset root");
-    let reset_res = run_base(
-        "folder://".to_string(),
-        None,
-        Some(0),
-        Some(20),
-        None,
-        &state,
-    )
-    .unwrap();
-    assert_eq!(reset_res.view_type, "cards");
-    assert_eq!(reset_res.folders_first, Some(true));
-    assert_eq!(reset_res.manual_order, None);
-}
-
-#[test]
 fn run_base_window_serves_continuous_windows_and_generation_isolates_cache() {
     let (root, state) = temp_vault();
     std::fs::create_dir_all(root.join("bulk")).unwrap();
@@ -510,13 +217,6 @@ fn run_base_window_serves_continuous_windows_and_generation_isolates_cache() {
     assert_eq!(slice.offset, Some(200));
     assert!(slice.has_more);
 
-    // Folder base continuous window.
-    let folder_slice =
-        run_base_window("folder://bulk".to_string(), None, 150, 100, None, &state).expect("folder");
-    assert_eq!(folder_slice.total, 250);
-    assert_eq!(folder_slice.shown, 100);
-    assert_eq!(folder_slice.offset, Some(150));
-    assert!(!folder_slice.has_more);
 
     // Swap VaultSession to a new generation: old cached entries must not bleed across.
     let (_root2, state2) = temp_vault();
@@ -1204,7 +904,7 @@ fn mutate_base_properties_task_row_refuses_stale_line() {
 }
 
 #[test]
-fn run_base_persists_migrated_view_manual_order_once() {
+fn querying_a_base_never_mutates_its_file_bytes_even_with_legacy_manual_order() {
     let (root, state) = temp_vault();
     std::fs::create_dir_all(root.join("notes")).unwrap();
     for name in ["gamma", "delta"] {
@@ -1219,6 +919,7 @@ fn run_base_persists_migrated_view_manual_order_once() {
     }
     let source = "views:\n  - name: Table\n    type: table\n    sort:\n      - property: manual\n        direction: ASC\n    manualOrder:\n      - delta.md\n      - gamma.md\n";
     std::fs::write(root.join("legacy.base"), source).unwrap();
+    let bytes_before = std::fs::read(root.join("legacy.base")).unwrap();
 
     let result = run_base(
         "legacy.base".to_string(),
@@ -1229,35 +930,30 @@ fn run_base_persists_migrated_view_manual_order_once() {
         &state,
     )
     .expect("legacy query");
-    assert_eq!(
-        result.manual_order.as_deref(),
-        Some(&["notes/delta.md".to_string(), "notes/gamma.md".to_string()][..])
-    );
-    let paths: Vec<&str> = result.rows.iter().map(|row| row.path.as_str()).collect();
-    assert_eq!(&paths[..2], ["notes/delta.md", "notes/gamma.md"]);
-
-    let migrated_source = std::fs::read_to_string(root.join("legacy.base")).unwrap();
-    assert!(
-        migrated_source.contains("notes/delta.md"),
-        "{migrated_source}"
-    );
-    assert!(
-        migrated_source.contains("notes/gamma.md"),
-        "{migrated_source}"
-    );
-    assert!(!migrated_source.contains("- delta.md"), "{migrated_source}");
-
     let window =
-        run_base_window("legacy.base".to_string(), None, 0, 20, None, &state).expect("next query");
+        run_base_window("legacy.base".to_string(), None, 0, 20, None, &state).expect("window");
+
+    // Read-time queries never rewrite the .base file — not for the legacy
+    // child-name `manualOrder`, and not at all.
     assert_eq!(
-        window.manual_order.as_deref(),
-        result.manual_order.as_deref()
+        std::fs::read(root.join("legacy.base")).unwrap(),
+        bytes_before,
+        "querying must leave the .base file byte-for-byte unchanged"
     );
-    assert_eq!(
-        std::fs::read_to_string(root.join("legacy.base")).unwrap(),
-        migrated_source,
-        "migration persists once; the next query leaves the file stable"
-    );
+    // The legacy keys are preserved verbatim in the returned data-bag and
+    // simply not consulted: ordering falls back to `file.name ASC`.
+    for res in [&result, &window] {
+        let preserved: Vec<&str> = res
+            .view_data
+            .get("manualOrder")
+            .and_then(|value| value.as_sequence())
+            .map(|items| items.iter().filter_map(|item| item.as_str()).collect())
+            .unwrap_or_default();
+        assert_eq!(preserved, ["delta.md", "gamma.md"]);
+        assert!(res.view_state.sort.iter().all(|s| s.property != "manual"));
+    }
+    assert_eq!(result.rows[0].path, "alpha.md");
+    assert_eq!(window.rows[0].path, "alpha.md");
 }
 
 #[test]

@@ -181,14 +181,6 @@ pub fn duplicate_file(path: String, state: &AppState) -> AppResult<DuplicateFile
                 "failed to update folder_view manual_order for duplicated file"
             );
         }
-        if let Err(error) = db.insert_duplicate_in_folder_base(&src_rel, &dst_rel) {
-            tracing::warn!(
-                src = %src_rel,
-                dst = %dst_rel,
-                %error,
-                "failed to update folder_base manual_order for duplicated file"
-            );
-        }
     }
 
     Ok(DuplicateFileResult {
@@ -589,16 +581,22 @@ mod tests {
             }
         }
 
-        crate::commands::patch_folder_base(
-            serde_json::from_value(serde_json::json!({
-                "path": "docs",
-                "sort": [{ "property": "manual", "direction": "asc" }],
-                "manual_order": ["docs/alpha.md", "docs/report.pdf"],
-            }))
-            .unwrap(),
-            &state,
-        )
-        .unwrap();
+        state
+            .current_workspace_db()
+            .unwrap()
+            .patch_folder_view_state(&crate::workspace::FolderViewStatePatch {
+                path: "docs".to_string(),
+                sort: Some(basalt_folder_view::FolderViewSort {
+                    field: basalt_folder_view::FolderViewSortField::Manual,
+                    direction: basalt_folder_view::SortDirection::Asc,
+                }),
+                manual_order: Some(vec![
+                    "docs/alpha.md".to_string(),
+                    "docs/report.pdf".to_string(),
+                ]),
+                ..Default::default()
+            })
+            .unwrap();
 
         let md1 = duplicate_file("docs/alpha.md".to_string(), &state).expect("dup md 1");
         assert_eq!(md1.path, "docs/alpha copy.md");
@@ -632,24 +630,21 @@ mod tests {
         let folder_state = state
             .current_workspace_db()
             .unwrap()
-            .get_folder_base_state("docs")
+            .get_folder_view_state("docs")
             .unwrap()
             .unwrap();
         assert_eq!(
-            folder_state.manual_order.as_deref(),
-            Some(
-                [
-                    "docs/alpha.md".to_string(),
-                    "docs/alpha copy 2.md".to_string(),
-                    "docs/alpha copy.md".to_string(),
-                    "docs/report.pdf".to_string(),
-                    "docs/report copy.pdf".to_string(),
-                    "docs/board copy.canvas".to_string(),
-                    "docs/docs copy.base".to_string(),
-                    "docs/arch copy.excalidraw.md".to_string(),
-                ]
-                .as_slice()
-            )
+            folder_state.manual_order.as_slice(),
+            [
+                "docs/alpha.md".to_string(),
+                "docs/alpha copy 2.md".to_string(),
+                "docs/alpha copy.md".to_string(),
+                "docs/report.pdf".to_string(),
+                "docs/report copy.pdf".to_string(),
+                "docs/board copy.canvas".to_string(),
+                "docs/docs copy.base".to_string(),
+                "docs/arch copy.excalidraw.md".to_string(),
+            ]
         );
     }
 

@@ -3,8 +3,7 @@
 //! One row per customized folder keyed by normalized canonical folder path
 //! (empty string `""` for vault root), storing the full
 //! [`FolderViewState`] — layout, sort, `folders_first`, and `manual_order`
-//! as vault-path row keys. Mirrors `folder_base.rs`; the two tables are
-//! independent (expanding folder view does not disturb folder bases).
+//! as vault-path row keys.
 
 use std::collections::{HashMap, HashSet};
 

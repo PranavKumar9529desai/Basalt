@@ -20,17 +20,11 @@ line_description?: string, cells: { [key in string]?: TypedValue },
  */
 group: string | null, 
 /**
- * Present and `true` when this row represents an immediate subfolder in a folder base.
+ * Retained for renderer wire compatibility; Bases rows are never folders
+ * (folder rows belong to the native folder view), so this is always
+ * omitted.
  */
 is_folder?: boolean, 
-/**
- * Immediate files and subfolders inside a folder row, excluding hidden entries and self `.base`.
- */
-child_count?: number, 
-/**
- * Up to three immediate file paths in natural display order for folder card previews.
- */
-preview_children?: Array<string>, 
 /**
  * Content-derived document surface (`markdown`, `drawing`, `canvas`, `kanban`, `calendar`) when known.
  */
