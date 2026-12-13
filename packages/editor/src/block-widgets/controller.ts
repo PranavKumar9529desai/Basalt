@@ -74,8 +74,8 @@ function previousValue(state: DataState<unknown>): unknown {
 }
 
 function errorElement(text: string): HTMLElement {
-  // A div keeps this element out of `.cm-editor .cm-content pre` code-block
-  // styling. On a mount failure it is the element CodeMirror measures.
+  // A div keeps this element out of the `.sat-prose pre` content recipe. On a
+  // mount failure it is the element CodeMirror measures.
   const root = document.createElement("div");
   root.dataset.widgetError = "";
   root.className = "cm-block-widget-error";

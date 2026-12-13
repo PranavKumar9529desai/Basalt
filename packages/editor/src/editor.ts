@@ -8,7 +8,6 @@ import { TASK_CHECKBOX_THEME, taskListPlugin } from "./input/task-list";
 import { LIVE_PREVIEW_THEME, livePreviewPlugin } from "./preview/live-preview";
 import { codeSyntaxHighlightingExtension } from "./syntax/code-highlight-style";
 import { frontmatterBlockWidgetGroup } from "./block-widgets/frontmatter-block";
-import { ensureTypographyStyle } from "./block-widgets/html-block";
 import { codeCardSpec, CODE_CARD_THEME } from "./block-widgets/code-card-widget";
 import { blockWidgetSpecsFacet } from "./block-widgets/registry";
 import { readingLinkHandler } from "./preview/links";
@@ -82,7 +81,6 @@ interface ReadingSurfaceConfig {
 }
 
 function readingCoreExtensions(config: ReadingSurfaceConfig): Extension[] {
-  ensureTypographyStyle();
   return [
     TASK_CHECKBOX_THEME,
     taskListPlugin,

@@ -1324,12 +1324,8 @@ const INNER_MARGIN_SELECTOR_PATTERNS = [
     "rendered callout body inside .cm-callout-root",
   ],
   [
-    /^\.sat-html(?:\s|>|:|$)/,
-    "rendered HTML body inside the .sat-html container",
-  ],
-  [
-    /^\.cm-editor \.cm-content (?:[a-z][a-z0-9]*|\*)(?:\s|>|:|$)/,
-    "authored inline HTML inside a line, not a widget root",
+    /^(?::where\()?\.sat-prose(?:\)|[\s>:. ]|$)/,
+    "rendered note prose inside the .sat-prose content scope",
   ],
 ];
 

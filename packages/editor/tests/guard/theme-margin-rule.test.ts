@@ -58,10 +58,12 @@ describe("isInnerMarginSelector", () => {
     expect(isInnerMarginSelector(".cm-block-widget-error")).toBe(false);
   });
 
-  it("allows rendered HTML bodies but not a .cm- widget root", () => {
-    expect(isInnerMarginSelector(".sat-html h1")).toBe(true);
-    expect(isInnerMarginSelector(".cm-editor .cm-content pre")).toBe(true);
-    expect(isInnerMarginSelector(".cm-editor .cm-content .cm-my-root")).toBe(false);
+  it("allows rendered prose but not an unscoped or widget root", () => {
+    expect(isInnerMarginSelector(".sat-prose pre")).toBe(true);
+    expect(isInnerMarginSelector(":where(.sat-prose) :where(h1)")).toBe(true);
+    // A hyphen is not a scope separator: this is a different class.
+    expect(isInnerMarginSelector(".sat-prose-chrome")).toBe(false);
+    expect(isInnerMarginSelector(".cm-code-card pre")).toBe(false);
   });
 });
 

@@ -1,21 +1,6 @@
 import { EditorView } from "@codemirror/view";
 import type { BlockWidgetSpec } from "./registry";
 import { sanitizeHtml } from "../preview/html-sanitize";
-import { HTML_TYPOGRAPHY_CSS } from "../preview/html-typography";
-
-let typographyInjected = false;
-// The shared .sat-html + .cm-content typography stylesheet covers both block
-// widgets (.sat-html) and inline HTML elements rendered by the browser
-// (.cm-content). Injected once at editor creation; idempotent.
-export function ensureTypographyStyle(): void {
-  if (typographyInjected || typeof document === "undefined") return;
-  typographyInjected = true;
-  if (document.querySelector("[data-sat-html-typography]")) return;
-  const style = document.createElement("style");
-  style.setAttribute("data-sat-html-typography", "");
-  style.textContent = HTML_TYPOGRAPHY_CSS;
-  document.head.appendChild(style);
-}
 
 // A raw HTMLBlock renders as sanitized rich HTML while the caret is off the
 // block; the kernel's caret reveal emits no replacement when the caret is
@@ -29,9 +14,8 @@ export const htmlBlockSpec: BlockWidgetSpec = {
   height: () => 120,
   events: "editor",
   mount: (source, ui) => {
-    ensureTypographyStyle();
     const container = document.createElement("div");
-    container.className = "cm-live-html-block sat-html";
+    container.className = "cm-live-html-block sat-prose";
     // DOMPurify-clean output; insert as-is and never re-process the
     // innerHTML sink afterward.
     container.innerHTML = sanitizeHtml(source.content);
