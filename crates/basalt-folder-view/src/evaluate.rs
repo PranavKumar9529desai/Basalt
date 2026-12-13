@@ -13,12 +13,14 @@ use super::{
     FolderViewSortField, FolderViewState, SortDirection,
 };
 
-/// Folder card previews show at most this many immediate files.
+/// Folder card previews show at most this many files (immediate first, then
+/// newest descendants).
 const PREVIEW_LIMIT: usize = 3;
 
 #[derive(Default)]
 struct SubdirContents {
     files: Vec<FolderViewEntry>,
+    descendant_files: Vec<FolderViewEntry>,
     subdirs: HashSet<String>,
     modified_ms: Option<f64>,
     created_ms: Option<f64>,
@@ -130,6 +132,9 @@ fn record_subdir_entry(
     if let Some((nested_dir, _)) = tail.split_once('/') {
         if !is_hidden_segment(nested_dir) {
             contents.subdirs.insert(nested_dir.to_string());
+        }
+        if !tail.split('/').any(is_hidden_segment) {
+            contents.descendant_files.push(entry);
         }
         return;
     }
@@ -331,6 +336,17 @@ pub fn evaluate_folder_view(
                 let contents = subdirs.entry(subdir).or_default();
                 contents.modified_ms = modified_ms;
                 contents.created_ms = created_ms;
+                if let Ok(sub_entries) = std::fs::read_dir(entry.path()) {
+                    for sub_entry in sub_entries.flatten() {
+                        if !sub_entry.file_type().is_ok_and(|ft| ft.is_dir()) {
+                            continue;
+                        }
+                        let sub_name = sub_entry.file_name().to_string_lossy().to_string();
+                        if !is_hidden_segment(&sub_name) {
+                            contents.subdirs.insert(sub_name);
+                        }
+                    }
+                }
             }
         }
     }
@@ -343,12 +359,26 @@ pub fn evaluate_folder_view(
         let child_count = (contents.files.len() + contents.subdirs.len()) as u32;
         let sub_state = subfolder_states.get(&subdir_path).unwrap_or(&default_state);
         sort_entries(&mut contents.files, sub_state);
-        let preview_children: Vec<String> = contents
+        let mut preview_children: Vec<String> = contents
             .files
             .into_iter()
             .take(PREVIEW_LIMIT)
             .map(|entry| entry.path)
             .collect();
+        if preview_children.len() < PREVIEW_LIMIT && !contents.descendant_files.is_empty() {
+            contents.descendant_files.sort_by(|a, b| {
+                compare_optional_ms(a.modified_ms, b.modified_ms, false)
+                    .then_with(|| natural_name_cmp(a, b))
+            });
+            let needed = PREVIEW_LIMIT - preview_children.len();
+            preview_children.extend(
+                contents
+                    .descendant_files
+                    .into_iter()
+                    .take(needed)
+                    .map(|entry| entry.path),
+            );
+        }
         entries.push(FolderViewEntry {
             name: file_name(&subdir_path).to_string(),
             path: subdir_path,

@@ -28,6 +28,7 @@ export function useFolderView(folderUri: string) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const genRef = useRef(0);
+  const layoutGenRef = useRef(0);
   const inFlightRef = useRef<Set<number>>(new Set());
   const itemsByIndexRef = useRef<Map<number, FolderViewResult["items"][number]>>(new Map());
   const totalRef = useRef(0);
@@ -35,6 +36,8 @@ export function useFolderView(folderUri: string) {
   searchRef.current = debouncedSearch;
   const pathRef = useRef(folderPath);
   pathRef.current = folderPath;
+  const layoutRef = useRef(result?.state.layout);
+  layoutRef.current = result?.state.layout;
 
   const applyResult = useCallback((next: FolderViewResult, offset: number) => {
     next.items.forEach((item, idx) => itemsByIndexRef.current.set(offset + idx, item));
@@ -113,17 +116,51 @@ export function useFolderView(folderUri: string) {
 
   const patch = useCallback(
     async (partial: Omit<PatchFolderViewInput, "path">) => {
-      const next = await patchFolderView({
-        path: folderPath,
-        offset: 0,
-        count: FOLDER_WINDOW_SIZE,
-        search: debouncedSearch || undefined,
-        ...partial,
-      });
-      itemsByIndexRef.current.clear();
-      applyResult(next, 0);
-      setError(null);
-      return next;
+      const isLayoutOnly =
+        partial.layout !== undefined &&
+        partial.sort === undefined &&
+        partial.folders_first === undefined &&
+        partial.manual_order === undefined;
+      const layoutGen = partial.layout !== undefined ? ++layoutGenRef.current : layoutGenRef.current;
+
+      const previousLayout = layoutRef.current;
+      if (partial.layout !== undefined) {
+        const nextLayout = partial.layout;
+        setResult((prev) => {
+          if (!prev || prev.state.layout === nextLayout) return prev;
+          return { ...prev, state: { ...prev.state, layout: nextLayout } };
+        });
+      }
+
+      try {
+        const next = await patchFolderView({
+          path: folderPath,
+          offset: 0,
+          count: isLayoutOnly ? 0 : FOLDER_WINDOW_SIZE,
+          search: debouncedSearch || undefined,
+          ...partial,
+        });
+        if (isLayoutOnly) {
+          setError(null);
+          return next;
+        }
+        const resolved =
+          layoutGen !== layoutGenRef.current
+            ? next
+            : { ...next, state: { ...next.state, layout: partial.layout ?? next.state.layout } };
+        itemsByIndexRef.current.clear();
+        applyResult(resolved, 0);
+        setError(null);
+        return resolved;
+      } catch (cause) {
+        if (partial.layout !== undefined && previousLayout !== undefined && layoutGen === layoutGenRef.current) {
+          const rollbackLayout = previousLayout;
+          setResult((prev) =>
+            prev ? { ...prev, state: { ...prev.state, layout: rollbackLayout } } : prev,
+          );
+        }
+        throw cause;
+      }
     },
     [applyResult, debouncedSearch, folderPath],
   );

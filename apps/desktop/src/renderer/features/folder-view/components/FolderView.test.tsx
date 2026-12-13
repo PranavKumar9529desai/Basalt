@@ -237,21 +237,35 @@ describe("FolderView (folder:// leaf)", () => {
     });
   });
 
-  it("switches Cards <-> List via patch_folder_view", async () => {
+  it("switches Cards <-> List optimistically while patch_folder_view is pending", async () => {
+    let resolvePatch!: (value: FolderViewResult) => void;
+    patchMock.mockImplementationOnce(
+      () =>
+        new Promise<FolderViewResult>((resolve) => {
+          resolvePatch = resolve;
+        }),
+    );
+
     const { container } = renderView();
     await waitFor(() => expect(screen.getByText("alpha")).toBeInTheDocument());
 
     fireEvent.click(screen.getByText("List"));
-    await waitFor(() => {
-      expect(patchMock).toHaveBeenCalledWith(expect.objectContaining({ path: "projects", layout: "list" }));
-    });
-    await waitFor(() => {
-      expect(container.querySelector('[data-row-path="projects/alpha.md"]')).not.toBeNull();
+    expect(container.querySelector('[data-row-path="projects/alpha.md"]')).not.toBeNull();
+    expect(patchMock).toHaveBeenCalledWith(expect.objectContaining({ path: "projects", layout: "list", count: 0 }));
+
+    resolvePatch({
+      folder_path: "projects",
+      display_name: "projects",
+      state: { ...defaultState(), layout: "list" },
+      items: [],
+      total_count: 0,
+      offset: 0,
+      has_more: false,
     });
 
     fireEvent.click(screen.getByText("Cards"));
     await waitFor(() => {
-      expect(patchMock).toHaveBeenCalledWith(expect.objectContaining({ path: "projects", layout: "cards" }));
+      expect(patchMock).toHaveBeenCalledWith(expect.objectContaining({ path: "projects", layout: "cards", count: 0 }));
     });
   });
 
@@ -282,11 +296,17 @@ describe("FolderView (folder:// leaf)", () => {
     });
   });
 
-  it("filters via run_folder_view_window search", async () => {
+  it("keeps search collapsed by default and filters via run_folder_view_window search when opened", async () => {
     renderView();
     await waitFor(() => expect(screen.getByText("alpha")).toBeInTheDocument());
 
-    fireEvent.change(screen.getByLabelText("Search in folder"), {
+    expect(screen.queryByLabelText("Search in folder")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Search this folder" }));
+    const searchInput = screen.getByLabelText("Search in folder");
+    expect(searchInput).toBeInTheDocument();
+
+    fireEvent.change(searchInput, {
       target: { value: "alp" },
     });
     await waitFor(
@@ -297,6 +317,10 @@ describe("FolderView (folder:// leaf)", () => {
     );
     await waitFor(() => expect(screen.queryByText("beta")).toBeNull());
     expect(screen.getByText("alpha")).toBeInTheDocument();
+
+    fireEvent.change(searchInput, { target: { value: "" } });
+    fireEvent.keyDown(searchInput, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByLabelText("Search in folder")).toBeNull());
   });
 
   it("resets the view via reset_folder_view", async () => {

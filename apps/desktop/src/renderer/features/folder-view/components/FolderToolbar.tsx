@@ -1,4 +1,4 @@
-import { useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { commandService } from "@workspace/commands";
 import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -12,6 +12,7 @@ import {
 import { Input } from "@workspace/ui/components/ui/input";
 import { SearchInput } from "@workspace/ui/components/ui/search-input";
 import { SegmentedControl, SegmentedControlItem } from "@workspace/ui/components/ui/segmented-control";
+import { Toggle } from "@workspace/ui/components/ui/toggle";
 import type { FolderViewLayout, FolderViewSort, FolderViewSortField } from "../types";
 import { FolderBreadcrumbs } from "./FolderBreadcrumbs";
 import { FolderSelectionControls, type FolderToolbarSelection } from "./FolderSelectionControls";
@@ -52,6 +53,12 @@ export function FolderToolbar(props: FolderToolbarProps) {
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [folderName, setFolderName] = useState("");
   const [newMenuOpen, setNewMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (searchOpen) searchInputRef.current?.focus();
+  }, [searchOpen]);
 
   if (props.selection && props.selection.selectedPaths.length > 0) {
     return <FolderSelectionControls selection={props.selection} />;
@@ -102,17 +109,21 @@ export function FolderToolbar(props: FolderToolbarProps) {
         </div>
 
         <div className="ml-auto flex shrink-0 items-center gap-1">
-          <div className="w-44">
-            <SearchInput
-              aria-label="Search in folder"
-              placeholder="Search…"
-              value={props.search}
-              showClear
-              onChange={(event) => props.onSearch(event.target.value)}
-              onEscape={() => props.onSearch("")}
-              onClear={() => props.onSearch("")}
-            />
-          </div>
+          <Toggle
+            size="icon-xs"
+            pressed={searchOpen || props.search.length > 0}
+            aria-label="Search this folder"
+            className="border-transparent bg-transparent text-[var(--sat-text-secondary)] hover:bg-[var(--sat-surface-3)] hover:text-[var(--sat-text-primary)] focus-visible:ring-0 data-[pressed]:border-transparent data-[pressed]:bg-[var(--sat-surface-3)] data-[pressed]:text-[var(--sat-text-primary)]"
+            onPressedChange={() => {
+              if (searchOpen && !props.search) {
+                setSearchOpen(false);
+              } else {
+                setSearchOpen((prev) => !prev);
+              }
+            }}
+          >
+            <Icon name="search" size={14} />
+          </Toggle>
 
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -249,6 +260,28 @@ export function FolderToolbar(props: FolderToolbarProps) {
           </DropdownMenu>
         </div>
       </div>
+
+      {(searchOpen || props.search.length > 0) && (
+        <div className="px-3 pt-1.5 pb-1">
+          <SearchInput
+            ref={searchInputRef}
+            aria-label="Search in folder"
+            placeholder="Search…"
+            value={props.search}
+            showClear
+            groupClassName="rounded-[var(--sat-radius-md)] border border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] [&>[data-slot=input]]:focus-visible:ring-0"
+            onChange={(event) => props.onSearch(event.target.value)}
+            onEscape={() => {
+              props.onSearch("");
+              setSearchOpen(false);
+            }}
+            onClear={() => {
+              props.onSearch("");
+              setSearchOpen(false);
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 }

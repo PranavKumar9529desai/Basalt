@@ -161,7 +161,10 @@ fn immediate_children_only_with_folder_metadata() {
     assert_eq!(sub.extension, None);
     // inner.md + deep/ subfolder; sub.base excluded.
     assert_eq!(sub.child_count, Some(2));
-    assert_eq!(sub.preview_children.as_deref(), Some(&["proj/sub/inner.md".to_string()][..]));
+    assert_eq!(
+        sub.preview_children.as_deref(),
+        Some(&["proj/sub/inner.md".to_string(), "proj/sub/deep/deeper.md".to_string()][..])
+    );
 
     let empty_ish = &result.items[0];
     assert_eq!(empty_ish.child_count, Some(1));
@@ -679,4 +682,117 @@ fn name_desc_reverses_primary_but_keeps_folders_first_partition() {
             "proj/Alpha.md",
         ]
     );
+}
+
+#[test]
+fn preview_children_backfill_newest_descendants_when_immediate_files_fewer_than_three() {
+    let mut vault = Vault::new();
+    // Nested-only folder: 4 visible descendants + 2 hidden descendants.
+    vault.add_note("projects/client/notes.md", "# Notes");
+    vault.add_note("projects/client/spec.md", "# Spec");
+    vault.add_note("projects/archive/old.md", "# Old");
+    vault.add_note("projects/a/b/newest.md", "# Newest");
+    vault.add_note("projects/.secret/hidden.md", "# Hidden");
+    vault.add_note("projects/a/.hidden/skip.md", "# Skip");
+    vault.set_timestamps("projects/client/notes.md", Some(200), None);
+    vault.set_timestamps("projects/client/spec.md", Some(300), None);
+    vault.set_timestamps("projects/archive/old.md", Some(100), None);
+    vault.set_timestamps("projects/a/b/newest.md", Some(400), None);
+    vault.set_timestamps("projects/.secret/hidden.md", Some(999), None);
+    vault.set_timestamps("projects/a/.hidden/skip.md", Some(999), None);
+
+    // Hybrid folder: 1 immediate file + 3 descendant files.
+    vault.add_note("hybrid/top.md", "# Top");
+    vault.add_note("hybrid/sub/a.md", "# A");
+    vault.add_note("hybrid/sub/b.md", "# B");
+    vault.add_note("hybrid/sub/c.md", "# C");
+    vault.set_timestamps("hybrid/top.md", Some(10), None);
+    vault.set_timestamps("hybrid/sub/a.md", Some(50), None);
+    vault.set_timestamps("hybrid/sub/b.md", Some(300), None);
+    vault.set_timestamps("hybrid/sub/c.md", Some(200), None);
+
+    let result = eval(
+        &vault,
+        "",
+        &FolderViewState::default(),
+        &HashMap::new(),
+        None,
+        0,
+        50,
+    );
+
+    let hybrid = result
+        .items
+        .iter()
+        .find(|e| e.path == "hybrid")
+        .expect("hybrid");
+    assert_eq!(hybrid.child_count, Some(2));
+    assert_eq!(
+        hybrid.preview_children.as_deref(),
+        Some(
+            &[
+                "hybrid/top.md".to_string(),
+                "hybrid/sub/b.md".to_string(),
+                "hybrid/sub/c.md".to_string(),
+            ][..]
+        )
+    );
+
+    let projects = result
+        .items
+        .iter()
+        .find(|e| e.path == "projects")
+        .expect("projects");
+    // 3 immediate non-hidden subdirs (`a`, `archive`, `client`).
+    assert_eq!(projects.child_count, Some(3));
+    assert_eq!(
+        projects.preview_children.as_deref(),
+        Some(
+            &[
+                "projects/a/b/newest.md".to_string(),
+                "projects/client/spec.md".to_string(),
+                "projects/client/notes.md".to_string(),
+            ][..]
+        )
+    );
+}
+
+#[test]
+fn folder_with_empty_on_disk_subfolder_counts_immediate_subdir() {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let n = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let root = std::env::temp_dir().join(format!("basalt-fv-nested-empty-{n}"));
+    std::fs::create_dir_all(root.join("parent/nested-non-empty/child")).unwrap();
+    std::fs::create_dir_all(root.join("parent/only-hidden/.git")).unwrap();
+    let vault = Vault::new();
+
+    let result = evaluate_folder_view(
+        &vault,
+        Some(&root),
+        "parent",
+        &FolderViewState::default(),
+        &HashMap::new(),
+        None,
+        0,
+        50,
+    );
+    let _ = std::fs::remove_dir_all(&root);
+
+    let nested = result
+        .items
+        .iter()
+        .find(|e| e.path == "parent/nested-non-empty")
+        .expect("nested-non-empty");
+    assert_eq!(nested.child_count, Some(1));
+    assert_eq!(nested.preview_children.as_deref(), Some(&[][..]));
+
+    let only_hidden = result
+        .items
+        .iter()
+        .find(|e| e.path == "parent/only-hidden")
+        .expect("only-hidden");
+    assert_eq!(only_hidden.child_count, Some(0));
 }
