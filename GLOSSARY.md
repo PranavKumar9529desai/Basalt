@@ -439,7 +439,7 @@ A vault asset in the Bases YAML format declaring views, filters and formulas; it
 _Avoid_: base document, Obsidian base, base token
 
 **base leaf**:
-The leaf that renders a base file or a `folder base`, showing one `base view` at a time.
+The leaf that renders a `base file`, showing one `base view` at a time.
 (code: no `BaseLeaf` symbol — `BasesView` in `features/bases/components/BasesView.tsx`, registered as a view)
 _Avoid_: folder leaf, base panel
 
@@ -527,12 +527,16 @@ _Avoid_: title property, primary column
 The per-view bag of layout options (`cardSize`, `image`, `imageFit`, `imageAspectRatio`, `rowHeight`, `columnSize`) and unrecognised keys kept verbatim so a base file round-trips settings the typed config does not consume.
 _Avoid_: view config, metadata bag
 
-**folder base**:
-A folder-scoped source mode of the unified `base leaf` showing a single folder's immediate notes, assets and subfolders — defaulting to `cards` ("Card view") — with per-folder customizations persisted in `WorkspaceDb` rather than auto-writing `.base` files into the vault.
-_Avoid_: folder leaf, folder page, folder view, Grid
+**folder view**:
+The dedicated folder-browsing surface and peer Rust crate (`basalt-folder-view`) showing a single folder's immediate notes, assets, and subfolders in `cards` (default) or `list` layout, with per-folder state (`FolderViewState`) persisted machine-local in `WorkspaceDb` rather than writing `.base` files into the vault.
+_Avoid_: folder base, folder page, Grid
+
+**folder leaf**:
+The leaf that renders a `folder view` for a `folder://` path (registered view type `"folder"` in `features/folder-view`).
+_Avoid_: folder base, folder page, Grid
 
 **manual order**:
-A per-base custom row sequence persisted by row key — vault path for file rows, path-and-line for task rows — placing tracked rows first in stored order and appending untracked rows at the end, uniformly across file and task row sources.
+A per-folder custom entry sequence keyed by vault-relative path, placing tracked entries first in stored order and appending untracked entries at the end — a `folder view`-only concept, no longer shared with Bases or task row sources.
 _Avoid_: custom order, pinned order, child-name order
 
 ## Knowledge model
@@ -778,7 +782,7 @@ The single read-only preview surface for any vault entry — registered document
 _Avoid_: card preview, search preview (as a separate implementation)
 
 **preview variant**:
-The presentation mode of a `document preview`: `full` for scrollable inspection with match context (such as search), or `compact` for miniature grid tiles (such as folder base cards).
+The presentation mode of a `document preview`: `full` for scrollable inspection with match context (such as search), or `compact` for miniature grid tiles (such as folder view cards).
 _Avoid_: preview mode, thumbnail, pane preview
 
 **preview frame**:

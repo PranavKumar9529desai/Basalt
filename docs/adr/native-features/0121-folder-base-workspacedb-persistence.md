@@ -3,7 +3,9 @@
 **Decision (TL;DR):** Keep `basalt-bases` as the query and rendering engine for `folder base`, but persist per-folder layout, sort, `folders_first`, and `manual_order` state in `WorkspaceDb` rather than auto-materializing `<folderName>.base` files inside vault folders.
 
 **Date:** 2026-12-03
-**Status:** Accepted
+**Status:** Superseded by ADR-0138
+
+**Superseded:** ADR-0138 replaces the `folder_base_state` persistence decision with machine-local `folder_view_state` in the decoupled `basalt-folder-view` crate; see [ADR-0138](0138-folder-view-decoupling.md).
 
 ## Context
 

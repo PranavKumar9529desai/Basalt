@@ -3,7 +3,9 @@
 **Decision (TL;DR):** Virtual `folder://` views reuse `basalt-bases` and `BasesView` instead of a parallel file-grid module, navigate subfolders in-place with tab-scoped history, and drive card/list drag-and-drop through a pointer geometry state machine separating center-zone folder moves from edge/gap manual reordering.
 
 **Date:** 2026-12-04
-**Status:** Accepted
+**Status:** Accepted (amended by ADR-0138)
+
+**Amended:** ADR-0138 retains the tab-scoped folder history and pointer-zone DnD decisions below in `features/folder-view`, but retires the `basalt-bases`/`BasesView` reuse and `<folder>.base` adoption; see [ADR-0138](0138-folder-view-decoupling.md).
 
 ## Context
 

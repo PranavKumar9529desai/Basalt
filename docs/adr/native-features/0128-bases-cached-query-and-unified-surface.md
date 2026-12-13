@@ -3,7 +3,9 @@
 **Decision (TL;DR):** Replace stateless full-vault per-page `run_base` scans, JS frontmatter string-splicing, and split `.base`/`folder://` toolbars with a `VaultSession`-owned staged `base query session` serving continuous viewport windows, a canonical Rust `base property mutator` (single + batch, all `PropertyType`s, key-scoped undo), and one unified Base surface defaulting to `cards` ("Card view") over declarative `base layout definition` adapters.
 
 **Date:** 2026-12-07
-**Status:** Proposed
+**Status:** Proposed (unified-surface clause superseded by ADR-0138)
+
+**Superseded in part:** Decision 3's unified Base surface — one `base leaf` serving both `.base` files and `folder://`, defaulting `folder://` to `cards` — is superseded by ADR-0138, which decouples `folder view` into its own crate, feature, and `folder` leaf. The query-session and property-mutator decisions are unaffected; see [ADR-0138](0138-folder-view-decoupling.md).
 
 ## Context
 
