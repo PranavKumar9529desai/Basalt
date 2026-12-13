@@ -1,0 +1,270 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { VaultChangeBatch } from "@workspace/platform";
+import { createApp, type App } from "./index";
+import { createFakeTransport, type FakeTransport } from "./testing";
+import type { FocusTargetLike } from "./types";
+
+class FakeTarget implements FocusTargetLike {
+  visibilityState = "visible";
+  private byType = new Map<string, Set<(event: Event) => void>>();
+
+  addEventListener(type: string, listener: (event: Event) => void): void {
+    let set = this.byType.get(type);
+    if (!set) {
+      set = new Set();
+      this.byType.set(type, set);
+    }
+    set.add(listener);
+  }
+
+  removeEventListener(type: string, listener: (event: Event) => void): void {
+    this.byType.get(type)?.delete(listener);
+  }
+
+  dispatch(type: string): void {
+    for (const listener of Array.from(this.byType.get(type) ?? [])) {
+      listener(new Event(type));
+    }
+  }
+
+  count(): number {
+    let total = 0;
+    for (const set of this.byType.values()) total += set.size;
+    return total;
+  }
+}
+
+function makeBatch(overrides: Partial<VaultChangeBatch> = {}): VaultChangeBatch {
+  return {
+    generation: 1,
+    revision: 1,
+    origin: "external",
+    changes: [
+      {
+        path: "notes/a.md",
+        oldPath: null,
+        kind: "modified",
+        mtime: null,
+        tagsChanged: false,
+        linksChanged: true,
+        assetsChanged: false,
+        structural: false,
+      },
+    ],
+    truncated: false,
+    needsTreeRefresh: false,
+    needsLinkRefresh: true,
+    needsAssetsRefresh: false,
+    ...overrides,
+  };
+}
+
+const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+describe("createApp", () => {
+  let transport: FakeTransport;
+  let focusTarget: FakeTarget;
+  let visibilityTarget: FakeTarget;
+  let app: App;
+
+  beforeEach(() => {
+    transport = createFakeTransport();
+    focusTarget = new FakeTarget();
+    visibilityTarget = new FakeTarget();
+    app = createApp({ transport, focusTarget, visibilityTarget });
+  });
+
+  afterEach(() => {
+    app.dispose();
+  });
+
+  it("constructs the full hub around the injected transport", () => {
+    expect(app.transport).toBe(transport);
+    expect(app.events.listenerCount()).toBe(1);
+    expect(app.vault).toBeDefined();
+    expect(app.metadata).toBeDefined();
+    expect(app.views).toBeDefined();
+    expect(app.commands).toBeDefined();
+    expect(app.settings).toBeDefined();
+    expect(app.plugins).toBeDefined();
+    expect(transport.listenerCount()).toBe(5);
+    expect(focusTarget.count()).toBe(1);
+    expect(visibilityTarget.count()).toBe(1);
+  });
+
+  it("disposes deterministically with no leaked listeners", () => {
+    const seen: string[] = [];
+    app.events.on("vault:changed", () => seen.push("changed"));
+    app.views.register({ type: "markdown" });
+    app.commands.register({ id: "app:test", handler: () => 1 });
+
+    app.dispose();
+    app.dispose();
+
+    expect(transport.listenerCount()).toBe(0);
+    expect(focusTarget.count()).toBe(0);
+    expect(visibilityTarget.count()).toBe(0);
+    expect(app.events.listenerCount()).toBe(0);
+    expect(app.views.getAll()).toEqual([]);
+    expect(app.commands.list()).toEqual([]);
+
+    transport.emit("vault://batch-file-changed", makeBatch());
+    focusTarget.dispatch("focus");
+    expect(seen).toEqual([]);
+  });
+
+  it("forwards indexing-complete and theme bundle events", () => {
+    const indexing: unknown[] = [];
+    const themes: unknown[] = [];
+    app.events.on("vault:indexing-complete", (payload) => indexing.push(payload));
+    app.events.on("theme:bundle-updated", (payload) => themes.push(payload));
+
+    transport.emit("vault://indexing-complete", { total: 3, duration_ms: 9 });
+    transport.emit("theme:bundle-updated", {
+      compiledCss: "css",
+      enabledSnippets: ["x"],
+      customTheme: null,
+      mtimes: {},
+    });
+
+    expect(indexing).toEqual([{ total: 3, duration_ms: 9 }]);
+    expect(themes).toEqual([
+      { compiledCss: "css", enabledSnippets: ["x"], customTheme: null, mtimes: {} },
+    ]);
+  });
+
+  it("coalesces a burst of focus signals into one revision pull", async () => {
+    transport.setResult("get_vault_revision", { generation: 1, revision: 3 });
+    const revalidated: unknown[] = [];
+    app.events.on("vault:revalidated", (payload) => revalidated.push(payload));
+
+    app.events.emit("app:focus");
+    focusTarget.dispatch("focus");
+    visibilityTarget.dispatch("visibilitychange");
+    await flush();
+
+    expect(transport.callsTo("get_vault_revision")).toHaveLength(1);
+    expect(revalidated).toEqual([
+      { generation: 1, revision: 3, previousRevision: 0 },
+    ]);
+
+    app.events.emit("app:focus");
+    focusTarget.dispatch("focus");
+    await flush();
+
+    expect(transport.callsTo("get_vault_revision")).toHaveLength(2);
+    expect(revalidated).toHaveLength(1);
+
+    transport.setResult("get_vault_revision", { generation: 1, revision: 4 });
+    app.requestFocusCheck();
+    visibilityTarget.dispatch("visibilitychange");
+    await flush();
+
+    expect(transport.callsTo("get_vault_revision")).toHaveLength(3);
+    expect(revalidated).toEqual([
+      { generation: 1, revision: 3, previousRevision: 0 },
+      { generation: 1, revision: 4, previousRevision: 3 },
+    ]);
+  });
+
+  it("keeps app-origin self-writes off the external-change path", () => {
+    const changed: number[] = [];
+    const external: number[] = [];
+    app.events.on("vault:changed", (batch) => changed.push(batch.revision));
+    app.events.on("vault:external-changed", (batch) =>
+      external.push(batch.revision),
+    );
+
+    transport.emit(
+      "vault://batch-file-changed",
+      makeBatch({ origin: "app", revision: 1 }),
+    );
+    transport.emit(
+      "vault://batch-file-changed",
+      makeBatch({ origin: "external", revision: 2 }),
+    );
+    transport.emit(
+      "vault://batch-file-changed",
+      makeBatch({ origin: "external", revision: 2 }),
+    );
+
+    expect(changed).toEqual([1, 2]);
+    expect(external).toEqual([2]);
+  });
+
+  it("resets the ingress epoch so a respawned core at generation 1 flows again", () => {
+    const changed: number[] = [];
+    const resets: unknown[] = [];
+    app.events.on("vault:changed", (batch) =>
+      changed.push(batch.generation * 10 + batch.revision),
+    );
+    app.events.on("vault:reset", (payload) => resets.push(payload));
+
+    transport.emit(
+      "vault://batch-file-changed",
+      makeBatch({ generation: 5, revision: 1 }),
+    );
+    transport.emit(
+      "vault://batch-file-changed",
+      makeBatch({ generation: 4, revision: 2 }),
+    );
+    expect(changed).toEqual([51]);
+
+    app.resetIngressEpoch("core-respawn");
+    transport.emit(
+      "vault://batch-file-changed",
+      makeBatch({ generation: 1, revision: 1 }),
+    );
+
+    expect(changed).toEqual([51, 11]);
+    expect(resets).toEqual([
+      { epoch: 1, generation: null, reason: "core-respawn" },
+    ]);
+  });
+
+  it("adopts a lower generation reported by the focus pull after a respawn", async () => {
+    const changed: number[] = [];
+    const resets: unknown[] = [];
+    app.events.on("vault:changed", (batch) => changed.push(batch.revision));
+    app.events.on("vault:reset", (payload) => resets.push(payload));
+
+    transport.emit(
+      "vault://batch-file-changed",
+      makeBatch({ generation: 5, revision: 7 }),
+    );
+    transport.setResult("get_vault_revision", { generation: 1, revision: 2 });
+    app.events.emit("app:focus");
+    await flush();
+
+    transport.emit(
+      "vault://batch-file-changed",
+      makeBatch({ generation: 1, revision: 3 }),
+    );
+
+    expect(changed).toEqual([7, 3]);
+    expect(resets).toEqual([
+      { epoch: 1, generation: 1, reason: "focus-reconcile" },
+    ]);
+  });
+
+  it("adopts a respawned core from its boot stage", () => {
+    const changed: number[] = [];
+    const stages: unknown[] = [];
+    app.events.on("vault:changed", (batch) => changed.push(batch.revision));
+    app.events.on("vault:stage", (payload) => stages.push(payload));
+
+    transport.emit(
+      "vault://batch-file-changed",
+      makeBatch({ generation: 5, revision: 1 }),
+    );
+    transport.emit("vault::stage", { generation: 1, stage: "ready" });
+    transport.emit("vault::stage", { generation: 1, stage: "ready" });
+    transport.emit(
+      "vault://batch-file-changed",
+      makeBatch({ generation: 1, revision: 1 }),
+    );
+
+    expect(stages).toEqual([{ generation: 1, stage: "ready" }]);
+    expect(changed).toEqual([1, 1]);
+  });
+});

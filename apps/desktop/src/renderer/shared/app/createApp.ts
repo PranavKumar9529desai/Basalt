@@ -1,0 +1,98 @@
+import { DisposableStore } from "@workspace/utils";
+import type { App } from "./App";
+import { CommandService } from "./CommandService";
+import { EventBus } from "./EventBus";
+import { createEventIngress } from "./eventIngress";
+import { MetadataClient } from "./MetadataClient";
+import { PluginHostClient } from "./PluginHostClient";
+import { SettingsClient } from "./SettingsClient";
+import type { CoreTransport } from "./transport";
+import type { FocusTargetLike, NoteOutline } from "./types";
+import { VaultClient } from "./VaultClient";
+import { ViewRegistry } from "./ViewRegistry";
+
+export interface CreateAppOptions {
+  transport: CoreTransport;
+  /** Defaults to the global `window` when present; pass `null` to disable. */
+  focusTarget?: FocusTargetLike | null;
+  /** Defaults to the global `document` when present; pass `null` to disable. */
+  visibilityTarget?: FocusTargetLike | null;
+  /** Focus-check scheduler; defaults to `queueMicrotask`. */
+  schedule?: (callback: () => void) => void;
+  /** Settings seeded from the boot result. */
+  initialSettings?: Record<string, unknown>;
+  /** Canonical outline collector injected by the wiring layer. */
+  collectOutline?: (text: string) => NoteOutline;
+  /** Canonical frontmatter parser injected by the wiring layer. */
+  parseFrontmatter?: (text: string) => unknown;
+}
+
+function defaultFocusTarget(): FocusTargetLike | null {
+  return typeof window !== "undefined"
+    ? (window as unknown as FocusTargetLike)
+    : null;
+}
+
+function defaultVisibilityTarget(): FocusTargetLike | null {
+  return typeof document !== "undefined"
+    ? (document as unknown as FocusTargetLike)
+    : null;
+}
+
+/**
+ * Build the headless `App` hub around an injected transport. Every listener
+ * the hub installs lives on one DisposableStore, so `dispose()` leaves zero
+ * subscriptions behind on the transport, the bus, or the DOM targets.
+ */
+export function createApp(options: CreateAppOptions): App {
+  const store = new DisposableStore();
+  const events = new EventBus();
+  const views = new ViewRegistry();
+  const commands = new CommandService();
+
+  store.add(() => views.dispose());
+  store.add(() => commands.dispose());
+
+  const ingress = createEventIngress({
+    transport: options.transport,
+    events,
+    store,
+    focusTarget:
+      options.focusTarget === undefined
+        ? defaultFocusTarget()
+        : options.focusTarget,
+    visibilityTarget:
+      options.visibilityTarget === undefined
+        ? defaultVisibilityTarget()
+        : options.visibilityTarget,
+    schedule: options.schedule,
+  });
+
+  let disposed = false;
+
+  return {
+    events,
+    transport: options.transport,
+    vault: new VaultClient(options.transport),
+    metadata: new MetadataClient(options.transport, {
+      collectOutline: options.collectOutline,
+      parseFrontmatter: options.parseFrontmatter,
+    }),
+    views,
+    commands,
+    settings: new SettingsClient(
+      options.transport,
+      events,
+      options.initialSettings,
+    ),
+    plugins: new PluginHostClient(options.transport),
+    requestFocusCheck: () => ingress.requestFocusCheck(),
+    resetIngressEpoch: (reason) => ingress.resetEpoch(reason),
+    dispose: () => {
+      if (disposed) return;
+      disposed = true;
+      store.dispose();
+      events.clear();
+    },
+  };
+}

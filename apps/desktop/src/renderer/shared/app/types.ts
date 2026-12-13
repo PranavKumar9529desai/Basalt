@@ -1,0 +1,161 @@
+import type { VaultChangeBatch } from "@workspace/platform";
+
+/** A change batch plus the path set derived from its changes. */
+export interface VaultChangeBatchView extends VaultChangeBatch {
+  paths: Set<string>;
+}
+
+/** Wire payload of the `vault::stage` core event. */
+export interface BootStagePayload {
+  generation: number;
+  stage: string;
+}
+
+/** Wire payload of the `vault://indexing-progress` core event. */
+export interface IndexingProgressPayload {
+  total: number;
+  indexed: number;
+  percentage: number;
+  phase: string;
+}
+
+/** Wire payload of the `vault://indexing-complete` core event. */
+export interface IndexingCompletePayload {
+  total: number;
+  duration_ms: number;
+}
+
+/** Wire payload of the `theme:bundle-updated` core event. */
+export interface ThemeBundlePayload {
+  compiledCss: string;
+  enabledSnippets: string[];
+  customTheme: string | null;
+  mtimes: Record<string, number>;
+}
+
+/** Current vault generation + revision, as reported by `get_vault_revision`. */
+export interface VaultRevisionPayload {
+  generation: number;
+  revision: number;
+}
+
+/** Emitted when the ingress adopts a new generation epoch. */
+export interface VaultResetPayload {
+  epoch: number;
+  generation: number | null;
+  reason: string;
+}
+
+/** Emitted when a focus pull finds the vault revision advanced past a gap. */
+export interface VaultRevalidatedPayload {
+  generation: number;
+  revision: number;
+  previousRevision: number;
+}
+
+/** Emitted after a setting persists through `App.settings`. */
+export interface SettingsChangedPayload {
+  key: string;
+  value: unknown;
+}
+
+/** Typed payload map for `app.events`. */
+export interface AppEventMap {
+  "vault:changed": VaultChangeBatchView;
+  "vault:external-changed": VaultChangeBatchView;
+  "vault:reset": VaultResetPayload;
+  "vault:stage": BootStagePayload;
+  "vault:indexing-progress": IndexingProgressPayload;
+  "vault:indexing-complete": IndexingCompletePayload;
+  "vault:revalidated": VaultRevalidatedPayload;
+  "theme:bundle-updated": ThemeBundlePayload;
+  "settings:changed": SettingsChangedPayload;
+  "app:focus": void;
+}
+
+export type AppEventTopic = keyof AppEventMap;
+
+export type AppEventHandler<T extends AppEventTopic> = (
+  payload: AppEventMap[T],
+) => void;
+
+/** One resolved link target, as answered by the core `suggest` endpoint. */
+export interface LinkTargetResult {
+  type: "note" | "folder" | "asset";
+  path: string;
+  name: string;
+}
+
+/** Minimal structural target for focus / visibility wiring (window, document, or a test fake). */
+export interface FocusTargetLike {
+  addEventListener(
+    type: string,
+    listener: (event: Event) => void,
+    options?: unknown,
+  ): void;
+  removeEventListener(
+    type: string,
+    listener: (event: Event) => void,
+    options?: unknown,
+  ): void;
+  visibilityState?: string;
+}
+
+/** Headings and block anchors of one note, collected from its text. */
+export interface NoteOutline {
+  headings: string[];
+  blocks: string[];
+}
+
+/** Where a view opens by default. */
+export type ViewDefaultLocation = "main" | "left" | "right";
+
+/**
+ * Unified view registration accepted by `app.views.register`.
+ * `navigation` decides whether focusing the leaf takes the active note
+ * target; it defaults from the view type when omitted.
+ */
+export interface ViewDescriptorInput {
+  type: string;
+  title?: string;
+  name?: string;
+  icon?: unknown;
+  component?: unknown;
+  factory?: unknown;
+  renderer?: unknown;
+  navigation?: boolean;
+  defaultLocation?: ViewDefaultLocation;
+  placement?: "dock" | "pane" | "both";
+  side?: "left" | "right";
+  extensions?: string[];
+  dataMode?: "text" | "binary" | "none";
+  priority?: "builtin" | "default" | "option";
+  closable?: boolean;
+  defaultOpen?: boolean;
+  dockable?: Array<"left" | "right">;
+  canPin?: boolean;
+  keepAlive?: boolean;
+  pluginId?: string;
+  canRename?: boolean;
+  canToggleMode?: boolean;
+}
+
+/** A registered view with defaults resolved (`title` and `navigation` present). */
+export interface ViewDescriptor extends ViewDescriptorInput {
+  title: string;
+  name: string;
+  navigation: boolean;
+}
+
+/** One invocable command on `app.commands`. */
+export interface CommandDefinition {
+  id: string;
+  title?: string;
+  name?: string;
+  category?: string;
+  icon?: string;
+  available?: () => boolean;
+  handler?: (...args: unknown[]) => unknown;
+  run?: (...args: unknown[]) => unknown;
+  action?: (...args: unknown[]) => unknown;
+}
