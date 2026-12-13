@@ -2,7 +2,6 @@ import {
   commandDeclaration,
   type CommandDeclaration,
 } from "@workspace/commands";
-import { useTabsStore } from "../../features/tabs";
 import { getAppRuntime } from "../actions/appRuntimeRef";
 import { openDockView } from "../actions/workspaceLeaves";
 
@@ -24,18 +23,11 @@ const DOCK_VIEWS = [
 }>;
 
 export function dockCommandDeclarations(): CommandDeclaration[] {
-  const store = () => useTabsStore.getState();
   const declarations: CommandDeclaration[] = [
     commandDeclaration("dock:toggle-left", {
       available: () => true,
       action: () => {
-        const runtime = getAppRuntime();
-        if (runtime) {
-          runtime.workspace.leftSplit.toggle();
-          return;
-        }
-        const dock = store().docks.left;
-        store().dockSetCollapsed("left", dock ? !dock.collapsed : true);
+        getAppRuntime()?.workspace.leftSplit.toggle();
       },
       defaultKeybinding: "CmdOrCtrl+B",
       when: "!editorFocused",
@@ -44,13 +36,7 @@ export function dockCommandDeclarations(): CommandDeclaration[] {
     commandDeclaration("dock:toggle-right", {
       available: () => true,
       action: () => {
-        const runtime = getAppRuntime();
-        if (runtime) {
-          runtime.workspace.rightSplit.toggle();
-          return;
-        }
-        const dock = store().docks.right;
-        store().dockSetCollapsed("right", dock ? !dock.collapsed : true);
+        getAppRuntime()?.workspace.rightSplit.toggle();
       },
       defaultKeybinding: "CmdOrCtrl+Alt+R",
     }),
@@ -58,26 +44,16 @@ export function dockCommandDeclarations(): CommandDeclaration[] {
       available: () => true,
       action: () => {
         const runtime = getAppRuntime();
-        if (runtime) {
-          const { leftSplit, rightSplit } = runtime.workspace;
-          const anyOpen = !leftSplit.collapsed || !rightSplit.collapsed;
-          if (anyOpen) {
-            leftSplit.collapse();
-            rightSplit.collapse();
-          } else {
-            leftSplit.expand();
-            rightSplit.expand();
-          }
-          return;
+        if (!runtime) return;
+        const { leftSplit, rightSplit } = runtime.workspace;
+        const anyOpen = !leftSplit.collapsed || !rightSplit.collapsed;
+        if (anyOpen) {
+          leftSplit.collapse();
+          rightSplit.collapse();
+        } else {
+          leftSplit.expand();
+          rightSplit.expand();
         }
-        const sides = ["left", "right"] as const;
-        for (const side of sides) store().dockBuildDefaults(side);
-        const docks = store().docks;
-        const anyOpen = sides.some((side) => {
-          const dock = docks[side];
-          return Boolean(dock && !dock.collapsed);
-        });
-        for (const side of sides) store().dockSetCollapsed(side, anyOpen);
       },
     }),
   ];
@@ -94,11 +70,7 @@ export function dockCommandDeclarations(): CommandDeclaration[] {
           available: () => true,
           action: () => {
             const runtime = getAppRuntime();
-            if (runtime) {
-              openDockView(runtime.workspace, view.side, view.type);
-              return;
-            }
-            store().dockOpenView(view.side, view.type, { expand: true });
+            if (runtime) openDockView(runtime.workspace, view.side, view.type);
           },
         },
       ),

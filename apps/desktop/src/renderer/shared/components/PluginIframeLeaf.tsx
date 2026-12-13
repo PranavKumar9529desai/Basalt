@@ -2,7 +2,7 @@ import type { ViewProps } from "@workspace/views";
 import { useDisposables } from "@workspace/utils";
 import { convertFileSrc } from "@workspace/platform";
 import { useEffect, useRef, useState } from "react";
-import { useTabsStore } from "../../features/tabs";
+import { getAppRuntime } from "../actions/appRuntimeRef";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
 import { pluginEventBus } from "../../features/plugins/lib/pluginEventBus";
 
@@ -141,16 +141,18 @@ export function PluginIframeLeaf({
         post({ kind: "basalt:theme", theme: collectSatTokens() });
         pluginEventBus.emit(`${pluginId}${REQUEST_EVENT_SUFFIX}`, "");
       } else if (msg?.kind === "basalt:toggle-fullscreen") {
-        const store = useTabsStore.getState();
-        const leftCollapsed = store.docks.left?.collapsed ?? false;
-        const rightCollapsed = store.docks.right?.collapsed ?? false;
-        // Distraction-free: collapse both sidebars when entering fullscreen, restore on exit
-        if (!leftCollapsed || !rightCollapsed) {
-          store.dockSetCollapsed("left", true);
-          store.dockSetCollapsed("right", true);
-        } else {
-          store.dockSetCollapsed("left", false);
-          store.dockSetCollapsed("right", false);
+        const workspace = getAppRuntime()?.workspace;
+        if (workspace) {
+          const leftCollapsed = workspace.leftSplit.collapsed;
+          const rightCollapsed = workspace.rightSplit.collapsed;
+          // Distraction-free: collapse both sidebars when entering fullscreen, restore on exit
+          if (!leftCollapsed || !rightCollapsed) {
+            workspace.leftSplit.collapse();
+            workspace.rightSplit.collapse();
+          } else {
+            workspace.leftSplit.expand();
+            workspace.rightSplit.expand();
+          }
         }
         if (!document.fullscreenElement) {
           void document.documentElement.requestFullscreen().catch(() => {});

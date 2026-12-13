@@ -1,18 +1,14 @@
 /**
- * One lane column: a sortable droppable (the whole column reorders lanes),
- * hosting a vertical SortableContext for its cards. Raw lines remain in the
- * model for byte-preserving writes but do not occupy board space; cards keep
- * their entry indices so mutations still address the original positions.
+ * One lane column: the whole column reorders lanes by its header drag
+ * handle; the card list below reorders through the board's pointer drag.
+ * Raw lines remain in the model for byte-preserving writes but do not
+ * occupy board space; cards keep their entry indices so mutations still
+ * address the original positions.
  */
 
-import {
-  SortableContext,
-  useSortable,
-  verticalListSortingStrategy,
-} from "@dnd-kit/sortable";
 import { cn } from "@workspace/ui/lib/utils";
 import type { Lane as LaneModel } from "../types";
-import { cardId, laneIndexFromId, transformString } from "../lib/dnd";
+import { cardId, laneIndexFromId } from "../lib/dnd";
 import { displayTitle } from "../lib/board";
 import { AddCardInput } from "./AddCardInput";
 import { Card } from "./Card";
@@ -23,8 +19,20 @@ export interface LaneProps {
   /** Lane dnd id (`lane-<index>`). */
   id: string;
   lane: LaneModel;
-  /** Card ids for the sortable context (live-reordered during a drag). */
+  /** Card ids in live drag order (cards render from the lane model). */
   cardIds: string[];
+  /** Pointer-drag activator for the lane header (board-owned gesture). */
+  onLaneDragPointerDown?: (event: React.PointerEvent) => void;
+  /** Pointer-drag activator factory for cards (board-owned gesture). */
+  onCardDragPointerDown?: (
+    cardId: string,
+  ) => (event: React.PointerEvent) => void;
+  /** Id of the card being dragged, if any (hit-tested drop ring). */
+  draggingCardId?: string | null;
+  /** Card currently under the pointer during a drag, if any. */
+  overCardId?: string | null;
+  /** Id of the lane being dragged, if any (dims in place). */
+  draggingLaneId?: string | null;
   /** Lane id under the pointer — highlights this column while a card is
    * dragged over any of its cards (the column's own `isOver` only fires
    * when the lane itself is the collision target). */
@@ -46,6 +54,11 @@ export function Lane({
   id,
   lane,
   cardIds,
+  onLaneDragPointerDown,
+  onCardDragPointerDown,
+  draggingCardId = null,
+  overCardId = null,
+  draggingLaneId = null,
   overLaneId,
   onToggle,
   onRename,
@@ -59,27 +72,32 @@ export function Lane({
   laneWidth,
 }: LaneProps) {
   const laneIndex = laneIndexFromId(id);
-  const {
-    setNodeRef,
-    setActivatorNodeRef,
-    transform,
-    transition,
-    isDragging,
-    attributes,
-    listeners,
-  } = useSortable({
-    id,
-    data: { type: "lane" },
+  const isDragging = draggingLaneId === id;
+  const isOver = overLaneId === id && draggingCardId !== null;
+  // Live drag order: during a drag `cardIds` carries the reordered layout;
+  // outside a drag it mirrors the lane model order.
+  const entryByCardId = new Map<
+    string,
+    { entry: Exclude<LaneModel["entries"][number], string>; entryIndex: number }
+  >();
+  lane.entries.forEach((entry, entryIndex) => {
+    if (typeof entry !== "string") {
+      entryByCardId.set(cardId(entry, laneIndex, entryIndex), {
+        entry,
+        entryIndex,
+      });
+    }
   });
-  const isOver = overLaneId === id;
+  const orderedEntries = cardIds.flatMap((cid) => {
+    const found = entryByCardId.get(cid);
+    return found ? [found] : [];
+  });
 
   return (
     <section
-      ref={setNodeRef}
+      data-kanban-lane-id={id}
       style={{
         width: laneWidth,
-        transform: transformString(transform),
-        transition,
       }}
       className={cn(
         "group flex h-full shrink-0 flex-col border-r border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)]",
@@ -88,9 +106,7 @@ export function Lane({
       )}
     >
       <div
-        ref={setActivatorNodeRef}
-        {...attributes}
-        {...listeners}
+        onPointerDown={onLaneDragPointerDown}
         className="shrink-0 cursor-grab active:cursor-grabbing"
       >
         <ColumnHeader
@@ -102,32 +118,34 @@ export function Lane({
         />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-2">
-        <SortableContext items={cardIds} strategy={verticalListSortingStrategy}>
-          <div className="flex flex-col gap-1.5">
-            {lane.entries.map((entry, entryIndex) =>
-              typeof entry === "string" ? null : (
-                <Card
-                  key={cardId(entry, laneIndex, entryIndex)}
-                  id={cardId(entry, laneIndex, entryIndex)}
-                  card={entry}
-                  hideDates={hideDates}
-                  hideTags={hideTags}
-                  onToggle={() => onToggle(entryIndex)}
-                  onRename={(title) => onRename(entryIndex, title)}
-                  onOpenMenu={(anchor) =>
-                    onOpenCardMenu({
-                      cardId: cardId(entry, laneIndex, entryIndex),
-                      laneIndex,
-                      entryIndex,
-                      anchor,
-                      cardTitle: displayTitle(entry),
-                    })
-                  }
-                />
-              ),
-            )}
-          </div>
-        </SortableContext>
+        <div className="flex flex-col gap-1.5">
+          {orderedEntries.map(({ entry, entryIndex }) => {
+            const cid = cardId(entry, laneIndex, entryIndex);
+            return (
+              <Card
+                key={cid}
+                id={cid}
+                isDragging={draggingCardId === cid}
+                isOver={overCardId === cid}
+                onDragPointerDown={onCardDragPointerDown?.(cid)}
+                card={entry}
+                hideDates={hideDates}
+                hideTags={hideTags}
+                onToggle={() => onToggle(entryIndex)}
+                onRename={(title) => onRename(entryIndex, title)}
+                onOpenMenu={(anchor) =>
+                  onOpenCardMenu({
+                    cardId: cardId(entry, laneIndex, entryIndex),
+                    laneIndex,
+                    entryIndex,
+                    anchor,
+                    cardTitle: displayTitle(entry),
+                  })
+                }
+              />
+            );
+          })}
+        </div>
       </div>
       <AddCardInput laneTitle={lane.title} onAdd={onAddCard} />
     </section>

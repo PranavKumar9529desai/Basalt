@@ -1,23 +1,21 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
-import { createLeaf, useTabsStore } from "../../features/tabs";
+import {
+  getTestWorkspace,
+  openTabForTest,
+  resetEmptyTestWorkspace,
+} from "../commands/testUtils";
+import { paneIdOfLeaf } from "../actions/workspaceLeaves";
 import {
   getActiveNote,
   useActiveNote,
   isActiveEditorPane,
 } from "./useActiveNote";
 
-function resetTabs() {
-  const leaf = createLeaf();
-  useTabsStore.setState({
-    tabs: {},
-    root: leaf,
-    activePaneId: leaf.id,
-  });
-}
-
 describe("useActiveNote", () => {
-  beforeEach(resetTabs);
+  beforeEach(() => {
+    resetEmptyTestWorkspace();
+  });
 
   it("is null when the focused pane has no active tab", () => {
     const { result } = renderHook(() => useActiveNote());
@@ -25,29 +23,26 @@ describe("useActiveNote", () => {
   });
 
   it("derives path and name from the active tab", () => {
-    useTabsStore
-      .getState()
-      .openTab({ path: "docs/hello.md", viewType: "markdown" });
+    openTabForTest({ path: "docs/hello.md", viewType: "markdown" });
 
     const { result } = renderHook(() => useActiveNote());
     expect(result.current).toEqual({ path: "docs/hello.md", name: "hello" });
   });
 
   it("follows tab activation", () => {
-    const first = useTabsStore
-      .getState()
-      .openTab({ path: "a.md", viewType: "markdown" });
-    useTabsStore.getState().openTab({ path: "b.md", viewType: "markdown" });
+    const first = openTabForTest({ path: "a.md", viewType: "markdown" });
+    openTabForTest({ path: "b.md", viewType: "markdown" });
     const { result } = renderHook(() => useActiveNote());
 
-    act(() => useTabsStore.getState().activateTab(first));
+    act(() => {
+      const leaf = getTestWorkspace().getLeafById(first);
+      if (leaf) getTestWorkspace().setActiveLeaf(leaf);
+    });
     expect(result.current).toEqual({ path: "a.md", name: "a" });
   });
 
   it("treats a view tab as no active note", () => {
-    useTabsStore
-      .getState()
-      .openTab({ path: "view://graph", viewType: "graph" });
+    openTabForTest({ path: "view://graph", viewType: "graph" });
 
     const { result } = renderHook(() => useActiveNote());
     expect(result.current).toBeNull();
@@ -55,14 +50,13 @@ describe("useActiveNote", () => {
   });
 
   it("exposes the same value to imperative callers", () => {
-    useTabsStore
-      .getState()
-      .openTab({ path: "docs/hello.md", viewType: "markdown" });
+    openTabForTest({ path: "docs/hello.md", viewType: "markdown" });
     expect(getActiveNote()).toEqual({ path: "docs/hello.md", name: "hello" });
   });
 
   it("reports whether a pane is focused", () => {
-    const paneId = useTabsStore.getState().activePaneId;
+    const active = getTestWorkspace().activeLeaf!;
+    const paneId = paneIdOfLeaf(active);
     expect(isActiveEditorPane(paneId)).toBe(true);
     expect(isActiveEditorPane("other-pane")).toBe(false);
     expect(isActiveEditorPane()).toBe(false);

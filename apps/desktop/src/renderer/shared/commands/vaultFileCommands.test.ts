@@ -11,9 +11,13 @@ import {
   it,
   vi,
 } from "vitest";
-import { collectLeaves, findLeaf, useTabsStore } from "../../features/tabs";
 import { useVaultTreeStore, type FlatTreeNode } from "../../features/vault";
-import { appEventBridge } from "../events";
+import {
+  clearTestWorkspace,
+  getTestWorkspace,
+  resetEmptyTestWorkspace,
+} from "./testUtils";
+import { leafPath, paneIdOfLeaf, tabsOfLeaf } from "../actions/workspaceLeaves";
 import { vaultFileCommandDeclarations } from "./vaultFileCommands";
 import { note, openActiveNote } from "./testUtils";
 const { hostCall, mockQueries } = vi.hoisted(() => {
@@ -91,9 +95,8 @@ describe("vault file commands", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    useTabsStore.getState().reset();
+    resetEmptyTestWorkspace();
     useVaultTreeStore.getState().reset();
-    appEventBridge.setSession("/vault");
     vi.mocked(hostCall).mockImplementation(async (cmd: string) => {
       if (cmd === "create_untitled_note") {
         return { path: CREATED_PATH, name: "Untitled.md" };
@@ -107,7 +110,7 @@ describe("vault file commands", () => {
   });
 
   afterEach(() => {
-    appEventBridge.setSession(null);
+    clearTestWorkspace();
   });
 
   it("hides active-note commands until a note is open", () => {
@@ -145,13 +148,9 @@ describe("vault file commands", () => {
       }),
     );
     await vi.waitFor(() => {
-      const state = useTabsStore.getState();
-      const leaf = findLeaf(state.root, state.activePaneId);
-      const activeId = leaf?.tabGroup.activeTabId;
-      expect(activeId).toBe(original);
-      expect(activeId ? state.tabs[activeId]?.path : undefined).toBe(
-        CREATED_PATH,
-      );
+      const workspace = getTestWorkspace();
+      expect(workspace.activeLeaf?.id).toBe(original);
+      expect(leafPath(workspace.activeLeaf!)).toBe(CREATED_PATH);
     });
   });
 
@@ -160,15 +159,12 @@ describe("vault file commands", () => {
 
     expect(commandService.execute("file:create-note-in-new-tab")).toBe(true);
     await vi.waitFor(() => {
-      const state = useTabsStore.getState();
-      const leaf = findLeaf(state.root, state.activePaneId);
-      const activeId = leaf?.tabGroup.activeTabId;
-      expect(activeId).not.toBe(original);
-      expect(activeId ? state.tabs[activeId]?.path : undefined).toBe(
-        CREATED_PATH,
-      );
-      expect(state.tabs[original]?.path).toBe(ACTIVE_NOTE);
-      expect(leaf?.tabGroup.tabIds).toHaveLength(2);
+      const workspace = getTestWorkspace();
+      const active = workspace.activeLeaf;
+      expect(active?.id).not.toBe(original);
+      expect(active ? leafPath(active) : undefined).toBe(CREATED_PATH);
+      expect(leafPath(workspace.getLeafById(original)!)).toBe(ACTIVE_NOTE);
+      expect(tabsOfLeaf(active!)?.leaves).toHaveLength(2);
     });
   });
 
@@ -177,15 +173,13 @@ describe("vault file commands", () => {
 
     expect(commandService.execute("file:create-note-in-split")).toBe(true);
     await vi.waitFor(() => {
-      const state = useTabsStore.getState();
-      const leaves = collectLeaves(state.root);
-      expect(leaves).toHaveLength(2);
-      expect(state.activePaneId).toBe(leaves[1]?.id);
-      const active = findLeaf(state.root, state.activePaneId);
-      const activeId = active?.tabGroup.activeTabId;
-      expect(activeId ? state.tabs[activeId]?.path : undefined).toBe(
-        CREATED_PATH,
+      const workspace = getTestWorkspace();
+      const panes = new Set(
+        workspace.getAllLeaves().map((leaf) => tabsOfLeaf(leaf)?.id),
       );
+      expect(panes.size).toBe(2);
+      expect(leafPath(workspace.activeLeaf!)).toBe(CREATED_PATH);
+      expect(paneIdOfLeaf(workspace.activeLeaf!)).not.toBe([...panes][0]);
     });
   });
 
@@ -222,10 +216,9 @@ describe("vault file commands", () => {
     await options.find((option) => option.id === "archive")!.onSelect();
 
     await vi.waitFor(() => {
-      const state = useTabsStore.getState();
-      const moved = Object.values(state.tabs).find(
-        (tab) => tab.path === "archive/Alpha.md",
-      );
+      const moved = getTestWorkspace()
+        .getAllLeaves()
+        .find((leaf) => leafPath(leaf) === "archive/Alpha.md");
       expect(moved).toBeDefined();
     });
   });

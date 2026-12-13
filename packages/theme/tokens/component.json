@@ -172,11 +172,6 @@
   "focus": {
     "width": "1px"
   },
-  "dragGhost": {
-    "background": "color-mix(in srgb, #000000 85%, transparent)",
-    "text": "#ffffff",
-    "shadow": "0 2px 8px rgba(0, 0, 0, 0.35)"
-  },
   "font": {
     "prose": "{font.sans}"
   },
@@ -184,7 +179,6 @@
     "width": "24px"
   },
   "tab": {
-    "stackedPaneWidth": "700px",
     "stackedHeaderWidth": "40px",
     "stackedShadow": "-8px 0 8px 0 rgba(0, 0, 0, 0.05)"
   },

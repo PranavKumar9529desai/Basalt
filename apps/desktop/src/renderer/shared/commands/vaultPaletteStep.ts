@@ -6,7 +6,7 @@ import type {
   CommandPaletteStep,
 } from "@workspace/commands";
 import type { VaultRegistryEntry } from "../../features/vault";
-import { appEventBridge } from "../events";
+import { getAppRuntime } from "../actions/appRuntimeRef";
 import { switchVaultOrchestrated } from "../session";
 
 export async function listVaultsSortedByRecents(): Promise<
@@ -46,7 +46,7 @@ export function createVaultPaletteStep(): CommandPaletteStep {
     emptyText: "No vaults found.",
     loadItems: async () => {
       const vaults = await listVaultsSortedByRecents();
-      const activeVaultPath = appEventBridge.sessionVaultPath;
+      const activeVaultPath = getAppRuntime()?.vaultPath ?? null;
       const options: CommandPaletteOption[] = vaults.map((vault) => ({
         id: vault.id || vault.path,
         name: vault.name,

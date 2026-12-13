@@ -14,8 +14,28 @@ import {
   WorkspaceSidedock,
   WorkspaceTabs,
 } from "../../features/workspace";
-import type { TabModel } from "../../features/tabs";
 import type { PathMove } from "./repointPaths";
+
+/**
+ * Structural tab record projected from a live leaf for legacy `ViewProps`
+ * consumers (commands, headers, agent tools). Supersedes the deleted tabs
+ * feature's `TabModel`: identity and history come from the leaf itself
+ * (`leaf.id`, `leaf.history`, `leaf.state.history` for hydrated legacy
+ * snapshots).
+ */
+export interface LeafTabModel {
+  id: string;
+  path: string;
+  title: string;
+  viewType: string;
+  viewMode?: "edit" | "reading";
+  isPinned: boolean;
+  createdAt: number;
+  history?: Array<{ path: string; title: string; viewType: string }>;
+  historyIndex?: number;
+  /** Opaque persisted leaf view state (`leaf.state.viewState`). */
+  viewState?: { type?: string; [key: string]: unknown };
+}
 
 export type WorkspaceLeafSide = "main" | "left" | "right";
 
@@ -100,8 +120,8 @@ export function leafTabInfo(leaf: WorkspaceLeaf): ViewTabInfo {
   };
 }
 
-/** Structural `TabModel` projection of a leaf for legacy store readers. */
-export function leafToTabModel(leaf: WorkspaceLeaf): TabModel {
+/** Structural tab projection of a leaf for legacy store readers. */
+export function leafToTabModel(leaf: WorkspaceLeaf): LeafTabModel {
   const info = leafTabInfo(leaf);
   const history = leaf.state.history;
   return {
@@ -113,10 +133,10 @@ export function leafToTabModel(leaf: WorkspaceLeaf): TabModel {
     isPinned: leaf.pinned,
     createdAt: numberState(leaf, "createdAt") ?? 0,
     history: Array.isArray(history)
-      ? (history as TabModel["history"])
+      ? (history as LeafTabModel["history"])
       : undefined,
     historyIndex: info.historyIndex,
-    viewState: info.viewState as TabModel["viewState"],
+    viewState: info.viewState as LeafTabModel["viewState"],
   };
 }
 
@@ -396,5 +416,23 @@ export function applyWorkspacePreset(
     if (!activateDockView(workspace, "left", "file-explorer")) {
       workspace.leftSplit.expand();
     }
+  }
+}
+
+/**
+ * Drop leaves naming a path the vault no longer has (boot reconciliation:
+ * the persisted layout may name notes deleted or moved while the app was
+ * closed). `validPaths` carries folder URIs for folders, plain paths for
+ * files. One-shot by design: callers invoke it on the boot tree seed only.
+ */
+export function pruneLeavesMissingFromTree(
+  workspace: Workspace,
+  validPaths: ReadonlySet<string>,
+): void {
+  if (validPaths.size === 0) return;
+  for (const leaf of workspace.getAllLeaves()) {
+    const path = leafPath(leaf);
+    if (!path || path.startsWith("view://")) continue;
+    if (!validPaths.has(path)) workspace.closeLeaf(leaf);
   }
 }

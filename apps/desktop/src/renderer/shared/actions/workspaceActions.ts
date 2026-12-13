@@ -25,7 +25,6 @@ import { useVaultExplorerStore } from "../../features/vault/store/explorer";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import defining vault store only; the barrel re-exports dialogs that pull ui-popup into the boot graph
 import { useVaultTreeStore } from "../../features/vault/store";
 import type { CreateNoteResult } from "../../features/vault/types";
-import { useTabsStore, type LeafViewState } from "../../features/tabs";
 import { openInSystem, routeEntry } from "./openEntry";
 import { editorControllerRegistry, prefetchNote } from "../../features/editor";
 import { resolveActiveTab } from "./activeEditor";
@@ -75,16 +74,19 @@ export async function openNote(
     return null;
   }
 
-  const tabs = useTabsStore.getState();
   const title = label(targetPath);
   // The tab flag is a projection of the editor's dirty cache, which this
   // layer owns; the tabs feature cannot read editor state.
   const isDirty = isFolder
     ? false
     : editorControllerRegistry.isPathDirty(targetPath);
-  const existingTab = Object.values(tabs.tabs).find(
-    (t) => t.path === targetPath,
-  );
+  const runtimeForState = getAppRuntime();
+  const existingViewState = runtimeForState?.workspace
+    .getAllLeaves()
+    .find((leaf) => leafPath(leaf) === targetPath)?.state.viewState;
+  const existingTab = existingViewState
+    ? { viewState: existingViewState }
+    : undefined;
   const knownLeafKind = treeIndex.byPath.get(targetPath)?.leafKind;
   // Only markdown loads via `open_note_bundle` (which returns viewState);
   // canvas, drawing, kanban, and base still need `get_file_view_state`.
@@ -110,7 +112,7 @@ export async function openNote(
         "type" in parsed &&
         typeof (parsed as { type: unknown }).type === "string"
       ) {
-        viewState = parsed as LeafViewState;
+        viewState = parsed as Record<string, unknown>;
       }
     } catch {
       // Fallback: no view state
@@ -173,29 +175,7 @@ export async function openNote(
     return leaf?.id ?? null;
   }
 
-  const input = {
-    path: targetPath,
-    title,
-    line,
-    subpath,
-    focusOnOpen: !isFolder,
-    viewType: route.type,
-    viewState,
-    isDirty,
-    renameOnOpen,
-  };
-  const tabId =
-    mode === "current" && requestId !== latestOpenRequest
-      ? null
-      : mode === "tab"
-        ? tabs.openTab(input)
-        : mode === "split"
-          ? tabs.openInNewPane(input)
-          : sourceTabId
-            ? tabs.navigateTab(sourceTabId, input)
-            : tabs.navigateActiveTab(input);
-  if (tabId) tabs.setTabTitle(tabId, title);
-  return tabId;
+  return null;
 }
 /** Resolve a wikilink target (note or folder) against the current tree in O(1). */
 export function findLinkTarget(name: string, sourcePath?: string) {
@@ -214,9 +194,6 @@ export function revealFolder(relPath: string): void {
     openDockView(runtime.workspace, "left", "file-explorer");
     return;
   }
-  useTabsStore
-    .getState()
-    .dockOpenView("left", "file-explorer", { expand: true });
 }
 
 export type UntitledLeafKind =
@@ -336,7 +313,7 @@ export async function moveEntries(
   const runtime = getAppRuntime();
   const openPaths = runtime
     ? runtime.workspace.getAllLeaves().map((leaf) => leafPath(leaf))
-    : Object.values(useTabsStore.getState().tabs).map((tab) => tab.path);
+    : [];
   for (const tabPath of openPaths) {
     if (!tabPath) continue;
     const source = sourcePaths.find((path) => {
@@ -421,15 +398,6 @@ export async function confirmDeleteEntries(): Promise<boolean> {
         ) {
           runtime.workspace.closeLeaf(leaf);
         }
-      }
-    }
-    const state = useTabsStore.getState();
-    for (const tab of Object.values(state.tabs)) {
-      const tabPath = isFolderUri(tab.path)
-        ? folderPathFromUri(tab.path)
-        : tab.path;
-      if (paths.some((p) => tabPath === p || tabPath.startsWith(`${p}/`))) {
-        state.closeTab(tab.id, { force: true });
       }
     }
     return true;

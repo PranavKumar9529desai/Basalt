@@ -12,7 +12,6 @@ import {
   useLiveThemePreviewStore,
   useSettingsModalStore,
 } from "../../../features/settings";
-import { useTabsStore } from "../../../features/tabs";
 import { useTaskModalStore } from "../../../features/tasks";
 import { useTemplatePickerStore } from "../../../features/templates";
 import { useVaultModalStore } from "../../../features/vault";
@@ -127,38 +126,23 @@ export function commandExecute(args: {
   };
 }
 
-function dockSnapshot(
-  dock: ReturnType<typeof useTabsStore.getState>["docks"]["left"],
-  side: "left" | "right",
-) {
+function dockSnapshot(side: "left" | "right") {
   const runtime = getAppRuntime();
-  if (runtime) {
-    const sidedock =
-      side === "left"
-        ? runtime.workspace.leftSplit
-        : runtime.workspace.rightSplit;
-    const active = runtime.workspace.activeLeaf;
-    const activeView =
-      active && sidedockOfLeaf(active) === sidedock
-        ? active.viewType
-        : (runtime.workspace
-            .getAllLeaves()
-            .find((leaf) => sidedockOfLeaf(leaf) === sidedock)?.viewType ??
-          null);
-    return {
-      open: !sidedock.collapsed,
-      width: sidedock.width,
-      activeView,
-    };
-  }
-  const activeTabId = dock?.groups[0]?.activeTabId;
+  if (!runtime) return { open: false, width: 0, activeView: null };
+  const sidedock =
+    side === "left"
+      ? runtime.workspace.leftSplit
+      : runtime.workspace.rightSplit;
+  const active = runtime.workspace.activeLeaf;
   const activeView =
-    activeTabId && dock?.tabs[activeTabId]
-      ? dock.tabs[activeTabId].viewType
-      : null;
+    active && sidedockOfLeaf(active) === sidedock
+      ? active.viewType
+      : (runtime.workspace
+          .getAllLeaves()
+          .find((leaf) => sidedockOfLeaf(leaf) === sidedock)?.viewType ?? null);
   return {
-    open: !(dock?.collapsed ?? true),
-    width: dock?.width ?? 0,
+    open: !sidedock.collapsed,
+    width: sidedock.width,
     activeView,
   };
 }
@@ -173,7 +157,6 @@ export function uiState(): unknown {
   const themePicker = useLiveThemePreviewStore.getState();
   const lightbox = useLightboxStore.getState();
   const vaultModal = useVaultModalStore.getState();
-  const docks = useTabsStore.getState().docks;
   const focused =
     document.activeElement instanceof HTMLElement &&
     document.activeElement !== document.body
@@ -216,8 +199,8 @@ export function uiState(): unknown {
       path: vaultModal.recoveryPath,
     },
     docks: {
-      left: dockSnapshot(docks.left, "left"),
-      right: dockSnapshot(docks.right, "right"),
+      left: dockSnapshot("left"),
+      right: dockSnapshot("right"),
     },
     contextMenuOpen: document.querySelector('[role="menu"]') !== null,
     openDialogCount: document.querySelectorAll('[role="dialog"]').length,

@@ -3,10 +3,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { StatusBar } from "./StatusBar";
 import { usePluginsStore } from "../features/plugins";
 import { useEditorStatusStore } from "../features/editor";
-import { useTabsStore } from "../features/tabs";
+import {
+  openTabForTest,
+  resetTestWorkspace,
+} from "../shared/commands/testUtils";
 
 function openNote(path: string) {
-  useTabsStore.getState().openTab({ path, viewType: "markdown" });
+  resetTestWorkspace();
+  openTabForTest({ path, viewType: "markdown" });
 }
 
 describe("<StatusBar />", () => {

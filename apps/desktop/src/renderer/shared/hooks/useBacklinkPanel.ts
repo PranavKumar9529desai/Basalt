@@ -69,7 +69,7 @@ export function useBacklinkPanel(leaf?: PanelLeafLike | null): BacklinkPanel {
   const pending = useBacklinksStore((s) => s.pending);
   const failed = useBacklinksStore((s) => s.failed);
   const ensure = useBacklinksStore((s) => s.ensure);
-  // The hosting leaf supersedes the deleted DockTabContext: pin state and
+  // The hosting leaf carries pin state and
   // on-screen visibility (expanded dock, current tab) read straight off it.
   const pinned = leaf?.pinned ?? false;
   const isVisible = leaf ? leaf.isVisible() : true;

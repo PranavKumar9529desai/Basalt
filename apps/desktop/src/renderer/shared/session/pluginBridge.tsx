@@ -1,10 +1,7 @@
 import { resolveIcon } from "@workspace/ui/components/icons";
 import { DisposableStore, type IDisposable } from "@workspace/utils";
 import { listen } from "@workspace/platform";
-import {
-  type CommandDeclaration,
-  type CommandId,
-} from "@workspace/commands";
+import { type CommandDeclaration, type CommandId } from "@workspace/commands";
 import {
   viewRegistry,
   type ViewDescriptor,
@@ -29,7 +26,20 @@ import type {
   PluginStatusBarRegistration,
   PluginViewRegistration,
 } from "../../features/plugins/types";
-import { useTabsStore } from "../../features/tabs";
+import { getAppRuntime } from "../actions/appRuntimeRef";
+
+function openPluginDockView(viewId: string, title: string): void {
+  const workspace = getAppRuntime()?.workspace;
+  if (!workspace) return;
+  const wasCollapsed = workspace.rightSplit.collapsed;
+  const leaf = workspace.getLeaf({
+    viewType: viewId,
+    state: { title },
+    newTab: true,
+  });
+  workspace.moveLeafToSide(leaf, "right");
+  if (wasCollapsed) workspace.rightSplit.collapse();
+}
 import { PluginIframeLeaf } from "../components/PluginIframeLeaf";
 import { PluginLeafHost } from "../components/PluginLeafHost";
 import {
@@ -138,7 +148,6 @@ export function startPluginBridge(): IDisposable {
   const reconcileContributions = () => {
     disposeRegistrations();
     const { plugins, cleanupInactivePlugins } = usePluginsStore.getState();
-    const { dockOpenView } = useTabsStore.getState();
 
     activeRegistrations = plugins.map((plugin) => {
       if (plugin.status.kind !== "loaded") return { dispose: () => {} };
@@ -193,11 +202,14 @@ export function startPluginBridge(): IDisposable {
           ],
         });
         for (const dock of dockRegistrations) {
-          dockOpenView("right", dock.viewId, { expand: false });
+          openPluginDockView(dock.viewId, dock.title);
         }
         return registration;
       } catch (error) {
-        console.error(`[plugins] contribution rejected for ${plugin.id}`, error);
+        console.error(
+          `[plugins] contribution rejected for ${plugin.id}`,
+          error,
+        );
         return { dispose: () => {} };
       }
     });
@@ -267,7 +279,9 @@ export function startPluginBridge(): IDisposable {
       dynamic = {
         ...dynamic,
         leaves: [
-          ...dynamic.leaves.filter((leaf) => leaf.leafType !== payload.leafType),
+          ...dynamic.leaves.filter(
+            (leaf) => leaf.leafType !== payload.leafType,
+          ),
           payload,
         ],
       };
@@ -309,8 +323,10 @@ export function startPluginBridge(): IDisposable {
         console.warn(`[plugins] open-leaf for unregistered leaf ${leafType}`);
         return;
       }
-      useTabsStore.getState().openView(leafType, {
-        title: viewRegistry.get(leafType)?.name ?? leafType,
+      getAppRuntime()?.workspace.getLeaf({
+        viewType: leafType,
+        state: { title: viewRegistry.get(leafType)?.name ?? leafType },
+        newTab: true,
       });
     }),
   );

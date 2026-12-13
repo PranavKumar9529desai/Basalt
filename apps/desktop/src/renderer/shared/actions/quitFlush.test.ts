@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({
   flushAndClose: vi.fn(),
   flushAllDirty: vi.fn(),
   flushWorkingCopies: vi.fn(),
-  flushWorkspaceSaveNow: vi.fn(),
+  flushRuntime: vi.fn(),
 }));
 
 vi.mock("@workspace/platform", async (importOriginal) => ({
@@ -14,14 +14,13 @@ vi.mock("@workspace/platform", async (importOriginal) => ({
 vi.mock("../../features/editor", () => ({
   editorControllerRegistry: { flushAllDirty: mocks.flushAllDirty },
 }));
-vi.mock("../services/workspacePersistence", () => ({
-  flushWorkspaceSaveNow: mocks.flushWorkspaceSaveNow,
-}));
 vi.mock("@workspace/views", () => ({
   workingCopyRegistry: { flushAllDirty: mocks.flushWorkingCopies },
 }));
 
 import { flushBeforeQuit } from "./quitFlush";
+import { setAppRuntime } from "./appRuntimeRef";
+import { getTestWorkspace, resetTestWorkspace } from "../commands/testUtils";
 
 describe("flushBeforeQuit", () => {
   beforeEach(() => {
@@ -30,21 +29,27 @@ describe("flushBeforeQuit", () => {
       .mockResolvedValue({ ok: true, value: undefined });
     mocks.flushAllDirty.mockReset().mockResolvedValue(undefined);
     mocks.flushWorkingCopies.mockReset().mockResolvedValue(undefined);
-    mocks.flushWorkspaceSaveNow
-      .mockReset()
-      .mockResolvedValue({ status: "durable", revision: 1 });
+    mocks.flushRuntime.mockReset().mockResolvedValue("clean");
+    resetTestWorkspace();
+    setAppRuntime({
+      app: undefined as never,
+      workspace: getTestWorkspace(),
+      vaultPath: "/vault",
+      flush: mocks.flushRuntime,
+      dispose: () => {},
+    });
   });
 
   it("persists documents, then the workspace snapshot, then closes the window", async () => {
     await flushBeforeQuit();
 
     expect(mocks.flushAllDirty.mock.invocationCallOrder[0]).toBeLessThan(
-      mocks.flushWorkspaceSaveNow.mock.invocationCallOrder[0],
+      mocks.flushRuntime.mock.invocationCallOrder[0],
     );
     expect(mocks.flushWorkingCopies.mock.invocationCallOrder[0]).toBeLessThan(
-      mocks.flushWorkspaceSaveNow.mock.invocationCallOrder[0],
+      mocks.flushRuntime.mock.invocationCallOrder[0],
     );
-    expect(mocks.flushWorkspaceSaveNow.mock.invocationCallOrder[0]).toBeLessThan(
+    expect(mocks.flushRuntime.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.flushAndClose.mock.invocationCallOrder[0],
     );
     expect(mocks.flushAndClose).toHaveBeenCalledWith();
@@ -59,12 +64,7 @@ describe("flushBeforeQuit", () => {
   });
 
   it("keeps the window open when the workspace verdict is failed", async () => {
-    const reason = new Error("disk full");
-    mocks.flushWorkspaceSaveNow.mockResolvedValueOnce({
-      status: "failed",
-      revision: 1,
-      reason,
-    });
+    mocks.flushRuntime.mockResolvedValueOnce("failed");
 
     await flushBeforeQuit();
 
@@ -73,9 +73,9 @@ describe("flushBeforeQuit", () => {
 
   it("awaits the workspace verdict before closing", async () => {
     let settle: (verdict: unknown) => void = () => {};
-    mocks.flushWorkspaceSaveNow.mockReturnValueOnce(
+    mocks.flushRuntime.mockReturnValueOnce(
       new Promise((resolve) => {
-        settle = resolve;
+        settle = resolve as (verdict: unknown) => void;
       }),
     );
 
@@ -83,7 +83,7 @@ describe("flushBeforeQuit", () => {
     await Promise.resolve();
     expect(mocks.flushAndClose).not.toHaveBeenCalled();
 
-    settle({ status: "durable", revision: 2 });
+    settle("clean");
     await quitting;
     expect(mocks.flushAndClose).toHaveBeenCalledWith();
   });

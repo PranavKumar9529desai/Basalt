@@ -1,6 +1,5 @@
 import { commandService } from "@workspace/commands";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useTabsStore } from "../../features/tabs";
 import { Workspace } from "../../features/workspace";
 import {
   clearAppRuntime,
@@ -39,7 +38,6 @@ describe("workspace commands over the imperative runtime", () => {
   let workspace: Workspace;
 
   beforeEach(() => {
-    useTabsStore.getState().reset();
     declareForTest(workspaceCommandDeclarations());
     declareForTest(dockCommandDeclarations());
     workspace = new Workspace();

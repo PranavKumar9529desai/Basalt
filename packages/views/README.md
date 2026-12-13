@@ -131,10 +131,10 @@ function useViewServices(): ViewServices {
 }
 ```
 
-The shell builds the stable `ViewServices` bag in
-`apps/desktop/src/renderer/shared/session/workbenchServices.ts` and hands it to
-`installViewServices` at module load; identity is memoized so views never
-re-render on keystrokes.
+The shell builds the `ViewServices` bag per vault runtime
+(`createViewServices` in `app-shell/viewServices.ts`, installed by
+`createAppRuntime`) and hands it to `installViewServices`; identity is stable
+for the runtime's lifetime so views never re-render on keystrokes.
 
 ## useDebouncedDocument — shared document-leaf persistence (ADR-028)
 

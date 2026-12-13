@@ -11,9 +11,12 @@ import {
   it,
   vi,
 } from "vitest";
-import { useTabsStore } from "../../features/tabs";
 import { useVaultTreeStore } from "../../features/vault";
-import { appEventBridge } from "../events";
+import {
+  clearTestWorkspace,
+  openTabForTest,
+  resetEmptyTestWorkspace,
+} from "./testUtils";
 import { vaultAdvancedCommandDeclarations } from "./vaultAdvancedCommands";
 import { activePath, note, openActiveNote } from "./testUtils";
 const { hostCall, mockQueries } = vi.hoisted(() => {
@@ -91,9 +94,8 @@ describe("vault advanced commands", () => {
       ok: true,
       value: undefined,
     });
-    useTabsStore.getState().reset();
+    resetEmptyTestWorkspace();
     useVaultTreeStore.getState().reset();
-    appEventBridge.setSession("/vault");
     useVaultTreeStore.getState().setTreeNodes(NOTE_PATHS.map(note));
     vi.mocked(hostCall).mockImplementation(async (cmd: string) => {
       if (cmd === "classify_entry") {
@@ -108,7 +110,7 @@ describe("vault advanced commands", () => {
   });
 
   afterEach(() => {
-    appEventBridge.setSession(null);
+    clearTestWorkspace();
   });
 
   it("hides active-note commands until a note is open", () => {
@@ -164,7 +166,7 @@ describe("vault advanced commands", () => {
   });
 
   it("file:duplicate does not duplicate a non-note active tab", async () => {
-    useTabsStore.getState().openTab({
+    openTabForTest({
       path: "assets/photo.png",
       title: "photo.png",
       viewType: "image",

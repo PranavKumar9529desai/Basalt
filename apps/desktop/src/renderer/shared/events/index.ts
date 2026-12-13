@@ -1,3 +1,1 @@
-export {  appEventBridge } from "./AppEventBridge";
-
-
+export { registerVaultOwners, type VaultChangeOwner } from "./vaultOwners";

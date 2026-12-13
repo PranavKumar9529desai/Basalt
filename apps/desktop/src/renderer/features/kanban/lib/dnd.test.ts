@@ -1,8 +1,8 @@
 /**
  * DnD layout + drop-commit helpers (ADR-042 §2.5 rework). These are the
  * pure functions `useKanbanDnd` drives: id building, snapshot capture,
- * live container math, and the single-mutation drop commit. dnd-kit itself
- * is trusted engine behavior — what must be pinned here is the mapping from
+ * live container math, and the single-mutation drop commit. What must be
+ * pinned here is the mapping from
  * "final visual card order" to entry-index board mutations, including the
  * no-op drop-back guards that used to drop cards into the void.
  */

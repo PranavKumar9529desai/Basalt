@@ -1,4 +1,4 @@
-import { appEventBridge } from "../events";
+import { getAppRuntime } from "../actions/appRuntimeRef";
 import { getActiveNote, type ActiveNote } from "../hooks/useActiveNote";
 
 /** Palette availability for commands that act on the active note. */
@@ -8,7 +8,7 @@ export function hasActiveNote(): boolean {
 
 /** Palette availability for commands that act on an open vault. */
 export function hasVault(): boolean {
-  return Boolean(appEventBridge.sessionVaultPath);
+  return Boolean(getAppRuntime()?.vaultPath);
 }
 
 export function hasActiveNoteAndVault(): boolean {

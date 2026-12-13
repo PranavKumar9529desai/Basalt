@@ -6,7 +6,6 @@
  * or a throwaway CDP script. It delegates the action to the same agent tools
  * that drive the store; the probe only reads the DOM it renders.
  */
-import { collectLeaves, useTabsStore } from "../../../features/tabs";
 import { getAppRuntime } from "../../actions/appRuntimeRef";
 import { tabsOfLeaf } from "../../actions/workspaceLeaves";
 import { runningAnimations } from "./probe-reflow";
@@ -116,7 +115,6 @@ export async function tabReflowProbe(
       const runtime = getAppRuntime();
       const leaf = runtime?.workspace.getLeafById(args.tabId) ?? null;
       if (runtime && leaf) runtime.workspace.closeLeaf(leaf);
-      else useTabsStore.getState().closeTab(args.tabId, { force: true });
       actionResult = { tabId: args.tabId, closed: true };
     } else {
       if (!args.path)
@@ -154,26 +152,9 @@ export async function tabReflowProbe(
       runtime.workspace.moveLeaf(fromLeaf, pane, to);
       actionResult = { moved: true, from, to };
     } else {
-      const state = useTabsStore.getState();
-      const leaves = collectLeaves(state.root);
-      const leaf = args.paneId
-        ? leaves.find((candidate) => candidate.id === args.paneId)
-        : leaves[0];
-      const visibleIds = Object.keys(before);
-      if (!leaf || visibleIds.length < 2) {
-        throw new Error(
-          "tab_reflow_probe: reorder needs two visible pane tabs",
-        );
-      }
-      const from = leaf.tabGroup.tabIds.indexOf(visibleIds[0]);
-      const to = leaf.tabGroup.tabIds.indexOf(visibleIds[1]);
-      if (from < 0 || to < 0) {
-        throw new Error(
-          "tab_reflow_probe: visible tabs are not in the pane group",
-        );
-      }
-      state.moveTabWithinPane(from, to);
-      actionResult = { moved: true, from, to };
+      throw new Error(
+        "tab_reflow_probe: reorder needs a live workspace runtime",
+      );
     }
   }
 

@@ -2,7 +2,7 @@ import { Emitter } from "@workspace/utils";
 /**
  * fileDnd/state — module-global drag state for file-tree drags.
  *
- * Mirrors `features/tabs/lib/dnd/dragState.ts`: the payload is SHARED across
+ * The payload is SHARED across
  * every `useFileDrag()` instance. A drag starts in the file tree (vault) and
  * the drop lands on a DIFFERENT surface — an editor pane or the canvas — whose
  * component tree is unrelated to the source's. A per-instance ref would be

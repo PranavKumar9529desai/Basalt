@@ -8,7 +8,7 @@ import type { LeafMode } from "@workspace/utils";
 import { folderUriFor } from "@workspace/utils";
 import { useViewServices } from "@workspace/views";
 import { useBookmarksStore } from "../../features/bookmarks";
-import { useTabsStore } from "../../features/tabs";
+import { getAppRuntime } from "../../shared/actions/appRuntimeRef";
 import {
   copyPathsAs,
   useVaultController,
@@ -18,7 +18,6 @@ import {
   useVaultTreeStore,
   type FlatTreeNode,
 } from "../../features/vault";
-import { resolveActiveTab } from "../../shared/actions/activeEditor";
 import {
   moveEntries,
   openNote,
@@ -35,15 +34,9 @@ import { FileTreeContainer } from "./FileTreeContainer";
  * ghost/rename state, and delete-confirmation live in `useVaultExplorerStore`.
  */
 export function FileExplorerView() {
-  const {
-    treeNodes,
-    visibleNodes,
-    openFolder,
-    toggleFolder,
-    refreshTree,
-  } = useVaultTree();
+  const { treeNodes, visibleNodes, openFolder, toggleFolder, refreshTree } =
+    useVaultTree();
   const vaultPath = useViewServices().vaultPath;
-  const closeTab = useTabsStore((s) => s.closeTab);
   const mutations = useVaultMutations({
     onSwitchVault: switchVaultOrchestrated,
   });
@@ -64,9 +57,10 @@ export function FileExplorerView() {
   );
 
   const closeNote = useCallback(() => {
-    const tab = resolveActiveTab();
-    if (tab) closeTab(tab.id, { force: true });
-  }, [closeTab]);
+    const runtime = getAppRuntime();
+    const active = runtime?.workspace.activeLeaf;
+    if (runtime && active) runtime.workspace.closeLeaf(active);
+  }, []);
 
   const editor = useMemo(
     () => ({

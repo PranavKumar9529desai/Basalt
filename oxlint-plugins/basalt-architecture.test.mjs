@@ -252,22 +252,22 @@ describe("basalt/no-app-context", () => {
 
   it("reports an application context in a feature store", () => {
     const reported = run(
-      "/home/user/Basalt/apps/desktop/src/renderer/features/tabs/store/tabs.ts",
+      "/home/user/Basalt/apps/desktop/src/renderer/features/editor/lib/paneStore.ts",
     );
     expect(reported).toHaveLength(1);
-    expect(reported[0].message).toContain("owner stores");
+    expect(reported[0].message).toContain("App hub");
   });
 
   it("allows an allowlisted local context", () => {
     const reported = run(
-      "/home/user/Basalt/apps/desktop/src/renderer/features/tabs/lib/dockTabContext.ts",
+      "/home/user/Basalt/apps/desktop/src/renderer/features/canvas/lib/CanvasContext.ts",
     );
     expect(reported).toHaveLength(0);
   });
 
   it("reports React.createContext too", () => {
     const reported = run(
-      "/home/user/Basalt/apps/desktop/src/renderer/features/tabs/store/tabs.ts",
+      "/home/user/Basalt/apps/desktop/src/renderer/features/editor/lib/paneStore.ts",
       { type: "MemberExpression", property: { name: "createContext" } },
     );
     expect(reported).toHaveLength(1);
@@ -301,12 +301,12 @@ describe("basalt/no-raw-vault-listeners", () => {
       "/home/user/Basalt/apps/desktop/src/renderer/features/tags/vaultTagsStore.ts",
     );
     expect(reported).toHaveLength(1);
-    expect(reported[0].message).toContain("AppEventBridge");
+    expect(reported[0].message).toContain("app.events");
   });
 
-  it("allows the bridge", () => {
+  it("allows the App hub ingress", () => {
     const reported = run(
-      "/home/user/Basalt/apps/desktop/src/renderer/shared/events/AppEventBridge.ts",
+      "/home/user/Basalt/apps/desktop/src/renderer/shared/app/eventIngress.ts",
     );
     expect(reported).toHaveLength(0);
   });
@@ -349,12 +349,12 @@ describe("basalt/no-mirror-store-fields", () => {
       "activeNote",
     );
     expect(reported).toHaveLength(1);
-    expect(reported[0].message).toContain("features/tabs");
+    expect(reported[0].message).toContain("shared/app");
   });
 
   it("allows the owner store", () => {
     const reported = run(
-      "/home/user/Basalt/apps/desktop/src/renderer/features/tabs/store/recents.ts",
+      "/home/user/Basalt/apps/desktop/src/renderer/shared/app/App.ts",
       "activeNote",
     );
     expect(reported).toHaveLength(0);
@@ -829,7 +829,6 @@ describe("basalt/no-raw-input-in-apps (packages/ui scope)", () => {
   });
 });
 
-
 describe("basalt/no-bridge-token-classes", () => {
   const rule = plugin.rules["no-bridge-token-classes"];
 
@@ -951,7 +950,11 @@ describe("basalt/no-aria-pressed-on-button", () => {
     },
   });
   const pressed = [
-    { type: "JSXAttribute", name: "aria-pressed", value: { type: "Literal", value: "true" } },
+    {
+      type: "JSXAttribute",
+      name: "aria-pressed",
+      value: { type: "Literal", value: "true" },
+    },
   ];
 
   it("reports the Button component with aria-pressed in app code", () => {
@@ -961,7 +964,9 @@ describe("basalt/no-aria-pressed-on-button", () => {
       report: (diagnostic) => reported.push(diagnostic),
     };
     const listeners = rule.create(context);
-    listeners.JSXElement?.(element({ type: "JSXIdentifier", name: "Button" }, pressed));
+    listeners.JSXElement?.(
+      element({ type: "JSXIdentifier", name: "Button" }, pressed),
+    );
     expect(reported).toHaveLength(1);
     expect(reported[0].message).toContain("Toggle adapter");
   });
@@ -993,7 +998,9 @@ describe("basalt/no-aria-pressed-on-button", () => {
       report: (diagnostic) => reported.push(diagnostic),
     };
     const listeners = rule.create(context);
-    listeners.JSXElement?.(element({ type: "JSXIdentifier", name: "button" }, pressed));
+    listeners.JSXElement?.(
+      element({ type: "JSXIdentifier", name: "button" }, pressed),
+    );
     expect(reported).toHaveLength(0);
   });
 
@@ -1013,12 +1020,13 @@ describe("basalt/no-aria-pressed-on-button", () => {
   it("exempts the ToolbarIconButton definition that forwards pressed to Button", () => {
     const reported = [];
     const context = {
-      filename:
-        "/packages/ui/src/components/toolbar-icon-button.tsx",
+      filename: "/packages/ui/src/components/toolbar-icon-button.tsx",
       report: (diagnostic) => reported.push(diagnostic),
     };
     const listeners = rule.create(context);
-    listeners.JSXElement?.(element({ type: "JSXIdentifier", name: "Button" }, pressed));
+    listeners.JSXElement?.(
+      element({ type: "JSXIdentifier", name: "Button" }, pressed),
+    );
     expect(reported).toHaveLength(0);
   });
 

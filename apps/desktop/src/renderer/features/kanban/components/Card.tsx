@@ -4,22 +4,21 @@
  * lines (read-only v1), and the classic `@date` / `@@time` / `#tag` chips
  * (hideDates/hideTags board prefs gate them).
  *
- * Each card is a @dnd-kit sortable item: the dragged card dims in place
- * while the DragOverlay preview floats with the pointer — the card never
- * disappears from the layout. The 5 px PointerSensor threshold keeps
+ * Each card is a pointer-drag item: the dragged card dims in place while
+ * the board's floating preview follows the pointer — the card never
+ * disappears from the layout. The 5 px activation threshold keeps
  * clicks/toggles/edits working; the title button is click-to-edit (focus
  * granted via a ref effect — house rule: no `autoFocus` attribute).
  */
 
 import { useEffect, useRef, useState } from "react";
-import { useSortable } from "@dnd-kit/sortable";
 import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import { Checkbox } from "@workspace/ui/components/ui/checkbox";
 import { Input } from "@workspace/ui/components/ui/input";
 import { cn } from "@workspace/ui/lib/utils";
 import type { Card as CardModel } from "../types";
-import { transformString } from "../lib/dnd";
+import type { PointerEvent as ReactPointerEvent } from "react";
 import { displayTitle } from "../lib/board";
 
 export interface CardProps {
@@ -32,6 +31,12 @@ export interface CardProps {
   hideTags?: boolean;
   /** Opens the board's single lifted menu anchored at the trigger. */
   onOpenMenu?: (anchor: HTMLElement) => void;
+  /** Pointer-drag activator for this card (board-owned gesture). */
+  onDragPointerDown?: (event: ReactPointerEvent) => void;
+  /** This card is the one being dragged (dims in place). */
+  isDragging?: boolean;
+  /** Pointer is over this card during a drag (drop affordance ring). */
+  isOver?: boolean;
 }
 
 export function Card({
@@ -42,17 +47,10 @@ export function Card({
   hideDates,
   hideTags,
   onOpenMenu,
+  onDragPointerDown,
+  isDragging = false,
+  isOver = false,
 }: CardProps) {
-  const {
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-    isOver,
-    attributes,
-    listeners,
-  } = useSortable({ id, data: { type: "card" } });
-
   const done = card.check_char !== " ";
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
@@ -76,10 +74,8 @@ export function Card({
 
   return (
     <div
-      ref={setNodeRef}
-      {...attributes}
-      {...listeners}
-      style={{ transform: transformString(transform), transition }}
+      data-kanban-card-id={id}
+      onPointerDown={onDragPointerDown}
       className={cn(
         "group/card cursor-grab rounded-lg border border-[var(--sat-layout-border)] bg-[var(--sat-surface-1)] px-2.5 py-2 shadow-sm transition-[border-color,box-shadow,opacity] hover:border-[var(--sat-accent-fill)] hover:shadow-md active:cursor-grabbing",
         done && "bg-[var(--sat-surface-2)]",

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { useRouter } from "@tanstack/react-router";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import the defining tags component only; the barrel re-exports TagDialogs which pulls ui-popup into the boot graph
 import { TagColorStyles } from "../features/tags/components/TagColorStyles";
 import { LeafPortalHost } from "../features/workspace";
@@ -10,8 +11,7 @@ import {
 } from "../shared/actions/workspaceActions";
 import { usePreviewDeps } from "../shared/hooks/usePreviewDeps";
 import { getActiveNote } from "../shared/hooks/useActiveNote";
-import { markInitialMountComplete } from "../shared/services/routerInvalidator";
-import { workbenchServices } from "../shared/session/workbenchServices";
+import { markInitialMountComplete } from "../shared/actions/appRuntimeRef";
 import { createAppRuntime, type AppRuntime } from "./appRuntime";
 import { Overlays } from "./Overlays";
 import { StatusBar } from "./StatusBar";
@@ -39,16 +39,21 @@ export function WorkspaceHost({
   bootWorkspace,
   initialSettings,
 }: WorkspaceHostProps) {
+  const router = useRouter();
   const runtimeRef = useRef<AppRuntime | null>(null);
   if (runtimeRef.current === null) {
-    const runtime = createAppRuntime({ vaultPath, initialSettings });
+    const runtime = createAppRuntime({
+      vaultPath,
+      initialSettings,
+      invalidateRoute: () => router.invalidate(),
+    });
     if (bootWorkspace !== undefined) runtime.hydrate(bootWorkspace);
     runtimeRef.current = runtime;
   }
   const runtime = runtimeRef.current;
 
   useGestures();
-  const previewDeps = usePreviewDeps(workbenchServices);
+  const previewDeps = usePreviewDeps(runtime.viewServices);
   const hostRef = useRef<HTMLDivElement | null>(null);
 
   useLayoutEffect(() => {

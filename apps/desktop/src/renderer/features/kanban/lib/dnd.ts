@@ -1,9 +1,8 @@
 /**
- * Kanban DnD — id scheme + pure layout helpers for the @dnd-kit
- * multiple-containers drag (ADR-042 §2.5 rework). dnd-kit's PointerSensor
- * drives the gesture on pointer events; the browser's HTML5 drag-and-drop API
- * is not involved, which is what lets clicks, keyboard and drag share one
- * state machine.
+ * Kanban DnD — id scheme + pure layout helpers for the pointer-based
+ * multiple-containers drag (`hooks/useKanbanDnd`). The gesture arrives on
+ * pointer events; the browser's HTML5 drag-and-drop API is not involved,
+ * which is what lets clicks, keyboard and drag share one state machine.
  *
  * Only cards are sortable; raw separator lines are inert and keep their
  * byte position (the mutation layer in `lib/board.ts` is DnD-agnostic and
@@ -18,8 +17,7 @@ import { insertionEntryIndex, moveCard, moveLane } from "./board";
 const LANE_PREFIX = "lane-";
 
 /** Lane id for a board lane index — the id ENCODES the index (`lane-2`). */
-const laneId = (laneIndex: number): string =>
-  `${LANE_PREFIX}${laneIndex}`;
+const laneId = (laneIndex: number): string => `${LANE_PREFIX}${laneIndex}`;
 
 /** Board lane index encoded in a lane id. */
 export function laneIndexFromId(id: string): number {
@@ -167,18 +165,4 @@ export function commitDrop(
   applyMutation((b) =>
     moveCard(b, origin.laneIndex, origin.entryIndex, toLaneIndex, toEntry),
   );
-}
-
-/** CSS transform string for a dnd-kit `Transform` — byte-identical to
- * `CSS.Transform.toString` from `@dnd-kit/utilities` (kept local to avoid
- * resolving that namespace through the bundler). */
-export function transformString(
-  transform: { x: number; y: number; scaleX: number; scaleY: number } | null,
-): string | undefined {
-  if (!transform) return undefined;
-  const { x, y, scaleX, scaleY } = transform;
-  const translate = `translate3d(${x ? Math.round(x) : 0}px, ${
-    y ? Math.round(y) : 0
-  }px, 0)`;
-  return `${translate} scaleX(${scaleX}) scaleY(${scaleY})`;
 }

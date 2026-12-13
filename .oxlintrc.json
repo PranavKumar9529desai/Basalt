@@ -28,7 +28,6 @@
     "basalt/no-heavy-vendor-in-shell": "error",
     "basalt/no-adhoc-path-parsing": "error",
     "basalt/no-adhoc-link-resolution": "error",
-    "basalt/no-window-chrome-in-panes": "error",
     "basalt/no-direct-vault-reads": "error",
     "basalt/no-app-context": "error",
     "basalt/no-raw-vault-listeners": "error",
@@ -59,7 +58,7 @@
     // AC1: shadcn token classes banned in ui adapters, --sat-* mandated
     "basalt/no-bridge-token-classes": "error",
     // AC2: aria-pressed banned on buttons (except ToolbarIconButton)
-    "basalt/no-aria-pressed-on-button": "error",
+    "basalt/no-aria-pressed-on-button": "error"
   },
   "ignorePatterns": [
     "node_modules/**",

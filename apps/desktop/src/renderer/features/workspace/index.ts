@@ -20,10 +20,7 @@ export {
   type SidedockSide,
   type WorkspaceSidedockOptions,
 } from "./core/WorkspaceSidedock";
-export {
-  WorkspaceTabs,
-  type WorkspaceTabsOptions,
-} from "./core/WorkspaceTabs";
+export { WorkspaceTabs, type WorkspaceTabsOptions } from "./core/WorkspaceTabs";
 export {
   WorkspaceLeaf,
   type SetViewStateOptions,
@@ -51,6 +48,12 @@ export {
   type WorkspaceSide,
   type WorkspaceViewsLike,
 } from "./core/Workspace";
+export {
+  useRecentsStore,
+  pushRecentPath,
+  pruneRecentPaths,
+  type RecentFilesState,
+} from "./recents/recentsStore";
 export {
   LeafPortalHost,
   type LeafPortalAppLike,

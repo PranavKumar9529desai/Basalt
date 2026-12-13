@@ -9,7 +9,11 @@ import {
   type BookmarkGroupItem,
 } from "../../features/bookmarks";
 import { useSearchStore } from "../../features/search";
-import { useTabsStore } from "../../features/tabs";
+import {
+  getTestWorkspace,
+  openTabForTest,
+  resetEmptyTestWorkspace,
+} from "./testUtils";
 import { bookmarksCommandDeclarations } from "./bookmarkCommands";
 
 const { hostCall, mockQueries } = vi.hoisted(() => {
@@ -89,7 +93,7 @@ describe("bookmark grouping commands", () => {
       }
       return undefined as never;
     });
-    useTabsStore.getState().reset();
+    resetEmptyTestWorkspace();
     useBookmarksStore.setState({ items: [], collapsedGroups: {} });
     useSearchStore.setState({
       searchQuery: "",
@@ -104,7 +108,7 @@ describe("bookmark grouping commands", () => {
     expect(commandService.isAvailable("bookmarks:bookmark-folder")).toBe(false);
     expect(commandService.isAvailable("bookmarks:remove-active")).toBe(false);
 
-    useTabsStore.getState().openTab({
+    openTabForTest({
       path: "Projects/Roadmap.md",
       title: "Roadmap",
       viewType: "markdown",
@@ -116,7 +120,7 @@ describe("bookmark grouping commands", () => {
   });
 
   it("bookmarks the active note into the chosen group with a custom title", async () => {
-    useTabsStore.getState().openTab({
+    openTabForTest({
       path: "Projects/Roadmap.md",
       title: "Roadmap",
       viewType: "markdown",
@@ -148,7 +152,7 @@ describe("bookmark grouping commands", () => {
   });
 
   it("creates a target group in place and files the active note into it with a custom title", async () => {
-    useTabsStore.getState().openTab({
+    openTabForTest({
       path: "Projects/Roadmap.md",
       title: "Roadmap",
       viewType: "markdown",
@@ -183,7 +187,7 @@ describe("bookmark grouping commands", () => {
   });
 
   it("bookmarks the active note's folder and active search at the root with default titles", async () => {
-    useTabsStore.getState().openTab({
+    openTabForTest({
       path: "Projects/Roadmap.md",
       title: "Roadmap",
       viewType: "markdown",
@@ -195,7 +199,7 @@ describe("bookmark grouping commands", () => {
     });
     expect(useBookmarksStore.getState().items[0]?.title).toBeUndefined();
 
-    useTabsStore.getState().reset();
+    resetEmptyTestWorkspace();
     useSearchStore.setState({ searchQuery: "tag:#todo" });
     await pickGroup("bookmarks:bookmark-search", "Bookmarks root", "");
     expect(useBookmarksStore.getState().items[1]).toMatchObject({
@@ -219,10 +223,9 @@ describe("bookmark grouping commands", () => {
 
     await options.find((option) => option.id === "f1")!.onSelect("");
     await vi.waitFor(() => {
-      const state = useTabsStore.getState();
-      const active = Object.values(state.tabs).find(
-        (tab) => tab.path === "Roadmap.md",
-      );
+      const active = getTestWorkspace()
+        .getAllLeaves()
+        .find((leaf) => leaf.state.path === "Roadmap.md");
       expect(active).toBeDefined();
     });
 
@@ -231,11 +234,11 @@ describe("bookmark grouping commands", () => {
     expect(useSearchStore.getState().isSearchOpen).toBe(true);
 
     await options.find((option) => option.id === "d1")!.onSelect("");
-    expect(useTabsStore.getState().docks.left?.collapsed).toBe(false);
+    expect(getTestWorkspace().leftSplit.collapsed).toBe(false);
   });
 
   it("removes only the bookmark for the active note", async () => {
-    const tabId = useTabsStore.getState().openTab({
+    const tabId = openTabForTest({
       path: "Roadmap.md",
       title: "Roadmap",
       viewType: "markdown",

@@ -7,7 +7,6 @@ import { isNotePath } from "@workspace/utils";
 import { useBookmarksStore } from "../../features/bookmarks/store";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import the defining graph module only; the barrel re-exports the graph view that must stay out of the boot graph
 import { graphLeafRegistry } from "../../features/graph/lib/graphLeafRegistry";
-import { findLeaf, useTabsStore } from "../../features/tabs";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the feature store module only; the feature barrel pulls heavy leaf components into the entry graph
 import { useSearchStore } from "../../features/search/store";
 import { useVaultModalStore } from "../../features/vault";
@@ -23,48 +22,20 @@ import {
   openDockView,
   tabsOfLeaf,
 } from "../actions/workspaceLeaves";
+import { hasClosedLeaf, reopenClosedLeaf } from "../actions/closedLeaves";
 
 function workspace() {
   return getAppRuntime()?.workspace ?? null;
 }
 
-function activeGroupTabIds(): string[] {
-  const state = useTabsStore.getState();
-  const leaf = findLeaf(state.root, state.activePaneId);
-  return leaf?.tabGroup.tabIds ?? [];
-}
-
 function cycleActiveTab(delta: number): void {
   const ws = workspace();
-  if (ws) {
-    cycleActiveLeaf(ws, delta);
-    return;
-  }
-  const state = useTabsStore.getState();
-  const leaf = findLeaf(state.root, state.activePaneId);
-  const tabIds = leaf?.tabGroup.tabIds ?? [];
-  if (tabIds.length < 2) return;
-  const currentId = leaf?.tabGroup.activeTabId;
-  const currentIndex = currentId ? tabIds.indexOf(currentId) : -1;
-  const nextIndex = (currentIndex + delta + tabIds.length) % tabIds.length;
-  const nextId = tabIds[nextIndex];
-  if (nextId) state.activateTab(nextId);
+  if (ws) cycleActiveLeaf(ws, delta);
 }
 
 function activateActiveGroupIndex(index: number | "last"): void {
   const ws = workspace();
-  if (ws) {
-    activateLeafIndex(ws, index);
-    return;
-  }
-  const state = useTabsStore.getState();
-  const tabIds = activeGroupTabIds();
-  if (tabIds.length === 0) return;
-  const tabId =
-    index === "last"
-      ? tabIds[tabIds.length - 1]
-      : tabIds[Math.min(index, tabIds.length - 1)];
-  if (tabId) state.activateTab(tabId);
+  if (ws) activateLeafIndex(ws, index);
 }
 
 function activeNotePath(): string | null {
@@ -73,10 +44,8 @@ function activeNotePath(): string | null {
   return tab.path;
 }
 
-const hasRoot = (): boolean =>
-  workspace() !== null || Boolean(useTabsStore.getState().root);
-const hasActiveTab = (): boolean =>
-  workspace()?.activeLeaf != null || resolveActiveTab() !== null;
+const hasRoot = (): boolean => workspace() !== null;
+const hasActiveTab = (): boolean => workspace()?.activeLeaf != null;
 
 export function workspaceCommandDeclarations(): CommandDeclaration[] {
   const declarations: CommandDeclaration[] = [
@@ -85,22 +54,13 @@ export function workspaceCommandDeclarations(): CommandDeclaration[] {
       action: () => {
         const ws = workspace();
         const pane = ws?.activeLeaf ? tabsOfLeaf(ws.activeLeaf) : null;
-        if (ws && pane) {
-          pane.setStacked(!pane.stacked);
-          return;
-        }
-        useTabsStore.getState().toggleStackedTabs();
+        if (ws && pane) pane.setStacked(!pane.stacked);
       },
     }),
     commandDeclaration("tabs:new", {
       available: hasRoot,
       action: () => {
-        const ws = workspace();
-        if (ws) {
-          ws.getLeaf({ viewType: "empty", newTab: true });
-          return;
-        }
-        useTabsStore.getState().newEmptyTab();
+        workspace()?.getLeaf({ viewType: "empty", newTab: true });
       },
     }),
     commandDeclaration("tabs:duplicate", {
@@ -115,16 +75,17 @@ export function workspaceCommandDeclarations(): CommandDeclaration[] {
             newTab: true,
           });
           clone.setTitle(leafTitle(active));
-          return;
         }
-        const tab = resolveActiveTab();
-        if (tab) useTabsStore.getState().duplicateTab(tab.id);
       },
     }),
     commandDeclaration("tabs:reopen-closed", {
-      available: () => useTabsStore.getState().closedTabs.length > 0,
+      available: () => {
+        const ws = workspace();
+        return ws ? hasClosedLeaf(ws) : false;
+      },
       action: () => {
-        useTabsStore.getState().reopenClosedTab();
+        const ws = workspace();
+        if (ws) reopenClosedLeaf(ws);
       },
     }),
     commandDeclaration("tabs:next", {
@@ -157,19 +118,8 @@ export function workspaceCommandDeclarations(): CommandDeclaration[] {
     commandDeclaration("tabs:close-active", {
       available: hasActiveTab,
       action: () => {
-        const ws = workspace();
-        if (ws) {
-          // Mod+W semantics: unpin a pinned leaf before closing it.
-          ws.closeActiveOrUnpin();
-          return;
-        }
-        const tab = resolveActiveTab();
-        if (!tab) return;
-        if (tab.isPinned) {
-          useTabsStore.getState().unpinTab(tab.id);
-          return;
-        }
-        useTabsStore.getState().closeTab(tab.id, { force: true });
+        // Mod+W semantics: unpin a pinned leaf before closing it.
+        workspace()?.closeActiveOrUnpin();
       },
       defaultKeybinding: "CmdOrCtrl+W",
     }),
@@ -178,18 +128,14 @@ export function workspaceCommandDeclarations(): CommandDeclaration[] {
       action: () => {
         const ws = workspace();
         const active = ws?.activeLeaf ?? null;
-        if (ws && active) {
-          const pane = tabsOfLeaf(active);
-          if (!pane) return;
-          for (const leaf of pane.leaves.filter(
-            (candidate) => candidate !== active && !candidate.pinned,
-          )) {
-            ws.closeLeaf(leaf);
-          }
-          return;
+        if (!ws || !active) return;
+        const pane = tabsOfLeaf(active);
+        if (!pane) return;
+        for (const leaf of pane.leaves.filter(
+          (candidate) => candidate !== active && !candidate.pinned,
+        )) {
+          ws.closeLeaf(leaf);
         }
-        const tab = resolveActiveTab();
-        if (tab) useTabsStore.getState().closeOtherTabs(tab.id);
       },
     }),
     commandDeclaration("tabs:close-right", {
@@ -197,75 +143,48 @@ export function workspaceCommandDeclarations(): CommandDeclaration[] {
       action: () => {
         const ws = workspace();
         const active = ws?.activeLeaf ?? null;
-        if (ws && active) {
-          const pane = tabsOfLeaf(active);
-          if (!pane) return;
-          const index = pane.leaves.indexOf(active);
-          for (const leaf of [...pane.leaves].slice(index + 1)) {
-            if (!leaf.pinned) ws.closeLeaf(leaf);
-          }
-          return;
+        if (!ws || !active) return;
+        const pane = tabsOfLeaf(active);
+        if (!pane) return;
+        const index = pane.leaves.indexOf(active);
+        for (const leaf of [...pane.leaves].slice(index + 1)) {
+          if (!leaf.pinned) ws.closeLeaf(leaf);
         }
-        const tab = resolveActiveTab();
-        if (tab) useTabsStore.getState().closeTabsToRight(tab.id);
       },
     }),
     commandDeclaration("tabs:close-all", {
       available: () => {
         const ws = workspace();
-        if (ws) {
-          const pane = ws.activeLeaf ? tabsOfLeaf(ws.activeLeaf) : null;
-          return Boolean(pane?.leaves.some((leaf) => !leaf.pinned));
-        }
-        const state = useTabsStore.getState();
-        const leaf = findLeaf(state.root, state.activePaneId);
-        return Boolean(
-          leaf?.tabGroup.tabIds.some((id) => {
-            const tab = state.tabs[id];
-            return tab && !tab.isPinned;
-          }),
-        );
+        if (!ws) return false;
+        const pane = ws.activeLeaf ? tabsOfLeaf(ws.activeLeaf) : null;
+        return Boolean(pane?.leaves.some((leaf) => !leaf.pinned));
       },
       action: () => {
         const ws = workspace();
-        if (ws) {
-          const pane = ws.activeLeaf ? tabsOfLeaf(ws.activeLeaf) : null;
-          if (!pane) return;
-          for (const leaf of pane.leaves.filter(
-            (candidate) => !candidate.pinned,
-          )) {
-            ws.closeLeaf(leaf);
-          }
-          return;
+        if (!ws) return;
+        const pane = ws.activeLeaf ? tabsOfLeaf(ws.activeLeaf) : null;
+        if (!pane) return;
+        for (const leaf of pane.leaves.filter(
+          (candidate) => !candidate.pinned,
+        )) {
+          ws.closeLeaf(leaf);
         }
-        useTabsStore.getState().closeAllTabs();
       },
     }),
     commandDeclaration("tabs:toggle-pin", {
       available: hasActiveTab,
       action: () => {
-        const ws = workspace();
-        if (ws?.activeLeaf) {
-          ws.activeLeaf.togglePinned();
-          return;
-        }
-        const tab = resolveActiveTab();
-        if (tab) useTabsStore.getState().togglePinTab(tab.id);
+        workspace()?.activeLeaf?.togglePinned();
       },
     }),
     commandDeclaration("graph:open", {
       available: () => true,
       action: () => {
-        const ws = workspace();
-        if (ws) {
-          ws.getLeaf({
-            viewType: "graph",
-            state: { title: "Graph" },
-            newTab: true,
-          });
-          return;
-        }
-        useTabsStore.getState().openView("graph", { title: "Graph" });
+        workspace()?.getLeaf({
+          viewType: "graph",
+          state: { title: "Graph" },
+          newTab: true,
+        });
       },
       defaultKeybinding: "CmdOrCtrl+G",
     }),
@@ -274,22 +193,13 @@ export function workspaceCommandDeclarations(): CommandDeclaration[] {
       action: () => {
         const path = activeNotePath();
         if (!path) return;
-        const ws = workspace();
-        if (ws) {
-          ws.getLeaf({
-            viewType: "graph",
-            state: {
-              title: "Graph",
-              viewState: { type: "graph", local: true, localRoot: path },
-            },
-            newTab: true,
-          });
-          return;
-        }
-        useTabsStore.getState().openView("graph", {
-          title: "Graph",
-          viewState: { type: "graph", local: true, localRoot: path },
-          mode: "new-tab",
+        workspace()?.getLeaf({
+          viewType: "graph",
+          state: {
+            title: "Graph",
+            viewState: { type: "graph", local: true, localRoot: path },
+          },
+          newTab: true,
         });
       },
     }),
@@ -312,52 +222,35 @@ export function workspaceCommandDeclarations(): CommandDeclaration[] {
       action: () => {
         const ws = workspace();
         const active = ws?.activeLeaf ?? null;
-        if (ws && active) {
-          if (active.viewType !== "markdown") return;
-          const nextMode =
-            active.state.viewMode === "reading" ? "edit" : "reading";
-          active.setViewState(
-            { state: { ...active.state, viewMode: nextMode } },
-            { pushHistory: false },
-          );
-          return;
-        }
-        const tab = resolveActiveTab();
-        if (!tab || tab.viewType !== "markdown") return;
-        const nextMode = tab.viewMode === "reading" ? "edit" : "reading";
-        useTabsStore.getState().setTabViewMode(tab.id, nextMode);
+        if (!ws || !active || active.viewType !== "markdown") return;
+        const nextMode =
+          active.state.viewMode === "reading" ? "edit" : "reading";
+        active.setViewState(
+          { state: { ...active.state, viewMode: nextMode } },
+          { pushHistory: false },
+        );
       },
       defaultKeybinding: "CmdOrCtrl+E",
     }),
     commandDeclaration("pane:split-right", {
       available: () => true,
       action: () => {
-        const ws = workspace();
-        if (ws) {
-          ws.getLeaf({
-            viewType: "empty",
-            split: true,
-            direction: "horizontal",
-          });
-          return;
-        }
-        useTabsStore.getState().splitActivePane("horizontal");
+        workspace()?.getLeaf({
+          viewType: "empty",
+          split: true,
+          direction: "horizontal",
+        });
       },
       defaultKeybinding: "CmdOrCtrl+\\",
     }),
     commandDeclaration("pane:split-down", {
       available: () => true,
       action: () => {
-        const ws = workspace();
-        if (ws) {
-          ws.getLeaf({
-            viewType: "empty",
-            split: true,
-            direction: "vertical",
-          });
-          return;
-        }
-        useTabsStore.getState().splitActivePane("vertical");
+        workspace()?.getLeaf({
+          viewType: "empty",
+          split: true,
+          direction: "vertical",
+        });
       },
       defaultKeybinding: "CmdOrCtrl+Shift+\\",
     }),
@@ -367,12 +260,8 @@ export function workspaceCommandDeclarations(): CommandDeclaration[] {
         const ws = workspace();
         const active = ws?.activeLeaf ?? null;
         const pane = active ? tabsOfLeaf(active) : null;
-        if (ws && pane) {
-          for (const leaf of pane.leaves.slice()) ws.closeLeaf(leaf);
-          return;
-        }
-        const { activePaneId } = useTabsStore.getState();
-        useTabsStore.getState().closePane(activePaneId);
+        if (!ws || !pane) return;
+        for (const leaf of pane.leaves.slice()) ws.closeLeaf(leaf);
       },
       defaultKeybinding: "CmdOrCtrl+Alt+W",
     }),
@@ -384,23 +273,14 @@ export function workspaceCommandDeclarations(): CommandDeclaration[] {
       action: () => {
         const ws = workspace();
         const active = ws?.activeLeaf ?? null;
-        if (ws && active && active.viewType === "kanban") {
-          ws.getLeaf({
-            viewType: "markdown",
-            state: {
-              path: leafPath(active),
-              title: `${leafTitle(active)} (markdown)`,
-            },
-            newTab: true,
-          });
-          return;
-        }
-        const tab = resolveActiveTab();
-        if (!tab || tab.viewType !== "kanban") return;
-        useTabsStore.getState().openTab({
-          path: tab.path,
-          title: `${tab.title} (markdown)`,
+        if (!ws || !active || active.viewType !== "kanban") return;
+        ws.getLeaf({
           viewType: "markdown",
+          state: {
+            path: leafPath(active),
+            title: `${leafTitle(active)} (markdown)`,
+          },
+          newTab: true,
         });
       },
     }),
@@ -422,22 +302,14 @@ export function workspaceCommandDeclarations(): CommandDeclaration[] {
       available: () => true,
       action: () => {
         const ws = workspace();
-        if (ws) {
-          openDockView(ws, "right", "tags");
-          return;
-        }
-        useTabsStore.getState().dockOpenView("right", "tags", { expand: true });
+        if (ws) openDockView(ws, "right", "tags");
       },
     }),
     commandDeclaration("tags:delete", {
       available: () => true,
       action: () => {
         const ws = workspace();
-        if (ws) {
-          openDockView(ws, "right", "tags");
-          return;
-        }
-        useTabsStore.getState().dockOpenView("right", "tags", { expand: true });
+        if (ws) openDockView(ws, "right", "tags");
       },
     }),
     commandDeclaration("vault:file-recovery", {

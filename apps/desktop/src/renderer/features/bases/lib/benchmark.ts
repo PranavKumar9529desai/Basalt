@@ -2,7 +2,7 @@
  * Bases (`.base`) benchmark spec (ADR-045).
  *
  * Drives the live `BasesView` composition through real user gestures and
- * `useTabsStore` mounts over tier-scaled vault fixtures, recording end-to-end
+ * the imperative workspace mounts over tier-scaled vault fixtures, recording end-to-end
  * Rust/IPC/React/paint windows into `benchTrace`.
  */
 import {
@@ -81,22 +81,20 @@ export const basesBenchSpec: SurfaceSpec<BasesBenchLeaf, BasesBenchFixture> = {
     await drainBasesFrames();
   },
 
-  tiers: BASES_DEFAULT_TIER_SIZES.map(
-    (size): TierDef<BasesBenchFixture> => ({
-      id: `${size}-rows`,
-      build: () => {
-        activeColdWarmup = coldOpenWarmupForSize(size);
-        activeColdReps = coldOpenRepsForSize(size);
-        return {
-          id: `${size}-rows`,
-          size,
-          folderName: `bench-bases-${size}`,
-          baseName: `bench-bases-${size}.base`,
-          seeded: false,
-        };
-      },
-    }),
-  ),
+  tiers: BASES_DEFAULT_TIER_SIZES.map((size): TierDef<BasesBenchFixture> => ({
+    id: `${size}-rows`,
+    build: () => {
+      activeColdWarmup = coldOpenWarmupForSize(size);
+      activeColdReps = coldOpenRepsForSize(size);
+      return {
+        id: `${size}-rows`,
+        size,
+        folderName: `bench-bases-${size}`,
+        baseName: `bench-bases-${size}.base`,
+        seeded: false,
+      };
+    },
+  })),
 
   phases: [
     openColdMountPhase,

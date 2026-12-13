@@ -5,7 +5,7 @@ import { commandService } from "@workspace/commands";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { editorControllerRegistry } from "../../features/editor";
 import { getSetting } from "../../features/settings";
-import { useTabsStore } from "../../features/tabs";
+import { resetTestWorkspace, unregisterTestEditor } from "./testUtils";
 import { editorNavInsertCommandDeclarations } from "./editorNavInsertCommands";
 import { mountActiveEditor } from "./testUtils";
 const { hostCall, mockQueries } = vi.hoisted(() => {
@@ -57,11 +57,7 @@ describe("editor navigation and insertion commands", () => {
     editorControllerRegistry.unregister(PANE_ID);
     view.destroy();
     document.body.innerHTML = "";
-    useTabsStore.setState({
-      tabs: {},
-      root: undefined,
-      activePaneId: undefined,
-    });
+    resetTestWorkspace();
   });
 
   it("editor:jump-to-heading offers the active note's headings and jumps to the chosen one", async () => {
@@ -129,7 +125,7 @@ describe("editor navigation and insertion commands", () => {
   });
 
   it("insert commands are unavailable without an active editor", () => {
-    editorControllerRegistry.unregister(PANE_ID);
+    unregisterTestEditor(PANE_ID);
 
     expect(commandService.isAvailable("editor:insert-date")).toBe(false);
     expect(commandService.execute("editor:insert-date")).toBe(false);

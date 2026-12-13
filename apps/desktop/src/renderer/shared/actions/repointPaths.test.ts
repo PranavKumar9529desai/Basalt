@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EditorController } from "../../features/editor";
 import { editorControllerRegistry } from "../../features/editor";
-import { useTabsStore } from "../../features/tabs";
+import { leafTitle } from "./workspaceLeaves";
+import {
+  getTestWorkspace,
+  openTabForTest,
+  resetEmptyTestWorkspace,
+} from "../commands/testUtils";
 import { repointPaths, type PathMove } from "./repointPaths";
 
 vi.mock("@workspace/views", () => ({
@@ -60,12 +65,16 @@ function makeController(
 }
 
 function openTab(path: string): string {
-  return useTabsStore.getState().openTab({ path });
+  return openTabForTest({ path });
+}
+
+function leafOf(id: string) {
+  return getTestWorkspace().getLeafById(id)!;
 }
 
 describe("repointPaths", () => {
   beforeEach(() => {
-    useTabsStore.getState().reset();
+    resetEmptyTestWorkspace();
   });
 
   it("flushes dirty bytes, moves on disk, re-keys the document, then refreshes once", async () => {
@@ -87,13 +96,10 @@ describe("repointPaths", () => {
       events.push("refresh");
     });
 
-    await repointPaths(
-      async () => {
-        events.push("move");
-        return [{ from: "old.md", to: "new.md" }] satisfies PathMove[];
-      },
-      refreshTree,
-    );
+    await repointPaths(async () => {
+      events.push("move");
+      return [{ from: "old.md", to: "new.md" }] satisfies PathMove[];
+    }, refreshTree);
 
     expect(events).toEqual([
       "flush:old.md",
@@ -104,10 +110,10 @@ describe("repointPaths", () => {
     expect(refreshTree).toHaveBeenCalledTimes(1);
     expect(docs.has("new.md")).toBe(true);
     expect(docs.get("new.md")).toEqual(doc);
-    const tab = useTabsStore.getState().tabs[tabId];
-    expect(tab.id).toBe(tabId);
-    expect(tab.path).toBe("new.md");
-    expect(tab.title).toBe("new");
+    const leaf = leafOf(tabId);
+    expect(leaf.id).toBe(tabId);
+    expect(leaf.state.path).toBe("new.md");
+    expect(leafTitle(leaf)).toBe("new");
     editorControllerRegistry.unregister(PANE);
   });
 
@@ -115,24 +121,37 @@ describe("repointPaths", () => {
     const a = openTab("src/a.md");
     const b = openTab("src/nested/b.md");
     const c = openTab("other/c.md");
-    const version = useTabsStore.getState().persistVersion;
+    const version = getTestWorkspace().getChangeVersion();
     const refreshTree = vi.fn().mockResolvedValue(undefined);
 
     await repointPaths(async () => [{ from: "src", to: "moved" }], refreshTree);
 
-    const tabs = useTabsStore.getState().tabs;
-    expect(tabs[a].path).toBe("moved/a.md");
-    expect(tabs[b].path).toBe("moved/nested/b.md");
-    expect(tabs[c].path).toBe("other/c.md");
-    expect(tabs[a].id).toBe(a);
-    expect(tabs[b].id).toBe(b);
-    expect(useTabsStore.getState().persistVersion).toBe(version + 1);
+    expect(leafOf(a).state.path).toBe("moved/a.md");
+    expect(leafOf(b).state.path).toBe("moved/nested/b.md");
+    expect(leafOf(c).state.path).toBe("other/c.md");
+    expect(leafOf(a).id).toBe(a);
+    expect(leafOf(b).id).toBe(b);
+    expect(getTestWorkspace().getChangeVersion()).toBeGreaterThan(version);
     expect(refreshTree).toHaveBeenCalledTimes(1);
   });
 
   it("rewrites history entries so back-navigation never targets a dead path", async () => {
     const id = openTab("docs/a.md");
-    useTabsStore.getState().navigateActiveTab({ path: "docs/b.md" });
+    const leaf = leafOf(id);
+    leaf.setViewState(
+      {
+        state: {
+          ...leaf.state,
+          path: "docs/b.md",
+          title: "b",
+          history: [
+            { path: "docs/a.md", title: "a", viewType: "markdown" },
+            { path: "docs/b.md", title: "b", viewType: "markdown" },
+          ],
+        },
+      },
+      { pushHistory: false },
+    );
 
     await repointPaths(
       async () => [{ from: "docs/a.md", to: "notes/a.md" }],
@@ -140,59 +159,91 @@ describe("repointPaths", () => {
     );
 
     const history =
-      useTabsStore.getState().tabs[id].history?.map((entry) => entry.path) ?? [];
+      (leafOf(id).state.history as Array<{ path: string }>)?.map(
+        (entry) => entry.path,
+      ) ?? [];
     expect(history).toContain("notes/a.md");
     expect(history).not.toContain("docs/a.md");
   });
 
   it("keeps a stable id so a recycled path opens a separate tab", async () => {
     const oldId = openTab("Untitled 4.md");
+    const oldLeaf = leafOf(oldId);
+    oldLeaf.setViewState(
+      {
+        state: {
+          ...oldLeaf.state,
+          history: [
+            {
+              path: "Untitled 4.md",
+              title: "Untitled 4",
+              viewType: "markdown",
+            },
+          ],
+        },
+      },
+      { pushHistory: false },
+    );
     await repointPaths(
       async () => [{ from: "Untitled 4.md", to: "new temp file.md" }],
       vi.fn().mockResolvedValue(undefined),
     );
 
     const newId = openTab("Untitled 4.md");
-    const tabs = useTabsStore.getState().tabs;
     expect(newId).not.toBe(oldId);
-    expect(tabs[newId].path).toBe("Untitled 4.md");
-    expect(tabs[oldId].path).toBe("new temp file.md");
-    expect(tabs[oldId].history?.at(-1)?.path).toBe("new temp file.md");
+    expect(leafOf(newId).state.path).toBe("Untitled 4.md");
+    expect(leafOf(oldId).state.path).toBe("new temp file.md");
+    expect(
+      (leafOf(oldId).state.history as Array<{ path: string }>).at(-1)?.path,
+    ).toBe("new temp file.md");
   });
 
   it("does not bump the version when no tab matches a move", async () => {
     const id = openTab("unrelated.md");
-    const version = useTabsStore.getState().persistVersion;
+    const version = getTestWorkspace().getChangeVersion();
 
     await repointPaths(
       async () => [{ from: "gone.md", to: "new.md" }],
       vi.fn().mockResolvedValue(undefined),
     );
 
-    expect(useTabsStore.getState().persistVersion).toBe(version);
-    expect(useTabsStore.getState().tabs[id].path).toBe("unrelated.md");
-  });
-
-  it("does not expose the raw tab path update on the store", () => {
-    expect("updateTabPaths" in useTabsStore.getState()).toBe(false);
+    expect(getTestWorkspace().getChangeVersion()).toBe(version);
+    expect(leafOf(id).state.path).toBe("unrelated.md");
   });
 
   it("repoints folder:// tabs and history entries when a folder is renamed or moved", async () => {
     openTab("keep.md");
     const id = openTab("folder://projects");
-    useTabsStore.getState().navigateActiveTab({ path: "folder://projects/sub" });
+    const leaf = leafOf(id);
+    leaf.setViewState(
+      {
+        state: {
+          ...leaf.state,
+          path: "folder://projects/sub",
+          title: "sub",
+          history: [
+            {
+              path: "folder://projects",
+              title: "projects",
+              viewType: "folder",
+            },
+            { path: "folder://projects/sub", title: "sub", viewType: "folder" },
+          ],
+        },
+      },
+      { pushHistory: false },
+    );
 
     await repointPaths(
       async () => [{ from: "projects", to: "archive/projects" }],
       vi.fn().mockResolvedValue(undefined),
     );
 
-    const tab = useTabsStore.getState().tabs[id];
-    expect(tab.path).toBe("folder://archive/projects/sub");
-    expect(tab.title).toBe("sub");
-    expect(tab.history?.map((entry) => entry.path)).toEqual([
-      "folder://archive/projects",
-      "folder://archive/projects/sub",
-    ]);
+    const updated = leafOf(id);
+    expect(updated.state.path).toBe("folder://archive/projects/sub");
+    expect(leafTitle(updated)).toBe("sub");
+    expect(
+      (updated.state.history as Array<{ path: string }>).map((e) => e.path),
+    ).toEqual(["folder://archive/projects", "folder://archive/projects/sub"]);
   });
 });

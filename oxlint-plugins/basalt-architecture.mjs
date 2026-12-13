@@ -819,54 +819,6 @@ const noAdhocLinkResolution = {
 };
 
 /**
- * no-window-chrome-in-panes
- *
- * Window-scoped chrome (dock toggles, caption gutters) must be rendered once by
- * the frame. Mounting it inside per-pane chrome multiplies it by the pane count:
- * a 2-pane split shipped two right-dock toggles and two caption gutters, both
- * driven by the same `docks.right.collapsed` boolean.
- *
- * A pane-level component therefore may not read dock state at all — the state
- * lives at the frame, and reading it here is what pulls the control in.
- */
-const PANE_CHROME_SUFFIXES = [
-  "/app-shell/PaneTopBar.tsx",
-  "/features/tabs/components/TabStrip.tsx",
-  "/features/tabs/components/PaneRenderer.tsx",
-  "/shared/LeafHeader.tsx",
-];
-
-const noWindowChromeInPanes = {
-  meta: { type: "problem" },
-  create(context) {
-    const file = toPosix(context.filename);
-    if (!PANE_CHROME_SUFFIXES.some((suffix) => file.endsWith(suffix)))
-      return {};
-    if (/\.(test|spec|bench)\.[cm]?[jt]sx?$/.test(file)) return {};
-
-    const report = (node, what) =>
-      context.report({
-        node,
-        message:
-          `Per-pane chrome must not read window chrome state (${what}). ` +
-          `Window-owned controls render once in the imperative Workspace frame ` +
-          `(rootSplit / leftSplit / rightSplit), never per pane (ADR-0139).`,
-      });
-
-    return {
-      MemberExpression(node) {
-        const name = node.property?.name;
-        if (name === "docks" || name === "dockSetCollapsed")
-          report(node, "." + name);
-      },
-      Identifier(node) {
-        if (node.name === "dockSetCollapsed") report(node, node.name);
-      },
-    };
-  },
-};
-
-/**
  * Rule: no-side-effects-in-barrels
  *
  * Importing a barrel (`index.ts`) or a route entry must not execute code.
@@ -1470,7 +1422,6 @@ const noDirectVaultReads = {
  */
 const LOCAL_CONTEXT_ALLOWLIST = [
   "/features/graph/store/graphLeafStore.ts",
-  "/features/tabs/lib/dockTabContext.ts",
   "/features/canvas/lib/CanvasContext.ts",
   "/features/settings/lib/communityPluginContext.ts",
 ];
@@ -1510,18 +1461,15 @@ const noAppContext = {
  * Exactly one host-event ingress: the `App` hub's event bus (`app.events` in
  * `shared/app/`, ADR-0139). A second raw `listen("vault:…")` gets its own
  * generation/revision handling, so vault switches and dropped batches diverge
- * between panes (ADR-107). The legacy `AppEventBridge` module stays exempt
- * until the cutover slice deletes it.
+ * between panes (ADR-107).
  */
-const LEGACY_VAULT_EVENT_INGRESS = "/shared/events/AppEventBridge.ts";
 
 const noRawVaultListeners = {
   meta: { type: "problem" },
   create(context) {
     const file = toPosix(context.filename);
     if (!isDataflowFile(file)) return {};
-    if (isAppHubFile(file) || file.endsWith(LEGACY_VAULT_EVENT_INGRESS))
-      return {};
+    if (isAppHubFile(file)) return {};
 
     return {
       CallExpression(node) {
@@ -1557,9 +1505,9 @@ const noRawVaultListeners = {
  * facts are pulled from the `App` hub rather than mirrored (ADR-0139).
  */
 const MIRROR_FIELD_OWNERS = new Map([
-  ["activeNote", ["/features/tabs/"]],
-  ["activeNoteBacklinks", ["/features/tabs/"]],
-  ["vaultPath", ["/features/tabs/"]],
+  ["activeNote", ["/shared/app/"]],
+  ["activeNoteBacklinks", ["/shared/app/"]],
+  ["vaultPath", ["/shared/app/"]],
   ["sortOrder", ["/features/settings/"]],
 ]);
 
@@ -1760,14 +1708,23 @@ const noBridgeTokenClasses = {
   create(context) {
     const file = context.filename;
     // Only check in packages/ui/src/components/ui/ (tests exempt)
-    if (!file.includes('/packages/ui/src/components/ui/')) return {};
+    if (!file.includes("/packages/ui/src/components/ui/")) return {};
     if (/\.test\.[cm]?[jt]sx?$/.test(file)) return {};
 
     const bannedTokenClasses = new Set([
-      'bg-primary', 'bg-muted', 'border-input', 'text-muted-foreground',
-      'bg-popover', 'ring-ring', 'border-ring', 'bg-background',
-      'text-foreground', 'bg-border', 'bg-destructive', 'bg-secondary',
-      'bg-white',
+      "bg-primary",
+      "bg-muted",
+      "border-input",
+      "text-muted-foreground",
+      "bg-popover",
+      "ring-ring",
+      "border-ring",
+      "bg-background",
+      "text-foreground",
+      "bg-border",
+      "bg-destructive",
+      "bg-secondary",
+      "bg-white",
     ]);
 
     // A utility may carry a variant prefix (hover:) and an opacity modifier (/50).
@@ -1775,16 +1732,16 @@ const noBridgeTokenClasses = {
       for (const raw of value.split(/\s+/)) {
         if (raw.length === 0) continue;
         const token = raw
-          .replace(/^.*:/, '')
-          .replace(/^!/, '')
-          .replace(/\/\d+$/, '');
+          .replace(/^.*:/, "")
+          .replace(/^!/, "")
+          .replace(/\/\d+$/, "");
         if (bannedTokenClasses.has(token)) return token;
       }
       return null;
     };
 
     const check = (node, value, where) => {
-      if (typeof value !== 'string') return;
+      if (typeof value !== "string") return;
       const token = bannedToken(value);
       if (token !== null) {
         context.report({
@@ -1796,10 +1753,10 @@ const noBridgeTokenClasses = {
 
     return {
       Literal(node) {
-        check(node, node.value, '');
+        check(node, node.value, "");
       },
       TemplateElement(node) {
-        check(node, node.value?.cooked, ' in template');
+        check(node, node.value?.cooked, " in template");
       },
     };
   },
@@ -1810,32 +1767,39 @@ const noBridgeTokenClasses = {
 // whose job is forwarding `pressed` to Button, so its own definition is exempt.
 function ariaPressedRootName(name) {
   if (!name) return null;
-  if (name.type === 'JSXIdentifier') return name.name;
-  if (name.type === 'JSXMemberExpression') return ariaPressedRootName(name.object);
+  if (name.type === "JSXIdentifier") return name.name;
+  if (name.type === "JSXMemberExpression")
+    return ariaPressedRootName(name.object);
   return null;
 }
 
 const noAriaPressedOnButton = {
   meta: { type: "problem" },
   create(context) {
-    const file = context.filename ?? '';
+    const file = context.filename ?? "";
     // The wrapper that implements the pressed pass-through; every other Button
     // site must use Toggle (or a reasoned inline disable).
-    const isPressedWrapper = file.endsWith('/components/toolbar-icon-button.tsx');
+    const isPressedWrapper = file.endsWith(
+      "/components/toolbar-icon-button.tsx",
+    );
 
     return {
       JSXElement(node) {
         if (isPressedWrapper) return;
-        if (ariaPressedRootName(node.openingElement?.name) !== 'Button') return;
+        if (ariaPressedRootName(node.openingElement?.name) !== "Button") return;
 
         const hasAriaPressed = node.openingElement.attributes?.some(
-          attr => attr.type === 'JSXAttribute' && (attr.name === 'aria-pressed' || attr.name?.name === 'aria-pressed')
+          (attr) =>
+            attr.type === "JSXAttribute" &&
+            (attr.name === "aria-pressed" ||
+              attr.name?.name === "aria-pressed"),
         );
 
         if (hasAriaPressed) {
           context.report({
             node: node.openingElement,
-            message: 'Button must not have aria-pressed. Use the Toggle adapter, or ToolbarIconButton with pressed, or an inline disable with a reason.',
+            message:
+              "Button must not have aria-pressed. Use the Toggle adapter, or ToolbarIconButton with pressed, or an inline disable with a reason.",
           });
         }
       },
@@ -1859,7 +1823,6 @@ export default {
     "no-adhoc-path-parsing": noAdhocPathParsing,
     "no-adhoc-font-size": noAdhocFontSize,
     "no-adhoc-link-resolution": noAdhocLinkResolution,
-    "no-window-chrome-in-panes": noWindowChromeInPanes,
     "no-side-effects-in-barrels": noSideEffectsInBarrels,
     "no-getstate-in-getter": noGetStateInGetter,
     "no-getstate-in-memo": noGetStateInMemo,

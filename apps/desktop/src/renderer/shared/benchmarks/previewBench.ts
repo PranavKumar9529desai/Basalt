@@ -1,13 +1,11 @@
-import {
-  benchTrace,
-  type SurfaceSpec,
-} from "@workspace/benchmarks";
+import { benchTrace, type SurfaceSpec } from "@workspace/benchmarks";
 import {
   resetAllPreviewCaches,
   setPreviewObserver,
   type PreviewTraceEvent,
 } from "@workspace/views";
-import { useTabsStore } from "../../features/tabs";
+import { getAppRuntime } from "../actions/appRuntimeRef";
+import { leafPath } from "../actions/workspaceLeaves";
 import { useSearchStore } from "../../features/search";
 import {
   buildPreviewFixture,
@@ -60,7 +58,9 @@ async function waitForPreviewsSettled(
 
 function findFolderScrollContainer(): HTMLElement | null {
   return (
-    document.querySelector<HTMLElement>('[role="grid"][aria-label="Folder contents"]') ??
+    document.querySelector<HTMLElement>(
+      '[role="grid"][aria-label="Folder contents"]',
+    ) ??
     document.querySelector<HTMLElement>("[data-folder-base-scroll]") ??
     document.querySelector<HTMLElement>("[data-bases-cards-scroll]") ??
     document.querySelector<HTMLElement>(".bases-cards-grid")
@@ -93,10 +93,10 @@ export const documentPreviewBenchSpec: SurfaceSpec<
       benchTrace.mark(`preview:${event.stage}`);
     });
 
-    useTabsStore.getState().openTab({
+    getAppRuntime()?.workspace.getLeaf({
       viewType: "base",
-      path: `folder://${fixture.folderPath}`,
-      title: fixture.tierId,
+      state: { path: `folder://${fixture.folderPath}`, title: fixture.tierId },
+      newTab: true,
     });
     await nextRaf();
 
@@ -131,22 +131,25 @@ export const documentPreviewBenchSpec: SurfaceSpec<
       kind: "interaction",
       budgetMs: 50,
       reset: async (ctx) => {
-        const tabsState = useTabsStore.getState();
+        const workspace = getAppRuntime()?.workspace;
         const folderUri = `folder://${ctx.fixture.folderPath}`;
-        const existing = Object.values(tabsState.tabs).find(
-          (t) => t.path === folderUri,
-        );
+        const existing = workspace
+          ?.getAllLeaves()
+          .find((leaf) => leafPath(leaf) === folderUri);
         if (existing) {
-          tabsState.closeTab(existing.id, { force: true });
+          workspace!.closeLeaf(existing);
           await nextRaf();
         }
         ctx.leaf?.resetSettledCount();
       },
       run: async (ctx) => {
-        useTabsStore.getState().openTab({
+        getAppRuntime()?.workspace.getLeaf({
           viewType: "base",
-          path: `folder://${ctx.fixture.folderPath}`,
-          title: ctx.fixture.tierId,
+          state: {
+            path: `folder://${ctx.fixture.folderPath}`,
+            title: ctx.fixture.tierId,
+          },
+          newTab: true,
         });
         await waitForPreviewsSettled(ctx.leaf, 1);
       },
@@ -162,7 +165,10 @@ export const documentPreviewBenchSpec: SurfaceSpec<
       run: async (ctx) => {
         const scroller = findFolderScrollContainer();
         if (scroller) {
-          const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+          const maxScroll = Math.max(
+            0,
+            scroller.scrollHeight - scroller.clientHeight,
+          );
           for (let step = 1; step <= 5; step += 1) {
             scroller.scrollTop = (maxScroll * step) / 5;
             await nextRaf();
@@ -181,7 +187,10 @@ export const documentPreviewBenchSpec: SurfaceSpec<
       run: async (ctx) => {
         const scroller = findFolderScrollContainer();
         if (scroller) {
-          const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+          const maxScroll = Math.max(
+            0,
+            scroller.scrollHeight - scroller.clientHeight,
+          );
           for (let step = 1; step <= 5; step += 1) {
             scroller.scrollTop = (maxScroll * step) / 5;
             await nextRaf();

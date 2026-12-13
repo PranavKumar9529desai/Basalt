@@ -31,7 +31,7 @@ import {
 } from "../features/vault";
 import { ObsidianImportPrompt } from "../features/onboarding";
 import { mergeSettings, useSetting } from "../features/settings";
-import { useRecentsStore } from "../features/tabs";
+import { useRecentsStore } from "../features/workspace";
 import { CommunityPluginProvider } from "../shared";
 import { clipboardService } from "../shared/services/clipboardService";
 import { openInSystem } from "../shared/actions/openEntry";
@@ -125,13 +125,10 @@ const PluginPromptDialog = lazy(() =>
   })),
 );
 const PluginNoticeContainer = lazy(() =>
-  import("../features/plugins/components/PluginNoticeContainer").then(
-    (m) => ({
-      default: m.PluginNoticeContainer,
-    }),
-  ),
+  import("../features/plugins/components/PluginNoticeContainer").then((m) => ({
+    default: m.PluginNoticeContainer,
+  })),
 );
-
 
 interface TaskModalProps {
   getActivePath: () => string | null;
@@ -180,7 +177,6 @@ export function Overlays({
   const hasPluginPrompt = usePluginsStore((s) => s.pendingPrompt !== null);
   const hasPluginNotices = usePluginsStore((s) => s.notices.length > 0);
 
-
   useEffect(() => {
     return subscribePasteAsPicker(() => {
       setHasPasteAs(
@@ -209,9 +205,7 @@ export function Overlays({
   const setDeleteConfirmOpen = useVaultExplorerStore(
     (s) => s.setDeleteConfirmOpen,
   );
-  const pendingDeletePaths = useVaultExplorerStore(
-    (s) => s.pendingDeletePaths,
-  );
+  const pendingDeletePaths = useVaultExplorerStore((s) => s.pendingDeletePaths);
   const pendingDeleteName = useVaultExplorerStore((s) => s.pendingDeleteName);
   const indexingSettled = useIndexingStore(
     (state) => !state.isIndexing || state.isComplete,

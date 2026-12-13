@@ -2,7 +2,6 @@
  * Agent snapshot seam for the lifted card menu: the trigger is labelled per
  * card and Delete is refused without approval and runs with it.
  */
-import { DndContext } from "@dnd-kit/core";
 import { render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -30,7 +29,7 @@ afterEach(() => {
 function Harness({ onDelete }: { onDelete: () => void }) {
   const [target, setTarget] = useState<CardMenuTarget | null>(null);
   return (
-    <DndContext>
+    <>
       <Card
         id="card-0"
         card={card}
@@ -52,7 +51,7 @@ function Harness({ onDelete }: { onDelete: () => void }) {
         onArchive={vi.fn()}
         onDelete={onDelete}
       />
-    </DndContext>
+    </>
   );
 }
 

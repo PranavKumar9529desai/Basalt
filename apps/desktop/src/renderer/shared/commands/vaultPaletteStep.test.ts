@@ -6,7 +6,10 @@ import {
   pickAndSetVault,
   switchVault,
 } from "./vaultPaletteStep";
-import { invalidateRouter } from "../services/routerInvalidator";
+import { setAppRuntime } from "../actions/appRuntimeRef";
+import { getTestWorkspace, resetTestWorkspace } from "./testUtils";
+
+const invalidateRouteMock = vi.fn(async () => {});
 const { hostCall, mockQueries } = vi.hoisted(() => {
   const hostCall = vi.fn<
     (endpoint: string, args?: unknown) => Promise<unknown>
@@ -38,13 +41,19 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   };
 });
 
-vi.mock("../services/routerInvalidator", () => ({
-  invalidateRouter: vi.fn(),
-}));
-
 describe("vaultPaletteStep", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    invalidateRouteMock.mockClear();
+    resetTestWorkspace();
+    setAppRuntime({
+      app: undefined as never,
+      workspace: getTestWorkspace(),
+      vaultPath: "/vault",
+      invalidateRoute: invalidateRouteMock,
+      flush: async () => "clean",
+      dispose: () => {},
+    });
   });
 
   describe("listVaultsSortedByRecents", () => {
@@ -77,7 +86,7 @@ describe("vaultPaletteStep", () => {
       expect(hostCall).toHaveBeenCalledWith("set_vault", {
         path: "/path/to/vault",
       });
-      expect(invalidateRouter).toHaveBeenCalledTimes(1);
+      expect(invalidateRouteMock).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -95,7 +104,7 @@ describe("vaultPaletteStep", () => {
       expect(hostCall).toHaveBeenCalledWith("set_vault", {
         path: "/chosen/vault",
       });
-      expect(invalidateRouter).toHaveBeenCalledTimes(1);
+      expect(invalidateRouteMock).toHaveBeenCalledTimes(1);
     });
 
     it("returns false if user cancels dialog", async () => {
@@ -105,7 +114,7 @@ describe("vaultPaletteStep", () => {
       });
       const ok = await pickAndSetVault();
       expect(ok).toBe(false);
-      expect(invalidateRouter).not.toHaveBeenCalled();
+      expect(invalidateRouteMock).not.toHaveBeenCalled();
     });
 
     it("surfaces a failed dialog instead of returning false", async () => {
@@ -122,7 +131,7 @@ describe("vaultPaletteStep", () => {
         name: "SendError",
         failure: { endpoint: "open_vault_dialog" },
       });
-      expect(invalidateRouter).not.toHaveBeenCalled();
+      expect(invalidateRouteMock).not.toHaveBeenCalled();
     });
   });
 

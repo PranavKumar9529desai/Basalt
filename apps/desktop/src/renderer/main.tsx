@@ -1,5 +1,4 @@
 import { expectSuccess, queries } from "@workspace/platform";
-import { getCurrentWindow } from "@workspace/platform";
 import {
   createHashHistory,
   createRouter,
@@ -16,7 +15,6 @@ import "@workspace/ui/styles/sash.css";
 import { startThemeSync } from "./shared/session/themeSync";
 import { AppearanceEffects } from "./features/settings";
 import { ttiMark } from "./app-shell/tti";
-import { appEventBridge } from "./shared/events";
 
 // TTI: first executable mark. Note: ES module imports hoist above this, so
 // bundle-eval cost before this line is not captured — acceptable; the
@@ -26,13 +24,6 @@ ttiMark("js_entry");
 // ready-to-show via showInactive, so dev HMR reloads here never request
 // activation from the compositor. A second launch focuses this window
 // instead of dying in the single-instance lock (Rust: core/single_instance.rs).
-const currentWindow = getCurrentWindow();
-
-void appEventBridge.init(null);
-appEventBridge.subscribe("app:focus", () => {
-  void currentWindow.show();
-  void currentWindow.setFocus();
-});
 
 // The visible "Loading Basalt…" splash covers everything before the first
 // React paint — including bundle fetch+eval, which this log quantifies
@@ -82,10 +73,7 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
 }
 
 import { routeTree } from "./routeTree.gen";
-import {
-  registerRouterInvalidator,
-  isInitialMountComplete,
-} from "./shared/services/routerInvalidator";
+import { isInitialMountComplete } from "./shared/actions/appRuntimeRef";
 
 // Packaged builds load the renderer from a `file://` URL, where the pathname is
 // `/…/app.asar/dist/renderer/index.html` and browser history can never match
@@ -96,7 +84,6 @@ const router = createRouter({
   routeTree,
   history: createHashHistory(),
 });
-registerRouterInvalidator(() => router.invalidate());
 
 let routerTransitionFn: ((fn: () => void) => void) | null = null;
 Object.defineProperty(router, "startTransition", {

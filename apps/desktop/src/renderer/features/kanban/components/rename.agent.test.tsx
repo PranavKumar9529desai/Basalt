@@ -4,7 +4,6 @@
  * exactly once with trimmed values; Escape cancels; blur and form
  * submit (human Enter) still commit.
  */
-import { DndContext } from "@dnd-kit/core";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAgent } from "@workspace/ui/components/ui/agent";
@@ -35,7 +34,11 @@ const laneModel: Lane = {
   entries: [],
 };
 
-async function agentRename(inputLabel: string, submitLabel: string, value: string) {
+async function agentRename(
+  inputLabel: string,
+  submitLabel: string,
+  value: string,
+) {
   const input = agent
     .snapshot()
     .find((item) => item.label === inputLabel && !item.offPage);
@@ -65,14 +68,12 @@ describe("kanban rename agent snapshot", () => {
   it("commits a card rename via agent setValue + press", async () => {
     const onRename = vi.fn();
     render(
-      <DndContext>
-        <Card
-          id="card-1"
-          card={cardModel}
-          onToggle={vi.fn()}
-          onRename={onRename}
-        />
-      </DndContext>,
+      <Card
+        id="card-1"
+        card={cardModel}
+        onToggle={vi.fn()}
+        onRename={onRename}
+      />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Old card" }));
     expectChromeLess(screen.getByLabelText('Rename card "Old card"'));
@@ -121,9 +122,7 @@ describe("kanban rename agent snapshot", () => {
     expect(input.className).toContain("focus-visible:ring-0");
     expect(input.className).not.toContain("focus-visible:ring-1");
     expect(input.className).not.toContain("focus-visible:ring-inset");
-    expect(input.className).not.toContain(
-      "ring-[var(--sat-accent-primary)]",
-    );
+    expect(input.className).not.toContain("ring-[var(--sat-accent-primary)]");
 
     await agentRename(
       'New card title in "To Do"',
@@ -139,14 +138,12 @@ describe("kanban rename agent snapshot", () => {
   it("Escape cancels a card rename and following blur does not commit", () => {
     const onRename = vi.fn();
     render(
-      <DndContext>
-        <Card
-          id="card-1"
-          card={cardModel}
-          onToggle={vi.fn()}
-          onRename={onRename}
-        />
-      </DndContext>,
+      <Card
+        id="card-1"
+        card={cardModel}
+        onToggle={vi.fn()}
+        onRename={onRename}
+      />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Old card" }));
     const input = screen.getByLabelText<HTMLInputElement>(
@@ -186,14 +183,12 @@ describe("kanban rename agent snapshot", () => {
   it("blur commits a card rename for humans", () => {
     const onRename = vi.fn();
     render(
-      <DndContext>
-        <Card
-          id="card-1"
-          card={cardModel}
-          onToggle={vi.fn()}
-          onRename={onRename}
-        />
-      </DndContext>,
+      <Card
+        id="card-1"
+        card={cardModel}
+        onToggle={vi.fn()}
+        onRename={onRename}
+      />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Old card" }));
     const input = screen.getByLabelText<HTMLInputElement>(

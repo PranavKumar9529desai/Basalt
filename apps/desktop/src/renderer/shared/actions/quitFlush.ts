@@ -1,9 +1,5 @@
 import { expectSuccess, hostCommands } from "@workspace/platform";
 import { editorControllerRegistry } from "../../features/editor";
-import {
-  flushWorkspaceSaveNow,
-  type FlushVerdict,
-} from "../services/workspacePersistence";
 import { workingCopyRegistry } from "@workspace/views";
 import { getAppRuntime } from "./appRuntimeRef";
 
@@ -11,7 +7,7 @@ import { getAppRuntime } from "./appRuntimeRef";
  * How long the quit handshake may take before the window closes anyway.
  *
  * The webview is the only owner of unsaved edits (up to the 2s autosave
- * debounce) and of the workspace snapshot (400ms debounce), so the first close
+ * debounce) and of the workspace snapshot (1000ms debounce), so the first close
  * request is intercepted by Rust and re-broadcast as `app://request-close`.
  * The ceiling is the caller's explicit acknowledgement of a hung save: a
  * failed verdict from a completed save keeps the window open.
@@ -26,34 +22,25 @@ const QUIT_FLUSH_TIMEOUT_MS = 1500;
  * is safe.
  */
 export async function flushBeforeQuit(): Promise<void> {
-  let verdict: FlushVerdict | undefined;
+  let failed = false;
   const runtime = getAppRuntime();
 
   try {
-    verdict = await Promise.race([
+    await Promise.race([
       (async () => {
         await Promise.all([
           editorControllerRegistry.flushAllDirty(),
           workingCopyRegistry.flushAllDirty(),
         ]);
+        // The imperative runtime owns the snapshot write (its flush is the
+        // immediate v4 commit).
         if (runtime) {
-          // The imperative runtime owns the snapshot write (its flush is the
-          // immediate v4 commit); the legacy flush would rewrite v3 over it.
           const outcome = await runtime.flush();
-          return (
-            outcome === "failed"
-              ? {
-                  status: "failed",
-                  revision: 0,
-                  reason: new Error("workspace flush failed"),
-                }
-              : { status: "durable", revision: 0 }
-          ) as FlushVerdict;
+          failed = outcome === "failed";
         }
-        return flushWorkspaceSaveNow({ immediate: true });
       })(),
-      new Promise<undefined>((resolve) =>
-        setTimeout(() => resolve(undefined), QUIT_FLUSH_TIMEOUT_MS),
+      new Promise<void>((resolve) =>
+        setTimeout(() => resolve(), QUIT_FLUSH_TIMEOUT_MS),
       ),
     ]);
   } catch (error) {
@@ -63,10 +50,9 @@ export async function flushBeforeQuit(): Promise<void> {
     return;
   }
 
-  if (verdict?.status === "failed") {
+  if (failed) {
     console.error(
       "[quit] workspace snapshot was not persisted; keeping the window open",
-      verdict.reason,
     );
     return;
   }

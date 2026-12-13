@@ -8,8 +8,8 @@
  * whatever the user is actually hovering.
  *
  * Every drop-target resolver must therefore skip shield elements, or the drop
- * silently resolves to nothing. Both the tab-drop path
- * (`features/tabs/lib/dnd/hitTest`) and the file-drop path
+ * silently resolves to nothing. Both the workspace tab-drop path
+ * (`features/workspace/dnd/hitTest`) and the file-drop path
  * (`shared/file-dnd/drop`) read targets through here so the two can never
  * disagree about what is under the cursor.
  */
@@ -35,8 +35,7 @@ export function elementsAtPoint(x: number, y: number): Element[] {
     if (!item) return false;
     const closest = (item as Element).closest;
     return (
-      typeof closest !== "function" ||
-      !closest.call(item, DRAG_SHIELD_SELECTOR)
+      typeof closest !== "function" || !closest.call(item, DRAG_SHIELD_SELECTOR)
     );
   });
 }

@@ -3,16 +3,9 @@
  * `tab_close`, `editor_state`.
  *
  * They read the live imperative workspace registered at boot (leaves across
- * main, left and right), falling back to the legacy tabs store before boot
- * or in tests. Editor state still resolves through the controller registry.
+ * main, left and right). Editor state still resolves through the controller
+ * registry.
  */
-import {
-  collectLeaves,
-  useTabsStore,
-  type LeafNode,
-  type TabModel,
-  type TabsState,
-} from "../../../features/tabs";
 import { editorControllerRegistry } from "../../../features/editor";
 import { getActiveNote } from "../../hooks/useActiveNote";
 import { openNote } from "../../actions/workspaceActions";
@@ -36,28 +29,6 @@ export interface TabRow {
   deferred: boolean;
   pinned: boolean;
   empty: boolean;
-}
-
-function tabsOf(state: TabsState, leaf: LeafNode): TabRow[] {
-  const activeTabId = leaf.tabGroup.activeTabId;
-  const rows: TabRow[] = [];
-  for (const tabId of leaf.tabGroup.tabIds) {
-    const tab = (state.tabs as Record<string, TabModel | undefined>)[tabId];
-    if (!tab) continue;
-    const runtime = state.tabRuntime[tabId];
-    rows.push({
-      id: tab.id,
-      path: tab.path,
-      title: tab.title,
-      viewType: tab.viewType,
-      dirty: runtime?.isDirty === true,
-      active: tabId === activeTabId,
-      deferred: runtime?.isDeferred === true,
-      pinned: tab.isPinned,
-      empty: tab.viewType === "empty",
-    });
-  }
-  return rows;
 }
 
 interface RuntimeTabRow extends TabRow {
@@ -113,48 +84,31 @@ function runtimePanes() {
 
 export function appState(): unknown {
   const runtime = runtimePanes();
-  if (runtime) {
-    const { workspace, panes } = runtime;
-    const openTabs = panes.reduce((sum, pane) => sum + pane.leaves.length, 0);
+  if (!runtime) {
     return {
-      activePaneId: workspace.activeLeaf
-        ? paneIdOfLeaf(workspace.activeLeaf)
-        : null,
-      panes: panes.length,
-      openTabs,
+      activePaneId: null,
+      panes: 0,
+      openTabs: 0,
       activeNote: getActiveNote(),
-      leaves: panes.map((pane) => {
-        const clamped = clampList(pane.leaves);
-        return {
-          paneId: pane.paneId,
-          side: pane.side,
-          activeTabId: pane.activeTabId,
-          tabCount: pane.leaves.length,
-          truncated: clamped.truncated,
-          tabs: clamped.items.map((row) => ({
-            path: row.path,
-            title: row.title,
-            dirty: row.dirty,
-            active: row.active,
-          })),
-        };
-      }),
+      leaves: [],
     };
   }
-  const state = useTabsStore.getState();
-  const leaves = collectLeaves(state.root);
+  const { workspace, panes } = runtime;
+  const openTabs = panes.reduce((sum, pane) => sum + pane.leaves.length, 0);
   return {
-    activePaneId: state.activePaneId,
-    panes: leaves.length,
-    openTabs: Object.keys(state.tabs).length,
+    activePaneId: workspace.activeLeaf
+      ? paneIdOfLeaf(workspace.activeLeaf)
+      : null,
+    panes: panes.length,
+    openTabs,
     activeNote: getActiveNote(),
-    leaves: leaves.map((leaf) => {
-      const rows = tabsOf(state, leaf);
-      const clamped = clampList(rows);
+    leaves: panes.map((pane) => {
+      const clamped = clampList(pane.leaves);
       return {
-        paneId: leaf.id,
-        activeTabId: leaf.tabGroup.activeTabId,
-        tabCount: rows.length,
+        paneId: pane.paneId,
+        side: pane.side,
+        activeTabId: pane.activeTabId,
+        tabCount: pane.leaves.length,
         truncated: clamped.truncated,
         tabs: clamped.items.map((row) => ({
           path: row.path,
@@ -169,16 +123,8 @@ export function appState(): unknown {
 
 export function listTabs(args: { limit?: number }): unknown {
   const runtime = runtimePanes();
-  if (runtime) {
-    const rows = runtime.panes.flatMap((pane) => pane.leaves);
-    return clampList(rows, args.limit);
-  }
-  const state = useTabsStore.getState();
-  const rows: Array<TabRow & { leafId: string }> = [];
-  for (const leaf of collectLeaves(state.root)) {
-    for (const row of tabsOf(state, leaf))
-      rows.push({ leafId: leaf.id, ...row });
-  }
+  if (!runtime) return clampList([], args.limit);
+  const rows = runtime.panes.flatMap((pane) => pane.leaves);
   return clampList(rows, args.limit);
 }
 
@@ -232,21 +178,6 @@ export function tabActivate(args: { path: string }): unknown {
         deferred: row.deferred,
       };
     }
-    throw new Error(
-      `tab_activate: no open tab for ${target}. Use list_tabs (or search) to pick a path, then open it.`,
-    );
-  }
-  const state = useTabsStore.getState();
-  for (const leaf of collectLeaves(state.root)) {
-    const row = tabsOf(state, leaf).find((tab) => tab.path === target);
-    if (!row) continue;
-    state.activateTab(row.id);
-    return {
-      path: row.path,
-      tabId: row.id,
-      paneId: leaf.id,
-      deferred: row.deferred,
-    };
   }
   throw new Error(
     `tab_activate: no open tab for ${target}. Use list_tabs (or search) to pick a path, then open it.`,
@@ -289,25 +220,6 @@ export function tabClose(args: { path: string; force?: boolean }): unknown {
       if (leaf) runtime.workspace.closeLeaf(leaf);
       return { path: row.path, tabId: row.id, closed: true };
     }
-    throw new Error(
-      `tab_close: no open tab for ${target}. Use list_tabs (or search) to pick a path.`,
-    );
-  }
-  const state = useTabsStore.getState();
-  for (const leaf of collectLeaves(state.root)) {
-    const row = tabsOf(state, leaf).find((tab) => tab.path === target);
-    if (!row) continue;
-    const force = args.force === true;
-    if (row.dirty && !force) {
-      return {
-        path: row.path,
-        tabId: row.id,
-        closed: false,
-        reason: "tab is dirty; pass force:true to discard the buffer",
-      };
-    }
-    state.closeTab(row.id, { force });
-    return { path: row.path, tabId: row.id, closed: true };
   }
   throw new Error(
     `tab_close: no open tab for ${target}. Use list_tabs (or search) to pick a path.`,
@@ -339,9 +251,7 @@ export function editorState(): unknown {
         )
       : 0,
     dirty: path ? editorControllerRegistry.isPathDirty(path) : false,
-    deferred: tab
-      ? useTabsStore.getState().tabRuntime[tab.id]?.isDeferred === true
-      : false,
+    deferred: false,
     viewType: tab?.viewType ?? null,
     hasEditor: Boolean(view),
   };

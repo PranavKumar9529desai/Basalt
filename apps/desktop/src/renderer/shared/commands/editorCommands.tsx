@@ -9,8 +9,8 @@
  * resolve the ACTIVE editor at execution time via shared/activeEditor.
  *
  * This module is imported for its side effects from `app-shell/` — the
- * composition root, never from a feature. It imports features/editor +
- * features/tabs through shared/activeEditor, so it lives in shared/.
+ * composition root, never from a feature. It imports features/editor
+ * through shared/activeEditor, so it lives in shared/.
  *
  * ADR-043 §3 seam: editor-scoped commands live here; the Format/Paragraph and
  * Insert tables live in sibling modules, rich-table commands in
@@ -50,7 +50,10 @@ import {
 } from "@workspace/editor/paste-extension";
 import { useRenameSignalStore } from "../../features/editor";
 import { getSetting, setSetting } from "../../features/settings";
-import { resolveActiveController, resolveActiveTab } from "../actions/activeEditor";
+import {
+  resolveActiveController,
+  resolveActiveTab,
+} from "../actions/activeEditor";
 import { clipboardService } from "../services/clipboardService";
 import {
   editorCommandDeclarations,
@@ -97,7 +100,8 @@ async function routePaste(format: boolean): Promise<void> {
   // so both must ride the synthetic event (it never awaits inside the DOM
   // handler; the Rust conversion happens after preventDefault).
   if (payload?.html) dt.setData("text/html", payload.html);
-  if (payload?.sourceUrl) dt.setData(SOURCE_URL_PASTE_MARKER, payload.sourceUrl);
+  if (payload?.sourceUrl)
+    dt.setData(SOURCE_URL_PASTE_MARKER, payload.sourceUrl);
   if (format) dt.setData(FORMAT_PASTE_MARKER, "1");
   if (image) {
     dt.items.add(

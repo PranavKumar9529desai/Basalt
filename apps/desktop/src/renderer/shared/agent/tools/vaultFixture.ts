@@ -9,7 +9,8 @@ import {
 } from "@workspace/utils";
 import { expectSuccess, queries, trashPaths } from "@workspace/platform";
 import { workingCopyRegistry } from "@workspace/views";
-import { useTabsStore } from "../../../features/tabs";
+import { getAppRuntime } from "../../actions/appRuntimeRef";
+import { leafPath } from "../../actions/workspaceLeaves";
 import { openNote, refreshTree } from "../../actions/workspaceActions";
 
 export const FIXTURE_DIR = "_agent_fixtures";
@@ -160,11 +161,13 @@ function resolveFixtureSpec(args: {
 }
 
 function closeTabsUnderFixture(matchPath: (path: string) => boolean): void {
-  const store = useTabsStore.getState();
-  for (const tab of Object.values(store.tabs)) {
-    if (matchPath(tab.path)) {
-      workingCopyRegistry.discardPath(tab.path);
-      store.closeTab(tab.id, { force: true });
+  const workspace = getAppRuntime()?.workspace;
+  if (!workspace) return;
+  for (const leaf of workspace.getAllLeaves()) {
+    const path = leafPath(leaf);
+    if (matchPath(path)) {
+      workingCopyRegistry.discardPath(path);
+      workspace.closeLeaf(leaf);
     }
   }
 }
@@ -243,9 +246,7 @@ export async function vaultFixture(args: {
         .map((row) => row.path)
     : [];
   const stalePrefix = joinPath(FIXTURE_DIR, spec.name);
-  closeTabsUnderFixture(
-    (path) => stale.includes(path) || path === stalePrefix,
-  );
+  closeTabsUnderFixture((path) => stale.includes(path) || path === stalePrefix);
   for (const path of stale) {
     workingCopyRegistry.discardPath(path);
   }

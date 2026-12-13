@@ -1,4 +1,4 @@
-import { DockRecentFiles } from "../../features/tabs";
+import { DockRecentFiles } from "./DockRecentFiles";
 import { openNote } from "../../shared/actions/workspaceActions";
 
 /**

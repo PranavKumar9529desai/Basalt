@@ -1,16 +1,8 @@
 import { create } from "zustand";
 import { keybindingService } from "@workspace/keybindings";
-import {
-  advanceGeneration,
-  expectSuccess,
-  queries,
-} from "@workspace/platform";
+import { advanceGeneration, expectSuccess, queries } from "@workspace/platform";
 import { editorControllerRegistry } from "../../features/editor";
-import {
-  flushWorkspaceSaveNow,
-  workspacePersistence,
-} from "../services/workspacePersistence";
-import { invalidateRouter } from "../services/routerInvalidator";
+import { getAppRuntime } from "../actions/appRuntimeRef";
 import { workingCopyRegistry } from "@workspace/views";
 
 export interface VaultSwitchState {
@@ -51,7 +43,9 @@ export const useVaultSwitchStore = create<VaultSwitchState>()((set) => ({
  */
 export async function switchVaultOrchestrated(
   targetPath: string,
-  invalidateFn: () => Promise<unknown> | void = invalidateRouter,
+  invalidateFn: () => Promise<unknown> | void = async () => {
+    await getAppRuntime()?.invalidateRoute?.();
+  },
 ): Promise<boolean> {
   const store = useVaultSwitchStore.getState();
   // Re-entrancy guard: two concurrent switches race two generation bumps and
@@ -72,8 +66,10 @@ export async function switchVaultOrchestrated(
       editorControllerRegistry.flushAllDirty(),
       workingCopyRegistry.flushAllDirty(),
     ]);
-    await flushWorkspaceSaveNow({ immediate: true });
-    workspacePersistence.pause();
+    // The imperative runtime owns the snapshot write (immediate v4 commit);
+    // its flush cancels the debounce so nothing trails into the old vault.
+    const runtime = getAppRuntime();
+    if (runtime) await runtime.flush();
 
     store.setStatus("Loading vault cache…");
     await queries.set_vault({ path: targetPath }).then(expectSuccess);
@@ -84,7 +80,6 @@ export async function switchVaultOrchestrated(
 
     return true;
   } catch (err) {
-    workspacePersistence.resume();
     console.error("[vaultSwitch] Failed to switch vault:", err);
     return false;
   } finally {

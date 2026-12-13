@@ -3,10 +3,15 @@ import { getPinnedCommands } from "@workspace/commands";
 import { viewStateRegistry } from "@workspace/views";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining frontmatter module only; the editor barrel would pull the full leaf graph into the boot runtime
 import { parseFrontmatterSync } from "../features/editor/lib/frontmatter-wasm";
-import { useRecentsStore } from "../features/tabs";
+import { useRecentsStore } from "../features/workspace";
 import { useTemplateRecentsStore } from "../features/templates";
 import { useVaultTreeStore } from "../features/vault";
 import { Workspace, type WorkspaceLeaf } from "../features/workspace";
+import {
+  installPickerServices,
+  installViewServices,
+  type ViewServices,
+} from "@workspace/views";
 // oxlint-disable basalt/no-deep-feature-imports -- the imperative workspace dnd/persistence modules have no barrel surface yet (features/workspace is read-only in this slice); import their defining modules directly
 import { DragController } from "../features/workspace/dnd";
 import {
@@ -32,8 +37,14 @@ import {
   type AppRuntimeFlushOutcome,
   type AppRuntimeLike,
 } from "../shared/actions/appRuntimeRef";
-import { workspacePersistence } from "../shared/services/workspacePersistence";
+import { flushBeforeQuit } from "../shared/actions/quitFlush";
+import { startEditorContextSync } from "../shared/actions/activeEditor";
+import { pruneLeavesMissingFromTree } from "../shared/actions/workspaceLeaves";
+import { trackClosedLeaves } from "../shared/actions/closedLeaves";
+import { registerVaultOwners } from "../shared/events";
+import { useIndexingStore } from "../features/vault";
 import { registerAppViews } from "./appViews";
+import { createViewServices, type ViewServicesBundle } from "./viewServices";
 import "./registrations";
 
 export interface AppRuntime extends AppRuntimeLike {
@@ -41,6 +52,7 @@ export interface AppRuntime extends AppRuntimeLike {
   readonly workspace: Workspace;
   readonly drag: DragController;
   readonly persistence: WorkspacePersistenceController;
+  readonly viewServices: ViewServices;
   hydrate(raw: unknown): string;
 }
 
@@ -48,6 +60,7 @@ export interface CreateAppRuntimeOptions {
   vaultPath?: string | null;
   transport?: CoreTransport;
   initialSettings?: Record<string, unknown>;
+  invalidateRoute?: () => Promise<void> | void;
 }
 
 function isPersistablePath(path: unknown): path is string {
@@ -88,6 +101,7 @@ export async function saveWorkspaceSnapshot(
   workspace: Workspace,
   snapshot: WorkspaceSnapshotV4,
   immediate: boolean,
+  extraFileViewStates: Array<{ path: string; state: string }> = [],
 ): Promise<void> {
   const merged = {
     ...toWorkspaceDbPayload(snapshot),
@@ -98,9 +112,12 @@ export async function saveWorkspaceSnapshot(
     recentFiles: [...useRecentsStore.getState().paths],
     recentTemplates: [...useTemplateRecentsStore.getState().recentTemplates],
   };
+  const harvested = harvestFileViewStates(workspace);
+  const byPath = new Map(harvested.map((row) => [row.path, row]));
+  for (const row of extraFileViewStates) byPath.set(row.path, row);
   await transport.query("save_workspace_state", {
     snapshot: merged,
-    file_view_states: harvestFileViewStates(workspace),
+    file_view_states: [...byPath.values()],
     immediate,
   });
 }
@@ -161,11 +178,27 @@ function pushRecent(leaf: WorkspaceLeaf | null): void {
 }
 
 /**
+ * Drop hydraulically restored leaves naming paths the boot tree does not
+ * have (notes deleted or moved while the app was closed). The tree seed is
+ * authoritative when present; an empty tree skips the prune entirely.
+ */
+function pruneRestoredLeaves(workspace: Workspace): void {
+  const nodes = useVaultTreeStore.getState().treeNodes;
+  if (nodes.length === 0) return;
+  const validPaths = new Set(
+    nodes.map((node) =>
+      node.kind === "folder" ? `folder://${node.path}` : node.path,
+    ),
+  );
+  validPaths.add("folder://");
+  pruneLeavesMissingFromTree(workspace, validPaths);
+}
+
+/**
  * Build the live runtime: headless `App` hub, imperative `Workspace`,
  * pointer `DragController`, and the debounced v4 persistence controller.
- * Creating a runtime disposes the previously registered one (vault switch),
- * pauses the legacy store persistence so the two writers cannot race, and
- * registers the runtime for command/agent-tool readers.
+ * Creating a runtime disposes the previously registered one (vault switch)
+ * and registers the runtime for command/agent-tool readers.
  */
 export function createAppRuntime(
   options: CreateAppRuntimeOptions = {},
@@ -182,6 +215,7 @@ export function createAppRuntime(
   });
 
   let workspaceRef: Workspace | null = null;
+  let viewServicesRef: ViewServicesBundle | null = null;
   const persistence = new WorkspacePersistenceController({
     capture: () => {
       if (!workspaceRef)
@@ -190,7 +224,13 @@ export function createAppRuntime(
     },
     write: async (snapshot, { immediate }) => {
       if (!workspaceRef) return;
-      await saveWorkspaceSnapshot(transport, workspaceRef, snapshot, immediate);
+      await saveWorkspaceSnapshot(
+        transport,
+        workspaceRef,
+        snapshot,
+        immediate,
+        viewServicesRef?.drainFileViewStates() ?? [],
+      );
     },
   });
 
@@ -203,13 +243,30 @@ export function createAppRuntime(
 
   registerAppViews(app);
   const drag = new DragController(workspace);
+  trackClosedLeaves(workspace);
 
-  // The legacy persistence service keeps owning recents/file-view-state
-  // harvesting hooks installed by the session runtime; pausing it stops its
-  // v3 snapshot writes from racing the v4 controller.
-  workspacePersistence.pause();
+  const viewServices = createViewServices({
+    app,
+    workspace,
+    vaultPath: options.vaultPath ?? null,
+  });
+  viewServicesRef = viewServices;
+  installViewServices(viewServices.services);
+  installPickerServices(viewServices.pickerServices);
+
+  // Vault-change owners (tree/tags/backlinks/outgoing/assets/indexing/graph
+  // mirror stores) ride the hub ingress events until their Phase-2 deletion.
+  const unregisterVaultOwners = registerVaultOwners(app.events);
+  const unregisterIndexingProgress = app.events.on(
+    "vault:indexing-progress",
+    (payload) => useIndexingStore.getState().setProgress(payload),
+  );
+  const closeListen = transport.listen<void>("app://request-close", () => {
+    void flushBeforeQuit();
+  });
 
   let disposed = false;
+  let stopEditorContextSync: (() => void) | null = null;
   const flushOnPageExit = () => {
     void persistence.flush();
   };
@@ -219,7 +276,9 @@ export function createAppRuntime(
     workspace,
     drag,
     persistence,
+    viewServices: viewServices.services,
     vaultPath: options.vaultPath ?? null,
+    invalidateRoute: options.invalidateRoute,
     hydrate(raw: unknown): string {
       const result = hydrateWorkspaceSnapshot(raw, {
         vaultPath: options.vaultPath ?? undefined,
@@ -228,6 +287,7 @@ export function createAppRuntime(
       // (which opens the persistence gate) — boot cannot overwrite the
       // persisted row with the empty default tree.
       workspace.hydrate(normalizeSnapshotDimensions(result.snapshot));
+      pruneRestoredLeaves(workspace);
       pushRecent(workspace.activeLeaf);
       return result.source;
     },
@@ -241,11 +301,14 @@ export function createAppRuntime(
         window.removeEventListener("beforeunload", flushOnPageExit);
         window.removeEventListener("pagehide", flushOnPageExit);
       }
+      unregisterVaultOwners();
+      unregisterIndexingProgress();
+      void closeListen.then((off) => off()).catch(() => {});
+      stopEditorContextSync?.();
       drag.dispose();
       workspace.dispose();
       persistence.dispose();
       app.dispose();
-      workspacePersistence.resume();
       clearAppRuntime(runtime);
       if (typeof window !== "undefined") {
         const host = window as unknown as Record<string, unknown>;
@@ -261,6 +324,7 @@ export function createAppRuntime(
   }
 
   setAppRuntime(runtime);
+  stopEditorContextSync = startEditorContextSync();
   return runtime;
 }
 

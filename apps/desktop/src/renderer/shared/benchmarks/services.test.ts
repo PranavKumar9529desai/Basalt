@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { PaneId } from "../../features/tabs";
+import {
+  getTestWorkspace,
+  openTabForTest,
+  resetTestWorkspace,
+} from "../commands/testUtils";
+import { leafPath, tabsOfLeaf } from "../actions/workspaceLeaves";
 const { hostCall, mockQueries } = vi.hoisted(() => {
   const hostCall = vi.fn<
     (endpoint: string, args?: unknown) => Promise<unknown>
@@ -151,38 +156,54 @@ describe("benchServices.writeReport", () => {
 
 describe("bench pane isolation", () => {
   it("opens fixtures beside an empty anchor, never cloning or reopening a user tab", async () => {
-    const { useTabsStore } = await import("../../features/tabs");
     const { benchServices, disposeBenchPane } = await import("./services");
-    useTabsStore.getState().reset();
-    const userTab = useTabsStore.getState().openTab({
+    resetTestWorkspace();
+    const userTab = openTabForTest({
       path: "projects/Real.md",
       title: "Real",
       viewType: "markdown",
     });
-    const userBefore = useTabsStore.getState().tabs[userTab];
+    const userLeaf = getTestWorkspace().getLeafById(userTab)!;
+    const userBefore = {
+      id: userLeaf.id,
+      path: leafPath(userLeaf),
+      viewType: userLeaf.viewType,
+    };
 
     try {
       const path = await benchServices.openFixtureTab(
         "bench-scratch.md",
         "# Editor Benchmark\n",
       );
-      let state = useTabsStore.getState();
-      const fixture = Object.values(state.tabs).find((t) => t.path === path);
+      const workspace = getTestWorkspace();
+      const fixture = workspace
+        .getAllLeaves()
+        .find((leaf) => leafPath(leaf) === path);
       expect(fixture).toBeDefined();
       expect(fixture?.id).not.toBe(userTab);
       expect(
-        Object.values(state.tabs).filter((t) => t.path === "projects/Real.md"),
+        workspace
+          .getAllLeaves()
+          .filter((leaf) => leafPath(leaf) === "projects/Real.md"),
       ).toHaveLength(1);
       expect(
-        Object.values(state.tabs).some((t) => t.viewType === "empty"),
+        workspace.getAllLeaves().some((leaf) => leaf.viewType === "empty"),
       ).toBe(true);
 
       const fixtureId = fixture?.id;
       if (fixtureId) await benchServices.closeTab(fixtureId);
-      state = useTabsStore.getState();
-      expect(state.tabs[userTab]).toEqual(userBefore);
+      const after = workspace.getLeafById(userTab);
       expect(
-        Object.values(state.tabs).filter((t) => t.path === "projects/Real.md"),
+        after && {
+          id: after.id,
+          path: leafPath(after),
+          viewType: after.viewType,
+        },
+      ).toEqual(userBefore);
+      expect(
+        workspace
+          .getAllLeaves()
+          .filter((leaf) => leafPath(leaf) === "projects/Real.md"),
       ).toHaveLength(1);
     } finally {
       disposeBenchPane();
@@ -190,10 +211,11 @@ describe("bench pane isolation", () => {
   });
 
   it("recovers when the restored active pane id is stale", async () => {
-    const { useTabsStore } = await import("../../features/tabs");
     const { benchServices, disposeBenchPane } = await import("./services");
-    useTabsStore.getState().reset();
-    useTabsStore.setState({ activePaneId: "pane-missing" as PaneId });
+    resetTestWorkspace();
+    // No active leaf (stale restored focus): the bench pane anchors on
+    // the first real leaf instead of failing the whole suite.
+    getTestWorkspace().setActiveLeaf(null);
 
     try {
       const path = await benchServices.openFixtureTab(
@@ -201,16 +223,21 @@ describe("bench pane isolation", () => {
         "# Stale pane\n",
       );
       expect(path).toContain("bench-stale-pane");
-      expect(useTabsStore.getState().root.type).toBe("split");
+      expect(
+        new Set(
+          getTestWorkspace()
+            .getAllLeaves()
+            .map((leaf) => tabsOfLeaf(leaf)?.id),
+        ).size,
+      ).toBe(2);
     } finally {
       disposeBenchPane();
     }
   });
 
   it("discards working copies when closing a stored benchmark tab", async () => {
-    const { useTabsStore } = await import("../../features/tabs");
     const { benchServices, disposeBenchPane } = await import("./services");
-    useTabsStore.getState().reset();
+    resetTestWorkspace();
 
     try {
       const tabId = await benchServices.openStored(
@@ -230,9 +257,8 @@ describe("bench pane isolation", () => {
   });
 
   it("discards dirty fixture working copies before closing the tab or deleting the file", async () => {
-    const { useTabsStore } = await import("../../features/tabs");
     const { benchServices, disposeBenchPane } = await import("./services");
-    useTabsStore.getState().reset();
+    resetTestWorkspace();
 
     try {
       const path = await benchServices.openFixtureTab(
