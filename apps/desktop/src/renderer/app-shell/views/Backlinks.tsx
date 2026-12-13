@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { BacklinksView as BacklinksList } from "../../features/vault";
 import {
   useBacklinkPanel,
+  type PanelAppLike,
   type PanelLeafLike,
 } from "../../shared/hooks/useBacklinkPanel";
 import { openNote } from "../../shared/actions/workspaceActions";
@@ -9,12 +10,16 @@ import { openNote } from "../../shared/actions/workspaceActions";
 /**
  * Backlinks view — the right dock's registered view (ADR-011).
  *
- * Shell glue only: all orchestration (dock visibility gating, pin freeze,
- * linked/unlinked queries) lives in `shared/useBacklinkPanel`, so this file
- * never touches the tabs or vault features directly.
+ * Shell glue only: all orchestration (visibility-gated pull from the App
+ * hub, pin freeze, linked/unlinked queries) lives in
+ * `shared/useBacklinkPanel`, so this file never touches the tabs or vault
+ * features directly.
  */
-export function BacklinksView({ leaf }: { leaf?: PanelLeafLike | null } = {}) {
-  const panel = useBacklinkPanel(leaf);
+export function BacklinksView({
+  leaf,
+  app,
+}: { leaf?: PanelLeafLike | null; app?: PanelAppLike | null } = {}) {
+  const panel = useBacklinkPanel(leaf, app);
   const handleOpenNote = useCallback(
     (path: string, line?: number) =>
       line === undefined ? openNote(path) : openNote(path, line),

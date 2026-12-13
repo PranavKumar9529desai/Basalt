@@ -1361,8 +1361,8 @@ const DERIVED_READS = new Map([
     ],
   ],
   ["get_graph", ["/features/graph/hooks/use-graph-engine/loader.ts"]],
-  ["get_tag_counts", ["/features/tags/vaultTagsStore.ts"]],
-  ["get_backlinks", ["/features/backlinks/store.ts"]],
+  ["get_tag_counts", ["/shared/app/MetadataClient.ts"]],
+  ["get_backlinks", ["/shared/app/MetadataClient.ts"]],
   [
     "get_assets",
     [

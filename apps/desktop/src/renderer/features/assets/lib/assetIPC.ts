@@ -6,7 +6,8 @@ import type {
   ReorganizeResult,
 } from "../types";
 
-function toAssetInfo(raw: {
+/** Map one `get_assets`/`get_asset_audit` wire row to `AssetInfo`. */
+export function toAssetInfo(raw: {
   path: string;
   file_name: string;
   file_type: string;

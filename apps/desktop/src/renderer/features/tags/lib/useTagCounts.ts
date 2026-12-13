@@ -1,0 +1,170 @@
+import { RunOnceScheduler } from "@workspace/utils";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { TagCountsAppLike, TagCountsLeafLike, TagEntry } from "../types";
+import { useVisibleLeaf } from "./useVisibleLeaf";
+
+const RELOAD_DEBOUNCE_MS = 100;
+
+interface TagCountRow {
+  tag: string;
+  count: number | string;
+  recursive: number | string;
+}
+
+export interface TagCountsResult {
+  counts: TagEntry[] | null;
+  loading: boolean;
+  /** The displayed counts predate a change batch and no pull has run yet. */
+  stale: boolean;
+  error: string | null;
+  /** Bumps on every successful pull; dependent reads key off it. */
+  revision: number;
+  visible: boolean;
+  /** Force a pull now (no-op while hidden: the reveal pulls instead). */
+  refresh: () => void;
+}
+
+/**
+ * Pull-on-visible-view for `get_tag_counts` (ADR-0139): pulls through
+ * `app.metadata` on mount while visible and on targeted `app.events`
+ * invalidations (link-refresh/truncated batches, generation changes,
+ * reset, revalidated, indexing-complete). While the leaf is hidden those
+ * events only set `stale` — zero fetches — and the reveal performs a
+ * single pull. Event-triggered pulls debounce 100 ms like the deleted
+ * mirror store; mount/reveal pulls run immediately.
+ */
+export function useTagCounts(
+  app: TagCountsAppLike | null | undefined,
+  leaf?: TagCountsLeafLike | null,
+): TagCountsResult {
+  const visible = useVisibleLeaf(leaf);
+  const [counts, setCounts] = useState<TagEntry[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [stale, setStale] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
+
+  const appRef = useRef(app);
+  appRef.current = app;
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  const staleRef = useRef(false);
+  const inFlightRef = useRef(false);
+  const pendingRef = useRef(false);
+  const generationRef = useRef<number | null>(null);
+  const epochRef = useRef(0);
+
+  const pullRef = useRef<() => void>(() => {});
+  const pull = useCallback((): void => {
+    const currentApp = appRef.current;
+    if (!currentApp || !visibleRef.current) return;
+    if (inFlightRef.current) {
+      pendingRef.current = true;
+      return;
+    }
+    const epoch = epochRef.current;
+    inFlightRef.current = true;
+    setLoading(true);
+    currentApp.metadata
+      .getTagCounts<TagCountRow[]>()
+      .then((rows) => {
+        if (epoch !== epochRef.current) return;
+        setCounts(
+          rows.map((row) => ({
+            tag: row.tag,
+            count: Number(row.count),
+            recursive: Number(row.recursive),
+          })),
+        );
+        setError(null);
+        staleRef.current = pendingRef.current;
+        setStale(pendingRef.current);
+        setRevision((n) => n + 1);
+      })
+      .catch((pullError: unknown) => {
+        console.error("[tags] get_tag_counts failed:", pullError);
+        if (epoch === epochRef.current) setError("Could not load tags.");
+      })
+      .finally(() => {
+        inFlightRef.current = false;
+        setLoading(false);
+        if (pendingRef.current && epoch === epochRef.current) {
+          pendingRef.current = false;
+          pullRef.current();
+        }
+      });
+  }, []);
+
+  useEffect(() => {
+    pullRef.current = pull;
+  }, [pull]);
+
+  const schedulerRef = useRef<RunOnceScheduler | null>(null);
+  if (!schedulerRef.current) {
+    schedulerRef.current = new RunOnceScheduler(pull, RELOAD_DEBOUNCE_MS);
+  }
+
+  // Invalidation subscription. Hidden: stale flag only, zero fetches.
+  useEffect(() => {
+    if (!app) return;
+    const markStale = (hard: boolean) => {
+      if (hard) {
+        epochRef.current += 1;
+        inFlightRef.current = false;
+        pendingRef.current = false;
+        setCounts(null);
+      }
+      staleRef.current = true;
+      setStale(true);
+      if (visibleRef.current) schedulerRef.current?.schedule();
+    };
+    const offs = [
+      app.events.on("vault:changed", (batch) => {
+        const generationChanged =
+          generationRef.current !== null &&
+          batch.generation !== generationRef.current;
+        generationRef.current = batch.generation;
+        if (generationChanged) markStale(true);
+        else if (batch.truncated || batch.needsLinkRefresh) markStale(false);
+      }),
+      app.events.on("vault:reset", () => {
+        generationRef.current = null;
+        markStale(true);
+      }),
+      app.events.on("vault:revalidated", () => markStale(false)),
+      app.events.on("vault:indexing-complete", () => markStale(false)),
+    ];
+    return () => {
+      for (const off of offs) off();
+    };
+  }, [app]);
+
+  // Cancel any debounced pull on unmount.
+  useEffect(() => () => schedulerRef.current?.cancel(), []);
+
+  // Mount / reveal pull: exactly one read when becoming visible stale (or
+  // not yet loaded); a fresh view while visible does not refetch per render.
+  const loadedRef = useRef(false);
+  useEffect(() => {
+    if (!visible || !app) return;
+    if (!loadedRef.current || staleRef.current) {
+      loadedRef.current = true;
+      staleRef.current = false;
+      setStale(false);
+      pull();
+    }
+  }, [visible, app, pull]);
+
+  const refresh = useCallback(() => {
+    if (!visibleRef.current) {
+      staleRef.current = true;
+      setStale(true);
+      return;
+    }
+    staleRef.current = false;
+    setStale(false);
+    pull();
+  }, [pull]);
+
+  return { counts, loading, stale, error, revision, visible, refresh };
+}

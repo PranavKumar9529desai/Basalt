@@ -1,38 +1,55 @@
 /**
- * `useBacklinkPanel` — pin selection-freeze (ADR-043 §3) and visibility gating.
+ * `useBacklinkPanel` — pin selection-freeze (ADR-043 §3), visibility gating,
+ * and pull-on-visible-view invalidation (ADR-0139).
  *
- * The panel stops following the active note while its dock tab is pinned and
- * resumes live tracking after unpinning. It also must never ensure backlinks
- * while the hosting dock is collapsed or another tab owns the group.
+ * Rows pull from the injected structural `app.metadata`; while the hosting
+ * leaf is hidden, vault invalidations perform zero pulls and the reveal
+ * performs exactly one.
  */
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BacklinkEntry } from "../../features/vault";
 
-const { activeNoteRef, backlinksState, ensureMock, useBacklinkMentionsMock } =
-  vi.hoisted(() => ({
-    activeNoteRef: { current: null as { path: string; name: string } | null },
-    backlinksState: { byPath: {} as Record<string, BacklinkEntry[]> },
-    ensureMock: vi.fn().mockResolvedValue(undefined),
-    useBacklinkMentionsMock: vi.fn(),
-  }));
-
-vi.mock("../stores/backlinksStore", () => ({
-  useBacklinksStore: (
-    selector: (state: {
-      byPath: Record<string, BacklinkEntry[]>;
-      pending: Record<string, boolean>;
-      failed: Record<string, boolean>;
-      ensure: typeof ensureMock;
-    }) => unknown,
-  ) =>
-    selector({
-      byPath: backlinksState.byPath,
-      pending: {},
-      failed: {},
-      ensure: ensureMock,
-    }),
+const {
+  activeNoteRef,
+  backlinksByPath,
+  getBacklinksMock,
+  useBacklinkMentionsMock,
+  eventHandlers,
+} = vi.hoisted(() => ({
+  activeNoteRef: { current: null as { path: string; name: string } | null },
+  backlinksByPath: { current: {} as Record<string, BacklinkEntry[]> },
+  getBacklinksMock: vi.fn(
+    async (path: string): Promise<BacklinkEntry[]> =>
+      backlinksByPath.current[path] ?? [],
+  ),
+  useBacklinkMentionsMock: vi.fn(),
+  eventHandlers: new Map<string, Set<(payload: never) => void>>(),
 }));
+
+const fakeEvents = {
+  on(topic: string, listener: (payload: never) => void) {
+    let set = eventHandlers.get(topic);
+    if (!set) {
+      set = new Set();
+      eventHandlers.set(topic, set);
+    }
+    set.add(listener);
+    return () => {
+      set.delete(listener);
+    };
+  },
+  emit(topic: string, payload: unknown) {
+    for (const handler of eventHandlers.get(topic) ?? []) {
+      handler(payload as never);
+    }
+  },
+};
+
+const fakeApp = {
+  metadata: { getBacklinks: getBacklinksMock },
+  events: fakeEvents,
+};
 
 vi.mock("../actions/workspaceActions", () => ({
   openNote: vi.fn(),
@@ -64,15 +81,16 @@ function setNote(note: string | null) {
 }
 
 function setBacklinks(byPath: Record<string, BacklinkEntry[]>) {
-  backlinksState.byPath = byPath;
+  backlinksByPath.current = byPath;
 }
 
 describe("useBacklinkPanel", () => {
   beforeEach(() => {
     fakeLeaf.pinned = false;
     fakeLeaf.visible = true;
-    backlinksState.byPath = {};
-    ensureMock.mockClear();
+    backlinksByPath.current = {};
+    eventHandlers.clear();
+    getBacklinksMock.mockClear();
     useBacklinkMentionsMock.mockReturnValue({
       unlinkedMentions: [],
       onLinkMention: vi.fn().mockResolvedValue(false),
@@ -86,7 +104,9 @@ describe("useBacklinkPanel", () => {
   it("tracks the active note live while unpinned", async () => {
     setNote("A.md");
     setBacklinks({ "A.md": entries(["a1"]) });
-    const { result, rerender } = renderHook(() => useBacklinkPanel(fakeLeaf));
+    const { result, rerender } = renderHook(() =>
+      useBacklinkPanel(fakeLeaf, fakeApp as never),
+    );
     await waitFor(() =>
       expect(result.current.backlinks).toEqual(entries(["a1"])),
     );
@@ -102,7 +122,9 @@ describe("useBacklinkPanel", () => {
   it("freezes on the note active at pin time and stops following", async () => {
     setNote("B.md");
     setBacklinks({ "B.md": entries(["b1"]) });
-    const { result, rerender } = renderHook(() => useBacklinkPanel(fakeLeaf));
+    const { result, rerender } = renderHook(() =>
+      useBacklinkPanel(fakeLeaf, fakeApp as never),
+    );
     await waitFor(() =>
       expect(result.current.backlinks).toEqual(entries(["b1"])),
     );
@@ -125,7 +147,9 @@ describe("useBacklinkPanel", () => {
     setNote("A.md");
     setBacklinks({ "A.md": entries(["a1"]) });
     fakeLeaf.pinned = true;
-    const { result, rerender } = renderHook(() => useBacklinkPanel(fakeLeaf));
+    const { result, rerender } = renderHook(() =>
+      useBacklinkPanel(fakeLeaf, fakeApp as never),
+    );
     await waitFor(() =>
       expect(result.current.backlinks).toEqual(entries(["a1"])),
     );
@@ -139,21 +163,58 @@ describe("useBacklinkPanel", () => {
     );
   });
 
-  it("does not ensure backlinks while the dock is collapsed", async () => {
+  it("does not pull backlinks while the dock is collapsed", async () => {
     fakeLeaf.visible = false;
     setNote("A.md");
-    const { rerender } = renderHook(() => useBacklinkPanel(fakeLeaf));
-    expect(ensureMock).not.toHaveBeenCalled();
+    setBacklinks({ "A.md": entries(["a1"]) });
+    const { rerender } = renderHook(() =>
+      useBacklinkPanel(fakeLeaf, fakeApp as never),
+    );
+    expect(getBacklinksMock).not.toHaveBeenCalled();
 
     fakeLeaf.visible = true;
     rerender();
-    await waitFor(() => expect(ensureMock).toHaveBeenCalledWith("A.md"));
+    await waitFor(() => expect(getBacklinksMock).toHaveBeenCalledWith("A.md"));
+  });
+
+  it("performs zero pulls for invalidations while hidden, one on reveal", async () => {
+    setNote("A.md");
+    setBacklinks({ "A.md": entries(["a1"]) });
+    const { result, rerender } = renderHook(() =>
+      useBacklinkPanel(fakeLeaf, fakeApp as never),
+    );
+    await waitFor(() =>
+      expect(result.current.backlinks).toEqual(entries(["a1"])),
+    );
+    const pullsBeforeHide = getBacklinksMock.mock.calls.length;
+
+    fakeLeaf.visible = false;
+    rerender();
+    act(() => {
+      fakeEvents.emit("vault:changed", {
+        generation: 1,
+        truncated: true,
+        needsLinkRefresh: true,
+      });
+      fakeEvents.emit("vault:indexing-complete", { total: 1, duration_ms: 1 });
+    });
+    expect(getBacklinksMock.mock.calls.length).toBe(pullsBeforeHide);
+
+    setBacklinks({ "A.md": entries(["a2"]) });
+    fakeLeaf.visible = true;
+    rerender();
+    await waitFor(() =>
+      expect(result.current.backlinks).toEqual(entries(["a2"])),
+    );
+    expect(getBacklinksMock.mock.calls.length).toBe(pullsBeforeHide + 1);
   });
 
   it("starts with unlinked mentions collapsed (lazy accordion)", () => {
     setNote("A.md");
     setBacklinks({ "A.md": entries(["a1"]) });
-    const { result } = renderHook(() => useBacklinkPanel(fakeLeaf));
+    const { result } = renderHook(() =>
+      useBacklinkPanel(fakeLeaf, fakeApp as never),
+    );
     expect(result.current.unlinkedExpanded).toBe(false);
     expect(useBacklinkMentionsMock).toHaveBeenCalledWith(
       expect.objectContaining({ enabled: false }),

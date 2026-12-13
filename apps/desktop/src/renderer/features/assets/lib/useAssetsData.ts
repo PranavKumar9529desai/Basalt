@@ -1,0 +1,133 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { AssetInfo, AssetsAppLike, AssetsLeafLike, AuditReport } from "../types";
+import { fetchAssetAudit, fetchAssets, toAssetInfo } from "./assetIPC";
+import { useVisibleLeaf } from "./useVisibleLeaf";
+
+export interface AssetsDataResult {
+  assets: AssetInfo[];
+  auditReport: AuditReport | null;
+  loading: boolean;
+  visible: boolean;
+  /** Force a pull now (no-op while hidden: the reveal pulls instead). */
+  refresh: () => void;
+}
+
+type AssetRows = Parameters<typeof toAssetInfo>[0][];
+
+/**
+ * Pull-on-visible-view for the assets list + audit (ADR-0139): rows pull
+ * through `app.metadata.getAssets` (wire rows mapped by the feature); the
+ * audit rides the feature's own IPC owner until the hub grows a method.
+ * Vault invalidations while hidden only mark the data stale — zero
+ * fetches — and the reveal performs a single pull. Without an `app` the
+ * pull falls back to the feature IPC fetchers (picker/tests).
+ */
+export function useAssetsData(
+  app: AssetsAppLike | null | undefined,
+  leaf?: AssetsLeafLike | null,
+): AssetsDataResult {
+  const visible = useVisibleLeaf(leaf);
+  const [assets, setAssets] = useState<AssetInfo[]>([]);
+  const [auditReport, setAuditReport] = useState<AuditReport | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const appRef = useRef(app);
+  appRef.current = app;
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  const staleRef = useRef(true);
+  const inFlightRef = useRef(false);
+  const pendingRef = useRef(false);
+  const epochRef = useRef(0);
+
+  const pullRef = useRef<() => void>(() => {});
+  const pull = useCallback((): void => {
+    if (!visibleRef.current) {
+      staleRef.current = true;
+      return;
+    }
+    if (inFlightRef.current) {
+      pendingRef.current = true;
+      return;
+    }
+    const epoch = epochRef.current;
+    inFlightRef.current = true;
+    setLoading(true);
+    const currentApp = appRef.current;
+    const assetsPull: Promise<AssetInfo[]> = currentApp
+      ? currentApp.metadata
+          .getAssets<AssetRows>()
+          .then((rows) => rows.map(toAssetInfo))
+      : fetchAssets();
+    Promise.all([assetsPull, fetchAssetAudit()])
+      .then(([nextAssets, nextAudit]) => {
+        if (epoch !== epochRef.current) return;
+        staleRef.current = pendingRef.current;
+        setAssets(nextAssets);
+        setAuditReport(nextAudit);
+      })
+      .catch((error: unknown) => {
+        console.error("[assets] refresh failed:", error);
+      })
+      .finally(() => {
+        inFlightRef.current = false;
+        if (epoch === epochRef.current) setLoading(false);
+        if (pendingRef.current && epoch === epochRef.current) {
+          pendingRef.current = false;
+          pullRef.current();
+        }
+      });
+  }, []);
+
+  useEffect(() => {
+    pullRef.current = pull;
+  }, [pull]);
+
+  // Invalidation subscription. Hidden: stale flag only, zero fetches.
+  useEffect(() => {
+    if (!app) return;
+    const markStale = (hard: boolean) => {
+      if (hard) {
+        epochRef.current += 1;
+        inFlightRef.current = false;
+        pendingRef.current = false;
+        setAssets([]);
+        setAuditReport(null);
+        setLoading(false);
+      }
+      staleRef.current = true;
+      if (visibleRef.current) pull();
+    };
+    const offs = [
+      app.events.on("vault:changed", (batch) => {
+        if (batch.truncated || batch.needsAssetsRefresh) markStale(false);
+      }),
+      app.events.on("vault:reset", () => markStale(true)),
+      app.events.on("vault:revalidated", () => markStale(false)),
+      app.events.on("vault:indexing-complete", () => markStale(false)),
+    ];
+    return () => {
+      for (const off of offs) off();
+    };
+  }, [app, pull]);
+
+  // Mount / reveal pull: one read when becoming visible stale or not yet
+  // loaded (staleRef starts true).
+  useEffect(() => {
+    if (visible && staleRef.current) {
+      staleRef.current = false;
+      pull();
+    }
+  }, [visible, pull]);
+
+  const refresh = useCallback(() => {
+    if (!visibleRef.current) {
+      staleRef.current = true;
+      return;
+    }
+    staleRef.current = false;
+    pull();
+  }, [pull]);
+
+  return { assets, auditReport, loading, visible, refresh };
+}

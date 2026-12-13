@@ -1,6 +1,8 @@
 /**
  * `useOutgoingPanel` — visibility gating, pin selection-freeze (ADR-043 §3),
- * the lazy unlinked-mention scan, and the link-up action.
+ * the lazy unlinked-mention scan, and the link-up action. Rows pull from the
+ * injected structural `app.metadata`; invalidations while hidden fetch
+ * nothing (ADR-0139).
  */
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -11,41 +13,53 @@ import type {
 
 const {
   activeNoteRef,
-  outgoingState,
-  ensureMock,
+  outgoingByPath,
+  getOutgoingLinksMock,
+  getOutgoingUnlinkedMock,
   linkMentionMock,
   controllerRef,
+  eventHandlers,
 } = vi.hoisted(() => ({
   activeNoteRef: { current: null as { path: string; name: string } | null },
-  outgoingState: { byPath: {} as Record<string, OutgoingLinkEntry[]> },
-  ensureMock: vi.fn().mockResolvedValue(undefined),
+  outgoingByPath: { current: {} as Record<string, OutgoingLinkEntry[]> },
+  getOutgoingLinksMock: vi.fn(
+    async (path: string): Promise<OutgoingLinkEntry[]> =>
+      outgoingByPath.current[path] ?? [],
+  ),
+  getOutgoingUnlinkedMock: vi.fn(
+    async (_path: string): Promise<OutgoingUnlinkedMatch[]> => [],
+  ),
   linkMentionMock: vi.fn().mockResolvedValue(true),
   controllerRef: { current: null as unknown },
+  eventHandlers: new Map<string, Set<(payload: never) => void>>(),
 }));
 
-vi.mock("@workspace/platform", async (importOriginal) => {
-  return {
-    ...(await importOriginal<typeof import("@workspace/platform")>()),
-    queries: mockQueries(),
-  };
-});
+const fakeEvents = {
+  on(topic: string, listener: (payload: never) => void) {
+    let set = eventHandlers.get(topic);
+    if (!set) {
+      set = new Set();
+      eventHandlers.set(topic, set);
+    }
+    set.add(listener);
+    return () => {
+      set.delete(listener);
+    };
+  },
+  emit(topic: string, payload: unknown) {
+    for (const handler of eventHandlers.get(topic) ?? []) {
+      handler(payload as never);
+    }
+  },
+};
 
-vi.mock("../stores/outgoingLinksStore", () => ({
-  useOutgoingLinksStore: (
-    selector: (state: {
-      byPath: Record<string, OutgoingLinkEntry[]>;
-      pending: Record<string, boolean>;
-      failed: Record<string, boolean>;
-      ensure: typeof ensureMock;
-    }) => unknown,
-  ) =>
-    selector({
-      byPath: outgoingState.byPath,
-      pending: {},
-      failed: {},
-      ensure: ensureMock,
-    }),
-}));
+const fakeApp = {
+  metadata: {
+    getOutgoingLinks: getOutgoingLinksMock,
+    getOutgoingUnlinkedMentions: getOutgoingUnlinkedMock,
+  },
+  events: fakeEvents,
+};
 
 vi.mock("../actions/workspaceActions", () => ({
   openNote: vi.fn(),
@@ -56,27 +70,6 @@ vi.mock("../actions/activeEditor", () => ({
 }));
 
 import { useOutgoingPanel } from "./useOutgoingPanel";
-const { hostCall, mockQueries } = vi.hoisted(() => {
-  const hostCall = vi.fn<
-    (endpoint: string, args?: unknown) => Promise<unknown>
-  >(async () => []);
-  return {
-    hostCall,
-    mockQueries: () =>
-      new Proxy(
-        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
-        {
-          get(_target, endpoint: string) {
-            return (...args: unknown[]) =>
-              hostCall(endpoint, ...args).then((value) => ({
-                ok: true,
-                value,
-              }));
-          },
-        },
-      ),
-  };
-});
 
 function links(targets: string[]): OutgoingLinkEntry[] {
   return targets.map((rawTarget) => ({
@@ -106,7 +99,7 @@ function setNote(note: string | null) {
 }
 
 function setOutgoing(byPath: Record<string, OutgoingLinkEntry[]>) {
-  outgoingState.byPath = byPath;
+  outgoingByPath.current = byPath;
 }
 
 const match: OutgoingUnlinkedMatch = {
@@ -122,10 +115,10 @@ describe("useOutgoingPanel", () => {
   beforeEach(() => {
     fakeLeaf.pinned = false;
     fakeLeaf.visible = true;
-    outgoingState.byPath = {};
-    ensureMock.mockClear();
-    hostCall.mockReset();
-    hostCall.mockResolvedValue([match]);
+    outgoingByPath.current = {};
+    eventHandlers.clear();
+    getOutgoingLinksMock.mockClear();
+    getOutgoingUnlinkedMock.mockClear().mockResolvedValue([match]);
     linkMentionMock.mockClear().mockResolvedValue(true);
     controllerRef.current = {
       linkMention: linkMentionMock,
@@ -140,7 +133,9 @@ describe("useOutgoingPanel", () => {
   it("tracks the active note live while unpinned", async () => {
     setNote("A.md");
     setOutgoing({ "A.md": links(["a1"]) });
-    const { result, rerender } = renderHook(() => useOutgoingPanel(fakeLeaf));
+    const { result, rerender } = renderHook(() =>
+      useOutgoingPanel(fakeLeaf, fakeApp as never),
+    );
     await waitFor(() => expect(result.current.links).toEqual(links(["a1"])));
 
     setNote("B.md");
@@ -152,7 +147,9 @@ describe("useOutgoingPanel", () => {
   it("freezes on the note active at pin time and stops following", async () => {
     setNote("B.md");
     setOutgoing({ "B.md": links(["b1"]) });
-    const { result, rerender } = renderHook(() => useOutgoingPanel(fakeLeaf));
+    const { result, rerender } = renderHook(() =>
+      useOutgoingPanel(fakeLeaf, fakeApp as never),
+    );
     await waitFor(() => expect(result.current.links).toEqual(links(["b1"])));
 
     fakeLeaf.pinned = true;
@@ -165,29 +162,60 @@ describe("useOutgoingPanel", () => {
     await waitFor(() => expect(result.current.links).toEqual(links(["b1"])));
   });
 
-  it("does not ensure links while the dock is collapsed", async () => {
+  it("does not pull links while the dock is collapsed", async () => {
     fakeLeaf.visible = false;
     setNote("A.md");
-    const { rerender } = renderHook(() => useOutgoingPanel(fakeLeaf));
-    expect(ensureMock).not.toHaveBeenCalled();
+    const { rerender } = renderHook(() =>
+      useOutgoingPanel(fakeLeaf, fakeApp as never),
+    );
+    expect(getOutgoingLinksMock).not.toHaveBeenCalled();
 
     fakeLeaf.visible = true;
     rerender();
-    await waitFor(() => expect(ensureMock).toHaveBeenCalledWith("A.md"));
+    await waitFor(() =>
+      expect(getOutgoingLinksMock).toHaveBeenCalledWith("A.md"),
+    );
+  });
+
+  it("performs zero pulls for invalidations while hidden, one on reveal", async () => {
+    setNote("A.md");
+    setOutgoing({ "A.md": links(["a1"]) });
+    const { result, rerender } = renderHook(() =>
+      useOutgoingPanel(fakeLeaf, fakeApp as never),
+    );
+    await waitFor(() => expect(result.current.links).toEqual(links(["a1"])));
+    const pullsBeforeHide = getOutgoingLinksMock.mock.calls.length;
+
+    fakeLeaf.visible = false;
+    rerender();
+    act(() => {
+      fakeEvents.emit("vault:changed", {
+        generation: 1,
+        truncated: true,
+        needsLinkRefresh: true,
+      });
+    });
+    expect(getOutgoingLinksMock.mock.calls.length).toBe(pullsBeforeHide);
+
+    setOutgoing({ "A.md": links(["a2"]) });
+    fakeLeaf.visible = true;
+    rerender();
+    await waitFor(() => expect(result.current.links).toEqual(links(["a2"])));
+    expect(getOutgoingLinksMock.mock.calls.length).toBe(pullsBeforeHide + 1);
   });
 
   it("fetches unlinked mentions only once the accordion is expanded", async () => {
     setNote("A.md");
     setOutgoing({ "A.md": links([]) });
-    const { result } = renderHook(() => useOutgoingPanel(fakeLeaf));
+    const { result } = renderHook(() =>
+      useOutgoingPanel(fakeLeaf, fakeApp as never),
+    );
     expect(result.current.unlinkedExpanded).toBe(false);
-    expect(hostCall).not.toHaveBeenCalled();
+    expect(getOutgoingUnlinkedMock).not.toHaveBeenCalled();
 
     act(() => result.current.toggleUnlinked());
     await waitFor(() =>
-      expect(hostCall).toHaveBeenCalledWith("get_outgoing_unlinked_mentions", {
-        path: "A.md",
-      }),
+      expect(getOutgoingUnlinkedMock).toHaveBeenCalledWith("A.md"),
     );
     await waitFor(() =>
       expect(result.current.unlinkedMentions).toEqual([match]),
@@ -197,7 +225,9 @@ describe("useOutgoingPanel", () => {
   it("links a mention in the active note and drops the row", async () => {
     setNote("A.md");
     setOutgoing({ "A.md": links([]) });
-    const { result } = renderHook(() => useOutgoingPanel(fakeLeaf));
+    const { result } = renderHook(() =>
+      useOutgoingPanel(fakeLeaf, fakeApp as never),
+    );
 
     act(() => result.current.toggleUnlinked());
     await waitFor(() =>

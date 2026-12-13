@@ -9,7 +9,6 @@ import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { basename } from "@workspace/utils";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAgent } from "@workspace/ui/components/ui/agent";
-import { useAssetsStore } from "../store";
 import type { AssetInfo } from "../types";
 import { AssetsBrowser } from "./AssetsBrowser";
 
@@ -74,15 +73,6 @@ function seedAudit(orphanCount: number, duplicateCount: number) {
     orphan_count: orphanCount,
     duplicate_count: duplicateCount,
     assets,
-  });
-  useAssetsStore.setState({
-    assets: [],
-    filter: "all",
-    search: "",
-    showDuplicatesOnly: false,
-    showOrphansOnly: false,
-    auditReport: null,
-    loading: false,
   });
 }
 

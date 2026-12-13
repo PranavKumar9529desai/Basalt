@@ -109,7 +109,7 @@ export function WorkspaceHost({
         </div>
       </div>
       <div ref={hostRef} className="flex min-h-0 min-w-0 flex-1" />
-      <TagColorStyles />
+      <TagColorStyles app={runtime.app} />
       <LeafPortalHost workspace={runtime.workspace} app={runtime.app} />
       <Overlays
         onSearchOpen={openNote}

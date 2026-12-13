@@ -4,34 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BacklinkEntry } from "../../features/vault";
 import { useBacklinkMentions } from "./useBacklinkMentions";
 import { resolveActiveController } from "../actions/activeEditor";
-const { hostCall, mockQueries } = vi.hoisted(() => {
-  const hostCall = vi.fn<
-    (endpoint: string, args?: unknown) => Promise<unknown>
-  >(async () => []);
-  return {
-    hostCall,
-    mockQueries: () =>
-      new Proxy(
-        {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
-        {
-          get(_target, endpoint: string) {
-            return (...args: unknown[]) =>
-              hostCall(endpoint, ...args).then((value) => ({
-                ok: true,
-                value,
-              }));
-          },
-        },
-      ),
-  };
-});
+import type { PanelAppLike } from "./useBacklinkPanel";
 
-vi.mock("@workspace/platform", async (importOriginal) => {
-  return {
-    ...(await importOriginal<typeof import("@workspace/platform")>()),
-    queries: mockQueries(),
-  };
-});
 vi.mock("../actions/activeEditor", () => ({
   resolveActiveController: vi.fn(),
 }));
@@ -48,6 +22,18 @@ const source = {
 };
 const targetPath = "folder/Target.md";
 
+function fakeApp(getUnlinkedMentions: ReturnType<typeof vi.fn>): PanelAppLike {
+  return {
+    metadata: {
+      getBacklinks: vi.fn(),
+      getUnlinkedMentions,
+      getOutgoingLinks: vi.fn(),
+      getOutgoingUnlinkedMentions: vi.fn(),
+    },
+    events: { on: () => () => {} },
+  } as unknown as PanelAppLike;
+}
+
 describe("useBacklinkMentions", () => {
   afterEach(() => {
     cleanup();
@@ -55,13 +41,14 @@ describe("useBacklinkMentions", () => {
   });
 
   it("loads mentions and removes a linked row after conversion succeeds", async () => {
-    vi.mocked(hostCall).mockResolvedValue([source] as never);
+    const getUnlinkedMentions = vi.fn().mockResolvedValue([source]);
     const linkMention = vi.fn().mockResolvedValue(true);
     vi.mocked(resolveActiveController).mockReturnValue({
       activeTab: () => ({ path: targetPath }),
       linkMention,
     } as never);
     const openNote = vi.fn();
+    const app = fakeApp(getUnlinkedMentions);
     const { result } = renderHook(() =>
       useBacklinkMentions({
         targetPath,
@@ -72,6 +59,7 @@ describe("useBacklinkMentions", () => {
           },
         ] as never,
         openNote,
+        app,
       }),
     );
 
@@ -89,14 +77,16 @@ describe("useBacklinkMentions", () => {
   });
 
   it("skips mentions for synthetic view tabs", () => {
+    const getUnlinkedMentions = vi.fn().mockResolvedValue([]);
     renderHook(() =>
       useBacklinkMentions({
         targetPath: "view://graph",
         treeNodes: [],
         openNote: vi.fn(),
+        app: fakeApp(getUnlinkedMentions),
       }),
     );
 
-    expect(hostCall).not.toHaveBeenCalled();
+    expect(getUnlinkedMentions).not.toHaveBeenCalled();
   });
 });

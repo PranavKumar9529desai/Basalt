@@ -4,11 +4,6 @@ import {
   useIndexingStore,
   useVaultTreeStore,
 } from "../../features/vault";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import the defining tags store only; the barrel re-exports TagDialogs which pulls ui-popup into the boot graph
-import { useVaultTagsStore } from "../../features/tags/vaultTagsStore";
-import { useBacklinksStore } from "../stores/backlinksStore";
-import { useOutgoingLinksStore } from "../stores/outgoingLinksStore";
-import { refreshAssets, useAssetsStore } from "../../features/assets";
 import type { VaultChangeBatchView } from "../app/types";
 
 /**
@@ -19,6 +14,9 @@ import type { VaultChangeBatchView } from "../app/types";
  * - `vault:changed` → `apply(batch)`
  * - `vault:reset` → `reset()` (generation advanced / epoch restarted)
  * - `vault:revalidated` and `vault:indexing-complete` → `revalidate()`
+ *
+ * Backlinks, Outgoing Links, Tags and Assets no longer ride this list:
+ * their views pull on the visible-view invalidation cycle (ADR-0139).
  */
 export interface VaultChangeOwner {
   readonly id: string;
@@ -50,37 +48,6 @@ const OWNERS: VaultChangeOwner[] = [
     reset: () => useVaultTreeStore.getState().reset(),
     revalidate: () => {
       void refreshVaultTree();
-    },
-  },
-  {
-    id: "vault-tags",
-    apply: (batch) => useVaultTagsStore.getState().apply(batch),
-    reset: () => {
-      useVaultTagsStore.getState().reset();
-      void useVaultTagsStore.getState().loadRecords();
-    },
-    revalidate: () => {
-      void useVaultTagsStore.getState().load();
-    },
-  },
-  {
-    id: "backlinks",
-    apply: (batch) => useBacklinksStore.getState().apply(batch),
-    reset: () => useBacklinksStore.getState().reset(),
-    revalidate: () => useBacklinksStore.getState().invalidateAll(),
-  },
-  {
-    id: "outgoing-links",
-    apply: (batch) => useOutgoingLinksStore.getState().apply(batch),
-    reset: () => useOutgoingLinksStore.getState().reset(),
-    revalidate: () => useOutgoingLinksStore.getState().invalidateAll(),
-  },
-  {
-    id: "assets",
-    apply: (batch) => useAssetsStore.getState().applyVaultChanges(batch),
-    reset: () => useAssetsStore.getState().reset(),
-    revalidate: () => {
-      void refreshAssets();
     },
   },
   {

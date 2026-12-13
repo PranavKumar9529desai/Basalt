@@ -2,7 +2,6 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { basename } from "@workspace/utils";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useAssetsStore } from "../store";
 import type { AssetInfo } from "../types";
 import { AssetsBrowser } from "./AssetsBrowser";
 
@@ -58,15 +57,6 @@ describe("AssetsBrowser search field", () => {
       duplicate_count: 0,
       assets,
     });
-    useAssetsStore.setState({
-      assets: [],
-      filter: "all",
-      search: "",
-      showDuplicatesOnly: false,
-      showOrphansOnly: false,
-      auditReport: null,
-      loading: false,
-    });
   });
 
   it("names the filter field and narrows rows as the user types", async () => {
@@ -82,7 +72,6 @@ describe("AssetsBrowser search field", () => {
       expect(screen.queryByText("dog.png")).toBeNull(),
     );
     expect(screen.getByText("cat.png")).toBeTruthy();
-    expect(useAssetsStore.getState().search).toBe("cat");
   });
 
   it("renders no clear affordance on the asset filter", async () => {

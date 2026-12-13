@@ -5,7 +5,10 @@ import {
   type OutgoingUnlinkedMatch,
 } from "../../features/vault";
 import { useOutgoingPanel } from "../../shared";
-import type { PanelLeafLike } from "../../shared/hooks/useBacklinkPanel";
+import type {
+  PanelAppLike,
+  PanelLeafLike,
+} from "../../shared/hooks/useBacklinkPanel";
 import {
   createNoteFromQuery,
   openNote,
@@ -14,14 +17,15 @@ import {
 /**
  * Outgoing links view — the right dock's registered view (ADR-011).
  *
- * Shell glue only: orchestration (dock visibility gating, pin freeze, the
- * per-target resolution and the unlinked-mention scan) lives in
- * `shared/useOutgoingPanel`, so this file stays a thin renderer.
+ * Shell glue only: orchestration (visibility-gated pull from the App hub,
+ * pin freeze, the per-target resolution and the unlinked-mention scan)
+ * lives in `shared/useOutgoingPanel`, so this file stays a thin renderer.
  */
 export function OutgoingLinksView({
   leaf,
-}: { leaf?: PanelLeafLike | null } = {}) {
-  const panel = useOutgoingPanel(leaf);
+  app,
+}: { leaf?: PanelLeafLike | null; app?: PanelAppLike | null } = {}) {
+  const panel = useOutgoingPanel(leaf, app);
   const handleOpenLink = useCallback(
     async (entry: OutgoingLinkEntry): Promise<boolean> => {
       if (entry.resolvedPath) {

@@ -1,4 +1,3 @@
-import { expectSuccess, queries } from "@workspace/platform";
 import { pathWithoutExt } from "@workspace/ui";
 import { useEffect, useState } from "react";
 import {
@@ -8,11 +7,14 @@ import {
   type FlatTreeNode,
 } from "../../features/vault";
 import { resolveActiveController } from "../actions/activeEditor";
+import type { PanelAppLike } from "./useBacklinkPanel";
 
 interface UseBacklinkMentionsOptions {
   targetPath: string | null;
   treeNodes: FlatTreeNode[];
   openNote: (path: string, line?: number) => void;
+  /** App hub slice; unlinked mentions pull from `app.metadata` (ADR-0139). */
+  app?: PanelAppLike | null;
   enabled?: boolean;
 }
 
@@ -20,6 +22,7 @@ export function useBacklinkMentions({
   targetPath,
   treeNodes,
   openNote,
+  app,
   enabled = true,
 }: UseBacklinkMentionsOptions) {
   const [unlinkedMentions, setUnlinkedMentions] = useState<BacklinkEntry[]>([]);
@@ -29,13 +32,12 @@ export function useBacklinkMentions({
   }, [targetPath]);
 
   useEffect(() => {
-    if (!enabled || !targetPath || targetPath.startsWith("view://")) {
+    if (!enabled || !app || !targetPath || targetPath.startsWith("view://")) {
       return;
     }
     let current = true;
-    queries
-      .get_unlinked_mentions({ path: targetPath })
-      .then(expectSuccess)
+    app.metadata
+      .getUnlinkedMentions<BacklinkEntry[]>(targetPath)
       .then((mentions) => {
         if (current) setUnlinkedMentions(mentions);
       })
@@ -46,7 +48,7 @@ export function useBacklinkMentions({
     return () => {
       current = false;
     };
-  }, [targetPath, enabled]);
+  }, [targetPath, enabled, app]);
 
   async function onLinkMention(
     path: string,

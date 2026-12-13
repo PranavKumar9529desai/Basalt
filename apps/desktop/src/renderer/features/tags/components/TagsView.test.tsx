@@ -35,37 +35,39 @@ vi.mock("@workspace/views", () => ({
   useViewServices: () => ({ openNote: openNoteMock }),
 }));
 
-const { loadMock, setColorMock, togglePinnedMock, openNoteMock, tagsState } =
-  vi.hoisted(() => ({
-    loadMock: vi.fn().mockResolvedValue(undefined),
-    setColorMock: vi.fn().mockResolvedValue(undefined),
-    togglePinnedMock: vi.fn().mockResolvedValue(undefined),
-    openNoteMock: vi.fn().mockResolvedValue("tab-1"),
-    tagsState: {
-      counts: null as Array<{
-        tag: string;
-        count: number;
-        recursive: number;
-      }> | null,
-      loading: false,
-      stale: false,
-      error: null,
-      records: {},
-    },
-    setColor: vi.fn().mockResolvedValue(undefined),
-    togglePinned: vi.fn().mockResolvedValue(undefined),
-  }));
-
-vi.mock("../vaultTagsStore", () => ({
-  useVaultTagsStore: (selector: (state: Record<string, unknown>) => unknown) =>
-    selector({
-      ...tagsState,
-      load: loadMock,
-      loadRecords: vi.fn().mockResolvedValue(undefined),
-      setColor: setColorMock,
-      togglePinned: togglePinnedMock,
-    }),
+const { getTagCountsMock, openNoteMock, tagsState } = vi.hoisted(() => ({
+  getTagCountsMock: vi.fn(),
+  openNoteMock: vi.fn().mockResolvedValue("tab-1"),
+  tagsState: {
+    counts: null as Array<{
+      tag: string;
+      count: number;
+      recursive: number;
+    }> | null,
+    records: {} as Record<string, unknown>,
+  },
 }));
+
+import { resetTagRecords } from "../lib/tagRecords";
+import type { TagCountsAppLike } from "../types";
+
+/** Structural App hub fake: counts/records pull through `app.metadata`. */
+const fakeApp: TagCountsAppLike = {
+  metadata: {
+    getTagCounts: () => getTagCountsMock(),
+    getTagRecords: async () => Object.values(tagsState.records),
+    getTagHygiene: async () => {
+      const value = (await hostCall("get_tag_hygiene")) as {
+        tags?: number;
+        singletons?: number;
+      } | null;
+      return value && typeof value.tags === "number"
+        ? value
+        : { tags: tagsState.counts?.length ?? 0, singletons: 0 };
+    },
+  },
+  events: { on: () => () => {} },
+} as unknown as TagCountsAppLike;
 
 vi.mock("../../vault", () => ({
   useIndexingStore: (selector: (state: { isIndexing: boolean }) => unknown) =>
@@ -96,25 +98,26 @@ describe("TagsView", () => {
   beforeEach(() => {
     vi.mocked(hostCall).mockReset();
     vi.mocked(hostCall).mockResolvedValue([]);
-    loadMock.mockClear();
     tagsState.counts = null;
-    tagsState.loading = false;
-    tagsState.stale = false;
+    tagsState.records = {};
+    resetTagRecords();
+    getTagCountsMock.mockReset();
+    getTagCountsMock.mockImplementation(async () => tagsState.counts ?? []);
   });
 
-  it("loads tag counts from the tags store", async () => {
+  it("loads tag counts from the App hub pull", async () => {
     tagsState.counts = [tag("ideas", 3), tag("project/2026", 2)];
 
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     expect(await screen.findByText("ideas")).toBeInTheDocument();
     expect(screen.getByText("project")).toBeInTheDocument();
     expect(screen.getByText("2026")).toBeInTheDocument();
-    expect(loadMock).toHaveBeenCalled();
+    expect(getTagCountsMock).toHaveBeenCalled();
   });
 
   it("shows the empty state when the vault has no tags", async () => {
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     expect(await screen.findByText(/No tags yet/i)).toBeInTheDocument();
   });
@@ -126,7 +129,7 @@ describe("TagsView", () => {
       return [];
     }) as typeof hostCall);
 
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     fireEvent.click(await screen.findByText("ideas"));
     expect(await screen.findByText("a")).toBeInTheDocument();
@@ -134,7 +137,7 @@ describe("TagsView", () => {
 
   it("renders each tag's note count", async () => {
     tagsState.counts = [tag("ideas", 7)];
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     expect(await waitFor(() => screen.getByText("7"))).toBeInTheDocument();
   });
@@ -144,7 +147,7 @@ describe("TagsView", () => {
       tag("dsa/stack", 1),
       tag("alpha", 2),
     ];
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
     await screen.findByText("alpha");
 
     fireEvent.click(screen.getByRole("button", { name: "Change sort order" }));
@@ -184,7 +187,7 @@ describe("TagsView", () => {
 
   it("nests slash-tags under collapsible parents with aggregated counts", async () => {
     tagsState.counts = [tag("dsa/array", 8), tag("dsa/stack", 10)];
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     // Parent shows the segment with the summed count 8 + 10 = 18.
     expect(await screen.findByText("dsa")).toBeInTheDocument();
@@ -205,7 +208,7 @@ describe("TagsView", () => {
       if (channel === "get_tag_notes") return ["notes/array.md"];
       return [];
     }) as typeof hostCall);
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     fireEvent.click(
       await screen.findByText("array", { selector: "span.truncate" }),
@@ -220,7 +223,7 @@ describe("TagsView", () => {
   it("surfaces mutation errors in the pane", async () => {
     tagsState.counts = [tag("ideas", 3)];
     vi.mocked(hostCall).mockRejectedValue(new Error("boom"));
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     fireEvent.contextMenu(await screen.findByText("ideas"));
     fireEvent.click(await screen.findByText("Rename Tag"));
@@ -240,7 +243,7 @@ describe("TagsView", () => {
       if (channel === "tag_rename") return { count: 3 };
       return [];
     }) as typeof hostCall);
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     fireEvent.contextMenu(await screen.findByText("ideas"));
     fireEvent.click(await screen.findByText("Rename Tag"));
@@ -276,7 +279,7 @@ describe("TagsView", () => {
       if (channel === "undo_tag_rename") return { count: 3 };
       return [];
     }) as typeof hostCall);
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     await screen.findByText("ideas");
     const undo = screen.getByRole("button", {
@@ -306,7 +309,7 @@ describe("TagsView", () => {
       if (channel === "get_tag_hygiene") return { tags: 1, singletons: 1 };
       return [];
     }) as typeof hostCall);
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     fireEvent.click(await screen.findByRole("button", { name: /^Untagged/ }));
     expect(await screen.findByText("loose")).toBeInTheDocument();
@@ -316,7 +319,7 @@ describe("TagsView", () => {
 
   it("prompts merge confirmation when renaming onto an existing tag (clash rule)", async () => {
     tagsState.counts = [tag("ideas", 3), tag("thoughts", 5)];
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     fireEvent.contextMenu(await screen.findByText("ideas"));
     fireEvent.click(await screen.findByText("Rename Tag"));
@@ -340,7 +343,7 @@ describe("TagsView", () => {
 
   it("prompts delete confirmation and deletes tag when confirmed", async () => {
     tagsState.counts = [tag("ideas", 3)];
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     fireEvent.contextMenu(await screen.findByText("ideas"));
     fireEvent.click(await screen.findByText("Delete Tag"));
@@ -358,7 +361,7 @@ describe("TagsView", () => {
       if (channel === "get_tag_notes") return ["notes/a.md"];
       return [];
     }) as typeof hostCall);
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     const group = (await screen.findByText("dsa")).closest('[role="treeitem"]');
     expect(group).toHaveAttribute("aria-expanded", "true");
@@ -386,7 +389,7 @@ describe("TagsView", () => {
       "dsa/array": { key: "dsa/array", pinned: true },
     };
     tagsState.counts = [tag("dsa/array", 3), tag("dsa/stack", 1)];
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     expect(await screen.findByText("Pinned")).toBeInTheDocument();
     expect(screen.getByText("dsa/array")).toBeInTheDocument();
@@ -401,7 +404,7 @@ describe("TagsView", () => {
 
   it("renders tag rows without a hover tooltip", async () => {
     tagsState.counts = [tag("ideas", 3)];
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     const name = await screen.findByText("ideas");
     expect(name.closest('[data-slot="tooltip-trigger"]')).toBeNull();
@@ -413,7 +416,7 @@ describe("TagsView", () => {
       "dsa/array": { key: "dsa/array", pinned: true },
     };
     tagsState.counts = [tag("dsa/array", 3), tag("dsa/stack", 1)];
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     expect(await screen.findByText("dsa/array")).toBeInTheDocument();
     fireEvent.click(
@@ -430,7 +433,7 @@ describe("TagsView", () => {
       if (channel === "get_tag_hygiene") return { tags: 2, singletons: 1 };
       return [];
     }) as typeof hostCall);
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     expect(await screen.findByText("multi")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Used once/ }));
@@ -445,7 +448,7 @@ describe("TagsView", () => {
         return ["notes/a/Note.md", "notes/b/Note.md"];
       return [];
     }) as typeof hostCall);
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     fireEvent.click(await screen.findByText("ideas"));
     await screen.findByText("notes/a");
@@ -459,7 +462,7 @@ describe("TagsView", () => {
       if (channel === "get_tag_notes") return ["notes/a.md"];
       return [];
     }) as typeof hostCall);
-    render(<TagsView />);
+    render(<TagsView app={fakeApp} />);
 
     fireEvent.click(await screen.findByText("ideas"));
     fireEvent.click(await screen.findByText("a"));

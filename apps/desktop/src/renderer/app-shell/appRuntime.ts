@@ -254,8 +254,8 @@ export function createAppRuntime(
   installViewServices(viewServices.services);
   installPickerServices(viewServices.pickerServices);
 
-  // Vault-change owners (tree/tags/backlinks/outgoing/assets/indexing/graph
-  // mirror stores) ride the hub ingress events until their Phase-2 deletion.
+  // Remaining vault-change owners (tree/indexing/graph) ride the hub
+  // ingress events; link/tag/asset views pull on the visible-view cycle.
   const unregisterVaultOwners = registerVaultOwners(app.events);
   const unregisterIndexingProgress = app.events.on(
     "vault:indexing-progress",

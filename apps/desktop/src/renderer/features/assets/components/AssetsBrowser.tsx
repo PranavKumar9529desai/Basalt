@@ -1,5 +1,5 @@
 import { Icon } from "@workspace/ui/components/icons";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Badge } from "@workspace/ui/components/ui/badge";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -17,8 +17,10 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@workspace/ui/components/ui/tooltip";
-import { useAssetsStore, useFilteredAssets, useAssetsActions } from "../store";
-import type { AssetFilter } from "../types";
+import { runAssetCleanup, runAssetReorganize } from "../lib/assetActions";
+import { filterAssets } from "../lib/filterAssets";
+import { useAssetsData } from "../lib/useAssetsData";
+import type { AssetFilter, AssetsAppLike, AssetsLeafLike } from "../types";
 import { AssetRow } from "./AssetRow";
 
 const FILTER_TABS: { key: AssetFilter; label: string }[] = [
@@ -32,24 +34,48 @@ const FILTER_TABS: { key: AssetFilter; label: string }[] = [
 
 const ROW_HEIGHT = 26;
 
-export function AssetsBrowser({ onOpen }: { onOpen: (path: string) => void }) {
-  const filter = useAssetsStore((s) => s.filter);
-  const search = useAssetsStore((s) => s.search);
-  const showDuplicatesOnly = useAssetsStore((s) => s.showDuplicatesOnly);
-  const showOrphansOnly = useAssetsStore((s) => s.showOrphansOnly);
-  const loading = useAssetsStore((s) => s.loading);
-  const auditReport = useAssetsStore((s) => s.auditReport);
+export interface AssetsBrowserProps {
+  onOpen: (path: string) => void;
+  /** App hub slice supplied by the shell wrapper (ADR-0139 pull-on-read). */
+  app?: AssetsAppLike | null;
+  leaf?: AssetsLeafLike | null;
+}
 
-  const { setFilter, setSearch, setShowDuplicatesOnly, setShowOrphansOnly } =
-    useAssetsStore.getState();
-  const { refresh, runCleanup, runReorganize } = useAssetsActions();
-  const filteredAssets = useFilteredAssets();
+export function AssetsBrowser({ onOpen, app, leaf }: AssetsBrowserProps) {
+  // Filter/search presentation is per-leaf local state; the asset rows pull
+  // from the hub only while this leaf is visible (see useAssetsData).
+  const [filter, setFilter] = useState<AssetFilter>("all");
+  const [search, setSearch] = useState("");
+  const [showDuplicatesOnly, setShowDuplicatesOnly] = useState(false);
+  const [showOrphansOnly, setShowOrphansOnly] = useState(false);
+
+  const {
+    assets,
+    auditReport,
+    loading,
+    refresh,
+  } = useAssetsData(app, leaf);
+  const filteredAssets = useMemo(
+    () =>
+      filterAssets(
+        assets,
+        filter,
+        search,
+        showDuplicatesOnly,
+        showOrphansOnly,
+      ),
+    [assets, filter, search, showDuplicatesOnly, showOrphansOnly],
+  );
   const parentRef = useRef<HTMLDivElement>(null);
   const handleOpen = useCallback((path: string) => onOpen(path), [onOpen]);
-
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
+  const runCleanup = useCallback(
+    () => void runAssetCleanup(refresh),
+    [refresh],
+  );
+  const runReorganize = useCallback(
+    () => void runAssetReorganize(refresh),
+    [refresh],
+  );
 
   const rowVirtualizer = useVirtualizer({
     count: filteredAssets.length,
