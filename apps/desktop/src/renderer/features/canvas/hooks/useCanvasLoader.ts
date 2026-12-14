@@ -46,6 +46,13 @@ export function useCanvasLoader({
 }: UseCanvasLoaderOptions): void {
   const reactFlowRef = useRef(reactFlowInstance);
   reactFlowRef.current = reactFlowInstance;
+  // Path changed since the previous render: close the load gate until the
+  // load for the new path finishes (render-phase, ahead of passive effects).
+  const prevPathRef = useRef(tab.path);
+  if (prevPathRef.current !== tab.path) {
+    prevPathRef.current = tab.path;
+    loadedRef.current = false;
+  }
   const pendingReadyRef = useRef<{ path: string; count: number } | null>(null);
   const readyRafRef = useRef<number | null>(null);
 
@@ -71,7 +78,7 @@ export function useCanvasLoader({
         markCanvasStage("JSON.parse");
         const mapped = runCanvasSpan("mapToXYFlow", () => mapToXYFlow(doc));
         markCanvasStage("mapToXYFlow");
-        if (cancelled) return;
+        if (cancelled || prevPathRef.current !== tab.path) return;
         nodesRef.current = mapped.nodes;
         edgesRef.current = mapped.edges;
         pendingReadyRef.current = {
@@ -91,7 +98,7 @@ export function useCanvasLoader({
           })
           .then(expectSuccess)
           .catch(() => null);
-        if (cancelled || !anchorId) return;
+        if (cancelled || prevPathRef.current !== tab.path || !anchorId) return;
         if (!mapped.nodes.some((node) => node.id === anchorId)) return;
         reactFlowRef.current.fitView({
           nodes: [{ id: anchorId }],

@@ -190,7 +190,8 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
   // as conflicts or destroy undo history.
   useEffect(() => {
     if (!servicesRef.current.onFileChanged) return;
-    return servicesRef.current.onFileChanged(async (batch) => {
+    let disposed = false;
+    const unsubscribe = servicesRef.current.onFileChanged(async (batch) => {
       // Drawing SVGs are cached by path until cleared: an externally edited
       // `.excalidraw` file would otherwise keep rendering the old picture for
       // the rest of the session.
@@ -237,6 +238,18 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
         return;
       }
 
+      // The active tab changed or the editor unmounted while the read above
+      // was pending; the loaded payload belongs to the previous tab/session.
+      const latest = tabRef.current;
+      if (
+        disposed ||
+        !latest ||
+        latest.id !== active.id ||
+        latest.path !== active.path
+      ) {
+        return;
+      }
+
       const currentDoc = controller.getCachedDocText(active.id);
       const action = decideReconcileAction(
         currentDoc,
@@ -261,7 +274,11 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
       // clean → reload from disk (the controller resets save status).
       await controller.reloadActiveFromDisk();
     });
-  }, [controller, tabRef, ioRef, io, viewRef, servicesRef]);
+    return () => {
+      disposed = true;
+      unsubscribe();
+    };
+  }, [controller, tabRef, ioRef, viewRef, servicesRef]);
 
   const handleKeepMine = useCallback(() => {
     const t = tabRef.current;

@@ -1,5 +1,5 @@
 import { act, render } from "@testing-library/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Edge, ReactFlowInstance } from "@xyflow/react";
 import type { ViewTabInfo } from "@workspace/views";
@@ -177,5 +177,99 @@ describe("useCanvasLoader", () => {
 
     await expect(readyPromise).resolves.toBeUndefined();
     expect(fitView).not.toHaveBeenCalled();
+  });
+
+  it("closes the load gate when tab.path switches, until the new load lands", async () => {
+    const payloadA = JSON.stringify({
+      nodes: [{ id: "a1", type: "text", text: "A", x: 0, y: 0, width: 100, height: 80 }],
+      edges: [],
+    });
+    const payloadB = JSON.stringify({
+      nodes: [
+        { id: "b1", type: "text", text: "B1", x: 0, y: 0, width: 100, height: 80 },
+        { id: "b2", type: "text", text: "B2", x: 300, y: 0, width: 100, height: 80 },
+      ],
+      edges: [],
+    });
+    let resolveB: (value: unknown) => void = () => {};
+    const pendingB = new Promise<unknown>((resolve) => {
+      resolveB = resolve;
+    });
+    hostCall.mockResolvedValueOnce(payloadA);
+    hostCall.mockImplementationOnce(() => pendingB);
+
+    const fitView = vi.fn();
+    const markLoaded = vi.fn();
+    const loadedRef = { current: false };
+    const tabA = {
+      id: "tA",
+      path: "a-race.canvas",
+      title: "a-race.canvas",
+      viewType: "canvas",
+    } as unknown as ViewTabInfo;
+    const tabB = {
+      id: "tB",
+      path: "b-race.canvas",
+      title: "b-race.canvas",
+      viewType: "canvas",
+    } as unknown as ViewTabInfo;
+
+    const probe = { gateAfterSwitch: true, committedCount: 0 };
+    const instance = { fitView } as unknown as ReactFlowInstance;
+
+    function Harness({ tab }: { tab: ViewTabInfo }) {
+      const [nodes, setNodes] = useState<CanvasXYNode[]>([]);
+      const nodesRef = useRef<CanvasXYNode[]>([]);
+      const edgesRef = useRef<Edge[]>([]);
+      const [, setEdges] = useState<Edge[]>([]);
+
+      useCanvasLoader({
+        tab,
+        reactFlowInstance: instance,
+        nodes,
+        nodesRef,
+        edgesRef,
+        setNodes,
+        setEdges,
+        loadedRef,
+        markLoaded,
+      });
+
+      // Capture in a layout effect, ahead of passive effects (including useCanvasLoader's load effect).
+      useLayoutEffect(() => {
+        probe.gateAfterSwitch = loadedRef.current;
+      }, [tab.path]);
+
+      useEffect(() => {
+        probe.committedCount = nodes.length;
+      }, [tab.path, nodes]);
+
+      return null;
+    }
+
+    const view = render(<Harness tab={tabA} />);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(loadedRef.current).toBe(true);
+    expect(probe.committedCount).toBe(1);
+
+    await act(async () => {
+      view.rerender(<Harness tab={tabB} />);
+    });
+    // load effect for tabB is pending (its read has not resolved).
+    expect(probe.gateAfterSwitch).toBe(false);
+    expect(loadedRef.current).toBe(false);
+
+    await act(async () => {
+      resolveB(payloadB);
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(loadedRef.current).toBe(true);
+    expect(probe.committedCount).toBe(2);
+    expect(markLoaded.mock.calls).toEqual([
+      ["a-race.canvas"],
+      ["b-race.canvas"],
+    ]);
   });
 });
