@@ -23,6 +23,8 @@ const DEFAULT_H = 600;
 
 export interface FolderCardsBodyProps {
   entries: FolderViewEntry[];
+  sparseItems?: readonly (FolderViewEntry | undefined)[];
+  totalCount?: number;
   folderPath: string;
   onRefresh: () => Promise<void>;
   onReorder: (orderedPaths: string[]) => void;
@@ -129,8 +131,17 @@ export function FolderCardsBody(props: FolderCardsBodyProps) {
     [],
   );
 
+  const useSparse =
+    !dragState &&
+    props.sparseItems !== undefined &&
+    props.totalCount !== undefined &&
+    props.totalCount > ordered.length;
+  const virtualRowCount = useSparse
+    ? Math.ceil(props.totalCount! / columnCount)
+    : virtualRows.length;
+
   const virtualizer = useVirtualizer({
-    count: virtualRows.length,
+    count: virtualRowCount,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => rowStride,
     overscan: 2,
@@ -140,11 +151,20 @@ export function FolderCardsBody(props: FolderCardsBodyProps) {
     observeElementRect,
   });
 
-  useEffect(() => { virtualizer.measure(); }, [virtualizer, rowStride, virtualRows.length]);
+  useEffect(() => { virtualizer.measure(); }, [virtualizer, rowStride, virtualRowCount]);
 
   const virtualItems = virtualizer.getVirtualItems();
   useEffect(() => {
     if (!props.onVisibleRangeChange || virtualItems.length === 0) return;
+    if (useSparse) {
+      const first = virtualItems[0]!.index * columnCount;
+      const last = Math.min(
+        props.totalCount! - 1,
+        (virtualItems[virtualItems.length - 1]!.index + 1) * columnCount - 1,
+      );
+      if (last >= first) props.onVisibleRangeChange(first, last);
+      return;
+    }
     let min = Infinity;
     let max = -1;
     for (const v of virtualItems) {
@@ -152,7 +172,7 @@ export function FolderCardsBody(props: FolderCardsBodyProps) {
       if (row) { min = Math.min(min, row.startIndex); max = Math.max(max, row.startIndex + row.slice.length - 1); }
     }
     if (max >= min) props.onVisibleRangeChange(min, max);
-  }, [props, virtualItems, virtualRows]);
+  }, [columnCount, props, useSparse, virtualItems, virtualRows]);
 
   const handleOpenMenu = useCallback((entry: FolderViewEntry, anchor: HTMLElement) => {
     setMenuState({ entry, anchor });
@@ -210,8 +230,19 @@ export function FolderCardsBody(props: FolderCardsBodyProps) {
         >
           <div ref={gridRef} className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
             {virtualizer.getVirtualItems().map((virtualRow) => {
-              const vItem = virtualRows[virtualRow.index];
-              if (!vItem) return null;
+              const startIndex = virtualRow.index * columnCount;
+              const slots: Array<FolderViewEntry | undefined> | null = useSparse
+                ? Array.from(
+                    {
+                      length: Math.min(
+                        columnCount,
+                        Math.max(0, props.totalCount! - startIndex),
+                      ),
+                    },
+                    (_, col) => props.sparseItems?.[startIndex + col],
+                  )
+                : (virtualRows[virtualRow.index]?.slice ?? null);
+              if (!slots) return null;
               return (
                 <div
                   key={virtualRow.key}
@@ -224,8 +255,20 @@ export function FolderCardsBody(props: FolderCardsBodyProps) {
                     gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))`,
                   }}
                 >
-                  {vItem.slice.map((entry, columnIndex) => {
-                    const itemIndex = vItem.startIndex + columnIndex;
+                  {slots.map((entry, columnIndex) => {
+                    const itemIndex = startIndex + columnIndex;
+                    if (!entry) {
+                      return (
+                        <div
+                          key={`placeholder-${itemIndex}`}
+                          role="gridcell"
+                          aria-label="Loading item"
+                          aria-busy="true"
+                          className="relative h-full w-full rounded-[var(--sat-radius-lg)] bg-[var(--sat-surface-2)]/30"
+                          style={{ aspectRatio: "5 / 6" }}
+                        />
+                      );
+                    }
                     const isDragged = dragState?.sourcePath === entry.path;
                     const isSelected = selectedPaths.includes(entry.path);
                     const isDropTarget =

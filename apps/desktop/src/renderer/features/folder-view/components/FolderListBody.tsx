@@ -17,6 +17,8 @@ const ROW_HEIGHT = 32;
 
 export interface FolderListBodyProps {
   entries: FolderViewEntry[];
+  sparseItems?: readonly (FolderViewEntry | undefined)[];
+  totalCount?: number;
   folderPath: string;
   onRefresh: () => Promise<void>;
   onReorder: (orderedPaths: string[]) => void;
@@ -92,8 +94,15 @@ export function FolderListBody(props: FolderListBodyProps) {
     folderZoneAxis: "vertical",
   });
 
+  const useSparse =
+    !dragState &&
+    props.sparseItems !== undefined &&
+    props.totalCount !== undefined &&
+    props.totalCount > ordered.length;
+  const virtualCount = useSparse ? props.totalCount! : ordered.length;
+
   const virtualizer = useVirtualizer({
-    count: ordered.length,
+    count: virtualCount,
     getScrollElement: () => parentRef.current,
     estimateSize: () => ROW_HEIGHT,
     overscan: 8,
@@ -149,8 +158,25 @@ export function FolderListBody(props: FolderListBodyProps) {
           onFocusCapture={cursor.handleFocusCapture}
         >
           {virtualizer.getVirtualItems().map((item) => {
-            const entry = ordered[item.index];
-            if (!entry) return null;
+            const entry = useSparse
+              ? props.sparseItems?.[item.index]
+              : ordered[item.index];
+            if (!entry) {
+              return useSparse ? (
+                <div
+                  key={item.key}
+                  role="option"
+                  aria-label="Loading item"
+                  aria-selected={false}
+                  aria-busy="true"
+                  className="absolute left-0 top-0 w-full"
+                  style={{
+                    height: ROW_HEIGHT,
+                    transform: `translateY(${item.start}px)`,
+                  }}
+                />
+              ) : null;
+            }
             const isMenuOpen = activeMenuEntry?.path === entry.path;
             const isSelected = selectedPaths.includes(entry.path);
             const isDragged = dragState?.sourcePath === entry.path;

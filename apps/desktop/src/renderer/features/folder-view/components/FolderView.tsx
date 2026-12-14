@@ -85,6 +85,8 @@ export function FolderView({ tab }: ViewProps) {
   const bodyProps = useMemo(
     () => ({
       entries: items,
+      sparseItems: view.sparseItems,
+      totalCount,
       folderPath,
       onRefresh: refresh,
       onReorder: handleManualReorder,
@@ -103,7 +105,17 @@ export function FolderView({ tab }: ViewProps) {
         void actions.duplicateEntry(entry.path).catch((err: unknown) => setNotice(String(err))),
       onVisibleRangeChange: ensureRange,
     }),
-    [actions, ensureRange, entrySelection, folderPath, handleManualReorder, items, refresh],
+    [
+      actions,
+      ensureRange,
+      entrySelection,
+      folderPath,
+      handleManualReorder,
+      items,
+      refresh,
+      totalCount,
+      view.sparseItems,
+    ],
   );
 
   return (

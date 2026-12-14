@@ -19,6 +19,7 @@ export interface BaseLayoutRenderContext {
   navKey: string;
   result: BaseResult | null;
   visibleRows: BaseRow[];
+  sparseRows?: readonly (BaseRow | undefined)[];
   columns: BaseColumn[];
   viewData: Record<string, unknown>;
   gridTemplateColumns: string;
@@ -89,6 +90,8 @@ const LAYOUT_RENDERERS: Record<BaseLayoutId, (ctx: BaseLayoutRenderContext) => R
     <BaseTableGrid
       key={ctx.navKey}
       rows={ctx.visibleRows}
+      sparseRows={ctx.sparseRows}
+      totalCount={ctx.result?.available}
       groups={ctx.result?.groups ?? []}
       columns={ctx.columns}
       gridTemplateColumns={ctx.gridTemplateColumns}

@@ -41,6 +41,8 @@ const GROUP_HEADER_HEIGHT = 30;
 
 interface BaseTableGridProps {
   rows: BaseRow[];
+  sparseRows?: readonly (BaseRow | undefined)[];
+  totalCount?: number;
   groups: BaseResult["groups"];
   columns: BaseResult["columns"];
   gridTemplateColumns: string;
@@ -64,6 +66,8 @@ interface BaseTableGridProps {
 /** Virtualized table grid with isolated scroll container, continuous windowing, range selection, and inline editing. */
 export function BaseTableGrid({
   rows,
+  sparseRows,
+  totalCount,
   groups,
   columns,
   gridTemplateColumns,
@@ -92,20 +96,28 @@ export function BaseTableGrid({
     () => groupedBaseRows("table", rows, groups),
     [rows, groups],
   );
+  const useSparse =
+    groups.length === 0 &&
+    sparseRows !== undefined &&
+    totalCount !== undefined &&
+    totalCount > rows.length;
+  const virtualCount = useSparse ? totalCount : groupedItems.length;
 
   const rowPx = ROW_HEIGHT_PX[rowHeight] ?? ROW_HEIGHT_PX.short;
 
   const virtualizer = useVirtualizer({
-    count: groupedItems.length,
+    count: virtualCount,
     getScrollElement: () => scrollRef.current,
     estimateSize: (index) =>
-      groupedItems[index]?.kind === "header" ? GROUP_HEADER_HEIGHT : rowPx,
+      !useSparse && groupedItems[index]?.kind === "header"
+        ? GROUP_HEADER_HEIGHT
+        : rowPx,
     overscan: 8,
   });
 
   useEffect(() => {
     virtualizer.measure();
-  }, [virtualizer, rowPx, groupedItems.length]);
+  }, [virtualizer, rowPx, virtualCount]);
 
   const virtualItems = virtualizer.getVirtualItems();
   useEffect(() => {
@@ -354,6 +366,7 @@ export function BaseTableGrid({
             onToggleRowSelection={onToggleRowSelection}
             onTabMove={handleTabMove}
             onDropToGroup={onDropToGroup}
+            sparseRows={useSparse ? sparseRows : undefined}
           />
         </div>
       </ContextMenuTrigger>

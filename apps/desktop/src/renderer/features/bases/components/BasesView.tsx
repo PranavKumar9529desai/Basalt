@@ -82,6 +82,7 @@ export function BasesView({ tab }: ViewProps) {
             navKey: ctrl.navKey,
             result: ctrl.result,
             visibleRows: ctrl.visibleRows,
+            sparseRows: ctrl.sparseRows,
             columns: ctrl.columns,
             viewData: ctrl.viewData,
             gridTemplateColumns: ctrl.gridTemplateColumns,

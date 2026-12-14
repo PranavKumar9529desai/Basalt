@@ -81,6 +81,7 @@ interface TableBodyProps {
   onToggleRowSelection?: (path: string, shiftKey: boolean) => void;
   onTabMove?: (direction: 1 | -1) => void;
   onDropToGroup?: (rowId: string, groupValue: BaseCellValue | null) => void;
+  sparseRows?: readonly (BaseRow | undefined)[];
 }
 
 /** Virtualized table body with sticky sortable/resizable headers and inline PropertyCell editing. */
@@ -108,6 +109,7 @@ export function TableBody({
   onToggleRowSelection,
   onTabMove,
   onDropToGroup,
+  sparseRows,
 }: TableBodyProps) {
   const headerRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const rootRef = useRef<HTMLDivElement>(null);
@@ -247,12 +249,36 @@ export function TableBody({
 
       <div className="relative" style={{ height: virtualizer.getTotalSize() }}>
         {virtualizer.getVirtualItems().map((virtualRow) => {
-          const item = items[virtualRow.index];
-          if (!item) return null;
+          const item: DisplayItem | undefined = sparseRows
+            ? (() => {
+                const sparseRow = sparseRows[virtualRow.index];
+                return sparseRow
+                  ? {
+                      kind: "row" as const,
+                      key: `table:${rowKey(sparseRow)}`,
+                      row: sparseRow,
+                    }
+                  : undefined;
+              })()
+            : items[virtualRow.index];
           const style = {
             height: virtualRow.size,
             transform: `translateY(${virtualRow.start}px)`,
           };
+          if (!item) {
+            return sparseRows ? (
+              <div
+                key={virtualRow.key}
+                role="row"
+                aria-busy="true"
+                className={cn(
+                  "absolute left-0 top-0 grid w-full",
+                  sashBorder("bottom"),
+                )}
+                style={{ ...style, gridTemplateColumns }}
+              />
+            ) : null;
+          }
 
           if (item.kind === "header") {
             return (

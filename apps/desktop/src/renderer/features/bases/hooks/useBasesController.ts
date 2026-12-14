@@ -34,7 +34,7 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
     return () => clearTimeout(timer);
   }, [search]);
 
-  const { result, error, loading, view, setView, refresh, ensureRange } =
+  const { result, error, loading, view, setView, refresh, ensureRange, sparseRows } =
     useBaseTable(tab, debouncedSearch);
 
   const controllerSource: BaseControllerSource = useMemo(
@@ -282,6 +282,7 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
     patch,
     newItem,
     visibleRows,
+    sparseRows,
     displayRows,
     openNote,
     openRow,
