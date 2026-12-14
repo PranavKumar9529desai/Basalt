@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Icon } from "@workspace/ui/components/icons";
 import { cn } from "@workspace/ui/lib/utils";
 import { prefersReducedMotion } from "@workspace/ui/lib/reducedMotion";
@@ -140,7 +141,7 @@ export function GridDragOverlay({
     [sourcePath],
   );
 
-  if (!active || !sourcePath) return null;
+  if (!active || !sourcePath || typeof document === "undefined") return null;
 
   const isPill = active.isFolder || active.movingCount > 1;
   const miniWidth = isPill ? MINI_PILL_WIDTH : MINI_PAPER_WIDTH;
@@ -180,7 +181,7 @@ export function GridDragOverlay({
     return null;
   }
 
-  return (
+  return createPortal(
     <div
       data-drag-ghost={sourcePath}
       data-drag-phase={isSettling ? "settling" : collapsed ? "active" : "pickup"}
@@ -244,6 +245,7 @@ export function GridDragOverlay({
           </div>
         </div>
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }
