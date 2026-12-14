@@ -1,7 +1,10 @@
 import {
   GLYPHS,
+  OBSIDIAN_GLYPH_MARKUP,
   glyphSvg,
+  obsidianIconSvg,
   type GlyphName,
+  type ObsidianGlyphName,
 } from "@workspace/ui/components/icons";
 import { Emitter, basenameWithoutMd, type Event } from "@workspace/utils";
 import { LeafHistory } from "./LeafHistory";
@@ -13,10 +16,24 @@ import {
 } from "./WorkspaceItem";
 import type { SerializedWorkspaceLeaf } from "../persistence/schema";
 
-const DEFAULT_TAB_GLYPH: GlyphName = "file-text";
+export type TabGlyphName = GlyphName | ObsidianGlyphName;
 
-function resolveGlyph(name: string | undefined): GlyphName {
-  return name && name in GLYPHS ? (name as GlyphName) : DEFAULT_TAB_GLYPH;
+const DEFAULT_TAB_GLYPH: TabGlyphName = "file-text";
+
+function resolveGlyph(name: string | undefined): TabGlyphName {
+  if (name && name in OBSIDIAN_GLYPH_MARKUP) return name as ObsidianGlyphName;
+  if (name && name in GLYPHS) return name as GlyphName;
+  return DEFAULT_TAB_GLYPH;
+}
+
+export function renderTabGlyphSvg(
+  glyph: TabGlyphName,
+  size: number,
+  strokeWidth = 1.75,
+): string {
+  return glyph in OBSIDIAN_GLYPH_MARKUP
+    ? obsidianIconSvg(glyph as ObsidianGlyphName, size, strokeWidth)
+    : glyphSvg(glyph as GlyphName, size, strokeWidth);
 }
 
 export interface WorkspaceLeafOptions {
@@ -76,7 +93,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
   private explicitTitle: string | null;
   private getIconResolver: (viewType: string) => string | undefined;
   private getTitleResolver: (viewType: string) => string | undefined;
-  private tabGlyph: GlyphName | null = null;
+  private tabGlyph: TabGlyphName | null = null;
   private readonly changeEmitter = new Emitter<void>();
   private _stateVersion = 0;
   private suppressHistoryVersion = false;
@@ -191,7 +208,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
     return this.viewType;
   }
 
-  getIcon(): GlyphName {
+  getIcon(): TabGlyphName {
     return resolveGlyph(this.getIconResolver(this.viewType));
   }
 
@@ -266,7 +283,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
     const glyph = this.getIcon();
     if (glyph !== this.tabGlyph) {
       this.tabGlyph = glyph;
-      this.tabIconEl.innerHTML = glyphSvg(glyph, 15, 1.75);
+      this.tabIconEl.innerHTML = renderTabGlyphSvg(glyph, 15, 1.75);
     }
     this.tabPinEl.hidden = !this.pinned;
     this.tabStatusEl.hidden = !this.pinned;

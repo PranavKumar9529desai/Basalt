@@ -380,8 +380,8 @@
   margin-bottom: -1px;
   padding-inline: var(--sat-tab-curve);
   margin-inline: calc(var(--sat-tab-curve) * -1);
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow: clip;
+  overflow-clip-margin: calc(var(--sat-tab-curve) * 2);
   scrollbar-width: none;
 }
 

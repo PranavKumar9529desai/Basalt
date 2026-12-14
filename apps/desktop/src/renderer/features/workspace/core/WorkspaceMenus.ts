@@ -1,7 +1,7 @@
-import { glyphSvg, type GlyphName } from "@workspace/ui/components/icons";
+import { glyphSvg } from "@workspace/ui/components/icons";
 import { DisposableStore } from "@workspace/utils";
 import { createDomElement } from "./WorkspaceItem";
-import type { WorkspaceLeaf } from "./WorkspaceLeaf";
+import { WorkspaceLeaf, renderTabGlyphSvg, type TabGlyphName } from "./WorkspaceLeaf";
 import type { WorkspaceTabs } from "./WorkspaceTabs";
 
 /** Resolve the leaf a tab-strip event targets (null for close buttons). */
@@ -269,7 +269,7 @@ export interface OverflowMenuOptions {
 
 function overflowEntry(
   label: string,
-  icon: GlyphName | null,
+  icon: TabGlyphName | null,
   leafId: string | null,
 ): HTMLButtonElement {
   const item = createDomElement(
@@ -278,7 +278,7 @@ function overflowEntry(
   );
   if (icon) {
     const iconEl = createDomElement("span", "workspace-tab-overflow-icon");
-    iconEl.innerHTML = glyphSvg(icon, 14, 1.75);
+    iconEl.innerHTML = renderTabGlyphSvg(icon, 14, 1.75);
     iconEl.setAttribute("aria-hidden", "true");
     item.append(iconEl);
   }

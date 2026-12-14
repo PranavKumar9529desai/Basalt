@@ -217,7 +217,7 @@ export function registerBuiltinViews(
 
   register({
   type: "backlinks",
-  glyph: "link",
+  glyph: "links-coming-in",
   name: "Backlinks",
   icon: BacklinksViewIcon,
   placement: "both",
@@ -227,7 +227,7 @@ export function registerBuiltinViews(
 
   register({
   type: "outgoing-links",
-  glyph: "link",
+  glyph: "links-going-out",
   name: "Outgoing links",
   icon: OutgoingLinksViewIcon,
   placement: "both",
