@@ -529,10 +529,6 @@
   opacity: 0.78;
 }
 
-.workspace-tab-header-inner-icon[hidden] {
-  display: none;
-}
-
 .workspace-tab-header-inner-title {
   flex: 1 1 auto;
   min-width: 0;
@@ -887,6 +883,12 @@
 
 .mod-sidedock .workspace-tab-header-inner-icon {
   display: inline-flex;
+}
+
+/* Main-area markdown tabs are title-only; dock tabs keep the glyph
+   (icon-only there, title hidden above). */
+.mod-root .workspace-tab-header[data-type="markdown"] .workspace-tab-header-inner-icon {
+  display: none;
 }
 
 .mod-sidedock .workspace-leaf {

@@ -280,21 +280,10 @@ export class WorkspaceLeaf extends WorkspaceItem {
     if (this.tabTitleEl.textContent !== title) {
       this.tabTitleEl.textContent = title;
     }
-    // Main-area markdown tabs are title-only. Sidedock tabs hide the
-    // title by CSS (icon-only), so a docked markdown leaf shows its glyph.
-    const showIcon = this.viewType !== "markdown" || this.isInSidedock();
-    this.tabIconEl.hidden = !showIcon;
-    if (!showIcon) {
-      if (this.tabGlyph !== null) {
-        this.tabGlyph = null;
-        this.tabIconEl.innerHTML = "";
-      }
-    } else {
-      const glyph = this.getIcon();
-      if (glyph !== this.tabGlyph) {
-        this.tabGlyph = glyph;
-        this.tabIconEl.innerHTML = renderTabGlyphSvg(glyph, 15, 1.75);
-      }
+    const glyph = this.getIcon();
+    if (glyph !== this.tabGlyph) {
+      this.tabGlyph = glyph;
+      this.tabIconEl.innerHTML = renderTabGlyphSvg(glyph, 15, 1.75);
     }
     this.tabPinEl.hidden = !this.pinned;
     this.tabStatusEl.hidden = !this.pinned;
