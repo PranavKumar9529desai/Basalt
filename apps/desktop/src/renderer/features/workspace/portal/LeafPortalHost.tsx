@@ -82,6 +82,7 @@ function subscribeToLeaf(
 }
 
 function useLeafStateVersion(leaf: WorkspaceLeaf): number {
+  "use no memo";
   const subscribe = useCallback(
     (onStoreChange: () => void) => subscribeToLeaf(leaf, onStoreChange),
     [leaf],
@@ -177,6 +178,7 @@ function LeafHeaderPortal({
   contentKey,
   renderLeafHeader,
 }: LeafHeaderPortalProps) {
+  "use no memo";
   const subscribe = useCallback(
     (onStoreChange: () => void) => workspace.subscribe(onStoreChange),
     [workspace],
@@ -210,6 +212,7 @@ const LeafPortalEntry = memo(function LeafPortalEntry({
   renderLeaf,
   renderLeafHeader,
 }: LeafPortalEntryProps) {
+  "use no memo";
   const stateVersion = useLeafStateVersion(leaf);
   const contentKey = `${leaf.viewType}|${stateVersion}`;
   const contentPortal = createPortal(

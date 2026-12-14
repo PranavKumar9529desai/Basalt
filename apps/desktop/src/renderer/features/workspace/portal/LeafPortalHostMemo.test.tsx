@@ -286,4 +286,26 @@ describe("LeafPortalHost memoization", () => {
     expect(mounts.get("leaf-a")).toBe(1);
     expect(unmounts.get("leaf-a") ?? 0).toBe(0);
   });
+
+  it("re-renders a leaf on setViewState after re-hydrating the same leaf id and strips persisted docEpoch", () => {
+    const snap = defaultSnapshot();
+    const firstLeaf =
+      snap.main.type === "tabs" ? snap.main.children[0] : undefined;
+    if (firstLeaf) firstLeaf.state.state = { path: "a.md", docEpoch: 1 };
+    const { workspace, renders } = makeHarness(snap);
+
+    // Second hydrate with the exact same leaf id (mirrors StrictMode remount
+    // or a subsequent layout hydration) replaces the WorkspaceLeaf instance.
+    act(() => workspace.hydrate(snap));
+    const rehydrated = workspace.getLeafById("leaf-a");
+    if (!rehydrated) throw new Error("missing rehydrated leaf");
+    expect(rehydrated.state.docEpoch).toBeUndefined();
+
+    const before = renders.get("leaf-a") ?? 0;
+    act(() =>
+      rehydrated.setViewState({ state: { path: "b.md", docEpoch: 1 } }),
+    );
+    expect(renders.get("leaf-a")).toBeGreaterThan(before);
+    expect(rehydrated.state.path).toBe("b.md");
+  });
 });

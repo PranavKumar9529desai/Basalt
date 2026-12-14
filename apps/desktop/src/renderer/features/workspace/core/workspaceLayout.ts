@@ -212,10 +212,14 @@ export function insertPaneBeside(
 }
 
 function buildLeaf(node: SerializedWorkspaceLeaf): WorkspaceLeaf {
+  // Strip session-local `docEpoch` from persisted state so a new session's
+  // first `nextDocEpoch()` cannot collide with a saved epoch and trigger a
+  // false rename rekey in EditorController.
+  const { docEpoch: _persistedDocEpoch, ...restoredState } = node.state.state;
   const leaf = new WorkspaceLeaf({
     id: node.id,
     viewType: node.state.type,
-    state: node.state.state,
+    state: restoredState,
     pinned: node.pinned ?? false,
   });
   // Persisted back/forward stacks ride in the view state
