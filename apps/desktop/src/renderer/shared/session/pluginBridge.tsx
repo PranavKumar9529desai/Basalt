@@ -16,6 +16,7 @@ import type {
   PluginCommandRegistration,
   PluginEditorExtensionRegistration,
   PluginEventMessage,
+  PluginInfo,
   PluginLeafRegistration,
   PluginModalPayload,
   PluginNoticePayload,
@@ -25,6 +26,7 @@ import type {
   PluginStatusBarRegistration,
   PluginViewRegistration,
 } from "../../features/plugins/types";
+import type { PluginHostClient } from "../app/PluginHostClient";
 import { getAppRuntime } from "../actions/appRuntimeRef";
 
 function openPluginDockView(viewId: string, title: string): void {
@@ -113,7 +115,44 @@ function paneView(registration: PluginLeafRegistration): ViewDescriptor {
   };
 }
 
-export function startPluginBridge(): IDisposable {
+const EMPTY_PLUGINS: PluginInfo[] = [];
+const EMPTY_RIBBON: PluginRibbonRegistration[] = [];
+const EMPTY_EXTENSIONS: PluginEditorExtensionRegistration[] = [];
+const EMPTY_STATUS: Record<string, PluginStatusBarRegistration> = {};
+
+function asPluginList(value: unknown): PluginInfo[] {
+  return Array.isArray(value) ? (value as PluginInfo[]) : EMPTY_PLUGINS;
+}
+
+function sameJson(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** Structural `App` / `PluginHostClient` slice the bridge syncs through. */
+export type PluginBridgeSource =
+  | { plugins: PluginHostClient }
+  | PluginHostClient;
+
+function resolvePluginClient(
+  source?: PluginBridgeSource | null,
+): PluginHostClient | null {
+  if (source) {
+    if ("registry" in source) return source as PluginHostClient;
+    return (source as { plugins: PluginHostClient }).plugins ?? null;
+  }
+  return getAppRuntime()?.app.plugins ?? null;
+}
+
+/**
+ * Bridges plugin-host events into hub and store state. `App.plugins` holds
+ * the canonical registry snapshot; ribbon/status/extension pushes land
+ * there and project into `usePluginsStore` for React readers. Contribution
+ * reconciliation carries a signature over the plugin list plus dynamic
+ * registrations, so a repeat registry event with unchanged contributions
+ * skips the dispose/re-register pass and the dock reopen it drives.
+ */
+export function startPluginBridge(source?: PluginBridgeSource | null): IDisposable {
+  const client = resolvePluginClient(source);
   const store = new DisposableStore();
   let dynamic: DynamicContributions = {
     commands: [],
@@ -122,6 +161,49 @@ export function startPluginBridge(): IDisposable {
   };
   let activeRegistrations: IDisposable[] = [];
   let tickTimer: number | null = null;
+  let lastSignature: string | null = null;
+
+  const currentPlugins = (): PluginInfo[] =>
+    client
+      ? asPluginList(client.plugins)
+      : asPluginList(usePluginsStore.getState().plugins);
+
+  const syncStoreFromClient = (): void => {
+    if (!client) return;
+    const registry = client.registry;
+    const patch: {
+      plugins?: PluginInfo[];
+      ribbonItems?: PluginRibbonRegistration[];
+      statusBarItems?: Record<string, PluginStatusBarRegistration>;
+      editorExtensions?: PluginEditorExtensionRegistration[];
+      isLoading?: boolean;
+      error?: string | null;
+    } = {};
+    const plugins = asPluginList(registry.plugins);
+    const ribbonItems = Array.isArray(registry.ribbonItems)
+      ? registry.ribbonItems
+      : EMPTY_RIBBON;
+    const statusBarItems =
+      registry.statusBarItems &&
+      typeof registry.statusBarItems === "object" &&
+      !Array.isArray(registry.statusBarItems)
+        ? registry.statusBarItems
+        : EMPTY_STATUS;
+    const editorExtensions = Array.isArray(registry.editorExtensions)
+      ? registry.editorExtensions
+      : EMPTY_EXTENSIONS;
+    const state = usePluginsStore.getState();
+    if (state.plugins !== plugins) patch.plugins = plugins;
+    if (state.ribbonItems !== ribbonItems) patch.ribbonItems = ribbonItems;
+    if (state.statusBarItems !== statusBarItems)
+      patch.statusBarItems = statusBarItems;
+    if (state.editorExtensions !== editorExtensions)
+      patch.editorExtensions = editorExtensions;
+    if (state.isLoading !== client.isLoading)
+      patch.isLoading = client.isLoading;
+    if (state.error !== client.error) patch.error = client.error;
+    if (Object.keys(patch).length > 0) usePluginsStore.setState(patch);
+  };
 
   const disposeRegistrations = () => {
     for (const reg of activeRegistrations) {
@@ -131,9 +213,9 @@ export function startPluginBridge(): IDisposable {
   };
 
   const syncTickTimer = () => {
-    const hasLoadedPlugins = usePluginsStore
-      .getState()
-      .plugins.some((p) => p.status.kind === "loaded");
+    const hasLoadedPlugins = currentPlugins().some(
+      (p) => p.status.kind === "loaded",
+    );
     if (hasLoadedPlugins && tickTimer === null) {
       tickTimer = window.setInterval(() => {
         pluginEventBus.emit("tick:second", "");
@@ -145,8 +227,12 @@ export function startPluginBridge(): IDisposable {
   };
 
   const reconcileContributions = () => {
+    const plugins = currentPlugins();
+    const signature = JSON.stringify({ plugins, dynamic });
+    if (signature === lastSignature) return;
+    lastSignature = signature;
     disposeRegistrations();
-    const { plugins, cleanupInactivePlugins } = usePluginsStore.getState();
+    const { cleanupInactivePlugins } = usePluginsStore.getState();
 
     activeRegistrations = plugins.map((plugin) => {
       if (plugin.status.kind !== "loaded") return { dispose: () => {} };
@@ -213,13 +299,13 @@ export function startPluginBridge(): IDisposable {
       }
     });
 
-    cleanupInactivePlugins(
-      new Set(
-        plugins
-          .filter((plugin) => plugin.status.kind === "loaded")
-          .map((plugin) => plugin.id),
-      ),
+    const loadedIds = new Set(
+      plugins
+        .filter((plugin) => plugin.status.kind === "loaded")
+        .map((plugin) => plugin.id),
     );
+    client?.cleanupInactivePlugins(loadedIds);
+    cleanupInactivePlugins(loadedIds);
     syncTickTimer();
   };
 
@@ -233,11 +319,29 @@ export function startPluginBridge(): IDisposable {
     },
   });
 
+  if (client) {
+    store.add({
+      dispose: client.subscribe(() => {
+        syncStoreFromClient();
+        reconcileContributions();
+      }),
+    });
+  }
+
   let prevPlugins = usePluginsStore.getState().plugins;
   store.add({
     dispose: usePluginsStore.subscribe((state) => {
       if (state.plugins === prevPlugins) return;
       prevPlugins = state.plugins;
+      if (client) {
+        // Store-side loads (settings toggles) forward into the canonical
+        // client; the client subscription projects the same refs back out,
+        // so this settles without a loop.
+        if (state.plugins !== client.plugins) {
+          client.setPlugins(asPluginList(state.plugins));
+        }
+        return;
+      }
       reconcileContributions();
     }),
   });
@@ -290,6 +394,16 @@ export function startPluginBridge(): IDisposable {
 
   store.add(
     listen<PluginRibbonRegistration>("plugin://registry/ribbon", (payload) => {
+      if (client) {
+        const existing = client.registry.ribbonItems.find(
+          (item) =>
+            item.pluginId === payload.pluginId &&
+            item.commandId === payload.commandId,
+        );
+        if (existing && sameJson(existing, payload)) return;
+        client.addRibbonItem(payload);
+        return;
+      }
       usePluginsStore.getState().addRibbonItem(payload);
     }),
   );
@@ -298,6 +412,12 @@ export function startPluginBridge(): IDisposable {
     listen<PluginStatusBarRegistration>(
       "plugin://registry/status-bar",
       (payload) => {
+        if (client) {
+          const existing = client.registry.statusBarItems[payload.pluginId];
+          if (existing && sameJson(existing, payload)) return;
+          client.setStatusBarItem(payload);
+          return;
+        }
         usePluginsStore.getState().setStatusBarItem(payload);
       },
     ),
@@ -342,6 +462,17 @@ export function startPluginBridge(): IDisposable {
     listen<PluginEditorExtensionRegistration>(
       "plugin://editor/extension",
       (payload) => {
+        if (client) {
+          if (
+            client.registry.editorExtensions.some((entry) =>
+              sameJson(entry, payload),
+            )
+          ) {
+            return;
+          }
+          client.addEditorExtension(payload);
+          return;
+        }
         usePluginsStore.getState().addEditorExtension(payload);
       },
     ),
@@ -354,7 +485,11 @@ export function startPluginBridge(): IDisposable {
   );
 
   reconcileContributions();
-  void usePluginsStore.getState().loadPlugins();
+  if (client) {
+    void client.loadPlugins();
+  } else {
+    void usePluginsStore.getState().loadPlugins();
+  }
 
   return store;
 }

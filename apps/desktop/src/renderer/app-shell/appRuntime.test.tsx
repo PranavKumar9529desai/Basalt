@@ -1,8 +1,20 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { getPickerServices, getViewServices } from "@workspace/views";
 import type { CoreTransport } from "../shared/app";
 import { getAppRuntime } from "../shared/actions/appRuntimeRef";
 import { resolveActiveController } from "../shared/actions/activeEditor";
 import { useVaultTreeStore } from "../features/vault";
+import { useSearchStore } from "../features/search";
+import { useBookmarksStore } from "../features/bookmarks";
+import { usePluginsStore } from "../features/plugins";
+import {
+  useTemplatePickerStore,
+  useTemplateRecentsStore,
+} from "../features/templates";
+import { useOnboardingStore } from "../features/onboarding";
+import { useSettingsStore } from "../features/settings";
+import { useVaultExplorerStore } from "../features/vault";
+import { useRecentsStore } from "../features/workspace";
 import { getEditorControllerRegistry } from "../features/editor";
 import { createAppRuntime, type AppRuntime } from "./appRuntime";
 import { registerLegacyView } from "./appViews";
@@ -116,6 +128,7 @@ describe("createAppRuntime", () => {
     ).toHaveLength(0);
 
     runtime.hydrate(V3_FIXTURE);
+    runtime.persistence.schedule();
     await expect(runtime.flush()).resolves.toBe("written");
     const saves = transport.queries.filter(
       (q) => q.endpoint === "save_workspace_state",
@@ -303,6 +316,7 @@ describe("createAppRuntime", () => {
         active: null,
         vaultTree: { expandedPaths: ["stale-folder"] },
       });
+      runtime.persistence.schedule();
       await expect(runtime.flush()).resolves.toBe("written");
       const saves = transport.queries.filter(
         (q) => q.endpoint === "save_workspace_state",
@@ -332,6 +346,169 @@ describe("createAppRuntime", () => {
     } finally {
       document.getElementById("basalt-vault-theme-bundle")?.remove();
     }
+  });
+
+  it("flush({ forceHarvest: true }) writes a clean layout, plain flush stays clean", async () => {
+    const transport = fakeTransport();
+    runtime = createAppRuntime({ vaultPath: "/vault", transport });
+    runtime.hydrate(V3_FIXTURE);
+
+    await expect(runtime.flush()).resolves.toBe("clean");
+    expect(
+      transport.queries.filter((q) => q.endpoint === "save_workspace_state"),
+    ).toHaveLength(0);
+
+    await expect(runtime.flush({ forceHarvest: true })).resolves.toBe(
+      "written",
+    );
+    expect(
+      transport.queries.filter((q) => q.endpoint === "save_workspace_state"),
+    ).toHaveLength(1);
+  });
+
+  it("syncs plugin leaf extensions through the runtime transport on start", async () => {
+    const transport = fakeTransport();
+    runtime = createAppRuntime({ vaultPath: "/vault", transport });
+
+    await vi.waitFor(() => {
+      const syncs = transport.queries.filter(
+        (q) => q.endpoint === "set_plugin_leaf_extensions",
+      );
+      expect(syncs).toHaveLength(1);
+      expect(syncs[0]!.args?.extensions).toEqual([]);
+    });
+  });
+
+  it("projects app.settings into the settings store while bound, and unbinds on dispose", async () => {
+    const transport = fakeTransport();
+    runtime = createAppRuntime({
+      vaultPath: "/vault",
+      transport,
+      initialSettings: { theme: "auto" },
+    });
+
+    await runtime.app.settings.set("fileSortOrder", "name-desc");
+    expect(useSettingsStore.getState().values.fileSortOrder).toBe(
+      "name-desc",
+    );
+
+    const app = runtime.app;
+    runtime.dispose();
+    runtime = null;
+    const projected = useSettingsStore.getState().values.theme;
+    await app.settings.set("theme", "light");
+    expect(useSettingsStore.getState().values.theme).toBe(projected);
+  });
+
+  it("clears vault-scoped stores on vault:reset with no dock mounted", () => {
+    const transport = fakeTransport();
+    runtime = createAppRuntime({ vaultPath: "/vault", transport });
+    try {
+      useSearchStore.setState({
+        searchQuery: "needle",
+        dockSearchQuery: "dock",
+        isSearchOpen: true,
+      });
+      useTemplateRecentsStore.getState().setRecents(["daily.md"]);
+      useTemplatePickerStore.setState({ isOpen: true, templates: ["daily.md"] });
+      useOnboardingStore.setState({
+        status: { state: "pending" } as never,
+        busy: true,
+      });
+      useVaultExplorerStore.getState().selectOne("a.md");
+      useBookmarksStore.setState({
+        items: [{ id: "b1", type: "file", path: "a.md", ctime: 1 }] as never,
+        collapsedGroups: { g1: true },
+      });
+      usePluginsStore.getState().addNotice("hello");
+      runtime.app.plugins.setPlugins([
+        {
+          id: "p1",
+          name: "P1",
+          status: { kind: "loaded" },
+          commands: [],
+          views: [],
+          leaves: [],
+        },
+      ] as never);
+
+      runtime.app.events.emit("vault:reset", {
+        epoch: 1,
+        generation: null,
+        reason: "test",
+      });
+
+      expect(useSearchStore.getState().searchQuery).toBe("");
+      expect(useSearchStore.getState().isSearchOpen).toBe(false);
+      expect(useTemplateRecentsStore.getState().recentTemplates).toEqual([]);
+      expect(useTemplatePickerStore.getState().isOpen).toBe(false);
+      expect(useTemplatePickerStore.getState().templates).toEqual([]);
+      expect(useOnboardingStore.getState().status).toBeNull();
+      expect(useOnboardingStore.getState().busy).toBe(false);
+      expect(useVaultExplorerStore.getState().selectedIds.size).toBe(0);
+      expect(useBookmarksStore.getState().items).toEqual([]);
+      expect(useBookmarksStore.getState().collapsedGroups).toEqual({});
+      expect(usePluginsStore.getState().notices).toEqual([]);
+      expect(runtime.app.plugins.plugins).toEqual([]);
+    } finally {
+      useSearchStore.getState().reset();
+      useTemplateRecentsStore.getState().reset();
+      useTemplatePickerStore.getState().reset();
+      useOnboardingStore.getState().reset();
+      useVaultExplorerStore.getState().reset();
+      useBookmarksStore.getState().reset();
+      usePluginsStore.getState().reset();
+    }
+  });
+
+  it("prunes recents named by removed or renamed-away paths in a vault batch", () => {
+    const transport = fakeTransport();
+    runtime = createAppRuntime({ vaultPath: "/vault", transport });
+    try {
+      useRecentsStore.getState().setRecents(["a.md", "b.md", "c.md"]);
+      const change = (kind: string, path: string, oldPath: string | null) => ({
+        path,
+        oldPath,
+        kind,
+        mtime: null,
+        tagsChanged: false,
+        linksChanged: false,
+        assetsChanged: false,
+        structural: true,
+      });
+
+      runtime.app.events.emit("vault:changed", {
+        generation: 1,
+        revision: 1,
+        origin: "external",
+        changes: [
+          change("removed", "a.md", null),
+          change("created", "d.md", "b.md"),
+        ],
+        truncated: false,
+        needsTreeRefresh: true,
+        needsLinkRefresh: false,
+        needsAssetsRefresh: false,
+        paths: new Set(["a.md", "d.md"]),
+      } as never);
+
+      expect(useRecentsStore.getState().paths).toEqual(["c.md"]);
+    } finally {
+      useRecentsStore.getState().clearRecents();
+    }
+  });
+
+  it("dispose clears the view and picker service singletons", () => {
+    const transport = fakeTransport();
+    runtime = createAppRuntime({ vaultPath: "/vault", transport });
+    expect(getViewServices()).toBe(runtime.viewServices);
+    expect(getPickerServices()).not.toBeNull();
+
+    runtime.dispose();
+    runtime = null;
+
+    expect(getViewServices()).toBeNull();
+    expect(getPickerServices()).toBeNull();
   });
 
   it("dispose unregisters views and removes page-exit listeners", () => {

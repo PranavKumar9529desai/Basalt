@@ -353,7 +353,7 @@ describe("App clients", () => {
     );
   });
 
-  it("persists settings and emits settings:changed only after the write lands", async () => {
+  it("applies settings optimistically, then rolls back when the persist lands as a failure", async () => {
     const seen: unknown[] = [];
     app.events.on("settings:changed", (payload) => seen.push(payload));
 
@@ -366,27 +366,40 @@ describe("App clients", () => {
       value: "light",
     });
 
-    transport.setResult("set_setting", () => {
-      throw new Error("persist failed");
-    });
-    await expect(app.settings.set("theme", "solarized")).rejects.toThrow(
-      "persist failed",
-    );
+    // The optimistic value and its event are visible before the round trip
+    // settles; a rejected persist restores the prior value and re-emits.
+    const gate = Promise.withResolvers<unknown>();
+    transport.setResult("set_setting", () => gate.promise);
+    const pending = app.settings.set("theme", "solarized");
+    expect(app.settings.get("theme")).toBe("solarized");
+    expect(seen).toEqual([
+      { key: "theme", value: "light" },
+      { key: "theme", value: "solarized" },
+    ]);
+
+    gate.reject(new Error("persist failed"));
+    await expect(pending).rejects.toThrow("persist failed");
     expect(app.settings.get("theme")).toBe("light");
-    expect(seen).toHaveLength(1);
+    expect(seen).toEqual([
+      { key: "theme", value: "light" },
+      { key: "theme", value: "solarized" },
+      { key: "theme", value: "light" },
+    ]);
   });
 
-  it("refreshes settings from the boot payload", async () => {
-    transport.setResult("boot", {
-      settings: { theme: "light" },
-      vault_settings: { fileSortOrder: "name-desc" },
-    });
+  it("refreshes from local values without a boot query; replaceAll applies a boot payload", async () => {
+    await expect(app.settings.refresh()).resolves.toEqual({ theme: "dark" });
+    expect(transport.callsTo("boot")).toHaveLength(0);
+
+    app.settings.replaceAll({ theme: "light", fileSortOrder: "name-desc" });
 
     await expect(app.settings.refresh()).resolves.toEqual({
       theme: "light",
       fileSortOrder: "name-desc",
     });
     expect(app.settings.get("theme")).toBe("light");
+    expect(transport.callsTo("boot")).toHaveLength(0);
+    expect(transport.callsTo("set_setting")).toHaveLength(0);
   });
 
   it("facades plugin host endpoints", async () => {

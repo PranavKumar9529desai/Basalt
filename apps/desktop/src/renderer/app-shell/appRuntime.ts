@@ -11,21 +11,35 @@ import {
   installEditorControllerRegistry,
 } from "../features/editor/lib/registry";
 import { useRecentsStore } from "../features/workspace";
-import { useTemplateRecentsStore } from "../features/templates";
-import { useSettingsStore } from "../features/settings";
+import {
+  useTemplatePickerStore,
+  useTemplateRecentsStore,
+} from "../features/templates";
+import { bindSettingsClient } from "../features/settings";
+import { useOnboardingStore } from "../features/onboarding";
 import {
   refreshVaultTree,
+  useVaultExplorerStore,
   useVaultTreeStore,
   type FileSortOrder,
 } from "../features/vault";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining search store only; the barrel re-exports dock components outside the boot graph
+import { useSearchStore } from "../features/search/store";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining bookmarks store only; the barrel re-exports dock components outside the boot graph
+import { useBookmarksStore } from "../features/bookmarks/store";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins store only; the barrel re-exports dialogs and hosts outside the boot graph
+import { usePluginsStore } from "../features/plugins/store";
 import {
   DragController,
   Workspace,
   type WorkspaceLeaf,
 } from "../features/workspace";
 import {
+  getPickerServices,
+  getViewServices,
   installPickerServices,
   installViewServices,
+  type PickerServices,
   type ViewServices,
 } from "@workspace/views";
 // oxlint-disable basalt/no-deep-feature-imports -- persistence internals stay out of the narrow workspace barrel; the persistence barrel is the permanent public seam here
@@ -61,6 +75,8 @@ import { startEditorContextSync } from "../shared/actions/activeEditor";
 import { pruneLeavesMissingFromTree } from "../shared/actions/workspaceLeaves";
 import { bindWorkspaceRibbon } from "./bindWorkspaceRibbon";
 import { trackClosedLeaves } from "../shared/actions/closedLeaves";
+import { startPluginBridge } from "../shared/session/pluginBridge";
+import { startPluginExtensionSync } from "../shared/session/pluginExtensionSync";
 import { applyThemeBundlePayload } from "../shared/session/themeSync";
 import { registerAppViews } from "./appViews";
 import { createViewServices, type ViewServicesBundle } from "./viewServices";
@@ -72,6 +88,9 @@ export interface AppRuntime extends AppRuntimeLike {
   readonly persistence: WorkspacePersistenceController;
   readonly viewServices: ViewServices;
   hydrate(raw: unknown): string;
+  flush(options?: {
+    forceHarvest?: boolean;
+  }): Promise<AppRuntimeFlushOutcome>;
 }
 
 export interface CreateAppRuntimeOptions {
@@ -94,6 +113,24 @@ function readWorkspaceSaveState(): WorkspaceSaveState {
     recentFiles: useRecentsStore.getState().paths,
     recentTemplates: useTemplateRecentsStore.getState().recentTemplates,
   };
+}
+
+/**
+ * Drop vault-scoped UI/query state on `vault:reset`. Runs from the runtime
+ * handler, so the reset lands with docks closed and no dock component
+ * mounted. The plugin registry snapshot clears first; the bridge projects
+ * the cleared snapshot into the plugins store, then the store reset drops
+ * its ephemeral notices and dialogs.
+ */
+function resetVaultScopedStores(resetPlugins: () => void): void {
+  resetPlugins();
+  useVaultExplorerStore.getState().reset();
+  useSearchStore.getState().reset();
+  useTemplateRecentsStore.getState().reset();
+  useTemplatePickerStore.getState().reset();
+  useOnboardingStore.getState().reset();
+  useBookmarksStore.getState().reset();
+  usePluginsStore.getState().reset();
 }
 
 function pushRecent(leaf: WorkspaceLeaf | null): void {
@@ -252,7 +289,17 @@ export function createAppRuntime(
   disposables.add(registerAppViews(app));
   disposables.add(bindWorkspaceRibbon(workspace));
   const drag = new DragController(workspace);
-  trackClosedLeaves(workspace);
+  // Session wiring with one owner (ADR-0139 §2.6): the settings store
+  // projection, plugin extension sync, the plugin bridge, and closed-leaf
+  // history start and dispose with this runtime.
+  disposables.add(bindSettingsClient(app.settings));
+  disposables.add(
+    startPluginExtensionSync(app.views, (extensions) =>
+      transport.query("set_plugin_leaf_extensions", { extensions }),
+    ),
+  );
+  disposables.add(startPluginBridge(app));
+  disposables.add(trackClosedLeaves(workspace));
 
   const viewServices = createViewServices({
     app,
@@ -262,6 +309,14 @@ export function createAppRuntime(
   viewServicesRef = viewServices;
   installViewServices(viewServices.services);
   installPickerServices(viewServices.pickerServices);
+  disposables.add(() => {
+    if (getViewServices() === viewServices.services) {
+      installViewServices(null as unknown as ViewServices);
+    }
+    if (getPickerServices() === viewServices.pickerServices) {
+      installPickerServices(null as unknown as PickerServices);
+    }
+  });
 
   // Vault-change owners ride the hub ingress events (ADR-0139): the tree
   // projection patches/resets/revalidates here, the graph revision bumps on
@@ -273,10 +328,29 @@ export function createAppRuntime(
     bumpVaultRevision();
   };
   const resortTreeOnComplete = () => {
-    const sortOrder = (useSettingsStore.getState().values.fileSortOrder ??
+    const sortOrder = (app.settings.get("fileSortOrder") ??
       "name-asc") as FileSortOrder;
     if (sortOrder.startsWith("mtime-") || sortOrder.startsWith("ctime-")) {
       void refreshVaultTree({ sortOrder, sortOnly: true });
+    }
+  };
+  // Batch-scoped recents pruning: a `removed` change (or a rename's old
+  // path) drops matching recents, sized by the batch plus the bounded
+  // recents list instead of a full tree scan.
+  const pruneRecentsForBatch = (batch: {
+    changes: readonly { kind: string; path: string; oldPath?: string | null }[];
+  }) => {
+    const removed = new Set<string>();
+    for (const change of batch.changes) {
+      if (change.kind === "removed") removed.add(change.path);
+      if (change.oldPath && change.oldPath !== change.path) {
+        removed.add(change.oldPath);
+      }
+    }
+    if (removed.size === 0) return;
+    // `removeRecent` swaps in a fresh array, so this captured list stays put.
+    for (const path of useRecentsStore.getState().paths) {
+      if (removed.has(path)) useRecentsStore.getState().removeRecent(path);
     }
   };
   for (const off of [
@@ -284,6 +358,10 @@ export function createAppRuntime(
       useVaultTreeStore.getState().applyVaultChanges(batch),
     ),
     app.events.on("vault:changed", bumpGraphRevision),
+    app.events.on("vault:changed", pruneRecentsForBatch),
+    app.events.on("vault:reset", () =>
+      resetVaultScopedStores(() => app.plugins.reset()),
+    ),
     app.events.on("vault:reset", (payload) => {
       if (payload.generation === null || !options.vaultPath) {
         useVaultTreeStore.getState().reset();
@@ -341,8 +419,10 @@ export function createAppRuntime(
       pushRecent(workspace.activeLeaf);
       return result.source;
     },
-    async flush(): Promise<AppRuntimeFlushOutcome> {
-      return persistence.flush();
+    async flush(
+      options?: { forceHarvest?: boolean },
+    ): Promise<AppRuntimeFlushOutcome> {
+      return persistence.flush(options);
     },
     dispose(): void {
       if (disposed) return;

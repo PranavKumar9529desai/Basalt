@@ -6,6 +6,7 @@ import {
   type BootResult as WireBootResult,
 } from "@workspace/platform";
 import { bootstrapSession } from "../shared/session/bootstrapSession";
+import { takePendingBoot } from "../shared/session/vaultSwitch";
 import { reconcileRestoredTabs } from "../shared/session/reconcileRestoredTabs";
 import { ttiMark } from "../app-shell/tti";
 import { AppShell } from "../app-shell";
@@ -68,9 +69,15 @@ export const Route = createFileRoute("/")({
         .boot()
         .then(expectSuccess)
         .then((raw) => raw as unknown as BootResult);
-    const bootPromise: Promise<BootResult> = early?.bootPromise
-      ? early.bootPromise.then((res) => res ?? fetchBoot())
-      : fetchBoot();
+    // A vault switch stashes the `set_vault` payload; consuming it here
+    // keeps the switch to one vault-load sequence instead of a second
+    // `boot` query behind the transition overlay.
+    const pendingBoot = takePendingBoot();
+    const bootPromise: Promise<BootResult> = pendingBoot
+      ? Promise.resolve(pendingBoot as unknown as BootResult)
+      : early?.bootPromise
+        ? early.bootPromise.then((res) => res ?? fetchBoot())
+        : fetchBoot();
     const treePromise = defer(loadTreeSeed(bootPromise, early?.treePromise));
 
     const boot = await bootPromise;

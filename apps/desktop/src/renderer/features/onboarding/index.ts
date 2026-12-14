@@ -3,6 +3,7 @@ export { ObsidianImportPrompt } from "./components/ObsidianImportPrompt";
 export type { 
   ObsidianImportStatus,
 } from "./types";
-export { 
+export {
   requestObsidianImport,
+  useOnboardingStore,
 } from "./store";

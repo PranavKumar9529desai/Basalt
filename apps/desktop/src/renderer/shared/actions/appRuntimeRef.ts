@@ -18,7 +18,7 @@ export interface AppRuntimeLike {
    * vault-switch orchestration to re-run the boot loader under the curtain.
    */
   invalidateRoute?(): Promise<void> | void;
-  flush(): Promise<AppRuntimeFlushOutcome>;
+  flush(options?: { forceHarvest?: boolean }): Promise<AppRuntimeFlushOutcome>;
   dispose(): void;
 }
 

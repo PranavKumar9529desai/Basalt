@@ -21,6 +21,7 @@ export {
   resetBoundedSetting,
 } from "./lib/settings-data";
 export {
+  bindSettingsClient,
   getSetting,
   useSettingsStore,
   initSettings,

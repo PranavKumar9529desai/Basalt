@@ -1,8 +1,31 @@
 import { create } from "zustand";
 import { keybindingService } from "@workspace/keybindings";
-import { advanceGeneration, expectSuccess, queries } from "@workspace/platform";
+import {
+  advanceGeneration,
+  expectSuccess,
+  queries,
+  type BootResult,
+} from "@workspace/platform";
 import { getEditorControllerRegistry } from "../../features/editor";
 import { getAppRuntime } from "../actions/appRuntimeRef";
+
+/**
+ * Boot payload returned by `set_vault`, held for the route loader's next
+ * run. `set_vault` already loads the target vault, so the loader consumes
+ * this payload instead of issuing a second `boot` query.
+ */
+let pendingBoot: BootResult | null = null;
+
+export function stashPendingBoot(boot: BootResult): void {
+  pendingBoot = boot;
+}
+
+/** Take (and clear) the stashed `set_vault` payload, if one is held. */
+export function takePendingBoot(): BootResult | null {
+  const boot = pendingBoot;
+  pendingBoot = null;
+  return boot;
+}
 
 export interface VaultSwitchState {
   isSwitching: boolean;
@@ -33,8 +56,10 @@ export const useVaultSwitchStore = create<VaultSwitchState>()((set) => ({
  * 1. Locks UI with the transition overlay immediately.
  * 2. Drops keyboard focus so no keystroke can schedule a save mid-switch.
  * 3. Flushes dirty editor tabs to disk for the current vault.
- * 4. Flushes workspace snapshot (tabs, pinned, docks) for the current vault.
- * 5. Calls Rust `set_vault` to swap the session pointer.
+ * 4. Flushes workspace snapshot (tabs, pinned, docks, live view states)
+ *    for the current vault with a `forceHarvest` barrier.
+ * 5. Calls Rust `set_vault` to swap the session pointer and stashes its
+ *    boot payload for the route loader.
  * 6. Clears the active note so the old vault's file can't bleed into the new one
  *    (`bootstrapSession` clears it again on hydration).
  * 7. Triggers router invalidation to hydrate the new vault under the curtain.
@@ -51,6 +76,8 @@ export async function switchVaultOrchestrated(
   // the loser's `finishSwitch` would drop the curtain on the winner.
   if (store.isSwitching) return false;
   advanceGeneration();
+  // Drop a payload stashed by an earlier switch whose loader run did not happen.
+  takePendingBoot();
   store.startSwitch(targetPath);
 
   try {
@@ -69,10 +96,17 @@ export async function switchVaultOrchestrated(
     ]);
     // The imperative runtime owns the snapshot write (immediate v4 commit);
     // its flush cancels the debounce so nothing trails into the old vault.
-    if (runtime) await runtime.flush();
+    // `forceHarvest` carries live view states (scroll, cursor, camera) into
+    // the write even when layout geometry stayed clean.
+    if (runtime) await runtime.flush({ forceHarvest: true });
 
     store.setStatus("Loading vault cache…");
-    await queries.set_vault({ path: targetPath }).then(expectSuccess);
+    const boot = await queries
+      .set_vault({ path: targetPath })
+      .then(expectSuccess);
+    if (boot && typeof boot === "object" && "vault_path" in boot) {
+      stashPendingBoot(boot);
+    }
     keybindingService.reloadPersistence();
 
     store.setStatus("Hydrating workspace…");

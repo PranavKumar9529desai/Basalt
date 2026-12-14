@@ -95,7 +95,7 @@ type WorkspaceSnapshotV4 = {
 };
 ```
 
-Split nodes carry `direction`, optional `dimension` and children; tabs nodes carry `currentTab`, optional `stacked` and leaf children; leaf nodes carry `pinned` and `{ type, state }`. A dedicated migration module performs the one-way **v3 → v4** mapping on boot (v3 `root` + `TabModel` → `main`; v3 `docks.left`/`docks.right` `DockGroupState[]` → vertical sidedock trees, preserving `VaultPath` normalization and pin flags). Hydration validates the envelope and falls back to the last-known-good record or registry defaults on corruption, never deleting user state. Saves stay debounced (1000 ms), gated until initial hydration completes, and flush immediately on quit or vault switch. `WorkspaceDb`'s tables and recovery ladder are unchanged: `root`/`docks` were already opaque JSON.
+Split nodes carry `direction`, optional `dimension` and children; tabs nodes carry `currentTab`, optional `stacked` and leaf children; leaf nodes carry `pinned` and `{ type, state }`. A dedicated migration module performs the one-way **v3 → v4** mapping on boot (v3 `root` + `TabModel` → `main`; v3 `docks.left`/`docks.right` `DockGroupState[]` → vertical sidedock trees, preserving `VaultPath` normalization and pin flags). Hydration validates the envelope and falls back to the last-known-good record or registry defaults on corruption, never deleting user state. Saves stay debounced (1000 ms), gated until initial hydration completes, and flush immediately on quit or vault switch. The quit and vault-switch barriers pass `forceHarvest: true` to `flush`, so the write harvests live view states (`file_view_states`: scroll, cursor, graph camera) into the snapshot even when layout geometry stayed clean; idle background drains stay gated on layout dirtiness, so an unchanged boot writes nothing. `WorkspaceDb`'s tables and recovery ladder are unchanged: `root`/`docks` were already opaque JSON.
 
 ### 2.6 Headless `App` hub with push-invalidation / pull-on-read
 
@@ -112,11 +112,15 @@ interface App {
   readonly commands: CommandService;
   readonly keymap: KeymapService;
   readonly settings: SettingsClient;
+  readonly plugins: PluginHostClient;
   dispose(): void;
 }
 ```
 
 - **One teardown.** `App` owns a `DisposableStore`; vault switches and HMR dispose and rebuild deterministically.
+- **`AppRuntime` is the sole session owner.** `createAppRuntime` (`app-shell/appRuntime.ts`) holds every session-lifetime subscription on one `DisposableStore` disposed with the runtime: the `bindSettingsClient(app.settings)` projection binding, plugin leaf-extension sync against `app.views`, the plugin bridge against `App.plugins`, closed-leaf history tracking, the `installViewServices` / `installPickerServices` module singletons (cleared on dispose), and the hub-event handlers. The route loader returns boot data only; session wiring moved out of `bootstrapSession` so cold boot and vault switches have one lifecycle, and a second runtime creation disposes the first. A vault switch consumes the `BootResult` that `queries.set_vault` already returns (stashed for the loader), so the switch runs one vault-load sequence instead of a redundant second `boot` query.
+- **Deterministic `vault:reset` clearing.** The runtime's `vault:reset` handler resets vault-scoped UI/query state regardless of dock mounting: vault explorer selection, search results and previews, template recents and picker, onboarding status, the bookmarks presentation snapshot, and the plugins ephemeral store plus the `App.plugins` registry snapshot. Dock components stay pull-on-read; the central handler is the backstop for closed docks.
+- **`App.settings` authority.** `SettingsClient` holds the merged `DEFAULTS ⊕ app ⊕ vault` map (seeded from the boot payload at hub construction); `set` lands locally and emits `settings:changed` synchronously, then persists, rolling back on rejection. The Zustand settings store is a passive projection bound by the runtime, and runtime reads (e.g. `fileSortOrder`) come from `app.settings`. See ADR-0030 §6.
 - **Push invalidation, pull on read.** Rust remains the single source of truth. Rust emits targeted invalidation events (file modify/rename/delete, index update, active leaf change); visible views pull from `app.vault` / `app.metadata` on mount and on those events. The six mirror Zustand stores are deleted. Hidden and collapsed views perform zero fetches and zero state updates.
 - **Transport fixes land first (Phase 1).** Bulk arguments survive the `MessagePort` (typed sort-order argument included), binary frames post as structured clones (Electron `MessagePortMain` transfer lists only accept `MessagePort` objects; documented as the platform floor), a `core` crash respawn re-syncs the active vault and generation counter, `indexing-complete` and theme-bundle events are wired, window-focus revision checks are deduplicated, and app-origin saves (`origin: "app"`) skip external-change invalidation.
 - **The hub is a plain object, not a React context.** Leaf views receive what they render through props and `leaf`; nothing broadcasts app state through context.
@@ -164,6 +168,7 @@ Seven workspace guardrails are machine-enforced in `bun run lint` (five oxlint r
 - No React render on sash drag, dock resize or pointer drag of a tab. [derived]
 - 60 fps drag/resize at 25k notes; sub-16 ms typing and hidden-view silence with heavy leaves open. [hypothesis]
 - v3 → v4 migration restores every legacy tab, pin and dock width losslessly; corrupt snapshots recover without deleting vault data. [hypothesis]
+- `AppRuntime.dispose()` leaves zero session subscriptions behind (settings projection, plugin sync/bridge, closed-leaf tracking, service singletons) and `vault:reset` clears vault-scoped stores with every dock closed; `flush({ forceHarvest: true })` writes `file_view_states` on a clean layout while a plain flush writes nothing. [derived]
 - Behavioural proof at ≥25k notes is required before promotion from `proposed` to `accepted`, archived under `docs/benchmarks/` (the ADR-evidence rule in `docs/adr/README.md`).
 
 ## 5. Alternatives rejected

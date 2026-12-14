@@ -1,3 +1,4 @@
+import type { IDisposable } from "@workspace/utils";
 import type { Workspace, WorkspaceLeaf } from "../../features/workspace";
 import { leafTitle } from "./workspaceLeaves";
 
@@ -20,7 +21,7 @@ export interface ClosedLeafRecord {
 }
 
 const closedByWorkspace = new WeakMap<Workspace, ClosedLeafRecord[]>();
-const trackedWorkspaces = new WeakSet<Workspace>();
+const trackedWorkspaces = new WeakMap<Workspace, IDisposable>();
 
 function closedRecordOf(leaf: WorkspaceLeaf): ClosedLeafRecord | null {
   if (leaf.viewType === "empty") return null;
@@ -43,11 +44,12 @@ function pushClosedLeaf(workspace: Workspace, record: ClosedLeafRecord): void {
  * the imperative tree. The last-seen snapshot of every leaf is refreshed on
  * each workspace change; a leaf that disappears since the previous change is
  * recorded as closed (the imperative `Workspace` has no close event of its
- * own). Idempotent per workspace.
+ * own). One tracker per workspace: repeat calls return the live tracker, and
+ * disposing it unsubscribes and frees the workspace for a later tracker.
  */
-export function trackClosedLeaves(workspace: Workspace): void {
-  if (trackedWorkspaces.has(workspace)) return;
-  trackedWorkspaces.add(workspace);
+export function trackClosedLeaves(workspace: Workspace): IDisposable {
+  const existing = trackedWorkspaces.get(workspace);
+  if (existing) return existing;
   let seen = new Map<string, ClosedLeafRecord>();
   const refresh = () => {
     const current = new Map<string, ClosedLeafRecord>();
@@ -61,7 +63,20 @@ export function trackClosedLeaves(workspace: Workspace): void {
     seen = current;
   };
   refresh();
-  workspace.subscribe(refresh);
+  const unsubscribe = workspace.subscribe(refresh);
+  let disposed = false;
+  const tracker: IDisposable = {
+    dispose: () => {
+      if (disposed) return;
+      disposed = true;
+      unsubscribe();
+      if (trackedWorkspaces.get(workspace) === tracker) {
+        trackedWorkspaces.delete(workspace);
+      }
+    },
+  };
+  trackedWorkspaces.set(workspace, tracker);
+  return tracker;
 }
 
 /** Whether `reopenClosedLeaf` would reopen anything for this workspace. */

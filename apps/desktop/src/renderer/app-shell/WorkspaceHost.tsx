@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useReducer,
@@ -131,6 +132,27 @@ export function WorkspaceHost({
     };
   }, [runtime]);
 
+  // Stable per runtime: a fresh callback per host render breaks the
+  // memoized `LeafHeader` entries in `LeafPortalHost`.
+  const renderLeafHeader = useCallback(
+    (leaf: WorkspaceLeaf, headerKey: string) => {
+      const descriptor = runtime.app.views.get(leaf.viewType);
+      return (
+        <LeafHeader
+          leaf={leaf}
+          workspace={runtime.workspace}
+          headerKey={headerKey}
+          viewName={descriptor?.name}
+          canRename={Boolean(descriptor?.canRename)}
+          canToggleMode={Boolean(descriptor?.canToggleMode)}
+          renameNote={renameTabNote}
+          onRevealFolder={revealFolder}
+        />
+      );
+    },
+    [runtime],
+  );
+
   useEffect(() => {
     if (bootWorkspace !== undefined || runtime.workspace.layoutReady) return;
     let cancelled = false;
@@ -168,21 +190,7 @@ export function WorkspaceHost({
       <LeafPortalHost
         workspace={runtime.workspace}
         app={runtime.app}
-        renderLeafHeader={(leaf: WorkspaceLeaf, headerKey: string) => {
-          const descriptor = runtime.app.views.get(leaf.viewType);
-          return (
-            <LeafHeader
-              leaf={leaf}
-              workspace={runtime.workspace}
-              headerKey={headerKey}
-              viewName={descriptor?.name}
-              canRename={Boolean(descriptor?.canRename)}
-              canToggleMode={Boolean(descriptor?.canToggleMode)}
-              renameNote={renameTabNote}
-              onRevealFolder={revealFolder}
-            />
-          );
-        }}
+        renderLeafHeader={renderLeafHeader}
       />
       <Overlays
         onSearchOpen={openNote}

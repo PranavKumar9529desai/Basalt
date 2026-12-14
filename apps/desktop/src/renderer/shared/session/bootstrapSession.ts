@@ -15,8 +15,6 @@ import {
 import { getAppRuntime } from "../actions/appRuntimeRef";
 import { getActiveNote } from "../hooks/useActiveNote";
 import { registerShellCommands } from "./shellCommands";
-import { startPluginBridge } from "./pluginBridge";
-import { startPluginExtensionSync } from "./pluginExtensionSync";
 
 /**
  * Hydrates all client domain stores from the immutable BootResult in guaranteed
@@ -49,11 +47,14 @@ function disposeSessionRuntime(): void {
 }
 
 /**
- * Session-lifetime subscriptions: recents pruning + save scheduling, task context,
- * plugin bridge/extension sync, shell commands, and the file-sort-order
- * reactions. Save scheduling rides the imperative workspace layout
- * pipeline (the persistence controller gates writes until hydration
- * commits, so boot-time store writes cannot race the first snapshot).
+ * Session-lifetime subscriptions: save scheduling for recents and folder
+ * state, task context, shell commands, and the file-sort-order reactions.
+ * Plugin extension sync, the plugin bridge, closed-leaf tracking, and the
+ * settings projection start with `AppRuntime` instead (ADR-0139 §2.6);
+ * recents pruning against vault changes rides the runtime's batch handler.
+ * Save scheduling rides the imperative workspace layout pipeline (the
+ * persistence controller gates writes until hydration commits, so boot-time
+ * store writes cannot race the first snapshot).
  */
 function startSessionRuntime(boot: BootResult): void {
   disposeSessionRuntime();
@@ -82,24 +83,9 @@ function startSessionRuntime(boot: BootResult): void {
       () => scheduleSave(),
     ),
   });
-  store.add({
-    dispose: useVaultTreeStore.subscribe(
-      (s) => s.treeNodes,
-      (treeNodes) => {
-        useRecentsStore
-          .getState()
-          .pruneRecents(
-            treeNodes.filter((n) => n.kind === "file").map((n) => n.path),
-          );
-      },
-    ),
-  });
-
   setTaskContext({
     getActivePath: () => getActiveNote()?.path ?? null,
   });
-  store.add(startPluginExtensionSync());
-  store.add(startPluginBridge());
   store.add(registerShellCommands());
   store.add({
     dispose: useSettingsStore.subscribe(

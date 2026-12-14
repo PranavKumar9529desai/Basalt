@@ -36,10 +36,7 @@ export async function flushBeforeQuit(): Promise<void> {
         // passes `forceHarvest` so live view states persist even when the
         // layout geometry is clean.
         if (runtime) {
-          const flushWithHarvest = runtime.flush as (
-            options?: { forceHarvest?: boolean },
-          ) => Promise<"clean" | "written" | "failed">;
-          const outcome = await flushWithHarvest({ forceHarvest: true });
+          const outcome = await runtime.flush({ forceHarvest: true });
           failed = outcome === "failed";
         }
       })(),

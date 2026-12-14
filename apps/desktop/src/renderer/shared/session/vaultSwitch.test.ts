@@ -4,13 +4,19 @@ import {
   EditorControllerRegistry,
   setEditorControllerRegistryForTest,
 } from "../../features/editor";
-import { switchVaultOrchestrated, useVaultSwitchStore } from "./vaultSwitch";
+import {
+  switchVaultOrchestrated,
+  takePendingBoot,
+  useVaultSwitchStore,
+} from "./vaultSwitch";
 import { setAppRuntime } from "../actions/appRuntimeRef";
 import { getTestWorkspace, resetTestWorkspace } from "../commands/testUtils";
 
-const flushMock = vi.fn<() => Promise<"clean" | "written" | "failed">>(
-  async () => "clean",
-);
+const flushMock = vi.fn<
+  (options?: { forceHarvest?: boolean }) => Promise<
+    "clean" | "written" | "failed"
+  >
+>(async () => "clean");
 import { WorkingCopyRegistry } from "@workspace/views";
 
 const editorControllerRegistry = new EditorControllerRegistry();
@@ -48,6 +54,7 @@ vi.mock("@workspace/platform", async (importOriginal) => {
 describe("switchVaultOrchestrated", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    takePendingBoot();
     flushMock.mockReset().mockResolvedValue("clean");
     resetTestWorkspace();
     setEditorControllerRegistryForTest(editorControllerRegistry);
@@ -94,6 +101,7 @@ describe("switchVaultOrchestrated", () => {
         expect(useVaultSwitchStore.getState().targetVaultPath).toBe(
           "/new/vault",
         );
+        return { vault_path: "/new/vault" } as never;
       }
       return {} as never;
     });
@@ -103,6 +111,11 @@ describe("switchVaultOrchestrated", () => {
     });
 
     expect(ok).toBe(true);
+    expect(flushMock).toHaveBeenCalledWith({ forceHarvest: true });
+    // The set_vault payload is stashed for the loader, so the switch costs
+    // no second boot query; taking it clears the stash.
+    expect(takePendingBoot()?.vault_path).toBe("/new/vault");
+    expect(takePendingBoot()).toBeNull();
     expect(callOrder).toContain("flushAllDirty");
     expect(callOrder).toContain("flushWorkingCopies");
     expect(callOrder.indexOf("flushAllDirty")).toBeLessThan(
