@@ -1,3 +1,4 @@
+import type { ViewStateRegistry, WorkingCopyRegistry } from "@workspace/views";
 import type { CommandService } from "./CommandService";
 import type { EventBus } from "./EventBus";
 import type { MetadataClient } from "./MetadataClient";
@@ -21,6 +22,8 @@ export interface App {
   readonly vault: VaultClient;
   readonly metadata: MetadataClient;
   readonly views: ViewRegistry;
+  readonly workingCopies: WorkingCopyRegistry;
+  readonly viewStates: ViewStateRegistry;
   readonly commands: CommandService;
   readonly settings: SettingsClient;
   readonly plugins: PluginHostClient;
@@ -28,6 +31,8 @@ export interface App {
   readonly workspace?: unknown;
   /** Keymap service, attached by the wiring layer when present. */
   readonly keymap?: unknown;
+  /** Editor controller registry, attached by the wiring layer when present. */
+  readonly editorControllers?: unknown;
   /** Run the coalesced focus revision check (see the event ingress). */
   requestFocusCheck(): void;
   /** Start a fresh ingress epoch (vault switch or core respawn). */

@@ -11,7 +11,7 @@ import { inspectPreview } from "@workspace/editor/preview-inspect";
 import type { PreviewInspection } from "@workspace/editor/preview-inspect";
 import { livePreviewField } from "@workspace/editor/live-preview";
 import type { EditorView } from "@codemirror/view";
-import { editorControllerRegistry } from "../../../features/editor";
+import { getEditorControllerRegistry } from "../../../features/editor";
 import { getActiveNote } from "../../hooks/useActiveNote";
 import { resolveActiveController } from "../../actions/activeEditor";
 
@@ -23,7 +23,7 @@ function resolveView(path: string | undefined): {
   view: EditorView | null;
 } {
   if (path) {
-    const controller = editorControllerRegistry.findByPath(path);
+    const controller = getEditorControllerRegistry()?.findByPath(path);
     return { path, view: controller?.getView?.() ?? null };
   }
   const note = getActiveNote();

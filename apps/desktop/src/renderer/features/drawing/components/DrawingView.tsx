@@ -1,5 +1,5 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef } from "react";
-import { viewStateRegistry, type ViewProps } from "@workspace/views";
+import { getViewServices, type ViewProps } from "@workspace/views";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useDrawingState } from "../hooks/useDrawingState";
 import { DrawingHeaderActions } from "./DrawingHeaderActions";
@@ -98,7 +98,7 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
   }, []);
 
   useEffect(() => {
-    return viewStateRegistry.register(tab.id, {
+    return getViewServices()?.viewStates?.register(tab.id, {
       getViewState: () => {
         const appState = apiRef.current?.getAppState();
         if (!appState) return null;

@@ -1,16 +1,9 @@
 import { declareForTest } from "./testUtils";
 import { commandService } from "@workspace/commands";
 import { clipboard } from "@workspace/platform";
-import { viewRegistry } from "@workspace/views";
-import {
-  afterEach,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { ViewRegistry } from "../app/ViewRegistry";
+import { getAppRuntime } from "../actions/appRuntimeRef";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useVaultTreeStore, type FlatTreeNode } from "../../features/vault";
 import {
   clearTestWorkspace,
@@ -83,19 +76,21 @@ const activeNoteCommands = [
 ];
 
 describe("vault file commands", () => {
-  beforeAll(() => {
-    viewRegistry.register({
-      type: "markdown",
-      name: "Markdown",
-      component: () => null,
-      extensions: [".md"],
-      dataMode: "text",
-    });
-  });
-
   beforeEach(() => {
     vi.clearAllMocks();
     resetEmptyTestWorkspace();
+    const runtime = getAppRuntime();
+    if (runtime) {
+      const views = new ViewRegistry();
+      views.register({
+        type: "markdown",
+        name: "Markdown",
+        component: () => null,
+        extensions: [".md"],
+        dataMode: "text",
+      });
+      (runtime.app as { views: ViewRegistry }).views = views;
+    }
     useVaultTreeStore.getState().reset();
     vi.mocked(hostCall).mockImplementation(async (cmd: string) => {
       if (cmd === "create_untitled_note") {

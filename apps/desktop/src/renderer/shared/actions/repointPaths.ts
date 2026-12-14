@@ -1,4 +1,4 @@
-import { editorControllerRegistry } from "../../features/editor";
+import { getEditorControllerRegistry } from "../../features/editor";
 import { getAppRuntime } from "./appRuntimeRef";
 import { repointLeafPaths } from "./workspaceLeaves";
 
@@ -16,9 +16,10 @@ export async function repointPaths(
   applyMove: () => Promise<PathMove[]>,
   refreshTree: () => Promise<void>,
 ): Promise<void> {
-  await editorControllerRegistry.flushAllDirty();
+  const editors = getEditorControllerRegistry();
+  await editors?.flushAllDirty();
   const moves = await applyMove();
-  editorControllerRegistry.rekeyPaths(moves);
+  editors?.rekeyPaths(moves);
   const runtime = getAppRuntime();
   if (runtime) repointLeafPaths(runtime.workspace, moves);
   await refreshTree();

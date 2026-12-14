@@ -1,9 +1,8 @@
 import { create } from "zustand";
 import { keybindingService } from "@workspace/keybindings";
 import { advanceGeneration, expectSuccess, queries } from "@workspace/platform";
-import { editorControllerRegistry } from "../../features/editor";
+import { getEditorControllerRegistry } from "../../features/editor";
 import { getAppRuntime } from "../actions/appRuntimeRef";
-import { workingCopyRegistry } from "@workspace/views";
 
 export interface VaultSwitchState {
   isSwitching: boolean;
@@ -62,13 +61,14 @@ export async function switchVaultOrchestrated(
       document.activeElement.blur();
 
     store.setStatus("Saving workspace…");
+    const runtime = getAppRuntime();
+    const editors = getEditorControllerRegistry();
     await Promise.all([
-      editorControllerRegistry.flushAllDirty(),
-      workingCopyRegistry.flushAllDirty(),
+      editors?.flushAllDirty() ?? Promise.resolve([]),
+      runtime?.app.workingCopies.flushAllDirty() ?? Promise.resolve([]),
     ]);
     // The imperative runtime owns the snapshot write (immediate v4 commit);
     // its flush cancels the debounce so nothing trails into the old vault.
-    const runtime = getAppRuntime();
     if (runtime) await runtime.flush();
 
     store.setStatus("Loading vault cache…");

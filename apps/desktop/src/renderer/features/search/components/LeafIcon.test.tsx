@@ -1,11 +1,44 @@
 import { render } from "@testing-library/react";
 import { beforeAll, describe, expect, it } from "vitest";
-import { viewRegistry } from "@workspace/views";
+import { installViewServices, type ViewServices } from "@workspace/views";
 import { getDocumentBadge } from "../lib/documentBadge";
 import { LeafIcon } from "./LeafIcon";
 
+const registeredViews = new Map<
+  string,
+  { type: string; name: string; extensions: string[]; icon?: unknown }
+>();
+const viewRegistry = {
+  register(view: {
+    type: string;
+    name: string;
+    extensions: string[];
+    icon?: unknown;
+    dataMode?: string;
+    component?: unknown;
+  }) {
+    registeredViews.set(view.type, view);
+  },
+  get(type: string) {
+    return registeredViews.get(type);
+  },
+  viewTypeForPath(path: string) {
+    const lower = path.toLowerCase();
+    let best: { type: string; len: number } | null = null;
+    for (const view of registeredViews.values()) {
+      for (const ext of view.extensions) {
+        if (lower.endsWith(ext) && (!best || ext.length > best.len)) {
+          best = { type: view.type, len: ext.length };
+        }
+      }
+    }
+    return best?.type ?? null;
+  },
+};
+
 describe("LeafIcon", () => {
   beforeAll(() => {
+    installViewServices({ views: viewRegistry } as unknown as ViewServices);
     viewRegistry.register({
       type: "markdown",
       name: "Markdown",

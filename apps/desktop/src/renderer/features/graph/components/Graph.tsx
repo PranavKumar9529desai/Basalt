@@ -7,7 +7,7 @@ import { Icon } from "@workspace/ui/components/icons";
 import { Spinner } from "@workspace/ui/components/ui/spinner";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { RunOnceScheduler, type LeafMode } from "@workspace/utils";
-import { useViewServices, viewStateRegistry, type ViewProps } from "@workspace/views";
+import { useViewServices, type ViewProps } from "@workspace/views";
 import { Button } from "@workspace/ui/components/ui/button";
 import { useStore, type StoreApi } from "zustand";
 import { GraphControls } from "./GraphControls";
@@ -141,7 +141,7 @@ function GraphLeaf({ tab }: ViewProps) {
           }
         : {}),
     });
-    const viewReg = viewStateRegistry.register(tab.id, {
+    const viewReg = services.viewStates?.register(tab.id, {
       getViewState: capture,
     });
     const scheduler = new RunOnceScheduler(() => {
@@ -154,7 +154,7 @@ function GraphLeaf({ tab }: ViewProps) {
       unsub();
       scheduler.dispose();
       services.setTabViewState?.(tab.id, capture());
-      viewReg.dispose();
+      viewReg?.dispose();
     };
   }, [tab.id, store, viewRef, services]);
 

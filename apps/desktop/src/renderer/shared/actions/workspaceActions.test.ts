@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { viewRegistry } from "@workspace/views";
+import { ViewRegistry } from "../app/ViewRegistry";
+import { getAppRuntime } from "./appRuntimeRef";
 import { useVaultTreeStore } from "../../features/vault";
 import { reconcileRestoredTabs } from "../session/reconcileRestoredTabs";
 import {
@@ -23,10 +24,14 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   };
 });
 
-vi.mock("../../features/editor", () => ({
-  editorControllerRegistry: { isPathDirty: () => false },
-  prefetchNote: vi.fn(async () => {}),
-}));
+vi.mock("../../features/editor", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../features/editor")>();
+  return {
+    ...actual,
+    getEditorControllerRegistry: () => ({ isPathDirty: () => false }),
+    prefetchNote: vi.fn(async () => {}),
+  };
+});
 
 const noop = () => null;
 
@@ -56,6 +61,8 @@ describe("workspaceActions folder:// navigation", () => {
         childCount: 0,
       },
     ]);
+    const viewRegistry = new ViewRegistry();
+    (getAppRuntime()!.app as { views: ViewRegistry }).views = viewRegistry;
     viewRegistry.register({
       type: "base",
       name: "Base",

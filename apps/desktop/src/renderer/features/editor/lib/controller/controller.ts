@@ -36,7 +36,7 @@ import {
 import { installPluginRuntime } from "../pluginRuntime";
 import { useKeybindingService } from "@workspace/keybindings";
 import {
-  workingCopyRegistry,
+  getViewServices,
   type ViewServices,
   type ViewTabInfo,
 } from "@workspace/views";
@@ -85,7 +85,7 @@ import {
   useLightboxStore,
 } from "../../store/editorStatus";
 import { benchTrace } from "@workspace/benchmarks";
-import { editorControllerRegistry } from "../registry";
+import { getEditorControllerRegistry } from "../registry";
 import { HoverPopoverManager } from "../popover/manager";
 import {
   paneIsActive,
@@ -287,7 +287,9 @@ export class EditorController {
     this.paneId = options.paneId;
     // The working-copy registry is the app-wide authority for unsaved changes
     // (ADR-090); this pane contributes its dirty + flush surface.
-    this.workingCopyRegistration = registerWorkingCopy(workingCopyRegistry, {
+    this.workingCopyRegistration = registerWorkingCopy(
+      getViewServices()?.workingCopies,
+      {
       paneId: this.paneId,
       anonymousId: ++anonymousControllerSeq,
       path: () => this.appliedDoc?.docKey ?? this.currentTab?.path ?? "",
@@ -362,16 +364,16 @@ export class EditorController {
         // differ, and forwarding B's offsets into A (or vice versa) corrupts
         // the sibling pane.
         if (!isRemote && docKey) {
-          editorControllerRegistry.broadcastChanges(
+          getEditorControllerRegistry()?.broadcastChanges(
             docKey,
             changes,
             this.paneId,
           );
           if (!wasDirty) {
-            editorControllerRegistry.notifyDirty(docKey, this.paneId);
+            getEditorControllerRegistry()?.notifyDirty(docKey, this.paneId);
           }
-          if (this.paneId && editorControllerRegistry.has(this.paneId)) {
-            editorControllerRegistry.scheduleSave(docKey, this.paneId);
+          if (this.paneId && getEditorControllerRegistry()?.has(this.paneId)) {
+            getEditorControllerRegistry()?.scheduleSave(docKey, this.paneId);
           } else {
             this.scheduleSave();
           }
@@ -1131,8 +1133,8 @@ export class EditorController {
       return;
     }
 
-    const liveText = editorControllerRegistry.getLatestDocText(t.path, this.paneId);
-    const isLiveDirty = editorControllerRegistry.isPathDirty(t.path);
+    const liveText = getEditorControllerRegistry()?.getLatestDocText(t.path, this.paneId);
+    const isLiveDirty = getEditorControllerRegistry()?.isPathDirty(t.path) ?? false;
     const { readPromise, inheritedConflict } = resolveOpenState(
       this.io,
       docKey,
@@ -1346,9 +1348,9 @@ export class EditorController {
     if (
       this.isShowing(target) &&
       this.paneId &&
-      editorControllerRegistry.has(this.paneId)
+      getEditorControllerRegistry()?.has(this.paneId)
     ) {
-      await editorControllerRegistry.savePath(target.docKey, this.paneId);
+      await getEditorControllerRegistry()?.savePath(target.docKey, this.paneId);
       return;
     }
     await this.executeSave(target.docKey);
@@ -1362,8 +1364,8 @@ export class EditorController {
   async saveTab(tabId: string) {
     const docKey = this.docKeyForTab(tabId);
     if (!docKey) return;
-    if (this.paneId && editorControllerRegistry.has(this.paneId)) {
-      await editorControllerRegistry.savePath(docKey, this.paneId);
+    if (this.paneId && getEditorControllerRegistry()?.has(this.paneId)) {
+      await getEditorControllerRegistry()?.savePath(docKey, this.paneId);
     } else {
       await this.executeSave(docKey);
     }
@@ -1398,12 +1400,12 @@ export class EditorController {
           this.saveTimer = undefined;
           this.pendingSave = null;
         }
-        if (this.paneId && editorControllerRegistry.has(this.paneId)) {
-          editorControllerRegistry.cancelScheduledSave(path);
+        if (this.paneId && getEditorControllerRegistry()?.has(this.paneId)) {
+          getEditorControllerRegistry()?.cancelScheduledSave(path);
         }
         if (emitNoteSaved) this.services.emitLifecycleEvent?.("workspace:note-saved", { path });
         if (isActive) this.io.setSaveStatus("saved");
-        editorControllerRegistry.notifySaved(path);
+        getEditorControllerRegistry()?.notifySaved(path);
       },
       onConflictChange: this.onConflictChange,
     };
@@ -1443,8 +1445,8 @@ export class EditorController {
   flushIfDirty(tabId: string) {
     const docKey = this.docKeyForTab(tabId);
     if (!docKey || !this.dirtyDocs.has(docKey)) return;
-    if (this.paneId && editorControllerRegistry.has(this.paneId)) {
-      void editorControllerRegistry.flushPathIfDirty(docKey, this.paneId);
+    if (this.paneId && getEditorControllerRegistry()?.has(this.paneId)) {
+      void getEditorControllerRegistry()?.flushPathIfDirty(docKey, this.paneId);
     } else {
       void this.executeSave(docKey);
     }
@@ -1456,8 +1458,8 @@ export class EditorController {
     clearTimeout(this.saveTimer);
     this.saveTimer = undefined;
     this.pendingSave = null;
-    if (path && this.paneId && editorControllerRegistry.has(this.paneId)) {
-      editorControllerRegistry.cancelScheduledSave(path);
+    if (path && this.paneId && getEditorControllerRegistry()?.has(this.paneId)) {
+      getEditorControllerRegistry()?.cancelScheduledSave(path);
     }
   }
 
@@ -1599,8 +1601,8 @@ export class EditorController {
       if (this.dirtyDocs.has(docKey)) {
         // Through the registry: two prunes (rapid tab closes) would otherwise
         // write the same document twice concurrently.
-        if (this.paneId && editorControllerRegistry.has(this.paneId)) {
-          await editorControllerRegistry.savePath(docKey, this.paneId);
+        if (this.paneId && getEditorControllerRegistry()?.has(this.paneId)) {
+          await getEditorControllerRegistry()?.savePath(docKey, this.paneId);
         } else {
           await this.executeSave(docKey);
         }

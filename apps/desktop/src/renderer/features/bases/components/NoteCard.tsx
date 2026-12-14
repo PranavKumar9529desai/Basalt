@@ -3,7 +3,7 @@ import type { MouseEvent as ReactMouseEvent } from "react";
 import { resolveIcon } from "@workspace/ui/components/icons";
 import { UnstyledButton } from "@workspace/ui/components/ui/button";
 import { basenameWithoutMd } from "@workspace/ui";
-import { getViewServices, viewRegistry } from "@workspace/views";
+import { getViewServices } from "@workspace/views";
 import type { PropertyMutationOp } from "../lib/commands";
 import { formatCell } from "../lib/formatCell";
 import { identityTitle, rowKey } from "../lib/rowIdentity";
@@ -71,9 +71,12 @@ export function NoteCard({
   const [editingColId, setEditingColId] = useState<string | null>(null);
   const title = rowTitle(row, identityProperty);
   const coverImageSrc = cardImageSrc(row, imageProperty);
+  const views = getViewServices()?.views;
   const viewType =
-    row.leaf_kind ?? viewRegistry.viewTypeForPath(row.path) ?? "markdown";
-  const CardIcon = viewRegistry.get(viewType)?.icon ?? DEFAULT_NOTE_ICON;
+    row.leaf_kind ?? views?.viewTypeForPath(row.path) ?? "markdown";
+  const CardIcon =
+    (views?.get(viewType)?.icon as typeof DEFAULT_NOTE_ICON | undefined) ??
+    DEFAULT_NOTE_ICON;
 
   const modifiedLabel = formatListCell(row.cells["file.mtime"]);
 

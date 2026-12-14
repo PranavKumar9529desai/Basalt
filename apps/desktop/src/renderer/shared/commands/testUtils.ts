@@ -8,7 +8,11 @@ import {
 import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { createEditorExtensions } from "@workspace/editor";
-import { editorControllerRegistry } from "../../features/editor";
+import {
+  EditorControllerRegistry,
+  getEditorControllerRegistry,
+  setEditorControllerRegistryForTest,
+} from "../../features/editor";
 import { Workspace } from "../../features/workspace";
 import type { FlatTreeNode } from "../../features/vault";
 import { clearAppRuntime, setAppRuntime } from "../actions/appRuntimeRef";
@@ -36,12 +40,14 @@ let testWorkspace: Workspace | null = null;
  * state directly.
  */
 export function resetTestWorkspace(): Workspace {
-  editorControllerRegistry.clear?.();
+  getEditorControllerRegistry()?.clear?.();
   if (testWorkspace) {
     testWorkspace.dispose();
     testWorkspace = null;
   }
   clearAppRuntime();
+  const editors = new EditorControllerRegistry();
+  setEditorControllerRegistryForTest(editors);
   const workspace = new Workspace();
   workspace.hydrate({
     version: 4,
@@ -80,7 +86,7 @@ export function resetTestWorkspace(): Workspace {
   });
   trackClosedLeaves(workspace);
   setAppRuntime({
-    app: undefined as never,
+    app: { editorControllers: editors } as never,
     workspace,
     vaultPath: "/vault",
     flush: async () => "clean",
@@ -112,7 +118,8 @@ export function getTestWorkspace(): Workspace {
 
 /** Drop the test runtime (vaultPath-less state) without disposing leaves. */
 export function clearTestWorkspace(): void {
-  editorControllerRegistry.clear?.();
+  getEditorControllerRegistry()?.clear?.();
+  setEditorControllerRegistryForTest(null);
   clearAppRuntime();
   testWorkspace?.dispose();
   testWorkspace = null;
@@ -130,18 +137,19 @@ export function mountActiveEditor(doc: string, paneId: string): EditorView {
     parent,
   });
   const fakeController = { getView: () => view } as unknown as Parameters<
-    typeof editorControllerRegistry.register
+    EditorControllerRegistry["register"]
   >[1];
   const workspace = getTestWorkspace();
   const activePaneId = workspace.activeLeaf
     ? paneIdOfLeaf(workspace.activeLeaf)
     : paneId;
-  editorControllerRegistry.register(activePaneId, fakeController);
+  const editors = getEditorControllerRegistry()!;
+  editors.register(activePaneId, fakeController);
   if (paneId !== activePaneId) {
-    editorControllerRegistry.register(paneId, fakeController);
+    editors.register(paneId, fakeController);
   }
   if (workspace.activeLeaf) {
-    editorControllerRegistry.register(workspace.activeLeaf.id, fakeController);
+    editors.register(workspace.activeLeaf.id, fakeController);
   }
   return view;
 }
@@ -152,23 +160,25 @@ export function mountActiveEditor(doc: string, paneId: string): EditorView {
  */
 export function registerTestEditor(
   paneId: string,
-  controller: Parameters<typeof editorControllerRegistry.register>[1],
+  controller: Parameters<EditorControllerRegistry["register"]>[1],
 ): void {
-  editorControllerRegistry.register(paneId, controller);
+  const editors = getEditorControllerRegistry()!;
+  editors.register(paneId, controller);
   const active = getTestWorkspace().activeLeaf;
   if (active) {
-    editorControllerRegistry.register(paneIdOfLeaf(active), controller);
-    editorControllerRegistry.register(active.id, controller);
+    editors.register(paneIdOfLeaf(active), controller);
+    editors.register(active.id, controller);
   }
 }
 
 /** Unregister the fake active editor under its alias, pane, and leaf keys. */
 export function unregisterTestEditor(paneId: string): void {
-  editorControllerRegistry.unregister?.(paneId);
+  const editors = getEditorControllerRegistry();
+  editors?.unregister?.(paneId);
   const active = getTestWorkspace().activeLeaf;
   if (active) {
-    editorControllerRegistry.unregister?.(paneIdOfLeaf(active));
-    editorControllerRegistry.unregister?.(active.id);
+    editors?.unregister?.(paneIdOfLeaf(active));
+    editors?.unregister?.(active.id);
   }
 }
 

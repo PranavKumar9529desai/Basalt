@@ -10,14 +10,14 @@
  */
 import type { EditorView } from "@codemirror/view";
 import { elementAtPoint } from "@workspace/ui/lib/dom-hit";
-import { editorControllerRegistry } from "../../features/editor";
+import { getEditorControllerRegistry } from "../../features/editor";
 import type { DraggedFile } from "../../features/vault";
 
 /** CM6's root view element carries the `.cm-editor` class; matching it back
  *  to the registry entry whose view owns that element resolves the pane. */
 function findEditorView(cm: Element): EditorView | null {
   let found: EditorView | null = null;
-  editorControllerRegistry.forEach((controller) => {
+  getEditorControllerRegistry()?.forEach((controller) => {
     if (found) return;
     if (controller.getView()?.dom === cm) found = controller.getView();
   });

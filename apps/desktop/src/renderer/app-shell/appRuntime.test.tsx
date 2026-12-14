@@ -1,11 +1,11 @@
-import { viewRegistry } from "@workspace/views";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CoreTransport } from "../shared/app";
 import { getAppRuntime } from "../shared/actions/appRuntimeRef";
 import { resolveActiveController } from "../shared/actions/activeEditor";
 import { useVaultTreeStore } from "../features/vault";
-import { editorControllerRegistry } from "../features/editor";
+import { getEditorControllerRegistry } from "../features/editor";
 import { createAppRuntime, type AppRuntime } from "./appRuntime";
+import { registerLegacyView } from "./appViews";
 
 interface RecordedQuery {
   endpoint: string;
@@ -72,7 +72,6 @@ let runtime: AppRuntime | null = null;
 afterEach(() => {
   runtime?.dispose();
   runtime = null;
-  viewRegistry.unregister("test-view");
 });
 
 describe("createAppRuntime", () => {
@@ -161,7 +160,9 @@ describe("createAppRuntime", () => {
 
   it("adapts a leaf to legacy ViewProps through the registered wrapper", () => {
     const seen: Array<Record<string, unknown>> = [];
-    viewRegistry.register({
+    const transport = fakeTransport();
+    runtime = createAppRuntime({ vaultPath: "/vault", transport });
+    registerLegacyView(runtime.app, {
       type: "test-view",
       name: "Test view",
       component: ((props: Record<string, unknown>) => {
@@ -169,9 +170,6 @@ describe("createAppRuntime", () => {
         return null;
       }) as never,
     });
-
-    const transport = fakeTransport();
-    runtime = createAppRuntime({ vaultPath: "/vault", transport });
     runtime.hydrate(V3_FIXTURE);
 
     const leaf = runtime.workspace.getLeaf({
@@ -219,8 +217,9 @@ describe("createAppRuntime", () => {
       id: "controller-t2",
       refreshStatusStats: () => {},
     } as never;
-    const off1 = editorControllerRegistry.register("t1", first);
-    const off2 = editorControllerRegistry.register("t2", second);
+    const editors = getEditorControllerRegistry()!;
+    const off1 = editors.register("t1", first);
+    const off2 = editors.register("t2", second);
     try {
       const workspace = runtime.workspace;
       workspace.setActiveLeaf(workspace.getLeafById("t1"), { focus: false });

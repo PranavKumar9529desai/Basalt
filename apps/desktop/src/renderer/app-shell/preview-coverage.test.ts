@@ -8,13 +8,12 @@ import {
   getViewServices,
   installViewServices,
   previewRegistry,
-  viewRegistry,
   type DocumentKind,
   type PreviewVariant,
   type ViewServices,
 } from "@workspace/views";
-// Side-effect import: the boot-time registration list.
-import "./registrations";
+import { ViewRegistry } from "../shared/app/ViewRegistry";
+import { registerBuiltinViews } from "./registrations";
 
 /**
  * Kinds that must never fall back to raw markdown. Typed as a `Record` so
@@ -66,12 +65,14 @@ describe("document preview coverage", () => {
   });
 
   it("every non-markdown document kind declares a rich preview and registered leaf", () => {
+    const views = new ViewRegistry();
+    registerBuiltinViews((view) => views.register(view));
     for (const kind of previewKinds) {
       expect(
         previewRegistry.get(kind),
         `${kind} has no preview — it would render the raw file as markdown`,
       ).toBeDefined();
-      expect(viewRegistry.get(kind), `${kind} leaf is not registered`).toBeDefined();
+      expect(views.get(kind), `${kind} leaf is not registered`).toBeDefined();
     }
   });
 

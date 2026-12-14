@@ -8,7 +8,6 @@ import {
   joinPath,
 } from "@workspace/utils";
 import { expectSuccess, queries, trashPaths } from "@workspace/platform";
-import { workingCopyRegistry } from "@workspace/views";
 import { getAppRuntime } from "../../actions/appRuntimeRef";
 import { leafPath } from "../../actions/workspaceLeaves";
 import { openNote, refreshTree } from "../../actions/workspaceActions";
@@ -166,7 +165,7 @@ function closeTabsUnderFixture(matchPath: (path: string) => boolean): void {
   for (const leaf of workspace.getAllLeaves()) {
     const path = leafPath(leaf);
     if (matchPath(path)) {
-      workingCopyRegistry.discardPath(path);
+      getAppRuntime()?.app.workingCopies.discardPath(path);
       workspace.closeLeaf(leaf);
     }
   }
@@ -191,7 +190,7 @@ export async function vaultFixture(args: {
   if (args.action === "cleanup") {
     closeTabsUnderFixture((path) => path.startsWith(`${FIXTURE_DIR}/`));
     for (const p of seededPaths) {
-      workingCopyRegistry.discardPath(p);
+      getAppRuntime()?.app.workingCopies.discardPath(p);
     }
     try {
       await trashPaths([FIXTURE_DIR]);
@@ -248,7 +247,7 @@ export async function vaultFixture(args: {
   const stalePrefix = joinPath(FIXTURE_DIR, spec.name);
   closeTabsUnderFixture((path) => stale.includes(path) || path === stalePrefix);
   for (const path of stale) {
-    workingCopyRegistry.discardPath(path);
+    getAppRuntime()?.app.workingCopies.discardPath(path);
   }
   if (stale.length > 0) {
     try {

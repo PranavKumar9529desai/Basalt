@@ -12,7 +12,12 @@ export {
   useRenameSignalStore,
   useTableCursorStore,
 } from "./store";
-export { editorControllerRegistry } from "./lib/registry";
+export {
+  EditorControllerRegistry,
+  getEditorControllerRegistry,
+  installEditorControllerRegistry,
+  setEditorControllerRegistryForTest,
+} from "./lib/registry";
 export type { EditorController } from "./lib/controller";
 export {
   pluginRuntime,

@@ -2,9 +2,14 @@ import { undo } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
 import type { ViewServices, ViewTabInfo } from "@workspace/views";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { editorControllerRegistry } from "../registry";
+import {
+  EditorControllerRegistry,
+  setEditorControllerRegistryForTest,
+} from "../registry";
 import { EditorController } from "./controller";
 import type { EditorControllerOptions, NoteIO } from "./types";
+
+const editorControllerRegistry = new EditorControllerRegistry();
 
 // Mock WASM loader so showTab resolves in node/jsdom
 vi.mock("../../frontmatter", () => ({
@@ -95,6 +100,7 @@ describe("Multi-Pane Document Synchronization (ADR-016)", () => {
 
   beforeEach(() => {
     vi.useFakeTimers();
+    setEditorControllerRegistryForTest(editorControllerRegistry);
     editorControllerRegistry.clear();
     dirtyTabs = new Set<string>();
     io = {
@@ -112,6 +118,7 @@ describe("Multi-Pane Document Synchronization (ADR-016)", () => {
 
   afterEach(() => {
     editorControllerRegistry.clear();
+    setEditorControllerRegistryForTest(null);
     document.body.innerHTML = "";
     vi.useRealTimers();
   });

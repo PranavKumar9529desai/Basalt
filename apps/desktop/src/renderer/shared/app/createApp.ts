@@ -1,4 +1,5 @@
 import { DisposableStore } from "@workspace/utils";
+import { ViewStateRegistry, WorkingCopyRegistry } from "@workspace/views";
 import type { App } from "./App";
 import { CommandService } from "./CommandService";
 import { EventBus } from "./EventBus";
@@ -29,6 +30,8 @@ export interface CreateAppOptions {
   workspace?: unknown;
   /** Keymap service slot, filled by the wiring layer. */
   keymap?: unknown;
+  /** Editor controller registry slot, filled by the wiring layer. */
+  editorControllers?: unknown;
 }
 
 function defaultFocusTarget(): FocusTargetLike | null {
@@ -52,9 +55,13 @@ export function createApp(options: CreateAppOptions): App {
   const store = new DisposableStore();
   const events = new EventBus();
   const views = new ViewRegistry();
+  const workingCopies = new WorkingCopyRegistry();
+  const viewStates = new ViewStateRegistry();
   const commands = new CommandService();
 
   store.add(() => views.dispose());
+  store.add(() => workingCopies.clear());
+  store.add(() => viewStates.clear());
   store.add(() => commands.dispose());
 
   const ingress = createEventIngress({
@@ -83,11 +90,14 @@ export function createApp(options: CreateAppOptions): App {
     vault,
     workspace: options.workspace,
     keymap: options.keymap,
+    editorControllers: options.editorControllers,
     metadata: new MetadataClient(options.transport, {
       collectOutline: options.collectOutline,
       parseFrontmatter: options.parseFrontmatter,
     }),
     views,
+    workingCopies,
+    viewStates,
     commands,
     settings: new SettingsClient(
       options.transport,

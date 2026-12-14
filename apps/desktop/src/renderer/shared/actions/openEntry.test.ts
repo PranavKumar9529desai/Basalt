@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { viewRegistry } from "@workspace/views";
+import { ViewRegistry } from "../app/ViewRegistry";
+import { setAppRuntime } from "./appRuntimeRef";
 import { routeEntry } from "./openEntry";
 import type { FlatTreeNode } from "../../features/vault";
+
+const viewRegistry = new ViewRegistry();
 const { hostCall, mockQueries } = vi.hoisted(() => {
   const hostCall = vi.fn<
     (endpoint: string, args?: unknown) => Promise<unknown>
@@ -38,6 +41,13 @@ vi.mock("../../features/settings", () => ({
 const noop = () => null;
 
 function registerCoreViews() {
+  setAppRuntime({
+    app: { views: viewRegistry } as never,
+    workspace: undefined as never,
+    vaultPath: "/vault",
+    flush: async () => "clean",
+    dispose: () => {},
+  });
   viewRegistry.register({
     type: "markdown",
     name: "Markdown",

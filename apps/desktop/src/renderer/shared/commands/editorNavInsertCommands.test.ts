@@ -3,7 +3,7 @@ import { EditorView } from "@codemirror/view";
 import { commandService } from "@workspace/commands";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { editorControllerRegistry } from "../../features/editor";
+import { getEditorControllerRegistry } from "../../features/editor";
 import { getSetting } from "../../features/settings";
 import { resetTestWorkspace, unregisterTestEditor } from "./testUtils";
 import { editorNavInsertCommandDeclarations } from "./editorNavInsertCommands";
@@ -54,7 +54,7 @@ describe("editor navigation and insertion commands", () => {
 
   afterEach(() => {
     vi.useRealTimers();
-    editorControllerRegistry.unregister(PANE_ID);
+    getEditorControllerRegistry()!.unregister(PANE_ID);
     view.destroy();
     document.body.innerHTML = "";
     resetTestWorkspace();
@@ -76,7 +76,7 @@ describe("editor navigation and insertion commands", () => {
   });
 
   it("editor:jump-to-heading lists headings far below the initial viewport", async () => {
-    editorControllerRegistry.unregister(PANE_ID);
+    getEditorControllerRegistry()!.unregister(PANE_ID);
     view.destroy();
     const filler = Array.from({ length: 2000 }, (_, i) => `line ${i}`).join(
       "\n",
@@ -90,7 +90,7 @@ describe("editor navigation and insertion commands", () => {
   });
 
   it("editor:jump-to-heading is unavailable when the active note has no headings", () => {
-    editorControllerRegistry.unregister(PANE_ID);
+    getEditorControllerRegistry()!.unregister(PANE_ID);
     view.destroy();
     view = mountActiveEditor("just a paragraph", PANE_ID);
 
@@ -103,7 +103,7 @@ describe("editor navigation and insertion commands", () => {
   it("editor:insert-date inserts the local date at the cursor", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 5, 7, 15, 5));
-    editorControllerRegistry.unregister(PANE_ID);
+    getEditorControllerRegistry()!.unregister(PANE_ID);
     view.destroy();
     view = mountActiveEditor("# Alpha\n\n", PANE_ID);
     view.dispatch({ selection: { anchor: 9 } });
@@ -115,7 +115,7 @@ describe("editor navigation and insertion commands", () => {
   it("editor:insert-time inserts the local time at the cursor", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 5, 7, 15, 5));
-    editorControllerRegistry.unregister(PANE_ID);
+    getEditorControllerRegistry()!.unregister(PANE_ID);
     view.destroy();
     view = mountActiveEditor("# Alpha\n\n", PANE_ID);
     view.dispatch({ selection: { anchor: 9 } });

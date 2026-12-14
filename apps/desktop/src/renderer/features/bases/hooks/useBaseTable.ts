@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  getViewServices,
   useVaultRevision,
-  viewStateRegistry,
   type ViewProps,
 } from "@workspace/views";
 import { markBasesStage } from "../lib/benchHook";
@@ -161,7 +161,7 @@ export function useBaseTable(tab: ViewProps["tab"], search: string) {
   }, [vaultRevision]);
 
   useEffect(() => {
-    return viewStateRegistry.register(tab.id, {
+    return getViewServices()?.viewStates?.register(tab.id, {
       getViewState: (): BaseViewState => ({ type: "base", view, page: 0 }),
     }).dispose;
   }, [tab.id, view]);

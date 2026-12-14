@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { EditorController } from "../../features/editor";
-import { editorControllerRegistry } from "../../features/editor";
+import { getEditorControllerRegistry } from "../../features/editor";
 import { leafTitle } from "./workspaceLeaves";
 import {
   getTestWorkspace,
@@ -87,7 +87,7 @@ describe("repointPaths", () => {
     };
     const docs = new Map<string, FakeDoc>([["old.md", doc]]);
     const active = { path: "old.md" };
-    editorControllerRegistry.register(
+    getEditorControllerRegistry()!.register(
       PANE,
       makeController(docs, events, active),
     );
@@ -114,7 +114,7 @@ describe("repointPaths", () => {
     expect(leaf.id).toBe(tabId);
     expect(leaf.state.path).toBe("new.md");
     expect(leafTitle(leaf)).toBe("new");
-    editorControllerRegistry.unregister(PANE);
+    getEditorControllerRegistry()?.unregister(PANE);
   });
 
   it("re-keys every descendant of a moved folder without pruning their tabs", async () => {

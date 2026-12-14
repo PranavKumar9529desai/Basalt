@@ -1,4 +1,4 @@
-import { workingCopyRegistry } from "@workspace/views";
+import { getViewServices } from "@workspace/views";
 import { cleanupAssets, reorganizeAssets } from "./assetIPC";
 
 /**
@@ -9,7 +9,8 @@ import { cleanupAssets, reorganizeAssets } from "./assetIPC";
 
 export async function runAssetCleanup(onChanged: () => void): Promise<void> {
   try {
-    const failedPaths = await workingCopyRegistry.flushAllDirty();
+    const failedPaths =
+      (await getViewServices()?.workingCopies?.flushAllDirty()) ?? [];
     if (failedPaths.length > 0) {
       console.error(
         "[assets] cleanup aborted; failed to flush dirty working copies:",

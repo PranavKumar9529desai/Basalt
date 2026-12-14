@@ -2,9 +2,14 @@ import { collectNoteOutline } from "@workspace/editor";
 import { getPinnedCommands } from "@workspace/commands";
 import { keybindingService } from "@workspace/keybindings";
 import { DisposableStore } from "@workspace/utils";
-import { bumpVaultRevision, viewStateRegistry } from "@workspace/views";
+import { bumpVaultRevision, type ViewStateRegistry } from "@workspace/views";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining frontmatter module only; the editor barrel would pull the full leaf graph into the boot runtime
 import { parseFrontmatterSync } from "../features/editor/lib/frontmatter-wasm";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): instantiate the editor controller registry without pulling the full editor barrel into boot
+import {
+  EditorControllerRegistry,
+  installEditorControllerRegistry,
+} from "../features/editor/lib/registry";
 import { useRecentsStore } from "../features/workspace";
 import { useTemplateRecentsStore } from "../features/templates";
 import { useSettingsStore } from "../features/settings";
@@ -57,7 +62,6 @@ import { trackClosedLeaves } from "../shared/actions/closedLeaves";
 import { applyThemeBundlePayload } from "../shared/session/themeSync";
 import { registerAppViews } from "./appViews";
 import { createViewServices, type ViewServicesBundle } from "./viewServices";
-import "./registrations";
 
 export interface AppRuntime extends AppRuntimeLike {
   readonly app: App;
@@ -86,6 +90,7 @@ function isPersistablePath(path: unknown): path is string {
 
 function harvestFileViewStates(
   workspace: Workspace,
+  viewStates: ViewStateRegistry,
 ): Array<{ path: string; state: string }> {
   const pathByLeafId = new Map<string, string>();
   for (const leaf of workspace.getAllLeaves()) {
@@ -93,7 +98,7 @@ function harvestFileViewStates(
     if (isPersistablePath(path)) pathByLeafId.set(leaf.id, path);
   }
   const rows: Array<{ path: string; state: string }> = [];
-  for (const [tabId, state] of Object.entries(viewStateRegistry.harvestAll())) {
+  for (const [tabId, state] of Object.entries(viewStates.harvestAll())) {
     if (!state || typeof state !== "object") continue;
     const path = pathByLeafId.get(tabId);
     if (path) rows.push({ path, state: JSON.stringify(state) });
@@ -114,6 +119,7 @@ export async function saveWorkspaceSnapshot(
   snapshot: WorkspaceSnapshotV4,
   immediate: boolean,
   extraFileViewStates: Array<{ path: string; state: string }> = [],
+  viewStates?: ViewStateRegistry,
 ): Promise<void> {
   const merged = {
     ...toWorkspaceDbPayload(snapshot),
@@ -124,7 +130,7 @@ export async function saveWorkspaceSnapshot(
     recentFiles: [...useRecentsStore.getState().paths],
     recentTemplates: [...useTemplateRecentsStore.getState().recentTemplates],
   };
-  const harvested = harvestFileViewStates(workspace);
+  const harvested = viewStates ? harvestFileViewStates(workspace, viewStates) : [];
   const byPath = new Map(harvested.map((row) => [row.path, row]));
   for (const row of extraFileViewStates) byPath.set(row.path, row);
   await transport.query("save_workspace_state", {
@@ -278,11 +284,18 @@ export function createAppRuntime(
   const disposables = new DisposableStore();
 
   const transport = options.transport ?? createPlatformTransport();
+  const editorControllers = new EditorControllerRegistry();
+  installEditorControllerRegistry(editorControllers);
+  disposables.add(() => {
+    installEditorControllerRegistry(null);
+    editorControllers.clear();
+  });
   const app = createApp({
     transport,
     initialSettings: options.initialSettings,
     collectOutline: collectNoteOutline,
     parseFrontmatter: (text) => parseFrontmatterSync(text),
+    editorControllers,
   });
 
   let workspaceRef: Workspace | null = null;
@@ -301,6 +314,7 @@ export function createAppRuntime(
         snapshot,
         immediate,
         viewServicesRef?.drainFileViewStates() ?? [],
+        app.viewStates,
       );
     },
   });

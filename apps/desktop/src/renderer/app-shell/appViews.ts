@@ -1,8 +1,10 @@
 import { createElement, type ComponentType } from "react";
-import { viewRegistry, type ViewProps } from "@workspace/views";
+import type { IDisposable } from "@workspace/utils";
+import type { ViewProps } from "@workspace/views";
 import type { WorkspaceLeaf } from "../features/workspace";
-import type { App } from "../shared/app";
+import type { App, ViewDescriptorInput } from "../shared/app";
 import { leafTabInfo, paneIdOfLeaf } from "../shared/actions/workspaceLeaves";
+import { registerBuiltinViews } from "./registrations";
 
 /**
  * Tool views that leave the active-note target unchanged when focused
@@ -65,54 +67,38 @@ function legacyLeafWrapper(
 }
 
 /**
- * Register every view on the headless `app.views` registry with its
- * navigation flag resolved. The legacy registry stays populated (entry
- * routing and plugin hosts still resolve through it); this bridge keeps the
- * two in sync, including plugin views registered after boot.
+ * Register a legacy `ViewProps` descriptor onto `app.views`, wrapping its
+ * component in `legacyLeafWrapper` and resolving its navigation default.
+ */
+export function registerLegacyView(
+  app: App,
+  view: ViewDescriptorInput,
+): IDisposable {
+  return app.views.register({
+    ...view,
+    title: view.title ?? view.name,
+    component: view.component
+      ? legacyLeafWrapper(view.component as ComponentType<ViewProps>)
+      : undefined,
+    navigation: view.navigation ?? !NON_NAVIGATION_VIEW_TYPES.has(view.type),
+    extensions: view.extensions ? [...view.extensions] : undefined,
+    dockable: view.dockable ? [...view.dockable] : undefined,
+  });
+}
+
+/**
+ * Register every built-in view on the headless `app.views` registry with its
+ * navigation flag resolved.
  */
 export function registerAppViews(app: App): () => void {
-  const disposables = new Map<string, { dispose(): void }>();
-  const sync = () => {
-    for (const view of viewRegistry.getAll()) {
-      if (disposables.has(view.type)) continue;
-      disposables.set(
-        view.type,
-        app.views.register({
-          type: view.type,
-          title: view.name,
-          icon: view.icon,
-          component: legacyLeafWrapper(
-            view.component as ComponentType<ViewProps>,
-          ),
-          navigation: !NON_NAVIGATION_VIEW_TYPES.has(view.type),
-          placement: view.placement,
-          side: view.side,
-          extensions: view.extensions ? [...view.extensions] : undefined,
-          dataMode: view.dataMode,
-          priority: view.priority,
-          closable: view.closable,
-          defaultOpen: view.defaultOpen,
-          dockable: view.dockable ? [...view.dockable] : undefined,
-          canPin: view.canPin,
-          keepAlive: view.keepAlive,
-          pluginId: view.pluginId,
-          canRename: view.canRename,
-          canToggleMode: view.canToggleMode,
-        }),
-      );
-    }
-    for (const type of Array.from(disposables.keys())) {
-      if (!viewRegistry.get(type)) {
-        disposables.get(type)?.dispose();
-        disposables.delete(type);
-      }
-    }
-  };
-  sync();
-  const unsubscribe = viewRegistry.subscribe(sync);
+  const disposables: IDisposable[] = [];
+  registerBuiltinViews((view) => {
+    const handle = registerLegacyView(app, view);
+    disposables.push(handle);
+    return handle;
+  });
   return () => {
-    unsubscribe();
-    for (const disposable of disposables.values()) disposable.dispose();
-    disposables.clear();
+    for (const disposable of disposables) disposable.dispose();
+    disposables.length = 0;
   };
 }

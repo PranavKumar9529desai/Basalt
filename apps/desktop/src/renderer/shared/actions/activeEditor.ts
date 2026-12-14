@@ -10,7 +10,7 @@
  */
 import { ContextKey, keybindingService } from "@workspace/keybindings";
 import {
-  editorControllerRegistry,
+  getEditorControllerRegistry,
   useEditorStatusStore,
 } from "../../features/editor";
 import type { EditorController } from "../../features/editor";
@@ -28,11 +28,10 @@ import {
  *  id remains a fallback for legacy registrations keyed by pane. */
 export function resolveActiveController(): EditorController | null {
   const active = getAppRuntime()?.workspace.activeLeaf;
-  if (!active) return null;
+  const editors = getEditorControllerRegistry();
+  if (!active || !editors) return null;
   return (
-    editorControllerRegistry.get(active.id) ??
-    editorControllerRegistry.get(paneIdOfLeaf(active)) ??
-    null
+    editors.get(active.id) ?? editors.get(paneIdOfLeaf(active)) ?? null
   );
 }
 
@@ -70,8 +69,10 @@ export function refreshEditorContext(): void {
  * Subscribes to the controller registry and to the live workspace.
  */
 export function startEditorContextSync(): () => void {
-  const unsubRegistry =
-    editorControllerRegistry.subscribe(refreshEditorContext);
+  const editors = getEditorControllerRegistry();
+  const unsubRegistry = editors
+    ? editors.subscribe(refreshEditorContext)
+    : () => {};
 
   const runtime = getAppRuntime();
   const unsubWorkspace = runtime

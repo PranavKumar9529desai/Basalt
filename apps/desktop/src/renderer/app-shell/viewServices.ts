@@ -24,7 +24,7 @@ import {
   type AssetFilter,
 } from "../features/assets";
 import {
-  editorControllerRegistry,
+  type EditorControllerRegistry,
   pluginRuntime,
   type ExtensionSpec,
 } from "../features/editor";
@@ -338,7 +338,10 @@ export function createViewServices(
     classifyEntry: (path) =>
       queries.classify_entry({ path }).then(expectSuccess),
     onToggleTask: async (path: string, line: number, expectedLine?: string) => {
-      await editorControllerRegistry.flushPathIfDirty(path);
+      const editors = app.editorControllers as
+        | EditorControllerRegistry
+        | undefined;
+      await editors?.flushPathIfDirty(path);
       const configuredSequence = getSetting("tasksStatusSequence")
         .split(",")
         .map((status) => status.trim())
@@ -354,9 +357,12 @@ export function createViewServices(
         expectedLine,
       );
       if (next) {
-        editorControllerRegistry.reloadPath(path);
+        const editors = app.editorControllers as
+          | EditorControllerRegistry
+          | undefined;
+        editors?.reloadPath(path);
         const { invalidateBlockWidgets } = await import("@workspace/editor");
-        editorControllerRegistry.forEach((controller) => {
+        editors?.forEach((controller) => {
           const view = controller.getView?.();
           if (view) invalidateBlockWidgets(view);
         });
@@ -364,9 +370,14 @@ export function createViewServices(
       return next;
     },
     onEditTask: editTaskRow,
-    flushNoteIfDirty: (path) => editorControllerRegistry.flushPathIfDirty(path),
+    flushNoteIfDirty: (path) =>
+      (
+        app.editorControllers as EditorControllerRegistry | undefined
+      )?.flushPathIfDirty(path) ?? Promise.resolve(),
     reloadNote: (path) => {
-      editorControllerRegistry.reloadPath(path);
+      (
+        app.editorControllers as EditorControllerRegistry | undefined
+      )?.reloadPath(path);
     },
     getPluginExtensions: () => {
       const rt = pluginRuntime();
@@ -404,6 +415,9 @@ export function createViewServices(
       if (!read) return null;
       return { kind: "encoded", mime: read.mime, data: read.data };
     },
+    workingCopies: app.workingCopies,
+    viewStates: app.viewStates,
+    views: app.views,
   };
 
   const pickerServices: PickerServices = {

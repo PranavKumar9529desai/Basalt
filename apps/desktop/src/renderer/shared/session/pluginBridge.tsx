@@ -3,7 +3,6 @@ import { DisposableStore, type IDisposable } from "@workspace/utils";
 import { listen } from "@workspace/platform";
 import { type CommandDeclaration, type CommandId } from "@workspace/commands";
 import {
-  viewRegistry,
   type ViewDescriptor,
   type ViewProps,
 } from "@workspace/views";
@@ -319,13 +318,15 @@ export function startPluginBridge(): IDisposable {
   store.add(
     listen<PluginOpenLeafPayload>("plugin://ui/open-leaf", (payload) => {
       const leafType = payload.leafType;
-      if (!viewRegistry.get(leafType)) {
+      const runtime = getAppRuntime();
+      const view = runtime?.app.views.get(leafType);
+      if (!view) {
         console.warn(`[plugins] open-leaf for unregistered leaf ${leafType}`);
         return;
       }
-      getAppRuntime()?.workspace.getLeaf({
+      runtime?.workspace.getLeaf({
         viewType: leafType,
-        state: { title: viewRegistry.get(leafType)?.name ?? leafType },
+        state: { title: view.name ?? leafType },
         newTab: true,
       });
     }),

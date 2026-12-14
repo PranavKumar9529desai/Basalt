@@ -45,13 +45,9 @@ export {
 export {
   PreviewRegistry,
   previewRegistry,
-  ViewRegistry,
-  viewRegistry,
   WorkingCopyRegistry,
-  workingCopyRegistry,
   type WorkingCopy,
   ViewStateRegistry,
-  viewStateRegistry,
   type ViewStateProvider,
 } from "./registry/index";
 

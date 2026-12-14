@@ -11,7 +11,7 @@ import {
   MarkerType,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { viewStateRegistry, type ViewProps } from "@workspace/views";
+import { getViewServices, type ViewProps } from "@workspace/views";
 
 import { CanvasToolbar } from "./CanvasToolbar";
 import { CanvasContextMenu, type ContextTarget } from "./CanvasContextMenu";
@@ -67,7 +67,7 @@ function CanvasFlow({ tab, paneId }: ViewProps) {
     return () => setActiveCanvas(null);
   }, [scene, setIsNotePickerOpen, setIsAssetPickerOpen]);
   useEffect(() => {
-    return viewStateRegistry.register(tab.id, {
+    return getViewServices()?.viewStates?.register(tab.id, {
       getViewState: () => {
         const vp = reactFlowInstance.getViewport();
         return {

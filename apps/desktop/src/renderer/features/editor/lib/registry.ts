@@ -18,7 +18,7 @@ import { AUTOSAVE_DEBOUNCE_MS } from "./saveManager";
 type Listener = () => void;
 type TimerHandle = number | NodeJS.Timeout;
 
-class EditorControllerRegistry {
+export class EditorControllerRegistry {
   private controllers = new Map<string, EditorController>();
   private _onDidChange = new Emitter<void>();
   readonly onDidChange: Event<void> = this._onDidChange.event;
@@ -322,4 +322,21 @@ class EditorControllerRegistry {
   }
 }
 
-export const editorControllerRegistry = new EditorControllerRegistry();
+let activeRegistry: EditorControllerRegistry | null = null;
+let testRegistryOverride: EditorControllerRegistry | null = null;
+
+export function installEditorControllerRegistry(
+  registry: EditorControllerRegistry | null,
+): void {
+  activeRegistry = registry;
+}
+
+export function setEditorControllerRegistryForTest(
+  registry: EditorControllerRegistry | null,
+): void {
+  testRegistryOverride = registry;
+}
+
+export function getEditorControllerRegistry(): EditorControllerRegistry | null {
+  return testRegistryOverride ?? activeRegistry;
+}

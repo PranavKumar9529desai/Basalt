@@ -1,5 +1,5 @@
 import { attachScrollHeader } from "@workspace/editor";
-import { viewStateRegistry, type ViewProps } from "@workspace/views";
+import { type ViewProps } from "@workspace/views";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { InlineTitle } from "./InlineTitle";
@@ -48,10 +48,10 @@ export function EditorView({ tab, paneId }: ViewProps) {
   );
 
   useEffect(() => {
-    return viewStateRegistry.register(tab.id, {
+    return services.viewStates?.register(tab.id, {
       getViewState: () => controller.captureCurrentViewState(),
     }).dispose;
-  }, [controller, tab.id]);
+  }, [controller, services.viewStates, tab.id]);
 
   useEffect(() => {
     if (!view) return;

@@ -3,7 +3,7 @@ import type { ViewServices, WorkingCopyRegistry } from "@workspace/views";
 import type { IDisposable } from "@workspace/ui";
 import { useEditorStatusStore } from "../../store/editorStatus";
 import { computeSelectionStats } from "../selectionStats";
-import { editorControllerRegistry } from "../registry";
+import { getEditorControllerRegistry } from "../registry";
 
 let statsWorker: Worker | undefined;
 let statsRequestId = 0;
@@ -37,7 +37,7 @@ export function paneIsActive(
 
 /** Register this pane's dirty/flush surface with the app-wide working-copy registry. */
 export function registerWorkingCopy(
-  registry: WorkingCopyRegistry,
+  registry: WorkingCopyRegistry | undefined,
   options: {
     paneId?: string;
     anonymousId: number;
@@ -46,6 +46,7 @@ export function registerWorkingCopy(
     dirtyPaths: () => string[];
   },
 ): IDisposable {
+  if (!registry) return { dispose: () => {} };
   return registry.register({
     id: options.paneId
       ? `editor:${options.paneId}`
@@ -55,12 +56,12 @@ export function registerWorkingCopy(
     },
     isDirty: options.isDirty,
     flush: async () => {
+      const editors = getEditorControllerRegistry();
+      if (!editors) return;
       await Promise.all(
         options
           .dirtyPaths()
-          .map((path) =>
-            editorControllerRegistry.savePath(path, options.paneId),
-          ),
+          .map((path) => editors.savePath(path, options.paneId)),
       );
     },
   });

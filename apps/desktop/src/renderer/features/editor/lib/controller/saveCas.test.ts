@@ -1,6 +1,12 @@
 import { EditorState } from "@codemirror/state";
 import { describe, expect, it, vi } from "vitest";
-import { editorControllerRegistry } from "../registry";
+import {
+  EditorControllerRegistry,
+  setEditorControllerRegistryForTest,
+} from "../registry";
+
+const editorControllerRegistry = new EditorControllerRegistry();
+setEditorControllerRegistryForTest(editorControllerRegistry);
 import {
   NoteCasTracker,
   isConflictError,

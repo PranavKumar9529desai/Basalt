@@ -1,8 +1,6 @@
 import { declareForTest } from "./testUtils";
 import { commandService } from "@workspace/commands";
 
-import { resolveIcon } from "@workspace/ui/components/icons";
-import { viewRegistry } from "@workspace/views";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   useBookmarksStore,
@@ -43,25 +41,6 @@ vi.mock("@workspace/platform", async (importOriginal) => {
     ...(await importOriginal<typeof import("@workspace/platform")>()),
     queries: mockQueries(),
   };
-});
-
-viewRegistry.register({
-  type: "markdown",
-  name: "Note",
-  icon: resolveIcon("note"),
-  placement: "both",
-  side: "left",
-  component: () => null,
-  extensions: [".md"],
-  dataMode: "text",
-});
-viewRegistry.register({
-  type: "file-explorer",
-  name: "Files",
-  placement: "both",
-  side: "left",
-  component: () => null,
-  defaultOpen: false,
 });
 
 function group(id: string, title: string): BookmarkGroupItem {

@@ -25,7 +25,7 @@ import {
 } from "../lib/controller";
 import { readNotePayload } from "../lib/controller/saveCas";
 import { decideReconcileAction } from "../lib/reconcile";
-import { editorControllerRegistry } from "../lib/registry";
+import { getEditorControllerRegistry } from "../lib/registry";
 import { useTableCursorStore } from "../store";
 
 /**
@@ -87,8 +87,8 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
   // controller in a closure registered elsewhere. Unregister is keyed by
   // paneId, so an unmounting pane can only ever remove its own entry.
   useEffect(() => {
-    const sub = editorControllerRegistry.register(paneId, controller);
-    return () => sub.dispose();
+    const sub = getEditorControllerRegistry()?.register(paneId, controller);
+    return () => sub?.dispose();
   }, [paneId, controller]);
 
   // Tab changes: capture the outgoing tab's scroll, flush its unsaved

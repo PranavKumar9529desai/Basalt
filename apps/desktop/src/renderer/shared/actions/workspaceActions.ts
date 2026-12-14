@@ -26,7 +26,10 @@ import { useVaultExplorerStore } from "../../features/vault/store/explorer";
 import { useVaultTreeStore } from "../../features/vault/store";
 import type { CreateNoteResult } from "../../features/vault/types";
 import { openInSystem, routeEntry } from "./openEntry";
-import { editorControllerRegistry, prefetchNote } from "../../features/editor";
+import {
+  getEditorControllerRegistry,
+  prefetchNote,
+} from "../../features/editor";
 import { resolveActiveTab } from "./activeEditor";
 import { repointPaths, type PathMove } from "./repointPaths";
 import { getAppRuntime } from "./appRuntimeRef";
@@ -79,7 +82,7 @@ export async function openNote(
   // layer owns; the tabs feature cannot read editor state.
   const isDirty = isFolder
     ? false
-    : editorControllerRegistry.isPathDirty(targetPath);
+    : (getEditorControllerRegistry()?.isPathDirty(targetPath) ?? false);
   const runtimeForState = getAppRuntime();
   const existingViewState = runtimeForState?.workspace
     .getAllLeaves()

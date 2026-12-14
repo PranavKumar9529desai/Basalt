@@ -5,7 +5,6 @@ import {
   extensionOf,
   isMarkdownPath,
 } from "@workspace/ui";
-import { viewRegistry } from "../registry/view-registry";
 import { getViewServices, subscribeViewServices } from "../services/index";
 import { registerPreviewCacheReset } from "./preview-trace";
 import type { DocumentKind } from "../types/entry";
@@ -121,7 +120,7 @@ export function classifyPreviewEntry(
   if (ext === "pdf") return badge("pdf", path);
   if (ext === "base") return badge("base", path);
 
-  const registered = viewRegistry.viewTypeForPath(path);
+  const registered = getViewServices()?.views?.viewTypeForPath(path) ?? null;
   if (registered && registered !== "asset") {
     return { kind: "document", viewType: registered };
   }

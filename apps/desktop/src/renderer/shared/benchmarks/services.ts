@@ -22,7 +22,6 @@ import {
   type RustIpcSpan,
 } from "@workspace/benchmarks";
 import type { Workspace, WorkspaceTabs } from "../../features/workspace";
-import { workingCopyRegistry } from "@workspace/views";
 import { routeEntry } from "../actions/openEntry";
 import { getAppRuntime } from "../actions/appRuntimeRef";
 import { leafPath, tabsOfLeaf } from "../actions/workspaceLeaves";
@@ -202,7 +201,7 @@ export const benchServices: BenchServices = {
   async deleteFixtureTab(path) {
     // Drop dirty debounce timers BEFORE closing the tab or unlinking the file:
     // a pending save firing after deletion would resurrect the fixture.
-    workingCopyRegistry.discardPath(path);
+    getAppRuntime()?.app.workingCopies.discardPath(path);
     const workspace = getAppRuntime()?.workspace;
     const leaf = workspace
       ?.getAllLeaves()
@@ -235,7 +234,7 @@ export const benchServices: BenchServices = {
     const path = leaf ? leafPath(leaf) : "";
     if (path) {
       // Drop pending unmount flushes before closing so stored fixtures stay untouched.
-      workingCopyRegistry.discardPath(path);
+      getAppRuntime()?.app.workingCopies.discardPath(path);
     }
     if (leaf) workspace!.closeLeaf(leaf);
   },

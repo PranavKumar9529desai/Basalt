@@ -13,9 +13,9 @@ import {
 } from "@workspace/ui/components/icons";
 import {
   previewRegistry,
-  viewRegistry,
   type ViewProps,
 } from "@workspace/views";
+import type { ViewDescriptorInput } from "../shared/app";
 
 import { FileExplorerView } from "./views/FileExplorer";
 import { EmptyTabView } from "./views/EmptyTabView";
@@ -157,10 +157,13 @@ const CalendarPreview = lazy(() =>
  * First-party views and future plugins use the identical registration
  * path.
  */
-// EditorLens is a dev-build surface over the editor recorder; the guard keeps
-// both the registration and the lazily-imported panel out of production chunks.
-if (import.meta.env.DEV || __VITE_BENCH__) {
-  viewRegistry.register({
+export function registerBuiltinViews(
+  register: (view: ViewDescriptorInput) => unknown,
+): void {
+  // EditorLens is a dev-build surface over the editor recorder; the guard keeps
+  // both the registration and the lazily-imported panel out of production chunks.
+  if (import.meta.env.DEV || __VITE_BENCH__) {
+    register({
     type: "editor-lens",
     name: "EditorLens",
     icon: resolveIcon("gauge")!,
@@ -171,7 +174,7 @@ if (import.meta.env.DEV || __VITE_BENCH__) {
   });
 }
 
-viewRegistry.register({
+  register({
   type: "file-explorer",
   name: "Files",
   icon: FilesViewIcon,
@@ -180,7 +183,7 @@ viewRegistry.register({
   component: FileExplorerView,
 });
 
-viewRegistry.register({
+  register({
   type: "search",
   name: "Search",
   icon: resolveIcon("search")!,
@@ -189,7 +192,7 @@ viewRegistry.register({
   component: SearchView,
 });
 
-viewRegistry.register({
+  register({
   type: "bookmarks",
   name: "Bookmarks",
   icon: resolveIcon("bookmark")!,
@@ -198,7 +201,7 @@ viewRegistry.register({
   component: BookmarksView,
 });
 
-viewRegistry.register({
+  register({
   type: "recent-files",
   name: "Recent files",
   icon: resolveIcon("clock")!,
@@ -207,7 +210,7 @@ viewRegistry.register({
   component: RecentFilesView,
 });
 
-viewRegistry.register({
+  register({
   type: "backlinks",
   name: "Backlinks",
   icon: BacklinksViewIcon,
@@ -216,7 +219,7 @@ viewRegistry.register({
   component: Backlinks,
 });
 
-viewRegistry.register({
+  register({
   type: "outgoing-links",
   name: "Outgoing links",
   icon: OutgoingLinksViewIcon,
@@ -225,7 +228,7 @@ viewRegistry.register({
   component: OutgoingLinks,
 });
 
-viewRegistry.register({
+  register({
   type: "tags",
   name: "Tags",
   icon: TagsViewIcon,
@@ -234,7 +237,7 @@ viewRegistry.register({
   component: Tags,
 });
 
-viewRegistry.register({
+  register({
   type: "assets",
   name: "Assets",
   icon: resolveIcon("paperclip")!,
@@ -243,7 +246,7 @@ viewRegistry.register({
   component: AssetsView,
 });
 
-viewRegistry.register({
+  register({
   type: "empty",
   name: "New tab",
   placement: "pane",
@@ -252,7 +255,7 @@ viewRegistry.register({
   canToggleMode: false,
 });
 
-viewRegistry.register({
+  register({
   type: "markdown",
   name: "Markdown",
   icon: resolveIcon("file-text")!,
@@ -264,7 +267,7 @@ viewRegistry.register({
   canToggleMode: true,
 });
 
-viewRegistry.register({
+  register({
   type: "graph",
   name: "Graph",
   icon: GraphViewIcon,
@@ -272,7 +275,7 @@ viewRegistry.register({
   component: Graph,
 });
 
-viewRegistry.register({
+  register({
   type: "canvas",
   name: "Canvas",
   icon: CanvasViewIcon,
@@ -283,7 +286,7 @@ viewRegistry.register({
   canRename: true,
 });
 
-viewRegistry.register({
+  register({
   type: "drawing",
   name: "Drawing",
   icon: resolveIcon("pencil")!,
@@ -294,7 +297,7 @@ viewRegistry.register({
   canRename: true,
 });
 
-viewRegistry.register({
+  register({
   type: "asset",
   name: "Asset",
   icon: resolveIcon("photo")!,
@@ -307,7 +310,7 @@ viewRegistry.register({
   canToggleMode: false,
 });
 
-viewRegistry.register({
+  register({
   type: "folder",
   name: "Folder",
   icon: resolveIcon("folder")!,
@@ -315,7 +318,7 @@ viewRegistry.register({
   component: FolderView,
 });
 
-viewRegistry.register({
+  register({
   type: "base",
   name: "Base",
   icon: resolveIcon("table")!,
@@ -326,7 +329,7 @@ viewRegistry.register({
   canRename: true,
 });
 
-viewRegistry.register({
+  register({
   type: "kanban",
   name: "Kanban",
   icon: resolveIcon("layout-kanban")!,
@@ -337,7 +340,7 @@ viewRegistry.register({
   canRename: true,
 });
 
-viewRegistry.register({
+  register({
   type: "daily-calendar",
   name: "Calendar",
   icon: CalendarViewIcon,
@@ -346,16 +349,17 @@ viewRegistry.register({
   component: CalendarView,
 });
 
-viewRegistry.register({
+  register({
   type: "calendar",
   name: "Calendar",
   icon: CalendarViewIcon,
   placement: "pane",
   extensions: [...LEAF_EXTENSIONS.calendar],
   dataMode: "text",
-  component: EventCalendar,
-  canRename: true,
-});
+    component: EventCalendar,
+    canRename: true,
+  });
+}
 // Rich previews for the search modal. Every document kind declares one: a
 // missing entry silently degrades to raw markdown, which is how calendar notes
 // used to render.

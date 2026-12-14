@@ -12,7 +12,13 @@ import type { ViewServices, ViewTabInfo } from "@workspace/views";
 import { describe, expect, it, vi } from "vitest";
 import { EditorController } from "./controller";
 import { openLinkedNote } from "./linkFetch";
-import { editorControllerRegistry } from "../registry";
+import {
+  EditorControllerRegistry,
+  setEditorControllerRegistryForTest,
+} from "../registry";
+
+const editorControllerRegistry = new EditorControllerRegistry();
+setEditorControllerRegistryForTest(editorControllerRegistry);
 import type { EditorControllerOptions, NoteIO } from "./types";
 import { useEditorStatusStore } from "../../store/editorStatus";
 import { AUTOSAVE_DEBOUNCE_MS } from "../saveManager";

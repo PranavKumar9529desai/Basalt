@@ -142,5 +142,3 @@ export class WorkingCopyRegistry {
     this._copies.clear();
   }
 }
-
-export const workingCopyRegistry = new WorkingCopyRegistry();

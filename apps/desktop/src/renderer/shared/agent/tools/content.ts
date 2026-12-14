@@ -7,7 +7,7 @@
  */
 import { expectSuccess, queries } from "@workspace/platform";
 import { commandService } from "@workspace/commands";
-import { editorControllerRegistry } from "../../../features/editor";
+import { getEditorControllerRegistry } from "../../../features/editor";
 import { searchContent as runContentSearch } from "../../../features/search";
 import { clampList, clampText, sliceLines } from "../output";
 
@@ -51,7 +51,7 @@ export async function readNote(args: {
     untrusted: true,
     // `read_file` serves the session cache, refreshed on open/save and NOT by
     // edits made outside the app; `dirty` flags the editor holding newer text.
-    dirty: editorControllerRegistry.isPathDirty(args.path),
+    dirty: getEditorControllerRegistry()?.isPathDirty(args.path) ?? false,
     sha256: await sha256Hex(text),
     lines: {
       first: range.firstLine,

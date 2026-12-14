@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { useDebouncedDocument } from "../hooks/useDebouncedDocument";
-import { workingCopyRegistry } from "../registry/workingCopyRegistry";
+import { WorkingCopyRegistry } from "../registry/workingCopyRegistry";
+import { installViewServices } from "../services/viewServicesStore";
+import type { ViewServices } from "../types/services";
 
 describe("useDebouncedDocument", () => {
   beforeEach(() => {
@@ -124,6 +126,11 @@ describe("useDebouncedDocument", () => {
   });
 
   it("registry discardPath reaches a dirty debounced copy and clears its dirty flag", () => {
+    const workingCopies = new WorkingCopyRegistry();
+    installViewServices({
+      workingCopies,
+      markTabDirty: vi.fn(),
+    } as unknown as ViewServices);
     const persist = vi.fn().mockResolvedValue(undefined);
     const serialize = vi.fn().mockReturnValue({ text: "delete me" });
     const path = "/tmp/repo-fixture.kanban";
@@ -143,12 +150,12 @@ describe("useDebouncedDocument", () => {
     act(() => {
       result.current.triggerSave();
     });
-    expect(workingCopyRegistry.isDirty(path)).toBe(true);
+    expect(workingCopies.isDirty(path)).toBe(true);
 
     act(() => {
-      expect(workingCopyRegistry.discardPath(path)).toBe(1);
+      expect(workingCopies.discardPath(path)).toBe(1);
     });
-    expect(workingCopyRegistry.isDirty(path)).toBe(false);
+    expect(workingCopies.isDirty(path)).toBe(false);
 
     act(() => {
       vi.advanceTimersByTime(100);

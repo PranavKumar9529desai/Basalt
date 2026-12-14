@@ -7,9 +7,8 @@ import {
   extensionOf,
   type VaultCapabilities,
 } from "@workspace/utils";
-import { viewRegistry } from "@workspace/views";
-// Side-effect import: the boot-time registration list.
-import "./registrations";
+import { ViewRegistry } from "../shared/app/ViewRegistry";
+import { registerBuiltinViews } from "./registrations";
 
 function capabilitiesFor(extension: string): VaultCapabilities | undefined {
   const lower = extension.toLowerCase();
@@ -20,12 +19,14 @@ function capabilitiesFor(extension: string): VaultCapabilities | undefined {
 
 describe("quick switcher registry coverage", () => {
   it("every built-in leaf extension is registered and switcher-visible", () => {
+    const views = new ViewRegistry();
+    registerBuiltinViews((view) => views.register(view));
     const failures: string[] = [];
     const leafExtensions = Object.values(LEAF_EXTENSIONS).flat();
 
     for (const ext of leafExtensions) {
-      if (viewRegistry.viewTypeForPath(`probe${ext}`) === null) {
-        failures.push(`${ext}: no built-in view claims it in viewRegistry`);
+      if (views.viewTypeForPath(`probe${ext}`) === null) {
+        failures.push(`${ext}: no built-in view claims it in app.views`);
       }
       const capabilities = capabilitiesFor(ext);
       if (!capabilities) {
@@ -35,7 +36,7 @@ describe("quick switcher registry coverage", () => {
       }
     }
 
-    for (const view of viewRegistry.getAll()) {
+    for (const view of views.getAll()) {
       if (view.pluginId !== undefined) continue;
       for (const ext of view.extensions ?? []) {
         if (!(leafExtensions as readonly string[]).includes(ext.toLowerCase()))

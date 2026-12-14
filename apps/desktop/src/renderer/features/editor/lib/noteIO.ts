@@ -15,7 +15,7 @@ import type { LinkSuggestion, SaveStatus } from "../types";
 
 import { parseFrontmatter } from "./frontmatter";
 import { beginPaste, recordPasteOutcome } from "./pasteAsPicker";
-import { editorControllerRegistry } from "./registry";
+import { getEditorControllerRegistry } from "./registry";
 import type { NoteIO, NoteReadResult, SaveNoteOptions } from "./controller/types";
 
 /**
@@ -201,7 +201,7 @@ function applyAssetEmbeds(
   // No note path means we cannot tell which pane the paste landed in; rewriting
   // every mounted editor would touch documents this paste never touched.
   if (!notePath) return;
-  editorControllerRegistry.forEach((controller) => {
+  getEditorControllerRegistry()?.forEach((controller) => {
     const tabPath = controller.activeTab()?.path ?? null;
     if (tabPath !== notePath) return;
     const view = controller.getView();

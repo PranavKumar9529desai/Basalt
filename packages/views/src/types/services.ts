@@ -6,6 +6,8 @@ import type {
 import type { LeafMode } from "@workspace/utils";
 import type { PastedImageData, RenameResult } from "./view-props";
 import type { EntryFacts } from "./entry";
+import type { ViewStateRegistry } from "../registry/viewStateRegistry";
+import type { WorkingCopyRegistry } from "../registry/workingCopyRegistry";
 export interface FileChangeItem {
   path: string;
   oldPath?: string;
@@ -184,4 +186,13 @@ export interface ViewServices {
   emitLifecycleEvent?: (eventName: string, payload: unknown) => void;
   /** Show a transient workbench toast notification. */
   showNotice?: (message: string, timeoutMs?: number) => void;
+  /** Working-copy registry owned by the host App. */
+  workingCopies?: WorkingCopyRegistry;
+  /** View-state registry owned by the host App. */
+  viewStates?: ViewStateRegistry;
+  /** View descriptor registry owned by the host App. */
+  views?: {
+    get(type: string): { icon?: unknown } | undefined;
+    viewTypeForPath(path: string): string | null;
+  };
 }

@@ -18,7 +18,10 @@ import {
 } from "@workspace/keybindings";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getSetting } from "../../features/settings";
-import { editorControllerRegistry } from "../../features/editor";
+import {
+  type EditorControllerRegistry,
+  getEditorControllerRegistry,
+} from "../../features/editor";
 import { resolveActiveController } from "../actions/activeEditor";
 import {
   declareForTest,
@@ -52,7 +55,7 @@ describe("editor:find / editor:replace", () => {
   });
 
   afterEach(() => {
-    editorControllerRegistry.unregister("search-test-pane");
+    getEditorControllerRegistry()!.unregister("search-test-pane");
     view.destroy();
     document.body.innerHTML = "";
     (document.activeElement as HTMLElement | null)?.blur?.();
@@ -184,14 +187,14 @@ describe("editor:find / editor:replace", () => {
   });
   it("editor:follow-link triggers handleOpenLink for link under cursor", () => {
     const handleOpenLink = vi.fn();
-    editorControllerRegistry.unregister("search-test-pane");
+    getEditorControllerRegistry()!.unregister("search-test-pane");
     view.destroy();
 
     view = mountActiveEditor("check [[MyTargetNote]] here", "search-test-pane");
     const fakeController = {
       getView: () => view,
       handleOpenLink,
-    } as unknown as Parameters<typeof editorControllerRegistry.register>[1];
+    } as unknown as Parameters<EditorControllerRegistry["register"]>[1];
     registerTestEditor("search-test-pane", fakeController);
 
     view.focus();
@@ -204,14 +207,14 @@ describe("editor:find / editor:replace", () => {
 
   it("editor:open-link-in-new-split triggers handleOpenLink in split mode", () => {
     const handleOpenLink = vi.fn();
-    editorControllerRegistry.unregister("search-test-pane");
+    getEditorControllerRegistry()!.unregister("search-test-pane");
     view.destroy();
 
     view = mountActiveEditor("check [[MyTargetNote]] here", "search-test-pane");
     const fakeController = {
       getView: () => view,
       handleOpenLink,
-    } as unknown as Parameters<typeof editorControllerRegistry.register>[1];
+    } as unknown as Parameters<EditorControllerRegistry["register"]>[1];
     registerTestEditor("search-test-pane", fakeController);
     view.focus();
     view.dispatch({ selection: { anchor: 10, head: 10 } });
@@ -242,7 +245,7 @@ describe("editor context menu", () => {
   });
 
   afterEach(() => {
-    editorControllerRegistry.unregister("search-test-pane");
+    getEditorControllerRegistry()!.unregister("search-test-pane");
     view.destroy();
     document.body.innerHTML = "";
     (document.activeElement as HTMLElement | null)?.blur?.();
@@ -313,7 +316,7 @@ describe("editor fold and line commands", () => {
   });
 
   afterEach(() => {
-    editorControllerRegistry.unregister("search-test-pane");
+    getEditorControllerRegistry()!.unregister("search-test-pane");
     view.destroy();
     document.body.innerHTML = "";
     (document.activeElement as HTMLElement | null)?.blur?.();

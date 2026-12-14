@@ -6,7 +6,7 @@ import {
 import type { EditorView } from "@codemirror/view";
 import type { ViewTabInfo } from "@workspace/views";
 import { invalidateNoteCache } from "../noteIO";
-import { editorControllerRegistry } from "../registry";
+import { getEditorControllerRegistry } from "../registry";
 import type {
   NoteIO,
   SaveConflictCopyResult,
@@ -140,7 +140,7 @@ export function findSiblingBaselineRev(
   excludePaneId?: string,
 ): string | undefined {
   let found: string | undefined;
-  editorControllerRegistry.forEach((controller, paneId) => {
+  getEditorControllerRegistry()?.forEach((controller, paneId) => {
     if (found !== undefined || paneId === excludePaneId) return;
     found = controller.getBaselineRev?.(path);
   });
@@ -152,7 +152,7 @@ export function findSiblingConflict(
   excludePaneId?: string,
 ): boolean {
   let conflicted = false;
-  editorControllerRegistry.forEach((controller, paneId) => {
+  getEditorControllerRegistry()?.forEach((controller, paneId) => {
     if (conflicted || paneId === excludePaneId) return;
     if (controller.hasConflict?.(path)) conflicted = true;
   });
@@ -164,7 +164,7 @@ export function broadcastBaselineRev(
   rev: string,
   excludePaneId?: string,
 ): void {
-  editorControllerRegistry.forEach((controller, paneId) => {
+  getEditorControllerRegistry()?.forEach((controller, paneId) => {
     if (paneId === excludePaneId) return;
     controller.syncBaselineRev?.(path, rev);
   });
@@ -175,7 +175,7 @@ export function broadcastConflictState(
   conflicted: boolean,
   excludePaneId?: string,
 ): void {
-  editorControllerRegistry.forEach((controller, paneId) => {
+  getEditorControllerRegistry()?.forEach((controller, paneId) => {
     if (paneId === excludePaneId) return;
     controller.setConflictState?.(path, conflicted);
   });

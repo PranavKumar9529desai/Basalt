@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { viewRegistry } from "@workspace/views";
-// Side-effect import: the boot-time registration list under test.
-import "./registrations";
+import { ViewRegistry } from "../shared/app/ViewRegistry";
+import { registerBuiltinViews } from "./registrations";
 
 describe("New tab chrome", () => {
   it("registers the New tab view without an icon", () => {
-    expect(viewRegistry.get("empty")?.name).toBe("New tab");
-    expect(viewRegistry.get("empty")?.icon).toBeUndefined();
+    const views = new ViewRegistry();
+    registerBuiltinViews((view) => views.register(view));
+    expect(views.get("empty")?.name).toBe("New tab");
+    expect(views.get("empty")?.icon).toBeUndefined();
   });
 });

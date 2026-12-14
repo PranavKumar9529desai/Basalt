@@ -1,6 +1,5 @@
 import { expectSuccess, hostCommands } from "@workspace/platform";
-import { editorControllerRegistry } from "../../features/editor";
-import { workingCopyRegistry } from "@workspace/views";
+import { getEditorControllerRegistry } from "../../features/editor";
 import { getAppRuntime } from "./appRuntimeRef";
 
 /**
@@ -28,9 +27,10 @@ export async function flushBeforeQuit(): Promise<void> {
   try {
     await Promise.race([
       (async () => {
+        const editors = getEditorControllerRegistry();
         await Promise.all([
-          editorControllerRegistry.flushAllDirty(),
-          workingCopyRegistry.flushAllDirty(),
+          editors?.flushAllDirty() ?? Promise.resolve([]),
+          runtime?.app.workingCopies.flushAllDirty() ?? Promise.resolve([]),
         ]);
         // The imperative runtime owns the snapshot write (its flush is the
         // immediate v4 commit).

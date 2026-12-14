@@ -6,7 +6,7 @@
  * main, left and right). Editor state still resolves through the controller
  * registry.
  */
-import { editorControllerRegistry } from "../../../features/editor";
+import { getEditorControllerRegistry } from "../../../features/editor";
 import { getActiveNote } from "../../hooks/useActiveNote";
 import { openNote } from "../../actions/workspaceActions";
 import { getAppRuntime } from "../../actions/appRuntimeRef";
@@ -72,7 +72,9 @@ function runtimePanes() {
       path,
       title: leafTitle(leaf),
       viewType: leaf.viewType,
-      dirty: path ? editorControllerRegistry.isPathDirty(path) : false,
+      dirty: path
+        ? (getEditorControllerRegistry()?.isPathDirty(path) ?? false)
+        : false,
       active: leaf === pane.getActiveLeaf(),
       deferred: false,
       pinned: leaf.pinned,
@@ -234,9 +236,10 @@ export function editorState(): unknown {
   // navigation leaf's own controller first, then fall back to the path.
   const workspace = getAppRuntime()?.workspace;
   const navLeaf = workspace?.mostRecentNavigationLeaf ?? workspace?.activeLeaf;
+  const editors = getEditorControllerRegistry();
   const controller =
-    (navLeaf ? editorControllerRegistry.get(navLeaf.id) : undefined) ??
-    (path ? editorControllerRegistry.findByPath(path) : undefined);
+    (navLeaf ? editors?.get(navLeaf.id) : undefined) ??
+    (path ? editors?.findByPath(path) : undefined);
   const view = controller?.getView?.();
   const doc = view?.state.doc;
   const head = view?.state.selection.main.head ?? 0;
@@ -255,7 +258,7 @@ export function editorState(): unknown {
           0,
         )
       : 0,
-    dirty: path ? editorControllerRegistry.isPathDirty(path) : false,
+    dirty: path ? (getEditorControllerRegistry()?.isPathDirty(path) ?? false) : false,
     deferred: false,
     viewType: tab?.viewType ?? null,
     hasEditor: Boolean(view),

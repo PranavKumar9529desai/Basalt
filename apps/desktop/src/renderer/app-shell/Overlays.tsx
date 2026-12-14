@@ -13,7 +13,7 @@ import { useExportStore } from "../features/export";
 import { useTemplatePickerStore } from "../features/templates";
 import { useTaskModalStore } from "../features/tasks";
 import {
-  editorControllerRegistry,
+  getEditorControllerRegistry,
   getComposerStep,
   getPendingPasteAs,
   subscribeComposerStep,
@@ -220,7 +220,7 @@ export function Overlays({
   }, []);
   const [recoveredPath, setRecoveredPath] = useState<string | null>(null);
   const handleRecoveryRestored = useCallback((path: string) => {
-    editorControllerRegistry.reloadPath(path);
+    getEditorControllerRegistry()?.reloadPath(path);
     void refreshTree();
     setRecoveredPath(path);
   }, []);

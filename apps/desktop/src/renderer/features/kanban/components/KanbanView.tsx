@@ -6,7 +6,7 @@
  */
 
 import { memo, useEffect, useRef, useState } from "react";
-import { viewStateRegistry, type ViewProps } from "@workspace/views";
+import { getViewServices, type ViewProps } from "@workspace/views";
 import { useKanbanBoard } from "../hooks/useKanbanBoard";
 import {
   addCard,
@@ -40,7 +40,7 @@ export const KanbanView = memo(function KanbanView({ tab }: ViewProps) {
   const boardContainerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    return viewStateRegistry.register(tab.id, {
+    return getViewServices()?.viewStates?.register(tab.id, {
       getViewState: () => {
         const left = boardContainerRef.current?.scrollLeft ?? 0;
         return {

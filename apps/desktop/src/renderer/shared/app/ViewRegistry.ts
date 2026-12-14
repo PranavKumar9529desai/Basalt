@@ -1,5 +1,19 @@
-import type { IDisposable } from "@workspace/utils";
+import { basename, type Event, type IDisposable } from "@workspace/utils";
+import type {
+  AssociationMap,
+  EntryFacts,
+  Route,
+  ViewPlacement,
+  ViewPriority,
+  ViewSide,
+} from "@workspace/views";
 import type { ViewDescriptor, ViewDescriptorInput } from "./types";
+
+const PRIORITY_RANK: Record<ViewPriority, number> = {
+  option: 0,
+  builtin: 1,
+  default: 2,
+};
 
 /**
  * Tool views outside navigation: focusing one leaves the active note
@@ -71,6 +85,116 @@ export class ViewRegistry {
     return [...this.views.values()];
   }
 
+  /** All views for a side dock, in registration order. */
+  getBySide(side: ViewSide): ViewDescriptor[] {
+    return [...this.views.values()].filter((v) => v.side === side);
+  }
+
+  /** All views matching a placement constraint ("dock", "pane", or "both"). */
+  getByPlacement(placement: ViewPlacement): ViewDescriptor[] {
+    return [...this.views.values()].filter(
+      (v) =>
+        (v.placement ?? "both") === placement ||
+        (v.placement ?? "both") === "both",
+    );
+  }
+
+  /** Unregister all views registered by a specific plugin. */
+  unregisterPluginViews(pluginId: string): void {
+    let changed = false;
+    for (const [type, view] of this.views.entries()) {
+      if (view.pluginId === pluginId) {
+        this.views.delete(type);
+        changed = true;
+      }
+    }
+    if (changed) this.notify();
+  }
+
+  /**
+   * Normalized file extensions claimed by plugin-registered views (ADR-0129):
+   * trimmed, leading dots dropped, lowercased, deduplicated, sorted.
+   */
+  pluginLeafExtensions(): string[] {
+    const extensions = new Set<string>();
+    for (const view of this.views.values()) {
+      if (view.pluginId === undefined || !view.extensions) continue;
+      for (const ext of view.extensions) {
+        const normalized = ext.trim().replace(/^\.+/, "").toLowerCase();
+        if (normalized) extensions.add(normalized);
+      }
+    }
+    return [...extensions].sort();
+  }
+
+  /**
+   * Route a path to exactly one outcome: a registered view, or the OS.
+   * Association > priority among eligible extension claims > system.
+   */
+  resolve(
+    path: string,
+    facts: EntryFacts,
+    associations: AssociationMap = {},
+  ): Route {
+    const associated = this.associatedType(path, associations);
+    if (associated) return { kind: "view", type: associated };
+    if (facts.document && this.views.has(facts.document)) {
+      return { kind: "view", type: facts.document };
+    }
+
+    const lower = path.toLowerCase();
+    const candidates: { type: string; rank: number; len: number }[] = [];
+    for (const view of this.views.values()) {
+      if (!view.extensions) continue;
+      const eligible =
+        view.pluginId !== undefined || view.dataMode === facts.content;
+      if (!eligible) continue;
+      let matched = 0;
+      for (const ext of view.extensions) {
+        if (lower.endsWith(ext.toLowerCase())) {
+          matched = Math.max(matched, ext.length);
+        }
+      }
+      if (matched === 0) continue;
+      candidates.push({
+        type: view.type,
+        rank: PRIORITY_RANK[view.priority ?? "builtin"],
+        len: matched,
+      });
+    }
+    candidates.sort(
+      (a, b) =>
+        b.rank - b.rank ||
+        b.len - a.len ||
+        (a.type < b.type ? -1 : a.type > b.type ? 1 : 0),
+    );
+    const best = candidates[0];
+    return best ? { kind: "view", type: best.type } : { kind: "system" };
+  }
+
+  private associatedType(
+    path: string,
+    associations: AssociationMap,
+  ): string | null {
+    const lower = path.toLowerCase();
+    const name = basename(path);
+    let winner: { pattern: string; type: string } | null = null;
+    for (const [pattern, type] of Object.entries(associations)) {
+      const matches = pattern.startsWith("*.")
+        ? lower.endsWith(pattern.slice(1).toLowerCase())
+        : pattern === path || pattern === name;
+      if (!matches) continue;
+      if (
+        !winner ||
+        pattern.length > winner.pattern.length ||
+        (pattern.length === winner.pattern.length && pattern < winner.pattern)
+      ) {
+        winner = { pattern, type };
+      }
+    }
+    return winner && this.views.has(winner.type) ? winner.type : null;
+  }
+
   /** Whether focusing this view type takes the active note target. */
   isNavigation(type: string): boolean | undefined {
     return this.views.get(type)?.navigation;
@@ -95,6 +219,10 @@ export class ViewRegistry {
     }
     return best?.type ?? null;
   }
+
+  readonly onDidChange: Event<void> = (listener) => ({
+    dispose: this.subscribe(listener),
+  });
 
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);

@@ -6,7 +6,8 @@
 import { expectSuccess, hostCommands, queries } from "@workspace/platform";
 import { isNotePath } from "@workspace/ui";
 import { isFolderUri } from "@workspace/utils";
-import { viewRegistry, type EntryFacts, type Route } from "@workspace/views";
+import type { EntryFacts, Route } from "@workspace/views";
+import { getAppRuntime } from "./appRuntimeRef";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import the defining vault module only; the barrel re-exports dialogs that pull ui-popup into the boot graph
 import { findVaultNode } from "../../features/vault/lib/findNode";
 import type { FlatTreeNode } from "../../features/vault/types";
@@ -46,7 +47,10 @@ export async function routeEntry(
     return { kind: "view", type: "folder" };
   }
   const facts = await entryFactsFor(path, treeNodes);
-  return viewRegistry.resolve(path, facts, getSetting("fileAssociations"));
+  const views = getAppRuntime()?.app.views;
+  return views
+    ? views.resolve(path, facts, getSetting("fileAssociations"))
+    : { kind: "system" };
 }
 /** Hands a non-document file to the OS default handler (backend refuses executables). */
 export async function openInSystem(path: string): Promise<void> {

@@ -1,6 +1,12 @@
-import { workingCopyRegistry } from "@workspace/views";
+import {
+  installViewServices,
+  WorkingCopyRegistry,
+  type ViewServices,
+} from "@workspace/views";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runAssetCleanup, runAssetReorganize } from "./assetActions";
+
+const workingCopyRegistry = new WorkingCopyRegistry();
 
 const { cleanupAssetsMock, reorganizeAssetsMock } = vi.hoisted(() => ({
   cleanupAssetsMock: vi.fn(),
@@ -15,6 +21,7 @@ vi.mock("./assetIPC", () => ({
 describe("runAssetCleanup", () => {
   beforeEach(() => {
     workingCopyRegistry.clear();
+    installViewServices({ workingCopies: workingCopyRegistry } as unknown as ViewServices);
     vi.restoreAllMocks();
     vi.spyOn(console, "error").mockImplementation(() => {});
     cleanupAssetsMock.mockReset().mockResolvedValue({

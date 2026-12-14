@@ -5,7 +5,10 @@ import {
   setAppRuntime,
   type AppRuntimeLike,
 } from "../../actions/appRuntimeRef";
-import { editorControllerRegistry } from "../../../features/editor";
+import {
+  EditorControllerRegistry,
+  installEditorControllerRegistry,
+} from "../../../features/editor";
 import {
   appState,
   editorState,
@@ -89,8 +92,10 @@ describe("agent workspace tools over the imperative runtime", () => {
       },
       active: "n1",
     });
+    const editorControllers = new EditorControllerRegistry();
+    installEditorControllerRegistry(editorControllers);
     setAppRuntime({
-      app: undefined as never,
+      app: { editorControllers } as never,
       workspace,
       vaultPath: "/vault",
       flush: async () => "clean",
@@ -99,6 +104,7 @@ describe("agent workspace tools over the imperative runtime", () => {
   });
 
   afterEach(() => {
+    installEditorControllerRegistry(null);
     clearAppRuntime();
     workspace.dispose();
   });
@@ -145,8 +151,17 @@ describe("agent workspace tools over the imperative runtime", () => {
         }),
         activeTab: () => ({ viewType: "markdown" }),
       }) as never;
-    const off1 = editorControllerRegistry.register("n1", fakeController(1));
-    const off2 = editorControllerRegistry.register("n2", fakeController(2));
+    const editorControllers = new EditorControllerRegistry();
+    installEditorControllerRegistry(editorControllers);
+    setAppRuntime({
+      app: { editorControllers } as never,
+      workspace,
+      vaultPath: "/vault",
+      flush: async () => "clean",
+      dispose: () => {},
+    } satisfies AppRuntimeLike);
+    const off1 = editorControllers.register("n1", fakeController(1));
+    const off2 = editorControllers.register("n2", fakeController(2));
     try {
       expect((editorState() as { lines: number }).lines).toBe(1);
       workspace.setActiveLeaf(workspace.getLeafById("n2"), { focus: false });

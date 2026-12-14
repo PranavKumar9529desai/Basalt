@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { advanceGeneration } from "@workspace/platform";
-import { editorControllerRegistry } from "../../features/editor";
+import {
+  EditorControllerRegistry,
+  setEditorControllerRegistryForTest,
+} from "../../features/editor";
 import { switchVaultOrchestrated, useVaultSwitchStore } from "./vaultSwitch";
 import { setAppRuntime } from "../actions/appRuntimeRef";
 import { getTestWorkspace, resetTestWorkspace } from "../commands/testUtils";
@@ -8,7 +11,10 @@ import { getTestWorkspace, resetTestWorkspace } from "../commands/testUtils";
 const flushMock = vi.fn<() => Promise<"clean" | "written" | "failed">>(
   async () => "clean",
 );
-import { workingCopyRegistry } from "@workspace/views";
+import { WorkingCopyRegistry } from "@workspace/views";
+
+const editorControllerRegistry = new EditorControllerRegistry();
+const workingCopyRegistry = new WorkingCopyRegistry();
 const { hostCall, mockQueries } = vi.hoisted(() => {
   const hostCall = vi.fn<
     (endpoint: string, args?: unknown) => Promise<unknown>
@@ -44,8 +50,12 @@ describe("switchVaultOrchestrated", () => {
     vi.clearAllMocks();
     flushMock.mockReset().mockResolvedValue("clean");
     resetTestWorkspace();
+    setEditorControllerRegistryForTest(editorControllerRegistry);
     setAppRuntime({
-      app: undefined as never,
+      app: {
+        editorControllers: editorControllerRegistry,
+        workingCopies: workingCopyRegistry,
+      } as never,
       workspace: getTestWorkspace(),
       vaultPath: "/vault",
       flush: flushMock,
