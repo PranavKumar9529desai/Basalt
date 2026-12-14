@@ -1,7 +1,4 @@
-import { CancellationTokenSource, RunOnceScheduler } from "@workspace/utils";
-// Loader: chooses the stable engine, fetches the initial graph snapshot over
-// binary IPC, and subscribes to vault changes. The worker stays a dynamic
-// `new Worker(new URL(...))` import so main-thread code never statically
+import { RunOnceScheduler } from "@workspace/utils";
 import { bulk } from "@workspace/platform";
 import {
   decodeBinaryGraphSnapshot,
@@ -9,6 +6,10 @@ import {
 } from "../../lib/graphData";
 import { emitGraphError, emitGraphFrame } from "../../lib/benchState";
 import type { EngineContext } from "./context";
+import {
+  createGraphSnapshotLoader,
+  type GraphSnapshotFailure,
+} from "./snapshotLoader";
 import { stopTimelapse } from "./timelapse";
 export interface Loader {
   destroy: () => void;
@@ -20,12 +21,10 @@ const GPU_NODE_LIMIT = 10_000;
 /**
  * Fetch the initial snapshot, choose the stable engine for its size, and
  * subscribe to vault changes. The worker stays a dynamic
- * `new Worker(new URL(...))` import so main-thread code never statically
- * bundles it.
+ * `new Worker(new URL(...))` import, so main-thread code has no static
+ * bundle of it.
  */
 export function initLoader(ctx: EngineContext): Loader {
-  const cts = new CancellationTokenSource();
-
   const startWorker = (): Worker => {
     const worker = new Worker(new URL("../../lib/graphWorker.ts", import.meta.url), {
       type: "module",
@@ -61,108 +60,131 @@ export function initLoader(ctx: EngineContext): Loader {
     };
     return worker;
   };
-  const loadSnapshot = async () => {
-    stopTimelapse(ctx);
-    const outcome = await bulk.get_graph();
-    if (!outcome.ok) {
-      if (cts.token.isCancellationRequested) return;
-      const message = `${outcome.error.code}: ${outcome.error.message}`;
-      console.error("[graph] get_graph failed:", outcome.error);
+
+  const clearGraphData = (): void => {
+    ctx.syntheticRef.current = false;
+    ctx.pathsRef.current = [];
+    ctx.tagsRef.current = [];
+    ctx.attachRef.current = [];
+    ctx.isTagRef.current = [];
+    ctx.isFolderRef.current = [];
+    ctx.isUnresolvedRef.current = [];
+    ctx.leafKindsRef.current = [];
+    ctx.edgesRef.current = new Uint32Array(0);
+    ctx.edgeWeightsRef.current = new Float32Array(0);
+    ctx.adjRef.current = [];
+    ctx.forwardAdjRef.current = [];
+    ctx.backwardAdjRef.current = [];
+    ctx.scaleInputsRef.current = new Float32Array(0);
+    ctx.revealRef.current = new Float64Array(0);
+    ctx.activeMapRef.current = [];
+    ctx.activeEdgesRef.current = new Uint32Array(0);
+    ctx.activeAdjRef.current = [];
+  };
+
+  const commitSnapshot = (buf: Uint8Array): void => {
+    if (!buf || buf.byteLength < 24) {
+      throw new Error("No graph data returned from vault");
+    }
+    const g = decodeBinaryGraphSnapshot(buf);
+    if (g.node_count === 0) {
+      throw new Error("No notes are available to graph");
+    }
+    if (g.node_count > GPU_NODE_LIMIT && ctx.simRef.current) {
+      ctx.simRef.current.dispose();
+      ctx.simRef.current = null;
+      ctx.rendererRef.current?.setSimSource(null);
+      console.log(
+        `[Basalt Graph] ${g.node_count} nodes > ${GPU_NODE_LIMIT}: using the CPU reference (parallel GPU links diverge at this scale)`,
+      );
+    }
+    if (!ctx.simRef.current && !ctx.workerRef.current) startWorker();
+    const d = snapshotToGraphData(g);
+    ctx.pathsRef.current = d.paths;
+    ctx.tagsRef.current = d.tags;
+    ctx.attachRef.current = d.attach;
+    ctx.isTagRef.current = d.isTag;
+    ctx.isFolderRef.current = d.isFolder;
+    ctx.isUnresolvedRef.current = d.isUnresolved;
+    ctx.leafKindsRef.current = d.leafKinds;
+    ctx.edgesRef.current = d.edges;
+    ctx.edgeWeightsRef.current = d.edgeWeights;
+    ctx.clusterRef.current = d.cluster;
+    ctx.clusterCountRef.current = d.clusterCount;
+    ctx.adjRef.current = d.adj;
+    ctx.forwardAdjRef.current = d.forwardAdj ?? [];
+    ctx.backwardAdjRef.current = d.backwardAdj ?? [];
+    ctx.scaleInputsRef.current = d.scaleInputs;
+    ctx.revealRef.current = d.reveal;
+    ctx.setError(null);
+    ctx.setLoaded(true);
+    ctx.rebuildRef.current();
+  };
+
+  const failSnapshot = (failure: GraphSnapshotFailure): void => {
+    if (failure.kind === "outcome") {
+      const message = `${failure.code}: ${failure.message}`;
+      console.error("[graph] get_graph failed:", {
+        code: failure.code,
+        message: failure.message,
+      });
       ctx.setError(message);
       emitGraphError(message);
       ctx.setLoaded(true);
       return;
     }
-    try {
-      const buf = outcome.value;
-      if (cts.token.isCancellationRequested) return;
-      if (!buf || buf.byteLength < 24) {
-        throw new Error("No graph data returned from vault");
-      }
-      const g = decodeBinaryGraphSnapshot(buf);
-      if (cts.token.isCancellationRequested) return;
-      if (g.node_count === 0) {
-        throw new Error("No notes are available to graph");
-      }
-      if (g.node_count > GPU_NODE_LIMIT && ctx.simRef.current) {
-        ctx.simRef.current.dispose();
-        ctx.simRef.current = null;
-        ctx.rendererRef.current?.setSimSource(null);
-        console.log(
-          `[Basalt Graph] ${g.node_count} nodes > ${GPU_NODE_LIMIT}: using the CPU reference (parallel GPU links diverge at this scale)`,
-        );
-      }
-      if (!ctx.simRef.current && !ctx.workerRef.current) startWorker();
-      const d = snapshotToGraphData(g);
-      if (cts.token.isCancellationRequested) return;
-      ctx.pathsRef.current = d.paths;
-      ctx.tagsRef.current = d.tags;
-      ctx.attachRef.current = d.attach;
-      ctx.isTagRef.current = d.isTag;
-      ctx.isFolderRef.current = d.isFolder;
-      ctx.isUnresolvedRef.current = d.isUnresolved;
-      ctx.leafKindsRef.current = d.leafKinds;
-      ctx.edgesRef.current = d.edges;
-      ctx.edgeWeightsRef.current = d.edgeWeights;
-      ctx.clusterRef.current = d.cluster;
-      ctx.clusterCountRef.current = d.clusterCount;
-      ctx.adjRef.current = d.adj;
-      ctx.forwardAdjRef.current = d.forwardAdj ?? [];
-      ctx.backwardAdjRef.current = d.backwardAdj ?? [];
-      ctx.scaleInputsRef.current = d.scaleInputs;
-      ctx.revealRef.current = d.reveal;
-      ctx.setError(null);
-      ctx.setLoaded(true);
-      ctx.rebuildRef.current();
-    } catch (err) {
-      if (cts.token.isCancellationRequested) return;
-      console.error("[graph] get_graph failed:", err);
-      ctx.syntheticRef.current = false;
-      ctx.pathsRef.current = [];
-      ctx.tagsRef.current = [];
-      ctx.attachRef.current = [];
-      ctx.isTagRef.current = [];
-      ctx.isFolderRef.current = [];
-      ctx.isUnresolvedRef.current = [];
-      ctx.leafKindsRef.current = [];
-      ctx.edgesRef.current = new Uint32Array(0);
-      ctx.edgeWeightsRef.current = new Float32Array(0);
-      ctx.adjRef.current = [];
-      ctx.forwardAdjRef.current = [];
-      ctx.backwardAdjRef.current = [];
-      ctx.scaleInputsRef.current = new Float32Array(0);
-      ctx.revealRef.current = new Float64Array(0);
-      ctx.isTagRef.current = [];
-      ctx.activeMapRef.current = [];
-      ctx.activeEdgesRef.current = new Uint32Array(0);
-      ctx.activeAdjRef.current = [];
-      ctx.setError(err instanceof Error ? err.message : String(err));
-      emitGraphError(err instanceof Error ? err.message : String(err));
-      ctx.setLoaded(true);
-    }
+    console.error("[graph] get_graph failed:", failure.error);
+    clearGraphData();
+    const message =
+      failure.error instanceof Error
+        ? failure.error.message
+        : String(failure.error);
+    ctx.setError(message);
+    emitGraphError(message);
+    ctx.setLoaded(true);
   };
 
-  const reload = async () => {
-    await loadSnapshot();
+  // `bulk.get_graph` has no signal parameter; the snapshot loader sequence
+  // drops superseded responses.
+  const snapshotLoader = createGraphSnapshotLoader({
+    fetchSnapshot: () => bulk.get_graph(),
+    commit: commitSnapshot,
+    fail: failSnapshot,
+  });
+
+  const startLoad = (): Promise<void> => {
+    stopTimelapse(ctx);
+    return snapshotLoader.load();
   };
 
   const refreshScheduler = new RunOnceScheduler(() => {
     ctx.setLoaded(false);
-    void reload();
+    void startLoad();
   }, 150);
 
-  void loadSnapshot();
+  void startLoad();
   const unlisten = ctx.onFileChanged?.(() => {
     refreshScheduler.schedule();
+  });
+  // Indexing settled (indexing-complete, or a reset during indexing): the
+  // held snapshot predates the completed index, so clear it and fetch a
+  // fresh one. The fresh load aborts the in-flight fetch's controller.
+  const unlistenSettled = ctx.onIndexingSettled?.(() => {
+    refreshScheduler.cancel();
+    clearGraphData();
+    ctx.setError(null);
+    ctx.setLoaded(false);
+    void startLoad();
   });
 
   return {
     destroy: () => {
-      cts.cancel();
+      snapshotLoader.dispose();
       refreshScheduler.dispose();
       ctx.workerRef.current?.terminate();
       ctx.workerRef.current = null;
       unlisten?.();
+      unlistenSettled?.();
       ctx.simRef.current?.dispose();
       ctx.simRef.current = null;
     },

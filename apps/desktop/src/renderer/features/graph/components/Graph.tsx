@@ -111,6 +111,7 @@ function GraphLeaf({ tab }: ViewProps) {
     controls: controlsRef,
     vaultPath: services.vaultPath ?? "",
     onFileChanged: services.onVaultLinksChanged,
+    onIndexingSettled: services.onIndexingSettled,
   });
 
   const initialCameraRef = useRef(initialViewState?.camera);
