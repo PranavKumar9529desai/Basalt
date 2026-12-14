@@ -7,16 +7,10 @@ import { create } from "zustand";
 import { subscribeWithSelector } from "zustand/middleware";
 
 /**
- * Typed settings store — the single source of truth for all user preferences.
- *
- * Backed by Rust's `config.json` (Tier 1: global, non-portable).
- * On boot, `initSettings()` merges the Rust values over these defaults.
- *
- * ## Adding a new setting
- *
- * 1. Add the key with its default to `DEFAULTS`.
- * 2. Consumers read it via `useSetting("yourKey")` — fully typed, no parsing.
- * 3. Write it via `setSetting("yourKey", value)` — persists to Rust automatically.
+ * Typed settings store: a passive React projection of the merged settings
+ * owned by `App.settings` once `bindSettingsClient` connects a client.
+ * Reads go through `useSetting("yourKey")`; writes go through
+ * `setSetting("yourKey", value)`. New keys join `DEFAULTS` below.
  */
 
 import type { FileSortOrder } from "../../vault/types";
@@ -281,32 +275,86 @@ interface SettingsStore {
   set: (key: string, value: unknown) => void;
 }
 
-/**
- * Zustand store for setting values.
- *
- * - Initialized with `DEFAULTS` so early renders have sensible values.
- * - `initSettings()` merges the Rust backend values on top.
- * - `useSetting()` subscribes a component to a single key.
- * - `setSetting()` writes to both the store and the Rust backend.
- */
+type ChangedListener = (payload: { key: string; value: unknown }) => void;
+
+/** Structural slice of `App.settings` consumed by `bindSettingsClient`. */
+export interface SettingsClientLike {
+  getAll(): Record<string, unknown>;
+  set(key: string, value: unknown): Promise<void>;
+  onChanged?: (listener: ChangedListener) => () => void;
+  replaceAll?: (values: Record<string, unknown>) => void;
+}
+
+export type SettingsEventsLike = {
+  on(topic: "settings:changed", listener: ChangedListener): () => void;
+};
+
+let boundClient: SettingsClientLike | null = null;
+let boundUnsubscribe: (() => void) | null = null;
+
 export const useSettingsStore = create<SettingsStore>()(
   subscribeWithSelector((set) => ({
     values: { ...DEFAULTS },
-
-    set: (key, value) =>
-      set((state) => ({ values: { ...state.values, [key]: value } })),
+    set: (key, value) => {
+      if (boundClient) {
+        void boundClient.set(key, value).catch(() => undefined);
+      } else {
+        set((state) => ({ values: { ...state.values, [key]: value } }));
+      }
+    },
   })),
 );
 
-/**
- * Select a single setting value. The component re-renders only when
- * this specific key changes.
- *
- * Must be called inside a React component (uses Zustand `useStore`).
- *
- * @example
- * const theme = useSetting("theme");           // string
- */
+/** Project one `settings:changed` payload into the store values. */
+function applySettingsChanged(key: string, value: unknown): void {
+  const next =
+    key === "pasteMediaFetch"
+      ? normalizePasteMediaFetch(value)
+      : value === undefined && key in DEFAULTS
+        ? DEFAULTS[key as SettingsKey]
+        : value;
+  useSettingsStore.setState((state) => {
+    if (next === undefined) {
+      const values = { ...state.values };
+      delete values[key];
+      return { values };
+    }
+    return { values: { ...state.values, [key]: next } };
+  });
+}
+
+/** Connect the store to an authoritative client; returns the disposer. */
+export function bindSettingsClient(
+  client: SettingsClientLike,
+  events?: SettingsEventsLike,
+): () => void {
+  boundUnsubscribe?.();
+  boundUnsubscribe = null;
+  boundClient = client;
+  const merged: Record<string, unknown> = {
+    ...DEFAULTS,
+    ...useSettingsStore.getState().values,
+    ...client.getAll(),
+  };
+  merged.pasteMediaFetch = normalizePasteMediaFetch(merged.pasteMediaFetch);
+  client.replaceAll?.(merged);
+  useSettingsStore.setState({ values: merged });
+  const handler: ChangedListener = ({ key, value }) =>
+    applySettingsChanged(key, value);
+  boundUnsubscribe = client.onChanged
+    ? client.onChanged(handler)
+    : events
+      ? events.on("settings:changed", handler)
+      : null;
+  return () => {
+    if (boundClient !== client) return;
+    boundClient = null;
+    boundUnsubscribe?.();
+    boundUnsubscribe = null;
+  };
+}
+
+/** Select one setting value; the component re-renders when that key changes. */
 export function useSetting<K extends SettingsKey>(key: K): SettingsValues[K] {
   return useSettingsStore((state) => state.values[key] as SettingsValues[K]);
 }
@@ -317,19 +365,19 @@ export function getSetting<K extends SettingsKey>(key: K): SettingsValues[K] {
 }
 
 /**
- * Write a setting value. The Zustand store updates synchronously (immediate,
- * no await), then the persist to Rust (`config.json`) is a fire-and-forget
- * host call — a rejected persist is swallowed because the UI always reads the
- * synchronous store, so no listener or render path depends on the async
- * write completing.
- *
- * @example
- * setSetting("theme", "light");
+ * Write a setting value. Bound: the client lands the value locally,
+ * emits the change, then persists; a rejection emits the rollback
+ * (the client logs it). Unbound: local store write plus a direct
+ * `set_setting` persist (pre-bind boot/tests).
  */
 export function setSetting<K extends SettingsKey>(
   key: K,
   value: SettingsValues[K],
 ) {
+  if (boundClient) {
+    void boundClient.set(key, value).catch(() => undefined);
+    return;
+  }
   useSettingsStore.getState().set(key, value);
   // Rust owns the tier mapping so command callers cannot disagree on scope.
   queries
@@ -351,21 +399,16 @@ export type StringSettingKey = {
 }[SettingsKey];
 
 /**
- * One-time initialization from the Rust boot result.
- * Merges backend values over defaults — missing keys fall back to DEFAULTS.
- *
- * Call this once in Shell (or any component that receives `boot.settings`).
- *
- * @example
- * initSettings(boot.settings);
+ * Initialize from the Rust boot result: `DEFAULTS ⊕ app ⊕ vault`, with
+ * the vault tier winning per key. A bound client receives the merged map.
  */
 export function initSettings(
   global: Record<string, unknown> | undefined,
   vault?: Record<string, unknown> | undefined,
 ) {
-  // `DEFAULTS ⊕ app ⊕ vault` (ADR-030 §6): the vault tier wins per key.
   const merged = { ...DEFAULTS, ...global, ...vault };
   merged.pasteMediaFetch = normalizePasteMediaFetch(merged.pasteMediaFetch);
+  boundClient?.replaceAll?.(merged);
   useSettingsStore.setState({ values: merged });
   const platform = spellcheck.platform();
   if (platform === "win32" || platform === "linux") {
@@ -377,7 +420,7 @@ export function initSettings(
     void spellcheck.setLanguages(langs);
   }
 }
-/** Merge settings committed by a backend import into the live UI store. */
+/** Merge settings committed by a backend import into the client and store. */
 export function mergeSettings(values: Record<string, unknown>) {
   const normalized =
     "pasteMediaFetch" in values
@@ -386,6 +429,9 @@ export function mergeSettings(values: Record<string, unknown>) {
           pasteMediaFetch: normalizePasteMediaFetch(values.pasteMediaFetch),
         }
       : values;
+  if (boundClient) {
+    boundClient.replaceAll?.({ ...boundClient.getAll(), ...normalized });
+  }
   useSettingsStore.setState((state) => ({
     values: { ...state.values, ...normalized },
   }));

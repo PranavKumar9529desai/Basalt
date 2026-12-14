@@ -1,8 +1,14 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { normalizePasteMediaFetch } from "@workspace/views";
 import { APPEARANCE_SPECS } from "./specs/appearance";
 import { FILES_LINKS_SPECS } from "./specs/filesLinks";
-import { initSettings, mergeSettings, useSettingsStore } from "./settings-data";
+import {
+  bindSettingsClient,
+  initSettings,
+  mergeSettings,
+  setSetting,
+  useSettingsStore,
+} from "./settings-data";
 
 describe("appearance font settings", () => {
   const originalValues = useSettingsStore.getState().values;
@@ -141,5 +147,153 @@ describe("pasteMediaFetch setting (#294)", () => {
       { label: "AI chats only", value: "ai-only" },
       { label: "Off", value: "off" },
     ]);
+  });
+});
+
+describe("authoritative SettingsClient projection", () => {
+  const originalValues = useSettingsStore.getState().values;
+  let unbind: (() => void) | undefined;
+
+  afterEach(() => {
+    unbind?.();
+    unbind = undefined;
+    useSettingsStore.setState({ values: originalValues });
+    vi.restoreAllMocks();
+  });
+
+  async function makeClient(initial: Record<string, unknown>) {
+    const [{ SettingsClient }, { EventBus }, { createFakeTransport }] =
+      await Promise.all([
+        import("../../../shared/app/SettingsClient"),
+        import("../../../shared/app/EventBus"),
+        import("../../../shared/app/testing"),
+      ]);
+    const transport = createFakeTransport();
+    const events = new EventBus();
+    const client = new SettingsClient(transport, events, initial);
+    return { client, events, transport };
+  }
+
+  it("lands set() locally and emits synchronously, before the persist resolves", async () => {
+    const { client, events, transport } = await makeClient({ theme: "dark" });
+    unbind = bindSettingsClient(client);
+    const seen: unknown[] = [];
+    events.on("settings:changed", (payload) => seen.push(payload));
+    let resolvePersist: (() => void) | undefined;
+    transport.setResult(
+      "set_setting",
+      () =>
+        new Promise<void>((resolve) => {
+          resolvePersist = () => resolve();
+        }),
+    );
+
+    const pending = client.set("theme", "light");
+
+    expect(client.get("theme")).toBe("light");
+    expect(useSettingsStore.getState().values.theme).toBe("light");
+    expect(seen).toEqual([{ key: "theme", value: "light" }]);
+
+    resolvePersist?.();
+    await pending;
+    expect(transport.callsTo("set_setting")).toHaveLength(1);
+  });
+
+  it("rolls back locally and in the projection when set_setting rejects", async () => {
+    const { client, events, transport } = await makeClient({ theme: "dark" });
+    unbind = bindSettingsClient(client);
+    const seen: unknown[] = [];
+    events.on("settings:changed", (payload) => seen.push(payload));
+    const errorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    transport.setResult("set_setting", () => {
+      throw new Error("persist failed");
+    });
+
+    await expect(client.set("theme", "solarized")).rejects.toThrow(
+      "persist failed",
+    );
+
+    expect(client.get("theme")).toBe("dark");
+    expect(useSettingsStore.getState().values.theme).toBe("dark");
+    expect(seen).toEqual([
+      { key: "theme", value: "solarized" },
+      { key: "theme", value: "dark" },
+    ]);
+    expect(errorSpy).toHaveBeenCalled();
+  });
+
+  it("setSetting writes through the bound client once and projects the rollback", async () => {
+    const { client, transport } = await makeClient({ theme: "dark" });
+    unbind = bindSettingsClient(client);
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    transport.setResult("set_setting", () => {
+      throw new Error("persist failed");
+    });
+
+    setSetting("theme", "light");
+    expect(useSettingsStore.getState().values.theme).toBe("light");
+
+    await vi.waitFor(() => {
+      expect(useSettingsStore.getState().values.theme).toBe("dark");
+    });
+    expect(client.get("theme")).toBe("dark");
+    expect(transport.callsTo("set_setting").map((call) => call.args)).toEqual([
+      { key: "theme", value: "light" },
+    ]);
+  });
+
+  it("bind seeds merged defaults under client values and stops projecting after dispose", async () => {
+    const { client } = await makeClient({ theme: "dracula", fontSize: 20 });
+    useSettingsStore.setState({
+      values: { ...originalValues, theme: "dark", fontSize: 14 },
+    });
+    unbind = bindSettingsClient(client);
+
+    const values = useSettingsStore.getState().values;
+    expect(values.theme).toBe("dracula");
+    expect(values.fontSize).toBe(20);
+    expect(values.zoomLevel).toBe(100);
+    expect(client.get("zoomLevel")).toBe(100);
+
+    await client.set("accentColor", "#336699");
+    expect(useSettingsStore.getState().values.accentColor).toBe("#336699");
+
+    unbind?.();
+    unbind = undefined;
+    await client.set("accentColor", "#000000");
+    expect(useSettingsStore.getState().values.accentColor).toBe("#336699");
+  });
+
+  it("initSettings and mergeSettings reach the bound client without a persist call", async () => {
+    const { client, transport } = await makeClient({});
+    unbind = bindSettingsClient(client);
+
+    initSettings({ theme: "nord" }, { templateFolder: "T" });
+    expect(client.get("theme")).toBe("nord");
+    expect(client.get("templateFolder")).toBe("T");
+
+    mergeSettings({ language: "fr" });
+    expect(client.get("language")).toBe("fr");
+    expect(useSettingsStore.getState().values.language).toBe("fr");
+    expect(transport.callsTo("set_setting")).toHaveLength(0);
+  });
+
+  it("refresh returns the merged map without calling boot", async () => {
+    const { client, transport } = await makeClient({
+      theme: "dark",
+      fileSortOrder: "name-desc",
+    });
+
+    await expect(client.refresh()).resolves.toEqual({
+      theme: "dark",
+      fileSortOrder: "name-desc",
+    });
+    expect(transport.callsTo("boot")).toHaveLength(0);
+
+    await client.set("theme", "light");
+    await expect(client.refresh()).resolves.toMatchObject({ theme: "light" });
+    expect(transport.callsTo("boot")).toHaveLength(0);
   });
 });
