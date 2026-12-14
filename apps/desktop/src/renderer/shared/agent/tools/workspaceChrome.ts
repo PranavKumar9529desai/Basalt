@@ -6,9 +6,12 @@
  * the recovered Obsidian metrics expect. Reading it here means a layout
  * regression is one tool call instead of a screenshot and a CDP script.
  *
- * Selectors target the real imperative Workspace DOM (ADR-0139):
- * `.workspace-ribbon`, `.workspace-tab-header-container`,
- * `.workspace-tab-header`, `.workspace-split.mod-sidedock`, `.view-header`.
+ * Selectors target the real imperative Workspace DOM (ADR-0139), aligned
+ * to the Obsidian slots: `.workspace`, `.workspace-ribbon.side-dock-ribbon`,
+ * `.workspace-tab-header-container-inner`, `.workspace-tab-header`,
+ * `.sidebar-toggle-button`, `.workspace-split.mod-sidedock`, `.view-header`.
+ * Basalt's `data-workspace-control`, `data-leaf-id`,
+ * `data-basalt-workspace-frame`, and `data-vault-profile` markers stay intact.
  */
 interface Box {
   x: number;
@@ -38,16 +41,23 @@ function slotOf(el: Element): string {
   if (el.classList.contains("workspace-tab-header-container-inner")) {
     return "tab";
   }
+  if (el.classList.contains("sidebar-toggle-button")) return "sidebar-toggle";
   if (el.classList.contains("workspace-tab-overflow-button")) return "overflow";
   if (el.hasAttribute("data-caption-inset")) return "caption-inset";
   return el.tagName.toLowerCase();
 }
 
 export function workspaceChrome(): unknown {
-  const workspace = document.querySelector<HTMLElement>(
+  const frame = document.querySelector<HTMLElement>(
     "[data-basalt-workspace-frame]",
   );
+  const workspace =
+    document.querySelector<HTMLElement>(".workspace") ??
+    frame;
   const ribbon =
+    document.querySelector<HTMLElement>(
+      ".workspace-ribbon.side-dock-ribbon.mod-primary",
+    ) ??
     document.querySelector<HTMLElement>(".workspace-ribbon.mod-left") ??
     document.querySelector<HTMLElement>(".workspace-ribbon");
   const root = document.querySelector<HTMLElement>(".workspace-split.mod-root");
@@ -94,12 +104,16 @@ export function workspaceChrome(): unknown {
       paddingRight: px(style.paddingRight),
       borderBottom: style.borderBottomWidth,
       slots: Array.from(el.children).map(slotOf),
+      modTop: tabsEl?.classList.contains("mod-top") ?? false,
+      modTopLeftSpace: tabsEl?.classList.contains("mod-top-left-space") ?? false,
+      modTopRightSpace: tabsEl?.classList.contains("mod-top-right-space") ?? false,
+      tabsClasses: tabsEl ? Array.from(tabsEl.classList) : [],
     };
   });
 
   const toggles = Array.from(
     document.querySelectorAll<HTMLElement>(
-      "[data-workspace-control^='dock-']",
+      ".sidebar-toggle-button, [data-workspace-control^='dock-']",
     ),
   ).map((el) => {
     const control = el.dataset.workspaceControl;
@@ -120,6 +134,8 @@ export function workspaceChrome(): unknown {
       host,
       label,
       box: box(el),
+      dockToggle: el.classList.contains("sidebar-toggle-button"),
+      control: control ?? null,
     };
   });
 
@@ -131,9 +147,10 @@ export function workspaceChrome(): unknown {
   const overflowButton = paneHeader?.querySelector<HTMLElement>(
     ".workspace-tab-overflow-button",
   );
-  const firstTab = paneHeader?.querySelector<HTMLElement>(
-    ".workspace-tab-header",
-  );
+  const firstTab =
+    paneHeader?.querySelector<HTMLElement>(
+      ".workspace-tab-header-container-inner .workspace-tab-header",
+    ) ?? paneHeader?.querySelector<HTMLElement>(".workspace-tab-header");
   const activeDockTab = document.querySelector<HTMLElement>(
     ".mod-sidedock .workspace-tab-header.mod-active",
   );
@@ -148,11 +165,23 @@ export function workspaceChrome(): unknown {
     ) ?? document.querySelector<HTMLElement>(".view-header");
   const titleEl = titleRow?.querySelector<HTMLElement>(".view-header-title");
 
+  const workspaceClasses = workspace ? Array.from(workspace.classList) : [];
+  const hasClass = (cls: string) => workspaceClasses.includes(cls);
+
   return {
     workspace: box(workspace),
+    frame: box(frame),
+    workspaceClasses,
+    frameless: {
+      leftOpen: hasClass("is-left-sidedock-open"),
+      primaryOpen: hasClass("is-primary-sidedock-open"),
+      rightOpen: hasClass("is-right-sidedock-open"),
+      secondaryOpen: hasClass("is-secondary-sidedock-open"),
+    },
     ribbon: ribbon
       ? {
           ...box(ribbon),
+          classes: Array.from(ribbon.classList),
           borderRightWidth: getComputedStyle(ribbon).borderRightWidth,
           bodyBorderRightWidth: getComputedStyle(
             ribbon.lastElementChild ?? ribbon,
@@ -186,7 +215,11 @@ export function workspaceChrome(): unknown {
         }
       : null,
     vault: vaultProfile
-      ? { box: box(vaultProfile), switcher: box(vaultSwitcher ?? null) }
+      ? {
+          box: box(vaultProfile),
+          switcher: box(vaultSwitcher ?? null),
+          inLeftSidedock: vaultProfile.closest(".workspace-sidedock-vault-profile") !== null,
+        }
       : null,
     dockTab: activeDockTab
       ? {

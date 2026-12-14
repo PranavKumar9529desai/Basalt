@@ -65,17 +65,34 @@ describe("workspace_chrome over the imperative workspace", () => {
     workspace.attachTo(container.firstElementChild as HTMLElement);
 
     const report = workspaceChrome() as {
+      workspaceClasses: string[];
+      frameless: {
+        leftOpen: boolean;
+        primaryOpen: boolean;
+        rightOpen: boolean;
+        secondaryOpen: boolean;
+      };
       sidedocks: Array<{ side: string | null; collapsed: boolean }>;
       leaves: Array<{ leafId: string | null; side: string }>;
       docks: Array<{ side: string | null }>;
       ribbon: {
+        classes: string[];
         items: { count: number; first: unknown; second: unknown };
       } | null;
-      headers: Array<{ kind: string; group: string | null; slots: string[] }>;
+      headers: Array<{
+        kind: string;
+        group: string | null;
+        slots: string[];
+        modTop: boolean;
+        modTopLeftSpace: boolean;
+        modTopRightSpace: boolean;
+      }>;
       toggles: Array<{
         side: string | null;
         host: string;
         label: string | null;
+        dockToggle: boolean;
+        control: string | null;
       }>;
       toggleCount: number;
       tab: { box: unknown } | null;
@@ -123,6 +140,68 @@ describe("workspace_chrome over the imperative workspace", () => {
     expect(report.toggles.map((t) => t.side)).toEqual(
       expect.arrayContaining(["left", "right"]),
     );
+    expect(report.toggles.every((t) => t.dockToggle)).toBe(true);
+    expect(report.toggles.map((t) => t.control)).toEqual(
+      expect.arrayContaining(["dock-left", "dock-right"]),
+    );
+
+    // Obsidian frameless contract: `.workspace` sidedock-open flags, ribbon
+    // classes, and top-row tab flags from `updateFrameless()`.
+    expect(report.workspaceClasses).toContain("workspace");
+    expect(report.frameless).toEqual({
+      leftOpen: true,
+      primaryOpen: true,
+      rightOpen: false,
+      secondaryOpen: false,
+    });
+    expect(report.ribbon!.classes).toEqual(
+      expect.arrayContaining(["side-dock-ribbon", "mod-primary", "mod-left"]),
+    );
+    const headerByGroup = new Map(report.headers.map((h) => [h.group, h]));
+    expect(headerByGroup.get("pane-left")).toMatchObject({
+      modTop: true,
+      modTopLeftSpace: true,
+      modTopRightSpace: false,
+    });
+    expect(headerByGroup.get("pane-main")).toMatchObject({
+      modTop: true,
+      modTopLeftSpace: false,
+      modTopRightSpace: true,
+    });
+    expect(headerByGroup.get("pane-right")).toMatchObject({
+      modTop: false,
+      modTopLeftSpace: false,
+      modTopRightSpace: false,
+    });
+
+    // VaultProfile slot lives inside the left sidedock (WorkspaceHost portals
+    // `<VaultProfile />` into it; no external bottom bar).
+    expect(workspace.leftSplit.vaultProfileEl?.classList.contains(
+      "workspace-sidedock-vault-profile",
+    )).toBe(true);
+    expect(
+      workspace.leftSplit.containerEl.contains(workspace.leftSplit.vaultProfileEl),
+    ).toBe(true);
+
+    // macOS: the right sidebar toggle reparents into the open right dock's
+    // top tabs, and back to the top-right root pane when the dock closes.
+    const frameEl = container.firstElementChild as HTMLElement;
+    const rightToggle = frameEl.querySelector(
+      '[data-workspace-control="dock-right"]',
+    );
+    expect(rightToggle).not.toBeNull();
+    document.documentElement.setAttribute("data-platform", "macos");
+    try {
+      workspace.rightSplit.expand();
+      workspace.updateFrameless();
+      expect(rightToggle!.closest(".mod-sidedock")).not.toBeNull();
+      workspace.rightSplit.collapse();
+      workspace.updateFrameless();
+      expect(rightToggle!.closest(".workspace-split.mod-root")).not.toBeNull();
+    } finally {
+      document.documentElement.removeAttribute("data-platform");
+      workspace.updateFrameless();
+    }
 
     workspace.dispose();
     unmount();

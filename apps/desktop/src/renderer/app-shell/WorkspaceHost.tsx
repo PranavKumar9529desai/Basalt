@@ -35,22 +35,24 @@ export interface WorkspaceHostProps {
 }
 
 /**
- * Left-dock footer: the vault switcher row under the left sidedock.
- * Renders as a shell footer row (ribbon spacer + dock-width profile) so it
- * reserves layout height instead of overlaying dock content, and disappears
- * with the dock when collapsed.
+ * Vault switcher hosted by the left sidedock itself: portalled into
+ * `workspace.leftSplit.vaultProfileEl` (`.workspace-sidedock-vault-profile`
+ * inside `leftSplit.containerEl`), so it reserves height in the dock and
+ * disappears with it when collapsed — no external bottom bar or ribbon spacer.
  */
 function LeftDockVaultProfile({ workspace }: { workspace: Workspace }) {
-  const [footerEl, setFooterEl] = useState<HTMLElement | null>(
-    () => workspace.leftSplit.footerEl,
+  const [vaultProfileEl, setVaultProfileEl] = useState<HTMLElement | null>(
+    () => workspace.leftSplit.vaultProfileEl,
   );
   useEffect(
     () =>
-      workspace.subscribe(() => setFooterEl(workspace.leftSplit.footerEl)),
+      workspace.subscribe(() =>
+        setVaultProfileEl(workspace.leftSplit.vaultProfileEl),
+      ),
     [workspace],
   );
-  if (!footerEl) return null;
-  return createPortal(<VaultProfile />, footerEl);
+  if (!vaultProfileEl) return null;
+  return createPortal(<VaultProfile />, vaultProfileEl);
 }
 
 /**
@@ -160,7 +162,7 @@ export function WorkspaceHost({
           <WindowControls />
         </div>
       </div>
-      <div ref={hostRef} className="flex min-h-0 min-w-0 flex-1" />
+      <div ref={hostRef} className="horizontal-main-container flex min-h-0 min-w-0 flex-1" />
       <LeftDockVaultProfile workspace={runtime.workspace} />
       <TagColorStyles app={runtime.app} />
       <LeafPortalHost

@@ -52,6 +52,7 @@ export function leafTitle(leaf: WorkspaceLeaf): string {
   return stringState(leaf, "title") ?? leaf.getTitle();
 }
 
+/** Thin delegator: a leaf's pane is its direct parent. */
 export function tabsOfLeaf(leaf: WorkspaceLeaf): WorkspaceTabs | null {
   return leaf.parent instanceof WorkspaceTabs ? leaf.parent : null;
 }
@@ -77,15 +78,11 @@ export function sideOfLeaf(leaf: WorkspaceLeaf): WorkspaceLeafSide {
 
 /** Distinct panes (tab groups) in tree order: main, then left, then right. */
 export function allTabs(workspace: Workspace): WorkspaceTabs[] {
-  const seen = new Set<WorkspaceTabs>();
   const tabs: WorkspaceTabs[] = [];
-  for (const leaf of workspace.getAllLeaves()) {
-    const pane = tabsOfLeaf(leaf);
-    if (pane && !seen.has(pane)) {
-      seen.add(pane);
-      tabs.push(pane);
-    }
-  }
+  workspace.iterateTabs((pane) => {
+    if (pane.leaves.length > 0) tabs.push(pane);
+    return true;
+  });
   return tabs;
 }
 
@@ -245,14 +242,9 @@ export function openDockView(
     workspace.revealLeaf(existing);
     return existing;
   }
-  const leaf = workspace.getLeaf({
-    viewType,
-    state: state ?? {},
-    newTab: true,
-  });
-  const moved = workspace.moveLeafToSide(leaf, side);
-  workspace.setActiveLeaf(moved, { focus: false });
-  return moved;
+  const leaf = workspace.ensureSideLeaf(side, viewType, state ?? {});
+  workspace.setActiveLeaf(leaf, { focus: false });
+  return leaf;
 }
 
 export function activateDockView(
@@ -271,55 +263,14 @@ export function activateDockView(
 
 export type PaneDirection = "left" | "right" | "up" | "down";
 
-/** Nearest neighbouring pane in a direction; tree order breaks zero-rect ties. */
+/** Nearest neighbouring pane in a direction (delegates to `Workspace`). */
 export function adjacentTabs(
   workspace: Workspace,
   leaf: WorkspaceLeaf,
   direction: PaneDirection,
 ): WorkspaceTabs | null {
-  const panes = allTabs(workspace).filter((pane) => pane.leaves.length > 0);
-  const current = tabsOfLeaf(leaf);
-  if (!current || panes.length < 2) return null;
-  const currentIndex = panes.indexOf(current);
-  const rectOf = (pane: WorkspaceTabs) =>
-    pane.containerEl.getBoundingClientRect();
-  const currentRect = rectOf(current);
-  const hasRects = panes.some((pane) => {
-    const rect = rectOf(pane);
-    return rect.width > 0 || rect.height > 0;
-  });
-  if (!hasRects) {
-    const delta = direction === "left" || direction === "up" ? -1 : 1;
-    return panes[currentIndex + delta] ?? null;
-  }
-  let best: WorkspaceTabs | null = null;
-  let bestScore = Number.POSITIVE_INFINITY;
-  for (const pane of panes) {
-    if (pane === current) continue;
-    const rect = rectOf(pane);
-    const dx =
-      rect.left + rect.width / 2 - (currentRect.left + currentRect.width / 2);
-    const dy =
-      rect.top + rect.height / 2 - (currentRect.top + currentRect.height / 2);
-    const inDirection =
-      direction === "left"
-        ? dx < 0
-        : direction === "right"
-          ? dx > 0
-          : direction === "up"
-            ? dy < 0
-            : dy > 0;
-    if (!inDirection) continue;
-    const score =
-      direction === "left" || direction === "right"
-        ? Math.abs(dx) + Math.abs(dy) * 4
-        : Math.abs(dy) + Math.abs(dx) * 4;
-    if (score < bestScore) {
-      bestScore = score;
-      best = pane;
-    }
-  }
-  return best;
+  const adjacent = workspace.getAdjacentLeafInDirection(leaf, direction);
+  return adjacent ? tabsOfLeaf(adjacent) : null;
 }
 
 export function cycleActiveLeaf(workspace: Workspace, delta: number): void {

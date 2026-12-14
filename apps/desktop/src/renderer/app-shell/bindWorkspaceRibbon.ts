@@ -153,10 +153,11 @@ export function bindWorkspaceRibbon(workspace: Workspace): () => void {
 
   const syncActiveHighlight = () => {
     ribbon.setActiveItem(activeRightDockViewType(workspace));
+    ribbon.setCollapsedState(workspace.leftSplit.collapsed);
   };
 
-  ribbon.setTopItems(coreTopItems);
-  ribbon.setBottomItems(bottomItems);
+  for (const item of coreTopItems) ribbon.registerItem(item);
+  for (const item of bottomItems) ribbon.registerItem({ ...item, section: "settings" });
   syncPluginItems();
   syncActiveHighlight();
 

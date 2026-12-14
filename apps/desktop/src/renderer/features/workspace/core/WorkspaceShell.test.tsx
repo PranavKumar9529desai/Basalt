@@ -3,7 +3,7 @@ import { Workspace } from "./Workspace";
 import { WorkspaceLeaf } from "./WorkspaceLeaf";
 import { WorkspaceRoot, WorkspaceSplit } from "./WorkspaceSplit";
 import { WorkspaceTabs } from "./WorkspaceTabs";
-import { firstTabsIn, tabsOfLeaf } from "./treeWalk";
+import { firstTabsIn, tabsOfLeaf } from "./workspaceLayout";
 import type { WorkspaceSnapshotV4 } from "../persistence/schema";
 
 let host: HTMLDivElement | null = null;
@@ -86,7 +86,12 @@ function makeWorkspace(
 ): Workspace {
   host = document.createElement("div");
   document.body.append(host);
-  const ws = new Workspace({ onActiveLeafChange });
+  // `views` is the sole navigation source (app.views in production); this
+  // stub mirrors the registry's dock-tool classification for the fixture.
+  const ws = new Workspace({
+    onActiveLeafChange,
+    views: { isNavigation: (type) => type !== "file-explorer" && type !== "daily-calendar" },
+  });
   workspaces.push(ws);
   ws.attachTo(host);
   ws.hydrate(snapshot);

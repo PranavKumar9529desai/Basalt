@@ -59,6 +59,9 @@ function resolveStrip(paneId?: string): HTMLElement | null {
     if (byPane instanceof HTMLElement) return byPane;
   }
   return (
+    document.querySelector<HTMLElement>(
+      '.mod-root .workspace-tab-header-container-inner',
+    ) ??
     document.querySelector<HTMLElement>('.mod-root [role="tablist"]') ??
     document.querySelector<HTMLElement>('[role="tablist"]')
   );
@@ -67,10 +70,11 @@ function resolveStrip(paneId?: string): HTMLElement | null {
 export async function tabReflowProbe(
   args: TabReflowProbeArgs,
 ): Promise<unknown> {
+  const resolvedStrip = resolveStrip(args.paneId);
   const strip =
-    resolveStrip(args.paneId)?.querySelector<HTMLElement>(
-      '[data-header-slot="strip"]',
-    ) ?? resolveStrip(args.paneId);
+    resolvedStrip?.querySelector<HTMLElement>(
+      ".workspace-tab-header-container-inner",
+    ) ?? resolvedStrip;
   if (!strip) return { ok: false, error: "no pane tab strip is mounted" };
 
   const reducedMotion =

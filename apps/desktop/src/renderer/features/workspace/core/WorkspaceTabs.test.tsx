@@ -5,13 +5,11 @@ import { WorkspaceRoot } from "./WorkspaceSplit";
 import { WorkspaceTabs } from "./WorkspaceTabs";
 import { DropOverlay } from "../dnd/dropOverlay";
 import type { DropTarget } from "../dnd/hitTest";
-import {
-  DragController,
-  DropOverlay as BarrelDropOverlay,
-  hitTest as barrelHitTest,
-} from "../index";
+import { DragController } from "../index";
+import * as workspaceBarrel from "../index";
+import { hitTest } from "../dnd/hitTest";
 import type { WorkspaceSnapshotV4 } from "../persistence/schema";
-import { firstTabsIn } from "./treeWalk";
+import { firstTabsIn } from "./workspaceLayout";
 
 let host: HTMLDivElement | null = null;
 let workspace: Workspace | null = null;
@@ -421,9 +419,13 @@ describe("drop overlay fake target", () => {
 });
 
 describe("workspace barrel exports", () => {
-  it("re-exports the drag surface", () => {
+  it("re-exports only the public drag surface", () => {
     expect(typeof DragController).toBe("function");
-    expect(typeof BarrelDropOverlay).toBe("function");
-    expect(typeof barrelHitTest).toBe("function");
+    expect(typeof DropOverlay).toBe("function");
+    expect(typeof hitTest).toBe("function");
+    expect("hitTest" in workspaceBarrel).toBe(false);
+    expect("DropOverlay" in workspaceBarrel).toBe(false);
+    expect("snapshotScrollOffsets" in workspaceBarrel).toBe(false);
+    expect("createDomElement" in workspaceBarrel).toBe(false);
   });
 });
