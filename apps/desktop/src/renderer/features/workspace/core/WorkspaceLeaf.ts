@@ -51,8 +51,15 @@ export class WorkspaceLeaf extends WorkspaceItem {
 
   private explicitTitle: string | null;
   private readonly changeEmitter = new Emitter<void>();
+  private _stateVersion = 0;
+  private suppressHistoryVersion = false;
+  private historySubscription: { dispose(): void } | null = null;
 
   readonly onDidChange: Event<void> = this.changeEmitter.event;
+
+  get stateVersion(): number {
+    return this._stateVersion;
+  }
 
   constructor(options: WorkspaceLeafOptions) {
     const containerEl = createDomElement("div", "workspace-leaf");
@@ -88,6 +95,11 @@ export class WorkspaceLeaf extends WorkspaceItem {
     this.contentEl = createDomElement("div", "view-content");
     containerEl.append(this.viewHeaderEl, this.contentEl);
     this.history.seed(cloneStateRecord(this.state));
+    this.historySubscription = this.history.onDidChange(() => {
+      if (this.suppressHistoryVersion) return;
+      this._stateVersion += 1;
+      this.changeEmitter.fire();
+    });
     this.syncTitle();
   }
 
@@ -108,6 +120,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
   }
 
   setTitle(title: string): void {
+    this._stateVersion += 1;
     this.explicitTitle = title;
     this.syncTitle();
     this.refreshTabsHeader();
@@ -126,10 +139,16 @@ export class WorkspaceLeaf extends WorkspaceItem {
     next: { type?: string; state?: Record<string, unknown> },
     options: SetViewStateOptions = {},
   ): void {
+    this._stateVersion += 1;
     if (next.type !== undefined) this.viewType = next.type;
     if (next.state !== undefined) this.state = cloneStateRecord(next.state);
     if (options.pushHistory !== false) {
-      this.history.push(cloneStateRecord(this.state));
+      this.suppressHistoryVersion = true;
+      try {
+        this.history.push(cloneStateRecord(this.state));
+      } finally {
+        this.suppressHistoryVersion = false;
+      }
     }
     this.syncTitle();
     this.refreshTabsHeader();
@@ -139,6 +158,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
 
   setPinned(pinned: boolean): void {
     if (this.pinned === pinned) return;
+    this._stateVersion += 1;
     this.pinned = pinned;
     this.refreshTabsHeader();
     this.changeEmitter.fire();
@@ -233,6 +253,8 @@ export class WorkspaceLeaf extends WorkspaceItem {
   }
 
   dispose(): void {
+    this.historySubscription?.dispose();
+    this.historySubscription = null;
     this.history.dispose();
     this.changeEmitter.dispose();
     this.onCloseRequest = null;

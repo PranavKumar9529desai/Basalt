@@ -46,11 +46,8 @@ const DEFAULT_NON_NAVIGATION_TYPES: ReadonlySet<string> = new Set([
   "tags", "tag-wrangler", "bookmarks", "search", "explorer",
 ]);
 
-/**
- * Coordinator for the imperative workspace tree: owns the root split, both
- * sidedocks and the ribbon, coalesces layout work, and routes focus rules.
- * It builds no React — `LeafPortalHost` portals views into leaves.
- */
+/** Coordinator for the imperative workspace tree: splits, sidedocks, ribbon,
+ * coalesced layout work, and focus routing. */
 export class Workspace {
   readonly containerEl: HTMLElement;
   rootSplit: WorkspaceRoot;
@@ -84,6 +81,8 @@ export class Workspace {
   private updateQueued = false;
   private normalizeQueued = false;
   private changeVersion = 0;
+  private mountedLeavesVersion = 0;
+  private mountedLeafIds = "";
 
   constructor(options: WorkspaceOptions = {}) {
     this.views = options.views;
@@ -263,6 +262,9 @@ export class Workspace {
     }
     return mounted;
   }
+  getMountedLeavesVersion(): number {
+    return this.mountedLeavesVersion;
+  }
 
   getLeaf(options: GetLeafOptions = {}): WorkspaceLeaf {
     return this.leafOps.getLeaf(options);
@@ -392,6 +394,7 @@ export class Workspace {
       }
       this.leafOps.resetMountedSignature();
       this.leafOps.syncLeafSubscriptions();
+      this.mountedLeafIds = "";
       this.markLayoutReady();
     } finally {
       this.suppressSave = false;
@@ -414,10 +417,7 @@ export class Workspace {
     this.containerEl.remove();
   }
 
-  /**
-   * Run a multi-step tree mutation (live leaf reparenting) with layout-change
-   * notifications held, so observers see no detached-leaf frame mid-move.
-   */
+  /** Hold layout-change notifications across a tree mutation (no detached-leaf frame). */
   withSuppressedLayoutChange<T>(fn: () => T): T {
     const previous = this.suppressLayoutEvents;
     this.suppressLayoutEvents = true;
@@ -457,6 +457,9 @@ export class Workspace {
 
   private bumpVersion(): void {
     this.changeVersion += 1;
+    const ids = this.getMountedLeaves().map((leaf) => leaf.id).join("|");
+    this.mountedLeavesVersion += Number(ids !== this.mountedLeafIds);
+    this.mountedLeafIds = ids;
     this.listeners.forEach((listener) => listener());
   }
 

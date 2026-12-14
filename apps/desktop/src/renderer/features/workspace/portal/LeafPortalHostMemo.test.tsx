@@ -1,10 +1,11 @@
-import { act, useEffect, type ReactNode } from "react";
+import { act, useEffect, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Workspace } from "../core/Workspace";
 import type { WorkspaceLeaf } from "../core/WorkspaceLeaf";
+import { WorkspaceTabs } from "../core/WorkspaceTabs";
 import type { WorkspaceSnapshotV4 } from "../persistence/schema";
-import { LeafPortalHost } from "./LeafPortalHost";
+import { LeafPortalHost, type LeafPortalHostProps } from "./LeafPortalHost";
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -15,29 +16,70 @@ interface Harness {
   portalHostEl: HTMLDivElement;
   renders: Map<string, number>;
   mounts: Map<string, number>;
+  unmounts: Map<string, number>;
 }
 
 let harness: Harness | null = null;
 
-function snapshot(): WorkspaceSnapshotV4 {
+function leafNode(id: string, path: string) {
+  return {
+    id,
+    type: "leaf" as const,
+    state: { type: "markdown", state: { path } },
+  };
+}
+
+function emptyDock(side: "left" | "right"): WorkspaceSnapshotV4["right"] {
+  return {
+    id: `sidedock-${side}`,
+    type: "split",
+    direction: "vertical",
+    collapsed: side === "right",
+    width: 280,
+    children: [],
+  };
+}
+
+function defaultSnapshot(): WorkspaceSnapshotV4 {
   return {
     version: 4,
     main: {
       id: "pane-main",
       type: "tabs",
       currentTab: 0,
-      children: [
-        {
-          id: "leaf-a",
-          type: "leaf",
-          state: { type: "markdown", state: { path: "a.md" } },
-        },
-        {
-          id: "leaf-b",
-          type: "leaf",
-          state: { type: "markdown", state: { path: "b.md" } },
-        },
-      ],
+      children: [leafNode("leaf-a", "a.md"), leafNode("leaf-b", "b.md")],
+    },
+    left: emptyDock("left"),
+    right: emptyDock("right"),
+    active: "leaf-a",
+  };
+}
+
+function tenLeafSnapshot(): WorkspaceSnapshotV4 {
+  return {
+    version: 4,
+    main: {
+      id: "pane-main",
+      type: "tabs",
+      currentTab: 0,
+      children: Array.from({ length: 10 }, (_, index) =>
+        leafNode(`leaf-${index}`, `${index}.md`),
+      ),
+    },
+    left: emptyDock("left"),
+    right: emptyDock("right"),
+    active: "leaf-0",
+  };
+}
+
+function dockSnapshot(): WorkspaceSnapshotV4 {
+  return {
+    version: 4,
+    main: {
+      id: "pane-main",
+      type: "tabs",
+      currentTab: 0,
+      children: [leafNode("leaf-main", "main.md")],
     },
     left: {
       id: "sidedock-left",
@@ -45,29 +87,48 @@ function snapshot(): WorkspaceSnapshotV4 {
       direction: "vertical",
       collapsed: false,
       width: 280,
-      children: [],
+      children: [
+        {
+          id: "pane-left",
+          type: "tabs",
+          currentTab: 0,
+          children: [leafNode("leaf-a", "a.md")],
+        },
+      ],
     },
-    right: {
-      id: "sidedock-right",
-      type: "split",
-      direction: "vertical",
-      collapsed: true,
-      width: 280,
-      children: [],
-    },
+    right: emptyDock("right"),
     active: "leaf-a",
   };
 }
 
-function makeHarness(): Harness {
+function makeHarness(
+  workspaceSnapshot: WorkspaceSnapshotV4 = defaultSnapshot(),
+  options: { renderLeafHeader?: LeafPortalHostProps["renderLeafHeader"] } = {},
+): Harness {
   const renders = new Map<string, number>();
   const mounts = new Map<string, number>();
+  const unmounts = new Map<string, number>();
   function ProbeView({ leaf }: { leaf: WorkspaceLeaf }): ReactNode {
+    const [count, setCount] = useState(0);
     renders.set(leaf.id, (renders.get(leaf.id) ?? 0) + 1);
     useEffect(() => {
       mounts.set(leaf.id, (mounts.get(leaf.id) ?? 0) + 1);
+      return () => {
+        unmounts.set(leaf.id, (unmounts.get(leaf.id) ?? 0) + 1);
+      };
     }, [leaf.id]);
-    return <div className="probe-view">{leaf.getTitle()}</div>;
+    return (
+      <div className="probe-view">
+        <button
+          type="button"
+          className="probe-increment"
+          onClick={() => setCount((value) => value + 1)}
+        >
+          {count}
+        </button>
+        {leaf.getTitle()}
+      </div>
+    );
   }
 
   const workspace = new Workspace({
@@ -76,20 +137,35 @@ function makeHarness(): Harness {
   const host = document.createElement("div");
   document.body.append(host);
   workspace.attachTo(host);
-  act(() => workspace.hydrate(snapshot()));
+  act(() => workspace.hydrate(workspaceSnapshot));
 
   const portalHostEl = document.createElement("div");
   document.body.append(portalHostEl);
   const root = createRoot(portalHostEl);
   const app = { views: { get: () => ({ component: ProbeView }) } };
   act(() => {
-    root.render(<LeafPortalHost workspace={workspace} app={app} />);
+    root.render(
+      <LeafPortalHost
+        workspace={workspace}
+        app={app}
+        renderLeafHeader={options.renderLeafHeader}
+      />,
+    );
   });
-  harness = { workspace, root, host, portalHostEl, renders, mounts };
+  harness = {
+    workspace,
+    root,
+    host,
+    portalHostEl,
+    renders,
+    mounts,
+    unmounts,
+  };
   return harness;
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   if (!harness) return;
   const current = harness;
   harness = null;
@@ -138,5 +214,76 @@ describe("LeafPortalHost memoization", () => {
       leafA.setViewState({ state: { path: "a.md", viewMode: "reading" } }),
     );
     expect(renders.get("leaf-a")).toBeGreaterThan(before);
+  });
+
+  it("bumps stateVersion on title, pin, view-state, and history changes", () => {
+    const { workspace } = makeHarness();
+    const leafA = workspace.getLeafById("leaf-a");
+    if (!leafA) throw new Error("missing leaf");
+
+    const initial = leafA.stateVersion;
+    act(() => leafA.setTitle("Renamed"));
+    expect(leafA.stateVersion).toBeGreaterThan(initial);
+
+    const titled = leafA.stateVersion;
+    act(() => leafA.setPinned(true));
+    expect(leafA.stateVersion).toBeGreaterThan(titled);
+
+    const pinned = leafA.stateVersion;
+    act(() =>
+      leafA.setViewState({ state: { path: "a.md", viewMode: "reading" } }),
+    );
+    expect(leafA.stateVersion).toBeGreaterThan(pinned);
+
+    const applied = leafA.stateVersion;
+    act(() => leafA.history.back());
+    expect(leafA.stateVersion).toBeGreaterThan(applied);
+  });
+
+  it("switches the active tab in a ten-leaf pane without re-rendering other views or serializing state", () => {
+    const { workspace, renders } = makeHarness(tenLeafSnapshot());
+    const tabs = workspace.rootSplit.children[0];
+    if (!(tabs instanceof WorkspaceTabs)) throw new Error("missing pane");
+    const before = new Map(renders);
+    const stringify = vi.spyOn(JSON, "stringify");
+
+    act(() => tabs.setCurrentTab(5));
+
+    expect(tabs.currentTab).toBe(5);
+    expect(stringify).not.toHaveBeenCalled();
+    for (const [id, count] of before) {
+      expect(renders.get(id)).toBe(count);
+    }
+  });
+
+  it("keeps a stateful leaf mounted across left -> root -> right while its header toggles", () => {
+    const { workspace, mounts, unmounts } = makeHarness(dockSnapshot(), {
+      renderLeafHeader: (leaf) => <div data-probe-header={leaf.id} />,
+    });
+    const leafA = workspace.getLeafById("leaf-a");
+    if (!leafA) throw new Error("missing leaf");
+    const header = () =>
+      leafA.viewHeaderEl.querySelector("[data-probe-header]");
+    const increment = () =>
+      leafA.contentEl.querySelector<HTMLButtonElement>(".probe-increment");
+
+    expect(leafA.isInSidedock()).toBe(true);
+    expect(header()).toBeNull();
+    const button = increment();
+    if (!button) throw new Error("probe button missing");
+    act(() => button.click());
+    expect(increment()?.textContent).toBe("1");
+
+    act(() => workspace.moveLeafToSide(leafA, "main"));
+    expect(leafA.isInSidedock()).toBe(false);
+    expect(header()).not.toBeNull();
+    expect(increment()?.textContent).toBe("1");
+
+    act(() => workspace.moveLeafToSide(leafA, "right"));
+    expect(leafA.isInSidedock()).toBe(true);
+    expect(header()).toBeNull();
+    expect(increment()?.textContent).toBe("1");
+    expect(mounts.get("leaf-a")).toBe(1);
+    expect(unmounts.get("leaf-a") ?? 0).toBe(0);
   });
 });

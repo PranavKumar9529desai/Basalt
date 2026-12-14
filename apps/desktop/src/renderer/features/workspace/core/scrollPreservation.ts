@@ -6,11 +6,14 @@ export interface ScrollOffset {
 /** Scroll offsets keyed by element identity, so they follow a live DOM move. */
 export type ScrollSnapshot = WeakMap<HTMLElement, ScrollOffset>;
 
+const SCROLL_CONTAINER_SELECTOR =
+  ".view-content, .cm-scroller, [data-scroll-preserve]";
+
 function collect(root: HTMLElement): HTMLElement[] {
   const out: HTMLElement[] = [root];
-  root.querySelectorAll("*").forEach((node) => {
-    if (node instanceof HTMLElement) out.push(node);
-  });
+  root
+    .querySelectorAll<HTMLElement>(SCROLL_CONTAINER_SELECTOR)
+    .forEach((node) => out.push(node));
   return out;
 }
 
@@ -22,10 +25,10 @@ export function isScrollableElement(el: HTMLElement): boolean {
 }
 
 /**
- * Snapshot the scroll offsets of the root and every descendant. Recording
- * every descendant (not only currently-scrollable ones) is deliberate:
- * reparenting can reset offsets on elements that later become scrollable,
- * and the walk is linear in the leaf's own DOM.
+ * Snapshot the scroll offsets of the root plus the containers that scroll
+ * inside a leaf: `.view-content` panes, CodeMirror scrollers, and elements
+ * opting in with `data-scroll-preserve`. Capturing only these keeps a
+ * drag-move proportional to the scroll containers, not every descendant.
  */
 export function snapshotScrollOffsets(root: HTMLElement): ScrollSnapshot {
   const snapshot: ScrollSnapshot = new WeakMap();
