@@ -3,8 +3,8 @@ import {
   type CommandDeclaration,
 } from "@workspace/commands";
 import { isNotePath } from "@workspace/utils";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the feature store module only; the feature barrel pulls heavy leaf components into the entry graph
-import { useBookmarksStore } from "../../features/bookmarks/store";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the bookmark service module only; the feature barrel pulls heavy leaf components into the entry graph
+import { toggleBookmarkPath } from "../../features/bookmarks/lib/bookmarkService";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import the defining graph module only; the barrel re-exports the graph view that must stay out of the boot graph
 import { graphLeafRegistry } from "../../features/graph/lib/graphLeafRegistry";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the feature store module only; the feature barrel pulls heavy leaf components into the entry graph
@@ -289,7 +289,7 @@ export function workspaceCommandDeclarations(): CommandDeclaration[] {
       action: () => {
         const tab = resolveActiveTab();
         if (!tab?.path) return;
-        void useBookmarksStore.getState().toggleBookmarkPath(tab.path, "file");
+        void toggleBookmarkPath(tab.path, "file");
       },
     }),
     commandDeclaration("app:open-recent", {

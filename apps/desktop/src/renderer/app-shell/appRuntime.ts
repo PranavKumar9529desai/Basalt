@@ -27,6 +27,8 @@ import {
 import { useSearchStore } from "../features/search/store";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining bookmarks store only; the barrel re-exports dock components outside the boot graph
 import { useBookmarksStore } from "../features/bookmarks/store";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts outside the boot graph
+import { bindPluginHostClient } from "../features/plugins/lib/pluginClientRef";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins store only; the barrel re-exports dialogs and hosts outside the boot graph
 import { usePluginsStore } from "../features/plugins/store";
 import {
@@ -245,6 +247,7 @@ export function createAppRuntime(
     parseFrontmatter: (text) => parseFrontmatterSync(text),
     editorControllers,
   });
+  disposables.add(bindPluginHostClient(app.plugins));
 
   let workspaceRef: Workspace | null = null;
   let viewServicesRef: ViewServicesBundle | null = null;

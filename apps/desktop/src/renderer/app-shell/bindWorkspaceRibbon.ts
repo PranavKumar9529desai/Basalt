@@ -2,8 +2,11 @@ import { commandService } from "@workspace/commands";
 import { basaltMarkSvg } from "@workspace/ui/components/brand";
 import { glyphSvg, obsidianIconSvg } from "@workspace/ui/components/icons";
 import { DisposableStore } from "@workspace/utils";
-// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
-import { usePluginsStore } from "../features/plugins/store";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts outside the boot graph
+import {
+  getPluginRegistrySnapshot,
+  subscribePluginHostClient,
+} from "../features/plugins/lib/pluginClientRef";
 import {
   type Workspace,
   type WorkspaceRibbonItem,
@@ -143,9 +146,8 @@ export function bindWorkspaceRibbon(workspace: Workspace): () => void {
   ];
 
   const syncPluginItems = () => {
-    const items: WorkspaceRibbonItem[] = usePluginsStore
-      .getState()
-      .ribbonItems.map((item) => ({
+    const items: WorkspaceRibbonItem[] =
+      getPluginRegistrySnapshot().ribbonItems.map((item) => ({
         id: `plugin-${item.pluginId}-${item.commandId}`,
         iconSvg: glyphSvg("plug", 16, 2),
         label: item.tooltip || item.commandId,
@@ -164,11 +166,12 @@ export function bindWorkspaceRibbon(workspace: Workspace): () => void {
   syncPluginItems();
   syncActiveHighlight();
 
-  let prevPluginItems = usePluginsStore.getState().ribbonItems;
+  let prevPluginItems = getPluginRegistrySnapshot().ribbonItems;
   store.add(
-    usePluginsStore.subscribe((state) => {
-      if (state.ribbonItems !== prevPluginItems) {
-        prevPluginItems = state.ribbonItems;
+    subscribePluginHostClient(() => {
+      const next = getPluginRegistrySnapshot().ribbonItems;
+      if (next !== prevPluginItems) {
+        prevPluginItems = next;
         syncPluginItems();
       }
     }),

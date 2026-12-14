@@ -6,6 +6,7 @@ import {
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as bookmarkService from "./bookmarkService";
 import { useBookmarksStore } from "../store";
+import { getBookmarksSnapshot } from "./bookmarkService";
 import { bookmarkGroupCommandDeclarations } from "./commands";
 
 const { hostCall, mockQueries } = vi.hoisted(() => {
@@ -62,7 +63,7 @@ describe("bookmark group commands", () => {
         },
       });
     });
-    const items = useBookmarksStore.getState().items;
+    const items = getBookmarksSnapshot();
     expect(items).toHaveLength(1);
     expect(items[0]?.type).toBe("group");
     expect(items[0]?.title).toBe("New Group");

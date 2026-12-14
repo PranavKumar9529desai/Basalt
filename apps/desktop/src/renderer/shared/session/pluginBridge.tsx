@@ -116,9 +116,6 @@ function paneView(registration: PluginLeafRegistration): ViewDescriptor {
 }
 
 const EMPTY_PLUGINS: PluginInfo[] = [];
-const EMPTY_RIBBON: PluginRibbonRegistration[] = [];
-const EMPTY_EXTENSIONS: PluginEditorExtensionRegistration[] = [];
-const EMPTY_STATUS: Record<string, PluginStatusBarRegistration> = {};
 
 function asPluginList(value: unknown): PluginInfo[] {
   return Array.isArray(value) ? (value as PluginInfo[]) : EMPTY_PLUGINS;
@@ -164,46 +161,7 @@ export function startPluginBridge(source?: PluginBridgeSource | null): IDisposab
   let lastSignature: string | null = null;
 
   const currentPlugins = (): PluginInfo[] =>
-    client
-      ? asPluginList(client.plugins)
-      : asPluginList(usePluginsStore.getState().plugins);
-
-  const syncStoreFromClient = (): void => {
-    if (!client) return;
-    const registry = client.registry;
-    const patch: {
-      plugins?: PluginInfo[];
-      ribbonItems?: PluginRibbonRegistration[];
-      statusBarItems?: Record<string, PluginStatusBarRegistration>;
-      editorExtensions?: PluginEditorExtensionRegistration[];
-      isLoading?: boolean;
-      error?: string | null;
-    } = {};
-    const plugins = asPluginList(registry.plugins);
-    const ribbonItems = Array.isArray(registry.ribbonItems)
-      ? registry.ribbonItems
-      : EMPTY_RIBBON;
-    const statusBarItems =
-      registry.statusBarItems &&
-      typeof registry.statusBarItems === "object" &&
-      !Array.isArray(registry.statusBarItems)
-        ? registry.statusBarItems
-        : EMPTY_STATUS;
-    const editorExtensions = Array.isArray(registry.editorExtensions)
-      ? registry.editorExtensions
-      : EMPTY_EXTENSIONS;
-    const state = usePluginsStore.getState();
-    if (state.plugins !== plugins) patch.plugins = plugins;
-    if (state.ribbonItems !== ribbonItems) patch.ribbonItems = ribbonItems;
-    if (state.statusBarItems !== statusBarItems)
-      patch.statusBarItems = statusBarItems;
-    if (state.editorExtensions !== editorExtensions)
-      patch.editorExtensions = editorExtensions;
-    if (state.isLoading !== client.isLoading)
-      patch.isLoading = client.isLoading;
-    if (state.error !== client.error) patch.error = client.error;
-    if (Object.keys(patch).length > 0) usePluginsStore.setState(patch);
-  };
+    client ? asPluginList(client.plugins) : [];
 
   const disposeRegistrations = () => {
     for (const reg of activeRegistrations) {
@@ -232,7 +190,6 @@ export function startPluginBridge(source?: PluginBridgeSource | null): IDisposab
     if (signature === lastSignature) return;
     lastSignature = signature;
     disposeRegistrations();
-    const { cleanupInactivePlugins } = usePluginsStore.getState();
 
     activeRegistrations = plugins.map((plugin) => {
       if (plugin.status.kind !== "loaded") return { dispose: () => {} };
@@ -305,7 +262,6 @@ export function startPluginBridge(source?: PluginBridgeSource | null): IDisposab
         .map((plugin) => plugin.id),
     );
     client?.cleanupInactivePlugins(loadedIds);
-    cleanupInactivePlugins(loadedIds);
     syncTickTimer();
   };
 
@@ -322,29 +278,10 @@ export function startPluginBridge(source?: PluginBridgeSource | null): IDisposab
   if (client) {
     store.add({
       dispose: client.subscribe(() => {
-        syncStoreFromClient();
         reconcileContributions();
       }),
     });
   }
-
-  let prevPlugins = usePluginsStore.getState().plugins;
-  store.add({
-    dispose: usePluginsStore.subscribe((state) => {
-      if (state.plugins === prevPlugins) return;
-      prevPlugins = state.plugins;
-      if (client) {
-        // Store-side loads (settings toggles) forward into the canonical
-        // client; the client subscription projects the same refs back out,
-        // so this settles without a loop.
-        if (state.plugins !== client.plugins) {
-          client.setPlugins(asPluginList(state.plugins));
-        }
-        return;
-      }
-      reconcileContributions();
-    }),
-  });
 
   store.add(
     listen<PluginCommandRegistration>(
@@ -394,17 +331,14 @@ export function startPluginBridge(source?: PluginBridgeSource | null): IDisposab
 
   store.add(
     listen<PluginRibbonRegistration>("plugin://registry/ribbon", (payload) => {
-      if (client) {
-        const existing = client.registry.ribbonItems.find(
-          (item) =>
-            item.pluginId === payload.pluginId &&
-            item.commandId === payload.commandId,
-        );
-        if (existing && sameJson(existing, payload)) return;
-        client.addRibbonItem(payload);
-        return;
-      }
-      usePluginsStore.getState().addRibbonItem(payload);
+      if (!client) return;
+      const existing = client.registry.ribbonItems.find(
+        (item) =>
+          item.pluginId === payload.pluginId &&
+          item.commandId === payload.commandId,
+      );
+      if (existing && sameJson(existing, payload)) return;
+      client.addRibbonItem(payload);
     }),
   );
 
@@ -412,13 +346,10 @@ export function startPluginBridge(source?: PluginBridgeSource | null): IDisposab
     listen<PluginStatusBarRegistration>(
       "plugin://registry/status-bar",
       (payload) => {
-        if (client) {
-          const existing = client.registry.statusBarItems[payload.pluginId];
-          if (existing && sameJson(existing, payload)) return;
-          client.setStatusBarItem(payload);
-          return;
-        }
-        usePluginsStore.getState().setStatusBarItem(payload);
+        if (!client) return;
+        const existing = client.registry.statusBarItems[payload.pluginId];
+        if (existing && sameJson(existing, payload)) return;
+        client.setStatusBarItem(payload);
       },
     ),
   );
@@ -462,18 +393,15 @@ export function startPluginBridge(source?: PluginBridgeSource | null): IDisposab
     listen<PluginEditorExtensionRegistration>(
       "plugin://editor/extension",
       (payload) => {
-        if (client) {
-          if (
-            client.registry.editorExtensions.some((entry) =>
-              sameJson(entry, payload),
-            )
-          ) {
-            return;
-          }
-          client.addEditorExtension(payload);
+        if (!client) return;
+        if (
+          client.registry.editorExtensions.some((entry) =>
+            sameJson(entry, payload),
+          )
+        ) {
           return;
         }
-        usePluginsStore.getState().addEditorExtension(payload);
+        client.addEditorExtension(payload);
       },
     ),
   );
@@ -487,8 +415,6 @@ export function startPluginBridge(source?: PluginBridgeSource | null): IDisposab
   reconcileContributions();
   if (client) {
     void client.loadPlugins();
-  } else {
-    void usePluginsStore.getState().loadPlugins();
   }
 
   return store;

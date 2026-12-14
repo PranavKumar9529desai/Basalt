@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useMemo } from "react";
+import { Suspense, useCallback, useMemo, useSyncExternalStore } from "react";
 import {
   FileTreeContextMenu,
   FileTreeSkeleton,
@@ -7,7 +7,12 @@ import { NavHeader } from "@workspace/ui/components/view-header";
 import type { LeafMode } from "@workspace/utils";
 import { folderUriFor } from "@workspace/utils";
 import { useViewServices, type ViewProps } from "@workspace/views";
-import { useBookmarksStore } from "../../features/bookmarks";
+import {
+  getBookmarksSnapshot,
+  isPathBookmarked,
+  subscribeBookmarks,
+  toggleBookmarkPath,
+} from "../../features/bookmarks";
 import type { Workspace, WorkspaceLeaf } from "../../features/workspace";
 import type { App } from "../../shared/app";
 import {
@@ -104,13 +109,14 @@ export function FileExplorerView({ app }: FileExplorerViewProps) {
   });
 
   const targetNode = controller.contextMenu.menuState.target?.node;
-  const isTargetBookmarked = useBookmarksStore((s) =>
-    targetNode ? s.isPathBookmarked(targetNode.path) : false,
-  );
+  useSyncExternalStore(subscribeBookmarks, getBookmarksSnapshot);
+  const isTargetBookmarked = targetNode
+    ? isPathBookmarked(targetNode.path)
+    : false;
   const handleBookmarkTarget = useCallback(() => {
     if (!targetNode) return;
     const type = targetNode.kind === "folder" ? "folder" : "file";
-    void useBookmarksStore.getState().toggleBookmarkPath(targetNode.path, type);
+    void toggleBookmarkPath(targetNode.path, type);
   }, [targetNode]);
 
   // Obsidian parity: Ctrl/Cmd+C in the tree copies the selected nodes'

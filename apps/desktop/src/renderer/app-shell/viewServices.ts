@@ -402,7 +402,7 @@ export function createViewServices(
     getPluginExtensions: () => {
       const rt = pluginRuntime();
       if (!rt) return [];
-      const raw = usePluginsStore.getState().editorExtensions;
+      const raw = app.plugins?.editorExtensions ?? [];
       const specs: ExtensionSpec[] = [];
       for (const item of raw) {
         const parsed = rt.parsePluginExtension(item.specKind, item.jsonPayload);
@@ -414,12 +414,17 @@ export function createViewServices(
         },
       });
     },
-    subscribePluginExtensions: (cb) =>
-      usePluginsStore.subscribe((state, prev) => {
-        if (state.editorExtensions !== prev.editorExtensions) {
+    subscribePluginExtensions: (cb) => {
+      if (!app.plugins) return () => {};
+      let prev = app.plugins.editorExtensions;
+      return app.plugins.subscribe(() => {
+        const next = app.plugins.editorExtensions;
+        if (next !== prev) {
+          prev = next;
           cb();
         }
-      }),
+      });
+    },
     emitLifecycleEvent: (eventName, payload) => {
       pluginEventBus.emit(eventName, payload);
     },

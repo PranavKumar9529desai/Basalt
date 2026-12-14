@@ -417,7 +417,6 @@ describe("createAppRuntime", () => {
       });
       useVaultExplorerStore.getState().selectOne("a.md");
       useBookmarksStore.setState({
-        items: [{ id: "b1", type: "file", path: "a.md", ctime: 1 }] as never,
         collapsedGroups: { g1: true },
       });
       usePluginsStore.getState().addNotice("hello");
@@ -446,7 +445,6 @@ describe("createAppRuntime", () => {
       expect(useOnboardingStore.getState().status).toBeNull();
       expect(useOnboardingStore.getState().busy).toBe(false);
       expect(useVaultExplorerStore.getState().selectedIds.size).toBe(0);
-      expect(useBookmarksStore.getState().items).toEqual([]);
       expect(useBookmarksStore.getState().collapsedGroups).toEqual({});
       expect(usePluginsStore.getState().notices).toEqual([]);
       expect(runtime.app.plugins.plugins).toEqual([]);

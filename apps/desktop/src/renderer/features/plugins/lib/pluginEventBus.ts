@@ -1,5 +1,5 @@
 import { dispatchPluginEvent } from "./api";
-import { usePluginsStore } from "../store";
+import { getPluginHostClient } from "./pluginClientRef";
 
 type EventHandler = (payload: unknown) => void;
 
@@ -47,9 +47,9 @@ class PluginEventBus {
 
   emit(eventName: string, payload: unknown): void {
     this.emitLocal(eventName, payload);
-    const hasActivePlugins = usePluginsStore
-      .getState()
-      .plugins.some((p) => p.status.kind === "loaded");
+    const hasActivePlugins =
+      getPluginHostClient()?.plugins.some((p) => p.status.kind === "loaded") ??
+      false;
     if (!hasActivePlugins) {
       return;
     }

@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useState } from "react";
+import { useDeferredValue, useEffect, useState, useSyncExternalStore } from "react";
 import { commandService } from "@workspace/commands";
 import { sashBorder } from "@workspace/ui/components/sash";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -8,7 +8,10 @@ import {
   TooltipTrigger,
 } from "@workspace/ui/components/ui/tooltip";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
-import { usePluginsStore } from "../features/plugins/store";
+import {
+  getPluginRegistrySnapshot,
+  subscribePluginHostClient,
+} from "../features/plugins/lib/pluginClientRef";
 import { useEditorStatusStore } from "../features/editor";
 import {
   EDITOR_FONT_SIZE_BOUNDS,
@@ -49,8 +52,14 @@ function readIndexingSnapshot(app: App | undefined): IndexingSnapshot {
  * rather than consuming a layout row.
  */
 export function StatusBar({ app }: StatusBarProps = {}) {
-  const statusBarMap = usePluginsStore((s) => s.statusBarItems);
-  const statusBarItems = Object.values(statusBarMap);
+  const pluginRegistry = useSyncExternalStore(
+    (listener) =>
+      app?.plugins
+        ? app.plugins.subscribe(listener)
+        : subscribePluginHostClient(listener),
+    () => app?.plugins?.registry ?? getPluginRegistrySnapshot(),
+  );
+  const statusBarItems = Object.values(pluginRegistry.statusBarItems);
   const activeNote = useDeferredValue(useActiveNote());
   const zoomLevel = useSetting("zoomLevel");
   const editorFontSize = useSetting("editorFontSize");

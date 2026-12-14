@@ -3,8 +3,11 @@ import { commandService } from "@workspace/commands";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  addBookmark,
+  getBookmarksSnapshot,
+  isPathBookmarked,
+  loadBookmarks,
   resetBookmarks,
-  useBookmarksStore,
   type BookmarkGroupItem,
   type BookmarkItem,
 } from "../../features/bookmarks";
@@ -84,7 +87,7 @@ function cloneJson<T>(value: T): T {
 
 async function seedBookmarks(items: BookmarkItem[]): Promise<void> {
   backend.items = cloneJson(items);
-  await useBookmarksStore.getState().loadBookmarks();
+  await loadBookmarks();
 }
 
 async function pickGroup(
@@ -162,7 +165,7 @@ describe("bookmark grouping commands", () => {
     await pickGroup("bookmarks:bookmark-active", "Work");
 
     await vi.waitFor(() => {
-      const work = useBookmarksStore.getState().items[0];
+      const work = getBookmarksSnapshot()[0];
       expect(work?.type).toBe("group");
       if (work?.type === "group") {
         expect(work.items).toHaveLength(1);
@@ -202,9 +205,9 @@ describe("bookmark grouping commands", () => {
     await confirm.onSelect("Roadmap note");
 
     await vi.waitFor(() => {
-      const work = useBookmarksStore
-        .getState()
-        .items.find((item) => item.type === "group" && item.title === "Work");
+      const work = getBookmarksSnapshot().find(
+        (item) => item.type === "group" && item.title === "Work",
+      );
       expect(work?.type).toBe("group");
       if (work?.type === "group") {
         expect(work.items).toHaveLength(1);
@@ -225,18 +228,18 @@ describe("bookmark grouping commands", () => {
     });
     await pickGroup("bookmarks:bookmark-folder", "Bookmarks root", "");
     await vi.waitFor(() => {
-      expect(useBookmarksStore.getState().items[0]).toMatchObject({
+      expect(getBookmarksSnapshot()[0]).toMatchObject({
         type: "folder",
         path: "Projects",
       });
     });
-    expect(useBookmarksStore.getState().items[0]?.title).toBeUndefined();
+    expect(getBookmarksSnapshot()[0]?.title).toBeUndefined();
 
     resetEmptyTestWorkspace();
     useSearchStore.setState({ searchQuery: "tag:#todo" });
     await pickGroup("bookmarks:bookmark-search", "Bookmarks root", "");
     await vi.waitFor(() => {
-      expect(useBookmarksStore.getState().items[1]).toMatchObject({
+      expect(getBookmarksSnapshot()[1]).toMatchObject({
         type: "search",
         query: "tag:#todo",
       });
@@ -278,23 +281,17 @@ describe("bookmark grouping commands", () => {
     });
     expect(commandService.execute("bookmarks:remove-active")).toBe(false);
 
-    await useBookmarksStore
-      .getState()
-      .addBookmark({ type: "file", path: "Roadmap.md" });
-    await useBookmarksStore
-      .getState()
-      .addBookmark({ type: "file", path: "Other.md" });
+    await addBookmark({ type: "file", path: "Roadmap.md" });
+    await addBookmark({ type: "file", path: "Other.md" });
 
     expect(commandService.execute("bookmarks:remove-active")).toBe(true);
     await vi.waitFor(() => {
-      const paths = useBookmarksStore
-        .getState()
-        .items.map((item) => ("path" in item ? item.path : ""));
+      const paths = getBookmarksSnapshot().map((item) =>
+        "path" in item ? item.path : "",
+      );
       expect(paths).toEqual(["Other.md"]);
     });
-    expect(useBookmarksStore.getState().isPathBookmarked("Roadmap.md")).toBe(
-      false,
-    );
+    expect(isPathBookmarked("Roadmap.md")).toBe(false);
     expect(tabId).toBeTruthy();
   });
 });

@@ -6,6 +6,13 @@ export { usePlugins } from "./hooks/usePlugins";
 export {  runPluginCommand } from "./lib/api";
 export {  pluginEventBus } from "./lib/pluginEventBus";
 export { parsePluginPayload } from "./lib/parsePayload";
+export {
+  bindPluginHostClient,
+  getPluginHostClient,
+  getPluginRegistrySnapshot,
+  subscribePluginHostClient,
+  type PluginHostClientLike,
+} from "./lib/pluginClientRef";
 export { usePluginsStore } from "./store";
 export type {
   PluginCommandRegistration,

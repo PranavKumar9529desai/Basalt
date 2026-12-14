@@ -2,8 +2,9 @@ import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { StatusBar } from "./StatusBar";
 import { useSettingsStore } from "../features/settings";
-import { usePluginsStore } from "../features/plugins";
 import { useEditorStatusStore } from "../features/editor";
+import { createApp } from "../shared/app";
+import { createFakeTransport } from "../shared/app/testing";
 import { clearAppRuntime } from "../shared/actions/appRuntimeRef";
 import {
   openTabForTest,
@@ -22,7 +23,6 @@ describe("<StatusBar />", () => {
 
   beforeEach(() => {
     useEditorStatusStore.setState({ docStats: null, selectionStats: null });
-    usePluginsStore.setState({ statusBarItems: {} });
   });
 
   it("renders without infinite loop and shows default ready state", () => {
@@ -150,14 +150,20 @@ describe("<StatusBar />", () => {
   });
 
   it("renders dynamic plugin status items", () => {
-    usePluginsStore.getState().setStatusBarItem({
+    const app = createApp({
+      transport: createFakeTransport(),
+      focusTarget: null,
+      visibilityTarget: null,
+    });
+    app.plugins.setStatusBarItem({
       pluginId: "test-timer",
       text: "25:00",
       tooltip: "Pomodoro timer",
     });
 
-    render(<StatusBar />);
+    render(<StatusBar app={app} />);
     expect(screen.getByText("25:00")).toBeInTheDocument();
+    app.dispose();
   });
 
   it("renders persistent zoom and editor font pills when non-default", () => {
