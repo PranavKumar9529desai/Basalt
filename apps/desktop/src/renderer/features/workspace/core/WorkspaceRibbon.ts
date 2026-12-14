@@ -1,9 +1,11 @@
+import { glyphSvg } from "@workspace/ui/components/icons";
 import { DisposableStore } from "@workspace/utils";
 import { createDomElement } from "./WorkspaceItem";
 
 export interface RibbonButtonOptions {
   ariaLabel: string;
   text: string;
+  iconSvg?: string;
   onClick: () => void;
 }
 
@@ -23,12 +25,12 @@ export class WorkspaceRibbon {
   constructor() {
     this.containerEl = createDomElement("div", "workspace-ribbon mod-left");
     this.leftDockToggleEl = this.createDockToggle(
-      "L",
+      glyphSvg("panel-left", 18, 1.75),
       "Toggle left dock",
       () => this.onToggleLeftDock?.(),
     );
     this.rightDockToggleEl = this.createDockToggle(
-      "R",
+      glyphSvg("panel-right", 18, 1.75),
       "Toggle right dock",
       () => this.onToggleRightDock?.(),
     );
@@ -39,8 +41,9 @@ export class WorkspaceRibbon {
     const button = createDomElement(
       "button",
       "workspace-ribbon-button sat-type-label",
-      options.text,
+      options.iconSvg ? undefined : options.text,
     );
+    if (options.iconSvg) button.innerHTML = options.iconSvg;
     button.type = "button";
     button.setAttribute("aria-label", options.ariaLabel);
     this.store.addEventListener(button, "click", () => options.onClick());
@@ -66,15 +69,15 @@ export class WorkspaceRibbon {
   }
 
   private createDockToggle(
-    text: string,
+    iconSvg: string,
     ariaLabel: string,
     onClick: () => void,
   ): HTMLButtonElement {
     const button = createDomElement(
       "button",
       "workspace-ribbon-button sat-type-label",
-      text,
     );
+    button.innerHTML = iconSvg;
     button.type = "button";
     button.setAttribute("aria-label", ariaLabel);
     button.setAttribute("aria-expanded", "false");

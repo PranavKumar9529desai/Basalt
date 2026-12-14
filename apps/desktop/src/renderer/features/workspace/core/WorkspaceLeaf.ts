@@ -1,3 +1,4 @@
+import { glyphSvg } from "@workspace/ui/components/icons";
 import { Emitter, basenameWithoutMd, type Event } from "@workspace/utils";
 import { LeafHistory } from "./LeafHistory";
 import {
@@ -61,6 +62,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
     this.pinned = options.pinned ?? false;
     this.explicitTitle = options.title ?? null;
     containerEl.dataset.leafId = options.id;
+    containerEl.dataset.viewType = options.viewType;
     containerEl.tabIndex = -1;
 
     this.viewHeaderEl = createDomElement("div", "view-header");
@@ -71,8 +73,8 @@ export class WorkspaceLeaf extends WorkspaceItem {
     const closeButton = createDomElement(
       "button",
       "view-header-close-button sat-type-compact",
-      "×",
     );
+    closeButton.innerHTML = glyphSvg("x", 14, 1.75);
     closeButton.type = "button";
     closeButton.setAttribute("aria-label", "Close view");
     closeButton.addEventListener("click", () => {
@@ -92,9 +94,14 @@ export class WorkspaceLeaf extends WorkspaceItem {
     const fromState = this.state.title;
     if (typeof fromState === "string" && fromState.length > 0) return fromState;
     const path = this.state.path;
-    if (typeof path === "string" && path.length > 0) {
+    if (
+      typeof path === "string" &&
+      path.length > 0 &&
+      !path.startsWith("view://")
+    ) {
       return basenameWithoutMd(path);
     }
+    if (this.viewType === "empty") return "New tab";
     return this.viewType;
   }
 

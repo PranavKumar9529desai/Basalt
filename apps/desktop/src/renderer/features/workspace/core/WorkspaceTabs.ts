@@ -1,8 +1,34 @@
+import { glyphSvg, type GlyphName } from "@workspace/ui/components/icons";
 import { DisposableStore } from "@workspace/utils";
 import { WorkspaceParent, reconcileDomChildren } from "./WorkspaceParent";
 import { createDomElement, type WorkspaceItem } from "./WorkspaceItem";
 import type { WorkspaceLeaf } from "./WorkspaceLeaf";
 import type { SerializedWorkspaceTabs } from "../persistence/schema";
+
+const VIEW_TYPE_GLYPHS: Record<string, GlyphName> = {
+  "file-explorer": "folder",
+  search: "search",
+  bookmarks: "bookmark",
+  "recent-files": "clock",
+  backlinks: "link",
+  "outgoing-links": "link",
+  tags: "tag",
+  assets: "photo",
+  "daily-calendar": "calendar",
+  calendar: "calendar",
+  graph: "git-fork",
+  markdown: "file-text",
+  empty: "file-text",
+  canvas: "layout-grid",
+  drawing: "pencil",
+  kanban: "kanban",
+  base: "table",
+  "editor-lens": "gauge",
+};
+
+function glyphForViewType(viewType: string): GlyphName {
+  return VIEW_TYPE_GLYPHS[viewType] ?? "file-text";
+}
 
 export interface WorkspaceTabsOptions {
   id: string;
@@ -260,9 +286,18 @@ export class WorkspaceTabs extends WorkspaceParent {
   }
 
   private createTabButton(leaf: WorkspaceLeaf, index: number): HTMLElement {
-    const item = createDomElement("span", "workspace-tab-header-item");
     const isActive = index === this.currentTab;
     const isProxy = this.isSpineProxy(leaf);
+    const item = createDomElement(
+      "span",
+      [
+        "workspace-tab-header-item",
+        "sat-tab-shell",
+        isActive ? "sat-tab-active" : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
+    );
     const button = createDomElement(
       "button",
       [
@@ -281,11 +316,8 @@ export class WorkspaceTabs extends WorkspaceParent {
     button.dataset.leafId = leaf.id;
     if (isProxy) button.dataset.spineProxy = "true";
 
-    const glyph = createDomElement(
-      "span",
-      "workspace-tab-header-glyph",
-      (leaf.getTitle().charAt(0) || "?").toUpperCase(),
-    );
+    const glyph = createDomElement("span", "workspace-tab-header-glyph");
+    glyph.innerHTML = glyphSvg(glyphForViewType(leaf.viewType), 15, 1.75);
     glyph.setAttribute("aria-hidden", "true");
     const title = createDomElement(
       "span",
@@ -293,7 +325,8 @@ export class WorkspaceTabs extends WorkspaceParent {
       leaf.getTitle(),
     );
     if (leaf.pinned) {
-      const pin = createDomElement("span", "workspace-tab-pin-mark", "•");
+      const pin = createDomElement("span", "workspace-tab-pin-mark");
+      pin.innerHTML = glyphSvg("pin", 12, 1.75);
       pin.setAttribute("aria-hidden", "true");
       button.append(glyph, title, pin);
     } else {
@@ -303,9 +336,9 @@ export class WorkspaceTabs extends WorkspaceParent {
 
     const closeButton = createDomElement(
       "button",
-      "workspace-tab-header-close sat-type-compact",
-      "×",
+      "workspace-tab-header-close sat-tab-close sat-type-compact",
     );
+    closeButton.innerHTML = glyphSvg("x", 14, 1.75);
     closeButton.type = "button";
     closeButton.setAttribute("aria-label", `Close ${leaf.getTitle()}`);
     closeButton.dataset.leafId = leaf.id;
@@ -325,8 +358,8 @@ export class WorkspaceTabs extends WorkspaceParent {
     const button = createDomElement(
       "button",
       "workspace-tab-overflow-button sat-type-compact",
-      "⌄",
     );
+    button.innerHTML = glyphSvg("chevron-down", 14, 1.75);
     button.type = "button";
     button.setAttribute("aria-label", "Show all tabs");
     button.setAttribute("aria-haspopup", "menu");
