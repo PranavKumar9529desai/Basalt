@@ -9,6 +9,7 @@ import {
 } from "@workspace/ui/components/ui/context-menu";
 import { Input } from "@workspace/ui/components/ui/input";
 import { useCallback, useRef, useState } from "react";
+import * as bookmarkService from "../lib/bookmarkService";
 import { useBookmarksStore } from "../store";
 import type { LeafMode } from "@workspace/utils";
 import type { BookmarkGroupItem, BookmarkItem } from "../types";
@@ -99,9 +100,9 @@ function BookmarkGroupRow({
 }: BookmarkGroupRowProps) {
   const collapsedGroups = useBookmarksStore((s) => s.collapsedGroups);
   const toggleGroupCollapse = useBookmarksStore((s) => s.toggleGroupCollapse);
-  const removeBookmark = useBookmarksStore((s) => s.removeBookmark);
-  const renameBookmark = useBookmarksStore((s) => s.renameBookmark);
-  const createGroup = useBookmarksStore((s) => s.createGroup);
+  const removeBookmark = bookmarkService.removeBookmark;
+  const renameBookmark = bookmarkService.renameBookmark;
+  const createGroup = bookmarkService.createGroup;
 
   const isCollapsed = Boolean(collapsedGroups[group.id]);
   const descendantCount = countBookmarkLeaves(group.items);

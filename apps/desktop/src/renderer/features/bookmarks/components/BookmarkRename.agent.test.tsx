@@ -7,7 +7,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAgent } from "@workspace/ui/components/ui/agent";
 import { expectChromeLess } from "../../../test/test-utils";
-import { useBookmarksStore } from "../store";
+import * as bookmarkService from "../lib/bookmarkService";
+import * as persistence from "../lib/persistence";
 import type { BookmarkItem } from "../types";
 import { BookmarkItemRow } from "./BookmarkItemRow";
 import { BookmarkTree } from "./BookmarkTree";
@@ -35,6 +36,20 @@ const groupItem: BookmarkItem = {
   items: [],
 };
 
+function savedTitles(): string[] {
+  const calls = vi.mocked(persistence.saveBookmarksToBackend).mock.calls;
+  const items = calls.at(-1)?.[0] ?? [];
+  const titles: string[] = [];
+  const visit = (nodes: BookmarkItem[]) => {
+    for (const node of nodes) {
+      if (node.title) titles.push(node.title);
+      if (node.type === "group") visit(node.items);
+    }
+  };
+  visit(items);
+  return titles;
+}
+
 async function openRename(title: string) {
   fireEvent.contextMenu(screen.getByText(title));
   fireEvent.click(await screen.findByText("Rename"));
@@ -42,10 +57,13 @@ async function openRename(title: string) {
 
 describe("BookmarkRename agent snapshot", () => {
   beforeEach(() => {
-    useBookmarksStore.setState({
-      items: [fileItem, groupItem],
-      collapsedGroups: {},
-    });
+    vi.clearAllMocks();
+    vi.mocked(persistence.loadBookmarksFromBackend).mockResolvedValue([
+      fileItem,
+      groupItem,
+    ]);
+    vi.mocked(persistence.saveBookmarksToBackend).mockResolvedValue(undefined);
+    bookmarkService.resetBookmarks();
   });
 
   afterEach(() => {
@@ -101,7 +119,7 @@ describe("BookmarkRename agent snapshot", () => {
     expect(pressed.ok).toBe(true);
 
     await vi.waitFor(() => {
-      expect(useBookmarksStore.getState().items[0]?.title).toBe("New bookmark");
+      expect(savedTitles()).toContain("New bookmark");
     });
   });
 
@@ -137,7 +155,7 @@ describe("BookmarkRename agent snapshot", () => {
     expect(pressed.ok).toBe(true);
 
     await vi.waitFor(() => {
-      expect(useBookmarksStore.getState().items[1]?.title).toBe("Projects");
+      expect(savedTitles()).toContain("Projects");
     });
   });
 
@@ -152,7 +170,7 @@ describe("BookmarkRename agent snapshot", () => {
     fireEvent.keyDown(input, { key: "Escape" });
     fireEvent.blur(input);
 
-    expect(useBookmarksStore.getState().items[0]?.title).toBe("Old bookmark");
+    expect(persistence.saveBookmarksToBackend).not.toHaveBeenCalled();
     expect(screen.queryByLabelText('Rename bookmark "Old bookmark"')).toBe(
       null,
     );
@@ -169,7 +187,7 @@ describe("BookmarkRename agent snapshot", () => {
     fireEvent.blur(input);
 
     await vi.waitFor(() => {
-      expect(useBookmarksStore.getState().items[0]?.title).toBe("Blurred name");
+      expect(savedTitles()).toContain("Blurred name");
     });
   });
 });

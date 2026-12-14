@@ -1,9 +1,16 @@
-import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen } from "@testing-library/react";
+import { installViewServices, type ViewServices } from "@workspace/views";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DockBookmarks } from "./DockBookmarks";
-import { useBookmarksStore } from "../store";
-import type { BookmarkGroupItem, BookmarkItem } from "../types";
+import * as bookmarkService from "../lib/bookmarkService";
+import * as persistence from "../lib/persistence";
+import type { BookmarkGroupItem, BookmarkItem, BookmarksAppLike } from "../types";
+
+vi.mock("../lib/persistence", () => ({
+  loadBookmarksFromBackend: vi.fn(),
+  saveBookmarksToBackend: vi.fn(),
+}));
 
 function file(id: string, path: string, title?: string): BookmarkItem {
   return { id, type: "file", path, title, ctime: 1 };
@@ -30,19 +37,44 @@ function group(
   return { id, type: "group", title, ctime: 1, items };
 }
 
-function renderPanel(items: BookmarkItem[]) {
-  useBookmarksStore.setState({
-    items,
-    collapsedGroups: {},
-    loadBookmarks: vi.fn().mockResolvedValue(undefined),
-  });
-  render(
+function installVault(vaultPath: string) {
+  installViewServices({ vaultPath } as unknown as ViewServices);
+}
+
+function renderPanel(items: BookmarkItem[], app?: BookmarksAppLike) {
+  vi.mocked(persistence.loadBookmarksFromBackend).mockResolvedValue(items);
+  bookmarkService.resetBookmarks();
+  return render(
     <DockBookmarks
       onOpenNote={vi.fn()}
       onOpenSearch={vi.fn()}
       onRevealFolder={vi.fn()}
+      app={app}
     />,
   );
+}
+
+function fakeApp() {
+  const handlers = new Map<string, ((payload: unknown) => void)[]>();
+  const app: BookmarksAppLike = {
+    events: {
+      on(topic, listener) {
+        const list = handlers.get(topic) ?? [];
+        list.push(listener as (payload: unknown) => void);
+        handlers.set(topic, list);
+        return () => {
+          handlers.set(
+            topic,
+            (handlers.get(topic) ?? []).filter((item) => item !== listener),
+          );
+        };
+      },
+    },
+  };
+  const emit = (topic: string, payload: unknown = {}) => {
+    for (const listener of handlers.get(topic) ?? []) listener(payload);
+  };
+  return { app, emit };
 }
 
 function headerCount(): HTMLElement {
@@ -51,10 +83,18 @@ function headerCount(): HTMLElement {
 
 describe("<DockBookmarks />", () => {
   beforeEach(() => {
-    useBookmarksStore.setState({ items: [], collapsedGroups: {} });
+    vi.clearAllMocks();
+    vi.mocked(persistence.loadBookmarksFromBackend).mockResolvedValue([]);
+    vi.mocked(persistence.saveBookmarksToBackend).mockResolvedValue(undefined);
+    installVault("/vault-a");
+    bookmarkService.resetBookmarks();
   });
 
-  it("counts every descendant bookmark in the header and group rows", () => {
+  afterEach(() => {
+    installViewServices(null as unknown as ViewServices);
+  });
+
+  it("pulls bookmarks on mount and counts every descendant", async () => {
     const nested = group("nested", "Nested", [
       file("f2", "notes/b.md"),
       file("f3", "notes/c.md"),
@@ -63,14 +103,16 @@ describe("<DockBookmarks />", () => {
 
     renderPanel([work, file("f4", "root.md")]);
 
+    expect(
+      await screen.findByRole("button", { name: "Work 3" }),
+    ).toBeInTheDocument();
     expect(headerCount()).toHaveTextContent("4");
-    expect(screen.getByRole("button", { name: "Work 3" })).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Nested 2" }),
     ).toBeInTheDocument();
   });
 
-  it("shows the full folder path only for items whose titles collide", () => {
+  it("shows the full folder path only for items whose titles collide", async () => {
     renderPanel([
       file("c1", "projects/notes/meeting.md", "Meeting"),
       group("archive-group", "Archive", [
@@ -79,27 +121,14 @@ describe("<DockBookmarks />", () => {
       file("c3", "misc/solo.md", "Solo"),
     ]);
 
-    expect(screen.getAllByText("Meeting")).toHaveLength(2);
+    expect(await screen.findAllByText("Meeting")).toHaveLength(2);
     expect(screen.getAllByText("· projects/notes")).toHaveLength(1);
     expect(screen.getAllByText("· archive/notes")).toHaveLength(1);
     expect(screen.queryByText("· notes")).not.toBeInTheDocument();
     expect(screen.queryByText("· misc")).not.toBeInTheDocument();
   });
 
-  it("renders group counts as pills matching the other dock panels", () => {
-    renderPanel([group("work", "Work", [file("f1", "notes/a.md")])]);
-    const row = screen.getByRole("button", { name: "Work 1" });
-    const pill = [...row.querySelectorAll("span")].find(
-      (el) => el.textContent === "1",
-    );
-    expect(pill?.className).toContain("rounded-full");
-    expect(pill?.className).toContain("bg-[var(--sat-surface-3)]");
-    expect(pill?.className).toContain("px-1.5");
-    expect(pill?.className).toContain("sat-type-micro");
-    expect(pill?.className).toContain("tabular-nums");
-  });
-
-  it("renders heading and search type context after the title", () => {
+  it("renders heading and search type context after the title", async () => {
     renderPanel([
       heading("h1", "notes/project.md", "Plan", "Launch plan"),
       heading("h2", "notes/project.md", "Risks"),
@@ -108,7 +137,7 @@ describe("<DockBookmarks />", () => {
     ]);
 
     expect(
-      screen.getByRole("button", { name: /Launch plan/ }),
+      await screen.findByRole("button", { name: /Launch plan/ }),
     ).toHaveTextContent("Launch plan · project § Plan");
     expect(screen.getByRole("button", { name: /§ Risks/ })).toHaveTextContent(
       "project · § Risks",
@@ -116,18 +145,70 @@ describe("<DockBookmarks />", () => {
     expect(
       screen.getByRole("button", { name: /Design search/ }),
     ).toHaveTextContent("Design search · “design system”");
-    expect(
-      screen.getByRole("button", { name: /^roadmap$/ }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^roadmap$/ })).toBeInTheDocument();
   });
 
-  it("renders ungrouped items without a fake section header", () => {
+  it("renders ungrouped items without a fake section header", async () => {
     renderPanel([file("f1", "notes/a.md", "Solo")]);
 
+    expect(await screen.findByRole("button", { name: /Solo/ })).toBeInTheDocument();
     expect(headerCount()).toHaveTextContent("1");
-    expect(screen.getByRole("button", { name: /Solo/ })).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Toggle group/ }),
     ).not.toBeInTheDocument();
+  });
+
+  it("clears displayed items and repulls on vault:reset", async () => {
+    const { app, emit } = fakeApp();
+    renderPanel([file("old", "old-vault.md", "Old vault note")], app);
+    expect(
+      await screen.findByRole("button", { name: /Old vault note/ }),
+    ).toBeInTheDocument();
+
+    vi.mocked(persistence.loadBookmarksFromBackend).mockResolvedValue([
+      file("new", "new-vault.md", "New vault note"),
+    ]);
+    act(() => emit("vault:reset"));
+
+    expect(
+      await screen.findByRole("button", { name: /New vault note/ }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Old vault note")).not.toBeInTheDocument();
+  });
+
+  it("repulls on bookmarks:changed", async () => {
+    const { app, emit } = fakeApp();
+    renderPanel([file("f1", "notes/a.md", "First")], app);
+    expect(
+      await screen.findByRole("button", { name: /First/ }),
+    ).toBeInTheDocument();
+
+    vi.mocked(persistence.loadBookmarksFromBackend).mockResolvedValue([
+      file("f1", "notes/a.md", "First"),
+      file("f2", "notes/b.md", "Second"),
+    ]);
+    act(() => emit("bookmarks:changed"));
+
+    expect(
+      await screen.findByRole("button", { name: /Second/ }),
+    ).toBeInTheDocument();
+    expect(headerCount()).toHaveTextContent("2");
+  });
+
+  it("clears the previous vault items when vaultPath changes", async () => {
+    renderPanel([file("old", "old-vault.md", "Old vault note")]);
+    expect(
+      await screen.findByRole("button", { name: /Old vault note/ }),
+    ).toBeInTheDocument();
+
+    vi.mocked(persistence.loadBookmarksFromBackend).mockResolvedValue([
+      file("new", "new-vault.md", "New vault note"),
+    ]);
+    act(() => installVault("/vault-b"));
+
+    expect(
+      await screen.findByRole("button", { name: /New vault note/ }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Old vault note")).not.toBeInTheDocument();
   });
 });

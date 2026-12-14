@@ -1,8 +1,10 @@
 import { Icon } from "@workspace/ui/components/icons";
 import { ToolbarIconButton } from "@workspace/ui/components/toolbar-icon-button";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { getViewServices, subscribeViewServices } from "@workspace/views";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import * as bookmarkService from "../lib/bookmarkService";
 import { useBookmarksStore } from "../store";
-import type { BookmarkItem } from "../types";
+import type { BookmarkItem, BookmarksAppLike } from "../types";
 import type { LeafMode } from "@workspace/utils";
 import {
   BookmarkTree,
@@ -10,7 +12,6 @@ import {
   countBookmarkLeaves,
 } from "./BookmarkTree";
 
-import { useShallow } from "zustand/react/shallow";
 interface DockBookmarksProps {
   onOpenNote: (
     path: string,
@@ -18,49 +19,79 @@ interface DockBookmarksProps {
   ) => void;
   onOpenSearch?: (query: string) => void;
   onRevealFolder?: (path: string) => void;
+  app?: BookmarksAppLike;
 }
 
 export function DockBookmarks({
   onOpenNote,
   onOpenSearch,
   onRevealFolder,
+  app,
 }: DockBookmarksProps) {
-  // Atomic subscription: the dock is always mounted, so a whole-store select
-  // would re-render it on every bookmarks-store write, including ones that
-  // touch fields this component never reads.
-  const {
-    items,
-    loadBookmarks,
-    createGroup,
-    collapseAllGroups,
-    expandAllGroups,
-  } = useBookmarksStore(
-    useShallow((s) => ({
-      items: s.items,
-      loadBookmarks: s.loadBookmarks,
-      createGroup: s.createGroup,
-      collapseAllGroups: s.collapseAllGroups,
-      expandAllGroups: s.expandAllGroups,
-    })),
+  const collapseAllGroups = useBookmarksStore((s) => s.collapseAllGroups);
+  const expandAllGroups = useBookmarksStore((s) => s.expandAllGroups);
+  const resetPresentation = useBookmarksStore((s) => s.reset);
+
+  const [items, setItems] = useState<BookmarkItem[]>(() =>
+    bookmarkService.getBookmarksSnapshot(),
+  );
+  const [allCollapsed, setAllCollapsed] = useState(false);
+  const vaultPathRef = useRef<string | null>(
+    getViewServices()?.vaultPath ?? null,
   );
 
-  const [allCollapsed, setAllCollapsed] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    const pull = () => {
+      void bookmarkService.loadBookmarks().then((next) => {
+        if (!cancelled) setItems(next);
+      });
+    };
+    pull();
+
+    const offs = [
+      bookmarkService.subscribeBookmarks((next) => {
+        if (!cancelled) setItems(next);
+      }),
+    ];
+    if (app) {
+      offs.push(
+        app.events.on("vault:reset", () => {
+          resetPresentation();
+          setAllCollapsed(false);
+          pull();
+        }),
+        app.events.on("bookmarks:changed", () => pull()),
+      );
+    }
+    offs.push(
+      subscribeViewServices(() => {
+        const vaultPath = getViewServices()?.vaultPath ?? null;
+        if (vaultPath === vaultPathRef.current) return;
+        vaultPathRef.current = vaultPath;
+        resetPresentation();
+        setAllCollapsed(false);
+        pull();
+      }),
+    );
+    return () => {
+      cancelled = true;
+      for (const off of offs) off();
+    };
+  }, [app, resetPresentation]);
+
   const leafCount = useMemo(() => countBookmarkLeaves(items), [items]);
   const collisionKeys = useMemo(() => collectCollisionTitles(items), [items]);
-
-  useEffect(() => {
-    void loadBookmarks();
-  }, [loadBookmarks]);
 
   const handleToggleCollapseAll = useCallback(() => {
     if (allCollapsed) {
       expandAllGroups();
       setAllCollapsed(false);
     } else {
-      collapseAllGroups();
+      collapseAllGroups(bookmarkService.getAllGroupIds(items));
       setAllCollapsed(true);
     }
-  }, [allCollapsed, expandAllGroups, collapseAllGroups]);
+  }, [allCollapsed, collapseAllGroups, expandAllGroups, items]);
 
   const handleOpenItem = useCallback(
     (item: BookmarkItem, options?: { mode?: LeafMode }) => {
@@ -83,7 +114,6 @@ export function DockBookmarks({
 
   return (
     <div className="flex h-full min-h-0 flex-col text-[var(--sat-text-primary)]">
-      {/* Top Header Actions */}
       <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-[var(--sat-layout-border)] px-2">
         <div className="flex min-w-0 items-baseline gap-1.5">
           <span className="truncate sat-type-body font-medium text-[var(--sat-text-primary)]">
@@ -100,7 +130,7 @@ export function DockBookmarks({
           <ToolbarIconButton
             size="icon"
             label="New bookmark group"
-            onClick={() => void createGroup("New Group")}
+            onClick={() => void bookmarkService.createGroup("New Group")}
             className="h-6 w-6 hover:bg-[var(--sat-surface-2)]"
             icon={<Icon name="folder-plus" size={14} />}
           />
@@ -120,7 +150,6 @@ export function DockBookmarks({
         </div>
       </div>
 
-      {/* Bookmarks Tree or Empty State */}
       <div className="flex-1 min-h-0 overflow-y-auto px-1 py-1.5">
         {items.length === 0 ? (
           <div className="flex h-full min-h-0 flex-col items-center justify-center p-4 text-center sat-type-compact text-[var(--sat-text-muted)]">

@@ -11,7 +11,7 @@ import {
 import { Input } from "@workspace/ui/components/ui/input";
 import { useCallback, useRef, useState } from "react";
 import type { LeafMode } from "@workspace/utils";
-import { useBookmarksStore } from "../store";
+import * as bookmarkService from "../lib/bookmarkService";
 import type { BookmarkItem } from "../types";
 import { BookmarkIcon } from "./BookmarkIcon";
 
@@ -66,8 +66,8 @@ export function BookmarkItemRow({
   onOpen,
   collisionKeys,
 }: BookmarkItemRowProps) {
-  const removeBookmark = useBookmarksStore((s) => s.removeBookmark);
-  const renameBookmark = useBookmarksStore((s) => s.renameBookmark);
+  const removeBookmark = bookmarkService.removeBookmark;
+  const renameBookmark = bookmarkService.renameBookmark;
 
   const [isRenaming, setIsRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState("");

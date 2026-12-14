@@ -121,22 +121,13 @@ function stripRuntimeIds(items: BookmarkItem[]): unknown[] {
 }
 
 export async function loadBookmarksFromBackend(): Promise<BookmarkItem[]> {
-  try {
-    const raw = await queries.load_bookmarks().then(expectSuccess);
-    return ensureIds((raw as { items?: unknown[] } | null)?.items || []);
-  } catch (err) {
-    console.error("[bookmarks] failed to load bookmarks:", err);
-    return [];
-  }
+  const raw = await queries.load_bookmarks().then(expectSuccess);
+  return ensureIds((raw as { items?: unknown[] } | null)?.items || []);
 }
 
 export async function saveBookmarksToBackend(
   items: BookmarkItem[],
 ): Promise<void> {
-  try {
-    const data = { items: stripRuntimeIds(items) };
-    await queries.save_bookmarks({ data }).then(expectSuccess);
-  } catch (err) {
-    console.error("[bookmarks] failed to save bookmarks:", err);
-  }
+  const data = { items: stripRuntimeIds(items) };
+  await queries.save_bookmarks({ data }).then(expectSuccess);
 }

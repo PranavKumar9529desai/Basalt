@@ -38,6 +38,20 @@ export type BookmarkItem =
   | BookmarkHeadingItem
   | BookmarkGroupItem;
 
+/**
+ * Structural slice of the app hub the bookmarks dock subscribes to.
+ * Declared here since features sit below `shared/` in the layer order.
+ */
+export interface BookmarksAppLike {
+  events: {
+    on(topic: "vault:reset", listener: (payload: unknown) => void): () => void;
+    on(
+      topic: "bookmarks:changed",
+      listener: (payload: unknown) => void,
+    ): () => void;
+  };
+}
+
 /** Payload accepted by `addBookmark`, shared with command step providers. */
 export type BookmarkInput =
   | { type: "file"; path: string; title?: string }
