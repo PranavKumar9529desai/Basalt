@@ -28,10 +28,15 @@ function legacyLeafWrapper(
     // Non-stacked panes mount every leaf at once, so the controller key the
     // editor registers under is the leaf id, not the shared pane id —
     // keying by pane let two Markdown tabs in one pane clobber each other.
-    void stateKey;
+    // Read `stateKey` into the DOM attribute so React Compiler tracks
+    // `leaf.stateVersion` changes and recomputes `leafTabInfo(leaf)` when
+    // `leaf.setViewState()` mutates `leaf.state` in place.
     return createElement(
       "div",
-      { className: "flex h-full min-h-0 flex-col" },
+      {
+        className: "flex h-full min-h-0 flex-col",
+        "data-state-key": stateKey,
+      },
       createElement(
         "div",
         {

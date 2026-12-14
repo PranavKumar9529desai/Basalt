@@ -72,7 +72,6 @@ export function LeafHeader({
   renameNote,
   onRevealFolder,
 }: LeafHeaderProps) {
-  void headerKey;
   const [menuOpen, setMenuOpen] = useState(false);
   const [backMenuOpen, setBackMenuOpen] = useState(false);
   const [forwardMenuOpen, setForwardMenuOpen] = useState(false);
@@ -169,6 +168,7 @@ export function LeafHeader({
   return (
     <div
       data-basalt-leaf-header=""
+      data-header-key={headerKey}
       className="flex h-full w-full items-center gap-2 px-3 text-[var(--sat-text-primary)]"
     >
       <div className="flex shrink-0 items-center gap-1">
