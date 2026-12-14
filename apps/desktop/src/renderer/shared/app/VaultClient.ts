@@ -1,6 +1,7 @@
-import { basename } from "@workspace/utils";
+import type { Suggestion } from "@workspace/platform";
+import { basename, isMarkdownPath } from "@workspace/utils";
 import type { EventBus } from "./EventBus";
-import type { CoreTransport } from "./transport";
+import type { CoreTransport, VaultTreeArgs } from "./transport";
 import type {
   IndexingProgressPayload,
   LinkTargetResult,
@@ -36,12 +37,6 @@ export interface RenamePathResult {
   updated_files: string[];
 }
 
-interface SuggestRow {
-  path: string;
-  name: string;
-  kind: string;
-}
-
 /**
  * Vault access on the hub: pull-on-read transport calls, plus the
  * lightweight session + indexing snapshot consumers (StatusBar and
@@ -57,6 +52,8 @@ export class VaultClient {
   private sessionBootReady = false;
   private progress: IndexingProgressPayload | null = null;
   private indexing = false;
+  private readonly filePaths = new Set<string>();
+  private readonly markdownPaths = new Set<string>();
   private readonly unsubscribe: Array<() => void> = [];
 
   constructor(
@@ -86,9 +83,26 @@ export class VaultClient {
           phase: this.progress?.phase ?? "",
         };
       }),
+      events.on("vault:changed", (batch) => {
+        if (batch.truncated) {
+          this.filePaths.clear();
+          this.markdownPaths.clear();
+          return;
+        }
+        for (const change of batch.changes) {
+          if (change.oldPath) this.removePath(change.oldPath);
+          if (change.kind === "removed") {
+            this.removePath(change.path);
+          } else {
+            this.addPath(change.path);
+          }
+        }
+      }),
       events.on("vault:reset", () => {
         this.indexing = false;
         this.progress = null;
+        this.filePaths.clear();
+        this.markdownPaths.clear();
       }),
       events.on("vault:stage", (payload) => {
         if (payload.stage === "ready") this.sessionBootReady = true;
@@ -99,6 +113,30 @@ export class VaultClient {
   /** Drop the `app.events` subscriptions; transport calls keep working. */
   dispose(): void {
     for (const off of this.unsubscribe.splice(0)) off();
+  }
+
+  private addPath(path: string): void {
+    this.filePaths.add(path);
+    if (isMarkdownPath(path)) this.markdownPaths.add(path);
+  }
+
+  private removePath(path: string): void {
+    this.filePaths.delete(path);
+    this.markdownPaths.delete(path);
+  }
+
+  /**
+   * File paths seen in accepted `vault:changed` batches for the current
+   * vault epoch. A truncated batch clears the sets (its change list is
+   * capped), so a re-derive through the tree pull repopulates them.
+   */
+  listFilePaths(): string[] {
+    return [...this.filePaths];
+  }
+
+  /** Markdown subset of {@link listFilePaths}. */
+  getMarkdownFiles(): string[] {
+    return [...this.markdownPaths];
   }
 
   /** Active vault root, as seeded by the wiring layer; null pre-boot. */
@@ -157,32 +195,32 @@ export class VaultClient {
 
   /** Current vault generation + revision (the focus revalidation pull). */
   getRevision(): Promise<VaultRevisionPayload> {
-    return this.transport.query<VaultRevisionPayload>("get_vault_revision");
+    return this.transport.query("get_vault_revision");
   }
 
   /** Raw generation-keyed tree bytes from the bulk endpoint. */
-  getTreeBytes(sortOrder?: string): Promise<Uint8Array> {
-    return this.transport.bulk<Uint8Array>(
+  getTreeBytes(sortOrder?: VaultTreeArgs["sortOrder"]): Promise<Uint8Array> {
+    return this.transport.bulk(
       "get_vault_tree",
       sortOrder === undefined ? undefined : { sortOrder },
     );
   }
 
   /** Alias for {@link getTreeBytes}: the tree is the note listing. */
-  getTree(sortOrder?: string): Promise<Uint8Array> {
+  getTree(sortOrder?: VaultTreeArgs["sortOrder"]): Promise<Uint8Array> {
     return this.getTreeBytes(sortOrder);
   }
 
-  listNotes(sortOrder?: string): Promise<Uint8Array> {
+  listNotes(sortOrder?: VaultTreeArgs["sortOrder"]): Promise<Uint8Array> {
     return this.getTreeBytes(sortOrder);
   }
 
   readFile(path: string): Promise<string> {
-    return this.transport.query<string>("read_file", { path });
+    return this.transport.query("read_file", { path });
   }
 
   writeFile(path: string, content: string): Promise<string> {
-    return this.transport.query<string>("save_note", { path, content });
+    return this.transport.query("save_note", { path, content });
   }
 
   writeNote(path: string, content: string): Promise<string> {
@@ -195,14 +233,14 @@ export class VaultClient {
 
   /** Rename a path, repointing links the way the core does for notes. */
   renameNote(path: string, newName: string): Promise<RenameNoteResult> {
-    return this.transport.query<RenameNoteResult>("rename_note", {
+    return this.transport.query("rename_note", {
       path,
       new_name: newName,
     });
   }
 
   renamePath(path: string, newName: string): Promise<RenamePathResult> {
-    return this.transport.query<RenamePathResult>("rename_path", {
+    return this.transport.query("rename_path", {
       path,
       new_name: newName,
     });
@@ -217,23 +255,27 @@ export class VaultClient {
    * prepare/finalize plan, so no renderer-side plan can leak.
    */
   trashPaths(paths: string[]): Promise<{ success: boolean }> {
-    return this.transport.host<{ success: boolean }>("host_trash_paths", {
-      paths,
-    });
+    return this.transport.host("host_trash_paths", { paths });
   }
 
   deletePaths(paths: string[]): Promise<{ success: boolean }> {
     return this.trashPaths(paths);
   }
 
-  createNote(path: string): Promise<{ path: string; name: string }> {
-    return this.transport.query<{ path: string; name: string }>("create_note", {
-      path,
-    });
+  /** Create a note from its display name and parent folder (`CreateEntryArgs`). */
+  createNote(
+    name: string,
+    parent: string | null = null,
+  ): Promise<{ path: string; name: string }> {
+    return this.transport.query("create_note", { name, parent });
   }
 
-  createFolder(path: string): Promise<unknown> {
-    return this.transport.query("create_folder", { path });
+  /** Create a folder from its display name and parent folder (`CreateEntryArgs`). */
+  createFolder(
+    name: string,
+    parent: string | null = null,
+  ): Promise<{ success: boolean }> {
+    return this.transport.query("create_folder", { name, parent });
   }
 
   /**
@@ -244,7 +286,7 @@ export class VaultClient {
     name: string,
     _sourcePath?: string,
   ): Promise<LinkTargetResult | undefined> {
-    const rows = await this.transport.query<SuggestRow[]>("suggest", {
+    const rows: Suggestion[] = await this.transport.query("suggest", {
       query: name,
       mode: "link",
       limit: 5,

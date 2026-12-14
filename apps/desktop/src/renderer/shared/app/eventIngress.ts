@@ -145,8 +145,7 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
     const callEpoch = epoch;
     focusInFlight = (async () => {
       try {
-        const host =
-          await transport.query<VaultRevisionPayload>("get_vault_revision");
+        const host = await transport.query("get_vault_revision");
         if (disposed || callEpoch !== epoch) return;
         reconcile({
           generation: Number(host.generation),
@@ -177,16 +176,36 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
     ),
   );
   store.add(transport.listen<BootStagePayload>("vault::stage", acceptStage));
+  // Indexing reports carry no generation on the current wire shape, so
+  // the fence is epoch-based: after a reset with no generation adopted
+  // yet, a late report belongs to the superseded vault. A numeric
+  // `generation` field, when present, has to match the adopted one.
+  function acceptIndexing(payload: object): boolean {
+    const tagged = (payload as { generation?: unknown }).generation;
+    if (typeof tagged === "number") {
+      return generation !== null ? tagged === generation : epoch === 0;
+    }
+    return generation !== null || epoch === 0;
+  }
+
   store.add(
     transport.listen<IndexingCompletePayload>(
       "vault://indexing-complete",
-      (payload) => events.emit("vault:indexing-complete", payload),
+      (payload) => {
+        if (acceptIndexing(payload)) {
+          events.emit("vault:indexing-complete", payload);
+        }
+      },
     ),
   );
   store.add(
     transport.listen<IndexingProgressPayload>(
       "vault://indexing-progress",
-      (payload) => events.emit("vault:indexing-progress", payload),
+      (payload) => {
+        if (acceptIndexing(payload)) {
+          events.emit("vault:indexing-progress", payload);
+        }
+      },
     ),
   );
   store.add(

@@ -83,8 +83,8 @@ describe("createApp", () => {
 
   it("constructs the full hub around the injected transport", () => {
     expect(app.transport).toBe(transport);
-    // One ingress focus listener plus the vault client's four session feeds.
-    expect(app.events.listenerCount()).toBe(5);
+    // One ingress focus listener plus the vault client's five session feeds.
+    expect(app.events.listenerCount()).toBe(6);
     expect(app.workspace).toBeUndefined();
     expect(app.keymap).toBeUndefined();
     expect(app.vault).toBeDefined();
@@ -158,6 +158,80 @@ describe("createApp", () => {
         enabledSnippets: ["x"],
         customTheme: null,
         mtimes: {},
+      },
+    ]);
+  });
+
+  it("drops indexing events emitted after a vault reset until a new generation lands", () => {
+    const progress: unknown[] = [];
+    const complete: unknown[] = [];
+    app.events.on("vault:indexing-progress", (payload) =>
+      progress.push(payload),
+    );
+    app.events.on("vault:indexing-complete", (payload) =>
+      complete.push(payload),
+    );
+
+    transport.emit("vault://indexing-progress", {
+      total: 4,
+      indexed: 1,
+      percentage: 25,
+      phase: "indexing",
+    });
+    expect(progress).toHaveLength(1);
+
+    app.resetIngressEpoch("vault-switch");
+    transport.emit("vault://indexing-progress", {
+      total: 4,
+      indexed: 3,
+      percentage: 75,
+      phase: "indexing",
+    });
+    transport.emit("vault://indexing-complete", { total: 4, duration_ms: 9 });
+    expect(progress).toHaveLength(1);
+    expect(complete).toHaveLength(0);
+    expect(app.vault.isIndexing).toBe(false);
+
+    transport.emit("vault::stage", { generation: 2, stage: "ready" });
+    transport.emit("vault://indexing-progress", {
+      total: 6,
+      indexed: 2,
+      percentage: 33,
+      phase: "indexing",
+    });
+    expect(progress).toHaveLength(2);
+    expect(app.vault.isIndexing).toBe(true);
+  });
+
+  it("drops generation-tagged indexing events that mismatch the current generation", () => {
+    const progress: unknown[] = [];
+    app.events.on("vault:indexing-progress", (payload) =>
+      progress.push(payload),
+    );
+
+    transport.emit("vault::stage", { generation: 3, stage: "ready" });
+    transport.emit("vault://indexing-progress", {
+      total: 4,
+      indexed: 1,
+      percentage: 25,
+      phase: "indexing",
+      generation: 2,
+    });
+    transport.emit("vault://indexing-progress", {
+      total: 4,
+      indexed: 2,
+      percentage: 50,
+      phase: "indexing",
+      generation: 3,
+    });
+
+    expect(progress).toEqual([
+      {
+        total: 4,
+        indexed: 2,
+        percentage: 50,
+        phase: "indexing",
+        generation: 3,
       },
     ]);
   });

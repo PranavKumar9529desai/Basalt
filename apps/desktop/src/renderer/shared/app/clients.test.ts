@@ -98,6 +98,105 @@ describe("App clients", () => {
     });
   });
 
+  it("creates notes and folders with the CreateEntryArgs shape", async () => {
+    transport.setResult("create_note", { path: "notes/New.md", name: "New" });
+    transport.setResult("create_folder", { success: true });
+
+    await expect(app.vault.createNote("New")).resolves.toEqual({
+      path: "notes/New.md",
+      name: "New",
+    });
+    await expect(app.vault.createNote("Child", "notes")).resolves.toBeDefined();
+    await expect(app.vault.createFolder("Archive", "notes")).resolves.toEqual({
+      success: true,
+    });
+    await expect(app.vault.createFolder("Root Folder")).resolves.toEqual({
+      success: true,
+    });
+
+    expect(transport.callsTo("create_note").map((call) => call.args)).toEqual([
+      { name: "New", parent: null },
+      { name: "Child", parent: "notes" },
+    ]);
+    expect(
+      transport.callsTo("create_folder").map((call) => call.args),
+    ).toEqual([
+      { name: "Archive", parent: "notes" },
+      { name: "Root Folder", parent: null },
+    ]);
+  });
+
+  it("tracks file paths incrementally from vault change batches", () => {
+    const change = (
+      path: string,
+      kind: string,
+      oldPath: string | null = null,
+    ) => ({
+      path,
+      oldPath,
+      kind,
+      mtime: null,
+      tagsChanged: false,
+      linksChanged: false,
+      assetsChanged: false,
+      structural: kind !== "modified",
+    });
+    const batch = (revision: number, changes: unknown[], truncated = false) =>
+      ({
+        generation: 1,
+        revision,
+        origin: "external",
+        changes,
+        truncated,
+        needsTreeRefresh: true,
+        needsLinkRefresh: false,
+        needsAssetsRefresh: false,
+      }) as const;
+
+    transport.emit(
+      "vault://batch-file-changed",
+      batch(1, [
+        change("notes/a.md", "created"),
+        change("assets/logo.png", "created"),
+        change("notes/b.canvas", "created"),
+      ]),
+    );
+    expect(app.vault.listFilePaths()).toEqual([
+      "notes/a.md",
+      "assets/logo.png",
+      "notes/b.canvas",
+    ]);
+    expect(app.vault.getMarkdownFiles()).toEqual(["notes/a.md"]);
+
+    transport.emit(
+      "vault://batch-file-changed",
+      batch(2, [
+        change("notes/a2.md", "modified", "notes/a.md"),
+        change("assets/logo.png", "removed"),
+      ]),
+    );
+    expect(app.vault.listFilePaths()).toEqual(["notes/b.canvas", "notes/a2.md"]);
+    expect(app.vault.getMarkdownFiles()).toEqual(["notes/a2.md"]);
+
+    app.resetIngressEpoch("vault-switch");
+    expect(app.vault.listFilePaths()).toEqual([]);
+    expect(app.vault.getMarkdownFiles()).toEqual([]);
+
+    transport.emit(
+      "vault://batch-file-changed",
+      batch(1, [change("notes/c.md", "created")]),
+    );
+    expect(app.vault.listFilePaths()).toEqual(["notes/c.md"]);
+
+    // A truncated batch clears the sets instead of patching from a capped list.
+    transport.emit(
+      "vault://batch-file-changed",
+      batch(2, [change("notes/d.md", "created")], true),
+    );
+    expect(app.vault.listFilePaths()).toEqual([]);
+    expect(app.vault.getMarkdownFiles()).toEqual([]);
+  });
+
   it("resolves link targets through the core suggest ranking", async () => {
     transport.setResult("suggest", [
       { path: "notes/Active.md", name: "Active.md", kind: "note" },
