@@ -327,6 +327,8 @@ describe("DragController pointer behaviour", () => {
     expect(overlayEl()?.dataset.dropDirection).toBe("bottom");
     expect(document.querySelector(".workspace-fake-target-overlay")).not.toBeNull();
     const dockWrap = document.querySelector(".workspace-fake-target-container");
+    expect(dockWrap?.classList.contains("workspace-layout")).toBe(false);
+    expect(dockWrap?.classList.contains("workspace")).toBe(true);
     expect(dockWrap?.querySelector(".workspace-fake-target-overlay")).not.toBeNull();
     expect(dockWrap?.querySelector(".mod-sidedock")).not.toBeNull();
     expect(dockTabs.containerEl.style.opacity).toBe("0");

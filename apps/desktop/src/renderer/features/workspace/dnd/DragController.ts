@@ -5,7 +5,6 @@ import type { WorkspaceSidedock } from "../core/WorkspaceSidedock";
 import { WorkspaceTabs } from "../core/WorkspaceTabs";
 import { DropOverlay } from "./dropOverlay";
 import { hitTest, type DropSide, type DropTarget } from "./hitTest";
-import "./dnd.css";
 
 export interface DragControllerOptions {
   threshold?: number;

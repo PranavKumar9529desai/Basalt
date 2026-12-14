@@ -39,8 +39,9 @@
   box-shadow: none;
 }
 
-/* Ancestor-chain wrapper: carries position/geometry, never paints. */
-.workspace-fake-target-container {
+/* Ancestor-chain wrapper: carries position/geometry, never paints.
+   Doubled class ensures (0,2,0) beats .workspace-layout/.workspace-tabs. */
+.workspace-fake-target-container.workspace-fake-target-container {
   position: fixed;
   z-index: 95;
   box-sizing: border-box;
@@ -48,7 +49,7 @@
   transition: all 100ms ease-in-out;
 }
 
-.workspace-fake-target-overlay {
+.workspace-fake-target-overlay.workspace-fake-target-overlay {
   position: fixed;
   z-index: 95;
   box-sizing: border-box;

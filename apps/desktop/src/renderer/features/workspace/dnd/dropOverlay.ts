@@ -60,7 +60,10 @@ function buildFakeTargetContainer(
   let sawRootOrDock = false;
   ancestors.forEach((ancestor, index) => {
     const node = index === 0 ? root : createDomElement("div");
-    ancestor.classList.forEach((name) => node.classList.add(name));
+    ancestor.classList.forEach((name) => {
+      if (index === 0 && name === "workspace-layout") return;
+      node.classList.add(name);
+    });
     if (index === 0) node.classList.add("workspace");
     if (node.classList.contains("mod-root")) sawRootOrDock = true;
     if (node.classList.contains("mod-sidedock")) {
