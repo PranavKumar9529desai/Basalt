@@ -13,7 +13,7 @@ import "@workspace/ui/styles/editor.css";
 import "@workspace/ui/styles/obsidian-bridge.css";
 import "@workspace/ui/styles/sash.css";
 import { startThemeSync } from "./shared/session/themeSync";
-import { AppearanceEffects, ZoomIndicatorPill } from "./features/settings";
+import { AppearanceEffects } from "./features/settings";
 import { ttiMark } from "./app-shell/tti";
 
 // TTI: first executable mark. Note: ES module imports hoist above this, so
@@ -122,7 +122,6 @@ ReactDOM.createRoot(document.getElementById("root") as HTMLElement, {
 }).render(
   <React.StrictMode>
     <AppearanceEffects />
-    <ZoomIndicatorPill />
     <RouterProvider router={router} />
   </React.StrictMode>,
 );

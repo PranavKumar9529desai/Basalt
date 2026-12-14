@@ -8,6 +8,7 @@ import { useSearchStore } from "../features/search/store";
 import {
   useSettingsModalStore,
   useLiveThemePreviewStore,
+  ZoomIndicatorPill,
 } from "../features/settings";
 import { useExportStore } from "../features/export";
 import { useTemplatePickerStore } from "../features/templates";
@@ -306,6 +307,7 @@ export function Overlays({
       </Suspense>
 
       <IndexingProgressToast events={app?.events} />
+      <ZoomIndicatorPill />
       {recoveredPath && (
         <RecoveryToast
           fileName={basename(recoveredPath)}

@@ -10,6 +10,11 @@ import {
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
 import { usePluginsStore } from "../features/plugins/store";
 import { useEditorStatusStore } from "../features/editor";
+import {
+  setSetting,
+  showZoomIndicator,
+  useSetting,
+} from "../features/settings";
 import { useActiveNote } from "../shared/hooks/useActiveNote";
 import type { App } from "../shared/app";
 import type { IndexingProgressPayload } from "../shared/app/types";
@@ -47,6 +52,8 @@ export function StatusBar({ app }: StatusBarProps = {}) {
   const statusBarMap = usePluginsStore((s) => s.statusBarItems);
   const statusBarItems = Object.values(statusBarMap);
   const activeNote = useDeferredValue(useActiveNote());
+  const zoomLevel = useSetting("zoomLevel");
+  const editorFontSize = useSetting("editorFontSize");
   const docStats = useDeferredValue(useEditorStatusStore((s) => s.docStats));
   const selectionStats = useDeferredValue(
     useEditorStatusStore((s) => s.selectionStats),
@@ -98,6 +105,49 @@ export function StatusBar({ app }: StatusBarProps = {}) {
     >
       <div className="flex items-center gap-3">
         <span className="opacity-70">{indexingLabel}</span>
+        {zoomLevel !== 100 && (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  data-testid="status-zoom-pill"
+                  onClick={() => {
+                    commandService.execute("view:zoom-reset");
+                  }}
+                  className="h-5 px-1.5 py-0 sat-type-compact font-medium text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]"
+                >
+                  <span>{zoomLevel}%</span>
+                </Button>
+              }
+            />
+            <TooltipContent>Reset app zoom (Ctrl+0)</TooltipContent>
+          </Tooltip>
+        )}
+        {editorFontSize !== 16 && (
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  data-testid="status-editor-font-pill"
+                  onClick={() => {
+                    setSetting("editorFontSize", 16);
+                    showZoomIndicator("16px");
+                  }}
+                  className="h-5 px-1.5 py-0 sat-type-compact font-medium text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]"
+                >
+                  <span>{editorFontSize}px</span>
+                </Button>
+              }
+            />
+            <TooltipContent>Reset editor font size</TooltipContent>
+          </Tooltip>
+        )}
         {activeNote && stats && (
           <div className="flex items-center gap-3 font-normal">
             <span data-testid="status-word-count">

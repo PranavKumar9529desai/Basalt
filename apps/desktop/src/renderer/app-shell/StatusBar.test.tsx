@@ -1,6 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { StatusBar } from "./StatusBar";
+import { useSettingsStore } from "../features/settings";
 import { usePluginsStore } from "../features/plugins";
 import { useEditorStatusStore } from "../features/editor";
 import { clearAppRuntime } from "../shared/actions/appRuntimeRef";
@@ -157,5 +158,24 @@ describe("<StatusBar />", () => {
 
     render(<StatusBar />);
     expect(screen.getByText("25:00")).toBeInTheDocument();
+  });
+
+  it("renders persistent zoom and editor font pills when non-default", () => {
+    const prev = useSettingsStore.getState().values;
+    useSettingsStore.setState({
+      values: { ...prev, zoomLevel: 120, editorFontSize: 18 },
+    });
+
+    render(<StatusBar />);
+    expect(screen.getByTestId("status-zoom-pill")).toHaveTextContent("120%");
+    expect(screen.getByTestId("status-editor-font-pill")).toHaveTextContent("18px");
+
+    act(() => {
+      useSettingsStore.setState({
+        values: { ...prev, zoomLevel: 100, editorFontSize: 16 },
+      });
+    });
+    expect(screen.queryByTestId("status-zoom-pill")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("status-editor-font-pill")).not.toBeInTheDocument();
   });
 });
