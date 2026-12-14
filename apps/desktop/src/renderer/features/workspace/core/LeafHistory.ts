@@ -71,6 +71,15 @@ export class LeafHistory<T = Record<string, unknown>> {
     return this.current;
   }
 
+  goTo(index: number): T | undefined {
+    if (index < 0 || index >= this.entries.length || index === this.position) {
+      return this.current;
+    }
+    this.position = index;
+    this.changeEmitter.fire();
+    return this.current;
+  }
+
   clear(): void {
     this.entries = [];
     this.position = -1;

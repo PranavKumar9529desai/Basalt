@@ -134,14 +134,22 @@ export function createLeafOps(ctx: LeafOpsContext): LeafOps {
           !(parent instanceof WorkspaceSidedock) &&
           parent.direction === desired
         ) {
+          if (anchorTabs.dimension !== null) {
+            const half = anchorTabs.dimension / 2;
+            anchorTabs.dimension = half;
+            newTabs.dimension = half;
+          }
           parent.insertChild(
             newTabs,
             parent.children.indexOf(anchorTabs) + 1,
           );
         } else if (parent instanceof WorkspaceParent) {
+          const inheritedDimension = anchorTabs.dimension;
+          anchorTabs.dimension = null;
           const wrap = new WorkspaceSplit({
             id: ctx.createId("split"),
             direction: desired,
+            dimension: inheritedDimension,
           });
           parent.replaceChild(anchorTabs, wrap);
           wrap.insertChild(anchorTabs, 0);
@@ -290,6 +298,7 @@ export function createLeafOps(ctx: LeafOpsContext): LeafOps {
           item.onDockStateChange = () => ctx.bumpVersion();
         }
         if (item instanceof WorkspaceTabs) {
+          item.refreshHeader();
           item.onCurrentTabChange = (tabs) => {
             const leaf = tabs.getActiveLeaf();
             if (leaf) ws.setActiveLeaf(leaf, { focus: false });
@@ -298,6 +307,16 @@ export function createLeafOps(ctx: LeafOpsContext): LeafOps {
             ws.closeActiveOrUnpin(leaf);
           };
           item.onPaneAction = (action, tabs) => {
+            if (action === "new-tab") {
+              const created = new WorkspaceLeaf({
+                id: ctx.createId("leaf"),
+                viewType: "empty",
+                state: {},
+              });
+              tabs.insertChild(created);
+              ws.setActiveLeaf(created);
+              return;
+            }
             const active = tabs.getActiveLeaf();
             if (action === "toggle-stacked") {
               tabs.setStacked(!tabs.stacked);

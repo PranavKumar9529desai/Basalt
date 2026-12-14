@@ -66,6 +66,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
     containerEl.tabIndex = -1;
 
     this.viewHeaderEl = createDomElement("div", "view-header");
+    const fallbackEl = createDomElement("div", "view-header-fallback");
     this.viewTitleEl = createDomElement(
       "span",
       "view-header-title sat-type-compact",
@@ -81,7 +82,8 @@ export class WorkspaceLeaf extends WorkspaceItem {
       if (this.onCloseRequest) this.onCloseRequest(this);
       else this.detach();
     });
-    this.viewHeaderEl.append(this.viewTitleEl, closeButton);
+    fallbackEl.append(this.viewTitleEl, closeButton);
+    this.viewHeaderEl.append(fallbackEl);
 
     this.contentEl = createDomElement("div", "view-content");
     containerEl.append(this.viewHeaderEl, this.contentEl);
@@ -238,6 +240,13 @@ export class WorkspaceLeaf extends WorkspaceItem {
 
   private syncTitle(): void {
     this.viewTitleEl.textContent = this.getTitle();
+    this.containerEl.dataset.viewType = this.viewType;
+    const path = this.state.path;
+    if (typeof path === "string" && path.length > 0) {
+      this.containerEl.dataset.path = path;
+    } else {
+      delete this.containerEl.dataset.path;
+    }
   }
 
   private refreshTabsHeader(): void {

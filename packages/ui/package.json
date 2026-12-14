@@ -13,6 +13,7 @@
     "./components/file-tree": "./src/components/file-tree/index.ts",
     "./components/ribbon": "./src/components/ribbon/index.ts",
     "./components/tabs": "./src/components/tabs/index.ts",
+    "./components/tabs/tab-chrome.css": "./src/components/tabs/tab-chrome.css",
     "./components/header-band": "./src/components/header-band/index.ts",
     "./components/icons": "./src/components/icons/index.ts",
     "./components/confirm-dialog": "./src/components/confirm-dialog/index.ts",

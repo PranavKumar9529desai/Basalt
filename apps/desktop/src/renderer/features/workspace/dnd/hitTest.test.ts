@@ -149,8 +149,8 @@ function makeStandardFake(): StandardFake {
     leftRibbon: {
       containerEl: new FakeEl({ x: 0, y: 0, width: 48, height: 800 }),
       leftDockToggleEl: new FakeEl({ x: 4, y: 8, width: 40, height: 36 }),
-      rightDockToggleEl: new FakeEl({ x: 4, y: 52, width: 40, height: 36 }),
     },
+    rightDockToggleEl: new FakeEl({ x: 1166, y: 0, width: 34, height: 40 }),
     containerEl: new FakeEl({ x: 0, y: 0, width: 1200, height: 800 }),
   } as unknown as Workspace;
   return { workspace, paneA, paneB, paneLeft, paneRight, leftDock, rightDock };
@@ -212,7 +212,7 @@ describe("hitTest over bounding rects", () => {
     expect(between?.kind).toBe("tab");
     expect(between?.direction).toBe("center");
     expect(between?.insertIndex).toBe(1);
-    expect(between?.overlayRect).toEqual({ x: 423, y: 0, width: 10, height: 36 });
+    expect(between?.overlayRect).toEqual({ x: 427, y: 6, width: 2, height: 24 });
     expect(hitTest(workspace, 700, 24)?.insertIndex).toBe(2);
     expect(hitTest(workspace, 310, 24)?.insertIndex).toBe(0);
   });
@@ -256,13 +256,13 @@ describe("hitTest over bounding rects", () => {
     const headerCentre = hitTest(workspace, 140, 24);
     expect(headerCentre?.direction).toBe("center");
     expect(headerCentre?.insertIndex).toBe(1);
-    expect(headerCentre?.overlayRect.x).toBe(127);
+    expect(headerCentre?.overlayRect.x).toBe(131);
     expect(hitTest(workspace, 100, 4)?.direction).toBe("top");
   });
 
   it("targets collapsed dock toggles and collapsed dock edges", () => {
     const fake = makeStandardFake();
-    const rightToggle = hitTest(fake.workspace, 24, 70);
+    const rightToggle = hitTest(fake.workspace, 1180, 20);
     expect(rightToggle?.kind).toBe("dock");
     expect(rightToggle?.side).toBe("right");
     expect(rightToggle?.direction).toBe("center");
@@ -311,8 +311,8 @@ describe("hitTest over bounding rects", () => {
       leftRibbon: {
         containerEl: new FakeEl({ x: 0, y: 0, width: 48, height: 800 }),
         leftDockToggleEl: new FakeEl({ x: 4, y: 8, width: 40, height: 36 }),
-        rightDockToggleEl: new FakeEl({ x: 4, y: 52, width: 40, height: 36 }),
       },
+      rightDockToggleEl: new FakeEl({ x: 1166, y: 0, width: 34, height: 40 }),
       containerEl: new FakeEl({ x: 0, y: 0, width: 1200, height: 800 }),
     } as unknown as Workspace;
     const target = hitTest(workspace, 320, 10);
@@ -320,7 +320,7 @@ describe("hitTest over bounding rects", () => {
     expect(target?.direction).toBe("center");
     expect(target?.insertIndex).toBe(0);
     expect(target?.pill).toBe(true);
-    expect(target?.overlayRect.width).toBe(80);
-    expect(target?.overlayRect.height).toBe(10);
+    expect(target?.overlayRect.width).toBe(68);
+    expect(target?.overlayRect.height).toBe(2);
   });
 });

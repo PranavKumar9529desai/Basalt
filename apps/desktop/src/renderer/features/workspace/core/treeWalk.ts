@@ -65,3 +65,21 @@ export function leafFromEvent(
   const id = holder?.dataset.leafId;
   return id ? byId(id) : null;
 }
+
+/** Find the pane occupying the top-right corner of a split subtree. */
+export function topRightTabsIn(item: WorkspaceItem): WorkspaceTabs | null {
+  let cur: WorkspaceItem | undefined = item;
+  while (cur) {
+    if (cur instanceof WorkspaceTabs) return cur;
+    if (cur instanceof WorkspaceParent && cur.children.length > 0) {
+      const next: WorkspaceItem | undefined =
+        cur instanceof WorkspaceSplit && cur.direction === "horizontal"
+          ? cur.children[cur.children.length - 1]
+          : cur.children[0];
+      cur = next;
+      continue;
+    }
+    return null;
+  }
+  return null;
+}

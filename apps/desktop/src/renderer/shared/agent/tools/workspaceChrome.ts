@@ -96,16 +96,26 @@ export function workspaceChrome(): unknown {
   });
 
   const toggles = Array.from(
-    document.querySelectorAll<HTMLElement>(".workspace-ribbon-button"),
+    document.querySelectorAll<HTMLElement>(
+      "[data-workspace-control^='dock-']",
+    ),
   ).map((el) => {
+    const control = el.dataset.workspaceControl;
     const label = el.getAttribute("aria-label");
-    return {
-      side: label?.toLowerCase().includes("left")
+    const side =
+      control === "dock-left" || label?.toLowerCase().includes("left")
         ? "left"
-        : label?.toLowerCase().includes("right")
+        : control === "dock-right" || label?.toLowerCase().includes("right")
           ? "right"
-          : null,
-      host: "ribbon",
+          : null;
+    const host = el.closest(".workspace-ribbon")
+      ? "ribbon"
+      : el.closest(".mod-sidedock")
+        ? "dock"
+        : "pane";
+    return {
+      side,
+      host,
       label,
       box: box(el),
     };

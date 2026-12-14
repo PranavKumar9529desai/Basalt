@@ -1,8 +1,10 @@
 import {
+  Fragment,
   Suspense,
   createElement,
   memo,
   useCallback,
+  useMemo,
   useSyncExternalStore,
   type ComponentType,
   type ReactNode,
@@ -14,7 +16,13 @@ import type { WorkspaceLeaf } from "../core/WorkspaceLeaf";
 /** Structural subset of the App hub this host needs (ADR-0139 §2.6). */
 export interface LeafPortalAppLike {
   views: {
-    get(type: string): { component?: unknown; title?: string } | undefined;
+    get(type: string): {
+      component?: unknown;
+      title?: string;
+      name?: string;
+      canRename?: boolean;
+      canToggleMode?: boolean;
+    } | undefined;
   };
 }
 
@@ -27,6 +35,7 @@ export interface LeafPortalHostProps {
   workspace: Workspace;
   app: LeafPortalAppLike;
   renderLeaf?: (leaf: WorkspaceLeaf) => ReactNode;
+  renderLeafHeader?: (leaf: WorkspaceLeaf, headerKey: string) => ReactNode;
 }
 
 type LeafComponent = ComponentType<LeafViewProps>;
@@ -60,16 +69,49 @@ function leafContentKey(leaf: WorkspaceLeaf): string {
   return `${leaf.viewType}|${leaf.getTitle()}|${leaf.pinned}|${leaf.history.index}|${stateJson}`;
 }
 
+function shouldRenderLeafHeader(leaf: WorkspaceLeaf): boolean {
+  if (leaf.isInSidedock()) return false;
+  if (leaf.viewType === "empty") return false;
+  const path = typeof leaf.state.path === "string" ? leaf.state.path : "";
+  return !path.startsWith("folder://");
+}
+
+function leafHeaderKey(leaf: WorkspaceLeaf, workspace: Workspace): string {
+  const multiplePanes =
+    workspace.rootSplit.children.length > 1 ||
+    workspace.rootSplit.children.some((child) => child.kind === "split");
+  return `${leafContentKey(leaf)}|${workspace.activeLeaf === leaf}|${multiplePanes}`;
+}
+
+const LeafHeaderSlot = memo(
+  function LeafHeaderSlot({
+    leaf,
+    renderLeafHeader,
+    headerKey,
+  }: {
+    leaf: WorkspaceLeaf;
+    renderLeafHeader: (leaf: WorkspaceLeaf, headerKey: string) => ReactNode;
+    headerKey: string;
+  }) {
+    return <>{renderLeafHeader(leaf, headerKey)}</>;
+  },
+  (previous, next) =>
+    previous.leaf === next.leaf &&
+    previous.renderLeafHeader === next.renderLeafHeader &&
+    previous.headerKey === next.headerKey,
+);
+
 const LeafPortalContent = memo(
   function LeafPortalContent({
     leaf,
     app,
     renderLeaf,
+    contentKey,
   }: LeafPortalContentProps) {
     const content = renderLeaf ? (
       renderLeaf(leaf)
     ) : (
-      <LeafViewFromRegistry app={app} leaf={leaf} />
+      <LeafViewFromRegistry app={app} leaf={leaf} contentKey={contentKey} />
     );
     return (
       <Suspense
@@ -93,7 +135,8 @@ const LeafPortalContent = memo(
 function LeafViewFromRegistry({
   app,
   leaf,
-}: LeafViewProps) {
+  contentKey,
+}: LeafViewProps & { contentKey: string }) {
   const Component = resolveLeafComponent(app, leaf);
   if (!Component) {
     return (
@@ -102,7 +145,10 @@ function LeafViewFromRegistry({
       </div>
     );
   }
-  return createElement(Component, { leaf, app });
+  return createElement(
+    Component as ComponentType<LeafViewProps & { stateKey?: string }>,
+    { leaf, app, stateKey: contentKey },
+  );
 }
 
 /**
@@ -114,6 +160,7 @@ export function LeafPortalHost({
   workspace,
   app,
   renderLeaf,
+  renderLeafHeader,
 }: LeafPortalHostProps) {
   const subscribe = useCallback(
     (onStoreChange: () => void) => workspace.subscribe(onStoreChange),
@@ -123,13 +170,18 @@ export function LeafPortalHost({
     () => workspace.getChangeVersion(),
     [workspace],
   );
-  useSyncExternalStore(subscribe, getVersion, getVersion);
+  const version = useSyncExternalStore(subscribe, getVersion, getVersion);
 
-  const leaves = workspace.getMountedLeaves();
+  // Depend on `version` directly so React Compiler does not memoize
+  // `getMountedLeaves()` and the portal list across workspace mutations.
+  const leaves = useMemo(
+    () => (version >= 0 ? workspace.getMountedLeaves() : []),
+    [workspace, version],
+  );
   return (
     <>
       {leaves.map((leaf) => {
-        return createPortal(
+        const contentPortal = createPortal(
           <LeafPortalContent
             key={leaf.id}
             leaf={leaf}
@@ -139,6 +191,24 @@ export function LeafPortalHost({
           />,
           leaf.contentEl,
           leaf.id,
+        );
+        if (!renderLeafHeader || !shouldRenderLeafHeader(leaf)) {
+          return contentPortal;
+        }
+        return (
+          <Fragment key={leaf.id}>
+            {contentPortal}
+            {createPortal(
+              <LeafHeaderSlot
+                key={`${leaf.id}:header`}
+                leaf={leaf}
+                renderLeafHeader={renderLeafHeader}
+                headerKey={leafHeaderKey(leaf, workspace)}
+              />,
+              leaf.viewHeaderEl,
+              `${leaf.id}:header`,
+            )}
+          </Fragment>
         );
       })}
     </>

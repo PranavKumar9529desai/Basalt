@@ -308,13 +308,21 @@ export class DragController {
         parent.direction === needed &&
         (needed === "vertical" || !(parent instanceof WorkspaceSidedock))
       ) {
+        if (tabs.dimension !== null) {
+          const half = tabs.dimension / 2;
+          tabs.dimension = half;
+          newTabs.dimension = half;
+        }
         const at = parent.children.indexOf(tabs);
         parent.insertChild(newTabs, before ? at : at + 1);
       } else if (parent instanceof WorkspaceParent) {
         withScrollPreservation(tabs.containerEl, () => {
+          const inheritedDimension = tabs.dimension;
+          tabs.dimension = null;
           const wrap = new WorkspaceSplit({
             id: createWorkspaceId("split"),
             direction: needed,
+            dimension: inheritedDimension,
           });
           parent.replaceChild(tabs, wrap);
           if (before) {

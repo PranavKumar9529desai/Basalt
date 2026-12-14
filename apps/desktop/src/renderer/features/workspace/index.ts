@@ -34,6 +34,7 @@ export { LeafHistory, type LeafHistorySnapshot } from "./core/LeafHistory";
 export {
   WorkspaceRibbon,
   type RibbonButtonOptions,
+  type WorkspaceRibbonItem,
 } from "./core/WorkspaceRibbon";
 export {
   isScrollableElement,

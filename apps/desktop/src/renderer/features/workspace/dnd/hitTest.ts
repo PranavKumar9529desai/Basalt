@@ -302,16 +302,21 @@ function headerTabTarget(
     const pos = insertAlong(rects, y, "y");
     const boundary = rects.length > 0 ? pos.boundary : y;
     const pillY = clamp(
-      boundary - 5,
+      boundary - 1,
       headerRect.y,
-      headerRect.y + Math.max(0, headerRect.height - 10),
+      headerRect.y + Math.max(0, headerRect.height - 2),
     );
     return makeTarget({
       kind: "tab",
       direction: "center",
       side,
       tabs,
-      overlayRect: { x: headerRect.x, y: pillY, width: headerRect.width, height: 10 },
+      overlayRect: {
+        x: headerRect.x + 6,
+        y: pillY,
+        width: Math.max(4, headerRect.width - 12),
+        height: 2,
+      },
       complementRect: null,
       insertIndex: rects.length > 0 ? pos.index : tabs.leaves.length,
       pill: true,
@@ -321,16 +326,21 @@ function headerTabTarget(
   const pos = insertAlong(rects, x, "x");
   const boundary = rects.length > 0 ? pos.boundary : x;
   const pillX = clamp(
-    boundary - 5,
+    boundary - 1,
     headerRect.x,
-    headerRect.x + Math.max(0, headerRect.width - 10),
+    headerRect.x + Math.max(0, headerRect.width - 2),
   );
   return makeTarget({
     kind: "tab",
     direction: "center",
     side,
     tabs,
-    overlayRect: { x: pillX, y: headerRect.y, width: 10, height: headerRect.height },
+    overlayRect: {
+      x: pillX,
+      y: headerRect.y + 6,
+      width: 2,
+      height: Math.max(4, headerRect.height - 12),
+    },
     complementRect: null,
     insertIndex: rects.length > 0 ? pos.index : tabs.leaves.length,
     pill: true,
@@ -364,7 +374,7 @@ export function hitTest(
   const ribbon = workspace.leftRibbon;
   const docks: { side: "left" | "right"; dock: WorkspaceSidedock; toggle: Element | undefined }[] = [
     { side: "left", dock: workspace.leftSplit, toggle: ribbon?.leftDockToggleEl },
-    { side: "right", dock: workspace.rightSplit, toggle: ribbon?.rightDockToggleEl },
+    { side: "right", dock: workspace.rightSplit, toggle: workspace.rightDockToggleEl },
   ];
 
   for (const { side, dock, toggle } of docks) {

@@ -27,6 +27,7 @@ const NON_NAVIGATION_VIEW_TYPES: ReadonlySet<string> = new Set([
 interface LegacyLeafProps {
   leaf: WorkspaceLeaf;
   app: unknown;
+  stateKey?: string;
 }
 
 /**
@@ -38,13 +39,14 @@ interface LegacyLeafProps {
 function legacyLeafWrapper(
   Component: ComponentType<ViewProps>,
 ): ComponentType<LegacyLeafProps> {
-  return function LegacyLeaf({ leaf, app }: LegacyLeafProps) {
+  return function LegacyLeaf({ leaf, app, stateKey }: LegacyLeafProps) {
     const paneId = paneIdOfLeaf(leaf);
     // The pane-body contract the legacy shell gave every view: a flex column
     // filling the leaf, so fragment-rooted views (the editor) size correctly.
     // Non-stacked panes mount every leaf at once, so the controller key the
     // editor registers under is the leaf id, not the shared pane id —
     // keying by pane let two Markdown tabs in one pane clobber each other.
+    void stateKey;
     return createElement(
       "div",
       { className: "flex h-full min-h-0 flex-col" },

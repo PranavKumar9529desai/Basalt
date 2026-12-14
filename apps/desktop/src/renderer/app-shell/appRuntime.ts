@@ -39,6 +39,7 @@ import {
   type SerializedWorkspaceTabs,
   type WorkspaceSnapshotV4,
 } from "../features/workspace/persistence";
+import "@workspace/ui/components/tabs/tab-chrome.css";
 import "../features/workspace/styles/workspace.css";
 import "../features/workspace/dnd/dnd.css";
 // oxlint-enable basalt/no-deep-feature-imports
@@ -58,6 +59,7 @@ import {
 import { flushBeforeQuit } from "../shared/actions/quitFlush";
 import { startEditorContextSync } from "../shared/actions/activeEditor";
 import { pruneLeavesMissingFromTree } from "../shared/actions/workspaceLeaves";
+import { bindWorkspaceRibbon } from "./bindWorkspaceRibbon";
 import { trackClosedLeaves } from "../shared/actions/closedLeaves";
 import { applyThemeBundlePayload } from "../shared/session/themeSync";
 import { registerAppViews } from "./appViews";
@@ -337,6 +339,7 @@ export function createAppRuntime(
   });
 
   disposables.add(registerAppViews(app));
+  disposables.add(bindWorkspaceRibbon(workspace));
   const drag = new DragController(workspace);
   trackClosedLeaves(workspace);
 
@@ -370,8 +373,23 @@ export function createAppRuntime(
       useVaultTreeStore.getState().applyVaultChanges(batch),
     ),
     app.events.on("vault:changed", bumpGraphRevision),
-    app.events.on("vault:reset", () => useVaultTreeStore.getState().reset()),
+    app.events.on("vault:reset", (payload) => {
+      if (payload.generation === null || !options.vaultPath) {
+        useVaultTreeStore.getState().reset();
+      } else {
+        refreshTreeAndGraph();
+      }
+    }),
     app.events.on("vault:reset", bumpGraphRevision),
+    app.events.on("vault:stage", (payload) => {
+      if (
+        payload.stage === "ready" &&
+        options.vaultPath &&
+        useVaultTreeStore.getState().treeNodes.length === 0
+      ) {
+        void refreshVaultTree();
+      }
+    }),
     app.events.on("vault:revalidated", refreshTreeAndGraph),
     app.events.on("vault:indexing-complete", refreshTreeAndGraph),
     app.events.on("vault:indexing-complete", resortTreeOnComplete),

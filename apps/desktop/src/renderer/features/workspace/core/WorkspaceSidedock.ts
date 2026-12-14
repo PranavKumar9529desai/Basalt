@@ -28,6 +28,8 @@ export class WorkspaceSidedock extends WorkspaceSplit {
   width: number;
   /** Outer-edge resize sash, placed by the owning workspace next to the dock. */
   readonly outerSashEl: HTMLButtonElement;
+  /** Optional bottom footer slot (used on left dock for VaultProfile). */
+  readonly footerEl: HTMLElement | null;
   /** Set by the owning workspace: notified after expand()/collapse(). */
   onDockStateChange: (() => void) | null = null;
 
@@ -52,6 +54,11 @@ export class WorkspaceSidedock extends WorkspaceSplit {
       "button",
       "workspace-leaf-resize-handle mod-sidedock-sash sat-type-label",
     );
+    this.footerEl =
+      this.side === "left"
+        ? createDomElement("div", "workspace-sidedock-footer")
+        : null;
+    if (this.footerEl) this.containerEl.append(this.footerEl);
     this.outerSashEl.type = "button";
     this.outerSashEl.setAttribute("aria-label", "Resize dock");
     this.outerSashEl.dataset.resizeAxis = "horizontal";
@@ -104,6 +111,13 @@ export class WorkspaceSidedock extends WorkspaceSplit {
     );
     this.applyWidth();
     this.onDockStateChange?.();
+  }
+
+  override syncChildrenDom(): void {
+    super.syncChildrenDom();
+    if (this.footerEl) {
+      this.containerEl.append(this.footerEl);
+    }
   }
 
   override serialize(): SerializedSidedock {

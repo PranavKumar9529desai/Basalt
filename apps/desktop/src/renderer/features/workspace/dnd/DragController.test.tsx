@@ -209,7 +209,7 @@ function stubStandardLayout(): void {
   const workspace = harness!.workspace;
   stubRect(workspace.leftRibbon.containerEl, { x: 0, y: 0, width: 48, height: 800 });
   stubRect(workspace.leftRibbon.leftDockToggleEl, { x: 4, y: 8, width: 40, height: 36 });
-  stubRect(workspace.leftRibbon.rightDockToggleEl, { x: 4, y: 52, width: 40, height: 36 });
+  stubRect(workspace.rightDockToggleEl, { x: 1166, y: 0, width: 34, height: 40 });
   stubRect(workspace.leftSplit.containerEl, { x: 48, y: 0, width: 252, height: 800 });
   stubRect(workspace.rightSplit.containerEl, { x: 1200, y: 0, width: 0, height: 800 });
   const stubPane = (paneId: string, container: R, header: R, body: R, tabRects: Record<string, R>) => {
@@ -345,16 +345,16 @@ describe("DragController pointer behaviour", () => {
     }
   });
 
-  it("expands a collapsed dock when dropping on its ribbon toggle", async () => {
+  it("expands a collapsed dock when dropping on its dock toggle", async () => {
     const { workspace, stats } = await makeHarness();
     expect(workspace.rightSplit.collapsed).toBe(true);
     const leafB = leaf("leaf-b");
 
     beginDrag("leaf-b", 460, 18);
-    moveTo(24, 70);
+    moveTo(1180, 20);
     expect(overlayEl()?.dataset.dropKind).toBe("dock");
     expect(overlayEl()?.dataset.dropSide).toBe("right");
-    upAt(24, 70);
+    upAt(1180, 20);
 
     expect(workspace.rightSplit.collapsed).toBe(false);
     expect(leafB.isInSidedock()).toBe(true);

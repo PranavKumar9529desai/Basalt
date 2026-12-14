@@ -471,4 +471,22 @@ describe("sash drags", () => {
     window.dispatchEvent(new MouseEvent("pointermove", { clientX: 400 }));
     expect(paneA.containerEl.style.flexBasis).toBe("60%");
   });
+
+  it("expands a single-child split with stale dimension to 100% and splits it 50/50", () => {
+    const snap = makeSnapshot({ active: "leaf-main" });
+    if (snap.main.type === "tabs") snap.main.dimension = 50;
+    const ws = makeWorkspace(snap);
+    const pane = ws.rootSplit.children[0] as WorkspaceTabs;
+
+    expect(pane.dimension).toBe(100);
+    expect(pane.containerEl.style.flexBasis).toBe("100%");
+    expect(pane.containerEl.style.flexGrow).toBe("1");
+
+    const second = ws.splitLeaf(mustLeaf(ws, "leaf-main"), "horizontal");
+    const secondPane = tabsOfLeaf(second);
+    expect(pane.dimension).toBe(50);
+    expect(secondPane?.dimension).toBe(50);
+    expect(pane.containerEl.style.flexBasis).toBe("50%");
+    expect(secondPane?.containerEl.style.flexBasis).toBe("50%");
+  });
 });

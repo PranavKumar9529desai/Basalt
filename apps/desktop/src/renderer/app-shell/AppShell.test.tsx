@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { AppShell } from "./AppShell";
@@ -151,6 +151,16 @@ describe("<AppShell />", () => {
       );
       expect(getAppRuntime()).not.toBeNull();
       expect(container.querySelector(".workspace-layout")).not.toBeNull();
+      expect(screen.getByText("Go to file")).toBeInTheDocument();
+
+      act(() => {
+        getAppRuntime()!.workspace.getLeaf({
+          viewType: "empty",
+          split: true,
+          direction: "horizontal",
+        });
+      });
+      expect(screen.getAllByText("Go to file")).toHaveLength(2);
 
       unmount();
       expect(getAppRuntime()).toBeNull();

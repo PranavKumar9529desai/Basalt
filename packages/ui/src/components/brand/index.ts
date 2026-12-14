@@ -4,4 +4,9 @@ export {
   type WordmarkSize,
   type WordmarkVariant,
 } from "./BasaltWordmark";
-export { BasaltMark, type BasaltMarkProps, type MarkSize } from "./BasaltMark";
+export {
+  BasaltMark,
+  basaltMarkSvg,
+  type BasaltMarkProps,
+  type MarkSize,
+} from "./BasaltMark";

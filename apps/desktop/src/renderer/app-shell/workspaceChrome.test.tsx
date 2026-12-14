@@ -101,10 +101,10 @@ describe("workspace_chrome over the imperative workspace", () => {
       expect.arrayContaining(["left", "right"]),
     );
 
-    // Real imperative DOM selectors: ribbon buttons, tab header containers,
-    // active tab/title rows all resolve to non-null measurements.
+    // Real imperative DOM selectors: ribbon left toggle + top-right right-dock
+    // toggle, tab header containers, active tab/title rows all resolve to non-null measurements.
     expect(report.ribbon).not.toBeNull();
-    expect(report.ribbon!.items.count).toBeGreaterThanOrEqual(2);
+    expect(report.ribbon!.items.count).toBeGreaterThanOrEqual(1);
     expect(report.ribbon!.items.first).not.toBeNull();
     expect(report.headers.map((h) => h.kind)).toEqual(
       expect.arrayContaining(["pane", "dock"]),
@@ -118,7 +118,8 @@ describe("workspace_chrome over the imperative workspace", () => {
     expect(report.header.strip).not.toBeNull();
     expect(report.toggles).toHaveLength(2);
     expect(report.toggleCount).toBe(2);
-    expect(report.toggles.every((t) => t.host === "ribbon")).toBe(true);
+    expect(report.toggles.find((t) => t.side === "left")?.host).toBe("ribbon");
+    expect(report.toggles.find((t) => t.side === "right")?.host).toBe("pane");
     expect(report.toggles.map((t) => t.side)).toEqual(
       expect.arrayContaining(["left", "right"]),
     );

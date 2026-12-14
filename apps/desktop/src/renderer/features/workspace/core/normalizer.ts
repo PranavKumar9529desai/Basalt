@@ -14,7 +14,12 @@ export function countLeaves(item: WorkspaceItem): number {
 }
 
 function normalizeDimensions(split: WorkspaceParent): void {
-  if (split.children.length < 2) return;
+  if (split.children.length === 0) return;
+  if (split.children.length === 1) {
+    const sole = split.children[0]!;
+    if (sole.dimension !== null) sole.dimension = 100;
+    return;
+  }
   for (const child of split.children) {
     if (
       child.dimension !== null &&
@@ -23,12 +28,28 @@ function normalizeDimensions(split: WorkspaceParent): void {
       child.dimension = null;
     }
   }
-  const allExplicit = split.children.every((child) => child.dimension !== null);
-  if (!allExplicit) return;
-  const sum = split.children.reduce(
+  const nullChildren = split.children.filter((child) => child.dimension === null);
+  const explicitSum = split.children.reduce(
     (total, child) => total + (child.dimension ?? 0),
     0,
   );
+  if (nullChildren.length > 0) {
+    // A newly inserted sibling (`dimension === null`) cannot starve at 0%
+    // when existing siblings already sum to >= 100 (e.g. a sole pane at 100%).
+    if (explicitSum >= 100) {
+      const targetExplicit =
+        100 * ((split.children.length - nullChildren.length) / split.children.length);
+      if (explicitSum > 0) {
+        for (const child of split.children) {
+          if (child.dimension !== null) {
+            child.dimension = (child.dimension / explicitSum) * targetExplicit;
+          }
+        }
+      }
+    }
+    return;
+  }
+  const sum = explicitSum;
   if (sum <= 0) {
     for (const child of split.children) child.dimension = null;
     return;

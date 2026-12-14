@@ -31,6 +31,7 @@ import {
   prefetchNote,
 } from "../../features/editor";
 import { resolveActiveTab } from "./activeEditor";
+import { nextDocEpoch } from "./leafHistoryNav";
 import { repointPaths, type PathMove } from "./repointPaths";
 import { getAppRuntime } from "./appRuntimeRef";
 import { leafPath, openDockView } from "./workspaceLeaves";
@@ -129,6 +130,7 @@ export async function openNote(
     const state: Record<string, unknown> = {
       path: targetPath,
       title,
+      docEpoch: nextDocEpoch(),
       ...(line !== undefined ? { line } : {}),
       ...(subpath !== undefined ? { subpath } : {}),
       ...(viewState !== undefined ? { viewState } : {}),

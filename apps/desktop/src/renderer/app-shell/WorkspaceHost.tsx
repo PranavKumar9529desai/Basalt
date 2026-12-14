@@ -5,14 +5,17 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "@tanstack/react-router";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.2d): import the defining tags component only; the barrel re-exports TagDialogs which pulls ui-popup into the boot graph
 import { TagColorStyles } from "../features/tags/components/TagColorStyles";
-import { LeafPortalHost, type Workspace } from "../features/workspace";
-import { useGestures } from "../shared";
+import { LeafPortalHost, type Workspace, type WorkspaceLeaf } from "../features/workspace";
+import { LeafHeader, useGestures } from "../shared";
 import {
   createNoteFromQuery,
   openNote,
+  renameTabNote,
+  revealFolder,
 } from "../shared/actions/workspaceActions";
 import { usePreviewDeps } from "../shared/hooks/usePreviewDeps";
 import { getActiveNote } from "../shared/hooks/useActiveNote";
@@ -38,33 +41,16 @@ export interface WorkspaceHostProps {
  * with the dock when collapsed.
  */
 function LeftDockVaultProfile({ workspace }: { workspace: Workspace }) {
-  const [dock, setDock] = useState(() => ({
-    collapsed: workspace.leftSplit.collapsed,
-    width: workspace.leftSplit.width,
-  }));
+  const [footerEl, setFooterEl] = useState<HTMLElement | null>(
+    () => workspace.leftSplit.footerEl,
+  );
   useEffect(
     () =>
-      workspace.subscribe(() =>
-        setDock({
-          collapsed: workspace.leftSplit.collapsed,
-          width: workspace.leftSplit.width,
-        }),
-      ),
+      workspace.subscribe(() => setFooterEl(workspace.leftSplit.footerEl)),
     [workspace],
   );
-  if (dock.collapsed) return null;
-  return (
-    <div className="flex h-10 shrink-0">
-      <div
-        aria-hidden="true"
-        className="shrink-0"
-        style={{ width: "var(--sat-chrome-ribbon-width)" }}
-      />
-      <div className="shrink-0" style={{ width: `${dock.width}px` }}>
-        <VaultProfile />
-      </div>
-    </div>
-  );
+  if (!footerEl) return null;
+  return createPortal(<VaultProfile />, footerEl);
 }
 
 /**
@@ -177,7 +163,25 @@ export function WorkspaceHost({
       <div ref={hostRef} className="flex min-h-0 min-w-0 flex-1" />
       <LeftDockVaultProfile workspace={runtime.workspace} />
       <TagColorStyles app={runtime.app} />
-      <LeafPortalHost workspace={runtime.workspace} app={runtime.app} />
+      <LeafPortalHost
+        workspace={runtime.workspace}
+        app={runtime.app}
+        renderLeafHeader={(leaf: WorkspaceLeaf, headerKey: string) => {
+          const descriptor = runtime.app.views.get(leaf.viewType);
+          return (
+            <LeafHeader
+              leaf={leaf}
+              workspace={runtime.workspace}
+              headerKey={headerKey}
+              viewName={descriptor?.name}
+              canRename={Boolean(descriptor?.canRename)}
+              canToggleMode={Boolean(descriptor?.canToggleMode)}
+              renameNote={renameTabNote}
+              onRevealFolder={revealFolder}
+            />
+          );
+        }}
+      />
       <Overlays
         onSearchOpen={openNote}
         onCreateNote={createNoteFromQuery}

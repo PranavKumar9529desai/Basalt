@@ -352,4 +352,19 @@ describe("createApp", () => {
     );
     expect(emitSpy).not.toHaveBeenCalledWith("vault:reset", expect.anything());
   });
+
+  it("adopts initial generation on first stage and focus pull without emitting vault:reset", async () => {
+    const resets: unknown[] = [];
+    const stages: unknown[] = [];
+    app.events.on("vault:reset", (payload) => resets.push(payload));
+    app.events.on("vault:stage", (payload) => stages.push(payload));
+
+    transport.emit("vault::stage", { generation: 1, stage: "ready" });
+    transport.setResult("get_vault_revision", { generation: 1, revision: 0 });
+    app.requestFocusCheck();
+    await flush();
+
+    expect(stages).toEqual([{ generation: 1, stage: "ready" }]);
+    expect(resets).toEqual([]);
+  });
 });

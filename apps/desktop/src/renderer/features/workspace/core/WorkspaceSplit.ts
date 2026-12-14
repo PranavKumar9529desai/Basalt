@@ -65,6 +65,14 @@ export class WorkspaceSplit extends WorkspaceParent {
   }
 
   override recomputeChildrenDimensions(): void {
+    if (this.children.length === 1) {
+      const sole = this.children[0]!;
+      sole.containerEl.style.flexGrow = "1";
+      sole.containerEl.style.flexShrink = "1";
+      sole.containerEl.style.flexBasis = "100%";
+      sole.onResize();
+      return;
+    }
     const shares = this.childShares();
     this.children.forEach((child, index) => {
       const share = shares[index] ?? 0;

@@ -106,7 +106,9 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
   function acceptStage(payload: BootStagePayload): void {
     if (payload.generation === stagedGeneration) return;
     stagedGeneration = payload.generation;
-    if (payload.generation !== generation) {
+    if (generation === null) {
+      generation = payload.generation;
+    } else if (payload.generation !== generation) {
       // A boot stage is authoritative for its epoch: a higher generation is
       // a vault switch, a lower one a respawned core re-attaching the vault.
       generation = payload.generation;
@@ -117,7 +119,9 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
   }
 
   function reconcile(next: VaultRevisionPayload): void {
-    if (next.generation !== generation) {
+    if (generation === null) {
+      generation = next.generation;
+    } else if (next.generation !== generation) {
       // The focus pull is a fresh authoritative read, so a lower generation
       // here means the core respawned and restarted its counter.
       generation = next.generation;
