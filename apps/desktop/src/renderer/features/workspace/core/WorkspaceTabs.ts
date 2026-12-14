@@ -137,24 +137,13 @@ export class WorkspaceTabs extends WorkspaceParent {
     return this.leaves[this.currentTab] ?? null;
   }
 
-  /** Leaves the portal mounts (stacked panes window to ±1). */
+  /** Leaves the portal mounts; stacked panes keep every leaf in flow and cull off-screen content via `.is-hidden`. */
   getMountedLeaves(): WorkspaceLeaf[] {
-    if (!this.stacked) return [...this.leaves];
-    return this.leaves.filter(
-      (_leaf, index) => Math.abs(index - this.currentTab) <= 1,
-    );
+    return [...this.leaves];
   }
 
   isMounted(leaf: WorkspaceLeaf): boolean {
-    if (!this.stacked) return this.leaves.includes(leaf);
-    const index = this.leaves.indexOf(leaf);
-    return index !== -1 && Math.abs(index - this.currentTab) <= 1;
-  }
-
-  isSpineProxy(leaf: WorkspaceLeaf): boolean {
-    if (!this.stacked) return false;
-    const index = this.leaves.indexOf(leaf);
-    return index !== -1 && Math.abs(index - this.currentTab) > 1;
+    return this.leaves.includes(leaf);
   }
 
   setTrailingControl(el: HTMLElement | null): void {
@@ -170,6 +159,15 @@ export class WorkspaceTabs extends WorkspaceParent {
     this.stacked = stacked;
     this.containerEl.classList.toggle("mod-stacked", stacked);
     this.syncChildrenDom();
+    if (this.stacked) {
+      scrollStackedTabIntoView(
+        this.bodyEl,
+        this.stackedSpines(),
+        this.stackedPanes(),
+        this.currentTab,
+        false,
+      );
+    }
     this.notifyLayoutChanged();
   }
 
@@ -310,7 +308,6 @@ export class WorkspaceTabs extends WorkspaceParent {
         index,
         this.currentTab,
         this.stacked,
-        this.isSpineProxy(leaf),
       ),
     );
     if (!this.stacked) this.refreshOverflowBadge();
@@ -488,10 +485,9 @@ export class WorkspaceTabs extends WorkspaceParent {
 
   private refreshVisibility(): void {
     this.currentTab = this.clampTab(this.currentTab);
-    const mounted = new Set(this.getMountedLeaves());
     this.leaves.forEach((leaf, index) => {
       const active = index === this.currentTab;
-      leaf.containerEl.hidden = !mounted.has(leaf);
+      leaf.containerEl.hidden = !this.stacked && !active;
       leaf.containerEl.classList.toggle("mod-active", active);
     });
   }

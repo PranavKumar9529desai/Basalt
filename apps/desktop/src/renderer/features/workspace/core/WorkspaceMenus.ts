@@ -30,7 +30,6 @@ export function applyTabHeaderState(
   index: number,
   currentTab: number,
   stacked: boolean,
-  isProxy: boolean,
 ): void {
   const header = leaf.tabHeaderEl;
   const active = index === currentTab;
@@ -39,7 +38,6 @@ export function applyTabHeaderState(
   header.classList.toggle("is-active", active);
   header.classList.toggle("mod-active", active);
   header.classList.toggle("is-before-active", index === currentTab - 1);
-  header.classList.toggle("mod-spine-proxy", isProxy);
   header.setAttribute("aria-selected", String(active));
   header.tabIndex = active ? 0 : -1;
   if (stacked) {
@@ -71,6 +69,9 @@ export function bindTabStripWheel(options: {
   store.addEventListener(bodyEl, "wheel", (event) => {
     const wheel = event as WheelEvent;
     if (!isStacked() || wheel.ctrlKey) return;
+    const target = wheel.target as HTMLElement | null;
+    if (!target || typeof target.closest !== "function") return;
+    if (!target.closest(".workspace-stacked-spine")) return;
     if (Math.abs(wheel.deltaY) > Math.abs(wheel.deltaX)) {
       bodyEl.scrollLeft += wheel.deltaY;
       wheel.preventDefault();

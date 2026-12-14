@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Workspace } from "./Workspace";
 import { WorkspaceLeaf } from "./WorkspaceLeaf";
 import { WorkspaceRoot } from "./WorkspaceSplit";
@@ -340,9 +340,11 @@ describe("stacked spine layout", () => {
     for (const header of headers) {
       expect(header.classList.contains("workspace-stacked-spine")).toBe(true);
     }
+    for (const leaf of tabs.leaves) {
+      expect(leaf.containerEl.hidden).toBe(false);
+    }
     expect(headers[0]?.style.position).toBe("sticky");
     expect(headers[0]?.style.left).not.toBe("");
-    expect(headers[2]?.classList.contains("mod-spine-proxy")).toBe(true);
 
     tabs.setStacked(false);
     expect(tabs.leaves.map((leaf) => leaf.tabHeaderEl)).toEqual(headers);
@@ -374,6 +376,34 @@ describe("stacked spine layout", () => {
     expect(
       tabs.leaves[0]?.containerEl.classList.contains("is-hidden"),
     ).toBe(true);
+  });
+
+  it("scrolls the active tab into view when toggling stacked mode on and only converts wheel on spines", () => {
+    const { tabs } = tabsWith(["leaf-a", "leaf-b", "leaf-c", "leaf-d"], 3);
+    const scrollTo = vi.fn();
+    Object.defineProperty(tabs.bodyEl, "scrollTo", {
+      value: scrollTo,
+      configurable: true,
+    });
+
+    tabs.setStacked(true);
+    expect(scrollTo).toHaveBeenCalledWith(
+      expect.objectContaining({ behavior: "auto" }),
+    );
+    for (const leaf of tabs.leaves) {
+      expect(leaf.containerEl.hidden).toBe(false);
+    }
+
+    tabs.bodyEl.scrollLeft = 0;
+    const contentWheel = new WheelEvent("wheel", { deltaY: 120, bubbles: true, cancelable: true });
+    tabs.leaves[0]?.contentEl.dispatchEvent(contentWheel);
+    expect(tabs.bodyEl.scrollLeft).toBe(0);
+    expect(contentWheel.defaultPrevented).toBe(false);
+
+    const spineWheel = new WheelEvent("wheel", { deltaY: 120, bubbles: true, cancelable: true });
+    tabs.leaves[0]?.tabHeaderEl.dispatchEvent(spineWheel);
+    expect(tabs.bodyEl.scrollLeft).toBe(120);
+    expect(spineWheel.defaultPrevented).toBe(true);
   });
 });
 

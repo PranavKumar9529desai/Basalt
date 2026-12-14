@@ -416,7 +416,7 @@ describe("imperative workspace + LeafPortalHost", () => {
     expect(restored?.canGoForward()).toBe(true);
   });
 
-  it("windows stacked tabs to active ± neighbours with spine proxies and an overflow menu", async () => {
+  it("keeps all stacked tabs mounted in flow with an overflow menu", async () => {
     const snapshot: WorkspaceSnapshotV4 = {
       version: 4,
       main: {
@@ -458,9 +458,12 @@ describe("imperative workspace + LeafPortalHost", () => {
       "leaf-1",
       "leaf-2",
       "leaf-3",
+      "leaf-4",
     ]);
-    expect(leaf4.tabHeaderEl?.classList.contains("mod-spine-proxy")).toBe(true);
-    expect(leaf4.contentEl.querySelector(".probe-view")).toBeNull();
+    for (const l of tabs.leaves) {
+      expect(l.containerEl.hidden).toBe(false);
+    }
+    expect(leaf4.contentEl.querySelector(".probe-view")).not.toBeNull();
     expect(leaf("leaf-1").contentEl.querySelector(".probe-view")).not.toBeNull();
 
     act(() => tabs.showOverflowMenu());

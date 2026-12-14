@@ -188,9 +188,12 @@ export function updateStackedCulling(
   if (spines.length === 0) return;
   const clientWidth = bodyEl.clientWidth || 800;
   const spineWidths = spines.map((s) => s.offsetWidth || STACKED_SPINE_WIDTH);
-  const defaultPaneW = Math.max(
-    STACKED_MIN_PANE_WIDTH,
-    clientWidth - spines.length * STACKED_SPINE_WIDTH,
+  const defaultPaneW = Math.min(
+    STACKED_DEFAULT_MAX_PANE_WIDTH,
+    Math.max(
+      STACKED_MIN_PANE_WIDTH,
+      clientWidth - spines.length * STACKED_SPINE_WIDTH,
+    ),
   );
   const paneWidths = panes.map((p) => p.offsetWidth || defaultPaneW);
   const hidden = computeCullingStates(
@@ -215,9 +218,12 @@ export function scrollStackedTabIntoView(
   if (spines.length === 0) return;
   const clientWidth = bodyEl.clientWidth || 800;
   const spineWidths = spines.map((s) => s.offsetWidth || STACKED_SPINE_WIDTH);
-  const defaultPaneW = Math.max(
-    STACKED_MIN_PANE_WIDTH,
-    clientWidth - spines.length * STACKED_SPINE_WIDTH,
+  const defaultPaneW = Math.min(
+    STACKED_DEFAULT_MAX_PANE_WIDTH,
+    Math.max(
+      STACKED_MIN_PANE_WIDTH,
+      clientWidth - spines.length * STACKED_SPINE_WIDTH,
+    ),
   );
   const paneWidths = panes.map((p) => p.offsetWidth || defaultPaneW);
   const target = computeScrollTarget(
