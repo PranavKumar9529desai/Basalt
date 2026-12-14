@@ -1,10 +1,18 @@
 import { create } from "zustand";
 
+import { listPlugins, pluginPromptResult, setPluginEnabled } from "./lib/api";
 import {
-  listPlugins,
-  pluginPromptResult,
-  setPluginEnabled,
-} from "./lib/api";
+  emptyPluginRegistry,
+  withEditorExtension,
+  withInactivePluginsRemoved,
+  withPlugins,
+  withRibbonItem,
+  withStatusBarItem,
+  withoutEditorExtensions,
+  withoutRibbonItem,
+  withoutStatusBarItem,
+  type PluginRegistrySnapshot,
+} from "./lib/registry";
 import type {
   PluginEditorExtensionRegistration,
   PluginInfo,
@@ -19,6 +27,11 @@ interface PluginNoticeItem {
   message: string;
 }
 
+/**
+ * Ephemeral plugin UI state (notices, modal, prompt), plus a forwarded
+ * registry snapshot for subscribers that read plugin contributions here.
+ * `App.plugins` (`PluginHostClient`) holds the canonical registry snapshot.
+ */
 interface PluginsStore {
   plugins: PluginInfo[];
   notices: PluginNoticeItem[];
@@ -45,37 +58,67 @@ interface PluginsStore {
   openPrompt: (prompt: PluginPromptPayload) => void;
   resolvePrompt: (promptId: number, value: string | null) => Promise<void>;
   cleanupInactivePlugins: (activePluginIds: Set<string>) => void;
+  /** Clear ephemeral UI state and the forwarded registry snapshot. */
+  reset: () => void;
 }
 
 let noticeCounter = 0;
+let resetEpoch = 0;
 
-export const usePluginsStore = create<PluginsStore>()((set) => ({
-  plugins: [],
+function registrySnapshot(
+  state: Pick<
+    PluginsStore,
+    "plugins" | "ribbonItems" | "statusBarItems" | "editorExtensions"
+  >,
+): PluginRegistrySnapshot {
+  return {
+    plugins: state.plugins,
+    ribbonItems: state.ribbonItems,
+    statusBarItems: state.statusBarItems,
+    editorExtensions: state.editorExtensions,
+  };
+}
+
+const initialRegistry = emptyPluginRegistry();
+
+export const usePluginsStore = create<PluginsStore>()((set, get) => ({
+  plugins: initialRegistry.plugins,
   notices: [],
-  statusBarItems: {},
-  ribbonItems: [],
-  editorExtensions: [],
+  statusBarItems: initialRegistry.statusBarItems,
+  ribbonItems: initialRegistry.ribbonItems,
+  editorExtensions: initialRegistry.editorExtensions,
   activeModal: null,
   pendingPrompt: null,
   isLoading: false,
   error: null,
 
   loadPlugins: async () => {
+    const epoch = resetEpoch;
     set({ isLoading: true, error: null });
     try {
       const plugins = await listPlugins();
-      set({ plugins, isLoading: false });
+      if (epoch !== resetEpoch) return;
+      set({
+        plugins: withPlugins(registrySnapshot(get()), plugins).plugins,
+        isLoading: false,
+      });
     } catch (err) {
+      if (epoch !== resetEpoch) return;
       console.error("[plugins] list_plugins error:", err);
       set({ isLoading: false, error: "Failed to load plugins." });
     }
   },
 
   togglePlugin: async (id, enabled) => {
+    const epoch = resetEpoch;
     try {
       const plugins = await setPluginEnabled(id, enabled);
-      set({ plugins });
+      if (epoch !== resetEpoch) return;
+      set({
+        plugins: withPlugins(registrySnapshot(get()), plugins).plugins,
+      });
     } catch (err) {
+      if (epoch !== resetEpoch) return;
       console.error("[plugins] set_plugin_enabled error:", err);
       set({ error: "Failed to toggle plugin." });
     }
@@ -114,61 +157,46 @@ export const usePluginsStore = create<PluginsStore>()((set) => ({
   },
 
   setStatusBarItem: (item) => {
-    set((state) => ({
-      statusBarItems: {
-        ...state.statusBarItems,
-        [item.pluginId]: item,
-      },
-    }));
-  },
-
-  removeStatusBarItem: (pluginId) => {
-    set((state) => {
-      if (!state.statusBarItems[pluginId]) return state;
-      const copy = { ...state.statusBarItems };
-      delete copy[pluginId];
-      return { statusBarItems: copy };
+    set({
+      statusBarItems: withStatusBarItem(registrySnapshot(get()), item)
+        .statusBarItems,
     });
   },
 
+  removeStatusBarItem: (pluginId) => {
+    const current = registrySnapshot(get());
+    const next = withoutStatusBarItem(current, pluginId);
+    if (next === current) return;
+    set({ statusBarItems: next.statusBarItems });
+  },
+
   addRibbonItem: (item) => {
-    set((state) => {
-      const exists = state.ribbonItems.some(
-        (r) => r.pluginId === item.pluginId && r.commandId === item.commandId,
-      );
-      if (exists) {
-        return {
-          ribbonItems: state.ribbonItems.map((r) =>
-            r.pluginId === item.pluginId && r.commandId === item.commandId
-              ? item
-              : r,
-          ),
-        };
-      }
-      return { ribbonItems: [...state.ribbonItems, item] };
+    set({
+      ribbonItems: withRibbonItem(registrySnapshot(get()), item).ribbonItems,
     });
   },
 
   removeRibbonItem: (pluginId, commandId) => {
-    set((state) => ({
-      ribbonItems: state.ribbonItems.filter(
-        (r) => !(r.pluginId === pluginId && r.commandId === commandId),
-      ),
-    }));
+    const current = registrySnapshot(get());
+    const next = withoutRibbonItem(current, pluginId, commandId);
+    if (next === current) return;
+    set({ ribbonItems: next.ribbonItems });
   },
 
   addEditorExtension: (registration) => {
-    set((state) => ({
-      editorExtensions: [...state.editorExtensions, registration],
-    }));
+    set({
+      editorExtensions: withEditorExtension(
+        registrySnapshot(get()),
+        registration,
+      ).editorExtensions,
+    });
   },
 
   removeEditorExtensions: (pluginId) => {
-    set((state) => ({
-      editorExtensions: state.editorExtensions.filter(
-        (e) => e.pluginId !== pluginId,
-      ),
-    }));
+    const current = registrySnapshot(get());
+    const next = withoutEditorExtensions(current, pluginId);
+    if (next === current) return;
+    set({ editorExtensions: next.editorExtensions });
   },
 
   openModal: (modal) => {
@@ -184,7 +212,9 @@ export const usePluginsStore = create<PluginsStore>()((set) => ({
   },
 
   resolvePrompt: async (promptId, value) => {
-    set({ pendingPrompt: null });
+    set((state) =>
+      state.pendingPrompt?.id === promptId ? { pendingPrompt: null } : state,
+    );
     try {
       await pluginPromptResult(promptId, value);
     } catch (err) {
@@ -193,23 +223,29 @@ export const usePluginsStore = create<PluginsStore>()((set) => ({
   },
 
   cleanupInactivePlugins: (activePluginIds) => {
-    set((state) => {
-      const filteredStatus = Object.fromEntries(
-        Object.entries(state.statusBarItems).filter(([pluginId]) =>
-          activePluginIds.has(pluginId),
-        ),
-      );
-      const filteredRibbon = state.ribbonItems.filter((r) =>
-        activePluginIds.has(r.pluginId),
-      );
-      const filteredEditorExts = state.editorExtensions.filter((e) =>
-        activePluginIds.has(e.pluginId),
-      );
-      return {
-        statusBarItems: filteredStatus,
-        ribbonItems: filteredRibbon,
-        editorExtensions: filteredEditorExts,
-      };
+    const current = registrySnapshot(get());
+    const next = withInactivePluginsRemoved(current, activePluginIds);
+    if (next === current) return;
+    set({
+      statusBarItems: next.statusBarItems,
+      ribbonItems: next.ribbonItems,
+      editorExtensions: next.editorExtensions,
+    });
+  },
+
+  reset: () => {
+    resetEpoch += 1;
+    const cleared = emptyPluginRegistry();
+    set({
+      plugins: cleared.plugins,
+      notices: [],
+      statusBarItems: cleared.statusBarItems,
+      ribbonItems: cleared.ribbonItems,
+      editorExtensions: cleared.editorExtensions,
+      activeModal: null,
+      pendingPrompt: null,
+      isLoading: false,
+      error: null,
     });
   },
 }));
