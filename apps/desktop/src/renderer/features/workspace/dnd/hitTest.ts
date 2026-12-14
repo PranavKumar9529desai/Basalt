@@ -1,36 +1,42 @@
 import type { Workspace } from "../core/Workspace";
 import { WorkspaceParent, type WorkspaceItem } from "../core/WorkspaceItem";
+import type { WorkspaceLeaf } from "../core/WorkspaceLeaf";
 import type { WorkspaceSidedock } from "../core/WorkspaceSidedock";
 import { WorkspaceTabs } from "../core/WorkspaceTabs";
+import {
+  clamp,
+  edgeWedgeSize,
+  normalizeRect,
+  num,
+  rectContains,
+  rectOf,
+  splitZoneRects,
+  spread,
+  unionRect,
+  validRect,
+  type DropDirection,
+  type DropKind,
+  type DropRect,
+  type DropSide,
+  type PointLike,
+  type RectLike,
+  type SplitZoneRects,
+} from "./hitTestGeometry";
 
-export type DropDirection = "center" | "top" | "bottom" | "left" | "right";
-export type DropSide = "main" | "left" | "right";
-export type DropKind = "tab" | "split" | "dock";
-
-export interface DropRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-export type RectLike = {
-  x?: number;
-  y?: number;
-  left?: number;
-  top?: number;
-  right?: number;
-  bottom?: number;
-  width?: number;
-  height?: number;
+export {
+  edgeWedgeSize,
+  normalizeRect,
+  rectContains,
+  rectOf,
+  splitZoneRects,
+  type DropDirection,
+  type DropKind,
+  type DropRect,
+  type DropSide,
+  type PointLike,
+  type RectLike,
+  type SplitZoneRects,
 };
-
-export interface PointLike {
-  clientX?: number;
-  clientY?: number;
-  x?: number;
-  y?: number;
-}
 
 export interface DropTarget {
   kind: DropKind;
@@ -43,102 +49,6 @@ export interface DropTarget {
   complementRect: DropRect | null;
   insertIndex: number | null;
   pill: boolean;
-}
-
-const ZERO_RECT: DropRect = { x: 0, y: 0, width: 0, height: 0 };
-
-function num(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value)
-    ? value
-    : undefined;
-}
-
-export function normalizeRect(input: RectLike | null | undefined): DropRect {
-  if (!input) return { ...ZERO_RECT };
-  const rec = input as unknown as Record<string, unknown>;
-  const left = num(rec.left) ?? num(rec.x) ?? 0;
-  const top = num(rec.top) ?? num(rec.y) ?? 0;
-  const right = num(rec.right);
-  const bottom = num(rec.bottom);
-  const width = num(rec.width) ?? (right !== undefined ? right - left : 0);
-  const height = num(rec.height) ?? (bottom !== undefined ? bottom - top : 0);
-  return {
-    x: num(rec.x) ?? left,
-    y: num(rec.y) ?? top,
-    width: Math.max(0, width),
-    height: Math.max(0, height),
-  };
-}
-
-export function rectOf(el: Element | null | undefined): DropRect {
-  if (!el || typeof el.getBoundingClientRect !== "function") {
-    return { ...ZERO_RECT };
-  }
-  try {
-    return normalizeRect(el.getBoundingClientRect() as RectLike);
-  } catch {
-    return { ...ZERO_RECT };
-  }
-}
-
-export function rectContains(rect: DropRect, x: number, y: number): boolean {
-  return (
-    rect.width > 0 &&
-    rect.height > 0 &&
-    x >= rect.x &&
-    x < rect.x + rect.width &&
-    y >= rect.y &&
-    y < rect.y + rect.height
-  );
-}
-
-function validRect(rect: DropRect): boolean {
-  return rect.width > 0 && rect.height > 0;
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.min(Math.max(value, min), Math.max(min, max));
-}
-
-/** Outer-edge wedge size for one axis: a third of the pane, 40 px floor. */
-export function edgeWedgeSize(dim: number): number {
-  if (!Number.isFinite(dim) || dim <= 0) return 0;
-  return Math.max(dim / 3, 40);
-}
-
-export interface SplitZoneRects {
-  overlayRect: DropRect;
-  complementRect: DropRect;
-}
-
-/** Wedge box on one pane edge plus the remaining rectangle beside it. */
-export function splitZoneRects(
-  rectInput: RectLike,
-  direction: Exclude<DropDirection, "center">,
-): SplitZoneRects {
-  const rect = normalizeRect(rectInput);
-  if (direction === "top" || direction === "bottom") {
-    const wedge = Math.min(edgeWedgeSize(rect.height), rect.height);
-    const overlayRect: DropRect =
-      direction === "top"
-        ? { x: rect.x, y: rect.y, width: rect.width, height: wedge }
-        : { x: rect.x, y: rect.y + rect.height - wedge, width: rect.width, height: wedge };
-    const complementRect: DropRect =
-      direction === "top"
-        ? { x: rect.x, y: rect.y + wedge, width: rect.width, height: rect.height - wedge }
-        : { x: rect.x, y: rect.y, width: rect.width, height: rect.height - wedge };
-    return { overlayRect, complementRect };
-  }
-  const wedge = Math.min(edgeWedgeSize(rect.width), rect.width);
-  const overlayRect: DropRect =
-    direction === "left"
-      ? { x: rect.x, y: rect.y, width: wedge, height: rect.height }
-      : { x: rect.x + rect.width - wedge, y: rect.y, width: wedge, height: rect.height };
-  const complementRect: DropRect =
-    direction === "left"
-      ? { x: rect.x + wedge, y: rect.y, width: rect.width - wedge, height: rect.height }
-      : { x: rect.x, y: rect.y, width: rect.width - wedge, height: rect.height };
-  return { overlayRect, complementRect };
 }
 
 export interface TabInsertPosition {
@@ -270,17 +180,6 @@ function mappedInsertIndex(entries: readonly IndexedDropRect[], filteredIndex: n
   return filteredIndex < entries.length ? entries[filteredIndex]!.leafIndex : entries[entries.length - 1]!.leafIndex + 1;
 }
 
-function unionRect(rects: readonly DropRect[]): DropRect | null {
-  if (rects.length === 0) return null;
-  const x = Math.min(...rects.map((r) => r.x));
-  const y = Math.min(...rects.map((r) => r.y));
-  return { x, y, width: Math.max(...rects.map((r) => r.x + r.width)) - x, height: Math.max(...rects.map((r) => r.y + r.height)) - y };
-}
-
-function spread(values: readonly number[]): number {
-  return values.length === 0 ? 0 : Math.max(...values) - Math.min(...values);
-}
-
 /** Normal-mode insertion: midpoints of tabs inside the header inner. */
 function normalTabTarget(tabs: WorkspaceTabs, side: DropSide, headerRect: DropRect, innerRect: DropRect, x: number): DropTarget {
   const track = validRect(innerRect) ? innerRect : headerRect;
@@ -352,13 +251,41 @@ function parsePoint(args: readonly unknown[]): { x: number; y: number } | null {
   return null;
 }
 
-export function hitTest(workspace: Workspace, clientX: number, clientY: number): DropTarget | null;
-export function hitTest(workspace: Workspace, point: PointLike): DropTarget | null;
+export interface HitTestOptions {
+  /** Dragged leaf, used to protect intra-pane tab drags and suppress self-splits on 1-tab panes. */
+  sourceLeaf?: WorkspaceLeaf | null;
+  /** Previous drop target in the active gesture, used for header-reorder hysteresis. */
+  previousTarget?: DropTarget | null;
+}
+
+/** Vertical dead-band (px) keeping an active tab-reorder locked before entering a body split. */
+export const HEADER_REORDER_HYSTERESIS_PX = 10;
+
+/** Extra downward buffer (px) below the header for same-pane tab drags (clears the view-header/breadcrumb row). */
+export const SAME_PANE_REORDER_EXIT_PX = 48;
+
+export function hitTest(
+  workspace: Workspace,
+  clientX: number,
+  clientY: number,
+  options?: HitTestOptions,
+): DropTarget | null;
+export function hitTest(
+  workspace: Workspace,
+  point: PointLike,
+  options?: HitTestOptions,
+): DropTarget | null;
 export function hitTest(
   workspace: Workspace,
   pointOrX: PointLike | number,
-  clientY?: number,
+  clientYOrOptions?: number | HitTestOptions,
+  maybeOptions?: HitTestOptions,
 ): DropTarget | null {
+  const clientY = typeof clientYOrOptions === "number" ? clientYOrOptions : undefined;
+  const options =
+    typeof clientYOrOptions === "object" && clientYOrOptions !== null
+      ? clientYOrOptions
+      : maybeOptions;
   const point = parsePoint([pointOrX, clientY]);
   if (!point || !workspace) return null;
   const { x, y } = point;
@@ -440,14 +367,37 @@ export function hitTest(
     }
     if (inHeader) {
       if (tabs.stacked) return stackedTabTarget(tabs, side, headerRect, x, y);
-      if (y - headerRect.y < headerRect.height / 3) {
-        const splitRect = validRect(containerRect) ? containerRect : bodyRect;
-        return splitTarget(tabs, side, "top", splitRect);
-      }
+      return normalTabTarget(tabs, side, headerRect, rectOf(tabs.innerEl), x);
+    }
+
+    const isSamePane =
+      options?.sourceLeaf != null && options.sourceLeaf.parent === tabs;
+    const wasHeaderReorder =
+      options?.previousTarget?.kind === "tab" &&
+      options.previousTarget.pill &&
+      options.previousTarget.tabs === tabs;
+    const downwardBuffer = isSamePane
+      ? SAME_PANE_REORDER_EXIT_PX
+      : wasHeaderReorder
+        ? HEADER_REORDER_HYSTERESIS_PX
+        : 0;
+    if (
+      downwardBuffer > 0 &&
+      !tabs.stacked &&
+      validRect(headerRect) &&
+      x >= headerRect.x &&
+      x < headerRect.x + headerRect.width &&
+      y >= headerRect.y - HEADER_REORDER_HYSTERESIS_PX &&
+      y < headerRect.y + headerRect.height + downwardBuffer
+    ) {
       return normalTabTarget(tabs, side, headerRect, rectOf(tabs.innerEl), x);
     }
 
     if (inBody) {
+      const isSingleTabSelf =
+        options?.sourceLeaf != null &&
+        options.sourceLeaf.parent === tabs &&
+        tabs.leaves.length <= 1;
       const wedgeX = edgeWedgeSize(bodyRect.width);
       const wedgeY = edgeWedgeSize(bodyRect.height);
       const candidates: {
@@ -468,10 +418,12 @@ export function hitTest(
           inWedge: bodyRect.x + bodyRect.width - x < wedgeX,
         },
       ];
-      const allowed = candidates
-        .filter((c) => c.inWedge)
-        .filter((c) => side === "main" || c.direction === "top" || c.direction === "bottom")
-        .sort((a, b) => a.dist - b.dist);
+      const allowed = isSingleTabSelf
+        ? []
+        : candidates
+            .filter((c) => c.inWedge)
+            .filter((c) => side === "main" || c.direction === "top" || c.direction === "bottom")
+            .sort((a, b) => a.dist - b.dist);
       const chosen = allowed[0];
       if (chosen) {
         const splitRect = validRect(containerRect) ? containerRect : bodyRect;

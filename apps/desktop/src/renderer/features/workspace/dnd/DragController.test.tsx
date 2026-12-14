@@ -476,6 +476,34 @@ describe("DragController pointer behaviour", () => {
     expect(stats.unmounts.get("leaf-b") ?? 0).toBe(0);
   });
 
+  it("keeps horizontal tab reordering locked across the top header and hysteresis band before splitting", async () => {
+    const { workspace } = await makeHarness();
+    const paneA = tabsById("pane-main-a");
+    expect(paneA.leaves.map((item) => item.id)).toEqual(["leaf-a", "leaf-b"]);
+
+    beginDrag("leaf-a", 340, 4);
+    moveTo(520, 4);
+    expect(overlayEl()?.dataset.dropKind).toBe("tab");
+    expect(document.querySelector(".workspace-fake-target-overlay")).toBeNull();
+
+    // Drifting downward across the view-header/breadcrumb band stays in tab-reorder mode.
+    moveTo(520, 68);
+    expect(overlayEl()?.dataset.dropKind).toBe("tab");
+    expect(document.querySelector(".workspace-fake-target-overlay")).toBeNull();
+
+    upAt(520, 68);
+    expect(paneA.leaves.map((item) => item.id)).toEqual(["leaf-b", "leaf-a"]);
+    expect(workspace.rootSplit.children.length).toBe(2);
+
+    // Dragging clearly into the pane body past the buffer triggers a top split.
+    beginDrag("leaf-b", 340, 18);
+    moveTo(520, 96);
+    expect(overlayEl()?.dataset.dropKind).toBe("split");
+    expect(overlayEl()?.dataset.dropDirection).toBe("top");
+    upAt(520, 96);
+    expect(workspace.rootSplit.children.length).toBeGreaterThanOrEqual(2);
+  });
+
   it("drags a stacked spine tabHeaderEl into another pane", async () => {
     const { stats } = await makeHarness();
     const paneA = tabsById("pane-main-a");

@@ -218,7 +218,10 @@ export class DragController {
     }
     if (!this.dragging || !this.pointerMatches(event)) return;
     event.preventDefault?.();
-    this.target = hitTest(this.workspace, event.clientX, event.clientY);
+    this.target = hitTest(this.workspace, event.clientX, event.clientY, {
+      sourceLeaf: this.dragging.leaf,
+      previousTarget: this.target,
+    });
     this.overlay.setTarget(this.target);
   }
 
@@ -232,7 +235,10 @@ export class DragController {
     if (!this.dragging || !this.pointerMatches(event)) return;
     const leaf = this.dragging.leaf;
     const target =
-      hitTest(this.workspace, event.clientX, event.clientY) ?? this.target;
+      hitTest(this.workspace, event.clientX, event.clientY, {
+        sourceLeaf: leaf,
+        previousTarget: this.target,
+      }) ?? this.target;
     this.endGesture();
     this.overlay.clear();
     this.dragging = null;
