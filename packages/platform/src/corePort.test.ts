@@ -181,7 +181,7 @@ describe("coreBulk", () => {
     expect(readySignals).toHaveLength(1);
   });
 
-  it("settles a port waiter with a typed restart when the port is replaced", async () => {
+  it("serves a request queued after close on the replacement port", async () => {
     const win = new FakeWindow();
     const first = echoPort();
     win.queuePort(first as unknown as MessagePort);
@@ -190,13 +190,44 @@ describe("coreBulk", () => {
     // Dynamic import is the point: each case needs a fresh module instance
     // because the port connection is module-scoped state.
     const { coreBulk } = await import("./corePort");
+    const generation = await import("./generation");
     await coreBulk("get_vault_tree", 0);
     first.close();
 
-    const waiting = coreBulk("get_graph", 0);
-    win.deliver(echoPort() as unknown as MessagePort);
+    // Queued between the close and the respawn: no port is active, so this
+    // caller waits for the replacement instead of failing on the dead one.
+    const queued = coreBulk("get_graph", 0);
+    const replacement = echoPort();
+    win.deliver(replacement as unknown as MessagePort);
 
-    await expect(waiting).rejects.toMatchObject({ code: "core_restarted" });
+    await expect(queued).resolves.toEqual(new Uint8Array([1, 2, 3, 4]));
+    expect(replacement.sent).toHaveLength(1);
+    expect(decodeFrame(replacement.sent[0]).generation).toBe(1);
+    expect(generation.snapshotGeneration()).toBe(1);
+  });
+
+  it("preserves stale-generation rejection when a vault switch occurs while waiting for respawn", async () => {
+    const win = new FakeWindow();
+    const first = echoPort();
+    win.queuePort(first as unknown as MessagePort);
+    vi.stubGlobal("window", win);
+
+    const { coreBulk } = await import("./corePort");
+    const generation = await import("./generation");
+    await coreBulk("get_vault_tree", 0);
+    first.close();
+
+    const queued = coreBulk("get_graph", 0);
+    // Simulate a vault switch advancing the generation before the port respawns.
+    generation.advanceGeneration();
+    const replacement = echoPort();
+    win.deliver(replacement as unknown as MessagePort);
+
+    await expect(queued).rejects.toMatchObject({
+      code: "stale_generation",
+      expected: 2,
+      received: 1,
+    });
   });
 
   it("rejects a response delivered after the generation advances", async () => {

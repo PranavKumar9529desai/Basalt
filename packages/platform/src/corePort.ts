@@ -9,9 +9,10 @@
  *
  * Every request carries the generation active at dispatch time. A response
  * stamped with the superseded generation is rejected before its bytes return.
- * A core restart settles both in-flight requests and pending port waiters, and
- * moves the generation epoch forward so bytes from the dead process cannot
- * satisfy a request made against the replacement one.
+ * A core restart rejects in-flight requests and moves the generation epoch
+ * forward so bytes from the dead process cannot satisfy a request made against
+ * the replacement one. Callers still waiting for a port attach stay queued and
+ * are served by the replacement, because their request was not dispatched yet.
  *
  * Bulk requests carry their arguments in the request frame, so a call such as
  * `get_vault_tree({ sortOrder })` delivers the order it asks for instead of
@@ -52,7 +53,6 @@ interface PendingRequest {
 
 interface PortWaiter {
   resolve: (port: MessagePort) => void;
-  reject: (error: Error) => void;
 }
 
 const PORT_MESSAGE = "basalt:core-port";
@@ -62,6 +62,7 @@ let activePort: MessagePort | null = null;
 let portWaiters: PortWaiter[] = [];
 let listening = false;
 let portEverAttached = false;
+let portRestartCount = 0;
 let nextRequestId = 1;
 const pending = new Map<number, PendingRequest>();
 
@@ -72,12 +73,6 @@ function rejectAll(error: Error): void {
     pending.delete(id);
     entry.reject(error);
   }
-}
-
-function rejectWaiters(error: Error): void {
-  const waiters = portWaiters;
-  portWaiters = [];
-  for (const waiter of waiters) waiter.reject(error);
 }
 
 function attachPort(port: MessagePort): void {
@@ -106,9 +101,11 @@ function attachPort(port: MessagePort): void {
   };
   // Electron adds a `close` event to MessagePort; the DOM lib does not type it.
   (port as MessagePort & { onclose: (() => void) | null }).onclose = () => {
-    if (activePort === port) activePort = null;
+    if (activePort !== port) return;
+    activePort = null;
     rejectAll(new CoreRestartedError());
-    rejectWaiters(new CoreRestartedError());
+    // Port waiters keep queueing: the supervisor brokers a replacement after
+    // respawn, and those callers had not dispatched their request yet.
   };
   port.start();
 }
@@ -125,19 +122,19 @@ function acceptPort(port: MessagePort): void {
   }
   if (restarting) {
     rejectAll(new CoreRestartedError());
-    rejectWaiters(new CoreRestartedError());
     // A replacement port means a fresh core process, whose generation counter
     // started over. Moving ours forward keeps every response stamped with the
     // old epoch behind the stale check instead of landing in a new session.
+    portRestartCount++;
     advanceGeneration();
   }
   activePort = port;
   attachPort(port);
-  if (!restarting) {
-    const waiters = portWaiters;
-    portWaiters = [];
-    for (const waiter of waiters) waiter.resolve(port);
-  }
+  // Waiters include callers that queued after the previous port closed; the
+  // replacement is the port their request dispatches on.
+  const waiters = portWaiters;
+  portWaiters = [];
+  for (const waiter of waiters) waiter.resolve(port);
 }
 
 function listenForPort(): void {
@@ -156,8 +153,8 @@ function getPort(): Promise<MessagePort> {
   if (typeof window === "undefined") {
     return Promise.reject(new Error("[Platform] no window: core port unavailable"));
   }
-  const { promise, resolve, reject } = Promise.withResolvers<MessagePort>();
-  portWaiters.push({ resolve, reject });
+  const { promise, resolve } = Promise.withResolvers<MessagePort>();
+  portWaiters.push({ resolve });
   window.postMessage(READY_MESSAGE, "*");
   return promise;
 }
@@ -169,11 +166,21 @@ export async function coreBulk(
   args?: Record<string, unknown>,
 ): Promise<Uint8Array> {
   const dispatchMs = hasIpcTimingListener() ? performance.now() : 0;
-  const port = await getPort();
+  const startRestarts = portRestartCount;
+  let port = await getPort();
+  // A port can close between the await and the dispatch; another iteration
+  // then waits for the replacement instead of posting into a dead channel.
+  while (activePort !== port) port = await getPort();
+  // Advance the stamped generation only by the core restarts that occurred
+  // while this caller waited for a port; external vault-switch advances still
+  // fail the stale check.
+  const dispatchGeneration = generation + (portRestartCount - startRestarts);
   const requestId = nextRequestId++;
   const { promise, resolve, reject } = Promise.withResolvers<Uint8Array>();
   pending.set(requestId, { resolve, reject });
-  port.postMessage(encodeCommandRequest(requestId, command, generation, args));
+  port.postMessage(
+    encodeCommandRequest(requestId, command, dispatchGeneration, args),
+  );
   const payload = await promise;
   if (dispatchMs > 0) emitIpcTiming(command, dispatchMs);
   return payload;

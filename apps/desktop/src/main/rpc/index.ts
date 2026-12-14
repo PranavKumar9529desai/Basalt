@@ -19,12 +19,4 @@ export function setupRpcRouter(getMainWindow: () => BrowserWindow | null): void 
       return coreHost.call(cmd, args ?? {});
     },
   );
-
-  // Boot seed only. The inline bootstrap in index.html runs before the app
-  // bundle (and therefore the core port handshake) exists.
-  ipcMain.handle(
-    'basalt:rpc_binary',
-    async (_event: IpcMainInvokeEvent, { cmd, args }: { cmd: string; args?: unknown }) =>
-      coreHost.callBinary(cmd, args ?? {}),
-  );
 }
