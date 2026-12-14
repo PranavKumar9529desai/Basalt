@@ -1,9 +1,17 @@
-import { act, render } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { act, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ZoomIndicatorPill } from "../components/ZoomIndicatorPill";
 import { AppearanceEffects } from "./appearance-effects";
+import { attachEditorWheelZoom } from "./editorWheelZoom";
 import { useSettingsStore } from "./settings-data";
+import { resetZoomIndicatorForTest, showZoomIndicator } from "./zoomIndicatorStore";
 
-const FONT_KEYS = ["--sat-font-sans", "--sat-font-prose", "--sat-font-mono"];
+const FONT_KEYS = [
+  "--sat-font-sans",
+  "--sat-font-prose",
+  "--sat-font-mono",
+  "--sat-editor-font-size",
+];
 const originalValues = useSettingsStore.getState().values;
 
 function setFontValues(values: Record<string, string>) {
@@ -50,5 +58,123 @@ describe("AppearanceEffects font roles", () => {
     expect(style.getPropertyValue("--sat-font-mono")).toBe("Mono Family");
 
     unmount();
+  });
+});
+
+describe("AppearanceEffects zoom and editor font size", () => {
+  beforeEach(() => {
+    resetZoomIndicatorForTest();
+  });
+
+  afterEach(() => {
+    useSettingsStore.setState({ values: originalValues });
+    for (const property of FONT_KEYS) {
+      document.documentElement.style.removeProperty(property);
+    }
+    delete (window as { basalt?: unknown }).basalt;
+    resetZoomIndicatorForTest();
+    vi.useRealTimers();
+  });
+
+  it("calls window.basalt.setZoomFactor and updates --sat-editor-font-size", () => {
+    const setZoomFactor = vi.fn();
+    (window as { basalt?: { setZoomFactor: (f: number) => void } }).basalt = {
+      setZoomFactor,
+    };
+
+    const { unmount } = render(<AppearanceEffects />);
+    expect(setZoomFactor).toHaveBeenCalledWith(1);
+    expect(
+      document.documentElement.style.getPropertyValue("--sat-editor-font-size"),
+    ).toBe("16px");
+
+    act(() => {
+      useSettingsStore.setState((state) => ({
+        values: { ...state.values, zoomLevel: 120, editorFontSize: 20 },
+      }));
+    });
+    expect(setZoomFactor).toHaveBeenLastCalledWith(1.2);
+    expect(
+      document.documentElement.style.getPropertyValue("--sat-editor-font-size"),
+    ).toBe("20px");
+
+    unmount();
+  });
+
+  it("adjusts editorFontSize only on Ctrl+Wheel inside .cm-editor", () => {
+    const host = document.createElement("div");
+    const editor = document.createElement("div");
+    editor.className = "cm-editor";
+    const outside = document.createElement("div");
+    host.append(editor, outside);
+    document.body.appendChild(host);
+
+    const detach = attachEditorWheelZoom(window);
+
+    // Outside .cm-editor: ignored, does not preventDefault or change setting
+    const outsideEvent = new WheelEvent("wheel", {
+      deltaY: -100,
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    outside.dispatchEvent(outsideEvent);
+    expect(outsideEvent.defaultPrevented).toBe(false);
+    expect(useSettingsStore.getState().values.editorFontSize).toBe(16);
+
+    // Inside .cm-editor without Ctrl/Meta: ignored
+    const plainWheel = new WheelEvent("wheel", {
+      deltaY: -100,
+      bubbles: true,
+      cancelable: true,
+    });
+    editor.dispatchEvent(plainWheel);
+    expect(plainWheel.defaultPrevented).toBe(false);
+    expect(useSettingsStore.getState().values.editorFontSize).toBe(16);
+
+    // Inside .cm-editor with Ctrl + wheel up: zooms in by 1px
+    const zoomInEvent = new WheelEvent("wheel", {
+      deltaY: -100,
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    editor.dispatchEvent(zoomInEvent);
+    expect(zoomInEvent.defaultPrevented).toBe(true);
+    expect(useSettingsStore.getState().values.editorFontSize).toBe(17);
+
+    // Inside .cm-editor with Ctrl + wheel down: zooms out by 1px
+    const zoomOutEvent = new WheelEvent("wheel", {
+      deltaY: 100,
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    editor.dispatchEvent(zoomOutEvent);
+    expect(zoomOutEvent.defaultPrevented).toBe(true);
+    expect(useSettingsStore.getState().values.editorFontSize).toBe(16);
+
+    detach();
+    host.remove();
+  });
+
+  it("shows ZoomIndicatorPill and auto-hides after 1200ms", () => {
+    vi.useFakeTimers();
+    render(<ZoomIndicatorPill />);
+    expect(screen.queryByTestId("zoom-indicator-pill")).toBeNull();
+
+    act(() => showZoomIndicator("120%"));
+    expect(screen.getByTestId("zoom-indicator-pill").textContent).toBe("120%");
+
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.getByTestId("zoom-indicator-pill")).toBeTruthy();
+
+    // Consecutive step resets timer
+    act(() => showZoomIndicator("130%"));
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.getByTestId("zoom-indicator-pill").textContent).toBe("130%");
+
+    act(() => vi.advanceTimersByTime(250));
+    expect(screen.queryByTestId("zoom-indicator-pill")).toBeNull();
   });
 });

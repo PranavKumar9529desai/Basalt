@@ -238,6 +238,9 @@ export const COMMAND_IDS = [
   "dock:open-assets",
   "dock:open-calendar",
   "dock:open-editor-lens",
+  "view:zoom-in",
+  "view:zoom-out",
+  "view:zoom-reset",
 ] as const;
 
 export type CommandId = (typeof COMMAND_IDS)[number];

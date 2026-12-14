@@ -1384,5 +1384,23 @@
     "name": "Open EditorLens view",
     "category": "Dock",
     "icon": "gauge"
+  },
+  {
+    "id": "view:zoom-in",
+    "name": "Zoom in",
+    "category": "View",
+    "icon": "zoom-in"
+  },
+  {
+    "id": "view:zoom-out",
+    "name": "Zoom out",
+    "category": "View",
+    "icon": "zoom-out"
+  },
+  {
+    "id": "view:zoom-reset",
+    "name": "Reset zoom",
+    "category": "View",
+    "icon": "rotate-ccw"
   }
 ]

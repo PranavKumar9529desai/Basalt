@@ -32,6 +32,7 @@ import { templateCommandDeclarations } from "../../features/templates";
 import { exportCommandDeclarations } from "../../features/export";
 import { devBenchmarkCommandDeclarations } from "./devBenchmarks";
 import { devLensCommandDeclarations } from "./devLens";
+import { viewZoomCommandDeclarations } from "./viewZoomCommands";
 
 export function firstPartyCommandDeclarations(): CommandDeclaration[] {
   const declarations: CommandDeclaration[] = [
@@ -59,6 +60,7 @@ export function firstPartyCommandDeclarations(): CommandDeclaration[] {
     ...exportCommandDeclarations(),
     ...taskCommandDeclarations(),
     ...templateCommandDeclarations(),
+    ...viewZoomCommandDeclarations(),
   ];
   if (import.meta.env.DEV || __VITE_BENCH__) {
     declarations.push(

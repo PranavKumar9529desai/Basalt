@@ -482,6 +482,15 @@ export const spellcheck = {
   },
 };
 
+export const appZoom = {
+  setFactor(factor: number): void {
+    window.basalt?.setZoomFactor?.(factor);
+  },
+  getFactor(): number {
+    return window.basalt?.getZoomFactor?.() ?? 1;
+  },
+};
+
 export type { PluginCommandInfo } from "./generated/types/PluginCommandInfo";
 export type { PluginInfo } from "./generated/types/PluginInfo";
 export type { PluginLeafInfo } from "./generated/types/PluginLeafInfo";

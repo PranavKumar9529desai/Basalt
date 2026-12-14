@@ -135,6 +135,16 @@ export const APPEARANCE_SPECS: SettingItemSpec[] = [
     keywords: ["font", "size", "zoom"],
   },
   {
+    key: "editorFontSize",
+    name: "Editor font size",
+    description: "Font size in px for the note editor (also Ctrl+Wheel).",
+    type: "slider",
+    min: 10,
+    max: 36,
+    step: 1,
+    keywords: ["editor", "font", "size", "zoom"],
+  },
+  {
     key: "gpuPreference",
     name: "Graphics acceleration",
     description:
@@ -158,8 +168,8 @@ export const APPEARANCE_SPECS: SettingItemSpec[] = [
     name: "Zoom level",
     description: "Adjust the scale of the entire interface.",
     type: "slider",
-    min: 80,
-    max: 150,
+    min: 50,
+    max: 200,
     step: 5,
     keywords: ["zoom", "scale", "size"],
   },

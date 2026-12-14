@@ -28,6 +28,10 @@ const bridge = {
   platform: process.platform,
   isWordMisspelled: (word: string): boolean => Boolean(word && webFrame.isWordMisspelled(word)),
   getWordSuggestions: (word: string): string[] => (word ? webFrame.getWordSuggestions(word) : []),
+  setZoomFactor: (factor: number): void => {
+    webFrame.setZoomFactor(factor);
+  },
+  getZoomFactor: (): number => webFrame.getZoomFactor(),
 };
 
 contextBridge.exposeInMainWorld('basalt', bridge);

@@ -145,6 +145,8 @@ const DEFAULTS = {
   monospaceFontFamily: "" as string,
   /** Base interface font size in px (Appearance). */
   fontSize: 14 as number,
+  /** Editor prose font size in px (Appearance / Ctrl+Wheel). */
+  editorFontSize: 16 as number,
   /** Interface zoom percentage (Appearance). */
   zoomLevel: 100 as number,
   /** Default view mode for new tabs (Editor). */

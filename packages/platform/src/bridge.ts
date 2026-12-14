@@ -27,6 +27,8 @@ declare global {
       platform?: string;
       isWordMisspelled?: (word: string) => boolean;
       getWordSuggestions?: (word: string) => string[];
+      setZoomFactor?: (factor: number) => void;
+      getZoomFactor?: () => number;
     };
   }
 }
