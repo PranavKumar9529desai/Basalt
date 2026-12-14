@@ -22,6 +22,7 @@ function legacyLeafWrapper(
   Component: ComponentType<ViewProps>,
 ): ComponentType<LegacyLeafProps> {
   return function LegacyLeaf({ leaf, app, stateKey }: LegacyLeafProps) {
+    "use no memo";
     const paneId = paneIdOfLeaf(leaf);
     // The pane-body contract the legacy shell gave every view: a flex column
     // filling the leaf, so fragment-rooted views (the editor) size correctly.

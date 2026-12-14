@@ -300,7 +300,7 @@ export class Workspace {
         if (this.isNavigationView(initial.viewType)) this.mostRecentNavigationLeaf = initial;
       }
       this.mountedSignature = "";
-      this.mountedLeafIds = "";
+      this.mountedLeafIds = "\0";
       this.syncLeafSubscriptions();
       this.markLayoutReady();
     } finally {

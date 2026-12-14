@@ -378,11 +378,15 @@
   min-width: 0;
   height: calc(100% + 1px);
   margin-bottom: -1px;
-  padding-inline: var(--sat-tab-curve);
-  margin-inline: calc(var(--sat-tab-curve) * -1);
-  overflow: clip;
-  overflow-clip-margin: calc(var(--sat-tab-curve) * 2);
+  padding-inline: var(--sat-tab-curve) 0;
+  margin-inline: calc(var(--sat-tab-curve) * -1) 0;
+  overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
+}
+
+.workspace-tab-header:last-child {
+  margin-inline-end: var(--sat-tab-curve);
 }
 
 .workspace-tabs.mod-top
@@ -391,6 +395,7 @@
   -webkit-app-region: drag;
 }
 
+.workspace-tab-header-new-tab[hidden],
 .workspace-tab-overflow-button[hidden] {
   display: none;
 }

@@ -1,7 +1,11 @@
 import { glyphSvg } from "@workspace/ui/components/icons";
 import { DisposableStore } from "@workspace/utils";
 import { createDomElement } from "./WorkspaceItem";
-import { WorkspaceLeaf, renderTabGlyphSvg, type TabGlyphName } from "./WorkspaceLeaf";
+import {
+  renderTabGlyphSvg,
+  type TabGlyphName,
+  type WorkspaceLeaf,
+} from "./WorkspaceLeaf";
 import type { WorkspaceTabs } from "./WorkspaceTabs";
 
 /** Resolve the leaf a tab-strip event targets (null for close buttons). */
@@ -240,7 +244,8 @@ export function updateTabOverflowBadge(
   }
   badgeEl.textContent = hiddenCount > 0 ? String(hiddenCount) : "";
   badgeEl.hidden = hiddenCount === 0;
-  overflowButtonEl.hidden = inSidedock ? hiddenCount === 0 : false;
+  overflowButtonEl.hidden =
+    tabEls.length === 0 || (inSidedock && hiddenCount === 0);
 }
 
 export function positionMenuUnderButton(

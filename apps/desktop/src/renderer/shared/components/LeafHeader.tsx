@@ -72,6 +72,7 @@ export function LeafHeader({
   renameNote,
   onRevealFolder,
 }: LeafHeaderProps) {
+  "use no memo";
   const [menuOpen, setMenuOpen] = useState(false);
   const [backMenuOpen, setBackMenuOpen] = useState(false);
   const [forwardMenuOpen, setForwardMenuOpen] = useState(false);

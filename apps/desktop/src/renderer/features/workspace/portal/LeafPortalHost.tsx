@@ -118,7 +118,12 @@ const LeafPortalContent = memo(
     const content = renderLeaf ? (
       renderLeaf(leaf)
     ) : (
-      <LeafViewFromRegistry app={app} leaf={leaf} contentKey={contentKey} />
+      <LeafViewFromRegistry
+        app={app}
+        leaf={leaf}
+        contentKey={contentKey}
+        viewType={leaf.viewType}
+      />
     );
     return (
       <Suspense
@@ -143,7 +148,8 @@ function LeafViewFromRegistry({
   app,
   leaf,
   contentKey,
-}: LeafViewProps & { contentKey: string }) {
+}: LeafViewProps & { contentKey: string; viewType: string }) {
+  "use no memo";
   const Component = resolveLeafComponent(app, leaf);
   if (!Component) {
     return (

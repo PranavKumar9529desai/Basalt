@@ -461,7 +461,9 @@ export abstract class WorkspaceParent
     const explicitSum = valid.reduce<number>((sum, v) => sum + (v ?? 0), 0);
     const nullCount = valid.filter((v) => v === null).length;
     if (nullCount === 0) {
-      return valid.map((v) => v ?? 0);
+      return explicitSum > 0
+        ? valid.map((v) => ((v ?? 0) / explicitSum) * 100)
+        : valid.map(() => (valid.length > 0 ? 100 / valid.length : 0));
     }
     if (explicitSum >= 100 && valid.length > 0) {
       const explicitCount = valid.length - nullCount;

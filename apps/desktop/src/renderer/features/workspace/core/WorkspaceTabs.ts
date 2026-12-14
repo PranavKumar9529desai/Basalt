@@ -212,20 +212,34 @@ export class WorkspaceTabs extends WorkspaceParent {
     const hadLeaves = this.leaves.length > 0;
     const previousTab = this.currentTab;
     const at = index === undefined ? this.leaves.length : Math.min(Math.max(0, index), this.leaves.length);
+    if (hadLeaves && at <= previousTab) {
+      this.currentTab = Math.min(this.currentTab + 1, this.leaves.length);
+    }
     super.insertChild(child, index);
-    if (hadLeaves && at <= previousTab && this.leaves.length > 1) {
-      this.currentTab = Math.min(this.currentTab + 1, this.leaves.length - 1);
+    if (this.currentTab !== previousTab) {
       this.refreshHeader(); this.refreshVisibility();
+      if (this.stacked) this.applyStackedGeometry();
     }
   }
 
   override moveChild(child: WorkspaceItem, index?: number): void {
     const held = this.leaves[this.currentTab] ?? null;
+    const from = this.children.indexOf(child);
+    const len = this.children.length;
+    if (held && from !== -1 && len > 0) {
+      const target = index === undefined || index >= len ? len - 1 : Math.max(0, index);
+      if (held === child) this.currentTab = target;
+      else {
+        const heldIdx = this.leaves.indexOf(held);
+        const shifted = heldIdx - (from < heldIdx ? 1 : 0);
+        this.currentTab = shifted + (target <= shifted ? 1 : 0);
+      }
+    }
     super.moveChild(child, index);
     const heldIndex = held ? this.leaves.indexOf(held) : -1;
     if (heldIndex !== -1) this.currentTab = heldIndex;
-    this.refreshHeader();
-    this.refreshVisibility();
+    this.refreshHeader(); this.refreshVisibility();
+    if (this.stacked) this.applyStackedGeometry();
   }
 
   override removeChild(child: WorkspaceItem, options?: { notify?: boolean }): void {

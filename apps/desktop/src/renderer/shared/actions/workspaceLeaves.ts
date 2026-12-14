@@ -62,28 +62,14 @@ export function paneIdOfLeaf(leaf: WorkspaceLeaf): string {
 }
 
 export function sidedockOfLeaf(leaf: WorkspaceLeaf): WorkspaceSidedock | null {
-  let ancestor = leaf.parent;
-  while (ancestor) {
-    if (ancestor instanceof WorkspaceSidedock) return ancestor;
-    ancestor = ancestor.parent;
-  }
-  return null;
+  const root = leaf.getRoot();
+  return root instanceof WorkspaceSidedock ? root : null;
 }
 
 export function sideOfLeaf(leaf: WorkspaceLeaf): WorkspaceLeafSide {
   const sidedock = sidedockOfLeaf(leaf);
   if (!sidedock) return "main";
   return sidedock.side === "left" ? "left" : "right";
-}
-
-/** Distinct panes (tab groups) in tree order: main, then left, then right. */
-export function allTabs(workspace: Workspace): WorkspaceTabs[] {
-  const tabs: WorkspaceTabs[] = [];
-  workspace.iterateTabs((pane) => {
-    if (pane.leaves.length > 0) tabs.push(pane);
-    return true;
-  });
-  return tabs;
 }
 
 function numberState(leaf: WorkspaceLeaf, key: string): number | undefined {

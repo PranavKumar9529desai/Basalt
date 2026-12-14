@@ -1963,7 +1963,7 @@ const noWildcardDomWalkInWorkspace = {
  *
  * Workspace tree invariants (parent links, tab ownership, split sizes) are
  * owned by `features/workspace/core`. DnD and view code call the public
- * Workspace/LeafOps API, never class internals. `removeChild` is also a common
+ * Workspace API, never class internals. `removeChild` is also a common
  * DOM method, so the call half only fires in a file that imports a workspace
  * tree class — unrelated DOM removals in React or editor code stay clean.
  */
