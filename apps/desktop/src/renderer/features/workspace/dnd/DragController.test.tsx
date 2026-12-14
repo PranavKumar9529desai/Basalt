@@ -380,10 +380,13 @@ describe("DragController pointer behaviour", () => {
       { x: 1200, y: 0, width: 252, height: 800 },
       { x: 1200, y: 0, width: 252, height: 36 },
       { x: 1200, y: 36, width: 252, height: 764 },
-      { "leaf-r": { x: 1204, y: 4, width: 80, height: 28 } },
+      {
+        "leaf-r": { x: 1204, y: 4, width: 80, height: 28 },
+        "leaf-b": { x: 1288, y: 4, width: 80, height: 28 },
+      },
     );
-    moveTo(1326, 400);
-    upAt(1326, 400);
+    moveTo(1400, 400);
+    upAt(1400, 400);
     expect(leafL.isInSidedock()).toBe(true);
     expect(leafL.containerEl.closest(".mod-right-split")).not.toBeNull();
     expect(tabsById("pane-right").leaves.map((item) => item.id)).toEqual(["leaf-r", "leaf-b", "leaf-l"]);
@@ -476,17 +479,17 @@ describe("DragController pointer behaviour", () => {
     expect(stats.unmounts.get("leaf-b") ?? 0).toBe(0);
   });
 
-  it("keeps horizontal tab reordering locked across the top header and hysteresis band before splitting", async () => {
+  it("locks tab reordering in the header band and splits from the top sliver", async () => {
     const { workspace } = await makeHarness();
     const paneA = tabsById("pane-main-a");
     expect(paneA.leaves.map((item) => item.id)).toEqual(["leaf-a", "leaf-b"]);
 
-    beginDrag("leaf-a", 340, 4);
+    beginDrag("leaf-a", 340, 18);
     moveTo(520, 4);
-    expect(overlayEl()?.dataset.dropKind).toBe("tab");
-    expect(document.querySelector(".workspace-fake-target-overlay")).toBeNull();
+    expect(overlayEl()?.dataset.dropKind).toBe("split");
+    expect(overlayEl()?.dataset.dropDirection).toBe("top");
 
-    // Drifting downward across the view-header/breadcrumb band stays in tab-reorder mode.
+    // Below the sliver the header and upper body stay in tab-reorder mode.
     moveTo(520, 68);
     expect(overlayEl()?.dataset.dropKind).toBe("tab");
     expect(document.querySelector(".workspace-fake-target-overlay")).toBeNull();
@@ -495,12 +498,12 @@ describe("DragController pointer behaviour", () => {
     expect(paneA.leaves.map((item) => item.id)).toEqual(["leaf-b", "leaf-a"]);
     expect(workspace.rootSplit.children.length).toBe(2);
 
-    // Dragging clearly into the pane body past the buffer triggers a top split.
+    // The top sliver of the pane header splits above it.
     beginDrag("leaf-b", 340, 18);
-    moveTo(520, 96);
+    moveTo(520, 4);
     expect(overlayEl()?.dataset.dropKind).toBe("split");
     expect(overlayEl()?.dataset.dropDirection).toBe("top");
-    upAt(520, 96);
+    upAt(520, 4);
     expect(workspace.rootSplit.children.length).toBeGreaterThanOrEqual(2);
   });
 

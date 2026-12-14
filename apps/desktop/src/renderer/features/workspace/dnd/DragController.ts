@@ -220,7 +220,6 @@ export class DragController {
     event.preventDefault?.();
     this.target = hitTest(this.workspace, event.clientX, event.clientY, {
       sourceLeaf: this.dragging.leaf,
-      previousTarget: this.target,
     });
     this.overlay.setTarget(this.target);
   }
@@ -237,7 +236,6 @@ export class DragController {
     const target =
       hitTest(this.workspace, event.clientX, event.clientY, {
         sourceLeaf: leaf,
-        previousTarget: this.target,
       }) ?? this.target;
     this.endGesture();
     this.overlay.clear();

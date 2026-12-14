@@ -10,6 +10,7 @@ import {
   num,
   rectContains,
   rectOf,
+  resolveDropDirection,
   splitZoneRects,
   spread,
   unionRect,
@@ -20,6 +21,7 @@ import {
   type DropSide,
   type PointLike,
   type RectLike,
+  type ResolveDropDirectionOptions,
   type SplitZoneRects,
 } from "./hitTestGeometry";
 
@@ -28,6 +30,7 @@ export {
   normalizeRect,
   rectContains,
   rectOf,
+  resolveDropDirection,
   splitZoneRects,
   type DropDirection,
   type DropKind,
@@ -35,6 +38,7 @@ export {
   type DropSide,
   type PointLike,
   type RectLike,
+  type ResolveDropDirectionOptions,
   type SplitZoneRects,
 };
 
@@ -252,17 +256,9 @@ function parsePoint(args: readonly unknown[]): { x: number; y: number } | null {
 }
 
 export interface HitTestOptions {
-  /** Dragged leaf, used to protect intra-pane tab drags and suppress self-splits on 1-tab panes. */
+  /** Dragged leaf; over its sole-tab pane every target is hidden (Obsidian parity). */
   sourceLeaf?: WorkspaceLeaf | null;
-  /** Previous drop target in the active gesture, used for header-reorder hysteresis. */
-  previousTarget?: DropTarget | null;
 }
-
-/** Vertical dead-band (px) keeping an active tab-reorder locked before entering a body split. */
-export const HEADER_REORDER_HYSTERESIS_PX = 10;
-
-/** Extra downward buffer (px) below the header for same-pane tab drags (clears the view-header/breadcrumb row). */
-export const SAME_PANE_REORDER_EXIT_PX = 48;
 
 export function hitTest(
   workspace: Workspace,
@@ -360,86 +356,36 @@ export function hitTest(
     const inHeader = validRect(headerRect) && rectContains(headerRect, x, y);
     const inBody = validRect(bodyRect) && rectContains(bodyRect, x, y);
 
+    // Stacked spines are the stacked tab strip: a drop on one inserts a tab.
     if (tabs.stacked && inBody) {
       const spines = unionRect(rectsInside(tabRectsOf(tabs), bodyRect).map((e) => e.rect));
-      // On a sticky spine the drop is a tab insertion, not an edge split.
       if (spines && rectContains(spines, x, y)) return stackedTabTarget(tabs, side, bodyRect, x, y);
     }
-    if (inHeader) {
-      if (tabs.stacked) return stackedTabTarget(tabs, side, headerRect, x, y);
-      return normalTabTarget(tabs, side, headerRect, rectOf(tabs.innerEl), x);
-    }
 
-    const isSamePane =
-      options?.sourceLeaf != null && options.sourceLeaf.parent === tabs;
-    const wasHeaderReorder =
-      options?.previousTarget?.kind === "tab" &&
-      options.previousTarget.pill &&
-      options.previousTarget.tabs === tabs;
-    const downwardBuffer = isSamePane
-      ? SAME_PANE_REORDER_EXIT_PX
-      : wasHeaderReorder
-        ? HEADER_REORDER_HYSTERESIS_PX
-        : 0;
-    if (
-      downwardBuffer > 0 &&
-      !tabs.stacked &&
-      validRect(headerRect) &&
-      x >= headerRect.x &&
-      x < headerRect.x + headerRect.width &&
-      y >= headerRect.y - HEADER_REORDER_HYSTERESIS_PX &&
-      y < headerRect.y + headerRect.height + downwardBuffer
-    ) {
-      return normalTabTarget(tabs, side, headerRect, rectOf(tabs.innerEl), x);
-    }
+    if (!validRect(containerRect) || !rectContains(containerRect, x, y)) continue;
 
-    if (inBody) {
-      const isSingleTabSelf =
-        options?.sourceLeaf != null &&
-        options.sourceLeaf.parent === tabs &&
-        tabs.leaves.length <= 1;
-      const wedgeX = edgeWedgeSize(bodyRect.width);
-      const wedgeY = edgeWedgeSize(bodyRect.height);
-      const candidates: {
-        direction: Exclude<DropDirection, "center">;
-        dist: number;
-        inWedge: boolean;
-      }[] = [
-        { direction: "top", dist: y - bodyRect.y, inWedge: y - bodyRect.y < wedgeY },
-        {
-          direction: "bottom",
-          dist: bodyRect.y + bodyRect.height - y,
-          inWedge: bodyRect.y + bodyRect.height - y < wedgeY,
-        },
-        { direction: "left", dist: x - bodyRect.x, inWedge: x - bodyRect.x < wedgeX },
-        {
-          direction: "right",
-          dist: bodyRect.x + bodyRect.width - x,
-          inWedge: bodyRect.x + bodyRect.width - x < wedgeX,
-        },
-      ];
-      const allowed = isSingleTabSelf
-        ? []
-        : candidates
-            .filter((c) => c.inWedge)
-            .filter((c) => side === "main" || c.direction === "top" || c.direction === "bottom")
-            .sort((a, b) => a.dist - b.dist);
-      const chosen = allowed[0];
-      if (chosen) {
-        const splitRect = validRect(containerRect) ? containerRect : bodyRect;
-        return splitTarget(tabs, side, chosen.direction, splitRect);
-      }
-      return makeTarget({
-        kind: "tab",
-        direction: "center",
-        side,
-        tabs,
-        overlayRect: bodyRect,
-        complementRect: null,
-        insertIndex: tabs.leaves.length,
-        pill: false,
-      });
+    const isSingleTabSelf =
+      options?.sourceLeaf != null &&
+      options.sourceLeaf.parent === tabs &&
+      tabs.leaves.length <= 1;
+    if (isSingleTabSelf) continue;
+
+    const direction = resolveDropDirection(containerRect, x, y, {
+      tabs: true,
+      stacked: tabs.stacked,
+      inHeader,
+      headerHeight: validRect(headerRect) ? headerRect.height : 0,
+      excluded: side === "main" ? undefined : ["left", "right"],
+    });
+    if (direction !== "center") {
+      return splitTarget(tabs, side, direction, containerRect);
     }
+    if (tabs.stacked) {
+      const track = inBody || !validRect(headerRect) ? bodyRect : headerRect;
+      return stackedTabTarget(tabs, side, track, x, y);
+    }
+    const effectiveHeaderRect = validRect(headerRect) ? headerRect : containerRect;
+    return normalTabTarget(tabs, side, effectiveHeaderRect, rectOf(tabs.innerEl), x);
   }
 
   return null;

@@ -123,6 +123,61 @@ export function splitZoneRects(
   return { overlayRect, complementRect };
 }
 
+export interface ResolveDropDirectionOptions {
+  readonly excluded?: readonly Exclude<DropDirection, "center">[];
+  /** Tabs target: the header locks the winner and its top third splits above. */
+  readonly tabs?: boolean;
+  readonly stacked?: boolean;
+  readonly inHeader?: boolean;
+  readonly headerHeight?: number;
+}
+
+/**
+ * Obsidian drop-direction resolution over one container rect: the edge
+ * with the smallest normalised distance wins when it is under a third
+ * of the pane, otherwise the drop is a centre (tab) drop. For tabs
+ * targets the header locks the winner at 0, except the header's top
+ * third which resolves to a top split; stacked targets bar the side
+ * edges off-header and reset the bar after that top branch.
+ */
+export function resolveDropDirection(
+  rectInput: RectLike,
+  x: number,
+  y: number,
+  options: ResolveDropDirectionOptions = {},
+): DropDirection {
+  const rect = normalizeRect(rectInput);
+  if (!validRect(rect)) return "center";
+  const excluded = new Set<Exclude<DropDirection, "center">>(options.excluded ?? []);
+  if (options.tabs && options.stacked && !options.inHeader) {
+    excluded.add("left");
+    excluded.add("right");
+  }
+  let best = 1;
+  let direction: DropDirection = "center";
+  const consider = (edge: Exclude<DropDirection, "center">, fraction: number): void => {
+    if (fraction < 0.33 && fraction < best && !excluded.has(edge)) {
+      best = fraction;
+      direction = edge;
+    }
+  };
+  const top = Math.abs(y - rect.y) / rect.height;
+  if (top < 0.33 && top < best && !excluded.has("top")) {
+    best = top;
+    if (options.tabs) {
+      if (!options.stacked && options.inHeader) best = 0;
+      if (y - rect.y <= (options.headerHeight ?? 0) / 3) direction = "top";
+      else if (options.stacked) best = 1;
+    } else {
+      direction = "top";
+    }
+  }
+  consider("left", Math.abs(x - rect.x) / rect.width);
+  consider("right", Math.abs(x - (rect.x + rect.width)) / rect.width);
+  consider("bottom", Math.abs(y - (rect.y + rect.height)) / rect.height);
+  return direction;
+}
+
 export function unionRect(rects: readonly DropRect[]): DropRect | null {
   if (rects.length === 0) return null;
   const x = Math.min(...rects.map((r) => r.x));

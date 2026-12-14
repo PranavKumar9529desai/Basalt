@@ -6,11 +6,10 @@ import { WorkspaceSidedock } from "../core/WorkspaceSidedock";
 import { WorkspaceRoot } from "../core/WorkspaceSplit";
 import { WorkspaceTabs } from "../core/WorkspaceTabs";
 import {
-  HEADER_REORDER_HYSTERESIS_PX,
-  SAME_PANE_REORDER_EXIT_PX,
   computeTabInsertIndex,
   edgeWedgeSize,
   hitTest,
+  resolveDropDirection,
   splitZoneRects,
 } from "./hitTest";
 
@@ -233,6 +232,52 @@ describe("pure geometry helpers", () => {
     expect(small.complementRect.height).toBe(50);
   });
 
+  it("resolves centre when no edge is within a strict third", () => {
+    const rect = { x: 0, y: 0, width: 300, height: 300 };
+    expect(resolveDropDirection(rect, 150, 150)).toBe("center");
+    expect(resolveDropDirection(rect, 100, 150)).toBe("center");
+    expect(resolveDropDirection(rect, 98, 150)).toBe("left");
+  });
+
+  it("picks the smallest normalised distance, not the smallest pixels", () => {
+    const rect = { x: 0, y: 0, width: 1000, height: 800 };
+    // 200px from each edge: left fraction 0.20 beats top fraction 0.25.
+    expect(
+      resolveDropDirection(rect, 200, 200, { tabs: true, inHeader: false, headerHeight: 36 }),
+    ).toBe("left");
+  });
+
+  it("lets the top fraction bar side edges in the corner", () => {
+    const rect = { x: 300, y: 0, width: 450, height: 800 };
+    // Top fraction 0.20 sets the bar; left fraction 0.25 cannot beat it.
+    expect(
+      resolveDropDirection(rect, 413, 160, { tabs: true, inHeader: false, headerHeight: 36 }),
+    ).toBe("center");
+  });
+
+  it("locks the header except its top sliver, which splits above", () => {
+    const rect = { x: 300, y: 0, width: 450, height: 800 };
+    const opts = { tabs: true, inHeader: true, headerHeight: 36 };
+    expect(resolveDropDirection(rect, 310, 20, opts)).toBe("center");
+    expect(resolveDropDirection(rect, 310, 4, opts)).toBe("top");
+  });
+
+  it("never lets excluded or stacked off-header side edges win", () => {
+    const dock = { x: 48, y: 0, width: 252, height: 800 };
+    expect(
+      resolveDropDirection(dock, 50, 400, { tabs: true, excluded: ["left", "right"] }),
+    ).toBe("center");
+    const stackedRect = { x: 300, y: 0, width: 530, height: 800 };
+    expect(
+      resolveDropDirection(stackedRect, 310, 400, {
+        tabs: true,
+        stacked: true,
+        inHeader: false,
+        headerHeight: 36,
+      }),
+    ).toBe("center");
+  });
+
   it("finds tab insertion slots by midpoint crossings", () => {
     const rects = [
       { x: 100, y: 0, width: 100, height: 20 },
@@ -255,59 +300,57 @@ describe("pure geometry helpers", () => {
 });
 
 describe("hitTest over bounding rects", () => {
-  it("keeps the full non-stacked tab header in tab-reorder mode (including the top third)", () => {
+  it("splits above the pane from the top sliver of the tab header", () => {
     const { workspace } = makeStandardFake();
-    const target = hitTest(workspace, 400, 4);
-    expect(target?.kind).toBe("tab");
-    expect(target?.direction).toBe("center");
-    expect(target?.pill).toBe(true);
-    expect(target?.tabs?.id).toBe("pane-main-a");
+    const sliver = hitTest(workspace, 400, 4);
+    expect(sliver?.kind).toBe("split");
+    expect(sliver?.direction).toBe("top");
+    expect(sliver?.tabs?.id).toBe("pane-main-a");
+    const lower = hitTest(workspace, 400, 24);
+    expect(lower?.kind).toBe("tab");
+    expect(lower?.pill).toBe(true);
   });
 
-  it("holds tab-reorder hysteresis slightly below the header before entering a top split", () => {
+  it("keeps tab insertion from the header through the upper body", () => {
     const { workspace, paneA } = makeStandardFake();
     const headerTarget = hitTest(workspace, 426, 20);
     expect(headerTarget?.kind).toBe("tab");
     expect(headerTarget?.pill).toBe(true);
 
-    const insideBuffer = hitTest(workspace, 426, 36 + HEADER_REORDER_HYSTERESIS_PX - 1, {
-      previousTarget: headerTarget,
-    });
-    expect(insideBuffer?.kind).toBe("tab");
-    expect(insideBuffer?.pill).toBe(true);
-    expect(insideBuffer?.tabs).toBe(paneA);
+    const upperBody = hitTest(workspace, 426, 45);
+    expect(upperBody?.kind).toBe("tab");
+    expect(upperBody?.pill).toBe(true);
+    expect(upperBody?.tabs).toBe(paneA);
 
-    const pastBuffer = hitTest(workspace, 426, 36 + HEADER_REORDER_HYSTERESIS_PX, {
-      previousTarget: headerTarget,
-    });
-    expect(pastBuffer?.kind).toBe("split");
-    expect(pastBuffer?.direction).toBe("top");
+    const deepBody = hitTest(workspace, 525, 400);
+    expect(deepBody?.kind).toBe("tab");
+    expect(deepBody?.direction).toBe("center");
+    expect(deepBody?.pill).toBe(true);
   });
 
-  it("keeps same-pane tab drags in reorder mode across the view-header band", () => {
+  it("keeps same-pane drags in tab mode through the view-header band and body centre", () => {
     const { workspace, paneA } = makeStandardFake();
     const leafA = paneA.leaves[0]!;
-    const stillReordering = hitTest(workspace, 426, 36 + SAME_PANE_REORDER_EXIT_PX - 1, {
-      sourceLeaf: leafA,
-    });
-    expect(stillReordering?.kind).toBe("tab");
-    expect(stillReordering?.pill).toBe(true);
-    expect(stillReordering?.tabs).toBe(paneA);
+    const band = hitTest(workspace, 525, 83, { sourceLeaf: leafA });
+    expect(band?.kind).toBe("tab");
+    expect(band?.pill).toBe(true);
+    expect(band?.tabs).toBe(paneA);
 
-    const intoBodyTopSplit = hitTest(workspace, 426, 36 + SAME_PANE_REORDER_EXIT_PX, {
-      sourceLeaf: leafA,
-    });
-    expect(intoBodyTopSplit?.kind).toBe("split");
-    expect(intoBodyTopSplit?.direction).toBe("top");
+    const bodyCentre = hitTest(workspace, 525, 400, { sourceLeaf: leafA });
+    expect(bodyCentre?.kind).toBe("tab");
+    expect(bodyCentre?.pill).toBe(true);
+    expect(bodyCentre?.tabs).toBe(paneA);
   });
 
-  it("suppresses edge self-splits when dragging the sole leaf of a pane", () => {
+  it("hides every target over the sole leaf's own pane", () => {
     const { workspace, paneB } = makeStandardFake();
     const soleLeaf = paneB.leaves[0]!;
-    const target = hitTest(workspace, 900, 40, { sourceLeaf: soleLeaf });
-    expect(target?.kind).toBe("tab");
-    expect(target?.direction).toBe("center");
-    expect(target?.tabs).toBe(paneB);
+    expect(hitTest(workspace, 900, 40, { sourceLeaf: soleLeaf })).toBeNull();
+    const other = hitTest(workspace, 900, 40);
+    expect(other?.kind).toBe("tab");
+    expect(other?.direction).toBe("center");
+    expect(other?.pill).toBe(true);
+    expect(other?.tabs).toBe(paneB);
   });
 
   it("inserts with a centred pill on the bottom two thirds of the header", () => {
@@ -334,36 +377,39 @@ describe("hitTest over bounding rects", () => {
     expect(pastTabs?.overlayRect.x).toBe(498);
   });
 
-  it("uses outer pane-body wedges and centre append", () => {
+  it("uses normalised container edges and a header pill at centre", () => {
     const { workspace } = makeStandardFake();
-    const top = hitTest(workspace, 500, 40);
-    expect(top?.direction).toBe("top");
-    expect(top?.overlayRect.y).toBe(0);
-    expect(top?.overlayRect.height).toBeCloseTo(Math.max(800 / 3, 40));
+    const sliver = hitTest(workspace, 500, 4);
+    expect(sliver?.direction).toBe("top");
+    expect(sliver?.overlayRect.y).toBe(0);
+    expect(sliver?.overlayRect.height).toBeCloseTo(Math.max(800 / 3, 40));
     expect(hitTest(workspace, 500, 790)?.direction).toBe("bottom");
     expect(hitTest(workspace, 303, 400)?.direction).toBe("left");
     expect(hitTest(workspace, 747, 400)?.direction).toBe("right");
+    const upperBody = hitTest(workspace, 500, 40);
+    expect(upperBody?.kind).toBe("tab");
+    expect(upperBody?.pill).toBe(true);
     const centre = hitTest(workspace, 900, 400);
     expect(centre?.kind).toBe("tab");
     expect(centre?.direction).toBe("center");
     expect(centre?.tabs?.id).toBe("pane-main-b");
     expect(centre?.insertIndex).toBe(1);
-    expect(centre?.pill).toBe(false);
+    expect(centre?.pill).toBe(true);
     expect(centre?.overlayRect).toEqual({
-      x: 750,
-      y: 36,
-      width: 450,
-      height: 764,
+      x: 873,
+      y: 6,
+      width: 2,
+      height: 24,
     });
   });
 
-  it("applies the 40px wedge floor on a short pane", () => {
+  it("applies the strict third threshold without a wedge floor on a short pane", () => {
     const fake = makeStandardFake();
     stubRect(fake.paneB.containerEl, { x: 750, y: 0, width: 450, height: 120 });
     stubRect(fake.paneB.bodyEl, { x: 750, y: 36, width: 450, height: 84 });
-    const target = hitTest(fake.workspace, 900, 36 + 35);
-    expect(target?.direction).toBe("top");
-    expect(target?.overlayRect.height).toBe(40);
+    const target = hitTest(fake.workspace, 900, 71);
+    expect(target?.direction).toBe("center");
+    expect(target?.pill).toBe(true);
   });
 
   it("splits the full container rect (including header) on body edge hits", () => {
@@ -376,7 +422,7 @@ describe("hitTest over bounding rects", () => {
     expect(rightSplit?.complementRect?.y).toBe(0);
     expect(rightSplit?.complementRect?.height).toBe(800);
 
-    const dockTopSplit = hitTest(workspace, 150, 45);
+    const dockTopSplit = hitTest(workspace, 150, 4);
     expect(dockTopSplit?.kind).toBe("split");
     expect(dockTopSplit?.direction).toBe("top");
     expect(dockTopSplit?.overlayRect.y).toBe(0);
@@ -392,15 +438,18 @@ describe("hitTest over bounding rects", () => {
     expect(leftEdge?.kind).toBe("tab");
     expect(leftEdge?.side).toBe("left");
     expect(hitTest(workspace, 297, 400)?.direction).toBe("center");
-    const topEdge = hitTest(workspace, 150, 40);
-    expect(topEdge?.direction).toBe("top");
-    expect(topEdge?.kind).toBe("split");
+    const upperBody = hitTest(workspace, 150, 40);
+    expect(upperBody?.direction).toBe("center");
+    expect(upperBody?.kind).toBe("tab");
+    const sliver = hitTest(workspace, 150, 4);
+    expect(sliver?.direction).toBe("top");
+    expect(sliver?.kind).toBe("split");
     expect(hitTest(workspace, 150, 790)?.direction).toBe("bottom");
     const headerCentre = hitTest(workspace, 140, 24);
     expect(headerCentre?.direction).toBe("center");
     expect(headerCentre?.insertIndex).toBe(1);
     expect(headerCentre?.overlayRect.x).toBe(131);
-    expect(hitTest(workspace, 100, 4)?.direction).toBe("center");
+    expect(hitTest(workspace, 100, 4)?.direction).toBe("top");
   });
 
   it("targets collapsed dock toggles and collapsed dock edges", () => {
@@ -507,15 +556,20 @@ describe("hitTest over bounding rects", () => {
     expect(second?.insertIndex).toBe(1);
     expect(second?.overlayRect.x).toBe(347);
 
-    // Past the spine track the pane body keeps its centre-append meaning.
+    // Past the spine track the stacked centre keeps the stacked pill axis.
     const pastSpines = hitTest(workspace, 600, 400);
     expect(pastSpines?.kind).toBe("tab");
-    expect(pastSpines?.pill).toBe(false);
+    expect(pastSpines?.pill).toBe(true);
     expect(pastSpines?.insertIndex).toBe(3);
+    expect(pastSpines?.overlayRect.x).toBe(431);
 
-    const header = hitTest(workspace, 320, 18);
+    // Stacked targets reset the top bar, so the header's left edge splits.
+    const headerLeft = hitTest(workspace, 320, 18);
+    expect(headerLeft?.kind).toBe("split");
+    expect(headerLeft?.direction).toBe("left");
+    const header = hitTest(workspace, 600, 18);
     expect(header?.kind).toBe("tab");
-    expect(header?.insertIndex).toBe(0);
-    expect(header?.overlayRect).toEqual({ x: 303, y: 6, width: 2, height: 24 });
+    expect(header?.insertIndex).toBe(3);
+    expect(header?.overlayRect).toEqual({ x: 431, y: 6, width: 2, height: 24 });
   });
 });
