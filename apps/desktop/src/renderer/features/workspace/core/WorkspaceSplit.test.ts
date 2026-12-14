@@ -145,14 +145,14 @@ describe("dimension geometry", () => {
     paneB.dimension = 50;
     split.recomputeChildrenDimensions();
     Object.defineProperty(split.containerEl, "clientHeight", {
-      value: 400,
+      value: 1000,
       configurable: true,
     });
 
     paneA.resizeHandleEl.dispatchEvent(
       new MouseEvent("pointerdown", { clientY: 100, bubbles: true }),
     );
-    window.dispatchEvent(new MouseEvent("pointermove", { clientY: 180 }));
+    window.dispatchEvent(new MouseEvent("pointermove", { clientY: 300 }));
     expect(paneA.containerEl.style.flexGrow).toBe("70");
     window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
     expect(paneA.dimension).toBeCloseTo(70);
@@ -167,7 +167,7 @@ describe("dimension geometry", () => {
     expect(paneB.containerEl.style.flexGrow).toBe("");
   });
 
-  it("clamps a drag so neither neighbour drops below the minimum share", () => {
+  it("clamps a drag so neither neighbour drops below the 200px floor", () => {
     const split = makeSplit("split", "horizontal");
     const paneA = makePane("pane-a");
     const paneB = makePane("pane-b");
@@ -185,9 +185,64 @@ describe("dimension geometry", () => {
       new MouseEvent("pointerdown", { clientX: 100, bubbles: true }),
     );
     window.dispatchEvent(new MouseEvent("pointermove", { clientX: 2000 }));
-    expect(paneA.containerEl.style.flexGrow).toBe("95");
-    expect(paneB.containerEl.style.flexGrow).toBe("5");
+    expect(paneA.containerEl.style.flexGrow).toBe("80");
+    expect(paneB.containerEl.style.flexGrow).toBe("20");
     window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+    expect(paneA.dimension).toBeCloseTo(80);
+    expect(paneB.dimension).toBeCloseTo(20);
+  });
+
+  it("keeps the 200px floor absolute inside a small (nested) split", () => {
+    const split = makeSplit("split", "horizontal");
+    const paneA = makePane("pane-a");
+    const paneB = makePane("pane-b");
+    split.insertChild(paneA);
+    split.insertChild(paneB);
+    paneA.dimension = 50;
+    paneB.dimension = 50;
+    split.recomputeChildrenDimensions();
+    Object.defineProperty(split.containerEl, "clientWidth", {
+      value: 600,
+      configurable: true,
+    });
+
+    paneA.resizeHandleEl.dispatchEvent(
+      new MouseEvent("pointerdown", { clientX: 100, bubbles: true }),
+    );
+    window.dispatchEvent(new MouseEvent("pointermove", { clientX: 2000 }));
+    expect(Number(paneB.containerEl.style.flexGrow)).toBeCloseTo(100 / 3);
+    expect(Number(paneA.containerEl.style.flexGrow)).toBeCloseTo(200 / 3);
+    window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+  });
+
+  it("cascades a drag through far siblings once the near pane floors", () => {
+    const split = makeSplit("split", "horizontal");
+    const paneA = makePane("pane-a");
+    const paneB = makePane("pane-b");
+    const paneC = makePane("pane-c");
+    split.insertChild(paneA);
+    split.insertChild(paneB);
+    split.insertChild(paneC);
+    paneA.dimension = 34;
+    paneB.dimension = 33;
+    paneC.dimension = 33;
+    split.recomputeChildrenDimensions();
+    Object.defineProperty(split.containerEl, "clientWidth", {
+      value: 1000,
+      configurable: true,
+    });
+
+    paneA.resizeHandleEl.dispatchEvent(
+      new MouseEvent("pointerdown", { clientX: 100, bubbles: true }),
+    );
+    window.dispatchEvent(new MouseEvent("pointermove", { clientX: 900 }));
+    expect(paneA.containerEl.style.flexGrow).toBe("60");
+    expect(paneB.containerEl.style.flexGrow).toBe("20");
+    expect(paneC.containerEl.style.flexGrow).toBe("20");
+    window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+    expect(paneA.dimension).toBeCloseTo(60);
+    expect(paneB.dimension).toBeCloseTo(20);
+    expect(paneC.dimension).toBeCloseTo(20);
   });
 });
 

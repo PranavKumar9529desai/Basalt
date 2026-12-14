@@ -1,4 +1,5 @@
 import { DisposableStore } from "@workspace/utils";
+import { childSharesOf, dragChildShares } from "./splitGeometry";
 import type {
   SerializedSidedock,
   SerializedWorkspaceLeaf,
@@ -115,8 +116,6 @@ export function reconcileDomChildren(
   }
 }
 
-const MIN_RESIZE_SHARE = 5;
-
 /**
  * Base of the imperative workspace tree (ADR-0139 §2.1). Pure DOM: no React
  * anywhere under `features/workspace/core`. Every item owns one `<hr>` resize
@@ -189,7 +188,7 @@ export abstract class WorkspaceItem {
     this.getRoot().layoutChangeListener?.();
   }
 
-  /** A child item's handle resizes it against its next sibling. */
+  /** A child item's handle resizes both sides of its trailing boundary. */
   protected onResizeHandlePointerDown(event: PointerEvent): void {
     const parent = this.parent;
     if (parent instanceof WorkspaceParent) parent.beginChildResize(this, event);
@@ -302,13 +301,12 @@ export abstract class WorkspaceParent
     return this.children.length;
   }
 
-  /** Resize `child` against its next sibling along this parent's axis. */
+  /** Resize `child`'s trailing boundary, cascading through both sides. */
   beginChildResize(child: WorkspaceItem, event: PointerEvent): void {
     const axis = this.resizeAxis;
     const index = this.children.indexOf(child);
     if (!axis || index === -1) return;
-    const next = this.children[index + 1];
-    if (!next) return;
+    if (!this.children[index + 1]) return;
     const horizontal = axis === "horizontal";
     const total = horizontal
       ? this.containerEl.clientWidth
@@ -321,10 +319,8 @@ export abstract class WorkspaceParent
       // Capture is an optimization; window listeners below still track.
     }
     const startPos = horizontal ? event.clientX : event.clientY;
-    const shares = this.childShares();
-    const baseFirst = shares[index] ?? 0;
-    const pairSum = baseFirst + (shares[index + 1] ?? 0);
-    let latestFirst = baseFirst;
+    const shares = childSharesOf(this.children);
+    let latestShares = [...shares];
     let frame = 0;
     let framePending = false;
 
@@ -335,8 +331,9 @@ export abstract class WorkspaceParent
     gesture.add(unregisterGesture);
     const applyFrame = () => {
       framePending = false;
-      child.containerEl.style.flexGrow = String(latestFirst);
-      next.containerEl.style.flexGrow = String(pairSum - latestFirst);
+      this.children.forEach((sibling, idx) => {
+        sibling.containerEl.style.flexGrow = String(latestShares[idx] ?? 0);
+      });
     };
     gesture.add(() => {
       if (framePending && typeof cancelAnimationFrame === "function") {
@@ -346,11 +343,7 @@ export abstract class WorkspaceParent
     gesture.addEventListener(window, "pointermove", (moveEvent) => {
       const pointer = moveEvent as PointerEvent;
       const pos = horizontal ? pointer.clientX : pointer.clientY;
-      const deltaPct = ((pos - startPos) / total) * 100;
-      latestFirst = Math.min(
-        Math.max(baseFirst + deltaPct, MIN_RESIZE_SHARE),
-        Math.max(pairSum - MIN_RESIZE_SHARE, MIN_RESIZE_SHARE),
-      );
+      latestShares = dragChildShares(shares, index, pos - startPos, total);
       if (typeof requestAnimationFrame === "function") {
         if (!framePending) {
           framePending = true;
@@ -363,8 +356,9 @@ export abstract class WorkspaceParent
     const finish = (commit: boolean) => {
       gesture.dispose();
       if (commit) {
-        child.dimension = latestFirst;
-        next.dimension = pairSum - latestFirst;
+        this.children.forEach((sibling, idx) => {
+          sibling.dimension = latestShares[idx] ?? sibling.dimension;
+        });
       }
       this.recomputeChildrenDimensions();
       if (commit) this.notifyLayoutChanged();
@@ -387,7 +381,7 @@ export abstract class WorkspaceParent
       (c, i) => i !== index && i !== index + 1 && c.dimension !== null,
     );
     if (othersExplicit) {
-      const shares = this.childShares();
+      const shares = childSharesOf(this.children);
       const half = ((shares[index] ?? 0) + (shares[index + 1] ?? 0)) / 2;
       child.dimension = half > 0 ? half : null;
       next.dimension = half > 0 ? half : null;
@@ -451,30 +445,6 @@ export abstract class WorkspaceParent
   /** Main-axis direction for child resizing; null when children have no axis. */
   protected get resizeAxis(): ResizeAxis | null {
     return null;
-  }
-
-  protected childShares(): number[] {
-    const valid = this.children.map((child) => {
-      const v = child.dimension;
-      return v !== null && Number.isFinite(v) && v > 0 ? v : null;
-    });
-    const explicitSum = valid.reduce<number>((sum, v) => sum + (v ?? 0), 0);
-    const nullCount = valid.filter((v) => v === null).length;
-    if (nullCount === 0) {
-      return explicitSum > 0
-        ? valid.map((v) => ((v ?? 0) / explicitSum) * 100)
-        : valid.map(() => (valid.length > 0 ? 100 / valid.length : 0));
-    }
-    if (explicitSum >= 100 && valid.length > 0) {
-      const explicitCount = valid.length - nullCount;
-      const targetExplicit = 100 * (explicitCount / valid.length);
-      const equalShare = (100 - targetExplicit) / nullCount;
-      return valid.map((v) =>
-        v !== null ? (v / explicitSum) * targetExplicit : equalShare,
-      );
-    }
-    const equalShare = Math.max(0, 100 - explicitSum) / nullCount;
-    return valid.map((v) => (v !== null ? v : equalShare));
   }
 
   private pruneIfDegenerate(): void {

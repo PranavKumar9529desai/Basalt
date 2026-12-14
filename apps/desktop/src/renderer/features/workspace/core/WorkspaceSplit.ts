@@ -3,6 +3,7 @@ import {
   createDomElement,
   type ResizeAxis,
 } from "./WorkspaceItem";
+import { childSharesOf } from "./splitGeometry";
 import type {
   SerializedWorkspaceNode,
   SerializedWorkspaceSplit,
@@ -23,7 +24,8 @@ export interface WorkspaceSplitOptions {
  * owns its own trailing `<hr>` sash, so inserting siblings keeps the handle
  * in place; dragging a child's handle writes `flexGrow` per frame and commits
  * once on pointer-up, and double-clicking it resets both neighbours to equal
- * flex (`dimension = null`).
+ * flex (`dimension = null`). A drag cascades through every sibling on
+ * both sides of the handle, nearest first, with a 200px floor per pane.
  */
 export class WorkspaceSplit extends WorkspaceParent {
   direction: SplitDirection;
@@ -62,7 +64,7 @@ export class WorkspaceSplit extends WorkspaceParent {
       }
       return;
     }
-    const shares = this.childShares();
+    const shares = childSharesOf(this.children);
     this.children.forEach((child, index) => {
       const share = shares[index] ?? 0;
       child.containerEl.style.flexGrow = share > 0 ? String(share) : "";
