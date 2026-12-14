@@ -58,7 +58,9 @@
     // AC1: shadcn token classes banned in ui adapters, --sat-* mandated
     "basalt/no-bridge-token-classes": "error",
     // AC2: aria-pressed banned on buttons (except ToolbarIconButton)
-    "basalt/no-aria-pressed-on-button": "error"
+    "basalt/no-aria-pressed-on-button": "error",
+    // ADR-0139: workspace core|dnd|persistence stays React-free
+    "basalt/no-react-in-workspace-core": "error"
   },
   "ignorePatterns": [
     "node_modules/**",

@@ -1807,6 +1807,316 @@ const noAriaPressedOnButton = {
   },
 };
 
+/**
+ * Rule: no-react-in-workspace-core
+ *
+ * The workspace shell (`features/workspace/core|dnd|persistence`) is imperative
+ * DOM (ADR-0139): it owns geometry, portals and gesture state and must stay
+ * React-free so a move reparents nodes instead of remounting subtrees. Value
+ * imports of React, state stores, gesture/editor libraries and UI adapters
+ * re-introduce the rendering model the shell replaces.
+ *
+ * Type-only imports are erased at build time and stay legal. Three
+ * `@workspace/ui` subpaths are pure SVG/string helpers that render no React:
+ * icons, brand marks and sash borders — the explicit exemptions below.
+ */
+const WORKSPACE_SCOPE = `${RENDERER}features/workspace/`;
+const WORKSPACE_SHELL_SCOPE =
+  /\/features\/workspace\/(?:core|dnd|persistence)\//;
+const WORKSPACE_CORE_BANNED_MODULES = [
+  /^react(?:\/|$)/,
+  /^react-dom(?:\/|$)/,
+  /^zustand(?:\/|$)/,
+  /^@dnd-kit(?:\/|$)/,
+  /^@codemirror(?:\/|$)/,
+  /^@workspace\/editor(?:\/|$)/,
+];
+const WORKSPACE_CORE_UI_ALLOWED = [
+  /^@workspace\/ui\/components\/icons(?:\/|$)/,
+  /^@workspace\/ui\/components\/brand(?:\/|$)/,
+  /^@workspace\/ui\/components\/sash(?:\/|$)/,
+];
+
+function isBannedWorkspaceCoreModule(source) {
+  if (typeof source !== "string") return false;
+  if (WORKSPACE_CORE_BANNED_MODULES.some((pattern) => pattern.test(source))) {
+    return true;
+  }
+  if (source === "@workspace/ui" || source.startsWith("@workspace/ui/")) {
+    return !WORKSPACE_CORE_UI_ALLOWED.some((pattern) => pattern.test(source));
+  }
+  return false;
+}
+
+/**
+ * Module declarations that bind no runtime value: `import type`, `export type`,
+ * `export type * from`, and specifier-level `{ type Foo }` lists. Oxlint's AST
+ * carries the flag as `importKind` on imports and `exportKind` on exports.
+ */
+function isTypeOnlyModuleDeclaration(node) {
+  if (node.importKind === "type" || node.exportKind === "type") return true;
+  const specifiers = node.specifiers ?? [];
+  if (specifiers.length === 0) return false;
+  return specifiers.every(
+    (specifier) =>
+      specifier.importKind === "type" || specifier.exportKind === "type",
+  );
+}
+
+const noReactInWorkspaceCore = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (
+      !file.includes(RENDERER) ||
+      !WORKSPACE_SHELL_SCOPE.test(file) ||
+      isTestFile(file)
+    ) {
+      return {};
+    }
+
+    const check = (node, sourceValue, declaration) => {
+      if (isTypeOnlyModuleDeclaration(declaration)) return;
+      if (!isBannedWorkspaceCoreModule(sourceValue)) return;
+      context.report({
+        node,
+        message:
+          `React/UI runtime import "${sourceValue}" in the imperative ` +
+          `workspace shell. features/workspace/{core,dnd,persistence} must ` +
+          `stay React-free (ADR-0139); leaf UI lives in portal/ and React ` +
+          `views. Allowed @workspace/ui subpaths: components/icons, ` +
+          `components/brand, components/sash. Type-only imports are exempt.`,
+      });
+    };
+
+    return {
+      ImportDeclaration(node) {
+        check(node, node.source?.value, node);
+      },
+      ExportNamedDeclaration(node) {
+        if (!node.source) return;
+        check(node, node.source.value, node);
+      },
+      ExportAllDeclaration(node) {
+        check(node, node.source?.value, node);
+      },
+    };
+  },
+};
+
+/**
+ * Rule: no-wildcard-dom-walk-in-workspace
+ *
+ * `querySelectorAll("*")` / `getElementsByTagName("*")` materialize every node
+ * in a subtree and then usually filter it with `matches()` — an O(nodes) walk
+ * on every gesture or persistence tick. The shell keeps direct child handles
+ * and a tab index instead. Wave 5 activates this rule after the remaining call
+ * sites migrate.
+ */
+function isWildcardDomSelector(node) {
+  if (!node) return false;
+  if (node.type === "Literal" && node.value === "*") return true;
+  if (node.type !== "TemplateLiteral") return false;
+  if ((node.expressions?.length ?? 0) !== 0) return false;
+  if ((node.quasis?.length ?? 0) !== 1) return false;
+  const value = node.quasis[0]?.value;
+  return (value?.cooked ?? value?.raw) === "*";
+}
+
+const noWildcardDomWalkInWorkspace = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (!file.includes(WORKSPACE_SCOPE) || isTestFile(file)) return {};
+
+    return {
+      CallExpression(node) {
+        const callee = node.callee;
+        if (callee?.type !== "MemberExpression") return;
+        const method = callee.property?.name;
+        if (
+          method !== "querySelectorAll" &&
+          method !== "getElementsByTagName"
+        ) {
+          return;
+        }
+        if (!isWildcardDomSelector(node.arguments?.[0])) return;
+        context.report({
+          node,
+          message:
+            `Wildcard DOM walk (.${method}("*")) in features/workspace. ` +
+            `Keep direct element handles or a tab index instead of scanning ` +
+            `every descendant; the shell runs on every gesture frame.`,
+        });
+      },
+    };
+  },
+};
+
+/**
+ * Rule: no-workspace-tree-mutation-outside-core
+ *
+ * Workspace tree invariants (parent links, tab ownership, split sizes) are
+ * owned by `features/workspace/core`. DnD and view code call the public
+ * Workspace/LeafOps API, never class internals. `removeChild` is also a common
+ * DOM method, so the call half only fires in a file that imports a workspace
+ * tree class — unrelated DOM removals in React or editor code stay clean.
+ */
+const WORKSPACE_TREE_IMPORTS = new Set([
+  "WorkspaceSplit",
+  "WorkspaceTabs",
+  "WorkspaceLeaf",
+  "WorkspaceParent",
+  "WorkspaceItem",
+]);
+const WORKSPACE_TREE_CONSTRUCTORS = new Set([
+  "WorkspaceSplit",
+  "WorkspaceTabs",
+  "WorkspaceLeaf",
+]);
+const WORKSPACE_TREE_MUTATORS = new Set([
+  "insertChild",
+  "removeChild",
+  "replaceChild",
+]);
+
+function memberPropertyName(member) {
+  const property = member?.property;
+  if (!property) return null;
+  if (property.type === "Identifier") return property.name;
+  if (property.type === "Literal") return String(property.value);
+  return null;
+}
+
+const noWorkspaceTreeMutationOutsideCore = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (!file.includes(RENDERER)) return {};
+    if (file.includes("/features/workspace/core/")) return {};
+    if (isTestFile(file)) return {};
+
+    const treeImports = new Set();
+
+    return {
+      ImportDeclaration(node) {
+        for (const specifier of node.specifiers ?? []) {
+          const name = specifier.imported?.name ?? specifier.local?.name;
+          if (WORKSPACE_TREE_IMPORTS.has(name)) treeImports.add(name);
+        }
+      },
+      NewExpression(node) {
+        if (node.callee?.type !== "Identifier") return;
+        if (!WORKSPACE_TREE_CONSTRUCTORS.has(node.callee.name)) return;
+        context.report({
+          node,
+          message:
+            `Constructs ${node.callee.name} outside features/workspace/core. ` +
+            `Tree nodes are built by core and the persisted workspace; call ` +
+            `the public Workspace/LeafOps API instead (ADR-0139).`,
+        });
+      },
+      CallExpression(node) {
+        if (treeImports.size === 0) return;
+        const callee = node.callee;
+        if (callee?.type !== "MemberExpression") return;
+        const property = memberPropertyName(callee);
+        if (!WORKSPACE_TREE_MUTATORS.has(property)) return;
+        context.report({
+          node,
+          message:
+            `Mutates the workspace tree (${property}) outside ` +
+            `features/workspace/core. Parent/child links are owned by core; ` +
+            `route the change through the Workspace/LeafOps API (ADR-0139).`,
+        });
+      },
+    };
+  },
+};
+
+/**
+ * Rule: no-json-stringify-in-portal-render
+ *
+ * `LeafPortalHost` renders every leaf on workspace changes; JSON.stringify in
+ * that render path serializes leaf state on each pass and is the cheapest way
+ * to regress the typing/interaction frame. Compare state by reference or
+ * memoize the derived string outside render. Wave 5 activates this rule after
+ * the remaining call sites migrate.
+ */
+const PORTAL_SCOPE = `${WORKSPACE_SCOPE}portal/`;
+
+const noJsonStringifyInPortalRender = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    if (!file.includes(PORTAL_SCOPE) || isTestFile(file)) return {};
+
+    return {
+      CallExpression(node) {
+        const callee = node.callee;
+        if (callee?.type !== "MemberExpression") return;
+        if (
+          callee.object?.type !== "Identifier" ||
+          callee.object.name !== "JSON"
+        ) {
+          return;
+        }
+        if (memberPropertyName(callee) !== "stringify") return;
+        context.report({
+          node,
+          message:
+            "JSON.stringify in the leaf portal render path. Serializing leaf " +
+            "state on every render breaks the typing frame; pass the value by " +
+            "reference or memoize the string outside render.",
+        });
+      },
+    };
+  },
+};
+
+/**
+ * Rule: no-duplicate-view-metadata
+ *
+ * View metadata has one owner: the shared view registry (`appViews` /
+ * `app.views`). A per-feature `VIEW_TYPE_GLYPHS` map or a local
+ * `NON_NAVIGATION_*` set drifts from the registry and answers icon/navigation
+ * questions differently per surface. Wave 5 activates this rule after the
+ * duplicates collapse into the registry.
+ */
+const DUPLICATE_VIEW_METADATA_NAMES = [
+  /^VIEW_TYPE_GLYPHS$/,
+  /^NON_NAVIGATION_/,
+  /^DEFAULT_NON_NAVIGATION_/,
+];
+
+const noDuplicateViewMetadata = {
+  meta: { type: "problem" },
+  create(context) {
+    const file = toPosix(context.filename);
+    const inScope =
+      file.includes(WORKSPACE_SCOPE) || file.endsWith("/app-shell/appViews.ts");
+    if (!inScope || isTestFile(file)) return {};
+
+    return {
+      VariableDeclarator(node) {
+        if (node.id?.type !== "Identifier") return;
+        const name = node.id.name;
+        if (
+          !DUPLICATE_VIEW_METADATA_NAMES.some((pattern) => pattern.test(name))
+        )
+          return;
+        context.report({
+          node,
+          message:
+            `Duplicate view metadata '${name}' in the workspace shell. View ` +
+            `type, glyph and navigation facts belong to the one view registry; ` +
+            `derive them there instead of keeping a local copy.`,
+        });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: "basalt" },
   rules: {
@@ -1836,5 +2146,11 @@ export default {
     "no-native-title-tooltip": noNativeTitleTooltip,
     "no-bridge-token-classes": noBridgeTokenClasses,
     "no-aria-pressed-on-button": noAriaPressedOnButton,
+    "no-react-in-workspace-core": noReactInWorkspaceCore,
+    "no-wildcard-dom-walk-in-workspace": noWildcardDomWalkInWorkspace,
+    "no-workspace-tree-mutation-outside-core":
+      noWorkspaceTreeMutationOutsideCore,
+    "no-json-stringify-in-portal-render": noJsonStringifyInPortalRender,
+    "no-duplicate-view-metadata": noDuplicateViewMetadata,
   },
 };
