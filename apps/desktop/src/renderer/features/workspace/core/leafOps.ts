@@ -1,10 +1,13 @@
-import { WorkspaceItem } from "./WorkspaceItem";
+import { WorkspaceItem, WorkspaceParent, withSuppressedPruning } from "./WorkspaceItem";
 import { WorkspaceLeaf } from "./WorkspaceLeaf";
-import { WorkspaceParent } from "./WorkspaceParent";
 import { WorkspaceSidedock } from "./WorkspaceSidedock";
 import { WorkspaceSplit, type SplitDirection } from "./WorkspaceSplit";
 import { WorkspaceTabs } from "./WorkspaceTabs";
-import { withScrollPreservation } from "./scrollPreservation";
+import {
+  restoreScrollOffsets,
+  snapshotScrollOffsets,
+  withScrollPreservation,
+} from "./scrollPreservation";
 import { firstTabsIn, tabsOfLeaf, walkTree } from "./treeWalk";
 import type { Workspace } from "./Workspace";
 
@@ -31,6 +34,12 @@ export interface LeafOpsContext {
 export interface LeafOps {
   getLeaf(options: GetLeafOptions): WorkspaceLeaf;
   splitLeaf(leaf: WorkspaceLeaf, direction?: SplitDirection): WorkspaceLeaf;
+  splitLeafAt(
+    targetTabs: WorkspaceTabs,
+    leaf: WorkspaceLeaf,
+    direction: SplitDirection,
+    before: boolean,
+  ): WorkspaceTabs;
   moveLeaf(
     leaf: WorkspaceLeaf,
     targetTabs: WorkspaceTabs,
@@ -157,10 +166,64 @@ export function createLeafOps(ctx: LeafOpsContext): LeafOps {
         } else {
           ensureRootTabs().insertChild(newLeaf);
         }
-        ws.normalizeLayout();
         return newLeaf;
       },
     );
+  }
+
+  function splitLeafAt(
+    targetTabs: WorkspaceTabs,
+    leaf: WorkspaceLeaf,
+    direction: SplitDirection,
+    before: boolean,
+  ): WorkspaceTabs {
+    const pane = new WorkspaceTabs({ id: ctx.createId("pane") });
+    const sourceTabs = tabsOfLeaf(leaf);
+    const scrollSnapshot = snapshotScrollOffsets(leaf.containerEl);
+    ws.withSuppressedLayoutChange(() => {
+      withSuppressedPruning(() => {
+        if (sourceTabs) sourceTabs.removeChild(leaf, { notify: false });
+        else leaf.detach();
+        pane.insertChild(leaf);
+      });
+      const parent = targetTabs.parent;
+      if (
+        parent instanceof WorkspaceSplit &&
+        !(parent instanceof WorkspaceSidedock) &&
+        parent.direction === direction
+      ) {
+        if (targetTabs.dimension !== null) {
+          const half = targetTabs.dimension / 2;
+          targetTabs.dimension = half;
+          pane.dimension = half;
+        }
+        const at = parent.children.indexOf(targetTabs);
+        parent.insertChild(pane, before ? at : at + 1);
+      } else if (parent instanceof WorkspaceParent) {
+        const inheritedDimension = targetTabs.dimension;
+        targetTabs.dimension = null;
+        const wrap = new WorkspaceSplit({
+          id: ctx.createId("split"),
+          direction,
+          dimension: inheritedDimension,
+        });
+        parent.replaceChild(targetTabs, wrap);
+        if (before) {
+          wrap.insertChild(pane, 0);
+          wrap.insertChild(targetTabs, 1);
+        } else {
+          wrap.insertChild(targetTabs, 0);
+          wrap.insertChild(pane, 1);
+        }
+      } else {
+        ws.rootSplit.insertChild(pane);
+      }
+    });
+    restoreScrollOffsets(leaf.containerEl, scrollSnapshot);
+    sourceTabs?.pruneDegenerate();
+    ws.setActiveLeaf(leaf, { focus: false });
+    ctx.handleLayoutChange();
+    return pane;
   }
 
   function syncLeafSubscriptions(): void {
@@ -225,6 +288,8 @@ export function createLeafOps(ctx: LeafOpsContext): LeafOps {
       return created;
     },
 
+    splitLeafAt,
+
     moveLeaf(
       leaf: WorkspaceLeaf,
       targetTabs: WorkspaceTabs,
@@ -232,13 +297,17 @@ export function createLeafOps(ctx: LeafOpsContext): LeafOps {
     ): WorkspaceLeaf {
       const wasActive = ws.activeLeaf === leaf;
       const sourceTabs = tabsOfLeaf(leaf);
+      if (sourceTabs === targetTabs) {
+        targetTabs.moveChild(leaf, index);
+        ctx.handleLayoutChange();
+        return leaf;
+      }
       withScrollPreservation(leaf.containerEl, () => {
         ctx.withSuppressedLayoutChange(() => {
           if (sourceTabs) sourceTabs.removeChild(leaf, { notify: false });
           else leaf.detach();
           targetTabs.insertChild(leaf, index);
         });
-        ws.normalizeLayout();
       });
       ctx.handleLayoutChange();
       ctx.bumpVersion();

@@ -1,6 +1,5 @@
-import { WorkspaceItem } from "./WorkspaceItem";
+import { WorkspaceItem, WorkspaceParent } from "./WorkspaceItem";
 import { WorkspaceLeaf } from "./WorkspaceLeaf";
-import { WorkspaceParent } from "./WorkspaceParent";
 import { WorkspaceSidedock } from "./WorkspaceSidedock";
 import { WorkspaceSplit } from "./WorkspaceSplit";
 import { WorkspaceTabs } from "./WorkspaceTabs";

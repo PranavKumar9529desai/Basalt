@@ -2,7 +2,7 @@ import { DisposableStore } from "@workspace/utils";
 import { createWorkspaceId } from "../core/WorkspaceItem";
 import type { Workspace } from "../core/Workspace";
 import type { WorkspaceLeaf } from "../core/WorkspaceLeaf";
-import { WorkspaceParent } from "../core/WorkspaceParent";
+import { WorkspaceParent } from "../core/WorkspaceItem";
 import { WorkspaceSidedock } from "../core/WorkspaceSidedock";
 import { WorkspaceSplit } from "../core/WorkspaceSplit";
 import { WorkspaceTabs } from "../core/WorkspaceTabs";
@@ -339,7 +339,6 @@ export class DragController {
       }
       this.workspace.moveLeaf(leaf, newTabs);
       this.expandSide(target.side);
-      this.workspace.normalizeLayout();
       this.workspace.setActiveLeaf(leaf, { focus: false });
     });
   }

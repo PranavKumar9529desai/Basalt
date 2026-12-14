@@ -1,16 +1,17 @@
 import { DisposableStore, RunOnceScheduler } from "@workspace/utils";
 import { createDockToggleControl, isMacPlatformAttr, type DockToggleControl } from "./dockToggle";
-import { createDomElement, createWorkspaceId } from "./WorkspaceItem";
+import {
+  WorkspaceParent,
+  createDomElement,
+  createWorkspaceId,
+} from "./WorkspaceItem";
 import { WorkspaceLeaf } from "./WorkspaceLeaf";
-import { WorkspaceParent } from "./WorkspaceParent";
 import { WorkspaceRibbon } from "./WorkspaceRibbon";
-import { WorkspaceRoot } from "./WorkspaceRoot";
 import { WorkspaceSidedock } from "./WorkspaceSidedock";
-import type { SplitDirection } from "./WorkspaceSplit";
+import { WorkspaceRoot, type SplitDirection } from "./WorkspaceSplit";
 import { WorkspaceTabs } from "./WorkspaceTabs";
 import { buildRoot, buildSidedock, defaultHydrateContext } from "./hydrateTree";
 import { createLeafOps, type GetLeafOptions, type LeafOps, type WorkspaceSide } from "./leafOps";
-import { normalizeLayoutTree } from "./normalizer";
 import { collectLeaves, disposeTree, firstTabsIn, leafFromEvent, sidedockOfLeaf, tabsOfLeaf, topRightTabsIn, walkTree } from "./treeWalk";
 import {
   WORKSPACE_SNAPSHOT_VERSION,
@@ -79,7 +80,6 @@ export class Workspace {
   private rightToggleOwner: WorkspaceTabs | null = null;
   private captionInsetOwnerEl: HTMLElement | null = null;
   private updateQueued = false;
-  private normalizeQueued = false;
   private changeVersion = 0;
   private mountedLeavesVersion = 0;
   private mountedLeafIds = "";
@@ -309,7 +309,6 @@ export class Workspace {
       leaf.detach();
       leaf.dispose();
     }
-    this.normalizeLayout();
     this.handleLayoutChange();
   }
 
@@ -328,7 +327,6 @@ export class Workspace {
   closeLeaf(leaf: WorkspaceLeaf): void {
     leaf.detach();
     leaf.dispose();
-    this.normalizeLayout();
     this.handleLayoutChange();
   }
 
@@ -344,11 +342,14 @@ export class Workspace {
     return true;
   }
 
-  normalizeLayout(): void {
-    normalizeLayoutTree(this.rootSplit);
-    normalizeLayoutTree(this.leftSplit);
-    normalizeLayoutTree(this.rightSplit);
-    this.refreshDockControls();
+  /** Move `leaf` into a new pane split from `targetTabs` along `direction`. */
+  splitLeafAt(
+    targetTabs: WorkspaceTabs,
+    leaf: WorkspaceLeaf,
+    direction: SplitDirection,
+    before: boolean,
+  ): WorkspaceTabs {
+    return this.leafOps.splitLeafAt(targetTabs, leaf, direction, before);
   }
 
   serialize(): WorkspaceSnapshotV4 {
@@ -378,7 +379,14 @@ export class Workspace {
       this.leafOps.bindTree(this.rootSplit);
       this.leafOps.bindTree(this.leftSplit);
       this.leafOps.bindTree(this.rightSplit);
-      this.normalizeLayout();
+      this.rootSplit.pruneDegenerate();
+      this.leftSplit.pruneDegenerate();
+      this.rightSplit.pruneDegenerate();
+      if (this.rootSplit.children.length === 0) {
+        this.rootSplit.insertChild(
+          new WorkspaceTabs({ id: this.createId("pane") }),
+        );
+      }
       this.activeLeaf = null;
       this.mostRecentNavigationLeaf = null;
       const initial =
@@ -437,18 +445,8 @@ export class Workspace {
     this.requestUpdateLayout();
     this.requestLayoutChangeEvents();
     this.requestSaveLayout();
-    this.requestNormalization();
     this.leafOps.notifyLeavesIfChanged();
     this.refreshDockControls();
-  }
-
-  private requestNormalization(): void {
-    if (this.normalizeQueued || this.disposed) return;
-    this.normalizeQueued = true;
-    queueMicrotask(() => {
-      this.normalizeQueued = false;
-      if (!this.disposed) this.normalizeLayout();
-    });
   }
 
   private syncActiveLeafValidity(): void {
@@ -467,9 +465,7 @@ export class Workspace {
     this.containerEl.replaceChildren(
       this.leftRibbon.containerEl,
       this.leftSplit.containerEl,
-      this.leftSplit.outerSashEl,
       this.rootSplit.containerEl,
-      this.rightSplit.outerSashEl,
       this.rightSplit.containerEl,
     );
     this.refreshDockControls();

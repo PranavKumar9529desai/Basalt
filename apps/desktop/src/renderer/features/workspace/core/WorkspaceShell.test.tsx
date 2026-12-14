@@ -1,10 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Workspace } from "./Workspace";
 import { WorkspaceLeaf } from "./WorkspaceLeaf";
-import { WorkspaceRoot } from "./WorkspaceRoot";
-import { WorkspaceSplit } from "./WorkspaceSplit";
+import { WorkspaceRoot, WorkspaceSplit } from "./WorkspaceSplit";
 import { WorkspaceTabs } from "./WorkspaceTabs";
-import { normalizeLayoutTree } from "./normalizer";
 import { firstTabsIn, tabsOfLeaf } from "./treeWalk";
 import type { WorkspaceSnapshotV4 } from "../persistence/schema";
 
@@ -357,39 +355,142 @@ describe("hydration disposal", () => {
   });
 });
 
-describe("normalizer disposal of pruned nodes", () => {
-  it("disposes empty panes and unwrapped single-child splits", () => {
+describe("synchronous pruning", () => {
+  it("disposes empty panes and splits inline when their last child leaves", () => {
     const root = new WorkspaceRoot("root-test");
-    const emptyTabs = new WorkspaceTabs({ id: "pane-empty" });
+    const split = new WorkspaceSplit({
+      id: "split-vertical",
+      direction: "vertical",
+    });
+    const tabs = new WorkspaceTabs({ id: "pane-empty" });
     const leaf = new WorkspaceLeaf({
       id: "leaf-real",
       viewType: "markdown",
       state: { path: "real.md" },
     });
-    const realTabs = new WorkspaceTabs({ id: "pane-real" });
-    realTabs.insertChild(leaf);
-    const single = new WorkspaceSplit({
-      id: "split-single",
-      direction: "vertical",
+    tabs.insertChild(leaf);
+    split.insertChild(tabs);
+    root.insertChild(split);
+    root.insertChild(new WorkspaceTabs({ id: "pane-other" }));
+
+    const tabsDispose = vi.fn(tabs.dispose.bind(tabs));
+    const splitDispose = vi.fn(split.dispose.bind(split));
+    tabs.dispose = tabsDispose;
+    split.dispose = splitDispose;
+
+    tabs.removeChild(leaf);
+
+    expect(tabsDispose).toHaveBeenCalled();
+    expect(splitDispose).toHaveBeenCalled();
+    expect(root.children).toEqual([expect.any(WorkspaceTabs)]);
+    expect(root.children).toHaveLength(1);
+  });
+
+  it("unwraps a single-child split into its parent and transfers dimension", () => {
+    const root = new WorkspaceRoot("root-test");
+    const split = new WorkspaceSplit({
+      id: "split-nested",
+      direction: "horizontal",
+      dimension: 40,
     });
-    single.insertChild(realTabs);
-    root.insertChild(emptyTabs);
-    root.insertChild(single);
+    const paneA = new WorkspaceTabs({ id: "pane-a" });
+    const paneB = new WorkspaceTabs({ id: "pane-b" });
+    const leftover = new WorkspaceTabs({ id: "pane-c" });
+    split.insertChild(paneA);
+    split.insertChild(paneB);
+    root.insertChild(split);
+    root.insertChild(leftover);
 
-    emptyTabs.dispose = vi.fn(emptyTabs.dispose.bind(emptyTabs));
-    const realDispose = single.dispose.bind(single);
-    single.dispose = vi.fn(realDispose);
+    const splitDispose = vi.fn(split.dispose.bind(split));
+    split.dispose = splitDispose;
 
-    normalizeLayoutTree(root);
+    split.removeChild(paneB);
 
-    expect(vi.mocked(emptyTabs.dispose).mock.calls.length).toBeGreaterThan(0);
-    expect(vi.mocked(single.dispose).mock.calls.length).toBeGreaterThan(0);
-    expect(root.children).toEqual([realTabs]);
+    expect(splitDispose).toHaveBeenCalled();
+    expect(root.children).toEqual([paneA, leftover]);
+    expect(paneA.parent).toBe(root);
+    expect(paneA.dimension).toBe(40);
+  });
+
+  it("keeps one owned handle per item while siblings are inserted", () => {
+    const split = new WorkspaceSplit({ id: "split-h", direction: "horizontal" });
+    const paneA = new WorkspaceTabs({ id: "pane-a" });
+    const paneB = new WorkspaceTabs({ id: "pane-b" });
+    split.insertChild(paneA);
+    const handle = paneA.resizeHandleEl;
+    split.insertChild(paneB, 0);
+
+    expect(paneA.resizeHandleEl).toBe(handle);
+    expect(handle.parentElement).toBe(paneA.containerEl);
+    expect(handle.classList.contains("workspace-leaf-resize-handle")).toBe(true);
+    expect(handle.classList.contains("tappable")).toBe(true);
+    expect(paneA.containerEl.querySelectorAll("hr")).toHaveLength(1);
+  });
+});
+
+describe("splitLeafAt", () => {
+  function twoPaneWorkspace(): Workspace {
+    return makeWorkspace({
+      version: 4,
+      main: {
+        id: "root-split",
+        type: "split",
+        direction: "horizontal",
+        children: [
+          {
+            id: "pane-a",
+            type: "tabs",
+            currentTab: 0,
+            children: [leafNode("leaf-a", "markdown", { path: "a.md" })] as never,
+          },
+          {
+            id: "pane-b",
+            type: "tabs",
+            currentTab: 0,
+            children: [leafNode("leaf-b", "markdown", { path: "b.md" })] as never,
+          },
+        ],
+      },
+      left: makeSnapshot({ active: null }).left,
+      right: makeSnapshot({ active: null }).right,
+      active: "leaf-a",
+    });
+  }
+
+  it("reuses a matching parent split, prunes the emptied source and activates the leaf", () => {
+    const ws = twoPaneWorkspace();
+    const paneA = ws.rootSplit.children[0] as WorkspaceTabs;
+    const leaf = mustLeaf(ws, "leaf-b");
+
+    const pane = ws.splitLeafAt(paneA, leaf, "horizontal", false);
+
+    expect(ws.rootSplit.children).toEqual([paneA, pane]);
+    expect(ws.rootSplit.children.map((child) => child.id)).toEqual([
+      "pane-a",
+      pane.id,
+    ]);
+    expect(pane.leaves).toEqual([leaf]);
+    expect(ws.activeLeaf).toBe(leaf);
+    expect(leaf.parent).toBe(pane);
+  });
+
+  it("wraps a target and the new pane when the axis differs", () => {
+    const ws = twoPaneWorkspace();
+    const paneA = ws.rootSplit.children[0] as WorkspaceTabs;
+    const leaf = mustLeaf(ws, "leaf-b");
+
+    const pane = ws.splitLeafAt(paneA, leaf, "vertical", true);
+
+    expect(ws.rootSplit.children).toHaveLength(1);
+    const wrap = ws.rootSplit.children[0] as WorkspaceSplit;
+    expect(wrap).toBeInstanceOf(WorkspaceSplit);
+    expect(wrap.direction).toBe("vertical");
+    expect(wrap.children).toEqual([pane, paneA]);
   });
 });
 
 describe("sash drags", () => {
-  function twoPaneWorkspace(): { ws: Workspace; sash: HTMLButtonElement } {
+  function twoPaneWorkspace(): { ws: Workspace; sash: HTMLHRElement } {
     const ws = makeWorkspace({
       version: 4,
       main: {
@@ -424,9 +525,7 @@ describe("sash drags", () => {
     paneA.dimension = 50;
     paneB.dimension = 50;
     ws.rootSplit.recomputeChildrenDimensions();
-    const sash = ws.rootSplit.getSashElements()[0];
-    if (!sash) throw new Error("sash missing");
-    return { ws, sash };
+    return { ws, sash: paneA.resizeHandleEl };
   }
 
   it("throttles pointermove through rAF without synchronous application", () => {
@@ -446,14 +545,16 @@ describe("sash drags", () => {
     window.dispatchEvent(new MouseEvent("pointermove", { clientX: 300 }));
 
     expect(pending.length).toBe(1);
-    expect(paneA.containerEl.style.flexBasis).toBe("50%");
+    expect(paneA.containerEl.style.flexGrow).toBe("50");
 
     for (const cb of pending.splice(0)) cb();
-    expect(paneA.containerEl.style.flexBasis).toBe("70%");
+    expect(paneA.containerEl.style.flexGrow).toBe("70");
 
     window.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
     expect(paneA.dimension).toBeCloseTo(70);
     expect(paneB.dimension).toBeCloseTo(30);
+    expect(paneA.containerEl.style.flexGrow).toBe("70");
+    expect(paneB.containerEl.style.flexGrow).toBe("30");
   });
 
   it("removes window listeners when the split is disposed mid-drag", () => {
@@ -465,28 +566,23 @@ describe("sash drags", () => {
 
     sash.dispatchEvent(new MouseEvent("pointerdown", { clientX: 100, bubbles: true }));
     window.dispatchEvent(new MouseEvent("pointermove", { clientX: 200 }));
-    expect(paneA.containerEl.style.flexBasis).toBe("60%");
+    expect(paneA.containerEl.style.flexGrow).toBe("60");
 
     ws.rootSplit.dispose();
     window.dispatchEvent(new MouseEvent("pointermove", { clientX: 400 }));
-    expect(paneA.containerEl.style.flexBasis).toBe("60%");
+    expect(paneA.containerEl.style.flexGrow).toBe("60");
   });
 
-  it("expands a single-child split with stale dimension to 100% and splits it 50/50", () => {
-    const snap = makeSnapshot({ active: "leaf-main" });
-    if (snap.main.type === "tabs") snap.main.dimension = 50;
-    const ws = makeWorkspace(snap);
-    const pane = ws.rootSplit.children[0] as WorkspaceTabs;
+  it("double-clicking a child handle resets both neighbours to equal shares", () => {
+    const { ws, sash } = twoPaneWorkspace();
+    const paneA = ws.rootSplit.children[0] as WorkspaceTabs;
+    const paneB = ws.rootSplit.children[1] as WorkspaceTabs;
 
-    expect(pane.dimension).toBe(100);
-    expect(pane.containerEl.style.flexBasis).toBe("100%");
-    expect(pane.containerEl.style.flexGrow).toBe("1");
+    sash.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 
-    const second = ws.splitLeaf(mustLeaf(ws, "leaf-main"), "horizontal");
-    const secondPane = tabsOfLeaf(second);
-    expect(pane.dimension).toBe(50);
-    expect(secondPane?.dimension).toBe(50);
-    expect(pane.containerEl.style.flexBasis).toBe("50%");
-    expect(secondPane?.containerEl.style.flexBasis).toBe("50%");
+    expect(paneA.dimension).toBeNull();
+    expect(paneB.dimension).toBeNull();
+    expect(paneA.containerEl.style.flexGrow).toBe("");
+    expect(paneB.containerEl.style.flexGrow).toBe("");
   });
 });

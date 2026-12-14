@@ -1,5 +1,5 @@
 import { WorkspaceLeaf } from "./WorkspaceLeaf";
-import { WorkspaceRoot } from "./WorkspaceRoot";
+import { WorkspaceRoot } from "./WorkspaceSplit";
 import { WorkspaceSidedock, type SidedockSide } from "./WorkspaceSidedock";
 import { WorkspaceSplit } from "./WorkspaceSplit";
 import { WorkspaceTabs } from "./WorkspaceTabs";

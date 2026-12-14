@@ -140,6 +140,7 @@
 }
 
 .workspace-split {
+  position: relative;
   display: flex;
   min-width: 0;
   min-height: 0;
@@ -158,11 +159,22 @@
   min-height: 0;
 }
 
+/* Split children share the axis through flex-grow; `dimension` is written
+   straight to the child's flexGrow and null falls back to the CSS share. */
+.workspace-split > .workspace-split,
+.workspace-split > .workspace-tabs {
+  position: relative;
+  flex: 1 0 0;
+  min-width: 0;
+  min-height: 0;
+}
+
 .workspace-split.mod-root {
   flex: 1 1 auto;
 }
 
 .workspace-split.mod-sidedock {
+  flex: 0 0 auto;
   background-color: var(--sat-surface-1);
   overflow: hidden;
   transition:
@@ -179,27 +191,24 @@
   contain: layout paint;
 }
 
+/* Owned trailing-boundary sash. Every item carries one; the parent split
+   places it on the child's inner edge for its axis (Basalt: horizontal =
+   row/X drag, vertical = column/Y drag). Absolute positioning keeps the
+   handle at zero flex footprint. */
 .workspace-leaf-resize-handle {
-  position: relative;
+  position: absolute;
   z-index: 25;
-  flex: 0 0 4px;
-  width: 4px;
-  margin-inline: -2px;
-  align-self: stretch;
+  flex: 0 0 0;
   border: 0;
+  margin: 0;
   padding: 0;
   background-color: transparent;
   touch-action: none;
-  cursor: col-resize;
 }
 
 .workspace-leaf-resize-handle::after {
   content: "";
   position: absolute;
-  inset-block: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  width: var(--sat-sash-line-width);
   background-color: var(--sat-sash-idle);
   pointer-events: none;
   transition:
@@ -208,55 +217,122 @@
     height var(--sat-motion-fast) ease;
 }
 
-.workspace-split.mod-vertical > .workspace-leaf-resize-handle {
-  width: auto;
-  height: 4px;
-  flex-basis: 4px;
-  margin-inline: 0;
-  margin-block: -2px;
+.workspace-split.mod-horizontal
+  > :is(.workspace-split, .workspace-tabs)
+  > .workspace-leaf-resize-handle {
+  inset-inline-end: 0;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+}
+
+.workspace-split.mod-horizontal
+  > :is(.workspace-split, .workspace-tabs)
+  > .workspace-leaf-resize-handle::after {
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: var(--sat-sash-line-width);
+}
+
+.workspace-split.mod-vertical
+  > :is(.workspace-split, .workspace-tabs)
+  > .workspace-leaf-resize-handle {
+  inset-block-end: 0;
+  left: 0;
+  right: 0;
+  height: 6px;
   cursor: row-resize;
 }
 
-.workspace-split.mod-vertical > .workspace-leaf-resize-handle::after {
-  inset-block: auto;
+.workspace-split.mod-vertical
+  > :is(.workspace-split, .workspace-tabs)
+  > .workspace-leaf-resize-handle::after {
   inset-inline: 0;
-  top: 50%;
-  left: auto;
-  transform: translateY(-50%);
-  width: auto;
+  inset-block-end: 0;
   height: var(--sat-sash-line-width);
 }
 
-.workspace-leaf-resize-handle:hover::after {
+.workspace-split.mod-horizontal
+  > :is(.workspace-split, .workspace-tabs):last-child
+  > .workspace-leaf-resize-handle,
+.workspace-split.mod-vertical
+  > :is(.workspace-split, .workspace-tabs):last-child
+  > .workspace-leaf-resize-handle,
+.workspace-split.mod-vertical
+  > :is(.workspace-split, .workspace-tabs):has(
+    + .workspace-sidedock-vault-profile
+  )
+  > .workspace-leaf-resize-handle {
+  display: none;
+}
+
+.workspace-split.mod-left-split > .workspace-leaf-resize-handle {
+  inset-inline-end: 0;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+}
+
+.workspace-split.mod-left-split > .workspace-leaf-resize-handle::after {
+  inset-block: 0;
+  inset-inline-end: 0;
+  width: var(--sat-sash-line-width);
+}
+
+.workspace-split.mod-right-split > .workspace-leaf-resize-handle {
+  inset-inline-start: 0;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+}
+
+.workspace-split.mod-right-split > .workspace-leaf-resize-handle::after {
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: var(--sat-sash-line-width);
+}
+
+.workspace-split.mod-horizontal
+  > :is(.workspace-split, .workspace-tabs)
+  > .workspace-leaf-resize-handle:hover::after,
+.workspace-split.mod-left-split > .workspace-leaf-resize-handle:hover::after,
+.workspace-split.mod-right-split > .workspace-leaf-resize-handle:hover::after {
   width: var(--sat-sash-grab-width);
   background-color: var(--sat-sash-hover);
 }
 
-.workspace-split.mod-vertical > .workspace-leaf-resize-handle:hover::after {
-  width: auto;
-  height: var(--sat-sash-grab-width);
-}
-
-.workspace-leaf-resize-handle:active::after {
+.workspace-split.mod-horizontal
+  > :is(.workspace-split, .workspace-tabs)
+  > .workspace-leaf-resize-handle:active::after,
+.workspace-split.mod-left-split > .workspace-leaf-resize-handle:active::after,
+.workspace-split.mod-right-split > .workspace-leaf-resize-handle:active::after {
   width: var(--sat-sash-grab-width);
   background-color: var(--sat-sash-active);
 }
 
-.workspace-split.mod-vertical > .workspace-leaf-resize-handle:active::after {
-  width: auto;
+.workspace-split.mod-vertical
+  > :is(.workspace-split, .workspace-tabs)
+  > .workspace-leaf-resize-handle:hover::after {
   height: var(--sat-sash-grab-width);
-}
-
-.workspace-leaf-resize-handle:focus-visible {
-  outline: var(--sat-focus-width) solid var(--sat-control-focus-ring);
-  outline-offset: 0;
-}
-
-.workspace-leaf-resize-handle:focus-visible::after {
   background-color: var(--sat-sash-hover);
 }
 
-.workspace-leaf-resize-handle.mod-collapsed {
+.workspace-split.mod-vertical
+  > :is(.workspace-split, .workspace-tabs)
+  > .workspace-leaf-resize-handle:active::after {
+  height: var(--sat-sash-grab-width);
+  background-color: var(--sat-sash-active);
+}
+
+.workspace-split.mod-root > .workspace-leaf-resize-handle,
+.workspace-leaf > .workspace-leaf-resize-handle {
+  display: none;
+}
+
+.workspace-split.mod-sidedock.mod-collapsed > .workspace-leaf-resize-handle {
   display: none;
 }
 
@@ -512,6 +588,7 @@
   background-color: var(--sat-editor-background);
   color: var(--sat-text-primary);
   outline: none;
+  contain: strict;
 }
 
 .workspace-leaf[hidden] {
@@ -608,25 +685,9 @@
   display: none;
 }
 
-.workspace-sidedock-footer {
+.workspace-sidedock-vault-profile {
   flex: 0 0 auto;
-}
-
-.view-header-fallback {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  min-width: 0;
-}
-
-.view-header:has([data-basalt-leaf-header]) .view-header-fallback {
-  display: none;
-}
-
-.workspace-leaf[data-view-type="empty"] .view-header,
-.workspace-leaf[data-path^="folder://"] .view-header {
-  display: none;
+  margin-top: auto;
 }
 
 .mod-sidedock .workspace-tab-header-container {

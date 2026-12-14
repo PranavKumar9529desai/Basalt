@@ -1,7 +1,10 @@
 import { DisposableStore } from "@workspace/utils";
 import { WorkspaceSplit } from "./WorkspaceSplit";
 import { createDomElement } from "./WorkspaceItem";
-import { DEFAULT_SIDEDOCK_WIDTH, type SerializedSidedock } from "../persistence/schema";
+import {
+  DEFAULT_SIDEDOCK_WIDTH,
+  type SerializedSidedock,
+} from "../persistence/schema";
 
 export type SidedockSide = "left" | "right";
 
@@ -14,32 +17,40 @@ export interface WorkspaceSidedockOptions {
 
 export const MIN_SIDEDOCK_WIDTH = 160;
 export const MAX_SIDEDOCK_WIDTH = 720;
+/** Dragging the inner sash below this width collapses the dock. */
+const COLLAPSE_DRAG_THRESHOLD = 50;
 
 /**
  * A docked split column (`.workspace-split.mod-sidedock.mod-left-split` /
- * `.mod-right-split`). Vertical axis only: a narrow dock hosts no
- * horizontal child split. Collapse/expand animate width over 140ms (see
- * workspace.css), and the normalizer auto-collapses an emptied dock.
+ * `.mod-right-split`). Vertical axis only: a narrow dock hosts no horizontal
+ * child split. Its inherited `<hr>` sits on the inner edge; dragging it below
+ * 50 px collapses the dock and double-clicking resets the default width.
  */
 export class WorkspaceSidedock extends WorkspaceSplit {
   override readonly kind = "sidedock";
+  protected override readonly allowSingleChild = true;
   readonly side: SidedockSide;
   collapsed: boolean;
   width: number;
-  /** Outer-edge resize sash, placed by the owning workspace next to the dock. */
-  readonly outerSashEl: HTMLButtonElement;
-  /** Optional bottom footer slot (used on left dock for VaultProfile). */
-  readonly footerEl: HTMLElement | null;
+  /** Bottom vault-profile slot on the primary/left dock; null on the right. */
+  readonly vaultProfileEl: HTMLDivElement | null;
   /** Set by the owning workspace: notified after expand()/collapse(). */
   onDockStateChange: (() => void) | null = null;
 
   private readonly sashGestureStore = new DisposableStore();
 
+  /** Back-compat alias read by `WorkspaceHost`'s vault-profile portal. */
+  get footerEl(): HTMLDivElement | null {
+    return this.vaultProfileEl;
+  }
+
   constructor(options: WorkspaceSidedockOptions) {
+    const physical =
+      options.side === "left" ? "mod-primary-split" : "mod-secondary-split";
     super({
       id: options.id,
       direction: "vertical",
-      className: `mod-sidedock mod-${options.side}-split`,
+      className: `mod-sidedock mod-${options.side}-split ${physical}`,
     });
     this.side = options.side;
     this.collapsed = options.collapsed ?? true;
@@ -49,30 +60,13 @@ export class WorkspaceSidedock extends WorkspaceSplit {
       options.width >= 0
         ? options.width
         : DEFAULT_SIDEDOCK_WIDTH;
-
-    this.outerSashEl = createDomElement(
-      "button",
-      "workspace-leaf-resize-handle mod-sidedock-sash sat-type-label",
-    );
-    this.footerEl =
+    this.vaultProfileEl =
       this.side === "left"
-        ? createDomElement("div", "workspace-sidedock-footer")
+        ? createDomElement("div", "workspace-sidedock-vault-profile")
         : null;
-    if (this.footerEl) this.containerEl.append(this.footerEl);
-    this.outerSashEl.type = "button";
-    this.outerSashEl.setAttribute("aria-label", "Resize dock");
-    this.outerSashEl.dataset.resizeAxis = "horizontal";
-    this.sashGestureStore.addEventListener(
-      this.outerSashEl,
-      "pointerdown",
-      (event) => this.beginOuterDrag(event as PointerEvent),
-    );
-    this.sashGestureStore.addEventListener(this.outerSashEl, "dblclick", () => {
-      this.width = DEFAULT_SIDEDOCK_WIDTH;
-      this.applyWidth();
-      this.notifyLayoutChanged();
-      this.onDockStateChange?.();
-    });
+    this.resizeHandleEl.setAttribute("aria-label", "Resize dock");
+    this.resizeHandleEl.dataset.resizeAxis = "horizontal";
+    if (this.vaultProfileEl) this.containerEl.append(this.vaultProfileEl);
     this.applyWidth();
   }
 
@@ -98,11 +92,6 @@ export class WorkspaceSidedock extends WorkspaceSplit {
     return !this.collapsed;
   }
 
-  /** Empty docks collapse themselves (called by the normalizer). */
-  collapseIfEmpty(leafCount: number): void {
-    if (leafCount === 0) this.collapse();
-  }
-
   setWidth(width: number): void {
     if (!Number.isFinite(width)) return;
     this.width = Math.min(
@@ -111,13 +100,6 @@ export class WorkspaceSidedock extends WorkspaceSplit {
     );
     this.applyWidth();
     this.onDockStateChange?.();
-  }
-
-  override syncChildrenDom(): void {
-    super.syncChildrenDom();
-    if (this.footerEl) {
-      this.containerEl.append(this.footerEl);
-    }
   }
 
   override serialize(): SerializedSidedock {
@@ -133,10 +115,39 @@ export class WorkspaceSidedock extends WorkspaceSplit {
     };
   }
 
-  dispose(): void {
+  override dispose(): void {
     this.onDockStateChange = null;
     super.dispose();
     this.sashGestureStore.dispose();
+  }
+
+  protected override onEmptied(): void {
+    this.collapse();
+  }
+
+  protected override domOrder(): HTMLElement[] {
+    return [
+      ...super.domOrder(),
+      ...(this.vaultProfileEl ? [this.vaultProfileEl] : []),
+    ];
+  }
+
+  protected override preservedDomElements(): HTMLElement[] {
+    return [
+      ...super.preservedDomElements(),
+      ...(this.vaultProfileEl ? [this.vaultProfileEl] : []),
+    ];
+  }
+
+  protected override onResizeHandlePointerDown(event: PointerEvent): void {
+    this.beginOuterDrag(event);
+  }
+
+  protected override onResizeHandleDoubleClick(): void {
+    this.width = DEFAULT_SIDEDOCK_WIDTH;
+    this.applyWidth();
+    this.notifyLayoutChanged();
+    this.onDockStateChange?.();
   }
 
   private applyWidth(): void {
@@ -145,8 +156,11 @@ export class WorkspaceSidedock extends WorkspaceSplit {
     this.containerEl.style.flexShrink = "0";
     this.containerEl.style.flexBasis = basis;
     this.containerEl.classList.toggle("mod-collapsed", this.collapsed);
-    this.outerSashEl.classList.toggle("mod-collapsed", this.collapsed);
-    this.outerSashEl.setAttribute(
+    this.containerEl.classList.toggle(
+      "is-sidedock-collapsed",
+      this.collapsed,
+    );
+    this.resizeHandleEl.setAttribute(
       "aria-expanded",
       String(!this.collapsed),
     );
@@ -175,10 +189,7 @@ export class WorkspaceSidedock extends WorkspaceSplit {
         this.side === "left"
           ? pointer.clientX - startX
           : startX - pointer.clientX;
-      latest = Math.min(
-        Math.max(startWidth + delta, MIN_SIDEDOCK_WIDTH),
-        MAX_SIDEDOCK_WIDTH,
-      );
+      latest = Math.min(Math.max(startWidth + delta, 0), MAX_SIDEDOCK_WIDTH);
       if (typeof requestAnimationFrame === "function") {
         if (!framePending) {
           framePending = true;
@@ -190,11 +201,13 @@ export class WorkspaceSidedock extends WorkspaceSplit {
     });
     const finish = (commit: boolean) => {
       gesture.dispose();
+      if (commit && latest < COLLAPSE_DRAG_THRESHOLD) {
+        this.collapse();
+        return;
+      }
       if (commit) {
-        this.width = latest;
-        this.applyWidth();
+        this.setWidth(latest);
         this.notifyLayoutChanged();
-        this.onDockStateChange?.();
       } else {
         this.applyWidth();
       }

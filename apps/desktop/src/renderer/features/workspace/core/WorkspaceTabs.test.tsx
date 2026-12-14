@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { Workspace } from "./Workspace";
 import { WorkspaceLeaf } from "./WorkspaceLeaf";
-import { WorkspaceRoot } from "./WorkspaceRoot";
+import { WorkspaceRoot } from "./WorkspaceSplit";
 import { WorkspaceTabs } from "./WorkspaceTabs";
 import { DropOverlay } from "../dnd/dropOverlay";
 import type { DropTarget } from "../dnd/hitTest";

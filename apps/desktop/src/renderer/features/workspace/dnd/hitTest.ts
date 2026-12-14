@@ -391,7 +391,7 @@ export function hitTest(
     if (validRect(rect) && rectContains(rect, x, y)) {
       return dockTarget(workspace, side, rect);
     }
-    const sashRect = rectOf(dock.outerSashEl);
+    const sashRect = rectOf(dock.resizeHandleEl);
     if (
       validRect(sashRect) &&
       x >= sashRect.x - 6 &&

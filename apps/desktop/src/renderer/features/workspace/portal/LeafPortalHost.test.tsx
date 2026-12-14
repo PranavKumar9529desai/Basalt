@@ -292,7 +292,7 @@ describe("imperative workspace + LeafPortalHost", () => {
     const tabsB = rootChildren[1] as WorkspaceTabs;
     tabsA.dimension = 60;
     tabsB.dimension = 40;
-    const sash = workspace.rootSplit.getSashElements()[0];
+    const sash = tabsA.resizeHandleEl;
     if (!sash) throw new Error("sash missing");
 
     act(() => {

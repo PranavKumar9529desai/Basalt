@@ -1,6 +1,10 @@
 import { DisposableStore } from "@workspace/utils";
-import { WorkspaceParent, reconcileDomChildren } from "./WorkspaceParent";
-import { createDomElement, type WorkspaceItem } from "./WorkspaceItem";
+import {
+  WorkspaceParent,
+  createDomElement,
+  reconcileDomChildren,
+  type WorkspaceItem,
+} from "./WorkspaceItem";
 import type { WorkspaceLeaf } from "./WorkspaceLeaf";
 import {
   animateTabReflow,
@@ -45,6 +49,7 @@ export type WorkspacePaneAction =
  */
 export class WorkspaceTabs extends WorkspaceParent {
   override readonly kind = "tabs";
+  protected override readonly allowSingleChild = true;
   currentTab = 0;
   stacked: boolean;
   readonly headerEl: HTMLElement;
@@ -202,13 +207,17 @@ export class WorkspaceTabs extends WorkspaceParent {
         : Math.min(Math.max(0, index), this.leaves.length);
     super.insertChild(child, index);
     if (hadLeaves && at <= previousTab && this.leaves.length > 1) {
-      this.currentTab = Math.min(
-        this.currentTab + 1,
-        this.leaves.length - 1,
-      );
-      this.refreshHeader();
-      this.refreshVisibility();
+      this.currentTab = Math.min(this.currentTab + 1, this.leaves.length - 1);
+      this.refreshHeader(); this.refreshVisibility();
     }
+  }
+
+  override moveChild(child: WorkspaceItem, index?: number): void {
+    const held = this.leaves[this.currentTab] ?? null;
+    super.moveChild(child, index);
+    const heldIndex = held ? this.leaves.indexOf(held) : -1;
+    if (heldIndex !== -1) this.currentTab = heldIndex;
+    this.refreshHeader(); this.refreshVisibility();
   }
 
   override removeChild(
@@ -398,6 +407,7 @@ export class WorkspaceTabs extends WorkspaceParent {
     this.contextMenuStore.dispose();
     this.contextMenuEl?.remove();
     this.closeOverflowMenu();
+    super.dispose();
   }
 
   private clampTab(index: number): number {

@@ -6,13 +6,13 @@ export {
   type WorkspaceItemKind,
   type WorkspaceParentLike,
 } from "./core/WorkspaceItem";
-export { WorkspaceParent } from "./core/WorkspaceParent";
 export {
   WorkspaceSplit,
+  WorkspaceRoot,
   type SplitDirection,
   type WorkspaceSplitOptions,
 } from "./core/WorkspaceSplit";
-export { WorkspaceRoot } from "./core/WorkspaceRoot";
+export { WorkspaceParent } from "./core/WorkspaceItem";
 export {
   WorkspaceSidedock,
   MAX_SIDEDOCK_WIDTH,
@@ -44,7 +44,6 @@ export {
   type ScrollOffset,
   type ScrollSnapshot,
 } from "./core/scrollPreservation";
-export { countLeaves, normalizeLayoutTree } from "./core/normalizer";
 export {
   Workspace,
   type GetLeafOptions,

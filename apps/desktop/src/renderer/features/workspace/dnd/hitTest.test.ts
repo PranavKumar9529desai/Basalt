@@ -50,7 +50,7 @@ interface FakeSidedock {
   side: "left" | "right";
   collapsed: boolean;
   containerEl: FakeEl;
-  outerSashEl: FakeEl;
+  resizeHandleEl: FakeEl;
   children: FakeTabs[];
 }
 
@@ -125,7 +125,7 @@ function makeStandardFake(): StandardFake {
     side: "left",
     collapsed: false,
     containerEl: new FakeEl({ x: 48, y: 0, width: 252, height: 800 }),
-    outerSashEl: new FakeEl({ x: 0, y: 0, width: 0, height: 0 }),
+    resizeHandleEl: new FakeEl({ x: 0, y: 0, width: 0, height: 0 }),
     children: [paneLeft],
   };
   const rightDock: FakeSidedock = {
@@ -134,7 +134,7 @@ function makeStandardFake(): StandardFake {
     side: "right",
     collapsed: true,
     containerEl: new FakeEl({ x: 1200, y: 0, width: 0, height: 800 }),
-    outerSashEl: new FakeEl({ x: 0, y: 0, width: 0, height: 0 }),
+    resizeHandleEl: new FakeEl({ x: 0, y: 0, width: 0, height: 0 }),
     children: [paneRight],
   };
   const workspace = {
@@ -301,7 +301,7 @@ describe("hitTest over bounding rects", () => {
       side,
       collapsed: true,
       containerEl: new FakeEl({ x: 0, y: 0, width: 0, height: 800 }),
-      outerSashEl: new FakeEl({ x: 0, y: 0, width: 0, height: 0 }),
+      resizeHandleEl: new FakeEl({ x: 0, y: 0, width: 0, height: 0 }),
       children: [],
     });
     const workspace = {
