@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { SparsePagedWindow } from "@workspace/utils";
 import {
   getViewServices,
   useVaultRevision,
@@ -45,12 +46,16 @@ export function useBaseTable(tab: ViewProps["tab"], search: string) {
 
   const queryGenRef = useRef(0);
   const inFlightOffsetsRef = useRef<Set<number>>(new Set());
-  const rowsByIndexRef = useRef<Map<number, BaseRow>>(new Map());
-  const totalAvailableRef = useRef(0);
+  const [rowsWindow] = useState(() => new SparsePagedWindow<BaseRow>());
+  const [sparseRows, setSparseRows] = useState<readonly (BaseRow | undefined)[]>(
+    [],
+  );
 
   const refresh = useCallback(async () => {
     const gen = ++queryGenRef.current;
     inFlightOffsetsRef.current.clear();
+    rowsWindow.clear();
+    setSparseRows([]);
     setLoading(true);
     markBasesStage("run_base.start");
     try {
@@ -63,15 +68,15 @@ export function useBaseTable(tab: ViewProps["tab"], search: string) {
       });
       if (gen !== queryGenRef.current) return;
       markBasesStage("run_base.done");
-      rowsByIndexRef.current.clear();
-      next.rows.forEach((row, index) => {
-        rowsByIndexRef.current.set(index, row);
-      });
-      totalAvailableRef.current = next.available;
-      setResult(next);
+      rowsWindow.clear();
+      rowsWindow.setPage(0, next.rows, next.available);
+      setSparseRows(rowsWindow.toSparseArray());
+      setResult({ ...next, rows: rowsWindow.toDenseArray() });
       setError(null);
     } catch (cause) {
       if (gen !== queryGenRef.current) return;
+      rowsWindow.clear();
+      setSparseRows([]);
       setError(String(cause));
       setResult(null);
     } finally {
@@ -79,24 +84,19 @@ export function useBaseTable(tab: ViewProps["tab"], search: string) {
         setLoading(false);
       }
     }
-  }, [tab.path, view, search]);
+  }, [rowsWindow, tab.path, view, search]);
 
   const ensureRange = useCallback(
     (startIndex: number, endIndex: number) => {
-      const available = totalAvailableRef.current;
+      const available = rowsWindow.totalCount;
       if (available <= 0) return;
       const clampedStart = Math.max(0, startIndex);
       const clampedEnd = Math.min(available - 1, endIndex);
       if (clampedEnd < clampedStart) return;
 
-      let missingOffset: number | null = null;
-      for (let i = clampedStart; i <= clampedEnd; i++) {
-        if (!rowsByIndexRef.current.has(i)) {
-          missingOffset = Math.floor(i / BASE_WINDOW_SIZE) * BASE_WINDOW_SIZE;
-          break;
-        }
-      }
-      if (missingOffset === null) return;
+      const missingIndex = rowsWindow.firstMissingIndex(clampedStart, clampedEnd);
+      if (missingIndex === undefined) return;
+      const missingOffset = Math.floor(missingIndex / BASE_WINDOW_SIZE) * BASE_WINDOW_SIZE;
       if (inFlightOffsetsRef.current.has(missingOffset)) return;
 
       const gen = queryGenRef.current;
@@ -110,26 +110,16 @@ export function useBaseTable(tab: ViewProps["tab"], search: string) {
       })
         .then((pageResult) => {
           if (gen !== queryGenRef.current) return;
-          pageResult.rows.forEach((row, idx) => {
-            rowsByIndexRef.current.set(missingOffset + idx, row);
-          });
-          totalAvailableRef.current = pageResult.available;
+          rowsWindow.setPage(missingOffset, pageResult.rows, pageResult.available);
+          setSparseRows(rowsWindow.toSparseArray());
+          const denseRows = rowsWindow.toDenseArray();
           setResult((prev) => {
-            if (!prev) return pageResult;
-            const mergedRows: BaseRow[] = [];
-            const maxLoaded = Math.max(
-              prev.rows.length,
-              missingOffset + pageResult.rows.length,
-            );
-            for (let idx = 0; idx < maxLoaded; idx++) {
-              const row = rowsByIndexRef.current.get(idx);
-              if (row) mergedRows.push(row);
-            }
+            if (!prev) return { ...pageResult, rows: denseRows };
             return {
               ...prev,
               available: pageResult.available,
               total: pageResult.total,
-              rows: mergedRows,
+              rows: denseRows,
             };
           });
         })
@@ -140,7 +130,7 @@ export function useBaseTable(tab: ViewProps["tab"], search: string) {
           inFlightOffsetsRef.current.delete(missingOffset);
         });
     },
-    [tab.path, view, search],
+    [rowsWindow, tab.path, view, search],
   );
 
   const changeView = useCallback((next: string | undefined) => {
@@ -174,5 +164,7 @@ export function useBaseTable(tab: ViewProps["tab"], search: string) {
     setView: changeView,
     refresh,
     ensureRange,
+    window: rowsWindow,
+    sparseRows,
   };
 }

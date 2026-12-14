@@ -100,3 +100,5 @@ export {
   CancellationTokenSource,
   type CancellationToken,
 } from "./cancellation";
+
+export { SparsePagedWindow } from "./sparsePagedWindow";

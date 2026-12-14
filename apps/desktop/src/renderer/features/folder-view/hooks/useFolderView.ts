@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { folderPathFromUri, isFolderUri } from "@workspace/utils";
+import { SparsePagedWindow, folderPathFromUri, isFolderUri } from "@workspace/utils";
 import { useVaultRevision } from "@workspace/views";
 import {
   FOLDER_WINDOW_SIZE,
@@ -30,8 +30,13 @@ export function useFolderView(folderUri: string) {
   const genRef = useRef(0);
   const layoutGenRef = useRef(0);
   const inFlightRef = useRef<Set<number>>(new Set());
-  const itemsByIndexRef = useRef<Map<number, FolderViewResult["items"][number]>>(new Map());
-  const totalRef = useRef(0);
+  const [itemsWindow] = useState(
+    () => new SparsePagedWindow<FolderViewResult["items"][number]>(),
+  );
+  const [sparseItems, setSparseItems] = useState<
+    readonly (FolderViewResult["items"][number] | undefined)[]
+  >([]);
+  const loadedFolderRef = useRef<string | null>(null);
   const searchRef = useRef(debouncedSearch);
   searchRef.current = debouncedSearch;
   const pathRef = useRef(folderPath);
@@ -39,28 +44,25 @@ export function useFolderView(folderUri: string) {
   const layoutRef = useRef(result?.state.layout);
   layoutRef.current = result?.state.layout;
 
-  const applyResult = useCallback((next: FolderViewResult, offset: number) => {
-    next.items.forEach((item, idx) => itemsByIndexRef.current.set(offset + idx, item));
-    totalRef.current = next.total_count;
-    setResult((prev) => {
-      if (!prev || prev.folder_path !== next.folder_path) {
-        itemsByIndexRef.current.clear();
-        next.items.forEach((item, idx) => itemsByIndexRef.current.set(offset + idx, item));
-        return next;
+  const applyResult = useCallback(
+    (next: FolderViewResult, offset: number) => {
+      if (loadedFolderRef.current !== next.folder_path) {
+        itemsWindow.clear();
+        loadedFolderRef.current = next.folder_path;
       }
-      const merged: FolderViewResult["items"] = [];
-      const maxLoaded = Math.max(prev.items.length, offset + next.items.length);
-      for (let idx = 0; idx < maxLoaded; idx++) {
-        const item = itemsByIndexRef.current.get(idx);
-        if (item) merged.push(item);
-      }
-      return { ...next, items: merged };
-    });
-  }, []);
+      itemsWindow.setPage(offset, next.items, next.total_count);
+      setSparseItems(itemsWindow.toSparseArray());
+      setResult({ ...next, items: itemsWindow.toDenseArray() });
+    },
+    [itemsWindow],
+  );
 
   const refresh = useCallback(async () => {
     const gen = ++genRef.current;
     inFlightRef.current.clear();
+    itemsWindow.clear();
+    loadedFolderRef.current = null;
+    setSparseItems([]);
     setLoading(true);
     try {
       const next = await runFolderViewWindow({
@@ -70,33 +72,33 @@ export function useFolderView(folderUri: string) {
         search: debouncedSearch || undefined,
       });
       if (gen !== genRef.current) return;
-      itemsByIndexRef.current.clear();
+      itemsWindow.clear();
+      loadedFolderRef.current = null;
       applyResult(next, 0);
       setError(null);
     } catch (cause) {
       if (gen !== genRef.current) return;
+      itemsWindow.clear();
+      loadedFolderRef.current = null;
+      setSparseItems([]);
       setError(String(cause));
       setResult(null);
     } finally {
       if (gen === genRef.current) setLoading(false);
     }
-  }, [applyResult, debouncedSearch, folderPath]);
+  }, [applyResult, debouncedSearch, folderPath, itemsWindow]);
 
   const ensureRange = useCallback(
     (startIndex: number, endIndex: number) => {
-      const total = totalRef.current;
+      const total = itemsWindow.totalCount;
       if (total <= 0) return;
       const clampedStart = Math.max(0, startIndex);
       const clampedEnd = Math.min(total - 1, endIndex);
       if (clampedEnd < clampedStart) return;
-      let missingOffset: number | null = null;
-      for (let i = clampedStart; i <= clampedEnd; i++) {
-        if (!itemsByIndexRef.current.has(i)) {
-          missingOffset = Math.floor(i / FOLDER_WINDOW_SIZE) * FOLDER_WINDOW_SIZE;
-          break;
-        }
-      }
-      if (missingOffset === null || inFlightRef.current.has(missingOffset)) return;
+      const missingIndex = itemsWindow.firstMissingIndex(clampedStart, clampedEnd);
+      if (missingIndex === undefined) return;
+      const missingOffset = Math.floor(missingIndex / FOLDER_WINDOW_SIZE) * FOLDER_WINDOW_SIZE;
+      if (inFlightRef.current.has(missingOffset)) return;
       const gen = genRef.current;
       inFlightRef.current.add(missingOffset);
       void runFolderViewWindow({
@@ -111,7 +113,7 @@ export function useFolderView(folderUri: string) {
         .catch(() => undefined)
         .finally(() => inFlightRef.current.delete(missingOffset!));
     },
-    [applyResult],
+    [applyResult, itemsWindow],
   );
 
   const patch = useCallback(
@@ -148,7 +150,8 @@ export function useFolderView(folderUri: string) {
           layoutGen !== layoutGenRef.current
             ? next
             : { ...next, state: { ...next.state, layout: partial.layout ?? next.state.layout } };
-        itemsByIndexRef.current.clear();
+        itemsWindow.clear();
+        loadedFolderRef.current = null;
         applyResult(resolved, 0);
         setError(null);
         return resolved;
@@ -162,7 +165,7 @@ export function useFolderView(folderUri: string) {
         throw cause;
       }
     },
-    [applyResult, debouncedSearch, folderPath],
+    [applyResult, debouncedSearch, folderPath, itemsWindow],
   );
 
   const reset = useCallback(async () => {
@@ -172,17 +175,18 @@ export function useFolderView(folderUri: string) {
       count: FOLDER_WINDOW_SIZE,
       search: debouncedSearch || undefined,
     });
-    itemsByIndexRef.current.clear();
+    itemsWindow.clear();
+    loadedFolderRef.current = null;
     applyResult(next, 0);
     setError(null);
     return next;
-  }, [applyResult, debouncedSearch, folderPath]);
+  }, [applyResult, debouncedSearch, folderPath, itemsWindow]);
 
   useEffect(() => {
-    itemsByIndexRef.current.clear();
-    totalRef.current = 0;
+    itemsWindow.clear();
+    loadedFolderRef.current = null;
     void refresh();
-  }, [refresh]);
+  }, [itemsWindow, refresh]);
 
   const vaultRevision = useVaultRevision();
   const latestRefresh = useRef(refresh);
@@ -206,5 +210,7 @@ export function useFolderView(folderUri: string) {
     ensureRange,
     patch,
     reset,
+    window: itemsWindow,
+    sparseItems,
   };
 }
