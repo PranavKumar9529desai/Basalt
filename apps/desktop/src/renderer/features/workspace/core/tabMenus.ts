@@ -28,6 +28,84 @@ export function glyphForViewType(viewType: string): GlyphName {
   return VIEW_TYPE_GLYPHS[viewType] ?? "file-text";
 }
 
+export function createHeaderTabItem(options: {
+  leaf: WorkspaceLeaf;
+  index: number;
+  isActive: boolean;
+  isProxy: boolean;
+  inDock: boolean;
+  store: DisposableStore;
+  onSelect: () => void;
+  onClose: () => void;
+  onContextMenu: (event: MouseEvent) => void;
+}): HTMLElement {
+  const { leaf, isActive, isProxy, inDock, store, onSelect, onClose, onContextMenu } = options;
+  const item = createDomElement(
+    "span",
+    [
+      "workspace-tab-header-item",
+      !inDock ? "sat-tab-shell" : "",
+      !inDock && isActive ? "sat-tab-active" : "",
+    ]
+      .filter(Boolean)
+      .join(" "),
+  );
+  item.dataset.leafId = leaf.id;
+  const button = createDomElement(
+    "button",
+    [
+      "workspace-tab-header",
+      isActive ? "mod-active" : "",
+      isProxy ? "mod-spine-proxy" : "",
+      leaf.pinned ? "mod-pinned" : "",
+    ]
+      .filter(Boolean)
+      .join(" "),
+  );
+  button.type = "button";
+  button.setAttribute("role", "tab");
+  button.setAttribute("aria-selected", String(isActive));
+  button.setAttribute("aria-label", leaf.getTitle());
+  button.dataset.leafId = leaf.id;
+  if (isProxy) button.dataset.spineProxy = "true";
+
+  const glyph = createDomElement("span", "workspace-tab-header-glyph");
+  glyph.innerHTML = glyphSvg(glyphForViewType(leaf.viewType), 15, 1.75);
+  glyph.setAttribute("aria-hidden", "true");
+  const title = createDomElement(
+    "span",
+    "workspace-tab-header-title",
+    leaf.getTitle(),
+  );
+  if (leaf.pinned) {
+    const pin = createDomElement("span", "workspace-tab-pin-mark");
+    pin.innerHTML = glyphSvg("pin", 12, 1.75);
+    pin.setAttribute("aria-hidden", "true");
+    button.append(glyph, title, pin);
+  } else {
+    button.append(glyph, title);
+  }
+  leaf.tabHeaderEl = button;
+
+  const closeButton = createDomElement(
+    "button",
+    "workspace-tab-header-close sat-tab-close sat-type-compact",
+  );
+  closeButton.innerHTML = glyphSvg("x", 14, 1.75);
+  closeButton.type = "button";
+  closeButton.setAttribute("aria-label", `Close ${leaf.getTitle()}`);
+  closeButton.dataset.leafId = leaf.id;
+
+  store.addEventListener(button, "click", onSelect);
+  store.addEventListener(button, "contextmenu", (e) => onContextMenu(e as MouseEvent));
+  store.addEventListener(closeButton, "click", (e) => {
+    e.stopPropagation();
+    onClose();
+  });
+  item.append(button, closeButton);
+  return item;
+}
+
 export function createHeaderNewTabButton(
   store: DisposableStore,
   onClick: () => void,

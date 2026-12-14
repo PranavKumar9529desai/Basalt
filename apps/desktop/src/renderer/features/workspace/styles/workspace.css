@@ -692,50 +692,131 @@
   background-color: var(--sat-surface-1);
 }
 
-/* Stacked (windowed) tabs: neighbours peek as offset panes, distant tabs
-   collapse to spine proxies in the header column. */
-.workspace-tabs.mod-stacked .workspace-tab-header-container {
-  flex-direction: column;
-  align-items: stretch;
-  height: auto;
-  padding: var(--sat-spacing-xs);
-  gap: var(--sat-spacing-xs);
-  overflow-x: hidden;
-  overflow-y: auto;
+/* Stacked (sliding) tabs: 40px top header (+ / spacer / overflow / toggle),
+   40px vertical rotated left-edge spines inside horizontal sliding track. */
+.workspace-tabs.mod-stacked > .workspace-tab-header-container {
+  flex-direction: row;
+  align-items: flex-end;
+  height: var(--sat-chrome-header-height);
+  padding: 0 8px;
 }
 
-.workspace-tabs.mod-stacked .workspace-tab-header-item {
-  flex: 0 0 auto;
-  max-width: none;
-  height: auto;
-  border-radius: var(--sat-radius-sm);
+.workspace-tabs.mod-stacked.mod-caption-inset > .workspace-tab-header-container {
+  padding-inline-end: calc(var(--sat-chrome-caption-gutter) + 8px);
 }
 
-.workspace-tabs.mod-stacked .workspace-tab-header-item::before,
-.workspace-tabs.mod-stacked .workspace-tab-header-item::after {
+[data-platform="macos"] .workspace-tabs.mod-stacked.mod-caption-inset > .workspace-tab-header-container {
+  padding-inline-end: 8px;
+}
+
+.workspace-tabs.mod-stacked > .workspace-tab-container {
+  flex-direction: row;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.workspace-tabs.mod-stacked > .workspace-tab-container::-webkit-scrollbar {
   display: none;
 }
 
-.workspace-tabs.mod-stacked .workspace-tab-header.mod-spine-proxy {
-  justify-content: center;
+.workspace-stacked-spine {
+  position: sticky;
+  top: 0;
+  bottom: 0;
+  z-index: 10;
+  width: var(--sat-tab-stacked-header-width);
   min-width: var(--sat-tab-stacked-header-width);
-  color: var(--sat-text-faint);
+  max-width: var(--sat-tab-stacked-header-width);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 4px;
+  background-color: var(--sat-editor-background);
+  border-inline-end: 1px solid var(--sat-layout-border);
+  box-shadow: -1px 0 0 0 var(--sat-layout-border), var(--sat-tab-stacked-shadow);
+  color: var(--sat-text-muted);
+  cursor: pointer;
+  user-select: none;
+  flex: 0 0 auto;
 }
 
-.workspace-tabs.mod-stacked .workspace-tab-container {
-  flex-direction: row;
+.workspace-stacked-spine:hover,
+.workspace-stacked-spine.is-active {
+  color: var(--sat-text-primary);
+}
+
+.workspace-stacked-spine.is-active {
+  z-index: 20;
+}
+
+.workspace-stacked-spine-close {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sat-radius-sm);
+  background: transparent;
+  color: var(--sat-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.workspace-stacked-spine-close:hover {
+  background-color: var(--sat-surface-3);
+  color: var(--sat-text-primary);
+}
+
+.workspace-stacked-spine-glyph {
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--sat-text-muted);
+}
+
+.workspace-stacked-spine-title-wrap {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  overflow: hidden;
+  padding: 8px 0 4px;
+}
+
+.workspace-stacked-spine-title {
+  writing-mode: vertical-lr;
+  text-orientation: sideways;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: start;
 }
 
 .workspace-tabs.mod-stacked .workspace-leaf {
+  position: sticky;
+  top: 0;
+  bottom: 0;
+  height: 100%;
+  flex: 0 0 auto;
   box-shadow: var(--sat-tab-stacked-shadow);
+  contain: strict;
 }
 
-.workspace-tabs.mod-stacked .workspace-tab-header-title {
+.workspace-tabs.mod-stacked .workspace-leaf.is-hidden {
+  pointer-events: none;
+}
+
+.workspace-tabs.mod-stacked .workspace-leaf.is-hidden > * {
   display: none;
-}
-
-.workspace-tabs.mod-stacked .workspace-tab-header-glyph {
-  display: inline;
 }
 
 .workspace-view-unavailable,
