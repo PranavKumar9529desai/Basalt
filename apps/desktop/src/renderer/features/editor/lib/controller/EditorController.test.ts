@@ -1394,4 +1394,25 @@ describe("EditorController per-note CAS and conflict actions", () => {
       editorControllerRegistry.clear();
     }
   });
+
+  it("repopulates a newly attached EditorView via setView after destroy", async () => {
+    const tabA: ViewTabInfo = { id: "tab-reattach", path: "notes/reattach.md", title: "reattach" };
+    const pane = makeCasPane("pane-reattach", tabA);
+    const parent2 = document.createElement("div");
+    document.body.appendChild(parent2);
+    try {
+      await vi.waitFor(() => expect(pane.view.state.doc.toString()).toBe("disk v1"));
+      pane.controller.destroy();
+      expect(pane.controller.getAppliedDocPath()).toBeNull();
+
+      const view2 = new EditorView({ state: pane.controller.initialState, parent: parent2 });
+      pane.controller.setView(view2);
+      await vi.waitFor(() => expect(view2.state.doc.toString()).toBe("disk v1"));
+    } finally {
+      pane.controller.destroy();
+      pane.parent.remove();
+      parent2.remove();
+      editorControllerRegistry.clear();
+    }
+  });
 });

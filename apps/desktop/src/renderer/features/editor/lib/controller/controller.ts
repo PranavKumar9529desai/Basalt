@@ -551,6 +551,7 @@ export class EditorController {
 
   /** Set the live view (called once Host reports its EditorView). */
   setView(view: EditorView) {
+    this.appliedDoc = null; // New EditorView starts empty; force showTab to populate it.
     this.view = view;
     if (this.currentTab) void this.showTab(this.currentTab);
   }
@@ -1720,6 +1721,6 @@ export class EditorController {
     this.statsScheduler.dispose();
     this.selectionStatsScheduler.dispose();
     this.view?.destroy();
-    this.view = null;
+    this.view = this.appliedDoc = null;
   }
 }

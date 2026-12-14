@@ -36,7 +36,9 @@ export function Host({ initialState, onReady, className = "" }: HostProps) {
       parent: parentRef.current,
     });
     onReadyRef.current?.(view);
-    return () => view.destroy();
+    return () => {
+      view.destroy();
+    };
   }, []);
   /* eslint-enable react-hooks/exhaustive-deps */
 

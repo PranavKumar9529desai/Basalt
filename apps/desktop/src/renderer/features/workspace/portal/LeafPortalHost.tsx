@@ -5,6 +5,7 @@ import {
   memo,
   useCallback,
   useMemo,
+  useRef,
   useSyncExternalStore,
   type ComponentType,
   type ReactNode,
@@ -265,10 +266,25 @@ export function LeafPortalHost({
 
   // Depend on `version` directly so React Compiler does not memoize
   // `getMountedLeaves()` and the portal list across workspace mutations.
-  const leaves = useMemo(
-    () => (version >= 0 ? workspace.getMountedLeaves() : []),
-    [workspace, version],
-  );
+  // Keep surviving leaves in their prior relative order so moving a leaf
+  // between panes or docks avoids reordering React's portal array (which
+  // triggers Placement / StrictMode effect re-invocation).
+  const orderedRef = useRef<WorkspaceLeaf[]>([]);
+  const leaves = useMemo(() => {
+    if (version < 0) return [];
+    const mounted = workspace.getMountedLeaves();
+    const mountedSet = new Set(mounted);
+    const next = orderedRef.current.filter((leaf) => mountedSet.has(leaf));
+    const seen = new Set(next);
+    for (const leaf of mounted) {
+      if (!seen.has(leaf)) {
+        seen.add(leaf);
+        next.push(leaf);
+      }
+    }
+    orderedRef.current = next;
+    return next;
+  }, [workspace, version]);
   return (
     <>
       {leaves.map((leaf) => (

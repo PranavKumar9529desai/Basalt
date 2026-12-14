@@ -1,4 +1,4 @@
-import { act, useEffect, type ReactNode } from "react";
+import { StrictMode, act, useEffect, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Workspace } from "../core/Workspace";
@@ -478,5 +478,59 @@ describe("imperative workspace + LeafPortalHost", () => {
     expect(tabs.currentTab).toBe(3);
     expect(harness?.host.querySelector(".workspace-tab-overflow-menu")).toBeNull();
     expect(leaf4.contentEl.querySelector(".probe-view")).not.toBeNull();
+  });
+
+  it("never re-invokes StrictMode effects when moving a leaf across panes or docks", async () => {
+    const stats: ProbeStats = { mounts: new Map(), unmounts: new Map() };
+    const ProbeView = createProbeView(stats);
+    const workspace = new Workspace();
+    const host = document.createElement("div");
+    const portalHost = document.createElement("div");
+    document.body.append(host, portalHost);
+    workspace.attachTo(host);
+
+    const tabs = workspace.getLeaf().parent as WorkspaceTabs;
+    const leafA = workspace.createLeaf("markdown", { path: "a.md" });
+    const leafB = workspace.createLeaf("markdown", { path: "b.md" });
+    tabs.insertChild(leafA);
+    tabs.insertChild(leafB);
+
+    const app = {
+      views: {
+        get: (type: string) => (type === "markdown" ? { component: ProbeView } : undefined),
+      },
+    };
+    const root = createRoot(portalHost);
+    await act(async () => {
+      root.render(
+        <StrictMode>
+          <LeafPortalHost workspace={workspace} app={app} />
+        </StrictMode>,
+      );
+    });
+
+    const mountsBefore = stats.mounts.get(leafA.id);
+    const unmountsBefore = stats.unmounts.get(leafA.id);
+    expect(mountsBefore).toBe(2);
+    expect(unmountsBefore).toBe(1);
+
+    await act(async () => {
+      workspace.moveLeafToSide(leafA, "right");
+    });
+    expect(stats.mounts.get(leafA.id)).toBe(mountsBefore);
+    expect(stats.unmounts.get(leafA.id)).toBe(unmountsBefore);
+
+    await act(async () => {
+      workspace.splitLeafAt(tabs, leafA, "vertical", false);
+    });
+    expect(stats.mounts.get(leafA.id)).toBe(mountsBefore);
+    expect(stats.unmounts.get(leafA.id)).toBe(unmountsBefore);
+
+    await act(async () => {
+      root.unmount();
+    });
+    workspace.dispose();
+    host.remove();
+    portalHost.remove();
   });
 });
