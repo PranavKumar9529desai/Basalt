@@ -19,6 +19,11 @@ describe("ViewRegistry", () => {
     expect(registry.get("backlinks")?.navigation).toBe(false);
     expect(defaultNavigationFor("graph")).toBe(true);
     expect(defaultNavigationFor("outline")).toBe(false);
+    // Tool views leave the active note target alone when focused.
+    expect(defaultNavigationFor("recent-files")).toBe(false);
+    expect(defaultNavigationFor("assets")).toBe(false);
+    expect(defaultNavigationFor("editor-lens")).toBe(false);
+    expect(defaultNavigationFor("empty")).toBe(false);
     // The right-dock mini calendar is a tool view; the calendar leaf navigates.
     expect(defaultNavigationFor("daily-calendar")).toBe(false);
     expect(defaultNavigationFor("calendar")).toBe(true);
@@ -33,7 +38,21 @@ describe("ViewRegistry", () => {
     expect(registry.get("canvas")?.title).toBe("canvas");
     expect(registry.get("markdown")?.title).toBe("Note");
     expect(registry.get("markdown")?.name).toBe("Note");
-    expect(registry.isNavigation("missing")).toBeUndefined();
+    expect(registry.isNavigation("missing")).toBe(true);
+    expect(registry.getTitle("markdown")).toBe("Note");
+    expect(registry.getTitle("missing")).toBeUndefined();
+  });
+
+  it("resolves canonical glyphs and legacy string icons", () => {
+    const registry = new ViewRegistry();
+    registry.register({ type: "folder", glyph: "folder" });
+    registry.register({ type: "search", icon: "search" });
+    registry.register({ type: "canvas", icon: () => null });
+
+    expect(registry.getIcon("folder")).toBe("folder");
+    expect(registry.getIcon("search")).toBe("search");
+    expect(registry.getIcon("canvas")).toBeUndefined();
+    expect(registry.getIcon("missing")).toBeUndefined();
   });
 
   it("tracks registrations with disposable handles", () => {

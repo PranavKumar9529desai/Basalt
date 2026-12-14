@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VaultChangeBatch } from "@workspace/platform";
+import { registerAppViews } from "../../app-shell/appViews";
 import { createApp, type App } from "./index";
 import { createFakeTransport, type FakeTransport } from "./testing";
 import type { FocusTargetLike } from "./types";
@@ -366,5 +367,44 @@ describe("createApp", () => {
 
     expect(stages).toEqual([{ generation: 1, stage: "ready" }]);
     expect(resets).toEqual([]);
+  });
+
+  it("registers every built-in view with a title, glyph, and navigation flag", () => {
+    const dispose = registerAppViews(app);
+
+    const builtins: Array<{
+      type: string;
+      glyph: string;
+      navigation: boolean;
+    }> = [
+      { type: "editor-lens", glyph: "gauge", navigation: false },
+      { type: "file-explorer", glyph: "folder", navigation: false },
+      { type: "search", glyph: "search", navigation: false },
+      { type: "bookmarks", glyph: "bookmark", navigation: false },
+      { type: "recent-files", glyph: "clock", navigation: false },
+      { type: "backlinks", glyph: "link", navigation: false },
+      { type: "outgoing-links", glyph: "link", navigation: false },
+      { type: "tags", glyph: "tag", navigation: false },
+      { type: "assets", glyph: "photo", navigation: false },
+      { type: "daily-calendar", glyph: "calendar", navigation: false },
+      { type: "empty", glyph: "file-text", navigation: false },
+      { type: "markdown", glyph: "file-text", navigation: true },
+      { type: "graph", glyph: "git-fork", navigation: true },
+      { type: "canvas", glyph: "layout-grid", navigation: true },
+      { type: "drawing", glyph: "pencil", navigation: true },
+      { type: "asset", glyph: "photo", navigation: true },
+      { type: "folder", glyph: "folder", navigation: true },
+      { type: "base", glyph: "table", navigation: true },
+      { type: "kanban", glyph: "kanban", navigation: true },
+      { type: "calendar", glyph: "calendar", navigation: true },
+    ];
+
+    for (const { type, glyph, navigation } of builtins) {
+      expect(app.views.get(type)?.title, type).toBeTruthy();
+      expect(app.views.getIcon(type), type).toBe(glyph);
+      expect(app.views.isNavigation(type), type).toBe(navigation);
+    }
+
+    dispose();
   });
 });

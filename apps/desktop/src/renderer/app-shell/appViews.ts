@@ -6,24 +6,6 @@ import type { App, ViewDescriptorInput } from "../shared/app";
 import { leafTabInfo, paneIdOfLeaf } from "../shared/actions/workspaceLeaves";
 import { registerBuiltinViews } from "./registrations";
 
-/**
- * Tool views that leave the active-note target unchanged when focused
- * (ADR-0139 §2.3). Every content view navigates by default.
- */
-const NON_NAVIGATION_VIEW_TYPES: ReadonlySet<string> = new Set([
-  "file-explorer",
-  "search",
-  "bookmarks",
-  "recent-files",
-  "backlinks",
-  "outgoing-links",
-  "tags",
-  "assets",
-  "daily-calendar",
-  "editor-lens",
-  "empty",
-]);
-
 interface LegacyLeafProps {
   leaf: WorkspaceLeaf;
   app: unknown;
@@ -70,7 +52,8 @@ function legacyLeafWrapper(
 
 /**
  * Register a legacy `ViewProps` descriptor onto `app.views`, wrapping its
- * component in `legacyLeafWrapper` and resolving its navigation default.
+ * component in `legacyLeafWrapper`; `ViewRegistry` resolves the navigation
+ * default for the view type.
  */
 export function registerLegacyView(
   app: App,
@@ -82,7 +65,6 @@ export function registerLegacyView(
     component: view.component
       ? legacyLeafWrapper(view.component as ComponentType<ViewProps>)
       : undefined,
-    navigation: view.navigation ?? !NON_NAVIGATION_VIEW_TYPES.has(view.type),
     extensions: view.extensions ? [...view.extensions] : undefined,
     dockable: view.dockable ? [...view.dockable] : undefined,
   });

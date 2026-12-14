@@ -31,6 +31,10 @@ const NON_NAVIGATION_TYPES: ReadonlySet<string> = new Set([
   "bookmarks",
   "search",
   "explorer",
+  "recent-files",
+  "assets",
+  "editor-lens",
+  "empty",
 ]);
 
 export function defaultNavigationFor(type: string): boolean {
@@ -43,6 +47,8 @@ function resolve(input: ViewDescriptorInput): ViewDescriptor {
     ...input,
     title,
     name: title,
+    glyph:
+      input.glyph ?? (typeof input.icon === "string" ? input.icon : undefined),
     navigation: input.navigation ?? defaultNavigationFor(input.type),
   };
 }
@@ -196,8 +202,23 @@ export class ViewRegistry {
   }
 
   /** Whether focusing this view type takes the active note target. */
-  isNavigation(type: string): boolean | undefined {
-    return this.views.get(type)?.navigation;
+  isNavigation(type: string): boolean {
+    return this.views.get(type)?.navigation ?? defaultNavigationFor(type);
+  }
+
+  /** Canonical glyph name registered for this view type. */
+  getIcon(type: string): string | undefined {
+    const descriptor = this.views.get(type);
+    if (!descriptor) return undefined;
+    return (
+      descriptor.glyph ??
+      (typeof descriptor.icon === "string" ? descriptor.icon : undefined)
+    );
+  }
+
+  /** Resolved title registered for this view type. */
+  getTitle(type: string): string | undefined {
+    return this.views.get(type)?.title;
   }
 
   /**

@@ -119,6 +119,12 @@ export interface ViewDescriptorInput {
   type: string;
   title?: string;
   name?: string;
+  /**
+   * Canonical glyph name for the view type (a `GlyphName` from
+   * `@workspace/ui/components/icons`), read by tab chrome and view menus.
+   */
+  glyph?: string;
+  /** Renderable icon component kept for legacy `ViewServices` consumers. */
   icon?: unknown;
   component?: unknown;
   factory?: unknown;

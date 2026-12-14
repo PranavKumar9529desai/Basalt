@@ -165,6 +165,7 @@ export function registerBuiltinViews(
   if (import.meta.env.DEV || __VITE_BENCH__) {
     register({
     type: "editor-lens",
+    glyph: "gauge",
     name: "EditorLens",
     icon: resolveIcon("gauge")!,
     placement: "both",
@@ -176,6 +177,7 @@ export function registerBuiltinViews(
 
   register({
   type: "file-explorer",
+  glyph: "folder",
   name: "Files",
   icon: FilesViewIcon,
   placement: "both",
@@ -185,6 +187,7 @@ export function registerBuiltinViews(
 
   register({
   type: "search",
+  glyph: "search",
   name: "Search",
   icon: resolveIcon("search")!,
   placement: "both",
@@ -194,6 +197,7 @@ export function registerBuiltinViews(
 
   register({
   type: "bookmarks",
+  glyph: "bookmark",
   name: "Bookmarks",
   icon: resolveIcon("bookmark")!,
   placement: "both",
@@ -203,6 +207,7 @@ export function registerBuiltinViews(
 
   register({
   type: "recent-files",
+  glyph: "clock",
   name: "Recent files",
   icon: resolveIcon("clock")!,
   placement: "both",
@@ -212,6 +217,7 @@ export function registerBuiltinViews(
 
   register({
   type: "backlinks",
+  glyph: "link",
   name: "Backlinks",
   icon: BacklinksViewIcon,
   placement: "both",
@@ -221,6 +227,7 @@ export function registerBuiltinViews(
 
   register({
   type: "outgoing-links",
+  glyph: "link",
   name: "Outgoing links",
   icon: OutgoingLinksViewIcon,
   placement: "both",
@@ -230,6 +237,7 @@ export function registerBuiltinViews(
 
   register({
   type: "tags",
+  glyph: "tag",
   name: "Tags",
   icon: TagsViewIcon,
   placement: "both",
@@ -239,6 +247,7 @@ export function registerBuiltinViews(
 
   register({
   type: "assets",
+  glyph: "photo",
   name: "Assets",
   icon: resolveIcon("paperclip")!,
   placement: "both",
@@ -248,6 +257,7 @@ export function registerBuiltinViews(
 
   register({
   type: "empty",
+  glyph: "file-text",
   name: "New tab",
   placement: "pane",
   component: EmptyTabView,
@@ -257,6 +267,7 @@ export function registerBuiltinViews(
 
   register({
   type: "markdown",
+  glyph: "file-text",
   name: "Markdown",
   icon: resolveIcon("file-text")!,
   placement: "both",
@@ -269,6 +280,7 @@ export function registerBuiltinViews(
 
   register({
   type: "graph",
+  glyph: "git-fork",
   name: "Graph",
   icon: GraphViewIcon,
   placement: "both",
@@ -277,6 +289,7 @@ export function registerBuiltinViews(
 
   register({
   type: "canvas",
+  glyph: "layout-grid",
   name: "Canvas",
   icon: CanvasViewIcon,
   placement: "both",
@@ -288,6 +301,7 @@ export function registerBuiltinViews(
 
   register({
   type: "drawing",
+  glyph: "pencil",
   name: "Drawing",
   icon: resolveIcon("pencil")!,
   placement: "both",
@@ -299,6 +313,7 @@ export function registerBuiltinViews(
 
   register({
   type: "asset",
+  glyph: "photo",
   name: "Asset",
   icon: resolveIcon("photo")!,
   placement: "pane",
@@ -312,6 +327,7 @@ export function registerBuiltinViews(
 
   register({
   type: "folder",
+  glyph: "folder",
   name: "Folder",
   icon: resolveIcon("folder")!,
   placement: "pane",
@@ -320,6 +336,7 @@ export function registerBuiltinViews(
 
   register({
   type: "base",
+  glyph: "table",
   name: "Base",
   icon: resolveIcon("table")!,
   placement: "both",
@@ -331,6 +348,7 @@ export function registerBuiltinViews(
 
   register({
   type: "kanban",
+  glyph: "kanban",
   name: "Kanban",
   icon: resolveIcon("layout-kanban")!,
   placement: "both",
@@ -342,6 +360,7 @@ export function registerBuiltinViews(
 
   register({
   type: "daily-calendar",
+  glyph: "calendar",
   name: "Calendar",
   icon: CalendarViewIcon,
   placement: "dock",
@@ -351,6 +370,7 @@ export function registerBuiltinViews(
 
   register({
   type: "calendar",
+  glyph: "calendar",
   name: "Calendar",
   icon: CalendarViewIcon,
   placement: "pane",
