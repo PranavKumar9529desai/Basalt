@@ -249,6 +249,168 @@ describe("WorkspaceTabs currentTab shifting", () => {
   });
 });
 
+describe("background pane tab close", () => {
+  function makeTwoPaneWorkspace(): Workspace {
+    host = document.createElement("div");
+    document.body.append(host);
+    workspace = new Workspace({ views: { isNavigation: () => true } });
+    workspace.attachTo(host);
+    workspace.hydrate({
+      version: 4,
+      main: {
+        id: "main-split",
+        type: "split",
+        direction: "horizontal",
+        children: [
+          {
+            id: "pane-a",
+            type: "tabs",
+            currentTab: 0,
+            children: [mdLeaf("leaf-a1", "a1.md"), mdLeaf("leaf-a2", "a2.md")],
+          },
+          {
+            id: "pane-b",
+            type: "tabs",
+            currentTab: 1,
+            children: [mdLeaf("leaf-b1", "b1.md"), mdLeaf("leaf-b2", "b2.md")],
+          },
+        ],
+      },
+      left: {
+        id: "sidedock-left",
+        type: "split",
+        direction: "vertical",
+        collapsed: false,
+        width: 280,
+        children: [],
+      },
+      right: {
+        id: "sidedock-right",
+        type: "split",
+        direction: "vertical",
+        collapsed: true,
+        width: 280,
+        children: [],
+      },
+      active: "leaf-a1",
+    });
+    return workspace;
+  }
+
+  function panesOf(ws: Workspace): WorkspaceTabs[] {
+    const panes: WorkspaceTabs[] = [];
+    ws.iterateTabs((tabs) => {
+      panes.push(tabs);
+      return true;
+    });
+    return panes;
+  }
+
+  it("preserves workspace.activeLeaf when the current tab of an inactive pane closes", () => {
+    const ws = makeTwoPaneWorkspace();
+    const paneB = panesOf(ws)[1];
+    if (!paneB) throw new Error("missing background pane");
+    expect(ws.activeLeaf?.id).toBe("leaf-a1");
+    const closing = paneB.getActiveLeaf();
+    if (!closing) throw new Error("missing background current leaf");
+    expect(closing.id).toBe("leaf-b2");
+
+    paneB.requestCloseLeaf(closing);
+
+    expect(ws.getLeafById("leaf-b2")).toBeNull();
+    expect(paneB.getActiveLeaf()?.id).toBe("leaf-b1");
+    expect(ws.activeLeaf?.id).toBe("leaf-a1");
+  });
+
+  it("preserves workspace.activeLeaf when a background leaf detaches directly", () => {
+    const ws = makeTwoPaneWorkspace();
+    const paneB = panesOf(ws)[1];
+    if (!paneB) throw new Error("missing background pane");
+    const closing = paneB.getActiveLeaf();
+    if (!closing) throw new Error("missing background current leaf");
+
+    closing.detach();
+
+    expect(ws.getLeafById("leaf-b2")).toBeNull();
+    expect(paneB.getActiveLeaf()?.id).toBe("leaf-b1");
+    expect(ws.activeLeaf?.id).toBe("leaf-a1");
+  });
+
+  it("reassigns workspace.activeLeaf within the pane when its current tab closes", () => {
+    const ws = makeTwoPaneWorkspace();
+    const paneA = panesOf(ws)[0];
+    if (!paneA) throw new Error("missing active pane");
+    const closing = paneA.getActiveLeaf();
+    if (!closing) throw new Error("missing active current leaf");
+    expect(closing.id).toBe("leaf-a1");
+
+    paneA.requestCloseLeaf(closing);
+
+    expect(ws.getLeafById("leaf-a1")).toBeNull();
+    expect(paneA.getActiveLeaf()?.id).toBe("leaf-a2");
+    expect(ws.activeLeaf?.id).toBe("leaf-a2");
+  });
+});
+
+describe("header refresh geometry phases", () => {
+  it("samples the overflow menu anchor before rebuilding menu items", () => {
+    const { tabs } = tabsWith(["leaf-a", "leaf-b", "leaf-c"]);
+    tabs.showOverflowMenu();
+    const menu = tabs.containerEl.querySelector<HTMLElement>(
+      ".workspace-tab-overflow-menu",
+    );
+    if (!menu) throw new Error("overflow menu missing");
+    const button = tabs.containerEl.querySelector<HTMLElement>(
+      ".workspace-tab-overflow-button",
+    );
+    if (!button) throw new Error("overflow button missing");
+
+    const events: string[] = [];
+    const rect = (top: number, bottom: number): DOMRect =>
+      ({
+        top,
+        bottom,
+        left: 0,
+        right: 100,
+        width: 100,
+        height: bottom - top,
+        x: 0,
+        y: top,
+        toJSON: () => ({}),
+      }) as DOMRect;
+    vi.spyOn(tabs.containerEl, "getBoundingClientRect").mockImplementation(() => {
+      events.push("read:anchor");
+      return rect(10, 30);
+    });
+    vi.spyOn(button, "getBoundingClientRect").mockImplementation(() => {
+      events.push("read:anchor");
+      return rect(10, 30);
+    });
+    vi.spyOn(menu, "replaceChildren").mockImplementation(() => {
+      events.push("write:menu");
+    });
+
+    tabs.setCurrentTab(1);
+
+    const firstRead = events.indexOf("read:anchor");
+    const firstWrite = events.indexOf("write:menu");
+    expect(firstRead).toBeGreaterThanOrEqual(0);
+    expect(firstWrite).toBeGreaterThan(firstRead);
+    expect(menu.style.top).toBe("20px");
+  });
+
+  it("runs updateFrameless once per layout update", async () => {
+    const ws = makeWorkspace();
+    const spy = vi.spyOn(ws, "updateFrameless");
+
+    ws.handleLayoutChange();
+
+    await vi.waitFor(() => {
+      expect(spy).toHaveBeenCalledTimes(1);
+    });
+  });
+});
+
 describe("minimal DOM reconciliation", () => {
   it("tabs sync inserts only the new leaf element into the body", () => {
     const { tabs } = tabsWith(["leaf-a", "leaf-b", "leaf-c"]);

@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from "vitest";
+import { Workspace } from "../core/Workspace";
+import { WorkspacePersistenceController } from "./PersistenceController";
 import {
   createDefaultWorkspaceSnapshot,
   hydrateWorkspaceSnapshot,
@@ -212,5 +215,57 @@ describe("hydrateWorkspaceSnapshot", () => {
     const before = JSON.stringify(payload);
     hydrateWorkspaceSnapshot(payload);
     expect(JSON.stringify(payload)).toBe(before);
+  });
+});
+
+describe("unchanged v4 hydration", () => {
+  it("schedules zero snapshot writes at boot", async () => {
+    vi.useFakeTimers();
+    let workspaceRef: Workspace | null = null;
+    const write = vi.fn(
+      async (_snapshot: WorkspaceSnapshotV4, _options: { immediate: boolean }) =>
+        undefined,
+    );
+    const persistence = new WorkspacePersistenceController({
+      capture: () => {
+        if (!workspaceRef) throw new Error("capture before workspace");
+        return workspaceRef.serialize();
+      },
+      write,
+      debounceMs: 1000,
+    });
+    const workspace = new Workspace({
+      views: { isNavigation: () => true },
+      persistence,
+    });
+    workspaceRef = workspace;
+    const hostEl = document.createElement("div");
+    document.body.append(hostEl);
+    try {
+      workspace.attachTo(hostEl);
+      const result = hydrateWorkspaceSnapshot(
+        toWorkspaceDbPayload(v4Snapshot()),
+      );
+      expect(result.source).toBe("v4");
+      workspace.hydrate(result.snapshot);
+
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(write).not.toHaveBeenCalled();
+      expect(persistence.isDirty).toBe(false);
+      expect(persistence.isScheduled).toBe(false);
+      expect(await persistence.flush()).toBe("clean");
+      expect(write).not.toHaveBeenCalled();
+
+      // A post-boot layout change still persists on the debounce.
+      workspace.handleLayoutChange();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(write).toHaveBeenCalledTimes(1);
+      expect(write.mock.calls[0]?.[1]).toEqual({ immediate: false });
+    } finally {
+      workspace.dispose();
+      persistence.dispose();
+      hostEl.remove();
+      vi.useRealTimers();
+    }
   });
 });

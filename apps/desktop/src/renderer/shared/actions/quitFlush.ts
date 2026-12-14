@@ -32,10 +32,14 @@ export async function flushBeforeQuit(): Promise<void> {
           editors?.flushAllDirty() ?? Promise.resolve([]),
           runtime?.app.workingCopies.flushAllDirty() ?? Promise.resolve([]),
         ]);
-        // The imperative runtime owns the snapshot write (its flush is the
-        // immediate v4 commit).
+        // The imperative runtime owns the snapshot write. The quit barrier
+        // passes `forceHarvest` so live view states persist even when the
+        // layout geometry is clean.
         if (runtime) {
-          const outcome = await runtime.flush();
+          const flushWithHarvest = runtime.flush as (
+            options?: { forceHarvest?: boolean },
+          ) => Promise<"clean" | "written" | "failed">;
+          const outcome = await flushWithHarvest({ forceHarvest: true });
           failed = outcome === "failed";
         }
       })(),

@@ -58,6 +58,8 @@ export class WorkspaceTabs extends WorkspaceParent {
   readonly innerEl: HTMLElement;
   /** Set by the owning workspace to learn about activation changes. */
   onCurrentTabChange: ((tabs: WorkspaceTabs) => void) | null = null;
+  /** Set by the owning workspace; reports whether this pane holds the active leaf. */
+  ownsActiveLeaf: (() => boolean) | null = null;
   /** Set by the owning workspace; handles unpin-before-close semantics. */
   onLeafCloseRequest: ((leaf: WorkspaceLeaf) => void) | null = null;
   /** Set by the owning workspace to handle overflow-menu pane actions. */
@@ -241,6 +243,7 @@ export class WorkspaceTabs extends WorkspaceParent {
   }
 
   override removeChild(child: WorkspaceItem, options?: { notify?: boolean }): void {
+    const paneOwnedActiveLeaf = this.ownsActiveLeaf ? this.ownsActiveLeaf() : true;
     const removedIndex = this.leaves.indexOf(child as WorkspaceLeaf);
     const previousTab = this.currentTab;
     const wasCurrent = removedIndex === previousTab;
@@ -251,7 +254,7 @@ export class WorkspaceTabs extends WorkspaceParent {
     else this.currentTab = Math.min(previousTab, nextLen - 1);
     super.removeChild(child);
     if (this.leaves.length === 0) return;
-    if (wasCurrent && options?.notify !== false) this.onCurrentTabChange?.(this);
+    if (wasCurrent && paneOwnedActiveLeaf && options?.notify !== false) this.onCurrentTabChange?.(this);
   }
 
   protected override onEmptied(): void {
@@ -285,6 +288,7 @@ export class WorkspaceTabs extends WorkspaceParent {
   /**
    * Update the strip in place. Leaf tab nodes keep exact DOM identity: the
    * reconciler only moves them, and state changes touch classes/attributes.
+   * Geometry sampling is phased ahead of the DOM writes in each step.
    */
   refreshHeader(): void {
     const prevRects = this.stacked
@@ -318,12 +322,12 @@ export class WorkspaceTabs extends WorkspaceParent {
         if (!this.overflowMenuEl.isConnected) {
           this.containerEl.append(this.overflowMenuEl);
         }
-        this.syncOverflowMenu();
         positionMenuUnderButton(
           this.containerEl,
           this.overflowButtonEl,
           this.overflowMenuEl,
         );
+        this.syncOverflowMenu();
       }
     }
   }
@@ -338,7 +342,6 @@ export class WorkspaceTabs extends WorkspaceParent {
       this.overflowMenuEl.setAttribute("role", "menu");
       this.overflowMenuEl.setAttribute("aria-label", "All tabs");
     }
-    this.syncOverflowMenu();
     if (!this.overflowMenuEl.isConnected) {
       this.containerEl.append(this.overflowMenuEl);
     }
@@ -347,6 +350,7 @@ export class WorkspaceTabs extends WorkspaceParent {
       this.overflowButtonEl,
       this.overflowMenuEl,
     );
+    this.syncOverflowMenu();
     this.overflowButtonEl.setAttribute("aria-expanded", "true");
     if (this.overflowMenuEl) this.onTabGroupMenu?.(this.overflowMenuEl, this);
     this.menuStore.clear();

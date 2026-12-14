@@ -10,6 +10,11 @@ export interface PersistenceWriteOptions {
   immediate: boolean;
 }
 
+export interface PersistenceFlushOptions {
+  /** Write even when layout geometry is clean, harvesting live view states. */
+  forceHarvest?: boolean;
+}
+
 export interface PersistenceControllerOptions {
   /** Reads the current layout at write time. */
   capture: () => WorkspaceSnapshotV4;
@@ -35,7 +40,7 @@ export class WorkspacePersistenceController {
     this.capture = options.capture;
     this.write = options.write;
     this.scheduler = new RunOnceScheduler(() => {
-      void this.drain(false);
+      void this.drain(false, false);
     }, options.debounceMs ?? WORKSPACE_SAVE_DEBOUNCE_MS);
   }
 
@@ -68,10 +73,14 @@ export class WorkspacePersistenceController {
     this.scheduler.schedule();
   }
 
-  /** Cancels the pending debounce and writes now when dirty. */
-  flush(): Promise<PersistenceFlushOutcome> {
+  /**
+   * Cancels the pending debounce and writes now when dirty. With
+   * `forceHarvest`, the write runs on a clean layout too, so the capture
+   * harvests current view states into `file_view_states`.
+   */
+  flush(options: PersistenceFlushOptions = {}): Promise<PersistenceFlushOutcome> {
     this.scheduler.cancel();
-    return this.drain(true);
+    return this.drain(true, options.forceHarvest ?? false);
   }
 
   dispose(): void {
@@ -82,9 +91,14 @@ export class WorkspacePersistenceController {
     this.scheduler.dispose();
   }
 
-  private async drain(immediate: boolean): Promise<PersistenceFlushOutcome> {
+  private async drain(
+    immediate: boolean,
+    forceHarvest: boolean,
+  ): Promise<PersistenceFlushOutcome> {
     while (this.inFlight) await this.inFlight;
-    if (this.disposed || !this.ready || !this.dirty) return "clean";
+    if (this.disposed || !this.ready || (!this.dirty && !forceHarvest)) {
+      return "clean";
+    }
     this.dirty = false;
     const pending = this.writeSnapshot(immediate);
     this.inFlight = pending;

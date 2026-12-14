@@ -19,7 +19,7 @@ export type WorkspacePaneDirection = AdjacentDirection;
 
 export interface WorkspaceViewsLike { isNavigation(type: string): boolean | undefined; get?(type: string): { title?: string; name?: string } | undefined; getIcon?(type: string): string | undefined; getTitle?(type: string): string | undefined; }
 /** Structural subset of `WorkspacePersistenceController` (caller-owned). */
-export interface WorkspacePersistenceLike { schedule(): void; markLayoutReady(): void; flush?(): Promise<unknown>; }
+export interface WorkspacePersistenceLike { schedule(): void; markLayoutReady(): void; flush?(options?: { forceHarvest?: boolean }): Promise<unknown>; }
 export interface WorkspaceOptions {
   views?: WorkspaceViewsLike;
   persistence?: WorkspacePersistenceLike;
@@ -153,10 +153,12 @@ export class Workspace {
     if (this.persistence) return void this.persistence.schedule();
     if (this.saveLayoutFn) this.saveScheduler.schedule();
   }
-  async flushSaveLayout(): Promise<void> {
-    if (this.persistence?.flush) return void (await this.persistence.flush());
+  async flushSaveLayout(options: { forceHarvest?: boolean } = {}): Promise<unknown> {
+    if (this.persistence?.flush) return this.persistence.flush(options);
     this.saveScheduler.cancel();
-    await this.saveLayoutFn?.(this.serialize());
+    if (!this.saveLayoutFn) return "clean";
+    await this.saveLayoutFn(this.serialize());
+    return "written";
   }
   isNavigationView(viewType: string): boolean { return this.views?.isNavigation(viewType) ?? true; }
   resolveViewIcon(viewType: string): string | undefined { return this.views?.getIcon?.(viewType); }
@@ -277,6 +279,7 @@ export class Workspace {
   deserializeLayout(snapshot: WorkspaceSnapshotV4): void { this.hydrate(snapshot); }
   hydrate(snapshot: WorkspaceSnapshotV4): void {
     this.suppressSave = true;
+    this.saveScheduler.cancel();
     try {
       const oldTrees = [this.rootSplit, this.leftSplit, this.rightSplit];
       this.rootSplit = buildRoot(snapshot.main, this.createId);
@@ -302,12 +305,13 @@ export class Workspace {
       this.mountedSignature = "";
       this.mountedLeafIds = "\0";
       this.syncLeafSubscriptions();
+      // Suppressed region: unchanged hydration schedules zero snapshot writes.
+      this.handleLayoutChange();
+      this.bumpVersion();
       this.markLayoutReady();
     } finally {
       this.suppressSave = false;
     }
-    this.handleLayoutChange();
-    this.bumpVersion();
   }
   dispose(): void {
     if (this.disposed) return;
@@ -451,6 +455,7 @@ export class Workspace {
       item.onDockStateChange = () => { this.bumpVersion(); this.updateFrameless(); };
     } else if (item instanceof WorkspaceTabs) {
       item.refreshHeader();
+      item.ownsActiveLeaf = () => this.activeLeaf !== null && item.leaves.includes(this.activeLeaf);
       item.onCurrentTabChange = (tabs) => {
         const leaf = tabs.getActiveLeaf();
         if (leaf) this.setActiveLeaf(leaf, { focus: false });
@@ -472,7 +477,6 @@ export class Workspace {
     this.requestLayoutChangeEvents();
     this.requestSaveLayout();
     this.notifyLeavesIfChanged();
-    this.updateFrameless();
   }
   private syncActiveLeafValidity(): void { syncActiveLeafValidityImpl(this); }
   bumpVersion(): void {

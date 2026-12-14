@@ -95,6 +95,50 @@ describe("WorkspacePersistenceController", () => {
     expect(write).not.toHaveBeenCalled();
   });
 
+  it("writes on a clean layout when forceHarvest is set", async () => {
+    const { controller, capture, write } = setup(() => undefined);
+    controller.markLayoutReady();
+
+    expect(await controller.flush({ forceHarvest: true })).toBe("written");
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(write).toHaveBeenCalledWith(createDefaultWorkspaceSnapshot(), {
+      immediate: true,
+    });
+    expect(capture).toHaveBeenCalledTimes(1);
+
+    // The forced write settles the barrier: plain flushes stay gated.
+    expect(await controller.flush()).toBe("clean");
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the ready gate on forced flushes before hydration commits", async () => {
+    const { controller, write } = setup(() => undefined);
+
+    expect(await controller.flush({ forceHarvest: true })).toBe("clean");
+    expect(write).not.toHaveBeenCalled();
+    expect(controller.isDirty).toBe(false);
+  });
+
+  it("marks the layout dirty again when a forced write fails", async () => {
+    const error = new Error("disk full");
+    const write = vi
+      .fn()
+      .mockRejectedValueOnce(error)
+      .mockResolvedValue(undefined);
+    const controller = new WorkspacePersistenceController({
+      capture: () => createDefaultWorkspaceSnapshot(),
+      write,
+    });
+    controller.markLayoutReady();
+
+    expect(await controller.flush({ forceHarvest: true })).toBe("failed");
+    expect(controller.isDirty).toBe(true);
+    expect(controller.lastWriteError).toBe(error);
+
+    expect(await controller.flush()).toBe("written");
+    expect(write).toHaveBeenCalledTimes(2);
+  });
+
   it("dispose cancels the timer and blocks later writes", async () => {
     const { controller, write } = setup(() => undefined);
     controller.markLayoutReady();
