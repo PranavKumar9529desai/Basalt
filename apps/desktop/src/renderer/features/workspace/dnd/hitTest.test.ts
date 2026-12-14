@@ -5,13 +5,8 @@ import { WorkspaceLeaf } from "../core/WorkspaceLeaf";
 import { WorkspaceSidedock } from "../core/WorkspaceSidedock";
 import { WorkspaceRoot } from "../core/WorkspaceSplit";
 import { WorkspaceTabs } from "../core/WorkspaceTabs";
-import {
-  computeTabInsertIndex,
-  edgeWedgeSize,
-  hitTest,
-  resolveDropDirection,
-  splitZoneRects,
-} from "./hitTest";
+import { computeTabInsertIndex, edgeWedgeSize, hitTest, splitZoneRects } from "./hitTest";
+import { resolveDropDirection } from "./hitTestGeometry";
 
 interface R {
   x: number;
@@ -236,6 +231,7 @@ describe("pure geometry helpers", () => {
     const rect = { x: 0, y: 0, width: 300, height: 300 };
     expect(resolveDropDirection(rect, 150, 150)).toBe("center");
     expect(resolveDropDirection(rect, 100, 150)).toBe("center");
+    expect(resolveDropDirection(rect, 99, 150)).toBe("center");
     expect(resolveDropDirection(rect, 98, 150)).toBe("left");
   });
 
@@ -243,7 +239,7 @@ describe("pure geometry helpers", () => {
     const rect = { x: 0, y: 0, width: 1000, height: 800 };
     // 200px from each edge: left fraction 0.20 beats top fraction 0.25.
     expect(
-      resolveDropDirection(rect, 200, 200, { tabs: true, inHeader: false, headerHeight: 36 }),
+      resolveDropDirection(rect, 200, 200, { inHeader: false, headerHeight: 36 }),
     ).toBe("left");
   });
 
@@ -251,26 +247,26 @@ describe("pure geometry helpers", () => {
     const rect = { x: 300, y: 0, width: 450, height: 800 };
     // Top fraction 0.20 sets the bar; left fraction 0.25 cannot beat it.
     expect(
-      resolveDropDirection(rect, 413, 160, { tabs: true, inHeader: false, headerHeight: 36 }),
+      resolveDropDirection(rect, 413, 160, { inHeader: false, headerHeight: 36 }),
     ).toBe("center");
   });
 
   it("locks the header except its top sliver, which splits above", () => {
     const rect = { x: 300, y: 0, width: 450, height: 800 };
-    const opts = { tabs: true, inHeader: true, headerHeight: 36 };
+    const opts = { inHeader: true, headerHeight: 36 };
     expect(resolveDropDirection(rect, 310, 20, opts)).toBe("center");
+    expect(resolveDropDirection(rect, 310, 12, opts)).toBe("top");
     expect(resolveDropDirection(rect, 310, 4, opts)).toBe("top");
   });
 
   it("never lets excluded or stacked off-header side edges win", () => {
     const dock = { x: 48, y: 0, width: 252, height: 800 };
     expect(
-      resolveDropDirection(dock, 50, 400, { tabs: true, excluded: ["left", "right"] }),
+      resolveDropDirection(dock, 50, 400, { excluded: ["left", "right"] }),
     ).toBe("center");
     const stackedRect = { x: 300, y: 0, width: 530, height: 800 };
     expect(
       resolveDropDirection(stackedRect, 310, 400, {
-        tabs: true,
         stacked: true,
         inHeader: false,
         headerHeight: 36,
@@ -353,6 +349,34 @@ describe("hitTest over bounding rects", () => {
     expect(other?.tabs).toBe(paneB);
   });
 
+  it("hides the sole leaf's own stacked spine", () => {
+    const stacked = makeTabs(
+      "pane-stack-sole",
+      {
+        container: { x: 300, y: 0, width: 530, height: 800 },
+        header: { x: 300, y: 0, width: 530, height: 36 },
+        inner: { x: 300, y: 0, width: 530, height: 36 },
+        body: { x: 300, y: 36, width: 530, height: 764 },
+        tabs: { "leaf-only": { x: 304, y: 40, width: 40, height: 756 } },
+      },
+      ["leaf-only"],
+      true,
+    );
+    const rootSplit = new WorkspaceRoot("main-split-sole");
+    rootSplit.insertChild(stacked);
+    const dock = (id: string, side: "left" | "right") =>
+      new WorkspaceSidedock({ id, side, collapsed: true });
+    const workspace = {
+      rootSplit,
+      leftSplit: dock("sd-l", "left"),
+      rightSplit: dock("sd-r", "right"),
+      containerEl: document.createElement("div"),
+    } as unknown as Workspace;
+    const only = stacked.leaves[0]!;
+    expect(hitTest(workspace, 320, 400, { sourceLeaf: only })).toBeNull();
+    expect(hitTest(workspace, 320, 400)?.kind).toBe("tab");
+  });
+
   it("inserts with a centred pill on the bottom two thirds of the header", () => {
     const { workspace } = makeStandardFake();
     const between = hitTest(workspace, { clientX: 426, clientY: 24 });
@@ -386,6 +410,8 @@ describe("hitTest over bounding rects", () => {
     expect(hitTest(workspace, 500, 790)?.direction).toBe("bottom");
     expect(hitTest(workspace, 303, 400)?.direction).toBe("left");
     expect(hitTest(workspace, 747, 400)?.direction).toBe("right");
+    // Body top-left corner: left fraction beats the top-fraction bar.
+    expect(hitTest(workspace, 303, 40)?.direction).toBe("left");
     const upperBody = hitTest(workspace, 500, 40);
     expect(upperBody?.kind).toBe("tab");
     expect(upperBody?.pill).toBe(true);

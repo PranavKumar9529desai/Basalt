@@ -13,7 +13,6 @@ import {
   resolveDropDirection,
   splitZoneRects,
   spread,
-  unionRect,
   validRect,
   type DropDirection,
   type DropKind,
@@ -21,7 +20,6 @@ import {
   type DropSide,
   type PointLike,
   type RectLike,
-  type ResolveDropDirectionOptions,
   type SplitZoneRects,
 } from "./hitTestGeometry";
 
@@ -30,7 +28,6 @@ export {
   normalizeRect,
   rectContains,
   rectOf,
-  resolveDropDirection,
   splitZoneRects,
   type DropDirection,
   type DropKind,
@@ -38,7 +35,6 @@ export {
   type DropSide,
   type PointLike,
   type RectLike,
-  type ResolveDropDirectionOptions,
   type SplitZoneRects,
 };
 
@@ -356,22 +352,15 @@ export function hitTest(
     const inHeader = validRect(headerRect) && rectContains(headerRect, x, y);
     const inBody = validRect(bodyRect) && rectContains(bodyRect, x, y);
 
-    // Stacked spines are the stacked tab strip: a drop on one inserts a tab.
-    if (tabs.stacked && inBody) {
-      const spines = unionRect(rectsInside(tabRectsOf(tabs), bodyRect).map((e) => e.rect));
-      if (spines && rectContains(spines, x, y)) return stackedTabTarget(tabs, side, bodyRect, x, y);
-    }
-
     if (!validRect(containerRect) || !rectContains(containerRect, x, y)) continue;
 
     const isSingleTabSelf =
       options?.sourceLeaf != null &&
       options.sourceLeaf.parent === tabs &&
       tabs.leaves.length <= 1;
-    if (isSingleTabSelf) continue;
+    if (isSingleTabSelf) return null;
 
     const direction = resolveDropDirection(containerRect, x, y, {
-      tabs: true,
       stacked: tabs.stacked,
       inHeader,
       headerHeight: validRect(headerRect) ? headerRect.height : 0,

@@ -233,10 +233,9 @@ export class DragController {
     }
     if (!this.dragging || !this.pointerMatches(event)) return;
     const leaf = this.dragging.leaf;
-    const target =
-      hitTest(this.workspace, event.clientX, event.clientY, {
-        sourceLeaf: leaf,
-      }) ?? this.target;
+    const target = hitTest(this.workspace, event.clientX, event.clientY, {
+      sourceLeaf: leaf,
+    });
     this.endGesture();
     this.overlay.clear();
     this.dragging = null;
