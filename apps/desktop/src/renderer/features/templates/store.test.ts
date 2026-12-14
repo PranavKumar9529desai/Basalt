@@ -1,5 +1,30 @@
-import { describe, expect, it } from "vitest";
-import { rankTemplatesByRecents, useTemplateRecentsStore } from "./store";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  rankTemplatesByRecents,
+  useTemplatePickerStore,
+  useTemplateRecentsStore,
+} from "./store";
+
+const { listTemplateNames } = vi.hoisted(() => ({
+  listTemplateNames: vi.fn<() => Promise<string[]>>(async () => []),
+}));
+
+vi.mock("./lib/templateNames", () => ({ listTemplateNames }));
+
+function deferred<T>(): {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+} {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
+async function flushMicrotasks(): Promise<void> {
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+}
 
 describe("rankTemplatesByRecents", () => {
   it("places recent templates at the top in recent order, remaining alphabetically", () => {
@@ -31,5 +56,98 @@ describe("useTemplateRecentsStore", () => {
     const recents = useTemplateRecentsStore.getState().recentTemplates;
     expect(recents).toHaveLength(10);
     expect(recents[0]).toBe("t15.md");
+  });
+
+  it("reset clears the recents and stays clean when repeated", () => {
+    useTemplateRecentsStore.getState().recordRecent("a.md");
+    useTemplateRecentsStore.getState().recordRecent("b.md");
+
+    useTemplateRecentsStore.getState().reset();
+    expect(useTemplateRecentsStore.getState().recentTemplates).toEqual([]);
+
+    useTemplateRecentsStore.getState().reset();
+    expect(useTemplateRecentsStore.getState().recentTemplates).toEqual([]);
+  });
+});
+
+describe("useTemplatePickerStore", () => {
+  beforeEach(() => {
+    vi.mocked(listTemplateNames).mockReset();
+    useTemplatePickerStore.getState().reset();
+    useTemplateRecentsStore.getState().clearRecents();
+  });
+
+  it("open loads templates ranked by recents, reset clears the picker", async () => {
+    vi.mocked(listTemplateNames).mockResolvedValue(["b.md", "a.md"]);
+    useTemplatePickerStore.getState().open();
+    await flushMicrotasks();
+
+    const opened = useTemplatePickerStore.getState();
+    expect(opened.isOpen).toBe(true);
+    expect(opened.templates).toEqual(["a.md", "b.md"]);
+    expect(opened.isLoading).toBe(false);
+    expect(opened.error).toBeNull();
+
+    useTemplatePickerStore.getState().reset();
+    const reset = useTemplatePickerStore.getState();
+    expect(reset.isOpen).toBe(false);
+    expect(reset.templates).toEqual([]);
+    expect(reset.isLoading).toBe(false);
+    expect(reset.error).toBeNull();
+  });
+
+  it("close during a load drops the late result", async () => {
+    const load = deferred<string[]>();
+    vi.mocked(listTemplateNames).mockImplementationOnce(() => load.promise);
+
+    const store = useTemplatePickerStore.getState();
+    store.open();
+    store.close();
+    load.resolve(["late.md"]);
+    await flushMicrotasks();
+
+    const state = useTemplatePickerStore.getState();
+    expect(state.isOpen).toBe(false);
+    expect(state.templates).toEqual([]);
+    expect(state.isLoading).toBe(false);
+  });
+
+  it("reset during a load drops the late result", async () => {
+    const load = deferred<string[]>();
+    vi.mocked(listTemplateNames).mockImplementationOnce(() => load.promise);
+
+    useTemplatePickerStore.getState().open();
+    useTemplatePickerStore.getState().reset();
+    load.resolve(["late.md"]);
+    await flushMicrotasks();
+
+    const state = useTemplatePickerStore.getState();
+    expect(state.isOpen).toBe(false);
+    expect(state.templates).toEqual([]);
+    expect(state.isLoading).toBe(false);
+  });
+
+  it("a superseded open does not overwrite a newer open", async () => {
+    const first = deferred<string[]>();
+    const second = deferred<string[]>();
+    vi.mocked(listTemplateNames)
+      .mockImplementationOnce(() => first.promise)
+      .mockImplementationOnce(() => second.promise);
+
+    const store = useTemplatePickerStore.getState();
+    store.open();
+    store.close();
+    store.open();
+
+    second.resolve(["new.md"]);
+    await flushMicrotasks();
+    expect(useTemplatePickerStore.getState().templates).toEqual(["new.md"]);
+
+    first.resolve(["old.md"]);
+    await flushMicrotasks();
+    const state = useTemplatePickerStore.getState();
+    expect(state.templates).toEqual(["new.md"]);
+    expect(state.isOpen).toBe(true);
+    expect(state.isLoading).toBe(false);
   });
 });

@@ -61,6 +61,9 @@ interface SearchStore {
   closeSwitcher: () => void;
   setSwitcherQuery: (query: string) => void;
   runSwitcher: (query: string) => Promise<void>;
+
+  /** Clear vault-scoped search state and invalidate in-flight channels. */
+  reset: () => void;
 }
 
 const PREVIEW_CACHE_MAX = 50;
@@ -418,5 +421,36 @@ export const useSearchStore = create<SearchStore>((set, get) => {
     setSwitcherQuery: (query) => set({ switcherQuery: query }),
 
     runSwitcher: (query) => switcherChannel.run(query),
+
+    reset: () => {
+      searchChannel.invalidate();
+      dockChannel.invalidate();
+      switcherChannel.invalidate();
+      previewGuard.next();
+      set({
+        isSearchOpen: false,
+        searchQuery: "",
+        searchResults: [],
+        searchTotalHits: 0,
+        isSearchLoading: false,
+        searchError: null,
+        searchSelectedIndex: 0,
+        previewPath: null,
+        previewText: null,
+        isPreviewLoading: false,
+        previewError: null,
+        previewCache: {},
+        dockSearchQuery: "",
+        dockSearchResults: [],
+        dockSearchTotalHits: 0,
+        isDockSearchLoading: false,
+        dockSearchError: null,
+        isSwitcherOpen: false,
+        switcherQuery: "",
+        switcherResults: [],
+        isSwitcherLoading: false,
+        switcherError: null,
+      });
+    },
   };
 });

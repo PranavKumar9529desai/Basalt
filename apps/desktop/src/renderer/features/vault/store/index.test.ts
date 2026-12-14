@@ -1,0 +1,169 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { FlatTreeNode } from "../types";
+import {
+  setActiveVaultSortOrder,
+  useVaultTreeStore,
+  type VaultTreeChangeBatch,
+} from "./index";
+
+const { refreshVaultTree } = vi.hoisted(() => ({
+  refreshVaultTree: vi.fn(async () => {}),
+}));
+
+vi.mock("../lib/refreshTree", () => ({ refreshVaultTree }));
+
+function seedTree(): FlatTreeNode[] {
+  const nodes: FlatTreeNode[] = [
+    { name: "docs", path: "docs", kind: "folder", depth: 0, childCount: 2, mtime: 1 },
+    { name: "a.md", path: "docs/a.md", kind: "file", depth: 1, childCount: 0, mtime: 10 },
+    { name: "b.md", path: "docs/b.md", kind: "file", depth: 1, childCount: 0, mtime: 20 },
+    { name: "root.md", path: "root.md", kind: "file", depth: 0, childCount: 0, mtime: 30 },
+  ];
+  useVaultTreeStore.getState().setTreeNodes(nodes);
+  return nodes;
+}
+
+function batch(
+  changes: VaultTreeChangeBatch["changes"],
+  overrides: Partial<VaultTreeChangeBatch> = {},
+): VaultTreeChangeBatch {
+  return { changes, truncated: false, needsTreeRefresh: false, ...overrides };
+}
+
+const metadata = (path: string, mtime: number) => ({ path, kind: "metadata" as const, mtime });
+
+describe("useVaultTreeStore applyVaultChanges", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.mocked(refreshVaultTree).mockClear();
+    setActiveVaultSortOrder("name-asc");
+    useVaultTreeStore.getState().resetTree();
+    useVaultTreeStore.getState().reset();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("patches mtime in place on metadata-only batches, keeping array identities", () => {
+    const nodes = seedTree();
+    useVaultTreeStore.getState().setOpenFolders(["docs"]);
+    const before = useVaultTreeStore.getState();
+
+    useVaultTreeStore.getState().applyVaultChanges(batch([metadata("docs/a.md", 99)]));
+
+    const after = useVaultTreeStore.getState();
+    expect(after.treeNodes).toBe(before.treeNodes);
+    expect(after.visibleNodes).toBe(before.visibleNodes);
+    expect(after.treeNodes[1]).toBe(nodes[1]);
+    expect(after.treeNodes[1]?.mtime).toBe(99);
+    expect(after.visibleNodes.find((n) => n.path === "docs/a.md")?.mtime).toBe(99);
+    expect(after.visibleNodes.find((n) => n.path === "docs/b.md")).toBe(nodes[2]);
+    expect(after.treeNodes[3]?.mtime).toBe(30);
+  });
+
+  it("patches a node hidden in a closed folder; opening the folder shows the new mtime", () => {
+    seedTree();
+    const before = useVaultTreeStore.getState();
+    expect(before.visibleNodes.map((n) => n.path)).toEqual(["docs", "root.md"]);
+
+    useVaultTreeStore
+      .getState()
+      .applyVaultChanges(batch([metadata("docs/a.md", 77)]));
+
+    const patched = useVaultTreeStore.getState();
+    expect(patched.visibleNodes).toBe(before.visibleNodes);
+    expect(patched.treeNodes.find((n) => n.path === "docs/a.md")?.mtime).toBe(77);
+
+    useVaultTreeStore.getState().setOpenFolders(["docs"]);
+    expect(
+      useVaultTreeStore
+        .getState()
+        .visibleNodes.find((n) => n.path === "docs/a.md")?.mtime,
+    ).toBe(77);
+  });
+
+  it("schedules no refresh for unknown paths or unchanged mtimes under mtime sort", async () => {
+    setActiveVaultSortOrder("mtime-desc");
+    seedTree();
+
+    useVaultTreeStore
+      .getState()
+      .applyVaultChanges(
+        batch([metadata("missing.md", 5), metadata("docs/a.md", 10)]),
+      );
+
+    await vi.advanceTimersByTimeAsync(250);
+    expect(vi.mocked(refreshVaultTree)).not.toHaveBeenCalled();
+  });
+
+  it("schedules a refresh after an effective patch under mtime sort", async () => {
+    setActiveVaultSortOrder("mtime-desc");
+    seedTree();
+
+    useVaultTreeStore
+      .getState()
+      .applyVaultChanges(batch([metadata("docs/a.md", 99)]));
+
+    await vi.advanceTimersByTimeAsync(250);
+    expect(vi.mocked(refreshVaultTree)).toHaveBeenCalledTimes(1);
+  });
+
+  it("schedules no refresh after an effective patch under name sort", async () => {
+    seedTree();
+
+    useVaultTreeStore
+      .getState()
+      .applyVaultChanges(batch([metadata("docs/a.md", 99)]));
+
+    await vi.advanceTimersByTimeAsync(250);
+    expect(vi.mocked(refreshVaultTree)).not.toHaveBeenCalled();
+    expect(useVaultTreeStore.getState().treeNodes[1]?.mtime).toBe(99);
+  });
+
+  it("skips the patch and schedules a refresh when the batch needs a tree refresh", async () => {
+    seedTree();
+
+    useVaultTreeStore
+      .getState()
+      .applyVaultChanges(
+        batch([metadata("docs/a.md", 99)], { needsTreeRefresh: true }),
+      );
+
+    expect(useVaultTreeStore.getState().treeNodes[1]?.mtime).toBe(10);
+    await vi.advanceTimersByTimeAsync(250);
+    expect(vi.mocked(refreshVaultTree)).toHaveBeenCalledTimes(1);
+  });
+
+  it("skips the patch and schedules a refresh when the batch is truncated", async () => {
+    seedTree();
+
+    useVaultTreeStore
+      .getState()
+      .applyVaultChanges(batch([metadata("docs/a.md", 99)], { truncated: true }));
+
+    expect(useVaultTreeStore.getState().treeNodes[1]?.mtime).toBe(10);
+    await vi.advanceTimersByTimeAsync(250);
+    expect(vi.mocked(refreshVaultTree)).toHaveBeenCalledTimes(1);
+  });
+
+  it("reset clears the projection and cancels a pending refresh", async () => {
+    seedTree();
+
+    useVaultTreeStore
+      .getState()
+      .applyVaultChanges(
+        batch([metadata("docs/a.md", 99)], { needsTreeRefresh: true }),
+      );
+    useVaultTreeStore.getState().reset();
+
+    const state = useVaultTreeStore.getState();
+    expect(state.treeNodes).toEqual([]);
+    expect(state.visibleNodes).toEqual([]);
+    expect(state.treeIndex.getByPath("docs/a.md")).toBeUndefined();
+
+    await vi.advanceTimersByTimeAsync(250);
+    expect(vi.mocked(refreshVaultTree)).not.toHaveBeenCalled();
+  });
+});

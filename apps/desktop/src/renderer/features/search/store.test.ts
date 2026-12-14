@@ -271,4 +271,121 @@ describe("useSearchStore", () => {
 
   });
 
+  describe("reset", () => {
+    it("clears modal, dock, switcher, and preview state but keeps picker prefs", () => {
+      useSearchStore.setState({
+        isSearchOpen: true,
+        searchQuery: "needle",
+        searchResults: [content("a.md", "A")],
+        searchTotalHits: 7,
+        isSearchLoading: true,
+        searchError: "modal error",
+        searchSelectedIndex: 2,
+        previewPath: "a.md",
+        previewText: "preview text",
+        isPreviewLoading: true,
+        previewError: "preview error",
+        previewCache: { "a.md": "preview text" },
+        dockSearchQuery: "dock needle",
+        dockSearchResults: [content("b.md", "B")],
+        dockSearchTotalHits: 3,
+        isDockSearchLoading: true,
+        dockSearchError: "dock error",
+        isSwitcherOpen: true,
+        switcherQuery: "switch",
+        switcherResults: [file("c.md", "C")],
+        isSwitcherLoading: true,
+        switcherError: "switcher error",
+        searchOptions: { caseSensitive: true },
+        dockSortOrder: "name-asc",
+        dockCollapseAll: true,
+        dockShowMoreContext: true,
+      });
+
+      useSearchStore.getState().reset();
+
+      const state = useSearchStore.getState();
+      expect(state.isSearchOpen).toBe(false);
+      expect(state.searchQuery).toBe("");
+      expect(state.searchResults).toEqual([]);
+      expect(state.searchTotalHits).toBe(0);
+      expect(state.isSearchLoading).toBe(false);
+      expect(state.searchError).toBeNull();
+      expect(state.searchSelectedIndex).toBe(0);
+      expect(state.previewPath).toBeNull();
+      expect(state.previewText).toBeNull();
+      expect(state.isPreviewLoading).toBe(false);
+      expect(state.previewError).toBeNull();
+      expect(state.previewCache).toEqual({});
+      expect(state.dockSearchQuery).toBe("");
+      expect(state.dockSearchResults).toEqual([]);
+      expect(state.dockSearchTotalHits).toBe(0);
+      expect(state.isDockSearchLoading).toBe(false);
+      expect(state.dockSearchError).toBeNull();
+      expect(state.isSwitcherOpen).toBe(false);
+      expect(state.switcherQuery).toBe("");
+      expect(state.switcherResults).toEqual([]);
+      expect(state.isSwitcherLoading).toBe(false);
+      expect(state.switcherError).toBeNull();
+      expect(state.searchOptions).toEqual({ caseSensitive: true });
+      expect(state.dockSortOrder).toBe("name-asc");
+      expect(state.dockCollapseAll).toBe(true);
+      expect(state.dockShowMoreContext).toBe(true);
+    });
+
+    it("drops an in-flight search response landing after reset", async () => {
+      let resolveCall: (value: unknown) => void = () => {};
+      vi.mocked(hostCall).mockImplementationOnce(
+        () =>
+          new Promise<unknown>((resolve) => {
+            resolveCall = resolve;
+          }),
+      );
+
+      const run = useSearchStore.getState().runSearch("needle");
+      useSearchStore.getState().reset();
+      resolveCall({ files: [content("a.md", "A")], totalHits: 1 });
+      await run;
+
+      expect(useSearchStore.getState().searchResults).toEqual([]);
+      expect(useSearchStore.getState().searchTotalHits).toBe(0);
+      expect(useSearchStore.getState().isSearchLoading).toBe(false);
+    });
+
+    it("drops an in-flight preview response landing after reset", async () => {
+      let resolveCall: (value: unknown) => void = () => {};
+      vi.mocked(hostCall).mockImplementationOnce(
+        () =>
+          new Promise<unknown>((resolve) => {
+            resolveCall = resolve;
+          }),
+      );
+
+      const load = useSearchStore.getState().loadPreview("a.md");
+      useSearchStore.getState().reset();
+      resolveCall("# Note");
+      await load;
+
+      expect(useSearchStore.getState().previewPath).toBeNull();
+      expect(useSearchStore.getState().previewText).toBeNull();
+      expect(useSearchStore.getState().previewCache).toEqual({});
+      expect(useSearchStore.getState().isPreviewLoading).toBe(false);
+    });
+
+    it("clears the preview cache so the next load fetches again", async () => {
+      vi.mocked(hostCall).mockResolvedValue("# Note");
+
+      await useSearchStore.getState().loadPreview("a.md");
+      expect(useSearchStore.getState().previewCache).toEqual({ "a.md": "# Note" });
+      expect(vi.mocked(hostCall)).toHaveBeenCalledTimes(1);
+
+      useSearchStore.getState().reset();
+      expect(useSearchStore.getState().previewCache).toEqual({});
+
+      await useSearchStore.getState().loadPreview("a.md");
+      expect(vi.mocked(hostCall)).toHaveBeenCalledTimes(2);
+      expect(useSearchStore.getState().previewText).toBe("# Note");
+    });
+  });
+
 });

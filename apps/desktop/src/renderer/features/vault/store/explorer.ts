@@ -31,9 +31,10 @@ interface VaultExplorerState {
   setIsDeleting: (isDeleting: boolean) => void;
   clearDeleteConfirm: () => void;
   resetExplorer: () => void;
+  reset: () => void;
 }
 
-export const useVaultExplorerStore = create<VaultExplorerState>()((set) => ({
+export const useVaultExplorerStore = create<VaultExplorerState>()((set, get) => ({
   selectedIds: new Set(),
   anchorId: null,
   focusedId: null,
@@ -98,4 +99,5 @@ export const useVaultExplorerStore = create<VaultExplorerState>()((set) => ({
       pendingDeleteName: "",
       isDeleting: false,
     }),
+  reset: () => get().resetExplorer(),
 }));

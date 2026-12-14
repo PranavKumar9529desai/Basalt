@@ -162,28 +162,24 @@ export const useVaultTreeStore = create<VaultTreeState>()(
     }
     if (!patches) return;
 
+    // Patch the held node objects in place. visibleNodes entries reference
+    // these same objects, so the batch lands on the projection with the
+    // visible array identity intact — no filterVisibleTreeNodes rebuild.
     const nodes = get().treeNodes;
-    let next: FlatTreeNode[] | null = null;
+    let touched = false;
     for (let i = 0; i < nodes.length; i++) {
       const node = nodes[i]!;
       const mtime = patches.get(node.path);
       if (mtime === undefined || node.mtime === mtime) continue;
-      // Copy only the touched node; every other row keeps its identity so
-      // memoized rows keep their identity.
-      next ??= nodes.slice();
-      next[i] = { ...node, mtime };
+      node.mtime = mtime;
+      touched = true;
     }
-    if (next) {
-      set((state) => ({
-        treeNodes: next,
-        visibleNodes: filterVisibleTreeNodes(next, state.openFolders),
-      }));
-      if (
-        activeSortOrder.startsWith("mtime-") ||
-        activeSortOrder.startsWith("ctime-")
-      ) {
-        treeRefreshScheduler.schedule();
-      }
+    if (!touched) return;
+    if (
+      activeSortOrder.startsWith("mtime-") ||
+      activeSortOrder.startsWith("ctime-")
+    ) {
+      treeRefreshScheduler.schedule();
     }
   },
 
