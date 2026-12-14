@@ -1,6 +1,7 @@
 import type { Workspace } from "../core/Workspace";
+import { WorkspaceParent, type WorkspaceItem } from "../core/WorkspaceItem";
 import type { WorkspaceSidedock } from "../core/WorkspaceSidedock";
-import type { WorkspaceTabs } from "../core/WorkspaceTabs";
+import { WorkspaceTabs } from "../core/WorkspaceTabs";
 
 export type DropDirection = "center" | "top" | "bottom" | "left" | "right";
 export type DropSide = "main" | "left" | "right";
@@ -121,20 +122,10 @@ export function splitZoneRects(
     const overlayRect: DropRect =
       direction === "top"
         ? { x: rect.x, y: rect.y, width: rect.width, height: wedge }
-        : {
-            x: rect.x,
-            y: rect.y + rect.height - wedge,
-            width: rect.width,
-            height: wedge,
-          };
+        : { x: rect.x, y: rect.y + rect.height - wedge, width: rect.width, height: wedge };
     const complementRect: DropRect =
       direction === "top"
-        ? {
-            x: rect.x,
-            y: rect.y + wedge,
-            width: rect.width,
-            height: rect.height - wedge,
-          }
+        ? { x: rect.x, y: rect.y + wedge, width: rect.width, height: rect.height - wedge }
         : { x: rect.x, y: rect.y, width: rect.width, height: rect.height - wedge };
     return { overlayRect, complementRect };
   }
@@ -142,20 +133,10 @@ export function splitZoneRects(
   const overlayRect: DropRect =
     direction === "left"
       ? { x: rect.x, y: rect.y, width: wedge, height: rect.height }
-      : {
-          x: rect.x + rect.width - wedge,
-          y: rect.y,
-          width: wedge,
-          height: rect.height,
-        };
+      : { x: rect.x + rect.width - wedge, y: rect.y, width: wedge, height: rect.height };
   const complementRect: DropRect =
     direction === "left"
-      ? {
-          x: rect.x + wedge,
-          y: rect.y,
-          width: rect.width - wedge,
-          height: rect.height,
-        }
+      ? { x: rect.x + wedge, y: rect.y, width: rect.width - wedge, height: rect.height }
       : { x: rect.x, y: rect.y, width: rect.width - wedge, height: rect.height };
   return { overlayRect, complementRect };
 }
@@ -201,42 +182,24 @@ function insertAlong(
 interface CollectedTabs {
   tabs: WorkspaceTabs;
   side: DropSide;
-  inSidedock: boolean;
 }
 
-interface TreeNodeLike {
-  kind?: unknown;
-  children?: readonly unknown[];
-  headerEl?: Element;
-  bodyEl?: Element;
-  leaves?: readonly unknown[];
-}
-
-function collectInto(
-  item: unknown,
-  side: DropSide,
-  inSidedock: boolean,
-  out: CollectedTabs[],
-): void {
-  if (!item || typeof item !== "object") return;
-  const node = item as TreeNodeLike;
-  const isTabs =
-    node.kind === "tabs" ||
-    (Boolean(node.headerEl) && Boolean(node.bodyEl) && Array.isArray(node.leaves));
-  if (isTabs) {
-    out.push({ tabs: item as WorkspaceTabs, side, inSidedock });
+/** Typed tree walk over `WorkspaceParent` children (no duck-typing). */
+function collectTabsInto(item: WorkspaceItem, side: DropSide, out: CollectedTabs[]): void {
+  if (item instanceof WorkspaceTabs) {
+    out.push({ tabs: item, side });
     return;
   }
-  if (Array.isArray(node.children)) {
-    for (const child of node.children) collectInto(child, side, inSidedock, out);
+  if (item instanceof WorkspaceParent) {
+    for (const child of item.children) collectTabsInto(child, side, out);
   }
 }
 
 function collectTabs(workspace: Workspace): CollectedTabs[] {
   const out: CollectedTabs[] = [];
-  collectInto(workspace.rootSplit, "main", false, out);
-  collectInto(workspace.leftSplit, "left", true, out);
-  collectInto(workspace.rightSplit, "right", true, out);
+  collectTabsInto(workspace.rootSplit, "main", out);
+  collectTabsInto(workspace.leftSplit, "left", out);
+  collectTabsInto(workspace.rightSplit, "right", out);
   return out;
 }
 
@@ -285,66 +248,85 @@ function splitTarget(
 }
 
 function tabRectsOf(tabs: WorkspaceTabs): DropRect[] {
-  return tabs.leaves
-    .map((leaf) => rectOf(leaf.tabHeaderEl))
-    .filter(validRect);
+  return tabs.leaves.map((leaf) => rectOf(leaf.tabHeaderEl)).filter(validRect);
 }
 
-function headerTabTarget(
-  tabs: WorkspaceTabs,
-  side: DropSide,
-  headerRect: DropRect,
-  x: number,
-  y: number,
-): DropTarget {
-  if (tabs.stacked) {
-    const rects = tabRectsOf(tabs);
-    const pos = insertAlong(rects, y, "y");
-    const boundary = rects.length > 0 ? pos.boundary : y;
-    const pillY = clamp(
-      boundary - 1,
-      headerRect.y,
-      headerRect.y + Math.max(0, headerRect.height - 2),
-    );
-    return makeTarget({
-      kind: "tab",
-      direction: "center",
-      side,
-      tabs,
-      overlayRect: {
-        x: headerRect.x + 6,
-        y: pillY,
-        width: Math.max(4, headerRect.width - 12),
-        height: 2,
-      },
-      complementRect: null,
-      insertIndex: rects.length > 0 ? pos.index : tabs.leaves.length,
-      pill: true,
-    });
-  }
-  const rects = tabRectsOf(tabs);
+/**
+ * Rects whose centre falls inside `container` (all of them when none do,
+ * keeping unstubbed geometry working). Normal tabs are measured inside
+ * `.workspace-tab-header-container-inner`; stacked spines inside
+ * `.workspace-tab-container`.
+ */
+function rectsInside(rects: DropRect[], container: DropRect): DropRect[] {
+  if (!validRect(container)) return rects;
+  const inside = rects.filter((r) => rectContains(container, r.x + r.width / 2, r.y + r.height / 2));
+  return inside.length > 0 ? inside : rects;
+}
+
+function unionRect(rects: readonly DropRect[]): DropRect | null {
+  if (rects.length === 0) return null;
+  const x = Math.min(...rects.map((r) => r.x));
+  const y = Math.min(...rects.map((r) => r.y));
+  return { x, y, width: Math.max(...rects.map((r) => r.x + r.width)) - x, height: Math.max(...rects.map((r) => r.y + r.height)) - y };
+}
+
+function spread(values: readonly number[]): number {
+  return values.length === 0 ? 0 : Math.max(...values) - Math.min(...values);
+}
+
+/** Normal-mode insertion: midpoints of tabs inside the header inner. */
+function normalTabTarget(tabs: WorkspaceTabs, side: DropSide, headerRect: DropRect, innerRect: DropRect, x: number): DropTarget {
+  const track = validRect(innerRect) ? innerRect : headerRect;
+  const rects = rectsInside(tabRectsOf(tabs), track);
   const pos = insertAlong(rects, x, "x");
   const boundary = rects.length > 0 ? pos.boundary : x;
-  const pillX = clamp(
-    boundary - 1,
-    headerRect.x,
-    headerRect.x + Math.max(0, headerRect.width - 2),
-  );
   return makeTarget({
-    kind: "tab",
-    direction: "center",
-    side,
-    tabs,
-    overlayRect: {
-      x: pillX,
-      y: headerRect.y + 6,
-      width: 2,
-      height: Math.max(4, headerRect.height - 12),
-    },
-    complementRect: null,
-    insertIndex: rects.length > 0 ? pos.index : tabs.leaves.length,
-    pill: true,
+    kind: "tab", direction: "center", side, tabs,
+    overlayRect: { x: clamp(boundary - 1, track.x, track.x + Math.max(0, track.width - 2)), y: headerRect.y + 6, width: 2, height: Math.max(4, headerRect.height - 12) },
+    complementRect: null, insertIndex: rects.length > 0 ? pos.index : tabs.leaves.length, pill: true,
   });
+}
+
+/**
+ * Stacked insertion along the sticky spines in `.workspace-tab-container`:
+ * the axis whose spine starts spread widest (horizontal in the live
+ * track), pill clamped to the track under the pointer (body or header).
+ */
+function stackedTabTarget(tabs: WorkspaceTabs, side: DropSide, track: DropRect, x: number, y: number): DropTarget {
+  const rects = rectsInside(tabRectsOf(tabs), rectOf(tabs.bodyEl));
+  const axis = spread(rects.map((r) => r.y)) > spread(rects.map((r) => r.x)) ? "y" : "x";
+  const pos = insertAlong(rects, axis === "x" ? x : y, axis);
+  const insertIndex = rects.length > 0 ? pos.index : tabs.leaves.length;
+  const boundary = rects.length > 0 ? pos.boundary : axis === "x" ? x : y;
+  const overlayRect: DropRect = axis === "x"
+    ? { x: clamp(boundary - 1, track.x, track.x + Math.max(0, track.width - 2)), y: track.y + 6, width: 2, height: Math.max(4, track.height - 12) }
+    : { x: track.x + 6, y: clamp(boundary - 1, track.y, track.y + Math.max(0, track.height - 2)), width: Math.max(4, track.width - 12), height: 2 };
+  return makeTarget({ kind: "tab", direction: "center", side, tabs, overlayRect, complementRect: null, insertIndex, pill: true });
+}
+
+function toggleMatchesSide(el: HTMLElement, side: "left" | "right"): boolean {
+  if (el.dataset.workspaceControl === `dock-${side}` || el.dataset.side === side) return true;
+  return side === "right" && el.classList.contains("mod-right");
+}
+
+/**
+ * Collapse-toggle candidates for one dock: the typed ribbon/workspace
+ * reference, then live DOM controls (`[data-workspace-control="dock-*"]`,
+ * `.sidebar-toggle-button`). Dropping on a collapsed toggle expands it.
+ */
+function dockToggleEls(workspace: Workspace, side: "left" | "right"): HTMLElement[] {
+  const els: HTMLElement[] = [];
+  const typed = side === "left" ? workspace.leftRibbon?.leftDockToggleEl : workspace.rightDockToggleEl;
+  if (typed) els.push(typed);
+  const host = workspace.containerEl;
+  if (host && typeof host.querySelector === "function") {
+    const byControl = host.querySelector(`[data-workspace-control="dock-${side}"]`);
+    if (byControl instanceof HTMLElement && !els.includes(byControl)) els.push(byControl);
+    host.querySelectorAll(".sidebar-toggle-button").forEach((node) => {
+      if (node instanceof HTMLElement && toggleMatchesSide(node, side) && !els.includes(node)) els.push(node);
+    });
+  }
+  return els;
 }
 
 function parsePoint(args: readonly unknown[]): { x: number; y: number } | null {
@@ -371,17 +353,18 @@ export function hitTest(
   const point = parsePoint([pointOrX, clientY]);
   if (!point || !workspace) return null;
   const { x, y } = point;
-  const ribbon = workspace.leftRibbon;
-  const docks: { side: "left" | "right"; dock: WorkspaceSidedock; toggle: Element | undefined }[] = [
-    { side: "left", dock: workspace.leftSplit, toggle: ribbon?.leftDockToggleEl },
-    { side: "right", dock: workspace.rightSplit, toggle: workspace.rightDockToggleEl },
+  const docks: { side: "left" | "right"; dock: WorkspaceSidedock }[] = [
+    { side: "left", dock: workspace.leftSplit },
+    { side: "right", dock: workspace.rightSplit },
   ];
 
-  for (const { side, dock, toggle } of docks) {
+  for (const { side, dock } of docks) {
     if (!dock?.collapsed) continue;
-    const toggleRect = rectOf(toggle);
-    if (validRect(toggleRect) && rectContains(toggleRect, x, y)) {
-      return dockTarget(workspace, side, toggleRect);
+    for (const toggle of dockToggleEls(workspace, side)) {
+      const toggleRect = rectOf(toggle);
+      if (validRect(toggleRect) && rectContains(toggleRect, x, y)) {
+        return dockTarget(workspace, side, toggleRect);
+      }
     }
   }
 
@@ -425,29 +408,37 @@ export function hitTest(
     }
   }
 
-  for (const { tabs, side, inSidedock } of collected) {
+  for (const { tabs, side } of collected) {
     const dock =
       side === "left"
         ? workspace.leftSplit
         : side === "right"
           ? workspace.rightSplit
           : null;
-    if (inSidedock && dock?.collapsed) continue;
+    if (side !== "main" && dock?.collapsed) continue;
 
     const containerRect = rectOf(tabs.containerEl);
     const headerRect = rectOf(tabs.headerEl);
     const rawBodyRect = rectOf(tabs.bodyEl);
     const bodyRect = validRect(rawBodyRect) ? rawBodyRect : containerRect;
+    const inHeader = validRect(headerRect) && rectContains(headerRect, x, y);
+    const inBody = validRect(bodyRect) && rectContains(bodyRect, x, y);
 
-    if (validRect(headerRect) && rectContains(headerRect, x, y)) {
-      if (!tabs.stacked && y - headerRect.y < headerRect.height / 3) {
+    if (tabs.stacked && inBody) {
+      const spines = unionRect(rectsInside(tabRectsOf(tabs), bodyRect));
+      // On a sticky spine the drop is a tab insertion, not an edge split.
+      if (spines && rectContains(spines, x, y)) return stackedTabTarget(tabs, side, bodyRect, x, y);
+    }
+    if (inHeader) {
+      if (tabs.stacked) return stackedTabTarget(tabs, side, headerRect, x, y);
+      if (y - headerRect.y < headerRect.height / 3) {
         const splitRect = validRect(containerRect) ? containerRect : bodyRect;
         return splitTarget(tabs, side, "top", splitRect);
       }
-      return headerTabTarget(tabs, side, headerRect, x, y);
+      return normalTabTarget(tabs, side, headerRect, rectOf(tabs.innerEl), x);
     }
 
-    if (validRect(bodyRect) && rectContains(bodyRect, x, y)) {
+    if (inBody) {
       const wedgeX = edgeWedgeSize(bodyRect.width);
       const wedgeY = edgeWedgeSize(bodyRect.height);
       const candidates: {
@@ -470,7 +461,7 @@ export function hitTest(
       ];
       const allowed = candidates
         .filter((c) => c.inWedge)
-        .filter((c) => !inSidedock || c.direction === "top" || c.direction === "bottom")
+        .filter((c) => side === "main" || c.direction === "top" || c.direction === "bottom")
         .sort((a, b) => a.dist - b.dist);
       const chosen = allowed[0];
       if (chosen) {

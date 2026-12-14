@@ -1,7 +1,11 @@
 /*
  * Unified pointer drag chrome (ADR-0139). Geometry arrives from inline
  * styles written by the overlay; this sheet paints the shield, the
- * morphing drop box and the fake-target clone with sat tokens only.
+ * morphing drop box and the fake-target clone with sat tokens only. The
+ * fake-target container recreates the pane's ancestor class chain
+ * (`.workspace` → `.mod-root` / `.mod-sidedock` → `.workspace-split`) so
+ * descendant rules style the clone exactly like the real container;
+ * only the clone itself paints and positions.
  */
 
 .workspace-drag-shield {
@@ -35,6 +39,15 @@
   box-shadow: none;
 }
 
+/* Ancestor-chain wrapper: carries position/geometry, never paints. */
+.workspace-fake-target-container {
+  position: fixed;
+  z-index: 95;
+  box-sizing: border-box;
+  pointer-events: none;
+  transition: all 100ms ease-in-out;
+}
+
 .workspace-fake-target-overlay {
   position: fixed;
   z-index: 95;
@@ -57,6 +70,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .workspace-drop-overlay,
+  .workspace-fake-target-container,
   .workspace-fake-target-overlay {
     transition: none;
   }

@@ -1,5 +1,10 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import type { Workspace } from "../core/Workspace";
+import { WorkspaceLeaf } from "../core/WorkspaceLeaf";
+import { WorkspaceSidedock } from "../core/WorkspaceSidedock";
+import { WorkspaceRoot } from "../core/WorkspaceSplit";
+import { WorkspaceTabs } from "../core/WorkspaceTabs";
 import {
   computeTabInsertIndex,
   edgeWedgeSize,
@@ -14,144 +19,178 @@ interface R {
   height: number;
 }
 
-class FakeEl {
-  rect: R;
-  constructor(rect: R) {
-    this.rect = rect;
-  }
-  getBoundingClientRect(): Record<string, number> {
-    const r = this.rect;
-    return {
-      x: r.x, y: r.y, width: r.width, height: r.height,
-      left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height,
-    };
-  }
+function stubRect(el: Element, rect: R): void {
+  Object.defineProperty(el, "getBoundingClientRect", {
+    configurable: true,
+    value: () =>
+      ({
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
+        left: rect.x,
+        top: rect.y,
+        right: rect.x + rect.width,
+        bottom: rect.y + rect.height,
+        toJSON: () => ({}),
+      }) as unknown as DOMRect,
+  });
 }
 
-interface FakeLeaf {
-  id: string;
-  tabHeaderEl: FakeEl;
-  containerEl: FakeEl;
+interface PaneRects {
+  container: R;
+  header: R;
+  inner: R;
+  body: R;
+  tabs: Record<string, R>;
 }
 
-interface FakeTabs {
-  id: string;
-  kind: string;
-  stacked: boolean;
-  leaves: FakeLeaf[];
-  headerEl: FakeEl;
-  bodyEl: FakeEl;
-  containerEl: FakeEl;
-}
-
-interface FakeSidedock {
-  id: string;
-  kind: string;
-  side: "left" | "right";
-  collapsed: boolean;
-  containerEl: FakeEl;
-  resizeHandleEl: FakeEl;
-  children: FakeTabs[];
-}
-
-function fakeLeaf(id: string, tabRect: R): FakeLeaf {
-  return { id, tabHeaderEl: new FakeEl(tabRect), containerEl: new FakeEl(tabRect) };
-}
-
-function fakeTabs(
+function makeTabs(
   id: string,
-  container: R,
-  header: R,
-  body: R,
-  leaves: FakeLeaf[],
+  rects: PaneRects,
+  leafIds: string[],
   stacked = false,
-): FakeTabs {
-  return {
-    id,
-    kind: "tabs",
-    stacked,
-    leaves,
-    headerEl: new FakeEl(header),
-    bodyEl: new FakeEl(body),
-    containerEl: new FakeEl(container),
-  };
+): WorkspaceTabs {
+  const tabs = new WorkspaceTabs({ id, stacked });
+  for (const leafId of leafIds) {
+    tabs.insertChild(new WorkspaceLeaf({ id: leafId, viewType: "markdown" }));
+  }
+  stubRect(tabs.containerEl, rects.container);
+  stubRect(tabs.headerEl, rects.header);
+  stubRect(tabs.innerEl, rects.inner);
+  stubRect(tabs.bodyEl, rects.body);
+  for (const leaf of tabs.leaves) {
+    const rect = rects.tabs[leaf.id];
+    if (rect) stubRect(leaf.tabHeaderEl, rect);
+  }
+  return tabs;
+}
+
+function makeToggle(
+  side: "left" | "right",
+  rect: R,
+  classOnly = false,
+): HTMLButtonElement {
+  const el = document.createElement("button");
+  el.type = "button";
+  if (classOnly) {
+    el.className = "sidebar-toggle-button";
+    el.dataset.side = side;
+  } else {
+    el.className = "sidebar-toggle-button";
+    el.dataset.workspaceControl = `dock-${side}`;
+  }
+  stubRect(el, rect);
+  return el;
 }
 
 interface StandardFake {
   workspace: Workspace;
-  paneA: FakeTabs;
-  paneB: FakeTabs;
-  paneLeft: FakeTabs;
-  paneRight: FakeTabs;
-  leftDock: FakeSidedock;
-  rightDock: FakeSidedock;
+  paneA: WorkspaceTabs;
+  paneB: WorkspaceTabs;
+  paneLeft: WorkspaceTabs;
+  paneRight: WorkspaceTabs;
+  leftDock: WorkspaceSidedock;
+  rightDock: WorkspaceSidedock;
 }
 
-function makeStandardFake(): StandardFake {
-  const paneLeft = fakeTabs(
+function makeStandardFake(toggleMode: "typed" | "dom" = "typed"): StandardFake {
+  const paneLeft = makeTabs(
     "pane-left",
-    { x: 48, y: 0, width: 252, height: 800 },
-    { x: 48, y: 0, width: 252, height: 36 },
-    { x: 48, y: 36, width: 252, height: 764 },
-    [fakeLeaf("leaf-l", { x: 52, y: 4, width: 80, height: 28 })],
+    {
+      container: { x: 48, y: 0, width: 252, height: 800 },
+      header: { x: 48, y: 0, width: 252, height: 36 },
+      inner: { x: 48, y: 0, width: 252, height: 36 },
+      body: { x: 48, y: 36, width: 252, height: 764 },
+      tabs: { "leaf-l": { x: 52, y: 4, width: 80, height: 28 } },
+    },
+    ["leaf-l"],
   );
-  const paneA = fakeTabs(
+  const paneA = makeTabs(
     "pane-main-a",
-    { x: 300, y: 0, width: 450, height: 800 },
-    { x: 300, y: 0, width: 450, height: 36 },
-    { x: 300, y: 36, width: 450, height: 764 },
-    [
-      fakeLeaf("leaf-a", { x: 304, y: 4, width: 120, height: 28 }),
-      fakeLeaf("leaf-b", { x: 428, y: 4, width: 120, height: 28 }),
-    ],
+    {
+      container: { x: 300, y: 0, width: 450, height: 800 },
+      header: { x: 300, y: 0, width: 450, height: 36 },
+      // Inner strip ends before the header does: pill clamping proves the
+      // normal-mode track is `.workspace-tab-header-container-inner`.
+      inner: { x: 300, y: 0, width: 200, height: 36 },
+      body: { x: 300, y: 36, width: 450, height: 764 },
+      tabs: {
+        "leaf-a": { x: 304, y: 4, width: 120, height: 28 },
+        "leaf-b": { x: 428, y: 4, width: 120, height: 28 },
+      },
+    },
+    ["leaf-a", "leaf-b"],
   );
-  const paneB = fakeTabs(
+  const paneB = makeTabs(
     "pane-main-b",
-    { x: 750, y: 0, width: 450, height: 800 },
-    { x: 750, y: 0, width: 450, height: 36 },
-    { x: 750, y: 36, width: 450, height: 764 },
-    [fakeLeaf("leaf-c", { x: 754, y: 4, width: 120, height: 28 })],
+    {
+      container: { x: 750, y: 0, width: 450, height: 800 },
+      header: { x: 750, y: 0, width: 450, height: 36 },
+      inner: { x: 750, y: 0, width: 450, height: 36 },
+      body: { x: 750, y: 36, width: 450, height: 764 },
+      tabs: { "leaf-c": { x: 754, y: 4, width: 120, height: 28 } },
+    },
+    ["leaf-c"],
   );
-  const paneRight = fakeTabs(
+  const paneRight = makeTabs(
     "pane-right",
-    { x: 1200, y: 0, width: 0, height: 800 },
-    { x: 1200, y: 0, width: 0, height: 36 },
-    { x: 1200, y: 36, width: 0, height: 764 },
-    [fakeLeaf("leaf-r", { x: 1200, y: 4, width: 0, height: 28 })],
+    {
+      container: { x: 1200, y: 0, width: 0, height: 800 },
+      header: { x: 1200, y: 0, width: 0, height: 36 },
+      inner: { x: 1200, y: 0, width: 0, height: 36 },
+      body: { x: 1200, y: 36, width: 0, height: 764 },
+      tabs: { "leaf-r": { x: 1200, y: 4, width: 0, height: 28 } },
+    },
+    ["leaf-r"],
   );
-  const leftDock: FakeSidedock = {
+  const leftDock = new WorkspaceSidedock({
     id: "sidedock-left",
-    kind: "sidedock",
     side: "left",
     collapsed: false,
-    containerEl: new FakeEl({ x: 48, y: 0, width: 252, height: 800 }),
-    resizeHandleEl: new FakeEl({ x: 0, y: 0, width: 0, height: 0 }),
-    children: [paneLeft],
-  };
-  const rightDock: FakeSidedock = {
+  });
+  leftDock.insertChild(paneLeft);
+  stubRect(leftDock.containerEl, { x: 48, y: 0, width: 252, height: 800 });
+  const rightDock = new WorkspaceSidedock({
     id: "sidedock-right",
-    kind: "sidedock",
     side: "right",
     collapsed: true,
-    containerEl: new FakeEl({ x: 1200, y: 0, width: 0, height: 800 }),
-    resizeHandleEl: new FakeEl({ x: 0, y: 0, width: 0, height: 0 }),
-    children: [paneRight],
-  };
+  });
+  rightDock.insertChild(paneRight);
+  stubRect(rightDock.containerEl, { x: 1200, y: 0, width: 0, height: 800 });
+  const rootSplit = new WorkspaceRoot("main-split");
+  rootSplit.insertChild(paneA);
+  rootSplit.insertChild(paneB);
+  const containerEl = document.createElement("div");
+  containerEl.className = "workspace-layout";
+  containerEl.append(
+    leftDock.containerEl,
+    rootSplit.containerEl,
+    rightDock.containerEl,
+  );
+  const leftToggle = makeToggle("left", { x: 4, y: 8, width: 40, height: 36 });
+  const rightToggle = makeToggle("right", {
+    x: 1166,
+    y: 0,
+    width: 34,
+    height: 40,
+  });
+  const zero = { x: 0, y: 0, width: 0, height: 0 };
+  const typedLeft =
+    toggleMode === "dom" ? makeToggle("left", zero) : leftToggle;
+  const typedRight =
+    toggleMode === "dom" ? makeToggle("right", zero) : rightToggle;
+  if (toggleMode === "dom") containerEl.append(leftToggle, rightToggle);
   const workspace = {
-    rootSplit: {
-      id: "main-split",
-      kind: "root",
-      containerEl: new FakeEl({ x: 300, y: 0, width: 900, height: 800 }),
-      children: [paneA, paneB],
-    },
+    rootSplit,
     leftSplit: leftDock,
     rightSplit: rightDock,
     leftRibbon: {
-      containerEl: new FakeEl({ x: 0, y: 0, width: 48, height: 800 }),
-      leftDockToggleEl: new FakeEl({ x: 4, y: 8, width: 40, height: 36 }),
+      containerEl: document.createElement("div"),
+      leftDockToggleEl: typedLeft,
     },
-    rightDockToggleEl: new FakeEl({ x: 1166, y: 0, width: 34, height: 40 }),
-    containerEl: new FakeEl({ x: 0, y: 0, width: 1200, height: 800 }),
+    rightDockToggleEl: typedRight,
+    containerEl,
   } as unknown as Workspace;
   return { workspace, paneA, paneB, paneLeft, paneRight, leftDock, rightDock };
 }
@@ -170,13 +209,22 @@ describe("pure geometry helpers", () => {
       complementRect: { x: 100, y: 150, width: 300, height: 200 },
     });
     expect(splitZoneRects(rect, "bottom").overlayRect).toEqual({
-      x: 100, y: 250, width: 300, height: 100,
+      x: 100,
+      y: 250,
+      width: 300,
+      height: 100,
     });
     expect(splitZoneRects(rect, "left").complementRect).toEqual({
-      x: 200, y: 50, width: 200, height: 300,
+      x: 200,
+      y: 50,
+      width: 200,
+      height: 300,
     });
     expect(splitZoneRects(rect, "right").overlayRect).toEqual({
-      x: 300, y: 50, width: 100, height: 300,
+      x: 300,
+      y: 50,
+      width: 100,
+      height: 300,
     });
     const small = splitZoneRects({ x: 0, y: 0, width: 200, height: 90 }, "top");
     expect(small.overlayRect.height).toBe(40);
@@ -188,9 +236,18 @@ describe("pure geometry helpers", () => {
       { x: 100, y: 0, width: 100, height: 20 },
       { x: 204, y: 0, width: 100, height: 20 },
     ];
-    expect(computeTabInsertIndex(rects, 90)).toEqual({ index: 0, boundary: 100 });
-    expect(computeTabInsertIndex(rects, 160)).toEqual({ index: 1, boundary: 204 });
-    expect(computeTabInsertIndex(rects, 400)).toEqual({ index: 2, boundary: 304 });
+    expect(computeTabInsertIndex(rects, 90)).toEqual({
+      index: 0,
+      boundary: 100,
+    });
+    expect(computeTabInsertIndex(rects, 160)).toEqual({
+      index: 1,
+      boundary: 204,
+    });
+    expect(computeTabInsertIndex(rects, 400)).toEqual({
+      index: 2,
+      boundary: 304,
+    });
     expect(computeTabInsertIndex([], 10)).toEqual({ index: 0, boundary: 0 });
   });
 });
@@ -203,7 +260,9 @@ describe("hitTest over bounding rects", () => {
     expect(target?.direction).toBe("top");
     expect(target?.side).toBe("main");
     expect(target?.tabs?.id).toBe("pane-main-a");
-    expect(target?.complementRect?.height).toBeCloseTo(800 - Math.max(800 / 3, 40));
+    expect(target?.complementRect?.height).toBeCloseTo(
+      800 - Math.max(800 / 3, 40),
+    );
   });
 
   it("inserts with a centred pill on the bottom two thirds of the header", () => {
@@ -212,9 +271,22 @@ describe("hitTest over bounding rects", () => {
     expect(between?.kind).toBe("tab");
     expect(between?.direction).toBe("center");
     expect(between?.insertIndex).toBe(1);
-    expect(between?.overlayRect).toEqual({ x: 427, y: 6, width: 2, height: 24 });
-    expect(hitTest(workspace, 700, 24)?.insertIndex).toBe(2);
+    expect(between?.overlayRect).toEqual({
+      x: 427,
+      y: 6,
+      width: 2,
+      height: 24,
+    });
     expect(hitTest(workspace, 310, 24)?.insertIndex).toBe(0);
+  });
+
+  it("measures normal tab midpoints inside the header inner strip", () => {
+    const { workspace } = makeStandardFake();
+    const pastTabs = hitTest(workspace, 700, 24);
+    expect(pastTabs?.insertIndex).toBe(2);
+    // Inner strip right edge is x=500, so the pill clamps to 498, not the
+    // header-container edge a header-wide track would produce.
+    expect(pastTabs?.overlayRect.x).toBe(498);
   });
 
   it("uses outer pane-body wedges and centre append", () => {
@@ -231,12 +303,17 @@ describe("hitTest over bounding rects", () => {
     expect(centre?.tabs?.id).toBe("pane-main-b");
     expect(centre?.insertIndex).toBe(1);
     expect(centre?.pill).toBe(false);
-    expect(centre?.overlayRect).toEqual({ x: 750, y: 36, width: 450, height: 764 });
+    expect(centre?.overlayRect).toEqual({
+      x: 750,
+      y: 36,
+      width: 450,
+      height: 764,
+    });
   });
 
   it("applies the 40px wedge floor on a short pane body", () => {
     const fake = makeStandardFake();
-    fake.paneB.bodyEl.rect = { x: 750, y: 36, width: 450, height: 90 };
+    stubRect(fake.paneB.bodyEl, { x: 750, y: 36, width: 450, height: 90 });
     const target = hitTest(fake.workspace, 900, 36 + 35);
     expect(target?.direction).toBe("top");
     expect(target?.overlayRect.height).toBe(40);
@@ -276,51 +353,103 @@ describe("hitTest over bounding rects", () => {
     expect(leftToggle?.side).toBe("left");
   });
 
+  it("finds collapsed toggles in the DOM by control attribute and class", () => {
+    const fake = makeStandardFake("dom");
+    expect(hitTest(fake.workspace, 1180, 20)?.side).toBe("right");
+    expect(hitTest(fake.workspace, 1180, 20)?.kind).toBe("dock");
+    fake.leftDock.collapsed = true;
+    expect(hitTest(fake.workspace, 24, 26)?.side).toBe("left");
+    const classOnly = makeToggle(
+      "right",
+      { x: 1100, y: 100, width: 34, height: 40 },
+      true,
+    );
+    fake.workspace.containerEl.append(classOnly);
+    const viaClass = hitTest(fake.workspace, 1110, 120);
+    expect(viaClass?.kind).toBe("dock");
+    expect(viaClass?.side).toBe("right");
+  });
+
   it("returns null outside every pane and ribbon toggle", () => {
     const { workspace } = makeStandardFake();
     expect(hitTest(workspace, 24, 400)).toBeNull();
     expect(hitTest(workspace, 2000, 2000)).toBeNull();
   });
 
-  it("treats a stacked header as centre insertion along the column", () => {
-    const stacked = fakeTabs(
+  it("measures stacked insertion along the spines in the tab container", () => {
+    const stacked = makeTabs(
       "pane-stack",
-      { x: 300, y: 0, width: 530, height: 800 },
-      { x: 300, y: 0, width: 80, height: 300 },
-      { x: 380, y: 0, width: 450, height: 800 },
-      [
-        fakeLeaf("leaf-1", { x: 304, y: 4, width: 72, height: 80 }),
-        fakeLeaf("leaf-2", { x: 304, y: 88, width: 72, height: 80 }),
-        fakeLeaf("leaf-3", { x: 304, y: 172, width: 72, height: 80 }),
-      ],
+      {
+        container: { x: 300, y: 0, width: 530, height: 800 },
+        header: { x: 300, y: 0, width: 530, height: 36 },
+        inner: { x: 300, y: 0, width: 530, height: 36 },
+        body: { x: 300, y: 36, width: 530, height: 764 },
+        tabs: {
+          "leaf-1": { x: 304, y: 40, width: 40, height: 756 },
+          "leaf-2": { x: 348, y: 40, width: 40, height: 756 },
+          "leaf-3": { x: 392, y: 40, width: 40, height: 756 },
+        },
+      },
+      ["leaf-1", "leaf-2", "leaf-3"],
       true,
     );
-    const emptyDock = (side: "left" | "right"): FakeSidedock => ({
-      id: `sidedock-${side}`,
-      kind: "sidedock",
-      side,
+    const leftDock = new WorkspaceSidedock({
+      id: "sidedock-left",
+      side: "left",
       collapsed: true,
-      containerEl: new FakeEl({ x: 0, y: 0, width: 0, height: 800 }),
-      resizeHandleEl: new FakeEl({ x: 0, y: 0, width: 0, height: 0 }),
-      children: [],
     });
+    const rightDock = new WorkspaceSidedock({
+      id: "sidedock-right",
+      side: "right",
+      collapsed: true,
+    });
+    const rootSplit = new WorkspaceRoot("main-split");
+    rootSplit.insertChild(stacked);
+    const containerEl = document.createElement("div");
+    containerEl.className = "workspace-layout";
+    containerEl.append(
+      leftDock.containerEl,
+      rootSplit.containerEl,
+      rightDock.containerEl,
+    );
+    const zero = { x: 0, y: 0, width: 0, height: 0 };
     const workspace = {
-      rootSplit: { id: "pane-stack", kind: "root", containerEl: stacked.containerEl, children: [stacked] },
-      leftSplit: emptyDock("left"),
-      rightSplit: emptyDock("right"),
+      rootSplit,
+      leftSplit: leftDock,
+      rightSplit: rightDock,
       leftRibbon: {
-        containerEl: new FakeEl({ x: 0, y: 0, width: 48, height: 800 }),
-        leftDockToggleEl: new FakeEl({ x: 4, y: 8, width: 40, height: 36 }),
+        containerEl: document.createElement("div"),
+        leftDockToggleEl: makeToggle("left", zero),
       },
-      rightDockToggleEl: new FakeEl({ x: 1166, y: 0, width: 34, height: 40 }),
-      containerEl: new FakeEl({ x: 0, y: 0, width: 1200, height: 800 }),
+      rightDockToggleEl: makeToggle("right", zero),
+      containerEl,
     } as unknown as Workspace;
-    const target = hitTest(workspace, 320, 10);
-    expect(target?.kind).toBe("tab");
-    expect(target?.direction).toBe("center");
-    expect(target?.insertIndex).toBe(0);
-    expect(target?.pill).toBe(true);
-    expect(target?.overlayRect.width).toBe(68);
-    expect(target?.overlayRect.height).toBe(2);
+
+    const first = hitTest(workspace, 320, 400);
+    expect(first?.kind).toBe("tab");
+    expect(first?.direction).toBe("center");
+    expect(first?.insertIndex).toBe(0);
+    expect(first?.pill).toBe(true);
+    expect(first?.overlayRect).toEqual({
+      x: 303,
+      y: 42,
+      width: 2,
+      height: 752,
+    });
+
+    const second = hitTest(workspace, 360, 400);
+    expect(second?.insertIndex).toBe(1);
+    expect(second?.overlayRect.x).toBe(347);
+
+    // Past the spine track the pane body keeps its centre-append meaning.
+    const pastSpines = hitTest(workspace, 600, 400);
+    expect(pastSpines?.kind).toBe("tab");
+    expect(pastSpines?.pill).toBe(false);
+    expect(pastSpines?.insertIndex).toBe(3);
+
+    const header = hitTest(workspace, 320, 18);
+    expect(header?.kind).toBe("tab");
+    expect(header?.insertIndex).toBe(0);
+    expect(header?.overlayRect).toEqual({ x: 303, y: 6, width: 2, height: 24 });
   });
 });

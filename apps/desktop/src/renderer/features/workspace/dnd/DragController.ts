@@ -1,13 +1,8 @@
 import { DisposableStore } from "@workspace/utils";
-import { createWorkspaceId } from "../core/WorkspaceItem";
 import type { Workspace } from "../core/Workspace";
 import type { WorkspaceLeaf } from "../core/WorkspaceLeaf";
-import { WorkspaceParent } from "../core/WorkspaceItem";
-import { WorkspaceSidedock } from "../core/WorkspaceSidedock";
-import { WorkspaceSplit } from "../core/WorkspaceSplit";
+import type { WorkspaceSidedock } from "../core/WorkspaceSidedock";
 import { WorkspaceTabs } from "../core/WorkspaceTabs";
-import { withScrollPreservation } from "../core/WorkspaceLeaf";
-import { firstTabsIn, tabsOfLeaf } from "../core/treeWalk";
 import { DropOverlay } from "./dropOverlay";
 import { hitTest, type DropSide, type DropTarget } from "./hitTest";
 import "./dnd.css";
@@ -127,7 +122,9 @@ export class DragController {
       return;
     }
     if (target.closest(".workspace-leaf-resize-handle")) return;
-    const headerEl = target.closest(".workspace-tab-header") as HTMLElement | null;
+    const headerEl = target.closest(
+      ".workspace-tab-header",
+    ) as HTMLElement | null;
     let leaf: WorkspaceLeaf | null = null;
     let sourceEl: HTMLElement = headerEl ?? target;
     if (headerEl) {
@@ -144,7 +141,8 @@ export class DragController {
       ) as HTMLElement | null;
       if (!headerContainer) return;
       for (const candidate of this.workspace.getAllLeaves()) {
-        const tabs = tabsOfLeaf(candidate);
+        const tabs =
+          candidate.parent instanceof WorkspaceTabs ? candidate.parent : null;
         if (tabs?.headerEl === headerContainer) {
           leaf = tabs.getActiveLeaf() ?? candidate;
           sourceEl = leaf.tabHeaderEl ?? headerContainer;
@@ -154,8 +152,7 @@ export class DragController {
     }
     if (!leaf) return;
 
-    const pointerId =
-      typeof event.pointerId === "number" ? event.pointerId : 1;
+    const pointerId = typeof event.pointerId === "number" ? event.pointerId : 1;
     this.pending = {
       leaf,
       pointerId,
@@ -249,7 +246,8 @@ export class DragController {
     index: number | null,
   ): number | undefined {
     if (index === null) return undefined;
-    const sourceTabs = tabsOfLeaf(leaf);
+    const sourceTabs =
+      leaf.parent instanceof WorkspaceTabs ? leaf.parent : null;
     if (sourceTabs !== tabs) return index;
     const sourceIndex = tabs.leaves.indexOf(leaf);
     return sourceIndex !== -1 && sourceIndex < index ? index - 1 : index;
@@ -261,21 +259,23 @@ export class DragController {
   }
 
   private dockForSide(side: "left" | "right"): WorkspaceSidedock {
-    return side === "left" ? this.workspace.leftSplit : this.workspace.rightSplit;
+    return side === "left"
+      ? this.workspace.leftSplit
+      : this.workspace.rightSplit;
   }
 
   private commitDock(leaf: WorkspaceLeaf, target: DropTarget): void {
     if (target.side !== "left" && target.side !== "right") return;
-    const dock = this.dockForSide(target.side);
-    dock.expand();
-    let tabs = target.tabs ?? firstTabsIn(dock);
-    if (!tabs) {
-      tabs = new WorkspaceTabs({ id: createWorkspaceId("pane") });
-      dock.insertChild(tabs);
+    if (target.tabs) {
+      const dock = this.dockForSide(target.side);
+      dock.expand();
+      const index = this.adjustedIndex(leaf, target.tabs, target.insertIndex);
+      this.workspace.moveLeaf(leaf, target.tabs, index);
+      dock.expand();
+    } else {
+      // Empty dock: core mints the pane and expands the dock itself.
+      this.workspace.moveLeafToSide(leaf, target.side);
     }
-    const index = this.adjustedIndex(leaf, tabs, target.insertIndex);
-    this.workspace.moveLeaf(leaf, tabs, index);
-    dock.expand();
     this.workspace.setActiveLeaf(leaf, { focus: false });
   }
 
@@ -290,62 +290,25 @@ export class DragController {
   }
 
   private commitSplit(leaf: WorkspaceLeaf, target: DropTarget): void {
-    withScrollPreservation(leaf.containerEl, () => {
-      const tabs = target.tabs;
-      if (!tabs || target.direction === "center") return;
-      if (target.side !== "main" && (target.direction === "left" || target.direction === "right")) {
-        this.commitTab(leaf, { ...target, kind: "tab", direction: "center" });
-        return;
-      }
-      const needed =
-        target.direction === "top" || target.direction === "bottom"
-          ? "vertical"
-          : "horizontal";
-      const parent = tabs.parent as unknown as WorkspaceParent | null;
-      if (!parent) {
-        this.commitTab(leaf, target);
-        return;
-      }
-      const newTabs = new WorkspaceTabs({ id: createWorkspaceId("pane") });
-      const before = target.direction === "top" || target.direction === "left";
-      if (
-        parent instanceof WorkspaceSplit &&
-        parent.direction === needed &&
-        (needed === "vertical" || !(parent instanceof WorkspaceSidedock))
-      ) {
-        if (tabs.dimension !== null) {
-          const half = tabs.dimension / 2;
-          tabs.dimension = half;
-          newTabs.dimension = half;
-        }
-        const at = parent.children.indexOf(tabs);
-        parent.insertChild(newTabs, before ? at : at + 1);
-      } else if (parent instanceof WorkspaceParent) {
-        withScrollPreservation(tabs.containerEl, () => {
-          const inheritedDimension = tabs.dimension;
-          tabs.dimension = null;
-          const wrap = new WorkspaceSplit({
-            id: createWorkspaceId("split"),
-            direction: needed,
-            dimension: inheritedDimension,
-          });
-          parent.replaceChild(tabs, wrap);
-          if (before) {
-            wrap.insertChild(newTabs, 0);
-            wrap.insertChild(tabs, 1);
-          } else {
-            wrap.insertChild(tabs, 0);
-            wrap.insertChild(newTabs, 1);
-          }
-        });
-      } else {
-        this.commitTab(leaf, target);
-        return;
-      }
-      this.workspace.moveLeaf(leaf, newTabs);
-      this.expandSide(target.side);
-      this.workspace.setActiveLeaf(leaf, { focus: false });
-    });
+    const tabs = target.tabs;
+    if (!tabs || target.direction === "center") return;
+    if (
+      target.side !== "main" &&
+      (target.direction === "left" || target.direction === "right")
+    ) {
+      this.commitTab(leaf, { ...target, kind: "tab", direction: "center" });
+      return;
+    }
+    const needed =
+      target.direction === "top" || target.direction === "bottom"
+        ? "vertical"
+        : "horizontal";
+    const before = target.direction === "top" || target.direction === "left";
+    // Core owns the new pane, the wrap/reuse decision and scroll
+    // preservation; this controller only names the target and direction.
+    this.workspace.splitLeafAt(tabs, leaf, needed, before);
+    this.expandSide(target.side);
+    this.workspace.setActiveLeaf(leaf, { focus: false });
   }
 
   private commitDrop(leaf: WorkspaceLeaf, target: DropTarget): void {

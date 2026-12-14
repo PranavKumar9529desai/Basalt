@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Workspace } from "../core/Workspace";
 import type { WorkspaceLeaf } from "../core/WorkspaceLeaf";
 import type { WorkspaceTabs } from "../core/WorkspaceTabs";
+import type { WorkspaceSplit } from "../core/WorkspaceSplit";
 import { LeafPortalHost } from "../portal/LeafPortalHost";
 import { WorkspacePersistenceController } from "../persistence/PersistenceController";
 import type { WorkspaceSnapshotV4 } from "../persistence/schema";
@@ -151,7 +152,7 @@ afterEach(() => {
   current.persistence.dispose();
   current.host.remove();
   current.portalHostEl.remove();
-  document.querySelectorAll(".workspace-drag-shield, .workspace-drop-overlay, .workspace-fake-target-overlay").forEach((el) => el.remove());
+  document.querySelectorAll(".workspace-drag-shield, .workspace-drop-overlay, .workspace-fake-target-container, .workspace-fake-target-overlay").forEach((el) => el.remove());
 });
 
 function leaf(id: string): WorkspaceLeaf {
@@ -325,14 +326,21 @@ describe("DragController pointer behaviour", () => {
     expect(overlayEl()).toBe(centreOverlay);
     expect(overlayEl()?.dataset.dropDirection).toBe("bottom");
     expect(document.querySelector(".workspace-fake-target-overlay")).not.toBeNull();
+    const dockWrap = document.querySelector(".workspace-fake-target-container");
+    expect(dockWrap?.querySelector(".workspace-fake-target-overlay")).not.toBeNull();
+    expect(dockWrap?.querySelector(".mod-sidedock")).not.toBeNull();
     expect(dockTabs.containerEl.style.opacity).toBe("0");
 
     upAt(150, 790);
     expect(document.querySelector(".workspace-fake-target-overlay")).toBeNull();
+    expect(document.querySelector(".workspace-fake-target-container")).toBeNull();
     expect(overlayEl()).toBeNull();
-    expect(workspace.leftSplit.children).toHaveLength(2);
-    expect(workspace.leftSplit.direction).toBe("vertical");
-    const secondPane = workspace.leftSplit.children[1] as WorkspaceTabs;
+    // splitLeafAt wraps the dock pane in a vertical split (sidedocks never
+    // reuse their own axis), so the dock holds one split with two panes.
+    const wrapSplit = workspace.leftSplit.children[0] as WorkspaceSplit;
+    expect(wrapSplit.direction).toBe("vertical");
+    expect(wrapSplit.children).toHaveLength(2);
+    const secondPane = wrapSplit.children[1] as WorkspaceTabs;
     expect(secondPane.leaves.map((item) => item.id)).toEqual(["leaf-a"]);
     expect(tabsById("pane-left").leaves.map((item) => item.id)).toEqual(["leaf-l"]);
     expect(leafA.isInSidedock()).toBe(true);
@@ -384,13 +392,23 @@ describe("DragController pointer behaviour", () => {
   it("splits a main pane on a bottom-edge drop and shows the fake target mid-drag", async () => {
     const { workspace, stats } = await makeHarness();
     const paneB = tabsById("pane-main-b");
+    const splitSpy = vi.spyOn(workspace, "splitLeafAt");
 
     beginDrag("leaf-a", 350, 18);
     moveTo(900, 790);
     expect(overlayEl()?.dataset.dropDirection).toBe("bottom");
     expect(document.querySelector(".workspace-fake-target-overlay")).not.toBeNull();
+    const mainWrap = document.querySelector(".workspace-fake-target-container");
+    expect(mainWrap?.querySelector(".workspace-fake-target-overlay")).not.toBeNull();
+    expect(mainWrap?.querySelector(".mod-root")).not.toBeNull();
     expect(paneB.containerEl.style.opacity).toBe("0");
     upAt(900, 790);
+    expect(splitSpy).toHaveBeenCalledTimes(1);
+    expect(splitSpy.mock.calls[0]?.[0]).toBe(paneB);
+    expect(splitSpy.mock.calls[0]?.[1]?.id).toBe("leaf-a");
+    expect(splitSpy.mock.calls[0]?.[2]).toBe("vertical");
+    expect(splitSpy.mock.calls[0]?.[3]).toBe(false);
+    splitSpy.mockRestore();
 
     expect(paneB.containerEl.style.opacity).not.toBe("0");
     const viaPaneB = leaf("leaf-a");
@@ -436,5 +454,38 @@ describe("DragController pointer behaviour", () => {
     moveTo(900, 400);
     upAt(900, 400);
     expect(leaf("leaf-a").parent?.id).toBe("pane-main-b");
+  });
+
+  it("mints a pane via moveLeafToSide when the target dock is empty", async () => {
+    const { workspace, stats } = await makeHarness();
+    leaf("leaf-r").detach();
+    const sideSpy = vi.spyOn(workspace, "moveLeafToSide");
+    beginDrag("leaf-b", 460, 18);
+    moveTo(1180, 20);
+    expect(overlayEl()?.dataset.dropKind).toBe("dock");
+    upAt(1180, 20);
+    expect(sideSpy).toHaveBeenCalledTimes(1);
+    expect(sideSpy.mock.calls[0]?.[0]?.id).toBe("leaf-b");
+    expect(sideSpy.mock.calls[0]?.[1]).toBe("right");
+    sideSpy.mockRestore();
+    expect(workspace.rightSplit.collapsed).toBe(false);
+    expect(leaf("leaf-b").isInSidedock()).toBe(true);
+    expect(stats.mounts.get("leaf-b")).toBe(1);
+    expect(stats.unmounts.get("leaf-b") ?? 0).toBe(0);
+  });
+
+  it("drags a stacked spine tabHeaderEl into another pane", async () => {
+    const { stats } = await makeHarness();
+    const paneA = tabsById("pane-main-a");
+    paneA.setStacked(true);
+    const leafA = leaf("leaf-a");
+    expect(leafA.tabHeaderEl.parentElement).toBe(paneA.bodyEl);
+    beginDrag("leaf-a", 320, 100);
+    moveTo(900, 400);
+    upAt(900, 400);
+    expect(tabsById("pane-main-b").leaves.map((item) => item.id)).toContain("leaf-a");
+    expect(paneA.containerEl.classList.contains("mod-stacked")).toBe(true);
+    expect(stats.mounts.get("leaf-a")).toBe(1);
+    expect(stats.unmounts.get("leaf-a") ?? 0).toBe(0);
   });
 });
