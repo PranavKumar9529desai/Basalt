@@ -43,7 +43,7 @@ export {
   withScrollPreservation,
   type ScrollOffset,
   type ScrollSnapshot,
-} from "./core/scrollPreservation";
+} from "./core/WorkspaceLeaf";
 export {
   Workspace,
   type GetLeafOptions,

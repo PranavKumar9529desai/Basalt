@@ -346,6 +346,11 @@
   min-height: 0;
 }
 
+/* ---------------------------------------------------------------------------
+   Tab strip — Obsidian 1.14.4 geometry. The leaf owns every
+   `.workspace-tab-header`; the pane only reconciles the nodes.
+   --------------------------------------------------------------------------- */
+
 .workspace-tab-header-container {
   position: relative;
   flex: 0 0 auto;
@@ -360,84 +365,147 @@
   border-bottom: 1px solid var(--sat-sash-idle);
 }
 
-.mod-root .workspace-tab-header-item {
+.workspace-tab-header-container-inner {
+  display: flex;
+  align-items: flex-end;
+  flex: 0 1 auto;
+  min-width: 0;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+.workspace-tab-header-container-inner::-webkit-scrollbar {
+  display: none;
+}
+
+.workspace-tab-header-inner {
   position: relative;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  flex: 0 1 200px;
-  min-width: 36px;
-  max-width: 240px;
-  height: var(--sat-chrome-tab-height);
-  padding: 0 4px;
-  border-radius: 10px 10px 0 0;
-  color: var(--sat-text-muted);
-}
-
-.mod-root .workspace-tab-header-item.sat-tab-active {
-  color: var(--sat-text-primary);
-  height: var(--sat-chrome-tab-height);
-  margin-bottom: -1px;
-  z-index: 20;
-}
-
-.mod-root .workspace-tab-header-item:not(.sat-tab-active):hover {
-  background-color: var(--sat-surface-3);
-  border-radius: var(--sat-radius-sm);
-  color: var(--sat-text-primary);
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
 }
 
 .workspace-tab-header {
-  display: inline-flex;
+  position: relative;
+  display: flex;
   align-items: center;
-  gap: 6px;
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 100%;
-  padding: 0 4px;
+  flex: 1 1 var(--sat-tab-width);
+  min-width: 36px;
+  max-width: var(--sat-tab-max-width);
+  height: var(--sat-chrome-tab-height);
+  margin-bottom: -1px;
+  padding: 0 var(--sat-spacing-xs);
   border: 0;
+  border-radius: var(--sat-tab-curve) var(--sat-tab-curve) 0 0;
   background-color: transparent;
-  color: inherit;
+  color: var(--sat-text-muted);
   cursor: pointer;
+  user-select: none;
   white-space: nowrap;
 }
 
+.workspace-tab-header[hidden] {
+  display: none !important;
+}
+
+.workspace-tab-header.is-active {
+  z-index: 20;
+  background-color: var(--sat-editor-background);
+  color: var(--sat-text-primary);
+  /* Top and sides only: the tab opens into the pane, so no bottom ring. */
+  box-shadow:
+    0 -1px 0 0 var(--sat-sash-idle),
+    -1px 0 0 0 var(--sat-sash-idle),
+    1px 0 0 0 var(--sat-sash-idle);
+}
+
+.workspace-tab-header:not(.is-active):hover {
+  z-index: 10;
+  background-color: var(--sat-surface-3);
+  color: var(--sat-text-primary);
+}
+
+/* Concave corner fillets: a 2 x curve circle clipped to its lower-inner
+   quarter. The active tab fills with the editor surface; hover fills with
+   the hover pill so the curve reads in both states. */
+.workspace-tab-header::before,
+.workspace-tab-header::after {
+  position: absolute;
+  bottom: 0;
+  width: calc(var(--sat-tab-curve) * 2);
+  height: calc(var(--sat-tab-curve) * 2);
+  border-radius: 100%;
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+}
+
+.workspace-tab-header::before {
+  left: calc(var(--sat-tab-curve) * -2);
+  clip-path: inset(50% calc(var(--sat-tab-curve) * -1) 0 50%);
+}
+
+.workspace-tab-header::after {
+  right: calc(var(--sat-tab-curve) * -2);
+  clip-path: inset(50% 50% 0 calc(var(--sat-tab-curve) * -1));
+}
+
+.workspace-tab-header.is-active::before,
+.workspace-tab-header.is-active::after,
+.workspace-tab-header:not(.is-active):hover::before,
+.workspace-tab-header:not(.is-active):hover::after {
+  opacity: 1;
+}
+
+.workspace-tab-header.is-active::before,
+.workspace-tab-header.is-active::after {
+  box-shadow:
+    inset 0 0 0 1px var(--sat-sash-idle),
+    0 0 0 var(--sat-tab-curve) var(--sat-editor-background);
+}
+
+.workspace-tab-header:not(.is-active):hover::before,
+.workspace-tab-header:not(.is-active):hover::after {
+  box-shadow: 0 0 0 var(--sat-tab-curve) var(--sat-surface-3);
+}
+
+/* Idle divider at the inner trailing edge; hidden beside active/hovered tabs. */
+.workspace-tab-header:not(.is-active) .workspace-tab-header-inner::after {
+  position: absolute;
+  inset-inline-end: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 1px;
+  height: 1em;
+  content: "";
+  background-color: color-mix(in srgb, var(--sat-sash-idle) 55%, transparent);
+  pointer-events: none;
+}
+
+.workspace-tab-header.is-before-active .workspace-tab-header-inner::after,
+.workspace-tab-header:hover .workspace-tab-header-inner::after,
+.workspace-tab-header:has(+ .workspace-tab-header:hover)
+  .workspace-tab-header-inner::after,
+.workspace-tab-header:has(+ .workspace-tab-header.is-active)
+  .workspace-tab-header-inner::after {
+  opacity: 0;
+}
+
 .workspace-tab-header:focus-visible,
-.workspace-tab-header-close:focus-visible,
-.workspace-tab-new-button:focus-visible,
+.workspace-tab-header-inner-close-button:focus-visible,
+.workspace-tab-header-new-tab:focus-visible,
 .workspace-tab-overflow-button:focus-visible,
 .workspace-tab-overflow-item:focus-visible {
   outline: var(--sat-focus-width) solid var(--sat-control-focus-ring);
   outline-offset: 1px;
 }
 
-.workspace-tab-new-button {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  align-self: center;
-  width: 28px;
-  height: 28px;
-  margin-inline: 8px 4px;
-  border: 0;
-  border-radius: var(--sat-radius-sm);
-  background-color: transparent;
-  color: var(--sat-text-muted);
-  cursor: pointer;
-}
-
-.workspace-tab-new-button:hover {
-  background-color: var(--sat-surface-3);
-  color: var(--sat-text-primary);
-}
-
-.workspace-tab-header-spacer {
-  flex: 1 1 16px;
-  min-width: 8px;
-  align-self: stretch;
-}
-
-.workspace-tab-header-glyph {
+.workspace-tab-header-inner-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -445,19 +513,27 @@
   opacity: 0.78;
 }
 
-.workspace-tab-header-title {
+.workspace-tab-header-inner-title {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.workspace-tab-pin-mark {
+.workspace-tab-header-status-container {
   display: inline-flex;
   align-items: center;
   flex: 0 0 auto;
   color: var(--sat-accent-primary);
 }
 
-.workspace-tab-header-close {
+.workspace-tab-header-status-container[hidden],
+.workspace-tab-pin-mark[hidden] {
+  display: none;
+}
+
+.workspace-tab-header-inner-close-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -473,15 +549,42 @@
   cursor: pointer;
 }
 
-.workspace-tab-header-item.sat-tab-active .workspace-tab-header-close,
-.workspace-tab-header-item:hover .workspace-tab-header-close,
-.workspace-tab-header-item:focus-within .workspace-tab-header-close {
+.workspace-tab-header.is-active .workspace-tab-header-inner-close-button,
+.workspace-tab-header:hover .workspace-tab-header-inner-close-button,
+.workspace-tab-header:focus-within .workspace-tab-header-inner-close-button {
   opacity: 1;
 }
 
-.workspace-tab-header-close:hover {
+.workspace-tab-header-inner-close-button:hover {
   background-color: var(--sat-surface-4);
   color: var(--sat-text-primary);
+}
+
+.workspace-tab-header-new-tab {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  width: 28px;
+  height: 28px;
+  margin-inline: 8px 4px;
+  border: 0;
+  border-radius: var(--sat-radius-sm);
+  background-color: transparent;
+  color: var(--sat-text-muted);
+  cursor: pointer;
+}
+
+.workspace-tab-header-new-tab:hover {
+  background-color: var(--sat-surface-3);
+  color: var(--sat-text-primary);
+}
+
+.workspace-tab-header-spacer {
+  flex: 1 0 auto;
+  min-width: 8px;
+  align-self: stretch;
 }
 
 .workspace-tab-overflow-button {
@@ -679,9 +782,13 @@
   overflow: auto;
 }
 
-/* Sidedock adaptation: icon-only tabs, no view header, Obsidian 40px header. */
+/* Sidedock adaptation is pure CSS scoping: icon-only tabs, no title, close,
+   new-tab, tab-list, or view header. */
 .mod-sidedock .view-header,
-.mod-sidedock .workspace-tab-new-button {
+.mod-sidedock .workspace-tab-header-new-tab,
+.mod-sidedock .workspace-tab-header-tab-list,
+.mod-sidedock .workspace-tab-header-inner-title,
+.mod-sidedock .workspace-tab-header-inner-close-button {
   display: none;
 }
 
@@ -699,6 +806,52 @@
   border-bottom-color: var(--sat-sash-idle);
 }
 
+.mod-sidedock .workspace-tab-header-container-inner {
+  flex: 0 0 auto;
+  gap: 2px;
+  overflow: visible;
+}
+
+.mod-sidedock .workspace-tab-header {
+  flex: 0 0 auto;
+  height: auto;
+  max-width: none;
+  margin-bottom: 0;
+  padding: 6px 8px;
+  border-radius: var(--sat-radius-sm);
+  color: var(--sat-text-muted);
+}
+
+.mod-sidedock .workspace-tab-header::before,
+.mod-sidedock .workspace-tab-header::after,
+.mod-sidedock .workspace-tab-header-inner::after {
+  display: none;
+}
+
+.mod-sidedock .workspace-tab-header:hover {
+  background-color: var(--sat-surface-3);
+  color: var(--sat-text-primary);
+}
+
+.mod-sidedock .workspace-tab-header.mod-active,
+.mod-sidedock .workspace-tab-header.is-active {
+  background-color: var(--sat-surface-3);
+  color: var(--sat-text-primary);
+  box-shadow: none;
+}
+
+.mod-sidedock .workspace-tab-header-inner {
+  gap: 0;
+}
+
+.mod-sidedock .workspace-tab-header-inner-icon {
+  display: inline-flex;
+}
+
+.mod-sidedock .workspace-leaf {
+  background-color: var(--sat-surface-1);
+}
+
 .workspace-tabs.mod-caption-inset:not(.mod-stacked) > .workspace-tab-header-container {
   padding-inline-end: calc(var(--sat-chrome-caption-gutter) + 8px);
 }
@@ -707,59 +860,12 @@
   padding-inline-end: 8px;
 }
 
-.mod-sidedock .workspace-tab-header-item {
-  container-type: normal;
-  flex: 0 0 auto;
-  height: auto;
-  padding: 0;
-  border-radius: var(--sat-radius-sm);
-  box-shadow: none;
-  background-color: transparent;
-}
-
-.mod-sidedock .workspace-tab-header-item::before,
-.mod-sidedock .workspace-tab-header-item::after {
+/* Stacked panes: the leaf's own tab header becomes a sticky vertical spine
+   inside the horizontal track. No proxy elements; the same node moves. */
+.workspace-tabs.mod-stacked
+  > .workspace-tab-header-container
+  > .workspace-tab-header-container-inner {
   display: none;
-}
-
-.mod-sidedock .workspace-tab-header {
-  max-width: none;
-  padding: 6px 8px;
-  border-radius: var(--sat-radius-sm);
-  color: var(--sat-text-muted);
-}
-
-.mod-sidedock .workspace-tab-header:hover {
-  background-color: var(--sat-surface-3);
-  color: var(--sat-text-primary);
-}
-
-.mod-sidedock .workspace-tab-header.mod-active {
-  background-color: var(--sat-surface-3);
-  color: var(--sat-text-primary);
-}
-
-.mod-sidedock .workspace-tab-header-title,
-.mod-sidedock .workspace-tab-pin-mark,
-.mod-sidedock .workspace-tab-header-close {
-  display: none;
-}
-
-.mod-sidedock .workspace-tab-header-glyph {
-  display: inline-flex;
-}
-
-.mod-sidedock .workspace-leaf {
-  background-color: var(--sat-surface-1);
-}
-
-/* Stacked (sliding) tabs: 40px top header (+ / spacer / overflow / toggle),
-   40px vertical rotated left-edge spines inside horizontal sliding track. */
-.workspace-tabs.mod-stacked > .workspace-tab-header-container {
-  flex-direction: row;
-  align-items: flex-end;
-  height: var(--sat-chrome-header-height);
-  padding: 0 8px;
 }
 
 .workspace-tabs.mod-stacked.mod-caption-inset > .workspace-tab-header-container {
@@ -781,84 +887,74 @@
   display: none;
 }
 
-.workspace-stacked-spine {
+.workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine {
   position: sticky;
   top: 0;
   bottom: 0;
   z-index: 10;
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
   width: var(--sat-tab-stacked-header-width);
   min-width: var(--sat-tab-stacked-header-width);
   max-width: var(--sat-tab-stacked-header-width);
   height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  margin-bottom: 0;
   padding: 10px 4px;
+  border: 0;
+  border-radius: 0;
   background-color: var(--sat-editor-background);
   border-inline-end: 1px solid var(--sat-layout-border);
-  box-shadow: -1px 0 0 0 var(--sat-layout-border), var(--sat-tab-stacked-shadow);
+  box-shadow:
+    -1px 0 0 0 var(--sat-layout-border),
+    var(--sat-tab-stacked-shadow);
   color: var(--sat-text-muted);
   cursor: pointer;
   user-select: none;
-  flex: 0 0 auto;
 }
 
-.workspace-stacked-spine:hover,
-.workspace-stacked-spine.is-active {
-  color: var(--sat-text-primary);
+.workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine::before,
+.workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine::after,
+.workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine
+  .workspace-tab-header-inner::after {
+  display: none;
 }
 
-.workspace-stacked-spine.is-active {
+.workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine.is-active {
   z-index: 20;
-}
-
-.workspace-stacked-spine-close {
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--sat-radius-sm);
-  background: transparent;
-  color: var(--sat-text-muted);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  cursor: pointer;
-}
-
-.workspace-stacked-spine-close:hover {
-  background-color: var(--sat-surface-3);
   color: var(--sat-text-primary);
 }
 
-.workspace-stacked-spine-glyph {
-  margin-top: 4px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  color: var(--sat-text-muted);
+.workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine:hover {
+  color: var(--sat-text-primary);
 }
 
-.workspace-stacked-spine-title-wrap {
-  flex: 1 1 0;
-  min-height: 0;
-  width: 100%;
-  display: flex;
+.workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine
+  .workspace-tab-header-inner {
   flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
-  overflow: hidden;
-  padding: 8px 0 4px;
+  gap: 8px;
+  height: 100%;
 }
 
-.workspace-stacked-spine-title {
+.workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine
+  .workspace-tab-header-inner-close-button {
+  order: -1;
+  opacity: 1;
+}
+
+.workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine
+  .workspace-tab-header-inner-icon {
+  margin-top: 4px;
+  color: var(--sat-text-muted);
+}
+
+.workspace-tabs.mod-stacked .workspace-tab-header.workspace-stacked-spine
+  .workspace-tab-header-inner-title {
+  flex: 1 1 0;
+  min-height: 0;
   writing-mode: vertical-lr;
   text-orientation: sideways;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   text-align: start;
 }
 
@@ -866,6 +962,8 @@
   position: sticky;
   top: 0;
   bottom: 0;
+  width: var(--sat-tab-stacked-pane-width);
+  max-width: var(--sat-tab-stacked-pane-width);
   height: 100%;
   flex: 0 0 auto;
   box-shadow: var(--sat-tab-stacked-shadow);

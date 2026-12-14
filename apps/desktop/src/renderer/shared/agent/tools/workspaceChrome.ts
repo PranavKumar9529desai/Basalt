@@ -35,7 +35,9 @@ function box(el: Element | null): Box | null {
 
 /** A direct child's role in the header, independent of class churn. */
 function slotOf(el: Element): string {
-  if (el.classList.contains("workspace-tab-header-item")) return "tab";
+  if (el.classList.contains("workspace-tab-header-container-inner")) {
+    return "tab";
+  }
   if (el.classList.contains("workspace-tab-overflow-button")) return "overflow";
   if (el.hasAttribute("data-caption-inset")) return "caption-inset";
   return el.tagName.toLowerCase();

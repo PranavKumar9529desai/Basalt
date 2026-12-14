@@ -7,7 +7,7 @@ import {
   restoreScrollOffsets,
   snapshotScrollOffsets,
   withScrollPreservation,
-} from "./scrollPreservation";
+} from "./WorkspaceLeaf";
 import { firstTabsIn, tabsOfLeaf, walkTree } from "./treeWalk";
 import type { Workspace } from "./Workspace";
 
@@ -27,6 +27,8 @@ export interface LeafOpsContext {
   createId: (prefix: string) => string;
   bumpVersion: () => void;
   onActiveLeafChange: (leaf: WorkspaceLeaf | null) => void;
+  onLeafMenu: (leaf: WorkspaceLeaf) => void;
+  onTabGroupMenu: (tabs: WorkspaceTabs) => void;
   handleLayoutChange: () => void;
   withSuppressedLayoutChange: <T>(fn: () => T) => T;
 }
@@ -108,6 +110,8 @@ export function createLeafOps(ctx: LeafOpsContext): LeafOps {
       id: ctx.createId("leaf"),
       viewType,
       state: state ?? {},
+      getIcon: (type) => ws.resolveViewIcon(type),
+      getTitle: (type) => ws.resolveViewTitle(type),
     });
     tabs.insertChild(leaf);
     return leaf;
@@ -123,6 +127,8 @@ export function createLeafOps(ctx: LeafOpsContext): LeafOps {
       id: ctx.createId("leaf"),
       viewType,
       state: state ?? {},
+      getIcon: (type) => ws.resolveViewIcon(type),
+      getTitle: (type) => ws.resolveViewTitle(type),
     });
     return withScrollPreservation(
       anchor?.containerEl ?? newLeaf.containerEl,
@@ -362,6 +368,10 @@ export function createLeafOps(ctx: LeafOpsContext): LeafOps {
           item.onCloseRequest = (leaf) => {
             ws.closeActiveOrUnpin(leaf);
           };
+          item.setViewResolvers(
+            (viewType) => ws.resolveViewIcon(viewType),
+            (viewType) => ws.resolveViewTitle(viewType),
+          );
         }
         if (item instanceof WorkspaceSidedock) {
           item.onDockStateChange = () => ctx.bumpVersion();
@@ -375,12 +385,16 @@ export function createLeafOps(ctx: LeafOpsContext): LeafOps {
           item.onLeafCloseRequest = (leaf) => {
             ws.closeActiveOrUnpin(leaf);
           };
+          item.onLeafMenu = (leaf) => ctx.onLeafMenu(leaf);
+          item.onTabGroupMenu = (tabs) => ctx.onTabGroupMenu(tabs);
           item.onPaneAction = (action, tabs) => {
             if (action === "new-tab") {
               const created = new WorkspaceLeaf({
                 id: ctx.createId("leaf"),
                 viewType: "empty",
                 state: {},
+                getIcon: (type) => ws.resolveViewIcon(type),
+                getTitle: (type) => ws.resolveViewTitle(type),
               });
               tabs.insertChild(created);
               ws.setActiveLeaf(created);

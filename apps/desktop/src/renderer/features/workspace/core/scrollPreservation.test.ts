@@ -4,7 +4,7 @@ import {
   restoreScrollOffsets,
   snapshotScrollOffsets,
   withScrollPreservation,
-} from "./scrollPreservation";
+} from "./WorkspaceLeaf";
 
 afterEach(() => {
   vi.restoreAllMocks();

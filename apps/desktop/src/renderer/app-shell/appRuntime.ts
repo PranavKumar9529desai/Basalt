@@ -40,7 +40,6 @@ import {
   type WorkspaceSaveState,
   type WorkspaceSnapshotV4,
 } from "../features/workspace/persistence";
-import "@workspace/ui/components/tabs/tab-chrome.css";
 import "../features/workspace/styles/workspace.css";
 import "../features/workspace/dnd/dnd.css";
 // oxlint-enable basalt/no-deep-feature-imports

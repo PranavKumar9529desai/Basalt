@@ -294,6 +294,91 @@ describe("minimal DOM reconciliation", () => {
   });
 });
 
+describe("leaf-owned tab headers", () => {
+  it("reuses the exact tabHeaderEl node across title, pin and activation", () => {
+    const { tabs } = tabsWith(["leaf-a", "leaf-b"]);
+    const leaf = tabs.leaves[0];
+    if (!leaf) throw new Error("missing leaf");
+    const header = leaf.tabHeaderEl;
+    expect(tabs.innerEl.contains(header)).toBe(true);
+
+    leaf.setTitle("Renamed");
+    expect(leaf.tabHeaderEl).toBe(header);
+    expect(tabs.innerEl.contains(header)).toBe(true);
+    expect(
+      header.querySelector(".workspace-tab-header-inner-title")?.textContent,
+    ).toBe("Renamed");
+
+    leaf.setPinned(true);
+    expect(leaf.tabHeaderEl).toBe(header);
+    expect(header.classList.contains("mod-pinned")).toBe(true);
+    expect(
+      header.querySelector<HTMLElement>(
+        ".workspace-tab-header-inner-close-button",
+      )?.hidden,
+    ).toBe(true);
+
+    tabs.setCurrentTab(1);
+    expect(leaf.tabHeaderEl).toBe(header);
+    expect(header.getAttribute("aria-selected")).toBe("false");
+    const active = tabs.leaves[1];
+    if (!active) throw new Error("missing second leaf");
+    expect(active.tabHeaderEl.classList.contains("is-active")).toBe(true);
+    expect(active.tabHeaderEl.getAttribute("aria-selected")).toBe("true");
+  });
+});
+
+describe("stacked spine layout", () => {
+  it("interleaves the same header and pane nodes in the horizontal body", () => {
+    const { tabs } = tabsWith(["leaf-a", "leaf-b", "leaf-c"]);
+    const headers = tabs.leaves.map((leaf) => leaf.tabHeaderEl);
+
+    tabs.setStacked(true);
+    expect(tabs.leaves.map((leaf) => leaf.tabHeaderEl)).toEqual(headers);
+    expect(Array.from(tabs.bodyEl.children)).toEqual(
+      tabs.leaves.flatMap((leaf) => [leaf.tabHeaderEl, leaf.containerEl]),
+    );
+    expect(tabs.innerEl.children).toHaveLength(0);
+    for (const header of headers) {
+      expect(header.classList.contains("workspace-stacked-spine")).toBe(true);
+    }
+    expect(headers[0]?.style.position).toBe("sticky");
+    expect(headers[0]?.style.left).not.toBe("");
+    expect(headers[2]?.classList.contains("mod-spine-proxy")).toBe(true);
+
+    tabs.setStacked(false);
+    expect(tabs.leaves.map((leaf) => leaf.tabHeaderEl)).toEqual(headers);
+    expect(Array.from(tabs.bodyEl.children)).toEqual(
+      tabs.leaves.map((leaf) => leaf.containerEl),
+    );
+    for (const header of headers) {
+      expect(tabs.innerEl.contains(header)).toBe(true);
+    }
+  });
+
+  it("toggles .is-hidden on off-screen stacked leaves while scrolling", () => {
+    const { tabs } = tabsWith(["leaf-a", "leaf-b", "leaf-c"], 1);
+    tabs.setStacked(true);
+
+    expect(
+      tabs.leaves[2]?.containerEl.classList.contains("is-hidden"),
+    ).toBe(true);
+    expect(
+      tabs.leaves[0]?.containerEl.classList.contains("is-hidden"),
+    ).toBe(false);
+
+    tabs.bodyEl.scrollLeft = 1600;
+    tabs.bodyEl.dispatchEvent(new Event("scroll"));
+
+    expect(
+      tabs.leaves[2]?.containerEl.classList.contains("is-hidden"),
+    ).toBe(false);
+    expect(
+      tabs.leaves[0]?.containerEl.classList.contains("is-hidden"),
+    ).toBe(true);
+  });
+});
+
 describe("drop overlay fake target", () => {
   it("strips iframes from the clone and lands on the complement rect", () => {
     const tabs = new WorkspaceTabs({ id: "pane-fake" });

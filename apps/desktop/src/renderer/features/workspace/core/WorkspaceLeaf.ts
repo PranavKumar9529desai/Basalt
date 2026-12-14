@@ -1,4 +1,8 @@
-import { glyphSvg } from "@workspace/ui/components/icons";
+import {
+  GLYPHS,
+  glyphSvg,
+  type GlyphName,
+} from "@workspace/ui/components/icons";
 import { Emitter, basenameWithoutMd, type Event } from "@workspace/utils";
 import { LeafHistory } from "./LeafHistory";
 import {
@@ -9,12 +13,22 @@ import {
 } from "./WorkspaceItem";
 import type { SerializedWorkspaceLeaf } from "../persistence/schema";
 
+const DEFAULT_TAB_GLYPH: GlyphName = "file-text";
+
+function resolveGlyph(name: string | undefined): GlyphName {
+  return name && name in GLYPHS ? (name as GlyphName) : DEFAULT_TAB_GLYPH;
+}
+
 export interface WorkspaceLeafOptions {
   id: string;
   viewType: string;
   state?: Record<string, unknown>;
   pinned?: boolean;
   title?: string;
+  /** Resolve a registered view glyph name for `viewType`. */
+  getIcon?: (viewType: string) => string | undefined;
+  /** Resolve a registered view title for `viewType`. */
+  getTitle?: (viewType: string) => string | undefined;
 }
 
 export interface SetViewStateOptions {
@@ -24,7 +38,6 @@ export interface SetViewStateOptions {
 interface TabsParentLike {
   currentTab?: unknown;
   children?: readonly WorkspaceItem[];
-  refreshHeader?: () => void;
 }
 
 /**
@@ -32,6 +45,10 @@ interface TabsParentLike {
  * `.view-header` plus `.view-content` (`contentEl`) — while the React view
  * itself is portalled into `contentEl` by `LeafPortalHost`, so reparenting
  * this element between panes keeps the React view mounted (ADR-0139 §2.2).
+ *
+ * It also owns `tabHeaderEl` for its whole lifetime: the header is built once
+ * and every title/icon/pin/active change mutates its children in place, so a
+ * tab strip keeps one node identity and its delegated listeners.
  */
 export class WorkspaceLeaf extends WorkspaceItem {
   readonly kind = "leaf" as const;
@@ -46,10 +63,20 @@ export class WorkspaceLeaf extends WorkspaceItem {
 
   readonly contentEl: HTMLElement;
   readonly viewHeaderEl: HTMLElement;
+  /** Leaf-owned tab strip node; moves between header and stacked body. */
+  readonly tabHeaderEl: HTMLDivElement;
   private readonly viewTitleEl: HTMLElement;
-  tabHeaderEl: HTMLButtonElement | null = null;
+  private readonly tabInnerEl: HTMLElement;
+  private readonly tabIconEl: HTMLElement;
+  private readonly tabTitleEl: HTMLElement;
+  private readonly tabStatusEl: HTMLElement;
+  private readonly tabPinEl: HTMLElement;
+  private readonly tabCloseEl: HTMLButtonElement;
 
   private explicitTitle: string | null;
+  private getIconResolver: (viewType: string) => string | undefined;
+  private getTitleResolver: (viewType: string) => string | undefined;
+  private tabGlyph: GlyphName | null = null;
   private readonly changeEmitter = new Emitter<void>();
   private _stateVersion = 0;
   private suppressHistoryVersion = false;
@@ -68,6 +95,8 @@ export class WorkspaceLeaf extends WorkspaceItem {
     this.state = cloneStateRecord(options.state ?? {});
     this.pinned = options.pinned ?? false;
     this.explicitTitle = options.title ?? null;
+    this.getIconResolver = options.getIcon ?? (() => undefined);
+    this.getTitleResolver = options.getTitle ?? (() => undefined);
     containerEl.dataset.leafId = options.id;
     containerEl.dataset.viewType = options.viewType;
     containerEl.tabIndex = -1;
@@ -85,12 +114,54 @@ export class WorkspaceLeaf extends WorkspaceItem {
     closeButton.innerHTML = glyphSvg("x", 14, 1.75);
     closeButton.type = "button";
     closeButton.setAttribute("aria-label", "Close view");
-    closeButton.addEventListener("click", () => {
-      if (this.onCloseRequest) this.onCloseRequest(this);
-      else this.detach();
-    });
+    closeButton.addEventListener("click", () => this.requestClose());
     fallbackEl.append(this.viewTitleEl, closeButton);
     this.viewHeaderEl.append(fallbackEl);
+
+    this.tabHeaderEl = createDomElement(
+      "div",
+      "workspace-tab-header tappable",
+    );
+    this.tabHeaderEl.draggable = true;
+    this.tabHeaderEl.dataset.leafId = options.id;
+    this.tabHeaderEl.dataset.type = options.viewType;
+    this.tabHeaderEl.setAttribute("role", "tab");
+    this.tabHeaderEl.tabIndex = -1;
+    this.tabInnerEl = createDomElement("div", "workspace-tab-header-inner");
+    this.tabIconEl = createDomElement(
+      "span",
+      "workspace-tab-header-inner-icon",
+    );
+    this.tabIconEl.setAttribute("aria-hidden", "true");
+    this.tabTitleEl = createDomElement(
+      "span",
+      "workspace-tab-header-inner-title sat-type-body",
+    );
+    this.tabStatusEl = createDomElement(
+      "span",
+      "workspace-tab-header-status-container",
+    );
+    this.tabPinEl = createDomElement("span", "workspace-tab-pin-mark");
+    this.tabPinEl.innerHTML = glyphSvg("pin", 12, 1.75);
+    this.tabPinEl.setAttribute("aria-hidden", "true");
+    this.tabStatusEl.append(this.tabPinEl);
+    this.tabCloseEl = createDomElement(
+      "button",
+      "workspace-tab-header-inner-close-button sat-type-compact",
+    );
+    this.tabCloseEl.type = "button";
+    this.tabCloseEl.innerHTML = glyphSvg("x", 14, 1.75);
+    this.tabCloseEl.addEventListener("click", (event) => {
+      event.stopPropagation();
+      this.requestClose();
+    });
+    this.tabInnerEl.append(
+      this.tabIconEl,
+      this.tabTitleEl,
+      this.tabStatusEl,
+      this.tabCloseEl,
+    );
+    this.tabHeaderEl.append(this.tabInnerEl);
 
     this.contentEl = createDomElement("div", "view-content");
     containerEl.append(this.viewHeaderEl, this.contentEl);
@@ -100,7 +171,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
       this._stateVersion += 1;
       this.changeEmitter.fire();
     });
-    this.syncTitle();
+    this.updateTabHeader();
   }
 
   getTitle(): string {
@@ -116,14 +187,29 @@ export class WorkspaceLeaf extends WorkspaceItem {
       return basenameWithoutMd(path);
     }
     if (this.viewType === "empty") return "New tab";
+    const registered = this.getTitleResolver(this.viewType);
+    if (registered) return registered;
     return this.viewType;
+  }
+
+  getIcon(): GlyphName {
+    return resolveGlyph(this.getIconResolver(this.viewType));
+  }
+
+  /** Wire registry-backed glyph/title lookups; updates the header in place. */
+  setViewResolvers(
+    getIcon: (viewType: string) => string | undefined,
+    getTitle: (viewType: string) => string | undefined,
+  ): void {
+    this.getIconResolver = getIcon;
+    this.getTitleResolver = getTitle;
+    this.updateTabHeader();
   }
 
   setTitle(title: string): void {
     this._stateVersion += 1;
     this.explicitTitle = title;
-    this.syncTitle();
-    this.refreshTabsHeader();
+    this.updateTabHeader();
     this.changeEmitter.fire();
   }
 
@@ -150,8 +236,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
         this.suppressHistoryVersion = false;
       }
     }
-    this.syncTitle();
-    this.refreshTabsHeader();
+    this.updateTabHeader();
     this.changeEmitter.fire();
     this.notifyLayoutChanged();
   }
@@ -160,7 +245,7 @@ export class WorkspaceLeaf extends WorkspaceItem {
     if (this.pinned === pinned) return;
     this._stateVersion += 1;
     this.pinned = pinned;
-    this.refreshTabsHeader();
+    this.updateTabHeader();
     this.changeEmitter.fire();
     this.notifyLayoutChanged();
   }
@@ -168,6 +253,27 @@ export class WorkspaceLeaf extends WorkspaceItem {
   togglePinned(): boolean {
     this.setPinned(!this.pinned);
     return this.pinned;
+  }
+
+  /** Re-render the leaf-owned tab header in place. */
+  updateTabHeader(): void {
+    const title = this.getTitle();
+    this.tabHeaderEl.dataset.type = this.viewType;
+    this.tabHeaderEl.classList.toggle("mod-pinned", this.pinned);
+    this.tabHeaderEl.setAttribute("aria-label", title);
+    if (this.tabTitleEl.textContent !== title) {
+      this.tabTitleEl.textContent = title;
+    }
+    const glyph = this.getIcon();
+    if (glyph !== this.tabGlyph) {
+      this.tabGlyph = glyph;
+      this.tabIconEl.innerHTML = glyphSvg(glyph, 15, 1.75);
+    }
+    this.tabPinEl.hidden = !this.pinned;
+    this.tabStatusEl.hidden = !this.pinned;
+    this.tabCloseEl.hidden = this.pinned;
+    this.tabCloseEl.setAttribute("aria-label", `Close ${title}`);
+    this.syncTitle();
   }
 
   /** Run `fn` unless an operation is already in flight on this leaf. */
@@ -257,11 +363,19 @@ export class WorkspaceLeaf extends WorkspaceItem {
     this.historySubscription = null;
     this.history.dispose();
     this.changeEmitter.dispose();
+    this.tabHeaderEl.remove();
     this.onCloseRequest = null;
   }
 
+  private requestClose(): void {
+    if (this.onCloseRequest) this.onCloseRequest(this);
+    else this.detach();
+  }
+
   private syncTitle(): void {
-    this.viewTitleEl.textContent = this.getTitle();
+    if (this.viewTitleEl.textContent !== this.getTitle()) {
+      this.viewTitleEl.textContent = this.getTitle();
+    }
     this.containerEl.dataset.viewType = this.viewType;
     const path = this.state.path;
     if (typeof path === "string" && path.length > 0) {
@@ -270,11 +384,69 @@ export class WorkspaceLeaf extends WorkspaceItem {
       delete this.containerEl.dataset.path;
     }
   }
+}
 
-  private refreshTabsHeader(): void {
-    const parent = this.parent as TabsParentLike | null;
-    if (parent && typeof parent.refreshHeader === "function") {
-      parent.refreshHeader();
-    }
+// ---------------------------------------------------------------------------
+// Targeted scroll preservation for drag-move reparenting. Captures only the
+// containers that scroll inside a leaf, so a move is O(scroll containers), not
+// O(descendants).
+// ---------------------------------------------------------------------------
+
+export interface ScrollOffset {
+  top: number;
+  left: number;
+}
+
+/** Scroll offsets keyed by element identity, so they follow a live DOM move. */
+export type ScrollSnapshot = WeakMap<HTMLElement, ScrollOffset>;
+
+const SCROLL_CONTAINER_SELECTOR =
+  ".view-content, .cm-scroller, [data-scroll-preserve]";
+
+function collectScrollRoots(root: HTMLElement): HTMLElement[] {
+  const out: HTMLElement[] = [root];
+  root
+    .querySelectorAll<HTMLElement>(SCROLL_CONTAINER_SELECTOR)
+    .forEach((node) => out.push(node));
+  return out;
+}
+
+/** True when an element can actually scroll on at least one axis. */
+export function isScrollableElement(el: HTMLElement): boolean {
+  return (
+    el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth
+  );
+}
+
+/**
+ * Snapshot the scroll offsets of the root plus the containers that scroll
+ * inside a leaf: `.view-content` panes, CodeMirror scrollers, and elements
+ * opting in with `data-scroll-preserve`.
+ */
+export function snapshotScrollOffsets(root: HTMLElement): ScrollSnapshot {
+  const snapshot: ScrollSnapshot = new WeakMap();
+  for (const el of collectScrollRoots(root)) {
+    snapshot.set(el, { top: el.scrollTop, left: el.scrollLeft });
   }
+  return snapshot;
+}
+
+export function restoreScrollOffsets(
+  root: HTMLElement,
+  snapshot: ScrollSnapshot,
+): void {
+  for (const el of collectScrollRoots(root)) {
+    const offset = snapshot.get(el);
+    if (!offset) continue;
+    if (el.scrollTop !== offset.top) el.scrollTop = offset.top;
+    if (el.scrollLeft !== offset.left) el.scrollLeft = offset.left;
+  }
+}
+
+/** Run `fn` (typically `appendChild` moves) with scroll restored afterwards. */
+export function withScrollPreservation<T>(root: HTMLElement, fn: () => T): T {
+  const snapshot = snapshotScrollOffsets(root);
+  const result = fn();
+  restoreScrollOffsets(root, snapshot);
+  return result;
 }

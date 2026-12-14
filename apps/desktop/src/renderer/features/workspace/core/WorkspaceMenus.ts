@@ -2,108 +2,121 @@ import { glyphSvg, type GlyphName } from "@workspace/ui/components/icons";
 import { DisposableStore } from "@workspace/utils";
 import { createDomElement } from "./WorkspaceItem";
 import type { WorkspaceLeaf } from "./WorkspaceLeaf";
+import type { WorkspaceTabs } from "./WorkspaceTabs";
 
-const VIEW_TYPE_GLYPHS: Record<string, GlyphName> = {
-  "file-explorer": "folder",
-  search: "search",
-  bookmarks: "bookmark",
-  "recent-files": "clock",
-  backlinks: "link",
-  "outgoing-links": "link",
-  tags: "tag",
-  assets: "photo",
-  "daily-calendar": "calendar",
-  calendar: "calendar",
-  graph: "git-fork",
-  markdown: "file-text",
-  empty: "file-text",
-  canvas: "layout-grid",
-  drawing: "pencil",
-  kanban: "kanban",
-  base: "table",
-  "editor-lens": "gauge",
-};
-
-export function glyphForViewType(viewType: string): GlyphName {
-  return VIEW_TYPE_GLYPHS[viewType] ?? "file-text";
+/** Resolve the leaf a tab-strip event targets (null for close buttons). */
+export function leafFromTabHeader(
+  leaves: readonly WorkspaceLeaf[],
+  event: Event,
+): WorkspaceLeaf | null {
+  const target = event.target as HTMLElement | null;
+  if (!target || typeof target.closest !== "function") return null;
+  if (target.closest(".workspace-tab-header-inner-close-button")) return null;
+  const header = target.closest<HTMLElement>(
+    ".workspace-tab-header[data-leaf-id]",
+  );
+  const id = header?.dataset.leafId;
+  if (!id) return null;
+  return leaves.find((leaf) => leaf.id === id) ?? null;
 }
 
-export function createHeaderTabItem(options: {
-  leaf: WorkspaceLeaf;
-  index: number;
-  isActive: boolean;
-  isProxy: boolean;
-  inDock: boolean;
-  store: DisposableStore;
-  onSelect: () => void;
-  onClose: () => void;
-  onContextMenu: (event: MouseEvent) => void;
-}): HTMLElement {
-  const { leaf, isActive, isProxy, inDock, store, onSelect, onClose, onContextMenu } = options;
-  const item = createDomElement(
-    "span",
-    [
-      "workspace-tab-header-item",
-      !inDock ? "sat-tab-shell" : "",
-      !inDock && isActive ? "sat-tab-active" : "",
-    ]
-      .filter(Boolean)
-      .join(" "),
-  );
-  item.dataset.leafId = leaf.id;
-  const button = createDomElement(
-    "button",
-    [
-      "workspace-tab-header",
-      isActive ? "mod-active" : "",
-      isProxy ? "mod-spine-proxy" : "",
-      leaf.pinned ? "mod-pinned" : "",
-    ]
-      .filter(Boolean)
-      .join(" "),
-  );
-  button.type = "button";
-  button.setAttribute("role", "tab");
-  button.setAttribute("aria-selected", String(isActive));
-  button.setAttribute("aria-label", leaf.getTitle());
-  button.dataset.leafId = leaf.id;
-  if (isProxy) button.dataset.spineProxy = "true";
-
-  const glyph = createDomElement("span", "workspace-tab-header-glyph");
-  glyph.innerHTML = glyphSvg(glyphForViewType(leaf.viewType), 15, 1.75);
-  glyph.setAttribute("aria-hidden", "true");
-  const title = createDomElement(
-    "span",
-    "workspace-tab-header-title",
-    leaf.getTitle(),
-  );
-  if (leaf.pinned) {
-    const pin = createDomElement("span", "workspace-tab-pin-mark");
-    pin.innerHTML = glyphSvg("pin", 12, 1.75);
-    pin.setAttribute("aria-hidden", "true");
-    button.append(glyph, title, pin);
+/** Mutate one leaf-owned tab header's state in place. */
+export function applyTabHeaderState(
+  leaf: WorkspaceLeaf,
+  index: number,
+  currentTab: number,
+  stacked: boolean,
+  isProxy: boolean,
+): void {
+  const header = leaf.tabHeaderEl;
+  const active = index === currentTab;
+  leaf.updateTabHeader();
+  header.classList.toggle("is-active", active);
+  header.classList.toggle("mod-active", active);
+  header.classList.toggle("is-before-active", index === currentTab - 1);
+  header.classList.toggle("mod-spine-proxy", isProxy);
+  header.setAttribute("aria-selected", String(active));
+  header.tabIndex = active ? 0 : -1;
+  if (stacked) {
+    header.classList.add("workspace-stacked-spine");
+    header.dataset.stackedTabId = leaf.id;
+    header.dataset.active = String(active);
   } else {
-    button.append(glyph, title);
+    header.classList.remove("workspace-stacked-spine");
+    delete header.dataset.stackedTabId;
+    delete header.dataset.active;
   }
-  leaf.tabHeaderEl = button;
+}
 
-  const closeButton = createDomElement(
-    "button",
-    "workspace-tab-header-close sat-tab-close sat-type-compact",
-  );
-  closeButton.innerHTML = glyphSvg("x", 14, 1.75);
-  closeButton.type = "button";
-  closeButton.setAttribute("aria-label", `Close ${leaf.getTitle()}`);
-  closeButton.dataset.leafId = leaf.id;
-
-  store.addEventListener(button, "click", onSelect);
-  store.addEventListener(button, "contextmenu", (e) => onContextMenu(e as MouseEvent));
-  store.addEventListener(closeButton, "click", (e) => {
-    e.stopPropagation();
-    onClose();
+export function bindTabStripWheel(options: {
+  store: DisposableStore;
+  innerEl: HTMLElement;
+  bodyEl: HTMLElement;
+  isStacked: () => boolean;
+  onBodyScroll: () => void;
+}): void {
+  const { store, innerEl, bodyEl, isStacked, onBodyScroll } = options;
+  store.addEventListener(innerEl, "wheel", (event) => {
+    const wheel = event as WheelEvent;
+    if (isStacked() || wheel.ctrlKey) return;
+    if (Math.abs(wheel.deltaY) <= Math.abs(wheel.deltaX)) return;
+    innerEl.scrollLeft += wheel.deltaY;
+    wheel.preventDefault();
   });
-  item.append(button, closeButton);
-  return item;
+  store.addEventListener(bodyEl, "wheel", (event) => {
+    const wheel = event as WheelEvent;
+    if (!isStacked() || wheel.ctrlKey) return;
+    if (Math.abs(wheel.deltaY) > Math.abs(wheel.deltaX)) {
+      bodyEl.scrollLeft += wheel.deltaY;
+      wheel.preventDefault();
+    }
+  });
+  store.addEventListener(bodyEl, "scroll", () => {
+    if (isStacked()) onBodyScroll();
+  });
+}
+
+/** Leaf context menu plus the pane actions it offers. */
+export function openLeafContextMenu(options: {
+  tabs: WorkspaceTabs;
+  containerEl: HTMLElement;
+  leaf: WorkspaceLeaf;
+  clientX: number;
+  clientY: number;
+  inSidedock: boolean;
+  store: DisposableStore;
+  onCloseLeaf: (leaf: WorkspaceLeaf) => void;
+  onSplit: (leaf: WorkspaceLeaf, direction: "split-right" | "split-down") => void;
+  onOpened?: () => void;
+}): HTMLElement {
+  const tabs = options.tabs;
+  return openTabContextMenu({
+    containerEl: options.containerEl,
+    leaf: options.leaf,
+    index: tabs.leaves.indexOf(options.leaf),
+    clientX: options.clientX,
+    clientY: options.clientY,
+    inSidedock: options.inSidedock,
+    store: options.store,
+    onCloseLeaf: options.onCloseLeaf,
+    onCloseOthers: (target) => {
+      for (const item of tabs.leaves.filter(
+        (candidate) => candidate !== target && !candidate.pinned,
+      )) {
+        options.onCloseLeaf(item);
+      }
+    },
+    onCloseToRight: (at) => {
+      for (const item of tabs.leaves.slice(at + 1)) {
+        if (!item.pinned) options.onCloseLeaf(item);
+      }
+    },
+    onSplit: (target, direction) => {
+      tabs.activateLeaf(target);
+      options.onSplit(target, direction);
+    },
+    onOpened: options.onOpened,
+  });
 }
 
 export function createHeaderNewTabButton(
@@ -112,7 +125,7 @@ export function createHeaderNewTabButton(
 ): HTMLButtonElement {
   const button = createDomElement(
     "button",
-    "workspace-tab-new-button basalt-no-drag-region sat-type-compact",
+    "workspace-tab-header-new-tab basalt-no-drag-region sat-type-compact",
   );
   button.innerHTML = glyphSvg("plus", 16, 2);
   button.type = "button";
@@ -129,7 +142,7 @@ export function createHeaderOverflowButton(
 ): { button: HTMLButtonElement; badge: HTMLElement } {
   const button = createDomElement(
     "button",
-    "workspace-tab-overflow-button basalt-no-drag-region sat-type-compact",
+    "workspace-tab-overflow-button workspace-tab-header-tab-list basalt-no-drag-region sat-type-compact",
   );
   button.innerHTML = glyphSvg("chevron-down", 14, 1.75);
   const badge = createDomElement(
@@ -147,9 +160,11 @@ export function createHeaderOverflowButton(
   return { button, badge };
 }
 
-export function captureTabRects(headerEl: HTMLElement): Map<string, DOMRect> {
+export function captureTabRects(
+  containerEl: HTMLElement,
+): Map<string, DOMRect> {
   const rects = new Map<string, DOMRect>();
-  for (const child of Array.from(headerEl.children)) {
+  for (const child of Array.from(containerEl.children)) {
     if (!(child instanceof HTMLElement)) continue;
     const leafId =
       child.dataset.leafId ??
@@ -162,7 +177,7 @@ export function captureTabRects(headerEl: HTMLElement): Map<string, DOMRect> {
 }
 
 export function animateTabReflow(
-  headerEl: HTMLElement,
+  containerEl: HTMLElement,
   prevRects: Map<string, DOMRect>,
 ): void {
   if (prevRects.size === 0) return;
@@ -172,7 +187,7 @@ export function animateTabReflow(
   ) {
     return;
   }
-  for (const child of Array.from(headerEl.children)) {
+  for (const child of Array.from(containerEl.children)) {
     if (!(child instanceof HTMLElement) || typeof child.animate !== "function") {
       continue;
     }
@@ -197,39 +212,34 @@ export function animateTabReflow(
 }
 
 export function updateTabOverflowBadge(
-  headerEl: HTMLElement,
+  containerEl: HTMLElement,
+  tabEls: readonly HTMLElement[],
   overflowButtonEl: HTMLElement | null,
   badgeEl: HTMLElement | null,
   inSidedock: boolean,
 ): void {
   if (!badgeEl || !overflowButtonEl) return;
-  const headerRect = headerEl.getBoundingClientRect();
-  if (headerRect.width <= 0) {
+  const containerRect = containerEl.getBoundingClientRect();
+  if (containerRect.width <= 0) {
     badgeEl.hidden = true;
     if (inSidedock) overflowButtonEl.hidden = true;
     return;
   }
-  const style = getComputedStyle(headerEl);
+  const style = getComputedStyle(containerEl);
   const padRight = Number.parseFloat(style.paddingRight) || 0;
-  const rightLimit = headerRect.right - padRight - (inSidedock ? 28 : 64);
+  const rightLimit = containerRect.right - padRight - (inSidedock ? 28 : 64);
   let hiddenCount = 0;
-  for (const child of Array.from(headerEl.children)) {
-    if (!(child instanceof HTMLElement)) continue;
-    if (!child.classList.contains("workspace-tab-header-item")) continue;
-    if (inSidedock) child.hidden = false;
-    const rect = child.getBoundingClientRect();
+  for (const tabEl of tabEls) {
+    if (inSidedock) tabEl.hidden = false;
+    const rect = tabEl.getBoundingClientRect();
     if (rect.width > 0 && rect.right > rightLimit) {
       hiddenCount += 1;
-      if (inSidedock) child.hidden = true;
+      if (inSidedock) tabEl.hidden = true;
     }
   }
   badgeEl.textContent = hiddenCount > 0 ? String(hiddenCount) : "";
   badgeEl.hidden = hiddenCount === 0;
-  if (inSidedock) {
-    overflowButtonEl.hidden = hiddenCount === 0;
-  } else {
-    overflowButtonEl.hidden = false;
-  }
+  overflowButtonEl.hidden = inSidedock ? hiddenCount === 0 : false;
 }
 
 export function positionMenuUnderButton(
@@ -245,20 +255,44 @@ export function positionMenuUnderButton(
 
 export interface OverflowMenuOptions {
   menuEl: HTMLElement;
-  headerEl: HTMLElement;
   leaves: readonly WorkspaceLeaf[];
   currentTab: number;
   stacked: boolean;
   inSidedock: boolean;
   onSelectLeaf: (index: number) => void;
-  onPaneAction: (action: "split-right" | "split-down" | "toggle-stacked" | "close-all-tabs") => void;
+  onPaneAction: (
+    action: "split-right" | "split-down" | "toggle-stacked" | "close-all-tabs",
+  ) => void;
   onCloseMenu: () => void;
+}
+
+function overflowEntry(
+  label: string,
+  icon: GlyphName | null,
+  leafId: string | null,
+): HTMLButtonElement {
+  const item = createDomElement(
+    "button",
+    "workspace-tab-overflow-item sat-type-compact",
+  );
+  if (icon) {
+    const iconEl = createDomElement("span", "workspace-tab-overflow-icon");
+    iconEl.innerHTML = glyphSvg(icon, 14, 1.75);
+    iconEl.setAttribute("aria-hidden", "true");
+    item.append(iconEl);
+  }
+  const text = createDomElement("span", "workspace-tab-overflow-label", label);
+  item.append(text);
+  item.type = "button";
+  item.setAttribute("role", "menuitem");
+  item.setAttribute("aria-label", label);
+  if (leafId) item.dataset.leafId = leafId;
+  return item;
 }
 
 export function buildOverflowMenuItems(options: OverflowMenuOptions): void {
   const {
     menuEl,
-    headerEl,
     leaves,
     currentTab,
     stacked,
@@ -268,42 +302,17 @@ export function buildOverflowMenuItems(options: OverflowMenuOptions): void {
     onCloseMenu,
   } = options;
   menuEl.replaceChildren();
-  const hiddenLeafIds = new Set<string>();
-  if (inSidedock) {
-    for (const child of Array.from(headerEl.children)) {
-      if (
-        child instanceof HTMLElement &&
-        child.classList.contains("workspace-tab-header-item") &&
-        child.hidden &&
-        child.dataset.leafId
-      ) {
-        hiddenLeafIds.add(child.dataset.leafId);
-      }
-    }
-  }
+  const hiddenLeafIds = new Set(
+    inSidedock
+      ? leaves.filter((leaf) => leaf.tabHeaderEl.hidden).map((leaf) => leaf.id)
+      : [],
+  );
   leaves.forEach((leaf, index) => {
     if (inSidedock && hiddenLeafIds.size > 0 && !hiddenLeafIds.has(leaf.id)) {
       return;
     }
-    const item = createDomElement(
-      "button",
-      index === currentTab
-        ? "workspace-tab-overflow-item mod-active sat-type-compact"
-        : "workspace-tab-overflow-item sat-type-compact",
-    );
-    const icon = createDomElement("span", "workspace-tab-overflow-icon");
-    icon.innerHTML = glyphSvg(glyphForViewType(leaf.viewType), 14, 1.75);
-    icon.setAttribute("aria-hidden", "true");
-    const label = createDomElement(
-      "span",
-      "workspace-tab-overflow-label",
-      leaf.getTitle(),
-    );
-    item.append(icon, label);
-    item.type = "button";
-    item.setAttribute("role", "menuitem");
-    item.setAttribute("aria-label", leaf.getTitle());
-    item.dataset.leafId = leaf.id;
+    const item = overflowEntry(leaf.getTitle(), leaf.getIcon(), leaf.id);
+    if (index === currentTab) item.classList.add("mod-active");
     item.addEventListener(
       "click",
       () => {
@@ -329,15 +338,8 @@ export function buildOverflowMenuItems(options: OverflowMenuOptions): void {
     { action: "close-all-tabs", label: "Close all tabs" },
   ];
   for (const { action, label } of paneActions) {
-    const item = createDomElement(
-      "button",
-      action === "toggle-stacked" && stacked
-        ? "workspace-tab-overflow-item mod-active sat-type-compact"
-        : "workspace-tab-overflow-item sat-type-compact",
-      label,
-    );
-    item.type = "button";
-    item.setAttribute("role", "menuitem");
+    const item = overflowEntry(label, null, null);
+    if (action === "toggle-stacked" && stacked) item.classList.add("mod-active");
     item.dataset.paneAction = action;
     item.addEventListener(
       "click",
@@ -363,6 +365,8 @@ export interface TabContextMenuOptions {
   onCloseOthers: (leaf: WorkspaceLeaf) => void;
   onCloseToRight: (index: number) => void;
   onSplit: (leaf: WorkspaceLeaf, direction: "split-right" | "split-down") => void;
+  /** Called once the menu is in the DOM (extension hooks ride this). */
+  onOpened?: (menuEl: HTMLElement) => void;
 }
 
 export function openTabContextMenu(options: TabContextMenuOptions): HTMLElement {
@@ -424,6 +428,7 @@ export function openTabContextMenu(options: TabContextMenuOptions): HTMLElement 
   menu.style.top = `${Math.max(4, options.clientY - hostRect.top)}px`;
   menu.style.right = "auto";
   options.containerEl.append(menu);
+  options.onOpened?.(menu);
 
   const onPointerDown = (event: Event) => {
     const target = event.target as Node | null;

@@ -154,7 +154,96 @@ export function applyStackedLayoutToDOM(
   }
 }
 
-export function clearStackedStylesFromDOM(panes: HTMLElement[]): void {
+export function syncStackedGeometry(
+  bodyEl: HTMLElement,
+  spines: HTMLElement[],
+  panes: HTMLElement[],
+  activeIndex: number,
+): void {
+  if (spines.length === 0) return;
+  const containerWidth = bodyEl.clientWidth || 800;
+  const spineWidths = spines.map((s) => s.offsetWidth || STACKED_SPINE_WIDTH);
+  const layout = computeStackedLayout(
+    spines.length,
+    spineWidths,
+    containerWidth,
+    activeIndex,
+  );
+  bodyEl.style.setProperty(
+    "--sat-tab-stacked-pane-width",
+    `${layout.availablePaneWidth}px`,
+  );
+  applyStackedLayoutToDOM(spines, panes, layout);
+  updateStackedCulling(bodyEl, spines, panes, activeIndex);
+}
+
+export function updateStackedCulling(
+  bodyEl: HTMLElement,
+  spines: HTMLElement[],
+  panes: HTMLElement[],
+  activeIndex: number,
+): void {
+  if (spines.length === 0) return;
+  const clientWidth = bodyEl.clientWidth || 800;
+  const spineWidths = spines.map((s) => s.offsetWidth || STACKED_SPINE_WIDTH);
+  const defaultPaneW = Math.max(
+    STACKED_MIN_PANE_WIDTH,
+    clientWidth - spines.length * STACKED_SPINE_WIDTH,
+  );
+  const paneWidths = panes.map((p) => p.offsetWidth || defaultPaneW);
+  const hidden = computeCullingStates(
+    spineWidths,
+    paneWidths,
+    bodyEl.scrollLeft,
+    clientWidth,
+    activeIndex,
+  );
+  for (let i = 0; i < panes.length; i++) {
+    panes[i]?.classList.toggle("is-hidden", Boolean(hidden[i]));
+  }
+}
+
+export function scrollStackedTabIntoView(
+  bodyEl: HTMLElement,
+  spines: HTMLElement[],
+  panes: HTMLElement[],
+  targetIndex: number,
+  smooth = true,
+): void {
+  if (spines.length === 0) return;
+  const clientWidth = bodyEl.clientWidth || 800;
+  const spineWidths = spines.map((s) => s.offsetWidth || STACKED_SPINE_WIDTH);
+  const defaultPaneW = Math.max(
+    STACKED_MIN_PANE_WIDTH,
+    clientWidth - spines.length * STACKED_SPINE_WIDTH,
+  );
+  const paneWidths = panes.map((p) => p.offsetWidth || defaultPaneW);
+  const target = computeScrollTarget(
+    spineWidths,
+    paneWidths,
+    targetIndex,
+    bodyEl.scrollLeft,
+    clientWidth,
+  );
+  if (target !== null && typeof bodyEl.scrollTo === "function") {
+    bodyEl.scrollTo({ left: target, behavior: smooth ? "smooth" : "auto" });
+  }
+}
+
+export function clearStackedStylesFromDOM(
+  panes: HTMLElement[],
+  spines: HTMLElement[] = [],
+): void {
+  for (const spine of spines) {
+    spine.style.position = "";
+    spine.style.left = "";
+    spine.style.right = "";
+    spine.style.minWidth = "";
+    spine.style.maxWidth = "";
+    spine.style.width = "";
+    spine.style.flex = "";
+    spine.classList.remove("is-active", "workspace-stacked-spine");
+  }
   for (const pane of panes) {
     pane.style.position = "";
     pane.style.left = "";

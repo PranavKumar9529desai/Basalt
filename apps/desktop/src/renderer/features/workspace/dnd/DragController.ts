@@ -6,7 +6,7 @@ import { WorkspaceParent } from "../core/WorkspaceItem";
 import { WorkspaceSidedock } from "../core/WorkspaceSidedock";
 import { WorkspaceSplit } from "../core/WorkspaceSplit";
 import { WorkspaceTabs } from "../core/WorkspaceTabs";
-import { withScrollPreservation } from "../core/scrollPreservation";
+import { withScrollPreservation } from "../core/WorkspaceLeaf";
 import { firstTabsIn, tabsOfLeaf } from "../core/treeWalk";
 import { DropOverlay } from "./dropOverlay";
 import { hitTest, type DropSide, type DropTarget } from "./hitTest";
@@ -120,7 +120,12 @@ export class DragController {
     if (typeof event.button === "number" && event.button !== 0) return;
     const target = event.target as HTMLElement | null;
     if (!target || typeof target.closest !== "function") return;
-    if (target.closest(".workspace-tab-header-close")) return;
+    if (
+      target.closest(".workspace-tab-header-close") ||
+      target.closest(".workspace-tab-header-inner-close-button")
+    ) {
+      return;
+    }
     if (target.closest(".workspace-leaf-resize-handle")) return;
     const headerEl = target.closest(".workspace-tab-header") as HTMLElement | null;
     let leaf: WorkspaceLeaf | null = null;
