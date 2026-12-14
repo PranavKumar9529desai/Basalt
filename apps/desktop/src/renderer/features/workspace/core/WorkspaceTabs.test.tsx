@@ -3,6 +3,7 @@ import { Workspace } from "./Workspace";
 import { WorkspaceLeaf } from "./WorkspaceLeaf";
 import { WorkspaceRoot } from "./WorkspaceSplit";
 import { WorkspaceTabs } from "./WorkspaceTabs";
+import { WorkspaceSidedock } from "./WorkspaceSidedock";
 import { DropOverlay } from "../dnd/dropOverlay";
 import type { DropTarget } from "../dnd/hitTest";
 import { DragController } from "../index";
@@ -644,5 +645,26 @@ describe("workspace barrel exports", () => {
     );
     expect(graphIcon?.hidden).toBe(false);
     expect(graphIcon?.querySelector("svg")).not.toBeNull();
+
+    // Sidedock tabs are icon-only (title hidden by CSS), so the same
+    // markdown leaf shows its file glyph while docked — and hides it
+    // again once moved back to the main area.
+    const dock = new WorkspaceSidedock({
+      id: "dock-icon-test",
+      side: "right",
+      collapsed: false,
+    });
+    const dockTabs = new WorkspaceTabs({ id: "dock-icon-tabs" });
+    dock.insertChild(dockTabs);
+    dockTabs.insertChild(mdLeaf);
+    expect(mdLeaf.isInSidedock()).toBe(true);
+    expect(mdIcon?.hidden).toBe(false);
+    expect(mdIcon?.querySelector("svg")).not.toBeNull();
+
+    const mainTabs = new WorkspaceTabs({ id: "main-icon-tabs" });
+    mainTabs.insertChild(mdLeaf);
+    expect(mdLeaf.isInSidedock()).toBe(false);
+    expect(mdIcon?.hidden).toBe(true);
+    expect(mdIcon?.innerHTML).toBe("");
   });
 });
