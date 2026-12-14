@@ -280,10 +280,19 @@ export class WorkspaceLeaf extends WorkspaceItem {
     if (this.tabTitleEl.textContent !== title) {
       this.tabTitleEl.textContent = title;
     }
-    const glyph = this.getIcon();
-    if (glyph !== this.tabGlyph) {
-      this.tabGlyph = glyph;
-      this.tabIconEl.innerHTML = renderTabGlyphSvg(glyph, 15, 1.75);
+    const showIcon = this.viewType !== "markdown";
+    this.tabIconEl.hidden = !showIcon;
+    if (!showIcon) {
+      if (this.tabGlyph !== null) {
+        this.tabGlyph = null;
+        this.tabIconEl.innerHTML = "";
+      }
+    } else {
+      const glyph = this.getIcon();
+      if (glyph !== this.tabGlyph) {
+        this.tabGlyph = glyph;
+        this.tabIconEl.innerHTML = renderTabGlyphSvg(glyph, 15, 1.75);
+      }
     }
     this.tabPinEl.hidden = !this.pinned;
     this.tabStatusEl.hidden = !this.pinned;

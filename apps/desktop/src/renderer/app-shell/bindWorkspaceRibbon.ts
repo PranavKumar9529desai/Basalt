@@ -55,7 +55,7 @@ export function bindWorkspaceRibbon(workspace: Workspace): () => void {
   const coreTopItems: WorkspaceRibbonItem[] = [
     {
       id: "new-note",
-      iconSvg: glyphSvg("file-plus", 16, 2),
+      iconSvg: obsidianIconSvg("file-plus", 16, 2),
       label: "New note",
       onClick: () => void commandService.execute("app:new-file"),
     },
@@ -73,7 +73,7 @@ export function bindWorkspaceRibbon(workspace: Workspace): () => void {
     },
     {
       id: "search",
-      iconSvg: glyphSvg("search", 16, 2),
+      iconSvg: obsidianIconSvg("search", 16, 2),
       label: "Search",
       onClick: () => void commandService.execute("search:open"),
     },
@@ -91,13 +91,13 @@ export function bindWorkspaceRibbon(workspace: Workspace): () => void {
     },
     {
       id: "templates",
-      iconSvg: glyphSvg("template", 16, 2),
+      iconSvg: obsidianIconSvg("book-template", 16, 2),
       label: "Insert template",
       onClick: () => void commandService.execute("templates:insert"),
     },
     {
       id: "dailies",
-      iconSvg: glyphSvg("calendar-event", 16, 2),
+      iconSvg: obsidianIconSvg("calendar-check", 16, 2),
       label: "Open today's daily note",
       onClick: () => void commandService.execute("dailies:open-today"),
     },
@@ -136,7 +136,7 @@ export function bindWorkspaceRibbon(workspace: Workspace): () => void {
     },
     {
       id: "settings",
-      iconSvg: glyphSvg("settings", 16, 2),
+      iconSvg: obsidianIconSvg("settings", 16, 2),
       label: "Settings",
       onClick: () => void commandService.execute("app:open-settings"),
     },

@@ -177,7 +177,7 @@ export function registerBuiltinViews(
 
   register({
   type: "file-explorer",
-  glyph: "folder",
+  glyph: "files",
   name: "Files",
   icon: FilesViewIcon,
   placement: "both",
@@ -237,7 +237,7 @@ export function registerBuiltinViews(
 
   register({
   type: "tags",
-  glyph: "tag",
+  glyph: "tags",
   name: "Tags",
   icon: TagsViewIcon,
   placement: "both",
@@ -247,7 +247,7 @@ export function registerBuiltinViews(
 
   register({
   type: "assets",
-  glyph: "photo",
+  glyph: "paperclip",
   name: "Assets",
   icon: resolveIcon("paperclip")!,
   placement: "both",
@@ -289,7 +289,7 @@ export function registerBuiltinViews(
 
   register({
   type: "canvas",
-  glyph: "layout-grid",
+  glyph: "layout-dashboard",
   name: "Canvas",
   icon: CanvasViewIcon,
   placement: "both",
@@ -360,7 +360,7 @@ export function registerBuiltinViews(
 
   register({
   type: "daily-calendar",
-  glyph: "calendar",
+  glyph: "calendar-days",
   name: "Calendar",
   icon: CalendarViewIcon,
   placement: "dock",
@@ -370,7 +370,7 @@ export function registerBuiltinViews(
 
   register({
   type: "calendar",
-  glyph: "calendar",
+  glyph: "calendar-days",
   name: "Calendar",
   icon: CalendarViewIcon,
   placement: "pane",

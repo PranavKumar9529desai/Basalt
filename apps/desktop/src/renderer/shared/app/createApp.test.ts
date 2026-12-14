@@ -378,25 +378,25 @@ describe("createApp", () => {
       navigation: boolean;
     }> = [
       { type: "editor-lens", glyph: "gauge", navigation: false },
-      { type: "file-explorer", glyph: "folder", navigation: false },
+      { type: "file-explorer", glyph: "files", navigation: false },
       { type: "search", glyph: "search", navigation: false },
       { type: "bookmarks", glyph: "bookmark", navigation: false },
       { type: "recent-files", glyph: "clock", navigation: false },
-      { type: "backlinks", glyph: "link", navigation: false },
-      { type: "outgoing-links", glyph: "link", navigation: false },
-      { type: "tags", glyph: "tag", navigation: false },
-      { type: "assets", glyph: "photo", navigation: false },
-      { type: "daily-calendar", glyph: "calendar", navigation: false },
+      { type: "backlinks", glyph: "links-coming-in", navigation: false },
+      { type: "outgoing-links", glyph: "links-going-out", navigation: false },
+      { type: "tags", glyph: "tags", navigation: false },
+      { type: "assets", glyph: "paperclip", navigation: false },
+      { type: "daily-calendar", glyph: "calendar-days", navigation: false },
       { type: "empty", glyph: "file-text", navigation: false },
       { type: "markdown", glyph: "file-text", navigation: true },
       { type: "graph", glyph: "git-fork", navigation: true },
-      { type: "canvas", glyph: "layout-grid", navigation: true },
+      { type: "canvas", glyph: "layout-dashboard", navigation: true },
       { type: "drawing", glyph: "pencil", navigation: true },
       { type: "asset", glyph: "photo", navigation: true },
       { type: "folder", glyph: "folder", navigation: true },
       { type: "base", glyph: "table", navigation: true },
       { type: "kanban", glyph: "kanban", navigation: true },
-      { type: "calendar", glyph: "calendar", navigation: true },
+      { type: "calendar", glyph: "calendar-days", navigation: true },
     ];
 
     for (const { type, glyph, navigation } of builtins) {

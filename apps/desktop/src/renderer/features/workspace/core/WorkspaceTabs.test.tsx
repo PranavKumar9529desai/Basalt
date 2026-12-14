@@ -458,4 +458,29 @@ describe("workspace barrel exports", () => {
     expect("snapshotScrollOffsets" in workspaceBarrel).toBe(false);
     expect("createDomElement" in workspaceBarrel).toBe(false);
   });
+
+  it("hides the tabstrip icon for markdown leaves and renders it for other view types", () => {
+    const mdLeaf = new WorkspaceLeaf({
+      id: "md-1",
+      viewType: "markdown",
+      state: { path: "note.md" },
+      getIcon: () => "file-text",
+    });
+    const mdIcon = mdLeaf.tabHeaderEl.querySelector<HTMLElement>(
+      ".workspace-tab-header-inner-icon",
+    );
+    expect(mdIcon?.hidden).toBe(true);
+    expect(mdIcon?.innerHTML).toBe("");
+
+    const graphLeaf = new WorkspaceLeaf({
+      id: "graph-1",
+      viewType: "graph",
+      getIcon: () => "git-fork",
+    });
+    const graphIcon = graphLeaf.tabHeaderEl.querySelector<HTMLElement>(
+      ".workspace-tab-header-inner-icon",
+    );
+    expect(graphIcon?.hidden).toBe(false);
+    expect(graphIcon?.querySelector("svg")).not.toBeNull();
+  });
 });

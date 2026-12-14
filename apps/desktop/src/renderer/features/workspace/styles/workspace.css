@@ -529,6 +529,10 @@
   opacity: 0.78;
 }
 
+.workspace-tab-header-inner-icon[hidden] {
+  display: none;
+}
+
 .workspace-tab-header-inner-title {
   flex: 1 1 auto;
   min-width: 0;

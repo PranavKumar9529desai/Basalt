@@ -202,6 +202,29 @@ export const OBSIDIAN_GLYPH_MARKUP = {
     '<path d="M8 18h.01"></path>' +
     '<path d="M12 18h.01"></path>' +
     '<path d="M16 18h.01"></path>',
+  "calendar-check":
+    '<path d="M8 2v4"></path>' +
+    '<path d="M16 2v4"></path>' +
+    '<rect x="3" y="4" width="18" height="18" rx="2"></rect>' +
+    '<path d="M3 10h18"></path>' +
+    '<path d="m9 16 2 2 4-4"></path>',
+  "file-plus":
+    '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path>' +
+    '<path d="M14 2v4a2 2 0 0 0 2 2h4"></path>' +
+    '<path d="M9 15h6"></path>' +
+    '<path d="M12 18v-6"></path>',
+  "book-template":
+    '<path d="M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8"></path>' +
+    '<path d="M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z"></path>' +
+    '<path d="M13 11h4"></path>' +
+    '<path d="M13 14h4"></path>' +
+    '<path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1"></path>',
+  search:
+    '<circle cx="11" cy="11" r="8"></circle>' +
+    '<path d="m21 21-4.3-4.3"></path>',
+  settings:
+    '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"></path>' +
+    '<circle cx="12" cy="12" r="3"></circle>',
 } as const;
 
 export type ObsidianGlyphName = keyof typeof OBSIDIAN_GLYPH_MARKUP;
