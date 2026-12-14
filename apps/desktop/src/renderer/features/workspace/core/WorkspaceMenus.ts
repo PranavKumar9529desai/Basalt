@@ -31,6 +31,7 @@ export function applyTabHeaderState(
   const header = leaf.tabHeaderEl;
   const active = index === currentTab;
   leaf.updateTabHeader();
+  header.hidden = false;
   header.classList.toggle("is-active", active);
   header.classList.toggle("mod-active", active);
   header.classList.toggle("is-before-active", index === currentTab - 1);
@@ -87,7 +88,7 @@ export function openLeafContextMenu(options: {
   store: DisposableStore;
   onCloseLeaf: (leaf: WorkspaceLeaf) => void;
   onSplit: (leaf: WorkspaceLeaf, direction: "split-right" | "split-down") => void;
-  onOpened?: () => void;
+  onOpened?: (menuEl: HTMLElement) => void;
 }): HTMLElement {
   const tabs = options.tabs;
   return openTabContextMenu({

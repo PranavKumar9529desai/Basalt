@@ -1900,6 +1900,11 @@ const noReactInWorkspaceCore = {
       ExportAllDeclaration(node) {
         check(node, node.source?.value, node);
       },
+      ImportExpression(node) {
+        if (node.source?.type === "Literal") {
+          check(node, node.source.value, node);
+        }
+      },
     };
   },
 };
@@ -1963,7 +1968,10 @@ const noWildcardDomWalkInWorkspace = {
  * tree class — unrelated DOM removals in React or editor code stay clean.
  */
 const WORKSPACE_TREE_IMPORTS = new Set([
+  "Workspace",
   "WorkspaceSplit",
+  "WorkspaceRoot",
+  "WorkspaceSidedock",
   "WorkspaceTabs",
   "WorkspaceLeaf",
   "WorkspaceParent",
@@ -1971,11 +1979,14 @@ const WORKSPACE_TREE_IMPORTS = new Set([
 ]);
 const WORKSPACE_TREE_CONSTRUCTORS = new Set([
   "WorkspaceSplit",
+  "WorkspaceRoot",
+  "WorkspaceSidedock",
   "WorkspaceTabs",
   "WorkspaceLeaf",
 ]);
 const WORKSPACE_TREE_MUTATORS = new Set([
   "insertChild",
+  "moveChild",
   "removeChild",
   "replaceChild",
 ]);
@@ -1997,23 +2008,28 @@ const noWorkspaceTreeMutationOutsideCore = {
     if (isTestFile(file)) return {};
 
     const treeImports = new Set();
+    const constructorAliases = new Set(WORKSPACE_TREE_CONSTRUCTORS);
 
     return {
       ImportDeclaration(node) {
         for (const specifier of node.specifiers ?? []) {
-          const name = specifier.imported?.name ?? specifier.local?.name;
-          if (WORKSPACE_TREE_IMPORTS.has(name)) treeImports.add(name);
+          const imported = specifier.imported?.name ?? specifier.local?.name;
+          const local = specifier.local?.name ?? imported;
+          if (WORKSPACE_TREE_IMPORTS.has(imported)) treeImports.add(imported);
+          if (WORKSPACE_TREE_CONSTRUCTORS.has(imported) && local) {
+            constructorAliases.add(local);
+          }
         }
       },
       NewExpression(node) {
         if (node.callee?.type !== "Identifier") return;
-        if (!WORKSPACE_TREE_CONSTRUCTORS.has(node.callee.name)) return;
+        if (!constructorAliases.has(node.callee.name)) return;
         context.report({
           node,
           message:
             `Constructs ${node.callee.name} outside features/workspace/core. ` +
             `Tree nodes are built by core and the persisted workspace; call ` +
-            `the public Workspace/LeafOps API instead (ADR-0139).`,
+            `the public Workspace API instead (ADR-0139).`,
         });
       },
       CallExpression(node) {
@@ -2027,7 +2043,7 @@ const noWorkspaceTreeMutationOutsideCore = {
           message:
             `Mutates the workspace tree (${property}) outside ` +
             `features/workspace/core. Parent/child links are owned by core; ` +
-            `route the change through the Workspace/LeafOps API (ADR-0139).`,
+            `route the change through the public Workspace API (ADR-0139).`,
         });
       },
     };

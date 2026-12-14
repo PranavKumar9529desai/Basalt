@@ -97,7 +97,7 @@ describe("dimension geometry", () => {
     paneB.dimension = null;
     split.recomputeChildrenDimensions();
     expect(paneA.containerEl.style.flexGrow).toBe("30");
-    expect(paneB.containerEl.style.flexGrow).toBe("");
+    expect(paneB.containerEl.style.flexGrow).toBe("70");
 
     paneA.dimension = null;
     paneB.dimension = null;
@@ -253,5 +253,53 @@ describe("structural pruning", () => {
     root.insertChild(pane);
 
     expect(root.serialize()).toEqual(pane.serialize());
+  });
+
+  it("collapses a sidedock when its inner sash is dragged below 50px", () => {
+    const dock = new WorkspaceSidedock({
+      id: "dock-left",
+      side: "left",
+      collapsed: false,
+      width: 240,
+    });
+    disposed.push(dock);
+    document.body.append(dock.containerEl);
+
+    dock.resizeHandleEl.dispatchEvent(
+      new MouseEvent("pointerdown", { bubbles: true, clientX: 240 }),
+    );
+    window.dispatchEvent(new MouseEvent("pointermove", { clientX: 30 }));
+    window.dispatchEvent(new MouseEvent("pointerup", { clientX: 30 }));
+
+    expect(dock.collapsed).toBe(true);
+    expect(dock.containerEl.classList.contains("mod-collapsed")).toBe(true);
+    dock.containerEl.remove();
+  });
+
+  it("distributes remaining percentage share to null siblings alongside explicit dimensions", () => {
+    const split = new WorkspaceSplit({ id: "root", direction: "horizontal" });
+    const a = makePane("pane-a");
+    a.dimension = 30;
+    const b = makePane("pane-b");
+    disposed.push(split, a, b);
+    split.insertChild(a);
+    split.insertChild(b);
+
+    expect(a.containerEl.style.flexGrow).toBe("30");
+    expect(b.containerEl.style.flexGrow).toBe("70");
+  });
+
+  it("keeps the sole tab pane inside WorkspaceRoot when its last leaf is removed", () => {
+    const root = new WorkspaceRoot("root");
+    const pane = makePane("pane-sole");
+    const leaf = new WorkspaceLeaf({ id: "leaf-sole", viewType: "empty" });
+    disposed.push(root, pane, leaf);
+    pane.insertChild(leaf);
+    root.insertChild(pane);
+
+    pane.removeChild(leaf);
+
+    expect(root.children).toEqual([pane]);
+    expect(pane.parent).toBe(root);
   });
 });

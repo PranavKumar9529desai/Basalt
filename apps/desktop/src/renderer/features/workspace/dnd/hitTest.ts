@@ -247,20 +247,27 @@ function splitTarget(
   });
 }
 
-function tabRectsOf(tabs: WorkspaceTabs): DropRect[] {
-  return tabs.leaves.map((leaf) => rectOf(leaf.tabHeaderEl)).filter(validRect);
+interface IndexedDropRect { leafIndex: number; rect: DropRect; }
+
+function tabRectsOf(tabs: WorkspaceTabs): IndexedDropRect[] {
+  const out: IndexedDropRect[] = [];
+  tabs.leaves.forEach((leaf, leafIndex) => {
+    const rect = rectOf(leaf.tabHeaderEl);
+    if (validRect(rect)) out.push({ leafIndex, rect });
+  });
+  return out;
 }
 
-/**
- * Rects whose centre falls inside `container` (all of them when none do,
- * keeping unstubbed geometry working). Normal tabs are measured inside
- * `.workspace-tab-header-container-inner`; stacked spines inside
- * `.workspace-tab-container`.
- */
-function rectsInside(rects: DropRect[], container: DropRect): DropRect[] {
-  if (!validRect(container)) return rects;
-  const inside = rects.filter((r) => rectContains(container, r.x + r.width / 2, r.y + r.height / 2));
-  return inside.length > 0 ? inside : rects;
+/** Rects whose centre falls inside `container` (all when none do). */
+function rectsInside(entries: IndexedDropRect[], container: DropRect): IndexedDropRect[] {
+  if (!validRect(container)) return entries;
+  const inside = entries.filter(({ rect: r }) => rectContains(container, r.x + r.width / 2, r.y + r.height / 2));
+  return inside.length > 0 ? inside : entries;
+}
+
+function mappedInsertIndex(entries: readonly IndexedDropRect[], filteredIndex: number, fallbackCount: number): number {
+  if (entries.length === 0) return fallbackCount;
+  return filteredIndex < entries.length ? entries[filteredIndex]!.leafIndex : entries[entries.length - 1]!.leafIndex + 1;
 }
 
 function unionRect(rects: readonly DropRect[]): DropRect | null {
@@ -277,13 +284,14 @@ function spread(values: readonly number[]): number {
 /** Normal-mode insertion: midpoints of tabs inside the header inner. */
 function normalTabTarget(tabs: WorkspaceTabs, side: DropSide, headerRect: DropRect, innerRect: DropRect, x: number): DropTarget {
   const track = validRect(innerRect) ? innerRect : headerRect;
-  const rects = rectsInside(tabRectsOf(tabs), track);
+  const entries = rectsInside(tabRectsOf(tabs), track);
+  const rects = entries.map((e) => e.rect);
   const pos = insertAlong(rects, x, "x");
   const boundary = rects.length > 0 ? pos.boundary : x;
   return makeTarget({
     kind: "tab", direction: "center", side, tabs,
     overlayRect: { x: clamp(boundary - 1, track.x, track.x + Math.max(0, track.width - 2)), y: headerRect.y + 6, width: 2, height: Math.max(4, headerRect.height - 12) },
-    complementRect: null, insertIndex: rects.length > 0 ? pos.index : tabs.leaves.length, pill: true,
+    complementRect: null, insertIndex: mappedInsertIndex(entries, pos.index, tabs.leaves.length), pill: true,
   });
 }
 
@@ -293,10 +301,11 @@ function normalTabTarget(tabs: WorkspaceTabs, side: DropSide, headerRect: DropRe
  * track), pill clamped to the track under the pointer (body or header).
  */
 function stackedTabTarget(tabs: WorkspaceTabs, side: DropSide, track: DropRect, x: number, y: number): DropTarget {
-  const rects = rectsInside(tabRectsOf(tabs), rectOf(tabs.bodyEl));
+  const entries = rectsInside(tabRectsOf(tabs), rectOf(tabs.bodyEl));
+  const rects = entries.map((e) => e.rect);
   const axis = spread(rects.map((r) => r.y)) > spread(rects.map((r) => r.x)) ? "y" : "x";
   const pos = insertAlong(rects, axis === "x" ? x : y, axis);
-  const insertIndex = rects.length > 0 ? pos.index : tabs.leaves.length;
+  const insertIndex = mappedInsertIndex(entries, pos.index, tabs.leaves.length);
   const boundary = rects.length > 0 ? pos.boundary : axis === "x" ? x : y;
   const overlayRect: DropRect = axis === "x"
     ? { x: clamp(boundary - 1, track.x, track.x + Math.max(0, track.width - 2)), y: track.y + 6, width: 2, height: Math.max(4, track.height - 12) }
@@ -425,7 +434,7 @@ export function hitTest(
     const inBody = validRect(bodyRect) && rectContains(bodyRect, x, y);
 
     if (tabs.stacked && inBody) {
-      const spines = unionRect(rectsInside(tabRectsOf(tabs), bodyRect));
+      const spines = unionRect(rectsInside(tabRectsOf(tabs), bodyRect).map((e) => e.rect));
       // On a sticky spine the drop is a tab insertion, not an edge split.
       if (spines && rectContains(spines, x, y)) return stackedTabTarget(tabs, side, bodyRect, x, y);
     }

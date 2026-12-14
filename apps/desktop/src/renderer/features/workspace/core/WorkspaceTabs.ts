@@ -63,9 +63,9 @@ export class WorkspaceTabs extends WorkspaceParent {
   /** Set by the owning workspace to handle overflow-menu pane actions. */
   onPaneAction: ((action: WorkspacePaneAction, tabs: WorkspaceTabs) => void) | null = null;
   /** Extension hook fired after a leaf context menu opens. */
-  onLeafMenu: ((leaf: WorkspaceLeaf) => void) | null = null;
+  onLeafMenu: ((menuEl: HTMLElement, leaf: WorkspaceLeaf) => void) | null = null;
   /** Extension hook fired after the all-tabs overflow menu opens. */
-  onTabGroupMenu: ((tabs: WorkspaceTabs) => void) | null = null;
+  onTabGroupMenu: ((menuEl: HTMLElement, tabs: WorkspaceTabs) => void) | null = null;
 
   private readonly headerStore = new DisposableStore();
   private readonly scrollStore = new DisposableStore();
@@ -87,42 +87,22 @@ export class WorkspaceTabs extends WorkspaceParent {
     this.dimension = options.dimension ?? null;
     containerEl.classList.toggle("mod-stacked", this.stacked);
 
-    this.headerEl = createDomElement(
-      "div",
-      "workspace-tab-header-container sat-type-compact",
-    );
+    this.headerEl = createDomElement("div", "workspace-tab-header-container sat-type-compact");
     this.headerEl.setAttribute("role", "tablist");
     this.headerEl.setAttribute("aria-label", "Open tabs");
-    this.innerEl = createDomElement(
-      "div",
-      "workspace-tab-header-container-inner",
-    );
+    this.innerEl = createDomElement("div", "workspace-tab-header-container-inner");
     this.bodyEl = createDomElement("div", "workspace-tab-container");
-    this.newTabEl = createHeaderNewTabButton(this.headerStore, () =>
-      this.runPaneAction("new-tab"),
-    );
-    this.spacerEl = createDomElement(
-      "div",
-      "workspace-tab-header-spacer basalt-drag-region",
-    );
+    this.newTabEl = createHeaderNewTabButton(this.headerStore, () => this.runPaneAction("new-tab"));
+    this.spacerEl = createDomElement("div", "workspace-tab-header-spacer");
     this.spacerEl.setAttribute("aria-hidden", "true");
     this.spacerEl.dataset.headerSlot = "spacer";
-    const overflow = createHeaderOverflowButton(
-      this.headerStore,
-      false,
-      () => {
-        if (this.isOverflowMenuOpen()) this.closeOverflowMenu();
-        else this.showOverflowMenu();
-      },
-    );
+    const overflow = createHeaderOverflowButton(this.headerStore, false, () => {
+      if (this.isOverflowMenuOpen()) this.closeOverflowMenu();
+      else this.showOverflowMenu();
+    });
     this.overflowButtonEl = overflow.button;
     this.overflowBadgeEl = overflow.badge;
-    this.headerEl.append(
-      this.innerEl,
-      this.newTabEl,
-      this.spacerEl,
-      this.overflowButtonEl,
-    );
+    this.headerEl.append(this.innerEl, this.newTabEl, this.spacerEl, this.overflowButtonEl);
     containerEl.append(this.headerEl, this.bodyEl);
 
     bindTabStripWheel({
@@ -228,14 +208,14 @@ export class WorkspaceTabs extends WorkspaceParent {
   }
 
   override insertChild(child: WorkspaceItem, index?: number): void {
+    if (child.parent === this) { this.moveChild(child, index); return; }
     const hadLeaves = this.leaves.length > 0;
     const previousTab = this.currentTab;
     const at = index === undefined ? this.leaves.length : Math.min(Math.max(0, index), this.leaves.length);
     super.insertChild(child, index);
     if (hadLeaves && at <= previousTab && this.leaves.length > 1) {
       this.currentTab = Math.min(this.currentTab + 1, this.leaves.length - 1);
-      this.refreshHeader();
-      this.refreshVisibility();
+      this.refreshHeader(); this.refreshVisibility();
     }
   }
 
@@ -252,14 +232,19 @@ export class WorkspaceTabs extends WorkspaceParent {
     const removedIndex = this.leaves.indexOf(child as WorkspaceLeaf);
     const previousTab = this.currentTab;
     const wasCurrent = removedIndex === previousTab;
-    super.removeChild(child);
-    if (this.leaves.length === 0) this.currentTab = 0;
-    else if (wasCurrent) this.currentTab = Math.min(previousTab, this.leaves.length - 1);
+    const nextLen = Math.max(0, this.leaves.length - (removedIndex === -1 ? 0 : 1));
+    if (nextLen === 0) this.currentTab = 0;
+    else if (wasCurrent) this.currentTab = Math.min(previousTab, nextLen - 1);
     else if (removedIndex !== -1 && removedIndex < previousTab) this.currentTab = previousTab - 1;
-    else this.currentTab = Math.min(previousTab, this.leaves.length - 1);
-    this.refreshHeader();
-    this.refreshVisibility();
+    else this.currentTab = Math.min(previousTab, nextLen - 1);
+    super.removeChild(child);
+    if (this.leaves.length === 0) return;
     if (wasCurrent && options?.notify !== false) this.onCurrentTabChange?.(this);
+  }
+
+  protected override onEmptied(): void {
+    if (this.parent instanceof WorkspaceParent && this.parent.kind === "root" && this.parent.children.length === 1) return;
+    super.onEmptied();
   }
 
   override syncChildrenDom(): void {
@@ -352,7 +337,7 @@ export class WorkspaceTabs extends WorkspaceParent {
       this.overflowMenuEl,
     );
     this.overflowButtonEl.setAttribute("aria-expanded", "true");
-    this.onTabGroupMenu?.(this);
+    if (this.overflowMenuEl) this.onTabGroupMenu?.(this.overflowMenuEl, this);
     this.menuStore.clear();
     this.menuStore.addEventListener(document, "pointerdown", (event) => {
       const target = event.target as Node | null;
@@ -455,7 +440,7 @@ export class WorkspaceTabs extends WorkspaceParent {
       store: this.contextMenuStore,
       onCloseLeaf: (target) => this.requestCloseLeaf(target),
       onSplit: (_target, direction) => this.runPaneAction(direction),
-      onOpened: () => this.onLeafMenu?.(leaf),
+      onOpened: (menu) => this.onLeafMenu?.(menu, leaf),
     });
   }
 

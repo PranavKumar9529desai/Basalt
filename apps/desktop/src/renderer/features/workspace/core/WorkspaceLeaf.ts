@@ -122,7 +122,6 @@ export class WorkspaceLeaf extends WorkspaceItem {
       "div",
       "workspace-tab-header tappable",
     );
-    this.tabHeaderEl.draggable = true;
     this.tabHeaderEl.dataset.leafId = options.id;
     this.tabHeaderEl.dataset.type = options.viewType;
     this.tabHeaderEl.setAttribute("role", "tab");
@@ -386,11 +385,11 @@ export class WorkspaceLeaf extends WorkspaceItem {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Targeted scroll preservation for drag-move reparenting. Captures only the
-// containers that scroll inside a leaf, so a move is O(scroll containers), not
-// O(descendants).
-// ---------------------------------------------------------------------------
+/**
+ * Targeted scroll preservation for drag-move reparenting. Captures only the
+ * containers that scroll inside a leaf, so a move is O(scroll containers), not
+ * O(descendants).
+ */
 
 export interface ScrollOffset {
   top: number;

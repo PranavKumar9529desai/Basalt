@@ -13,29 +13,13 @@ import {
 } from "./workspaceLayout";
 import { WORKSPACE_SNAPSHOT_VERSION, type WorkspaceSnapshotV4, type WorkspaceVaultTree } from "../persistence/schema";
 
-export interface GetLeafOptions {
-  viewType?: string;
-  state?: Record<string, unknown>;
-  newTab?: boolean;
-  split?: boolean;
-  direction?: SplitDirection;
-  leaf?: WorkspaceLeaf;
-}
+export interface GetLeafOptions { viewType?: string; state?: Record<string, unknown>; newTab?: boolean; split?: boolean; direction?: SplitDirection; leaf?: WorkspaceLeaf; }
 export type WorkspaceSide = "main" | "left" | "right";
 export type WorkspacePaneDirection = AdjacentDirection;
 
-export interface WorkspaceViewsLike {
-  isNavigation(type: string): boolean | undefined;
-  get?(type: string): { title?: string; name?: string } | undefined;
-  getIcon?(type: string): string | undefined;
-  getTitle?(type: string): string | undefined;
-}
+export interface WorkspaceViewsLike { isNavigation(type: string): boolean | undefined; get?(type: string): { title?: string; name?: string } | undefined; getIcon?(type: string): string | undefined; getTitle?(type: string): string | undefined; }
 /** Structural subset of `WorkspacePersistenceController` (caller-owned). */
-export interface WorkspacePersistenceLike {
-  schedule(): void;
-  markLayoutReady(): void;
-  flush?(): Promise<unknown>;
-}
+export interface WorkspacePersistenceLike { schedule(): void; markLayoutReady(): void; flush?(): Promise<unknown>; }
 export interface WorkspaceOptions {
   views?: WorkspaceViewsLike;
   persistence?: WorkspacePersistenceLike;
@@ -43,8 +27,8 @@ export interface WorkspaceOptions {
   createId?: (prefix: string) => string;
   onLayoutChangeEvents?: () => void;
   onActiveLeafChange?: (leaf: WorkspaceLeaf | null) => void;
-  onLeafMenu?: (leaf: WorkspaceLeaf) => void;
-  onTabGroupMenu?: (tabs: WorkspaceTabs) => void;
+  onLeafMenu?: (menuEl: HTMLElement, leaf: WorkspaceLeaf) => void;
+  onTabGroupMenu?: (menuEl: HTMLElement, tabs: WorkspaceTabs) => void;
 }
 
 /** Coordinator for the imperative workspace tree: splits, sidedocks, ribbon,
@@ -72,6 +56,8 @@ export class Workspace {
   private readonly onLayoutChangeEvents: WorkspaceOptions["onLayoutChangeEvents"];
   private readonly store = new DisposableStore();
   private readonly listeners = new Set<() => void>();
+  private readonly leafMenuListeners = new Set<(menuEl: HTMLElement, leaf: WorkspaceLeaf) => void>();
+  private readonly tabGroupMenuListeners = new Set<(menuEl: HTMLElement, tabs: WorkspaceTabs) => void>();
   private readonly layoutChangeScheduler = new RunOnceScheduler(() => this.onLayoutChangeEvents?.(), 10);
   private readonly saveScheduler = new RunOnceScheduler(() => void this.saveLayoutFn?.(this.serialize()), 1000);
   private readonly boundItems = new WeakSet<object>();
@@ -314,6 +300,7 @@ export class Workspace {
         if (this.isNavigationView(initial.viewType)) this.mostRecentNavigationLeaf = initial;
       }
       this.mountedSignature = "";
+      this.mountedLeafIds = "";
       this.syncLeafSubscriptions();
       this.markLayoutReady();
     } finally {
@@ -329,6 +316,8 @@ export class Workspace {
     for (const sub of this.subscriptions.values()) sub.dispose();
     this.subscriptions.clear();
     this.listeners.clear();
+    this.leafMenuListeners.clear();
+    this.tabGroupMenuListeners.clear();
     this.readyCallbacks.clear();
     for (const tree of this.trees()) disposeTree(tree);
     this.leftRibbon.dispose();
@@ -372,7 +361,7 @@ export class Workspace {
       return true;
     });
     const toggleOwner =
-      rightOpen && isMacPlatformAttr() ? topRightTabsIn(this.rightSplit) : topRightTabsIn(this.rootSplit);
+      (rightOpen && isMacPlatformAttr() ? topRightTabsIn(this.rightSplit) : null) ?? topRightTabsIn(this.rootSplit);
     if (this.rightToggleOwner !== toggleOwner) {
       this.rightToggleOwner?.setTrailingControl(null);
       this.rightToggleOwner = toggleOwner;
@@ -445,6 +434,13 @@ export class Workspace {
     tree.layoutChangeListener = () => this.handleLayoutChange();
     walkTree(tree, (item) => this.bindItem(item));
   }
+  on(event: "leaf-menu", handler: (menuEl: HTMLElement, leaf: WorkspaceLeaf) => void): () => void;
+  on(event: "tab-group-menu", handler: (menuEl: HTMLElement, tabs: WorkspaceTabs) => void): () => void;
+  on(event: "leaf-menu" | "tab-group-menu", handler: ((menuEl: HTMLElement, target: never) => void)): () => void {
+    const set = (event === "leaf-menu" ? this.leafMenuListeners : this.tabGroupMenuListeners) as Set<typeof handler>;
+    set.add(handler);
+    return () => { set.delete(handler); };
+  }
   bindItem(item: WorkspaceItem): void {
     if (this.boundItems.has(item)) return;
     this.boundItems.add(item);
@@ -460,8 +456,8 @@ export class Workspace {
         if (leaf) this.setActiveLeaf(leaf, { focus: false });
       };
       item.onLeafCloseRequest = (leaf) => this.closeActiveOrUnpin(leaf);
-      item.onLeafMenu = (leaf) => this.onLeafMenu?.(leaf);
-      item.onTabGroupMenu = (tabs) => this.onTabGroupMenu?.(tabs);
+      item.onLeafMenu = (menu, leaf) => { this.onLeafMenu?.(menu, leaf); this.leafMenuListeners.forEach((fn) => fn(menu, leaf)); };
+      item.onTabGroupMenu = (menu, tabs) => { this.onTabGroupMenu?.(menu, tabs); this.tabGroupMenuListeners.forEach((fn) => fn(menu, tabs)); };
       item.onPaneAction = (action, tabs) => this.handlePaneAction(action, tabs);
       for (const leaf of item.leaves) this.bindItem(leaf);
     }
@@ -470,6 +466,7 @@ export class Workspace {
   private notifyLeavesIfChanged(): void { notifyLeavesIfChangedImpl(this); }
   handleLayoutChange(): void {
     if (this.disposed || this.suppressLayoutEvents) return;
+    if (this.rootSplit.children.length === 0) this.ensureRootTabs();
     this.syncActiveLeafValidity();
     this.requestUpdateLayout();
     this.requestLayoutChangeEvents();

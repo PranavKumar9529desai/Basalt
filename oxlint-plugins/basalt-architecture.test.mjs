@@ -1471,8 +1471,14 @@ describe("basalt/no-workspace-tree-mutation-outside-core", () => {
 
   it("ignores a DOM removeChild when only unrelated names are imported", () => {
     expect(
-      run("CallExpression", call("removeChild"), DND, ["Workspace"]),
+      run("CallExpression", call("removeChild"), DND, ["DisposableStore"]),
     ).toHaveLength(0);
+  });
+
+  it("flags tree mutations when Workspace is imported", () => {
+    expect(
+      run("CallExpression", call("removeChild"), DND, ["Workspace"]),
+    ).toHaveLength(1);
   });
 
   it("ignores non-mutator member calls", () => {

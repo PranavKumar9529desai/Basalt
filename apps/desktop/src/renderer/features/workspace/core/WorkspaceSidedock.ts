@@ -39,11 +39,6 @@ export class WorkspaceSidedock extends WorkspaceSplit {
 
   private readonly sashGestureStore = new DisposableStore();
 
-  /** Back-compat alias read by `WorkspaceHost`'s vault-profile portal. */
-  get footerEl(): HTMLDivElement | null {
-    return this.vaultProfileEl;
-  }
-
   constructor(options: WorkspaceSidedockOptions) {
     const physical =
       options.side === "left" ? "mod-primary-split" : "mod-secondary-split";

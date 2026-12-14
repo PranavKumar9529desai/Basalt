@@ -1,5 +1,6 @@
 export const STACKED_SPINE_WIDTH = 40;
 export const STACKED_MIN_PANE_WIDTH = 300;
+export const STACKED_DEFAULT_MAX_PANE_WIDTH = 700;
 
 export interface SpineLayout {
   left: number;
@@ -27,11 +28,12 @@ export function computeStackedLayout(
   spineWidths: number[],
   containerWidth: number,
   activeIndex: number,
+  maxPaneWidth: number = STACKED_DEFAULT_MAX_PANE_WIDTH,
 ): StackedGroupLayout {
   const totalSpineWidth = spineWidths.reduce((sum, w) => sum + w, 0);
-  const availablePaneWidth = Math.max(
-    STACKED_MIN_PANE_WIDTH,
-    containerWidth - totalSpineWidth,
+  const availablePaneWidth = Math.min(
+    maxPaneWidth,
+    Math.max(STACKED_MIN_PANE_WIDTH, containerWidth - totalSpineWidth),
   );
   const minPaneWidth =
     tabCount > 0 ? availablePaneWidth / tabCount : availablePaneWidth;

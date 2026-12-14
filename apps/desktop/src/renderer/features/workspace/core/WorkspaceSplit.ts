@@ -49,14 +49,25 @@ export class WorkspaceSplit extends WorkspaceParent {
   }
 
   override recomputeChildrenDimensions(): void {
-    for (const child of this.children) {
-      const dimension = child.dimension;
-      child.containerEl.style.flexGrow =
-        dimension !== null && Number.isFinite(dimension) && dimension > 0
-          ? String(dimension)
-          : "";
-      child.onResize();
+    const allNull = this.children.every(
+      (child) =>
+        child.dimension === null ||
+        !Number.isFinite(child.dimension) ||
+        child.dimension <= 0,
+    );
+    if (allNull) {
+      for (const child of this.children) {
+        child.containerEl.style.flexGrow = "";
+        child.onResize();
+      }
+      return;
     }
+    const shares = this.childShares();
+    this.children.forEach((child, index) => {
+      const share = shares[index] ?? 0;
+      child.containerEl.style.flexGrow = share > 0 ? String(share) : "";
+      child.onResize();
+    });
   }
 
   override serialize(): SerializedWorkspaceNode {

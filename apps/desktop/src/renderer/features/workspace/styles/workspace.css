@@ -346,10 +346,8 @@
   min-height: 0;
 }
 
-/* ---------------------------------------------------------------------------
-   Tab strip — Obsidian 1.14.4 geometry. The leaf owns every
-   `.workspace-tab-header`; the pane only reconciles the nodes.
-   --------------------------------------------------------------------------- */
+/* Tab strip — Obsidian 1.14.4 geometry. The leaf owns every
+   `.workspace-tab-header`; the pane only reconciles the nodes. */
 
 .workspace-tab-header-container {
   position: relative;
@@ -359,8 +357,7 @@
   align-items: flex-end;
   gap: 0;
   padding: 0 8px;
-  overflow: clip;
-  overflow-clip-margin: 20px;
+  overflow: hidden;
   background-color: var(--sat-surface-2);
   border-bottom: 1px solid var(--sat-sash-idle);
 }
@@ -370,10 +367,23 @@
   align-items: flex-end;
   flex: 0 1 auto;
   min-width: 0;
-  height: 100%;
+  height: calc(100% + 1px);
+  margin-bottom: -1px;
+  padding-inline: var(--sat-tab-curve);
+  margin-inline: calc(var(--sat-tab-curve) * -1);
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: none;
+}
+
+.workspace-tabs.mod-top
+  > .workspace-tab-header-container
+  > .workspace-tab-header-spacer {
+  -webkit-app-region: drag;
+}
+
+.workspace-tab-overflow-button[hidden] {
+  display: none;
 }
 
 .workspace-tab-header-container-inner::-webkit-scrollbar {
@@ -398,7 +408,7 @@
   min-width: 36px;
   max-width: var(--sat-tab-max-width);
   height: var(--sat-chrome-tab-height);
-  margin-bottom: -1px;
+  margin-bottom: 0;
   padding: 0 var(--sat-spacing-xs);
   border: 0;
   border-radius: var(--sat-tab-curve) var(--sat-tab-curve) 0 0;
@@ -783,11 +793,11 @@
 }
 
 /* Sidedock adaptation is pure CSS scoping: icon-only tabs, no title, close,
-   new-tab, tab-list, or view header. */
+   status/pin mark, new-tab, or view header. Overflow visibility is JS-driven. */
 .mod-sidedock .view-header,
 .mod-sidedock .workspace-tab-header-new-tab,
-.mod-sidedock .workspace-tab-header-tab-list,
 .mod-sidedock .workspace-tab-header-inner-title,
+.mod-sidedock .workspace-tab-header-status-container,
 .mod-sidedock .workspace-tab-header-inner-close-button {
   display: none;
 }
@@ -808,6 +818,10 @@
 
 .mod-sidedock .workspace-tab-header-container-inner {
   flex: 0 0 auto;
+  height: 100%;
+  margin-bottom: 0;
+  padding-inline: 0;
+  margin-inline: 0;
   gap: 2px;
   overflow: visible;
 }

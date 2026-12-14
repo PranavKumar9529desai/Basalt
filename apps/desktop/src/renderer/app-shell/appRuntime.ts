@@ -28,7 +28,7 @@ import {
   installViewServices,
   type ViewServices,
 } from "@workspace/views";
-// oxlint-disable basalt/no-deep-feature-imports -- persistence internals stay out of the workspace barrel until #464 narrows it; the persistence barrel is the public seam here
+// oxlint-disable basalt/no-deep-feature-imports -- persistence internals stay out of the narrow workspace barrel; the persistence barrel is the permanent public seam here
 import {
   WorkspacePersistenceController,
   createDefaultWorkspaceSnapshot,

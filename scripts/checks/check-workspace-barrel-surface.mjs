@@ -78,9 +78,12 @@ export const WORKSPACE_BARREL_ALLOWLIST = new Set([
 
 const NAMED_EXPORT_FROM =
   /export\s+(?:type\s+)?\{([\s\S]*?)\}\s+from\s+["']([^"']+)["']/g;
+const LOCAL_NAMED_EXPORT =
+  /export\s+(?:type\s+)?\{([\s\S]*?)\}\s*(?:;|$)/gm;
+const DEFAULT_EXPORT = /\bexport\s+default\b/g;
 const STAR_EXPORT_FROM = /export\s+\*(?:\s+as\s+(\w+))?\s+from\s+["']([^"']+)["']/g;
 const DECLARED_EXPORT =
-  /export\s+(?:const|let|var|function|class|enum|abstract\s+class)\s+(\w+)/g;
+  /export\s+(?:const|let|var|async\s+function|function|class|enum|abstract\s+class|type|interface)\s+(\w+)/g;
 
 /**
  * Blank comments (newlines preserved) so commented-out exports do not parse.
@@ -102,16 +105,26 @@ function stripComments(source) {
 export function parseBarrelExports(source) {
   const text = stripComments(source);
   const found = [];
-  for (const match of text.matchAll(NAMED_EXPORT_FROM)) {
-    for (const part of match[1].split(",")) {
+  const pushList = (body, index) => {
+    for (const part of body.split(",")) {
       const item = part.trim().replace(/^type\s+/, "");
       if (!item) continue;
       const segments = item.split(/\s+as\s+/);
-      found.push({ name: segments[segments.length - 1].trim(), index: match.index });
+      found.push({ name: segments[segments.length - 1].trim(), index });
     }
+  };
+  for (const match of text.matchAll(NAMED_EXPORT_FROM)) {
+    pushList(match[1], match.index);
+  }
+  const withoutFrom = text.replace(NAMED_EXPORT_FROM, (m) => " ".repeat(m.length));
+  for (const match of withoutFrom.matchAll(LOCAL_NAMED_EXPORT)) {
+    pushList(match[1], match.index);
   }
   for (const match of text.matchAll(DECLARED_EXPORT)) {
     found.push({ name: match[1], index: match.index });
+  }
+  for (const match of text.matchAll(DEFAULT_EXPORT)) {
+    found.push({ name: "default", index: match.index });
   }
   found.sort((a, b) => a.index - b.index);
   const starExports = [...text.matchAll(STAR_EXPORT_FROM)].map(

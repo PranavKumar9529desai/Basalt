@@ -34,7 +34,7 @@ Every region of the workspace is the same recursive tree of imperative DOM class
 | --- | --- |
 | `WorkspaceItem` | base: `id`, `parent`, `containerEl`, `getRoot()`, `getContainer()`, `recomputeChildrenDimensions()`, `serialize()`, `onResize()`, `detach()` |
 | `WorkspaceParent extends WorkspaceItem` | children collection: `children`, `insertChild()`, `removeChild()`, `replaceChild()`, `forEach()` |
-| `WorkspaceSplit extends WorkspaceParent` | `direction: "horizontal" \| "vertical"`, `dimension: number \| null`, imperative 4px sashes with double-click reset to equal flex; unwraps when a non-root split drops to one child |
+| `WorkspaceSplit extends WorkspaceParent` | `direction: "horizontal" \| "vertical"`, `dimension: number \| null`, owned `<hr>` trailing-boundary sashes with double-click reset to equal flex; unwraps synchronously when a non-root split drops to one child |
 | `WorkspaceRoot extends WorkspaceSplit` | `.workspace-split.mod-root`; always keeps at least one `WorkspaceTabs` pane |
 | `WorkspaceSidedock extends WorkspaceSplit` | `.workspace-split.mod-sidedock.mod-left-split` / `.mod-right-split`; `collapsed`, `size` (px), `expand()` / `collapse()` / `toggle()` (140 ms width transition), auto-collapse when emptied, vertical axis only |
 | `WorkspaceTabs extends WorkspaceParent` | pane: ordered `WorkspaceLeaf` children, `currentTab`, `stacked` (windowed stack tabs), imperative tab strip header, tab overflow trigger, `.workspace-tab-container` |
@@ -47,7 +47,7 @@ Invariants:
 
 - **Axis constraint.** A `WorkspaceSidedock` never hosts a horizontal child split; only `"center"` (tab insert) and `"top"`/`"bottom"` (vertical split) are legal there. A narrow dock must not degrade into side-by-side slivers.
 - **Split axis.** `"horizontal"` means `flex-direction: row` (children side by side, X-axis sash drag) and `"vertical"` means `flex-direction: column` (children stacked, Y-axis sash drag) — `.workspace-split.mod-horizontal` / `.mod-vertical` in `workspace.css`. The v4 snapshot stores the same `direction` strings, so the persisted axis and the painted axis cannot drift apart.
-- **Self-healing normalizer.** One normalizer prunes empty panes and unwraps single-child splits across `main`, `left` and `right`; no degenerate branch survives a close, a move or a hydration.
+- **Synchronous self-pruning.** `WorkspaceParent.removeChild()` prunes empty panes and unwraps single-child splits synchronously across `main`, `left`, and `right` (with `pruneDegenerate()` after hydration); no degenerate branch survives a close, a move, or a hydration.
 - **Chrome is CSS.** A leaf adopts dock presentation purely through descendant scoping (`.mod-root` vs `.mod-sidedock` / `.mod-top`): icon-only tabs, hidden `.view-header`, compact margins and `sat-type-*` roles. No per-surface component variant exists.
 - **Focus and history.** Non-navigation views never overwrite `mostRecentNavigationLeaf` or the active note target; `Escape` in a non-navigation dock view returns focus to `mostRecentNavigationLeaf`; each `WorkspaceLeaf` keeps its own `LeafHistory` across moves; `Mod+W` unpins a pinned leaf and closes an unpinned one.
 - **Leaf allocation.** Opening a note reuses the active unpinned navigation leaf, opens a new tab when the active leaf is pinned or a modifier is held, and splits only when asked. Pinned tabs and dock tool views are never overwritten.
@@ -144,7 +144,7 @@ Seven workspace guardrails are machine-enforced in `bun run lint` (five oxlint r
 
 1. `basalt/no-react-in-workspace-core` — `core|dnd|persistence` imports no React/UI runtime (type-only imports and the pure-SVG `@workspace/ui` subpaths exempt).
 2. `basalt/no-wildcard-dom-walk-in-workspace` — no `querySelectorAll("*")` / `getElementsByTagName("*")` walks in `features/workspace`; the shell keeps direct handles and a tab index.
-3. `basalt/no-workspace-tree-mutation-outside-core` — tree construction and `insertChild`/`removeChild`/`replaceChild` happen only in `core/`; other surfaces call the `Workspace`/LeafOps API.
+3. `basalt/no-workspace-tree-mutation-outside-core` — tree construction and `insertChild`/`moveChild`/`removeChild`/`replaceChild` happen only in `core/`; other surfaces call the public `Workspace` API.
 4. `basalt/no-json-stringify-in-portal-render` — no `JSON.stringify` in the `LeafPortalHost` render path.
 5. `basalt/no-duplicate-view-metadata` — no local `VIEW_TYPE_GLYPHS` / `NON_NAVIGATION_*` copies; view facts come from the one registry.
 6. `scripts/checks/check-workspace-css-contract.mjs` — `.workspace-leaf` declares `contain: strict`, no duplicate identical selector blocks per nesting context in `workspace.css`, no raw Obsidian CSS variables in `workspace.css`/`dnd.css`, and `appRuntime.ts` imports no `tab-chrome.css`.

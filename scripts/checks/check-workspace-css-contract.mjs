@@ -2,7 +2,7 @@
 /**
  * Workspace CSS contract check (ADR-0139).
  *
- * Three source-level rules over the imperative workspace chrome:
+ * Four source-level rules over the imperative workspace chrome:
  *
  * 1. `.workspace-leaf` declares `contain: strict` — a leaf is a containment
  *    boundary, so a hidden or stacked pane never forces layout/paint work
@@ -38,6 +38,9 @@ export const FORBIDDEN_OBSIDIAN_VARIABLES = [
   "--header-height",
   "--divider-color",
   "--divider-color-hover",
+  "--divider-width",
+  "--divider-width-hover",
+  "--frame-right-space",
   "--tab-curve",
   "--tab-width",
   "--tab-max-width",
@@ -48,12 +51,16 @@ export const FORBIDDEN_OBSIDIAN_VARIABLES = [
   "--tab-outline-color",
   "--tab-outline-width",
   "--tab-background-active",
+  "--tab-inner-background-hover",
   "--tab-text-color",
+  "--tab-text-color-active",
   "--tab-text-color-focused",
   "--tab-text-color-focused-active",
+  "--tab-text-color-focused-active-current",
   "--tab-divider-color",
   "--background-primary",
   "--background-secondary",
+  "--color-accent",
 ];
 
 /**

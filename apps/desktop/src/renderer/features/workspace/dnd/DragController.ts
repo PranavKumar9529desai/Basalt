@@ -136,6 +136,13 @@ export class DragController {
       if (!leafId) return;
       leaf = this.workspace.getLeafById(leafId);
     } else {
+      if (
+        target.closest(
+          "button, .workspace-tab-header-spacer, .basalt-drag-region, .workspace-tab-overflow-menu",
+        )
+      ) {
+        return;
+      }
       const headerContainer = target.closest(
         ".workspace-tab-header-container",
       ) as HTMLElement | null;

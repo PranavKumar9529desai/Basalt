@@ -5,7 +5,6 @@ import { DisposableStore } from "@workspace/utils";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
 import { usePluginsStore } from "../features/plugins/store";
 import {
-  WorkspaceTabs,
   type Workspace,
   type WorkspaceRibbonItem,
 } from "../features/workspace";
@@ -16,13 +15,17 @@ type RightDockRibbonView = "backlinks" | "tags" | "daily-calendar";
 
 function activeRightDockViewType(workspace: Workspace): string | null {
   if (workspace.rightSplit.collapsed) return null;
-  for (const child of workspace.rightSplit.children) {
-    if (child instanceof WorkspaceTabs) {
-      const leaf = child.getActiveLeaf();
-      if (leaf) return leaf.viewType;
+  let found: string | null = null;
+  workspace.iterateTabs((tabs) => {
+    if (!workspace.rightSplit.isAncestorOf(tabs)) return true;
+    const leaf = tabs.getActiveLeaf();
+    if (leaf) {
+      found = leaf.viewType;
+      return false;
     }
-  }
-  return null;
+    return true;
+  });
+  return found;
 }
 
 function toggleRightDockView(

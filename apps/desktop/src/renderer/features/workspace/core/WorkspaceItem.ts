@@ -383,8 +383,18 @@ export abstract class WorkspaceParent
     if (index === -1) return;
     const next = this.children[index + 1];
     if (!next) return;
-    child.dimension = null;
-    next.dimension = null;
+    const othersExplicit = this.children.some(
+      (c, i) => i !== index && i !== index + 1 && c.dimension !== null,
+    );
+    if (othersExplicit) {
+      const shares = this.childShares();
+      const half = ((shares[index] ?? 0) + (shares[index + 1] ?? 0)) / 2;
+      child.dimension = half > 0 ? half : null;
+      next.dimension = half > 0 ? half : null;
+    } else {
+      child.dimension = null;
+      next.dimension = null;
+    }
     this.recomputeChildrenDimensions();
     this.notifyLayoutChanged();
   }
@@ -444,20 +454,25 @@ export abstract class WorkspaceParent
   }
 
   protected childShares(): number[] {
-    const explicit = this.children.map((child) => child.dimension);
-    const explicitSum = explicit.reduce<number>(
-      (sum, value) =>
-        sum + (value !== null && Number.isFinite(value) && value > 0 ? value : 0),
-      0,
-    );
-    const nullCount = explicit.filter((value) => value === null).length;
-    const remainder = Math.max(0, 100 - explicitSum);
-    const equalShare = nullCount > 0 ? remainder / nullCount : 0;
-    return explicit.map((value) =>
-      value !== null && Number.isFinite(value) && value > 0
-        ? value
-        : equalShare,
-    );
+    const valid = this.children.map((child) => {
+      const v = child.dimension;
+      return v !== null && Number.isFinite(v) && v > 0 ? v : null;
+    });
+    const explicitSum = valid.reduce<number>((sum, v) => sum + (v ?? 0), 0);
+    const nullCount = valid.filter((v) => v === null).length;
+    if (nullCount === 0) {
+      return valid.map((v) => v ?? 0);
+    }
+    if (explicitSum >= 100 && valid.length > 0) {
+      const explicitCount = valid.length - nullCount;
+      const targetExplicit = 100 * (explicitCount / valid.length);
+      const equalShare = (100 - targetExplicit) / nullCount;
+      return valid.map((v) =>
+        v !== null ? (v / explicitSum) * targetExplicit : equalShare,
+      );
+    }
+    const equalShare = Math.max(0, 100 - explicitSum) / nullCount;
+    return valid.map((v) => (v !== null ? v : equalShare));
   }
 
   private pruneIfDegenerate(): void {
@@ -469,7 +484,7 @@ export abstract class WorkspaceParent
     if (!this.allowSingleChild && this.children.length === 1 && this.parent) {
       const sole = this.children[0]!;
       this.prunedFromTree = true;
-      if (this.dimension !== null) sole.dimension = this.dimension;
+      sole.dimension = this.dimension;
       this.children.length = 0;
       sole.parent = null;
       const parent = this.parent;
