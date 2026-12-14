@@ -42,3 +42,21 @@ export {
   type PersistenceFlushOutcome,
   type PersistenceWriteOptions,
 } from "./PersistenceController";
+
+export {
+  buildWorkspaceSavePayload,
+  harvestFileViewStates,
+  isPersistablePath,
+  normalizeNodeDimensions,
+  normalizeSnapshotDimensions,
+  saveWorkspaceSnapshot,
+  type FileViewStateRow,
+  type SaveWorkspaceSnapshotInput,
+  type ViewStateHarvester,
+  type WorkspaceLeaves,
+  type WorkspaceSaveEnvelope,
+  type WorkspaceSavePayload,
+  type WorkspaceSavePayloadInput,
+  type WorkspaceSaveState,
+  type WorkspaceSaveTransport,
+} from "./snapshotPayload";

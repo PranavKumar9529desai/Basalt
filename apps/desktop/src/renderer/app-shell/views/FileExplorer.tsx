@@ -6,9 +6,10 @@ import {
 import { NavHeader } from "@workspace/ui/components/view-header";
 import type { LeafMode } from "@workspace/utils";
 import { folderUriFor } from "@workspace/utils";
-import { useViewServices } from "@workspace/views";
+import { useViewServices, type ViewProps } from "@workspace/views";
 import { useBookmarksStore } from "../../features/bookmarks";
-import { getAppRuntime } from "../../shared/actions/appRuntimeRef";
+import type { Workspace, WorkspaceLeaf } from "../../features/workspace";
+import type { App } from "../../shared/app";
 import {
   copyPathsAs,
   useVaultController,
@@ -28,15 +29,22 @@ import { switchVaultOrchestrated } from "../../shared/session";
 import { FileExplorerToolbar } from "./FileExplorerToolbar";
 import { FileTreeContainer } from "./FileTreeContainer";
 
+export interface FileExplorerViewProps extends ViewProps {
+  /** Explicit hub/leaf props the registry wrapper passes to every view. */
+  app?: App;
+  leaf?: WorkspaceLeaf;
+}
+
 /**
  * File explorer view — the left dock's registered view.
  * Owns its local tree controller & context menu while explorer selection,
  * ghost/rename state, and delete-confirmation live in `useVaultExplorerStore`.
  */
-export function FileExplorerView() {
+export function FileExplorerView({ app }: FileExplorerViewProps) {
   const { treeNodes, visibleNodes, openFolder, toggleFolder, refreshTree } =
     useVaultTree();
   const vaultPath = useViewServices().vaultPath;
+  const workspace = app?.workspace as Workspace | undefined;
   const mutations = useVaultMutations({
     onSwitchVault: switchVaultOrchestrated,
   });
@@ -57,10 +65,9 @@ export function FileExplorerView() {
   );
 
   const closeNote = useCallback(() => {
-    const runtime = getAppRuntime();
-    const active = runtime?.workspace.activeLeaf;
-    if (runtime && active) runtime.workspace.closeLeaf(active);
-  }, []);
+    const active = workspace?.activeLeaf;
+    if (workspace && active) workspace.closeLeaf(active);
+  }, [workspace]);
 
   const editor = useMemo(
     () => ({
@@ -135,7 +142,10 @@ export function FileExplorerView() {
       className="flex h-full min-h-0 flex-col"
     >
       <NavHeader className="text-[var(--sat-text-muted)]">
-        <FileExplorerToolbar onNewFolder={controller.startFolderInline} />
+        <FileExplorerToolbar
+          workspace={workspace}
+          onNewFolder={controller.startFolderInline}
+        />
       </NavHeader>
       <Suspense fallback={<FileTreeSkeleton />}>
         <FileTreeContainer controller={controller} mutations={mutations} />

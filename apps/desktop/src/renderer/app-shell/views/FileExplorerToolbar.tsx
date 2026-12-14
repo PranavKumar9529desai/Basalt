@@ -13,6 +13,7 @@ import {
   useSetting,
   type FileSortOrder,
 } from "../../features/settings";
+import type { Workspace } from "../../features/workspace";
 import {
   SORT_OPTIONS,
   useVaultExplorerStore,
@@ -23,15 +24,17 @@ import {
   revealFolder,
 } from "../../shared/actions/workspaceActions";
 import { getActiveNote } from "../../shared/hooks/useActiveNote";
-import { getAppRuntime } from "../../shared/actions/appRuntimeRef";
 import { leafPath } from "../../shared/actions/workspaceLeaves";
 
 export interface FileExplorerToolbarProps {
   onNewFolder?: () => void;
+  /** Explicit workspace prop; the explorer view receives it from the hub. */
+  workspace?: Workspace;
 }
 
 export function FileExplorerToolbar({
   onNewFolder,
+  workspace,
 }: FileExplorerToolbarProps = {}) {
   const isAnyFolderOpen = useVaultTreeStore((s) => s.openFolders.size > 0);
   const expandAll = useCallback(() => {
@@ -56,18 +59,15 @@ export function FileExplorerToolbar({
   }, []);
 
   useEffect(() => {
-    const workspace = getAppRuntime()?.workspace;
     if (!workspace) return;
     setLeftDockCollapsed(workspace.leftSplit.collapsed);
     return workspace.subscribe(() => {
       setLeftDockCollapsed(workspace.leftSplit.collapsed);
     });
-  }, []);
+  }, [workspace]);
 
   useEffect(() => {
-    if (!autoReveal || leftDockCollapsed) return;
-    const workspace = getAppRuntime()?.workspace;
-    if (!workspace) return;
+    if (!autoReveal || leftDockCollapsed || !workspace) return;
     let lastPath = workspace.activeLeaf ? leafPath(workspace.activeLeaf) : null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const schedule = () => {
@@ -89,7 +89,7 @@ export function FileExplorerToolbar({
       unsub();
       if (timer !== null) clearTimeout(timer);
     };
-  }, [autoReveal, leftDockCollapsed, revealActiveFile]);
+  }, [autoReveal, leftDockCollapsed, revealActiveFile, workspace]);
 
   const handleNewFolder = useCallback(() => {
     if (onNewFolder) {

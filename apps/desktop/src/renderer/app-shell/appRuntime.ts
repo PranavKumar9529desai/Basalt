@@ -2,7 +2,7 @@ import { collectNoteOutline } from "@workspace/editor";
 import { getPinnedCommands } from "@workspace/commands";
 import { keybindingService } from "@workspace/keybindings";
 import { DisposableStore } from "@workspace/utils";
-import { bumpVaultRevision, type ViewStateRegistry } from "@workspace/views";
+import { bumpVaultRevision } from "@workspace/views";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining frontmatter module only; the editor barrel would pull the full leaf graph into the boot runtime
 import { parseFrontmatterSync } from "../features/editor/lib/frontmatter-wasm";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): instantiate the editor controller registry without pulling the full editor barrel into boot
@@ -28,15 +28,16 @@ import {
   installViewServices,
   type ViewServices,
 } from "@workspace/views";
-// oxlint-disable basalt/no-deep-feature-imports -- the persistence module has no barrel surface yet; import its defining module directly
+// oxlint-disable basalt/no-deep-feature-imports -- persistence internals stay out of the workspace barrel until #464 narrows it; the persistence barrel is the public seam here
 import {
   WorkspacePersistenceController,
   createDefaultWorkspaceSnapshot,
   hydrateWorkspaceSnapshot,
-  toWorkspaceDbPayload,
+  normalizeSnapshotDimensions,
+  saveWorkspaceSnapshot,
   type SerializedSidedock,
-  type SerializedWorkspaceNode,
   type SerializedWorkspaceTabs,
+  type WorkspaceSaveState,
   type WorkspaceSnapshotV4,
 } from "../features/workspace/persistence";
 import "@workspace/ui/components/tabs/tab-chrome.css";
@@ -81,108 +82,18 @@ export interface CreateAppRuntimeOptions {
   invalidateRoute?: () => Promise<void> | void;
 }
 
-function isPersistablePath(path: unknown): path is string {
-  return (
-    typeof path === "string" &&
-    path.length > 0 &&
-    !path.startsWith("view://") &&
-    !path.startsWith("folder://")
-  );
-}
-
-function harvestFileViewStates(
-  workspace: Workspace,
-  viewStates: ViewStateRegistry,
-): Array<{ path: string; state: string }> {
-  const pathByLeafId = new Map<string, string>();
-  for (const leaf of workspace.getAllLeaves()) {
-    const path = leaf.state.path;
-    if (isPersistablePath(path)) pathByLeafId.set(leaf.id, path);
-  }
-  const rows: Array<{ path: string; state: string }> = [];
-  for (const [tabId, state] of Object.entries(viewStates.harvestAll())) {
-    if (!state || typeof state !== "object") continue;
-    const path = pathByLeafId.get(tabId);
-    if (path) rows.push({ path, state: JSON.stringify(state) });
-  }
-  return rows;
-}
-
 /**
- * One `save_workspace_state` write for the v4 layout. The v4 snapshot rides
- * in the opaque `tabs.root` slot (see `toWorkspaceDbPayload`); the outer
- * legacy fields the boot sequence still reads (pinned commands, recents,
- * expanded folders) are merged alongside so a v4 vault boots identically
- * through both readers until the legacy store is deleted.
+ * Live state the persistence feature cannot read itself: pinned commands,
+ * expanded folders, and recents. The runtime injects it into the save payload.
  */
-export async function saveWorkspaceSnapshot(
-  transport: CoreTransport,
-  workspace: Workspace,
-  snapshot: WorkspaceSnapshotV4,
-  immediate: boolean,
-  extraFileViewStates: Array<{ path: string; state: string }> = [],
-  viewStates?: ViewStateRegistry,
-): Promise<void> {
-  const merged = {
-    ...toWorkspaceDbPayload(snapshot),
+function readWorkspaceSaveState(): WorkspaceSaveState {
+  return {
     pinnedCommands: getPinnedCommands(),
     // Live open folders are authoritative: the snapshot's vaultTree slice is
     // the hydrated value and goes stale the moment the user folds a folder.
-    treeExpandedFolders: Array.from(useVaultTreeStore.getState().openFolders),
-    recentFiles: [...useRecentsStore.getState().paths],
-    recentTemplates: [...useTemplateRecentsStore.getState().recentTemplates],
-  };
-  const harvested = viewStates ? harvestFileViewStates(workspace, viewStates) : [];
-  const byPath = new Map(harvested.map((row) => [row.path, row]));
-  for (const row of extraFileViewStates) byPath.set(row.path, row);
-  await transport.query("save_workspace_state", {
-    snapshot: merged,
-    file_view_states: [...byPath.values()],
-    immediate,
-  });
-}
-
-/**
- * Boot-time dimension normalization: v3 pane sizes are fractions in (0, 1]
- * while v4 split dimensions are percents, and early migrated snapshots
- * already persisted fraction values into v4 rows. Rescale fractional
- * dimensions to percents so every boot (legacy or migrated) lays out right.
- */
-function normalizeNodeDimensions(
-  node: SerializedWorkspaceNode,
-): SerializedWorkspaceNode {
-  const dimension =
-    node.dimension !== undefined && node.dimension > 0 && node.dimension <= 1
-      ? node.dimension * 100
-      : node.dimension;
-  if (node.type === "tabs") {
-    return dimension === node.dimension ? node : { ...node, dimension };
-  }
-  return {
-    ...node,
-    ...(dimension !== node.dimension ? { dimension } : {}),
-    children: node.children.map((child) => normalizeNodeDimensions(child)),
-  };
-}
-
-function normalizeSnapshotDimensions(
-  snapshot: WorkspaceSnapshotV4,
-): WorkspaceSnapshotV4 {
-  return {
-    ...snapshot,
-    main: normalizeNodeDimensions(snapshot.main),
-    left: {
-      ...snapshot.left,
-      children: snapshot.left.children.map((child) =>
-        normalizeNodeDimensions(child),
-      ),
-    },
-    right: {
-      ...snapshot.right,
-      children: snapshot.right.children.map((child) =>
-        normalizeNodeDimensions(child),
-      ),
-    },
+    treeExpandedFolders: useVaultTreeStore.getState().openFolders,
+    recentFiles: useRecentsStore.getState().paths,
+    recentTemplates: useTemplateRecentsStore.getState().recentTemplates,
   };
 }
 
@@ -310,14 +221,15 @@ export function createAppRuntime(
     },
     write: async (snapshot, { immediate }) => {
       if (!workspaceRef) return;
-      await saveWorkspaceSnapshot(
+      await saveWorkspaceSnapshot({
         transport,
-        workspaceRef,
+        workspace: workspaceRef,
         snapshot,
         immediate,
-        viewServicesRef?.drainFileViewStates() ?? [],
-        app.viewStates,
-      );
+        state: readWorkspaceSaveState(),
+        extraFileViewStates: viewServicesRef?.drainFileViewStates() ?? [],
+        viewStates: app.viewStates,
+      });
     },
   });
 

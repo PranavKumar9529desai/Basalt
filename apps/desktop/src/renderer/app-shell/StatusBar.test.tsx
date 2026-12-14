@@ -3,12 +3,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { StatusBar } from "./StatusBar";
 import { usePluginsStore } from "../features/plugins";
 import { useEditorStatusStore } from "../features/editor";
+import { clearAppRuntime } from "../shared/actions/appRuntimeRef";
 import {
-  clearAppRuntime,
-  setAppRuntime,
-} from "../shared/actions/appRuntimeRef";
-import {
-  getTestWorkspace,
   openTabForTest,
   resetTestWorkspace,
 } from "../shared/commands/testUtils";
@@ -70,26 +66,20 @@ describe("<StatusBar />", () => {
 
   it("reads initial indexing state from the vault client", () => {
     openNote("test.md");
-    setAppRuntime({
-      app: {
-        vault: {
-          isIndexing: true,
-          indexingProgress: {
-            total: 10,
-            indexed: 3,
-            percentage: 30,
-            phase: "indexing",
-          },
+    const app = {
+      vault: {
+        isIndexing: true,
+        indexingProgress: {
+          total: 10,
+          indexed: 3,
+          percentage: 30,
+          phase: "indexing",
         },
-        events: { on: () => () => {} },
       },
-      workspace: getTestWorkspace(),
-      vaultPath: "/vault",
-      flush: async () => "clean",
-      dispose: () => {},
-    } as never);
+      events: { on: () => () => {} },
+    } as never;
 
-    render(<StatusBar />);
+    render(<StatusBar app={app} />);
     expect(screen.getByText("Indexing 3/10")).toBeInTheDocument();
     expect(screen.queryByText("Ready")).not.toBeInTheDocument();
   });
@@ -115,18 +105,12 @@ describe("<StatusBar />", () => {
         }
       },
     };
-    setAppRuntime({
-      app: {
-        vault: { isIndexing: false, indexingProgress: null },
-        events,
-      },
-      workspace: getTestWorkspace(),
-      vaultPath: "/vault",
-      flush: async () => "clean",
-      dispose: () => {},
-    } as never);
+    const app = {
+      vault: { isIndexing: false, indexingProgress: null },
+      events,
+    } as never;
 
-    render(<StatusBar />);
+    render(<StatusBar app={app} />);
     expect(screen.getByText("Ready")).toBeInTheDocument();
 
     act(() => {

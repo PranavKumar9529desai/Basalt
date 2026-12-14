@@ -10,8 +10,8 @@ import {
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
 import { usePluginsStore } from "../features/plugins/store";
 import { useEditorStatusStore } from "../features/editor";
-import { getAppRuntime } from "../shared/actions/appRuntimeRef";
 import { useActiveNote } from "../shared/hooks/useActiveNote";
+import type { App } from "../shared/app";
 import type { IndexingProgressPayload } from "../shared/app/types";
 
 interface IndexingSnapshot {
@@ -19,10 +19,15 @@ interface IndexingSnapshot {
   progress: IndexingProgressPayload | null;
 }
 
+export interface StatusBarProps {
+  /** Live app hub, injected by the workspace host that mounts the bar. */
+  app?: App;
+}
+
 /** Initial snapshot from the hub vault client (it tracks the same events),
  *  so a late-mounted bar does not flash "Ready" over a running index. */
-function readIndexingSnapshot(): IndexingSnapshot {
-  const vault = getAppRuntime()?.app?.vault;
+function readIndexingSnapshot(app: App | undefined): IndexingSnapshot {
+  const vault = app?.vault;
   return {
     indexing: vault?.isIndexing ?? false,
     progress: vault?.indexingProgress ?? null,
@@ -38,7 +43,7 @@ function readIndexingSnapshot(): IndexingSnapshot {
  * radius `8px 0 0 0`, font 12px, tabular numerals. It overlays the workspace
  * rather than consuming a layout row.
  */
-export function StatusBar() {
+export function StatusBar({ app }: StatusBarProps = {}) {
   const statusBarMap = usePluginsStore((s) => s.statusBarItems);
   const statusBarItems = Object.values(statusBarMap);
   const activeNote = useDeferredValue(useActiveNote());
@@ -49,12 +54,13 @@ export function StatusBar() {
   // Selection counts override document totals while a selection is live.
   const stats = selectionStats ?? docStats;
 
-  const [indexingState, setIndexingState] =
-    useState<IndexingSnapshot>(readIndexingSnapshot);
+  const [indexingState, setIndexingState] = useState<IndexingSnapshot>(() =>
+    readIndexingSnapshot(app),
+  );
   useEffect(() => {
-    const events = getAppRuntime()?.app?.events;
-    if (!events) return;
-    setIndexingState(readIndexingSnapshot());
+    if (!app) return;
+    const events = app.events;
+    setIndexingState(readIndexingSnapshot(app));
     const offs = [
       events.on("vault:indexing-progress", (payload) => {
         if (payload.total <= 0) return;
@@ -78,7 +84,7 @@ export function StatusBar() {
     return () => {
       for (const off of offs) off();
     };
-  }, []);
+  }, [app]);
   const indexingLabel = indexingState.indexing
     ? indexingState.progress && indexingState.progress.total > 0
       ? `Indexing ${indexingState.progress.indexed}/${indexingState.progress.total}`

@@ -192,7 +192,7 @@ export function WorkspaceHost({
         vaultPath={vaultPath}
         app={runtime.app}
       />
-      <StatusBar />
+      <StatusBar app={runtime.app} />
     </div>
   );
 }
