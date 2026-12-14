@@ -39,12 +39,14 @@ Every region of the workspace is the same recursive tree of imperative DOM class
 | `WorkspaceSidedock extends WorkspaceSplit` | `.workspace-split.mod-sidedock.mod-left-split` / `.mod-right-split`; `collapsed`, `size` (px), `expand()` / `collapse()` / `toggle()` (140 ms width transition), auto-collapse when emptied, vertical axis only |
 | `WorkspaceTabs extends WorkspaceParent` | pane: ordered `WorkspaceLeaf` children, `currentTab`, `stacked` (windowed stack tabs), imperative tab strip header, tab overflow trigger, `.workspace-tab-container` |
 | `WorkspaceLeaf extends WorkspaceItem` | `tabHeaderEl` + `containerEl` (`.view-header` + `.view-content` = `contentEl`), `viewType`, `state`, `pinned`, `history: LeafHistory`, `working` re-entrancy guard, `isVisible()`, `isInSidedock()`, `setViewState()`, `setPinned()`, `detach()` |
+| `WorkspaceMenus` | overflow and context menus owned by the tab strip (`WorkspaceTabs` delegates menu construction here) |
 | `WorkspaceRibbon` | far-left quick-access bar; its dock toggle buttons are drop targets for collapsed docks |
 | `Workspace` | owns `rootSplit`, `leftSplit`, `rightSplit`, `leftRibbon`, `activeLeaf`, `mostRecentNavigationLeaf`, `layoutReady`; one `queueMicrotask`-coalesced `requestUpdateLayout`, 10 ms `requestLayoutChangeEvents`, 1000 ms `requestSaveLayout`; `getLeaf()`, `iterateAllLeaves()`, `getLeavesOfType()`, `revealLeaf()`, `detachLeavesOfType()`, `setActiveLeaf()`, `onLayoutReady()` |
 
 Invariants:
 
 - **Axis constraint.** A `WorkspaceSidedock` never hosts a horizontal child split; only `"center"` (tab insert) and `"top"`/`"bottom"` (vertical split) are legal there. A narrow dock must not degrade into side-by-side slivers.
+- **Split axis.** `"horizontal"` means `flex-direction: row` (children side by side, X-axis sash drag) and `"vertical"` means `flex-direction: column` (children stacked, Y-axis sash drag) — `.workspace-split.mod-horizontal` / `.mod-vertical` in `workspace.css`. The v4 snapshot stores the same `direction` strings, so the persisted axis and the painted axis cannot drift apart.
 - **Self-healing normalizer.** One normalizer prunes empty panes and unwraps single-child splits across `main`, `left` and `right`; no degenerate branch survives a close, a move or a hydration.
 - **Chrome is CSS.** A leaf adopts dock presentation purely through descendant scoping (`.mod-root` vs `.mod-sidedock` / `.mod-top`): icon-only tabs, hidden `.view-header`, compact margins and `sat-type-*` roles. No per-surface component variant exists.
 - **Focus and history.** Non-navigation views never overwrite `mostRecentNavigationLeaf` or the active note target; `Escape` in a non-navigation dock view returns focus to `mostRecentNavigationLeaf`; each `WorkspaceLeaf` keeps its own `LeafHistory` across moves; `Mod+W` unpins a pinned leaf and closes an unpinned one.
@@ -124,6 +126,29 @@ interface App {
 Implementation lands as bounded slices, not one drop: transport (#447), App hub (#448), persistence v4 (#449), workspace tree + portal (#450), drag controller (#451), app-shell/commands/agent-tools cutover (#452). This ADR, the amended ADRs, `GLOSSARY.md`, `CONVENTIONS.md`, `AGENTS.md`, `docs/conventions/frontend.md` and `oxlint-plugins/basalt-architecture.mjs` land first so every slice has one written target.
 
 Lint keeps its existing force and gains the shell boundary: `no-sidebar-vocabulary`, `no-strip-vocabulary`, `max-file-lines`, `no-unregistered-listeners`, `--sat-*` / `sat-type-*` enforcement and the React-view `@workspace/ui` adapter contract all stay green. Imperative modules under `features/workspace/core|dnd|persistence` build DOM directly (the JSX-only raw-element rules do not inspect them) and carry no React; the gesture modules own their window listeners through one `DisposableStore`, which is why they are the sole listener-ledger exemption. The v3→v4 migration module is the only compatibility code, per the no-legacy-code rule.
+
+### 2.8 Finalized deep-module map and machine-enforced guardrails
+
+The landed module map (each module deep: small interface, geometry owned inside):
+
+| Area | Modules |
+| --- | --- |
+| `core/` tree | `WorkspaceItem` / `WorkspaceParent` (base + children collection and mutation), `WorkspaceSplit` / `WorkspaceRoot` / `WorkspaceSidedock` (axis splits, sashes, dock collapse), `WorkspaceLeaf` / `WorkspaceTabs` / `WorkspaceMenus` (leaf-owned tab headers, overflow/context menus), `Workspace` / `WorkspaceRibbon` (coordinator + far-left bar) |
+| `dnd/` | `DragController` (one pointer gesture owner), `hitTest` (pure bounding-rect geometry → typed `DropTarget`), `DropOverlay` (morphing pill/box overlay) |
+| `portal/` | `LeafPortalHost` (the one React tree; portals keyed by `leaf.id` into `leaf.contentEl`) |
+| `persistence/` | v4 snapshot schema + hydration/migration (the only compatibility code) |
+
+The public surface is the narrowed `features/workspace/index.ts` barrel: the tree classes, `WORKSPACE_SNAPSHOT_VERSION`, `useRecentsStore`, `LeafPortalHost` and `DragController`, plus their public types (36 names). Internals such as `hitTest`, `DropOverlay`, scroll-offset snapshots and tree normalizers stay behind feature-deep imports.
+
+Seven workspace guardrails are machine-enforced in `bun run lint` (five oxlint rules at `"error"` in `.oxlintrc.json`, two check scripts):
+
+1. `basalt/no-react-in-workspace-core` — `core|dnd|persistence` imports no React/UI runtime (type-only imports and the pure-SVG `@workspace/ui` subpaths exempt).
+2. `basalt/no-wildcard-dom-walk-in-workspace` — no `querySelectorAll("*")` / `getElementsByTagName("*")` walks in `features/workspace`; the shell keeps direct handles and a tab index.
+3. `basalt/no-workspace-tree-mutation-outside-core` — tree construction and `insertChild`/`removeChild`/`replaceChild` happen only in `core/`; other surfaces call the `Workspace`/LeafOps API.
+4. `basalt/no-json-stringify-in-portal-render` — no `JSON.stringify` in the `LeafPortalHost` render path.
+5. `basalt/no-duplicate-view-metadata` — no local `VIEW_TYPE_GLYPHS` / `NON_NAVIGATION_*` copies; view facts come from the one registry.
+6. `scripts/checks/check-workspace-css-contract.mjs` — `.workspace-leaf` declares `contain: strict`, no duplicate identical selector blocks per nesting context in `workspace.css`, no raw Obsidian CSS variables in `workspace.css`/`dnd.css`, and `appRuntime.ts` imports no `tab-chrome.css`.
+7. `scripts/checks/check-workspace-barrel-surface.mjs` — the workspace barrel exports exactly the curated allowlist; a leaked internal helper or a dropped export fails lint.
 
 ## 3. Consequences
 

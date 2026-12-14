@@ -60,7 +60,11 @@
     // AC2: aria-pressed banned on buttons (except ToolbarIconButton)
     "basalt/no-aria-pressed-on-button": "error",
     // ADR-0139: workspace core|dnd|persistence stays React-free
-    "basalt/no-react-in-workspace-core": "error"
+    "basalt/no-react-in-workspace-core": "error",
+    "basalt/no-wildcard-dom-walk-in-workspace": "error",
+    "basalt/no-workspace-tree-mutation-outside-core": "error",
+    "basalt/no-json-stringify-in-portal-render": "error",
+    "basalt/no-duplicate-view-metadata": "error"
   },
   "ignorePatterns": [
     "node_modules/**",
