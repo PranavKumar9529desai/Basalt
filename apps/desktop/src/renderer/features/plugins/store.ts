@@ -29,24 +29,23 @@ interface PluginsStore {
 
 let noticeCounter = 0;
 
-export const usePluginsStore = create<PluginsStore>()((set) => ({
+export const usePluginsStore = create<PluginsStore>()((set, get) => ({
   notices: [],
   activeModal: null,
   pendingPrompt: null,
 
   addNotice: (message, timeoutMs) => {
+    if (get().notices.some((n) => n.message === message)) return;
     const id = `notice-${++noticeCounter}`;
     set((state) => ({
       notices: [...state.notices, { id, message }],
     }));
-    const delay = timeoutMs === undefined ? 5000 : timeoutMs;
-    if (delay !== null && delay > 0) {
-      window.setTimeout(() => {
-        set((state) => ({
-          notices: state.notices.filter((n) => n.id !== id),
-        }));
-      }, delay);
-    }
+    const delay = timeoutMs ?? 3000;
+    setTimeout(() => {
+      set((state) => ({
+        notices: state.notices.filter((n) => n.id !== id),
+      }));
+    }, delay);
   },
 
   removeNotice: (id) => {
@@ -68,7 +67,9 @@ export const usePluginsStore = create<PluginsStore>()((set) => ({
   },
 
   resolvePrompt: async (promptId, value) => {
-    set({ pendingPrompt: null });
+    if (get().pendingPrompt?.id === promptId) {
+      set({ pendingPrompt: null });
+    }
     try {
       await pluginPromptResult(promptId, value);
     } catch (err) {

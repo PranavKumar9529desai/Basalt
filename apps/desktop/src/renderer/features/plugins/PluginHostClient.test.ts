@@ -145,6 +145,33 @@ describe("PluginHostClient", () => {
     client.dispose();
   });
 
+  it("records toggle failures as error state instead of rejecting", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { client } = await createClient({
+      set_plugin_enabled: new Error("down"),
+    });
+    let notifications = 0;
+    client.subscribe(() => {
+      notifications += 1;
+    });
+
+    await expect(client.setEnabled("p1", false)).resolves.toEqual([]);
+    expect(client.error).toBe("Failed to toggle plugin.");
+    expect(notifications).toBe(1);
+    errorSpy.mockRestore();
+    client.dispose();
+  });
+
+  it("does not query the transport after dispose in setEnabled", async () => {
+    const { client, calls } = await createClient({
+      set_plugin_enabled: [plugin("p1")],
+    });
+    client.dispose();
+
+    await expect(client.setEnabled("p1", false)).resolves.toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
   it("passes list reads through the transport", async () => {
     const listed = [plugin("p1")];
     const { client } = await createClient({ list_plugins: listed });

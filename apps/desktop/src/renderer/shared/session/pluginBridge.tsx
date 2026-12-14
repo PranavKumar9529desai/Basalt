@@ -142,8 +142,9 @@ function resolvePluginClient(
 
 /**
  * Bridges plugin-host events into hub and store state. `App.plugins` holds
- * the canonical registry snapshot; ribbon/status/extension pushes land
- * there and project into `usePluginsStore` for React readers. Contribution
+ * the canonical registry snapshot (React readers use `usePlugins()` /
+ * `pluginClientRef`); ribbon/status/extension pushes land there, and only
+ * ephemeral notices/modals/prompts land in `usePluginsStore`. Contribution
  * reconciliation carries a signature over the plugin list plus dynamic
  * registrations, so a repeat registry event with unchanged contributions
  * skips the dispose/re-register pass and the dock reopen it drives.

@@ -8,7 +8,7 @@ import {
   ContextMenuTrigger,
 } from "@workspace/ui/components/ui/context-menu";
 import {
-  adjacentRowIndex,
+  adjacentRowIndexFrom,
   useBaseTableKeyboard,
   type CellCoord,
 } from "../hooks/useBaseTableKeyboard";
@@ -20,7 +20,7 @@ import {
   parsePropertyInput,
   resolvePropertyType,
 } from "../lib/formatCell";
-import { groupedBaseRows } from "../lib/groupedItems";
+import { groupedBaseRows, type GroupedItem } from "../lib/groupedItems";
 import { rowKey } from "../lib/rowIdentity";
 import { isEditableNotePath } from "../lib/table";
 import { expectedLineForRow } from "../lib/valueOptions";
@@ -103,6 +103,17 @@ export function BaseTableGrid({
     totalCount > rows.length;
   const virtualCount = useSparse ? totalCount : groupedItems.length;
 
+  const rowAt = useCallback(
+    (index: number): GroupedItem | undefined => {
+      if (!useSparse) return groupedItems[index];
+      const sparseRow = sparseRows?.[index];
+      return sparseRow
+        ? { kind: "row", row: sparseRow, key: `table:${rowKey(sparseRow)}` }
+        : undefined;
+    },
+    [groupedItems, sparseRows, useSparse],
+  );
+
   const rowPx = ROW_HEIGHT_PX[rowHeight] ?? ROW_HEIGHT_PX.short;
 
   const virtualizer = useVirtualizer({
@@ -129,7 +140,7 @@ export function BaseTableGrid({
 
   const canEditCoord = useCallback(
     (coord: CellCoord): boolean => {
-      const item = groupedItems[coord.rowIndex];
+      const item = rowAt(coord.rowIndex);
       const column = columns[coord.colIndex];
       if (!item || item.kind !== "row" || !column) return false;
       return (
@@ -138,7 +149,7 @@ export function BaseTableGrid({
         isEditableNotePath(item.row.path)
       );
     },
-    [columns, groupedItems],
+    [columns, rowAt],
   );
 
   const handleCopyRange = useCallback(() => {
@@ -146,7 +157,7 @@ export function BaseTableGrid({
     if (!range) return;
     const lines: string[] = [];
     for (let r = range.minRow; r <= range.maxRow; r++) {
-      const item = groupedItems[r];
+      const item = rowAt(r);
       if (!item || item.kind !== "row") continue;
       const cells: string[] = [];
       for (let c = range.minCol; c <= range.maxCol; c++) {
@@ -158,7 +169,7 @@ export function BaseTableGrid({
     if (lines.length > 0) {
       void navigator.clipboard?.writeText(lines.join("\n"));
     }
-  }, [anchorCell, columns, focusCell, groupedItems]);
+  }, [anchorCell, columns, focusCell, rowAt]);
 
   const handlePasteRange = useCallback(async () => {
     if (!editor) return;
@@ -180,7 +191,7 @@ export function BaseTableGrid({
     const mutations: NotePropertyMutation[] = [];
     let rowOffset = 0;
     for (let r = range.minRow; r <= range.maxRow; r++) {
-      const item = groupedItems[r];
+      const item = rowAt(r);
       if (!item || item.kind !== "row") continue;
       for (let c = range.minCol; c <= range.maxCol; c++) {
         const col = columns[c];
@@ -205,7 +216,7 @@ export function BaseTableGrid({
     if (mutations.length > 0) {
       await editor.mutate(mutations);
     }
-  }, [anchorCell, columns, editor, focusCell, groupedItems, rows]);
+  }, [anchorCell, columns, editor, focusCell, rowAt, rows]);
 
   const handleClearRange = useCallback(async () => {
     if (!editor) return;
@@ -213,7 +224,7 @@ export function BaseTableGrid({
     if (!range) return;
     const mutations: NotePropertyMutation[] = [];
     for (let r = range.minRow; r <= range.maxRow; r++) {
-      const item = groupedItems[r];
+      const item = rowAt(r);
       if (!item || item.kind !== "row" || item.row.is_folder) continue;
       for (let c = range.minCol; c <= range.maxCol; c++) {
         const col = columns[c];
@@ -232,12 +243,12 @@ export function BaseTableGrid({
     if (mutations.length > 0) {
       await editor.mutate(mutations);
     }
-  }, [anchorCell, columns, editor, focusCell, groupedItems, rows]);
+  }, [anchorCell, columns, editor, focusCell, rowAt, rows]);
 
   const handleToggleCheckboxCell = useCallback(
     (coord: CellCoord) => {
       if (!editor || !canEditCoord(coord)) return;
-      const item = groupedItems[coord.rowIndex];
+      const item = rowAt(coord.rowIndex);
       const col = columns[coord.colIndex];
       if (!item || item.kind !== "row" || !col) return;
       const current = item.row.cells[col.id];
@@ -249,13 +260,13 @@ export function BaseTableGrid({
         edit: { kind: "set", value: { type: "checkbox", value: !checked } },
       });
     },
-    [canEditCoord, columns, editor, groupedItems],
+    [canEditCoord, columns, editor, rowAt],
   );
 
   const handleCycleStatusCell = useCallback(
     (coord: CellCoord) => {
       if (!editor || !canEditCoord(coord)) return;
-      const item = groupedItems[coord.rowIndex];
+      const item = rowAt(coord.rowIndex);
       const col = columns[coord.colIndex];
       if (!item || item.kind !== "row" || !col || col.id !== "status") return;
       if (rowKey(item.row) === item.row.path) return;
@@ -271,13 +282,13 @@ export function BaseTableGrid({
         },
       });
     },
-    [canEditCoord, columns, editor, groupedItems],
+    [canEditCoord, columns, editor, rowAt],
   );
 
   const handleTabMove = useCallback(
     (direction: 1 | -1) => {
       if (!editingCell) return;
-      const nextRow = adjacentRowIndex(groupedItems, editingCell.rowIndex, direction);
+      const nextRow = adjacentRowIndexFrom(rowAt, virtualCount, editingCell.rowIndex, direction);
       if (nextRow === editingCell.rowIndex) {
         setEditingCell(null);
         return;
@@ -288,11 +299,13 @@ export function BaseTableGrid({
       setEditingCell(canEditCoord(coord) ? coord : null);
       virtualizer.scrollToIndex(nextRow, { align: "auto" });
     },
-    [canEditCoord, editingCell, groupedItems, virtualizer],
+    [canEditCoord, editingCell, rowAt, virtualCount, virtualizer],
   );
 
   const handleKeyDown = useBaseTableKeyboard({
     items: groupedItems,
+    getItemAt: useSparse ? rowAt : undefined,
+    itemCount: virtualCount,
     columnCount: columns.length,
     anchorCell,
     focusCell,
@@ -313,7 +326,7 @@ export function BaseTableGrid({
     scrollToIndex: (index) => virtualizer.scrollToIndex(index, { align: "auto" }),
   });
 
-  const focusedItem = focusCell ? groupedItems[focusCell.rowIndex] : undefined;
+  const focusedItem = focusCell ? rowAt(focusCell.rowIndex) : undefined;
 
   return (
     <ContextMenu>

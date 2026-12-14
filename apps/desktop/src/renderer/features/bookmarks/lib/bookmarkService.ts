@@ -5,7 +5,10 @@ import {
 } from "./persistence";
 import type { BookmarkGroupItem, BookmarkInput, BookmarkItem } from "../types";
 
-let snapshot: BookmarkItem[] = [];
+/** Stable empty snapshot for vault-mismatch reads (`useSyncExternalStore` identity). */
+const EMPTY_BOOKMARKS: BookmarkItem[] = [];
+
+let snapshot: BookmarkItem[] = EMPTY_BOOKMARKS;
 let snapshotVaultPath: string | null = null;
 let epoch = 0;
 const listeners = new Set<(items: BookmarkItem[]) => void>();
@@ -22,7 +25,7 @@ function publish(items: BookmarkItem[]): void {
 
 /** Latest published snapshot, scoped to the installed vault. */
 export function getBookmarksSnapshot(): BookmarkItem[] {
-  return snapshotVaultPath === currentVaultPath() ? snapshot : [];
+  return snapshotVaultPath === currentVaultPath() ? snapshot : EMPTY_BOOKMARKS;
 }
 
 export function subscribeBookmarks(
@@ -37,7 +40,7 @@ export function subscribeBookmarks(
 /** Drops the snapshot and invalidates in-flight pulls and mutations. */
 export function resetBookmarks(): void {
   epoch += 1;
-  publish([]);
+  publish(EMPTY_BOOKMARKS);
 }
 
 // Pulls and mutations run one at a time so a mutation saves against the

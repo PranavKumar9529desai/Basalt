@@ -1,16 +1,15 @@
 import { useCallback, useSyncExternalStore } from "react";
 import {
   getPluginHostClient,
-  getPluginRegistrySnapshot,
+  getPluginViewSnapshot,
   subscribePluginHostClient,
 } from "../lib/pluginClientRef";
 
 export const usePlugins = () => {
   const snapshot = useSyncExternalStore(
     subscribePluginHostClient,
-    getPluginRegistrySnapshot,
+    getPluginViewSnapshot,
   );
-  const client = getPluginHostClient();
 
   const loadPlugins = useCallback(async () => {
     await getPluginHostClient()?.loadPlugins();
@@ -22,8 +21,8 @@ export const usePlugins = () => {
 
   return {
     plugins: snapshot.plugins,
-    isLoading: client?.isLoading ?? false,
-    error: client?.error ?? null,
+    isLoading: snapshot.isLoading,
+    error: snapshot.error,
     loadPlugins,
     togglePlugin,
   };

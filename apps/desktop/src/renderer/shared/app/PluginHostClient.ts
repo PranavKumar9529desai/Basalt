@@ -219,15 +219,31 @@ export class PluginHostClient {
 
   /** Pull the plugin list, cache it, and return it. */
   async setEnabled(id: string, enabled: boolean): Promise<PluginInfo[]> {
+    if (this.disposed) return this.snapshot.plugins;
     const epoch = this.resetEpoch;
-    const plugins: PluginInfo[] = await this.transport.query(
-      "set_plugin_enabled",
-      { id, enabled },
-    );
+    let plugins: PluginInfo[];
+    try {
+      plugins = await this.transport.query("set_plugin_enabled", {
+        id,
+        enabled,
+      });
+    } catch (err) {
+      if (this.disposed || epoch !== this.resetEpoch) {
+        return this.snapshot.plugins;
+      }
+      console.error("[plugins] set_plugin_enabled error:", err);
+      this.loadError = "Failed to toggle plugin.";
+      this.notify();
+      return this.snapshot.plugins;
+    }
     if (this.disposed || epoch !== this.resetEpoch) {
       return this.snapshot.plugins;
     }
+    const hadError = this.loadError !== null;
+    this.loadError = null;
+    const before = this.snapshot;
     this.commit(withPlugins(this.snapshot, plugins));
+    if (hadError && this.snapshot === before) this.notify();
     return plugins;
   }
 

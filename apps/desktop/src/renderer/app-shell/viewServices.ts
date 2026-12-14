@@ -187,9 +187,9 @@ export function createViewServices(
   app.events?.on("vault:indexing-complete", () => {
     indexing = false;
     if (!settledForCurrentRun) {
-      settledForCurrentRun = true;
       notifyIndexingSettled();
     }
+    settledForCurrentRun = false;
   });
   app.events?.on("vault:reset", () => {
     indexing = false;

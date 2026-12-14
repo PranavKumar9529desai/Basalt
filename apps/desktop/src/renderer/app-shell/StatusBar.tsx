@@ -1,4 +1,4 @@
-import { useDeferredValue, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useDeferredValue, useEffect, useState, useSyncExternalStore } from "react";
 import { commandService } from "@workspace/commands";
 import { sashBorder } from "@workspace/ui/components/sash";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -52,13 +52,18 @@ function readIndexingSnapshot(app: App | undefined): IndexingSnapshot {
  * rather than consuming a layout row.
  */
 export function StatusBar({ app }: StatusBarProps = {}) {
-  const pluginRegistry = useSyncExternalStore(
-    (listener) =>
+  const subscribePlugins = useCallback(
+    (listener: () => void) =>
       app?.plugins
         ? app.plugins.subscribe(listener)
         : subscribePluginHostClient(listener),
-    () => app?.plugins?.registry ?? getPluginRegistrySnapshot(),
+    [app],
   );
+  const getPluginSnapshot = useCallback(
+    () => app?.plugins?.registry ?? getPluginRegistrySnapshot(),
+    [app],
+  );
+  const pluginRegistry = useSyncExternalStore(subscribePlugins, getPluginSnapshot);
   const statusBarItems = Object.values(pluginRegistry.statusBarItems);
   const activeNote = useDeferredValue(useActiveNote());
   const zoomLevel = useSetting("zoomLevel");

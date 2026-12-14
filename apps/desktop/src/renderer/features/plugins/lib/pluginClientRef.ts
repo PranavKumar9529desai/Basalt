@@ -57,3 +57,42 @@ export function subscribePluginHostClient(listener: () => void): () => void {
 export function getPluginRegistrySnapshot(): PluginRegistrySnapshot {
   return boundClient?.registry ?? EMPTY_SNAPSHOT;
 }
+
+/** Registry plus load state, cached so `useSyncExternalStore` sees transitions. */
+export interface PluginViewSnapshot {
+  registry: PluginRegistrySnapshot;
+  plugins: PluginInfo[];
+  isLoading: boolean;
+  error: string | null;
+}
+
+const EMPTY_VIEW: PluginViewSnapshot = {
+  registry: EMPTY_SNAPSHOT,
+  plugins: EMPTY_SNAPSHOT.plugins,
+  isLoading: false,
+  error: null,
+};
+
+let cachedView: PluginViewSnapshot | null = null;
+let cachedViewClient: PluginHostClientLike | null = null;
+
+export function getPluginViewSnapshot(): PluginViewSnapshot {
+  if (!boundClient) return EMPTY_VIEW;
+  if (
+    cachedView &&
+    cachedViewClient === boundClient &&
+    cachedView.registry === boundClient.registry &&
+    cachedView.isLoading === boundClient.isLoading &&
+    cachedView.error === boundClient.error
+  ) {
+    return cachedView;
+  }
+  cachedView = {
+    registry: boundClient.registry,
+    plugins: boundClient.plugins,
+    isLoading: boundClient.isLoading,
+    error: boundClient.error,
+  };
+  cachedViewClient = boundClient;
+  return cachedView;
+}

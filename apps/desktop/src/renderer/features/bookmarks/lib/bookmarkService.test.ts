@@ -145,6 +145,17 @@ describe("bookmarkService", () => {
     expect(getBookmarksSnapshot()).toEqual([]);
   });
 
+  it("returns a stable empty snapshot on vault mismatch (no useSyncExternalStore loop)", async () => {
+    vi.mocked(persistence.loadBookmarksFromBackend).mockResolvedValue([
+      file("f1", "notes/a.md"),
+    ]);
+    await loadBookmarks();
+    vaultPathRef.current = "/vault-b";
+    const first = getBookmarksSnapshot();
+    expect(first).toEqual([]);
+    expect(getBookmarksSnapshot()).toBe(first);
+  });
+
   it("keeps the previous snapshot when a pull fails", async () => {
     vi.mocked(persistence.loadBookmarksFromBackend)
       .mockResolvedValueOnce([file("f1", "notes/a.md")])

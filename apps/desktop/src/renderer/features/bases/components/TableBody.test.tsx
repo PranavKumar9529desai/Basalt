@@ -270,6 +270,69 @@ describe("TableBody column alignment and interactions", () => {
     }
   });
 
+  it("clears the sparse row past an unloaded gap, not the dense row at that index", async () => {
+    installViewServices({ openNote: vi.fn() } as unknown as ViewServices);
+    const origOffsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
+    const origOffsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth");
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, value: 400 });
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, value: 800 });
+
+    try {
+      const columns: BaseResult["columns"] = [
+        { id: "file.name", name: "File name", kind: "text", editable: false },
+        { id: "status", name: "Status", kind: "text", editable: true },
+      ];
+      const rowA: BaseRow = {
+        path: "notes/a.md",
+        cells: {
+          "file.name": { type: "text", value: "a" },
+          status: { type: "text", value: "draft-a" },
+        },
+        group: null,
+      };
+      const rowC: BaseRow = {
+        path: "notes/c.md",
+        cells: {
+          "file.name": { type: "text", value: "c" },
+          status: { type: "text", value: "draft-c" },
+        },
+        group: null,
+      };
+      const editor = mockEditor([rowA, rowC]);
+
+      render(
+        <BaseTableGrid
+          rows={[rowA, rowC]}
+          sparseRows={[rowA, undefined, rowC]}
+          totalCount={3}
+          groups={[]}
+          columns={columns}
+          gridTemplateColumns="180px 140px"
+          onRowClick={() => {}}
+          editor={editor}
+          onRefresh={async () => {}}
+        />,
+      );
+
+      const grid = screen.getByRole("grid", { name: "Base results" });
+      const sparseStatus = screen.getByText("draft-c").closest("[data-cell='status']")!;
+      fireEvent.click(sparseStatus);
+      fireEvent.keyDown(grid, { key: "Backspace" });
+      await waitFor(() => {
+        expect(editor.mutate).toHaveBeenCalledWith([
+          { path: "notes/c.md", rowId: "notes/c.md", property: "status", op: { op: "clear" } },
+        ]);
+      });
+    } finally {
+      if (origOffsetHeight) {
+        Object.defineProperty(HTMLElement.prototype, "offsetHeight", origOffsetHeight);
+      }
+      if (origOffsetWidth) {
+        Object.defineProperty(HTMLElement.prototype, "offsetWidth", origOffsetWidth);
+      }
+    }
+  });
+
   it("drops a row on a group header by typed value, not group identity", () => {
     const onDropToGroup = vi.fn();
     const columns: BaseResult["columns"] = [

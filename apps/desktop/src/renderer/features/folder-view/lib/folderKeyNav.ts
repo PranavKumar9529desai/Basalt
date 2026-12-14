@@ -10,6 +10,13 @@ export type GridNavKey =
 
 const PAGE_STEP_ROWS = 4;
 
+export function sparseIndexForPath(
+  sparseItems: readonly ({ path: string } | undefined)[],
+  path: string,
+): number {
+  return sparseItems.findIndex((entry) => entry?.path === path);
+}
+
 /**
  * Compute the next cursor index in a WAI-ARIA grid (`cols > 1`) or listbox (`cols === 1`).
  * Returns `null` when `count === 0` or `key` is not a navigation key.

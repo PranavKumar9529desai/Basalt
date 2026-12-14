@@ -9,6 +9,10 @@ export interface CellCoord {
 
 interface BaseTableKeyboardOptions {
   items: GroupedItem[];
+  /** Sparse-mode accessor: `index` is the virtual (sparse) row index. */
+  getItemAt?: (index: number) => GroupedItem | undefined;
+  /** Virtual row count in sparse mode; defaults to `items.length`. */
+  itemCount?: number;
   columnCount: number;
   anchorCell: CellCoord | null;
   focusCell: CellCoord | null;
@@ -24,35 +28,35 @@ interface BaseTableKeyboardOptions {
   scrollToIndex: (index: number) => void;
 }
 
+/** Next data-row index from `fromIndex` in `delta` direction, skipping group headers and unloaded sparse slots; `fromIndex` when none exists. */
+export function adjacentRowIndexFrom(
+  getItemAt: (index: number) => GroupedItem | undefined,
+  count: number,
+  fromIndex: number,
+  delta: 1 | -1,
+): number {
+  let idx = fromIndex + delta;
+  while (idx >= 0 && idx < count) {
+    if (getItemAt(idx)?.kind === "row") return idx;
+    idx += delta;
+  }
+  return fromIndex;
+}
+
 /** Next data-row index from `fromIndex` in `delta` direction, skipping group headers; `fromIndex` when none exists. */
 export function adjacentRowIndex(
   items: GroupedItem[],
   fromIndex: number,
   delta: 1 | -1,
 ): number {
-  let idx = fromIndex + delta;
-  while (idx >= 0 && idx < items.length) {
-    if (items[idx]?.kind === "row") return idx;
-    idx += delta;
-  }
-  return fromIndex;
-}
-
-function findNextRowIndex(
-  items: GroupedItem[],
-  fromIndex: number,
-  delta: 1 | -1,
-): number {
-  return adjacentRowIndex(items, fromIndex, delta);
-}
-
-function firstRowIndex(items: GroupedItem[]): number {
-  return items.findIndex((item) => item.kind === "row");
+  return adjacentRowIndexFrom((i) => items[i], items.length, fromIndex, delta);
 }
 
 /** Keyboard navigation, range extension, edit activation, and clipboard shortcuts for BaseTableGrid. */
 export function useBaseTableKeyboard({
   items,
+  getItemAt,
+  itemCount,
   columnCount,
   anchorCell,
   focusCell,
@@ -74,7 +78,15 @@ export function useBaseTableKeyboard({
       return;
     }
 
-    const firstRow = firstRowIndex(items);
+    const count = itemCount ?? items.length;
+    const at = getItemAt ?? ((index: number) => items[index]);
+    let firstRow = -1;
+    for (let i = 0; i < count; i += 1) {
+      if (at(i)?.kind === "row") {
+        firstRow = i;
+        break;
+      }
+    }
     if (firstRow === -1 || columnCount === 0) return;
 
     const currentFocus = focusCell ?? { rowIndex: firstRow, colIndex: 0 };
@@ -116,9 +128,9 @@ export function useBaseTableKeyboard({
       let nextCol = currentFocus.colIndex;
 
       if (event.key === "ArrowDown") {
-        nextRow = focusCell ? findNextRowIndex(items, currentFocus.rowIndex, 1) : firstRow;
+        nextRow = focusCell ? adjacentRowIndexFrom(at, count, currentFocus.rowIndex, 1) : firstRow;
       } else if (event.key === "ArrowUp") {
-        nextRow = focusCell ? findNextRowIndex(items, currentFocus.rowIndex, -1) : firstRow;
+        nextRow = focusCell ? adjacentRowIndexFrom(at, count, currentFocus.rowIndex, -1) : firstRow;
       } else if (event.key === "ArrowRight") {
         nextCol = Math.min(currentFocus.colIndex + 1, columnCount - 1);
       } else if (event.key === "ArrowLeft") {
@@ -136,7 +148,7 @@ export function useBaseTableKeyboard({
       event.preventDefault();
       if (focusCell) {
         if (event.key === "Enter" && focusCell.colIndex === 0) {
-          const item = items[focusCell.rowIndex];
+          const item = at(focusCell.rowIndex);
           if (item?.kind === "row") {
             onOpenRow(item.row);
             return;
@@ -144,7 +156,7 @@ export function useBaseTableKeyboard({
         }
         onStartEditCell?.(focusCell);
       } else {
-        const item = items[firstRow];
+        const item = at(firstRow);
         if (item?.kind === "row") onOpenRow(item.row);
       }
       return;

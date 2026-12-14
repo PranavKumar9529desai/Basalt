@@ -3,7 +3,11 @@ import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { GroupedItem } from "../lib/groupedItems";
-import { useBaseTableKeyboard, type CellCoord } from "./useBaseTableKeyboard";
+import {
+  adjacentRowIndexFrom,
+  useBaseTableKeyboard,
+  type CellCoord,
+} from "./useBaseTableKeyboard";
 
 const ITEMS: GroupedItem[] = [
   {
@@ -80,5 +84,74 @@ describe("useBaseTableKeyboard Space activation", () => {
     handler(keyEvent(" ", document.createElement("input")));
     expect(onCycleStatusCell).not.toHaveBeenCalled();
     expect(onToggleCheckboxCell).not.toHaveBeenCalled();
+  });
+});
+
+// Dense rows are compacted ([a, c]); sparse indices are virtual (a=0, c=240).
+const SPARSE_ROW_C: GroupedItem = {
+  kind: "row",
+  key: "row-c",
+  row: {
+    path: "notes/c.md",
+    cells: { status: { type: "text", value: "doing" } },
+    group: null,
+    is_folder: false,
+  },
+};
+
+function sparseSetup(focusRowIndex: number) {
+  const onSelectCell = vi.fn();
+  const onOpenRow = vi.fn();
+  const scrollToIndex = vi.fn();
+  const { result } = renderHook(() =>
+    useBaseTableKeyboard({
+      items: ITEMS,
+      getItemAt: (index) =>
+        index === 0 ? ITEMS[0] : index === 240 ? SPARSE_ROW_C : undefined,
+      itemCount: 361,
+      columnCount: 2,
+      anchorCell: { rowIndex: focusRowIndex, colIndex: 0 },
+      focusCell: { rowIndex: focusRowIndex, colIndex: 0 },
+      editingCell: null,
+      onSelectCell,
+      onOpenRow,
+      scrollToIndex,
+    }),
+  );
+  return { handler: result.current, onSelectCell, onOpenRow, scrollToIndex };
+}
+
+describe("useBaseTableKeyboard sparse mode", () => {
+  it("skips unloaded sparse slots on ArrowDown/ArrowUp", () => {
+    const at0 = sparseSetup(0);
+    at0.handler(keyEvent("ArrowDown"));
+    expect(at0.onSelectCell).toHaveBeenCalledWith(
+      { rowIndex: 240, colIndex: 0 },
+      { rowIndex: 240, colIndex: 0 },
+    );
+    expect(at0.scrollToIndex).toHaveBeenCalledWith(240);
+
+    const at240 = sparseSetup(240);
+    at240.handler(keyEvent("ArrowUp"));
+    expect(at240.onSelectCell).toHaveBeenCalledWith(
+      { rowIndex: 0, colIndex: 0 },
+      { rowIndex: 0, colIndex: 0 },
+    );
+  });
+
+  it("opens the sparse row on Enter, not the dense row at that index", () => {
+    const { handler, onOpenRow } = sparseSetup(240);
+    handler(keyEvent("Enter"));
+    expect(onOpenRow).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "notes/c.md" }),
+    );
+  });
+
+  it("adjacentRowIndexFrom skips holes and headers in sparse space", () => {
+    const at = (index: number) =>
+      index === 240 ? SPARSE_ROW_C : undefined;
+    expect(adjacentRowIndexFrom(at, 361, 0, 1)).toBe(240);
+    expect(adjacentRowIndexFrom(at, 361, 240, 1)).toBe(240);
+    expect(adjacentRowIndexFrom(at, 361, 240, -1)).toBe(240);
   });
 });

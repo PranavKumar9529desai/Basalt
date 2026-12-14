@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stepGridCursor } from "./folderKeyNav";
+import { sparseIndexForPath, stepGridCursor } from "./folderKeyNav";
 
 describe("stepGridCursor", () => {
   it("returns null for an empty collection or a non-navigation key", () => {
@@ -35,6 +35,13 @@ describe("stepGridCursor", () => {
     expect(stepGridCursor(30, 3, 15, "PageUp")).toBe(3);
     expect(stepGridCursor(30, 3, 29, "PageDown")).toBe(29);
     expect(stepGridCursor(30, 3, 0, "PageUp")).toBe(0);
+  });
+
+  it("maps a dense path to its sparse virtual index past holes", () => {
+    const sparse = [{ path: "a.md" }, undefined, undefined, { path: "d.md" }];
+    expect(sparseIndexForPath(sparse, "a.md")).toBe(0);
+    expect(sparseIndexForPath(sparse, "d.md")).toBe(3);
+    expect(sparseIndexForPath(sparse, "missing.md")).toBe(-1);
   });
 
   it("enters the grid at the first item for forward navigation when no cursor exists", () => {

@@ -9,6 +9,7 @@ import { useViewServices } from "@workspace/views";
 import { useExternalFileDrop } from "../hooks/useExternalFileDrop";
 import { useFolderCursor } from "../hooks/useFolderCursor";
 import { useGridCardDrag } from "../hooks/useGridCardDrag";
+import { sparseIndexForPath } from "../lib/folderKeyNav";
 import type { FolderViewEntry } from "../types";
 import { ExternalDropOverlay } from "./ExternalDropOverlay";
 import { FolderEntryMenu, resolveEntryMenuAnchor, type FolderEntryMenuTarget } from "./FolderEntryMenuItems";
@@ -67,6 +68,13 @@ export function FolderListBody(props: FolderListBodyProps) {
     onError: (m) => services.showNotice?.(m),
   });
 
+  // Sparse window not yet fully loaded: manual reorder would persist a
+  // partial order, so only folder-drop drags run in this mode.
+  const hasSparseTotal =
+    props.sparseItems !== undefined &&
+    props.totalCount !== undefined &&
+    props.totalCount > entries.length;
+
   const {
     orderedItems: ordered,
     itemsByPath,
@@ -86,19 +94,15 @@ export function FolderListBody(props: FolderListBodyProps) {
     },
     fallbackWidth: parentRef.current?.clientWidth || 480,
     fallbackHeight: ROW_HEIGHT,
-    allowReorder: true,
-    onReorder: props.onReorder,
+    allowReorder: !hasSparseTotal,
+    onReorder: hasSparseTotal ? undefined : props.onReorder,
     onMoveToFolder: props.onMoveToFolder,
     onMoveSelectedToFolder: props.onMoveSelectedToFolder,
     selectedPaths,
     folderZoneAxis: "vertical",
   });
 
-  const useSparse =
-    !dragState &&
-    props.sparseItems !== undefined &&
-    props.totalCount !== undefined &&
-    props.totalCount > ordered.length;
+  const useSparse = hasSparseTotal;
   const virtualCount = useSparse ? props.totalCount! : ordered.length;
 
   const virtualizer = useVirtualizer({
@@ -120,7 +124,17 @@ export function FolderListBody(props: FolderListBodyProps) {
     orderedPaths,
     columnCount: 1,
     containerRef: parentRef,
-    scrollToIndex: (index) => virtualizer.scrollToIndex(index, { align: "auto" }),
+    scrollToIndex: (index) => {
+      // Cursor indices are dense; the sparse virtualizer is sized to
+      // `totalCount`, so map through the sparse window when active.
+      const virtualIndex = useSparse
+        ? (orderedPaths[index]
+            ? sparseIndexForPath(props.sparseItems ?? [], orderedPaths[index]!)
+            : -1)
+        : index;
+      if (virtualIndex < 0) return;
+      virtualizer.scrollToIndex(virtualIndex, { align: "auto" });
+    },
     onActivate: (path) => {
       const entry = itemsByPath.get(path);
       if (entry) props.onOpenEntry(entry);
