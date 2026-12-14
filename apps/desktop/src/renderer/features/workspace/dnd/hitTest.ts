@@ -474,7 +474,8 @@ export function hitTest(
         .sort((a, b) => a.dist - b.dist);
       const chosen = allowed[0];
       if (chosen) {
-        return splitTarget(tabs, side, chosen.direction, bodyRect);
+        const splitRect = validRect(containerRect) ? containerRect : bodyRect;
+        return splitTarget(tabs, side, chosen.direction, splitRect);
       }
       return makeTarget({
         kind: "tab",

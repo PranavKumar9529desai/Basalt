@@ -293,7 +293,8 @@ describe("hitTest over bounding rects", () => {
     const { workspace } = makeStandardFake();
     const top = hitTest(workspace, 500, 40);
     expect(top?.direction).toBe("top");
-    expect(top?.overlayRect.height).toBeCloseTo(Math.max(764 / 3, 40));
+    expect(top?.overlayRect.y).toBe(0);
+    expect(top?.overlayRect.height).toBeCloseTo(Math.max(800 / 3, 40));
     expect(hitTest(workspace, 500, 790)?.direction).toBe("bottom");
     expect(hitTest(workspace, 303, 400)?.direction).toBe("left");
     expect(hitTest(workspace, 747, 400)?.direction).toBe("right");
@@ -311,12 +312,32 @@ describe("hitTest over bounding rects", () => {
     });
   });
 
-  it("applies the 40px wedge floor on a short pane body", () => {
+  it("applies the 40px wedge floor on a short pane", () => {
     const fake = makeStandardFake();
-    stubRect(fake.paneB.bodyEl, { x: 750, y: 36, width: 450, height: 90 });
+    stubRect(fake.paneB.containerEl, { x: 750, y: 0, width: 450, height: 120 });
+    stubRect(fake.paneB.bodyEl, { x: 750, y: 36, width: 450, height: 84 });
     const target = hitTest(fake.workspace, 900, 36 + 35);
     expect(target?.direction).toBe("top");
     expect(target?.overlayRect.height).toBe(40);
+  });
+
+  it("splits the full container rect (including header) on body edge hits", () => {
+    const { workspace } = makeStandardFake();
+    const rightSplit = hitTest(workspace, 730, 400);
+    expect(rightSplit?.kind).toBe("split");
+    expect(rightSplit?.direction).toBe("right");
+    expect(rightSplit?.overlayRect.y).toBe(0);
+    expect(rightSplit?.overlayRect.height).toBe(800);
+    expect(rightSplit?.complementRect?.y).toBe(0);
+    expect(rightSplit?.complementRect?.height).toBe(800);
+
+    const dockTopSplit = hitTest(workspace, 150, 45);
+    expect(dockTopSplit?.kind).toBe("split");
+    expect(dockTopSplit?.direction).toBe("top");
+    expect(dockTopSplit?.overlayRect.y).toBe(0);
+    expect(dockTopSplit?.complementRect?.y).toBe(
+      dockTopSplit?.overlayRect.height,
+    );
   });
 
   it("rejects left and right splits inside a sidedock", () => {
