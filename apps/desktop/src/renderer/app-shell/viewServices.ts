@@ -175,6 +175,10 @@ export function createViewServices(
     if (settled) {
       settledForCurrentRun = true;
       notifyIndexingSettled();
+    } else {
+      // Terminal progress with no active run is a fresh instant run;
+      // re-arm so its `vault:indexing-complete` is not deduped away.
+      settledForCurrentRun = false;
     }
   };
   app.events?.on("vault:indexing-progress", (payload) => {
@@ -187,9 +191,9 @@ export function createViewServices(
   app.events?.on("vault:indexing-complete", () => {
     indexing = false;
     if (!settledForCurrentRun) {
+      settledForCurrentRun = true;
       notifyIndexingSettled();
     }
-    settledForCurrentRun = false;
   });
   app.events?.on("vault:reset", () => {
     indexing = false;

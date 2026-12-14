@@ -201,6 +201,35 @@ describe("viewServices - indexing gate", () => {
     off?.();
   });
 
+  it("fires settled for a fast re-run that completes via 100% progress alone", () => {
+    const { events, services } = makeIndexingServices();
+    const settled = vi.fn();
+    services.onIndexingSettled?.(settled);
+
+    events.emit("vault:indexing-progress", {
+      total: 10,
+      indexed: 5,
+      percentage: 50,
+      phase: "indexing",
+    });
+    events.emit("vault:indexing-complete", { total: 10, duration_ms: 5 });
+    expect(settled).toHaveBeenCalledTimes(1);
+
+    // Fast re-run: only a terminal (100%) progress event, no partial events.
+    events.emit("vault:indexing-progress", {
+      total: 10,
+      indexed: 10,
+      percentage: 100,
+      phase: "complete",
+    });
+    events.emit("vault:indexing-complete", { total: 10, duration_ms: 5 });
+    expect(settled).toHaveBeenCalledTimes(2);
+
+    // Still deduped when no new run intervenes.
+    events.emit("vault:indexing-complete", { total: 10, duration_ms: 5 });
+    expect(settled).toHaveBeenCalledTimes(2);
+  });
+
   it("settles on 100% progress and on vault reset", () => {
     const { events, services } = makeIndexingServices();
     const settled = vi.fn();
