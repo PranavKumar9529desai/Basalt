@@ -150,21 +150,31 @@ export function createViewServices(
   const { app, workspace, vaultPath } = options;
   const pendingFileViewStates = new Map<string, unknown>();
 
-  // Indexing gate off the hub stream (ADR-0139): active from the first
-  // incomplete progress event until completion (indexing-complete or 100%
-  // progress) or a vault reset. `isIndexing` settles exactly once per run.
-  let indexing = false;
+  // Indexing gate off the hub stream (ADR-0139): seeded from `app.vault.isIndexing`
+  // so cold-boot views that mount mid-index still observe completion.
+  let indexing = app.vault?.isIndexing ?? false;
+  let settledForCurrentRun = false;
   const indexingSettledListeners = new Set<() => void>();
-  const markIndexing = (active: boolean): void => {
-    const settled = indexing && !active;
-    indexing = active;
-    if (!settled) return;
+  const notifyIndexingSettled = (): void => {
     for (const listener of indexingSettledListeners) {
       try {
         listener();
       } catch (err) {
         console.error("[viewServices] indexing-settled listener failed:", err);
       }
+    }
+  };
+  const markIndexing = (active: boolean): void => {
+    if (active) {
+      indexing = true;
+      settledForCurrentRun = false;
+      return;
+    }
+    const settled = indexing;
+    indexing = false;
+    if (settled) {
+      settledForCurrentRun = true;
+      notifyIndexingSettled();
     }
   };
   app.events?.on("vault:indexing-progress", (payload) => {
@@ -174,8 +184,18 @@ export function createViewServices(
       );
     }
   });
-  app.events?.on("vault:indexing-complete", () => markIndexing(false));
-  app.events?.on("vault:reset", () => markIndexing(false));
+  app.events?.on("vault:indexing-complete", () => {
+    indexing = false;
+    if (!settledForCurrentRun) {
+      settledForCurrentRun = true;
+      notifyIndexingSettled();
+    }
+  });
+  app.events?.on("vault:reset", () => {
+    indexing = false;
+    settledForCurrentRun = false;
+    notifyIndexingSettled();
+  });
 
   const leafById = (tabId: string): WorkspaceLeaf | null =>
     workspace.getLeafById(tabId);

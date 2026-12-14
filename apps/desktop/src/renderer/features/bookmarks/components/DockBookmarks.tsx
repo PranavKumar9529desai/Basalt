@@ -71,7 +71,11 @@ export function DockBookmarks({
         vaultPathRef.current = vaultPath;
         resetPresentation();
         setAllCollapsed(false);
-        pull();
+        if (vaultPath !== null) {
+          pull();
+        } else if (!cancelled) {
+          setItems([]);
+        }
       }),
     );
     return () => {

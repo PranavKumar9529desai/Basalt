@@ -98,7 +98,10 @@ export async function switchVaultOrchestrated(
     // its flush cancels the debounce so nothing trails into the old vault.
     // `forceHarvest` carries live view states (scroll, cursor, camera) into
     // the write even when layout geometry stayed clean.
-    if (runtime) await runtime.flush({ forceHarvest: true });
+    if (runtime) {
+      await runtime.flush({ forceHarvest: true });
+      runtime.app.resetIngressEpoch?.("vault-switch");
+    }
 
     store.setStatus("Loading vault cache…");
     const boot = await queries
@@ -114,6 +117,7 @@ export async function switchVaultOrchestrated(
 
     return true;
   } catch (err) {
+    takePendingBoot();
     console.error("[vaultSwitch] Failed to switch vault:", err);
     return false;
   } finally {

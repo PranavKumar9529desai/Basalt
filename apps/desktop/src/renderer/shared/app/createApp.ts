@@ -82,6 +82,9 @@ export function createApp(options: CreateAppOptions): App {
   const vault = new VaultClient(options.transport, events);
   store.add(() => vault.dispose());
 
+  const plugins = new PluginHostClient(options.transport, events);
+  store.add(() => plugins.dispose());
+
   let disposed = false;
 
   return {
@@ -104,7 +107,7 @@ export function createApp(options: CreateAppOptions): App {
       events,
       options.initialSettings,
     ),
-    plugins: new PluginHostClient(options.transport),
+    plugins,
     requestFocusCheck: () => ingress.requestFocusCheck(),
     resetIngressEpoch: (reason) => ingress.resetEpoch(reason),
     dispose: () => {

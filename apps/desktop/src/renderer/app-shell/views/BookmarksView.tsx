@@ -32,6 +32,7 @@ export function BookmarksView({ app }: BookmarksViewProps = {}) {
 
   return (
     <DockBookmarks
+      app={app}
       onOpenNote={openNote}
       onRevealFolder={revealFolder}
       onOpenSearch={handleOpenSearch}

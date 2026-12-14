@@ -83,8 +83,8 @@ describe("createApp", () => {
 
   it("constructs the full hub around the injected transport", () => {
     expect(app.transport).toBe(transport);
-    // One ingress focus listener plus the vault client's five session feeds.
-    expect(app.events.listenerCount()).toBe(6);
+    // One ingress focus listener, five vault client feeds, and one plugin host reset feed.
+    expect(app.events.listenerCount()).toBe(7);
     expect(app.workspace).toBeUndefined();
     expect(app.keymap).toBeUndefined();
     expect(app.vault).toBeDefined();

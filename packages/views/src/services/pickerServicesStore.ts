@@ -7,7 +7,7 @@ export function getPickerServices(): PickerServices | null {
   return current;
 }
 
-export function installPickerServices(services: PickerServices): void {
+export function installPickerServices(services: PickerServices | null): void {
   if (current === services) return;
   current = services;
   for (const listener of listeners) listener();

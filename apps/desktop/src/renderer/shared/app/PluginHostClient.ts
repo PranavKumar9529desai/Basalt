@@ -48,6 +48,8 @@ export class PluginHostClient {
   private readonly unsubscribeEvents: Array<() => void> = [];
   private readonly events: PluginHostEventsLike | undefined;
   private revisionValue = 0;
+  private resetEpoch = 0;
+  private disposed = false;
   private loading = false;
   private loadError: string | null = null;
 
@@ -66,6 +68,8 @@ export class PluginHostClient {
 
   /** Drop the `app.events` subscription and every snapshot listener. */
   dispose(): void {
+    this.disposed = true;
+    this.resetEpoch += 1;
     for (const off of this.unsubscribeEvents.splice(0)) off();
     this.listeners.clear();
   }
@@ -119,6 +123,7 @@ export class PluginHostClient {
       this.snapshot.ribbonItems.length > 0 ||
       this.snapshot.editorExtensions.length > 0 ||
       Object.keys(this.snapshot.statusBarItems).length > 0;
+    this.resetEpoch += 1;
     this.snapshot = emptyPluginRegistry();
     this.loading = false;
     this.loadError = null;
@@ -178,16 +183,24 @@ export class PluginHostClient {
 
   /** Pull the plugin list and cache it as the snapshot. */
   async loadPlugins(): Promise<PluginInfo[]> {
+    if (this.disposed) return this.snapshot.plugins;
+    const epoch = this.resetEpoch;
     this.loading = true;
     this.loadError = null;
     this.notify();
     try {
       const plugins: PluginInfo[] = await this.transport.query("list_plugins");
+      if (this.disposed || epoch !== this.resetEpoch) {
+        return this.snapshot.plugins;
+      }
       this.snapshot = withPlugins(this.snapshot, plugins);
       this.loading = false;
       this.notify();
       return this.snapshot.plugins;
     } catch (err) {
+      if (this.disposed || epoch !== this.resetEpoch) {
+        return this.snapshot.plugins;
+      }
       console.error("[plugins] list_plugins error:", err);
       this.loading = false;
       this.loadError = "Failed to load plugins.";
@@ -197,7 +210,7 @@ export class PluginHostClient {
   }
 
   list<T = PluginInfo[]>(): Promise<T> {
-    return this.transport.query<T>("list_plugins");
+    return this.transport.query<"list_plugins", T>("list_plugins");
   }
 
   listPlugins<T = PluginInfo[]>(): Promise<T> {
@@ -206,31 +219,44 @@ export class PluginHostClient {
 
   /** Pull the plugin list, cache it, and return it. */
   async setEnabled(id: string, enabled: boolean): Promise<PluginInfo[]> {
+    const epoch = this.resetEpoch;
     const plugins: PluginInfo[] = await this.transport.query(
       "set_plugin_enabled",
       { id, enabled },
     );
+    if (this.disposed || epoch !== this.resetEpoch) {
+      return this.snapshot.plugins;
+    }
     this.commit(withPlugins(this.snapshot, plugins));
     return plugins;
   }
 
   runCommand(commandId: string): Promise<void> {
-    return this.transport.query<void>("run_plugin_command", {
-      command_id: commandId,
-    });
+    return this.transport.query<"run_plugin_command", void>(
+      "run_plugin_command",
+      {
+        command_id: commandId,
+      },
+    );
   }
 
   dispatchEvent(event: string, payload: string): Promise<void> {
-    return this.transport.query<void>("dispatch_plugin_event", {
-      event,
-      payload,
-    });
+    return this.transport.query<"dispatch_plugin_event", void>(
+      "dispatch_plugin_event",
+      {
+        event,
+        payload,
+      },
+    );
   }
 
   promptResult(promptId: number, value: string | null): Promise<void> {
-    return this.transport.query<void>("plugin_ui_prompt_result", {
-      prompt_id: promptId,
-      value,
-    });
+    return this.transport.query<"plugin_ui_prompt_result", void>(
+      "plugin_ui_prompt_result",
+      {
+        prompt_id: promptId,
+        value,
+      },
+    );
   }
 }

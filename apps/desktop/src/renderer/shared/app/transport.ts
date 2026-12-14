@@ -15,6 +15,9 @@ export type QueryEndpointName = keyof QueryTable;
 export type BulkEndpointName = keyof BulkTable;
 export type HostEndpointName = keyof HostTable;
 
+/** Args tuple of one generated endpoint function. */
+type TableArgsTuple<F> = F extends (...args: infer P) => unknown ? P : never;
+
 /** Args tuple element of one generated endpoint function. */
 type TableArgs<F> = F extends (...args: infer P) => unknown ? P[0] : never;
 
@@ -31,30 +34,25 @@ export type VaultTreeArgs = NonNullable<
 >;
 
 /**
- * The seam every `App` client talks through. The first overload of each
- * method takes its endpoint name and argument/result shapes from the
- * generated platform tables, so a mistyped name fails typecheck. The
- * second overload serves the generic client facades, which pass a caller
- * result type through; its endpoint parameter is the same name union.
- * Production wiring wraps `@workspace/platform`; tests inject an
- * in-memory fake, so the whole hub runs with zero Electron runtime.
+ * The seam every `App` client talks through. Endpoint names and argument
+ * tuples come from the generated platform tables, so mistyped names or
+ * invalid payload shapes fail typecheck. Production wiring wraps
+ * `@workspace/platform`; tests inject an in-memory fake, so the whole hub
+ * runs with zero Electron runtime.
  */
 export interface CoreTransport {
-  query<E extends QueryEndpointName>(
+  query<E extends QueryEndpointName, T = TableResult<QueryTable[E]>>(
     endpoint: E,
-    args?: TableArgs<QueryTable[E]>,
-  ): Promise<TableResult<QueryTable[E]>>;
-  query<T>(endpoint: QueryEndpointName, args?: Record<string, unknown>): Promise<T>;
-  bulk<E extends BulkEndpointName>(
+    ...args: TableArgsTuple<QueryTable[E]>
+  ): Promise<T>;
+  bulk<E extends BulkEndpointName, T = TableResult<BulkTable[E]>>(
     endpoint: E,
-    args?: TableArgs<BulkTable[E]>,
-  ): Promise<TableResult<BulkTable[E]>>;
-  bulk<T>(endpoint: BulkEndpointName, args?: Record<string, unknown>): Promise<T>;
-  host<E extends HostEndpointName>(
+    ...args: TableArgsTuple<BulkTable[E]>
+  ): Promise<T>;
+  host<E extends HostEndpointName, T = TableResult<HostTable[E]>>(
     endpoint: E,
-    args?: TableArgs<HostTable[E]>,
-  ): Promise<TableResult<HostTable[E]>>;
-  host<T>(endpoint: HostEndpointName, args?: Record<string, unknown>): Promise<T>;
+    ...args: TableArgsTuple<HostTable[E]>
+  ): Promise<T>;
   listen<T = unknown>(
     topic: string,
     handler: (payload: T) => void,

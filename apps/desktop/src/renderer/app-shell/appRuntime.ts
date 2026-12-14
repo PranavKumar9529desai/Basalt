@@ -39,7 +39,6 @@ import {
   getViewServices,
   installPickerServices,
   installViewServices,
-  type PickerServices,
   type ViewServices,
 } from "@workspace/views";
 // oxlint-disable basalt/no-deep-feature-imports -- persistence internals stay out of the narrow workspace barrel; the persistence barrel is the permanent public seam here
@@ -311,10 +310,10 @@ export function createAppRuntime(
   installPickerServices(viewServices.pickerServices);
   disposables.add(() => {
     if (getViewServices() === viewServices.services) {
-      installViewServices(null as unknown as ViewServices);
+      installViewServices(null);
     }
     if (getPickerServices() === viewServices.pickerServices) {
-      installPickerServices(null as unknown as PickerServices);
+      installPickerServices(null);
     }
   });
 
@@ -395,7 +394,7 @@ export function createAppRuntime(
   let disposed = false;
   let stopEditorContextSync: (() => void) | null = null;
   const flushOnPageExit = () => {
-    void persistence.flush();
+    void persistence.flush({ forceHarvest: true });
   };
 
   const runtime: AppRuntime = {

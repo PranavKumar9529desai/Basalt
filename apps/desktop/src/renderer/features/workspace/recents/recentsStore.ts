@@ -69,9 +69,9 @@ export const useRecentsStore = create<RecentFilesState>()(
         return { paths };
       }),
     pushRecent: (path) =>
-      set((s) => ({
-        paths: pushRecentPath(s.paths, path),
-      })),
+      set((s) =>
+        s.paths[0] === path ? s : { paths: pushRecentPath(s.paths, path) },
+      ),
     removeRecent: (path) =>
       set((s) => {
         if (!s.paths.includes(path)) return s;

@@ -192,12 +192,14 @@ export const useVaultTreeStore = create<VaultTreeState>()(
     });
   },
 
-  resetTree: () =>
+  resetTree: () => {
+    treeRefreshScheduler.cancel();
     set({
       treeNodes: [],
       treeIndex: VaultTreeIndex.empty(),
       visibleNodes: [],
       openFolders: new Set(),
-    }),
+    });
+  },
   })),
 );

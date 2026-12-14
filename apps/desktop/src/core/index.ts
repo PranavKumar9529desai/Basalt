@@ -16,14 +16,13 @@ import {
   answerRequest,
   decodeFrame,
   encodeError,
-  resolveCoreBinary,
   type CoreBulkSurface,
   type Frame,
 } from "@workspace/platform/wire";
 import { loadAddon } from "./addon";
 
 interface ParentMessage {
-  type: "core-port" | "rpc" | "rpc-binary" | "trim" | "stats" | "set-stats";
+  type: "core-port" | "rpc" | "trim" | "stats" | "set-stats";
   id?: number;
   command?: string;
   payload?: unknown;
@@ -109,29 +108,6 @@ parentPort.on("message", (event) => {
         .catch((error: unknown) =>
           reply({ type: "rpc-result", id, ok: false, error: String(error) }),
         );
-      return;
-    }
-    case "rpc-binary": {
-      const id = data.id;
-      const command = data.command ?? "";
-      const payload = (data.payload ?? {}) as Record<string, unknown>;
-      void (async () => {
-        try {
-          const { bytes } = await resolveCoreBinary(
-            command,
-            payload,
-            coreSurface,
-          );
-          reply({ type: "rpc-binary-result", id, ok: true, result: bytes });
-        } catch (error) {
-          reply({
-            type: "rpc-binary-result",
-            id,
-            ok: false,
-            error: String(error),
-          });
-        }
-      })();
       return;
     }
     case "trim":

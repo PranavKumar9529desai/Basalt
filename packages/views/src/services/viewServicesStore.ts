@@ -13,7 +13,7 @@ export function getViewServices(): ViewServices | null {
  * rendering, before any dock or pane body mounts. Re-installing the same
  * object is a no-op.
  */
-export function installViewServices(services: ViewServices): void {
+export function installViewServices(services: ViewServices | null): void {
   if (current === services) return;
   current = services;
   for (const listener of listeners) listener();

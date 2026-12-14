@@ -165,8 +165,7 @@ export class CoreHost {
         return;
       }
       case "stats-result":
-      case "rpc-result":
-      case "rpc-binary-result": {
+      case "rpc-result": {
         const id = data.id as number | undefined;
         if (id === undefined) return;
         const entry = this.pending.get(id);
@@ -258,7 +257,7 @@ export class CoreHost {
   private async postCommand(
     command: string,
     payload: unknown,
-    messageType: "rpc" | "rpc-binary",
+    messageType: "rpc",
   ): Promise<unknown> {
     const child = this.child;
     if (!child) throw new Error("[CoreHost] core process unavailable");
@@ -273,12 +272,6 @@ export class CoreHost {
     await this.whenReady();
     await this.awaitRecovery();
     return this.callInternal<T>(command, payload);
-  }
-
-  async callBinary(command: string, payload: unknown = {}): Promise<Buffer> {
-    await this.whenReady();
-    await this.awaitRecovery();
-    return (await this.postCommand(command, payload, "rpc-binary")) as Buffer;
   }
 
   trim(): void {

@@ -1,7 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createApp, type App } from "./index";
+import { createApp, type App, type CoreTransport } from "./index";
 import { MetadataClient } from "./MetadataClient";
 import { createFakeTransport, type FakeTransport } from "./testing";
+
+// Compile-time contract checks for CoreTransport (enforced by tsc --noEmit).
+function _assertCoreTransportContract(t: CoreTransport): void {
+  // @ts-expect-error unknown query endpoint
+  void t.query("not_a_real_endpoint");
+  // @ts-expect-error create_note requires { name, parent }, not { path }
+  void t.query("create_note", { path: "bad.md" });
+  // @ts-expect-error set_setting requires { key, value }
+  void t.query("set_setting", { wrong: 123 });
+  // @ts-expect-error get_vault_tree expects a valid sort order string
+  void t.bulk("get_vault_tree", { sortOrder: 123 });
+  // @ts-expect-error host_trash_paths requires { paths }
+  void t.host("host_trash_paths", { wrong: true });
+}
+void _assertCoreTransportContract;
 
 describe("App clients", () => {
   let transport: FakeTransport;

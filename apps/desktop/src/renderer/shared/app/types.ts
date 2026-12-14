@@ -70,6 +70,8 @@ export interface AppEventMap {
   "vault:revalidated": VaultRevalidatedPayload;
   "theme:bundle-updated": ThemeBundlePayload;
   "settings:changed": SettingsChangedPayload;
+  "plugins:changed": { revision: number };
+  "bookmarks:changed": void;
   "app:focus": void;
 }
 

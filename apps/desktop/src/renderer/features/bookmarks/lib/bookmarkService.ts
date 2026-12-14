@@ -177,6 +177,7 @@ async function runMutation(
     await saveBookmarksToBackend(next);
   } catch (err) {
     console.error("[bookmarks] failed to save bookmarks:", err);
+    if (isStale(atEpoch, vaultPath)) return getBookmarksSnapshot();
     publish(items);
     return items;
   }
