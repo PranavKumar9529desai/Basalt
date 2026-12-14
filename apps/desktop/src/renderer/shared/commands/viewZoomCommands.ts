@@ -3,36 +3,29 @@ import {
   type CommandDeclaration,
 } from "@workspace/commands";
 import {
-  getSetting,
-  setSetting,
+  EDITOR_FONT_SIZE_BOUNDS,
+  resetBoundedSetting,
   showZoomIndicator,
+  stepBoundedSetting,
+  ZOOM_BOUNDS,
 } from "../../features/settings";
 
-export const ZOOM_MIN = 50;
-export const ZOOM_MAX = 200;
-export const ZOOM_DEFAULT = 100;
-export const ZOOM_KEYBOARD_STEP = 10;
-
-function clampZoom(value: number): number {
-  return Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Math.round(value)));
-}
-
 export function stepAppZoom(delta: number): number {
-  const current = getSetting("zoomLevel");
-  const next = clampZoom(current + delta);
-  if (next !== current) {
-    setSetting("zoomLevel", next);
-  }
+  const next = stepBoundedSetting("zoomLevel", delta, ZOOM_BOUNDS);
   showZoomIndicator(`${next}%`);
   return next;
 }
 
 export function resetAppZoom(): number {
-  if (getSetting("zoomLevel") !== ZOOM_DEFAULT) {
-    setSetting("zoomLevel", ZOOM_DEFAULT);
-  }
-  showZoomIndicator(`${ZOOM_DEFAULT}%`);
-  return ZOOM_DEFAULT;
+  const next = resetBoundedSetting("zoomLevel", ZOOM_BOUNDS);
+  showZoomIndicator(`${next}%`);
+  return next;
+}
+
+export function resetEditorFontSize(): number {
+  const next = resetBoundedSetting("editorFontSize", EDITOR_FONT_SIZE_BOUNDS);
+  showZoomIndicator(`${next}px`);
+  return next;
 }
 
 export function viewZoomCommandDeclarations(): CommandDeclaration[] {
@@ -41,23 +34,32 @@ export function viewZoomCommandDeclarations(): CommandDeclaration[] {
       available: () => true,
       defaultKeybinding: "CmdOrCtrl++",
       repeatable: true,
+      bypassIsolation: true,
       action: () => {
-        stepAppZoom(ZOOM_KEYBOARD_STEP);
+        stepAppZoom(ZOOM_BOUNDS.keyboardStep);
       },
     }),
     commandDeclaration("view:zoom-out", {
       available: () => true,
       defaultKeybinding: "CmdOrCtrl+-",
       repeatable: true,
+      bypassIsolation: true,
       action: () => {
-        stepAppZoom(-ZOOM_KEYBOARD_STEP);
+        stepAppZoom(-ZOOM_BOUNDS.keyboardStep);
       },
     }),
     commandDeclaration("view:zoom-reset", {
       available: () => true,
       defaultKeybinding: "CmdOrCtrl+0",
+      bypassIsolation: true,
       action: () => {
         resetAppZoom();
+      },
+    }),
+    commandDeclaration("view:reset-editor-font", {
+      available: () => true,
+      action: () => {
+        resetEditorFontSize();
       },
     }),
   ];

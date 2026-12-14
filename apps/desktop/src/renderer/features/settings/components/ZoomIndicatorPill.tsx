@@ -1,12 +1,11 @@
-import { useZoomIndicatorStore } from "../lib/zoomIndicatorStore";
+import { useSettingsModalStore } from "../store";
 
 /**
  * Transient HUD pill shown at the bottom-center of the viewport whenever
  * app zoom (`Ctrl++`/`-`/`0`) or editor font size (`Ctrl+Wheel`) changes.
  */
 export function ZoomIndicatorPill() {
-  const label = useZoomIndicatorStore((s) => s.label);
-  const visible = useZoomIndicatorStore((s) => s.visible);
+  const { label, visible } = useSettingsModalStore((s) => s.zoomIndicator);
 
   if (!visible || !label) return null;
 

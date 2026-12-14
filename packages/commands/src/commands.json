@@ -1402,5 +1402,11 @@
     "name": "Reset zoom",
     "category": "View",
     "icon": "rotate-ccw"
+  },
+  {
+    "id": "view:reset-editor-font",
+    "name": "Reset editor font size",
+    "category": "View",
+    "icon": "rotate-ccw"
   }
 ]

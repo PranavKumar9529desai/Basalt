@@ -11,9 +11,9 @@ import {
 import { usePluginsStore } from "../features/plugins/store";
 import { useEditorStatusStore } from "../features/editor";
 import {
-  setSetting,
-  showZoomIndicator,
+  EDITOR_FONT_SIZE_BOUNDS,
   useSetting,
+  ZOOM_BOUNDS,
 } from "../features/settings";
 import { useActiveNote } from "../shared/hooks/useActiveNote";
 import type { App } from "../shared/app";
@@ -105,7 +105,7 @@ export function StatusBar({ app }: StatusBarProps = {}) {
     >
       <div className="flex items-center gap-3">
         <span className="opacity-70">{indexingLabel}</span>
-        {zoomLevel !== 100 && (
+        {zoomLevel !== ZOOM_BOUNDS.default && (
           <Tooltip>
             <TooltipTrigger
               render={
@@ -126,7 +126,7 @@ export function StatusBar({ app }: StatusBarProps = {}) {
             <TooltipContent>Reset app zoom (Ctrl+0)</TooltipContent>
           </Tooltip>
         )}
-        {editorFontSize !== 16 && (
+        {editorFontSize !== EDITOR_FONT_SIZE_BOUNDS.default && (
           <Tooltip>
             <TooltipTrigger
               render={
@@ -136,8 +136,7 @@ export function StatusBar({ app }: StatusBarProps = {}) {
                   size="xs"
                   data-testid="status-editor-font-pill"
                   onClick={() => {
-                    setSetting("editorFontSize", 16);
-                    showZoomIndicator("16px");
+                    commandService.execute("view:reset-editor-font");
                   }}
                   className="h-5 px-1.5 py-0 sat-type-compact font-medium text-[var(--sat-text-primary)] hover:bg-[var(--sat-surface-3)]"
                 >

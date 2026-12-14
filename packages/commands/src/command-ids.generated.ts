@@ -241,6 +241,7 @@ export const COMMAND_IDS = [
   "view:zoom-in",
   "view:zoom-out",
   "view:zoom-reset",
+  "view:reset-editor-font",
 ] as const;
 
 export type CommandId = (typeof COMMAND_IDS)[number];

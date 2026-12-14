@@ -12,12 +12,14 @@ export { ZoomIndicatorPill } from "./components/ZoomIndicatorPill";
 export { applyThemeBundle } from "./lib/theme-bundle";
 export { applyContrastLevel } from "./lib/contrast-level";
 export { CommunityPluginContext } from "./lib/communityPluginContext";
-export { useSettingsModalStore } from "./store";
+export { useSettingsModalStore, showZoomIndicator } from "./store";
 export { useLiveThemePreviewStore } from "./lib/useLiveThemePreview";
 export {
-  showZoomIndicator,
-  useZoomIndicatorStore,
-} from "./lib/zoomIndicatorStore";
+  ZOOM_BOUNDS,
+  EDITOR_FONT_SIZE_BOUNDS,
+  stepBoundedSetting,
+  resetBoundedSetting,
+} from "./lib/settings-data";
 export {
   getSetting,
   useSettingsStore,

@@ -1,6 +1,10 @@
 import type { ThemeId } from "@workspace/theme/manifest";
 import { themes } from "@workspace/theme/manifest";
-import { useSettingsStore } from "../settings-data";
+import {
+  EDITOR_FONT_SIZE_BOUNDS,
+  useSettingsStore,
+  ZOOM_BOUNDS,
+} from "../settings-data";
 import { useLiveThemePreviewStore } from "../useLiveThemePreview";
 import type { SettingItemSpec, SettingOption } from "../../types";
 
@@ -139,9 +143,9 @@ export const APPEARANCE_SPECS: SettingItemSpec[] = [
     name: "Editor font size",
     description: "Font size in px for the note editor (also Ctrl+Wheel).",
     type: "slider",
-    min: 10,
-    max: 36,
-    step: 1,
+    min: EDITOR_FONT_SIZE_BOUNDS.min,
+    max: EDITOR_FONT_SIZE_BOUNDS.max,
+    step: EDITOR_FONT_SIZE_BOUNDS.step,
     keywords: ["editor", "font", "size", "zoom"],
   },
   {
@@ -168,9 +172,9 @@ export const APPEARANCE_SPECS: SettingItemSpec[] = [
     name: "Zoom level",
     description: "Adjust the scale of the entire interface.",
     type: "slider",
-    min: 50,
-    max: 200,
-    step: 5,
+    min: ZOOM_BOUNDS.min,
+    max: ZOOM_BOUNDS.max,
+    step: ZOOM_BOUNDS.sliderStep,
     keywords: ["zoom", "scale", "size"],
   },
 ];

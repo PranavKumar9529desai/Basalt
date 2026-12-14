@@ -7,6 +7,8 @@ export interface Keybinding {
   action?: string;
   /** Optional: when clause. If omitted, always active. */
   when?: string;
+  /** Optional: when true, resolves even when an isolated modal scope is active. */
+  bypassIsolation?: boolean;
 }
 
 export interface Hotkey {

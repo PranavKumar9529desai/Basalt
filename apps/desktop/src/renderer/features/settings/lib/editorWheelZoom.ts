@@ -1,20 +1,15 @@
-import { getSetting, setSetting } from "./settings-data";
-import { showZoomIndicator } from "./zoomIndicatorStore";
+import { EDITOR_FONT_SIZE_BOUNDS, stepBoundedSetting } from "./settings-data";
+import { showZoomIndicator } from "../store";
 
-export const EDITOR_FONT_SIZE_MIN = 10;
-export const EDITOR_FONT_SIZE_MAX = 36;
 const WHEEL_DELTA_THRESHOLD = 40;
 const ACCUMULATOR_RESET_MS = 250;
 
 export function stepEditorFontSize(delta: number): number {
-  const current = getSetting("editorFontSize");
-  const next = Math.max(
-    EDITOR_FONT_SIZE_MIN,
-    Math.min(EDITOR_FONT_SIZE_MAX, Math.round(current + delta)),
+  const next = stepBoundedSetting(
+    "editorFontSize",
+    delta,
+    EDITOR_FONT_SIZE_BOUNDS,
   );
-  if (next !== current) {
-    setSetting("editorFontSize", next);
-  }
   showZoomIndicator(`${next}px`);
   return next;
 }

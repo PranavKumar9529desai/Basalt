@@ -42,7 +42,8 @@ _Explicitly out of scope / preserved_:
   - `view:zoom-in` — `"Zoom in"`, default hotkey `CmdOrCtrl++`, increments `zoomLevel` by `10` (clamped to `200`).
   - `view:zoom-out` — `"Zoom out"`, default hotkey `CmdOrCtrl+-`, decrements `zoomLevel` by `10` (clamped to `50`).
   - `view:zoom-reset` — `"Reset zoom"`, default hotkey `CmdOrCtrl+0`, sets `zoomLevel` to `100`.
-- **Input focus behavior**: All three commands must execute everywhere in the app—including when focus is inside `<input>`, `<textarea>`, Settings modals, or the CodeMirror editor (not suppressed by `isInputFocused()`).
+  - `view:reset-editor-font` — `"Reset editor font size"`, resets `editorFontSize` to `16`.
+- **Input & modal focus behavior**: All three shortcut commands mark `bypassIsolation: true` so they execute everywhere in the app—including when focus is inside `<input>`, `<textarea>`, isolated Settings modals, or the CodeMirror editor.
 
 ### 2.4 Editor `Ctrl + MouseWheel` Font Zoom
 - **Scope**: Active only on `wheel` events inside `.cm-editor` (ignored over sidebars, tabs, modals, or other chrome).
@@ -51,11 +52,12 @@ _Explicitly out of scope / preserved_:
   - Register as a non-passive `wheel` listener (`{ passive: false }`) so `event.preventDefault()` prevents document scrolling when zooming.
   - Accumulate `event.deltaY` with a step threshold so both notched mouse wheels and high-resolution trackpads step `editorFontSize` smoothly by `1px` within `[10, 36]` and persist to settings.
 
-### 2.5 Transient Zoom Indicator
-- Show a brief, auto-fading floating pill/toast whenever zoom changes via keyboard shortcut or `Ctrl + MouseWheel`:
+### 2.5 Zoom Indicators (Transient HUD + Persistent Status Bar Pills)
+- **Transient HUD pill** ([`Overlays.tsx`](../apps/desktop/src/renderer/app-shell/Overlays.tsx)): Show a brief, auto-fading floating pill whenever zoom changes via keyboard shortcut, status-bar reset, or `Ctrl + MouseWheel`:
   - App zoom: displays percentage (e.g., `120%`).
   - Editor font zoom: displays pixel size (e.g., `18px`).
-- Auto-dismisses after a short timeout (~1.2–1.5s) and resets its timer on consecutive zoom steps.
+  - Auto-dismisses after `1200ms` and resets its timer on consecutive zoom steps.
+- **Persistent status-bar pills** ([`StatusBar.tsx`](../apps/desktop/src/renderer/app-shell/StatusBar.tsx)): When `zoomLevel !== 100` or `editorFontSize !== 16`, show clickable reset pills in the status bar (`view:zoom-reset` / `view:reset-editor-font`).
 - Follows Basalt frontend rules: `--sat-*` tokens only, `sat-type-*` typography, `@workspace/ui` primitives, no raw `<button>` or ad-hoc pixel sizes.
 
 ---

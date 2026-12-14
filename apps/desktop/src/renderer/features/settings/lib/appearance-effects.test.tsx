@@ -4,7 +4,7 @@ import { ZoomIndicatorPill } from "../components/ZoomIndicatorPill";
 import { AppearanceEffects } from "./appearance-effects";
 import { attachEditorWheelZoom } from "./editorWheelZoom";
 import { useSettingsStore } from "./settings-data";
-import { resetZoomIndicatorForTest, showZoomIndicator } from "./zoomIndicatorStore";
+import { resetZoomIndicatorForTest, showZoomIndicator } from "../store";
 
 const FONT_KEYS = [
   "--sat-font-sans",

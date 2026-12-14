@@ -401,3 +401,52 @@ export function resetSettings(keys: string[]) {
   }
   mergeSettings(defaults);
 }
+
+export interface BoundedNumericSettingSpec {
+  readonly min: number;
+  readonly max: number;
+  readonly default: number;
+}
+
+export const ZOOM_BOUNDS = {
+  min: 50,
+  max: 200,
+  default: 100,
+  sliderStep: 5,
+  keyboardStep: 10,
+} as const;
+
+export const EDITOR_FONT_SIZE_BOUNDS = {
+  min: 10,
+  max: 36,
+  default: 16,
+  step: 1,
+} as const;
+
+/** Step and clamp a numeric setting (`zoomLevel` or `editorFontSize`). */
+export function stepBoundedSetting(
+  key: "zoomLevel" | "editorFontSize",
+  delta: number,
+  bounds: BoundedNumericSettingSpec,
+): number {
+  const current = getSetting(key);
+  const next = Math.max(
+    bounds.min,
+    Math.min(bounds.max, Math.round(current + delta)),
+  );
+  if (next !== current) {
+    setSetting(key, next);
+  }
+  return next;
+}
+
+/** Reset a bounded numeric setting to its default if changed. */
+export function resetBoundedSetting(
+  key: "zoomLevel" | "editorFontSize",
+  bounds: BoundedNumericSettingSpec,
+): number {
+  if (getSetting(key) !== bounds.default) {
+    setSetting(key, bounds.default);
+  }
+  return bounds.default;
+}
