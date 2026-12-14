@@ -308,6 +308,10 @@
   --sat-focus-width: 1px;
   --sat-font-prose: var(--sat-font-sans);
   --sat-gutter-width: 24px;
+  --sat-tab-curve: 10px;
+  --sat-tab-width: 200px;
+  --sat-tab-max-width: 320px;
+  --sat-tab-stacked-pane-width: 700px;
   --sat-tab-stacked-header-width: 40px;
   --sat-tab-stacked-shadow: -8px 0 8px 0 rgba(0, 0, 0, 0.05);
   --sat-highlight-bg: color-mix(

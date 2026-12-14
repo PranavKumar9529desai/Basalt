@@ -179,6 +179,10 @@
     "width": "24px"
   },
   "tab": {
+    "curve": "10px",
+    "width": "200px",
+    "maxWidth": "320px",
+    "stackedPaneWidth": "700px",
     "stackedHeaderWidth": "40px",
     "stackedShadow": "-8px 0 8px 0 rgba(0, 0, 0, 0.05)"
   },
