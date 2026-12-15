@@ -171,6 +171,22 @@ describe("editorControllerRegistry", () => {
     expect(a.markPathDirty).not.toHaveBeenCalled();
     expect(b.markPathDirty).toHaveBeenCalledWith("note.md");
   });
+  it("notifyStatus broadcasts a message to every controller's status line", () => {
+    const a = { io: { setStatus: vi.fn() } } as unknown as EditorController;
+    const b = { io: { setStatus: vi.fn() } } as unknown as EditorController;
+
+    editorControllerRegistry.register("pane-a", a);
+    editorControllerRegistry.register("pane-b", b);
+
+    editorControllerRegistry.notifyStatus("Could not quit");
+    expect(a.io.setStatus).toHaveBeenCalledWith("Could not quit");
+    expect(b.io.setStatus).toHaveBeenCalledWith("Could not quit");
+
+    editorControllerRegistry.notifyStatus(null);
+    expect(a.io.setStatus).toHaveBeenCalledWith(null);
+    expect(b.io.setStatus).toHaveBeenCalledWith(null);
+  });
+
   it("flushPathIfDirty flushes when path is dirty in any controller", async () => {
     const executeSave = vi.fn().mockResolvedValue(undefined);
     const a = {

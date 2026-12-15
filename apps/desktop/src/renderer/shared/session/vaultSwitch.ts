@@ -31,8 +31,13 @@ export interface VaultSwitchState {
   isSwitching: boolean;
   targetVaultPath: string | null;
   statusMessage: string;
+  /** Retained failure (ADR-0140/19): survives `finishSwitch`, cleared by
+   * the next attempt, a successful switch, or `dismissError`. */
+  errorMessage: string | null;
   startSwitch: (path: string) => void;
   setStatus: (message: string) => void;
+  setError: (message: string | null) => void;
+  dismissError: () => void;
   finishSwitch: () => void;
 }
 
@@ -40,13 +45,17 @@ export const useVaultSwitchStore = create<VaultSwitchState>()((set) => ({
   isSwitching: false,
   targetVaultPath: null,
   statusMessage: "",
+  errorMessage: null,
   startSwitch: (path: string) =>
     set({
       isSwitching: true,
       targetVaultPath: path,
       statusMessage: "Saving workspace…",
+      errorMessage: null,
     }),
   setStatus: (statusMessage: string) => set({ statusMessage }),
+  setError: (errorMessage: string | null) => set({ errorMessage }),
+  dismissError: () => set({ errorMessage: null }),
   finishSwitch: () =>
     set({ isSwitching: false, targetVaultPath: null, statusMessage: "" }),
 }));
@@ -128,10 +137,20 @@ export async function switchVaultOrchestrated(
     store.setStatus("Hydrating workspace…");
     await invalidateFn();
 
+    useVaultSwitchStore.getState().setError(null);
+    getEditorControllerRegistry()?.notifyStatus?.(null);
     return true;
   } catch (err) {
     takePendingBoot();
     console.error("[vaultSwitch] Failed to switch vault:", err);
+    const failure = `Vault switch failed: ${
+      err instanceof Error ? err.message : String(err)
+    }`;
+    // Retain + show the failure (ADR-0140/19): the error survives
+    // `finishSwitch` below and reaches the editor status line, instead of
+    // vanishing with the overlay while the switch failed silently.
+    useVaultSwitchStore.getState().setError(failure);
+    getEditorControllerRegistry()?.notifyStatus?.(failure);
     return false;
   } finally {
     store.finishSwitch();

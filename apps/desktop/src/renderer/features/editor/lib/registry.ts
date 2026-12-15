@@ -321,6 +321,14 @@ export class EditorControllerRegistry {
     });
   }
 
+  /** Show a message on every pane's editor status line (the surface save
+   * errors already use), so quit/vault-switch failures reach the user. */
+  notifyStatus(message: string | null): void {
+    this.controllers.forEach((controller) => {
+      controller.io?.setStatus?.(message);
+    });
+  }
+
   clear(): void {
     for (const timer of this.saveTimers.values()) clearTimeout(timer);
     this.saveTimers.clear();

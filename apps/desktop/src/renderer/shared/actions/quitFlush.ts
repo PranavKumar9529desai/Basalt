@@ -18,6 +18,12 @@ type FlushOutcome =
   | { kind: "timeout" }
   | { kind: "done"; stillDirty: string[]; snapshotFailed: boolean };
 
+/** Surface a blocked quit on the editor status line (ADR-0140/19: the
+ * failure is shown there, not only logged) while the window stays open. */
+function surfaceQuitFailure(message: string): void {
+  getEditorControllerRegistry()?.notifyStatus?.(message);
+}
+
 /**
  * Persist everything the webview owns, then let Rust close the window.
  *
@@ -65,6 +71,9 @@ export async function flushBeforeQuit(): Promise<void> {
     // The close request was intercepted, so leaving the window open is safe:
     // the user can retry instead of losing edits the write did not reach disk.
     console.error("[quit] keeping the window open:", error);
+    surfaceQuitFailure(
+      "Could not quit: saving failed. The window stays open — please try again.",
+    );
     return;
   } finally {
     // The race is settled either way; clear the pending timeout so it
@@ -76,6 +85,9 @@ export async function flushBeforeQuit(): Promise<void> {
     console.error(
       "[quit] flush timed out after 1500ms; keeping the window open",
     );
+    surfaceQuitFailure(
+      "Could not quit: saving timed out. The window stays open — please try again.",
+    );
     return;
   }
 
@@ -84,12 +96,18 @@ export async function flushBeforeQuit(): Promise<void> {
       "[quit] documents still dirty after flush; keeping the window open:",
       outcome.stillDirty.join(", "),
     );
+    surfaceQuitFailure(
+      `Could not quit: unsaved changes in ${outcome.stillDirty.join(", ")}. The window stays open.`,
+    );
     return;
   }
 
   if (outcome.snapshotFailed) {
     console.error(
       "[quit] workspace snapshot was not persisted; keeping the window open",
+    );
+    surfaceQuitFailure(
+      "Could not quit: the workspace layout could not be saved. The window stays open.",
     );
     return;
   }
@@ -98,5 +116,6 @@ export async function flushBeforeQuit(): Promise<void> {
     expectSuccess(await hostCommands.flush_and_close());
   } catch (error) {
     console.error("[quit] failed to close the window:", error);
+    surfaceQuitFailure("Could not close the window. Please try again.");
   }
 }

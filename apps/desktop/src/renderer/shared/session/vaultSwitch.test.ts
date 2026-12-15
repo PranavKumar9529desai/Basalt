@@ -72,6 +72,7 @@ describe("switchVaultOrchestrated", () => {
       isSwitching: false,
       targetVaultPath: null,
       statusMessage: "",
+      errorMessage: null,
     });
   });
 
@@ -133,13 +134,52 @@ describe("switchVaultOrchestrated", () => {
     vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue([]);
     flushMock.mockResolvedValue("clean");
     vi.mocked(hostCall).mockRejectedValue(new Error("directory not found"));
+    const setStatus = vi.fn();
+    editorControllerRegistry.register("pane-status", {
+      io: { setStatus },
+    } as never);
 
-    const invalidate = vi.fn();
-    const ok = await switchVaultOrchestrated("/bad/vault", invalidate);
+    try {
+      const invalidate = vi.fn();
+      const ok = await switchVaultOrchestrated("/bad/vault", invalidate);
 
-    expect(ok).toBe(false);
-    expect(invalidate).not.toHaveBeenCalled();
-    expect(useVaultSwitchStore.getState().isSwitching).toBe(false);
+      expect(ok).toBe(false);
+      expect(invalidate).not.toHaveBeenCalled();
+      expect(useVaultSwitchStore.getState().isSwitching).toBe(false);
+      // The failure is retained after the curtain drops and shown on the
+      // editor status line — it does not vanish with `finishSwitch`.
+      expect(useVaultSwitchStore.getState().errorMessage).toContain(
+        "directory not found",
+      );
+      expect(setStatus).toHaveBeenCalledWith(
+        expect.stringContaining("directory not found"),
+      );
+    } finally {
+      editorControllerRegistry.unregister("pane-status");
+    }
+  });
+
+  it("clears a retained switch error on dismiss and on the next successful switch", async () => {
+    vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue([]);
+    flushMock.mockResolvedValue("clean");
+    vi.mocked(hostCall).mockRejectedValue(new Error("directory not found"));
+
+    expect(await switchVaultOrchestrated("/bad/vault", vi.fn())).toBe(false);
+    expect(useVaultSwitchStore.getState().errorMessage).toContain(
+      "directory not found",
+    );
+
+    useVaultSwitchStore.getState().dismissError();
+    expect(useVaultSwitchStore.getState().errorMessage).toBeNull();
+
+    expect(await switchVaultOrchestrated("/bad/vault", vi.fn())).toBe(false);
+    expect(useVaultSwitchStore.getState().errorMessage).not.toBeNull();
+
+    vi.mocked(hostCall).mockResolvedValue({ vault_path: "/new/vault" } as never);
+    expect(await switchVaultOrchestrated("/new/vault", async () => {})).toBe(
+      true,
+    );
+    expect(useVaultSwitchStore.getState().errorMessage).toBeNull();
   });
 
   it("never swaps the session when the pre-drain flush fails", async () => {

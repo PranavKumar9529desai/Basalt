@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   flushAllDirty: vi.fn(),
   flushWorkingCopies: vi.fn(),
   flushRuntime: vi.fn(),
+  notifyStatus: vi.fn(),
 }));
 
 vi.mock("@workspace/platform", async (importOriginal) => ({
@@ -18,6 +19,7 @@ vi.mock("../../features/editor", async (importOriginal) => {
     ...actual,
     getEditorControllerRegistry: () => ({
       flushAllDirty: mocks.flushAllDirty,
+      notifyStatus: mocks.notifyStatus,
     }),
   };
 });
@@ -37,6 +39,7 @@ describe("flushBeforeQuit", () => {
     mocks.flushAllDirty.mockReset().mockResolvedValue([]);
     mocks.flushWorkingCopies.mockReset().mockResolvedValue([]);
     mocks.flushRuntime.mockReset().mockResolvedValue("clean");
+    mocks.notifyStatus.mockReset();
     resetTestWorkspace();
     setAppRuntime({
       app: {
@@ -62,6 +65,7 @@ describe("flushBeforeQuit", () => {
       mocks.flushAndClose.mock.invocationCallOrder[0],
     );
     expect(mocks.flushAndClose).toHaveBeenCalledWith();
+    expect(mocks.notifyStatus).not.toHaveBeenCalled();
   });
 
   it("keeps the window open when a document flush throws", async () => {
@@ -80,6 +84,9 @@ describe("flushBeforeQuit", () => {
     await flushBeforeQuit();
 
     expect(mocks.flushAndClose).not.toHaveBeenCalled();
+    expect(mocks.notifyStatus).toHaveBeenCalledWith(
+      expect.stringContaining("unsaved changes in notes/a.md"),
+    );
   });
 
   it("keeps the window open when working copies report still-dirty paths", async () => {
@@ -101,6 +108,9 @@ describe("flushBeforeQuit", () => {
       await quitting;
 
       expect(mocks.flushAndClose).not.toHaveBeenCalled();
+      expect(mocks.notifyStatus).toHaveBeenCalledWith(
+        expect.stringContaining("timed out"),
+      );
     } finally {
       vi.useRealTimers();
     }

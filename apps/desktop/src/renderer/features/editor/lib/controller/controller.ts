@@ -354,7 +354,7 @@ export class EditorController {
           this.docRev.set(docKey, (this.docRev.get(docKey) ?? 0) + 1);
         }
         const wasDirty = docKey ? this.dirtyDocs.has(docKey) : false;
-        const backToSaved = docKey ? this.reconcileDirtyWithSaved(docKey, state.doc.toString()) : false;
+        const backToSaved = docKey && wasDirty ? this.reconcileDirtyWithSaved(docKey, state.doc) : false;
         if (!wasDirty && !backToSaved) {
           if (docKey) this.dirtyDocs.add(docKey);
           this.services.markTabDirty(tabId, true);
@@ -877,8 +877,8 @@ export class EditorController {
 
   // Undo/edit reconciliation (ADR-0140/28): reproducing the exact saved
   // bytes clears dirty + pending autosave; conflicted docs stay dirty.
-  private reconcileDirtyWithSaved(docKey: string, text: string): boolean {
-    if (this.saveCas.hasConflict(docKey) || !this.saveCas.matchesSavedText(docKey, text)) return false;
+  private reconcileDirtyWithSaved(docKey: string, doc: Text): boolean {
+    if (this.saveCas.hasConflict(docKey) || !this.saveCas.matchesSavedDoc(docKey, doc)) return false;
     if (this.dirtyDocs.delete(docKey)) {
       this.projectDirty(docKey);
       if (this.pendingSave?.docKey === docKey) this.cancelScheduledSave(docKey);
@@ -1521,8 +1521,8 @@ export class EditorController {
         }
       }
     }
-    const currentText = this.appliedDoc?.docKey === path && this.view ? this.view.state.doc.toString() : this.docs.get(path)?.doc.toString();
-    if (currentText === undefined || !this.reconcileDirtyWithSaved(path, currentText)) {
+    const doc = this.appliedDoc?.docKey === path ? this.view?.state.doc : this.docs.get(path)?.doc;
+    if (!doc || !this.reconcileDirtyWithSaved(path, doc)) {
       this.dirtyDocs.add(path);
       this.projectDirty(path);
     }

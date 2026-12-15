@@ -11,6 +11,7 @@ import { EditorView } from "@codemirror/view";
 import type { ViewServices, ViewTabInfo } from "@workspace/views";
 import { describe, expect, it, vi } from "vitest";
 import { EditorController } from "./controller";
+import { NoteCasTracker } from "./saveCas";
 import { openLinkedNote } from "./linkFetch";
 import {
   EditorControllerRegistry,
@@ -1069,6 +1070,71 @@ describe("EditorController", () => {
       // Undo reproduces the loaded (saved) bytes exactly: dirty clears,
       // the tab chrome follows, and the pending autosave is cancelled.
       expect(undo(view)).toBe(true);
+      expect(view.state.doc.toString()).toBe("hello world");
+      expect(controller.getDirtyDocPaths()).toEqual([]);
+      expect(services.markTabDirty).toHaveBeenCalledWith(tabA.id, false);
+      expect(io.setSaveStatus).toHaveBeenLastCalledWith("saved");
+
+      await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + 100);
+      expect(io.saveFile).not.toHaveBeenCalled();
+
+      controller.destroy();
+      parent.remove();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("plain edits never run the full-text saved reconcile (ADR-0140/26)", async () => {
+    vi.useFakeTimers();
+    const matchesSpy = vi.spyOn(NoteCasTracker.prototype, "matchesSavedText");
+    try {
+      const { controller, io } = makeController(tabA, {
+        readFile: vi.fn().mockResolvedValue("hello world"),
+        saveFile: vi.fn().mockResolvedValue("hello world"),
+      });
+      const parent = document.createElement("div");
+      document.body.appendChild(parent);
+      const view = new EditorView({ parent });
+      controller.setView(view);
+      await vi.runAllTimersAsync();
+      matchesSpy.mockClear();
+
+      // First edit (clean -> dirty) and a further plain edit while dirty:
+      // neither may materialize the document for a full-text fingerprint.
+      view.dispatch({ changes: { from: 0, insert: "x" } });
+      expect(controller.getDirtyDocPaths()).toEqual([tabA.path]);
+      view.dispatch({ changes: { from: 1, insert: "y" } });
+      expect(controller.getDirtyDocPaths()).toEqual([tabA.path]);
+      expect(matchesSpy).not.toHaveBeenCalled();
+      expect(io.saveFile).not.toHaveBeenCalled();
+
+      controller.destroy();
+      parent.remove();
+    } finally {
+      matchesSpy.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it("editing back to the exact saved bytes clears dirty and skips the write", async () => {
+    vi.useFakeTimers();
+    try {
+      const { controller, io, services } = makeController(tabA, {
+        readFile: vi.fn().mockResolvedValue("hello world"),
+        saveFile: vi.fn().mockResolvedValue("hello world"),
+      });
+      const parent = document.createElement("div");
+      document.body.appendChild(parent);
+      const view = new EditorView({ parent });
+      controller.setView(view);
+      await vi.runAllTimersAsync();
+
+      view.dispatch({ changes: { from: 0, insert: "x" } });
+      expect(controller.getDirtyDocPaths()).toEqual([tabA.path]);
+
+      // Manual edit-back (not undo) to the saved bytes: dirty clears.
+      view.dispatch({ changes: { from: 0, to: 1, insert: "" } });
       expect(view.state.doc.toString()).toBe("hello world");
       expect(controller.getDirtyDocPaths()).toEqual([]);
       expect(services.markTabDirty).toHaveBeenCalledWith(tabA.id, false);

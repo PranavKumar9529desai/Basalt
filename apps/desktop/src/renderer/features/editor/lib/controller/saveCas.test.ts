@@ -158,6 +158,57 @@ describe("NoteCasTracker", () => {
     tracker.delete("b.md");
     expect(tracker.matchesSavedText("b.md", "hello")).toBe(false);
   });
+
+  it("matchesSavedDoc rejects on length without materializing the doc", () => {
+    const tracker = new NoteCasTracker();
+    tracker.setSavedText("a.md", "hello");
+    const doc = {
+      length: 999,
+      sliceString: vi.fn(() => {
+        throw new Error("sliceString must not run on a length mismatch");
+      }),
+      toString: vi.fn(() => {
+        throw new Error("toString must not run on a length mismatch");
+      }),
+    };
+    expect(tracker.matchesSavedDoc("a.md", doc as never)).toBe(false);
+    expect(doc.sliceString).not.toHaveBeenCalled();
+    expect(doc.toString).not.toHaveBeenCalled();
+    expect(tracker.getSavedLength("a.md")).toBe(5);
+    expect(tracker.getSavedLength("missing.md")).toBeUndefined();
+  });
+
+  it("matchesSavedDoc rejects on the bounded sample without a full hash", () => {
+    const tracker = new NoteCasTracker();
+    tracker.setSavedText("a.md", "hello");
+    const text = "xello";
+    const doc = {
+      length: text.length,
+      sliceString: vi.fn((from: number, to?: number) =>
+        text.slice(from, to),
+      ),
+      toString: vi.fn(() => {
+        throw new Error("toString must not run on a sample mismatch");
+      }),
+    };
+    expect(tracker.matchesSavedDoc("a.md", doc as never)).toBe(false);
+    expect(doc.sliceString).toHaveBeenCalled();
+    expect(doc.toString).not.toHaveBeenCalled();
+  });
+
+  it("matchesSavedDoc confirms exact bytes and rejects same-length edits the sample misses", () => {
+    const tracker = new NoteCasTracker();
+    const saved = "a".repeat(1000);
+    tracker.setSavedText("a.md", saved);
+    const docOf = (text: string) =>
+      EditorState.create({ doc: text }).doc;
+    expect(tracker.matchesSavedDoc("a.md", docOf(saved))).toBe(true);
+    // Same length, changed at offset 100 — outside every sample window, so
+    // only the full-hash confirmation rejects it.
+    const edited = `${"a".repeat(100)}b${"a".repeat(899)}`;
+    expect(tracker.matchesSavedDoc("a.md", docOf(edited))).toBe(false);
+    expect(tracker.matchesSavedDoc("missing.md", docOf(saved))).toBe(false);
+  });
 });
 
 describe("saveCas helpers", () => {

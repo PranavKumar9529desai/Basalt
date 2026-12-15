@@ -2,11 +2,13 @@ import {
   EditorState,
   Transaction,
   type Extension,
+  type Text,
 } from "@codemirror/state";
 import type { EditorView } from "@codemirror/view";
 import type { ViewTabInfo } from "@workspace/views";
 import { invalidateNoteCache } from "../noteIO";
 import { getEditorControllerRegistry } from "../registry";
+import type { EditorController } from "./controller";
 import type {
   NoteIO,
   SaveConflictCopyResult,
@@ -32,13 +34,8 @@ export function isConflictError(err: unknown): boolean {
   return message.includes(CONFLICT_ERROR_PREFIX);
 }
 
-export async function readNotePayload(
-  io: NoteIO,
-  path: string,
-): Promise<{ content: string; rev?: string; viewState?: unknown }> {
-  if (io.readFileWithRev) {
-    return io.readFileWithRev(path);
-  }
+export async function readNotePayload(io: NoteIO, path: string): Promise<{ content: string; rev?: string; viewState?: unknown }> {
+  if (io.readFileWithRev) return io.readFileWithRev(path);
   return { content: await io.readFile(path), rev: undefined };
 }
 
@@ -73,32 +70,48 @@ export function resolveOpenState(
   };
 }
 
-export async function saveNotePayload(
-  io: NoteIO,
-  path: string,
-  content: string,
-  options?: SaveNoteOptions,
-): Promise<{ content?: string; rev?: string }> {
-  if (io.saveFileWithRev) {
-    return io.saveFileWithRev(path, content, options);
-  }
+export async function saveNotePayload(io: NoteIO, path: string, content: string, options?: SaveNoteOptions): Promise<{ content?: string; rev?: string }> {
+  if (io.saveFileWithRev) return io.saveFileWithRev(path, content, options);
   const written = await io.saveFile(path, content);
-  return {
-    content: typeof written === "string" ? written : undefined,
-    rev: undefined,
-  };
+  return { content: typeof written === "string" ? written : undefined, rev: undefined };
 }
 
-/** Fingerprint of the exact text last committed to disk (length + FNV-1a
- * hash). Editing back to these bytes matches disk again: dirty clears
- * and the redundant write is skipped (ADR-0140 decision 28). */
-export function savedTextFingerprint(text: string): string {
+function fnv1aHex(text: string): string {
   let hash = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     hash ^= text.charCodeAt(i);
     hash = Math.imul(hash, 0x01000193);
   }
-  return `${text.length}:${(hash >>> 0).toString(16)}`;
+  return (hash >>> 0).toString(16);
+}
+
+/** Bounded head/mid/tail sample fingerprint of a text of `length`. */
+function sampledFingerprint(
+  length: number,
+  slice: (from: number, to: number) => string,
+): string {
+  if (length <= 128) return fnv1aHex(slice(0, length));
+  const mid = Math.floor(length / 2) - 32;
+  return fnv1aHex(slice(0, 64) + slice(mid, mid + 64) + slice(length - 64, length));
+}
+
+function parseFingerprint(fingerprint: string): {
+  length: number;
+  hash: string;
+  sample: string | undefined;
+} | null {
+  const [len, hash, sample] = fingerprint.split(":");
+  const length = Number(len);
+  if (hash === undefined || !Number.isInteger(length) || length < 0) return null;
+  return { length, hash, sample };
+}
+
+/** Fingerprint of the exact text last committed to disk (length + FNV-1a
+ * hash + bounded sample hash). Editing back to these bytes matches disk
+ * again: dirty clears and the redundant write is skipped (ADR-0140/28). */
+export function savedTextFingerprint(text: string): string {
+  const sample = sampledFingerprint(text.length, (f, t) => text.slice(f, t));
+  return `${text.length}:${fnv1aHex(text)}:${sample}`;
 }
 
 /** Tracks per-note CAS baseline revisions and active conflict markers. */
@@ -107,48 +120,54 @@ export class NoteCasTracker {
   private savedFingerprints = new Map<string, string>();
   private conflictedPaths = new Set<string>();
 
-  getRev(path: string): string | undefined {
-    return this.baselineRevs.get(path);
-  }
-
-  setRev(path: string, rev: string): void {
-    this.baselineRevs.set(path, rev);
-  }
-
-  clearRev(path: string): void {
-    this.baselineRevs.delete(path);
-  }
-
-  getSavedFingerprint(path: string): string | undefined {
-    return this.savedFingerprints.get(path);
-  }
-
-  setSavedFingerprint(path: string, fingerprint: string): void {
-    this.savedFingerprints.set(path, fingerprint);
-  }
+  getRev(path: string): string | undefined { return this.baselineRevs.get(path); }
+  setRev(path: string, rev: string): void { this.baselineRevs.set(path, rev); }
+  clearRev(path: string): void { this.baselineRevs.delete(path); }
+  getSavedFingerprint(path: string): string | undefined { return this.savedFingerprints.get(path); }
+  setSavedFingerprint(path: string, fingerprint: string): void { this.savedFingerprints.set(path, fingerprint); }
 
   /** Record `text` as the bytes now on disk for `path`. */
   setSavedText(path: string, text: string): void {
     this.savedFingerprints.set(path, savedTextFingerprint(text));
   }
 
+  /** Length of the text last committed to disk, if a fingerprint is held. */
+  getSavedLength(path: string): number | undefined {
+    const saved = this.savedFingerprints.get(path);
+    return saved === undefined ? undefined : parseFingerprint(saved)?.length;
+  }
+
   /** True when `text` is byte-identical to the last text committed to disk. */
   matchesSavedText(path: string, text: string): boolean {
     const saved = this.savedFingerprints.get(path);
-    return saved !== undefined && saved === savedTextFingerprint(text);
+    if (saved === undefined) return false;
+    const parsed = parseFingerprint(saved);
+    // Length pre-reject: a different length gives a different fingerprint,
+    // so the O(N) hash is skipped entirely.
+    if (!parsed || parsed.length !== text.length) return false;
+    return fnv1aHex(text) === parsed.hash;
   }
 
-  hasConflict(path: string): boolean {
-    return this.conflictedPaths.has(path);
+  /** Doc-side match for the edit hot path (ADR-0140/26): length + bounded
+   * sample reject without materializing the doc; full hash only confirms. */
+  matchesSavedDoc(path: string, doc: Text): boolean {
+    const saved = this.savedFingerprints.get(path);
+    if (saved === undefined) return false;
+    const parsed = parseFingerprint(saved);
+    if (!parsed || doc.length !== parsed.length) return false;
+    if (
+      parsed.sample !== undefined &&
+      sampledFingerprint(doc.length, (f, t) => doc.sliceString(f, t)) !==
+        parsed.sample
+    ) {
+      return false;
+    }
+    return fnv1aHex(doc.toString()) === parsed.hash;
   }
 
-  markConflict(path: string): void {
-    this.conflictedPaths.add(path);
-  }
-
-  clearConflict(path: string): void {
-    this.conflictedPaths.delete(path);
-  }
+  hasConflict(path: string): boolean { return this.conflictedPaths.has(path); }
+  markConflict(path: string): void { this.conflictedPaths.add(path); }
+  clearConflict(path: string): void { this.conflictedPaths.delete(path); }
 
   rekey(from: string, to: string): void {
     const rev = this.baselineRevs.get(from);
@@ -173,73 +192,40 @@ export class NoteCasTracker {
   }
 }
 
-export function findSiblingBaselineRev(
-  path: string,
-  excludePaneId?: string,
-): string | undefined {
-  let found: string | undefined;
+function siblingControllers(excludePaneId?: string): EditorController[] {
+  const controllers: EditorController[] = [];
   getEditorControllerRegistry()?.forEach((controller, paneId) => {
-    if (found !== undefined || paneId === excludePaneId) return;
-    found = controller.getBaselineRev?.(path);
+    if (paneId !== excludePaneId) controllers.push(controller);
   });
-  return found;
+  return controllers;
 }
 
-export function findSiblingConflict(
-  path: string,
-  excludePaneId?: string,
-): boolean {
-  let conflicted = false;
-  getEditorControllerRegistry()?.forEach((controller, paneId) => {
-    if (conflicted || paneId === excludePaneId) return;
-    if (controller.hasConflict?.(path)) conflicted = true;
-  });
-  return conflicted;
+export function findSiblingBaselineRev(path: string, excludePaneId?: string): string | undefined {
+  return siblingControllers(excludePaneId)
+    .map((c) => c.getBaselineRev?.(path))
+    .find((v) => v !== undefined);
 }
 
-export function broadcastBaselineRev(
-  path: string,
-  rev: string,
-  excludePaneId?: string,
-): void {
-  getEditorControllerRegistry()?.forEach((controller, paneId) => {
-    if (paneId === excludePaneId) return;
-    controller.syncBaselineRev?.(path, rev);
-  });
+export function findSiblingConflict(path: string, excludePaneId?: string): boolean {
+  return siblingControllers(excludePaneId).some((c) => c.hasConflict?.(path) === true);
 }
 
-export function findSiblingSavedFingerprint(
-  path: string,
-  excludePaneId?: string,
-): string | undefined {
-  let found: string | undefined;
-  getEditorControllerRegistry()?.forEach((controller, paneId) => {
-    if (found !== undefined || paneId === excludePaneId) return;
-    found = controller.getSavedFingerprint?.(path);
-  });
-  return found;
+export function broadcastBaselineRev(path: string, rev: string, excludePaneId?: string): void {
+  siblingControllers(excludePaneId).forEach((c) => c.syncBaselineRev?.(path, rev));
 }
 
-export function broadcastSavedFingerprint(
-  path: string,
-  fingerprint: string,
-  excludePaneId?: string,
-): void {
-  getEditorControllerRegistry()?.forEach((controller, paneId) => {
-    if (paneId === excludePaneId) return;
-    controller.syncSavedFingerprint?.(path, fingerprint);
-  });
+export function findSiblingSavedFingerprint(path: string, excludePaneId?: string): string | undefined {
+  return siblingControllers(excludePaneId)
+    .map((c) => c.getSavedFingerprint?.(path))
+    .find((v) => v !== undefined);
 }
 
-export function broadcastConflictState(
-  path: string,
-  conflicted: boolean,
-  excludePaneId?: string,
-): void {
-  getEditorControllerRegistry()?.forEach((controller, paneId) => {
-    if (paneId === excludePaneId) return;
-    controller.setConflictState?.(path, conflicted);
-  });
+export function broadcastSavedFingerprint(path: string, fingerprint: string, excludePaneId?: string): void {
+  siblingControllers(excludePaneId).forEach((c) => c.syncSavedFingerprint?.(path, fingerprint));
+}
+
+export function broadcastConflictState(path: string, conflicted: boolean, excludePaneId?: string): void {
+  siblingControllers(excludePaneId).forEach((c) => c.setConflictState?.(path, conflicted));
 }
 
 export interface CasDocTarget {
