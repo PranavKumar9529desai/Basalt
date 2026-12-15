@@ -4,16 +4,16 @@ export { FileTree } from "./components/FileTree";
 export { VaultSplash } from "./components/VaultSplash";
 
 export { IndexingProgressToast } from "./components/IndexingProgressToast";
+export {
+  useIndexingSnapshot,
+  type IndexingSnapshotSource,
+} from "./hooks/useIndexingSnapshot";
 
 export {
   setActiveVaultSortOrder,
   useVaultModalStore,
   useVaultTreeStore,
 } from "./store";
-export {
-  useIndexingProgress,
-  type IndexingEventsLike,
-} from "./hooks/useIndexingProgress";
 export { useVaultExplorerStore } from "./store/explorer";
 
 

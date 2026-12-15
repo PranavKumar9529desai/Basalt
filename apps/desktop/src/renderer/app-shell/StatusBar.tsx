@@ -19,40 +19,12 @@ import {
   ZOOM_BOUNDS,
 } from "../features/settings";
 import { useActiveNote } from "../shared/hooks/useActiveNote";
+import { useIndexingSnapshot } from "../features/vault";
 import type { App } from "../shared/app";
-
-/**
- * Snapshot shown before a hub exists: idle, no progress. Module-stable
- * identity, so repeated reads return the same object.
- */
-const EMPTY_INDEXING_SNAPSHOT: App["vault"]["indexingSnapshot"] = {
-  isIndexing: false,
-  progress: null,
-  settleEpoch: 0,
-};
 
 export interface StatusBarProps {
   /** Live app hub, injected by the workspace host that mounts the bar. */
   app?: App;
-}
-
-/**
- * Indexing state is single-sourced on the hub vault client (ADR-0140
- * decision 43): the bar subscribes to its snapshot instead of keeping a
- * private copy fed by its own event listeners, so a late-mounted bar
- * reads the live snapshot over a running index instead of an idle placeholder.
- */
-function useIndexingSnapshot(app: App | undefined) {
-  const subscribe = useCallback(
-    (onStoreChange: () => void) =>
-      app?.vault?.subscribeIndexing?.(onStoreChange) ?? (() => {}),
-    [app],
-  );
-  const getSnapshot = useCallback(
-    () => app?.vault?.indexingSnapshot ?? EMPTY_INDEXING_SNAPSHOT,
-    [app],
-  );
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
 /**
@@ -88,7 +60,7 @@ export function StatusBar({ app }: StatusBarProps = {}) {
   // Selection counts override document totals while a selection is live.
   const stats = selectionStats ?? docStats;
 
-  const indexingSnapshot = useIndexingSnapshot(app);
+  const indexingSnapshot = useIndexingSnapshot(app?.vault);
   const indexingLabel = indexingSnapshot.isIndexing
     ? indexingSnapshot.progress && indexingSnapshot.progress.total > 0
       ? `Indexing ${indexingSnapshot.progress.indexed}/${indexingSnapshot.progress.total}`

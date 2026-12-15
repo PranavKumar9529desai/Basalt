@@ -26,10 +26,10 @@ import {
 import { usePluginsStore } from "../features/plugins/store";
 import {
   IndexingProgressToast,
-  useIndexingProgress,
+  useIndexingSnapshot,
   useVaultExplorerStore,
   useVaultModalStore,
-  type IndexingEventsLike,
+  type IndexingSnapshotSource,
 } from "../features/vault";
 import { ObsidianImportPrompt } from "../features/onboarding";
 import { mergeSettings, useSetting } from "../features/settings";
@@ -145,7 +145,7 @@ interface OverlaysProps {
   previewDeps: PreviewDeps;
   taskModal: TaskModalProps;
   vaultPath?: string;
-  app?: { events: IndexingEventsLike & SearchEventsLike } | null;
+  app?: { events: SearchEventsLike; vault?: IndexingSnapshotSource | null } | null;
 }
 
 export function Overlays({
@@ -211,9 +211,8 @@ export function Overlays({
   );
   const pendingDeletePaths = useVaultExplorerStore((s) => s.pendingDeletePaths);
   const pendingDeleteName = useVaultExplorerStore((s) => s.pendingDeleteName);
-  const indexingProgress = useIndexingProgress(app?.events);
-  const indexingSettled =
-    !indexingProgress.isIndexing || indexingProgress.isComplete;
+  const indexingSnapshot = useIndexingSnapshot(app?.vault);
+  const indexingSettled = !indexingSnapshot.isIndexing;
   const isFileRecoveryOpen = useVaultModalStore((s) => s.isRecoveryOpen);
   const fileRecoveryPath = useVaultModalStore((s) => s.recoveryPath);
   const closeFileRecovery = useCallback((open: boolean) => {
@@ -306,7 +305,7 @@ export function Overlays({
         {hasPluginPrompt && <PluginPromptDialog />}
       </Suspense>
 
-      <IndexingProgressToast events={app?.events} />
+      <IndexingProgressToast vault={app?.vault} />
       <ZoomIndicatorPill />
       {recoveredPath && (
         <RecoveryToast
