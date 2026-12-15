@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useDeferredValue, useSyncExternalStore } from "react";
 import { commandService } from "@workspace/commands";
 import { sashBorder } from "@workspace/ui/components/sash";
 import { Button } from "@workspace/ui/components/ui/button";
@@ -20,26 +20,39 @@ import {
 } from "../features/settings";
 import { useActiveNote } from "../shared/hooks/useActiveNote";
 import type { App } from "../shared/app";
-import type { IndexingProgressPayload } from "../shared/app/types";
 
-interface IndexingSnapshot {
-  indexing: boolean;
-  progress: IndexingProgressPayload | null;
-}
+/**
+ * Snapshot shown before a hub exists: idle, no progress. Module-stable
+ * identity, so repeated reads return the same object.
+ */
+const EMPTY_INDEXING_SNAPSHOT: App["vault"]["indexingSnapshot"] = {
+  isIndexing: false,
+  progress: null,
+  settleEpoch: 0,
+};
 
 export interface StatusBarProps {
   /** Live app hub, injected by the workspace host that mounts the bar. */
   app?: App;
 }
 
-/** Initial snapshot from the hub vault client (it tracks the same events),
- *  so a late-mounted bar does not flash "Ready" over a running index. */
-function readIndexingSnapshot(app: App | undefined): IndexingSnapshot {
-  const vault = app?.vault;
-  return {
-    indexing: vault?.isIndexing ?? false,
-    progress: vault?.indexingProgress ?? null,
-  };
+/**
+ * Indexing state is single-sourced on the hub vault client (ADR-0140
+ * decision 43): the bar subscribes to its snapshot instead of keeping a
+ * private copy fed by its own event listeners, so a late-mounted bar
+ * reads the live snapshot over a running index instead of an idle placeholder.
+ */
+function useIndexingSnapshot(app: App | undefined) {
+  const subscribe = useCallback(
+    (onStoreChange: () => void) =>
+      app?.vault?.subscribeIndexing?.(onStoreChange) ?? (() => {}),
+    [app],
+  );
+  const getSnapshot = useCallback(
+    () => app?.vault?.indexingSnapshot ?? EMPTY_INDEXING_SNAPSHOT,
+    [app],
+  );
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
 /**
@@ -75,40 +88,10 @@ export function StatusBar({ app }: StatusBarProps = {}) {
   // Selection counts override document totals while a selection is live.
   const stats = selectionStats ?? docStats;
 
-  const [indexingState, setIndexingState] = useState<IndexingSnapshot>(() =>
-    readIndexingSnapshot(app),
-  );
-  useEffect(() => {
-    if (!app) return;
-    const events = app.events;
-    setIndexingState(readIndexingSnapshot(app));
-    const offs = [
-      events.on("vault:indexing-progress", (payload) => {
-        if (payload.total <= 0) return;
-        setIndexingState({
-          indexing: !(
-            payload.indexed >= payload.total || payload.percentage >= 100
-          ),
-          progress: payload,
-        });
-      }),
-      events.on("vault:indexing-complete", () => {
-        setIndexingState((prev) => ({
-          indexing: false,
-          progress: prev.progress,
-        }));
-      }),
-      events.on("vault:reset", () =>
-        setIndexingState({ indexing: false, progress: null }),
-      ),
-    ];
-    return () => {
-      for (const off of offs) off();
-    };
-  }, [app]);
-  const indexingLabel = indexingState.indexing
-    ? indexingState.progress && indexingState.progress.total > 0
-      ? `Indexing ${indexingState.progress.indexed}/${indexingState.progress.total}`
+  const indexingSnapshot = useIndexingSnapshot(app);
+  const indexingLabel = indexingSnapshot.isIndexing
+    ? indexingSnapshot.progress && indexingSnapshot.progress.total > 0
+      ? `Indexing ${indexingSnapshot.progress.indexed}/${indexingSnapshot.progress.total}`
       : "Indexing…"
     : "Ready";
 

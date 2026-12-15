@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement } from "react";
+import { act, createElement, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FileChangeBatch, ViewTabInfo } from "@workspace/views";
@@ -10,23 +10,43 @@ import { useEditor } from "./useEditor";
 
 type DiskPayload = { content: string; rev?: string };
 type FileChangedHandler = (batch: FileChangeBatch) => Promise<void>;
+type NoArgsHandler = () => void;
 
 // Shared with the module mocks below: the fake controller records reloads,
-// and the disk read stays pending until the test resolves it.
+// and the disk read stays pending until the test resolves it. The counters
+// record every unit of editor invalidation work (drawing-cache clears,
+// widget invalidations, preview rebuilds, disk reads, reloads, per-path
+// cache drops) so relevance/inactive tests can prove zero work happened.
 const harness = vi.hoisted(() => ({
   reloads: 0,
+  reads: 0,
+  drawingClears: 0,
+  widgetInvalidations: 0,
+  previewRebuilds: 0,
+  invalidatedPaths: [] as string[],
+  paneActive: true,
+  openPaths: null as Set<string> | null,
   readPromise: null as Promise<DiskPayload> | null,
   resolveRead: null as ((payload: DiskPayload) => void) | null,
   onFileChanged: null as FileChangedHandler | null,
+  onTabStructureChanged: null as NoArgsHandler | null,
+  onVaultTreeChanged: null as NoArgsHandler | null,
+  onIndexingSettled: null as NoArgsHandler | null,
 }));
 
 vi.mock("@codemirror/view", () => ({ EditorView: class {} }));
 
 vi.mock("@workspace/editor", () => ({
   MERMAID_APPEARANCE_EVENT: "mermaid-appearance-changed",
-  clearDrawingSvgCache: () => {},
-  invalidateBlockWidgets: () => {},
-  requestPreviewRebuild: () => {},
+  clearDrawingSvgCache: () => {
+    harness.drawingClears += 1;
+  },
+  invalidateBlockWidgets: () => {
+    harness.widgetInvalidations += 1;
+  },
+  requestPreviewRebuild: () => {
+    harness.previewRebuilds += 1;
+  },
 }));
 
 vi.mock("@workspace/keybindings", () => ({
@@ -43,7 +63,21 @@ vi.mock("@workspace/views", () => ({
     getPastePolicy: () => undefined,
     refreshVaultTree: async () => {},
     isIndexing: () => false,
-    onTabStructureChanged: () => () => {},
+    isActiveEditorPane: () => harness.paneActive,
+    getOpenTabPaths: () =>
+      harness.openPaths ?? new Set(["a.md", "b.md"]),
+    onTabStructureChanged: (cb: NoArgsHandler) => {
+      harness.onTabStructureChanged = cb;
+      return () => {};
+    },
+    onVaultTreeChanged: (cb: NoArgsHandler) => {
+      harness.onVaultTreeChanged = cb;
+      return () => {};
+    },
+    onIndexingSettled: (cb: NoArgsHandler) => {
+      harness.onIndexingSettled = cb;
+      return () => {};
+    },
     onFileChanged: (handler: FileChangedHandler) => {
       harness.onFileChanged = handler;
       return () => {};
@@ -63,7 +97,9 @@ vi.mock("../lib/controller", () => ({
     }
     flushIfDirty(): void {}
     destroy(): void {}
-    invalidateDocumentPath(): void {}
+    invalidateDocumentPath(path: string): void {
+      harness.invalidatedPaths.push(path);
+    }
     getCachedDocText(): string {
       return "cached text";
     }
@@ -86,7 +122,13 @@ vi.mock("../lib/controller", () => ({
 }));
 
 vi.mock("../lib/controller/saveCas", () => ({
-  readNotePayload: () => harness.readPromise,
+  readNotePayload: () => {
+    harness.reads += 1;
+    return (
+      harness.readPromise ??
+      Promise.resolve({ content: "changed on disk", rev: "r2" })
+    );
+  },
 }));
 
 vi.mock("../lib/registry", () => ({
@@ -104,7 +146,12 @@ vi.mock("../store", () => ({
 }));
 
 function Harness({ tab }: { tab: ViewTabInfo }) {
-  useEditor(tab, "pane-1");
+  const { handleReady } = useEditor(tab, "pane-1");
+  // Hand the hook a live (fake) EditorView so widget/preview invalidation
+  // call sites are reached and countable.
+  useEffect(() => {
+    handleReady({} as never);
+  }, [handleReady]);
   return null;
 }
 
@@ -171,10 +218,28 @@ async function runReconcile(nextTab: ViewTabInfo | null): Promise<void> {
 
 beforeEach(() => {
   harness.reloads = 0;
+  harness.reads = 0;
+  harness.drawingClears = 0;
+  harness.widgetInvalidations = 0;
+  harness.previewRebuilds = 0;
+  harness.invalidatedPaths = [];
+  harness.paneActive = true;
+  harness.openPaths = null;
   harness.readPromise = null;
   harness.resolveRead = null;
   harness.onFileChanged = null;
+  harness.onTabStructureChanged = null;
+  harness.onVaultTreeChanged = null;
+  harness.onIndexingSettled = null;
 });
+
+function expectNoGlobalWork(): void {
+  expect(harness.drawingClears).toBe(0);
+  expect(harness.widgetInvalidations).toBe(0);
+  expect(harness.previewRebuilds).toBe(0);
+  expect(harness.reads).toBe(0);
+  expect(harness.reloads).toBe(0);
+}
 
 afterEach(async () => {
   const currentRoot = root;
@@ -241,5 +306,82 @@ describe("useEditor external file-change reconciliation", () => {
       await done;
     });
     expect(harness.reloads).toBe(0);
+  });
+
+  it("does zero invalidation work for an unrelated external batch", async () => {
+    await mount(tabA);
+    const handler = harness.onFileChanged;
+    if (!handler) throw new Error("onFileChanged handler was not registered");
+    await act(async () => {
+      await handler(batchFor("other.md"));
+    });
+    expectNoGlobalWork();
+    // `other.md` is not open anywhere, so not even a targeted cache drop.
+    expect(harness.invalidatedPaths).toEqual([]);
+  });
+
+  it("defers relevant batches while inactive and catches up once on activation", async () => {
+    harness.paneActive = false;
+    await mount(tabA);
+    const handler = harness.onFileChanged;
+    if (!handler) throw new Error("onFileChanged handler was not registered");
+    await act(async () => {
+      await handler(batchFor(tabA.path));
+      await handler(batchFor(tabA.path));
+      await handler(batchFor(tabA.path));
+    });
+    // No refetch/rebuild per batch while inactive.
+    expectNoGlobalWork();
+
+    // Activation (workspace structure change with this pane now active)
+    // drains the coalesced batches into exactly one reconcile.
+    harness.paneActive = true;
+    armRead();
+    const onStructureChanged = harness.onTabStructureChanged;
+    if (!onStructureChanged) throw new Error("structure handler missing");
+    await act(async () => {
+      onStructureChanged();
+    });
+    expect(harness.reads).toBe(1);
+    expect(harness.drawingClears).toBe(1);
+    expect(harness.widgetInvalidations).toBe(1);
+    expect(harness.previewRebuilds).toBe(1);
+    const resolveRead = harness.resolveRead;
+    if (!resolveRead) throw new Error("disk read was not started");
+    await act(async () => {
+      resolveRead({ content: "changed on disk", rev: "r2" });
+    });
+    expect(harness.reloads).toBe(1);
+
+    // A second activation signal has nothing left to catch up.
+    await act(async () => {
+      onStructureChanged();
+    });
+    expect(harness.reads).toBe(1);
+    expect(harness.reloads).toBe(1);
+    expect(harness.widgetInvalidations).toBe(1);
+  });
+
+  it("defers tree-changed widget invalidation while inactive", async () => {
+    harness.paneActive = false;
+    await mount(tabA);
+    const onTreeChanged = harness.onVaultTreeChanged;
+    if (!onTreeChanged) throw new Error("tree-changed handler missing");
+    await act(async () => {
+      onTreeChanged();
+      onTreeChanged();
+    });
+    expect(harness.widgetInvalidations).toBe(0);
+    expect(harness.previewRebuilds).toBe(0);
+
+    harness.paneActive = true;
+    const onStructureChanged = harness.onTabStructureChanged;
+    if (!onStructureChanged) throw new Error("structure handler missing");
+    await act(async () => {
+      onStructureChanged();
+    });
+    expect(harness.widgetInvalidations).toBe(1);
+    expect(harness.previewRebuilds).toBe(1);
+    expect(harness.reads).toBe(0);
   });
 });

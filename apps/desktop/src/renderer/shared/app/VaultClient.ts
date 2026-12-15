@@ -12,6 +12,34 @@ import type {
 export type VaultIndexingProgress = IndexingProgressPayload;
 
 /**
+ * The single hub-owned indexing snapshot (ADR-0140 decision 43): every
+ * consumer (status bar, editor/view services gate) reads this object
+ * instead of keeping a private copy of the progress/settled state.
+ * `settleEpoch` bumps once per completed indexing run — including a
+ * run that completes via a terminal 100% progress report and a
+ * `vault:reset` — so settled subscribers can dedupe by epoch.
+ */
+export interface VaultIndexingSnapshot {
+  isIndexing: boolean;
+  progress: IndexingProgressPayload | null;
+  settleEpoch: number;
+}
+
+function progressEqual(
+  a: IndexingProgressPayload | null,
+  b: IndexingProgressPayload | null,
+): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  return (
+    a.total === b.total &&
+    a.indexed === b.indexed &&
+    a.percentage === b.percentage &&
+    a.phase === b.phase
+  );
+}
+
+/**
  * Session facts the wiring layer seeds after boot / vault switch. Fields
  * left undefined keep their current values; `vaultPath: null` clears the
  * session (and the derived name) again.
@@ -50,8 +78,13 @@ export class VaultClient {
   private sessionVaultPath: string | null = null;
   private sessionVaultName: string | null = null;
   private sessionBootReady = false;
-  private progress: IndexingProgressPayload | null = null;
-  private indexing = false;
+  private snapshot: VaultIndexingSnapshot = {
+    isIndexing: false,
+    progress: null,
+    settleEpoch: 0,
+  };
+  private settledForCurrentRun = false;
+  private readonly indexingListeners = new Set<() => void>();
   private readonly filePaths = new Set<string>();
   private readonly markdownPaths = new Set<string>();
   private readonly unsubscribe: Array<() => void> = [];
@@ -64,24 +97,63 @@ export class VaultClient {
     this.unsubscribe.push(
       events.on("vault:indexing-progress", (payload) => {
         if (payload.total <= 0) return;
-        this.progress = { ...payload };
-        this.indexing = !(
-          payload.indexed >= payload.total || payload.percentage >= 100
-        );
+        const complete =
+          payload.indexed >= payload.total || payload.percentage >= 100;
+        if (complete) {
+          // Terminal progress settles an active run; with no active run it
+          // re-arms the dedupe so the run's own `indexing-complete` (which
+          // follows terminal progress on a fast re-run) still settles.
+          if (this.snapshot.isIndexing) {
+            this.settledForCurrentRun = true;
+            this.publish({
+              isIndexing: false,
+              progress: { ...payload },
+              settleEpoch: this.snapshot.settleEpoch + 1,
+            });
+          } else {
+            this.settledForCurrentRun = false;
+            this.publish({
+              isIndexing: false,
+              progress: { ...payload },
+              settleEpoch: this.snapshot.settleEpoch,
+            });
+          }
+          return;
+        }
+        this.settledForCurrentRun = false;
+        this.publish({
+          isIndexing: true,
+          progress: { ...payload },
+          settleEpoch: this.snapshot.settleEpoch,
+        });
       }),
       events.on("vault:indexing-complete", (payload) => {
-        this.indexing = false;
+        const prevProgress = this.snapshot.progress;
         const total =
-          payload.total > 0 ? payload.total : (this.progress?.total ?? 0);
-        this.progress = {
+          payload.total > 0 ? payload.total : (prevProgress?.total ?? 0);
+        const progress: IndexingProgressPayload = {
           total,
           indexed:
             payload.total > 0
               ? payload.total
-              : (this.progress?.indexed ?? total),
+              : (prevProgress?.indexed ?? total),
           percentage: 100,
-          phase: this.progress?.phase ?? "",
+          phase: prevProgress?.phase ?? "",
         };
+        if (!this.settledForCurrentRun) {
+          this.settledForCurrentRun = true;
+          this.publish({
+            isIndexing: false,
+            progress,
+            settleEpoch: this.snapshot.settleEpoch + 1,
+          });
+        } else {
+          this.publish({
+            isIndexing: false,
+            progress,
+            settleEpoch: this.snapshot.settleEpoch,
+          });
+        }
       }),
       events.on("vault:changed", (batch) => {
         if (batch.truncated) {
@@ -99,8 +171,14 @@ export class VaultClient {
         }
       }),
       events.on("vault:reset", () => {
-        this.indexing = false;
-        this.progress = null;
+        this.settledForCurrentRun = false;
+        // A reset bumps settleEpoch: surfaces that deferred work during
+        // the superseded run retry against the new epoch.
+        this.publish({
+          isIndexing: false,
+          progress: null,
+          settleEpoch: this.snapshot.settleEpoch + 1,
+        });
         this.filePaths.clear();
         this.markdownPaths.clear();
       }),
@@ -113,6 +191,43 @@ export class VaultClient {
   /** Drop the `app.events` subscriptions; transport calls keep working. */
   dispose(): void {
     for (const off of this.unsubscribe.splice(0)) off();
+    this.indexingListeners.clear();
+  }
+
+  /**
+   * Replace the indexing snapshot and notify subscribers — but only when
+   * something actually changed, so `indexingSnapshot` identity is stable
+   * between changes (`useSyncExternalStore` contract).
+   */
+  private publish(next: VaultIndexingSnapshot): void {
+    const prev = this.snapshot;
+    if (
+      prev.isIndexing === next.isIndexing &&
+      prev.settleEpoch === next.settleEpoch &&
+      progressEqual(prev.progress, next.progress)
+    ) {
+      return;
+    }
+    this.snapshot = next;
+    for (const listener of Array.from(this.indexingListeners)) {
+      try {
+        listener();
+      } catch (err) {
+        console.error("[VaultClient] indexing listener failed:", err);
+      }
+    }
+  }
+
+  /**
+   * Subscribe to indexing-snapshot changes. The listener runs on every
+   * published change (progress reports included); settled consumers dedupe
+   * on `indexingSnapshot.settleEpoch`.
+   */
+  subscribeIndexing(listener: () => void): () => void {
+    this.indexingListeners.add(listener);
+    return () => {
+      this.indexingListeners.delete(listener);
+    };
   }
 
   private addPath(path: string): void {
@@ -158,12 +273,18 @@ export class VaultClient {
 
   /** True while the last progress report was incomplete. */
   get isIndexing(): boolean {
-    return this.indexing;
+    return this.snapshot.isIndexing;
   }
 
   /** Last indexing progress report; null before the first one / on reset. */
   get indexingProgress(): IndexingProgressPayload | null {
-    return this.progress ? { ...this.progress } : null;
+    const progress = this.snapshot.progress;
+    return progress ? { ...progress } : null;
+  }
+
+  /** Immutable indexing snapshot; identity changes only on a published change. */
+  get indexingSnapshot(): VaultIndexingSnapshot {
+    return this.snapshot;
   }
 
   /** Session snapshot for consumers that read all three facts at once. */

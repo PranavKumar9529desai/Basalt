@@ -1,5 +1,6 @@
 import type { EditorSettings } from "@workspace/editor";
 import { commandService } from "@workspace/commands";
+import { DisposableStore } from "@workspace/utils";
 import {
   convertFileSrc,
   expectSuccess,
@@ -127,6 +128,12 @@ export interface ViewServicesBundle {
    * merged into the next workspace save by the runtime persistence write.
    */
   drainFileViewStates(): Array<{ path: string; state: string }>;
+  /**
+   * Drop every subscription this bundle handed out (file-change and
+   * indexing-settled) and refuse new ones. The runtime calls this when the
+   * bundle is replaced on vault switch.
+   */
+  dispose(): void;
 }
 
 export interface CreateViewServicesOptions {
@@ -150,56 +157,20 @@ export function createViewServices(
   const { app, workspace, vaultPath } = options;
   const pendingFileViewStates = new Map<string, unknown>();
 
-  // Indexing gate off the hub stream (ADR-0139): seeded from `app.vault.isIndexing`
-  // so cold-boot views that mount mid-index still observe completion.
-  let indexing = app.vault?.isIndexing ?? false;
-  let settledForCurrentRun = false;
-  const indexingSettledListeners = new Set<() => void>();
-  const notifyIndexingSettled = (): void => {
-    for (const listener of indexingSettledListeners) {
-      try {
-        listener();
-      } catch (err) {
-        console.error("[viewServices] indexing-settled listener failed:", err);
-      }
+  // Every hub subscription handed out through this bundle rides one
+  // DisposableStore, so replacing the bundle (vault switch) drops them all
+  // with it instead of leaking listeners onto the hub events (ADR-0140
+  // decision 43). The indexing state itself is single-sourced on
+  // `app.vault`'s snapshot — this bundle keeps no copy.
+  const subscriptions = new DisposableStore();
+  let bundleDisposed = false;
+  const trackSubscription = (off: () => void): (() => void) => {
+    if (bundleDisposed) {
+      off();
+      return () => {};
     }
+    return subscriptions.add(off);
   };
-  const markIndexing = (active: boolean): void => {
-    if (active) {
-      indexing = true;
-      settledForCurrentRun = false;
-      return;
-    }
-    const settled = indexing;
-    indexing = false;
-    if (settled) {
-      settledForCurrentRun = true;
-      notifyIndexingSettled();
-    } else {
-      // Terminal progress with no active run is a fresh instant run;
-      // re-arm so its `vault:indexing-complete` is not deduped away.
-      settledForCurrentRun = false;
-    }
-  };
-  app.events?.on("vault:indexing-progress", (payload) => {
-    if (payload.total > 0) {
-      markIndexing(
-        !(payload.indexed >= payload.total || payload.percentage >= 100),
-      );
-    }
-  });
-  app.events?.on("vault:indexing-complete", () => {
-    indexing = false;
-    if (!settledForCurrentRun) {
-      settledForCurrentRun = true;
-      notifyIndexingSettled();
-    }
-  });
-  app.events?.on("vault:reset", () => {
-    indexing = false;
-    settledForCurrentRun = false;
-    notifyIndexingSettled();
-  });
 
   const leafById = (tabId: string): WorkspaceLeaf | null =>
     workspace.getLeafById(tabId);
@@ -233,17 +204,25 @@ export function createViewServices(
       });
     },
     isActiveEditorPane,
-    isIndexing: () => indexing,
+    isIndexing: () => app.vault?.isIndexing ?? false,
     isMermaidTrusted: () => getSetting("mermaidVaultTrust"),
     trustMermaidVault: () => {
       setSetting("mermaidVaultTrust", true);
     },
     refreshVaultTree: () => refreshVaultTree(),
     onIndexingSettled: (cb) => {
-      indexingSettledListeners.add(cb);
-      return () => {
-        indexingSettledListeners.delete(cb);
-      };
+      const vault = app.vault;
+      if (!vault?.subscribeIndexing || !vault.indexingSnapshot) return () => {};
+      // Fire only on settle-epoch transitions of the hub snapshot; plain
+      // progress reports (the common case) dedupe away here.
+      let lastSettleEpoch = vault.indexingSnapshot.settleEpoch;
+      const off = vault.subscribeIndexing(() => {
+        const settleEpoch = vault.indexingSnapshot.settleEpoch;
+        if (settleEpoch === lastSettleEpoch) return;
+        lastSettleEpoch = settleEpoch;
+        cb();
+      });
+      return trackSubscription(off);
     },
     getOpenTabIds: () => new Set(workspace.getAllLeaves().map((l) => l.id)),
     getOpenTabPaths: () =>
@@ -258,8 +237,12 @@ export function createViewServices(
       return leaf ? { path: leafPath(leaf), title: leafTitle(leaf) } : null;
     },
     onTabStructureChanged: (cb) => workspace.subscribe(() => cb()),
-    onFileChanged: (handler) =>
-      app.events.on("vault:changed", (batch) =>
+    // External-only typed event (ADR-0140 decisions 7-8): the ingress
+    // classifies app-origin batches onto `vault:changed` only, so own
+    // saves and app mutations stay off editor/preview surfaces through
+    // this seam. Tree/link surfaces keep their own `vault:changed` reads.
+    onFileChanged: (handler) => {
+      const off = app.events?.on("vault:external-changed", (batch) =>
         handler({
           paths: batch.paths,
           changes: batch.changes.map((change) => ({
@@ -277,7 +260,9 @@ export function createViewServices(
           needsTreeRefresh: batch.needsTreeRefresh || batch.truncated,
           truncated: batch.truncated,
         }),
-      ),
+      );
+      return off ? trackSubscription(off) : () => {};
+    },
     onVaultLinksChanged: (cb) => subscribeVaultRevision(cb),
     onVaultTreeChanged: (cb) =>
       useVaultTreeStore.subscribe((state, prev) => {
@@ -480,6 +465,10 @@ export function createViewServices(
       );
       pendingFileViewStates.clear();
       return drained;
+    },
+    dispose: () => {
+      bundleDisposed = true;
+      subscriptions.dispose();
     },
   };
 }

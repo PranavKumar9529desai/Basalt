@@ -9,6 +9,7 @@ vi.mock("@workspace/platform", async (importOriginal) => {
 
 import { useVaultTreeStore, type FlatTreeNode } from "../features/vault";
 import { EventBus, type App } from "../shared/app";
+import { VaultClient } from "../shared/app/VaultClient";
 import type { Workspace } from "../features/workspace";
 import { clearAssetUrlCache, createViewServices } from "./viewServices";
 
@@ -164,14 +165,25 @@ describe("viewServices - resolveAsset", () => {
 });
 
 describe("viewServices - indexing gate", () => {
+  // The indexing snapshot lives on the hub VaultClient (single source);
+  // the bundle only projects it, so tests wire a real client to the bus.
   function makeIndexingServices() {
     const events = new EventBus();
-    const services = createViewServices({
-      app: { events } as unknown as App,
+    const vault = new VaultClient(
+      {
+        query: async () => ({}),
+        bulk: async () => new Uint8Array(),
+        host: async () => ({}),
+        listen: () => () => {},
+      } as never,
+      events,
+    );
+    const bundle = createViewServices({
+      app: { events, vault } as unknown as App,
       workspace: {} as Workspace,
       vaultPath: "/vault",
-    }).services;
-    return { events, services };
+    });
+    return { events, vault, bundle, services: bundle.services };
   }
 
   it("tracks indexing progress and fires settled once on completion", () => {
@@ -260,5 +272,104 @@ describe("viewServices - indexing gate", () => {
     events.emit("vault:reset", { epoch: 2, generation: null, reason: "stage" });
     expect(services.isIndexing?.()).toBe(false);
     expect(settled).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("viewServices - external-only file changes and bundle disposal", () => {
+  function makeExternalServices() {
+    const events = new EventBus();
+    const vault = new VaultClient(
+      {
+        query: async () => ({}),
+        bulk: async () => new Uint8Array(),
+        host: async () => ({}),
+        listen: () => () => {},
+      } as never,
+      events,
+    );
+    const bundle = createViewServices({
+      app: { events, vault } as unknown as App,
+      workspace: {} as Workspace,
+      vaultPath: "/vault",
+    });
+    return { events, vault, bundle, services: bundle.services };
+  }
+
+  function batchView(path: string) {
+    return {
+      generation: 1,
+      revision: 1,
+      origin: "external" as const,
+      truncated: false,
+      needsTreeRefresh: false,
+      needsLinkRefresh: false,
+      needsAssetsRefresh: false,
+      paths: new Set([path]),
+      changes: [
+        {
+          path,
+          oldPath: null,
+          kind: "modified" as const,
+          mtime: null,
+          tagsChanged: false,
+          linksChanged: false,
+          assetsChanged: false,
+          structural: false,
+        },
+      ],
+    };
+  }
+
+  it("delivers only external batches to onFileChanged — own/app batches cause no editor work", () => {
+    const { events, services } = makeExternalServices();
+    const handler = vi.fn();
+    const off = services.onFileChanged?.(handler);
+    if (!off) throw new Error("onFileChanged subscription missing");
+
+    // App-origin self-writes classify onto `vault:changed` only (ingress),
+    // so the editor seam stays silent for them.
+    events.emit("vault:changed", batchView("a.md"));
+    expect(handler).not.toHaveBeenCalled();
+
+    events.emit("vault:external-changed", batchView("a.md"));
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(handler.mock.calls[0]?.[0]?.paths).toEqual(new Set(["a.md"]));
+
+    off();
+    events.emit("vault:external-changed", batchView("a.md"));
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(events.listenerCount("vault:external-changed")).toBe(0);
+  });
+
+  it("drops handed-out subscriptions when the bundle is disposed", () => {
+    const { events, bundle, services } = makeExternalServices();
+    const handler = vi.fn();
+    const settled = vi.fn();
+    services.onFileChanged?.(handler);
+    const offSettled = services.onIndexingSettled?.(settled);
+    expect(events.listenerCount("vault:external-changed")).toBe(1);
+
+    bundle.dispose();
+    expect(events.listenerCount("vault:external-changed")).toBe(0);
+
+    events.emit("vault:external-changed", batchView("a.md"));
+    events.emit("vault:indexing-progress", {
+      total: 10,
+      indexed: 5,
+      percentage: 50,
+      phase: "indexing",
+    });
+    events.emit("vault:indexing-complete", { total: 10, duration_ms: 5 });
+    expect(handler).not.toHaveBeenCalled();
+    expect(settled).not.toHaveBeenCalled();
+
+    // Consumer-side unsubscribe after bundle disposal is a safe no-op.
+    expect(() => offSettled?.()).not.toThrow();
+    // New subscriptions on a disposed bundle refuse to register.
+    const late = vi.fn();
+    services.onFileChanged?.(late);
+    expect(events.listenerCount("vault:external-changed")).toBe(0);
+    events.emit("vault:external-changed", batchView("a.md"));
+    expect(late).not.toHaveBeenCalled();
   });
 });

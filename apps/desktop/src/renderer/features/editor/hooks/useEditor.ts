@@ -8,7 +8,11 @@ import {
 } from "@workspace/editor";
 import { useKeybindingService } from "@workspace/keybindings";
 import { useEventListener } from "@workspace/utils";
-import { type ViewProps, useViewServices } from "@workspace/views";
+import {
+  type FileChangeBatch,
+  type ViewProps,
+  useViewServices,
+} from "@workspace/views";
 import {
   useCallback,
   useEffect,
@@ -27,6 +31,26 @@ import { readNotePayload } from "../lib/controller/saveCas";
 import { decideReconcileAction } from "../lib/reconcile";
 import { getEditorControllerRegistry } from "../lib/registry";
 import { useTableCursorStore } from "../store";
+
+/**
+ * Coalesce external batches deferred while this leaf was inactive: paths
+ * union, the latest change per path wins (deleted-then-recreated reads as
+ * modified), and a truncated batch stays truncated.
+ */
+function mergePendingBatches(
+  prev: FileChangeBatch | null,
+  next: FileChangeBatch,
+): FileChangeBatch {
+  if (!prev) return next;
+  const changesByPath = new Map(prev.changes.map((c) => [c.path, c]));
+  for (const change of next.changes) changesByPath.set(change.path, change);
+  return {
+    paths: new Set([...prev.paths, ...next.paths]),
+    changes: [...changesByPath.values()],
+    needsTreeRefresh: prev.needsTreeRefresh || next.needsTreeRefresh,
+    truncated: prev.truncated || next.truncated,
+  };
+}
 
 /**
  * Orchestrates the Markdown editor leaf: constructs the controller once,
@@ -81,117 +105,45 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
   }
   const controller = controllerRef.current;
 
-  // Register this pane's controller in the global registry for the app's
-  // lifetime of the pane. Global commands/actions resolve the active pane's
-  // controller at EXECUTION time from here — never capture a per-pane
-  // controller in a closure registered elsewhere. Unregister is keyed by
-  // paneId, so an unmounting pane can only ever remove its own entry.
-  useEffect(() => {
-    const sub = getEditorControllerRegistry()?.register(paneId, controller);
-    return () => sub?.dispose();
-  }, [paneId, controller]);
+  // External-change freshness (ADR-0140 decisions 8/29): batches arrive on
+  // the external-only typed event, relevance is checked before any global
+  // invalidation, and an inactive leaf defers the reconcile work — read,
+  // reload, widget/preview rebuild — coalesced into one catch-up on
+  // activation instead of repeating it per batch on a hidden view.
+  const pendingExternalRef = useRef<FileChangeBatch | null>(null);
+  const pendingGlobalInvalidationRef = useRef(false);
+  const lifecycleRef = useRef({ disposed: false });
 
-  // Tab changes: capture the outgoing tab's scroll, flush its unsaved
-  // edits, then show the new tab (cached state or disk read).
-  // Run in layout effect so showTab starts synchronously at DOM commit,
-  // rather than waiting for passive effect queue flush (~9ms delay).
-  useLayoutEffect(() => {
-    const t = tabRef.current;
-    controller.setCurrentTab(t);
-    void controller.showTab(t);
-  }, [tab.id, tab.path, tab.line, controller, tabRef]);
-
-  const handleReady = useCallback(
-    (view: EditorView) => {
-      setView(view);
-      controller.setView(view);
-    },
-    [controller],
+  const isPaneActiveNow = useCallback(
+    () => servicesRef.current.isActiveEditorPane?.(paneId) ?? true,
+    [paneId, servicesRef],
   );
 
-  // Prune per-tab caches when tabs close. Without this, closed tabs'
-  // EditorStates (full documents + undo history) linger until remount.
-  // Dirty tabs flush-save BEFORE their state is dropped: closeTab(force)
-  // doesn't save, and the autosave timer only covers the active tab.
-  useEffect(() => {
-    return servicesRef.current.onTabStructureChanged(() => {
-      void controller.prune();
-    });
-  }, [servicesRef, controller]);
-
-  // Link classification (note vs folder) is baked into the live-preview
-  // decorations. The tree index is replaced when notes/folders are created,
-  // renamed, or moved — folder creation is self-write-suppressed in Rust, so
-  // no file-change event fires — and without this rebuild a freshly created
-  // folder link would keep note styling until the next edit. Data-backed
-  // widgets (task queries, DQL) also need a refetch: the tree is what their
-  // results are drawn from.
-  useEffect(() => {
-    const subscribe = servicesRef.current.onVaultTreeChanged;
-    if (!subscribe) return;
-    return subscribe(() => {
-      const activeView = viewRef.current;
-      if (!activeView) return;
-      invalidateBlockWidgets(activeView);
-      requestPreviewRebuild(activeView);
-    });
-  }, [servicesRef, viewRef]);
-
-  // Indexing completion: the kernel defers every data-backed widget's fetch
-  // while `isIndexing` is true (it would query a half-built index), and the
-  // store flips the flag off the moment the index is usable. Nothing else
-  // tells the mounted query widgets to retry, so a note opened during a cold
-  // boot would sit on "Loading query…" until the next edit. The subscription
-  // is per-pane through the services seam — features/editor must not reach
-  // into features/vault.
-  useEffect(() => {
-    const subscribe = servicesRef.current.onIndexingSettled;
-    if (!subscribe) return;
-    return subscribe(() => {
-      const activeView = viewRef.current;
-      if (!activeView) return;
-      invalidateBlockWidgets(activeView);
-    });
-  }, [servicesRef, viewRef]);
-
-  // Theme / diagram-appearance changes cannot reach a widget through the
-  // editor state (the theme is read from the DOM at build time), so the app
-  // broadcasts an event and every pane rebuilds: the widget identity includes
-  // the resolved theme/trust, which remounts the diagram instead of leaving a
-  // stale SVG behind. No invalidation here — that would re-run every mounted
-  // task/DQL query, which a theme change cannot affect.
-  useEventListener(document, MERMAID_APPEARANCE_EVENT, () => {
-    const activeView = viewRef.current;
-    if (activeView) requestPreviewRebuild(activeView);
-  });
-
-  // Window blur: flush the active tab's edits so focus loss never strands
-  // work the autosave timer hadn't reached yet.
-  useEventListener(window, "blur", () => {
-    const t = tabRef.current;
-    if (t) controller.flushIfDirty(t.id);
-  });
-
-  // Unmount: stop timers and flush any remaining unsaved edits — a forced
-  // close must never lose the user's work.
-  useEffect(
-    () => () => {
-      const t = tabRef.current;
-      if (t) controller.flushIfDirty(t.id);
-      controller.destroy();
+  // Targeted per-path cache drops are cheap and keep this pane's cached
+  // copies honest even while inactive; they are not the global
+  // invalidation the relevance gate below protects.
+  const invalidateCachedPaths = useCallback(
+    (batch: FileChangeBatch) => {
+      const openPaths = servicesRef.current.getOpenTabPaths?.();
+      for (const changedPath of batch.paths) {
+        if (openPaths && !openPaths.has(changedPath)) continue;
+        controller.invalidateDocumentPath(changedPath);
+      }
     },
-    [controller, tabRef],
+    [controller, servicesRef],
   );
 
-  // External file-change reconciliation. With self-write suppression in
-  // Rust, events reaching this handler are external by contract — but the
-  // content diff remains the only arbiter (vim FileChangedShell model):
-  // duplicate OS events, marker misses, or no-op touches must never surface
-  // as conflicts or destroy undo history.
-  useEffect(() => {
-    if (!servicesRef.current.onFileChanged) return;
-    let disposed = false;
-    const unsubscribe = servicesRef.current.onFileChanged(async (batch) => {
+  // Reconcile one relevant external batch against the active tab. The
+  // caller has already relevance-gated (batch touches the active path or
+  // is truncated) and confirmed this pane is active; the content diff
+  // remains the arbiter for reload-vs-ignore-vs-conflict.
+  const reconcileExternalBatch = useCallback(
+    async (batch: FileChangeBatch): Promise<void> => {
+      const active = tabRef.current;
+      if (!active) return;
+      const truncated = batch.truncated === true;
+      if (!truncated && !batch.paths.has(active.path)) return;
+
       // Drawing SVGs are cached by path until cleared: an externally edited
       // `.excalidraw` file would otherwise keep rendering the old picture for
       // the rest of the session.
@@ -201,19 +153,6 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
         invalidateBlockWidgets(activeView);
         requestPreviewRebuild(activeView);
       }
-
-      // Every externally written document invalidates this pane's cached copy,
-      // so activating its tab re-reads instead of serving bytes that no longer
-      // match the file. Dirty copies are kept — the conflict path below owns
-      // that decision, and discarding them would lose edits.
-      for (const changedPath of batch.paths) {
-        controller.invalidateDocumentPath(changedPath);
-      }
-
-      const active = tabRef.current;
-      if (!active) return;
-      const truncated = batch.truncated === true;
-      if (!truncated && !batch.paths.has(active.path)) return;
       if (truncated) controller.invalidateDocumentPath(active.path);
 
       const change =
@@ -242,7 +181,7 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
       // was pending; the loaded payload belongs to the previous tab/session.
       const latest = tabRef.current;
       if (
-        disposed ||
+        lifecycleRef.current.disposed ||
         !latest ||
         latest.id !== active.id ||
         latest.path !== active.path
@@ -273,12 +212,196 @@ export function useEditor(tab: ViewProps["tab"], paneId: ViewProps["paneId"]) {
       }
       // clean → reload from disk (the controller resets save status).
       await controller.reloadActiveFromDisk();
+    },
+    [controller, ioRef, tabRef, viewRef],
+  );
+
+  // Activation catch-up: run the coalesced deferred work exactly once.
+  // Pending refs are drained synchronously so a second trigger (workspace
+  // change + tab layout effect) cannot double-run the same catch-up.
+  const flushPendingExternal = useCallback(async (): Promise<void> => {
+    if (lifecycleRef.current.disposed || !isPaneActiveNow()) return;
+    const pendingBatch = pendingExternalRef.current;
+    pendingExternalRef.current = null;
+    const pendingGlobal = pendingGlobalInvalidationRef.current;
+    pendingGlobalInvalidationRef.current = false;
+    if (pendingBatch) {
+      await reconcileExternalBatch(pendingBatch);
+      return;
+    }
+    if (pendingGlobal) {
+      const activeView = viewRef.current;
+      if (activeView) {
+        invalidateBlockWidgets(activeView);
+        requestPreviewRebuild(activeView);
+      }
+    }
+  }, [isPaneActiveNow, reconcileExternalBatch, viewRef]);
+
+  // Register this pane's controller in the global registry for the app's
+  // lifetime of the pane. Global commands/actions resolve the active pane's
+  // controller at EXECUTION time from here — never capture a per-pane
+  // controller in a closure registered elsewhere. Unregister is keyed by
+  // paneId, so an unmounting pane can only ever remove its own entry.
+  useEffect(() => {
+    const sub = getEditorControllerRegistry()?.register(paneId, controller);
+    return () => sub?.dispose();
+  }, [paneId, controller]);
+
+  // Tab changes: capture the outgoing tab's scroll, flush its unsaved
+  // edits, then show the new tab (cached state or disk read).
+  // Run in layout effect so showTab starts synchronously at DOM commit,
+  // rather than waiting for passive effect queue flush (~9ms delay).
+  useLayoutEffect(() => {
+    const t = tabRef.current;
+    controller.setCurrentTab(t);
+    void controller.showTab(t);
+    // A tab switch is an activation: drain any external-change catch-up
+    // deferred while this leaf was inactive (no-op when nothing pending).
+    void flushPendingExternal();
+  }, [tab.id, tab.path, tab.line, controller, tabRef, flushPendingExternal]);
+
+  const handleReady = useCallback(
+    (view: EditorView) => {
+      setView(view);
+      controller.setView(view);
+    },
+    [controller],
+  );
+
+  // Prune per-tab caches when tabs close. Without this, closed tabs'
+  // EditorStates (full documents + undo history) linger until remount.
+  // Dirty tabs flush-save BEFORE their state is dropped: closeTab(force)
+  // doesn't save, and the autosave timer only covers the active tab.
+  useEffect(() => {
+    return servicesRef.current.onTabStructureChanged(() => {
+      void controller.prune();
+      // Workspace changes include leaf activation: if this leaf just became
+      // active, its deferred external-change catch-up runs here, once.
+      void flushPendingExternal();
+    });
+  }, [servicesRef, controller, flushPendingExternal]);
+
+  // Link classification (note vs folder) is baked into the live-preview
+  // decorations. The tree index is replaced when notes/folders are created,
+  // renamed, or moved — folder creation is self-write-suppressed in Rust, so
+  // no file-change event fires — and without this rebuild a freshly created
+  // folder link would keep note styling until the next edit. Data-backed
+  // widgets (task queries, DQL) also need a refetch: the tree is what their
+  // results are drawn from.
+  useEffect(() => {
+    const subscribe = servicesRef.current.onVaultTreeChanged;
+    if (!subscribe) return;
+    return subscribe(() => {
+      // Inactive leaves defer the rebuild to activation (one coalesced
+      // catch-up) instead of refetching data-backed widgets per tree flip.
+      if (!isPaneActiveNow()) {
+        pendingGlobalInvalidationRef.current = true;
+        return;
+      }
+      const activeView = viewRef.current;
+      if (!activeView) return;
+      invalidateBlockWidgets(activeView);
+      requestPreviewRebuild(activeView);
+    });
+  }, [servicesRef, viewRef, isPaneActiveNow]);
+
+  // Indexing completion: the kernel defers every data-backed widget's fetch
+  // while `isIndexing` is true (it would query a half-built index), and the
+  // store flips the flag off the moment the index is usable. Nothing else
+  // tells the mounted query widgets to retry, so a note opened during a cold
+  // boot would sit on "Loading query…" until the next edit. The subscription
+  // is per-pane through the services seam — features/editor must not reach
+  // into features/vault.
+  useEffect(() => {
+    const subscribe = servicesRef.current.onIndexingSettled;
+    if (!subscribe) return;
+    return subscribe(() => {
+      if (!isPaneActiveNow()) {
+        pendingGlobalInvalidationRef.current = true;
+        return;
+      }
+      const activeView = viewRef.current;
+      if (!activeView) return;
+      invalidateBlockWidgets(activeView);
+    });
+  }, [servicesRef, viewRef, isPaneActiveNow]);
+
+  // Theme / diagram-appearance changes cannot reach a widget through the
+  // editor state (the theme is read from the DOM at build time), so the app
+  // broadcasts an event and every pane rebuilds: the widget identity includes
+  // the resolved theme/trust, which remounts the diagram instead of leaving a
+  // stale SVG behind. No invalidation here — that would re-run every mounted
+  // task/DQL query, which a theme change cannot affect.
+  useEventListener(document, MERMAID_APPEARANCE_EVENT, () => {
+    const activeView = viewRef.current;
+    if (activeView) requestPreviewRebuild(activeView);
+  });
+
+  // Window blur: flush the active tab's edits so focus loss never strands
+  // work the autosave timer hadn't reached yet.
+  useEventListener(window, "blur", () => {
+    const t = tabRef.current;
+    if (t) controller.flushIfDirty(t.id);
+  });
+
+  // Unmount: stop timers and flush any remaining unsaved edits — a forced
+  // close must never lose the user's work.
+  useEffect(
+    () => () => {
+      const t = tabRef.current;
+      if (t) controller.flushIfDirty(t.id);
+      controller.destroy();
+    },
+    [controller, tabRef],
+  );
+
+  // External file-change reconciliation on the external-only typed event
+  // (the viewServices seam subscribes `vault:external-changed`, so own
+  // saves and app-origin mutations never reach this handler). Relevance
+  // runs before any global invalidation: a batch that neither touches the
+  // active tab nor is truncated causes no drawing-cache clear, widget
+  // invalidation, preview rebuild, disk read, or reload here — only the
+  // targeted cache drops for open paths above. A relevant batch on an
+  // inactive leaf is deferred and coalesced; the content diff remains the
+  // reload arbiter (vim FileChangedShell model) once it runs.
+  useEffect(() => {
+    if (!servicesRef.current.onFileChanged) return;
+    const lifecycle = lifecycleRef.current;
+    lifecycle.disposed = false;
+    const unsubscribe = servicesRef.current.onFileChanged(async (batch) => {
+      // Every externally written open document invalidates this pane's
+      // cached copy, so activating its tab re-reads instead of serving
+      // bytes that no longer match the file. Dirty copies are kept — the
+      // reconcile path owns that decision, and discarding them would lose
+      // edits.
+      invalidateCachedPaths(batch);
+
+      const active = tabRef.current;
+      if (!active) return;
+      const truncated = batch.truncated === true;
+      if (!truncated && !batch.paths.has(active.path)) return;
+
+      if (!isPaneActiveNow()) {
+        pendingExternalRef.current = mergePendingBatches(
+          pendingExternalRef.current,
+          batch,
+        );
+        return;
+      }
+      await reconcileExternalBatch(batch);
     });
     return () => {
-      disposed = true;
+      lifecycle.disposed = true;
       unsubscribe();
     };
-  }, [controller, tabRef, ioRef, viewRef, servicesRef]);
+  }, [
+    servicesRef,
+    tabRef,
+    invalidateCachedPaths,
+    isPaneActiveNow,
+    reconcileExternalBatch,
+  ]);
 
   const handleKeepMine = useCallback(() => {
     const t = tabRef.current;

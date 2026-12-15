@@ -65,57 +65,41 @@ describe("<StatusBar />", () => {
     expect(screen.queryByText("1,250 words")).not.toBeInTheDocument();
   });
 
-  it("reads initial indexing state from the vault client", () => {
+  it("reads initial indexing state from the vault client snapshot", () => {
     openNote("test.md");
-    const app = {
-      vault: {
-        isIndexing: true,
-        indexingProgress: {
-          total: 10,
-          indexed: 3,
-          percentage: 30,
-          phase: "indexing",
-        },
-      },
-      events: { on: () => () => {} },
-    } as never;
+    const app = createApp({
+      transport: createFakeTransport(),
+      focusTarget: null,
+      visibilityTarget: null,
+    });
+    act(() => {
+      app.events.emit("vault:indexing-progress", {
+        total: 10,
+        indexed: 3,
+        percentage: 30,
+        phase: "indexing",
+      });
+    });
 
     render(<StatusBar app={app} />);
     expect(screen.getByText("Indexing 3/10")).toBeInTheDocument();
     expect(screen.queryByText("Ready")).not.toBeInTheDocument();
+    app.dispose();
   });
 
-  it("follows indexing progress, completion, and reset events", () => {
+  it("follows the hub indexing snapshot through progress, completion, and reset", () => {
     openNote("test.md");
-    const handlers = new Map<string, Set<(payload: never) => void>>();
-    const events = {
-      on: (topic: string, listener: (payload: never) => void) => {
-        let set = handlers.get(topic);
-        if (!set) {
-          set = new Set();
-          handlers.set(topic, set);
-        }
-        set.add(listener);
-        return () => {
-          set.delete(listener);
-        };
-      },
-      emit: (topic: string, payload: unknown) => {
-        for (const handler of handlers.get(topic) ?? []) {
-          handler(payload as never);
-        }
-      },
-    };
-    const app = {
-      vault: { isIndexing: false, indexingProgress: null },
-      events,
-    } as never;
+    const app = createApp({
+      transport: createFakeTransport(),
+      focusTarget: null,
+      visibilityTarget: null,
+    });
 
     render(<StatusBar app={app} />);
     expect(screen.getByText("Ready")).toBeInTheDocument();
 
     act(() => {
-      events.emit("vault:indexing-progress", {
+      app.events.emit("vault:indexing-progress", {
         total: 8,
         indexed: 5,
         percentage: 62,
@@ -123,14 +107,16 @@ describe("<StatusBar />", () => {
       });
     });
     expect(screen.getByText("Indexing 5/8")).toBeInTheDocument();
+    // The bar holds no private copy: it adds no listeners of its own.
+    expect(app.events.listenerCount("vault:indexing-progress")).toBe(1);
 
     act(() => {
-      events.emit("vault:indexing-complete", { total: 8, duration_ms: 10 });
+      app.events.emit("vault:indexing-complete", { total: 8, duration_ms: 10 });
     });
     expect(screen.getByText("Ready")).toBeInTheDocument();
 
     act(() => {
-      events.emit("vault:indexing-progress", {
+      app.events.emit("vault:indexing-progress", {
         total: 4,
         indexed: 1,
         percentage: 25,
@@ -140,13 +126,14 @@ describe("<StatusBar />", () => {
     expect(screen.getByText("Indexing 1/4")).toBeInTheDocument();
 
     act(() => {
-      events.emit("vault:reset", {
+      app.events.emit("vault:reset", {
         epoch: 2,
         generation: null,
         reason: "test",
       });
     });
     expect(screen.getByText("Ready")).toBeInTheDocument();
+    app.dispose();
   });
 
   it("renders dynamic plugin status items", () => {

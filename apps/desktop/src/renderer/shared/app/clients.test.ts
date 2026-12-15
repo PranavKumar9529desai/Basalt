@@ -319,6 +319,50 @@ describe("App clients", () => {
     });
   });
 
+  it("publishes one indexing snapshot with stable identity and settle epochs", () => {
+    const seen: number[] = [];
+    const off = app.vault.subscribeIndexing(() => {
+      seen.push(app.vault.indexingSnapshot.settleEpoch);
+    });
+    const idle = app.vault.indexingSnapshot;
+    expect(idle).toEqual({ isIndexing: false, progress: null, settleEpoch: 0 });
+    // Identity is stable while nothing publishes (useSyncExternalStore).
+    expect(app.vault.indexingSnapshot).toBe(idle);
+
+    transport.emit("vault://indexing-progress", {
+      total: 4,
+      indexed: 2,
+      percentage: 50,
+      phase: "indexing",
+    });
+    expect(app.vault.indexingSnapshot).not.toBe(idle);
+    expect(app.vault.indexingSnapshot.isIndexing).toBe(true);
+    expect(app.vault.indexingSnapshot.progress).toEqual({
+      total: 4,
+      indexed: 2,
+      percentage: 50,
+      phase: "indexing",
+    });
+
+    transport.emit("vault://indexing-complete", { total: 4, duration_ms: 3 });
+    expect(app.vault.indexingSnapshot.settleEpoch).toBe(1);
+    // Duplicate completion without a new run does not re-settle.
+    transport.emit("vault://indexing-complete", { total: 4, duration_ms: 3 });
+    expect(app.vault.indexingSnapshot.settleEpoch).toBe(1);
+
+    off();
+    transport.emit("vault://indexing-progress", {
+      total: 2,
+      indexed: 1,
+      percentage: 50,
+      phase: "indexing",
+    });
+    transport.emit("vault://indexing-complete", { total: 2, duration_ms: 1 });
+    expect(app.vault.indexingSnapshot.settleEpoch).toBe(2);
+    // The unsubscribed listener saw only progress publications up to `off`.
+    expect(seen).not.toContain(2);
+  });
+
   it("pulls metadata through the transport and injected parsers", async () => {
     transport.setResult("get_backlinks", [{ path: "notes/b.md" }]);
     transport.setResult("get_outgoing_links", [{ rawTarget: "b" }]);
