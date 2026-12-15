@@ -1,4 +1,4 @@
-use super::contract::{BulkEndpointSpec, EndpointSpec};
+use super::contract::{BulkEndpointSpec, ByteEndpointSpec, EndpointSpec};
 use crate::commands;
 use crate::commands::args::{
     ApplyObsidianImportArgs, BookmarksArgs, CalendarActivityArgs, CanvasAnchorArgs, ContentArgs,
@@ -18,7 +18,9 @@ use crate::commands::args::{
     SerializeDrawingArgs, SetSettingArgs, SetSnippetEnabledArgs, SuccessResult, SuggestArgs,
     TagDeleteArgs, TagNotesArgs, TagRenameArgs, ToggleTaskArgs, WriteDevReportArgs,
 };
-use crate::{async_ep, bulk_async_ep, bulk_sync_ep, sync_ep, sync_unit_ep, traced_text_ep};
+use crate::{
+    async_ep, bulk_async_ep, bulk_sync_ep, bytes_ep, coded_ep, sync_ep, sync_unit_ep, traced_text_ep,
+};
 
 /// Sorted by name; lookup is a binary search.
 pub static ENDPOINTS: &[EndpointSpec] = &[
@@ -108,6 +110,7 @@ pub static ENDPOINTS: &[EndpointSpec] = &[
     sync_ep!("get_file_view_state", PathArgs, Option<String>, |st, a| {
         commands::get_file_view_state(a.path, st)
     }),
+    sync_ep!("get_metadata_bundle", commands::metadata_bundle::MetadataBundleArgs, commands::metadata_bundle::MetadataBundleResult, commands::get_metadata_bundle),
     async_ep!("get_outgoing_links", PathArgs, Vec<basalt_vault::OutgoingLink>, |st, a| {
         commands::get_outgoing_links_async(a.path, st)
     }),
@@ -429,6 +432,30 @@ pub fn find_bulk(name: &str) -> Option<&'static BulkEndpointSpec> {
     BULK_ENDPOINTS.iter().find(|spec| spec.name == name)
 }
 
+/// Coded-envelope twins of query endpoints (ADR-0140 decision 10): the same
+/// implementation the legacy table serves, answering `{ ok, value|error }`
+/// so `AppError` variants cross as `ErrorCode`s. Expand-phase registry —
+/// endpoints join as consumers migrate to the direct transport.
+pub static CODED_ENDPOINTS: &[EndpointSpec] = &[
+    coded_ep!("get_metadata_bundle", commands::metadata_bundle::MetadataBundleArgs, commands::metadata_bundle::MetadataBundleResult, commands::get_metadata_bundle),
+];
+
+pub fn find_coded(name: &str) -> Option<&'static EndpointSpec> {
+    CODED_ENDPOINTS.iter().find(|spec| spec.name == name)
+}
+
+/// Byte-input endpoints: JSON args plus one raw blob (attachments move as
+/// raw bytes over the direct port, never base64-in-JSON).
+pub static BYTE_ENDPOINTS: &[ByteEndpointSpec] = &[
+    bytes_ep!("save_attachment_bytes", commands::metadata_bundle::SaveAttachmentBytesArgs, commands::assets::SaveAttachmentResult, |st, a, b| {
+        commands::save_attachment_bytes(st, a, b)
+    }),
+];
+
+pub fn find_bytes(name: &str) -> Option<&'static ByteEndpointSpec> {
+    BYTE_ENDPOINTS.iter().find(|spec| spec.name == name)
+}
+
 pub fn find(name: &str) -> Option<&'static EndpointSpec> {
     ENDPOINTS
         .binary_search_by(|spec| spec.name.cmp(name))
@@ -448,6 +475,14 @@ mod tests {
         assert_eq!(names, sorted, "ENDPOINTS must stay sorted by name");
         names.dedup();
         assert_eq!(names.len(), ENDPOINTS.len(), "duplicate endpoint name");
+    }
+
+    #[test]
+    fn coded_and_byte_registries_carry_the_new_endpoints() {
+        assert!(find_coded("get_metadata_bundle").is_some());
+        assert!(find("get_metadata_bundle").is_some());
+        assert!(find_bytes("save_attachment_bytes").is_some());
+        assert!(find("save_attachment_bytes").is_none());
     }
 
     #[test]

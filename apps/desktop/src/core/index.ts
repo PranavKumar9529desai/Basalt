@@ -19,6 +19,11 @@ import {
   type CoreBulkSurface,
   type Frame,
 } from "@workspace/platform/wire";
+import {
+  answerDirectRequest,
+  isDirectFrame,
+  type DirectCoreSurface,
+} from "@workspace/platform/direct-wire";
 import { loadAddon } from "./addon";
 
 interface ParentMessage {
@@ -50,6 +55,20 @@ const coreSurface: CoreBulkSurface = {
   invokeBinary: (command, args) => addon.invokeBinary(command, args),
 };
 
+/** Direct-transport surface: coded JSON routes + raw-byte attachments. */
+const directSurface: DirectCoreSurface = {
+  invokeCoded: (command, args) => addon.invokeCoded(command, args),
+  invokeBinary: (command, args) => addon.invokeBinary(command, args),
+  invokeBytesCoded: (command, args, bytes) =>
+    addon.invokeBytesCoded(command, args, Buffer.from(bytes)),
+  cachedBinary: (command) => addon.cachedBinary(command),
+};
+
+const DIRECT_BINARY_COMMANDS: ReadonlySet<string> = new Set([
+  "get_graph",
+  "get_vault_tree",
+]);
+
 const parentPort = process.parentPort;
 
 function reply(message: Record<string, unknown>): void {
@@ -61,6 +80,18 @@ function reply(message: Record<string, unknown>): void {
 // its deserializer rejects transferred buffers, so listing one would throw and
 // drop the response. The platform's single copy is the floor here.
 async function serveFrame(port: CorePort, data: unknown): Promise<void> {
+  // v4 direct-transport frames dispatch beside the legacy v3 bulk frames;
+  // answerDirectRequest replies to undecodable frames too.
+  if (isDirectFrame(data)) {
+    port.postMessage(
+      await answerDirectRequest(
+        data as ArrayBuffer | ArrayBufferView,
+        directSurface,
+        { binaryCommands: DIRECT_BINARY_COMMANDS },
+      ),
+    );
+    return;
+  }
   let frame: Frame;
   try {
     frame = decodeFrame(data as ArrayBuffer | ArrayBufferView);

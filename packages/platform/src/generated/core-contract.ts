@@ -13,6 +13,7 @@ import type { CalendarModel } from "./types/CalendarModel";
 import type { CanvasAnchorArgs } from "./types/CanvasAnchorArgs";
 import type { CleanupResult } from "./types/CleanupResult";
 import type { ClockAnchor } from "./types/ClockAnchor";
+import type { CodedError } from "./types/CodedError";
 import type { ContentArgs } from "./types/ContentArgs";
 import type { CopyAttachmentFromPathArgs } from "./types/CopyAttachmentFromPathArgs";
 import type { CountResult } from "./types/CountResult";
@@ -35,6 +36,7 @@ import type { DuplicateFileResult } from "./types/DuplicateFileResult";
 import type { EmptyArgs } from "./types/EmptyArgs";
 import type { EnabledArgs } from "./types/EnabledArgs";
 import type { EntryFacts } from "./types/EntryFacts";
+import type { ErrorCode } from "./types/ErrorCode";
 import type { ExpectedGenerationArgs } from "./types/ExpectedGenerationArgs";
 import type { FileResult } from "./types/FileResult";
 import type { FinalizeDeletePathsArgs } from "./types/FinalizeDeletePathsArgs";
@@ -47,6 +49,8 @@ import type { LineArgs } from "./types/LineArgs";
 import type { MaterializePasteArtifactArgs } from "./types/MaterializePasteArtifactArgs";
 import type { MaterializePasteAssetsArgs } from "./types/MaterializePasteAssetsArgs";
 import type { MaterializedAsset } from "./types/MaterializedAsset";
+import type { MetadataBundleArgs } from "./types/MetadataBundleArgs";
+import type { MetadataBundleResult } from "./types/MetadataBundleResult";
 import type { MovePathsArgs } from "./types/MovePathsArgs";
 import type { MutateBasePropertiesArgs } from "./types/MutateBasePropertiesArgs";
 import type { MutateBasePropertiesResult } from "./types/MutateBasePropertiesResult";
@@ -165,6 +169,7 @@ export interface CoreEndpoints {
   get_clock_anchor: { args: EmptyArgs; result: ClockAnchor };
   get_default_vault_parent: { args: EmptyArgs; result: string | null };
   get_file_view_state: { args: PathArgs; result: string | null };
+  get_metadata_bundle: { args: MetadataBundleArgs; result: MetadataBundleResult };
   get_outgoing_links: { args: PathArgs; result: Array<OutgoingLink> };
   get_outgoing_unlinked_mentions: { args: PathArgs; result: Array<OutgoingUnlinkedMatch> };
   get_recovery_version: { args: RecoveryVersionArgs; result: string | null };
@@ -274,3 +279,5 @@ export interface BulkEndpoints {
 }
 
 export type BulkEndpoint = keyof BulkEndpoints;
+
+export type { CodedError, ErrorCode };

@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./wire": "./src/wire/frame.ts",
+    "./direct-wire": "./src/wire/directFrame.ts",
     "./test-utils": "./src/test-utils.ts"
   },
   "devDependencies": {

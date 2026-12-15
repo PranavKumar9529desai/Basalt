@@ -15,6 +15,57 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
     }
 }
 
+/// Coded route for the direct transport (ADR-0140 decisions 9–10).
+///
+/// Endpoints with a coded twin answer their own `{ ok, value|error }`
+/// envelope from the typed `AppError` variant; legacy endpoints fall back
+/// to the ordinary route and their error string is mapped to a code here,
+/// in Rust, so the transport still surfaces codes — never prefixes.
+/// Never returns `Err`: unknown commands and panics become envelopes too.
+pub async fn route_invoke_coded(cmd: &str, payload: Value) -> Value {
+    use crate::ipc::contract::{err_envelope, ok_envelope, CodedError, ErrorCode};
+    if let Some(spec) = crate::ipc::manifest::find_coded(cmd) {
+        let st = crate::get_state();
+        let outcome = std::panic::AssertUnwindSafe((spec.handler)(st, payload))
+            .catch_unwind()
+            .await;
+        return match outcome {
+            Ok(Ok(value)) => value,
+            Ok(Err(error)) => err_envelope(&CodedError::of_message(&error.to_string())),
+            Err(panic) => err_envelope(&CodedError {
+                code: ErrorCode::Internal,
+                message: panic_message(panic),
+            }),
+        };
+    }
+    match route_invoke(cmd, payload).await {
+        Ok(value) => ok_envelope(value),
+        Err(error) => err_envelope(&CodedError::of_message(&error.to_string())),
+    }
+}
+
+/// Coded byte-input route: JSON args plus one raw blob, envelope out.
+pub async fn route_invoke_bytes_coded(cmd: &str, payload: Value, bytes: Vec<u8>) -> Value {
+    use crate::ipc::contract::{err_envelope, CodedError, ErrorCode};
+    let Some(spec) = crate::ipc::manifest::find_bytes(cmd) else {
+        return err_envelope(&CodedError {
+            code: ErrorCode::UnknownCommand,
+            message: format!("Unknown command: {cmd}"),
+        });
+    };
+    let st = crate::get_state();
+    let outcome = std::panic::AssertUnwindSafe((spec.handler)(st, payload, bytes))
+        .catch_unwind()
+        .await;
+    match outcome {
+        Ok(value) => value,
+        Err(panic) => err_envelope(&CodedError {
+            code: ErrorCode::Internal,
+            message: panic_message(panic),
+        }),
+    }
+}
+
 fn panic_message(payload: Box<dyn std::any::Any + Send>) -> String {
     if let Some(message) = payload.downcast_ref::<&str>() {
         (*message).to_string()
@@ -137,6 +188,73 @@ mod seam_tests {
             ))
             .unwrap_err();
         assert!(err.to_string().contains("content"), "{err}");
+    }
+
+    #[test]
+    fn route_invoke_coded_surfaces_conflict_as_a_code() {
+        let _guard = crate::commands::GLOBAL_SESSION_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _reset = SessionReset::new();
+        let (_root, state) = crate::commands::common::tests::temp_vault();
+        *crate::get_state().session.write() = state.session.read().clone();
+        let rt = runtime();
+        let envelope = rt.block_on(route_invoke_coded(
+            "save_note_with_rev",
+            serde_json::json!({
+                "path": "a.md",
+                "content": "stale writer\n",
+                "expected_rev": "00000000000000000000000000000000"
+            }),
+        ));
+        assert_eq!(envelope["ok"], serde_json::json!(false), "{envelope}");
+        assert_eq!(
+            envelope["error"]["code"],
+            serde_json::json!("conflict"),
+            "{envelope}"
+        );
+        let message = envelope["error"]["message"].as_str().unwrap();
+        assert!(!message.starts_with("CONFLICT:"), "{message}");
+    }
+
+    #[test]
+    fn route_invoke_coded_unknown_command_is_an_envelope_not_a_throw() {
+        let rt = runtime();
+        let envelope = rt.block_on(route_invoke_coded("no_such_command", serde_json::json!({})));
+        assert_eq!(envelope["ok"], serde_json::json!(false), "{envelope}");
+        assert_eq!(
+            envelope["error"]["code"],
+            serde_json::json!("unknown_command"),
+            "{envelope}"
+        );
+    }
+
+    #[test]
+    fn route_invoke_coded_serves_the_metadata_bundle() {
+        let _guard = crate::commands::GLOBAL_SESSION_TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let _reset = SessionReset::new();
+        let (_root, state) = crate::commands::common::tests::temp_vault();
+        *crate::get_state().session.write() = state.session.read().clone();
+        let rt = runtime();
+        let envelope = rt.block_on(route_invoke_coded(
+            "get_metadata_bundle",
+            serde_json::json!({ "path": "b.md" }),
+        ));
+        assert_eq!(envelope["ok"], serde_json::json!(true), "{envelope}");
+        let backlinks = envelope["value"]["backlinks"]
+            .as_array()
+            .expect("backlinks");
+        assert!(
+            backlinks
+                .iter()
+                .any(|row| row["path"].as_str().is_some_and(|p| p.ends_with("a.md"))),
+            "a.md links [[b]] so it must backlink b.md: {envelope}"
+        );
+        assert!(envelope["value"]["rev"]
+            .as_str()
+            .is_some_and(|r| !r.is_empty()));
     }
 
     struct SessionReset(Option<std::sync::Arc<crate::core::session::VaultSession>>);

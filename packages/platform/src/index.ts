@@ -159,6 +159,20 @@ export {
   type TransportFailureCode,
 } from "./send";
 export type { ClipboardPayload } from "./hostEndpoints";
+export {
+  bridgeHostAdapter,
+  createDirectTransport,
+  DEFAULT_TIMEOUT_MS,
+  type CodedTransportError,
+  type DirectPortLike,
+  type DirectTransport,
+  type DirectTransportDeps,
+  type ErrorCode,
+  type HostAdapterLike,
+  type SendOptions,
+  type TransportErrorCode,
+  type TransportOutcome,
+} from "./directTransport";
 
 /**
  * Subscribe to a host event. The handler receives the payload, not an envelope.

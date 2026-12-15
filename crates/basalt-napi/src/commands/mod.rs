@@ -18,6 +18,7 @@ pub mod fonts;
 pub mod hotkeys;
 pub mod kanban;
 pub mod links;
+pub mod metadata_bundle;
 pub mod notes;
 pub mod onboarding;
 pub mod paste;
@@ -96,11 +97,17 @@ pub use links::{
     get_outgoing_links, get_outgoing_links_async, get_outgoing_unlinked_mentions,
     get_unlinked_mentions, get_unresolved_links,
 };
+pub use metadata_bundle::{
+    get_metadata_bundle, save_attachment_bytes, MetadataBundleArgs, MetadataBundleResult,
+    NoteHeading, NoteOutline, SaveAttachmentBytesArgs,
+};
 pub use recovery::{
     diff_recovery_versions, flush_recovery_snapshots, get_recovery_version, list_recovery_files,
     list_recovery_versions, purge_expired_versions, restore_recovery_version,
 };
-pub use router::{cached_binary, route_invoke, route_invoke_binary};
+pub use router::{
+    cached_binary, route_invoke, route_invoke_binary, route_invoke_bytes_coded, route_invoke_coded,
+};
 pub use search::{search_content, search_files, set_plugin_leaf_extensions, suggest};
 pub use settings::{list_snippets, set_setting, set_snippet_enabled};
 pub use tasks::{get_task_line, get_tasks, toggle_task, update_task};

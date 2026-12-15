@@ -186,6 +186,26 @@ pub async fn invoke(
     result
 }
 
+/// Coded-envelope invoke for the direct transport (ADR-0140 decisions 9–10):
+/// always resolves to `{ ok: true, value }` or
+/// `{ ok: false, error: { code, message } }` — errors never throw.
+#[napi]
+pub async fn invoke_coded(command: String, payload: serde_json::Value) -> serde_json::Value {
+    commands::route_invoke_coded(&command, payload).await
+}
+
+/// Coded byte-input invoke: JSON args plus one raw blob (attachments),
+/// coded envelope out.
+#[napi]
+pub async fn invoke_bytes_coded(
+    command: String,
+    payload: serde_json::Value,
+    bytes: napi::bindgen_prelude::Buffer,
+) -> serde_json::Value {
+    let data: Vec<u8> = Vec::from(&*bytes);
+    commands::route_invoke_bytes_coded(&command, payload, data).await
+}
+
 /// Miss path for a binary command. Allowed to copy: the cache is cold, so the
 /// bytes were just built and the clone is proportional to the build, not to a
 /// per-frame refresh. Cache hits go through [`cached_binary`].

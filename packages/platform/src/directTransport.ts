@@ -1,0 +1,389 @@
+/**
+ * Direct transport (ADR-0140 decisions 9–11): one `send` interface over
+ * two adapters, beside the legacy `send` in `./send` (expand phase — no
+ * consumer has migrated yet).
+ *
+ * - Rust commands (every query + bulk endpoint) travel the direct
+ *   renderer ↔ core port as v4 binary frames (`./wire/directFrame`).
+ * - Host/plugin commands stay with the in-process host adapter (the
+ *   preload bridge into main), which runs them in the main process.
+ *
+ * Every call carries a deadline (default 30s, overridable) and an optional
+ * `AbortSignal`; outcomes are coded results instead of thrown strings. Core
+ * failures arrive as Rust `ErrorCode`s (generated from the contract);
+ * transport-local failures (timeout, abort, shutdown, stale generation,
+ * unknown command, unavailable port) use the local codes below. Pending
+ * requests settle on `shutdown()` or when the port closes.
+ */
+import { snapshotGeneration } from "./generation";
+import type { ErrorCode } from "./generated/types/ErrorCode";
+import {
+  bulkEndpoints,
+  hostCommandEndpoints,
+  queryEndpoints,
+} from "./generated/endpoint-table";
+import {
+  decodeDirectFrame,
+  encodeDirectRequest,
+  DirectFrameKind,
+} from "./wire/directFrame";
+
+export type { ErrorCode };
+
+/** Transport-local codes, layered over the Rust contract codes. */
+export type TransportLocalCode =
+  | "timeout"
+  | "aborted"
+  | "shutdown"
+  | "transport_unavailable"
+  | "invalid_frame"
+  | "stale_generation"
+  | "unknown_command"
+  | "core_restarted";
+
+export type TransportErrorCode = ErrorCode | TransportLocalCode;
+
+export interface CodedTransportError {
+  readonly code: TransportErrorCode;
+  readonly endpoint: string;
+  readonly message: string;
+}
+
+export type TransportOutcome<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly error: CodedTransportError };
+
+export interface SendOptions {
+  /** Per-request deadline in ms; `0` disables it. Default 30_000. */
+  readonly timeoutMs?: number;
+  readonly signal?: AbortSignal;
+}
+
+export const DEFAULT_TIMEOUT_MS = 30_000;
+
+/** Minimal structural port; a real `MessagePort` satisfies it. */
+export interface DirectPortLike {
+  postMessage(data: Uint8Array): void;
+  onmessage: ((event: { data: unknown }) => void) | null;
+  onclose?: ((event: unknown) => void) | null;
+  start?(): void;
+}
+
+/** In-process host adapter: runs host commands via the preload bridge. */
+export interface HostAdapterLike {
+  request(
+    endpoint: string,
+    args?: Record<string, unknown>,
+  ): Promise<unknown>;
+}
+
+/** Build a host adapter on top of the preload `window.basalt.invoke`. */
+export function bridgeHostAdapter(
+  invoke: <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T>,
+): HostAdapterLike {
+  return { request: (endpoint, args) => invoke(endpoint, args) };
+}
+
+export interface DirectTransport {
+  send<T = unknown>(
+    command: string,
+    args?: Record<string, unknown>,
+    options?: SendOptions,
+  ): Promise<TransportOutcome<T>>;
+  /** Bulk read: resolves with the raw response bytes. */
+  sendBinary(
+    command: string,
+    args?: Record<string, unknown>,
+    options?: SendOptions,
+  ): Promise<TransportOutcome<Uint8Array>>;
+  /** Byte-input command (attachments): bytes travel raw instead of base64. */
+  sendBytes<T = unknown>(
+    command: string,
+    args: Record<string, unknown>,
+    bytes: Uint8Array,
+    options?: SendOptions,
+  ): Promise<TransportOutcome<T>>;
+  attachPort(port: DirectPortLike): void;
+  shutdown(): void;
+  readonly pendingCount: number;
+  readonly droppedFrames: number;
+}
+
+export interface DirectTransportDeps {
+  readonly port?: DirectPortLike | null;
+  readonly host?: HostAdapterLike | null;
+}
+
+const hostNames: ReadonlySet<string> = new Set<string>(hostCommandEndpoints);
+const queryNames: ReadonlySet<string> = new Set<string>(queryEndpoints);
+const bulkNames: ReadonlySet<string> = new Set<string>(bulkEndpoints);
+
+/** Byte-input commands served by the coded byte route in Rust. */
+export const BYTE_COMMANDS: ReadonlySet<string> = new Set([
+  "save_attachment_bytes",
+]);
+
+interface PendingRequest {
+  readonly endpoint: string;
+  readonly generation: number;
+  readonly binary: boolean;
+  readonly resolve: (outcome: TransportOutcome<never>) => void;
+  timer: ReturnType<typeof setTimeout> | null;
+  abortListener: (() => void) | null;
+  readonly signal?: AbortSignal;
+}
+
+export function createDirectTransport(
+  deps: DirectTransportDeps = {},
+): DirectTransport {
+  let port: DirectPortLike | null = deps.port ?? null;
+  let closed = false;
+  let dropped = 0;
+  let nextRequestId = 1;
+  const pending = new Map<number, PendingRequest>();
+
+  const transport: DirectTransport = {
+    send: (command, args, options) =>
+      dispatch(command, args, undefined, options, bulkNames.has(command)),
+    sendBinary: (command, args, options) =>
+      dispatch<Uint8Array>(command, args, undefined, options, true),
+    sendBytes: (command, args, bytes, options) =>
+      dispatch(command, args, bytes, options, false),
+    attachPort: (next) => attach(next),
+    shutdown: () => shutdownAll("transport shut down"),
+    get pendingCount() {
+      return pending.size;
+    },
+    get droppedFrames() {
+      return dropped;
+    },
+  };
+
+  function failure(
+    code: TransportErrorCode,
+    endpoint: string,
+    message: string,
+  ): TransportOutcome<never> {
+    return { ok: false, error: { code, endpoint, message } };
+  }
+
+  function settle(id: number, outcome: TransportOutcome<never>): void {
+    const entry = pending.get(id);
+    if (!entry) return;
+    pending.delete(id);
+    if (entry.timer !== null) clearTimeout(entry.timer);
+    if (entry.abortListener && entry.signal) {
+      entry.signal.removeEventListener("abort", entry.abortListener);
+    }
+    entry.resolve(outcome);
+  }
+
+  function shutdownAll(message: string): void {
+    closed = true;
+    for (const [id, entry] of pending) {
+      settle(id, failure("shutdown", entry.endpoint, message));
+    }
+  }
+
+  function onPortMessage(event: { data: unknown }): void {
+    let frame;
+    try {
+      frame = decodeDirectFrame(event.data as ArrayBuffer | ArrayBufferView);
+    } catch {
+      // An undecodable frame is dropped here; pending requests stay untouched.
+      dropped++;
+      return;
+    }
+    const entry = pending.get(frame.requestId);
+    if (!entry) return;
+    if (frame.generation !== entry.generation) {
+      settle(
+        frame.requestId,
+        failure(
+          "stale_generation",
+          entry.endpoint,
+          `stale generation: expected ${entry.generation}, received ${frame.generation}`,
+        ),
+      );
+      return;
+    }
+    if (frame.kind === DirectFrameKind.Error) {
+      const payload = frame.json as { code?: unknown; message?: unknown } | null;
+      const code =
+        typeof payload?.code === "string" && payload.code
+          ? (payload.code as TransportErrorCode)
+          : "internal";
+      settle(
+        frame.requestId,
+        failure(
+          code,
+          entry.endpoint,
+          typeof payload?.message === "string" ? payload.message : "command failed",
+        ),
+      );
+      return;
+    }
+    if (frame.kind !== DirectFrameKind.Response) {
+      dropped++;
+      return;
+    }
+    settle(frame.requestId, {
+      ok: true,
+      value: (entry.binary ? frame.binary : frame.json) as never,
+    });
+  }
+
+  function attach(next: DirectPortLike): void {
+    if (port && port !== next) port.onmessage = null;
+    port = next;
+    port.onmessage = onPortMessage;
+    port.onclose = () => {
+      if (port !== next) return;
+      port = null;
+      for (const [id, entry] of pending) {
+        settle(id, failure("shutdown", entry.endpoint, "core port closed"));
+      }
+    };
+    port.start?.();
+  }
+
+  if (port) attach(port);
+
+  function settleAfterDeadline<T>(
+    endpoint: string,
+    work: Promise<unknown>,
+    options?: SendOptions,
+  ): Promise<TransportOutcome<T>> {
+    const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    return new Promise<TransportOutcome<T>>((resolve) => {
+      let finished = false;
+      const finish = (outcome: TransportOutcome<T>): void => {
+        if (finished) return;
+        finished = true;
+        if (timer !== null) clearTimeout(timer);
+        options?.signal?.removeEventListener("abort", onAbort);
+        resolve(outcome);
+      };
+      const onAbort = (): void =>
+        finish(failure("aborted", endpoint, "request aborted"));
+      const timer =
+        timeoutMs > 0
+          ? setTimeout(
+              () =>
+                finish(
+                  failure("timeout", endpoint, `timed out after ${timeoutMs}ms`),
+                ),
+              timeoutMs,
+            )
+          : null;
+      if (options?.signal) {
+        if (options.signal.aborted) {
+          if (timer !== null) clearTimeout(timer);
+          resolve(failure("aborted", endpoint, "request aborted"));
+          return;
+        }
+        options.signal.addEventListener("abort", onAbort, { once: true });
+      }
+      work.then(
+        (value) => finish({ ok: true, value: value as T }),
+        (cause) =>
+          finish(
+            failure(
+              "internal",
+              endpoint,
+              cause instanceof Error ? cause.message : String(cause),
+            ),
+          ),
+      );
+    });
+  }
+
+  async function dispatch<T>(
+    command: string,
+    args: Record<string, unknown> | undefined,
+    bytes: Uint8Array | undefined,
+    options: SendOptions | undefined,
+    binary: boolean,
+  ): Promise<TransportOutcome<T>> {
+    if (closed) return failure("shutdown", command, "transport shut down");
+    if (options?.signal?.aborted) {
+      return failure("aborted", command, "request aborted");
+    }
+    if (hostNames.has(command)) {
+      if (!deps.host) {
+        return failure(
+          "transport_unavailable",
+          command,
+          `no host adapter for '${command}'`,
+        );
+      }
+      return settleAfterDeadline<T>(
+        command,
+        deps.host.request(command, args),
+        options,
+      );
+    }
+    const byteCommand = bytes !== undefined;
+    if (!byteCommand && !queryNames.has(command) && !bulkNames.has(command)) {
+      return failure("unknown_command", command, `unknown command: ${command}`);
+    }
+    if (byteCommand && !BYTE_COMMANDS.has(command)) {
+      return failure("unknown_command", command, `unknown command: ${command}`);
+    }
+    if (!port) {
+      return failure(
+        "transport_unavailable",
+        command,
+        `no core port for '${command}'`,
+      );
+    }
+    const generation = snapshotGeneration();
+    const requestId = nextRequestId++;
+    const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    return new Promise<TransportOutcome<T>>((resolve) => {
+      const entry: PendingRequest = {
+        endpoint: command,
+        generation,
+        binary,
+        resolve: resolve as (outcome: TransportOutcome<never>) => void,
+        timer: null,
+        abortListener: null,
+        signal: options?.signal,
+      };
+      if (options?.signal) {
+        entry.abortListener = () =>
+          settle(requestId, failure("aborted", command, "request aborted"));
+        options.signal.addEventListener("abort", entry.abortListener, {
+          once: true,
+        });
+      }
+      if (timeoutMs > 0) {
+        entry.timer = setTimeout(
+          () =>
+            settle(
+              requestId,
+              failure("timeout", command, `timed out after ${timeoutMs}ms`),
+            ),
+          timeoutMs,
+        );
+      }
+      pending.set(requestId, entry);
+      try {
+        port?.postMessage(
+          encodeDirectRequest(requestId, command, args, generation, bytes),
+        );
+      } catch (cause) {
+        settle(
+          requestId,
+          failure(
+            "transport_unavailable",
+            command,
+            cause instanceof Error ? cause.message : String(cause),
+          ),
+        );
+      }
+    });
+  }
+
+  return transport;
+}

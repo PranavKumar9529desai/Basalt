@@ -122,6 +122,8 @@ export const queries = {
     send(queryId("get_default_vault_parent"), ...args),
   get_file_view_state: (...args: RequestArgs<CoreEndpoints["get_file_view_state"]["args"]>) =>
     send(queryId("get_file_view_state"), ...args),
+  get_metadata_bundle: (...args: RequestArgs<CoreEndpoints["get_metadata_bundle"]["args"]>) =>
+    send(queryId("get_metadata_bundle"), ...args),
   get_outgoing_links: (...args: RequestArgs<CoreEndpoints["get_outgoing_links"]["args"]>) =>
     send(queryId("get_outgoing_links"), ...args),
   get_outgoing_unlinked_mentions: (...args: RequestArgs<CoreEndpoints["get_outgoing_unlinked_mentions"]["args"]>) =>
