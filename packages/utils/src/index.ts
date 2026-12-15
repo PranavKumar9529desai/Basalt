@@ -94,7 +94,6 @@ export {
   createDebouncer,
   createSeqGuard,
   RunOnceScheduler,
-  useDebouncedValue,
   type Debouncer,
   type SeqGuard,
   type TimeoutHandle,
@@ -110,3 +109,5 @@ export {
 } from "./cancellation";
 
 export { SparsePagedWindow } from "./sparsePagedWindow";
+
+export { useDebouncedValue } from "./useDebouncedValue";
