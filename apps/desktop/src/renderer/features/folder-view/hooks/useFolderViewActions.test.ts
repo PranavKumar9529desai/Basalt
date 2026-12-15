@@ -41,7 +41,7 @@ for (const [name, value] of Object.entries({
 
 const { sendMock } = vi.hoisted(() => ({ sendMock: vi.fn() }));
 
-vi.mock("./directCommand", () => ({
+vi.mock("@workspace/platform", () => ({
   sendDirectCommand: (command: string, args?: Record<string, unknown>) =>
     sendMock(command, args),
 }));

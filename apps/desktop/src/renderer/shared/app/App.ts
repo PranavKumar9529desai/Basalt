@@ -4,7 +4,8 @@ import type { EventBus } from "./EventBus";
 import type { MetadataClient } from "./MetadataClient";
 import type { PluginHostClient } from "./PluginHostClient";
 import type { SettingsClient } from "./SettingsClient";
-import type { CoreTransport, DirectTransport } from "./transport";
+import type { DirectTransport } from "@workspace/platform";
+import type { CoreTransport } from "./transport";
 import type { VaultClient } from "./VaultClient";
 import type { ViewRegistry } from "./ViewRegistry";
 

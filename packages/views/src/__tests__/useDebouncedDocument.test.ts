@@ -358,7 +358,7 @@ describe("useDebouncedDocument external-change contract (ADR-0140/44)", () => {
     expect(persist).not.toHaveBeenCalled();
   });
 
-  it("normalizes downstream coded and legacy CONFLICT: persist failures", async () => {
+  it("normalizes downstream coded persist failures", async () => {
     const persist = vi
       .fn()
       .mockRejectedValueOnce(
@@ -488,7 +488,7 @@ describe("useDebouncedDocument external-change contract (ADR-0140/44)", () => {
     expect(payload).toEqual({ text: "external-after" });
   });
 
-  it("isDocumentConflictError recognizes coded envelopes and the legacy string", () => {
+  it("isDocumentConflictError recognizes coded envelopes only, never message text", () => {
     expect(isDocumentConflictError(new DocumentConflictError())).toBe(true);
     expect(isDocumentConflictError({ code: "conflict" })).toBe(true);
     expect(
@@ -498,8 +498,8 @@ describe("useDebouncedDocument external-change contract (ADR-0140/44)", () => {
       isDocumentConflictError({
         failure: { message: "Error: CONFLICT: note changed on disk" },
       }),
-    ).toBe(true);
-    expect(isDocumentConflictError(new Error("CONFLICT: changed"))).toBe(true);
+    ).toBe(false);
+    expect(isDocumentConflictError(new Error("CONFLICT: changed"))).toBe(false);
     expect(isDocumentConflictError(new Error("io went wrong"))).toBe(false);
     expect(isDocumentConflictError({ code: "io" })).toBe(false);
     expect(isDocumentConflictError(null)).toBe(false);

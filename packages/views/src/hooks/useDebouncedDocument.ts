@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useViewServices } from "../services/useViewServices";
-import type { FileChangeBatch, ViewServices, ViewTabInfo } from "../types/index";
+import type {
+  FileChangeBatch,
+  ViewServices,
+  ViewTabInfo,
+} from "../types/index";
 
 /** Coded error identity for a stale document save (ADR-0140/44). */
 export const DOCUMENT_CONFLICT_CODE = "conflict" as const;
@@ -16,9 +20,9 @@ export class DocumentConflictError extends Error {
 }
 
 /**
- * True for the coded conflict contract and for the legacy Rust
- * `CONFLICT:` string contract the note-save path still emits until the
- * coded transport lands (#494). Matching stays at this one seam.
+ * True only for the coded conflict contract (ADR-0140 decision 10): the
+ * transport error's `code` (or its carried failure's `code`) is
+ * `"conflict"`. Message text carries no contract.
  */
 export function isDocumentConflictError(err: unknown): boolean {
   if (err instanceof DocumentConflictError) return true;
@@ -29,14 +33,14 @@ export function isDocumentConflictError(err: unknown): boolean {
     if (typeof failure === "object" && failure !== null) {
       const f = failure as Record<string, unknown>;
       if (f.code === DOCUMENT_CONFLICT_CODE) return true;
-      if (typeof f.message === "string" && f.message.includes("CONFLICT:")) {
-        return true;
-      }
+    }
+    const error = shaped.error;
+    if (typeof error === "object" && error !== null) {
+      const e = error as Record<string, unknown>;
+      if (e.code === DOCUMENT_CONFLICT_CODE) return true;
     }
   }
-  const message =
-    err instanceof Error ? err.message : typeof err === "string" ? err : "";
-  return message.includes("CONFLICT:");
+  return false;
 }
 
 function stableStringify(
@@ -163,7 +167,10 @@ export function useDebouncedDocument<T>({
   /** Per-document persist/serialize pair, captured at the render where the
    *  view named that document. */
   const flushersRef = useRef(
-    new Map<string, { persist: (doc: T) => Promise<void>; serialize: () => T }>(),
+    new Map<
+      string,
+      { persist: (doc: T) => Promise<void>; serialize: () => T }
+    >(),
   );
   flushersRef.current.set(tab.path, { persist, serialize });
 
@@ -410,7 +417,13 @@ export function useDebouncedDocument<T>({
     clearConflictState();
     setIsLoaded(false);
     servicesRef.current?.markTabDirty(tab.id, false);
-  }, [tab.id, getDocPath, forgetFlusher, cancelPendingSave, clearConflictState]);
+  }, [
+    tab.id,
+    getDocPath,
+    forgetFlusher,
+    cancelPendingSave,
+    clearConflictState,
+  ]);
 
   /** `loadedPath` is the document the payload was read from — never the path
    *  the view names now (a read outlives the repoint that superseded it).

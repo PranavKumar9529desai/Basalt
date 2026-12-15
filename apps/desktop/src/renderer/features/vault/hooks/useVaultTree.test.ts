@@ -51,7 +51,7 @@ describe("useVaultTree refreshTree", () => {
     bulkMock.mockResolvedValue({
       ok: false,
       error: {
-        code: "request_failed",
+        code: "internal",
         endpoint: "get_vault_tree",
         message: "core exploded",
       },
@@ -66,7 +66,7 @@ describe("useVaultTree refreshTree", () => {
     expect(errorSpy).toHaveBeenCalledWith(
       "[vaultTree] get_vault_tree failed:",
       expect.objectContaining({
-        code: "request_failed",
+        code: "internal",
         endpoint: "get_vault_tree",
         message: "core exploded",
       }),
@@ -85,8 +85,6 @@ describe("useVaultTree refreshTree", () => {
           code: "stale_generation",
           endpoint: "get_vault_tree",
           message: "stale generation",
-          expected: 1,
-          received: 2,
         },
       })
       .mockImplementationOnce(async () => {
@@ -109,8 +107,6 @@ describe("useVaultTree refreshTree", () => {
         code: "stale_generation",
         endpoint: "get_vault_tree",
         message: "stale generation",
-        expected: 1,
-        received: 2,
       },
     });
     const { result } = renderHook(() => useVaultTree());

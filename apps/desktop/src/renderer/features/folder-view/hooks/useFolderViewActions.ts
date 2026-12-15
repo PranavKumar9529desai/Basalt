@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { folderPathFromUri, folderUriFor, isFolderUri, leafModeForEvent, type LeafMode } from "@workspace/utils";
-import { sendDirectCommand } from "./directCommand";
+import { sendDirectCommand } from "@workspace/platform";
 import { useViewServices, type ViewServices } from "@workspace/views";
 import { moveEntriesToFolder } from "../lib/folderMove";
 import type { FolderViewEntry } from "../types";

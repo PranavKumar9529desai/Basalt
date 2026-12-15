@@ -1,7 +1,6 @@
 /**
  * Direct transport (ADR-0140 decisions 9–11): one `send` interface over
- * two adapters, beside the legacy `send` in `./send` (expand phase — no
- * consumer has migrated yet).
+ * two adapters.
  *
  * - Rust commands (every query + bulk endpoint) travel the direct
  *   renderer ↔ core port as v4 binary frames (`./wire/directFrame`).
@@ -13,9 +12,12 @@
  * failures arrive as Rust `ErrorCode`s (generated from the contract);
  * transport-local failures (timeout, abort, shutdown, stale generation,
  * unknown command, unavailable port) use the local codes below. Pending
- * requests settle on `shutdown()` or when the port closes.
+ * requests settle on `shutdown()` or when the port closes. The process-wide
+ * singleton (`./singleton`) additionally queues port-bound sends until the
+ * first core port attaches, so boot-time callers are not exposed to the transfer race.
  */
 import { advanceGeneration, snapshotGeneration } from "./generation";
+import { emitIpcTiming, hasIpcTimingListener } from "./ipcTiming";
 import type { ErrorCode } from "./generated/types/ErrorCode";
 import {
   bulkEndpoints,
@@ -53,6 +55,34 @@ export type TransportOutcome<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly error: CodedTransportError };
 
+/**
+ * Args tuple for one generated endpoint: optional only when the endpoint's
+ * args type admits absence (empty args). Binds the generated tables' shape.
+ */
+export type RequestArgs<A> =
+  Record<string, never> extends A ? [args?: A] : [args: A];
+
+/** A failed transport call as a throwable: carries the coded failure. */
+export class TransportCallError extends Error {
+  readonly code: TransportErrorCode;
+  readonly endpoint: string;
+  readonly failure: CodedTransportError;
+
+  constructor(error: CodedTransportError) {
+    super(`${error.code} (${error.endpoint}): ${error.message}`);
+    this.name = "TransportCallError";
+    this.code = error.code;
+    this.endpoint = error.endpoint;
+    this.failure = error;
+  }
+}
+
+/** Unwrap a transport outcome, throwing its coded failure on error. */
+export function expectSuccess<T>(outcome: TransportOutcome<T>): T {
+  if (outcome.ok) return outcome.value;
+  throw new TransportCallError(outcome.error);
+}
+
 export interface SendOptions {
   /** Per-request deadline in ms; `0` disables it. Default 30_000. */
   readonly timeoutMs?: number;
@@ -71,15 +101,15 @@ export interface DirectPortLike {
 
 /** In-process host adapter: runs host commands via the preload bridge. */
 export interface HostAdapterLike {
-  request(
-    endpoint: string,
-    args?: Record<string, unknown>,
-  ): Promise<unknown>;
+  request(endpoint: string, args?: Record<string, unknown>): Promise<unknown>;
 }
 
 /** Build a host adapter on top of the preload `window.basalt.invoke`. */
 export function bridgeHostAdapter(
-  invoke: <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T>,
+  invoke: <T = unknown>(
+    cmd: string,
+    args?: Record<string, unknown>,
+  ) => Promise<T>,
 ): HostAdapterLike {
   return { request: (endpoint, args) => invoke(endpoint, args) };
 }
@@ -112,6 +142,13 @@ export interface DirectTransport {
 export interface DirectTransportDeps {
   readonly port?: DirectPortLike | null;
   readonly host?: HostAdapterLike | null;
+  /**
+   * Queue port-bound sends until the first port attaches (bounded by each
+   * request's deadline/abort) instead of failing `transport_unavailable`.
+   * The process singleton enables this so boot callers are not exposed to the
+   * core-port transfer; ad-hoc transports keep fail-fast behaviour.
+   */
+  readonly queueUntilPort?: boolean;
 }
 
 const hostNames: ReadonlySet<string> = new Set<string>(hostCommandEndpoints);
@@ -145,18 +182,40 @@ export function createDirectTransport(
     readonly endpoint: string;
     finish(outcome: TransportOutcome<never>): void;
   }>();
+  const portWaiters = new Set<{
+    readonly endpoint: string;
+    finish(outcome: TransportOutcome<never> | null): void;
+  }>();
+
+  function timed<T>(
+    command: string,
+    work: Promise<TransportOutcome<T>>,
+  ): Promise<TransportOutcome<T>> {
+    if (!hasIpcTimingListener()) return work;
+    const dispatchMs = performance.now();
+    return work.then((outcome) => {
+      emitIpcTiming(command, dispatchMs);
+      return outcome;
+    });
+  }
 
   const transport: DirectTransport = {
     send: (command, args, options) =>
-      dispatch(command, args, undefined, options, bulkNames.has(command)),
+      timed(
+        command,
+        dispatch(command, args, undefined, options, bulkNames.has(command)),
+      ),
     sendBinary: (command, args, options) =>
-      dispatch<Uint8Array>(command, args, undefined, options, true),
+      timed(
+        command,
+        dispatch<Uint8Array>(command, args, undefined, options, true),
+      ),
     sendBytes: (command, args, bytes, options) =>
-      dispatch(command, args, bytes, options, false),
+      timed(command, dispatch(command, args, bytes, options, false)),
     attachPort: (next) => attach(next),
     shutdown: () => shutdownAll("transport shut down"),
     get pendingCount() {
-      return pending.size + hostPending.size;
+      return pending.size + hostPending.size + portWaiters.size;
     },
     get droppedFrames() {
       return dropped;
@@ -190,6 +249,51 @@ export function createDirectTransport(
     for (const entry of hostPending) {
       entry.finish(failure("shutdown", entry.endpoint, message));
     }
+    for (const waiter of portWaiters) {
+      waiter.finish(failure("shutdown", waiter.endpoint, message));
+    }
+  }
+
+  /** Wait for the first port attach (`queueUntilPort`), or settle coded. */
+  function waitForPort(
+    endpoint: string,
+    options?: SendOptions,
+  ): Promise<TransportOutcome<never> | null> {
+    return new Promise((resolve) => {
+      let finished = false;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const finish = (outcome: TransportOutcome<never> | null): void => {
+        if (finished) return;
+        finished = true;
+        portWaiters.delete(entry);
+        if (timer !== null) clearTimeout(timer);
+        options?.signal?.removeEventListener("abort", onAbort);
+        resolve(outcome);
+      };
+      const entry = { endpoint, finish };
+      const onAbort = (): void =>
+        finish(failure("aborted", endpoint, "request aborted"));
+      const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+      if (timeoutMs > 0) {
+        timer = setTimeout(
+          () =>
+            finish(
+              failure(
+                "timeout",
+                endpoint,
+                `timed out after ${timeoutMs}ms waiting for core port`,
+              ),
+            ),
+          timeoutMs,
+        );
+      }
+      if (options?.signal?.aborted) {
+        finish(failure("aborted", endpoint, "request aborted"));
+        return;
+      }
+      portWaiters.add(entry);
+      options?.signal?.addEventListener("abort", onAbort, { once: true });
+    });
   }
 
   function onPortMessage(event: { data: unknown }): void {
@@ -216,7 +320,10 @@ export function createDirectTransport(
       return;
     }
     if (frame.kind === DirectFrameKind.Error) {
-      const payload = frame.json as { code?: unknown; message?: unknown } | null;
+      const payload = frame.json as {
+        code?: unknown;
+        message?: unknown;
+      } | null;
       const code =
         typeof payload?.code === "string" && payload.code
           ? (payload.code as TransportErrorCode)
@@ -226,7 +333,9 @@ export function createDirectTransport(
         failure(
           code,
           entry.endpoint,
-          typeof payload?.message === "string" ? payload.message : "command failed",
+          typeof payload?.message === "string"
+            ? payload.message
+            : "command failed",
         ),
       );
       return;
@@ -261,6 +370,7 @@ export function createDirectTransport(
       }
     };
     port.start?.();
+    for (const waiter of portWaiters) waiter.finish(null);
   }
 
   if (port) attach(port);
@@ -295,7 +405,11 @@ export function createDirectTransport(
           ? setTimeout(
               () =>
                 finish(
-                  failure("timeout", endpoint, `timed out after ${timeoutMs}ms`),
+                  failure(
+                    "timeout",
+                    endpoint,
+                    `timed out after ${timeoutMs}ms`,
+                  ),
                 ),
               timeoutMs,
             )
@@ -353,6 +467,14 @@ export function createDirectTransport(
     }
     if (byteCommand && !BYTE_COMMANDS.has(command)) {
       return failure("unknown_command", command, `unknown command: ${command}`);
+    }
+    if (!port && deps.queueUntilPort) {
+      const queued = await waitForPort(command, options);
+      if (queued) return queued;
+      if (closed) return failure("shutdown", command, "transport shut down");
+      if (options?.signal?.aborted) {
+        return failure("aborted", command, "request aborted");
+      }
     }
     if (!port) {
       return failure(

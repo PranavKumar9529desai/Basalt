@@ -1,25 +1,16 @@
 /**
  * Binary frames v4 for the direct renderer ↔ core transport (ADR-0140
- * decisions 9–11), beside the legacy v3 bulk frames in `./frame`.
+ * decisions 9–11) — the only wire format on the core port.
  *
- * Same 20-byte little-endian header shape, generalized: the JSON section
- * carries the command/args (or the coded result envelope), and an optional
- * raw byte section follows it — bulk responses and attachment uploads move
- * as bytes rather than base64-in-JSON. Error frames carry a coded JSON
+ * 20-byte little-endian header: the JSON section carries the
+ * command/args (or the coded result envelope), and an optional raw byte
+ * section follows it — bulk responses and attachment uploads move as
+ * bytes rather than base64-in-JSON. Error frames carry a coded JSON
  * payload `{ code, message }`, so a frame the core cannot decode gets an
  * error reply.
  *
  * No DOM or Electron imports: the core process bundles this module too.
  */
-
-import {
-  FrameKind,
-  answerRequest,
-  decodeFrame,
-  encodeError,
-  resolveCoreBinary,
-  type CoreBulkSurface,
-} from "./frame";
 
 export const DIRECT_FRAME_MAGIC = 0x54534142; // "BAST", same as v3
 export const DIRECT_FRAME_VERSION = 4;
@@ -296,11 +287,7 @@ export async function answerDirectRequest(
         : encodeDirectResponse(frame.requestId, frame.generation, envelopeValue(envelope));
     }
     if (options.binaryCommands?.has(command)) {
-      const bulkSurface: CoreBulkSurface = {
-        cachedBinary: (name) => core.cachedBinary?.(name) ?? null,
-        invokeBinary: (name, bulkArgs) => core.invokeBinary(name, bulkArgs),
-      };
-      const { bytes } = await resolveCoreBinary(command, args, bulkSurface);
+      const bytes = await resolveCoreBinary(core, command, args);
       return encodeDirectResponse(frame.requestId, frame.generation, null, bytes);
     }
     const envelope = await core.invokeCoded(command, args);
@@ -316,49 +303,21 @@ export async function answerDirectRequest(
   }
 }
 
-/** One answered core-port frame, with legacy cache metadata when present. */
-export interface AnsweredCorePortFrame {
-  readonly frame: Uint8Array;
-  readonly command?: string;
-  readonly cacheHit?: boolean;
-}
-
 /**
- * Core-port dispatch shared by the legacy v3 and direct v4 surfaces.
+ * Resolve one binary command to bytes, applying the cache policy.
  *
- * A v4 frame goes to `answerDirectRequest`. A decodable v3 frame keeps the
- * legacy path. Input matching neither surface gets the coded direct error
- * reply from `answerDirectRequest`, so garbage on this port gets a reply
- * rather than a silent drop. A decodable v3 frame with a non-request kind
- * yields `null` (no reply), matching the legacy handler.
+ * The cached snapshot is keyed by the persisted settings, not by the
+ * request's arguments, so only a parameterless request may be served
+ * from it — a `get_vault_tree({ sortOrder })` has to invoke the handler
+ * or the caller receives bytes in the wrong order.
  */
-export async function answerCorePortFrame(
-  input: unknown,
-  direct: DirectCoreSurface,
-  legacy: CoreBulkSurface,
-  options: AnswerDirectOptions = {},
-): Promise<AnsweredCorePortFrame | null> {
-  const bytes = input as ArrayBuffer | ArrayBufferView;
-  if (isDirectFrame(input)) {
-    return { frame: await answerDirectRequest(bytes, direct, options) };
-  }
-  let frame;
-  try {
-    frame = decodeFrame(bytes);
-  } catch {
-    return { frame: await answerDirectRequest(bytes, direct, options) };
-  }
-  if (frame.kind !== FrameKind.Request) return null;
-  try {
-    const answer = await answerRequest(frame, legacy);
-    return {
-      frame: answer.frame,
-      command: answer.command,
-      cacheHit: answer.cacheHit,
-    };
-  } catch (error) {
-    return {
-      frame: encodeError(frame.requestId, String(error), frame.generation),
-    };
-  }
+async function resolveCoreBinary(
+  core: DirectCoreSurface,
+  command: string,
+  args: Record<string, unknown>,
+): Promise<Uint8Array> {
+  const parameterless = Object.keys(args).length === 0;
+  const cached = parameterless ? core.cachedBinary?.(command) : null;
+  const result = cached == null ? await core.invokeBinary(command, args) : cached;
+  return toBytes(result);
 }

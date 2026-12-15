@@ -26,6 +26,21 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   const original = await importOriginal<typeof import("@workspace/platform")>();
   return {
     ...original,
+    // Folder actions ride the platform singleton `sendDirectCommand`:
+    // route each command to the same mocks the query table used to serve.
+    sendDirectCommand: async (command: string, args?: Record<string, unknown>) => {
+      switch (command) {
+        case "rename_note":
+        case "rename_path":
+          return renameNoteMock(args);
+        case "duplicate_file":
+          return duplicateFileMock(args);
+        case "host_trash_paths":
+          return trashPathsMock((args?.paths as string[]) ?? []);
+        default:
+          throw new Error(`unexpected direct command in test: ${command}`);
+      }
+    },
     trashPaths: (paths: string[]) =>
       trashPathsMock(paths).then(() => ({ success: true })),
     queries: {

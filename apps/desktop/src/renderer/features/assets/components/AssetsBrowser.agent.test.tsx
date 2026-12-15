@@ -50,6 +50,20 @@ vi.mock("@workspace/platform", async (importOriginal) => {
     async (..._args: unknown[]) => ({ ok: true, value: await fn() });
   return {
     ...original,
+    // `useAssetsData` pulls through the platform singleton now.
+    getDirectTransport: () => ({
+      send: async (command: string) => {
+        if (command === "get_assets") return wrap(fetchAssetsMock)();
+        if (command === "get_asset_audit") return wrap(fetchAssetAuditMock)();
+        throw new Error(`unexpected direct command in test: ${command}`);
+      },
+      sendBinary: async () => ({ ok: true, value: new Uint8Array() }),
+      sendBytes: async () => ({ ok: true, value: undefined }),
+      attachPort: () => {},
+      shutdown: () => {},
+      pendingCount: 0,
+      droppedFrames: 0,
+    }),
     queries: {
       ...original.queries,
       get_assets: wrap(fetchAssetsMock),

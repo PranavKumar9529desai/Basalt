@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import type { SendOutcome } from "@workspace/platform";
+import type { TransportOutcome } from "@workspace/platform";
 import {
   createGraphSnapshotLoader,
   type GraphSnapshotFailure,
 } from "./snapshotLoader";
 
-type Outcome = SendOutcome<Uint8Array>;
+type Outcome = TransportOutcome<Uint8Array>;
 
 const staleOutcome: Outcome = {
   ok: false,
@@ -13,8 +13,6 @@ const staleOutcome: Outcome = {
     code: "stale_generation",
     endpoint: "get_graph",
     message: "stale generation",
-    expected: 1,
-    received: 2,
   },
 };
 
@@ -30,7 +28,7 @@ const coreRestartedOutcome: Outcome = {
 const requestFailedOutcome: Outcome = {
   ok: false,
   error: {
-    code: "request_failed",
+    code: "internal",
     endpoint: "get_graph",
     message: "core exploded",
   },
@@ -38,7 +36,6 @@ const requestFailedOutcome: Outcome = {
 
 function thrownCoreRestarted(): Error {
   const error = new Error("core restarted");
-  error.name = "CoreRestartedError";
   Object.assign(error, { code: "core_restarted" });
   return error;
 }
@@ -108,7 +105,7 @@ describe("createGraphSnapshotLoader", () => {
     expect(failures).toEqual([]);
   });
 
-  it("retries a thrown CoreRestartedError and commits the fresh snapshot", async () => {
+  it("retries a thrown core_restarted error and commits the fresh snapshot", async () => {
     const commits: Uint8Array[] = [];
     const failures: GraphSnapshotFailure[] = [];
     let calls = 0;
@@ -156,7 +153,7 @@ describe("createGraphSnapshotLoader", () => {
     expect(signals).toHaveLength(1);
     expect(commits).toEqual([]);
     expect(failures).toEqual([
-      { kind: "outcome", code: "request_failed", message: "core exploded" },
+      { kind: "outcome", code: "internal", message: "core exploded" },
     ]);
   });
 

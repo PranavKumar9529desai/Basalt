@@ -47,25 +47,6 @@ function createFakeTransport(results: Record<string, unknown>) {
   return { calls, transport: transport as never };
 }
 
-function createLegacyTransport(results: Record<string, unknown>) {
-  const calls: RecordedCall[] = [];
-  const query = async (endpoint: string, args?: Record<string, unknown>) => {
-    calls.push({ endpoint, args });
-    const result = results[endpoint];
-    if (result instanceof Error) throw result;
-    return typeof result === "function"
-      ? (result as (a: Record<string, unknown> | undefined) => unknown)(args)
-      : result;
-  };
-  const transport = {
-    query,
-    bulk: query,
-    host: query,
-    listen: async () => () => {},
-  };
-  return { calls, transport: transport as never };
-}
-
 function createFakeEvents() {
   const emitted: Array<{ topic: string; payload: unknown }> = [];
   let resetHandler: (() => void) | null = null;
@@ -104,19 +85,6 @@ async function createClient(
     ? new PluginHostClient(fakeTransport.transport, fakeEvents.events)
     : new PluginHostClient(fakeTransport.transport);
   return { client, calls: fakeTransport.calls, fakeEvents };
-}
-
-async function createLegacyClient(
-  results: Record<string, unknown>,
-): Promise<{
-  client: PluginHostClientInstance;
-  calls: RecordedCall[];
-}> {
-  const { PluginHostClient } =
-    await import("../../shared/app/PluginHostClient");
-  const fakeTransport = createLegacyTransport(results);
-  const client = new PluginHostClient(fakeTransport.transport);
-  return { client, calls: fakeTransport.calls };
 }
 
 describe("PluginHostClient", () => {
@@ -341,27 +309,6 @@ describe("PluginHostClient", () => {
       endpoint: "list_plugins",
     });
     errorSpy.mockRestore();
-    client.dispose();
-  });
-
-  it("runs over a legacy query transport through the adapter", async () => {
-    const listed = [plugin("p1")];
-    const { client, calls } = await createLegacyClient({
-      list_plugins: listed,
-      set_plugin_enabled: new Error("down"),
-    });
-
-    await expect(client.loadPlugins()).resolves.toBe(listed);
-    expect(client.plugins).toBe(listed);
-    expect(client.errorCode).toBeNull();
-
-    await client.setEnabled("p1", false);
-    expect(client.error).toBe("Failed to toggle plugin.");
-    expect(client.errorCode).toBe("internal");
-    expect(calls.map((c) => c.endpoint)).toEqual([
-      "list_plugins",
-      "set_plugin_enabled",
-    ]);
     client.dispose();
   });
 

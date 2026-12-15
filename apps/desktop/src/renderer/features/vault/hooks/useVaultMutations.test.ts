@@ -425,7 +425,7 @@ describe("useVaultMutations", () => {
       vi.mocked(hostCommands.open_vault_dialog).mockResolvedValueOnce({
         ok: false,
         error: {
-          code: "request_failed",
+          code: "internal",
           endpoint: "open_vault_dialog",
           message: "dialog exploded",
         },
@@ -433,7 +433,7 @@ describe("useVaultMutations", () => {
 
       await act(async () => {
         await expect(result.current.pickVaultParent()).rejects.toMatchObject({
-          name: "SendError",
+          name: "TransportCallError",
         });
       });
     });

@@ -23,7 +23,7 @@ import { adoptGenerationFromPayload } from "./generation";
 import { hostCommands, queries } from "./generated/host-commands";
 import type { Suggestion } from "./generated/types/Suggestion";
 import type { ClipboardPayload } from "./hostEndpoints";
-import { expectSuccess, SendError } from "./send";
+import { expectSuccess, TransportCallError } from "./directTransport";
 import { setIpcTimingListener, type PlatformIpcTiming } from "./ipcTiming";
 
 export type { PlatformBridge, UnlistenFn };
@@ -134,33 +134,14 @@ export function materializePasteAssets(
 }
 
 export { bulk, hostCommands, queries } from "./generated/host-commands";
-export { expectSuccess, SendError } from "./send";
 export {
   advanceGeneration,
   adoptGeneration,
-  bulkId,
-  hostCommandId,
-  queryId,
-  send,
   snapshotGeneration,
-  type BulkId,
-  type CoreRestarted,
-  type EndpointId,
-  type EndpointNamespace,
-  type HostCommandId,
-  type QueryId,
-  type RequestArgs,
-  type SendFailure,
-  type SendFailureBase,
-  type SendFailureCode,
-  type SendOutcome,
-  type StaleGeneration,
-  type TransportFailure,
-  type TransportFailureCode,
-} from "./send";
+} from "./generation";
+export { expectSuccess, TransportCallError } from "./directTransport";
 export type { ClipboardPayload } from "./hostEndpoints";
 export {
-  bridgeHostAdapter,
   createDirectTransport,
   DEFAULT_TIMEOUT_MS,
   type CodedTransportError,
@@ -169,10 +150,16 @@ export {
   type DirectTransportDeps,
   type ErrorCode,
   type HostAdapterLike,
+  type RequestArgs,
   type SendOptions,
   type TransportErrorCode,
   type TransportOutcome,
 } from "./directTransport";
+export {
+  attachDirectTransportPort,
+  getDirectTransport,
+  sendDirectCommand,
+} from "./singleton";
 
 /**
  * Subscribe to a host event. The handler receives the payload, not an envelope.
@@ -444,8 +431,8 @@ export function getCurrentWindow(): PlatformWindow {
         await hostCommands.host_window({ action: "is_maximized" }),
       );
       if (typeof value !== "boolean")
-        throw new SendError({
-          code: "request_failed",
+        throw new TransportCallError({
+          code: "internal",
           endpoint: "host_window",
           message: "is_maximized did not return a boolean",
         });

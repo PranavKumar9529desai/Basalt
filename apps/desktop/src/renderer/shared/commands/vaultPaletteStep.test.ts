@@ -121,14 +121,14 @@ describe("vaultPaletteStep", () => {
       vi.mocked(hostCommands.open_vault_dialog).mockResolvedValueOnce({
         ok: false,
         error: {
-          code: "request_failed",
+          code: "internal",
           endpoint: "open_vault_dialog",
           message: "dialog exploded",
         },
       });
 
       await expect(pickAndSetVault()).rejects.toMatchObject({
-        name: "SendError",
+        name: "TransportCallError",
         failure: { endpoint: "open_vault_dialog" },
       });
       expect(invalidateRouteMock).not.toHaveBeenCalled();

@@ -13,9 +13,27 @@ const materializePasteAssetsMock = vi.hoisted(() => vi.fn().mockResolvedValue([]
 
 vi.mock("@workspace/platform", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@workspace/platform")>();
+  const fakeSend = async (command: string, args?: Record<string, unknown>) => {
+    const fn = (queryMocks as Record<string, ((a?: unknown) => Promise<unknown>) | undefined>)[command];
+    if (!fn) {
+      return { ok: false, error: { code: "unknown_command", endpoint: command, message: `unknown command: ${command}` } };
+    }
+    return fn(args);
+  };
   return {
     ...actual,
     materializePasteAssets: materializePasteAssetsMock,
+    // Default note-IO transport is the platform singleton; route it to the
+    // same query mocks the CAS wrapper tests seed.
+    getDirectTransport: () => ({
+      send: fakeSend,
+      sendBinary: fakeSend,
+      sendBytes: fakeSend,
+      attachPort: () => {},
+      shutdown: () => {},
+      pendingCount: 0,
+      droppedFrames: 0,
+    }),
     queries: {
       ...actual.queries,
       ...queryMocks,
@@ -25,8 +43,6 @@ vi.mock("@workspace/platform", async (importOriginal) => {
 
 import { createDirectTransport } from "@workspace/platform";
 import { answerDirectRequest, type DirectCoreSurface } from "@workspace/platform/direct-wire";
-import { encodeCommandRequest } from "@workspace/platform/wire";
-import { CorePortShim } from "../hooks/useNoteIO";
 import { isConflictError } from "./controller/saveCas";
 import type { AssetEmbedChange } from "./noteIO";
 import {
@@ -239,6 +255,26 @@ describe("noteIO CAS wrappers", () => {
     });
     expect(refreshTree).toHaveBeenCalledTimes(1);
   });
+
+  it("surfaces a CAS conflict by code through the default singleton transport, never as internal", async () => {
+    const io = createNoteIO({ setStatus: vi.fn(), setSaveStatus: vi.fn() });
+    queryMocks.save_note_with_rev.mockResolvedValue({
+      ok: false,
+      error: {
+        code: "conflict",
+        endpoint: "save_note_with_rev",
+        message: "note changed on disk",
+      },
+    });
+
+    const err: unknown = await io
+      .saveFileWithRev!("notes/a.md", "draft", { expectedRev: "rev-1" })
+      .then(() => null, (cause: unknown) => cause);
+
+    expect(err).toBeInstanceOf(NoteIoError);
+    expect((err as NoteIoError).code).toBe("conflict");
+    expect(isConflictError(err)).toBe(true);
+  });
 });
 
 describe("noteIO pasteMediaFetch policy gating (#294)", () => {
@@ -326,22 +362,6 @@ class LoopbackPort {
   start(): void {}
 }
 
-/** The transferred core port as corePort sees it: one onmessage slot, frames
- * in both directions. Without a surface it records without replying. */
-class FakeRealPort {
-  onmessage: ((event: { data: unknown }) => void) | null = null;
-  onclose: ((event: unknown) => void) | null = null;
-  readonly posted: Uint8Array[] = [];
-  constructor(private readonly surface?: FakeNoteSurface) {}
-  postMessage(data: Uint8Array): void {
-    this.posted.push(new Uint8Array(data));
-    if (this.surface) {
-      void answerDirectRequest(data, this.surface).then((reply) => this.onmessage?.({ data: reply }));
-    }
-  }
-  start(): void {}
-}
-
 describe("noteIO over the direct port", () => {
   beforeEach(() => {
     invalidateNoteCache();
@@ -386,71 +406,5 @@ describe("noteIO over the direct port", () => {
     await expect(io.onPasteImage!(new Uint8Array([0, 1, 255]), "pic.png")).resolves.toBe("assets/pic.png");
     expect(surface.receivedBytes).toEqual(new Uint8Array([0, 1, 255]));
     expect(surface.coded).toEqual(["save_attachment_bytes"]);
-  });
-});
-
-describe("CorePortShim", () => {
-  beforeEach(() => {
-    invalidateNoteCache();
-    vi.clearAllMocks();
-  });
-
-  it("queues direct frames until the real port attaches", async () => {
-    const shim = new CorePortShim();
-    const transport = createDirectTransport({ port: shim });
-    shim.bindTransport(transport);
-
-    const pending = transport.send("open_note", { path: "notes/a.md" });
-    shim.attachRealPort(new FakeRealPort(new FakeNoteSurface()));
-
-    await expect(pending).resolves.toEqual({ ok: true, value: "v1" });
-  });
-
-  it("multiplexes direct frames beside the legacy handler in either attach order", async () => {
-    const real = new FakeRealPort(new FakeNoteSurface());
-    const legacyFrames: unknown[] = [];
-    const legacyHandler = (event: { data: unknown }): void => {
-      legacyFrames.push(event.data);
-    };
-    // corePort attaches first: its handler already owns the port slot.
-    real.onmessage = legacyHandler;
-
-    const shim = new CorePortShim();
-    const transport = createDirectTransport({ port: shim });
-    shim.bindTransport(transport);
-    shim.attachRealPort(real);
-    const io = createNoteIO({ setStatus: vi.fn(), setSaveStatus: vi.fn(), transport });
-
-    await expect(io.readFileWithRev!("notes/a.md")).resolves.toEqual({ content: "v1", rev: "rev-1" });
-    expect(legacyFrames).toEqual([]);
-
-    // corePort overwrites the dispatcher slot; the next direct post recaptures it.
-    real.onmessage = legacyHandler;
-    await expect(
-      io.saveFileWithRev!("notes/a.md", "v2", { expectedRev: "rev-1" }),
-    ).resolves.toEqual({ content: "v2", rev: "rev-2" });
-    expect(legacyFrames).toEqual([]);
-
-    // A legacy v3 frame routes to the legacy handler only.
-    real.onmessage?.({ data: encodeCommandRequest(9, "get_graph", 0) });
-    expect(legacyFrames).toHaveLength(1);
-  });
-
-  it("settles in-flight direct requests when the core port is replaced", async () => {
-    const shim = new CorePortShim();
-    const transport = createDirectTransport({ port: shim });
-    shim.bindTransport(transport);
-    shim.attachRealPort(new FakeRealPort());
-
-    const pending = transport.send("open_note", { path: "notes/a.md" }, { timeoutMs: 0 });
-    shim.attachRealPort(new FakeRealPort(new FakeNoteSurface()));
-
-    await expect(pending).resolves.toMatchObject({
-      ok: false,
-      error: { code: "core_restarted", endpoint: "open_note" },
-    });
-
-    const io = createNoteIO({ setStatus: vi.fn(), setSaveStatus: vi.fn(), transport });
-    await expect(io.readFileWithRev!("notes/a.md")).resolves.toEqual({ content: "v1", rev: "rev-1" });
   });
 });

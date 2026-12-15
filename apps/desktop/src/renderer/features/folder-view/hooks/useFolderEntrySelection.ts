@@ -3,7 +3,7 @@ import type {
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
 } from "react";
-import { sendDirectCommand } from "./directCommand";
+import { sendDirectCommand } from "@workspace/platform";
 import {
   basename,
   basenameWithoutMd,

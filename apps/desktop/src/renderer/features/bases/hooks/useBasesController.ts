@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, RefObject } from "react";
 import { basename, joinPath, normalizePath, useEventListener } from "@workspace/utils";
-import { sendDirectCommand } from "./directCommand";
+import { sendDirectCommand } from "@workspace/platform";
 import { useViewServices, type ViewProps } from "@workspace/views";
 import { computeGridTemplateColumns } from "../lib/formatCell";
 import { notifyBasesBenchReady } from "../lib/benchHook";

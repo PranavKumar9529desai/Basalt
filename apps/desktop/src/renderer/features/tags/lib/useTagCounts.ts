@@ -1,14 +1,7 @@
 import {
-  createDirectTransport,
-  queries,
-  type DirectPortLike,
+  getDirectTransport,
   type DirectTransport,
-  type SendOutcome,
 } from "@workspace/platform";
-import {
-  answerDirectRequest,
-  type DirectCoreSurface,
-} from "@workspace/platform/direct-wire";
 import { RunOnceScheduler } from "@workspace/utils";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { TagCountsAppLike, TagCountsLeafLike, TagEntry } from "../types";
@@ -16,76 +9,6 @@ import { useVisibleLeaf } from "./useVisibleLeaf";
 
 const RELOAD_DEBOUNCE_MS = 100;
 
-const queryEndpoints = queries as unknown as Record<
-  string,
-  | ((args?: Record<string, unknown>) => Promise<SendOutcome<unknown>>)
-  | undefined
->;
-
-function mapFailureCode(code: string): string {
-  switch (code) {
-    case "unknown_endpoint":
-    case "bulk_on_host_router":
-      return "unknown_command";
-    case "request_failed":
-      return "internal";
-    default:
-      return code;
-  }
-}
-
-const querySurface: DirectCoreSurface = {
-  invokeCoded: async (command, args) => {
-    const endpoint = queryEndpoints[command];
-    if (!endpoint) {
-      return {
-        ok: false,
-        error: { code: "unknown_command", message: command },
-      };
-    }
-    const outcome = await endpoint(args);
-    return outcome.ok
-      ? { ok: true, value: outcome.value }
-      : {
-          ok: false,
-          error: {
-            code: mapFailureCode(outcome.error.code),
-            message: outcome.error.message,
-          },
-        };
-  },
-  invokeBinary: async () => {
-    throw new Error("binary commands unavailable on the query-table port");
-  },
-  invokeBytesCoded: async () => ({
-    ok: false,
-    error: {
-      code: "unknown_command",
-      message: "byte commands unavailable on the query-table port",
-    },
-  }),
-};
-
-/** In-process port answering direct frames from the platform query table. */
-class QueryTablePort implements DirectPortLike {
-  onmessage: ((event: { data: unknown }) => void) | null = null;
-  onclose: ((event: unknown) => void) | null = null;
-
-  postMessage(data: Uint8Array): void {
-    void answerDirectRequest(data, querySurface).then((frame) => {
-      this.onmessage?.({ data: frame });
-    });
-  }
-
-  start(): void {}
-}
-
-let defaultTransport: DirectTransport | undefined;
-
-function resolveTransport(transport?: DirectTransport): DirectTransport {
-  defaultTransport ??= createDirectTransport({ port: new QueryTablePort() });
-  return transport ?? defaultTransport;
-}
 
 export interface TagCountsResult {
   counts: TagEntry[] | null;
@@ -147,7 +70,7 @@ export function useTagCounts(
     const epoch = epochRef.current;
     inFlightRef.current = true;
     setLoading(true);
-    resolveTransport(transportRef.current)
+    (transportRef.current ?? getDirectTransport())
       .send<TagEntry[]>("get_tag_counts")
       .then((outcome) => {
         if (!outcome.ok) {

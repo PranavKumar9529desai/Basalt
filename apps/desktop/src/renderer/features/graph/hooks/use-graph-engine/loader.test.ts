@@ -138,14 +138,12 @@ describe("initLoader", () => {
           code: "stale_generation",
           endpoint: "get_graph",
           message: "stale generation",
-          expected: 1,
-          received: 2,
         },
       })
       .mockResolvedValueOnce({
         ok: false,
         error: {
-          code: "request_failed",
+          code: "internal",
           endpoint: "get_graph",
           message: "core exploded",
         },
@@ -155,7 +153,7 @@ describe("initLoader", () => {
     await flushMicrotasks();
     await flushMicrotasks();
     expect(getGraph.mock.calls).toHaveLength(2);
-    expect(fixture.errorMessages()).toEqual(["request_failed: core exploded"]);
+    expect(fixture.errorMessages()).toEqual(["internal: core exploded"]);
     expect(fixture.pathsRef.current).toEqual(["stale.md"]);
   });
 
@@ -192,16 +190,16 @@ describe("initLoader", () => {
     second.resolve({
       ok: false,
       error: {
-        code: "request_failed",
+        code: "internal",
         endpoint: "get_graph",
         message: "down",
       },
     });
     await flushMicrotasks();
-    expect(fixture.errorMessages()).toEqual(["request_failed: down"]);
+    expect(fixture.errorMessages()).toEqual(["internal: down"]);
 
     first.resolve({ ok: true, value: new Uint8Array(4) });
     await flushMicrotasks();
-    expect(fixture.errorMessages()).toEqual(["request_failed: down"]);
+    expect(fixture.errorMessages()).toEqual(["internal: down"]);
   });
 });

@@ -36,16 +36,10 @@ const RETRYABLE_CODES: ReadonlySet<string> = new Set([
 
 function isRetryableThrown(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;
-  const candidate = error as { code?: unknown; name?: unknown };
-  if (
+  const candidate = error as { code?: unknown };
+  return (
     typeof candidate.code === "string" &&
     RETRYABLE_CODES.has(candidate.code)
-  ) {
-    return true;
-  }
-  return (
-    candidate.name === "CoreRestartedError" ||
-    candidate.name === "StaleGenerationError"
   );
 }
 

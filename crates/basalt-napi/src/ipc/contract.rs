@@ -15,12 +15,16 @@ pub type BulkHandler =
 
 pub struct EndpointSpec {
     pub name: &'static str,
+    /// IO- or compute-heavy body: the router runs it on the blocking pool,
+    /// never inline on an async worker (manifest audit, ADR-0140 decision 9).
+    pub heavy: bool,
     pub handler: Handler,
     pub export_types: fn(&Path, &mut BTreeSet<String>) -> (String, String),
 }
 
 pub struct BulkEndpointSpec {
     pub name: &'static str,
+    pub heavy: bool,
     pub handler: BulkHandler,
     pub export_types: fn(&Path, &mut BTreeSet<String>) -> String,
 }
@@ -31,6 +35,7 @@ pub type ByteHandler = for<'a> fn(&'a crate::AppState, Value, Vec<u8>) -> BoxFut
 
 pub struct ByteEndpointSpec {
     pub name: &'static str,
+    pub heavy: bool,
     pub handler: ByteHandler,
     pub export_types: fn(&Path, &mut BTreeSet<String>) -> (String, String),
 }
@@ -126,6 +131,7 @@ macro_rules! sync_ep {
     ($name:literal, $args:ty, $res:ty, |$st:ident, $a:ident| $body:expr) => {
         $crate::ipc::contract::EndpointSpec {
             name: $name,
+            heavy: false,
             handler: |$st, payload| {
                 Box::pin(async move {
                     let $a: $args = $crate::commands::args::parse(payload)?;
@@ -146,10 +152,36 @@ macro_rules! sync_ep {
 }
 
 #[macro_export]
+macro_rules! heavy_ep {
+    ($name:literal, $args:ty, $res:ty, |$st:ident, $a:ident| $body:expr) => {
+        $crate::ipc::contract::EndpointSpec {
+            name: $name,
+            heavy: true,
+            handler: |$st, payload| {
+                Box::pin(async move {
+                    let $a: $args = $crate::commands::args::parse(payload)?;
+                    let res: $crate::error::AppResult<$res> = $body;
+                    Ok(serde_json::to_value(res?)?)
+                })
+            },
+            export_types: |dir, imports| {
+                $crate::ipc::contract::collect_type_exports::<$args>(dir, imports);
+                $crate::ipc::contract::collect_type_exports::<$res>(dir, imports);
+                (<$args as ts_rs::TS>::name(), <$res as ts_rs::TS>::name())
+            },
+        }
+    };
+    ($name:literal, $args:ty, $res:ty, $cmd:path) => {
+        $crate::heavy_ep!($name, $args, $res, |st, a| $cmd(st, a))
+    };
+}
+
+#[macro_export]
 macro_rules! sync_unit_ep {
     ($name:literal, $res:ty, |$st:ident| $body:expr) => {
         $crate::ipc::contract::EndpointSpec {
             name: $name,
+            heavy: false,
             handler: |$st, payload| {
                 Box::pin(async move {
                     let _args: $crate::commands::args::EmptyArgs =
@@ -176,10 +208,42 @@ macro_rules! sync_unit_ep {
 }
 
 #[macro_export]
+macro_rules! heavy_unit_ep {
+    ($name:literal, $res:ty, |$st:ident| $body:expr) => {
+        $crate::ipc::contract::EndpointSpec {
+            name: $name,
+            heavy: true,
+            handler: |$st, payload| {
+                Box::pin(async move {
+                    let _args: $crate::commands::args::EmptyArgs =
+                        $crate::commands::args::parse(payload)?;
+                    let res: $crate::error::AppResult<$res> = $body;
+                    Ok(serde_json::to_value(res?)?)
+                })
+            },
+            export_types: |dir, imports| {
+                $crate::ipc::contract::collect_type_exports::<$crate::commands::args::EmptyArgs>(
+                    dir, imports,
+                );
+                $crate::ipc::contract::collect_type_exports::<$res>(dir, imports);
+                (
+                    <$crate::commands::args::EmptyArgs as ts_rs::TS>::name(),
+                    <$res as ts_rs::TS>::name(),
+                )
+            },
+        }
+    };
+    ($name:literal, $res:ty, $cmd:path) => {
+        $crate::heavy_unit_ep!($name, $res, |st| $cmd(st))
+    };
+}
+
+#[macro_export]
 macro_rules! async_ep {
     ($name:literal, $args:ty, $res:ty, |$st:ident, $a:ident| $body:expr) => {
         $crate::ipc::contract::EndpointSpec {
             name: $name,
+            heavy: false,
             handler: |$st, payload| {
                 Box::pin(async move {
                     let $a: $args = $crate::commands::args::parse(payload)?;
@@ -200,10 +264,11 @@ macro_rules! async_ep {
 }
 
 #[macro_export]
-macro_rules! traced_text_ep {
+macro_rules! heavy_text_ep {
     ($name:literal, $trace_name:literal, $args:ty, |$st:ident, $a:ident| $body:expr) => {
         $crate::ipc::contract::EndpointSpec {
             name: $name,
+            heavy: true,
             handler: |$st, payload| {
                 Box::pin(async move {
                     let $a: $args = $crate::commands::args::parse(payload)?;
@@ -226,7 +291,7 @@ macro_rules! traced_text_ep {
         }
     };
     ($name:literal, $trace_name:literal, $args:ty, $cmd:path) => {
-        $crate::traced_text_ep!($name, $trace_name, $args, |st, a| $cmd(st, a))
+        $crate::heavy_text_ep!($name, $trace_name, $args, |st, a| $cmd(st, a))
     };
 }
 
@@ -235,6 +300,7 @@ macro_rules! bulk_sync_ep {
     ($name:literal, $args:ty, $cmd:path) => {
         $crate::ipc::contract::BulkEndpointSpec {
             name: $name,
+            heavy: true,
             handler: |st, payload| {
                 Box::pin(async move {
                     let args: $args = $crate::commands::args::parse(payload)?;
@@ -304,6 +370,7 @@ macro_rules! coded_ep {
     ($name:literal, $args:ty, $res:ty, |$st:ident, $a:ident| $body:expr) => {
         $crate::ipc::contract::EndpointSpec {
             name: $name,
+            heavy: true,
             handler: |$st, payload| {
                 Box::pin(async move {
                     let $a: $args = match $crate::commands::args::parse(payload) {
@@ -336,6 +403,7 @@ macro_rules! bytes_ep {
     ($name:literal, $args:ty, $res:ty, |$st:ident, $a:ident, $b:ident| $body:expr) => {
         $crate::ipc::contract::ByteEndpointSpec {
             name: $name,
+            heavy: true,
             handler: |$st, payload, $b: Vec<u8>| {
                 Box::pin(async move {
                     let $a: $args = match $crate::commands::args::parse(payload) {
@@ -362,6 +430,7 @@ macro_rules! bulk_async_ep {
     ($name:literal, $cmd:path) => {
         $crate::ipc::contract::BulkEndpointSpec {
             name: $name,
+            heavy: false,
             handler: |st, payload| {
                 Box::pin(async move {
                     let _args: $crate::commands::args::EmptyArgs =

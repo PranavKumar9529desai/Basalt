@@ -11,11 +11,8 @@
  * - the transferred `MessagePort` — renderer ↔ core bulk frames, no main hop.
  */
 import {
-  FRAME_HEADER_BYTES,
-  type CoreBulkSurface,
-} from "@workspace/platform/wire";
-import {
-  answerCorePortFrame,
+  DIRECT_FRAME_HEADER_BYTES,
+  answerDirectRequest,
   type DirectCoreSurface,
 } from "@workspace/platform/direct-wire";
 import { loadAddon } from "./addon";
@@ -43,12 +40,6 @@ if (hostUserData) process.env.BASALT_USER_DATA_DIR = hostUserData;
 const addon = loadAddon();
 console.log(addon.initApp());
 
-/** The addon behind the cache/invoke policy shared by both channels. */
-const coreSurface: CoreBulkSurface = {
-  cachedBinary: (command) => addon.cachedBinary(command),
-  invokeBinary: (command, args) => addon.invokeBinary(command, args),
-};
-
 /** Direct-transport surface: coded JSON routes + raw-byte attachments. */
 const directSurface: DirectCoreSurface = {
   invokeCoded: (command, args) => addon.invokeCoded(command, args),
@@ -74,19 +65,18 @@ function reply(message: Record<string, unknown>): void {
 // its deserializer rejects transferred buffers, so listing one would throw and
 // drop the response. The platform's single copy is the floor here.
 async function serveFrame(port: CorePort, data: unknown): Promise<void> {
-  // Dispatch lives in answerCorePortFrame: v4 direct frames, decodable v3
-  // legacy frames, and a coded direct error reply for anything else.
-  const answered = await answerCorePortFrame(data, directSurface, coreSurface, {
-    binaryCommands: DIRECT_BINARY_COMMANDS,
-  });
-  if (!answered) return;
-  if (process.env.BASALT_DEBUG_IPC && answered.command) {
-    const bytes = answered.frame.length - FRAME_HEADER_BYTES;
-    console.log(
-      `[Core] port ${answered.command} ${bytes}B ${answered.cacheHit ? "hit" : "miss"}`,
-    );
+  // Dispatch lives in answerDirectRequest: v4 direct frames, with a coded
+  // error reply for anything undecodable (a coded reply, no silent drop).
+  const frame = await answerDirectRequest(
+    data as ArrayBuffer | ArrayBufferView,
+    directSurface,
+    { binaryCommands: DIRECT_BINARY_COMMANDS },
+  );
+  if (process.env.BASALT_DEBUG_IPC) {
+    const bytes = frame.length - DIRECT_FRAME_HEADER_BYTES;
+    console.log(`[Core] port frame ${bytes}B`);
   }
-  port.postMessage(answered.frame);
+  port.postMessage(frame);
 }
 
 parentPort.on("message", (event) => {

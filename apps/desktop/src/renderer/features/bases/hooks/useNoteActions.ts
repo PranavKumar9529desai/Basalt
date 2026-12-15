@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { leafModeForEvent, type LeafMode } from "@workspace/utils";
-import { sendDirectCommand } from "./directCommand";
+import { sendDirectCommand } from "@workspace/platform";
 import { useViewServices } from "@workspace/views";
 import { lineFromRowId } from "../lib/rowIdentity";
 import type { BaseRow } from "../types";

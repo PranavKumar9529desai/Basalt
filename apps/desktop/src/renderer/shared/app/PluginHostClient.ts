@@ -4,7 +4,6 @@ import type {
   TransportErrorCode,
   TransportOutcome,
 } from "@workspace/platform";
-import type { CoreTransport } from "./transport";
 import type { VaultResetPayload } from "./types";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts outside the boot graph
 import {
@@ -33,7 +32,7 @@ export interface PluginsChangedPayload {
 
 /** Send slice of the direct-port transport (ADR-0140 decisions 9–11): coded
  * outcomes, per-request deadline/abort via `SendOptions`, no thrown strings. */
-export interface PluginSendTransport {
+export interface PluginSendSlice {
   send<T = unknown>(
     command: string,
     args?: Record<string, unknown>,
@@ -54,53 +53,7 @@ export class PluginTransportError extends Error {
   }
 }
 
-type SendFn = PluginSendTransport["send"];
-
-/** Adapt the legacy query transport onto `send` until boot wiring (#508)
- * hands this client a direct transport; thrown errors become coded outcomes. */
-function adaptLegacyTransport(transport: CoreTransport): SendFn {
-  const query = transport.query.bind(transport) as (
-    endpoint: string,
-    args?: Record<string, unknown>,
-  ) => Promise<unknown>;
-  return async <T = unknown>(
-    command: string,
-    args?: Record<string, unknown>,
-    options?: SendOptions,
-  ): Promise<TransportOutcome<T>> => {
-    if (options?.signal?.aborted) {
-      return {
-        ok: false,
-        error: { code: "aborted", endpoint: command, message: "request aborted" },
-      };
-    }
-    try {
-      const value = await query(command, args);
-      return { ok: true, value: value as T };
-    } catch (err) {
-      return {
-        ok: false,
-        error: {
-          code: "internal",
-          endpoint: command,
-          message: err instanceof Error ? err.message : String(err),
-        },
-      };
-    }
-  };
-}
-
-function resolveSendFn(
-  transport: PluginSendTransport | CoreTransport,
-): SendFn {
-  if (
-    "send" in transport &&
-    typeof (transport as PluginSendTransport).send === "function"
-  ) {
-    return (transport as PluginSendTransport).send.bind(transport);
-  }
-  return adaptLegacyTransport(transport as CoreTransport);
-}
+type SendFn = PluginSendSlice["send"];
 
 /** Structural `app.events` slice the client uses: `vault:reset` in, `plugins:changed` out. */
 export interface PluginHostEventsLike {
@@ -134,10 +87,10 @@ export class PluginHostClient {
   private loadErrorCode: TransportErrorCode | null = null;
 
   constructor(
-    transport: PluginSendTransport | CoreTransport,
+    transport: PluginSendSlice,
     events?: PluginHostEventsLike,
   ) {
-    this.sendFn = resolveSendFn(transport);
+    this.sendFn = transport.send.bind(transport);
     this.events = events;
     if (!events) return;
     this.unsubscribeEvents.push(

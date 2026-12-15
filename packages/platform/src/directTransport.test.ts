@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   bulkEndpoints,
   hostCommandEndpoints,
@@ -11,7 +11,6 @@ import {
 } from "./directTransport";
 import { advanceGeneration, snapshotGeneration } from "./generation";
 import {
-  answerCorePortFrame,
   answerDirectRequest,
   decodeDirectFrame,
   encodeDirectError,
@@ -21,12 +20,6 @@ import {
   DirectFrameKind,
   type DirectCoreSurface,
 } from "./wire/directFrame";
-import {
-  FrameKind as LegacyFrameKind,
-  decodeFrame,
-  encodeCommandRequest,
-  type CoreBulkSurface,
-} from "./wire/frame";
 
 const METADATA_BUNDLE = {
   path: "b.md",
@@ -406,6 +399,30 @@ describe("direct transport deadlines and shutdown", () => {
     });
   });
 
+  it("queues a send until the first port attaches when queueUntilPort is set", async () => {
+    const transport = createDirectTransport({ queueUntilPort: true });
+
+    const pending = transport.send("boot", {}, { timeoutMs: 0 });
+    expect(transport.pendingCount).toBe(1);
+    const port = new ManualPort();
+    transport.attachPort(port);
+    await vi.waitFor(() => expect(port.sent).toHaveLength(1));
+
+    port.replyLast({ booted: true });
+    await expect(pending).resolves.toEqual({ ok: true, value: { booted: true } });
+    expect(transport.pendingCount).toBe(0);
+  });
+
+  it("times out a queued send that never gets a port", async () => {
+    const transport = createDirectTransport({ queueUntilPort: true });
+
+    await expect(transport.send("boot", {}, { timeoutMs: 25 })).resolves.toMatchObject({
+      ok: false,
+      error: { code: "timeout", endpoint: "boot" },
+    });
+    expect(transport.pendingCount).toBe(0);
+  });
+
   it("ignores an undecodable inbound frame without failing pending work", async () => {
     const port = new ManualPort();
     const transport = createDirectTransport({ port });
@@ -486,53 +503,29 @@ describe("direct frame answering", () => {
 
   it("replies with a coded direct error to garbage reaching the core port", async () => {
     const surface = new FakeSurface();
-    const legacy: CoreBulkSurface = {
-      cachedBinary: () => null,
-      invokeBinary: async () => new Uint8Array([7]),
-    };
 
-    const short = await answerCorePortFrame(new Uint8Array([1, 2, 3]), surface, legacy);
-    expect(short).not.toBeNull();
-    const shortDecoded = decodeDirectFrame(short?.frame as Uint8Array);
+    const shortDecoded = decodeDirectFrame(
+      await answerDirectRequest(new Uint8Array([1, 2, 3]), surface),
+    );
     expect(shortDecoded.kind).toBe(DirectFrameKind.Error);
     expect(shortDecoded.json).toMatchObject({ code: "invalid_frame" });
 
     const wrongVersion = encodeDirectRequest(17, "boot", {}, 3);
     wrongVersion[4] = 99;
-    const versioned = await answerCorePortFrame(wrongVersion, surface, legacy);
-    const versionedDecoded = decodeDirectFrame(versioned?.frame as Uint8Array);
+    const versionedDecoded = decodeDirectFrame(
+      await answerDirectRequest(wrongVersion, surface),
+    );
     expect(versionedDecoded.kind).toBe(DirectFrameKind.Error);
     expect(versionedDecoded.requestId).toBe(17);
     expect(versionedDecoded.json).toMatchObject({ code: "invalid_frame" });
 
     const wrongMagic = encodeDirectRequest(18, "boot", {}, 3);
     wrongMagic[0] = 0;
-    const magic = await answerCorePortFrame(wrongMagic, surface, legacy);
-    const magicDecoded = decodeDirectFrame(magic?.frame as Uint8Array);
+    const magicDecoded = decodeDirectFrame(
+      await answerDirectRequest(wrongMagic, surface),
+    );
     expect(magicDecoded.kind).toBe(DirectFrameKind.Error);
     expect(magicDecoded.json).toMatchObject({ code: "invalid_frame" });
-    expect(surface.coded).toEqual([]);
-  });
-
-  it("keeps genuine legacy frames on the legacy path through the core port", async () => {
-    const surface = new FakeSurface();
-    const legacy: CoreBulkSurface = {
-      cachedBinary: () => null,
-      invokeBinary: async () => new Uint8Array([5, 6]),
-    };
-
-    const answered = await answerCorePortFrame(
-      encodeCommandRequest(23, "get_graph", 4),
-      surface,
-      legacy,
-    );
-
-    expect(answered?.command).toBe("get_graph");
-    const decoded = decodeFrame(answered?.frame as Uint8Array);
-    expect(decoded.kind).toBe(LegacyFrameKind.Response);
-    expect(decoded.requestId).toBe(23);
-    expect(decoded.generation).toBe(4);
-    expect([...decoded.payload]).toEqual([5, 6]);
     expect(surface.coded).toEqual([]);
   });
 

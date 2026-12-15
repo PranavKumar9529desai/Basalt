@@ -1,12 +1,11 @@
 import { SingleFlight } from "@workspace/ui";
 import {
+  getDirectTransport,
   materializePasteArtifact,
   materializePasteAssets,
-  queries,
   suggestFiles,
   type DirectTransport,
   type MaterializedPasteAsset,
-  type SendOutcome,
   type TransportErrorCode,
   type TransportOutcome,
 } from "@workspace/platform";
@@ -29,8 +28,8 @@ import type { NoteIO, NoteReadResult, SaveConflictCopyResult, SaveNoteOptions, S
  * single-flight policy, with the two UI setters injected to stay pure.
  */
 
-/** Transport note IO rides: the direct port transport in the app
- * (`useNoteIO`), the legacy query adapter when none is wired. */
+/** Transport note IO rides: the platform direct-transport singleton
+ * (`useNoteIO` in the app, `getDirectTransport()` by default here). */
 export type NoteIoTransport = Pick<DirectTransport, "send" | "sendBytes">;
 
 /** A coded note-IO failure. `code` is the contract saveCas conflict
@@ -55,31 +54,8 @@ function sendCmd<T>(transport: NoteIoTransport, command: string, args?: Record<s
   return transport.send<T>(command, args).then(expectTransport);
 }
 
-type QueryFn = (args?: Record<string, unknown>) => Promise<SendOutcome<unknown>>;
-
-/** Legacy query-table transport for callers with no direct port (tests, web
- * preview). A CAS conflict carries no code on this path and reads `internal`
- * until the platform singleton wires every caller to the direct transport. */
-export function createLegacyNoteIoTransport(): NoteIoTransport {
-  const send = async <T>(command: string, args?: Record<string, unknown>): Promise<TransportOutcome<T>> => {
-    const fn = (queries as unknown as Record<string, QueryFn | undefined>)[command];
-    if (!fn) return { ok: false, error: { code: "unknown_command", endpoint: command, message: `unknown command: ${command}` } };
-    const outcome = await fn(args);
-    if (outcome.ok) return outcome as TransportOutcome<T>;
-    const { code } = outcome.error;
-    const mapped = code === "stale_generation" || code === "core_restarted" || code === "transport_unavailable" ? code : "internal";
-    return { ok: false, error: { code: mapped, endpoint: command, message: outcome.error.message } };
-  };
-  return {
-    send,
-    sendBytes: (command, args, bytes) =>
-      send(command === "save_attachment_bytes" ? "save_attachment" : command, command === "save_attachment_bytes" ? { ...args, data: Array.from(bytes) } : args),
-  };
-}
-
-let legacyTransport: NoteIoTransport | null = null;
 function defaultTransport(): NoteIoTransport {
-  return (legacyTransport ??= createLegacyNoteIoTransport());
+  return getDirectTransport();
 }
 
 /** Single-flight dedup for task queries: one IPC round-trip per in-flight
@@ -244,7 +220,7 @@ function applyAssetEmbeds(
 }
 
 interface NoteIOUi {
-  /** Direct port transport; absent = legacy query adapter. */
+  /** Direct port transport; absent = the platform singleton. */
   transport?: NoteIoTransport;
   /** Status line under the editor (I/O feedback: save/open errors). */
   setStatus: (status: string | null) => void;

@@ -1,6 +1,6 @@
 import { declareForTest } from "./testUtils";
 import { commandService } from "@workspace/commands";
-import { clipboard, hostCommands, SendError } from "@workspace/platform";
+import { clipboard, hostCommands, TransportCallError } from "@workspace/platform";
 import { ViewRegistry } from "../app/ViewRegistry";
 import { getAppRuntime } from "../actions/appRuntimeRef";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -201,7 +201,7 @@ describe("vault advanced commands", () => {
     vi.mocked(hostCommands.host_reveal_in_folder).mockResolvedValueOnce({
       ok: false,
       error: {
-        code: "request_failed",
+        code: "internal",
         endpoint: "host_reveal_in_folder",
         message: "reveal exploded",
       },
@@ -211,7 +211,7 @@ describe("vault advanced commands", () => {
       expect(commandService.execute("file:reveal-in-system")).toBe(true);
       await vi.waitFor(() =>
         expect(
-          error.mock.calls.some((call) => call[1] instanceof SendError),
+          error.mock.calls.some((call) => call[1] instanceof TransportCallError),
         ).toBe(true),
       );
     } finally {

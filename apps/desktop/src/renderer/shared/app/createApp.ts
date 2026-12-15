@@ -7,8 +7,8 @@ import { createEventIngress } from "./eventIngress";
 import { MetadataClient } from "./MetadataClient";
 import { PluginHostClient } from "./PluginHostClient";
 import { SettingsClient } from "./SettingsClient";
-import type { CoreTransport, DirectTransport } from "./transport";
-import { getHubDirectTransport } from "./transport";
+import { getDirectTransport, type DirectTransport } from "@workspace/platform";
+import type { CoreTransport } from "./transport";
 import type { FocusTargetLike } from "./types";
 import { VaultClient } from "./VaultClient";
 import { ViewRegistry } from "./ViewRegistry";
@@ -81,7 +81,7 @@ export function createApp(options: CreateAppOptions): App {
     schedule: options.schedule,
   });
 
-  const directTransport = options.directTransport ?? getHubDirectTransport();
+  const directTransport = options.directTransport ?? getDirectTransport();
   const vault = new VaultClient(directTransport, events);
   store.add(() => vault.dispose());
 

@@ -14,7 +14,7 @@ const { mockSend } = vi.hoisted(() => ({
 }));
 
 vi.mock("@workspace/platform", () => ({
-  createDirectTransport: () => ({
+  getDirectTransport: () => ({
     send: mockSend,
     sendBinary: vi.fn(async () => ({ ok: true, value: new Uint8Array() })),
     sendBytes: vi.fn(async () => ({ ok: true, value: undefined })),
@@ -23,7 +23,6 @@ vi.mock("@workspace/platform", () => ({
     pendingCount: 0,
     droppedFrames: 0,
   }),
-  queries: {},
 }));
 
 function result(path: string): FileResult {

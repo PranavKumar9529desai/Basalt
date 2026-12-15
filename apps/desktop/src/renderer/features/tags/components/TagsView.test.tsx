@@ -41,6 +41,24 @@ const { hostCall, mockQueries } = vi.hoisted(() => {
 vi.mock("@workspace/platform", async (importOriginal) => {
   return {
     ...(await importOriginal<typeof import("@workspace/platform")>()),
+    // `useTagCounts` pulls through the platform singleton now.
+    getDirectTransport: () => ({
+      send: async (command: string, args?: Record<string, unknown>) => {
+        if (command === "get_tag_counts") {
+          return {
+            ok: true,
+            value: await getTagCountsMock(args),
+          };
+        }
+        throw new Error(`unexpected direct command in test: ${command}`);
+      },
+      sendBinary: async () => ({ ok: true, value: new Uint8Array() }),
+      sendBytes: async () => ({ ok: true, value: undefined }),
+      attachPort: () => {},
+      shutdown: () => {},
+      pendingCount: 0,
+      droppedFrames: 0,
+    }),
     queries: mockQueries(),
   };
 });

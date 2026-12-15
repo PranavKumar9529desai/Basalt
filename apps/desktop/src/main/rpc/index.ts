@@ -1,22 +1,27 @@
-import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron';
-import { handleHostCommand, isHostCommand } from './hostAdapter';
-import { coreHost } from '../coreHost';
+import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from "electron";
+import { handleHostCommand, isHostCommand } from "./hostAdapter";
 
-export function setupRpcRouter(getMainWindow: () => BrowserWindow | null): void {
+/**
+ * Renderer RPC router: host commands only (#508). Rust domain commands no
+ * longer pass through main — the renderer talks to the core directly over
+ * the transferred core port. Main-internal core calls (vault switch,
+ * trash planning) use the supervisor channel in `coreHost`, not this hop.
+ */
+export function setupRpcRouter(
+  getMainWindow: () => BrowserWindow | null,
+): void {
   ipcMain.handle(
-    'basalt:rpc',
-    async (_event: IpcMainInvokeEvent, { cmd, args }: { cmd: string; args?: unknown }) => {
-      const window = getMainWindow();
-
-      // Host-specific operations (dialogs, window chrome, shell opener)
-      if (isHostCommand(cmd)) {
-        return handleHostCommand(cmd, args, window);
+    "basalt:rpc",
+    async (
+      _event: IpcMainInvokeEvent,
+      { cmd, args }: { cmd: string; args?: unknown },
+    ) => {
+      if (!isHostCommand(cmd)) {
+        throw new Error(
+          `unknown host command: ${cmd} (domain commands use the core port)`,
+        );
       }
-
-      // Domain operations run in the core process. The supervisor records the
-      // vault a boot / switch attached to for respawn re-sync and the asset
-      // protocol, so the router stays a pass-through.
-      return coreHost.call(cmd, args ?? {});
+      return handleHostCommand(cmd, args, getMainWindow());
     },
   );
 }
