@@ -33,6 +33,36 @@ export function initRebuild(ctx: EngineContext): void {
   /** Topology hashing sorts the whole graph; it only changes when the snapshot
    *  does, not on every filter keystroke or force slider. */
   let topologyCache: { paths: string[]; edges: Uint32Array; key: string } | null = null;
+  /** View-key cache (ADR-0140 decision 50): the subset is a pure function of
+   *  the full snapshot (paths/edges identity) plus the view signature, so
+   *  repeat rebuilds and the settle handler reuse the key instead of
+   *  re-hashing the subset graph every time. */
+  let viewKeyCache: {
+    paths: string[];
+    edges: Uint32Array;
+    signature: string;
+    key: string;
+  } | null = null;
+  const cachedLayoutKey = (
+    subsetPaths: string[],
+    subsetEdges: Uint32Array,
+    signature: LayoutSignature,
+  ): string => {
+    const paths = ctx.pathsRef.current;
+    const edges = ctx.edgesRef.current;
+    const sig = JSON.stringify(signature);
+    if (
+      viewKeyCache &&
+      viewKeyCache.paths === paths &&
+      viewKeyCache.edges === edges &&
+      viewKeyCache.signature === sig
+    ) {
+      return viewKeyCache.key;
+    }
+    const key = layoutKey(subsetPaths, subsetEdges, signature);
+    viewKeyCache = { paths, edges, signature: sig, key };
+    return key;
+  };
   const forcesFor = (c: GraphEngineControls): LayoutForces => ({
     repulsion: repelForce(c.repelStrength ?? 10),
     springLength: Math.max(10, c.linkDistance ?? 250),
@@ -185,7 +215,7 @@ export function initRebuild(ctx: EngineContext): void {
       // and the view key forces one more cool. Hashing the whole graph is
       // skipped unless the snapshot changed.
       const topology = topologyNow();
-      const viewKey = layoutKey(
+      const viewKey = cachedLayoutKey(
         map.map((full) => paths[full] ?? ""),
         subset.edges,
         viewSignature(c, forces),
@@ -262,7 +292,7 @@ export function initRebuild(ctx: EngineContext): void {
     }
     // Stamp the positions with the controls and topology that produced them,
     // not the ones captured at build time (a force edit reheats in place).
-    const key = layoutKey(
+    const key = cachedLayoutKey(
       map.map((full) => paths[full] ?? ""),
       ctx.activeEdgesRef.current,
       viewSignature(c, forcesFor(c)),

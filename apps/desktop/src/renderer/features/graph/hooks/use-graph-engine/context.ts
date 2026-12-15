@@ -167,6 +167,12 @@ export interface EngineContext {
   /** Released-pan inertia in CSS px/ms (zero when the camera is at rest). */
   panVelocityRef: Ref<{ x: number; y: number }>;
   dirtyRef: Ref<boolean>;
+  /** Leaf visibility (ADR-0140 decision 31): false while the leaf is hidden
+   *  or the document is hidden — sim pump, worker ticks, and repaint all gate
+   *  on it, and vault refreshes defer to the next visible transition. */
+  visibleRef: Ref<boolean>;
+  /** Subscribers notified on every visibility transition (draw loop, loader). */
+  visibilityListenersRef: Ref<Set<(visible: boolean) => void>>;
   excerptCacheRef: Ref<Map<string, string>>;
   hoverFetchRef: Ref<number>;
   hoverFullRef: Ref<number>;
@@ -275,6 +281,8 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
   const onSettledRef = useRef<((positions: Float32Array) => void) | null>(null);
   const markLayoutDirtyRef = useRef<() => void>(() => {});
   const dirtyRef = useRef(true);
+  const visibleRef = useRef(true);
+  const visibilityListenersRef = useRef<Set<(visible: boolean) => void>>(new Set());
   const excerptCacheRef = useRef<Map<string, string>>(new Map());
   const hoverFetchRef = useRef(0);
   const hoverFullRef = useRef(-1);
@@ -349,6 +357,8 @@ export function createEngineContext(opts: GraphEngineOptions): EngineContext {
     onSettledRef,
     markLayoutDirtyRef,
     dirtyRef,
+    visibleRef,
+    visibilityListenersRef,
     excerptCacheRef,
     hoverFetchRef,
     hoverFullRef,

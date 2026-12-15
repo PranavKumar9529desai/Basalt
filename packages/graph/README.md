@@ -224,6 +224,8 @@ when the camera moves. Details:
 | -------------------------------------------------------- | ----------------------------------------------------- |
 | `constructor(canvas)`                                    | once; throws if WebGL2 unavailable (`context.ts`)     |
 | `needsResourceRebuild()`                                 | each frame — true after GL context restore            |
+| `rebuildResources()`                                     | on context restore — recreates GL programs/buffers in place; caller re-uploads buffers + recreates sim |
+| `isContextLost()`                                        | each frame — true while the context is lost           |
 | `resize(cssW, cssH, dpr)`                                | on layout change; sizes the drawing buffer            |
 | `setPositions(Float32Array)`                             | every sim frame (`bufferSubData` + texture refresh)   |
 | `setSizes(Float32Array)`                                 | on subset rebuild                                     |
@@ -243,8 +245,11 @@ when the camera moves. Details:
 arrow triangles) and early-returns when `nodeCount === 0`. Context loss is
 tracked via canvas `webglcontextlost`/`webglcontextrestored` events
 (`ContextTracker`): while lost, `render()` bails; on restore,
-`needsResourceRebuild()` turns true and the owning layer must dispose and
-recreate the renderer (the feature's draw loop does this in `reinitRenderer`).
+`needsResourceRebuild()` turns true and the owning layer calls
+`rebuildResources()` — which recreates the program/buffer/frame sets in place
+on the restored context and clears the flag — then re-uploads its scene
+buffers and recreates any GPU sim (the feature's draw loop does this via
+`restoreRendererResources`, without remounting the leaf).
 The constructor logs a diagnostic GL probe (`[graph] WebGL2 context probe`) —
 a `webgl2` context can be returned even when the driver only accepts GLSL ES
 1.00, which makes `#version 300 es` fail with a null info log; the probe

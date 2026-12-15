@@ -1,6 +1,8 @@
 //! The rAF draw loop: advance the GPU sim, mirror frames into the store,
 //! and repaint only when something changed. Idle when nothing changed
-//! (dirty flag off) — a settled graph costs zero GPU/CPU work.
+//! (dirty flag off) — a settled graph costs zero GPU/CPU work. A hidden
+//! leaf schedules no frames at all (visibility gating, ADR-0140 §31), and
+//! a restored WebGL context rebuilds its resources in place here.
 //!
 //! Per-frame work is gated: GPU position upload + arrow rebuild only run when
 //! a NEW sim frame arrived; camera-only frames (pan/zoom, same positions
@@ -19,6 +21,7 @@ import {
 } from "../../lib/geometry";
 import type { LabelMotion } from "../../types";
 import { advanceCamera, open, project } from "./camera";
+import { restoreRendererResources } from "./scene";
 
 export function shouldSyncLivePositions(
   scale: number,
@@ -303,7 +306,38 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
     ctx.dirtyRef.current = labelsNeedFrame;
   };
 
+  // Visibility gating (ADR-0140 decision 31): a hidden leaf schedules no
+  // frames at all — the rAF simply stops, so hidden costs ~zero CPU. The
+  // visibility listener below restarts it on show.
+  const isVisible = (): boolean => ctx.visibleRef?.current !== false;
+  const onVisibility = (visible: boolean): void => {
+    if (!visible) {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      return;
+    }
+    if (raf === 0) {
+      lastFrameAt = 0;
+      ctx.dirtyRef.current = true;
+      raf = requestAnimationFrame(draw);
+    }
+  };
+  ctx.visibilityListenersRef?.current.add(onVisibility);
+
   const draw = () => {
+    raf = 0;
+    if (!isVisible()) return;
+    // Context-loss recovery (decision 31): on restore, rebuild GL resources
+    // in place (no leaf remount) and force the resolution scale to reapply
+    // on the fresh frame renderer.
+    if (restoreRendererResources(ctx)) {
+      appliedScale = -1;
+      lastUploadedP = null;
+    }
+    if (ctx.rendererRef.current?.isContextLost()) {
+      raf = requestAnimationFrame(draw);
+      return;
+    }
     const now = performance.now();
     const dt = lastFrameAt === 0 ? 16.67 : now - lastFrameAt;
     lastFrameAt = now;
@@ -339,11 +373,15 @@ export function startDrawLoop(ctx: EngineContext): DrawLoop {
       lastReadSettled = false;
     }
     repaint();
-    raf = requestAnimationFrame(draw);
+    if (isVisible()) raf = requestAnimationFrame(draw);
   };
   raf = requestAnimationFrame(draw);
 
   return {
-    destroy: () => cancelAnimationFrame(raf),
+    destroy: () => {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      ctx.visibilityListenersRef?.current.delete(onVisibility);
+    },
   };
 }

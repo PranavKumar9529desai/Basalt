@@ -24,6 +24,12 @@ export class ContextTracker {
 
   resourcesNeedRebuild = false;
 
+  /** Clear the restore flag once the owner has rebuilt GL resources on the
+   *  restored context (`GraphRenderer.rebuildResources`). */
+  clearResourcesNeedRebuild(): void {
+    this.resourcesNeedRebuild = false;
+  }
+
   constructor(canvas: HTMLCanvasElement) {
     const gl =
       canvas.getContext("webgl2", {

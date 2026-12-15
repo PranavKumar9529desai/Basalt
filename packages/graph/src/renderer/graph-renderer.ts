@@ -28,9 +28,9 @@ import { GpuTimer, type GpuPassTimings } from "./timings";
 
 export class GraphRenderer {
   private readonly ctx: ContextTracker;
-  private readonly progs: ProgramSet;
-  private readonly buffers: BufferSet;
-  private readonly frame: FrameRenderer;
+  private progs: ProgramSet;
+  private buffers: BufferSet;
+  private frame: FrameRenderer;
   private timer: GpuTimer | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -67,6 +67,36 @@ export class GraphRenderer {
 
   needsResourceRebuild(): boolean {
     return this.ctx.resourcesNeedRebuild;
+  }
+
+  /** True while the GL context is lost (rendering/uploads are wasted work). */
+  isContextLost(): boolean {
+    return this.ctx.lost;
+  }
+
+  /**
+   * Rebuild every GL resource on the restored context after a context loss,
+   * in place — the canvas, JS-side setters, and owner state are untouched, so
+   * the owning leaf does not remount. Programs, buffers/VAOs, and the frame
+   * renderer are recreated fresh; the caller re-uploads its scene buffers
+   * (sizes/colors/edges/flags/positions/…) and recreate any GPU sim, whose
+   * textures died with the old context. No-op when no restore is pending.
+   */
+  rebuildResources(): void {
+    if (!this.ctx.resourcesNeedRebuild) return;
+    const gl = this.ctx.gl;
+    this.frame.dispose();
+    this.progs.dispose(gl);
+    this.buffers.dispose();
+    this.progs = new ProgramSet(gl);
+    this.buffers = new BufferSet(
+      gl,
+      this.progs.edgeTexelFetch,
+      this.progs.arrowTexelFetch,
+    );
+    this.frame = new FrameRenderer(this.ctx, gl, this.progs, this.buffers);
+    if (this.timer) this.frame.attachTimer(this.timer);
+    this.ctx.clearResourcesNeedRebuild();
   }
 
   resize(cssW: number, cssH: number, dpr: number): void {
