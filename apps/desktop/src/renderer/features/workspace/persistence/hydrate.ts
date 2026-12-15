@@ -3,6 +3,7 @@ import { migrateV3ToV4 } from "./migrateV3ToV4";
 import {
   DEFAULT_SIDEDOCK_WIDTH,
   WORKSPACE_SNAPSHOT_VERSION,
+  type SerializedWorkspaceNode,
   type WorkspaceSnapshotV4,
 } from "./schema";
 import { validateWorkspaceSnapshot } from "./validate";
@@ -67,6 +68,50 @@ export interface WorkspaceHydrationOptions {
   createDefault?: () => WorkspaceSnapshotV4;
 }
 
+/**
+ * Boot-time dimension normalization: v3 pane sizes are fractions in (0, 1]
+ * while v4 split dimensions are percents, and early migrated snapshots
+ * already persisted fraction values into v4 rows. Rescale fractional
+ * dimensions to percents so every boot (legacy or migrated) lays out right.
+ */
+export function normalizeNodeDimensions(
+  node: SerializedWorkspaceNode,
+): SerializedWorkspaceNode {
+  const dimension =
+    node.dimension !== undefined && node.dimension > 0 && node.dimension <= 1
+      ? node.dimension * 100
+      : node.dimension;
+  if (node.type === "tabs") {
+    return dimension === node.dimension ? node : { ...node, dimension };
+  }
+  return {
+    ...node,
+    ...(dimension !== node.dimension ? { dimension } : {}),
+    children: node.children.map((child) => normalizeNodeDimensions(child)),
+  };
+}
+
+export function normalizeSnapshotDimensions(
+  snapshot: WorkspaceSnapshotV4,
+): WorkspaceSnapshotV4 {
+  return {
+    ...snapshot,
+    main: normalizeNodeDimensions(snapshot.main),
+    left: {
+      ...snapshot.left,
+      children: snapshot.left.children.map((child) =>
+        normalizeNodeDimensions(child),
+      ),
+    },
+    right: {
+      ...snapshot.right,
+      children: snapshot.right.children.map((child) =>
+        normalizeNodeDimensions(child),
+      ),
+    },
+  };
+}
+
 type Attempt =
   | {
       ok: true;
@@ -83,13 +128,21 @@ function attempt(candidate: unknown, vaultPath?: string): Attempt {
   ) {
     const validated = validateWorkspaceSnapshot(payload);
     if (!validated.ok) return validated;
-    return { ok: true, snapshot: validated.snapshot, source: "v4" };
+    return {
+      ok: true,
+      snapshot: normalizeSnapshotDimensions(validated.snapshot),
+      source: "v4",
+    };
   }
   const migrated = migrateV3ToV4(payload, { vaultPath });
   if (!migrated.ok) return migrated;
   const validated = validateWorkspaceSnapshot(migrated.snapshot);
   if (!validated.ok) return validated;
-  return { ok: true, snapshot: validated.snapshot, source: "migrated-v3" };
+  return {
+    ok: true,
+    snapshot: normalizeSnapshotDimensions(validated.snapshot),
+    source: "migrated-v3",
+  };
 }
 
 /** Empty layout used when no readable snapshot exists: one empty main pane,
@@ -123,10 +176,10 @@ export function createDefaultWorkspaceSnapshot(): WorkspaceSnapshotV4 {
   };
 }
 
-/** Validates a raw persisted payload and returns the layout to hydrate. v4 is
- *  validated as-is, v3 is migrated then validated, and anything unreadable
- *  falls back to the last-known-good record or the default factory. This is a
- *  read-only view of the persisted row. */
+/** Validates a raw persisted payload, normalizes legacy fraction dimensions
+ *  to percents, and returns the layout to hydrate. v4 is validated as-is, v3
+ *  is migrated then validated, and anything unreadable falls back to the
+ *  last-known-good record or the default factory. Read-only view of the row. */
 export function hydrateWorkspaceSnapshot(
   raw: unknown,
   options: WorkspaceHydrationOptions = {},
@@ -157,5 +210,9 @@ export function hydrateWorkspaceSnapshot(
     reasons.push(`default layout failed validation: ${validated.reason}`);
     return { snapshot: fallback, source: "default", reasons };
   }
-  return { snapshot: validated.snapshot, source: "default", reasons };
+  return {
+    snapshot: normalizeSnapshotDimensions(validated.snapshot),
+    source: "default",
+    reasons,
+  };
 }

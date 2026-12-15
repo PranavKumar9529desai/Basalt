@@ -2,6 +2,10 @@ import { RunOnceScheduler } from "@workspace/utils";
 import type { WorkspaceSnapshotV4 } from "./schema";
 
 export const WORKSPACE_SAVE_DEBOUNCE_MS = 1000;
+/** First failed-write retry delay; each later retry doubles it. */
+export const WORKSPACE_SAVE_RETRY_BASE_MS = 1000;
+/** Bounded retries after the initial failed write, then the layout stays dirty. */
+export const WORKSPACE_SAVE_MAX_RETRIES = 5;
 
 export type PersistenceFlushOutcome = "clean" | "written" | "failed";
 
@@ -28,6 +32,7 @@ export interface PersistenceControllerOptions {
 /** Coalesces layout writes and holds them until the layout is ready. */
 export class WorkspacePersistenceController {
   private readonly scheduler: RunOnceScheduler;
+  private readonly retryScheduler: RunOnceScheduler;
   private readonly capture: () => WorkspaceSnapshotV4;
   private readonly write: PersistenceControllerOptions["write"];
   private ready = false;
@@ -35,6 +40,7 @@ export class WorkspacePersistenceController {
   private dirty = false;
   private inFlight: Promise<PersistenceFlushOutcome> | null = null;
   private lastError: unknown = null;
+  private retryAttempt = 0;
 
   constructor(options: PersistenceControllerOptions) {
     this.capture = options.capture;
@@ -42,6 +48,9 @@ export class WorkspacePersistenceController {
     this.scheduler = new RunOnceScheduler(() => {
       void this.drain(false, false);
     }, options.debounceMs ?? WORKSPACE_SAVE_DEBOUNCE_MS);
+    this.retryScheduler = new RunOnceScheduler(() => {
+      void this.drain(false, false);
+    }, WORKSPACE_SAVE_RETRY_BASE_MS);
   }
 
   get layoutReady(): boolean {
@@ -49,7 +58,7 @@ export class WorkspacePersistenceController {
   }
 
   get isScheduled(): boolean {
-    return this.scheduler.isScheduled;
+    return this.scheduler.isScheduled || this.retryScheduler.isScheduled;
   }
 
   get isDirty(): boolean {
@@ -70,6 +79,8 @@ export class WorkspacePersistenceController {
   schedule(): void {
     if (this.disposed || !this.ready) return;
     this.dirty = true;
+    this.retryAttempt = 0;
+    this.retryScheduler.cancel();
     this.scheduler.schedule();
   }
 
@@ -80,6 +91,7 @@ export class WorkspacePersistenceController {
    */
   flush(options: PersistenceFlushOptions = {}): Promise<PersistenceFlushOutcome> {
     this.scheduler.cancel();
+    this.retryScheduler.cancel();
     return this.drain(true, options.forceHarvest ?? false);
   }
 
@@ -88,7 +100,9 @@ export class WorkspacePersistenceController {
     this.disposed = true;
     this.ready = false;
     this.dirty = false;
+    this.retryAttempt = 0;
     this.scheduler.dispose();
+    this.retryScheduler.dispose();
   }
 
   private async drain(
@@ -115,11 +129,23 @@ export class WorkspacePersistenceController {
     try {
       await this.write(this.capture(), { immediate });
       this.lastError = null;
+      this.retryAttempt = 0;
+      this.retryScheduler.cancel();
       return "written";
     } catch (error) {
       this.lastError = error;
       this.dirty = true;
+      this.scheduleRetry();
       return "failed";
     }
+  }
+
+  /** Retry a failed write on its own; a pending debounce already covers it. */
+  private scheduleRetry(): void {
+    if (this.disposed || !this.ready || this.scheduler.isScheduled) return;
+    if (this.retryAttempt >= WORKSPACE_SAVE_MAX_RETRIES) return;
+    const delay = WORKSPACE_SAVE_RETRY_BASE_MS * 2 ** this.retryAttempt;
+    this.retryAttempt += 1;
+    this.retryScheduler.schedule(delay);
   }
 }

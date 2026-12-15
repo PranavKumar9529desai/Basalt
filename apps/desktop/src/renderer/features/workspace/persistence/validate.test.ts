@@ -169,6 +169,45 @@ describe("validateWorkspaceSnapshot", () => {
     if (!result.ok) expect(result.reason).toContain("horizontal");
   });
 
+  it("rejects duplicate leaf, pane, and cross-tree ids", () => {
+    const dupLeaf = validSnapshot();
+    const pane = dupLeaf.main as {
+      children: Array<{ children: Array<{ id: string }> }>;
+    };
+    pane.children[1].children[0]!.id = "a1";
+    const leafResult = validateWorkspaceSnapshot(dupLeaf);
+    expect(leafResult.ok).toBe(false);
+    if (!leafResult.ok) expect(leafResult.reason).toContain("a1");
+
+    const dupPane = validSnapshot();
+    const panes = dupPane.main as { children: Array<{ id: string }> };
+    panes.children[1]!.id = "pane-a";
+    expect(validateWorkspaceSnapshot(dupPane).ok).toBe(false);
+
+    const dupCrossTree = validSnapshot();
+    dupCrossTree.left.children = [
+      {
+        id: "left-pane",
+        type: "tabs",
+        currentTab: 0,
+        children: [leaf("a2")],
+      },
+    ];
+    expect(validateWorkspaceSnapshot(dupCrossTree).ok).toBe(false);
+  });
+
+  it("rejects a dangling active id and an active id naming a pane", () => {
+    const dangling = validSnapshot();
+    dangling.active = "missing-leaf";
+    const result = validateWorkspaceSnapshot(dangling);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.reason).toContain("missing-leaf");
+
+    const paneActive = validSnapshot();
+    paneActive.active = "pane-a";
+    expect(validateWorkspaceSnapshot(paneActive).ok).toBe(false);
+  });
+
   it("rejects an invalid active id and malformed vault tree", () => {
     const badActive = validSnapshot();
     (badActive as { active: unknown }).active = 42;

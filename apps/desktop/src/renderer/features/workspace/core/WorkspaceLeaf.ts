@@ -20,6 +20,27 @@ export type TabGlyphName = GlyphName | ObsidianGlyphName;
 
 const DEFAULT_TAB_GLYPH: TabGlyphName = "file-text";
 
+/** Back/forward entries retained per leaf; only this window is persisted. */
+export const LEAF_HISTORY_LIMIT = 20;
+
+/** The bounded window around `index` kept in memory and on disk. */
+export function leafHistoryWindow<T>(
+  entries: readonly T[],
+  index: number,
+): { entries: T[]; index: number } {
+  const list = [...entries];
+  if (list.length <= LEAF_HISTORY_LIMIT) return { entries: list, index: Math.min(Math.max(index, -1), list.length - 1) };
+  const current = Math.min(Math.max(index, 0), list.length - 1);
+  const start = Math.min(
+    Math.max(current - Math.floor(LEAF_HISTORY_LIMIT / 2), 0),
+    list.length - LEAF_HISTORY_LIMIT,
+  );
+  return {
+    entries: list.slice(start, start + LEAF_HISTORY_LIMIT),
+    index: current - start,
+  };
+}
+
 function resolveGlyph(name: string | undefined): TabGlyphName {
   if (name && name in OBSIDIAN_GLYPH_MARKUP) return name as ObsidianGlyphName;
   if (name && name in GLYPHS) return name as GlyphName;
@@ -248,6 +269,12 @@ export class WorkspaceLeaf extends WorkspaceItem {
       this.suppressHistoryVersion = true;
       try {
         this.history.push(cloneStateRecord(this.state));
+        if (this.history.length > LEAF_HISTORY_LIMIT) {
+          const snapshot = this.history.serialize();
+          this.history.restore(
+            leafHistoryWindow(snapshot.entries, snapshot.index),
+          );
+        }
       } finally {
         this.suppressHistoryVersion = false;
       }
@@ -354,7 +381,8 @@ export class WorkspaceLeaf extends WorkspaceItem {
   override serialize(): SerializedWorkspaceItem {
     const viewState = this.getState();
     if (this.history.length > 1) {
-      const snap = this.history.serialize();
+      const snapshot = this.history.serialize();
+      const snap = leafHistoryWindow(snapshot.entries, snapshot.index);
       viewState.state = {
         ...viewState.state,
         history: snap.entries,

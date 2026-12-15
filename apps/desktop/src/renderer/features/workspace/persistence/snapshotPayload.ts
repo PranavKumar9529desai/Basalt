@@ -12,10 +12,12 @@ import {
   toWorkspaceDbPayload,
   type WorkspaceDbSnapshotPayload,
 } from "./hydrate";
-import type {
-  SerializedWorkspaceNode,
-  WorkspaceSnapshotV4,
-} from "./schema";
+import type { WorkspaceSnapshotV4 } from "./schema";
+
+export {
+  normalizeNodeDimensions,
+  normalizeSnapshotDimensions,
+} from "./hydrate";
 
 /** One persisted per-file view state row (`file_view_states`). */
 export interface FileViewStateRow {
@@ -80,50 +82,6 @@ export function harvestFileViewStates(
     if (path) rows.push({ path, state: JSON.stringify(state) });
   }
   return rows;
-}
-
-/**
- * Boot-time dimension normalization: v3 pane sizes are fractions in (0, 1]
- * while v4 split dimensions are percents, and early migrated snapshots
- * already persisted fraction values into v4 rows. Rescale fractional
- * dimensions to percents so every boot (legacy or migrated) lays out right.
- */
-export function normalizeNodeDimensions(
-  node: SerializedWorkspaceNode,
-): SerializedWorkspaceNode {
-  const dimension =
-    node.dimension !== undefined && node.dimension > 0 && node.dimension <= 1
-      ? node.dimension * 100
-      : node.dimension;
-  if (node.type === "tabs") {
-    return dimension === node.dimension ? node : { ...node, dimension };
-  }
-  return {
-    ...node,
-    ...(dimension !== node.dimension ? { dimension } : {}),
-    children: node.children.map((child) => normalizeNodeDimensions(child)),
-  };
-}
-
-export function normalizeSnapshotDimensions(
-  snapshot: WorkspaceSnapshotV4,
-): WorkspaceSnapshotV4 {
-  return {
-    ...snapshot,
-    main: normalizeNodeDimensions(snapshot.main),
-    left: {
-      ...snapshot.left,
-      children: snapshot.left.children.map((child) =>
-        normalizeNodeDimensions(child),
-      ),
-    },
-    right: {
-      ...snapshot.right,
-      children: snapshot.right.children.map((child) =>
-        normalizeNodeDimensions(child),
-      ),
-    },
-  };
 }
 
 /** The `save_workspace_state` `snapshot` argument: the v4 row plus the

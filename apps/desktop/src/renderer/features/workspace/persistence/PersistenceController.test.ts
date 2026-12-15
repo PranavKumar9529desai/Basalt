@@ -174,6 +174,62 @@ describe("WorkspacePersistenceController", () => {
     expect(write).toHaveBeenCalledTimes(2);
   });
 
+  it("retries a failed write with backoff without further layout changes", async () => {
+    const error = new Error("disk full");
+    const write = vi
+      .fn()
+      .mockRejectedValueOnce(error)
+      .mockRejectedValueOnce(error)
+      .mockResolvedValue(undefined);
+    const controller = new WorkspacePersistenceController({
+      capture: () => createDefaultWorkspaceSnapshot(),
+      write,
+    });
+    controller.markLayoutReady();
+    controller.schedule();
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(controller.isDirty).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(999);
+    expect(write).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(controller.isDirty).toBe(true);
+
+    await vi.advanceTimersByTimeAsync(1_999);
+    expect(write).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(write).toHaveBeenCalledTimes(3);
+    expect(controller.isDirty).toBe(false);
+    expect(controller.lastWriteError).toBeNull();
+  });
+
+  it("stops retrying after the bounded number of attempts", async () => {
+    const error = new Error("disk full");
+    const write = vi.fn(async () => {
+      throw error;
+    });
+    const controller = new WorkspacePersistenceController({
+      capture: () => createDefaultWorkspaceSnapshot(),
+      write,
+    });
+    controller.markLayoutReady();
+    controller.schedule();
+
+    // Initial failed write plus retries at +1s, +2s, +4s, +8s, +16s.
+    await vi.advanceTimersByTimeAsync(1_000 + 1_000 + 2_000 + 4_000 + 8_000 + 16_000);
+    expect(write).toHaveBeenCalledTimes(6);
+    expect(controller.isDirty).toBe(true);
+    expect(controller.lastWriteError).toBe(error);
+
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(write).toHaveBeenCalledTimes(6);
+    expect(controller.isDirty).toBe(true);
+    controller.dispose();
+  });
+
   it("never writes twice for concurrent flushes", async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {

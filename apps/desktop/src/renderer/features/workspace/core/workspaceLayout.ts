@@ -1,5 +1,5 @@
 import { WorkspaceItem, WorkspaceParent, withSuppressedPruning } from "./WorkspaceItem";
-import { WorkspaceLeaf, restoreScrollOffsets, snapshotScrollOffsets, withScrollPreservation } from "./WorkspaceLeaf";
+import { WorkspaceLeaf, leafHistoryWindow, restoreScrollOffsets, snapshotScrollOffsets, withScrollPreservation } from "./WorkspaceLeaf";
 import type { GetLeafOptions, Workspace, WorkspacePaneDirection, WorkspaceSide } from "./Workspace";
 import { WorkspaceSidedock, type SidedockSide } from "./WorkspaceSidedock";
 import { WorkspaceRoot, WorkspaceSplit, type SplitDirection } from "./WorkspaceSplit";
@@ -170,6 +170,13 @@ export function adjacentTabsByDirection(
   return best;
 }
 
+function inSidedockSubtree(item: WorkspaceItem): boolean {
+  for (let cur = item.parent as WorkspaceItem | null; cur; cur = cur.parent as WorkspaceItem | null) {
+    if (cur instanceof WorkspaceSidedock) return true;
+  }
+  return false;
+}
+
 /**
  * Insert `pane` beside `targetTabs` along `direction`: reuse a matching
  * parent split (halving the target's share) or wrap the target in a new
@@ -183,8 +190,9 @@ export function insertPaneBeside(
   before: boolean,
   createId: CreateId,
 ): boolean {
+  const effectiveDirection: SplitDirection = inSidedockSubtree(targetTabs) ? "vertical" : direction;
   const parent = targetTabs.parent;
-  if (parent instanceof WorkspaceSplit && !(parent instanceof WorkspaceSidedock) && parent.direction === direction) {
+  if (parent instanceof WorkspaceSplit && !(parent instanceof WorkspaceSidedock) && parent.direction === effectiveDirection) {
     if (targetTabs.dimension !== null) {
       const half = targetTabs.dimension / 2;
       targetTabs.dimension = half;
@@ -197,7 +205,7 @@ export function insertPaneBeside(
   if (parent instanceof WorkspaceParent) {
     const inheritedDimension = targetTabs.dimension;
     targetTabs.dimension = null;
-    const wrap = new WorkspaceSplit({ id: createId("split"), direction, dimension: inheritedDimension });
+    const wrap = new WorkspaceSplit({ id: createId("split"), direction: effectiveDirection, dimension: inheritedDimension });
     parent.replaceChild(targetTabs, wrap);
     if (before) {
       wrap.insertChild(pane, 0);
@@ -232,46 +240,49 @@ function buildLeaf(node: SerializedWorkspaceLeaf): WorkspaceLeaf {
     );
     if (entries.length > 0) {
       const rawIndex = node.state.state.historyIndex;
-      leaf.history.restore({
-        entries: entries.map((entry) => ({ ...entry })),
-        index: typeof rawIndex === "number" ? rawIndex : entries.length - 1,
-      });
+      const index = typeof rawIndex === "number" ? rawIndex : entries.length - 1;
+      leaf.history.restore(leafHistoryWindow(entries.map((entry) => ({ ...entry })), index));
     }
   }
   return leaf;
 }
 
+// Hydration assembles children directly, then syncs DOM once per parent.
+function adoptChildren(parent: WorkspaceParent, children: WorkspaceItem[]): void {
+  for (const child of children) child.parent = parent;
+  parent.children = children;
+  (parent as unknown as { syncChildrenDom(): void }).syncChildrenDom();
+  parent.recomputeChildrenDimensions();
+}
+
 function buildTabs(node: SerializedWorkspaceTabs): WorkspaceTabs {
   const tabs = new WorkspaceTabs({ id: node.id, stacked: node.stacked ?? false, dimension: node.dimension ?? null });
-  for (const child of node.children) tabs.insertChild(buildLeaf(child));
-  tabs.setCurrentTab(node.currentTab, { notify: false });
+  tabs.currentTab = node.children.length === 0 ? 0 : Math.min(Math.max(0, node.currentTab), node.children.length - 1);
+  adoptChildren(tabs, node.children.map((child) => buildLeaf(child)));
   return tabs;
 }
 
 function buildSplit(node: SerializedWorkspaceSplit, createId: CreateId): WorkspaceSplit {
   const split = new WorkspaceSplit({ id: node.id, direction: node.direction, dimension: node.dimension ?? null });
-  for (const child of node.children) split.insertChild(buildNode(child, createId));
+  adoptChildren(split, node.children.map((child) => buildNode(child, createId)));
   return split;
 }
-
 function buildNode(node: SerializedWorkspaceNode, createId: CreateId): WorkspaceItem {
   return node.type === "tabs" ? buildTabs(node) : buildSplit(node, createId);
 }
-
 export function buildRoot(node: SerializedWorkspaceNode, createId: CreateId): WorkspaceRoot {
   if (node.type === "tabs") {
     const root = new WorkspaceRoot(createId("root"), "horizontal");
-    root.insertChild(buildTabs(node));
+    adoptChildren(root, [buildTabs(node)]);
     return root;
   }
-  const root = new WorkspaceRoot(node.id, node.direction);
-  for (const child of node.children) root.insertChild(buildNode(child, createId));
+  const root = new WorkspaceRoot(node.id, node.direction, node.dimension ?? null);
+  adoptChildren(root, node.children.map((child) => buildNode(child, createId)));
   return root;
 }
-
 export function buildSidedock(node: SerializedSidedock, side: SidedockSide, createId: CreateId): WorkspaceSidedock {
   const dock = new WorkspaceSidedock({ id: node.id, side, collapsed: node.collapsed, width: node.width });
-  for (const child of node.children) dock.insertChild(buildNode(child, createId));
+  adoptChildren(dock, node.children.map((child) => buildNode(child, createId)));
   return dock;
 }
 
@@ -458,24 +469,18 @@ export function getAdjacentLeafImpl(
   return target?.getActiveLeaf() ?? target?.leaves[0] ?? null;
 }
 export function syncActiveLeafValidityImpl(ws: Workspace): void {
-  const previousActive = ws.activeLeaf;
   if (ws.activeLeaf && ws.getLeafById(ws.activeLeaf.id) !== ws.activeLeaf) ws.activeLeaf = null;
   const recent = ws.mostRecentNavigationLeaf;
   if (recent && ws.getLeafById(recent.id) !== recent) ws.mostRecentNavigationLeaf = null;
   if (!ws.activeLeaf) {
-    const fallback =
-      ws.mostRecentNavigationLeaf ?? firstTabsIn(ws.rootSplit)?.getActiveLeaf() ?? ws.getAllLeaves()[0] ?? null;
-    if (fallback) {
-      ws.activeLeaf = fallback;
-      if (ws.isNavigationView(fallback.viewType)) ws.mostRecentNavigationLeaf = fallback;
-      if (fallback !== previousActive) ws.onActiveLeafChange?.(fallback);
-    }
+    const fallback = ws.mostRecentNavigationLeaf ?? firstTabsIn(ws.rootSplit)?.getActiveLeaf() ?? ws.getAllLeaves()[0] ?? null;
+    if (fallback) ws.setActiveLeaf(fallback, { focus: false });
   } else if (!ws.mostRecentNavigationLeaf && ws.isNavigationView(ws.activeLeaf.viewType)) {
     ws.mostRecentNavigationLeaf = ws.activeLeaf;
   }
 }
-export function syncLeafSubscriptionsImpl(ws: Workspace): void {
-  const leaves = ws.getAllLeaves();
+export function syncLeafSubscriptionsImpl(ws: Workspace, knownLeaves?: readonly WorkspaceLeaf[]): void {
+  const leaves = knownLeaves ?? ws.getAllLeaves();
   const ids = new Set(leaves.map((leaf) => leaf.id));
   for (const [id, sub] of Array.from(ws.subscriptions)) {
     if (!ids.has(id)) { sub.dispose(); ws.subscriptions.delete(id); }

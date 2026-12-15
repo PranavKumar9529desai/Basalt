@@ -288,23 +288,23 @@ export class Workspace {
       this.vaultTree = snapshot.vaultTree;
       this.layoutShellDom();
       for (const tree of oldTrees) disposeTree(tree);
-      for (const tree of this.trees()) this.bindTree(tree);
+      // One bind walk per tree collects leaves for active repair + subscriptions.
+      const leaves = this.trees().flatMap((tree) => this.bindTree(tree));
       for (const tree of this.trees()) tree.pruneDegenerate();
       if (this.rootSplit.children.length === 0) this.rootSplit.insertChild(this.createTabs());
       this.activeLeaf = null;
       this.mostRecentNavigationLeaf = null;
-      const initial =
-        (snapshot.active ? this.getLeafById(snapshot.active) : null) ??
-        firstTabsIn(this.rootSplit)?.getActiveLeaf() ??
-        this.getAllLeaves()[0] ??
-        null;
-      if (initial) {
-        this.activeLeaf = initial;
-        if (this.isNavigationView(initial.viewType)) this.mostRecentNavigationLeaf = initial;
-      }
       this.mountedSignature = "";
       this.mountedLeafIds = "\0";
-      this.syncLeafSubscriptions();
+      const byId = new Map<string, WorkspaceLeaf>();
+      for (const leaf of leaves) if (!byId.has(leaf.id)) byId.set(leaf.id, leaf);
+      const initial =
+        (snapshot.active ? byId.get(snapshot.active) : undefined) ??
+        firstTabsIn(this.rootSplit)?.getActiveLeaf() ??
+        leaves[0] ??
+        null;
+      if (initial) this.withSuppressedLayoutChange(() => this.setActiveLeaf(initial, { focus: false }));
+      this.syncLeafSubscriptions(leaves);
       // Suppressed region: unchanged hydration schedules zero snapshot writes.
       this.handleLayoutChange();
       this.bumpVersion();
@@ -434,9 +434,11 @@ export class Workspace {
     this.setActiveLeaf(created);
     this.handleLayoutChange();
   }
-  private bindTree(tree: WorkspaceItem): void {
+  private bindTree(tree: WorkspaceItem): WorkspaceLeaf[] {
     tree.layoutChangeListener = () => this.handleLayoutChange();
-    walkTree(tree, (item) => this.bindItem(item));
+    const leaves: WorkspaceLeaf[] = [];
+    walkTree(tree, (item) => { this.bindItem(item); if (item instanceof WorkspaceLeaf) leaves.push(item); });
+    return leaves;
   }
   on(event: "leaf-menu", handler: (menuEl: HTMLElement, leaf: WorkspaceLeaf) => void): () => void;
   on(event: "tab-group-menu", handler: (menuEl: HTMLElement, tabs: WorkspaceTabs) => void): () => void;
@@ -467,7 +469,7 @@ export class Workspace {
       for (const leaf of item.leaves) this.bindItem(leaf);
     }
   }
-  private syncLeafSubscriptions(): void { syncLeafSubscriptionsImpl(this); }
+  private syncLeafSubscriptions(leaves?: readonly WorkspaceLeaf[]): void { syncLeafSubscriptionsImpl(this, leaves); }
   private notifyLeavesIfChanged(): void { notifyLeavesIfChangedImpl(this); }
   handleLayoutChange(): void {
     if (this.disposed || this.suppressLayoutEvents) return;

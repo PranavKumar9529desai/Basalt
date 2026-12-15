@@ -214,6 +214,29 @@ function validateVaultTree(
   return { ok: true, tree: value as WorkspaceVaultTree };
 }
 
+/** Collect every node id, returning the first duplicate found (also fills leaf ids). */
+function collectNodeIds(
+  node: SerializedWorkspaceNode,
+  ids: Set<string>,
+  leafIds: Set<string>,
+): string | null {
+  if (ids.has(node.id)) return node.id;
+  ids.add(node.id);
+  if (node.type === "tabs") {
+    for (const leaf of node.children) {
+      leafIds.add(leaf.id);
+      if (ids.has(leaf.id)) return leaf.id;
+      ids.add(leaf.id);
+    }
+    return null;
+  }
+  for (const child of node.children) {
+    const duplicate = collectNodeIds(child, ids, leafIds);
+    if (duplicate) return duplicate;
+  }
+  return null;
+}
+
 /** Structural validation for a persisted v4 snapshot. Never throws: a bad
  *  shape returns a reason so the caller can fall back to recovery. */
 export function validateWorkspaceSnapshot(value: unknown): SnapshotValidation {
@@ -240,7 +263,31 @@ export function validateWorkspaceSnapshot(value: unknown): SnapshotValidation {
       const tree = validateVaultTree(value.vaultTree);
       if (!tree.ok) return tree;
     }
-    return { ok: true, snapshot: value as WorkspaceSnapshotV4 };
+    const snapshot = value as WorkspaceSnapshotV4;
+    const ids = new Set<string>();
+    const leafIds = new Set<string>();
+    let duplicate: string | null = null;
+    for (const dock of [snapshot.left, snapshot.right]) {
+      if (ids.has(dock.id)) duplicate = dock.id;
+      else ids.add(dock.id);
+    }
+    if (!duplicate) duplicate = collectNodeIds(snapshot.main, ids, leafIds);
+    if (!duplicate) {
+      for (const child of [...snapshot.left.children, ...snapshot.right.children]) {
+        duplicate = collectNodeIds(child, ids, leafIds);
+        if (duplicate) break;
+      }
+    }
+    if (duplicate) {
+      return { ok: false, reason: `duplicate id ${duplicate} in snapshot` };
+    }
+    if (snapshot.active !== null && !leafIds.has(snapshot.active)) {
+      return {
+        ok: false,
+        reason: `active leaf ${snapshot.active} does not exist in snapshot`,
+      };
+    }
+    return { ok: true, snapshot };
   } catch (error) {
     return {
       ok: false,
