@@ -61,7 +61,19 @@ export class GenerationFlight<T> {
         if (this.generationOf(key) !== joinedGeneration) continue;
         throw err;
       }
-      if (joinedGeneration === this.generationOf(key)) return value;
+      if (joinedGeneration === this.generationOf(key)) {
+        // Settled under the current generation: drop the entry so it cannot
+        // outlive the flight. Guarded on no newer flight executing, so a
+        // caller that started one before a joined caller resumed keeps its
+        // entry.
+        if (
+          !this.flight.isExecuting(key) &&
+          this.entryGenerations.get(key) === joinedGeneration
+        ) {
+          this.entryGenerations.delete(key);
+        }
+        return value;
+      }
       // Invalidated mid-read (a write landed): the result is stale, loop
       // onto a fresh read under the current generation.
       if (this.entryGenerations.get(key) === joinedGeneration) {

@@ -50,18 +50,26 @@ export async function flushBeforeQuit(): Promise<void> {
   })();
 
   let outcome: FlushOutcome;
+  let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
   try {
     outcome = await Promise.race([
       work.then((done): FlushOutcome => ({ kind: "done", ...done })),
-      new Promise<FlushOutcome>((resolve) =>
-        setTimeout(() => resolve({ kind: "timeout" }), QUIT_FLUSH_TIMEOUT_MS),
-      ),
+      new Promise<FlushOutcome>((resolve) => {
+        timeoutHandle = setTimeout(
+          () => resolve({ kind: "timeout" }),
+          QUIT_FLUSH_TIMEOUT_MS,
+        );
+      }),
     ]);
   } catch (error) {
     // The close request was intercepted, so leaving the window open is safe:
     // the user can retry instead of losing edits the write did not reach disk.
     console.error("[quit] keeping the window open:", error);
     return;
+  } finally {
+    // The race is settled either way; clear the pending timeout so it
+    // cannot fire (or hold a fake-timer queue) after the verdict is in.
+    clearTimeout(timeoutHandle);
   }
 
   if (outcome.kind === "timeout") {

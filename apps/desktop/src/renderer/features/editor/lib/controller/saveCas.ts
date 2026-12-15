@@ -89,12 +89,9 @@ export async function saveNotePayload(
   };
 }
 
-/**
- * Fingerprint of the exact text last committed to disk for a note: length
- * plus a 32-bit FNV-1a hash. Undoing (or otherwise editing) back to these
- * bytes means the document matches disk again — dirty clears and the
- * redundant write is skipped (ADR-0140 decision 28).
- */
+/** Fingerprint of the exact text last committed to disk (length + FNV-1a
+ * hash). Editing back to these bytes matches disk again: dirty clears
+ * and the redundant write is skipped (ADR-0140 decision 28). */
 export function savedTextFingerprint(text: string): string {
   let hash = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
@@ -311,8 +308,7 @@ export async function runCasSave(
 
     const written = result.content;
     // Disk now holds the written (or sent) text: seed the saved fingerprint
-    // BEFORE the written-text dispatch below, so that dispatch's edit
-    // listener already reconciles against the new baseline.
+    // BEFORE the written-text dispatch, so its listener reconciles anew.
     ctx.cas.setSavedText(path, typeof written === "string" ? written : sent);
     const savedFingerprint = ctx.cas.getSavedFingerprint(path);
     if (savedFingerprint !== undefined) {
@@ -347,14 +343,18 @@ export async function runCasSave(
     }
 
     const expectedCleanDoc = typeof written === "string" ? written : sent;
-    const hasConcurrentEdits =
-      docChangedDuringSave ||
-      Boolean(isActive && view && view.state.doc.toString() !== expectedCleanDoc);
+    const cachedText = ctx.getCachedState(path)?.doc.toString();
+    const hasConcurrentEdits = docChangedDuringSave ||
+      Boolean(isActive && view && view.state.doc.toString() !== expectedCleanDoc) ||
+      (cachedText !== undefined && cachedText !== expectedCleanDoc);
 
     if (!hasConcurrentEdits) {
       ctx.clearDirtyAfterResolution(path, isActive, true);
-    } else if (isActive) {
-      ctx.io.setSaveStatus("unsaved");
+    } else {
+      // Concurrent edits landed mid-write (undo-to-saved cleared dirty
+      // against the old fingerprint): disk differs, so re-dirty at doc level.
+      ctx.markDirty(path);
+      if (isActive) ctx.io.setSaveStatus("unsaved");
     }
   } catch (err) {
     if (isConflictError(err)) {

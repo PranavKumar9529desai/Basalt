@@ -215,6 +215,68 @@ describe("saveCas helpers", () => {
     expect(cas.matchesSavedText("a.md", "unlinted  ")).toBe(false);
   });
 
+  it("re-marks dirty when the document changes during save and the write resolves with other bytes", async () => {
+    editorControllerRegistry.clear();
+    let resolveSave: (result: { content: string; rev: string }) => void = () => {};
+    const io = makeStubIO({
+      saveFileWithRev: vi.fn().mockImplementation(
+        () =>
+          new Promise<{ content: string; rev: string }>((resolve) => {
+            resolveSave = resolve;
+          }),
+      ),
+    });
+    const { ctx, cas, dirty, clearDirtyAfterResolution } = makeCasCtx("edited", io);
+    cas.setSavedText("a.md", "saved");
+
+    const saving = runCasSave(ctx, "a.md");
+    // Undo back to the saved bytes mid-flight: reconcile against the
+    // pre-write fingerprint cleared dirty, and the cache mirrors the undo.
+    expect(cas.matchesSavedText("a.md", "saved")).toBe(true);
+    dirty.delete("a.md");
+    ctx.cacheDoc("a.md", EditorState.create({ doc: "saved" }));
+
+    resolveSave({ content: "edited-linted", rev: "rev-2" });
+    await saving;
+
+    // Disk holds "edited-linted" but the document shows "saved": dirty
+    // is restored at doc level, so quit cannot close over the gap.
+    expect(dirty.has("a.md")).toBe(true);
+    expect(clearDirtyAfterResolution).not.toHaveBeenCalled();
+  });
+
+  it("re-marks a background document dirty on concurrent edits during save", async () => {
+    editorControllerRegistry.clear();
+    let resolveSave: (result: { content: string; rev: string }) => void = () => {};
+    const io = makeStubIO({
+      saveFileWithRev: vi.fn().mockImplementation(
+        () =>
+          new Promise<{ content: string; rev: string }>((resolve) => {
+            resolveSave = resolve;
+          }),
+      ),
+    });
+    const { ctx, cas, dirty, stateRef, clearDirtyAfterResolution } = makeCasCtx("edited", io);
+    ctx.getDocTarget = () => ({
+      showing: false,
+      isActive: false,
+      state: stateRef.current,
+      view: null,
+    });
+    cas.setSavedText("a.md", "saved");
+
+    const saving = runCasSave(ctx, "a.md");
+    dirty.delete("a.md");
+    ctx.cacheDoc("a.md", EditorState.create({ doc: "saved" }));
+
+    resolveSave({ content: "edited-linted", rev: "rev-2" });
+    await saving;
+
+    expect(dirty.has("a.md")).toBe(true);
+    expect(clearDirtyAfterResolution).not.toHaveBeenCalled();
+    expect(io.setSaveStatus).not.toHaveBeenCalledWith("unsaved");
+  });
+
   it("leaves the saved fingerprint untouched when the save fails", async () => {
     editorControllerRegistry.clear();
     const io = makeStubIO({

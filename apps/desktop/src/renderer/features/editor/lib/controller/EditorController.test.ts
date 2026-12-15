@@ -1084,6 +1084,53 @@ describe("EditorController", () => {
     }
   });
 
+  it("re-marks a document dirty when undo-to-saved lands while its save resolves with other bytes", async () => {
+    vi.useFakeTimers();
+    try {
+      editorControllerRegistry.clear();
+      let resolveSave: (written: string) => void = () => {};
+      const { controller, io } = makeController(tabA, {
+        readFile: vi.fn().mockResolvedValue("hello world"),
+        saveFile: vi.fn().mockImplementation(
+          () =>
+            new Promise<string>((resolve) => {
+              resolveSave = resolve;
+            }),
+        ),
+      });
+      const parent = document.createElement("div");
+      document.body.appendChild(parent);
+      const view = new EditorView({ parent });
+      controller.setView(view);
+      await vi.runAllTimersAsync();
+
+      view.dispatch({ changes: { from: 0, insert: "x" } });
+      expect(controller.getDirtyDocPaths()).toEqual([tabA.path]);
+
+      await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + 100);
+      expect(io.saveFile).toHaveBeenCalledTimes(1);
+
+      // Undo to the exact saved bytes while the write is in flight: dirty
+      // clears against the pre-write fingerprint.
+      expect(undo(view)).toBe(true);
+      expect(view.state.doc.toString()).toBe("hello world");
+      expect(controller.getDirtyDocPaths()).toEqual([]);
+
+      // Disk ends up holding other bytes than the document now shows, so
+      // the document is dirty again and quit cannot close over the gap.
+      resolveSave("xhello world linted");
+      await vi.runAllTimersAsync();
+
+      expect(view.state.doc.toString()).toBe("hello world");
+      expect(controller.getDirtyDocPaths()).toEqual([tabA.path]);
+
+      controller.destroy();
+      parent.remove();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("publishes selection stats to the focused editor status store", async () => {
     vi.useFakeTimers();
     try {
