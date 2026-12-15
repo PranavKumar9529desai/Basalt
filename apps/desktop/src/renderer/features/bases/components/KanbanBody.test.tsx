@@ -93,6 +93,58 @@ describe("KanbanBody drag-to-group", () => {
     expect(buttons.length).toBeGreaterThan(0);
     expect(buttons.length).toBeLessThan(40);
   });
+
+  it("shows full sparse group counts and column heights beyond the first page", () => {
+    installViewServices({
+      openNote: vi.fn(),
+    } as unknown as ViewServices);
+    const sparseRows: Array<BaseRow | undefined> = Array.from({ length: 300 }, () => undefined);
+    for (let index = 0; index < 120; index++) {
+      sparseRows[index] = {
+        path: `notes/todo-${index}.md`,
+        row_id: `notes/todo-${index}.md#${index}`,
+        group: "string:todo",
+        cells: { "file.name": { type: "text", value: `Note ${index}` } },
+      } as unknown as BaseRow;
+    }
+    for (let index = 200; index < 220; index++) {
+      sparseRows[index] = {
+        path: `notes/done-${index}.md`,
+        row_id: `notes/done-${index}.md#${index}`,
+        group: "string:done",
+        cells: { "file.name": { type: "text", value: `Note ${index}` } },
+      } as unknown as BaseRow;
+    }
+    const sparseResult = {
+      groups: [
+        { id: "string:todo", label: "todo", count: 200, key: { type: "text", value: "todo" } },
+        { id: "string:done", label: "done", count: 100, key: { type: "text", value: "done" } },
+      ],
+      identity_property: "file.name",
+    } as unknown as BaseResult;
+    const onVisibleRangeChange = vi.fn();
+
+    const { container } = render(
+      <KanbanBody
+        result={sparseResult}
+        visibleRows={[]}
+        sparseRows={sparseRows}
+        totalCount={300}
+        columns={columns}
+        onVisibleRangeChange={onVisibleRangeChange}
+      />,
+    );
+
+    expect(container.textContent).toContain("todo (200)");
+    expect(container.textContent).toContain("done (100)");
+    const todoSpacer = container.querySelector(
+      '[data-kanban-column="string:todo"] > div > div',
+    ) as HTMLElement;
+    expect(todoSpacer.style.height).toBe("9200px");
+    expect(screen.getByText("Note 0")).toBeInTheDocument();
+    expect(onVisibleRangeChange.mock.calls.some((call) => call[0] === 0)).toBe(true);
+    expect(onVisibleRangeChange.mock.calls.some((call) => call[0] === 200)).toBe(true);
+  });
 });
 
 describe("resolveGroupDrop", () => {

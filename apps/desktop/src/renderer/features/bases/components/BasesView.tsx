@@ -93,6 +93,7 @@ export function BasesView({ tab }: ViewProps) {
             imageProperty: ctrl.imageProperty,
             refresh: ctrl.refresh,
             ensureRange: ctrl.ensureRange,
+            onNotice: ctrl.setNotice,
             openNote: ctrl.openNote,
             openRow: ctrl.openRow,
             onRowClick: ctrl.onRowClick,

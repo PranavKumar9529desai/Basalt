@@ -14,15 +14,17 @@ import { ColumnResizeSash } from "./ColumnResizeSash";
 import { ColumnDragGhost } from "./ColumnDragGhost";
 import type { PropertyEditorActions } from "../hooks/usePropertyEditor";
 import { orderColumnsByIds } from "../lib/columnDrag";
-import type { GroupedItem } from "../lib/groupedItems";
 import { rowKey } from "../lib/rowIdentity";
-import type { BaseCellValue, BaseResult, BaseRow } from "../types";
+import type { BaseCellValue, BaseGroup, BaseResult, BaseRow } from "../types";
 import { type BaseSort, nextColumnSort } from "./ListBody.helpers";
 import { groupDropValue } from "./KanbanBody";
 import { propertyEditFromOp } from "./NoteCard";
 import { PropertyCell } from "./PropertyCell";
 
-export type DisplayItem = GroupedItem;
+/** One visual slot: a group header or a data row keyed by row identity. */
+export type DisplayItem =
+  | { kind: "header"; group: BaseGroup; key: string }
+  | { kind: "row"; row: BaseRow; key: string };
 
 export interface CellRange {
   minRow: number;
@@ -81,7 +83,14 @@ interface TableBodyProps {
   onToggleRowSelection?: (path: string, shiftKey: boolean) => void;
   onTabMove?: (direction: 1 | -1) => void;
   onDropToGroup?: (rowId: string, groupValue: BaseCellValue | null) => void;
-  sparseRows?: readonly (BaseRow | undefined)[];
+  /**
+   * Visual-slot accessor for sparse bodies whose full item list is
+   * virtual (grouped segments over a sparse window). When present it
+   * replaces `items[visualIndex]`; `undefined` renders a placeholder.
+   */
+  getDisplayItem?: (visualIndex: number) => DisplayItem | undefined;
+  /** Flat row index (headers excluded) for a visual index. */
+  flatIndexForVisual?: (visualIndex: number) => number | undefined;
 }
 
 /** Virtualized table body with sticky sortable/resizable headers and inline PropertyCell editing. */
@@ -109,7 +118,8 @@ export function TableBody({
   onToggleRowSelection,
   onTabMove,
   onDropToGroup,
-  sparseRows,
+  getDisplayItem,
+  flatIndexForVisual,
 }: TableBodyProps) {
   const headerRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const rootRef = useRef<HTMLDivElement>(null);
@@ -117,6 +127,13 @@ export function TableBody({
     () => orderColumnsByIds(columns, previewColumnIds),
     [columns, previewColumnIds],
   );
+  // Dense bodies derive each visual row's flat index by counting rows
+  // ahead of it (headers carry -1); sparse bodies supply the mapping.
+  const flatByVisual = useMemo(() => {
+    if (flatIndexForVisual) return null;
+    let flat = 0;
+    return items.map((item) => (item.kind === "row" ? flat++ : -1));
+  }, [flatIndexForVisual, items]);
   const getHeaderRects = useCallback(
     () =>
       displayColumns.flatMap((column) => {
@@ -249,35 +266,30 @@ export function TableBody({
 
       <div className="relative" style={{ height: virtualizer.getTotalSize() }}>
         {virtualizer.getVirtualItems().map((virtualRow) => {
-          const item: DisplayItem | undefined = sparseRows
-            ? (() => {
-                const sparseRow = sparseRows[virtualRow.index];
-                return sparseRow
-                  ? {
-                      kind: "row" as const,
-                      key: `table:${rowKey(sparseRow)}`,
-                      row: sparseRow,
-                    }
-                  : undefined;
-              })()
+          const item: DisplayItem | undefined = getDisplayItem
+            ? getDisplayItem(virtualRow.index)
             : items[virtualRow.index];
+          const flatIndex = flatIndexForVisual
+            ? flatIndexForVisual(virtualRow.index)
+            : flatByVisual?.[virtualRow.index];
           const style = {
             height: virtualRow.size,
             transform: `translateY(${virtualRow.start}px)`,
           };
           if (!item) {
-            return sparseRows ? (
+            return (
               <div
                 key={virtualRow.key}
                 role="row"
                 aria-busy="true"
+                data-table-row-placeholder={flatIndex !== undefined && flatIndex >= 0 ? flatIndex : undefined}
                 className={cn(
                   "absolute left-0 top-0 grid w-full",
                   sashBorder("bottom"),
                 )}
                 style={{ ...style, gridTemplateColumns }}
               />
-            ) : null;
+            );
           }
 
           if (item.kind === "header") {
@@ -345,15 +357,18 @@ export function TableBody({
               {displayColumns.map((column, colIndex) => {
                 const inRange =
                   range !== null &&
-                  virtualRow.index >= range.minRow &&
-                  virtualRow.index <= range.maxRow &&
+                  flatIndex !== undefined &&
+                  flatIndex >= range.minRow &&
+                  flatIndex <= range.maxRow &&
                   colIndex >= range.minCol &&
                   colIndex <= range.maxCol;
                 const isFocused =
-                  focusCell?.rowIndex === virtualRow.index &&
+                  flatIndex !== undefined &&
+                  focusCell?.rowIndex === flatIndex &&
                   focusCell?.colIndex === colIndex;
                 const isEditing =
-                  editingCell?.rowIndex === virtualRow.index &&
+                  flatIndex !== undefined &&
+                  editingCell?.rowIndex === flatIndex &&
                   editingCell?.colIndex === colIndex;
 
                 return (
@@ -387,7 +402,7 @@ export function TableBody({
                       onCellClick?.(
                         item.row,
                         column,
-                        virtualRow.index,
+                        flatIndex ?? virtualRow.index,
                         colIndex,
                         event,
                       );
@@ -395,7 +410,7 @@ export function TableBody({
                     onKeyDown={(event) => {
                       if (event.key === "F2") {
                         event.preventDefault();
-                        onCellDoubleClick?.(item.row, column, virtualRow.index, colIndex);
+                        onCellDoubleClick?.(item.row, column, flatIndex ?? virtualRow.index, colIndex);
                       }
                     }}
                     onDoubleClick={(event) => {
@@ -403,7 +418,7 @@ export function TableBody({
                       onCellDoubleClick?.(
                         item.row,
                         column,
-                        virtualRow.index,
+                        flatIndex ?? virtualRow.index,
                         colIndex,
                       );
                     }}
@@ -418,7 +433,7 @@ export function TableBody({
                         onCellDoubleClick?.(
                           item.row,
                           column,
-                          virtualRow.index,
+                          flatIndex ?? virtualRow.index,
                           colIndex,
                         )
                       }

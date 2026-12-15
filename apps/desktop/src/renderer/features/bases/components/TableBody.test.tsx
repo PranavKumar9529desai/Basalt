@@ -715,4 +715,221 @@ describe("TableBody column alignment and interactions", () => {
       }
     }
   });
+
+  it("prefetches the full selection so clear covers a previously unloaded row", async () => {
+    installViewServices({ openNote: vi.fn() } as unknown as ViewServices);
+    const origOffsetHeight = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "offsetHeight",
+    );
+    const origOffsetWidth = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "offsetWidth",
+    );
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+      configurable: true,
+      value: 400,
+    });
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+      configurable: true,
+      value: 800,
+    });
+
+    try {
+      const columns: BaseResult["columns"] = [
+        { id: "file.name", name: "File name", kind: "text", editable: false },
+        { id: "status", name: "Status", kind: "text", editable: true },
+      ];
+      const makeStatusRow = (path: string, value: string): BaseRow => ({
+        path,
+        cells: {
+          "file.name": { type: "text", value: path },
+          status: { type: "text", value },
+        },
+        group: null,
+      });
+      const rowA = makeStatusRow("notes/a.md", "draft-a");
+      const rowM = makeStatusRow("notes/m.md", "draft-m");
+      const rowC = makeStatusRow("notes/c.md", "draft-c");
+      const editor = mockEditor([rowA, rowC]);
+      const ensureRange = vi.fn(async () => ({
+        complete: true,
+        missingRanges: [] as Array<[number, number]>,
+        sparseRows: [rowA, rowM, rowC] as Array<BaseRow | undefined>,
+        totalCount: 3,
+      }));
+
+      render(
+        <BaseTableGrid
+          rows={[rowA, rowC]}
+          sparseRows={[rowA, undefined, rowC]}
+          totalCount={3}
+          groups={[]}
+          columns={columns}
+          gridTemplateColumns="180px 140px"
+          onRowClick={() => {}}
+          editor={editor}
+          onRefresh={async () => {}}
+          ensureRange={ensureRange}
+        />,
+      );
+
+      const grid = screen.getByRole("grid", { name: "Base results" });
+      const firstStatus = screen
+        .getByText("draft-a")
+        .closest("[data-cell='status']")!;
+      const lastStatus = screen
+        .getByText("draft-c")
+        .closest("[data-cell='status']")!;
+      // The middle row renders as a placeholder until its page loads.
+      expect(
+        document.querySelector("[data-table-row-placeholder='1']"),
+      ).not.toBeNull();
+      fireEvent.click(firstStatus);
+      fireEvent.click(lastStatus, { shiftKey: true });
+      fireEvent.keyDown(grid, { key: "Backspace" });
+
+      await waitFor(() => {
+        expect(editor.mutate).toHaveBeenCalledWith([
+          {
+            path: "notes/a.md",
+            rowId: "notes/a.md",
+            property: "status",
+            op: { op: "clear" },
+          },
+          {
+            path: "notes/m.md",
+            rowId: "notes/m.md",
+            property: "status",
+            op: { op: "clear" },
+          },
+          {
+            path: "notes/c.md",
+            rowId: "notes/c.md",
+            property: "status",
+            op: { op: "clear" },
+          },
+        ]);
+      });
+      expect(ensureRange).toHaveBeenCalledWith(0, 2);
+    } finally {
+      if (origOffsetHeight) {
+        Object.defineProperty(
+          HTMLElement.prototype,
+          "offsetHeight",
+          origOffsetHeight,
+        );
+      }
+      if (origOffsetWidth) {
+        Object.defineProperty(
+          HTMLElement.prototype,
+          "offsetWidth",
+          origOffsetWidth,
+        );
+      }
+    }
+  });
+
+  it("keeps the draft and its row identity when a refresh reorders rows mid-edit", async () => {
+    installViewServices({ openNote: vi.fn() } as unknown as ViewServices);
+    const origOffsetHeight = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "offsetHeight",
+    );
+    const origOffsetWidth = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "offsetWidth",
+    );
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
+      configurable: true,
+      value: 400,
+    });
+    Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
+      configurable: true,
+      value: 800,
+    });
+
+    try {
+      const columns: BaseResult["columns"] = [
+        { id: "file.name", name: "File name", kind: "text", editable: false },
+        { id: "status", name: "Status", kind: "text", editable: true },
+      ];
+      const rowA: BaseRow = {
+        path: "notes/a.md",
+        cells: {
+          "file.name": { type: "text", value: "a" },
+          status: { type: "text", value: "draft" },
+        },
+        group: null,
+      };
+      const rowB: BaseRow = {
+        path: "notes/b.md",
+        cells: {
+          "file.name": { type: "text", value: "b" },
+          status: { type: "text", value: "review" },
+        },
+        group: null,
+      };
+      const editor = mockEditor([rowA, rowB]);
+      const gridProps = {
+        columns,
+        groups: [] as BaseResult["groups"],
+        gridTemplateColumns: "180px 140px",
+        onRowClick: () => {},
+        editor,
+        onRefresh: async () => {},
+      };
+
+      const { rerender } = render(
+        <BaseTableGrid {...gridProps} rows={[rowA, rowB]} />,
+      );
+
+      const firstStatus = screen
+        .getByText("draft")
+        .closest("[data-cell='status']")!;
+      fireEvent.click(firstStatus);
+      fireEvent.keyDown(firstStatus, { key: "F2" });
+      const input = screen.getByRole("combobox", {
+        name: "Edit Status",
+      }) as HTMLInputElement;
+      fireEvent.change(input, { target: { value: "draftX" } });
+
+      // Refresh swap: B first, A second, with A's stored value changed
+      // externally. The editor belongs to A's rowKey, so the draft stays.
+      const rowARefreshed: BaseRow = {
+        ...rowA,
+        cells: { ...rowA.cells, status: { type: "text", value: "external-A" } },
+      };
+      rerender(<BaseTableGrid {...gridProps} rows={[rowB, rowARefreshed]} />);
+
+      const inputAfter = screen.getByRole("combobox", {
+        name: "Edit Status",
+      }) as HTMLInputElement;
+      expect(inputAfter.value).toBe("draftX");
+
+      fireEvent.keyDown(inputAfter, { key: "Enter" });
+      await waitFor(() => {
+        expect(editor.apply).toHaveBeenCalledWith({
+          propertyId: "status",
+          rowKeys: ["notes/a.md"],
+          edit: { kind: "set", value: { type: "text", value: "draftX" } },
+        });
+      });
+    } finally {
+      if (origOffsetHeight) {
+        Object.defineProperty(
+          HTMLElement.prototype,
+          "offsetHeight",
+          origOffsetHeight,
+        );
+      }
+      if (origOffsetWidth) {
+        Object.defineProperty(
+          HTMLElement.prototype,
+          "offsetWidth",
+          origOffsetWidth,
+        );
+      }
+    }
+  });
 });

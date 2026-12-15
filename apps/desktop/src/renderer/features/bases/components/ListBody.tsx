@@ -26,6 +26,8 @@ const ROW_HEIGHT = 32;
 
 interface ListBodyProps {
   rows: BaseRow[];
+  sparseRows?: readonly (BaseRow | undefined)[];
+  totalCount?: number;
   columns: BaseResult["columns"];
   identityProperty?: string;
   sort?: BaseSort[];
@@ -38,6 +40,8 @@ interface ListBodyProps {
 
 export function ListBody({
   rows,
+  sparseRows,
+  totalCount,
   columns,
   identityProperty = "file.name",
   sort = [],
@@ -50,7 +54,10 @@ export function ListBody({
   const { openNote: fallbackOpenNote } = useNoteActions();
   const openPath = onOpenPath ?? fallbackOpenNote;
   const parentRef = useRef<HTMLDivElement>(null);
-  const [editingCell, setEditingCell] = useState<{ key: string; colId: string } | null>(null);
+  const [editingCell, setEditingCell] = useState<{
+    key: string;
+    colId: string;
+  } | null>(null);
 
   const listColumns = useMemo(
     () => resolveListColumns(columns, identityProperty),
@@ -65,8 +72,11 @@ export function ListBody({
     [listColumns],
   );
 
+  const sparseMode = sparseRows !== undefined && totalCount !== undefined;
+  const rowCount = sparseMode ? totalCount : rows.length;
+
   const virtualizer = useVirtualizer({
-    count: rows.length,
+    count: rowCount,
     getScrollElement: () => parentRef.current,
     estimateSize: () => ROW_HEIGHT,
     overscan: 8,
@@ -81,7 +91,7 @@ export function ListBody({
     onVisibleRangeChange(first, last);
   }, [onVisibleRangeChange, virtualItems]);
 
-  if (rows.length === 0) {
+  if (rowCount === 0) {
     return (
       <div className="h-full w-full p-4 sat-type-compact text-[var(--sat-text-muted)]">
         No results.
@@ -140,8 +150,24 @@ export function ListBody({
           style={{ height: virtualizer.getTotalSize() }}
         >
           {virtualizer.getVirtualItems().map((item) => {
-            const row = rows[item.index];
-            if (!row) return null;
+            const row = sparseMode ? sparseRows[item.index] : rows[item.index];
+            if (!row) {
+              return (
+                <div
+                  key={item.key}
+                  role="option"
+                  aria-busy="true"
+                  aria-label={`Loading row ${item.index + 1}`}
+                  aria-selected={false}
+                  data-list-row-placeholder={item.index}
+                  className="absolute left-0 top-0 w-full border-b border-[var(--sat-layout-border)]/60"
+                  style={{
+                    height: item.size,
+                    transform: `translateY(${item.start}px)`,
+                  }}
+                />
+              );
+            }
             const title = listRowTitle(row, identityProperty);
 
             return (
@@ -172,7 +198,9 @@ export function ListBody({
                     tabIndex={item.index === 0 ? 0 : -1}
                     aria-label={title}
                     onClick={(event) =>
-                      onOpenRow ? onOpenRow(row, event) : openPath(row.path, event)
+                      onOpenRow
+                        ? onOpenRow(row, event)
+                        : openPath(row.path, event)
                     }
                     className="grid h-full w-full items-center justify-start rounded-none p-0 text-left font-normal hover:bg-transparent"
                     style={{
@@ -200,7 +228,10 @@ export function ListBody({
                           </div>
                         );
                       }
-                      if (column.id === "file.mtime" || column.id === "file.ctime") {
+                      if (
+                        column.id === "file.mtime" ||
+                        column.id === "file.ctime"
+                      ) {
                         const formatted = formatListCell(row.cells[column.id]);
                         return (
                           <div
@@ -217,9 +248,11 @@ export function ListBody({
                         );
                       }
                       const isEditing =
-                        editingCell?.key === rowKey(row) && editingCell?.colId === column.id;
+                        editingCell?.key === rowKey(row) &&
+                        editingCell?.colId === column.id;
                       const isIdentityCell =
-                        column.id === identityProperty && identityProperty !== "file.name";
+                        column.id === identityProperty &&
+                        identityProperty !== "file.name";
                       return (
                         <div
                           key={column.id}
@@ -236,7 +269,11 @@ export function ListBody({
                             editing={isEditing}
                             onStartEdit={
                               editor
-                                ? () => setEditingCell({ key: rowKey(row), colId: column.id })
+                                ? () =>
+                                    setEditingCell({
+                                      key: rowKey(row),
+                                      colId: column.id,
+                                    })
                                 : undefined
                             }
                             onCancelEdit={() => setEditingCell(null)}

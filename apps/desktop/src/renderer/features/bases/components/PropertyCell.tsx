@@ -84,8 +84,17 @@ export function PropertyCell({
     tagDraft,
   );
 
+  // The draft seeds once when an edit session starts. A refresh that
+  // delivers a new cell value mid-session (same editing session, new
+  // `value` prop) leaves the typed draft and focus untouched.
+  const editSessionRef = useRef(false);
   useEffect(() => {
-    if (!editing) return;
+    if (!editing) {
+      editSessionRef.current = false;
+      return;
+    }
+    if (editSessionRef.current) return;
+    editSessionRef.current = true;
     setPickerOpen(true);
     if (propType === "datetime") {
       setDraft(toDatetimeLocalValue(formatCell(value)));

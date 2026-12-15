@@ -1,4 +1,5 @@
 import type { MouseEvent as ReactMouseEvent, ReactNode } from "react";
+import type { EnsureRangeResult } from "../hooks/useBaseTable";
 import type { PropertyEditorActions } from "../hooks/usePropertyEditor";
 import { getLayoutDefinition } from "../lib/table";
 import type {
@@ -29,7 +30,8 @@ export interface BaseLayoutRenderContext {
   groupByProp: string | null;
   imageProperty: string | undefined;
   refresh: () => Promise<void>;
-  ensureRange: (startIndex: number, endIndex: number) => void;
+  ensureRange: (startIndex: number, endIndex: number) => Promise<EnsureRangeResult>;
+  onNotice: (message: string) => void;
   openNote: (
     path: string,
     eventOrMode?: "current" | "tab" | "split" | ReactMouseEvent,
@@ -50,6 +52,8 @@ const LAYOUT_RENDERERS: Record<BaseLayoutId, (ctx: BaseLayoutRenderContext) => R
   cards: (ctx) => (
     <CardsBody
       rows={ctx.visibleRows}
+      sparseRows={ctx.sparseRows}
+      totalCount={ctx.result?.available}
       columns={ctx.columns}
       identityProperty={ctx.result?.identity_property}
       groups={ctx.result?.groups ?? []}
@@ -68,6 +72,8 @@ const LAYOUT_RENDERERS: Record<BaseLayoutId, (ctx: BaseLayoutRenderContext) => R
   list: (ctx) => (
     <ListBody
       rows={ctx.visibleRows}
+      sparseRows={ctx.sparseRows}
+      totalCount={ctx.result?.available}
       columns={ctx.columns}
       identityProperty={ctx.result?.identity_property}
       sort={ctx.activeSort}
@@ -82,8 +88,11 @@ const LAYOUT_RENDERERS: Record<BaseLayoutId, (ctx: BaseLayoutRenderContext) => R
     <KanbanBody
       result={ctx.result}
       visibleRows={ctx.visibleRows}
+      sparseRows={ctx.sparseRows}
+      totalCount={ctx.result?.available}
       columns={ctx.columns}
       onDropToGroup={ctx.groupByProp ? ctx.onDropToGroup : undefined}
+      onVisibleRangeChange={ctx.ensureRange}
     />
   ),
   table: (ctx) => (
@@ -106,6 +115,8 @@ const LAYOUT_RENDERERS: Record<BaseLayoutId, (ctx: BaseLayoutRenderContext) => R
       onOpenPath={ctx.openNote}
       editor={ctx.editor}
       onVisibleRangeChange={ctx.ensureRange}
+      ensureRange={ctx.ensureRange}
+      onNotice={ctx.onNotice}
       selectedPaths={ctx.tableSelectedPaths}
       onToggleRowSelection={ctx.onToggleTableRowSelection}
       onDropToGroup={ctx.groupByProp ? ctx.onDropToGroup : undefined}

@@ -307,4 +307,37 @@ describe("ListBody", () => {
       } });
     });
   });
+
+  it("sizes the list from the flat total in sparse mode with placeholders for unloaded rows", () => {
+    const sparseRows: Array<BaseRow | undefined> = Array.from({ length: 250 }, () => undefined);
+    for (let index = 0; index < 5; index++) {
+      sparseRows[index] = {
+        path: `notes/row-${index}.md`,
+        cells: { "file.name": { type: "text", value: `row-${index}` } },
+        group: null,
+      };
+    }
+    sparseRows[240] = {
+      path: "notes/row-240.md",
+      cells: { "file.name": { type: "text", value: "row-240" } },
+      group: null,
+    };
+    const onVisibleRangeChange = vi.fn();
+
+    const { container } = render(
+      <ListBody
+        rows={[]}
+        sparseRows={sparseRows}
+        totalCount={250}
+        columns={[{ id: "file.name", name: "File name", kind: "text", editable: false }]}
+        onVisibleRangeChange={onVisibleRangeChange}
+      />,
+    );
+
+    expect(screen.getByText("row-0")).toBeInTheDocument();
+    expect(container.querySelector("[data-list-row-placeholder]")).not.toBeNull();
+    const listbox = container.querySelector('[role="listbox"]') as HTMLElement;
+    expect(listbox.style.height).toBe("8000px");
+    expect(onVisibleRangeChange.mock.calls[0]![0]).toBe(0);
+  });
 });

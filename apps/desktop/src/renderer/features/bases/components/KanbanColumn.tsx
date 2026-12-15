@@ -1,4 +1,9 @@
-import { memo, useRef, type DragEvent as ReactDragEvent } from "react";
+import {
+  memo,
+  useEffect,
+  useRef,
+  type DragEvent as ReactDragEvent,
+} from "react";
 import {
   observeElementRect,
   useVirtualizer,
@@ -65,7 +70,10 @@ const KanbanBaseRowCard = memo(function KanbanBaseRowCard({
 });
 
 export interface KanbanColumnProps {
-  rows: BaseRow[];
+  rows: readonly (BaseRow | undefined)[];
+  /** Flat index space offset of `rows[0]` in sparse mode. */
+  flatStart?: number;
+  onVisibleRangeChange?: (startIndex: number, endIndex: number) => void;
   columnId: string;
   identityProperty: string;
   firstColumnId: string;
@@ -80,6 +88,8 @@ export interface KanbanColumnProps {
 /** One kanban group column with its own virtualized scroll container. */
 export function KanbanColumn({
   rows,
+  flatStart = 0,
+  onVisibleRangeChange,
   columnId,
   identityProperty,
   firstColumnId,
@@ -97,6 +107,14 @@ export function KanbanColumn({
     observeElementRect: observeLaidOutRect,
   });
 
+  const virtualItems = virtualizer.getVirtualItems();
+  useEffect(() => {
+    if (!onVisibleRangeChange || virtualItems.length === 0) return;
+    const first = flatStart + virtualItems[0]!.index;
+    const last = flatStart + virtualItems[virtualItems.length - 1]!.index;
+    onVisibleRangeChange(first, last);
+  }, [flatStart, onVisibleRangeChange, virtualItems]);
+
   return (
     <div
       data-kanban-column={columnId}
@@ -110,7 +128,22 @@ export function KanbanColumn({
         >
           {virtualizer.getVirtualItems().map((virtualRow) => {
             const row = rows[virtualRow.index];
-            if (!row) return null;
+            if (!row) {
+              return (
+                <div
+                  key={`placeholder-${flatStart + virtualRow.index}`}
+                  aria-busy="true"
+                  data-kanban-row-placeholder={flatStart + virtualRow.index}
+                  className="absolute w-full pb-2"
+                  style={{
+                    top: 0,
+                    left: 0,
+                    transform: `translateY(${virtualRow.start}px)`,
+                    height: virtualRow.size,
+                  }}
+                />
+              );
+            }
             return (
               <div
                 key={rowKey(row)}

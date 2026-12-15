@@ -6,6 +6,11 @@ import type { LeafMode } from "@workspace/utils";
 import { useNoteActions } from "../hooks/useNoteActions";
 import { buildCardVirtualRows } from "../lib/formatCell";
 import { rowKey } from "../lib/rowIdentity";
+import {
+  groupSegments,
+  segmentsFromLoadedRows,
+  type GroupSegment,
+} from "../lib/sparseIndexSpace";
 import type { BaseCellValue, BaseGroup, BaseResult, BaseRow } from "../types";
 import { groupDropProps, groupDropValue, startRowDrag } from "./KanbanBody";
 import { NoteCard, type NoteCardEditor } from "./NoteCard";
@@ -27,7 +32,86 @@ interface CardGridLayout {
   gridPadding: number;
 }
 
-function computeCardGridLayout(containerWidth: number, cardSize?: number): CardGridLayout {
+interface SparseCardSlot {
+  flatIndex: number;
+  row: BaseRow | undefined;
+}
+
+type SparseCardVisualRow =
+  | { kind: "header"; group: NonNullable<GroupSegment["group"]>; key: string }
+  | { kind: "cards"; slots: SparseCardSlot[]; key: string };
+
+function segmentCardRowCount(
+  segment: GroupSegment,
+  columnCount: number,
+): number {
+  return segment.count === 0 ? 0 : Math.ceil(segment.count / columnCount);
+}
+
+function sparseCardVisualCount(
+  segments: readonly GroupSegment[],
+  columnCount: number,
+): number {
+  let total = 0;
+  for (const segment of segments) {
+    total +=
+      (segment.group ? 1 : 0) + segmentCardRowCount(segment, columnCount);
+  }
+  return total;
+}
+
+function locateSparseCardVisualRow(
+  visualIndex: number,
+  segments: readonly GroupSegment[],
+  columnCount: number,
+): { segment: GroupSegment; header: boolean; chunkStart: number } | undefined {
+  if (visualIndex < 0) return undefined;
+  let offset = visualIndex;
+  for (const segment of segments) {
+    const headerSlots = segment.group ? 1 : 0;
+    if (offset < headerSlots) return { segment, header: true, chunkStart: 0 };
+    offset -= headerSlots;
+    const cardRows = segmentCardRowCount(segment, columnCount);
+    if (offset < cardRows) {
+      return { segment, header: false, chunkStart: offset * columnCount };
+    }
+    offset -= cardRows;
+  }
+  return undefined;
+}
+
+function sparseCardVisualRowAt(
+  visualIndex: number,
+  segments: readonly GroupSegment[],
+  columnCount: number,
+  rowAtFlat: (flatIndex: number) => BaseRow | undefined,
+): SparseCardVisualRow | undefined {
+  const located = locateSparseCardVisualRow(visualIndex, segments, columnCount);
+  if (!located) return undefined;
+  const { segment } = located;
+  if (located.header) {
+    return {
+      kind: "header",
+      group: segment.group!,
+      key: `group-${segment.group!.id}`,
+    };
+  }
+  const slots: SparseCardSlot[] = [];
+  for (let i = 0; i < columnCount; i++) {
+    const flatIndex = segment.flatStart + located.chunkStart + i;
+    if (flatIndex >= segment.flatStart + segment.count) break;
+    slots.push({ flatIndex, row: rowAtFlat(flatIndex) });
+  }
+  const key = segment.group
+    ? `group-${segment.group.id}-cards-${located.chunkStart}`
+    : `cards-${segment.flatStart + located.chunkStart}`;
+  return { kind: "cards", slots, key };
+}
+
+function computeCardGridLayout(
+  containerWidth: number,
+  cardSize?: number,
+): CardGridLayout {
   const targetWidth = cardSize && cardSize > 0 ? cardSize : DEFAULT_CARD_WIDTH;
   const innerWidth = Math.max(targetWidth, containerWidth - GRID_PADDING * 2);
   const columnCount = Math.max(
@@ -51,6 +135,8 @@ function computeCardGridLayout(containerWidth: number, cardSize?: number): CardG
 
 export interface CardsBodyProps {
   rows: BaseRow[];
+  sparseRows?: readonly (BaseRow | undefined)[];
+  totalCount?: number;
   groups?: BaseGroup[];
   columns: BaseResult["columns"];
   identityProperty?: string;
@@ -66,6 +152,8 @@ export interface CardsBodyProps {
 
 export function CardsBody({
   rows,
+  sparseRows,
+  totalCount,
   groups = EMPTY_GROUPS,
   columns,
   identityProperty,
@@ -83,9 +171,23 @@ export function CardsBody({
   const scrollRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(DEFAULT_VIEWPORT_WIDTH);
 
-  const { columnCount, rowStride, gridGap, gridPadding } = computeCardGridLayout(
-    containerWidth,
-    cardSize,
+  const { columnCount, rowStride, gridGap, gridPadding } =
+    computeCardGridLayout(containerWidth, cardSize);
+
+  const sparseMode = sparseRows !== undefined && totalCount !== undefined;
+  const segments = useMemo<GroupSegment[] | null>(() => {
+    if (!sparseMode || !sparseRows || totalCount === undefined) return null;
+    return (
+      groupSegments(groups, totalCount) ??
+      segmentsFromLoadedRows(
+        sparseRows.filter((row): row is BaseRow => row !== undefined),
+        groups,
+      )
+    );
+  }, [groups, sparseMode, sparseRows, totalCount]);
+  const rowAtFlat = useCallback(
+    (flatIndex: number): BaseRow | undefined => sparseRows?.[flatIndex],
+    [sparseRows],
   );
 
   const cardVirtualRows = useMemo(
@@ -93,7 +195,13 @@ export function CardsBody({
     [columnCount, groups, rows],
   );
 
-  const rowCount = cardVirtualRows.length;
+  const sparseFlatTotal = segments
+    ? segments.reduce((sum, segment) => sum + segment.count, 0)
+    : 0;
+  const rowCount =
+    sparseMode && segments
+      ? sparseCardVisualCount(segments, columnCount)
+      : cardVirtualRows.length;
 
   const observeElementRect = useCallback(
     (
@@ -104,10 +212,15 @@ export function CardsBody({
       if (!el) return undefined;
       const emit = (width: number, height: number) => {
         if (width > 0) {
-          setContainerWidth((prev) => (Math.abs(prev - width) >= 1 ? width : prev));
+          setContainerWidth((prev) =>
+            Math.abs(prev - width) >= 1 ? width : prev,
+          );
         }
         if (width <= 0 && height <= 0) {
-          cb({ width: DEFAULT_VIEWPORT_WIDTH, height: DEFAULT_VIEWPORT_HEIGHT });
+          cb({
+            width: DEFAULT_VIEWPORT_WIDTH,
+            height: DEFAULT_VIEWPORT_HEIGHT,
+          });
           return;
         }
         cb({
@@ -132,12 +245,23 @@ export function CardsBody({
   const virtualizer = useVirtualizer({
     count: rowCount,
     getScrollElement: () => scrollRef.current,
-    estimateSize: (index) =>
-      cardVirtualRows[index]?.kind === "header" ? GROUP_HEADER_HEIGHT : rowStride,
+    estimateSize: (index) => {
+      if (sparseMode && segments) {
+        return locateSparseCardVisualRow(index, segments, columnCount)?.header
+          ? GROUP_HEADER_HEIGHT
+          : rowStride;
+      }
+      return cardVirtualRows[index]?.kind === "header"
+        ? GROUP_HEADER_HEIGHT
+        : rowStride;
+    },
     overscan: 2,
     paddingStart: gridPadding,
     paddingEnd: gridPadding,
-    initialRect: { width: DEFAULT_VIEWPORT_WIDTH, height: DEFAULT_VIEWPORT_HEIGHT },
+    initialRect: {
+      width: DEFAULT_VIEWPORT_WIDTH,
+      height: DEFAULT_VIEWPORT_HEIGHT,
+    },
     observeElementRect,
   });
 
@@ -151,6 +275,21 @@ export function CardsBody({
     let minIdx = Infinity;
     let maxIdx = -1;
     for (const vRow of virtualItems) {
+      if (sparseMode && segments) {
+        const item = sparseCardVisualRowAt(
+          vRow.index,
+          segments,
+          columnCount,
+          rowAtFlat,
+        );
+        if (item?.kind === "cards") {
+          for (const slot of item.slots) {
+            minIdx = Math.min(minIdx, slot.flatIndex);
+            maxIdx = Math.max(maxIdx, slot.flatIndex);
+          }
+        }
+        continue;
+      }
       const item = cardVirtualRows[vRow.index];
       if (item?.kind === "cards") {
         minIdx = Math.min(minIdx, item.startIndex);
@@ -160,14 +299,22 @@ export function CardsBody({
     if (maxIdx >= minIdx) {
       onVisibleRangeChange(minIdx, maxIdx);
     }
-  }, [cardVirtualRows, onVisibleRangeChange, virtualItems]);
+  }, [
+    cardVirtualRows,
+    columnCount,
+    onVisibleRangeChange,
+    rowAtFlat,
+    segments,
+    sparseMode,
+    virtualItems,
+  ]);
 
   const effectiveImageProperty = useMemo(
     () => (imageAspectRatio > 0 ? imageProperty : undefined),
     [imageAspectRatio, imageProperty],
   );
 
-  if (rows.length === 0) {
+  if (sparseMode ? sparseFlatTotal === 0 : rows.length === 0) {
     return (
       <div className="h-full w-full p-4 sat-type-compact text-[var(--sat-text-muted)]">
         No results.
@@ -189,7 +336,19 @@ export function CardsBody({
           style={{ height: virtualizer.getTotalSize() }}
         >
           {virtualizer.getVirtualItems().map((virtualRow) => {
-            const vItem = cardVirtualRows[virtualRow.index];
+            const sparseItem =
+              sparseMode && segments
+                ? sparseCardVisualRowAt(
+                    virtualRow.index,
+                    segments,
+                    columnCount,
+                    rowAtFlat,
+                  )
+                : undefined;
+            const denseItem = sparseItem
+              ? undefined
+              : cardVirtualRows[virtualRow.index];
+            const vItem = sparseItem ?? denseItem;
             if (!vItem) return null;
             if (vItem.kind === "header") {
               return (
@@ -205,15 +364,24 @@ export function CardsBody({
                     transform: `translateY(${virtualRow.start}px)`,
                   }}
                 >
-                  <span className="truncate">{vItem.group.label || "(Empty)"}</span>
+                  <span className="truncate">
+                    {vItem.group.label || "(Empty)"}
+                  </span>
                   <span className="tabular-nums text-[var(--sat-text-faint)]">
                     {vItem.group.count}
                   </span>
                 </div>
               );
             }
-            const startIndex = vItem.startIndex;
-            const slice = vItem.rows;
+            const slots: SparseCardSlot[] =
+              sparseItem?.kind === "cards"
+                ? sparseItem.slots
+                : denseItem?.kind === "cards"
+                  ? denseItem.rows.map((row, columnIndex) => ({
+                      flatIndex: denseItem.startIndex + columnIndex,
+                      row,
+                    }))
+                  : [];
             return (
               // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized grid rows cannot be native <tr>; CSS grid positions them
               <div
@@ -227,12 +395,25 @@ export function CardsBody({
                   gridTemplateColumns: `repeat(${columnCount}, minmax(0, 1fr))`,
                 }}
               >
-                {slice.map((row, columnIndex) => {
-                  const itemIndex = startIndex + columnIndex;
+                {slots.map(({ flatIndex, row }) => {
+                  if (!row) {
+                    return (
+                      // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- placeholder cell in a virtualized grid row
+                      <div
+                        key={`slot-${flatIndex}`}
+                        role="gridcell"
+                        aria-busy="true"
+                        aria-label={`Loading row ${flatIndex + 1}`}
+                        data-base-row-placeholder={flatIndex}
+                        className="relative h-full w-full"
+                        style={{ aspectRatio: "5 / 6" }}
+                      />
+                    );
+                  }
                   return (
                     // eslint-disable-next-line jsx-a11y/prefer-tag-over-role -- virtualized grid cell holds a card button; native <td> cannot carry the drag surface
                     <div
-                      key={rowKey(row)}
+                      key={sparseItem ? `slot-${flatIndex}` : rowKey(row)}
                       role="gridcell"
                       tabIndex={-1}
                       data-grid-card-key={rowKey(row)}
@@ -255,7 +436,7 @@ export function CardsBody({
                             : openPath(row.path, event)
                         }
                         editor={editor}
-                        tabIndex={itemIndex === 0 ? 0 : -1}
+                        tabIndex={flatIndex === 0 ? 0 : -1}
                       />
                     </div>
                   );

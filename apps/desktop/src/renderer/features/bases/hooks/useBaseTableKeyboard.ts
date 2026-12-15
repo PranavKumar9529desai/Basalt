@@ -1,18 +1,23 @@
 import type { KeyboardEvent as ReactKeyboardEvent } from "react";
-import type { GroupedItem } from "../lib/groupedItems";
 import type { BaseRow } from "../types";
 
+/**
+ * Selection coordinate in the flat sparse index space: `rowIndex` counts
+ * data rows only (group headers sit outside this space), so the same
+ * coordinate addresses the same logical row in every layout. Row identity
+ * still lives in `rowKey(row)`; the grid remaps coordinates by that key
+ * when a refresh reorders rows.
+ */
 export interface CellCoord {
   rowIndex: number;
   colIndex: number;
 }
 
 interface BaseTableKeyboardOptions {
-  items: GroupedItem[];
-  /** Sparse-mode accessor: `index` is the virtual (sparse) row index. */
-  getItemAt?: (index: number) => GroupedItem | undefined;
-  /** Virtual row count in sparse mode; defaults to `items.length`. */
-  itemCount?: number;
+  /** Flat row total (`virtual row count` in sparse terms). */
+  rowCount: number;
+  /** Loaded-row accessor by flat index; `undefined` for an unloaded slot. */
+  getRowAt?: (flatIndex: number) => BaseRow | undefined;
   columnCount: number;
   anchorCell: CellCoord | null;
   focusCell: CellCoord | null;
@@ -25,38 +30,21 @@ interface BaseTableKeyboardOptions {
   onCopyRange?: () => void;
   onPasteRange?: () => void;
   onClearRange?: () => void;
-  scrollToIndex: (index: number) => void;
+  /** Scrolls the given flat row index into view. */
+  scrollToIndex: (flatIndex: number) => void;
+  /** Loads the page covering a flat range the keyboard is landing on. */
+  onEnsureRange?: (startIndex: number, endIndex: number) => void;
 }
 
-/** Next data-row index from `fromIndex` in `delta` direction, skipping group headers and unloaded sparse slots; `fromIndex` when none exists. */
-export function adjacentRowIndexFrom(
-  getItemAt: (index: number) => GroupedItem | undefined,
-  count: number,
-  fromIndex: number,
-  delta: 1 | -1,
-): number {
-  let idx = fromIndex + delta;
-  while (idx >= 0 && idx < count) {
-    if (getItemAt(idx)?.kind === "row") return idx;
-    idx += delta;
-  }
-  return fromIndex;
-}
-
-/** Next data-row index from `fromIndex` in `delta` direction, skipping group headers; `fromIndex` when none exists. */
-export function adjacentRowIndex(
-  items: GroupedItem[],
-  fromIndex: number,
-  delta: 1 | -1,
-): number {
-  return adjacentRowIndexFrom((i) => items[i], items.length, fromIndex, delta);
-}
-
-/** Keyboard navigation, range extension, edit activation, and clipboard shortcuts for BaseTableGrid. */
+/**
+ * Keyboard navigation, range extension, edit activation, and clipboard
+ * shortcuts for BaseTableGrid. Arrow keys step one flat row at a time and
+ * request the landing row's page when its slot is unloaded, so navigation
+ * crosses the loaded frontier instead of jumping to the next loaded row.
+ */
 export function useBaseTableKeyboard({
-  items,
-  getItemAt,
-  itemCount,
+  rowCount,
+  getRowAt,
   columnCount,
   anchorCell,
   focusCell,
@@ -70,26 +58,25 @@ export function useBaseTableKeyboard({
   onPasteRange,
   onClearRange,
   scrollToIndex,
+  onEnsureRange,
 }: BaseTableKeyboardOptions): (event: ReactKeyboardEvent<HTMLElement>) => void {
   return (event) => {
     if (editingCell) return;
     const focused = event.target instanceof HTMLElement ? event.target : null;
-    if (focused?.isContentEditable || focused?.matches("input, textarea, select")) {
+    if (
+      focused?.isContentEditable ||
+      focused?.matches("input, textarea, select")
+    ) {
       return;
     }
 
-    const count = itemCount ?? items.length;
-    const at = getItemAt ?? ((index: number) => items[index]);
-    let firstRow = -1;
-    for (let i = 0; i < count; i += 1) {
-      if (at(i)?.kind === "row") {
-        firstRow = i;
-        break;
-      }
-    }
-    if (firstRow === -1 || columnCount === 0) return;
+    if (rowCount === 0 || columnCount === 0) return;
+    const ensureLoaded = (flatIndex: number) => {
+      if (getRowAt && !getRowAt(flatIndex))
+        onEnsureRange?.(flatIndex, flatIndex);
+    };
 
-    const currentFocus = focusCell ?? { rowIndex: firstRow, colIndex: 0 };
+    const currentFocus = focusCell ?? { rowIndex: 0, colIndex: 0 };
     const currentAnchor = anchorCell ?? currentFocus;
     const mod = event.ctrlKey || event.metaKey;
 
@@ -128,15 +115,18 @@ export function useBaseTableKeyboard({
       let nextCol = currentFocus.colIndex;
 
       if (event.key === "ArrowDown") {
-        nextRow = focusCell ? adjacentRowIndexFrom(at, count, currentFocus.rowIndex, 1) : firstRow;
+        nextRow = focusCell
+          ? Math.min(currentFocus.rowIndex + 1, rowCount - 1)
+          : 0;
       } else if (event.key === "ArrowUp") {
-        nextRow = focusCell ? adjacentRowIndexFrom(at, count, currentFocus.rowIndex, -1) : firstRow;
+        nextRow = focusCell ? Math.max(currentFocus.rowIndex - 1, 0) : 0;
       } else if (event.key === "ArrowRight") {
         nextCol = Math.min(currentFocus.colIndex + 1, columnCount - 1);
       } else if (event.key === "ArrowLeft") {
         nextCol = Math.max(currentFocus.colIndex - 1, 0);
       }
 
+      ensureLoaded(nextRow);
       const nextFocus: CellCoord = { rowIndex: nextRow, colIndex: nextCol };
       const nextAnchor = event.shiftKey ? currentAnchor : nextFocus;
       onSelectCell(nextAnchor, nextFocus);
@@ -147,17 +137,20 @@ export function useBaseTableKeyboard({
     if (event.key === "Enter" || event.key === "F2") {
       event.preventDefault();
       if (focusCell) {
+        ensureLoaded(focusCell.rowIndex);
+        if (getRowAt && !getRowAt(focusCell.rowIndex)) return;
         if (event.key === "Enter" && focusCell.colIndex === 0) {
-          const item = at(focusCell.rowIndex);
-          if (item?.kind === "row") {
-            onOpenRow(item.row);
+          const row = getRowAt?.(focusCell.rowIndex);
+          if (row) {
+            onOpenRow(row);
             return;
           }
         }
         onStartEditCell?.(focusCell);
       } else {
-        const item = at(firstRow);
-        if (item?.kind === "row") onOpenRow(item.row);
+        const row = getRowAt?.(0);
+        if (row) onOpenRow(row);
+        else ensureLoaded(0);
       }
       return;
     }
@@ -165,6 +158,8 @@ export function useBaseTableKeyboard({
     if (event.key === " ") {
       if (focusCell) {
         event.preventDefault();
+        ensureLoaded(focusCell.rowIndex);
+        if (getRowAt && !getRowAt(focusCell.rowIndex)) return;
         onToggleCheckboxCell?.(focusCell);
         onCycleStatusCell?.(focusCell);
       }

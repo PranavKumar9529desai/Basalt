@@ -162,4 +162,32 @@ describe("CardsBody", () => {
       });
     });
   });
+
+  it("sizes the grid from the flat total in sparse mode and loads visible ranges", () => {
+    const sparseRows: Array<BaseRow | undefined> = Array.from({ length: 300 }, () => undefined);
+    for (let index = 0; index < 6; index++) {
+      sparseRows[index] = makeRow(`notes/row-${index}.md`, `row-${index}`);
+    }
+    sparseRows[240] = makeRow("notes/row-240.md", "row-240");
+    const onVisibleRangeChange = vi.fn();
+
+    const { container } = render(
+      <CardsBody
+        rows={[]}
+        sparseRows={sparseRows}
+        totalCount={300}
+        columns={COLUMNS}
+        imageAspectRatio={1}
+        onVisibleRangeChange={onVisibleRangeChange}
+      />,
+    );
+
+    expect(screen.getByText("row-0")).toBeInTheDocument();
+    expect(container.querySelector("[data-base-row-placeholder]")).not.toBeNull();
+    const spacer = container.querySelector('[role="grid"] > div') as HTMLElement;
+    // 100 card rows at the default stride, not the 40 rows six loaded
+    // cards (or one 120-row page) would produce.
+    expect(Number.parseFloat(spacer.style.height)).toBeGreaterThan(20000);
+    expect(onVisibleRangeChange.mock.calls[0]![0]).toBe(0);
+  });
 });

@@ -1,5 +1,13 @@
 import { createRequire } from "node:module";
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type { RunBaseWindowArgs } from "../lib/commands";
 import type { BaseResult, BaseRow } from "../types";
 
@@ -16,7 +24,10 @@ interface JsdomWindowLike {
   KeyboardEvent: typeof KeyboardEvent;
 }
 const { JSDOM } = createRequire(import.meta.url)("jsdom") as {
-  JSDOM: new (html: string, options: { url: string }) => { window: JsdomWindowLike };
+  JSDOM: new (
+    html: string,
+    options: { url: string },
+  ) => { window: JsdomWindowLike };
 };
 const jsdomWindow = new JSDOM("<!doctype html><html><body></body></html>", {
   url: "http://localhost/",
@@ -40,7 +51,8 @@ for (const [name, value] of Object.entries({
   });
 }
 
-const runBaseWindowMock = vi.fn<(args: RunBaseWindowArgs) => Promise<BaseResult>>();
+const runBaseWindowMock =
+  vi.fn<(args: RunBaseWindowArgs) => Promise<BaseResult>>();
 
 vi.mock("../lib/commands", async (importOriginal) => {
   const original = await importOriginal<typeof import("../lib/commands")>();
@@ -110,7 +122,9 @@ async function mountHook(): Promise<MountedHook> {
   let latest: HookResult | null = null;
   function Probe() {
     const hookResult = useBaseTable(
-      { id: "tab-1", path: "test.base", title: "test" } as Parameters<typeof useBaseTable>[0],
+      { id: "tab-1", path: "test.base", title: "test" } as Parameters<
+        typeof useBaseTable
+      >[0],
       "",
     );
     React.useEffect(() => {
@@ -188,7 +202,9 @@ describe("useBaseTable sparse window", () => {
     expect(sparseRows[24000]?.path).toBe("notes/row-24000.md");
     expect(sparseRows[24001]?.path).toBe("notes/row-24001.md");
     expect(sparseRows.length).toBe(24000 + BASE_WINDOW_SIZE);
-    expect(mounted.current().window.get(24000)?.path).toBe("notes/row-24000.md");
+    expect(mounted.current().window.get(24000)?.path).toBe(
+      "notes/row-24000.md",
+    );
     // Dense result.rows remains hole-free for dense-array consumers.
     const denseRows = mounted.current().result!.rows;
     expect(denseRows.every((r) => r !== undefined)).toBe(true);
@@ -211,5 +227,107 @@ describe("useBaseTable sparse window", () => {
     });
 
     expect(runBaseWindowMock.mock.calls.length).toBe(callsAfterJump);
+  });
+
+  it("loads every missing page covering a wide range, not just the first", async () => {
+    mounted = await mountHook();
+    const callsAfterLoad = runBaseWindowMock.mock.calls.length;
+
+    let ensured: Awaited<ReturnType<HookResult["ensureRange"]>> | null = null;
+    await act(async () => {
+      ensured = await mounted!.current().ensureRange(0, 250);
+    });
+
+    expect(ensured!.complete).toBe(true);
+    expect(mounted.current().window.has(120)).toBe(true);
+    expect(mounted.current().window.has(240)).toBe(true);
+    expect(mounted.current().window.has(250)).toBe(true);
+    const offsets = runBaseWindowMock.mock.calls
+      .slice(callsAfterLoad)
+      .map((call) => call[0].offset)
+      .sort((a, b) => a - b);
+    expect(offsets).toEqual([BASE_WINDOW_SIZE, BASE_WINDOW_SIZE * 2]);
+  });
+
+  it("retries a failed page on the next range request instead of latching the failure", async () => {
+    mounted = await mountHook();
+    let failFirstFetchOfPage = true;
+    runBaseWindowMock.mockImplementation(async (args) => {
+      if (args.offset === BASE_WINDOW_SIZE && failFirstFetchOfPage) {
+        failFirstFetchOfPage = false;
+        throw new Error("page fetch failed");
+      }
+      return makePage(args.offset, Math.min(args.count, TOTAL - args.offset));
+    });
+
+    let first: Awaited<ReturnType<HookResult["ensureRange"]>> | null = null;
+    await act(async () => {
+      first = await mounted!
+        .current()
+        .ensureRange(BASE_WINDOW_SIZE, BASE_WINDOW_SIZE + 10);
+    });
+    expect(first!.complete).toBe(false);
+    expect(first!.missingRanges).toEqual([
+      [BASE_WINDOW_SIZE, BASE_WINDOW_SIZE + 10],
+    ]);
+    expect(mounted.current().window.has(BASE_WINDOW_SIZE)).toBe(false);
+
+    let second: Awaited<ReturnType<HookResult["ensureRange"]>> | null = null;
+    await act(async () => {
+      second = await mounted!
+        .current()
+        .ensureRange(BASE_WINDOW_SIZE, BASE_WINDOW_SIZE + 10);
+    });
+    expect(second!.complete).toBe(true);
+    expect(mounted.current().window.has(BASE_WINDOW_SIZE)).toBe(true);
+    const pageFetches = runBaseWindowMock.mock.calls.filter(
+      (call) => call[0].offset === BASE_WINDOW_SIZE,
+    );
+    expect(pageFetches.length).toBe(2);
+  });
+
+  it("keeps the current rows on screen during a refresh and swaps atomically on response", async () => {
+    mounted = await mountHook();
+
+    let resolvePage: (page: BaseResult) => void = () => {};
+    const pending = new Promise<BaseResult>((resolve) => {
+      resolvePage = resolve;
+    });
+    runBaseWindowMock.mockImplementationOnce(() => pending);
+
+    let refreshPromise: Promise<void> | null = null;
+    await act(async () => {
+      refreshPromise = mounted!.current().refresh();
+    });
+    // The fetch is in flight; the previous window stays mounted.
+    expect(mounted.current().sparseRows[0]?.path).toBe("notes/row-0.md");
+    expect(mounted.current().result?.rows[0]?.path).toBe("notes/row-0.md");
+    expect(mounted.current().window.loadedCount).toBe(BASE_WINDOW_SIZE);
+
+    const reordered = makePage(0, BASE_WINDOW_SIZE);
+    reordered.rows = [...reordered.rows].reverse();
+    await act(async () => {
+      resolvePage(reordered);
+      await refreshPromise;
+    });
+    expect(mounted.current().sparseRows[0]?.path).toBe(
+      `notes/row-${BASE_WINDOW_SIZE - 1}.md`,
+    );
+    expect(mounted.current().sparseRows[BASE_WINDOW_SIZE - 1]?.path).toBe(
+      "notes/row-0.md",
+    );
+  });
+
+  it("keeps the previous rows when a refresh fails", async () => {
+    mounted = await mountHook();
+    runBaseWindowMock.mockRejectedValueOnce(new Error("refresh failed"));
+
+    await act(async () => {
+      await mounted!.current().refresh();
+    });
+
+    expect(mounted.current().error).toContain("refresh failed");
+    expect(mounted.current().result?.rows[0]?.path).toBe("notes/row-0.md");
+    expect(mounted.current().window.has(0)).toBe(true);
   });
 });

@@ -48,6 +48,39 @@ export class SparsePagedWindow<T> {
     return this.byIndex.has(index);
   }
 
+  /**
+   * Inclusive `[start, end]` ranges inside `[from, to]` without a loaded
+   * slot, in ascending order. The end clamps to `totalCount - 1` once a
+   * total count is recorded. Generic range coverage for paged consumers
+   * (Bases flat rows, Folder items) that loop page fetches until a range
+   * is covered and report the ranges a failed fetch left open.
+   */
+  missingRanges(from: number, to: number): Array<[number, number]> {
+    const start = Math.max(0, Math.floor(from));
+    let end = Math.floor(to);
+    if (this.totalCount > 0) end = Math.min(end, this.totalCount - 1);
+    if (end < start) return [];
+    const ranges: Array<[number, number]> = [];
+    let gapStart: number | null = null;
+    for (let index = start; index <= end; index++) {
+      if (this.byIndex.has(index)) {
+        if (gapStart !== null) {
+          ranges.push([gapStart, index - 1]);
+          gapStart = null;
+        }
+      } else if (gapStart === null) {
+        gapStart = index;
+      }
+    }
+    if (gapStart !== null) ranges.push([gapStart, end]);
+    return ranges;
+  }
+
+  /** Whether every slot in `[start, end]` is loaded (vacuously true for an empty range). */
+  isRangeLoaded(start: number, end: number): boolean {
+    return this.missingRanges(start, end).length === 0;
+  }
+
   /** First index in `[start, end]` without a loaded slot. */
   firstMissingIndex(start: number, end: number): number | undefined {
     const from = Math.max(0, Math.floor(start));
