@@ -71,7 +71,14 @@ export function useCanvasScene({
   // registers its reload path here so the kernel's clean-external reload
   // and revision check share the initial-load read/map/apply flow.
   const canvasReloadRef = useRef<(() => Promise<void>) | null>(null);
-  const { markLoaded, saveNow, triggerSave } = useDebouncedDocument({
+  const {
+    markLoaded,
+    saveNow,
+    triggerSave,
+    hasConflict,
+    resolveConflictKeepMine,
+    resolveConflictReload,
+  } = useDebouncedDocument({
     tab,
     debounceMs,
     serialize: () => mapToCanvasDocument(nodesRef.current, edgesRef.current),
@@ -396,6 +403,9 @@ export function useCanvasScene({
       deleteSelection,
       groupSelection,
       saveNow,
+      hasConflict,
+      resolveConflictKeepMine,
+      resolveConflictReload,
     }),
     [
       reactFlowInstance,
@@ -411,6 +421,9 @@ export function useCanvasScene({
       deleteSelection,
       groupSelection,
       saveNow,
+      hasConflict,
+      resolveConflictKeepMine,
+      resolveConflictReload,
     ],
   );
 
@@ -459,6 +472,9 @@ export function useCanvasScene({
     deleteSelection,
     groupSelection,
     saveNow,
+    hasConflict,
+    resolveConflictKeepMine,
+    resolveConflictReload,
     onNodesChange,
     onEdgesChange,
     connect,

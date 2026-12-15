@@ -11,7 +11,11 @@ import {
   MarkerType,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { getViewServices, type ViewProps } from "@workspace/views";
+import {
+  DocumentConflictBanner,
+  getViewServices,
+  type ViewProps,
+} from "@workspace/views";
 
 import { CanvasToolbar } from "./CanvasToolbar";
 import { CanvasContextMenu, type ContextTarget } from "./CanvasContextMenu";
@@ -140,6 +144,14 @@ function CanvasFlow({ tab, paneId }: ViewProps) {
         onDoubleClick={scene.creators.handleDoubleClick}
       >
         {/* Node shells stay mounted so their placeholders preserve geometry and handles. */}
+        {scene.hasConflict && (
+          <div className="absolute inset-x-0 top-0 z-10">
+            <DocumentConflictBanner
+              onKeepMine={scene.resolveConflictKeepMine}
+              onReload={scene.resolveConflictReload}
+            />
+          </div>
+        )}
         <ReactFlow
           nodes={scene.nodes}
           edges={routedEdges}

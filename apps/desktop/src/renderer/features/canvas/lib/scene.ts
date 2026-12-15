@@ -59,6 +59,10 @@ export interface SceneCore {
   deleteSelection(): void;
   groupSelection(): void;
   saveNow(): void;
+  /** Disk changed under unsaved edits; banner + resolvers live in the view. */
+  readonly hasConflict: boolean;
+  resolveConflictKeepMine(): void;
+  resolveConflictReload(): Promise<void>;
 }
 
 /** The full scene a canvas leaf renders against. Methods are stable

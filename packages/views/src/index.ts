@@ -97,6 +97,8 @@ export {
   type PreviewFrameProps,
 } from "./components/PreviewFrame";
 
+export { DocumentConflictBanner } from "./components/DocumentConflictBanner";
+
 export {
   normalizePreviewSvg,
   type NormalizedPreviewSvg,
