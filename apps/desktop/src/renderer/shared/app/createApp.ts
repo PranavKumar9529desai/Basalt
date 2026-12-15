@@ -7,13 +7,19 @@ import { createEventIngress } from "./eventIngress";
 import { MetadataClient } from "./MetadataClient";
 import { PluginHostClient } from "./PluginHostClient";
 import { SettingsClient } from "./SettingsClient";
-import type { CoreTransport } from "./transport";
-import type { FocusTargetLike, NoteOutline } from "./types";
+import type { CoreTransport, DirectTransport } from "./transport";
+import { getHubDirectTransport } from "./transport";
+import type { FocusTargetLike } from "./types";
 import { VaultClient } from "./VaultClient";
 import { ViewRegistry } from "./ViewRegistry";
 
 export interface CreateAppOptions {
   transport: CoreTransport;
+  /**
+   * Direct-port transport for the hub clients (vault, metadata, plugins).
+   * Defaults to the process-wide hub singleton; tests inject a fake.
+   */
+  directTransport?: DirectTransport;
   /** Defaults to the global `window` when present; pass `null` to disable. */
   focusTarget?: FocusTargetLike | null;
   /** Defaults to the global `document` when present; pass `null` to disable. */
@@ -22,10 +28,6 @@ export interface CreateAppOptions {
   schedule?: (callback: () => void) => void;
   /** Settings seeded from the boot result. */
   initialSettings?: Record<string, unknown>;
-  /** Canonical outline collector injected by the wiring layer. */
-  collectOutline?: (text: string) => NoteOutline;
-  /** Canonical frontmatter parser injected by the wiring layer. */
-  parseFrontmatter?: (text: string) => unknown;
   /** Imperative Workspace tree slot, filled by the wiring layer. */
   workspace?: unknown;
   /** Keymap service slot, filled by the wiring layer. */
@@ -79,10 +81,11 @@ export function createApp(options: CreateAppOptions): App {
     schedule: options.schedule,
   });
 
-  const vault = new VaultClient(options.transport, events);
+  const directTransport = options.directTransport ?? getHubDirectTransport();
+  const vault = new VaultClient(directTransport, events);
   store.add(() => vault.dispose());
 
-  const plugins = new PluginHostClient(options.transport, events);
+  const plugins = new PluginHostClient(directTransport, events);
   store.add(() => plugins.dispose());
 
   let disposed = false;
@@ -90,14 +93,12 @@ export function createApp(options: CreateAppOptions): App {
   return {
     events,
     transport: options.transport,
+    directTransport,
     vault,
     workspace: options.workspace,
     keymap: options.keymap,
     editorControllers: options.editorControllers,
-    metadata: new MetadataClient(options.transport, {
-      collectOutline: options.collectOutline,
-      parseFrontmatter: options.parseFrontmatter,
-    }),
+    metadata: new MetadataClient(directTransport),
     views,
     workingCopies,
     viewStates,

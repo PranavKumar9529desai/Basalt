@@ -1,11 +1,18 @@
+import { DisposableStore } from "@workspace/utils";
 import {
+  bridgeHostAdapter,
   bulk,
+  createDirectTransport,
   expectSuccess,
   hostCommands,
   listen,
   queries,
+  type DirectPortLike,
+  type DirectTransport,
   type SendOutcome,
 } from "@workspace/platform";
+
+export type { DirectTransport } from "@workspace/platform";
 
 type QueryTable = typeof queries;
 type BulkTable = typeof bulk;
@@ -97,4 +104,62 @@ export function createPlatformTransport(): CoreTransport {
       return listen(topic, handler);
     },
   } as CoreTransport;
+}
+
+class HubPortAdapter implements DirectPortLike {
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  onclose: ((event: unknown) => void) | null = null;
+  private listening = false;
+  private readonly onPortMessage = (event: MessageEvent): void => {
+    this.onmessage?.({ data: event.data });
+  };
+  private readonly onPortClose = (): void => {
+    this.onclose?.(undefined);
+  };
+
+  constructor(private readonly port: MessagePort) {}
+
+  postMessage(data: Uint8Array): void {
+    this.port.postMessage(data);
+  }
+
+  start(): void {
+    if (this.listening) return;
+    this.listening = true;
+    this.port.addEventListener("message", this.onPortMessage);
+    this.port.addEventListener("close", this.onPortClose);
+    this.port.start();
+  }
+}
+
+let hubTransport: DirectTransport | null = null;
+let hubTransportListening = false;
+const hubDisposables = new DisposableStore();
+
+// Process-wide direct-port transport for the hub clients (ADR-0140/9),
+// created lazily; tests inject their own transport instead.
+export function getHubDirectTransport(): DirectTransport {
+  if (hubTransport) return hubTransport;
+  hubTransport = createDirectTransport({
+    host: bridgeHostAdapter((cmd, args) => {
+      const bridge = typeof window !== "undefined" ? window.basalt : undefined;
+      if (!bridge) {
+        return Promise.reject(
+          new Error(`[hub transport] host bridge unavailable for '${cmd}'`),
+        );
+      }
+      return bridge.invoke(cmd, args);
+    }),
+  });
+  if (typeof window !== "undefined" && !hubTransportListening) {
+    hubTransportListening = true;
+    const transport = hubTransport;
+    hubDisposables.addEventListener(window, "message", (event: MessageEvent) => {
+      if (event.source !== window || event.data !== "basalt:core-port") return;
+      const port = event.ports?.[0];
+      if (port) transport.attachPort(new HubPortAdapter(port));
+    });
+    window.postMessage("basalt:core-ready", "*");
+  }
+  return hubTransport;
 }

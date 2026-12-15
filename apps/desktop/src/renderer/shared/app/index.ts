@@ -8,7 +8,7 @@ export {
   type EventIngressDeps,
   type EventIngressSnapshot,
 } from "./eventIngress";
-export { MetadataClient, type MetadataClientOptions } from "./MetadataClient";
+export { MetadataClient } from "./MetadataClient";
 export { PluginHostClient } from "./PluginHostClient";
 export { SettingsClient } from "./SettingsClient";
 export { createPlatformTransport, type CoreTransport } from "./transport";

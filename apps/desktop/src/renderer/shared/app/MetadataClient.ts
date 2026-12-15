@@ -150,30 +150,30 @@ export class MetadataClient {
     );
   }
 
-  async getBacklinks(path: string): Promise<BacklinkContext[]> {
-    return (await this.getBundle(path)).backlinks;
+  async getBacklinks<T = BacklinkContext[]>(path: string): Promise<T> {
+    return (await this.getBundle(path)).backlinks as T;
   }
 
-  getOutgoingLinks(path: string): Promise<OutgoingLink[]> {
+  getOutgoingLinks<T = OutgoingLink[]>(path: string): Promise<T> {
     return this.flight(`get_outgoing_links:${path}`, () =>
       this.call<OutgoingLink[]>("get_outgoing_links", { path }),
-    );
+    ) as Promise<T>;
   }
 
-  getUnlinkedMentions(path: string): Promise<BacklinkContext[]> {
+  getUnlinkedMentions<T = BacklinkContext[]>(path: string): Promise<T> {
     return this.flight(`get_unlinked_mentions:${path}`, () =>
       this.call<BacklinkContext[]>("get_unlinked_mentions", { path }),
-    );
+    ) as Promise<T>;
   }
 
-  getOutgoingUnlinkedMentions(
+  getOutgoingUnlinkedMentions<T = OutgoingUnlinkedMatch[]>(
     path: string,
-  ): Promise<OutgoingUnlinkedMatch[]> {
+  ): Promise<T> {
     return this.flight(`get_outgoing_unlinked_mentions:${path}`, () =>
       this.call<OutgoingUnlinkedMatch[]>("get_outgoing_unlinked_mentions", {
         path,
       }),
-    );
+    ) as Promise<T>;
   }
 
   getUnresolvedLinks(): Promise<UnresolvedLinks> {
@@ -182,16 +182,16 @@ export class MetadataClient {
     );
   }
 
-  getTagCounts(): Promise<TagCount[]> {
+  getTagCounts<T = TagCount[]>(): Promise<T> {
     return this.flight("get_tag_counts", () =>
       this.call<TagCount[]>("get_tag_counts"),
-    );
+    ) as Promise<T>;
   }
 
-  getTagRecords(): Promise<TagRecord[]> {
+  getTagRecords<T = TagRecord[]>(): Promise<T> {
     return this.flight("get_tag_records", () =>
       this.call<TagRecord[]>("get_tag_records"),
-    );
+    ) as Promise<T>;
   }
 
   getTagNotes(
@@ -206,10 +206,10 @@ export class MetadataClient {
     );
   }
 
-  getTagHygiene(): Promise<TagHygiene> {
+  getTagHygiene<T = TagHygiene>(): Promise<T> {
     return this.flight("get_tag_hygiene", () =>
       this.call<TagHygiene>("get_tag_hygiene"),
-    );
+    ) as Promise<T>;
   }
 
   getAssets(): Promise<AssetInfo[]> {

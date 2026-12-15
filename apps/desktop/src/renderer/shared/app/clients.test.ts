@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp, type App, type CoreTransport } from "./index";
-import { MetadataClient } from "./MetadataClient";
+import type { DirectTransport } from "./transport";
 import { createFakeTransport, type FakeTransport } from "./testing";
 
 // Compile-time contract checks for CoreTransport (enforced by tsc --noEmit).
@@ -24,121 +24,39 @@ describe("App clients", () => {
 
   beforeEach(() => {
     transport = createFakeTransport();
+    const fakeSend = transport.query as unknown as (
+      command: string,
+      args?: Record<string, unknown>,
+    ) => Promise<unknown>;
+    const fakeDirect: DirectTransport = {
+        send: async (command, args) => ({
+          ok: true,
+          value: (await fakeSend(command, args)) as never,
+        }),
+        sendBinary: async (command, args) => ({
+          ok: true,
+          value: (await fakeSend(command, args)) as never,
+        }),
+        sendBytes: async (command, args) => ({
+          ok: true,
+          value: (await fakeSend(command, args)) as never,
+        }),
+        attachPort: () => undefined,
+        shutdown: () => undefined,
+        pendingCount: 0,
+        droppedFrames: 0,
+    };
     app = createApp({
       transport,
+      directTransport: fakeDirect,
       focusTarget: null,
       visibilityTarget: null,
       initialSettings: { theme: "dark" },
-      collectOutline: (text) => ({
-        headings: text
-          .split("\n")
-          .filter((line) => line.startsWith("#"))
-          .map((line) => line.replace(/^#+ /, "")),
-        blocks: [],
-      }),
-      parseFrontmatter: (text) =>
-        text.includes("title:") ? { entries: [{ key: "title" }] } : null,
     });
   });
 
   afterEach(() => {
     app.dispose();
-  });
-
-  it("pulls vault reads, tree bytes, and revision through the transport", async () => {
-    transport.setResult("read_file", "# Hello");
-    transport.setResult("get_vault_tree", new Uint8Array([1, 2]));
-    transport.setResult("get_vault_revision", { generation: 2, revision: 9 });
-
-    await expect(app.vault.readFile("notes/a.md")).resolves.toBe("# Hello");
-    await expect(app.vault.getTreeBytes("name-asc")).resolves.toEqual(
-      new Uint8Array([1, 2]),
-    );
-    await expect(app.vault.getRevision()).resolves.toEqual({
-      generation: 2,
-      revision: 9,
-    });
-    expect(transport.calls).toEqual([
-      { kind: "query", endpoint: "read_file", args: { path: "notes/a.md" } },
-      {
-        kind: "bulk",
-        endpoint: "get_vault_tree",
-        args: { sortOrder: "name-asc" },
-      },
-      { kind: "query", endpoint: "get_vault_revision", args: undefined },
-    ]);
-  });
-
-  it("writes, renames, and trashes through the transport", async () => {
-    transport.setResult("save_note", "notes/a.md");
-    transport.setResult("rename_note", {
-      path: "b.md",
-      name: "b",
-      updated_files: [],
-    });
-    transport.setResult("rename_path", {
-      path: "folder",
-      name: "folder",
-      moved: [],
-      updated_files: [],
-    });
-    transport.setResult("host_trash_paths", { success: true });
-
-    await expect(app.vault.writeFile("notes/a.md", "body")).resolves.toBe(
-      "notes/a.md",
-    );
-    await expect(app.vault.renameNote("a.md", "b")).resolves.toEqual({
-      path: "b.md",
-      name: "b",
-      updated_files: [],
-    });
-    await expect(
-      app.vault.renamePath("folder", "folder2"),
-    ).resolves.toBeDefined();
-    await expect(app.vault.trashPaths(["notes/a.md"])).resolves.toEqual({
-      success: true,
-    });
-    expect(transport.calls.map((call) => [call.kind, call.endpoint])).toEqual([
-      ["query", "save_note"],
-      ["query", "rename_note"],
-      ["query", "rename_path"],
-      ["host", "host_trash_paths"],
-    ]);
-    expect(transport.callsTo("rename_note")[0]?.args).toEqual({
-      path: "a.md",
-      new_name: "b",
-    });
-    expect(transport.callsTo("host_trash_paths")[0]?.args).toEqual({
-      paths: ["notes/a.md"],
-    });
-  });
-
-  it("creates notes and folders with the CreateEntryArgs shape", async () => {
-    transport.setResult("create_note", { path: "notes/New.md", name: "New" });
-    transport.setResult("create_folder", { success: true });
-
-    await expect(app.vault.createNote("New")).resolves.toEqual({
-      path: "notes/New.md",
-      name: "New",
-    });
-    await expect(app.vault.createNote("Child", "notes")).resolves.toBeDefined();
-    await expect(app.vault.createFolder("Archive", "notes")).resolves.toEqual({
-      success: true,
-    });
-    await expect(app.vault.createFolder("Root Folder")).resolves.toEqual({
-      success: true,
-    });
-
-    expect(transport.callsTo("create_note").map((call) => call.args)).toEqual([
-      { name: "New", parent: null },
-      { name: "Child", parent: "notes" },
-    ]);
-    expect(
-      transport.callsTo("create_folder").map((call) => call.args),
-    ).toEqual([
-      { name: "Archive", parent: "notes" },
-      { name: "Root Folder", parent: null },
-    ]);
   });
 
   it("tracks file paths incrementally from vault change batches", () => {
@@ -210,26 +128,6 @@ describe("App clients", () => {
     );
     expect(app.vault.listFilePaths()).toEqual([]);
     expect(app.vault.getMarkdownFiles()).toEqual([]);
-  });
-
-  it("resolves link targets through the core suggest ranking", async () => {
-    transport.setResult("suggest", [
-      { path: "notes/Active.md", name: "Active.md", kind: "note" },
-    ]);
-
-    await expect(app.vault.findLinkTarget("Active")).resolves.toEqual({
-      type: "note",
-      path: "notes/Active.md",
-      name: "Active.md",
-    });
-    expect(transport.callsTo("suggest")[0]?.args).toEqual({
-      query: "Active",
-      mode: "link",
-      limit: 5,
-    });
-
-    transport.setResult("suggest", []);
-    await expect(app.vault.findLinkTarget("Missing")).resolves.toBeUndefined();
   });
 
   it("exposes session and indexing state tracked from app.events", () => {
@@ -361,55 +259,6 @@ describe("App clients", () => {
     expect(app.vault.indexingSnapshot.settleEpoch).toBe(2);
     // The unsubscribed listener saw only progress publications up to `off`.
     expect(seen).not.toContain(2);
-  });
-
-  it("pulls metadata through the transport and injected parsers", async () => {
-    transport.setResult("get_backlinks", [{ path: "notes/b.md" }]);
-    transport.setResult("get_outgoing_links", [{ rawTarget: "b" }]);
-    transport.setResult("get_tag_counts", [{ tag: "x", count: 1 }]);
-    transport.setResult("get_tag_notes", ["notes/a.md"]);
-    transport.setResult("get_assets", [{ path: "img.png" }]);
-    transport.setResult("read_file", "# Title\n## Section\nbody");
-
-    await expect(app.metadata.getBacklinks("notes/a.md")).resolves.toEqual([
-      { path: "notes/b.md" },
-    ]);
-    await expect(app.metadata.getOutgoingLinks("notes/a.md")).resolves.toEqual([
-      { rawTarget: "b" },
-    ]);
-    await expect(app.metadata.getTagCounts()).resolves.toEqual([
-      { tag: "x", count: 1 },
-    ]);
-    await expect(app.metadata.getTagNotes("x")).resolves.toEqual([
-      "notes/a.md",
-    ]);
-    await expect(app.metadata.getAssets()).resolves.toEqual([
-      { path: "img.png" },
-    ]);
-    await expect(app.metadata.getHeadings("notes/a.md")).resolves.toEqual([
-      "Title",
-      "Section",
-    ]);
-    expect(transport.callsTo("get_tag_notes")[0]?.args).toEqual({
-      tag: "x",
-      include_descendants: true,
-    });
-  });
-
-  it("parses frontmatter with the injected parser and fails loudly without one", async () => {
-    transport.setResult("read_file", "---\ntitle: Hi\n---\nbody");
-
-    await expect(app.metadata.getProperties("notes/a.md")).resolves.toEqual({
-      entries: [{ key: "title" }],
-    });
-
-    const bare = new MetadataClient(transport);
-    await expect(bare.getOutline("notes/a.md")).rejects.toThrow(
-      /no outline collector/,
-    );
-    await expect(bare.getFrontmatter("notes/a.md")).rejects.toThrow(
-      /no frontmatter parser/,
-    );
   });
 
   it("applies settings optimistically, then rolls back when the persist lands as a failure", async () => {

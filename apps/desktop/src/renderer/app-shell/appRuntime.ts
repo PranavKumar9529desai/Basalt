@@ -1,10 +1,8 @@
-import { collectNoteOutline } from "@workspace/editor";
 import { getPinnedCommands } from "@workspace/commands";
 import { keybindingService } from "@workspace/keybindings";
 import { DisposableStore } from "@workspace/utils";
 import { bumpVaultRevision } from "@workspace/views";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining frontmatter module only; the editor barrel would pull the full leaf graph into the boot runtime
-import { parseFrontmatterSync } from "../features/editor/lib/frontmatter-wasm";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): instantiate the editor controller registry without pulling the full editor barrel into boot
 import {
   EditorControllerRegistry,
@@ -242,8 +240,6 @@ export function createAppRuntime(
   const app = createApp({
     transport,
     initialSettings: options.initialSettings,
-    collectOutline: collectNoteOutline,
-    parseFrontmatter: (text) => parseFrontmatterSync(text),
     editorControllers,
   });
   disposables.add(bindPluginHostClient(app.plugins));
