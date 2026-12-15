@@ -1,8 +1,8 @@
 /**
- * Live 120Hz tab-drag probe (#489): a many-tab main pane, dragged with
- * pointer moves every ~8ms from inside the page. Asserts the pane keeps
- * dropping no frames, that pointer handling stays inside the 120Hz budget,
- * and that the tab actually reorders inside its own pane.
+ * Live tab-drag probe (#489): a many-tab main pane, dragged with pointer
+ * moves every ~8ms from inside the page. Asserts no frame gap over 50 ms,
+ * per-move handling inside an 8 ms budget, bounded layout reads, and that
+ * the tab actually reorders inside its own pane.
  *
  *   bun run agent:run scripts/agent/scenarios/tab-drag-120hz.ts
  */
@@ -172,8 +172,7 @@ check(
 );
 
 // rAF samples only exist while the window is on screen. When another window
-// covers it fullscreen, Chromium stops compositing and every frame metric
-// reads 0 — an environment result, not an app result. Fail with the fix.
+// covers it fullscreen, every frame metric reads 0. Fail with the fix.
 const windowVisible = probe.frames > 0;
 check(
   "app window is on screen (frame sampling available)",

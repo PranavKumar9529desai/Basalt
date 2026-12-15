@@ -3,10 +3,11 @@
 //! GPU-first, WASM-worker fallback — but the choice is no longer an arbitrary
 //! node-count cutoff. It is a measured step-ms budget:
 //!
-//! - Reference measurement: the GPU sim step costs ≈140 ms at 25k nodes on an
-//!   integrated GPU (the figure recorded in `hooks/use-graph-engine/draw.ts`,
-//!   where a step blocks the main thread for its full duration), i.e.
-//!   ≈0.0056 ms per node. `predictedGpuStepMs` extrapolates that measurement.
+//! - Reference figure [derived]: the GPU sim step costs ≈140 ms at 25k nodes
+//!   on an integrated GPU (recorded in `hooks/use-graph-engine/draw.ts` from
+//!   the #496 local timing run — single machine, no paired scorecard), i.e.
+//!   ≈0.0056 ms per node. `predictedGpuStepMs` extrapolates that figure; the
+//!   runtime probe below replaces the estimate near the budget.
 //! - In the uncertainty zone (prediction within 4× of the frame budget) the
 //!   loader runs one timed probe step on the user's own GPU and decides from
 //!   the measured milliseconds, so a discrete GPU that steps 25k in a few ms
@@ -20,7 +21,7 @@
 /** One 60 Hz frame. A main-thread step longer than this cannot stay interactive. */
 export const FRAME_STEP_BUDGET_MS = 16.7;
 
-/** Measured GPU step cost per node (140 ms @ 25k nodes, integrated GPU). */
+/** GPU step cost per node [derived] from the ~140 ms @25k iGPU reference figure in draw.ts. */
 export const GPU_MS_PER_NODE = 0.0056;
 
 /**

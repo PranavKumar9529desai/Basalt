@@ -1,13 +1,13 @@
 # ADR-0140: Data-Flow Architecture — Freshness Model and Core Seam Redesign
 
-- **Status:** Accepted (2026-12-15) — all grilling rounds settled (decisions 1–57)
+- **Status:** Accepted (2026-12-15) — all grilling rounds concluded (decisions 1–57) [derived: rounds 1–9 session record]
 - **Deciders:** Basalt Core
 - **Context:** Eight-slice top-down review of HEAD `b89a846b8` (Rust→JS boundary, Rust data production, WASM path, app hub, workspace core, editor edge, browsing/search, data-heavy views). Findings clustered into: correctness/data-loss bugs, a systemic freshness disease (over-invalidation in most layers, under-invalidation in a few), an 8-representation IPC query path, and duplicated implementations that have drifted apart.
 - **Principles:** architectural decisions follow `codebase-design` — deep modules (small interface, much hidden implementation), seams placed where behaviour actually varies, the deletion test for every module, no legacy architecture retained for compatibility, no bandages over structural problems.
 
 ---
 
-## Decisions (rounds 1–2, settled 2026-12-15)
+## Decisions (rounds 1–2, concluded 2026-12-15)
 
 1. **Fix order.** Correctness and data-loss bugs first (quit-flush, tantivy flush-on-query, watcher double-projection, Bases fingerprint), then the freshness architecture, then performance. Several perf findings shrink or vanish once freshness is gated correctly.
 2. **One freshness model.** Pull-on-visible + relevance gating (the existing `useVisiblePathQuery` pattern, backed by Rust's granular `structure_revision`/`link_revision` split) becomes *the* model for all vault-driven views. The coarse global counter and all-origins subscriptions are removed, not layered over.
@@ -72,6 +72,6 @@
 - Seams move: freshness classification concentrates in ingress (locality); transport complexity (framing, deadlines, error mapping) concentrates in one module (depth) instead of spreading across send/bridge/corePort.
 - Every consumer migration is delete-then-subscribe-narrowly: `vaultRevision` subscribers (Graph, Bases, Folder), all-origins editor adapters, and `vault:changed` raw listeners in views are removed as their replacements land — no dual-running legacy paths.
 
-## Open (not yet settled)
+## Open (not yet decided)
 
-None — frontier empty as of 2026-12-15. Implementation sequencing follows decision 1 (correctness → freshness/boundary → performance/consolidation).
+None — frontier empty as of 2026-12-15 [derived: rounds 1–9 session record]. Implementation sequencing follows decision 1 (correctness → freshness/boundary → performance/consolidation).
