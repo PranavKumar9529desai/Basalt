@@ -1,4 +1,13 @@
-import type { SendOutcome } from "@workspace/platform";
+/** Coded outcome shape the direct transport returns (ADR-0140 decision 9). */
+export interface GraphSnapshotOutcomeError {
+  readonly code: string;
+  readonly endpoint: string;
+  readonly message: string;
+}
+
+export type GraphSnapshotOutcome =
+  | { readonly ok: true; readonly value: Uint8Array }
+  | { readonly ok: false; readonly error: GraphSnapshotOutcomeError };
 
 /** Terminal failure of one snapshot load, after the retry budget is spent. */
 export type GraphSnapshotFailure =
@@ -6,7 +15,7 @@ export type GraphSnapshotFailure =
   | { kind: "thrown"; error: unknown };
 
 export interface GraphSnapshotLoaderDeps {
-  fetchSnapshot: (signal: AbortSignal) => Promise<SendOutcome<Uint8Array>>;
+  fetchSnapshot: (signal: AbortSignal) => Promise<GraphSnapshotOutcome>;
   commit: (snapshot: Uint8Array) => void;
   fail: (failure: GraphSnapshotFailure) => void;
   maxAttempts?: number;
@@ -76,7 +85,7 @@ export function createGraphSnapshotLoader(
 
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       if (!isCurrent()) return;
-      let outcome: SendOutcome<Uint8Array>;
+      let outcome: GraphSnapshotOutcome;
       try {
         outcome = await deps.fetchSnapshot(own.signal);
       } catch (error) {

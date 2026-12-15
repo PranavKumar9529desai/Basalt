@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, RefObject } from "react";
-import { expectSuccess, queries } from "@workspace/platform";
 import { basename, joinPath, normalizePath, useEventListener } from "@workspace/utils";
+import { sendDirectCommand } from "./directCommand";
 import { useViewServices, type ViewProps } from "@workspace/views";
 import { computeGridTemplateColumns } from "../lib/formatCell";
 import { notifyBasesBenchReady } from "../lib/benchHook";
@@ -188,12 +188,10 @@ export function useBasesController({ tab, sectionRef, source }: UseBasesControll
           joinPath(action.folderValue, basename(action.path)),
         );
         if (destination === normalizePath(action.path)) return;
-        void queries
-          .move_paths({
-            source_paths: [action.path],
-            destination_rel_path: action.folderValue || null,
-          })
-          .then(expectSuccess)
+        void sendDirectCommand("move_paths", {
+          source_paths: [action.path],
+          destination_rel_path: action.folderValue || null,
+        })
           .then(async () => {
             await services.refreshVaultTree?.();
             await refresh();

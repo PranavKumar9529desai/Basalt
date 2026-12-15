@@ -3,7 +3,7 @@ import type {
   KeyboardEvent as ReactKeyboardEvent,
   MouseEvent as ReactMouseEvent,
 } from "react";
-import { expectSuccess, queries, trashPaths } from "@workspace/platform";
+import { sendDirectCommand } from "./directCommand";
 import {
   basename,
   basenameWithoutMd,
@@ -217,7 +217,7 @@ export function useFolderEntrySelection({
   const executeDeletePaths = useCallback(
     async (paths: string[]) => {
       try {
-        await trashPaths(paths);
+        await sendDirectCommand("host_trash_paths", { paths });
         clear();
         await services.refreshVaultTree?.();
         await refresh();
@@ -330,14 +330,16 @@ export function useFolderEntrySelection({
         if (entry.path === currentTab.path) {
           await services.renameNote({ ...currentTab, path: entry.path }, next);
         } else {
-          await queries
-            .rename_note({ path: entry.path, new_name: next })
-            .then(expectSuccess);
+          await sendDirectCommand("rename_note", {
+            path: entry.path,
+            new_name: next,
+          });
         }
       } else {
-        await queries
-          .rename_path({ path: entry.path, new_name: next })
-          .then(expectSuccess);
+        await sendDirectCommand("rename_path", {
+          path: entry.path,
+          new_name: next,
+        });
       }
       await services.refreshVaultTree?.();
       await refresh();

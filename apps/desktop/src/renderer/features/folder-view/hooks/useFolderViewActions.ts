@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
-import { expectSuccess, queries, trashPaths } from "@workspace/platform";
 import { folderPathFromUri, folderUriFor, isFolderUri, leafModeForEvent, type LeafMode } from "@workspace/utils";
+import { sendDirectCommand } from "./directCommand";
 import { useViewServices, type ViewServices } from "@workspace/views";
 import { moveEntriesToFolder } from "../lib/folderMove";
 import type { FolderViewEntry } from "../types";
@@ -11,9 +11,10 @@ export async function createUntitledNoteInFolder(
   services: Pick<ViewServices, "refreshVaultTree" | "openNote">,
   refresh: () => Promise<void>,
 ) {
-  const created = await queries
-    .create_untitled_note({ parent: targetFolder || null })
-    .then(expectSuccess);
+  const created = await sendDirectCommand<{ path: string }>(
+    "create_untitled_note",
+    { parent: targetFolder || null },
+  );
   await services.refreshVaultTree?.();
   await refresh();
   void services.openNote(created.path, { mode: "current" });
@@ -78,9 +79,10 @@ export function useFolderViewActions(
 
   const createNoteInFolder = useCallback(
     async (targetFolder = parentFolder) => {
-      const created = await queries
-        .create_untitled_note({ parent: targetFolder || null })
-        .then(expectSuccess);
+      const created = await sendDirectCommand<{ path: string }>(
+        "create_untitled_note",
+        { parent: targetFolder || null },
+      );
       await services.refreshVaultTree?.();
       await refresh();
       void services.openNote(created.path, { mode: "current" });
@@ -92,7 +94,10 @@ export function useFolderViewActions(
   const createSubfolder = useCallback(
     async (name: string) => {
       const trimmed = name.trim() || "Untitled folder";
-      await queries.create_folder({ name: trimmed, parent: parentFolder || null }).then(expectSuccess);
+      await sendDirectCommand("create_folder", {
+        name: trimmed,
+        parent: parentFolder || null,
+      });
       await services.refreshVaultTree?.();
       await refresh();
     },
@@ -101,7 +106,7 @@ export function useFolderViewActions(
 
   const deleteEntry = useCallback(
     async (entryPath: string) => {
-      await trashPaths([entryPath]);
+      await sendDirectCommand("host_trash_paths", { paths: [entryPath] });
       await services.refreshVaultTree?.();
       await refresh();
     },
@@ -110,7 +115,7 @@ export function useFolderViewActions(
 
   const duplicateEntry = useCallback(
     async (entryPath: string) => {
-      await queries.duplicate_file({ path: entryPath }).then(expectSuccess);
+      await sendDirectCommand("duplicate_file", { path: entryPath });
       await services.refreshVaultTree?.();
       await refresh();
     },
