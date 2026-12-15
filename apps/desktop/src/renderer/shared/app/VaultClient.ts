@@ -1,12 +1,40 @@
-import type { Suggestion } from "@workspace/platform";
+import type {
+  CodedTransportError,
+  DirectTransport,
+  Suggestion,
+  TransportErrorCode,
+  TransportOutcome,
+} from "@workspace/platform";
 import { basename, isMarkdownPath } from "@workspace/utils";
 import type { EventBus } from "./EventBus";
-import type { CoreTransport, VaultTreeArgs } from "./transport";
 import type {
   IndexingProgressPayload,
   LinkTargetResult,
   VaultRevisionPayload,
 } from "./types";
+
+/** Thrown when a direct-port call returns a coded failure. */
+export class DirectCallError extends Error {
+  readonly code: TransportErrorCode;
+  readonly endpoint: string;
+
+  constructor(error: CodedTransportError) {
+    super(`${error.code} (${error.endpoint}): ${error.message}`);
+    this.name = "DirectCallError";
+    this.code = error.code;
+    this.endpoint = error.endpoint;
+  }
+}
+
+/** Unwrap a direct-transport outcome, throwing its coded error on failure. */
+export function expectDirectValue<T>(outcome: TransportOutcome<T>): T {
+  if (!outcome.ok) throw new DirectCallError(outcome.error);
+  return outcome.value;
+}
+
+/** Vault-tree sort orders, mirroring the generated `FileSortOrder` union. */
+export type VaultTreeSortOrder =
+  "name-asc" | "name-desc" | "mtime-desc" | "mtime-asc" | "ctime-desc" | "ctime-asc";
 
 /** Live indexing progress, as last reported on `vault:indexing-progress`. */
 export type VaultIndexingProgress = IndexingProgressPayload;
@@ -88,9 +116,11 @@ export class VaultClient {
   private readonly filePaths = new Set<string>();
   private readonly markdownPaths = new Set<string>();
   private readonly unsubscribe: Array<() => void> = [];
+  private readonly treeFlights = new Map<string, Promise<Uint8Array>>();
+  private revisionFlight: Promise<VaultRevisionPayload> | null = null;
 
   constructor(
-    private readonly transport: CoreTransport,
+    private readonly transport: DirectTransport,
     events?: Pick<EventBus, "on">,
   ) {
     if (!events) return;
@@ -192,6 +222,8 @@ export class VaultClient {
   dispose(): void {
     for (const off of this.unsubscribe.splice(0)) off();
     this.indexingListeners.clear();
+    this.treeFlights.clear();
+    this.revisionFlight = null;
   }
 
   /**
@@ -314,34 +346,61 @@ export class VaultClient {
     }
   }
 
-  /** Current vault generation + revision (the focus revalidation pull). */
-  getRevision(): Promise<VaultRevisionPayload> {
-    return this.transport.query("get_vault_revision");
+  /** One direct-port call, unwrapped to its value or coded error. */
+  private async call<T>(
+    command: string,
+    args?: Record<string, unknown>,
+  ): Promise<T> {
+    return expectDirectValue(await this.transport.send<T>(command, args));
   }
 
-  /** Raw generation-keyed tree bytes from the bulk endpoint. */
-  getTreeBytes(sortOrder?: VaultTreeArgs["sortOrder"]): Promise<Uint8Array> {
-    return this.transport.bulk(
-      "get_vault_tree",
-      sortOrder === undefined ? undefined : { sortOrder },
-    );
+  /** Current vault generation + revision; concurrent pulls share one flight. */
+  getRevision(): Promise<VaultRevisionPayload> {
+    if (this.revisionFlight) return this.revisionFlight;
+    const flight = this.call<VaultRevisionPayload>("get_vault_revision");
+    this.revisionFlight = flight;
+    const clear = (): void => {
+      if (this.revisionFlight === flight) this.revisionFlight = null;
+    };
+    flight.then(clear, clear);
+    return flight;
+  }
+
+  /** Raw tree bytes; concurrent pulls for one sort order share a flight. */
+  getTreeBytes(sortOrder?: VaultTreeSortOrder): Promise<Uint8Array> {
+    const key = sortOrder ?? "";
+    const existing = this.treeFlights.get(key);
+    if (existing) return existing;
+    const flight = (async (): Promise<Uint8Array> =>
+      expectDirectValue(
+        await this.transport.sendBinary(
+          "get_vault_tree",
+          sortOrder === undefined ? undefined : { sortOrder },
+        ),
+      ))();
+    this.treeFlights.set(key, flight);
+    const clear = (): void => {
+      if (this.treeFlights.get(key) === flight) this.treeFlights.delete(key);
+    };
+    flight.then(clear, clear);
+    return flight;
   }
 
   /** Alias for {@link getTreeBytes}: the tree is the note listing. */
-  getTree(sortOrder?: VaultTreeArgs["sortOrder"]): Promise<Uint8Array> {
+  getTree(sortOrder?: VaultTreeSortOrder): Promise<Uint8Array> {
     return this.getTreeBytes(sortOrder);
   }
 
-  listNotes(sortOrder?: VaultTreeArgs["sortOrder"]): Promise<Uint8Array> {
+  listNotes(sortOrder?: VaultTreeSortOrder): Promise<Uint8Array> {
     return this.getTreeBytes(sortOrder);
   }
 
   readFile(path: string): Promise<string> {
-    return this.transport.query("read_file", { path });
+    return this.call<string>("read_file", { path });
   }
 
   writeFile(path: string, content: string): Promise<string> {
-    return this.transport.query("save_note", { path, content });
+    return this.call<string>("save_note", { path, content });
   }
 
   writeNote(path: string, content: string): Promise<string> {
@@ -354,14 +413,14 @@ export class VaultClient {
 
   /** Rename a path, repointing links the way the core does for notes. */
   renameNote(path: string, newName: string): Promise<RenameNoteResult> {
-    return this.transport.query("rename_note", {
+    return this.call<RenameNoteResult>("rename_note", {
       path,
       new_name: newName,
     });
   }
 
   renamePath(path: string, newName: string): Promise<RenamePathResult> {
-    return this.transport.query("rename_path", {
+    return this.call<RenamePathResult>("rename_path", {
       path,
       new_name: newName,
     });
@@ -372,11 +431,11 @@ export class VaultClient {
   }
 
   /**
-   * Delete by moving to the OS trash. The host command owns the
-   * prepare/finalize plan, so no renderer-side plan can leak.
+   * Delete via OS trash (host command owns the plan). The direct transport
+   * routes host commands to its host adapter.
    */
   trashPaths(paths: string[]): Promise<{ success: boolean }> {
-    return this.transport.host("host_trash_paths", { paths });
+    return this.call<{ success: boolean }>("host_trash_paths", { paths });
   }
 
   deletePaths(paths: string[]): Promise<{ success: boolean }> {
@@ -388,7 +447,10 @@ export class VaultClient {
     name: string,
     parent: string | null = null,
   ): Promise<{ path: string; name: string }> {
-    return this.transport.query("create_note", { name, parent });
+    return this.call<{ path: string; name: string }>("create_note", {
+      name,
+      parent,
+    });
   }
 
   /** Create a folder from its display name and parent folder (`CreateEntryArgs`). */
@@ -396,18 +458,18 @@ export class VaultClient {
     name: string,
     parent: string | null = null,
   ): Promise<{ success: boolean }> {
-    return this.transport.query("create_folder", { name, parent });
+    return this.call<{ success: boolean }>("create_folder", {
+      name,
+      parent,
+    });
   }
 
-  /**
-   * Resolve a link spelling through the core `suggest` ranking. The
-   * renderer derives no link keys itself; Rust owns that spelling table.
-   */
+  /** Resolve a link spelling via core `suggest`; Rust owns the spelling table. */
   async findLinkTarget(
     name: string,
     _sourcePath?: string,
   ): Promise<LinkTargetResult | undefined> {
-    const rows: Suggestion[] = await this.transport.query("suggest", {
+    const rows = await this.call<Suggestion[]>("suggest", {
       query: name,
       mode: "link",
       limit: 5,
