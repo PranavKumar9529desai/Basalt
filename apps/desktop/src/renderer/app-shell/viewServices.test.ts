@@ -372,4 +372,30 @@ describe("viewServices - external-only file changes and bundle disposal", () => 
     events.emit("vault:external-changed", batchView("a.md"));
     expect(late).not.toHaveBeenCalled();
   });
+
+  it("fires onVaultChanged on any batch and onVaultLinksChanged only on typed sub-events", () => {
+    const { events, services } = makeExternalServices();
+    const seen: string[] = [];
+    const offAny = services.onVaultChanged?.(() => seen.push("any"));
+    const offLinks = services.onVaultLinksChanged?.(() => seen.push("links"));
+    if (!offAny || !offLinks) throw new Error("vault-change subscriptions missing");
+
+    // A plain accepted batch (no typed sub-event) reaches only the
+    // any-origin seam that Bases/folder rows ride.
+    events.emit("vault:changed", batchView("a.md"));
+    expect(seen).toEqual(["any"]);
+
+    events.emit("vault:links-changed", batchView("a.md"));
+    events.emit("vault:structure-changed", batchView("a.md"));
+    expect(seen).toEqual(["any", "links", "links"]);
+
+    events.emit("vault:reset", { epoch: 1, generation: null, reason: "test" });
+    expect(seen).toEqual(["any", "links", "links", "any", "links"]);
+
+    offAny();
+    offLinks();
+    events.emit("vault:changed", batchView("a.md"));
+    events.emit("vault:links-changed", batchView("a.md"));
+    expect(seen).toEqual(["any", "links", "links", "any", "links"]);
+  });
 });

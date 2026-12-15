@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SparsePagedWindow } from "@workspace/utils";
-import {
-  getViewServices,
-  useVaultRevision,
-  type ViewProps,
-} from "@workspace/views";
+import { getViewServices, type ViewProps } from "@workspace/views";
 import { markBasesStage } from "../lib/benchHook";
 import { runBaseWindow } from "../lib/commands";
 import type { BaseResult, BaseRow, BaseViewState } from "../types";
@@ -235,14 +231,24 @@ export function useBaseTable(tab: ViewProps["tab"], search: string) {
     void refresh();
   }, [refresh]);
 
-  const vaultRevision = useVaultRevision();
+  // Vault freshness via the typed ingress seam (ADR-0140 decision 7):
+  // any accepted batch can change query rows, so refresh debounced on
+  // `onVaultChanged` instead of the deleted global revision counter.
   const latestRefresh = useRef(refresh);
   latestRefresh.current = refresh;
   useEffect(() => {
-    if (vaultRevision === 0) return;
-    const timer = setTimeout(() => void latestRefresh.current(), 250);
-    return () => clearTimeout(timer);
-  }, [vaultRevision]);
+    const onVaultChanged = getViewServices()?.onVaultChanged;
+    if (!onVaultChanged) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const off = onVaultChanged(() => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => void latestRefresh.current(), 250);
+    });
+    return () => {
+      if (timer) clearTimeout(timer);
+      off();
+    };
+  }, []);
 
   useEffect(() => {
     return getViewServices()?.viewStates?.register(tab.id, {

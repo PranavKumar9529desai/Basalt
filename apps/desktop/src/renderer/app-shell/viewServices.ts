@@ -10,14 +10,13 @@ import {
 import { extensionOf, isInAppAsset } from "@workspace/ui";
 import {
   normalizePasteMediaFetch,
-  subscribeVaultRevision,
   type PastedImageData,
   type PickerServices,
   type ViewServices,
 } from "@workspace/views";
 import type { Workspace, WorkspaceLeaf } from "../features/workspace";
 import { leafPath, leafTitle } from "../shared/actions/workspaceLeaves";
-import type { App } from "../shared/app";
+import type { App, AppEventTopic } from "../shared/app";
 import {
   assetToPickerCandidate,
   fetchAssets,
@@ -172,6 +171,16 @@ export function createViewServices(
     return subscriptions.add(off);
   };
 
+  // Subscribe `cb` to any ingress topics, payload ignored; the combined
+  // unsubscribe rides the bundle DisposableStore above.
+  const onAnyTopic = (topics: readonly AppEventTopic[], cb: () => void) => {
+    if (!app.events) return () => {};
+    const offs = topics.map((topic) =>
+      app.events.on(topic as "vault:changed", () => cb()),
+    );
+    return trackSubscription(() => offs.forEach((off) => off()));
+  };
+
   const leafById = (tabId: string): WorkspaceLeaf | null =>
     workspace.getLeafById(tabId);
 
@@ -263,7 +272,22 @@ export function createViewServices(
       );
       return off ? trackSubscription(off) : () => {};
     },
-    onVaultLinksChanged: (cb) => subscribeVaultRevision(cb),
+    // Typed ingress sub-events (ADR-0140 decision 7): the graph snapshot
+    // is nodes+edges, so structure/link batches (any origin) plus
+    // reset/revalidation invalidate it; plain content batches cannot.
+    onVaultLinksChanged: (cb) =>
+      onAnyTopic(
+        ["vault:links-changed", "vault:structure-changed", "vault:reset", "vault:revalidated"],
+        cb,
+      ),
+    // Any-origin freshness: Bases rows and folder entries re-derive from
+    // arbitrary note content (properties, mtime, size), so they ride the
+    // raw accepted batch plus reset/revalidation/indexing-complete.
+    onVaultChanged: (cb) =>
+      onAnyTopic(
+        ["vault:changed", "vault:reset", "vault:revalidated", "vault:indexing-complete"],
+        cb,
+      ),
     onVaultTreeChanged: (cb) =>
       useVaultTreeStore.subscribe((state, prev) => {
         if (state.treeIndex !== prev.treeIndex) cb();

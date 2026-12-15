@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { folderPathFromUri, isFolderUri } from "@workspace/utils";
-import { useVaultRevision } from "@workspace/views";
+import { getViewServices } from "@workspace/views";
 import {
   FOLDER_WINDOW_SIZE,
   patchFolderView,
@@ -39,8 +39,8 @@ type FolderEntry = FolderViewResult["items"][number];
  * entry count stays bounded while scrolling a large folder. Rows are
  * derived by virtual index via `getEntryAt`; `result.items` is only the
  * bounded dense projection of resident entries for dense consumers.
- * Re-fetches on vault revision changes via the shared store subscription
- * (`useVaultRevision`), mirroring `useBaseTable`.
+ * Re-fetches on vault changes via the typed ingress seam
+ * (`onVaultChanged`), mirroring `useBaseTable`.
  */
 export function useFolderView(folderUri: string) {
   const folderPath = isFolderUri(folderUri)
@@ -420,14 +420,25 @@ export function useFolderView(folderUri: string) {
     void refresh();
   }, [itemsWindow, refresh]);
 
-  const vaultRevision = useVaultRevision();
+  // Vault freshness via the typed ingress seam (ADR-0140 decision 7):
+  // any accepted batch can change entries (add/remove/rename, mtime,
+  // size), so refresh debounced on `onVaultChanged` instead of the
+  // deleted global revision counter.
   const latestRefresh = useRef(refresh);
   latestRefresh.current = refresh;
   useEffect(() => {
-    if (vaultRevision === 0) return;
-    const timer = setTimeout(() => void latestRefresh.current(), 250);
-    return () => clearTimeout(timer);
-  }, [vaultRevision]);
+    const onVaultChanged = getViewServices()?.onVaultChanged;
+    if (!onVaultChanged) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const off = onVaultChanged(() => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => void latestRefresh.current(), 250);
+    });
+    return () => {
+      if (timer) clearTimeout(timer);
+      off();
+    };
+  }, []);
 
   return {
     folderPath,

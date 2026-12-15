@@ -1,7 +1,6 @@
 import { getPinnedCommands } from "@workspace/commands";
 import { keybindingService } from "@workspace/keybindings";
 import { DisposableStore } from "@workspace/utils";
-import { bumpVaultRevision } from "@workspace/views";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining frontmatter module only; the editor barrel would pull the full leaf graph into the boot runtime
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): instantiate the editor controller registry without pulling the full editor barrel into boot
 import {
@@ -316,13 +315,12 @@ export function createAppRuntime(
   });
 
   // Vault-change owners ride the hub ingress events (ADR-0139): the tree
-  // projection patches/resets/revalidates here, the graph revision bumps on
-  // every invalidation, and mtime/ctime sorts re-sort once indexing lands.
-  // Link/tag/asset views pull on the visible-view cycle instead.
-  const bumpGraphRevision = () => bumpVaultRevision();
-  const refreshTreeAndGraph = () => {
+  // projection patches/resets/revalidates here, and mtime/ctime sorts
+  // re-sort once indexing lands. Link/tag/asset views pull on the
+  // visible-view cycle instead; Bases/folder/graph surfaces subscribe to
+  // the typed ingress events through the view-services seam.
+  const refreshTree = () => {
     void refreshVaultTree();
-    bumpVaultRevision();
   };
   const resortTreeOnComplete = () => {
     const sortOrder = (app.settings.get("fileSortOrder") ??
@@ -354,7 +352,6 @@ export function createAppRuntime(
     app.events.on("vault:changed", (batch) =>
       useVaultTreeStore.getState().applyVaultChanges(batch),
     ),
-    app.events.on("vault:changed", bumpGraphRevision),
     app.events.on("vault:changed", pruneRecentsForBatch),
     app.events.on("vault:reset", () =>
       resetVaultScopedStores(() => app.plugins.reset()),
@@ -363,10 +360,9 @@ export function createAppRuntime(
       if (payload.generation === null || !options.vaultPath) {
         useVaultTreeStore.getState().reset();
       } else {
-        refreshTreeAndGraph();
+        refreshTree();
       }
     }),
-    app.events.on("vault:reset", bumpGraphRevision),
     app.events.on("vault:stage", (payload) => {
       if (
         payload.stage === "ready" &&
@@ -376,8 +372,8 @@ export function createAppRuntime(
         void refreshVaultTree();
       }
     }),
-    app.events.on("vault:revalidated", refreshTreeAndGraph),
-    app.events.on("vault:indexing-complete", refreshTreeAndGraph),
+    app.events.on("vault:revalidated", refreshTree),
+    app.events.on("vault:indexing-complete", refreshTree),
     app.events.on("vault:indexing-complete", resortTreeOnComplete),
     app.events.on("theme:bundle-updated", applyThemeBundlePayload),
   ]) {

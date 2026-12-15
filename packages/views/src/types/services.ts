@@ -96,6 +96,10 @@ export interface ViewServices {
   onFileChanged?: (handler: (batch: FileChangeBatch) => void) => () => void;
   /** Fires when the vault tree's link index is replaced. */
   onVaultLinksChanged?: (cb: () => void) => () => void;
+  /** Fires on any accepted vault change batch (any origin), vault reset, or
+   *  revalidation/indexing completion — for surfaces whose query re-derives
+   *  rows from arbitrary note content (Bases rows, folder entries). */
+  onVaultChanged?: (cb: () => void) => () => void;
   /** Fires when the vault tree's link index is replaced (create/rename/move
    *  settled). Link resolution is read fresh from the tree, so surfaces that
    *  baked a resolution into a decoration must re-derive it. */

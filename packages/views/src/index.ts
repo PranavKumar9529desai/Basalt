@@ -86,12 +86,6 @@ export {
 } from "./lib/preview-focus";
 
 export {
-  bumpVaultRevision,
-  subscribeVaultRevision,
-  useVaultRevision,
-} from "./lib/vaultRevision";
-
-export {
   DocumentPreview,
   type DocumentPreviewFocus,
   type DocumentPreviewMarkdownProps,
