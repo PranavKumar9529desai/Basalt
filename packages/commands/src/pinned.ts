@@ -7,17 +7,22 @@ export interface PinnedStorageAdapter {
 }
 
 export type PinChangeListener = () => void;
-const pinChangeEmitter = new Emitter<void>();
+// Lazy: the packaged chunk graph can evaluate this module before the
+// utils chunk that defines `Emitter` (TDZ on the class binding).
+let pinChangeEmitter: Emitter<void> | null = null;
+function emitter(): Emitter<void> {
+  return (pinChangeEmitter ??= new Emitter<void>());
+}
 
 function notifyListeners(): void {
-  pinChangeEmitter.fire();
+  emitter().fire();
 }
 
 let activeAdapter: PinnedStorageAdapter | null = null;
 let fallbackMemoryPinned: string[] = [];
 
 export function subscribePinnedCommands(listener: PinChangeListener): () => void {
-  const sub = pinChangeEmitter.event(listener);
+  const sub = emitter().event(listener);
   return () => {
     sub.dispose();
   };
