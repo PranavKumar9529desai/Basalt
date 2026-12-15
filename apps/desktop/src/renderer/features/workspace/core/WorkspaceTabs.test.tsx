@@ -571,7 +571,7 @@ describe("stacked spine layout", () => {
 });
 
 describe("drop overlay fake target", () => {
-  it("strips iframes from the clone and lands on the complement rect", () => {
+  it("shows a skeleton target without cloning the pane and lands on the complement rect", () => {
     const tabs = new WorkspaceTabs({ id: "pane-fake" });
     const leaf = makeLeaf("leaf-fake");
     tabs.insertChild(leaf);
