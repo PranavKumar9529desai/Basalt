@@ -33,7 +33,6 @@ export const JSDOM_TS_SUITES: string[] = [
   "src/renderer/features/tasks/lib/commands.test.ts",
   "src/renderer/features/tasks/lib/marker-grammar.test.ts",
   "src/renderer/features/vault/hooks/useFileRecovery.test.ts",
-  "src/renderer/features/vault/hooks/useIndexingProgress.test.ts",
   "src/renderer/features/vault/hooks/useVaultContextMenu.test.ts",
   "src/renderer/features/vault/hooks/useVaultController.test.ts",
   "src/renderer/features/vault/hooks/useVaultMutations.test.ts",

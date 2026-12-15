@@ -136,22 +136,21 @@ function CanvasFlow({ tab, paneId }: ViewProps) {
 
   return (
     <CanvasContext.Provider value={contextValue}>
-      <div
-        ref={scene.containerRef}
-        tabIndex={-1}
-        className="relative h-full w-full bg-[var(--sat-surface-0)] outline-hidden"
-        onContextMenu={handleContextMenu}
-        onDoubleClick={scene.creators.handleDoubleClick}
-      >
-        {/* Node shells stay mounted so their placeholders preserve geometry and handles. */}
+      <div className="flex h-full w-full flex-col bg-[var(--sat-surface-0)]">
         {scene.hasConflict && (
-          <div className="absolute inset-x-0 top-0 z-10">
-            <DocumentConflictBanner
-              onKeepMine={scene.resolveConflictKeepMine}
-              onReload={scene.resolveConflictReload}
-            />
-          </div>
+          <DocumentConflictBanner
+            onKeepMine={scene.resolveConflictKeepMine}
+            onReload={scene.resolveConflictReload}
+          />
         )}
+        {/* Node shells stay mounted so their placeholders preserve geometry and handles. */}
+        <div
+          ref={scene.containerRef}
+          tabIndex={-1}
+          className="relative min-h-0 w-full flex-1 outline-hidden"
+          onContextMenu={handleContextMenu}
+          onDoubleClick={scene.creators.handleDoubleClick}
+        >
         <ReactFlow
           nodes={scene.nodes}
           edges={routedEdges}
@@ -240,6 +239,7 @@ function CanvasFlow({ tab, paneId }: ViewProps) {
             onClose={() => setIsAssetPickerOpen(false)}
             onSelect={handleSelectAsset}
           />
+        </div>
         </div>
       </div>
     </CanvasContext.Provider>

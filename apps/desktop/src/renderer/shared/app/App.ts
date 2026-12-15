@@ -11,7 +11,7 @@ import type { ViewRegistry } from "./ViewRegistry";
 /**
  * The headless hub: one plain object owning events, transport, vault and
  * metadata clients, views, commands, settings and plugins. It is built by
- * `createApp({ transport })` and torn down deterministically by `dispose()`.
+ * `createApp({ directTransport })` and torn down deterministically by `dispose()`.
  * `workspace` and `keymap` are attachable slots (ADR-0139 §2.6): the
  * wiring layer fills them with the imperative Workspace tree and the
  * keymap service; `shared/app` holds no import of either layer.

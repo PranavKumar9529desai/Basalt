@@ -547,6 +547,32 @@ mod tests {
     use tempfile::NamedTempFile;
 
     #[test]
+    fn file_stamps_round_trip_and_replace_prunes() {
+        let tmp = NamedTempFile::new().unwrap();
+        let db = VaultDb::open_or_create(tmp.path()).unwrap();
+        let mut stamps = HashMap::new();
+        stamps.insert(
+            "a.md".to_string(),
+            crate::indexer::FileStamp { mtime_ns: 123, size: 45 },
+        );
+        stamps.insert(
+            "b.png".to_string(),
+            crate::indexer::FileStamp { mtime_ns: 999, size: 7 },
+        );
+        db.replace_stamps(&stamps).unwrap();
+        assert_eq!(db.get_all_stamps().unwrap(), stamps);
+
+        // Reopen (warm boot) and replace with a pruned set.
+        drop(db);
+        let db = VaultDb::open_or_create(tmp.path()).unwrap();
+        assert_eq!(db.get_all_stamps().unwrap(), stamps);
+        let mut next = HashMap::new();
+        next.insert("a.md".to_string(), crate::indexer::FileStamp { mtime_ns: 124, size: 46 });
+        db.replace_stamps(&next).unwrap();
+        assert_eq!(db.get_all_stamps().unwrap(), next);
+    }
+
+    #[test]
     fn old_version_cache_is_recreated() {
         let tmp = NamedTempFile::new().unwrap();
         let db = VaultDb::open_or_create(tmp.path()).unwrap();
