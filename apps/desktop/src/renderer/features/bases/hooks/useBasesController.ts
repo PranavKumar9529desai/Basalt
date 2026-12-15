@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { MouseEvent as ReactMouseEvent, RefObject } from "react";
-import { basename, joinPath, normalizePath, useEventListener } from "@workspace/utils";
+import {
+  basename,
+  joinPath,
+  normalizePath,
+  useDebouncedValue,
+  useEventListener,
+} from "@workspace/utils";
 import { sendDirectCommand } from "@workspace/platform";
 import { useViewServices, type ViewProps } from "@workspace/views";
 import { computeGridTemplateColumns } from "../lib/formatCell";
@@ -28,11 +34,7 @@ export interface UseBasesControllerOptions {
 export function useBasesController({ tab, sectionRef, source }: UseBasesControllerOptions) {
   const services = useViewServices();
   const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(search), 150);
-    return () => clearTimeout(timer);
-  }, [search]);
+  const debouncedSearch = useDebouncedValue(search, 150);
 
   const { result, error, loading, view, setView, refresh, ensureRange, sparseRows } =
     useBaseTable(tab, debouncedSearch);

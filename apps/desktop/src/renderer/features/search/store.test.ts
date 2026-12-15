@@ -40,6 +40,24 @@ vi.mock("@workspace/platform", async (importOriginal) => {
         limit: args.limit,
       }),
     queries: mockQueries(),
+    getDirectTransport: () => ({
+      send: async (endpoint: string, args?: Record<string, unknown>) => ({
+        ok: true,
+        value: await hostCall(endpoint, args),
+      }),
+      sendBinary: async (endpoint: string, args?: Record<string, unknown>) => ({
+        ok: true,
+        value: await hostCall(endpoint, args),
+      }),
+      sendBytes: async (endpoint: string, args?: Record<string, unknown>) => ({
+        ok: true,
+        value: await hostCall(endpoint, args),
+      }),
+      attachPort: () => undefined,
+      shutdown: () => undefined,
+      pendingCount: 0,
+      droppedFrames: 0,
+    }),
   };
 });
 

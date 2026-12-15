@@ -3,7 +3,7 @@ import { expectSuccess, queries } from "@workspace/platform";
 import { useSetting } from "../../features/settings";
 import type { DayActivity } from "../../features/calendar";
 import { getAppRuntime } from "../actions/appRuntimeRef";
-import { createDebouncer } from "./useDebouncedQuery";
+import { createDebouncer } from "@workspace/utils";
 import { openPeriodicNoteAt } from "./usePeriodicNotes";
 /**
  * Calendar orchestration (cross-feature seam — lives in shared/, ADR-011):

@@ -19,7 +19,7 @@ import {
   type SetStateAction,
 } from "react";
 import { getAppRuntime } from "../actions/appRuntimeRef";
-import { createSeqGuard, type SeqGuard } from "./useDebouncedQuery";
+import { createSeqGuard, type SeqGuard } from "@workspace/utils";
 import { useActiveNote } from "./useActiveNote";
 import { useLeafVisible } from "./useLeafVisible";
 import {

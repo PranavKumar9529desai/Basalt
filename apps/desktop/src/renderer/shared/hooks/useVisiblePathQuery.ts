@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { createSeqGuard, type SeqGuard } from "./useDebouncedQuery";
+import { createSeqGuard, type SeqGuard } from "@workspace/utils";
 import type {
   IndexingCompletePayload,
   VaultChangeBatchView,

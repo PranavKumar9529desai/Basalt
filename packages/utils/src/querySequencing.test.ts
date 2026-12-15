@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createDebouncer, createSeqGuard } from "./useDebouncedQuery";
+import { createDebouncer, createSeqGuard } from "./scheduler";
 
 describe("createSeqGuard", () => {
   it("only the newest ticket is current", () => {

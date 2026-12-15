@@ -90,7 +90,15 @@ export {
   type ListNavigationKeyEvent,
 } from "./useListKeyboardNav";
 
-export { RunOnceScheduler, type TimeoutHandle } from "./scheduler";
+export {
+  createDebouncer,
+  createSeqGuard,
+  RunOnceScheduler,
+  useDebouncedValue,
+  type Debouncer,
+  type SeqGuard,
+  type TimeoutHandle,
+} from "./scheduler";
 
 export { SingleFlight } from "./singleFlight";
 

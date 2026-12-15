@@ -1,7 +1,7 @@
 import { create } from "zustand";
 
+import { createSeqGuard } from "@workspace/utils";
 import {
-  createSeqGuard,
   openFileForPreview,
   searchContent,
   searchFiles,

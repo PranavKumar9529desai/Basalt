@@ -9,35 +9,6 @@ import { isMarkdownPath } from "@workspace/utils";
 
 import type { FileResult, SearchContentResult, SearchOptions } from "../types";
 
-/** Per-slice sequence guard for stale async responses. */
-export interface SeqGuard {
-  /** Allocate the next sequence; pair with `isCurrent`. */
-  next: () => number;
-  /** True when `seq` is the newest allocation. */
-  isCurrent: (seq: number) => boolean;
-}
-
-/**
- * The search modal runs three independent async channels (search, switcher,
- * preview) that must each drop out-of-order responses — a slower earlier
- * query returning after a newer one would overwrite fresher results (the
- * classic search-as-you-type flicker). Each channel gets its own guard.
- */
-export function createSeqGuard(): SeqGuard {
-  let latest = 0;
-  return {
-    next: () => ++latest,
-    isCurrent: (seq) => seq === latest,
-  };
-}
-
-/*
- * The module-level singletons below are gone: each channel now owns its guard
- * inside `createResultChannel` (search/store.ts), so nothing outside this file
- * allocated sequence numbers. `createSeqGuard` stays exported as the one
- * factory the store and the preview path construct their guards from.
- */
-
 /**
  * Offer the "Create new note" row unless a Markdown note already matches the
  * query. A same-stem `.base`/`.pdf` does not suppress creation: the note being

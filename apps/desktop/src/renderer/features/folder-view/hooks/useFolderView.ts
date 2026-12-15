@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { folderPathFromUri, isFolderUri } from "@workspace/utils";
+import {
+  folderPathFromUri,
+  isFolderUri,
+  useDebouncedValue,
+} from "@workspace/utils";
 import { getViewServices } from "@workspace/views";
 import {
   FOLDER_WINDOW_SIZE,
@@ -47,11 +51,7 @@ export function useFolderView(folderUri: string) {
     ? folderPathFromUri(folderUri)
     : folderUri;
   const [searchInput, setSearchInput] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(searchInput.trim()), 150);
-    return () => clearTimeout(timer);
-  }, [searchInput]);
+  const debouncedSearch = useDebouncedValue(searchInput.trim(), 150);
 
   const [result, setResult] = useState<FolderViewResult | null>(null);
   const [error, setError] = useState<string | null>(null);
