@@ -15,7 +15,7 @@
  * unknown command, unavailable port) use the local codes below. Pending
  * requests settle on `shutdown()` or when the port closes.
  */
-import { snapshotGeneration } from "./generation";
+import { advanceGeneration, snapshotGeneration } from "./generation";
 import type { ErrorCode } from "./generated/types/ErrorCode";
 import {
   bulkEndpoints,
@@ -141,6 +141,10 @@ export function createDirectTransport(
   let dropped = 0;
   let nextRequestId = 1;
   const pending = new Map<number, PendingRequest>();
+  const hostPending = new Set<{
+    readonly endpoint: string;
+    finish(outcome: TransportOutcome<never>): void;
+  }>();
 
   const transport: DirectTransport = {
     send: (command, args, options) =>
@@ -152,7 +156,7 @@ export function createDirectTransport(
     attachPort: (next) => attach(next),
     shutdown: () => shutdownAll("transport shut down"),
     get pendingCount() {
-      return pending.size;
+      return pending.size + hostPending.size;
     },
     get droppedFrames() {
       return dropped;
@@ -183,6 +187,9 @@ export function createDirectTransport(
     for (const [id, entry] of pending) {
       settle(id, failure("shutdown", entry.endpoint, message));
     }
+    for (const entry of hostPending) {
+      entry.finish(failure("shutdown", entry.endpoint, message));
+    }
   }
 
   function onPortMessage(event: { data: unknown }): void {
@@ -196,13 +203,14 @@ export function createDirectTransport(
     }
     const entry = pending.get(frame.requestId);
     if (!entry) return;
-    if (frame.generation !== entry.generation) {
+    const currentGeneration = snapshotGeneration();
+    if (frame.generation !== currentGeneration) {
       settle(
         frame.requestId,
         failure(
           "stale_generation",
           entry.endpoint,
-          `stale generation: expected ${entry.generation}, received ${frame.generation}`,
+          `stale generation: expected ${currentGeneration}, received ${frame.generation}`,
         ),
       );
       return;
@@ -234,7 +242,15 @@ export function createDirectTransport(
   }
 
   function attach(next: DirectPortLike): void {
-    if (port && port !== next) port.onmessage = null;
+    if (port && port !== next) {
+      const previous = port;
+      previous.onmessage = null;
+      previous.onclose = null;
+      for (const [id, entry] of pending) {
+        settle(id, failure("core_restarted", entry.endpoint, "core restarted"));
+      }
+      advanceGeneration();
+    }
     port = next;
     port.onmessage = onPortMessage;
     port.onclose = () => {
@@ -257,16 +273,24 @@ export function createDirectTransport(
     const timeoutMs = options?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     return new Promise<TransportOutcome<T>>((resolve) => {
       let finished = false;
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      const entry = {
+        endpoint,
+        finish: (outcome: TransportOutcome<never>): void => {
+          finish(outcome as TransportOutcome<T>);
+        },
+      };
       const finish = (outcome: TransportOutcome<T>): void => {
         if (finished) return;
         finished = true;
+        hostPending.delete(entry);
         if (timer !== null) clearTimeout(timer);
         options?.signal?.removeEventListener("abort", onAbort);
         resolve(outcome);
       };
       const onAbort = (): void =>
         finish(failure("aborted", endpoint, "request aborted"));
-      const timer =
+      timer =
         timeoutMs > 0
           ? setTimeout(
               () =>
@@ -276,14 +300,6 @@ export function createDirectTransport(
               timeoutMs,
             )
           : null;
-      if (options?.signal) {
-        if (options.signal.aborted) {
-          if (timer !== null) clearTimeout(timer);
-          resolve(failure("aborted", endpoint, "request aborted"));
-          return;
-        }
-        options.signal.addEventListener("abort", onAbort, { once: true });
-      }
       work.then(
         (value) => finish({ ok: true, value: value as T }),
         (cause) =>
@@ -295,6 +311,14 @@ export function createDirectTransport(
             ),
           ),
       );
+      if (options?.signal?.aborted) {
+        finish(failure("aborted", endpoint, "request aborted"));
+        return;
+      }
+      hostPending.add(entry);
+      if (options?.signal) {
+        options.signal.addEventListener("abort", onAbort, { once: true });
+      }
     });
   }
 

@@ -25,6 +25,7 @@ pub async fn route_invoke(cmd: &str, payload: Value) -> napi::Result<Value> {
 pub async fn route_invoke_coded(cmd: &str, payload: Value) -> Value {
     use crate::ipc::contract::{err_envelope, ok_envelope, CodedError, ErrorCode};
     if let Some(spec) = crate::ipc::manifest::find_coded(cmd) {
+        crate::ipc_stats::record_call(&payload, false);
         let st = crate::get_state();
         let outcome = std::panic::AssertUnwindSafe((spec.handler)(st, payload))
             .catch_unwind()
@@ -47,6 +48,7 @@ pub async fn route_invoke_coded(cmd: &str, payload: Value) -> Value {
 /// Coded byte-input route: JSON args plus one raw blob, envelope out.
 pub async fn route_invoke_bytes_coded(cmd: &str, payload: Value, bytes: Vec<u8>) -> Value {
     use crate::ipc::contract::{err_envelope, CodedError, ErrorCode};
+    crate::ipc_stats::record_call(&payload, false);
     let Some(spec) = crate::ipc::manifest::find_bytes(cmd) else {
         return err_envelope(&CodedError {
             code: ErrorCode::UnknownCommand,

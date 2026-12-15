@@ -9,7 +9,9 @@ import {
   type DirectPortLike,
   type HostAdapterLike,
 } from "./directTransport";
+import { advanceGeneration, snapshotGeneration } from "./generation";
 import {
+  answerCorePortFrame,
   answerDirectRequest,
   decodeDirectFrame,
   encodeDirectError,
@@ -19,6 +21,12 @@ import {
   DirectFrameKind,
   type DirectCoreSurface,
 } from "./wire/directFrame";
+import {
+  FrameKind as LegacyFrameKind,
+  decodeFrame,
+  encodeCommandRequest,
+  type CoreBulkSurface,
+} from "./wire/frame";
 
 const METADATA_BUNDLE = {
   path: "b.md",
@@ -249,6 +257,27 @@ describe("direct transport routing", () => {
       expect(outcome.value).toMatchObject({ byteLength: bytes.byteLength });
     }
   });
+
+  it("routes an empty attachment through the byte route", async () => {
+    const surface = new FakeSurface();
+    const transport = createDirectTransport({ port: new LoopbackPort(surface) });
+
+    const outcome = await transport.sendBytes(
+      "save_attachment_bytes",
+      { name: "empty.bin" },
+      new Uint8Array(0),
+    );
+
+    expect(outcome.ok).toBe(true);
+    expect(surface.receivedBytes).toEqual(new Uint8Array(0));
+    expect(surface.coded).toEqual([]);
+    if (outcome.ok) {
+      expect(outcome.value).toMatchObject({
+        command: "save_attachment_bytes",
+        byteLength: 0,
+      });
+    }
+  });
 });
 
 describe("direct transport deadlines and shutdown", () => {
@@ -294,6 +323,73 @@ describe("direct transport deadlines and shutdown", () => {
     await expect(transport.send("boot", {})).resolves.toMatchObject({
       ok: false,
       error: { code: "shutdown" },
+    });
+  });
+
+  it("settles an in-flight host request on shutdown", async () => {
+    let releaseHost: ((value: unknown) => void) | null = null;
+    const host: HostAdapterLike = {
+      request: () =>
+        new Promise<unknown>((resolve) => {
+          releaseHost = resolve;
+        }),
+    };
+    const transport = createDirectTransport({ host });
+    const hostCommand = hostCommandEndpoints[0];
+    expect(hostCommand).toBeTruthy();
+
+    const pending = transport.send(hostCommand as string, {}, { timeoutMs: 0 });
+    expect(transport.pendingCount).toBe(1);
+    transport.shutdown();
+    await expect(pending).resolves.toMatchObject({
+      ok: false,
+      error: { code: "shutdown", endpoint: hostCommand },
+    });
+    expect(transport.pendingCount).toBe(0);
+
+    releaseHost?.({ late: true });
+    await expect(pending).resolves.toMatchObject({
+      ok: false,
+      error: { code: "shutdown" },
+    });
+  });
+
+  it("rejects prior pending work with core_restarted when the port is replaced", async () => {
+    const first = new ManualPort();
+    const transport = createDirectTransport({ port: first });
+    const generationAtDispatch = snapshotGeneration();
+
+    const pending = transport.send("boot", {}, { timeoutMs: 0 });
+    const replacement = new ManualPort();
+    transport.attachPort(replacement);
+
+    await expect(pending).resolves.toMatchObject({
+      ok: false,
+      error: { code: "core_restarted", endpoint: "boot" },
+    });
+    expect(snapshotGeneration()).toBe(generationAtDispatch + 1);
+    expect(first.onmessage).toBeNull();
+    expect(transport.pendingCount).toBe(0);
+
+    const next = transport.send("boot", {}, { timeoutMs: 0 });
+    replacement.replyLast({ booted: true });
+    await expect(next).resolves.toEqual({ ok: true, value: { booted: true } });
+  });
+
+  it("rejects a reply echoing a superseded generation", async () => {
+    const port = new ManualPort();
+    const transport = createDirectTransport({ port });
+
+    const pending = transport.send("boot", {}, { timeoutMs: 0 });
+    const frame = decodeDirectFrame(port.sent[0]);
+    advanceGeneration();
+    port.onmessage?.({
+      data: encodeDirectResponse(frame.requestId, frame.generation, {}),
+    });
+
+    await expect(pending).resolves.toMatchObject({
+      ok: false,
+      error: { code: "stale_generation", endpoint: "boot" },
     });
   });
 
@@ -386,6 +482,58 @@ describe("direct frame answering", () => {
       code: "conflict",
       message: "note changed on disk",
     });
+  });
+
+  it("replies with a coded direct error to garbage reaching the core port", async () => {
+    const surface = new FakeSurface();
+    const legacy: CoreBulkSurface = {
+      cachedBinary: () => null,
+      invokeBinary: async () => new Uint8Array([7]),
+    };
+
+    const short = await answerCorePortFrame(new Uint8Array([1, 2, 3]), surface, legacy);
+    expect(short).not.toBeNull();
+    const shortDecoded = decodeDirectFrame(short?.frame as Uint8Array);
+    expect(shortDecoded.kind).toBe(DirectFrameKind.Error);
+    expect(shortDecoded.json).toMatchObject({ code: "invalid_frame" });
+
+    const wrongVersion = encodeDirectRequest(17, "boot", {}, 3);
+    wrongVersion[4] = 99;
+    const versioned = await answerCorePortFrame(wrongVersion, surface, legacy);
+    const versionedDecoded = decodeDirectFrame(versioned?.frame as Uint8Array);
+    expect(versionedDecoded.kind).toBe(DirectFrameKind.Error);
+    expect(versionedDecoded.requestId).toBe(17);
+    expect(versionedDecoded.json).toMatchObject({ code: "invalid_frame" });
+
+    const wrongMagic = encodeDirectRequest(18, "boot", {}, 3);
+    wrongMagic[0] = 0;
+    const magic = await answerCorePortFrame(wrongMagic, surface, legacy);
+    const magicDecoded = decodeDirectFrame(magic?.frame as Uint8Array);
+    expect(magicDecoded.kind).toBe(DirectFrameKind.Error);
+    expect(magicDecoded.json).toMatchObject({ code: "invalid_frame" });
+    expect(surface.coded).toEqual([]);
+  });
+
+  it("keeps genuine legacy frames on the legacy path through the core port", async () => {
+    const surface = new FakeSurface();
+    const legacy: CoreBulkSurface = {
+      cachedBinary: () => null,
+      invokeBinary: async () => new Uint8Array([5, 6]),
+    };
+
+    const answered = await answerCorePortFrame(
+      encodeCommandRequest(23, "get_graph", 4),
+      surface,
+      legacy,
+    );
+
+    expect(answered?.command).toBe("get_graph");
+    const decoded = decodeFrame(answered?.frame as Uint8Array);
+    expect(decoded.kind).toBe(LegacyFrameKind.Response);
+    expect(decoded.requestId).toBe(23);
+    expect(decoded.generation).toBe(4);
+    expect([...decoded.payload]).toEqual([5, 6]);
+    expect(surface.coded).toEqual([]);
   });
 
   it("never leaves a renderer undecodable frame unmatched after shutdown", async () => {

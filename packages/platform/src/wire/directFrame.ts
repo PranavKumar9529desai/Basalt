@@ -12,7 +12,14 @@
  * No DOM or Electron imports: the core process bundles this module too.
  */
 
-import { resolveCoreBinary, type CoreBulkSurface } from "./frame";
+import {
+  FrameKind,
+  answerRequest,
+  decodeFrame,
+  encodeError,
+  resolveCoreBinary,
+  type CoreBulkSurface,
+} from "./frame";
 
 export const DIRECT_FRAME_MAGIC = 0x54534142; // "BAST", same as v3
 export const DIRECT_FRAME_VERSION = 4;
@@ -91,7 +98,7 @@ export function encodeDirectFrame(
   json: Uint8Array,
   binary?: Uint8Array,
 ): Uint8Array {
-  const flags = binary && binary.byteLength > 0 ? DIRECT_FRAME_HAS_BINARY : 0;
+  const flags = binary ? DIRECT_FRAME_HAS_BINARY : 0;
   const frame = new Uint8Array(
     DIRECT_FRAME_HEADER_BYTES + json.byteLength + (binary?.byteLength ?? 0),
   );
@@ -306,5 +313,52 @@ export async function answerDirectRequest(
       "internal",
       error instanceof Error ? error.message : String(error),
     );
+  }
+}
+
+/** One answered core-port frame, with legacy cache metadata when present. */
+export interface AnsweredCorePortFrame {
+  readonly frame: Uint8Array;
+  readonly command?: string;
+  readonly cacheHit?: boolean;
+}
+
+/**
+ * Core-port dispatch shared by the legacy v3 and direct v4 surfaces.
+ *
+ * A v4 frame goes to `answerDirectRequest`. A decodable v3 frame keeps the
+ * legacy path. Input matching neither surface gets the coded direct error
+ * reply from `answerDirectRequest`, so garbage on this port gets a reply
+ * rather than a silent drop. A decodable v3 frame with a non-request kind
+ * yields `null` (no reply), matching the legacy handler.
+ */
+export async function answerCorePortFrame(
+  input: unknown,
+  direct: DirectCoreSurface,
+  legacy: CoreBulkSurface,
+  options: AnswerDirectOptions = {},
+): Promise<AnsweredCorePortFrame | null> {
+  const bytes = input as ArrayBuffer | ArrayBufferView;
+  if (isDirectFrame(input)) {
+    return { frame: await answerDirectRequest(bytes, direct, options) };
+  }
+  let frame;
+  try {
+    frame = decodeFrame(bytes);
+  } catch {
+    return { frame: await answerDirectRequest(bytes, direct, options) };
+  }
+  if (frame.kind !== FrameKind.Request) return null;
+  try {
+    const answer = await answerRequest(frame, legacy);
+    return {
+      frame: answer.frame,
+      command: answer.command,
+      cacheHit: answer.cacheHit,
+    };
+  } catch (error) {
+    return {
+      frame: encodeError(frame.requestId, String(error), frame.generation),
+    };
   }
 }

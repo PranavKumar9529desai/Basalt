@@ -11,17 +11,11 @@
  * - the transferred `MessagePort` — renderer ↔ core bulk frames, no main hop.
  */
 import {
-  FrameKind,
   FRAME_HEADER_BYTES,
-  answerRequest,
-  decodeFrame,
-  encodeError,
   type CoreBulkSurface,
-  type Frame,
 } from "@workspace/platform/wire";
 import {
-  answerDirectRequest,
-  isDirectFrame,
+  answerCorePortFrame,
   type DirectCoreSurface,
 } from "@workspace/platform/direct-wire";
 import { loadAddon } from "./addon";
@@ -80,41 +74,19 @@ function reply(message: Record<string, unknown>): void {
 // its deserializer rejects transferred buffers, so listing one would throw and
 // drop the response. The platform's single copy is the floor here.
 async function serveFrame(port: CorePort, data: unknown): Promise<void> {
-  // v4 direct-transport frames dispatch beside the legacy v3 bulk frames;
-  // answerDirectRequest replies to undecodable frames too.
-  if (isDirectFrame(data)) {
-    port.postMessage(
-      await answerDirectRequest(
-        data as ArrayBuffer | ArrayBufferView,
-        directSurface,
-        { binaryCommands: DIRECT_BINARY_COMMANDS },
-      ),
-    );
-    return;
-  }
-  let frame: Frame;
-  try {
-    frame = decodeFrame(data as ArrayBuffer | ArrayBufferView);
-  } catch (error) {
-    console.error("[Core] undecodable port frame:", error);
-    return;
-  }
-  if (frame.kind !== FrameKind.Request) return;
-
-  try {
-    const answer = await answerRequest(frame, coreSurface);
-    if (process.env.BASALT_DEBUG_IPC) {
-      const bytes = answer.frame.length - FRAME_HEADER_BYTES;
-      console.log(
-        `[Core] port ${answer.command} ${bytes}B ${answer.cacheHit ? "hit" : "miss"}`,
-      );
-    }
-    port.postMessage(answer.frame);
-  } catch (error) {
-    port.postMessage(
-      encodeError(frame.requestId, String(error), frame.generation),
+  // Dispatch lives in answerCorePortFrame: v4 direct frames, decodable v3
+  // legacy frames, and a coded direct error reply for anything else.
+  const answered = await answerCorePortFrame(data, directSurface, coreSurface, {
+    binaryCommands: DIRECT_BINARY_COMMANDS,
+  });
+  if (!answered) return;
+  if (process.env.BASALT_DEBUG_IPC && answered.command) {
+    const bytes = answered.frame.length - FRAME_HEADER_BYTES;
+    console.log(
+      `[Core] port ${answered.command} ${bytes}B ${answered.cacheHit ? "hit" : "miss"}`,
     );
   }
+  port.postMessage(answered.frame);
 }
 
 parentPort.on("message", (event) => {

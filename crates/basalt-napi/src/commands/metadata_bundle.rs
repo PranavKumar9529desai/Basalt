@@ -62,6 +62,28 @@ pub struct MetadataBundleResult {
     pub backlinks: Vec<basalt_vault::BacklinkContext>,
 }
 
+/// Level for a setext underline line, mirroring the editor outline scan:
+/// at most 3 spaces of indent, then only `=` or only `-`, with trailing
+/// whitespace ignored. A line holding exactly `==` is the highlight
+/// delimiter, not an underline.
+fn setext_underline_level(line: &str) -> Option<u32> {
+    let trimmed_start = line.trim_start();
+    if line.len() - trimmed_start.len() > 3 {
+        return None;
+    }
+    let core = trimmed_start.trim_end();
+    if core.is_empty() || core == "==" {
+        return None;
+    }
+    if core.chars().all(|c| c == '=') {
+        Some(1)
+    } else if core.chars().all(|c| c == '-') {
+        Some(2)
+    } else {
+        None
+    }
+}
+
 /// Scan note text for headings and `^block` ids in one pass.
 ///
 /// Frontmatter lines and fenced code blocks never yield headings; ATX
@@ -107,16 +129,10 @@ pub fn scan_outline(content: &str) -> (Vec<NoteHeading>, Vec<String>) {
                 });
             } else if !trimmed.trim().is_empty()
                 && lines.get(index + 1).is_some_and(|next| {
-                    let next = next.trim();
-                    (next.starts_with('=') || next.starts_with('-'))
-                        && next.chars().all(|c| c == '=' || c == '-')
+                    setext_underline_level(next).is_some()
                 })
             {
-                let level = if lines[index + 1].trim().starts_with('=') {
-                    1
-                } else {
-                    2
-                };
+                let level = setext_underline_level(lines[index + 1]).unwrap_or(2);
                 headings.push(NoteHeading {
                     text: trimmed.trim().to_string(),
                     level,
@@ -143,12 +159,17 @@ fn trailing_block_ref(line: &str) -> Option<String> {
     valid.then(|| id.to_string())
 }
 
+fn vault_relative_path(state: &AppState, args_path: &str) -> AppResult<String> {
+    let abs = resolve_md_path(args_path, state)?;
+    let vault_root = canonical_vault_path(state)?;
+    Ok(relative_vault_path(&abs, &vault_root)
+        .unwrap_or_else(|_| args_path.replace('\\', "/")))
+}
+
 fn frontmatter_value(state: &AppState, args_path: &str) -> AppResult<Option<JsonValue>> {
     let session = state.session()?;
     let abs = resolve_md_path(args_path, state)?;
-    let vault_root = canonical_vault_path(state)?;
-    let rel =
-        relative_vault_path(&abs, &vault_root).unwrap_or_else(|_| args_path.replace('\\', "/"));
+    let rel = vault_relative_path(state, args_path)?;
     let vault = session.vault.read();
     let abs_key = abs.to_string_lossy().into_owned();
     let meta = vault
@@ -193,10 +214,11 @@ pub fn get_metadata_bundle(
         headings: headings.iter().map(|h| h.text.clone()).collect(),
         blocks,
     };
+    let bundle_path = vault_relative_path(state, &args.path)?;
     let frontmatter = frontmatter_value(state, &args.path)?;
     let backlinks = super::notes::get_backlinks(args.path.clone(), state)?;
     Ok(MetadataBundleResult {
-        path: args.path,
+        path: bundle_path,
         rev,
         generation,
         revision,
@@ -242,6 +264,24 @@ mod tests {
     }
 
     #[test]
+    fn scan_does_not_treat_highlight_only_underline_as_setext() {
+        let content = ["==word==", "==", "", "Real", "===="].join("\n");
+        let (headings, _blocks) = scan_outline(&content);
+        let texts: Vec<&str> = headings.iter().map(|h| h.text.as_str()).collect();
+        assert_eq!(texts, ["Real"], "{headings:?}");
+        assert_eq!(headings[0].level, 1);
+    }
+
+    #[test]
+    fn scan_requires_at_most_three_spaces_before_a_setext_underline() {
+        let content = "Four\n    ---\n\nThree\n   ---\n\nEq\n    ===\n";
+        let (headings, _blocks) = scan_outline(content);
+        let texts: Vec<&str> = headings.iter().map(|h| h.text.as_str()).collect();
+        assert_eq!(texts, ["Three"], "{headings:?}");
+        assert_eq!(headings[0].level, 2);
+    }
+
+    #[test]
     fn bundle_returns_outline_headings_frontmatter_and_backlinks() {
         let dir = std::env::temp_dir().join(format!(
             "basalt-bundle-test-{}",
@@ -282,5 +322,15 @@ mod tests {
         assert_eq!(frontmatter.0["title"]["value"], serde_json::json!("Bee"));
         assert_eq!(bundle.backlinks.len(), 1, "{:?}", bundle.backlinks);
         assert_eq!(bundle.backlinks[0].path, "a.md");
+        assert_eq!(bundle.path, "b.md");
+
+        let abs_bundle = get_metadata_bundle(
+            &state,
+            MetadataBundleArgs {
+                path: dir.join("b.md").to_string_lossy().into_owned(),
+            },
+        )
+        .expect("metadata bundle for an absolute path");
+        assert_eq!(abs_bundle.path, "b.md");
     }
 }
