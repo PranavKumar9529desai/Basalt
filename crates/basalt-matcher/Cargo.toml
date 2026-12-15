@@ -1,9 +1,0 @@
-[package]
-name = "basalt-matcher"
-version = "0.1.0"
-edition = "2021"
-
-[dependencies]
-basalt-types = { path = "../basalt-types" }
-regex = "1"
-rust-stemmers = "1.2"

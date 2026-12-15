@@ -243,15 +243,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "basalt-matcher"
-version = "0.1.0"
-dependencies = [
- "basalt-types",
- "regex",
- "rust-stemmers",
-]
-
-[[package]]
 name = "basalt-media"
 version = "0.1.0"
 dependencies = [
@@ -377,8 +368,8 @@ dependencies = [
  "basalt-doc-text",
  "basalt-drawing",
  "basalt-kanban",
- "basalt-matcher",
  "basalt-parser",
+ "basalt-task",
  "basalt-types",
  "basalt-vault",
  "criterion",

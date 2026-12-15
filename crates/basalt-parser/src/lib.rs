@@ -14,3 +14,4 @@ pub use link_rewrite::{
 pub use markdown_links::{markdown_note_target, scan_markdown_link, MarkdownLinkSpec};
 pub use metadata::{extract_metadata, extract_metadata_with_frontmatter};
 pub use query::{parse_query, ParseError};
+pub use task_scan::{recognize_task_line, TaskCheckbox};

@@ -3,13 +3,14 @@
 //! One parser, shared by every authoring path (toggle, create, edit,
 //! read-back). Unifies the old loose `parse_checkbox_line` (which matched
 //! `foo [x] bar`) and the old `parse_task_line_parts` into a single
-//! definition that mirrors `basalt-parser::task_scan::is_task_checkbox`:
-//! the list marker must start the line (indentation and `>` quote prefixes
-//! allowed).
+//! definition. Checkbox recognition itself is delegated to the canonical
+//! recognizer in `basalt-parser` (`recognize_task_line`, ADR-0140 decision
+//! 38) — the same core the fused metadata scanner and search's scoped
+//! `task:` extraction use — so a line is a task everywhere or nowhere.
 
-use basalt_types::{task::is_valid_task_marker, TaskStatus};
+use basalt_types::TaskStatus;
 
-use crate::signifiers::{parse_signifiers, status_from_symbol, Signifiers};
+use crate::signifiers::{parse_signifiers, Signifiers};
 
 /// A parsed task checkbox line (strict authoring shape).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,44 +26,13 @@ pub struct TaskLineRef<'a> {
 /// Strictly parse a checkbox task line: optional indent + `- [` / `* [` /
 /// `N. [` marker, a single status character, then content. Inline
 /// `foo - [x] bar` is NOT a task; `[x]` without a marker is not a task.
-/// The indent may contain whitespace and `>` quote prefixes (same
-/// permission as `basalt-parser::task_scan::is_task_checkbox`).
+/// Recognition is the canonical `basalt-parser` core (indent may contain
+/// whitespace and `>` quote prefixes, exactly as the fused scanner allows).
 #[must_use]
 pub fn parse_task_line(line: &str) -> Option<TaskLineRef<'_>> {
-    let bytes = line.as_bytes();
-
-    // Skip leading whitespace / blockquote prefixes; everything before the
-    // marker must belong to this set.
-    let mut content_start = 0;
-    while content_start < bytes.len() {
-        match bytes[content_start] {
-            b' ' | b'\t' | b'>' => content_start += 1,
-            _ => break,
-        }
-    }
-    let indent = &line[..content_start];
-
-    let bracket = line[content_start..].find('[').map(|p| p + content_start)?;
-    if bracket < content_start + 2 || bytes.get(bracket - 1) != Some(&b' ') {
-        return None;
-    }
-
-    // Marker: `-`, `*`, or `<digits>.` immediately before the space, and
-    // the marker must be the first content on the line.
-    let marker = bracket - 2;
-    if !is_valid_task_marker(bytes, marker, content_start) {
-        return None;
-    }
-
-    // Exactly `[<status_char>]`.
-    let close = line[bracket + 1..].find(']').map(|p| p + bracket + 1)?;
-    if close != bracket + 2 {
-        return None;
-    }
-    let status_char = bytes[bracket + 1] as char;
-
-    let after = &line[close + 1..];
-    let raw_desc = after.trim_start();
+    let checkbox = basalt_parser::recognize_task_line(line)?;
+    let indent = &line[checkbox.indent];
+    let raw_desc = line[checkbox.content_start..].trim_start();
 
     let signifiers = parse_signifiers(raw_desc);
 
@@ -75,7 +45,7 @@ pub fn parse_task_line(line: &str) -> Option<TaskLineRef<'_>> {
 
     Some(TaskLineRef {
         indent,
-        status: status_from_symbol(status_char),
+        status: checkbox.status,
         description,
         signifiers,
     })
@@ -158,6 +128,19 @@ mod tests {
     #[test]
     fn rejects_plus_marker() {
         assert!(parse_task_line("+ [ ] plus").is_none());
+    }
+
+    #[test]
+    fn canonical_recognizer_cases() {
+        // The recognizer is basalt-parser's canonical core: `N)` is not a
+        // marker, nested blockquotes are, and an unknown status char is a
+        // todo — the same answers the fused scanner gives.
+        assert!(parse_task_line("1) [ ] paren").is_none());
+        assert!(parse_task_line("-  [ ] two spaces").is_none());
+        let quoted = parse_task_line(">> - [z] nested").unwrap();
+        assert_eq!(quoted.indent, ">> ");
+        assert_eq!(quoted.status, TaskStatus::Todo);
+        assert_eq!(quoted.description, "nested");
     }
 
     #[test]

@@ -66,10 +66,12 @@ operators constrain every term inside them to one Markdown scope:
 | `line:(termA termB)` | Both terms occur on one line. |
 | `block:(termA termB)` | Both terms occur in one block, split by blank lines or headings. |
 | `section:(heading term)` | Both terms occur under the same ATX heading, including its nested headings. |
-| `task-todo:term` | `term` occurs in an open `- [ ]` or numbered task item. |
-| `task-done:term` | `term` occurs in a completed `- [x]` task item. |
+| `task-todo:term` | `term` occurs in an open task item (`[ ]`, `[/]`, or `[?]`). |
+| `task-done:term` | `term` occurs in a closed task item (`[x]` or `[-]`). |
 
 `task-todo:` and `task-done:` without a term find any task in that state.
+Task lines are recognized by the same canonical recognizer the parser and
+task crate use (`- `, `* `, or `N. ` markers, indented or block-quoted).
 Task markers and headings inside fenced code blocks are ignored for task and
 section matching. Query terms keep Basalt's prefix matching; `whole_word` and
 `case_sensitive` options also apply to scoped terms.
