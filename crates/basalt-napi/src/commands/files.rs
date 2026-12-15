@@ -726,7 +726,7 @@ mod tests {
         )
         .expect_err("stale rev must conflict");
         assert!(matches!(err, AppError::Conflict(_)), "{err}");
-        assert!(err.to_string().starts_with("CONFLICT:"), "{err}");
+        assert!(!err.to_string().starts_with("CONFLICT:"), "{err}");
         assert_eq!(
             std::fs::read_to_string(root.join("a.md")).unwrap(),
             "external disk edit\n"

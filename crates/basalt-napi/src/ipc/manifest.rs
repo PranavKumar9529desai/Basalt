@@ -528,6 +528,7 @@ pub fn find_bulk(name: &str) -> Option<&'static BulkEndpointSpec> {
 /// endpoints join as consumers migrate to the direct transport.
 pub static CODED_ENDPOINTS: &[EndpointSpec] = &[
     coded_ep!("get_metadata_bundle", commands::metadata_bundle::MetadataBundleArgs, commands::metadata_bundle::MetadataBundleResult, commands::get_metadata_bundle),
+    coded_ep!("save_note_with_rev", SaveNoteWithRevArgs, commands::SaveNoteResult, commands::save_note_with_rev),
 ];
 
 pub fn find_coded(name: &str) -> Option<&'static EndpointSpec> {

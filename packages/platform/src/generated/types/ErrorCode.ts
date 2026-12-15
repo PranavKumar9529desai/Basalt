@@ -5,7 +5,6 @@
  *
  * Defined once here and generated to TS (`ErrorCode.ts`); the direct
  * transport carries the code in its envelope instead of matching on the
- * human-readable message (the legacy `"CONFLICT: "` prefix stays only on
- * the old string-error path, which expand leaves untouched).
+ * human-readable message.
  */
 export type ErrorCode = "conflict" | "no_vault" | "lock_poisoned" | "validation" | "query" | "search" | "plugins" | "io" | "workspace" | "internal" | "unknown_command";

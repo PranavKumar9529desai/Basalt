@@ -10,8 +10,7 @@ use crate::error::AppError;
 ///
 /// Defined once here and generated to TS (`ErrorCode.ts`); the direct
 /// transport carries the code in its envelope instead of matching on the
-/// human-readable message (the legacy `"CONFLICT: "` prefix stays only on
-/// the old string-error path, which expand leaves untouched).
+/// human-readable message.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ts_rs::TS)]
 #[serde(rename_all = "snake_case")]
 pub enum ErrorCode {
@@ -63,12 +62,6 @@ impl CodedError {
         // napi error strings arrive prefixed (`GenericFailure, …`); the
         // returned message is cleaned of both that and any legacy prefix.
         let message = message.strip_prefix("GenericFailure, ").unwrap_or(message);
-        if let Some(rest) = message.strip_prefix("CONFLICT:") {
-            return Self {
-                code: ErrorCode::Conflict,
-                message: rest.trim_start().to_string(),
-            };
-        }
         let code = if message.starts_with("Unknown command") {
             ErrorCode::UnknownCommand
         } else if message.starts_with("no vault configured") {
@@ -133,13 +126,6 @@ mod coded_error_tests {
         assert_eq!(coded.code, ErrorCode::Conflict);
         assert_eq!(coded.message, "note changed on disk");
         assert!(!coded.message.starts_with("CONFLICT:"));
-    }
-
-    #[test]
-    fn legacy_string_recovers_conflict_code() {
-        let coded = CodedError::of_message("CONFLICT: note changed on disk");
-        assert_eq!(coded.code, ErrorCode::Conflict);
-        assert_eq!(coded.message, "note changed on disk");
     }
 
     #[test]
