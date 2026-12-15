@@ -53,6 +53,30 @@ export interface VaultRevalidatedPayload {
   previousRevision: number;
 }
 
+/** Why the ingress fenced a transport event instead of forwarding it. */
+export type VaultEventDroppedReason =
+  | "stale-generation"
+  | "stale-revision"
+  | "generation-mismatch"
+  | "stale-epoch";
+
+/**
+ * Emitted when ingress drops a transport event at its generation/revision
+ * fence, so a loss is observable instead of silent — terminal events such
+ * as `vault://indexing-complete` included. `droppedEvents` is the
+ * cumulative count including this drop, across epochs.
+ */
+export interface VaultEventDroppedPayload {
+  /** Transport topic that was dropped, e.g. `vault://indexing-complete`. */
+  topic: string;
+  reason: VaultEventDroppedReason;
+  /** True for terminal events whose loss would stall transient state. */
+  terminal: boolean;
+  droppedEvents: number;
+  epoch: number;
+  generation: number | null;
+}
+
 /** Emitted after a setting persists through `App.settings`. */
 export interface SettingsChangedPayload {
   key: string;
@@ -63,6 +87,10 @@ export interface SettingsChangedPayload {
 export interface AppEventMap {
   "vault:changed": VaultChangeBatchView;
   "vault:external-changed": VaultChangeBatchView;
+  "vault:structure-changed": VaultChangeBatchView;
+  "vault:links-changed": VaultChangeBatchView;
+  "vault:assets-changed": VaultChangeBatchView;
+  "vault:event-dropped": VaultEventDroppedPayload;
   "vault:reset": VaultResetPayload;
   "vault:stage": BootStagePayload;
   "vault:indexing-progress": IndexingProgressPayload;

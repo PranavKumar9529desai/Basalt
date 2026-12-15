@@ -9,6 +9,7 @@ import type {
   IndexingProgressPayload,
   ThemeBundlePayload,
   VaultChangeBatchView,
+  VaultEventDroppedReason,
   VaultRevisionPayload,
 } from "./types";
 
@@ -25,6 +26,8 @@ export interface EventIngressSnapshot {
   epoch: number;
   generation: number | null;
   revision: number;
+  /** Cumulative transport events fenced at ingress (see `vault:event-dropped`). */
+  droppedEvents: number;
 }
 
 export interface EventIngress {
@@ -48,6 +51,7 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
   let generation: number | null = null;
   let stagedGeneration: number | null = null;
   let revision = 0;
+  let droppedEvents = 0;
 
   let focusScheduled = false;
   let focusInFlight: Promise<void> | null = null;
@@ -60,7 +64,26 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
     epoch,
     generation,
     revision,
+    droppedEvents,
   });
+
+  // A fenced event still advances observable accounting, so a dropped
+  // terminal event (indexing-complete) stays visible in the count.
+  function recordDrop(
+    topic: string,
+    reason: VaultEventDroppedReason,
+    terminal = false,
+  ): void {
+    droppedEvents += 1;
+    events.emit("vault:event-dropped", {
+      topic,
+      reason,
+      terminal,
+      droppedEvents,
+      epoch,
+      generation,
+    });
+  }
 
   function emitReset(reason: string): void {
     epoch += 1;
@@ -85,9 +108,13 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
       // A replay from a superseded generation; a respawned core restarts at
       // generation 1, so its first contact arrives through reconcile/stage
       // or an explicit resetEpoch instead of this stale path.
+      recordDrop("vault://batch-file-changed", "stale-generation");
       return;
     }
-    if (raw.revision <= revision) return;
+    if (raw.revision <= revision) {
+      recordDrop("vault://batch-file-changed", "stale-revision");
+      return;
+    }
     revision = raw.revision;
 
     const batch: VaultChangeBatchView = {
@@ -100,6 +127,18 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
     // editor already knows its own saves.
     if (raw.origin !== "app") {
       events.emit("vault:external-changed", batch);
+    }
+    // Typed sub-events (ADR-0140 decision 7), classified once here beside
+    // the global events above. A truncated batch's change list is capped,
+    // so it forces every sub-event the existing consumers re-derive on.
+    if (raw.needsTreeRefresh || raw.truncated) {
+      events.emit("vault:structure-changed", batch);
+    }
+    if (raw.needsLinkRefresh || raw.truncated) {
+      events.emit("vault:links-changed", batch);
+    }
+    if (raw.needsAssetsRefresh || raw.truncated) {
+      events.emit("vault:assets-changed", batch);
     }
   }
 
@@ -180,20 +219,26 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
   // the fence is epoch-based: after a reset with no generation adopted
   // yet, a late report belongs to the superseded vault. A numeric
   // `generation` field, when present, has to match the adopted one.
-  function acceptIndexing(payload: object): boolean {
+  function indexingDropReason(payload: object): VaultEventDroppedReason | null {
     const tagged = (payload as { generation?: unknown }).generation;
     if (typeof tagged === "number") {
-      return generation !== null ? tagged === generation : epoch === 0;
+      if (generation !== null) {
+        return tagged === generation ? null : "generation-mismatch";
+      }
+      return epoch === 0 ? null : "stale-epoch";
     }
-    return generation !== null || epoch === 0;
+    return generation !== null || epoch === 0 ? null : "stale-epoch";
   }
 
   store.add(
     transport.listen<IndexingCompletePayload>(
       "vault://indexing-complete",
       (payload) => {
-        if (acceptIndexing(payload)) {
+        const reason = indexingDropReason(payload);
+        if (reason === null) {
           events.emit("vault:indexing-complete", payload);
+        } else {
+          recordDrop("vault://indexing-complete", reason, true);
         }
       },
     ),
@@ -202,8 +247,11 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
     transport.listen<IndexingProgressPayload>(
       "vault://indexing-progress",
       (payload) => {
-        if (acceptIndexing(payload)) {
+        const reason = indexingDropReason(payload);
+        if (reason === null) {
           events.emit("vault:indexing-progress", payload);
+        } else {
+          recordDrop("vault://indexing-progress", reason);
         }
       },
     ),
