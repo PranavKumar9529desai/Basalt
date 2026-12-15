@@ -26,10 +26,28 @@ function sampleAsset(path: string): AssetInfo {
   };
 }
 
-const { fetchAssetsMock, fetchAssetAuditMock } = vi.hoisted(() => ({
-  fetchAssetsMock: vi.fn(),
-  fetchAssetAuditMock: vi.fn(),
-}));
+const { fetchAssetsMock, fetchAssetAuditMock, getAssetsCall, getAuditCall } =
+  vi.hoisted(() => ({
+    fetchAssetsMock: vi.fn(),
+    fetchAssetAuditMock: vi.fn(),
+    getAssetsCall: vi.fn(),
+    getAuditCall: vi.fn(),
+  }));
+
+vi.mock("@workspace/platform", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@workspace/platform")>();
+  const wrap =
+    (fn: () => Promise<unknown>) =>
+    async (..._args: unknown[]) => ({ ok: true, value: await fn() });
+  return {
+    ...original,
+    queries: {
+      ...original.queries,
+      get_assets: wrap(getAssetsCall),
+      get_asset_audit: wrap(getAuditCall),
+    },
+  };
+});
 
 vi.mock("../lib/assetIPC", () => ({
   fetchAssets: fetchAssetsMock,
@@ -64,6 +82,8 @@ describe("AssetsBrowser search field", () => {
       duplicate_count: 0,
       assets,
     });
+    getAssetsCall.mockReset().mockImplementation(() => fetchAssetsMock());
+    getAuditCall.mockReset().mockImplementation(() => fetchAssetAuditMock());
   });
 
   it("names the filter field and narrows rows as the user types", async () => {
@@ -100,8 +120,8 @@ describe("AssetsBrowser search field", () => {
       },
     };
     const stalePull = Promise.withResolvers<AssetInfo[]>();
-    const getAssetsMock = vi
-      .fn()
+    getAssetsCall
+      .mockReset()
       .mockImplementationOnce(() => stalePull.promise)
       .mockResolvedValue([sampleAsset("_attachments/fresh.png")]);
     fetchAssetAuditMock.mockResolvedValue({
@@ -109,13 +129,13 @@ describe("AssetsBrowser search field", () => {
       duplicate_count: 0,
       assets: [],
     });
+    getAuditCall.mockReset().mockImplementation(() => fetchAssetAuditMock());
     const fakeApp = {
-      metadata: { getAssets: getAssetsMock },
       events,
     };
 
     render(<AssetsBrowser onOpen={vi.fn()} app={fakeApp as never} />);
-    expect(getAssetsMock).toHaveBeenCalledTimes(1);
+    expect(getAssetsCall).toHaveBeenCalledTimes(1);
 
     act(() => {
       events.emit("vault:reset", {

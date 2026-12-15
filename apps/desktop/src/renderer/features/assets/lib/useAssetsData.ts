@@ -1,3 +1,14 @@
+import {
+  createDirectTransport,
+  queries,
+  type DirectPortLike,
+  type DirectTransport,
+  type SendOutcome,
+} from "@workspace/platform";
+import {
+  answerDirectRequest,
+  type DirectCoreSurface,
+} from "@workspace/platform/direct-wire";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   AssetInfo,
@@ -5,8 +16,79 @@ import type {
   AssetsLeafLike,
   AuditReport,
 } from "../types";
-import { fetchAssetAudit, fetchAssets, toAssetInfo } from "./assetIPC";
+import { toAssetInfo } from "./assetIPC";
 import { useVisibleLeaf } from "./useVisibleLeaf";
+
+const queryEndpoints = queries as unknown as Record<
+  string,
+  | ((args?: Record<string, unknown>) => Promise<SendOutcome<unknown>>)
+  | undefined
+>;
+
+function mapFailureCode(code: string): string {
+  switch (code) {
+    case "unknown_endpoint":
+    case "bulk_on_host_router":
+      return "unknown_command";
+    case "request_failed":
+      return "internal";
+    default:
+      return code;
+  }
+}
+
+const querySurface: DirectCoreSurface = {
+  invokeCoded: async (command, args) => {
+    const endpoint = queryEndpoints[command];
+    if (!endpoint) {
+      return {
+        ok: false,
+        error: { code: "unknown_command", message: command },
+      };
+    }
+    const outcome = await endpoint(args);
+    return outcome.ok
+      ? { ok: true, value: outcome.value }
+      : {
+          ok: false,
+          error: {
+            code: mapFailureCode(outcome.error.code),
+            message: outcome.error.message,
+          },
+        };
+  },
+  invokeBinary: async () => {
+    throw new Error("binary commands unavailable on the query-table port");
+  },
+  invokeBytesCoded: async () => ({
+    ok: false,
+    error: {
+      code: "unknown_command",
+      message: "byte commands unavailable on the query-table port",
+    },
+  }),
+};
+
+/** In-process port answering direct frames from the platform query table. */
+class QueryTablePort implements DirectPortLike {
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  onclose: ((event: unknown) => void) | null = null;
+
+  postMessage(data: Uint8Array): void {
+    void answerDirectRequest(data, querySurface).then((frame) => {
+      this.onmessage?.({ data: frame });
+    });
+  }
+
+  start(): void {}
+}
+
+let defaultTransport: DirectTransport | undefined;
+
+function resolveTransport(transport?: DirectTransport): DirectTransport {
+  defaultTransport ??= createDirectTransport({ port: new QueryTablePort() });
+  return transport ?? defaultTransport;
+}
 
 export interface AssetsDataResult {
   assets: AssetInfo[];
@@ -19,25 +101,30 @@ export interface AssetsDataResult {
 
 type AssetRows = Parameters<typeof toAssetInfo>[0][];
 
+interface WireAuditReport {
+  orphan_count: number;
+  duplicate_count: number;
+  assets: AssetRows;
+}
+
 /**
- * Pull-on-visible-view for the assets list + audit (ADR-0139): rows pull
- * through `app.metadata.getAssets` (wire rows mapped by the feature); the
- * audit rides the feature's own IPC owner until the hub grows a method.
+ * Pull-on-visible-view for the assets list + audit (ADR-0139): rows and the
+ * audit pull through the direct transport (wire rows mapped by the feature).
  * Vault invalidations while hidden only mark the data stale — zero
- * fetches — and the reveal performs a single pull. Without an `app` the
- * pull falls back to the feature IPC fetchers (picker/tests).
+ * fetches — and the reveal performs a single pull.
  */
 export function useAssetsData(
   app: AssetsAppLike | null | undefined,
   leaf?: AssetsLeafLike | null,
+  transport?: DirectTransport,
 ): AssetsDataResult {
   const visible = useVisibleLeaf(leaf);
   const [assets, setAssets] = useState<AssetInfo[]>([]);
   const [auditReport, setAuditReport] = useState<AuditReport | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const appRef = useRef(app);
-  appRef.current = app;
+  const transportRef = useRef(transport);
+  transportRef.current = transport;
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
   const staleRef = useRef(true);
@@ -58,13 +145,31 @@ export function useAssetsData(
     const epoch = epochRef.current;
     inFlightRef.current = true;
     setLoading(true);
-    const currentApp = appRef.current;
-    const assetsPull: Promise<AssetInfo[]> = currentApp
-      ? currentApp.metadata
-          .getAssets<AssetRows>()
-          .then((rows) => rows.map(toAssetInfo))
-      : fetchAssets();
-    Promise.all([assetsPull, fetchAssetAudit()])
+    const activeTransport = resolveTransport(transportRef.current);
+    const assetsPull = activeTransport
+      .send<AssetRows>("get_assets")
+      .then((outcome) => {
+        if (!outcome.ok) {
+          throw new Error(
+            `get_assets failed (${outcome.error.code}): ${outcome.error.message}`,
+          );
+        }
+        return outcome.value.map(toAssetInfo);
+      });
+    const auditPull = activeTransport
+      .send<WireAuditReport>("get_asset_audit")
+      .then((outcome) => {
+        if (!outcome.ok) {
+          throw new Error(
+            `get_asset_audit failed (${outcome.error.code}): ${outcome.error.message}`,
+          );
+        }
+        return {
+          ...outcome.value,
+          assets: outcome.value.assets.map(toAssetInfo),
+        };
+      });
+    Promise.all([assetsPull, auditPull])
       .then(([nextAssets, nextAudit]) => {
         if (epoch !== epochRef.current) return;
         staleRef.current = pendingRef.current;

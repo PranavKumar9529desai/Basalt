@@ -1,3 +1,14 @@
+import {
+  createDirectTransport,
+  queries,
+  type DirectPortLike,
+  type DirectTransport,
+  type SendOutcome,
+} from "@workspace/platform";
+import {
+  answerDirectRequest,
+  type DirectCoreSurface,
+} from "@workspace/platform/direct-wire";
 import { RunOnceScheduler } from "@workspace/utils";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { TagCountsAppLike, TagCountsLeafLike, TagEntry } from "../types";
@@ -5,10 +16,75 @@ import { useVisibleLeaf } from "./useVisibleLeaf";
 
 const RELOAD_DEBOUNCE_MS = 100;
 
-interface TagCountRow {
-  tag: string;
-  count: number | string;
-  recursive: number | string;
+const queryEndpoints = queries as unknown as Record<
+  string,
+  | ((args?: Record<string, unknown>) => Promise<SendOutcome<unknown>>)
+  | undefined
+>;
+
+function mapFailureCode(code: string): string {
+  switch (code) {
+    case "unknown_endpoint":
+    case "bulk_on_host_router":
+      return "unknown_command";
+    case "request_failed":
+      return "internal";
+    default:
+      return code;
+  }
+}
+
+const querySurface: DirectCoreSurface = {
+  invokeCoded: async (command, args) => {
+    const endpoint = queryEndpoints[command];
+    if (!endpoint) {
+      return {
+        ok: false,
+        error: { code: "unknown_command", message: command },
+      };
+    }
+    const outcome = await endpoint(args);
+    return outcome.ok
+      ? { ok: true, value: outcome.value }
+      : {
+          ok: false,
+          error: {
+            code: mapFailureCode(outcome.error.code),
+            message: outcome.error.message,
+          },
+        };
+  },
+  invokeBinary: async () => {
+    throw new Error("binary commands unavailable on the query-table port");
+  },
+  invokeBytesCoded: async () => ({
+    ok: false,
+    error: {
+      code: "unknown_command",
+      message: "byte commands unavailable on the query-table port",
+    },
+  }),
+};
+
+/** In-process port answering direct frames from the platform query table. */
+class QueryTablePort implements DirectPortLike {
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  onclose: ((event: unknown) => void) | null = null;
+
+  postMessage(data: Uint8Array): void {
+    void answerDirectRequest(data, querySurface).then((frame) => {
+      this.onmessage?.({ data: frame });
+    });
+  }
+
+  start(): void {}
+}
+
+let defaultTransport: DirectTransport | undefined;
+
+function resolveTransport(transport?: DirectTransport): DirectTransport {
+  defaultTransport ??= createDirectTransport({ port: new QueryTablePort() });
+  return transport ?? defaultTransport;
 }
 
 export interface TagCountsResult {
@@ -25,8 +101,8 @@ export interface TagCountsResult {
 }
 
 /**
- * Pull-on-visible-view for `get_tag_counts` (ADR-0139): pulls through
- * `app.metadata` on mount while visible and on targeted `app.events`
+ * Pull-on-visible-view for `get_tag_counts` (ADR-0139): pulls through the
+ * direct transport on mount while visible and on targeted `app.events`
  * invalidations (typed links/structure batches, link-refresh or
  * structural/truncated `vault:changed` batches, generation changes,
  * reset, revalidated, indexing-complete). A structural batch also stales
@@ -39,6 +115,7 @@ export interface TagCountsResult {
 export function useTagCounts(
   app: TagCountsAppLike | null | undefined,
   leaf?: TagCountsLeafLike | null,
+  transport?: DirectTransport,
 ): TagCountsResult {
   const visible = useVisibleLeaf(leaf);
   const [counts, setCounts] = useState<TagEntry[] | null>(null);
@@ -49,6 +126,8 @@ export function useTagCounts(
 
   const appRef = useRef(app);
   appRef.current = app;
+  const transportRef = useRef(transport);
+  transportRef.current = transport;
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
   const staleRef = useRef(false);
@@ -68,17 +147,19 @@ export function useTagCounts(
     const epoch = epochRef.current;
     inFlightRef.current = true;
     setLoading(true);
-    currentApp.metadata
-      .getTagCounts<TagCountRow[]>()
+    resolveTransport(transportRef.current)
+      .send<TagEntry[]>("get_tag_counts")
+      .then((outcome) => {
+        if (!outcome.ok) {
+          throw new Error(
+            `get_tag_counts failed (${outcome.error.code}): ${outcome.error.message}`,
+          );
+        }
+        return outcome.value;
+      })
       .then((rows) => {
         if (epoch !== epochRef.current) return;
-        setCounts(
-          rows.map((row) => ({
-            tag: row.tag,
-            count: Number(row.count),
-            recursive: Number(row.recursive),
-          })),
-        );
+        setCounts(rows);
         setError(null);
         staleRef.current = pendingRef.current;
         setStale(pendingRef.current);

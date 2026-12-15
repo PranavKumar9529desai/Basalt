@@ -20,6 +20,13 @@ const { hostCall, mockQueries } = vi.hoisted(() => {
         {} as Record<string, (...args: unknown[]) => Promise<unknown>>,
         {
           get(_target, endpoint: string) {
+            if (endpoint === "get_tag_counts") {
+              return (...args: unknown[]) =>
+                getTagCountsMock(...args).then((value: unknown) => ({
+                  ok: true,
+                  value,
+                }));
+            }
             return (...args: unknown[]) =>
               hostCall(endpoint, ...args).then((value) => ({
                 ok: true,
@@ -65,7 +72,7 @@ function emitTagEvent(topic: string, payload: unknown) {
 import { resetTagRecords } from "../lib/tagRecords";
 import type { TagCountsAppLike } from "../types";
 
-/** Structural App hub fake: counts/records pull through `app.metadata`. */
+/** Structural App hub fake: counts ride the direct transport (platform mock); records pull through `app.metadata`. */
 const fakeApp: TagCountsAppLike = {
   metadata: {
     getTagCounts: () => getTagCountsMock(),

@@ -1,21 +1,38 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FileResult } from "../types";
-import { canCreateSwitcher, searchFiles } from "./searchApi";
+import {
+  SupersededQueryError,
+  canCreateSwitcher,
+  openFileForPreview,
+  searchContent,
+  searchFiles,
+} from "./searchApi";
 
-const { mockSuggestFiles } = vi.hoisted(() => ({
-  mockSuggestFiles: vi.fn(),
+const { mockSend } = vi.hoisted(() => ({
+  mockSend: vi.fn(),
 }));
 
 vi.mock("@workspace/platform", () => ({
-  expectSuccess: (value: unknown) => value,
+  createDirectTransport: () => ({
+    send: mockSend,
+    sendBinary: vi.fn(async () => ({ ok: true, value: new Uint8Array() })),
+    sendBytes: vi.fn(async () => ({ ok: true, value: undefined })),
+    attachPort: () => {},
+    shutdown: () => {},
+    pendingCount: 0,
+    droppedFrames: 0,
+  }),
   queries: {},
-  suggestFiles: mockSuggestFiles,
 }));
 
 function result(path: string): FileResult {
   return { path, title: path, score: 0, indices: [] };
 }
+
+beforeEach(() => {
+  mockSend.mockReset();
+});
 
 describe("canCreateSwitcher", () => {
   it("offers create when only a same-stem .base file exists", () => {
@@ -53,40 +70,101 @@ describe("canCreateSwitcher", () => {
 
 describe("searchFiles", () => {
   it("propagates leafKind from the suggester for renamed marker-notes", async () => {
-    mockSuggestFiles.mockResolvedValue([
-      {
-        path: "board.md",
-        name: "board.md",
-        title: "board",
-        folder: "",
-        backlinks: 0,
-        ambiguous: false,
-        kind: "note",
-        leafKind: "kanban",
-        score: 10,
-        indices: [],
-        indicesBasis: "title",
-      },
-      {
-        path: "Projects.base",
-        name: "Projects.base",
-        title: "Projects.base",
-        folder: "",
-        backlinks: 0,
-        ambiguous: false,
-        kind: "asset",
-        score: 9,
-        indices: [],
-        indicesBasis: "title",
-      },
-    ]);
+    mockSend.mockResolvedValue({
+      ok: true,
+      value: [
+        {
+          path: "board.md",
+          name: "board.md",
+          title: "board",
+          folder: "",
+          backlinks: 0,
+          ambiguous: false,
+          kind: "note",
+          leafKind: "kanban",
+          score: 10,
+          indices: [],
+          indicesBasis: "title",
+        },
+        {
+          path: "Projects.base",
+          name: "Projects.base",
+          title: "Projects.base",
+          folder: "",
+          backlinks: 0,
+          ambiguous: false,
+          kind: "asset",
+          score: 9,
+          indices: [],
+          indicesBasis: "title",
+        },
+      ],
+    });
     const results = await searchFiles("board", 20);
     expect(results[0]).toMatchObject({ path: "board.md", leafKind: "kanban" });
     expect(results[1].leafKind ?? null).toBeNull();
-    expect(mockSuggestFiles).toHaveBeenCalledWith({
+    expect(mockSend).toHaveBeenCalledWith("suggest", {
       query: "board",
       mode: "open",
       limit: 20,
     });
+  });
+
+  it("rejects with the superseded sentinel on a stale-generation outcome", async () => {
+    mockSend.mockResolvedValue({
+      ok: false,
+      error: {
+        code: "stale_generation",
+        endpoint: "suggest",
+        message: "stale generation",
+      },
+    });
+    await expect(searchFiles("board", 20)).rejects.toBeInstanceOf(
+      SupersededQueryError,
+    );
+  });
+});
+
+describe("searchContent", () => {
+  it("forwards options and normalizes an absent leafKind to null", async () => {
+    mockSend.mockResolvedValue({
+      ok: true,
+      value: {
+        totalHits: 1,
+        files: [
+          { path: "a.md", title: "A", score: 1, matches: [] },
+        ],
+      },
+    });
+    const result = await searchContent("needle", 20, { wholeWord: true });
+    expect(result.totalHits).toBe(1);
+    expect(result.files[0].leafKind).toBeNull();
+    expect(mockSend).toHaveBeenCalledWith("search_content", {
+      query: "needle",
+      limit: 20,
+      options: { wholeWord: true },
+    });
+  });
+
+  it("rejects with a coded error on a failed outcome", async () => {
+    mockSend.mockResolvedValue({
+      ok: false,
+      error: {
+        code: "search",
+        endpoint: "search_content",
+        message: "search index not ready",
+      },
+    });
+    await expect(searchContent("needle", 20)).rejects.toThrow(
+      /search index not ready/,
+    );
+  });
+});
+
+describe("openFileForPreview", () => {
+  it("returns the note text from open_note", async () => {
+    mockSend.mockResolvedValue({ ok: true, value: "# Note" });
+    await expect(openFileForPreview("a.md")).resolves.toBe("# Note");
+    expect(mockSend).toHaveBeenCalledWith("open_note", { path: "a.md" });
   });
 });

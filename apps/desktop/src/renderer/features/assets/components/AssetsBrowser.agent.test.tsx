@@ -38,9 +38,25 @@ const { fetchAssetsMock, fetchAssetAuditMock, cleanupAssetsMock, reorganizeAsset
 vi.mock("../lib/assetIPC", () => ({
   fetchAssets: fetchAssetsMock,
   fetchAssetAudit: fetchAssetAuditMock,
+  toAssetInfo: (row: unknown) => row,
   cleanupAssets: cleanupAssetsMock,
   reorganizeAssets: reorganizeAssetsMock,
 }));
+
+vi.mock("@workspace/platform", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@workspace/platform")>();
+  const wrap =
+    (fn: () => Promise<unknown>) =>
+    async (..._args: unknown[]) => ({ ok: true, value: await fn() });
+  return {
+    ...original,
+    queries: {
+      ...original.queries,
+      get_assets: wrap(fetchAssetsMock),
+      get_asset_audit: wrap(fetchAssetAuditMock),
+    },
+  };
+});
 
 // @tanstack/react-virtual measures the scroll element via offsetHeight /
 // offsetWidth, which are 0 in jsdom. Force a viewport so rows render.
