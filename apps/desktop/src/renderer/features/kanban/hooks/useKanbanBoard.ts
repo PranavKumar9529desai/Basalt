@@ -23,12 +23,16 @@ export function useKanbanBoard({ tab }: UseKanbanBoardOptions) {
   const {
     doc: board,
     isLoaded,
+    hasConflict,
     applyMutation,
     saveNow,
+    resolveConflictKeepMine,
+    resolveConflictReload,
   } = useDocumentModel<KanbanBoard>({
     tab,
     debounceMs: SAVE_DEBOUNCE_MS,
     label: "kanban board",
+    guardExternalChanges: true,
     read: () => queries.read_kanban({ path: tab.path }).then(expectSuccess),
     persist: (b) =>
       queries.save_kanban({ path: tab.path, board: b }).then(expectSuccess),
@@ -37,7 +41,10 @@ export function useKanbanBoard({ tab }: UseKanbanBoardOptions) {
   return {
     board,
     isLoaded,
+    hasConflict,
     applyMutation,
     saveBoardNow: saveNow,
+    resolveConflictKeepMine,
+    resolveConflictReload,
   };
 }

@@ -6,6 +6,7 @@
  */
 
 import { memo, useEffect, useRef, useState } from "react";
+import { Button } from "@workspace/ui/components/ui/button";
 import { getViewServices, type ViewProps } from "@workspace/views";
 import { useKanbanBoard } from "../hooks/useKanbanBoard";
 import {
@@ -28,7 +29,14 @@ import { Board } from "./Board";
 import { KanbanSettings } from "./KanbanSettings";
 
 export const KanbanView = memo(function KanbanView({ tab }: ViewProps) {
-  const { board, isLoaded, applyMutation } = useKanbanBoard({ tab });
+  const {
+    board,
+    isLoaded,
+    hasConflict,
+    applyMutation,
+    resolveConflictKeepMine,
+    resolveConflictReload,
+  } = useKanbanBoard({ tab });
   const laneWidth = useBoardPrefsStore((s) => s.laneWidth);
   const newCardPosition = useBoardPrefsStore((s) => s.newCardPosition);
   const hideDates = useBoardPrefsStore((s) => s.hideDates);
@@ -133,6 +141,30 @@ export const KanbanView = memo(function KanbanView({ tab }: ViewProps) {
 
   return (
     <div className="relative flex h-full min-h-0 flex-col bg-[var(--sat-surface-1)]">
+      {hasConflict && (
+        <div className="flex items-center gap-3 px-3 py-2 bg-[color-mix(in_srgb,var(--sat-state-danger) 18%,transparent)] border-b border-[var(--sat-state-danger)] sat-type-body text-[var(--sat-text-primary)] shrink-0">
+          <span className="flex-1 sat-type-compact leading-snug">
+            File changed externally. Keep your edits or reload from disk?
+          </span>
+          <Button
+            type="button"
+            size="xs"
+            onClick={() => void resolveConflictKeepMine()}
+            className="bg-[var(--sat-state-danger)] text-[var(--sat-text-inverse)] hover:opacity-90 border-transparent"
+          >
+            Keep mine
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            onClick={() => void resolveConflictReload()}
+            className="bg-[var(--sat-surface-2)] border-[var(--sat-layout-border)] hover:bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]"
+          >
+            Reload from disk
+          </Button>
+        </div>
+      )}
       <div className="min-h-0 flex-1">
         <Board
           board={board}

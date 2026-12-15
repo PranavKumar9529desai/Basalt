@@ -12,6 +12,7 @@ import {
   exportSceneToSvg,
 } from "../lib/export";
 import { stemOf } from "@workspace/ui";
+import { Button } from "@workspace/ui/components/ui/button";
 import { Textarea } from "@workspace/ui/components/ui/textarea";
 
 const ExcalidrawWrapper = lazy(() =>
@@ -49,6 +50,8 @@ function viewportFromViewState(viewState: unknown): DrawingViewportState | null 
 export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
   const {
     isLoaded,
+    hasConflict,
+    sceneEpoch,
     viewMode,
     initialData,
     rawMarkdown,
@@ -56,6 +59,8 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
     onSceneChange,
     setRawMarkdown,
     toggleViewMode,
+    resolveConflictKeepMine,
+    resolveConflictReload,
   } = useDrawingState({ tab });
 
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
@@ -182,6 +187,30 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
 
   return (
     <div className="relative flex flex-1 h-full w-full min-h-0 min-w-0 flex-col overflow-hidden bg-[var(--sat-surface-1)]">
+      {hasConflict && (
+        <div className="flex items-center gap-3 px-3 py-2 bg-[color-mix(in_srgb,var(--sat-state-danger) 18%,transparent)] border-b border-[var(--sat-state-danger)] sat-type-body text-[var(--sat-text-primary)] shrink-0">
+          <span className="flex-1 sat-type-compact leading-snug">
+            File changed externally. Keep your edits or reload from disk?
+          </span>
+          <Button
+            type="button"
+            size="xs"
+            onClick={() => void resolveConflictKeepMine()}
+            className="bg-[var(--sat-state-danger)] text-[var(--sat-text-inverse)] hover:opacity-90 border-transparent"
+          >
+            Keep mine
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            onClick={() => void resolveConflictReload()}
+            className="bg-[var(--sat-surface-2)] border-[var(--sat-layout-border)] hover:bg-[var(--sat-surface-3)] text-[var(--sat-text-primary)]"
+          >
+            Reload from disk
+          </Button>
+        </div>
+      )}
       <DrawingHeaderActions
         viewMode={viewMode}
         onToggleViewMode={toggleViewMode}
@@ -200,7 +229,7 @@ export const DrawingView = memo(function DrawingView({ tab }: ViewProps) {
           }
         >
           <ExcalidrawWrapper
-            key={tab.id}
+            key={`${tab.id}:${sceneEpoch ?? 0}`}
             initialData={initialDataWithViewport}
             onChange={onSceneChange}
             onApiReady={handleApiReady}

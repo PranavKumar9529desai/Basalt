@@ -67,7 +67,10 @@ export function useCanvasScene({
   const loadedRef = useRef(false);
   const sceneRef = useRef<CanvasScene | null>(null);
 
-  // persistence kernel (ADR-038: load gate + debounced saves)
+  // persistence kernel (ADR-038: load gate + debounced saves). The loader
+  // registers its reload path here so the kernel's clean-external reload
+  // and revision check share the initial-load read/map/apply flow.
+  const canvasReloadRef = useRef<(() => Promise<void>) | null>(null);
   const { markLoaded, saveNow, triggerSave } = useDebouncedDocument({
     tab,
     debounceMs,
@@ -76,6 +79,11 @@ export function useCanvasScene({
       queries
         .save_canvas({ path: tab.path, content: JSON.stringify(doc) })
         .then(expectSuccess),
+    readDisk: async () =>
+      JSON.parse(
+        await queries.open_canvas({ path: tab.path }).then(expectSuccess),
+      ) as ReturnType<typeof mapToCanvasDocument>,
+    onExternalReload: () => canvasReloadRef.current?.(),
   });
 
   // THE funnel: only writer of refs + state, save via SaveMode
@@ -106,7 +114,9 @@ export function useCanvasScene({
         setEdges(next);
       }
       if (save === "now") {
-        void saveNow();
+        // Conflict rejections are surfaced by the kernel (notice + state);
+        // an immediate verb has no caller awaiting the outcome.
+        void saveNow().catch(() => undefined);
       } else if (save === "debounced") {
         triggerSave();
       }
@@ -124,6 +134,7 @@ export function useCanvasScene({
     setEdges,
     loadedRef,
     markLoaded,
+    reloadRef: canvasReloadRef,
   });
 
   // read verbs

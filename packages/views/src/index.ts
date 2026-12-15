@@ -63,10 +63,15 @@ export {
 } from "./services/index";
 
 export {
+  DOCUMENT_CONFLICT_CODE,
+  DocumentConflictError,
+  isDocumentConflictError,
+  stableDocumentFingerprint,
   useCachedPreview,
   useDebouncedDocument,
   useDocumentModel,
   useParsedPreview,
+  type DocumentSaveOptions,
   type ParsedPreviewState,
   type CachedPreviewOptions,
   type CachedPreviewResult,

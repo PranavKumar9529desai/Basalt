@@ -267,9 +267,87 @@ describe("useCanvasLoader", () => {
     });
     expect(loadedRef.current).toBe(true);
     expect(probe.committedCount).toBe(2);
-    expect(markLoaded.mock.calls).toEqual([
-      ["a-race.canvas"],
-      ["b-race.canvas"],
+    expect(markLoaded.mock.calls.map((call) => call[0])).toEqual([
+      "a-race.canvas",
+      "b-race.canvas",
     ]);
+    // The parsed document rides along as the revision-check baseline.
+    expect(markLoaded.mock.calls[0][1]).toMatchObject({ nodes: [{ id: "a1" }] });
+    expect(markLoaded.mock.calls[1][1]).toMatchObject({
+      nodes: [{ id: "b1" }, { id: "b2" }],
+    });
+  });
+
+  it("reloadRef re-reads the current path and replaces the scene", async () => {
+    const payloadV1 = JSON.stringify({
+      nodes: [{ id: "v1", type: "text", text: "one", x: 0, y: 0, width: 100, height: 80 }],
+      edges: [],
+    });
+    const payloadV2 = JSON.stringify({
+      nodes: [
+        { id: "v2a", type: "text", text: "two", x: 0, y: 0, width: 100, height: 80 },
+        { id: "v2b", type: "text", text: "three", x: 300, y: 0, width: 100, height: 80 },
+      ],
+      edges: [],
+    });
+    hostCall.mockResolvedValueOnce(payloadV1);
+    hostCall.mockResolvedValueOnce(payloadV2);
+
+    const fitView = vi.fn();
+    const markLoaded = vi.fn();
+    const reloadRef = { current: null as (() => Promise<void>) | null };
+    const probe = { ids: [] as string[] };
+    const tab = {
+      id: "t-reload",
+      path: "reload.canvas",
+      title: "reload.canvas",
+      viewType: "canvas",
+    } as unknown as ViewTabInfo;
+
+    function Harness() {
+      const [nodes, setNodes] = useState<CanvasXYNode[]>([]);
+      const nodesRef = useRef<CanvasXYNode[]>([]);
+      const edgesRef = useRef<Edge[]>([]);
+      const loadedRef = useRef(false);
+      const [, setEdges] = useState<Edge[]>([]);
+
+      useCanvasLoader({
+        tab,
+        reactFlowInstance: { fitView } as unknown as ReactFlowInstance,
+        nodes,
+        nodesRef,
+        edgesRef,
+        setNodes,
+        setEdges,
+        loadedRef,
+        markLoaded,
+        reloadRef,
+      });
+
+      useEffect(() => {
+        probe.ids = nodes.map((n) => n.id);
+      }, [nodes]);
+
+      return null;
+    }
+
+    render(<Harness />);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    expect(probe.ids).toEqual(["v1"]);
+
+    await act(async () => {
+      await reloadRef.current?.();
+    });
+    expect(probe.ids).toEqual(["v2a", "v2b"]);
+    expect(hostCall).toHaveBeenCalledTimes(2);
+    expect(markLoaded.mock.calls.map((call) => call[0])).toEqual([
+      "reload.canvas",
+      "reload.canvas",
+    ]);
+    expect(markLoaded.mock.calls[1][1]).toMatchObject({
+      nodes: [{ id: "v2a" }, { id: "v2b" }],
+    });
   });
 });
