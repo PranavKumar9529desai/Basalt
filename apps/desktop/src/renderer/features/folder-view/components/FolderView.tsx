@@ -18,17 +18,30 @@ export function FolderView({ tab }: ViewProps) {
   const [dragNotice, setDragNotice] = useState<string | null>(null);
 
   const view = useFolderView(tab.path);
-  const { result, items, loading, error, refresh, ensureRange, patch, reset } = view;
+  const { result, items, loading, error, refresh, ensureRange, patch, reset } =
+    view;
   const state = result?.state;
   const layout = state?.layout ?? "cards";
-  const sort = state?.sort ?? { field: "name" as const, direction: "asc" as const };
+  const sort = state?.sort ?? {
+    field: "name" as const,
+    direction: "asc" as const,
+  };
   const foldersFirst = state?.folders_first ?? true;
 
   const actions = useFolderViewActions(tab.id, tab.path, refresh);
 
+  const indexForPath = useCallback(
+    (path: string) => view.window.indexForPath(path),
+    [view.window],
+  );
+
   const entrySelection = useFolderEntrySelection({
     entries: items,
-    orderedEntries: items,
+    totalCount: view.totalCount,
+    getEntryAt: view.getEntryAt,
+    ensureRange: view.ensureRange,
+    fetchAllPaths: view.fetchFullOrder,
+    indexForPath,
     tab,
     deleteEntry: actions.deleteEntry,
     refresh,
@@ -40,16 +53,25 @@ export function FolderView({ tab }: ViewProps) {
 
   const handleLayoutChange = useCallback(
     (next: "cards" | "list") => {
-      void patch({ layout: next }).catch((err: unknown) => setNotice(String(err)));
+      void patch({ layout: next }).catch((err: unknown) =>
+        setNotice(String(err)),
+      );
     },
     [patch],
   );
 
   const handleSortChange = useCallback(
     (nextSort: FolderViewSort, manualOrder?: string[]) => {
+      // `manualOrder` here is only the resident subset hint: `patch`
+      // replaces an incomplete order with the full evaluated listing
+      // fetched before the switch, so a partial window cannot scramble
+      // the persisted manual order.
       const payload =
         nextSort.field === "manual"
-          ? { sort: nextSort, manual_order: manualOrder ?? items.map((e) => e.path) }
+          ? {
+              sort: nextSort,
+              manual_order: manualOrder ?? items.map((e) => e.path),
+            }
           : { sort: nextSort };
       void patch(payload).catch((err: unknown) => setNotice(String(err)));
     },
@@ -57,19 +79,26 @@ export function FolderView({ tab }: ViewProps) {
   );
 
   const handleToggleFoldersFirst = useCallback(() => {
-    void patch({ folders_first: !foldersFirst }).catch((err: unknown) => setNotice(String(err)));
+    void patch({ folders_first: !foldersFirst }).catch((err: unknown) =>
+      setNotice(String(err)),
+    );
   }, [foldersFirst, patch]);
 
   const handleManualReorder = useCallback(
     (nextPaths: string[]) => {
       if (sort.field !== "manual") {
-        setDragNotice("Switched sort to Manual order to preserve your arrangement.");
-        void patch({ sort: { field: "manual", direction: "asc" }, manual_order: nextPaths }).catch(
-          (err: unknown) => setNotice(String(err)),
+        setDragNotice(
+          "Switched sort to Manual order to preserve your arrangement.",
         );
+        void patch({
+          sort: { field: "manual", direction: "asc" },
+          manual_order: nextPaths,
+        }).catch((err: unknown) => setNotice(String(err)));
         return;
       }
-      void patch({ manual_order: nextPaths }).catch((err: unknown) => setNotice(String(err)));
+      void patch({ manual_order: nextPaths }).catch((err: unknown) =>
+        setNotice(String(err)),
+      );
     },
     [patch, sort.field],
   );
@@ -85,24 +114,32 @@ export function FolderView({ tab }: ViewProps) {
   const bodyProps = useMemo(
     () => ({
       entries: items,
-      sparseItems: view.sparseItems,
       totalCount,
+      getEntryAt: view.getEntryAt,
       folderPath,
       onRefresh: refresh,
       onReorder: handleManualReorder,
       onMoveToFolder: (src: string, dst: string) =>
-        void actions.moveToFolder(src, dst).catch((err: unknown) => setNotice(String(err))),
+        void actions
+          .moveToFolder(src, dst)
+          .catch((err: unknown) => setNotice(String(err))),
       onMoveSelectedToFolder: (srcs: string[], dst: string) =>
         void entrySelection.moveToFolder(srcs, dst),
       selectedPaths: entrySelection.selectedPaths,
       onExtendSelection: entrySelection.extendSelectionTo,
-      onOpenEntry: (entry: FolderViewEntry, event?: React.MouseEvent) =>
-        entrySelection.openRow(entry, event),
+      onOpenEntry: (
+        entry: FolderViewEntry,
+        event?: React.MouseEvent,
+        index?: number,
+      ) => entrySelection.openRow(entry, event, index),
       openTarget: actions.openTarget,
       onRename: entrySelection.rename,
-      onDelete: (entry: FolderViewEntry) => void entrySelection.deleteRow(entry),
+      onDelete: (entry: FolderViewEntry) =>
+        void entrySelection.deleteRow(entry),
       onDuplicate: (entry: FolderViewEntry) =>
-        void actions.duplicateEntry(entry.path).catch((err: unknown) => setNotice(String(err))),
+        void actions
+          .duplicateEntry(entry.path)
+          .catch((err: unknown) => setNotice(String(err))),
       onVisibleRangeChange: ensureRange,
     }),
     [
@@ -114,7 +151,7 @@ export function FolderView({ tab }: ViewProps) {
       items,
       refresh,
       totalCount,
-      view.sparseItems,
+      view.getEntryAt,
     ],
   );
 
@@ -143,7 +180,9 @@ export function FolderView({ tab }: ViewProps) {
         onCreateNote={() => actions.createNoteInFolder()}
         onCreateFolder={actions.createSubfolder}
         onRevealFolder={
-          services.revealFolder ? (path) => services.revealFolder?.(path) : undefined
+          services.revealFolder
+            ? (path) => services.revealFolder?.(path)
+            : undefined
         }
         canGoBack={historyFlags.canGoBack}
         canGoForward={historyFlags.canGoForward}
@@ -154,7 +193,8 @@ export function FolderView({ tab }: ViewProps) {
             ? {
                 selectedPaths: entrySelection.selectedPaths,
                 rows: items,
-                onMove: (srcs, dst) => void entrySelection.moveToFolder(srcs, dst),
+                onMove: (srcs, dst) =>
+                  void entrySelection.moveToFolder(srcs, dst),
                 onDelete: () => void entrySelection.deleteSelected(),
                 onClear: entrySelection.clear,
                 onSelectAll: entrySelection.selectAll,
@@ -166,7 +206,12 @@ export function FolderView({ tab }: ViewProps) {
       {dragNotice && (
         <output className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--sat-layout-border)] bg-[var(--sat-surface-2)] px-3 py-1 sat-type-compact text-[var(--sat-text-secondary)]">
           <span>{dragNotice}</span>
-          <Button type="button" variant="ghost" size="xs" onClick={() => setDragNotice(null)}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={() => setDragNotice(null)}
+          >
             Dismiss
           </Button>
         </output>

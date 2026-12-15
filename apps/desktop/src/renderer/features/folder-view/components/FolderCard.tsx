@@ -1,4 +1,9 @@
-import { useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
+import {
+  memo,
+  useState,
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import { Icon } from "@workspace/ui/components/icons";
 import { Button, UnstyledButton } from "@workspace/ui/components/ui/button";
 import { cn } from "@workspace/ui/lib/utils";
@@ -31,7 +36,10 @@ const ACTION_PILL_CLASS =
 
 function BlankSheet() {
   return (
-    <div data-folder-blank="true" className="flex h-full w-full flex-col justify-center gap-2 bg-[var(--sat-surface-3)] px-3 opacity-50">
+    <div
+      data-folder-blank="true"
+      className="flex h-full w-full flex-col justify-center gap-2 bg-[var(--sat-surface-3)] px-3 opacity-50"
+    >
       <span className="h-1.5 w-3/4 rounded bg-[var(--sat-surface-1)]" />
       <span className="h-1.5 w-full rounded bg-[var(--sat-surface-1)]" />
       <span className="h-1.5 w-2/3 rounded bg-[var(--sat-surface-1)]" />
@@ -41,9 +49,14 @@ function BlankSheet() {
 
 function FolderTile({ path }: { path: string | null }) {
   return (
-    <div data-folder-folder-tile="true" className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-[var(--sat-surface-3)] p-2 text-[var(--sat-text-muted)]">
+    <div
+      data-folder-folder-tile="true"
+      className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-[var(--sat-surface-3)] p-2 text-[var(--sat-text-muted)]"
+    >
       <Icon name="folder" className="size-5 shrink-0" />
-      <span className="w-full truncate text-center sat-type-micro">{folderTileLabel(path)}</span>
+      <span className="w-full truncate text-center sat-type-micro">
+        {folderTileLabel(path)}
+      </span>
     </div>
   );
 }
@@ -60,7 +73,7 @@ export interface FolderCardProps {
   tabIndex?: number;
 }
 
-export function FolderCard({
+export const FolderCard = memo(function FolderCard({
   entry,
   cardWidth,
   onOpen,
@@ -73,12 +86,20 @@ export function FolderCard({
 }: FolderCardProps) {
   const services = useViewServices();
   const [isPressed, setIsPressed] = useState(false);
-  const externalDrop = useExternalFileDrop({ folderPath: entry.path, refresh: onRefresh });
+  const externalDrop = useExternalFileDrop({
+    folderPath: entry.path,
+    refresh: onRefresh,
+  });
   const showDropTarget = isDropTarget || externalDrop.isDragOver;
   const label = entry.name || entry.path;
   const previewChildren = entry.preview_children ?? [];
   const childCount = entry.child_count ?? previewChildren.length;
-  const countLabel = childCount === 0 ? "Empty folder" : childCount === 1 ? "1 item" : `${childCount} items`;
+  const countLabel =
+    childCount === 0
+      ? "Empty folder"
+      : childCount === 1
+        ? "1 item"
+        : `${childCount} items`;
   const slots = buildPreviewSlots(previewChildren, childCount);
   const layers = slots.map((slot, index) => ({ slot, index })).reverse();
   const previewWidth = Math.max(80, Math.round(cardWidth * 0.8));
@@ -86,10 +107,14 @@ export function FolderCard({
 
   const handleCreateNote = () => {
     if (onCreateNoteInFolder) {
-      void Promise.resolve(onCreateNoteInFolder(entry.path)).catch(() => undefined);
+      void Promise.resolve(onCreateNoteInFolder(entry.path)).catch(
+        () => undefined,
+      );
       return;
     }
-    void createUntitledNoteInFolder(entry.path, services, onRefresh).catch(() => undefined);
+    void createUntitledNoteInFolder(entry.path, services, onRefresh).catch(
+      () => undefined,
+    );
   };
 
   return (
@@ -99,13 +124,26 @@ export function FolderCard({
       data-external-drop-target={externalDrop.isDragOver ? "true" : undefined}
       className={cn(
         "group relative h-full w-full rounded-[var(--sat-radius-xl)] transition-shadow",
-        externalDrop.isDragOver && "ring-2 ring-[var(--sat-accent-primary)] ring-offset-2 ring-offset-[var(--sat-surface-1)]",
+        externalDrop.isDragOver &&
+          "ring-2 ring-[var(--sat-accent-primary)] ring-offset-2 ring-offset-[var(--sat-surface-1)]",
       )}
       style={{ aspectRatio: "5 / 6" }}
-      onDragEnter={(e) => { e.stopPropagation(); externalDrop.handlers.onDragEnter(e); }}
-      onDragOver={(e) => { e.stopPropagation(); externalDrop.handlers.onDragOver(e); }}
-      onDragLeave={(e) => { e.stopPropagation(); externalDrop.handlers.onDragLeave(e); }}
-      onDrop={(e) => { e.stopPropagation(); externalDrop.handlers.onDrop(e); }}
+      onDragEnter={(e) => {
+        e.stopPropagation();
+        externalDrop.handlers.onDragEnter(e);
+      }}
+      onDragOver={(e) => {
+        e.stopPropagation();
+        externalDrop.handlers.onDragOver(e);
+      }}
+      onDragLeave={(e) => {
+        e.stopPropagation();
+        externalDrop.handlers.onDragLeave(e);
+      }}
+      onDrop={(e) => {
+        e.stopPropagation();
+        externalDrop.handlers.onDrop(e);
+      }}
     >
       <UnstyledButton
         data-card-surface="true"
@@ -117,7 +155,9 @@ export function FolderCard({
         onPointerLeave={() => setIsPressed(false)}
         onPointerCancel={() => setIsPressed(false)}
         onClick={(event) => onOpen(entry.path, event)}
-        onAuxClick={(event) => { if (event.button === 1) onOpen(entry.path, event); }}
+        onAuxClick={(event) => {
+          if (event.button === 1) onOpen(entry.path, event);
+        }}
       >
         <FolderShape
           width={cardWidth}
@@ -127,22 +167,39 @@ export function FolderCard({
           isArriving={isArriving}
           pocketContent={
             <div className="flex h-full w-full flex-col justify-end px-3.5 pb-3 pr-16">
-              <div className="line-clamp-1 sat-type-compact font-medium text-[var(--sat-text-primary)]">{label}</div>
+              <div className="line-clamp-1 sat-type-compact font-medium text-[var(--sat-text-primary)]">
+                {label}
+              </div>
               <div className="truncate sat-type-micro text-[var(--sat-text-muted)]">
                 {externalDrop.isDragOver ? (
-                  <span data-folder-drop-hint="true" className="font-medium text-[var(--sat-accent-primary)]">Drop files to import</span>
+                  <span
+                    data-folder-drop-hint="true"
+                    className="font-medium text-[var(--sat-accent-primary)]"
+                  >
+                    Drop files to import
+                  </span>
                 ) : isDropTarget ? (
-                  <span data-folder-drop-hint="true" className="font-medium text-[var(--sat-accent-primary)]">Move into folder</span>
-                ) : countLabel}
+                  <span
+                    data-folder-drop-hint="true"
+                    className="font-medium text-[var(--sat-accent-primary)]"
+                  >
+                    Move into folder
+                  </span>
+                ) : (
+                  countLabel
+                )}
               </div>
             </div>
           }
         >
           {layers.map(({ slot, index }) => {
-            const previewPath = slot.kind === "blank" ? undefined : (slot.path ?? undefined);
+            const previewPath =
+              slot.kind === "blank" ? undefined : (slot.path ?? undefined);
             const style = {
               "--paper-rest": PAPER_REST[index],
-              "--paper-fan": showDropTarget ? PAPER_DROP_FAN[index] : PAPER_FAN[index],
+              "--paper-fan": showDropTarget
+                ? PAPER_DROP_FAN[index]
+                : PAPER_FAN[index],
               transitionDelay: `${index * 35}ms`,
               zIndex: 30 - index,
             } as CSSProperties;
@@ -159,8 +216,17 @@ export function FolderCard({
                 )}
                 style={style}
               >
-                {slot.kind === "blank" ? <BlankSheet /> : slot.kind === "folder" ? <FolderTile path={slot.path} /> : (
-                  <NotePreview path={slot.path} mtime={previewVersionForPath(slot.path)} cardWidth={previewWidth} align="top" />
+                {slot.kind === "blank" ? (
+                  <BlankSheet />
+                ) : slot.kind === "folder" ? (
+                  <FolderTile path={slot.path} />
+                ) : (
+                  <NotePreview
+                    path={slot.path}
+                    mtime={previewVersionForPath(slot.path)}
+                    cardWidth={previewWidth}
+                    align="top"
+                  />
                 )}
               </div>
             );
@@ -169,18 +235,33 @@ export function FolderCard({
       </UnstyledButton>
       <div className="absolute bottom-2.5 right-2.5 z-40 flex items-center gap-1 opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100 motion-reduce:transition-none">
         <Button
-          type="button" variant="ghost" size="icon-xs" aria-label={`New note in ${label}`} className={ACTION_PILL_CLASS}
-          onClick={(event) => { event.stopPropagation(); handleCreateNote(); }}
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          aria-label={`New note in ${label}`}
+          className={ACTION_PILL_CLASS}
+          onClick={(event) => {
+            event.stopPropagation();
+            handleCreateNote();
+          }}
         >
           <Icon name="plus" className="size-3.5" />
         </Button>
         <Button
-          type="button" variant="ghost" size="icon-xs" data-entry-menu-trigger="true" aria-label={`Actions for ${label}`} className={ACTION_PILL_CLASS}
-          onClick={(event) => { event.stopPropagation(); onOpenMenu(entry, event.currentTarget); }}
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          data-entry-menu-trigger="true"
+          aria-label={`Actions for ${label}`}
+          className={ACTION_PILL_CLASS}
+          onClick={(event) => {
+            event.stopPropagation();
+            onOpenMenu(entry, event.currentTarget);
+          }}
         >
           <Icon name="dots" className="size-3.5" />
         </Button>
       </div>
     </div>
   );
-}
+});

@@ -42,12 +42,14 @@ for (const [name, value] of Object.entries({
 
 const runFolderViewWindowMock =
   vi.fn<(input: RunFolderWindowInput) => Promise<FolderViewResult>>();
+const patchFolderViewMock = vi.fn<(input: Record<string, unknown>) => Promise<FolderViewResult>>();
 
 vi.mock("../lib/commands", async (importOriginal) => {
   const original = await importOriginal<typeof import("../lib/commands")>();
   return {
     ...original,
     runFolderViewWindow: (input: RunFolderWindowInput) => runFolderViewWindowMock(input),
+    patchFolderView: (input: Record<string, unknown>) => patchFolderViewMock(input),
   };
 });
 
@@ -150,6 +152,12 @@ describe("useFolderView sparse window", () => {
       const count = input.count ?? FOLDER_WINDOW_SIZE;
       return makePage(input.offset, Math.min(count, TOTAL - input.offset));
     });
+    patchFolderViewMock.mockReset();
+    patchFolderViewMock.mockImplementation(async (input) => {
+      const offset = typeof input.offset === "number" ? input.offset : 0;
+      const count = typeof input.count === "number" ? input.count : FOLDER_WINDOW_SIZE;
+      return makePage(offset, Math.min(count, TOTAL - offset));
+    });
   });
 
   afterEach(async () => {
@@ -170,45 +178,181 @@ describe("useFolderView sparse window", () => {
     expect(mounted.current().window.totalCount).toBe(TOTAL);
   });
 
-  it("anchors a jump to offset 24000 and preserves the first page", async () => {
+  it("anchors a jump to offset 24000 by virtual index and evicts the first page", async () => {
     mounted = await mountHook();
     const callsAfterLoad = runFolderViewWindowMock.mock.calls.length;
 
+    let ensured: Awaited<ReturnType<HookResult["ensureRange"]>> | null = null;
     await act(async () => {
-      mounted!.current().ensureRange(24000, 24010);
+      ensured = await mounted!.current().ensureRange(24000, 24010);
     });
-    await flushUntil(() => mounted!.current().window.has(24000));
 
-    const sparseItems = mounted.current().sparseItems;
-    expect(sparseItems[0]?.path).toBe("notes/entry-0.md");
-    expect(sparseItems[119]?.path).toBe("notes/entry-119.md");
-    expect(120 in sparseItems).toBe(false);
-    expect(sparseItems[120]).toBeUndefined();
-    expect(sparseItems[24000]?.path).toBe("notes/entry-24000.md");
-    expect(sparseItems[24001]?.path).toBe("notes/entry-24001.md");
-    expect(sparseItems.length).toBe(24000 + FOLDER_WINDOW_SIZE);
+    expect(ensured!.complete).toBe(true);
+    expect(ensured!.totalCount).toBe(TOTAL);
     expect(mounted.current().window.get(24000)?.path).toBe("notes/entry-24000.md");
-    // Dense items remains hole-free for dense-array consumers.
+    expect(mounted.current().getEntryAt(24001)?.path).toBe("notes/entry-24001.md");
+    // Eviction: the first page is outside the retained band around 24000.
+    expect(mounted.current().window.has(0)).toBe(false);
+    expect(mounted.current().window.loadedCount).toBeLessThanOrEqual(5 * FOLDER_WINDOW_SIZE);
+    // Dense items is the bounded resident projection, still hole-free.
     const denseItems = mounted.current().items;
     expect(denseItems.every((e) => e !== undefined)).toBe(true);
-    expect(denseItems.length).toBe(FOLDER_WINDOW_SIZE * 2);
     expect(runFolderViewWindowMock.mock.calls.length).toBe(callsAfterLoad + 1);
     expect(runFolderViewWindowMock.mock.calls.at(-1)?.[0].offset).toBe(24000);
+    // Scrolling back refetches the evicted first page on demand.
+    await act(async () => {
+      await mounted!.current().ensureRange(0, 10);
+    });
+    expect(mounted.current().window.get(0)?.path).toBe("notes/entry-0.md");
+    expect(mounted.current().window.has(24000)).toBe(false);
   });
 
   it("skips a fetch when the requested range is loaded", async () => {
     mounted = await mountHook();
     await act(async () => {
-      mounted!.current().ensureRange(24000, 24010);
+      await mounted!.current().ensureRange(24000, 24010);
     });
-    await flushUntil(() => mounted!.current().window.has(24000));
     const callsAfterJump = runFolderViewWindowMock.mock.calls.length;
 
     await act(async () => {
-      mounted!.current().ensureRange(24000, 24010);
-      await Promise.resolve();
+      await mounted!.current().ensureRange(24000, 24010);
     });
 
     expect(runFolderViewWindowMock.mock.calls.length).toBe(callsAfterJump);
+  });
+
+  it("loops page fetches until a multi-page range is covered", async () => {
+    mounted = await mountHook();
+    const callsAfterLoad = runFolderViewWindowMock.mock.calls.length;
+
+    let ensured: Awaited<ReturnType<HookResult["ensureRange"]>> | null = null;
+    await act(async () => {
+      ensured = await mounted!.current().ensureRange(0, 250);
+    });
+
+    expect(ensured!.complete).toBe(true);
+    expect(ensured!.missingRanges).toEqual([]);
+    const fetchedOffsets = runFolderViewWindowMock.mock.calls
+      .slice(callsAfterLoad)
+      .map((call) => call[0].offset)
+      .sort((a, b) => a - b);
+    expect(fetchedOffsets).toEqual([FOLDER_WINDOW_SIZE, FOLDER_WINDOW_SIZE * 2]);
+    expect(mounted.current().window.get(250)?.path).toBe("notes/entry-250.md");
+  });
+
+  it("reports a failed page as missing and retries it on the next ensureRange", async () => {
+    mounted = await mountHook();
+    let failedOnce = false;
+    runFolderViewWindowMock.mockImplementation(async (input) => {
+      if (input.offset === FOLDER_WINDOW_SIZE && !failedOnce) {
+        failedOnce = true;
+        throw new Error("boom");
+      }
+      const count = input.count ?? FOLDER_WINDOW_SIZE;
+      return makePage(input.offset, Math.min(count, TOTAL - input.offset));
+    });
+
+    let first: Awaited<ReturnType<HookResult["ensureRange"]>> | null = null;
+    await act(async () => {
+      first = await mounted!.current().ensureRange(FOLDER_WINDOW_SIZE, FOLDER_WINDOW_SIZE + 10);
+    });
+    expect(first!.complete).toBe(false);
+    expect(first!.missingRanges).toEqual([[FOLDER_WINDOW_SIZE, FOLDER_WINDOW_SIZE + 10]]);
+
+    let second: Awaited<ReturnType<HookResult["ensureRange"]>> | null = null;
+    await act(async () => {
+      second = await mounted!.current().ensureRange(FOLDER_WINDOW_SIZE, FOLDER_WINDOW_SIZE + 10);
+    });
+    expect(second!.complete).toBe(true);
+    expect(mounted.current().window.get(FOLDER_WINDOW_SIZE)?.path).toBe(
+      `notes/entry-${FOLDER_WINDOW_SIZE}.md`,
+    );
+  });
+
+  it("fetches the End target page on demand", async () => {
+    mounted = await mountHook();
+
+    await act(async () => {
+      await mounted!.current().ensureRange(TOTAL - 1, TOTAL - 1);
+    });
+
+    expect(mounted.current().window.get(TOTAL - 1)?.path).toBe(`notes/entry-${TOTAL - 1}.md`);
+    expect(runFolderViewWindowMock.mock.calls.at(-1)?.[0].offset).toBe(
+      Math.floor((TOTAL - 1) / FOLDER_WINDOW_SIZE) * FOLDER_WINDOW_SIZE,
+    );
+  });
+
+  it("keeps resident entries bounded while scrolling the full 25k folder", async () => {
+    mounted = await mountHook();
+    let maxResident = mounted.current().window.loadedCount;
+
+    for (let viewport = 2000; viewport < TOTAL; viewport += 2000) {
+      await act(async () => {
+        await mounted!.current().ensureRange(viewport, viewport + FOLDER_WINDOW_SIZE - 1);
+      });
+      const loaded = mounted.current().window.loadedCount;
+      maxResident = Math.max(maxResident, loaded);
+      expect(loaded).toBeLessThanOrEqual(5 * FOLDER_WINDOW_SIZE);
+      expect(mounted.current().window.has(viewport)).toBe(true);
+    }
+
+    expect(maxResident).toBeLessThanOrEqual(5 * FOLDER_WINDOW_SIZE);
+    expect(mounted.current().window.totalCount).toBe(TOTAL);
+  });
+
+  it("fetchFullOrder returns every path in order without retaining entries", async () => {
+    mounted = await mountHook();
+    const loadedBefore = mounted.current().window.loadedCount;
+
+    let paths: string[] = [];
+    await act(async () => {
+      paths = await mounted!.current().fetchFullOrder();
+    });
+
+    expect(paths.length).toBe(TOTAL);
+    expect(paths[0]).toBe("notes/entry-0.md");
+    expect(paths[TOTAL - 1]).toBe(`notes/entry-${TOTAL - 1}.md`);
+    // Chunk entries were discarded: residency did not grow.
+    expect(mounted.current().window.loadedCount).toBe(loadedBefore);
+  });
+
+  it("persists the full order when switching to manual with a partial window", async () => {
+    mounted = await mountHook();
+    // Only the first page is resident; the supplied order is that subset.
+    expect(mounted.current().window.loadedCount).toBe(FOLDER_WINDOW_SIZE);
+
+    await act(async () => {
+      await mounted!.current().patch({
+        sort: { field: "manual", direction: "asc" },
+        manual_order: ["notes/entry-0.md"],
+      });
+    });
+
+    expect(patchFolderViewMock).toHaveBeenCalledTimes(1);
+    const arg = patchFolderViewMock.mock.calls[0]![0];
+    const manualOrder = arg.manual_order as string[];
+    expect(manualOrder.length).toBe(TOTAL);
+    expect(manualOrder[0]).toBe("notes/entry-0.md");
+    expect(manualOrder[1]).toBe("notes/entry-1.md");
+    expect(manualOrder[TOTAL - 1]).toBe(`notes/entry-${TOTAL - 1}.md`);
+    expect(arg.sort).toEqual({ field: "manual", direction: "asc" });
+  });
+
+  it("completes a supplied partial reorder against the full order", async () => {
+    mounted = await mountHook();
+
+    await act(async () => {
+      await mounted!.current().patch({
+        manual_order: ["notes/entry-5.md", "notes/entry-3.md"],
+      });
+    });
+
+    const arg = patchFolderViewMock.mock.calls[0]![0];
+    const manualOrder = arg.manual_order as string[];
+    expect(manualOrder.length).toBe(TOTAL);
+    expect(manualOrder[0]).toBe("notes/entry-5.md");
+    expect(manualOrder[1]).toBe("notes/entry-3.md");
+    expect(manualOrder[2]).toBe("notes/entry-0.md");
+    expect(new Set(manualOrder).size).toBe(TOTAL);
   });
 });

@@ -377,4 +377,104 @@ describe("FolderView (folder:// leaf)", () => {
       expect(trashPathsMock).toHaveBeenCalledWith(["projects/sub"]);
     });
   });
+
+  // --- Virtual-index behaviour at 25k (pages fetched on demand) ---
+
+  const BIG_TOTAL = 25000;
+
+  function bigResult(args: { offset?: number; count?: number }): FolderViewResult {
+    const offset = args.offset ?? 0;
+    const count = args.count ?? 120;
+    const items: FolderViewEntry[] = [];
+    for (let i = offset; i < Math.min(BIG_TOTAL, offset + count); i++) {
+      items.push({
+        path: `projects/entry-${i}.md`,
+        name: `entry-${i}`,
+        is_folder: false,
+        kind: "note",
+        extension: "md",
+        modified_ms: 1_700_000_000_000 + i,
+        created_ms: null,
+        size_bytes: null,
+      });
+    }
+    return {
+      folder_path: "projects",
+      display_name: "projects",
+      state: { ...state, sort: { ...state.sort }, manual_order: [...state.manual_order] },
+      items,
+      total_count: BIG_TOTAL,
+      offset,
+      has_more: offset + count < BIG_TOTAL,
+    };
+  }
+
+  function useBigFolder() {
+    runMock.mockImplementation(async (args: { offset?: number; count?: number }) =>
+      bigResult(args),
+    );
+  }
+
+  function firstCardSurface(container: HTMLElement): HTMLElement {
+    const surface = container.querySelector(
+      '[data-note-card="projects/entry-0.md"] [data-card-surface]',
+    ) as HTMLElement | null;
+    if (!surface) throw new Error("entry-0 card surface not rendered");
+    return surface;
+  }
+
+  it("End key fetches the last page instead of stopping at the loaded subset", async () => {
+    useBigFolder();
+    const { container } = renderView();
+    await waitFor(() => expect(screen.getByText("entry-0")).toBeInTheDocument());
+
+    fireEvent.keyDown(firstCardSurface(container), { key: "End" });
+
+    await waitFor(() => {
+      expect(runMock).toHaveBeenCalledWith(expect.objectContaining({ offset: 24960 }));
+    });
+  });
+
+  it("Shift+End extends selection across every unloaded page", async () => {
+    useBigFolder();
+    const { container } = renderView();
+    await waitFor(() => expect(screen.getByText("entry-0")).toBeInTheDocument());
+
+    fireEvent.keyDown(firstCardSurface(container), { key: "End", shiftKey: true });
+
+    await waitFor(() => expect(screen.getByText("25000 selected")).toBeInTheDocument(), {
+      timeout: 5000,
+    });
+  });
+
+  it("Ctrl+A selects the full virtual folder, not just the loaded page", async () => {
+    useBigFolder();
+    const { container } = renderView();
+    await waitFor(() => expect(screen.getByText("entry-0")).toBeInTheDocument());
+
+    fireEvent.keyDown(firstCardSurface(container), { key: "a", ctrlKey: true });
+
+    await waitFor(() => expect(screen.getByText("25000 selected")).toBeInTheDocument(), {
+      timeout: 5000,
+    });
+  });
+
+  it("switching to Manual order with a partial window persists the full 25k order", async () => {
+    useBigFolder();
+    patchMock.mockImplementation(
+      async (args: { offset?: number; count?: number }) => bigResult(args),
+    );
+    renderView();
+    await waitFor(() => expect(screen.getByText("entry-0")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole("button", { name: "Sort" }));
+    fireEvent.click(await screen.findByText("Manual"));
+
+    await waitFor(() => expect(patchMock).toHaveBeenCalled());
+    const arg = patchMock.mock.calls[0]![0] as { manual_order?: string[]; sort?: unknown };
+    expect(arg.sort).toEqual({ field: "manual", direction: "asc" });
+    expect(arg.manual_order).toHaveLength(BIG_TOTAL);
+    expect(arg.manual_order![0]).toBe("projects/entry-0.md");
+    expect(arg.manual_order![BIG_TOTAL - 1]).toBe(`projects/entry-${BIG_TOTAL - 1}.md`);
+  });
 });

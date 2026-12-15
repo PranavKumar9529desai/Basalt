@@ -18,6 +18,40 @@ export function sparseIndexForPath(
 }
 
 /**
+ * Virtual index of `path` in a `totalCount`-sized index space, resolved
+ * through the sparse window. Unloaded slots answer `undefined` from
+ * `entryAt`, so the scan only matches resident entries and the cost is
+ * bounded by the retained window when callers pass a resident-only scan.
+ */
+export function findVirtualIndexForPath(
+  totalCount: number,
+  entryAt: (index: number) => { path: string } | undefined,
+  path: string,
+): number {
+  const total = Math.max(0, Math.floor(totalCount));
+  for (let index = 0; index < total; index++) {
+    if (entryAt(index)?.path === path) return index;
+  }
+  return -1;
+}
+
+/**
+ * True when `next` is `previous` with only new paths appended (the page
+ * appended while scrolling). FLIP animation is skipped for appends: no
+ * existing card moves, so there is nothing to animate.
+ */
+export function isAppendOnlyOrder(
+  previous: readonly string[],
+  next: readonly string[],
+): boolean {
+  if (next.length <= previous.length) return false;
+  for (let index = 0; index < previous.length; index++) {
+    if (previous[index] !== next[index]) return false;
+  }
+  return true;
+}
+
+/**
  * Compute the next cursor index in a WAI-ARIA grid (`cols > 1`) or listbox (`cols === 1`).
  * Returns `null` when `count === 0` or `key` is not a navigation key.
  */
@@ -54,7 +88,9 @@ export function stepGridCursor(
     case "ArrowLeft":
       return safeCols > 1 ? Math.max(rowStart, currentIndex - 1) : null;
     case "ArrowDown":
-      return currentIndex + safeCols < count ? currentIndex + safeCols : currentIndex;
+      return currentIndex + safeCols < count
+        ? currentIndex + safeCols
+        : currentIndex;
     case "ArrowUp":
       return currentIndex >= safeCols ? currentIndex - safeCols : currentIndex;
     case "Home":

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { sparseIndexForPath, stepGridCursor } from "./folderKeyNav";
+import {
+  findVirtualIndexForPath,
+  isAppendOnlyOrder,
+  sparseIndexForPath,
+  stepGridCursor,
+} from "./folderKeyNav";
 
 describe("stepGridCursor", () => {
   it("returns null for an empty collection or a non-navigation key", () => {
@@ -42,6 +47,30 @@ describe("stepGridCursor", () => {
     expect(sparseIndexForPath(sparse, "a.md")).toBe(0);
     expect(sparseIndexForPath(sparse, "d.md")).toBe(3);
     expect(sparseIndexForPath(sparse, "missing.md")).toBe(-1);
+  });
+
+  it("spans the full virtual list: End and frontier crossings use totalCount, not the loaded subset", () => {
+    expect(stepGridCursor(25000, 1, 0, "End")).toBe(24999);
+    expect(stepGridCursor(25000, 3, 0, "End")).toBe(24999);
+    // Crossing from the last loaded slot (119) into the unloaded range.
+    expect(stepGridCursor(25000, 1, 119, "ArrowDown")).toBe(120);
+    expect(stepGridCursor(25000, 1, 24880, "PageDown")).toBe(24880 + 4);
+    expect(stepGridCursor(25000, 1, 24999, "ArrowDown")).toBe(24999);
+  });
+
+  it("resolves a path to its virtual index through the sparse window", () => {
+    const sparse = new Map<number, { path: string }>([[24000, { path: "last.md" }]]);
+    expect(findVirtualIndexForPath(25000, (i) => sparse.get(i), "last.md")).toBe(24000);
+    expect(findVirtualIndexForPath(25000, (i) => sparse.get(i), "missing.md")).toBe(-1);
+    expect(findVirtualIndexForPath(0, (i) => sparse.get(i), "last.md")).toBe(-1);
+  });
+
+  it("detects append-only order changes for FLIP skipping", () => {
+    expect(isAppendOnlyOrder(["a", "b"], ["a", "b", "c"])).toBe(true);
+    expect(isAppendOnlyOrder([], ["a"])).toBe(true);
+    expect(isAppendOnlyOrder(["a", "b"], ["a", "b"])).toBe(false);
+    expect(isAppendOnlyOrder(["a", "b"], ["b", "a", "c"])).toBe(false);
+    expect(isAppendOnlyOrder(["a", "b", "c"], ["a", "b"])).toBe(false);
   });
 
   it("enters the grid at the first item for forward navigation when no cursor exists", () => {
