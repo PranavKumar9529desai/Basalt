@@ -48,7 +48,6 @@ import {
   WorkspacePersistenceController,
   createDefaultWorkspaceSnapshot,
   hydrateWorkspaceSnapshot,
-  normalizeSnapshotDimensions,
   saveWorkspaceSnapshot,
   type SerializedSidedock,
   type SerializedWorkspaceTabs,
@@ -416,7 +415,7 @@ export function createAppRuntime(
       // `Workspace.hydrate` commits the tree, then marks the layout ready
       // (which opens the persistence gate) — boot cannot overwrite the
       // persisted row with the empty default tree.
-      workspace.hydrate(normalizeSnapshotDimensions(result.snapshot));
+      workspace.hydrate(result.snapshot);
       pruneRestoredLeaves(workspace);
       pushRecent(workspace.activeLeaf);
       return result.source;
