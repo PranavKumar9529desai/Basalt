@@ -33,6 +33,31 @@ pub struct ForceGraph {
     alpha: f32,
     /// Active node drag pin: locked coordinate (x, y) that ignores simulation forces.
     drag_pin: Option<(usize, f32, f32)>,
+    /// Phase-split step state (ADR-0140 decision 30): a step may span ticks.
+    phase: StepPhase,
+    /// Next body/edge index inside the current splittable phase.
+    phase_cursor: usize,
+}
+
+/// One phase of a (possibly tick-split) step, in execution order.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum StepPhase {
+    /// Sanitize non-finite state, decay alpha once, begin tree bounds.
+    BuildTree,
+    /// Insert bodies into the quadtree (splittable by body).
+    InsertBodies,
+    /// BFS-reorder the quadtree into hot layout (single chunk).
+    FinishTree,
+    /// Barnes-Hut repulsion per body (splittable by body).
+    Repulsion,
+    /// Fold repulsion accelerations into velocities (single chunk).
+    ApplyRepulsion,
+    /// Short-range collision separation (single chunk).
+    Collision,
+    /// Link springs (splittable by edge).
+    Links,
+    /// Centre attraction + integration (single chunk).
+    Integrate,
 }
 
 /// Obsidian's graph-view seed, matching `entry.js` `setData`.
@@ -133,6 +158,8 @@ impl ForceGraph {
             params,
             alpha: 1.0,
             drag_pin: None,
+            phase: StepPhase::BuildTree,
+            phase_cursor: 0,
         }
     }
     /// Current cooling factor (1.0 = full force, decays toward ALPHA_MIN).
@@ -196,27 +223,137 @@ impl ForceGraph {
     /// sequential link springs, per-node centre attraction, then velocity
     /// damping + position.
     pub fn step(&mut self) {
-        self.alpha = (self.alpha * ALPHA_DECAY).max(ALPHA_MIN);
-        self.build_tree();
-        self.compute_repulsion();
-        self.apply_repulsion();
-        self.collision.apply(&self.pos, &mut self.vel);
-        self.apply_links();
-        self.apply_center();
-        self.integrate();
+        while !self.step_budgeted(usize::MAX) {}
     }
 
-    /// Rebuild the Barnes-Hut quadtree from current positions.
-    fn build_tree(&mut self) {
-        let theta2 = self.params.theta * self.params.theta;
-        self.tree.build(&self.pos, &self.mass, theta2);
+    /// Advance the simulation by one timestep, spending at most `budget`
+    /// work items (tree insertions + repulsion bodies + link edges) this
+    /// call. Un-splittable chunks (tree reorder, collision, integrate) run
+    /// to completion once entered, so a tick can overshoot by one chunk.
+    ///
+    /// Returns `true` when the full step completed; `false` when more ticks
+    /// are needed. Splitting never changes the result: alpha decays exactly
+    /// once per completed step (time compensation — tick count is invisible
+    /// to the physics), so a ticked step is bit-identical to `step()`.
+    /// A call with `budget == 0` still makes progress through chunk phases
+    /// but never spends a work item.
+    pub fn step_budgeted(&mut self, mut budget: usize) -> bool {
+        loop {
+            match self.phase {
+                StepPhase::BuildTree => {
+                    self.sanitize_finite();
+                    self.alpha = (self.alpha * ALPHA_DECAY).max(ALPHA_MIN);
+                    self.tree.begin_build(&self.pos);
+                    self.phase_cursor = 0;
+                    self.phase = StepPhase::InsertBodies;
+                }
+                StepPhase::InsertBodies => {
+                    let end = self.phase_cursor.saturating_add(budget).min(self.n);
+                    self.tree
+                        .insert_range(&self.pos, &self.mass, self.phase_cursor, end);
+                    budget -= end - self.phase_cursor;
+                    self.phase_cursor = end;
+                    if end < self.n {
+                        return false;
+                    }
+                    self.phase = StepPhase::FinishTree;
+                }
+                StepPhase::FinishTree => {
+                    let theta2 = self.params.theta * self.params.theta;
+                    self.tree.finish_build(theta2);
+                    self.phase_cursor = 0;
+                    self.phase = StepPhase::Repulsion;
+                }
+                StepPhase::Repulsion => {
+                    let end = self.phase_cursor.saturating_add(budget).min(self.n);
+                    self.compute_repulsion_range(self.phase_cursor, end);
+                    budget -= end - self.phase_cursor;
+                    self.phase_cursor = end;
+                    if end < self.n {
+                        return false;
+                    }
+                    self.phase_cursor = 0;
+                    self.phase = StepPhase::ApplyRepulsion;
+                }
+                StepPhase::ApplyRepulsion => {
+                    self.apply_repulsion();
+                    self.phase = StepPhase::Collision;
+                }
+                StepPhase::Collision => {
+                    self.collision.apply(&self.pos, &mut self.vel);
+                    self.phase_cursor = 0;
+                    self.phase = StepPhase::Links;
+                }
+                StepPhase::Links => {
+                    let end = self
+                        .phase_cursor
+                        .saturating_add(budget)
+                        .min(self.edges.len());
+                    self.apply_links_range(self.phase_cursor, end);
+                    budget -= end - self.phase_cursor;
+                    self.phase_cursor = end;
+                    if end < self.edges.len() {
+                        return false;
+                    }
+                    self.phase = StepPhase::Integrate;
+                }
+                StepPhase::Integrate => {
+                    self.apply_center();
+                    self.integrate();
+                    self.phase_cursor = 0;
+                    self.phase = StepPhase::BuildTree;
+                    return true;
+                }
+            }
+        }
     }
 
-    /// Repulsion, written into `acc` (Barnes-Hut).
-    fn compute_repulsion(&mut self) {
-        let repulsion = self.params.repulsion;
+    /// Whether a tick-split step is currently between phases.
+    pub fn in_step(&self) -> bool {
+        self.phase != StepPhase::BuildTree || self.phase_cursor != 0
+    }
 
+    /// Cumulative Barnes-Hut subtrees dropped at the stack bound (ADR-0140 §33).
+    pub fn bh_drops(&self) -> u64 {
+        self.tree.drops()
+    }
+
+    pub fn reset_bh_drops(&self) {
+        self.tree.reset_drops();
+    }
+
+    /// Finite guard: non-finite velocities zero out and non-finite positions
+    /// reset to the centre, so a poisoned state (e.g. a NaN drag pin fed
+    /// directly to the native API) recovers on the next step instead of
+    /// propagating NaN through the whole layout. The WASM ABI rejects
+    /// non-finite inputs earlier; this is the native-API safety net.
+    fn sanitize_finite(&mut self) {
+        let (cx, cy) = (self.params.center[0], self.params.center[1]);
         for i in 0..self.n {
+            if !self.pos[i * 2].is_finite() {
+                self.pos[i * 2] = cx;
+            }
+            if !self.pos[i * 2 + 1].is_finite() {
+                self.pos[i * 2 + 1] = cy;
+            }
+            if !self.vel[i * 2].is_finite() {
+                self.vel[i * 2] = 0.0;
+            }
+            if !self.vel[i * 2 + 1].is_finite() {
+                self.vel[i * 2 + 1] = 0.0;
+            }
+        }
+        if let Some((_, x, y)) = self.drag_pin {
+            if !x.is_finite() || !y.is_finite() {
+                self.drag_pin = None;
+            }
+        }
+    }
+
+    /// Repulsion for bodies `start..end`, written into `acc` (Barnes-Hut).
+    fn compute_repulsion_range(&mut self, start: usize, end: usize) {
+        let repulsion = self.params.repulsion;
+        for i in start..end {
             let ix = i * 2;
             let iy = i * 2 + 1;
             let (fx, fy) = self
@@ -241,11 +378,11 @@ impl ForceGraph {
     /// Sequential edge springs with d3's degree bias: predicted endpoints
     /// (`position + velocity`), global `spring_strength * alpha`, split by the
     /// other endpoint's degree share. No per-edge `1 / min(degree)`.
-    fn apply_links(&mut self) {
+    fn apply_links_range(&mut self, start: usize, end: usize) {
         let spring_length = self.params.spring_length;
         let spring_strength = self.params.spring_strength;
         let alpha = self.alpha;
-        for idx in 0..self.edges.len() {
+        for idx in start..end {
             let (u, v) = self.edges[idx];
             let ui = u as usize * 2;
             let vi = v as usize * 2;

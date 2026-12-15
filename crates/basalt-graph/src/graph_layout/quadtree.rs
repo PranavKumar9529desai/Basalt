@@ -48,6 +48,10 @@ const UNPLACED: usize = usize::MAX;
 /// stops shrinking below 30 world units.
 pub(super) const DISTANCE_MIN_SQUARED: f32 = 900.0;
 
+/// Traversal stack capacity (ADR-0140 decision 33). A node whose children do
+/// not fit is dropped from that body's force sum and counted — never silently.
+pub(super) const BH_STACK_CAPACITY: usize = 256;
+
 /// Barnes-Hut quadtree over a body arena, rebuilt and BFS-compacted each step.
 pub(super) struct QuadTree {
     /// Temporary arena used during spatial insertion.
@@ -58,6 +62,9 @@ pub(super) struct QuadTree {
     reorder: Vec<usize>,
     /// Reusable BFS traversal order.
     order: Vec<usize>,
+    /// Cumulative subtrees dropped at the traversal stack bound. Interior
+    /// mutability keeps `repulsion_at(&self)` allocation- and borrow-free.
+    drops: std::cell::Cell<u64>,
 }
 
 impl QuadTree {
@@ -68,11 +75,14 @@ impl QuadTree {
             quads: Vec::with_capacity(n * 2),
             reorder: Vec::new(),
             order: Vec::new(),
+            drops: std::cell::Cell::new(0),
         }
     }
 
-    /// Rebuild the tree from the current body positions and masses.
-    pub(super) fn build(&mut self, pos: &[f32], mass: &[f32], theta2: f32) {
+    /// Phase 1 of a split build: clear the arena and push the root quad.
+    /// Callers running a budgeted step insert bodies via `insert_range`
+    /// across ticks, then call `finish_build` exactly once.
+    pub(super) fn begin_build(&mut self, pos: &[f32]) {
         self.build_quads.clear();
         let n = pos.len() / 2;
         if n == 0 {
@@ -107,12 +117,21 @@ impl QuadTree {
             body: EMPTY,
             children: [EMPTY; 4],
         });
+    }
 
-        for i in 0..n {
+    /// Phase 2 of a split build: insert bodies `range` into the arena.
+    pub(super) fn insert_range(&mut self, pos: &[f32], mass: &[f32], start: usize, end: usize) {
+        for i in start..end.min(pos.len() / 2) {
             self.insert(pos, mass, 0, i as u32, 0);
         }
+    }
 
-        // Reorder into compact 32-byte BFS layout so each node's children are contiguous.
+    /// Phase 3 of a split build: BFS-reorder into the compact hot layout.
+    pub(super) fn finish_build(&mut self, theta2: f32) {
+        if self.build_quads.is_empty() {
+            self.quads.clear();
+            return;
+        }
         self.reorder_tree(theta2);
     }
 
@@ -272,10 +291,22 @@ impl QuadTree {
         }
     }
 
+    /// Cumulative count of subtrees dropped at the stack bound since creation
+    /// (or the last `reset_drops`). Exposed so tests and the WASM verify
+    /// harness can assert the bound is never hit silently (ADR-0140 §33).
+    pub(super) fn drops(&self) -> u64 {
+        self.drops.get()
+    }
+
+    pub(super) fn reset_drops(&self) {
+        self.drops.set(0);
+    }
+
     /// Barnes-Hut repulsion acceleration on body `bi` at `(xi, yi)`.
     ///
-    /// Takes `&self` and uses an inline stack (64 entries) — zero heap allocation,
-    /// bounds-check free, and completely re-entrant.
+    /// Takes `&self` and uses an inline stack (`BH_STACK_CAPACITY` entries) —
+    /// zero heap allocation, bounds-check free, and completely re-entrant.
+    /// Children that do not fit are dropped and counted in `drops`.
     #[inline]
     pub(super) fn repulsion_at(&self, bi: u32, xi: f32, yi: f32, repulsion: f32) -> (f32, f32) {
         let mut fx = 0.0f32;
@@ -284,7 +315,7 @@ impl QuadTree {
             return (fx, fy);
         }
 
-        let mut stack = [0u32; 64];
+        let mut stack = [0u32; BH_STACK_CAPACITY];
         let mut stack_top = 1usize;
         stack[0] = 0;
         while stack_top > 0 {
@@ -320,9 +351,13 @@ impl QuadTree {
                 let start = q.first_child;
                 let count = q.child_count as u32;
                 for c in 0..count {
-                    if stack_top < 64 {
+                    if stack_top < BH_STACK_CAPACITY {
                         stack[stack_top] = start + c;
                         stack_top += 1;
+                    } else {
+                        // Stack bound hit: drop this subtree from the force
+                        // sum, but count it — silent drops are a bug (ADR-0140 §33).
+                        self.drops.set(self.drops.get() + 1);
                     }
                 }
             }
@@ -338,5 +373,41 @@ mod tests {
     #[test]
     fn test_quadhot_size_is_32_bytes() {
         assert_eq!(std::mem::size_of::<QuadHot>(), 32);
+    }
+
+    #[test]
+    fn stack_capacity_is_256_per_adr_0140() {
+        assert_eq!(BH_STACK_CAPACITY, 256);
+    }
+
+    #[test]
+    fn no_subtree_drops_on_a_dense_field() {
+        // 4000 bodies on a jittered grid: traversal of every body must stay
+        // within the 256-entry stack — any drop increments the counter.
+        let n = 4000usize;
+        let mut pos = vec![0.0f32; n * 2];
+        let mut state: u64 = 0x2545_F491;
+        let mut rand = || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 40) as f32 / 16_777_216.0
+        };
+        let side = (n as f32).sqrt().ceil() as usize;
+        for i in 0..n {
+            pos[i * 2] = ((i % side) as f32) * 10.0 + rand() * 5.0;
+            pos[i * 2 + 1] = ((i / side) as f32) * 10.0 + rand() * 5.0;
+        }
+        let mass = vec![1.0f32; n];
+        let mut tree = QuadTree::with_capacity(n);
+        tree.begin_build(&pos);
+        tree.insert_range(&pos, &mass, 0, n);
+        tree.finish_build(0.81);
+        for i in 0..n {
+            let _ = tree.repulsion_at(i as u32, pos[i * 2], pos[i * 2 + 1], 1000.0);
+        }
+        assert_eq!(tree.drops(), 0, "silent subtree drop at stack bound");
+        tree.reset_drops();
+        assert_eq!(tree.drops(), 0);
     }
 }

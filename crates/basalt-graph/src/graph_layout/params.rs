@@ -46,9 +46,20 @@ impl GraphParams {
         spring_strength: f32,
         gravity: f32,
     ) {
-        self.repulsion = repulsion.max(0.0);
-        self.spring_length = spring_length.max(10.0);
-        self.spring_strength = spring_strength.max(0.0);
-        self.gravity = gravity.max(0.0);
+        // Finite guard (ADR-0140 §33): a non-finite component keeps its
+        // current value instead of poisoning the sim; finite components
+        // still floor-clamp as before.
+        if repulsion.is_finite() {
+            self.repulsion = repulsion.max(0.0);
+        }
+        if spring_length.is_finite() {
+            self.spring_length = spring_length.max(10.0);
+        }
+        if spring_strength.is_finite() {
+            self.spring_strength = spring_strength.max(0.0);
+        }
+        if gravity.is_finite() {
+            self.gravity = gravity.max(0.0);
+        }
     }
 }

@@ -88,4 +88,101 @@ function assertFiniteAndMoving(label, before, after) {
   const p1 = readPositions(N3);
   console.log(`  unpin & params: node 0 settled to (${p1[0].toFixed(2)}, ${p1[1].toFixed(2)})`);
 
+// --- Mode 4: 25k-node budgeted phase-split step (ADR-0140 decisions 30/33) ---
+// A full 25k step costs ~47ms idle (measured on the committed artifact) —
+// far over a 16ms frame. The worker therefore ticks `graph_step_budgeted`
+// with a work-item budget; alpha decays once per completed step, so ticked
+// physics must be bit-identical to a whole `graph_step`. Assertions:
+//  - the step actually splits (ticks > 1 at this budget),
+//  - median tick stays within the frame-budget allowance (median, not max:
+//    un-splittable chunk phases — tree reorder, collision, integrate — are
+//    the long tail and vary with machine load),
+//  - ticked result === whole-step result, exactly,
+//  - zero Barnes-Hut subtree drops at the 256-entry stack bound.
+{
+  const N = 25000;
+  const BUDGET_ITEMS = 2000;
+  const TICK_MEDIAN_BUDGET_MS = 8;
+
+  e.graph_seed(N, 3, 1);
+  if (e.graph_node_count() !== N) throw new Error("25k: wrong node count");
+  for (let i = 0; i < 3; i++) e.graph_step();
+
+  // Whole-step reference from a freshly seeded (deterministic) state.
+  e.graph_seed(N, 3, 1);
+  const seeded = readPositions(N).slice();
+  const alphaBefore = e.graph_alpha();
+  e.graph_step();
+  const whole = readPositions(N).slice();
+  const alphaAfterWhole = e.graph_alpha();
+
+  // Same seeded state, driven only by budgeted ticks.
+  e.graph_seed(N, 3, 1);
+  e.graph_reset_drops();
+  const tickTimes = [];
+  let done = 0;
+  while (!done) {
+    const t0 = performance.now();
+    done = e.graph_step_budgeted(BUDGET_ITEMS);
+    tickTimes.push(performance.now() - t0);
+    if (tickTimes.length > 10000) throw new Error("25k: budgeted step never completes");
+  }
+  const sorted = [...tickTimes].sort((a, b) => a - b);
+  const medianTick = sorted[Math.floor(sorted.length / 2)];
+  const maxTick = sorted[sorted.length - 1];
+  const ticked = readPositions(N);
+  let identical = ticked.length === whole.length;
+  for (let i = 0; identical && i < whole.length; i++) identical = ticked[i] === whole[i];
+  const drops = e.graph_bh_drops();
+  console.log(
+    `[25k] budget=${BUDGET_ITEMS} ticks=${tickTimes.length} medianTick=${medianTick.toFixed(2)}ms ` +
+      `maxTick=${maxTick.toFixed(1)}ms identical=${identical} bhDrops=${drops}`,
+  );
+  if (tickTimes.length < 2) throw new Error("25k: step did not split across ticks");
+  if (medianTick > TICK_MEDIAN_BUDGET_MS) {
+    throw new Error(`25k: median tick ${medianTick.toFixed(2)}ms over ${TICK_MEDIAN_BUDGET_MS}ms budget`);
+  }
+  if (!identical) throw new Error("25k: ticked step diverged from whole step");
+  if (Math.abs(e.graph_alpha() - alphaAfterWhole) > 1e-7) {
+    throw new Error(`25k: alpha decayed ${alphaBefore} -> ${e.graph_alpha()}, want ${alphaAfterWhole} (once per step)`);
+  }
+  if (drops !== 0) throw new Error(`25k: ${drops} Barnes-Hut subtrees dropped at stack bound`);
+  assertFiniteAndMoving("25k", seeded, readPositions(N).slice());
+}
+
+// --- Mode 5: ABI hardening — error codes, finite guards, recovery (ADR §33) ---
+{
+  const before = readPositions(e.graph_node_count()).slice();
+  const nodeCount = e.graph_node_count();
+
+  const expectCode = (label, actual, want) => {
+    console.log(`  ${label}: code=${actual} (want ${want})`);
+    if (actual !== want) throw new Error(`${label}: got ${actual}, want ${want}`);
+  };
+  expectCode("set_position(NaN, 0)", e.graph_set_position(0, NaN, 0), 2);
+  expectCode("set_position(0, +inf)", e.graph_set_position(0, 0, Infinity), 2);
+  expectCode("set_position(nodeCount, ..)", e.graph_set_position(nodeCount, 0, 0), 3);
+  expectCode("set_params(NaN, ..)", e.graph_set_params(NaN, 250, 1, 0.1), 2);
+  expectCode("set_params(.., -inf)", e.graph_set_params(1000, 250, 1, -Infinity), 2);
+  expectCode("set_params(valid)", e.graph_set_params(1000, 250, 1, 0.1), 0);
+  expectCode("set_position(valid)", e.graph_set_position(0, before[0], before[1]), 0);
+
+  // Build failures are error codes, not traps, and preserve prior state:
+  // wrong edges offset must leave the running graph untouched.
+  expectCode("graph_build(bad offset)", e.graph_build(nodeCount, 4, 0), 4);
+  if (e.graph_node_count() !== nodeCount) {
+    throw new Error("hardening: failed build clobbered existing state");
+  }
+
+  // Recovery without rebuild: rejected inputs changed nothing, ticks work.
+  const afterRejects = readPositions(nodeCount);
+  for (let i = 0; i < afterRejects.length; i++) {
+    if (afterRejects[i] !== before[i]) {
+      throw new Error("hardening: a rejected input mutated positions");
+    }
+  }
+  for (let i = 0; i < 10; i++) e.graph_step();
+  assertFiniteAndMoving("hardening-recovery", before, readPositions(nodeCount));
+}
+
 console.log("OK: wasm graph produces finite, evolving positions for both seed and build");
