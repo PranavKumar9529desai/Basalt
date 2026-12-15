@@ -1,5 +1,9 @@
 import { useEffect } from "react";
-import { loadTagRecords, useTagRecords } from "../lib/tagRecords";
+import {
+  loadTagRecords,
+  resetTagRecords,
+  useTagRecords,
+} from "../lib/tagRecords";
 import type { TagCountsAppLike, TagRecord } from "../types";
 
 /** Must match the Rust write-time whitelist: hex literal or `--sat-*` token. */
@@ -17,8 +21,9 @@ export interface TagColorStylesProps {
  * without per-surface logic. Mounted once from the workspace layout.
  *
  * Records are presentation settings shared with the Tags pane through the
- * `tagRecords` snapshot: this global chrome loads them on mount and reloads
- * on vault reset/revalidation (mounted once at the shell root).
+ * `tagRecords` snapshot: this global chrome loads them on mount (a clean
+ * snapshot short-circuits the read) and reloads only after a vault reset,
+ * which first clears the snapshot (mounted once at the shell root).
  */
 export function TagColorStyles({ app }: TagColorStylesProps = {}) {
   const records = useTagRecords();
@@ -28,11 +33,11 @@ export function TagColorStyles({ app }: TagColorStylesProps = {}) {
     const reload = () =>
       void loadTagRecords(() => app.metadata.getTagRecords<TagRecord[]>());
     reload();
-    const offs = [
-      app.events.on("vault:reset", reload),
-      app.events.on("vault:revalidated", reload),
-      app.events.on("vault:indexing-complete", reload),
-    ];
+    const reset = () => {
+      resetTagRecords();
+      reload();
+    };
+    const offs = [app.events.on("vault:reset", reset)];
     return () => {
       for (const off of offs) off();
     };

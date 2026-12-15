@@ -13,18 +13,24 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useSearchStore } from "../store";
 import { buildDockSearchRows, countMatchRows } from "../lib/resultRows";
+import { useSearchFreshness } from "../lib/useSearchFreshness";
+import type { SearchAppLike } from "../types";
 import { DockFileHeaderRow, DockMatchRow } from "./DockSearchRows";
 import { SearchOptionToggles } from "./SearchOptionToggles";
 
 interface DockSearchProps {
   onOpenNote: (path: string, line?: number) => void;
   onBookmarkSearch?: (query: string) => void;
+  /** App hub slice; when supplied, typed batches re-run the dock query. */
+  app?: SearchAppLike | null;
 }
 
 export function DockSearch({
   onOpenNote,
   onBookmarkSearch,
+  app,
 }: DockSearchProps) {
+  useSearchFreshness(app);
   const dockSearchQuery = useSearchStore((s) => s.dockSearchQuery);
   const dockSearchResults = useSearchStore((s) => s.dockSearchResults);
   const dockSearchTotalHits = useSearchStore((s) => s.dockSearchTotalHits);

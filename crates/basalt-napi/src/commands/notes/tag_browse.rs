@@ -14,6 +14,10 @@ pub struct TagHygiene {
     /// Tags used by exactly one note — the churn signal a taxonomy should see.
     #[ts(type = "number")]
     pub singletons: u64,
+    /// Notes carrying no tag — counted here so the footer never transfers
+    /// the full untagged path list just to render the number.
+    #[ts(type = "number")]
+    pub untagged: u64,
 }
 
 pub fn get_tag_notes(
@@ -40,5 +44,10 @@ pub fn get_tag_hygiene(state: &AppState) -> AppResult<TagHygiene> {
     let session = state.session()?;
     let vault = session.vault.read();
     let (tags, singletons) = vault.tag_hygiene();
-    Ok(TagHygiene { tags, singletons })
+    let untagged = vault.untagged_count();
+    Ok(TagHygiene {
+        tags,
+        singletons,
+        untagged,
+    })
 }

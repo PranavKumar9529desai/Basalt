@@ -8,5 +8,11 @@ export { useSearchStore } from "./store";
 export { DockSearch } from "./components/DockSearch";
 export { searchContent, searchFiles } from "./lib/searchApi";
 export { toPickerCandidate as noteToPickerCandidate } from "./lib/toPickerCandidate";
-export type { PreviewDeps, SearchOptions } from "./types";
+export type {
+  PreviewDeps,
+  SearchAppLike,
+  SearchChangeBatch,
+  SearchEventsLike,
+  SearchOptions,
+} from "./types";
 

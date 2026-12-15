@@ -18,6 +18,13 @@ const SAFE_COLOR = /^(#[0-9a-fA-F]{3,8}|var\(--sat-[a-z0-9-]+\))$/;
 let snapshot: Record<string, TagRecord> = {};
 const listeners = new Set<() => void>();
 let inFlight: Promise<void> | null = null;
+/**
+ * True while the snapshot may lag the stored rows (not yet loaded, or reset
+ * cleared it). A clean snapshot is authoritative: mounts/reveals skip the
+ * read (ADR-0140 §57). Local mutations merge their stored row into the
+ * snapshot, keeping a clean snapshot clean.
+ */
+let dirty = true;
 
 function publish(next: Record<string, TagRecord>): void {
   snapshot = next;
@@ -35,14 +42,21 @@ function normalizeRows(rows: readonly TagRecord[]): Record<string, TagRecord> {
 /** The fetcher components pass in (`app.metadata.getTagRecords` bound). */
 export type TagRecordsFetcher = () => Promise<readonly TagRecord[]>;
 
-/** Single-flight load; concurrent callers share one read. */
+/**
+ * Single-flight load, skipped entirely while the snapshot is clean:
+ * concurrent callers share one read, and a clean reload is a no-op —
+ * remounts and reveals skip fetching presentation records.
+ */
 export function loadTagRecords(fetch: TagRecordsFetcher): Promise<void> {
   if (inFlight) return inFlight;
+  if (!dirty) return Promise.resolve();
   const run = fetch()
     .then((rows) => {
+      dirty = false;
       publish(normalizeRows(rows));
     })
     .catch((error: unknown) => {
+      // Stay dirty so the next mount/reveal retries the read.
       console.error("[tags] get_tag_records failed:", error);
     });
   inFlight = run;
@@ -52,9 +66,10 @@ export function loadTagRecords(fetch: TagRecordsFetcher): Promise<void> {
   return run;
 }
 
-/** Drop the snapshot (vault switch in tests/boot); next mount reloads. */
+/** Clear the snapshot and mark it dirty (vault reset); next load refetches. */
 export function resetTagRecords(): void {
   inFlight = null;
+  dirty = true;
   publish({});
 }
 

@@ -1,8 +1,8 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useSearchStore } from "../store";
-import type { FileMatch } from "../types";
+import type { FileMatch, SearchAppLike } from "../types";
 import { DockSearch } from "./DockSearch";
 
 const { hostCall } = vi.hoisted(() => ({
@@ -163,6 +163,52 @@ describe("DockSearch virtualized results", () => {
     expect(screen.getByText(/1 note \(5 matches\)/)).toBeTruthy();
     expect(screen.getByText("file 0 match 1")).toBeTruthy();
     expect(screen.queryByText("file 0 duplicate of line 1")).toBeNull();
+  });
+
+  it("re-runs the dock query on a typed vault batch without retyping", async () => {
+    const handlers = new Map<string, Set<(payload: never) => void>>();
+    const app: SearchAppLike = {
+      events: {
+        on: (topic: string, listener: (payload: never) => void) => {
+          let set = handlers.get(topic);
+          if (!set) handlers.set(topic, (set = new Set()));
+          set.add(listener);
+          return () => {
+            set.delete(listener);
+          };
+        },
+      } as unknown as SearchAppLike["events"],
+    };
+    vi.mocked(hostCall).mockResolvedValue({
+      files: [file(0)],
+      totalHits: 1,
+    });
+    act(() => {
+      useSearchStore.setState({ dockSearchQuery: "needle" });
+    });
+
+    render(<DockSearch onOpenNote={vi.fn()} app={app} />);
+    expect(vi.mocked(hostCall)).not.toHaveBeenCalled();
+
+    act(() => {
+      for (const handler of handlers.get("vault:structure-changed") ?? []) {
+        handler({
+          generation: 1,
+          truncated: false,
+          needsTreeRefresh: true,
+          paths: new Set(["notes/file-0.md"]),
+        } as never);
+      }
+    });
+
+    await waitFor(() =>
+      expect(screen.getByText("file 0 match 1")).toBeInTheDocument(),
+    );
+    expect(vi.mocked(hostCall)).toHaveBeenCalledWith("search_content", {
+      query: "needle",
+      limit: 100,
+      options: {},
+    });
   });
 
   it("opens a match at its line when clicked", () => {

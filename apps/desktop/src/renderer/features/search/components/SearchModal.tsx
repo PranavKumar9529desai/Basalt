@@ -15,7 +15,9 @@ import { flattenMatchRows, type MatchRow as MatchRowData } from "../lib/resultRo
 import type {
   FileMatch,
   PreviewDeps,
+  SearchAppLike,
 } from "../types";
+import { useSearchFreshness } from "../lib/useSearchFreshness";
 
 
 interface SearchModalProps {
@@ -23,9 +25,12 @@ interface SearchModalProps {
   onOpen: (path: string, target?: { line?: number; mode?: LeafMode }) => void;
   /** Reading-mode deps for the preview pane (ADR-022 full parity). */
   previewDeps: PreviewDeps;
+  /** App hub slice; when supplied, typed batches refresh results/preview. */
+  app?: SearchAppLike | null;
 }
 
-export function SearchModal({ onOpen, previewDeps }: SearchModalProps) {
+export function SearchModal({ onOpen, previewDeps, app }: SearchModalProps) {
+  useSearchFreshness(app);
   const isSearchOpen = useSearchStore((s) => s.isSearchOpen);
   const searchQuery = useSearchStore((s) => s.searchQuery);
   const closeSearch = useSearchStore((s) => s.closeSearch);

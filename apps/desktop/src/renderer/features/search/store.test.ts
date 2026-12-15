@@ -1,5 +1,5 @@
 import { act } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FileMatch, FileResult } from "./types";
 
@@ -269,6 +269,132 @@ describe("useSearchStore", () => {
       ]);
     });
 
+  });
+
+  describe("vault batch freshness", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      // The shared `initial` reset above does not cover dock/preview fields.
+      useSearchStore.setState({
+        dockSearchQuery: "",
+        dockSearchResults: [],
+        previewPath: null,
+        previewText: null,
+        previewCache: {},
+        isSearchOpen: false,
+        searchQuery: "",
+        isSwitcherOpen: false,
+      });
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("re-runs the active dock query debounced on typed batches", async () => {
+      useSearchStore.setState({ dockSearchQuery: "needle" });
+      vi.mocked(hostCall).mockResolvedValue({
+        files: [content("a.md", "A")],
+        totalHits: 1,
+      });
+
+      useSearchStore.getState().applyVaultBatch({
+        truncated: false,
+        paths: ["a.md"],
+      });
+      useSearchStore.getState().applyVaultBatch({
+        truncated: false,
+        paths: ["b.md"],
+      });
+      // Debounced: nothing ran yet.
+      expect(vi.mocked(hostCall)).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(250);
+
+      expect(vi.mocked(hostCall)).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(hostCall)).toHaveBeenCalledWith("search_content", {
+        query: "needle",
+        limit: 100,
+        options: {},
+      });
+      expect(useSearchStore.getState().dockSearchResults).toEqual([
+        content("a.md", "A"),
+      ]);
+    });
+
+    it("evicts changed preview paths and reloads the visible preview", async () => {
+      vi.mocked(hostCall).mockResolvedValueOnce("# v1");
+      await useSearchStore.getState().loadPreview("a.md");
+      expect(useSearchStore.getState().previewText).toBe("# v1");
+
+      vi.mocked(hostCall).mockResolvedValueOnce("# v2");
+      useSearchStore.getState().applyVaultBatch({
+        truncated: false,
+        paths: ["a.md"],
+      });
+      await vi.advanceTimersByTimeAsync(250);
+
+      expect(useSearchStore.getState().previewText).toBe("# v2");
+      expect(useSearchStore.getState().previewCache).toEqual({
+        "a.md": "# v2",
+      });
+      expect(vi.mocked(hostCall)).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps unrelated preview cache entries on a scoped batch", async () => {
+      useSearchStore.setState({
+        previewPath: "b.md",
+        previewText: "bee",
+        previewCache: { "a.md": "aye", "b.md": "bee" },
+      });
+
+      useSearchStore.getState().applyVaultBatch({
+        truncated: false,
+        changes: [{ path: "a.md" }],
+      });
+      await vi.advanceTimersByTimeAsync(250);
+
+      expect(useSearchStore.getState().previewCache).toEqual({
+        "b.md": "bee",
+      });
+      expect(useSearchStore.getState().previewText).toBe("bee");
+      expect(vi.mocked(hostCall)).not.toHaveBeenCalled();
+    });
+
+    it("clears the whole preview cache and reloads on a truncated batch", async () => {
+      useSearchStore.setState({
+        previewPath: "a.md",
+        previewText: "stale",
+        previewCache: { "a.md": "stale", "b.md": "also stale" },
+      });
+      const byEndpoint = async (endpoint: string) =>
+        endpoint === "open_note" ? "fresh" : [];
+      vi.mocked(hostCall).mockImplementation(
+        byEndpoint as typeof hostCall,
+      );
+
+      useSearchStore.getState().applyVaultBatch({
+        truncated: true,
+        paths: [],
+      });
+      await vi.advanceTimersByTimeAsync(250);
+
+      expect(useSearchStore.getState().previewText).toBe("fresh");
+      expect(useSearchStore.getState().previewCache).toEqual({
+        "a.md": "fresh",
+      });
+    });
+
+    it("reset cancels a pending freshness flush", async () => {
+      useSearchStore.setState({ dockSearchQuery: "needle" });
+      useSearchStore.getState().applyVaultBatch({
+        truncated: false,
+        paths: ["a.md"],
+      });
+      useSearchStore.getState().reset();
+      await vi.advanceTimersByTimeAsync(250);
+      expect(vi.mocked(hostCall)).not.toHaveBeenCalled();
+    });
   });
 
   describe("reset", () => {

@@ -549,6 +549,15 @@ impl Vault {
             .collect()
     }
 
+    /// Notes carrying no tag at all, counted without materializing their
+    /// paths — the hygiene footer needs the number, not the transfer.
+    pub fn untagged_count(&self) -> u64 {
+        self.metadata
+            .iter()
+            .filter(|(_, meta)| crate::tag_index::tag_keys(&meta.tags).is_empty())
+            .count() as u64
+    }
+
     /// `(distinct tags, tags used by exactly one note)` for the hygiene view.
     pub fn tag_hygiene(&self) -> (u64, u64) {
         let mut total = 0u64;

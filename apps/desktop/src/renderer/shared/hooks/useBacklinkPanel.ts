@@ -143,6 +143,10 @@ export function useBacklinkPanel(
     openNote,
     app: resolvedApp,
     enabled: isVisible && unlinkedExpanded,
+    // Key the mention scan off the backlinks pull revision, mirroring the
+    // outgoing panel: vault batches/saves that refresh rows also refresh
+    // the expanded unlinked-mentions list instead of leaving it stale.
+    revision: query.revision,
   });
 
   return {

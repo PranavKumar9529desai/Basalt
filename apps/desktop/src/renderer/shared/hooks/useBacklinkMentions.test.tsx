@@ -76,6 +76,41 @@ describe("useBacklinkMentions", () => {
     expect(result.current.unlinkedMentions).toEqual([]);
   });
 
+  it("re-scans mentions when the backlinks revision bumps", async () => {
+    const freshSource = {
+      path: "Fresh.md",
+      name: "Fresh.md",
+      mentions: [mention],
+    };
+    const getUnlinkedMentions = vi
+      .fn()
+      .mockResolvedValueOnce([source])
+      .mockResolvedValueOnce([freshSource]);
+    const app = fakeApp(getUnlinkedMentions);
+    const { result, rerender } = renderHook(
+      ({ revision }: { revision: number }) =>
+        useBacklinkMentions({
+          targetPath,
+          treeNodes: [],
+          openNote: vi.fn(),
+          app,
+          revision,
+        }),
+      { initialProps: { revision: 0 } },
+    );
+
+    await waitFor(() => {
+      expect(result.current.unlinkedMentions).toEqual([source]);
+    });
+
+    rerender({ revision: 1 });
+
+    await waitFor(() => {
+      expect(result.current.unlinkedMentions).toEqual([freshSource]);
+    });
+    expect(getUnlinkedMentions).toHaveBeenCalledTimes(2);
+  });
+
   it("skips mentions for synthetic view tabs", () => {
     const getUnlinkedMentions = vi.fn().mockResolvedValue([]);
     renderHook(() =>

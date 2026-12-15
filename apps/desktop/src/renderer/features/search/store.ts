@@ -6,8 +6,19 @@ import {
   searchContent,
   searchFiles,
 } from "./lib/searchApi";
+import {
+  createFreshnessCoalescer,
+  evictChangedPaths,
+  type FreshnessFlush,
+} from "./lib/freshness";
 import { countMatchRows } from "./lib/resultRows";
-import type { FileMatch, FileResult, SearchOptions, SearchSortOrder } from "./types";
+import type {
+  FileMatch,
+  FileResult,
+  SearchChangeBatch,
+  SearchOptions,
+  SearchSortOrder,
+} from "./types";
 
 interface SearchStore {
   isSearchOpen: boolean;
@@ -33,6 +44,8 @@ interface SearchStore {
   searchSelectNext: () => void;
   searchSelectPrev: () => void;
   loadPreview: (path: string) => Promise<void>;
+  /** Typed-batch freshness (ADR-0140 §57): debounced preview eviction + active-query re-run. */
+  applyVaultBatch: (batch: SearchChangeBatch) => void;
 
   dockSearchQuery: string;
   dockSearchResults: FileMatch[];
@@ -67,6 +80,9 @@ interface SearchStore {
 }
 
 const PREVIEW_CACHE_MAX = 50;
+
+/** Trailing debounce for batch-driven search/preview refresh. */
+export const SEARCH_FRESHNESS_DEBOUNCE_MS = 250;
 
 /**
  * A self-contained async result channel with its own seq guard.
@@ -275,6 +291,27 @@ export const useSearchStore = create<SearchStore>((set, get) => {
   // Preview channel — not a "result channel" per the review, but needs a seq guard.
   const previewGuard = createSeqGuard();
 
+  // Freshness flush (coalescing in lib/freshness): evict, reload preview,
+  // re-run active channels. Body-only edits set no flags — active = relevant.
+  const flushFreshness = ({ paths, truncated }: FreshnessFlush): void => {
+    const { previewPath, previewCache } = get();
+    const nextCache = evictChangedPaths(previewCache, paths, truncated);
+    if (nextCache !== previewCache) set({ previewCache: nextCache });
+    const state = get();
+    if (state.isSearchOpen && state.searchQuery.trim())
+      void state.runSearch(state.searchQuery);
+    if (state.dockSearchQuery.trim().length >= 2)
+      void state.runDockSearch(state.dockSearchQuery);
+    if (state.isSwitcherOpen) void state.runSwitcher(state.switcherQuery);
+    if (previewPath !== null && (truncated || paths.has(previewPath)))
+      void get().loadPreview(previewPath);
+  };
+
+  const freshness = createFreshnessCoalescer(
+    flushFreshness,
+    SEARCH_FRESHNESS_DEBOUNCE_MS,
+  );
+
   return {
     isSearchOpen: false,
     searchQuery: "",
@@ -360,6 +397,8 @@ export const useSearchStore = create<SearchStore>((set, get) => {
       }
     },
 
+    applyVaultBatch: (batch) => freshness.apply(batch),
+
     dockSearchQuery: "",
     dockSearchResults: [],
     dockSearchTotalHits: 0,
@@ -427,6 +466,7 @@ export const useSearchStore = create<SearchStore>((set, get) => {
       dockChannel.invalidate();
       switcherChannel.invalidate();
       previewGuard.next();
+      freshness.cancel();
       set({
         isSearchOpen: false,
         searchQuery: "",

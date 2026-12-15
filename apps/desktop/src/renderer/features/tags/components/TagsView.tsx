@@ -118,26 +118,27 @@ export const TagsView: FC<TagsViewProps> = ({ app, leaf }) => {
 
   // Footer derivations ride the same visible pull as the counts: they
   // refetch after each successful counts pull; a hidden leaf stays idle.
+  // The untagged number comes from the count-only hygiene field — the full
+  // untagged path list transfers only when the Untagged scope is opened.
   useEffect(() => {
     if (!visible) return;
     let cancelled = false;
-    void queries
-      .get_untagged_notes()
-      .then(expectSuccess)
-      .then((notes) => {
-        if (!cancelled) setUntaggedCount(notes.length);
-      })
-      .catch(() => undefined);
     const hygienePull = app
-      ? app.metadata.getTagHygiene<{ tags: number; singletons: number }>()
+      ? app.metadata.getTagHygiene<{
+          tags: number;
+          singletons: number;
+          untagged?: number;
+        }>()
       : queries.get_tag_hygiene().then(expectSuccess);
     void hygienePull
       .then((value) => {
-        if (!cancelled)
-          setHygiene({
-            tags: Number(value.tags),
-            singletons: Number(value.singletons),
-          });
+        if (cancelled) return;
+        setHygiene({
+          tags: Number(value.tags),
+          singletons: Number(value.singletons),
+        });
+        if (typeof value.untagged === "number")
+          setUntaggedCount(Number(value.untagged));
       })
       .catch(() => undefined);
     return () => {

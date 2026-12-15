@@ -327,15 +327,61 @@ describe("TagsView", () => {
     tagsState.counts = [tag("ideas", 3)];
     vi.mocked(hostCall).mockImplementation((async (channel: string) => {
       if (channel === "get_untagged_notes") return ["loose.md"];
-      if (channel === "get_tag_hygiene") return { tags: 1, singletons: 1 };
+      if (channel === "get_tag_hygiene")
+        return { tags: 1, singletons: 1, untagged: 1 };
       return [];
     }) as typeof hostCall);
     render(<TagsView app={fakeApp} />);
 
-    fireEvent.click(await screen.findByRole("button", { name: /^Untagged/ }));
+    // The footer count rides the hygiene pull: no untagged path transfer
+    // happens until the Untagged scope is actually opened.
+    expect(
+      await screen.findByRole("button", { name: /^Untagged\s*1/ }),
+    ).toBeInTheDocument();
+    expect(hostCall).not.toHaveBeenCalledWith("get_untagged_notes");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Untagged/ }));
     expect(await screen.findByText("loose")).toBeInTheDocument();
+    expect(hostCall).toHaveBeenCalledWith("get_untagged_notes");
     fireEvent.click(screen.getByLabelText("Back to tags"));
     expect(await screen.findByText("ideas")).toBeInTheDocument();
+  });
+
+  it("refreshes the untagged count on a structural batch without transferring paths", async () => {
+    tagsState.counts = [tag("ideas", 3)];
+    let untagged = 1;
+    vi.mocked(hostCall).mockImplementation((async (channel: string) => {
+      if (channel === "get_tag_hygiene")
+        return { tags: 1, singletons: 0, untagged };
+      return [];
+    }) as typeof hostCall);
+    render(<TagsView app={fakeApp} />);
+
+    expect(
+      await screen.findByRole("button", { name: /^Untagged\s*1/ }),
+    ).toBeInTheDocument();
+
+    // A new untagged note is structural-only (no tag/link refresh): the
+    // counts pull it triggers re-reads hygiene, including the count.
+    untagged = 3;
+    vi.mocked(hostCall).mockImplementation((async (channel: string) => {
+      if (channel === "get_tag_hygiene")
+        return { tags: 1, singletons: 0, untagged };
+      return [];
+    }) as typeof hostCall);
+    act(() => {
+      emitTagEvent("vault:structure-changed", {
+        generation: 1,
+        truncated: false,
+        needsLinkRefresh: false,
+        needsTreeRefresh: true,
+      });
+    });
+
+    expect(
+      await screen.findByRole("button", { name: /^Untagged\s*3/ }),
+    ).toBeInTheDocument();
+    expect(hostCall).not.toHaveBeenCalledWith("get_untagged_notes");
   });
 
   it("prompts merge confirmation when renaming onto an existing tag (clash rule)", async () => {

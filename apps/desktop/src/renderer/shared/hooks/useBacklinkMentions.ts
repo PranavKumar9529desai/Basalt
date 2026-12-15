@@ -16,6 +16,12 @@ interface UseBacklinkMentionsOptions {
   /** App hub slice; unlinked mentions pull from `app.metadata` (ADR-0139). */
   app?: PanelAppLike | null;
   enabled?: boolean;
+  /**
+   * Backlinks query revision: bumps on every successful pull (vault
+   * batches, saves), re-running the mention scan while expanded — the
+   * same contract the outgoing panel uses for its unlinked matches.
+   */
+  revision?: number;
 }
 
 export function useBacklinkMentions({
@@ -24,6 +30,7 @@ export function useBacklinkMentions({
   openNote,
   app,
   enabled = true,
+  revision = 0,
 }: UseBacklinkMentionsOptions) {
   const [unlinkedMentions, setUnlinkedMentions] = useState<BacklinkEntry[]>([]);
 
@@ -48,7 +55,9 @@ export function useBacklinkMentions({
     return () => {
       current = false;
     };
-  }, [targetPath, enabled, app]);
+    // `revision` re-runs the scan after each fresh backlinks pull, so the
+    // mention list does not stay stale while the note/vault changes.
+  }, [targetPath, enabled, app, revision]);
 
   async function onLinkMention(
     path: string,

@@ -33,6 +33,7 @@ export interface TagCountsChangeBatch {
   generation: number;
   truncated: boolean;
   needsLinkRefresh: boolean;
+  needsTreeRefresh?: boolean;
 }
 
 /** Structural slice of the `App` hub the Tags view pulls through. */
@@ -45,6 +46,14 @@ export interface TagCountsAppLike {
   events: {
     on(
       topic: "vault:changed",
+      listener: (batch: TagCountsChangeBatch) => void,
+    ): () => void;
+    on(
+      topic: "vault:links-changed",
+      listener: (batch: TagCountsChangeBatch) => void,
+    ): () => void;
+    on(
+      topic: "vault:structure-changed",
       listener: (batch: TagCountsChangeBatch) => void,
     ): () => void;
     on(topic: "vault:reset", listener: (payload: unknown) => void): () => void;

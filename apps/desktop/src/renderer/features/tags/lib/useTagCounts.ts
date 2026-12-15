@@ -27,11 +27,14 @@ export interface TagCountsResult {
 /**
  * Pull-on-visible-view for `get_tag_counts` (ADR-0139): pulls through
  * `app.metadata` on mount while visible and on targeted `app.events`
- * invalidations (link-refresh/truncated batches, generation changes,
- * reset, revalidated, indexing-complete). While the leaf is hidden those
- * events only set `stale` — zero fetches — and the reveal performs a
- * single pull. Event-triggered pulls debounce 100 ms like the deleted
- * mirror store; mount/reveal pulls run immediately.
+ * invalidations (typed links/structure batches, link-refresh or
+ * structural/truncated `vault:changed` batches, generation changes,
+ * reset, revalidated, indexing-complete). A structural batch also stales
+ * the counts because it can change the untagged hygiene number without
+ * touching any tag. While the leaf is hidden those events only set
+ * `stale` — zero fetches — and the reveal performs a single pull.
+ * Event-triggered pulls debounce 100 ms like the deleted mirror store;
+ * mount/reveal pulls run immediately.
  */
 export function useTagCounts(
   app: TagCountsAppLike | null | undefined,
@@ -139,8 +142,18 @@ export function useTagCounts(
           batch.generation !== generationRef.current;
         generationRef.current = batch.generation;
         if (generationChanged) markStale(true);
-        else if (batch.truncated || batch.needsLinkRefresh) markStale(false);
+        else if (
+          batch.truncated ||
+          batch.needsLinkRefresh ||
+          batch.needsTreeRefresh
+        )
+          markStale(false);
       }),
+      // Typed ingress sub-events (ADR-0140 decision 7): the same batch also
+      // arrives as `vault:changed` above, and the debounced scheduler
+      // coalesces the duplicate invalidations into one pull.
+      app.events.on("vault:links-changed", () => markStale(false)),
+      app.events.on("vault:structure-changed", () => markStale(false)),
       app.events.on("vault:reset", () => {
         generationRef.current = null;
         markStale(true);
