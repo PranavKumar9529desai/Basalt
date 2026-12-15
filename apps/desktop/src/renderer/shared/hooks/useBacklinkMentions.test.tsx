@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BacklinkEntry } from "../../features/vault";
 import { useBacklinkMentions } from "./useBacklinkMentions";
 import { resolveActiveController } from "../actions/activeEditor";
-import type { PanelAppLike } from "./useBacklinkPanel";
+import type { PanelAppLike } from "./useLinkPanel";
 
 vi.mock("../actions/activeEditor", () => ({
   resolveActiveController: vi.fn(),
@@ -109,6 +109,74 @@ describe("useBacklinkMentions", () => {
       expect(result.current.unlinkedMentions).toEqual([freshSource]);
     });
     expect(getUnlinkedMentions).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops an out-of-order mention response instead of overwriting the fresher one", async () => {
+    const freshSource = {
+      path: "Fresh.md",
+      name: "Fresh.md",
+      mentions: [mention],
+    };
+    const first = Promise.withResolvers<BacklinkEntry[]>();
+    const second = Promise.withResolvers<BacklinkEntry[]>();
+    const getUnlinkedMentions = vi
+      .fn()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    const app = fakeApp(getUnlinkedMentions);
+    const { result, rerender } = renderHook(
+      ({ revision }: { revision: number }) =>
+        useBacklinkMentions({
+          targetPath,
+          treeNodes: [],
+          openNote: vi.fn(),
+          app,
+          revision,
+        }),
+      { initialProps: { revision: 0 } },
+    );
+
+    rerender({ revision: 1 });
+    await act(async () => {
+      second.resolve([freshSource]);
+      await second.promise;
+    });
+    expect(result.current.unlinkedMentions).toEqual([freshSource]);
+
+    await act(async () => {
+      first.resolve([source]);
+      await first.promise;
+    });
+    expect(result.current.unlinkedMentions).toEqual([freshSource]);
+  });
+
+  it("clears mentions when a rescan fails", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const getUnlinkedMentions = vi
+      .fn()
+      .mockResolvedValueOnce([source])
+      .mockRejectedValueOnce(new Error("boom"));
+    const app = fakeApp(getUnlinkedMentions);
+    const { result, rerender } = renderHook(
+      ({ revision }: { revision: number }) =>
+        useBacklinkMentions({
+          targetPath,
+          treeNodes: [],
+          openNote: vi.fn(),
+          app,
+          revision,
+        }),
+      { initialProps: { revision: 0 } },
+    );
+
+    await waitFor(() => {
+      expect(result.current.unlinkedMentions).toEqual([source]);
+    });
+    rerender({ revision: 1 });
+    await waitFor(() => {
+      expect(result.current.unlinkedMentions).toEqual([]);
+    });
+    errorSpy.mockRestore();
   });
 
   it("skips mentions for synthetic view tabs", () => {

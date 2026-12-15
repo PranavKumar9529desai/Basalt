@@ -8,7 +8,7 @@ import { useOutgoingPanel } from "../../shared";
 import type {
   PanelAppLike,
   PanelLeafLike,
-} from "../../shared/hooks/useBacklinkPanel";
+} from "../../shared/hooks/useLinkPanel";
 import {
   createNoteFromQuery,
   openNote,

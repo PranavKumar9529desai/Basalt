@@ -1,5 +1,4 @@
 import { pathWithoutExt } from "@workspace/ui";
-import { useEffect, useState } from "react";
 import {
   findVaultNode,
   type BacklinkEntry,
@@ -7,7 +6,8 @@ import {
   type FlatTreeNode,
 } from "../../features/vault";
 import { resolveActiveController } from "../actions/activeEditor";
-import type { PanelAppLike } from "./useBacklinkPanel";
+import type { PanelAppLike } from "./useLinkPanel";
+import { useUnlinkedMentionScan } from "./useLinkPanel";
 
 interface UseBacklinkMentionsOptions {
   targetPath: string | null;
@@ -32,32 +32,18 @@ export function useBacklinkMentions({
   enabled = true,
   revision = 0,
 }: UseBacklinkMentionsOptions) {
-  const [unlinkedMentions, setUnlinkedMentions] = useState<BacklinkEntry[]>([]);
-
-  useEffect(() => {
-    setUnlinkedMentions([]);
-  }, [targetPath]);
-
-  useEffect(() => {
-    if (!enabled || !app || !targetPath || targetPath.startsWith("view://")) {
-      return;
-    }
-    let current = true;
-    app.metadata
-      .getUnlinkedMentions<BacklinkEntry[]>(targetPath)
-      .then((mentions) => {
-        if (current) setUnlinkedMentions(mentions);
-      })
-      .catch((error) => {
+  const { mentions: unlinkedMentions, setMentions: setUnlinkedMentions } =
+    useUnlinkedMentionScan<BacklinkEntry>({
+      enabled,
+      targetPath,
+      revision,
+      app: app ?? null,
+      fetchMentions: (resolvedApp, path) =>
+        resolvedApp.metadata.getUnlinkedMentions<BacklinkEntry[]>(path),
+      onError: (error) => {
         console.error("[BacklinksView] get_unlinked_mentions failed:", error);
-        if (current) setUnlinkedMentions([]);
-      });
-    return () => {
-      current = false;
-    };
-    // `revision` re-runs the scan after each fresh backlinks pull, so the
-    // mention list does not stay stale while the note/vault changes.
-  }, [targetPath, enabled, app, revision]);
+      },
+    });
 
   async function onLinkMention(
     path: string,

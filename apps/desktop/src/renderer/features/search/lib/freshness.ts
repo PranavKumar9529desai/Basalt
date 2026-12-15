@@ -1,3 +1,4 @@
+import { RunOnceScheduler } from "@workspace/utils";
 import type { SearchChangeBatch } from "../types";
 
 /** One coalesced freshness payload: unioned changed paths + truncation. */
@@ -19,10 +20,8 @@ export function createFreshnessCoalescer(
 ) {
   let pendingPaths = new Set<string>();
   let pendingTruncated = false;
-  let timer: ReturnType<typeof setTimeout> | null = null;
 
   const flush = (): void => {
-    timer = null;
     const payload: FreshnessFlush = {
       paths: pendingPaths,
       truncated: pendingTruncated,
@@ -32,6 +31,8 @@ export function createFreshnessCoalescer(
     onFlush(payload);
   };
 
+  const scheduler = new RunOnceScheduler(flush, debounceMs);
+
   return {
     apply(batch: SearchChangeBatch): void {
       if (batch.truncated) pendingTruncated = true;
@@ -40,12 +41,10 @@ export function createFreshnessCoalescer(
       if (paths) {
         for (const path of paths) pendingPaths.add(path);
       }
-      if (timer !== null) clearTimeout(timer);
-      timer = setTimeout(flush, debounceMs);
+      scheduler.schedule();
     },
     cancel(): void {
-      if (timer !== null) clearTimeout(timer);
-      timer = null;
+      scheduler.cancel();
       pendingPaths = new Set<string>();
       pendingTruncated = false;
     },

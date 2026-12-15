@@ -1,10 +1,10 @@
 import { useCallback } from "react";
 import { BacklinksView as BacklinksList } from "../../features/vault";
-import {
-  useBacklinkPanel,
-  type PanelAppLike,
-  type PanelLeafLike,
-} from "../../shared/hooks/useBacklinkPanel";
+import { useBacklinkPanel } from "../../shared/hooks/useBacklinkPanel";
+import type {
+  PanelAppLike,
+  PanelLeafLike,
+} from "../../shared/hooks/useLinkPanel";
 import { openNote } from "../../shared/actions/workspaceActions";
 
 /**

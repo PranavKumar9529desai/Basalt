@@ -3,6 +3,7 @@ import { expectSuccess, queries } from "@workspace/platform";
 import { useSetting } from "../../features/settings";
 import type { DayActivity } from "../../features/calendar";
 import { getAppRuntime } from "../actions/appRuntimeRef";
+import { createDebouncer } from "./useDebouncedQuery";
 import { openPeriodicNoteAt } from "./usePeriodicNotes";
 /**
  * Calendar orchestration (cross-feature seam — lives in shared/, ADR-011):
@@ -94,7 +95,6 @@ export function useCalendar(
   const folderRef = useRef(folder);
   folderRef.current = folder;
   const staleRef = useRef(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const resolvedEvents: CalendarEventsLike | null =
     options?.events ?? getAppRuntime()?.app.events ?? null;
@@ -149,18 +149,17 @@ export function useCalendar(
       }
       return false;
     };
+    const debouncer = createDebouncer(() => {
+      if (visibleRef.current) setRefreshNonce((n) => n + 1);
+      else staleRef.current = true;
+    }, CALENDAR_REFRESH_DEBOUNCE_MS);
     const scheduleRefresh = () => {
       // Hidden: ref-only staleness, zero fetches and zero setState.
       if (!visibleRef.current) {
         staleRef.current = true;
         return;
       }
-      if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(() => {
-        timerRef.current = null;
-        if (visibleRef.current) setRefreshNonce((n) => n + 1);
-        else staleRef.current = true;
-      }, CALENDAR_REFRESH_DEBOUNCE_MS);
+      debouncer.schedule();
     };
     const onBatch = (batch: CalendarChangeBatch) => {
       if (relevant(batch)) scheduleRefresh();
@@ -181,10 +180,7 @@ export function useCalendar(
     ];
     return () => {
       for (const off of offs) off();
-      if (timerRef.current) {
-        clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
+      debouncer.dispose();
     };
   }, [resolvedEvents]);
 

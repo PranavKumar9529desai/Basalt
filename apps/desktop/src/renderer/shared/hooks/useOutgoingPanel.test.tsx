@@ -248,6 +248,32 @@ describe("useOutgoingPanel", () => {
     );
   });
 
+  it("re-scans unlinked mentions after a fresh links pull while expanded", async () => {
+    setNote("A.md");
+    setOutgoing({ "A.md": links([]) });
+    const { result } = renderHook(() =>
+      useOutgoingPanel(fakeLeaf, fakeApp as never),
+    );
+
+    act(() => result.current.toggleUnlinked());
+    await waitFor(() =>
+      expect(result.current.unlinkedMentions).toEqual([match]),
+    );
+
+    getOutgoingUnlinkedMock.mockResolvedValueOnce([]);
+    act(() => {
+      fakeEvents.emit("vault:changed", {
+        generation: 1,
+        truncated: true,
+        needsLinkRefresh: true,
+      });
+    });
+    await waitFor(() =>
+      expect(getOutgoingUnlinkedMock).toHaveBeenCalledTimes(2),
+    );
+    await waitFor(() => expect(result.current.unlinkedMentions).toEqual([]));
+  });
+
   it("links a mention in the active note and drops the row", async () => {
     setNote("A.md");
     setOutgoing({ "A.md": links([]) });

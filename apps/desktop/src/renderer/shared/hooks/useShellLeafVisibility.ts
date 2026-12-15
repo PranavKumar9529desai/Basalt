@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { getAppRuntime } from "../actions/appRuntimeRef";
 import { subscribeLeafVisibility } from "./useLeafVisible";
-import type { PanelLeafLike } from "./useBacklinkPanel";
+import type { PanelLeafLike } from "./useLinkPanel";
 
 /** Structural leaf slice feature views consume (no `shared/` import). */
 export interface ShellLeafVisibilityLike {

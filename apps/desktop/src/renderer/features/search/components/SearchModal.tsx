@@ -5,7 +5,11 @@ import { basename } from "@workspace/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { DocumentPreview } from "@workspace/views";
-import { leafModeOrDefault, type LeafMode } from "@workspace/utils";
+import {
+  leafModeOrDefault,
+  RunOnceScheduler,
+  type LeafMode,
+} from "@workspace/utils";
 import { useSearchStore } from "../store";
 import { PreviewView } from "./PreviewView";
 import { FileRow, MatchRow } from "./SearchResultRows";
@@ -107,9 +111,17 @@ export function SearchModal({ onOpen, previewDeps, app }: SearchModalProps) {
     }
   }, [selectedRowIndex, listRows.length, virtualizer]);
 
-  const previewDebounceRef = useRef<number | NodeJS.Timeout | undefined>(
-    undefined,
-  );
+  const pendingPreviewPathRef = useRef<string | null>(null);
+  const loadPreviewRef = useRef(loadPreview);
+  loadPreviewRef.current = loadPreview;
+  const previewSchedulerRef = useRef<RunOnceScheduler | null>(null);
+  if (!previewSchedulerRef.current) {
+    previewSchedulerRef.current = new RunOnceScheduler(() => {
+      const pending = pendingPreviewPathRef.current;
+      if (pending) void loadPreviewRef.current(pending);
+    }, 70);
+  }
+  useEffect(() => () => previewSchedulerRef.current?.dispose(), []);
 
   useEffect(() => {
     const targetPath = selectedMatch?.file.path;
@@ -124,13 +136,11 @@ export function SearchModal({ onOpen, previewDeps, app }: SearchModalProps) {
       return;
     }
 
-    clearTimeout(previewDebounceRef.current);
-    previewDebounceRef.current = setTimeout(() => {
-      void loadPreview(targetPath);
-    }, 70);
+    pendingPreviewPathRef.current = targetPath;
+    previewSchedulerRef.current?.schedule();
 
     return () => {
-      clearTimeout(previewDebounceRef.current);
+      previewSchedulerRef.current?.cancel();
     };
   }, [selectedMatch?.file.path, previewPath, previewText, loadPreview]);
 

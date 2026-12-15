@@ -5,9 +5,8 @@ import type {
   PointerEvent as ReactPointerEvent,
 } from "react";
 import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
-import { basename } from "@workspace/utils";
-import { useViewServices } from "@workspace/views";
-import { useExternalFileDrop } from "../hooks/useExternalFileDrop";
+import { basename, RunOnceScheduler } from "@workspace/utils";
+import { useFolderBodyShell } from "../hooks/useFolderBodyShell";
 import { useVirtualFolderCursor } from "../hooks/useFolderCursor";
 import { useGridCardDrag } from "../hooks/useGridCardDrag";
 import { useGridFlip } from "../hooks/useGridFlip";
@@ -17,11 +16,7 @@ import { computeCardGridLayout } from "../lib/gridLayout";
 import type { FolderViewEntry } from "../types";
 import { ExternalDropOverlay } from "./ExternalDropOverlay";
 import { FolderCardSlot } from "./FolderCardSlot";
-import {
-  FolderEntryMenu,
-  resolveEntryMenuAnchor,
-  type FolderEntryMenuTarget,
-} from "./FolderEntryMenuItems";
+import { FolderEntryMenu } from "./FolderEntryMenuItems";
 import { GridDragOverlay } from "./GridDragOverlay";
 
 const DEFAULT_W = 800;
@@ -64,27 +59,33 @@ export const FolderCardsBody = memo(function FolderCardsBody(
   props: FolderCardsBodyProps,
 ) {
   const { entries, folderPath, onRefresh, selectedPaths } = props;
-  const services = useViewServices();
+  const {
+    services,
+    externalDrop,
+    effectiveTotal,
+    hasSparseTotal,
+    entryAt,
+    menuState,
+    setMenuState,
+    openMenu: handleOpenMenu,
+    handleEntryContextMenu: handleSlotContextMenu,
+  } = useFolderBodyShell(props);
   const scrollRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(DEFAULT_W);
-  const [menuState, setMenuState] = useState<FolderEntryMenuTarget | null>(
-    null,
-  );
   const [arrivingPath, setArrivingPath] = useState<string | null>(null);
-  const arrivalTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(
-    () => () => {
-      if (arrivalTimer.current) clearTimeout(arrivalTimer.current);
-    },
-    [],
-  );
+  const arrivalSchedulerRef = useRef<RunOnceScheduler | null>(null);
+  if (!arrivalSchedulerRef.current) {
+    arrivalSchedulerRef.current = new RunOnceScheduler(
+      () => setArrivingPath(null),
+      300,
+    );
+  }
+  useEffect(() => () => arrivalSchedulerRef.current?.dispose(), []);
 
   const markArriving = useCallback((path: string) => {
     setArrivingPath(path);
-    if (arrivalTimer.current) clearTimeout(arrivalTimer.current);
-    arrivalTimer.current = setTimeout(() => setArrivingPath(null), 300);
+    arrivalSchedulerRef.current?.schedule();
   }, []);
 
   const {
@@ -96,24 +97,6 @@ export const FolderCardsBody = memo(function FolderCardsBody(
     gridPadding,
   } = computeCardGridLayout(containerWidth);
 
-  const externalDrop = useExternalFileDrop({
-    folderPath,
-    refresh: onRefresh,
-    onError: (m) => services.showNotice?.(m),
-  });
-
-  // Sparse window not fully resident: the grid spans the full virtual
-  // count and derives each row by index, and manual reorder is disabled
-  // (it would persist a partial order; only folder-drop drags run).
-  const effectiveTotal = props.totalCount ?? entries.length;
-  const hasSparseTotal = effectiveTotal > entries.length;
-  const getEntryAtProp = props.getEntryAt;
-  const sparseItemsProp = props.sparseItems;
-  const entryAt = useCallback(
-    (index: number): FolderViewEntry | undefined =>
-      getEntryAtProp?.(index) ?? sparseItemsProp?.[index],
-    [getEntryAtProp, sparseItemsProp],
-  );
   const entryAtRef = useRef(entryAt);
   entryAtRef.current = entryAt;
 
@@ -282,13 +265,6 @@ export const FolderCardsBody = memo(function FolderCardsBody(
     virtualRows,
   ]);
 
-  const handleOpenMenu = useCallback(
-    (entry: FolderViewEntry, anchor: HTMLElement) => {
-      setMenuState({ entry, anchor });
-    },
-    [],
-  );
-
   const cursor = useVirtualFolderCursor({
     sparse: useSparse,
     virtualTotal: effectiveTotal,
@@ -343,16 +319,6 @@ export const FolderCardsBody = memo(function FolderCardsBody(
     },
     [],
   );
-  const handleSlotContextMenu = useCallback(
-    (entry: FolderViewEntry, event: ReactMouseEvent<HTMLElement>) => {
-      event.preventDefault();
-      event.stopPropagation();
-      const anchor = resolveEntryMenuAnchor(event.currentTarget);
-      setTimeout(() => setMenuState({ entry, anchor }), 0);
-    },
-    [],
-  );
-
   const handleCreateNote = useCallback(
     (targetFolder: string) => {
       void createUntitledNoteInFolder(targetFolder, services, onRefresh);

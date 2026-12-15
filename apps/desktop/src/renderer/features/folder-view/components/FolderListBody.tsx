@@ -1,21 +1,16 @@
 /* eslint-disable jsx-a11y/prefer-tag-over-role -- virtualized rows cannot host the row drag surface natively */
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { Icon } from "@workspace/ui/components/icons";
 import { Button } from "@workspace/ui/components/ui/button";
 import { cn } from "@workspace/ui/lib/utils";
-import { useViewServices } from "@workspace/views";
-import { useExternalFileDrop } from "../hooks/useExternalFileDrop";
+import { useFolderBodyShell } from "../hooks/useFolderBodyShell";
 import { useVirtualFolderCursor } from "../hooks/useFolderCursor";
 import { useGridCardDrag } from "../hooks/useGridCardDrag";
 import type { FolderViewEntry } from "../types";
 import { ExternalDropOverlay } from "./ExternalDropOverlay";
-import {
-  FolderEntryMenu,
-  resolveEntryMenuAnchor,
-  type FolderEntryMenuTarget,
-} from "./FolderEntryMenuItems";
+import { FolderEntryMenu } from "./FolderEntryMenuItems";
 
 const ROW_HEIGHT = 32;
 
@@ -78,32 +73,19 @@ function metadataFor(entry: FolderViewEntry): string {
 export const FolderListBody = memo(function FolderListBody(
   props: FolderListBodyProps,
 ) {
-  const { entries, folderPath, onRefresh, selectedPaths } = props;
-  const services = useViewServices();
+  const { entries, selectedPaths } = props;
+  const {
+    externalDrop,
+    effectiveTotal,
+    hasSparseTotal,
+    entryAt,
+    menuState,
+    setMenuState,
+    openMenu,
+    handleEntryContextMenu,
+  } = useFolderBodyShell(props);
   const parentRef = useRef<HTMLDivElement>(null);
   const rowsRef = useRef<HTMLDivElement>(null);
-  const [menuState, setMenuState] = useState<FolderEntryMenuTarget | null>(
-    null,
-  );
-
-  const externalDrop = useExternalFileDrop({
-    folderPath,
-    refresh: onRefresh,
-    onError: (m) => services.showNotice?.(m),
-  });
-
-  // Sparse window not fully resident: the list spans the full virtual
-  // count and derives each row by index, and manual reorder is disabled
-  // (it would persist a partial order; only folder-drop drags run).
-  const effectiveTotal = props.totalCount ?? entries.length;
-  const hasSparseTotal = effectiveTotal > entries.length;
-  const getEntryAtProp = props.getEntryAt;
-  const sparseItemsProp = props.sparseItems;
-  const entryAt = useCallback(
-    (index: number): FolderViewEntry | undefined =>
-      getEntryAtProp?.(index) ?? sparseItemsProp?.[index],
-    [getEntryAtProp, sparseItemsProp],
-  );
 
   const {
     orderedItems: ordered,
@@ -168,7 +150,7 @@ export const FolderListBody = memo(function FolderListBody(
       useSparse ? entryAt(index) : itemsByPath.get(path),
     onActivate: (entry, index) => props.onOpenEntry(entry, undefined, index),
     onExtendSelection: props.onExtendSelection,
-    onOpenMenu: (entry, _index, anchor) => setMenuState({ entry, anchor }),
+    onOpenMenu: (entry, _index, anchor) => openMenu(entry, anchor),
     onVisibleRangeChange,
   });
 
@@ -247,12 +229,9 @@ export const FolderListBody = memo(function FolderListBody(
                 data-dragging-row={isDragged ? "true" : undefined}
                 data-drop-target={isDropTarget ? "true" : undefined}
                 onPointerDown={(event) => handleCardPointerDown(entry, event)}
-                onContextMenu={(event) => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  const anchor = resolveEntryMenuAnchor(event.currentTarget);
-                  setTimeout(() => setMenuState({ entry, anchor }), 0);
-                }}
+                onContextMenu={(event) =>
+                  handleEntryContextMenu(entry, event)
+                }
                 className={cn(
                   "group absolute left-0 top-0 w-full transition-colors",
                   isDragged && "opacity-25",
@@ -309,7 +288,7 @@ export const FolderListBody = memo(function FolderListBody(
                       aria-label={`Actions for ${entry.name}`}
                       onClick={(event) => {
                         event.stopPropagation();
-                        setMenuState({ entry, anchor: event.currentTarget });
+                        openMenu(entry, event.currentTarget);
                       }}
                       className={cn(
                         "text-[var(--sat-text-muted)] opacity-0 transition-opacity hover:text-[var(--sat-text-primary)] group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100",
