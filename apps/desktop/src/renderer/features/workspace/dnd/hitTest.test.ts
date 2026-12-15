@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Workspace } from "../core/Workspace";
 import { WorkspaceLeaf } from "../core/WorkspaceLeaf";
 import { WorkspaceSidedock } from "../core/WorkspaceSidedock";
 import { WorkspaceRoot } from "../core/WorkspaceSplit";
 import { WorkspaceTabs } from "../core/WorkspaceTabs";
-import { computeTabInsertIndex, edgeWedgeSize, hitTest, splitZoneRects } from "./hitTest";
+import { captureHitTestSnapshot, computeTabInsertIndex, edgeWedgeSize, hitTest, splitZoneRects } from "./hitTest";
 import { resolveDropDirection } from "./hitTestGeometry";
 
 interface R {
@@ -90,7 +90,7 @@ interface StandardFake {
   rightDock: WorkspaceSidedock;
 }
 
-function makeStandardFake(toggleMode: "typed" | "dom" = "typed"): StandardFake {
+function makeStandardFake(): StandardFake {
   const paneLeft = makeTabs(
     "pane-left",
     {
@@ -171,12 +171,8 @@ function makeStandardFake(toggleMode: "typed" | "dom" = "typed"): StandardFake {
     width: 34,
     height: 40,
   });
-  const zero = { x: 0, y: 0, width: 0, height: 0 };
-  const typedLeft =
-    toggleMode === "dom" ? makeToggle("left", zero) : leftToggle;
-  const typedRight =
-    toggleMode === "dom" ? makeToggle("right", zero) : rightToggle;
-  if (toggleMode === "dom") containerEl.append(leftToggle, rightToggle);
+  const typedLeft = leftToggle;
+  const typedRight = rightToggle;
   const workspace = {
     rootSplit,
     leftSplit: leftDock,
@@ -494,21 +490,19 @@ describe("hitTest over bounding rects", () => {
     expect(leftToggle?.side).toBe("left");
   });
 
-  it("finds collapsed toggles in the DOM by control attribute and class", () => {
-    const fake = makeStandardFake("dom");
+  it("uses only the typed toggle elements, never a per-move DOM search", () => {
+    const fake = makeStandardFake();
     expect(hitTest(fake.workspace, 1180, 20)?.side).toBe("right");
     expect(hitTest(fake.workspace, 1180, 20)?.kind).toBe("dock");
     fake.leftDock.collapsed = true;
     expect(hitTest(fake.workspace, 24, 26)?.side).toBe("left");
-    const classOnly = makeToggle(
-      "right",
-      { x: 1100, y: 100, width: 34, height: 40 },
-      true,
-    );
-    fake.workspace.containerEl.append(classOnly);
-    const viaClass = hitTest(fake.workspace, 1110, 120);
-    expect(viaClass?.kind).toBe("dock");
-    expect(viaClass?.side).toBe("right");
+    // A toggle-looking element that is not the typed reference is ignored
+    // (the typed-only path runs no per-move DOM query for controls).
+    const stray = makeToggle("right", { x: 1100, y: 100, width: 34, height: 40 }, true);
+    fake.workspace.containerEl.append(stray);
+    const overStray = hitTest(fake.workspace, 1110, 120);
+    expect(overStray?.kind).not.toBe("dock");
+    expect(overStray?.tabs?.id).toBe("pane-main-b");
   });
 
   it("returns null outside every pane and ribbon toggle", () => {
@@ -597,5 +591,74 @@ describe("hitTest over bounding rects", () => {
     expect(header?.kind).toBe("tab");
     expect(header?.insertIndex).toBe(3);
     expect(header?.overlayRect).toEqual({ x: 431, y: 6, width: 2, height: 24 });
+  });
+});
+
+function countRectReads(el: Element): { calls: () => number } {
+  const original = el.getBoundingClientRect.bind(el);
+  let calls = 0;
+  Object.defineProperty(el, "getBoundingClientRect", {
+    configurable: true,
+    value: () => {
+      calls += 1;
+      return original();
+    },
+  });
+  return { calls: () => calls };
+}
+
+describe("hitTest snapshot (ADR-0140 decision 23)", () => {
+  it("serves cached rects with zero layout reads and zero DOM queries", () => {
+    const fake = makeStandardFake();
+    const snapshot = captureHitTestSnapshot(fake.workspace);
+    const before = hitTest(fake.workspace, 900, 400, { snapshot });
+    expect(before?.tabs?.id).toBe("pane-main-b");
+
+    const counters = [
+      countRectReads(fake.paneB.containerEl),
+      countRectReads(fake.paneB.headerEl),
+      countRectReads(fake.paneB.bodyEl),
+      countRectReads(fake.paneB.innerEl),
+      countRectReads(fake.paneB.leaves[0]!.tabHeaderEl),
+      countRectReads(fake.leftDock.containerEl),
+      countRectReads(fake.rightDock.containerEl),
+    ];
+    const querySpy = vi.spyOn(fake.workspace.containerEl, "querySelectorAll");
+
+    for (const [x, y] of [[900, 400], [500, 790], [1180, 20], [140, 24], [24, 400]] as const) {
+      hitTest(fake.workspace, x, y, { snapshot });
+    }
+    expect(counters.every((counter) => counter.calls() === 0)).toBe(true);
+    expect(querySpy).not.toHaveBeenCalled();
+    querySpy.mockRestore();
+
+    // Live rects move away; the snapshot still resolves the old layout,
+    // including the collapsed right-dock toggle target.
+    stubRect(fake.paneB.containerEl, { x: 0, y: 0, width: 10, height: 10 });
+    const after = hitTest(fake.workspace, 900, 400, { snapshot });
+    expect(after?.kind).toBe(before?.kind);
+    expect(after?.tabs?.id).toBe("pane-main-b");
+    expect(after?.overlayRect).toEqual(before?.overlayRect);
+    expect(hitTest(fake.workspace, 1180, 20, { snapshot })?.kind).toBe("dock");
+    expect(hitTest(fake.workspace, 900, 400)?.tabs?.id).not.toBe("pane-main-b");
+  });
+
+  it("reads header, body and tab rects only for the pane under the pointer", () => {
+    const fake = makeStandardFake();
+    const header = countRectReads(fake.paneB.headerEl);
+    const body = countRectReads(fake.paneB.bodyEl);
+    const inner = countRectReads(fake.paneB.innerEl);
+    const tab = countRectReads(fake.paneB.leaves[0]!.tabHeaderEl);
+
+    // Pointer over pane-main-a: pane-main-b pays containment only.
+    expect(hitTest(fake.workspace, 400, 400)?.tabs?.id).toBe("pane-main-a");
+    expect([header.calls(), body.calls(), inner.calls(), tab.calls()]).toEqual([0, 0, 0, 0]);
+
+    // Pointer over pane-main-b: its rects are read for the tab target.
+    expect(hitTest(fake.workspace, 900, 400)?.tabs?.id).toBe("pane-main-b");
+    expect(header.calls()).toBeGreaterThan(0);
+    expect(body.calls()).toBeGreaterThan(0);
+    expect(inner.calls()).toBeGreaterThan(0);
+    expect(tab.calls()).toBeGreaterThan(0);
   });
 });

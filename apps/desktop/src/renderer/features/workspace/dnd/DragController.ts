@@ -4,7 +4,13 @@ import type { WorkspaceLeaf } from "../core/WorkspaceLeaf";
 import type { WorkspaceSidedock } from "../core/WorkspaceSidedock";
 import { WorkspaceTabs } from "../core/WorkspaceTabs";
 import { DropOverlay } from "./dropOverlay";
-import { hitTest, type DropSide, type DropTarget } from "./hitTest";
+import {
+  captureHitTestSnapshot,
+  hitTest,
+  type DropSide,
+  type DropTarget,
+  type HitTestSnapshot,
+} from "./hitTest";
 
 export interface DragControllerOptions {
   threshold?: number;
@@ -32,6 +38,11 @@ interface ActiveDrag {
  * distance, then commits through workspace moves on pointerup. Live DOM
  * reparenting keeps each leaf element (and its portalled React view)
  * mounted across the move.
+ *
+ * Pointer moves are rAF-coalesced (latest coords win, one hit test per
+ * frame) and hit testing runs over rects captured once at activation,
+ * recaptured lazily after a scroll/resize invalidates them — moves run on
+ * cached rects, with no layout reads or DOM queries.
  */
 export class DragController {
   readonly overlay: DropOverlay;
@@ -43,6 +54,11 @@ export class DragController {
   private pending: PendingDrag | null = null;
   private dragging: ActiveDrag | null = null;
   private target: DropTarget | null = null;
+  private snapshot: HitTestSnapshot | null = null;
+  private snapshotStale = false;
+  private frame = 0;
+  private framePending = false;
+  private latestMove: { x: number; y: number } | null = null;
   private bound = false;
   private disposed = false;
 
@@ -199,6 +215,71 @@ export class DragController {
     return event.pointerId === drag.pointerId;
   }
 
+  /** Snapshot captured at activation; recaptured after invalidation. */
+  private currentSnapshot(): HitTestSnapshot {
+    if (!this.snapshot || this.snapshotStale) {
+      this.snapshot = captureHitTestSnapshot(this.workspace);
+      this.snapshotStale = false;
+    }
+    return this.snapshot;
+  }
+
+  private activate(pending: PendingDrag): void {
+    this.dragging = { leaf: pending.leaf, pointerId: pending.pointerId };
+    this.overlay.showShield();
+    this.snapshot = captureHitTestSnapshot(this.workspace);
+    this.snapshotStale = false;
+    // Scroll (capture-phase, nested scrollers included) and resize move
+    // rects under the cached snapshot; mark stale and recapture lazily on
+    // the next processed move instead of re-reading layout per event.
+    const invalidate = () => {
+      this.snapshotStale = true;
+    };
+    this.gestureStore?.addEventListener(window, "resize", invalidate);
+    this.gestureStore?.addEventListener(window, "scroll", invalidate, {
+      capture: true,
+    });
+    try {
+      pending.sourceEl.setPointerCapture?.(pending.pointerId);
+    } catch {
+      // Window listeners track the pointer on their own.
+    }
+  }
+
+  private scheduleMove(x: number, y: number): void {
+    this.latestMove = { x, y };
+    if (this.framePending) return;
+    if (typeof requestAnimationFrame !== "function") {
+      this.processLatestMove();
+      return;
+    }
+    this.framePending = true;
+    this.frame = requestAnimationFrame(() => {
+      this.framePending = false;
+      this.frame = 0;
+      this.processLatestMove();
+    });
+  }
+
+  private processLatestMove(): void {
+    const move = this.latestMove;
+    if (!move || !this.dragging || this.disposed) return;
+    this.target = hitTest(this.workspace, move.x, move.y, {
+      sourceLeaf: this.dragging.leaf,
+      snapshot: this.currentSnapshot(),
+    });
+    this.overlay.setTarget(this.target);
+  }
+
+  private cancelFrame(): void {
+    if (this.framePending && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(this.frame);
+    }
+    this.framePending = false;
+    this.frame = 0;
+    this.latestMove = null;
+  }
+
   private onPointerMove(event: PointerEvent): void {
     if (this.pending) {
       if (!this.pointerMatches(event)) return;
@@ -207,21 +288,12 @@ export class DragController {
       if (Math.hypot(dx, dy) < this.threshold) return;
       const pending = this.pending;
       this.pending = null;
-      this.dragging = { leaf: pending.leaf, pointerId: pending.pointerId };
-      this.overlay.showShield();
-      try {
-        pending.sourceEl.setPointerCapture?.(pending.pointerId);
-      } catch {
-        // Window listeners track the pointer on their own.
-      }
+      this.activate(pending);
       event.preventDefault?.();
     }
     if (!this.dragging || !this.pointerMatches(event)) return;
     event.preventDefault?.();
-    this.target = hitTest(this.workspace, event.clientX, event.clientY, {
-      sourceLeaf: this.dragging.leaf,
-    });
-    this.overlay.setTarget(this.target);
+    this.scheduleMove(event.clientX, event.clientY);
   }
 
   private onPointerUp(event: PointerEvent): void {
@@ -233,8 +305,11 @@ export class DragController {
     }
     if (!this.dragging || !this.pointerMatches(event)) return;
     const leaf = this.dragging.leaf;
+    // The up coords win over any coalesced move still waiting for a frame.
+    this.cancelFrame();
     const target = hitTest(this.workspace, event.clientX, event.clientY, {
       sourceLeaf: leaf,
+      snapshot: this.currentSnapshot(),
     });
     this.endGesture();
     this.overlay.clear();
@@ -245,6 +320,9 @@ export class DragController {
   }
 
   private endGesture(): void {
+    this.cancelFrame();
+    this.snapshot = null;
+    this.snapshotStale = false;
     this.gestureStore?.dispose();
     this.gestureStore = null;
   }

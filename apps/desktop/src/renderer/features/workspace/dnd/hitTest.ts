@@ -113,8 +113,84 @@ function collectTabs(workspace: Workspace): CollectedTabs[] {
   return out;
 }
 
-function firstTabsFor(workspace: Workspace, side: DropSide): WorkspaceTabs | null {
-  return collectTabs(workspace).find((c) => c.side === side)?.tabs ?? null;
+export interface TabHitRect {
+  leafIndex: number;
+  rect: DropRect;
+}
+
+/** Cached rects for one pane, captured once at drag start. */
+export interface PaneHitRects {
+  tabs: WorkspaceTabs;
+  side: DropSide;
+  stacked: boolean;
+  containerRect: DropRect;
+  headerRect: DropRect;
+  innerRect: DropRect;
+  bodyRect: DropRect;
+  tabRects: TabHitRect[];
+}
+
+/** Cached rects for one dock; `toggleRect` is the typed toggle's rect. */
+export interface DockHitRects {
+  side: "left" | "right";
+  collapsed: boolean;
+  containerRect: DropRect;
+  sashRect: DropRect;
+  toggleRect: DropRect;
+}
+
+/**
+ * Every rect a drag needs, read exactly once. `hitTest` with a snapshot
+ * performs no layout reads and no DOM queries per move; callers recapture
+ * on scroll/resize invalidation.
+ */
+export interface HitTestSnapshot {
+  panes: readonly PaneHitRects[];
+  docks: readonly DockHitRects[];
+}
+
+function tabRectsOf(tabs: WorkspaceTabs): TabHitRect[] {
+  const out: TabHitRect[] = [];
+  tabs.leaves.forEach((leaf, leafIndex) => {
+    const rect = rectOf(leaf.tabHeaderEl);
+    if (validRect(rect)) out.push({ leafIndex, rect });
+  });
+  return out;
+}
+
+/**
+ * The typed dock toggle for a side — the ribbon's left toggle or the
+ * workspace-owned right toggle, resolved directly with no per-move DOM
+ * search for toggle-like controls.
+ */
+function dockToggleEl(workspace: Workspace, side: "left" | "right"): HTMLElement | null {
+  if (side === "left") return workspace.leftRibbon?.leftDockToggleEl ?? null;
+  return workspace.rightDockToggleEl ?? null;
+}
+
+export function captureHitTestSnapshot(workspace: Workspace): HitTestSnapshot {
+  const panes = collectTabs(workspace).map(({ tabs, side }) => ({
+    tabs,
+    side,
+    stacked: tabs.stacked,
+    containerRect: rectOf(tabs.containerEl),
+    headerRect: rectOf(tabs.headerEl),
+    innerRect: rectOf(tabs.innerEl),
+    bodyRect: rectOf(tabs.bodyEl),
+    tabRects: tabRectsOf(tabs),
+  }));
+  const docks = (["left", "right"] as const).map((side) => {
+    const dock: WorkspaceSidedock | undefined =
+      side === "left" ? workspace.leftSplit : workspace.rightSplit;
+    return {
+      side,
+      collapsed: dock?.collapsed ?? true,
+      containerRect: rectOf(dock?.containerEl),
+      sashRect: rectOf(dock?.resizeHandleEl),
+      toggleRect: rectOf(dockToggleEl(workspace, side)),
+    };
+  });
+  return { panes, docks };
 }
 
 function makeTarget(partial: Omit<DropTarget, "rect">): DropTarget {
@@ -122,15 +198,15 @@ function makeTarget(partial: Omit<DropTarget, "rect">): DropTarget {
 }
 
 function dockTarget(
-  workspace: Workspace,
   side: "left" | "right",
   overlayRect: DropRect,
+  tabs: WorkspaceTabs | null,
 ): DropTarget {
   return makeTarget({
     kind: "dock",
     direction: "center",
     side,
-    tabs: firstTabsFor(workspace, side),
+    tabs,
     overlayRect,
     complementRect: null,
     insertIndex: null,
@@ -157,33 +233,22 @@ function splitTarget(
   });
 }
 
-interface IndexedDropRect { leafIndex: number; rect: DropRect; }
-
-function tabRectsOf(tabs: WorkspaceTabs): IndexedDropRect[] {
-  const out: IndexedDropRect[] = [];
-  tabs.leaves.forEach((leaf, leafIndex) => {
-    const rect = rectOf(leaf.tabHeaderEl);
-    if (validRect(rect)) out.push({ leafIndex, rect });
-  });
-  return out;
-}
-
 /** Rects whose centre falls inside `container` (all when none do). */
-function rectsInside(entries: IndexedDropRect[], container: DropRect): IndexedDropRect[] {
+function rectsInside(entries: TabHitRect[], container: DropRect): TabHitRect[] {
   if (!validRect(container)) return entries;
   const inside = entries.filter(({ rect: r }) => rectContains(container, r.x + r.width / 2, r.y + r.height / 2));
   return inside.length > 0 ? inside : entries;
 }
 
-function mappedInsertIndex(entries: readonly IndexedDropRect[], filteredIndex: number, fallbackCount: number): number {
+function mappedInsertIndex(entries: readonly TabHitRect[], filteredIndex: number, fallbackCount: number): number {
   if (entries.length === 0) return fallbackCount;
   return filteredIndex < entries.length ? entries[filteredIndex]!.leafIndex : entries[entries.length - 1]!.leafIndex + 1;
 }
 
 /** Normal-mode insertion: midpoints of tabs inside the header inner. */
-function normalTabTarget(tabs: WorkspaceTabs, side: DropSide, headerRect: DropRect, innerRect: DropRect, x: number): DropTarget {
+function normalTabTarget(tabs: WorkspaceTabs, side: DropSide, headerRect: DropRect, innerRect: DropRect, x: number, tabRects: readonly TabHitRect[]): DropTarget {
   const track = validRect(innerRect) ? innerRect : headerRect;
-  const entries = rectsInside(tabRectsOf(tabs), track);
+  const entries = rectsInside([...tabRects], track);
   const rects = entries.map((e) => e.rect);
   const pos = insertAlong(rects, x, "x");
   const boundary = rects.length > 0 ? pos.boundary : x;
@@ -199,8 +264,8 @@ function normalTabTarget(tabs: WorkspaceTabs, side: DropSide, headerRect: DropRe
  * the axis whose spine starts spread widest (horizontal in the live
  * track), pill clamped to the track under the pointer (body or header).
  */
-function stackedTabTarget(tabs: WorkspaceTabs, side: DropSide, track: DropRect, x: number, y: number): DropTarget {
-  const entries = rectsInside(tabRectsOf(tabs), rectOf(tabs.bodyEl));
+function stackedTabTarget(tabs: WorkspaceTabs, side: DropSide, track: DropRect, x: number, y: number, tabRects: readonly TabHitRect[], bodyRect: DropRect): DropTarget {
+  const entries = rectsInside([...tabRects], bodyRect);
   const rects = entries.map((e) => e.rect);
   const axis = spread(rects.map((r) => r.y)) > spread(rects.map((r) => r.x)) ? "y" : "x";
   const pos = insertAlong(rects, axis === "x" ? x : y, axis);
@@ -210,31 +275,6 @@ function stackedTabTarget(tabs: WorkspaceTabs, side: DropSide, track: DropRect, 
     ? { x: clamp(boundary - 1, track.x, track.x + Math.max(0, track.width - 2)), y: track.y + 6, width: 2, height: Math.max(4, track.height - 12) }
     : { x: track.x + 6, y: clamp(boundary - 1, track.y, track.y + Math.max(0, track.height - 2)), width: Math.max(4, track.width - 12), height: 2 };
   return makeTarget({ kind: "tab", direction: "center", side, tabs, overlayRect, complementRect: null, insertIndex, pill: true });
-}
-
-function toggleMatchesSide(el: HTMLElement, side: "left" | "right"): boolean {
-  if (el.dataset.workspaceControl === `dock-${side}` || el.dataset.side === side) return true;
-  return side === "right" && el.classList.contains("mod-right");
-}
-
-/**
- * Collapse-toggle candidates for one dock: the typed ribbon/workspace
- * reference, then live DOM controls (`[data-workspace-control="dock-*"]`,
- * `.sidebar-toggle-button`). Dropping on a collapsed toggle expands it.
- */
-function dockToggleEls(workspace: Workspace, side: "left" | "right"): HTMLElement[] {
-  const els: HTMLElement[] = [];
-  const typed = side === "left" ? workspace.leftRibbon?.leftDockToggleEl : workspace.rightDockToggleEl;
-  if (typed) els.push(typed);
-  const host = workspace.containerEl;
-  if (host && typeof host.querySelector === "function") {
-    const byControl = host.querySelector(`[data-workspace-control="dock-${side}"]`);
-    if (byControl instanceof HTMLElement && !els.includes(byControl)) els.push(byControl);
-    host.querySelectorAll(".sidebar-toggle-button").forEach((node) => {
-      if (node instanceof HTMLElement && toggleMatchesSide(node, side) && !els.includes(node)) els.push(node);
-    });
-  }
-  return els;
 }
 
 function parsePoint(args: readonly unknown[]): { x: number; y: number } | null {
@@ -254,6 +294,36 @@ function parsePoint(args: readonly unknown[]): { x: number; y: number } | null {
 export interface HitTestOptions {
   /** Dragged leaf; over its sole-tab pane every target is hidden (Obsidian parity). */
   sourceLeaf?: WorkspaceLeaf | null;
+  /**
+   * Rects cached at drag start (see `captureHitTestSnapshot`). When given,
+   * hit testing is pure arithmetic over the snapshot: no layout reads, no
+   * DOM queries. When omitted, rects are read live, containment-first.
+   */
+  snapshot?: HitTestSnapshot | null;
+}
+
+/**
+ * Per-pane rect access: the container rect is read first and gates every
+ * other read, so header, body and tab rects for panes away from the
+ * pointer stay unread. With a snapshot every accessor returns cached rects.
+ */
+interface PaneAccess {
+  tabs: WorkspaceTabs;
+  side: DropSide;
+  stacked: boolean;
+  containerRect: DropRect;
+  headerRect: () => DropRect;
+  innerRect: () => DropRect;
+  bodyRect: () => DropRect;
+  tabRects: () => readonly TabHitRect[];
+}
+
+interface DockAccess {
+  side: "left" | "right";
+  collapsed: boolean;
+  toggleRect: () => DropRect;
+  containerRect: () => DropRect;
+  sashRect: () => DropRect;
 }
 
 export function hitTest(
@@ -281,28 +351,70 @@ export function hitTest(
   const point = parsePoint([pointOrX, clientY]);
   if (!point || !workspace) return null;
   const { x, y } = point;
-  const docks: { side: "left" | "right"; dock: WorkspaceSidedock }[] = [
-    { side: "left", dock: workspace.leftSplit },
-    { side: "right", dock: workspace.rightSplit },
-  ];
+  const snapshot = options?.snapshot ?? null;
 
-  for (const { side, dock } of docks) {
-    if (!dock?.collapsed) continue;
-    for (const toggle of dockToggleEls(workspace, side)) {
-      const toggleRect = rectOf(toggle);
-      if (validRect(toggleRect) && rectContains(toggleRect, x, y)) {
-        return dockTarget(workspace, side, toggleRect);
-      }
+  const panes: PaneAccess[] = snapshot
+    ? snapshot.panes.map((pane) => ({
+        tabs: pane.tabs,
+        side: pane.side,
+        stacked: pane.stacked,
+        containerRect: pane.containerRect,
+        headerRect: () => pane.headerRect,
+        innerRect: () => pane.innerRect,
+        bodyRect: () => pane.bodyRect,
+        tabRects: () => pane.tabRects,
+      }))
+    : collectTabs(workspace).map(({ tabs, side }) => ({
+        tabs,
+        side,
+        stacked: tabs.stacked,
+        containerRect: rectOf(tabs.containerEl),
+        headerRect: () => rectOf(tabs.headerEl),
+        innerRect: () => rectOf(tabs.innerEl),
+        bodyRect: () => rectOf(tabs.bodyEl),
+        tabRects: () => tabRectsOf(tabs),
+      }));
+
+  const docks: DockAccess[] = snapshot
+    ? snapshot.docks.map((dock) => ({
+        side: dock.side,
+        collapsed: dock.collapsed,
+        toggleRect: () => dock.toggleRect,
+        containerRect: () => dock.containerRect,
+        sashRect: () => dock.sashRect,
+      }))
+    : (["left", "right"] as const).map((side) => {
+        const dock = side === "left" ? workspace.leftSplit : workspace.rightSplit;
+        return {
+          side,
+          collapsed: dock?.collapsed ?? true,
+          toggleRect: () => rectOf(dockToggleEl(workspace, side)),
+          containerRect: () => rectOf(dock?.containerEl),
+          sashRect: () => rectOf(dock?.resizeHandleEl),
+        };
+      });
+
+  const firstTabs = (side: DropSide): WorkspaceTabs | null =>
+    panes.find((pane) => pane.side === side)?.tabs ?? null;
+  const dockCollapsed = (side: "left" | "right"): boolean =>
+    docks.find((dock) => dock.side === side)?.collapsed ?? true;
+
+  // Collapsed-dock toggles first: dropping on one expands the dock.
+  for (const dock of docks) {
+    if (!dock.collapsed) continue;
+    const toggleRect = dock.toggleRect();
+    if (validRect(toggleRect) && rectContains(toggleRect, x, y)) {
+      return dockTarget(dock.side, toggleRect, firstTabs(dock.side));
     }
   }
 
-  for (const { side, dock } of docks) {
-    if (!dock?.collapsed) continue;
-    const rect = rectOf(dock.containerEl);
+  for (const dock of docks) {
+    if (!dock.collapsed) continue;
+    const rect = dock.containerRect();
     if (validRect(rect) && rectContains(rect, x, y)) {
-      return dockTarget(workspace, side, rect);
+      return dockTarget(dock.side, rect, firstTabs(dock.side));
     }
-    const sashRect = rectOf(dock.resizeHandleEl);
+    const sashRect = dock.sashRect();
     if (
       validRect(sashRect) &&
       x >= sashRect.x - 6 &&
@@ -310,71 +422,61 @@ export function hitTest(
       y >= sashRect.y - 6 &&
       y < sashRect.y + sashRect.height + 6
     ) {
-      return dockTarget(workspace, side, sashRect);
+      return dockTarget(dock.side, sashRect, firstTabs(dock.side));
     }
     if (rect.height > 0) {
-      const edgeX = side === "left" ? rect.x + rect.width : rect.x;
+      const edgeX = dock.side === "left" ? rect.x + rect.width : rect.x;
       if (x >= edgeX - 6 && x <= edgeX + 6 && y >= rect.y && y < rect.y + rect.height) {
-        return dockTarget(workspace, side, {
-          x: edgeX - 2,
-          y: rect.y,
-          width: 4,
-          height: rect.height,
-        });
+        return dockTarget(dock.side, { x: edgeX - 2, y: rect.y, width: 4, height: rect.height }, firstTabs(dock.side));
       }
     }
   }
 
-  const collected = collectTabs(workspace);
-
-  for (const { side, dock } of docks) {
-    if (dock?.collapsed === false && !collected.some((c) => c.side === side)) {
-      const rect = rectOf(dock.containerEl);
+  // Expanded but empty docks accept the drop over their container.
+  for (const dock of docks) {
+    if (dock.collapsed === false && !panes.some((pane) => pane.side === dock.side)) {
+      const rect = dock.containerRect();
       if (validRect(rect) && rectContains(rect, x, y)) {
-        return dockTarget(workspace, side, rect);
+        return dockTarget(dock.side, rect, firstTabs(dock.side));
       }
     }
   }
 
-  for (const { tabs, side } of collected) {
-    const dock =
-      side === "left"
-        ? workspace.leftSplit
-        : side === "right"
-          ? workspace.rightSplit
-          : null;
-    if (side !== "main" && dock?.collapsed) continue;
+  for (const pane of panes) {
+    if (pane.side !== "main" && dockCollapsed(pane.side)) continue;
 
-    const containerRect = rectOf(tabs.containerEl);
-    const headerRect = rectOf(tabs.headerEl);
-    const rawBodyRect = rectOf(tabs.bodyEl);
+    // Containment first: header/body/tab rects are read only for the pane
+    // the pointer is actually over.
+    const containerRect = pane.containerRect;
+    if (!validRect(containerRect) || !rectContains(containerRect, x, y)) continue;
+
+    const headerRect = pane.headerRect();
+    const rawBodyRect = pane.bodyRect();
     const bodyRect = validRect(rawBodyRect) ? rawBodyRect : containerRect;
     const inHeader = validRect(headerRect) && rectContains(headerRect, x, y);
     const inBody = validRect(bodyRect) && rectContains(bodyRect, x, y);
 
-    if (!validRect(containerRect) || !rectContains(containerRect, x, y)) continue;
-
     const isSingleTabSelf =
       options?.sourceLeaf != null &&
-      options.sourceLeaf.parent === tabs &&
-      tabs.leaves.length <= 1;
+      options.sourceLeaf.parent === pane.tabs &&
+      pane.tabs.leaves.length <= 1;
     if (isSingleTabSelf) return null;
 
     const direction = resolveDropDirection(containerRect, x, y, {
-      stacked: tabs.stacked,
+      stacked: pane.stacked,
       inHeader,
       headerHeight: validRect(headerRect) ? headerRect.height : 0,
-      excluded: side === "main" ? undefined : ["left", "right"],
+      excluded: pane.side === "main" ? undefined : ["left", "right"],
     });
     if (direction !== "center") {
-      return splitTarget(tabs, side, direction, containerRect);
+      return splitTarget(pane.tabs, pane.side, direction, containerRect);
     }
-    if (tabs.stacked) {
+    if (pane.stacked) {
       const track = inBody || !validRect(headerRect) ? bodyRect : headerRect;
-      return stackedTabTarget(tabs, side, track, x, y);
+      return stackedTabTarget(pane.tabs, pane.side, track, x, y, pane.tabRects(), rawBodyRect);
     }
     const effectiveHeaderRect = validRect(headerRect) ? headerRect : containerRect;
-    return normalTabTarget(tabs, side, effectiveHeaderRect, rectOf(tabs.innerEl), x);
+    return normalTabTarget(pane.tabs, pane.side, effectiveHeaderRect, pane.innerRect(), x, pane.tabRects());
   }
 
   return null;

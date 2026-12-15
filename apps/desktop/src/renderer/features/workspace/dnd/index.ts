@@ -3,6 +3,7 @@ export type { DragControllerOptions } from "./DragController";
 export { DropOverlay } from "./dropOverlay";
 export type { DropOverlayOptions } from "./dropOverlay";
 export {
+  captureHitTestSnapshot,
   hitTest,
   computeTabInsertIndex,
   edgeWedgeSize,
@@ -12,11 +13,14 @@ export {
   splitZoneRects,
 } from "./hitTest";
 export type {
+  DockHitRects,
   DropDirection,
   DropKind,
   DropRect,
   DropSide,
   DropTarget,
+  HitTestSnapshot,
+  PaneHitRects,
   PointLike,
   RectLike,
   SplitZoneRects,

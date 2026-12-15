@@ -1,6 +1,6 @@
 import { act, useEffect, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Workspace } from "../core/Workspace";
 import type { WorkspaceLeaf } from "../core/WorkspaceLeaf";
 import type { WorkspaceTabs } from "../core/WorkspaceTabs";
@@ -142,7 +142,19 @@ async function makeHarness(): Promise<Harness> {
   return harness;
 }
 
+// Drag moves are rAF-coalesced; flush frames synchronously by default so
+// mid-drag assertions stay deterministic. The coalescing test below
+// installs its own queued rAF to prove frames are actually deferred.
+beforeEach(() => {
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+    callback(0);
+    return 1;
+  });
+  vi.stubGlobal("cancelAnimationFrame", () => {});
+});
+
 afterEach(() => {
+  vi.unstubAllGlobals();
   if (!harness) return;
   const current = harness;
   harness = null;
@@ -188,6 +200,19 @@ function stubRect(el: Element | null | undefined, rect: R): void {
         toJSON: () => ({}),
       }) as unknown as DOMRect,
   });
+}
+
+function countRectReads(el: Element): { calls: () => number } {
+  const original = el.getBoundingClientRect.bind(el);
+  let calls = 0;
+  Object.defineProperty(el, "getBoundingClientRect", {
+    configurable: true,
+    value: () => {
+      calls += 1;
+      return original();
+    },
+  });
+  return { calls: () => calls };
 }
 
 function stubTabs(
@@ -325,17 +350,18 @@ describe("DragController pointer behaviour", () => {
     moveTo(150, 790);
     expect(overlayEl()).toBe(centreOverlay);
     expect(overlayEl()?.dataset.dropDirection).toBe("bottom");
-    expect(document.querySelector(".workspace-fake-target-overlay")).not.toBeNull();
-    const dockWrap = document.querySelector(".workspace-fake-target-container");
-    expect(dockWrap?.classList.contains("workspace-layout")).toBe(false);
-    expect(dockWrap?.classList.contains("workspace")).toBe(true);
-    expect(dockWrap?.querySelector(".workspace-fake-target-overlay")).not.toBeNull();
-    expect(dockWrap?.querySelector(".mod-sidedock")).not.toBeNull();
+    // Skeleton fake-target: a lightweight placeholder box, not a clone of
+    // the pane subtree (no tabs chrome, no leaf content inside it).
+    const fake = document.querySelector(".workspace-fake-target-overlay");
+    expect(fake).not.toBeNull();
+    expect(fake?.querySelector(".workspace-tabs")).toBeNull();
+    expect(fake?.querySelector(".probe-view")).toBeNull();
+    expect(fake?.querySelector(".workspace-fake-target-placeholder")).not.toBeNull();
+    expect(fake?.querySelectorAll("*").length).toBe(2);
     expect(dockTabs.containerEl.style.opacity).toBe("0");
 
     upAt(150, 790);
     expect(document.querySelector(".workspace-fake-target-overlay")).toBeNull();
-    expect(document.querySelector(".workspace-fake-target-container")).toBeNull();
     expect(overlayEl()).toBeNull();
     // splitLeafAt wraps the dock pane in a vertical split (sidedocks never
     // reuse their own axis), so the dock holds one split with two panes.
@@ -402,10 +428,13 @@ describe("DragController pointer behaviour", () => {
     beginDrag("leaf-a", 350, 18);
     moveTo(900, 790);
     expect(overlayEl()?.dataset.dropDirection).toBe("bottom");
-    expect(document.querySelector(".workspace-fake-target-overlay")).not.toBeNull();
-    const mainWrap = document.querySelector(".workspace-fake-target-container");
-    expect(mainWrap?.querySelector(".workspace-fake-target-overlay")).not.toBeNull();
-    expect(mainWrap?.querySelector(".mod-root")).not.toBeNull();
+    const fake = document.querySelector(".workspace-fake-target-overlay") as HTMLElement;
+    expect(fake).not.toBeNull();
+    expect(fake.querySelector(".workspace-tabs")).toBeNull();
+    expect(fake.querySelector(".probe-view")).toBeNull();
+    // Skeleton sits on the complement rect (pane minus the bottom wedge).
+    expect(fake.style.left).toBe("750px");
+    expect(fake.style.top).toBe("0px");
     expect(paneB.containerEl.style.opacity).toBe("0");
     upAt(900, 790);
     expect(splitSpy).toHaveBeenCalledTimes(1);
@@ -520,5 +549,117 @@ describe("DragController pointer behaviour", () => {
     expect(paneA.containerEl.classList.contains("mod-stacked")).toBe(true);
     expect(stats.mounts.get("leaf-a")).toBe(1);
     expect(stats.unmounts.get("leaf-a") ?? 0).toBe(0);
+  });
+
+  it("coalesces pointer moves into one rAF frame using the latest coords", async () => {
+    await makeHarness();
+    const queue: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+      queue.push(callback);
+      return queue.length;
+    });
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+
+    beginDrag("leaf-a", 350, 18);
+    moveTo(140, 24);
+    moveTo(900, 400);
+    moveTo(150, 790);
+    expect(queue).toHaveLength(1);
+    expect(overlayEl()).toBeNull();
+
+    act(() => queue[0]!(0));
+    // Latest coords win: bottom split on the left dock, not the earlier
+    // tab-centre targets the coalesced moves passed through.
+    expect(overlayEl()?.dataset.dropDirection).toBe("bottom");
+    expect(document.querySelector(".workspace-fake-target-overlay")).not.toBeNull();
+
+    upAt(150, 790);
+    expect(overlayEl()).toBeNull();
+    expect(leaf("leaf-a").isInSidedock()).toBe(true);
+  });
+
+  it("hit-tests moves from rects cached at drag-start, recapturing after resize", async () => {
+    const { workspace } = await makeHarness();
+    beginDrag("leaf-a", 350, 18);
+    moveTo(140, 24);
+
+    const paneB = tabsById("pane-main-b");
+    const counters = [
+      countRectReads(paneB.containerEl),
+      countRectReads(paneB.headerEl),
+      countRectReads(paneB.bodyEl),
+      countRectReads(leaf("leaf-c").tabHeaderEl!),
+      countRectReads(workspace.leftSplit.containerEl),
+      countRectReads(workspace.rightSplit.containerEl),
+      countRectReads(workspace.rightDockToggleEl),
+    ];
+    const querySpy = vi.spyOn(workspace.containerEl, "querySelectorAll");
+
+    moveTo(900, 400);
+    moveTo(950, 420);
+    moveTo(900, 790);
+    expect(overlayEl()?.dataset.dropDirection).toBe("bottom");
+    expect(counters.every((counter) => counter.calls() === 0)).toBe(true);
+    expect(querySpy).not.toHaveBeenCalled();
+    querySpy.mockRestore();
+
+    // Layout moves and a resize invalidates the snapshot: the next move
+    // recaptures, so the old pane-b spot no longer resolves to pane-b.
+    stubRect(paneB.containerEl, { x: 2000, y: 0, width: 450, height: 800 });
+    stubRect(paneB.headerEl, { x: 2000, y: 0, width: 450, height: 36 });
+    stubRect(paneB.bodyEl, { x: 2000, y: 36, width: 450, height: 764 });
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+    moveTo(900, 400);
+    expect(overlayEl()).toBeNull();
+
+    upAt(900, 400);
+    expect(leaf("leaf-a").parent?.id).toBe("pane-main-a");
+  });
+
+  it("skips overlay DOM writes when a move resolves to the same target", async () => {
+    await makeHarness();
+    beginDrag("leaf-a", 350, 18);
+    moveTo(900, 400);
+    const overlay = overlayEl();
+    expect(overlay).not.toBeNull();
+
+    const records: MutationRecord[] = [];
+    const observer = new MutationObserver((batch) => records.push(...batch));
+    observer.observe(overlay!, { attributes: true });
+    moveTo(900, 400);
+    moveTo(910, 410);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    observer.disconnect();
+    expect(records).toHaveLength(0);
+
+    upAt(900, 400);
+    expect(tabsById("pane-main-b").leaves.map((item) => item.id)).toContain("leaf-a");
+  });
+
+  it("reuses one skeleton element across split targets and restores pane opacity", async () => {
+    await makeHarness();
+    const paneA = tabsById("pane-main-a");
+    const paneB = tabsById("pane-main-b");
+
+    beginDrag("leaf-a", 350, 18);
+    moveTo(900, 790);
+    const first = document.querySelector(".workspace-fake-target-overlay");
+    expect(first).not.toBeNull();
+    expect(paneB.containerEl.style.opacity).toBe("0");
+
+    moveTo(500, 790);
+    const second = document.querySelector(".workspace-fake-target-overlay");
+    expect(second).toBe(first);
+    expect(paneB.containerEl.style.opacity).toBe("");
+    expect(paneA.containerEl.style.opacity).toBe("0");
+
+    moveTo(500, 400);
+    expect(document.querySelector(".workspace-fake-target-overlay")).toBeNull();
+    expect(paneA.containerEl.style.opacity).toBe("");
+
+    upAt(500, 400);
+    expect(document.querySelector(".workspace-fake-target-overlay")).toBeNull();
   });
 });

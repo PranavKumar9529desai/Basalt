@@ -1,107 +1,54 @@
 import { createDomElement } from "../core/WorkspaceItem";
-import {
-  rectOf,
-  type DropRect,
-  type DropSide,
-  type DropTarget,
-} from "./hitTest";
+import type { DropRect, DropTarget } from "./hitTest";
 
 export interface DropOverlayOptions {
   host?: HTMLElement;
 }
 
 function applyRect(el: HTMLElement, rect: DropRect): void {
-  el.style.left = `${rect.x}px`;
-  el.style.top = `${rect.y}px`;
-  el.style.width = `${rect.width}px`;
-  el.style.height = `${rect.height}px`;
+  const style = el.style;
+  const left = `${rect.x}px`;
+  const top = `${rect.y}px`;
+  const width = `${rect.width}px`;
+  const height = `${rect.height}px`;
+  if (style.left !== left) style.left = left;
+  if (style.top !== top) style.top = top;
+  if (style.width !== width) style.width = width;
+  if (style.height !== height) style.height = height;
+}
+
+function targetKey(target: DropTarget): string {
+  const r = target.overlayRect;
+  const c = target.complementRect;
+  return [
+    target.kind,
+    target.direction,
+    target.side,
+    target.pill ? "pill" : "",
+    target.tabs?.id ?? "",
+    r.x, r.y, r.width, r.height,
+    c ? `${c.x},${c.y},${c.width},${c.height}` : "",
+  ].join("|");
 }
 
 /**
- * Real ancestors of `paneEl`, outermost first, stopping at the workspace
- * shell (`.workspace-layout` / `.workspace`) or the document body.
- */
-function collectAncestors(paneEl: HTMLElement): HTMLElement[] {
-  const chain: HTMLElement[] = [];
-  let current = paneEl.parentElement;
-  while (
-    current &&
-    current !== document.body &&
-    current !== document.documentElement
-  ) {
-    chain.unshift(current);
-    if (
-      current.classList.contains("workspace-layout") ||
-      current.classList.contains("workspace")
-    ) {
-      break;
-    }
-    current = current.parentElement;
-  }
-  return chain;
-}
-
-/**
- * Wrap a fake-target clone in `.workspace-fake-target-container` recreating
- * the target container's ancestor class chain — `.workspace` →
- * `.mod-root` / `.mod-sidedock.is-in-sidebar` → `.workspace-split` →
- * `.workspace-tabs` (the clone) — so descendant CSS rules written for the
- * real pane style the preview identically. A detached pane (tests) gets
- * the chain synthesised from the drop side instead.
- */
-function buildFakeTargetContainer(
-  paneEl: HTMLElement,
-  side: DropSide,
-): { root: HTMLElement; mount: HTMLElement } {
-  const ancestors = collectAncestors(paneEl);
-  const root = createDomElement("div", "workspace-fake-target-container");
-  if (ancestors.length === 0) root.classList.add("workspace");
-  let mount = root;
-  let sawRootOrDock = false;
-  ancestors.forEach((ancestor, index) => {
-    const node = index === 0 ? root : createDomElement("div");
-    ancestor.classList.forEach((name) => {
-      if (index === 0 && name === "workspace-layout") return;
-      node.classList.add(name);
-    });
-    if (index === 0) node.classList.add("workspace");
-    if (node.classList.contains("mod-root")) sawRootOrDock = true;
-    if (node.classList.contains("mod-sidedock")) {
-      node.classList.add("is-in-sidebar");
-      sawRootOrDock = true;
-    }
-    if (index > 0) mount.append(node);
-    mount = node;
-  });
-  if (!sawRootOrDock) {
-    const split = createDomElement(
-      "div",
-      side === "main"
-        ? "workspace-split mod-root"
-        : `workspace-split mod-sidedock is-in-sidebar mod-${side}-split`,
-    );
-    mount.append(split);
-    mount = split;
-  }
-  return { root, mount };
-}
-
-/**
- * Drag shield plus the single morphing drop overlay and the fake-target
- * clone. One overlay element moves between the tab pill and the split
- * box; the clone occupies the complement rectangle during edge splits
- * while the real pane sits at opacity 0.
+ * Drag shield plus the single morphing drop overlay and a skeleton
+ * fake-target. The skeleton is one lightweight element built once and
+ * reused for every split preview: no pane clone, no descendant queries,
+ * no forced reflow. While it shows, the real pane sits at opacity 0.
+ * `setTarget` with an unchanged target writes nothing to the DOM.
  */
 export class DropOverlay {
   readonly host: HTMLElement;
   readonly shieldEl: HTMLElement;
   readonly overlayEl: HTMLElement;
+  /** The skeleton element while a split target is shown, else null. */
   fakeTargetEl: HTMLElement | null = null;
-  /** Ancestor-chain wrapper around `fakeTargetEl` while it is shown. */
-  fakeTargetContainerEl: HTMLElement | null = null;
 
+  private readonly skeletonEl: HTMLElement;
   private hiddenPaneEl: HTMLElement | null = null;
   private hiddenOpacity = "";
+  private lastTargetKey = "";
 
   constructor(options: DropOverlayOptions = {}) {
     this.host = options.host ?? document.body;
@@ -109,6 +56,16 @@ export class DropOverlay {
     this.shieldEl.setAttribute("aria-hidden", "true");
     this.overlayEl = createDomElement("div", "workspace-drop-overlay");
     this.overlayEl.setAttribute("aria-hidden", "true");
+    // Built once, reused for every pane: a header bar over a body block.
+    this.skeletonEl = createDomElement(
+      "div",
+      "workspace-fake-target-overlay workspace-fake-target-skeleton",
+    );
+    this.skeletonEl.setAttribute("aria-hidden", "true");
+    this.skeletonEl.append(
+      createDomElement("div", "workspace-fake-target-skeleton-header"),
+      createDomElement("div", "workspace-fake-target-placeholder"),
+    );
   }
 
   get isVisible(): boolean {
@@ -128,6 +85,9 @@ export class DropOverlay {
       this.hideTarget();
       return;
     }
+    const key = targetKey(target);
+    if (key === this.lastTargetKey && this.overlayEl.isConnected) return;
+    this.lastTargetKey = key;
     this.showShield();
     if (!this.overlayEl.isConnected) this.host.append(this.overlayEl);
     applyRect(this.overlayEl, target.overlayRect);
@@ -143,6 +103,7 @@ export class DropOverlay {
   }
 
   hideTarget(): void {
+    this.lastTargetKey = "";
     this.overlayEl.remove();
     this.clearFakeTarget();
   }
@@ -163,64 +124,28 @@ export class DropOverlay {
       this.clearFakeTarget();
       return;
     }
-    if (
-      this.fakeTargetEl &&
-      this.fakeTargetContainerEl &&
-      this.hiddenPaneEl === paneEl
-    ) {
-      applyRect(this.fakeTargetEl, complement);
-      applyRect(this.fakeTargetContainerEl, complement);
-      return;
+    if (this.hiddenPaneEl !== paneEl) {
+      this.restoreHiddenPane();
+      this.hiddenOpacity = paneEl.style.opacity;
+      this.hiddenPaneEl = paneEl;
+      paneEl.style.opacity = "0";
     }
-    this.clearFakeTarget();
-    const clone = paneEl.cloneNode(true) as HTMLElement;
-    clone.classList.add("workspace-fake-target-overlay");
-    clone.setAttribute("aria-hidden", "true");
-    clone
-      .querySelectorAll("[id]")
-      .forEach((node) => node.removeAttribute("id"));
-    clone.removeAttribute("id");
-    clone.querySelectorAll("iframe").forEach((frame) => {
-      const placeholder = createDomElement(
-        "div",
-        "workspace-fake-target-placeholder",
-      );
-      placeholder.style.width = "100%";
-      placeholder.style.height = "100%";
-      frame.replaceWith(placeholder);
-    });
-    const paneRect = rectOf(paneEl);
-    const previousOpacity = paneEl.style.opacity;
-    this.hiddenOpacity = previousOpacity;
-    this.hiddenPaneEl = paneEl;
-    paneEl.style.opacity = "0";
-    clone.style.opacity = "1";
-    clone.style.pointerEvents = "none";
-    const { root, mount } = buildFakeTargetContainer(paneEl, target.side);
-    mount.append(clone);
-    applyRect(clone, paneRect);
-    applyRect(root, paneRect);
-    this.host.append(root);
-    this.fakeTargetEl = clone;
-    this.fakeTargetContainerEl = root;
-    void clone.offsetHeight;
-    applyRect(clone, complement);
-    applyRect(root, complement);
+    if (!this.skeletonEl.isConnected) this.host.append(this.skeletonEl);
+    applyRect(this.skeletonEl, complement);
+    this.fakeTargetEl = this.skeletonEl;
   }
 
-  private clearFakeTarget(): void {
-    if (this.fakeTargetContainerEl) {
-      this.fakeTargetContainerEl.remove();
-      this.fakeTargetContainerEl = null;
-    }
-    if (this.fakeTargetEl) {
-      this.fakeTargetEl.remove();
-      this.fakeTargetEl = null;
-    }
+  private restoreHiddenPane(): void {
     if (this.hiddenPaneEl) {
       this.hiddenPaneEl.style.opacity = this.hiddenOpacity;
       this.hiddenPaneEl = null;
       this.hiddenOpacity = "";
     }
+  }
+
+  private clearFakeTarget(): void {
+    this.skeletonEl.remove();
+    this.fakeTargetEl = null;
+    this.restoreHiddenPane();
   }
 }

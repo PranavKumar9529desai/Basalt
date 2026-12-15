@@ -191,6 +191,18 @@
   contain: layout paint;
 }
 
+/* Sash drags write geometry every frame (ADR-0140 decision 57): suspend
+   the sidedock size transition and the sash-line transition while a sash
+   is held, so panes track the pointer instead of lagging behind it. The
+   capture-holding handle keeps `:active` for the whole drag. */
+.workspace-split.mod-sidedock:has(> .workspace-leaf-resize-handle:active) {
+  transition: none;
+}
+
+.workspace-leaf-resize-handle:active::after {
+  transition: none;
+}
+
 /* Owned trailing-boundary sash. Every item carries one; the parent split
    places it on the child's inner edge for its axis (Basalt: horizontal =
    row/X drag, vertical = column/Y drag). Absolute positioning keeps the

@@ -1,11 +1,10 @@
 /*
- * Unified pointer drag chrome (ADR-0139). Geometry arrives from inline
- * styles written by the overlay; this sheet paints the shield, the
- * morphing drop box and the fake-target clone with sat tokens only. The
- * fake-target container recreates the pane's ancestor class chain
- * (`.workspace` → `.mod-root` / `.mod-sidedock` → `.workspace-split`) so
- * descendant rules style the clone exactly like the real container;
- * only the clone itself paints and positions.
+ * Unified pointer drag chrome (ADR-0139, ADR-0140 decision 23). Geometry
+ * arrives from inline styles written by the overlay; this sheet paints the
+ * shield, the morphing drop box and the skeleton fake-target with sat
+ * tokens only. Transitions are limited to transform/opacity so a move
+ * never animates layout properties; the fake-target is a lightweight
+ * skeleton (header bar + body block), never a clone of the real pane.
  */
 
 .workspace-drag-shield {
@@ -30,7 +29,9 @@
   );
   box-shadow: var(--sat-shadow-md);
   pointer-events: none;
-  transition: all 100ms ease-in-out;
+  transition:
+    transform 100ms ease-in-out,
+    opacity 100ms ease-in-out;
 }
 
 .workspace-drop-overlay.mod-pill {
@@ -39,20 +40,12 @@
   box-shadow: none;
 }
 
-/* Ancestor-chain wrapper: carries position/geometry, never paints.
-   Doubled class ensures (0,2,0) beats .workspace-layout/.workspace-tabs. */
-.workspace-fake-target-container.workspace-fake-target-container {
-  position: fixed;
-  z-index: 95;
-  box-sizing: border-box;
-  pointer-events: none;
-  transition: all 100ms ease-in-out;
-}
-
 .workspace-fake-target-overlay.workspace-fake-target-overlay {
   position: fixed;
   z-index: 95;
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--sat-layout-border);
   border-radius: var(--sat-radius-md);
@@ -60,18 +53,26 @@
   color: var(--sat-text-primary);
   box-shadow: var(--sat-shadow-md);
   pointer-events: none;
-  transition: all 100ms ease-in-out;
+  transition:
+    transform 100ms ease-in-out,
+    opacity 100ms ease-in-out;
+}
+
+.workspace-fake-target-skeleton-header {
+  flex: 0 0 auto;
+  height: var(--sat-chrome-header-height);
+  background-color: var(--sat-surface-2);
+  border-bottom: 1px solid var(--sat-layout-border);
 }
 
 .workspace-fake-target-placeholder {
-  width: 100%;
-  height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
   background-color: var(--sat-surface-3);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .workspace-drop-overlay,
-  .workspace-fake-target-container,
   .workspace-fake-target-overlay {
     transition: none;
   }
