@@ -34,9 +34,21 @@ const EXPECTED = {
   blockSpan: { start: 0, end: 37 },
 };
 
+// ABI hardening probes (ADR-0140 decision 33): misuse returns error codes
+// instead of trapping, and a corrected call afterwards still parses.
+if (e.fm_parse(0, 0) !== -1) {
+  throw new Error(`${wasmPath}: fm_parse before fm_alloc must return -1 (not allocated)`);
+}
+if (e.fm_alloc(64 * 1024 * 1024 + 1) !== 0) {
+  throw new Error(`${wasmPath}: fm_alloc above the 64 MiB cap must refuse (return 0)`);
+}
+
 const bytes = new TextEncoder().encode(FIXTURE);
 const ptr = e.fm_alloc(bytes.length);
 new Uint8Array(e.memory.buffer, ptr, bytes.length).set(bytes);
+if (e.fm_parse(ptr + 1, bytes.length) !== -2) {
+  throw new Error(`${wasmPath}: fm_parse with a wrong offset must return -2 (offset mismatch)`);
+}
 const len = e.fm_parse(ptr, bytes.length);
 const json = new TextDecoder().decode(new Uint8Array(e.memory.buffer, e.fm_ptr(), len));
 

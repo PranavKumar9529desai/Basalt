@@ -73,6 +73,11 @@ export default defineConfig({
       "packages/views",
       "packages/utils",
 
+      // Committed WASM artifact seam tests (frontmatter fixture + artifact
+      // size/SIMD guards) run in the root suite so a stale or bloated
+      // artifact fails the same command as every other suite.
+      "crates/basalt-wasm",
+
       // Node execution environment for the heavy areas. These companions are
       // the configuration-level foundation for tickets 03 (#248, desktop) and
       // 04 (#249, editor): pure suites move here without changing this seam.

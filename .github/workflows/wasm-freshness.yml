@@ -1,0 +1,58 @@
+name: WASM freshness
+
+# Rebuild-and-hash gate for the committed frontmatter WASM artifact
+# (ADR-0140 decision 32). Path-filtered so JS-only changes never pay for a
+# Rust build; `bun run lint` runs the same gate conditionally on working-tree
+# Rust changes (scripts/build/check-frontmatter-wasm.sh).
+on:
+  push:
+    paths:
+      - "crates/basalt-wasm/frontmatter-wasm/**"
+      - "crates/basalt-wasm/optimize.sh"
+      - "crates/basalt-parser/**"
+      - "crates/basalt-types/**"
+      - "scripts/build/build-frontmatter-wasm.sh"
+      - "scripts/build/check-frontmatter-wasm.sh"
+      - "apps/desktop/src/renderer/features/editor/components/frontmatter.wasm"
+      - "rust-toolchain.toml"
+      - ".github/workflows/wasm-freshness.yml"
+  pull_request:
+    paths:
+      - "crates/basalt-wasm/frontmatter-wasm/**"
+      - "crates/basalt-wasm/optimize.sh"
+      - "crates/basalt-parser/**"
+      - "crates/basalt-types/**"
+      - "scripts/build/build-frontmatter-wasm.sh"
+      - "scripts/build/check-frontmatter-wasm.sh"
+      - "apps/desktop/src/renderer/features/editor/components/frontmatter.wasm"
+      - "rust-toolchain.toml"
+      - ".github/workflows/wasm-freshness.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: wasm-freshness-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontmatter-artifact:
+    name: Frontmatter WASM artifact freshness
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      # Keep in sync with the [toolchain] channel in rust-toolchain.toml:
+      # the gate hash-compares against bytes built with the pinned rustc.
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          targets: wasm32-unknown-unknown
+
+      - name: Rebuild and hash-compare the committed artifact
+        run: WASM_GATE_FORCE=1 bash scripts/build/check-frontmatter-wasm.sh
