@@ -22,7 +22,10 @@ export function IndexingProgressToast({
   const progressMissing = snapshot.progress === null;
   useEffect(() => {
     setHidden(false);
-    if (snapshot.settleEpoch <= 0 || progressMissing) return;
+    if (snapshot.settleEpoch <= 0 || progressMissing) {
+      setCompleteVisible(false);
+      return;
+    }
     setCompleteVisible(true);
     const timer = setTimeout(() => setCompleteVisible(false), COMPLETE_LINGER_MS);
     return () => clearTimeout(timer);

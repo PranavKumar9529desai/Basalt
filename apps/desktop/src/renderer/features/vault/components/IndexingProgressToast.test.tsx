@@ -79,4 +79,29 @@ describe("IndexingProgressToast", () => {
     fireEvent.click(screen.getByLabelText("Dismiss"));
     expect(screen.queryByText("Indexing vault…")).not.toBeInTheDocument();
   });
+
+  it("clears the complete linger when a reset lands inside the window", () => {
+    vi.useFakeTimers();
+    const source = fakeSource({
+      isIndexing: true,
+      progress: { total: 10, indexed: 4, percentage: 40 },
+      settleEpoch: 0,
+    });
+    render(<IndexingProgressToast vault={source} />);
+
+    act(() => {
+      source.set({
+        isIndexing: false,
+        progress: { total: 10, indexed: 10, percentage: 100 },
+        settleEpoch: 1,
+      });
+    });
+    expect(screen.getByText("Indexing complete")).toBeInTheDocument();
+
+    // Vault switch inside the linger window: reset publishes null progress.
+    act(() => {
+      source.set({ isIndexing: false, progress: null, settleEpoch: 2 });
+    });
+    expect(screen.queryByText("Indexing complete")).not.toBeInTheDocument();
+  });
 });
