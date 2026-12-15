@@ -122,6 +122,11 @@ describe("manual chunk boundaries", () => {
     ["/x/packages/ui/src/index.ts", "app-shared"],
     ["/x/packages/utils/src/index.ts", "app-shared"],
     ["/x/node_modules/zustand/esm/index.mjs", "app-shared"],
+    // pure/index re-exports the task modules; grouping them with pure keeps
+    // app-shared->editor-controller from closing a cycle (packaged TDZ).
+    ["/x/packages/editor/src/lib/task-line.ts", "app-shared"],
+    ["/x/packages/editor/src/input/task-signifiers.ts", "app-shared"],
+    ["/x/packages/editor/src/input/task-signifier-schema.ts", "app-shared"],
     ["/x/node_modules/react/index.js", "react-vendor"],
     ["/x/node_modules/scheduler/index.js", "react-vendor"],
     ["/x/node_modules/@codemirror/view/dist/index.js", "codemirror-vendor"],

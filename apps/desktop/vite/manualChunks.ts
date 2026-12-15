@@ -43,10 +43,13 @@ const rules: readonly ChunkRule[] = [
   // the entry graph via editor-controller/mermaid and must never co-host in a
   // lazy feature chunk); tabbable/reselect left with the old ui-vendor bucket
   // — baseline build emitted zero of their modules (only @base-ui depended on
-  // them), so they are dead alternatives, not moved.
+  // them), so they are dead alternatives, not moved. The task-line /
+  // task-signifier modules ride along: pure/index re-exports them, and
+  // leaving them in editor-controller closes an app-shared ->
+  // editor-controller cycle that TDZ-crashes packaged boot.
   {
     name: "app-shared",
-    test: /[\\/]packages[\\/]ui[\\/]src[\\/]index\.ts|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/](paths|utils|media|format)\.ts|[\\/]packages[\\/]editor[\\/]src[\\/]pure[\\/]|[\\/]features[\\/]editor[\\/](store|lib[\\/](pluginRuntime|frontmatter|frontmatter-wasm|registry|saveManager|pasteAsPicker))|[\\/]packages[\\/]utils[\\/]|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/]asset-formats\.generated\.ts|[\\/]features[\\/]editor[\\/]components[\\/]frontmatter\.wasm|[\\/]node_modules[\\/](zustand|clsx|tailwind-merge|class-variance-authority|dompurify)[\\/]|vite\/wasm-helper/,
+    test: /[\\/]packages[\\/]ui[\\/]src[\\/]index\.ts|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/](paths|utils|media|format)\.ts|[\\/]packages[\\/]editor[\\/]src[\\/]pure[\\/]|[\\/]packages[\\/]editor[\\/]src[\\/](lib[\\/]task-line|input[\\/]task-signifier(?:s|-schema))\.ts|[\\/]features[\\/]editor[\\/](store|lib[\\/](pluginRuntime|frontmatter|frontmatter-wasm|registry|saveManager|pasteAsPicker))|[\\/]packages[\\/]utils[\\/]|[\\/]packages[\\/]ui[\\/]src[\\/]lib[\\/]asset-formats\.generated\.ts|[\\/]features[\\/]editor[\\/]components[\\/]frontmatter\.wasm|[\\/]node_modules[\\/](zustand|clsx|tailwind-merge|class-variance-authority|dompurify)[\\/]|vite\/wasm-helper/,
   },
   // [hypothesis] Rolldown's automatic chunking hoists feature modules Rollup
   // kept lazy into the entry (unarchived observation: 164 modules, +305 kB on
