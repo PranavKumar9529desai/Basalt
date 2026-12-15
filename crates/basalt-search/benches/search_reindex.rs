@@ -45,7 +45,7 @@ fn bench_search_reindex(c: &mut Criterion) {
                     let run_id = RUN.fetch_add(1, Ordering::Relaxed);
                     let dir = base_dir.path().join(format!("run_{run_id}"));
                     std::fs::create_dir_all(&dir).unwrap();
-                    let mut index = TantivyIndex::open_or_create(&dir).expect("open_or_create");
+                    let index = TantivyIndex::open_or_create(&dir).expect("open_or_create");
                     for (path, title, body, tags) in &docs {
                         index
                             .update_document(
@@ -60,7 +60,7 @@ fn bench_search_reindex(c: &mut Criterion) {
                     index.commit().unwrap();
                     (dir, index)
                 },
-                |(dir, mut index)| {
+                |(dir, index)| {
                     for (path, title, body, tags) in &docs {
                         index
                             .update_document(

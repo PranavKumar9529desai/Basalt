@@ -6,7 +6,7 @@ mod query {
     #[test]
     fn test_partial_word_match() {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
             "package.md",
             "package manager",
@@ -35,7 +35,7 @@ mod query {
     /// operator must scope to the tags field and AND across words.
     fn indexed_tag_fixture() -> (tempfile::TempDir, TantivyIndex) {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
             "project.md",
             "project plan",
@@ -127,7 +127,7 @@ mod query {
     /// index confused with `mainframe/test`.
     fn indexed_hierarchy_fixture() -> (tempfile::TempDir, TantivyIndex) {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         for (path, tag) in [
             ("root.md", "MainFrame"),
             ("test.md", "mainframe/test"),
@@ -245,7 +245,7 @@ mod query {
     #[test]
     fn test_quoted_phrase_requires_adjacency() {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
             "together.md",
             "together",
@@ -283,7 +283,7 @@ mod query {
     #[test]
     fn test_single_char_query_no_prefix_explosion() {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
             "note1.md",
             "note1",
@@ -312,7 +312,7 @@ mod query {
     #[test]
     fn test_typo_tolerance_dist_one() {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
             "borrow.md",
             "borrow",
@@ -334,7 +334,7 @@ mod query {
     #[test]
     fn test_scoped_and_task_search_queries() {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         for (path, title, body) in [
             ("same-line.md", "same line", "alpha beta"),
             ("different-lines.md", "different lines", "alpha\nbeta"),
@@ -407,7 +407,7 @@ mod query {
     #[test]
     fn test_exact_title_outranks_prefix_and_body() {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
 
         // Doc 1: Exact title match
         idx.update_document(
@@ -460,7 +460,7 @@ mod query {
     #[test]
     fn test_multi_word_phrase_boost() {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
 
         // Doc 1: Contiguous exact phrase
         idx.update_document(
@@ -501,7 +501,7 @@ mod query {
     #[test]
     fn test_heading_attribution_on_line_match() {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
 
         let doc_content = "\
 # Section One
@@ -536,7 +536,7 @@ Another line.
     #[test]
     fn test_multiline_nested_headings_attribution() {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
 
         let content = "\
 # System Architecture
@@ -589,7 +589,7 @@ Token gamma_hit is in storage.
     #[test]
     fn test_tag_scoped_with_exact_fulltext() {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
 
         idx.update_document(
             "rust-guide.md",
@@ -624,7 +624,7 @@ Token gamma_hit is in storage.
     #[test]
     fn test_leaf_kind_scoped_queries() {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
 
         idx.update_document(
             "arch.drawing",
@@ -702,7 +702,7 @@ Token gamma_hit is in storage.
     #[test]
     fn test_title_match_prepended_when_query_matches_title() {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
 
         idx.update_document(
             "cropia.drawing",
@@ -746,7 +746,7 @@ Token gamma_hit is in storage.
         use basalt_types::{TagKey, TagPattern};
 
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         let fixture = [
             ("a.md", "a"),
             ("ab.md", "a/b"),
@@ -786,7 +786,7 @@ Token gamma_hit is in storage.
     #[test]
     fn conjunction_of_negations_still_matches() {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         for (path, tag) in [("a.md", "a"), ("b.md", "b"), ("c.md", "c")] {
             idx.update_document(
                 path,
@@ -804,7 +804,7 @@ Token gamma_hit is in storage.
     #[test]
     fn bare_scope_query_lists_the_kind() {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
             "board.md",
             "board",
@@ -829,7 +829,7 @@ Token gamma_hit is in storage.
     #[test]
     fn task_scope_filters_checkbox_notes() {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
             "tasks.md",
             "tasks",
@@ -853,7 +853,7 @@ Token gamma_hit is in storage.
     #[test]
     fn tag_only_query_survives_text_toggles() {
         let dir = tempdir().unwrap();
-        let mut idx = TantivyIndex::open_or_create(dir.path()).unwrap();
+        let idx = TantivyIndex::open_or_create(dir.path()).unwrap();
         idx.update_document(
             "tagged.md",
             "tagged",

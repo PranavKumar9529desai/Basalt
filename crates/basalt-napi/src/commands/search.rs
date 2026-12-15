@@ -180,6 +180,72 @@ mod tests {
         .expect("suggest")
     }
 
+    /// Flush-on-query through the command path (ADR-0140 §13): the query
+    /// runs under the session read lock, yet an edit applied just before
+    /// it (no commit) must be found — flushing is interior to
+    /// `SearchState`, not a caller obligation to take the write lock.
+    #[test]
+    fn content_query_finds_uncommitted_edit_under_read_lock() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = AppState::default();
+        let session = Arc::new(VaultSession::new(
+            dir.path().to_path_buf(),
+            state.generation_token(),
+        ));
+        let mut search =
+            basalt_search::SearchState::open_fast(&dir.path().join("index"), dir.path(), vec![])
+                .unwrap();
+        search
+            .update_document("note.md", "alpha commandtoken", "")
+            .unwrap();
+        *session.search.write() = Some(search);
+        *state.session.write() = Some(session);
+
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let found = runtime
+            .block_on(search_content(
+                &state,
+                "commandtoken".to_string(),
+                None,
+                None,
+            ))
+            .expect("content search");
+        assert_eq!(found.total_hits, 1, "query must flush the pending edit");
+        assert_eq!(found.files[0].path, "note.md");
+
+        // A second edit lands and is likewise visible without any commit.
+        {
+            let session = state.session().unwrap();
+            let mut guard = session.search.write();
+            guard
+                .as_mut()
+                .unwrap()
+                .update_document("note.md", "alpha secondcommandtoken", "")
+                .unwrap();
+        }
+        let found = runtime
+            .block_on(search_content(
+                &state,
+                "secondcommandtoken".to_string(),
+                None,
+                None,
+            ))
+            .expect("content search");
+        assert_eq!(found.total_hits, 1);
+        let stale = runtime
+            .block_on(search_content(
+                &state,
+                "commandtoken".to_string(),
+                None,
+                None,
+            ))
+            .expect("content search");
+        assert_eq!(stale.total_hits, 0, "replaced content must not answer");
+    }
+
     #[test]
     fn base_mutation_invalidates_cached_suggest_index() {
         let state = state_with_vault();
@@ -251,12 +317,18 @@ mod tests {
         // Identical (normalized) set: no bump.
         let again =
             set_plugin_leaf_extensions(&state, vec!["tldraw".to_string()]).expect("endpoint sync");
-        assert_eq!(again.revision, first.revision, "unchanged set keeps revision");
+        assert_eq!(
+            again.revision, first.revision,
+            "unchanged set keeps revision"
+        );
 
         // Unregister/disable: empty set clears, bumps once, files disappear.
         let cleared = set_plugin_leaf_extensions(&state, vec![]).expect("endpoint sync");
         assert_eq!(cleared.revision, first.revision + 1);
-        assert_eq!(state.plugin_leaf_extensions(), (Vec::new(), cleared.revision));
+        assert_eq!(
+            state.plugin_leaf_extensions(),
+            (Vec::new(), cleared.revision)
+        );
         assert!(
             open_query(&state, "sketch").is_empty(),
             "unregistering the last plugin leaf removes its files"

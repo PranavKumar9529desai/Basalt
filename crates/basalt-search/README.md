@@ -32,11 +32,12 @@ filesystem operations; Tantivy and Nucleo keys never contain absolute paths.
 | `open_or_create(...)` | Open (or build) the on-disk index                            |
 | `search_content_with_options(q, limit, opts)` | BM25 full-text content search → `SearchContentResult`    |
 | `search_files(q, limit)` | Nucleo fuzzy file-name search → `Vec<FileResult>`           |
-| `update_document(path, content, tags)` | Upsert a doc; marks the index dirty (lazy commit) |
+| `update_document(path, content, tags)` | Upsert raw file content (app saves); marks the index dirty (lazy commit) |
+| `update(path, SearchUpdate)` | Typed seam (ADR-0140 §14): `Prepared { body, kind, tags }` stores an already-projected body verbatim (watcher), `Raw { content, tags }` projects raw content once (app saves) |
 | `remove_document(path)` | Remove a doc (lazy commit)                                  |
 | `commit()`          | Commit pending changes (+ fsync)                              |
 | `flush_if_due()`    | Commit if past the idle delay (`IDLE_COMMIT_DELAY`)           |
-| `flush_pending()`   | Force-commit pending changes (called before every query)      |
+| `flush_pending()`   | Force-commit pending changes; every tantivy query calls this first (flush-on-query, ADR-0140 §13) |
 
 ### `NucleoScorer`
 
@@ -45,11 +46,14 @@ filesystem operations; Tantivy and Nucleo keys never contain absolute paths.
 
 ### Lazy-commit policy
 
-Writes are **batched**, never committed per save: `update_document` /
+Writes are **batched**, never committed per save: updates /
 `remove_document` mark the index pending, `flush_if_due()` commits after 10s
-idle, and `flush_pending()` forces a commit before any query so results are
-always current. A background flusher thread (started from boot in crates/basalt-napi) drains pending
-changes. This is deliberate — a Tantivy commit + fsync per autosave would stall
+idle, and every tantivy query path (`search_content_with_options…`,
+`unlinked_candidate_paths`, `indexed_paths`) flushes pending writes itself
+before searching — a query never reads uncommitted documents, even under
+continuous autosave where the idle timer never becomes due. A background
+flusher thread (started from boot in crates/basalt-napi) drains pending
+changes to disk. This is deliberate — a Tantivy commit + fsync per autosave would stall
 typing.
 
 ### Scoped query syntax

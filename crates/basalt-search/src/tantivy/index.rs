@@ -1,4 +1,5 @@
 use std::path::Path;
+use std::sync::Mutex;
 
 use super::schema::build_schema;
 use crate::error::SearchError;
@@ -13,7 +14,12 @@ type Result<T, E = SearchError> = std::result::Result<T, E>;
 /// caller never has to re-read the file to answer a query.
 pub struct TantivyIndex {
     index: Index,
-    writer: IndexWriter,
+    /// Behind a mutex so `commit` (which needs `&mut IndexWriter`) can run
+    /// from the `&self` query path: `SearchState` flushes pending writes
+    /// itself before searching (ADR-0140 §13), and the caller's session
+    /// lock may be a read lock at that point. The mutex also serializes
+    /// delete+add pairs against a concurrent commit.
+    writer: Mutex<IndexWriter>,
     reader: tantivy::IndexReader,
     pub(crate) path_field: tantivy::schema::Field,
     pub(crate) title_field: tantivy::schema::Field,
@@ -100,7 +106,7 @@ impl TantivyIndex {
 
         Ok(Self {
             index,
-            writer,
+            writer: Mutex::new(writer),
             reader,
             path_field: fields.path,
             title_field: fields.title,
@@ -122,16 +128,13 @@ impl TantivyIndex {
     /// kind from it at query time cannot see the frontmatter that decides it
     /// (ADR-044 §2.1 (One classifier, one ordering rule, one place) — content wins over filename).
     pub fn update_document(
-        &mut self,
+        &self,
         path: &str,
         title: &str,
         body: &str,
         tags: &str,
         leaf_kind: Option<basalt_types::DocumentKind>,
     ) -> Result<()> {
-        let path_term = tantivy::Term::from_field_text(self.path_field, path);
-        self.writer.delete_term(path_term);
-
         let mut document = tantivy::TantivyDocument::new();
         document.add_text(self.path_field, path);
         document.add_text(self.title_field, title);
@@ -155,15 +158,22 @@ impl TantivyIndex {
             document.add_text(self.tag_path_field, key.as_str());
             document.add_text(self.tag_leaf_field, key.last_segment());
         }
-        self.writer.add_document(document)?;
+        let writer = self.writer();
+        let path_term = tantivy::Term::from_field_text(self.path_field, path);
+        writer.delete_term(path_term);
+        writer.add_document(document)?;
 
         Ok(())
     }
 
+    fn writer(&self) -> std::sync::MutexGuard<'_, IndexWriter> {
+        self.writer.lock().expect("tantivy writer lock poisoned")
+    }
+
     /// Remove a document by its canonical vault-relative path. Call when a file is deleted.
-    pub fn remove_document(&mut self, path: &str) -> Result<()> {
+    pub fn remove_document(&self, path: &str) -> Result<()> {
         let path_term = tantivy::Term::from_field_text(self.path_field, path);
-        self.writer.delete_term(path_term);
+        self.writer().delete_term(path_term);
         Ok(())
     }
 
@@ -206,8 +216,13 @@ impl TantivyIndex {
 
     /// Flush pending adds/deletes to the index so they become visible to searchers.
     /// Call once after a batch of `update_document`/`remove_document` calls.
-    pub fn commit(&mut self) -> Result<()> {
-        self.writer.commit()?;
+    /// Takes `&self` (writer behind a mutex) so the query path can flush
+    /// pending writes before searching without a write upgrade on the
+    /// caller's lock (ADR-0140 §13).
+    pub fn commit(&self) -> Result<()> {
+        let mut writer = self.writer();
+        writer.commit()?;
+        drop(writer);
         self.reader.reload()?;
         Ok(())
     }

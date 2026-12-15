@@ -65,7 +65,7 @@ fn main() {
 
     println!("[2/4] Indexing into Tantivy...");
     let t_index_start = Instant::now();
-    let mut search_state =
+    let search_state =
         SearchState::open_or_create(temp_index_dir.path(), &vault_path, &vault, &HashMap::new())
             .expect("Failed to initialize SearchState");
 

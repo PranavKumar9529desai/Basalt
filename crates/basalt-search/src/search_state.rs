@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use basalt_vault::Vault;
@@ -16,27 +18,64 @@ type Result<T, E = SearchError> = std::result::Result<T, E>;
 /// Monotonic query sequence token for cooperative search preemption (ADR-069).
 pub type SearchSeq = u64;
 /// How long the index may hold uncommitted in-memory updates before the
-/// next flush writes them to disk. Commits create a new tantivy segment
-/// and fsync — they must never run per autosave. Queries flush earlier
-/// anyway (freshness exactly when it matters).
+/// idle flusher writes them to disk. Commits create a new tantivy segment
+/// and fsync — they must never run per autosave. Queries do not wait for
+/// this delay: the query path flushes pending updates itself, so a query
+/// never reads uncommitted documents (ADR-0140 §13).
 const IDLE_COMMIT_DELAY: Duration = Duration::from_secs(10);
 const PATH_FORMAT_MARKER: &str = ".vault-relative-paths-v1";
+
+/// One document update at the search seam, typed by provenance (ADR-0140
+/// §14). The two variants are not interchangeable — mixing them up is the
+/// historical double-projection bug: `prepare_note_batch` already projects
+/// canvas/drawing/kanban files to extracted text plus an authoritative
+/// leaf kind, so re-projecting that text at search time empties canvas
+/// bodies and downgrades `.excalidraw.md`/`.kanban.md` kinds to markdown.
+///
+/// - [`SearchUpdate::Prepared`] — `body` is already the indexed text and
+///   `kind` is authoritative. Pass through verbatim; never re-project.
+///   The watcher (external edits, via `prepare_note_batch`) passes this.
+/// - [`SearchUpdate::Raw`] — `content` is the raw file content (app
+///   saves). The seam projects it to (body, kind) exactly once here.
+pub enum SearchUpdate<'a> {
+    /// Already-projected body + authoritative leaf kind (watcher path).
+    Prepared {
+        /// Extracted index text — do not pass raw file content here.
+        body: &'a str,
+        /// Authoritative classification from preparation.
+        kind: Option<DocumentKind>,
+        /// Space-separated tag tokens.
+        tags: &'a str,
+    },
+    /// Raw file content, projected at the seam (app-save path).
+    Raw {
+        /// Raw on-disk content (markdown, canvas JSON, drawing JSON, …).
+        content: &'a str,
+        /// Space-separated tag tokens.
+        tags: &'a str,
+    },
+}
 
 /// Top-level search engine for Basalt.
 /// Owns both the tantivy full-text index and the nucleo in-memory file scorer.
 /// Stored in `AppState` behind an `Arc<RwLock<Option<SearchState>>>`.
 ///
-/// Commit policy: `update_document`/`remove_document` only touch the
-/// in-memory index and mark it pending. Commits happen via
-/// [`SearchState::flush_if_due`] (idle timer) or
-/// [`SearchState::flush_pending`] (forced before queries).
+/// Commit policy: updates only touch the in-memory index and mark it
+/// pending (interior state, ADR-0140 §13). The idle flusher commits via
+/// [`SearchState::flush_if_due`] after `IDLE_COMMIT_DELAY`, and every
+/// tantivy query path commits-if-pending first — flushing is a property
+/// of this module's interface, not a caller obligation.
 pub struct SearchState {
     tantivy: TantivyIndex,
     nucleo: QuickSwitcherIndex,
-    /// Uncommitted in-memory updates exist.
-    pending: bool,
+    /// Uncommitted in-memory updates exist. Interior so the `&self` query
+    /// path can flush (ADR-0140 §13).
+    pending: AtomicBool,
     /// When the last pending update was made.
-    last_change: Option<Instant>,
+    last_change: Mutex<Option<Instant>>,
+    /// Serializes commits so a concurrent query waits for an in-flight
+    /// flush to land instead of searching the pre-commit snapshot.
+    commit_lock: Mutex<()>,
     /// Monotonically increasing file search sequence for Quick Switcher preemption (ADR-069).
     file_search_seq: std::sync::atomic::AtomicU64,
     /// Monotonically increasing content search sequence for Full-Text preemption (ADR-069).
@@ -64,7 +103,7 @@ fn tags_for_index(vault: &Vault, path: &str, content: &str) -> String {
 
 /// Read note contents from the active vault while storing only relative IDs.
 fn index_paths_from_disk(
-    tantivy: &mut TantivyIndex,
+    tantivy: &TantivyIndex,
     vault_root: &Path,
     vault: &Vault,
     paths: &[String],
@@ -147,9 +186,9 @@ fn open_relative_index(
     let backup_dir = index_dir.with_file_name(format!("{sibling}.old"));
 
     let rebuild = (|| -> Result<()> {
-        let mut rebuilt = TantivyIndex::open_or_create(&rebuilt_dir)?;
+        let rebuilt = TantivyIndex::open_or_create(&rebuilt_dir)?;
         if has_documents
-            && index_paths_from_disk(&mut rebuilt, vault_root, &Vault::new(), paths, true)?
+            && index_paths_from_disk(&rebuilt, vault_root, &Vault::new(), paths, true)?
         {
             rebuilt.commit()?;
         }
@@ -197,8 +236,9 @@ impl SearchState {
         Ok(Self {
             tantivy,
             nucleo,
-            pending: false,
-            last_change: None,
+            pending: AtomicBool::new(false),
+            last_change: Mutex::new(None),
+            commit_lock: Mutex::new(()),
             file_search_seq: std::sync::atomic::AtomicU64::new(0),
             content_search_seq: std::sync::atomic::AtomicU64::new(0),
         })
@@ -256,9 +296,9 @@ impl SearchState {
     ) -> Result<Self> {
         let paths = vault.note_paths();
 
-        let mut state = Self::open_fast(index_dir, vault_root, paths.clone())?;
+        let state = Self::open_fast(index_dir, vault_root, paths.clone())?;
         let stale_paths = state.filter_stale_paths(&paths, vault_root, known_mtimes);
-        if index_paths_from_disk(&mut state.tantivy, vault_root, vault, &stale_paths, false)? {
+        if index_paths_from_disk(&state.tantivy, vault_root, vault, &stale_paths, false)? {
             state.commit()?;
         }
 
@@ -268,6 +308,9 @@ impl SearchState {
     /// Index or re-index a canonical vault-relative path in Tantivy and register it with
     /// Nucleo. Used during background bulk indexing; the prepared body and `leaf_kind`
     /// come from `prepare_note_batch`.
+    ///
+    /// Adapter over the [`SearchUpdate::Prepared`] seam for the bulk-index
+    /// caller, which already holds prepared bodies (plus an explicit title).
     pub fn update_document_tantivy_only(
         &mut self,
         path: &str,
@@ -276,11 +319,42 @@ impl SearchState {
         tags: &str,
         leaf_kind: Option<DocumentKind>,
     ) -> Result<()> {
+        self.upsert_prepared(path, title, body, tags, leaf_kind)
+    }
+
+    /// Upsert an already-prepared (body, kind) pair verbatim — no projection.
+    fn upsert_prepared(
+        &mut self,
+        path: &str,
+        title: &str,
+        body: &str,
+        tags: &str,
+        kind: Option<DocumentKind>,
+    ) -> Result<()> {
         self.tantivy
-            .update_document(path, title, body, tags, leaf_kind)?;
+            .update_document(path, title, body, tags, kind)?;
         self.nucleo.add_item(path.to_string(), title.to_string());
         self.mark_pending();
         Ok(())
+    }
+
+    /// The one typed search-update entry point (ADR-0140 §14): pass
+    /// [`SearchUpdate::Prepared`] for already-projected bodies (watcher /
+    /// `prepare_note_batch` output — body and kind are stored verbatim) or
+    /// [`SearchUpdate::Raw`] for raw file content (app saves — projected
+    /// to body+kind here, exactly once). Does NOT commit; the query path
+    /// flushes pending updates itself, and callers may batch via `commit()`.
+    pub fn update(&mut self, path: &str, update: SearchUpdate<'_>) -> Result<()> {
+        let title = stem_of(path).unwrap_or(path).to_string();
+        match update {
+            SearchUpdate::Prepared { body, kind, tags } => {
+                self.upsert_prepared(path, &title, body, tags, kind)
+            }
+            SearchUpdate::Raw { content, tags } => {
+                let (body, kind) = prepare_document_search_body(Path::new(path), content);
+                self.upsert_prepared(path, &title, &body, tags, kind)
+            }
+        }
     }
 
     /// Monotonically claim the next file search sequence counter.
@@ -340,6 +414,12 @@ impl SearchState {
     }
 
     /// BM25 full-text search with arbitrary cooperative preemption predicate.
+    ///
+    /// Flush-on-query (ADR-0140 §13): pending updates are committed before
+    /// searching, so an edit issued immediately before this call — even
+    /// under continuous autosave, where the idle flusher never becomes
+    /// due — is always found. Callers hold only a read lock; flushing is
+    /// interior to `SearchState` and needs no write upgrade.
     pub fn search_content_with_options_and_predicate(
         &self,
         query: &str,
@@ -348,6 +428,13 @@ impl SearchState {
         is_superseded: impl Fn() -> bool,
     ) -> SearchContentResult {
         if is_superseded() {
+            return SearchContentResult {
+                total_hits: 0,
+                files: vec![],
+            };
+        }
+        if let Err(error) = self.flush_pending() {
+            eprintln!("[search] flush before query failed: {error}");
             return SearchContentResult {
                 total_hits: 0,
                 files: vec![],
@@ -407,60 +494,89 @@ impl SearchState {
     /// Index or re-index a canonical vault-relative note path after it is created or saved.
     /// Extracts inline #tags from content automatically. Does NOT commit — callers must
     /// call `commit()` after batching updates.
+    ///
+    /// Raw-content adapter over [`SearchUpdate::Raw`] for app-save call
+    /// sites. Do NOT pass already-prepared bodies here (the watcher's
+    /// `prepare_note_batch` output): re-projecting them empties canvas /
+    /// drawing bodies and downgrades `.excalidraw.md` / `.kanban.md`
+    /// kinds — use [`SearchState::update`] with `SearchUpdate::Prepared`.
     pub fn update_document(&mut self, path: &str, content: &str, tags: &str) -> Result<()> {
-        let title = stem_of(path).unwrap_or(path).to_string();
-        let (body, kind) = prepare_document_search_body(Path::new(path), content);
-
-        self.tantivy
-            .update_document(path, &title, &body, tags, kind)?;
-        self.nucleo.add_item(path.to_string(), title);
-        self.mark_pending();
-        Ok(())
+        self.update(path, SearchUpdate::Raw { content, tags })
     }
 
     /// Canonical vault-relative paths in Tantivy's path term dictionary (which can
     /// retain deleted IDs until segment merging). Used to reconcile boot indexes.
+    /// Flushes pending updates first so uncommitted paths are never missed.
     pub fn indexed_paths(&self) -> Vec<String> {
+        if let Err(error) = self.flush_pending() {
+            eprintln!("[search] flush before indexed_paths failed: {error}");
+        }
         self.tantivy.indexed_paths().unwrap_or_default()
     }
 
     /// Commit all pending tantivy writes. Prefer [`flush_if_due`] /
     /// [`flush_pending`] — direct commits defeat the batching policy.
-    pub fn commit(&mut self) -> Result<()> {
+    /// Interior (`&self`): safe to call from the query path.
+    pub fn commit(&self) -> Result<()> {
+        let _guard = self
+            .commit_lock
+            .lock()
+            .expect("search commit lock poisoned");
         self.tantivy.commit()?;
-        self.pending = false;
-        self.last_change = None;
+        self.pending.store(false, Ordering::Release);
+        *self
+            .last_change
+            .lock()
+            .expect("search last-change lock poisoned") = None;
         Ok(())
     }
 
     /// Commit if updates have been idle for at least `IDLE_COMMIT_DELAY`.
     /// Cheap no-op while changes keep arriving (e.g. continuous typing).
     /// Call this from a low-frequency timer.
-    pub fn flush_if_due(&mut self) -> Result<()> {
-        if self.pending
+    pub fn flush_if_due(&self) -> Result<()> {
+        let due = self.pending.load(Ordering::Acquire)
             && self
                 .last_change
-                .is_some_and(|t| t.elapsed() >= IDLE_COMMIT_DELAY)
-        {
+                .lock()
+                .expect("search last-change lock poisoned")
+                .is_some_and(|t| t.elapsed() >= IDLE_COMMIT_DELAY);
+        if due {
             self.flush_pending()?;
         }
         Ok(())
     }
 
-    /// Force-commit pending updates now (used before queries and by the
-    /// idle flusher when due).
-    pub fn flush_pending(&mut self) -> Result<()> {
-        if self.pending {
-            self.tantivy.commit()?;
-            self.pending = false;
-            self.last_change = None;
+    /// Force-commit pending updates now. Interior (`&self`) so the query
+    /// path can call it under a read lock; concurrent callers serialize
+    /// on `commit_lock` and wait for an in-flight flush to land instead
+    /// of searching the pre-commit snapshot (ADR-0140 §13). The pending
+    /// flag is claimed before committing and restored on failure, so an
+    /// update landing during the commit stays pending for the next flush.
+    pub fn flush_pending(&self) -> Result<()> {
+        let _guard = self
+            .commit_lock
+            .lock()
+            .expect("search commit lock poisoned");
+        if self.pending.swap(false, Ordering::AcqRel) {
+            if let Err(error) = self.tantivy.commit() {
+                self.pending.store(true, Ordering::Release);
+                return Err(error);
+            }
+            *self
+                .last_change
+                .lock()
+                .expect("search last-change lock poisoned") = None;
         }
         Ok(())
     }
 
-    fn mark_pending(&mut self) {
-        self.pending = true;
-        self.last_change = Some(Instant::now());
+    fn mark_pending(&self) {
+        self.pending.store(true, Ordering::Release);
+        *self
+            .last_change
+            .lock()
+            .expect("search last-change lock poisoned") = Some(Instant::now());
     }
 
     /// Remove a note from both indexes by its canonical vault-relative path.
@@ -473,7 +589,9 @@ impl SearchState {
     }
     /// Find candidate canonical vault-relative note paths containing any of `terms`,
     /// using Tantivy's full-text index. Used by backlink detection to avoid reading every note.
+    /// Flushes pending updates first (flush-on-query, ADR-0140 §13).
     pub fn unlinked_candidate_paths(&self, terms: &[String]) -> Result<Vec<String>> {
+        self.flush_pending()?;
         self.tantivy.candidate_paths_for_terms(terms)
     }
 }
@@ -534,7 +652,7 @@ mod tests {
         std::fs::create_dir_all(disk_path.parent().unwrap()).unwrap();
         std::fs::write(&disk_path, "Current content with currenttoken.").unwrap();
 
-        let mut legacy = TantivyIndex::open_or_create(&index_dir).unwrap();
+        let legacy = TantivyIndex::open_or_create(&index_dir).unwrap();
         legacy
             .update_document(
                 vault_root.join("legacy.md").to_str().unwrap(),
@@ -866,5 +984,307 @@ mod tests {
         for h in handles {
             h.join().unwrap();
         }
+    }
+
+    fn content_search(state: &SearchState, query: &str) -> SearchContentResult {
+        state.search_content_with_options(query, 5, basalt_types::SearchOptions::default())
+    }
+
+    /// ADR-0140 §13: a query issued immediately after an edit finds the
+    /// edited content with no explicit commit/flush from the caller, and
+    /// superseded content stops answering.
+    #[test]
+    fn query_immediately_after_edit_finds_edited_content_without_commit() {
+        let dir = tempdir().unwrap();
+        let mut state = SearchState::open_fast(dir.path(), dir.path(), vec![]).unwrap();
+
+        state
+            .update_document("note.md", "alpha firsttoken", "")
+            .unwrap();
+        assert!(
+            state.pending.load(Ordering::Acquire),
+            "the edit must start pending"
+        );
+
+        let results = content_search(&state, "firsttoken");
+        assert_eq!(results.files.len(), 1, "query must flush pending writes");
+        assert_eq!(results.files[0].path, "note.md");
+        assert!(
+            !state.pending.load(Ordering::Acquire),
+            "the query flush must clear pending"
+        );
+
+        state
+            .update_document("note.md", "alpha secondtoken", "")
+            .unwrap();
+        assert_eq!(content_search(&state, "secondtoken").total_hits, 1);
+        assert_eq!(
+            content_search(&state, "firsttoken").total_hits,
+            0,
+            "replaced content must not answer after the edit"
+        );
+    }
+
+    /// Continuous edits (autosave) never become idle enough for
+    /// `flush_if_due`, so only the query-path flush can keep body search
+    /// fresh. Each revision must be findable the moment it lands.
+    #[test]
+    fn continuous_edits_never_leave_body_search_stale() {
+        let dir = tempdir().unwrap();
+        let mut state = SearchState::open_fast(dir.path(), dir.path(), vec![]).unwrap();
+
+        // Lexically distant tokens: near-identical ones (…token0/…token1)
+        // would fuzzy-match each other and mask a stale read.
+        let tokens = [
+            "alpharevision",
+            "bravorevision",
+            "charlierevision",
+            "deltarevision",
+            "echorevision",
+        ];
+        for (revision, token) in tokens.iter().enumerate() {
+            state
+                .update_document("note.md", &format!("body {token}"), "")
+                .unwrap();
+            // The idle flusher is a no-op this soon after an edit…
+            state.flush_if_due().unwrap();
+            assert!(
+                state.pending.load(Ordering::Acquire),
+                "revision {revision} must still be pending after the idle check"
+            );
+            // …but the query itself flushes and finds it.
+            assert_eq!(
+                content_search(&state, token).total_hits,
+                1,
+                "revision {revision} must be searchable immediately"
+            );
+            if revision > 0 {
+                assert_eq!(
+                    content_search(&state, tokens[revision - 1]).total_hits,
+                    0,
+                    "revision {} must be gone once revision {revision} lands",
+                    revision - 1
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn removal_flushes_on_query_without_commit() {
+        let dir = tempdir().unwrap();
+        let mut state = SearchState::open_fast(dir.path(), dir.path(), vec![]).unwrap();
+        state
+            .update_document("note.md", "alpha removetoken", "")
+            .unwrap();
+        assert_eq!(content_search(&state, "removetoken").total_hits, 1);
+
+        state.remove_document("note.md").unwrap();
+        assert_eq!(
+            content_search(&state, "removetoken").total_hits,
+            0,
+            "a removal must be visible to the next query without a commit"
+        );
+    }
+
+    #[test]
+    fn unlinked_candidates_flush_on_query() {
+        let dir = tempdir().unwrap();
+        let mut state = SearchState::open_fast(dir.path(), dir.path(), vec![]).unwrap();
+        state
+            .update_document("note.md", "mentions candtoken here", "")
+            .unwrap();
+        let candidates = state
+            .unlinked_candidate_paths(&["candtoken".to_string()])
+            .unwrap();
+        assert_eq!(candidates, vec!["note.md".to_string()]);
+    }
+
+    /// Simulate the watcher pipeline for one externally-edited file:
+    /// `prepare_note_batch` projects it, and the search update must store
+    /// that projection verbatim (ADR-0140 §14 `Prepared`).
+    fn prepared_note(root: &Path, rel: &str, content: &str) -> basalt_vault::PreparedNote {
+        let disk_path = root.join(rel);
+        std::fs::create_dir_all(disk_path.parent().unwrap()).unwrap();
+        std::fs::write(&disk_path, content).unwrap();
+        let batch = basalt_vault::prepare_note_batch(&[rel.to_string()], root);
+        batch
+            .notes
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| panic!("prepare_note_batch must yield {rel}"))
+    }
+
+    fn apply_prepared(state: &mut SearchState, note: &basalt_vault::PreparedNote) {
+        state
+            .update(
+                &note.path,
+                SearchUpdate::Prepared {
+                    body: &note.content,
+                    kind: note.leaf_kind,
+                    tags: &note.tags,
+                },
+            )
+            .unwrap();
+    }
+
+    /// External canvas edit: the prepared body is card text, not JSON.
+    /// Re-projecting it (the old `update_document` path) empties the body
+    /// because canvas text extraction only understands JSON.
+    #[test]
+    fn prepared_canvas_body_and_kind_survive_external_edit() {
+        let dir = tempdir().unwrap();
+        let vault_root = dir.path().join("vault");
+        std::fs::create_dir_all(&vault_root).unwrap();
+        let note = prepared_note(
+            &vault_root,
+            "board.canvas",
+            r#"{"nodes":[{"id":"1","type":"text","text":"canvasquixote card","x":0,"y":0}]}"#,
+        );
+        assert_eq!(note.leaf_kind, Some(DocumentKind::Canvas));
+        assert!(
+            note.content.contains("canvasquixote"),
+            "preparation must extract card text, got {:?}",
+            note.content
+        );
+
+        let mut state =
+            SearchState::open_fast(&dir.path().join("index"), &vault_root, vec![]).unwrap();
+        apply_prepared(&mut state, &note);
+
+        let results = content_search(&state, "canvasquixote");
+        assert_eq!(
+            results.files.len(),
+            1,
+            "prepared canvas body must be indexed"
+        );
+        assert_eq!(results.files[0].path, "board.canvas");
+        assert_eq!(results.files[0].leaf_kind, Some(DocumentKind::Canvas));
+    }
+
+    /// External drawing edits, both forms: standalone `.excalidraw` JSON
+    /// and hybrid `.excalidraw.md`. The hybrid's prepared body carries no
+    /// frontmatter marker, so re-classifying it would downgrade the kind
+    /// to Markdown — `Prepared` must keep Drawing.
+    #[test]
+    fn prepared_drawing_bodies_and_kinds_survive_external_edit() {
+        let dir = tempdir().unwrap();
+        let vault_root = dir.path().join("vault");
+        std::fs::create_dir_all(&vault_root).unwrap();
+        let standalone = prepared_note(
+            &vault_root,
+            "sketch.excalidraw",
+            r#"{"type":"excalidraw","version":2,"elements":[{"type":"text","id":"t1","text":"drawingquixote label","isDeleted":false}],"appState":{},"files":{}}"#,
+        );
+        let hybrid = prepared_note(
+            &vault_root,
+            "diagram.excalidraw.md",
+            "---\nexcalidraw-plugin: parsed\n---\n\n# Excalidraw Data\n\n## Text Elements\nhybridquixote node\n",
+        );
+        assert_eq!(standalone.leaf_kind, Some(DocumentKind::Drawing));
+        assert_eq!(hybrid.leaf_kind, Some(DocumentKind::Drawing));
+        assert!(
+            !hybrid.content.contains("excalidraw-plugin"),
+            "hybrid prepared body must be text elements only, got {:?}",
+            hybrid.content
+        );
+
+        let mut state =
+            SearchState::open_fast(&dir.path().join("index"), &vault_root, vec![]).unwrap();
+        apply_prepared(&mut state, &standalone);
+        apply_prepared(&mut state, &hybrid);
+
+        let drawing = content_search(&state, "drawingquixote");
+        assert_eq!(drawing.files.len(), 1);
+        assert_eq!(drawing.files[0].path, "sketch.excalidraw");
+        assert_eq!(drawing.files[0].leaf_kind, Some(DocumentKind::Drawing));
+
+        let hybrid_hit = content_search(&state, "hybridquixote");
+        assert_eq!(hybrid_hit.files.len(), 1);
+        assert_eq!(hybrid_hit.files[0].path, "diagram.excalidraw.md");
+        assert_eq!(
+            hybrid_hit.files[0].leaf_kind,
+            Some(DocumentKind::Drawing),
+            "re-classifying the extracted body would downgrade the kind"
+        );
+    }
+
+    /// External kanban edit: prepared body is lane/card text without the
+    /// `kanban-plugin` marker, so the kind must ride the `Prepared`
+    /// variant, not be re-derived.
+    #[test]
+    fn prepared_kanban_kind_survives_external_edit() {
+        let dir = tempdir().unwrap();
+        let vault_root = dir.path().join("vault");
+        std::fs::create_dir_all(&vault_root).unwrap();
+        let note = prepared_note(
+            &vault_root,
+            "board.kanban.md",
+            "---\nkanban-plugin: board\n---\n\n## To Do\n\n- [ ] kanbanquixote card\n",
+        );
+        assert_eq!(note.leaf_kind, Some(DocumentKind::Kanban));
+        assert!(note.content.contains("kanbanquixote"));
+
+        let mut state =
+            SearchState::open_fast(&dir.path().join("index"), &vault_root, vec![]).unwrap();
+        apply_prepared(&mut state, &note);
+
+        let results = content_search(&state, "kanbanquixote");
+        assert_eq!(results.files.len(), 1);
+        assert_eq!(results.files[0].path, "board.kanban.md");
+        assert_eq!(results.files[0].leaf_kind, Some(DocumentKind::Kanban));
+    }
+
+    /// App-save path: `Raw` content is projected at the seam — canvas JSON
+    /// and drawing JSON index by their extracted text with the right kind,
+    /// and a marker-less `.excalidraw.md` plain note stays Markdown
+    /// (content wins over filename, ADR-044).
+    #[test]
+    fn raw_updates_project_at_the_seam() {
+        let dir = tempdir().unwrap();
+        let mut state = SearchState::open_fast(dir.path(), dir.path(), vec![]).unwrap();
+
+        state
+            .update(
+                "board.canvas",
+                SearchUpdate::Raw {
+                    content: r#"{"nodes":[{"id":"1","type":"text","text":"rawcanvasquixote","x":0,"y":0}]}"#,
+                    tags: "",
+                },
+            )
+            .unwrap();
+        state
+            .update(
+                "diagram.excalidraw.md",
+                SearchUpdate::Raw {
+                    content: "---\nexcalidraw-plugin: parsed\n---\n\n## Text Elements\nrawhybridquixote\n",
+                    tags: "",
+                },
+            )
+            .unwrap();
+        state
+            .update(
+                "plain.excalidraw.md",
+                SearchUpdate::Raw {
+                    content: "# Heading\n\nrawplainquixote prose\n",
+                    tags: "",
+                },
+            )
+            .unwrap();
+
+        let canvas = content_search(&state, "rawcanvasquixote");
+        assert_eq!(canvas.files.len(), 1);
+        assert_eq!(canvas.files[0].leaf_kind, Some(DocumentKind::Canvas));
+
+        let hybrid = content_search(&state, "rawhybridquixote");
+        assert_eq!(hybrid.files.len(), 1);
+        assert_eq!(hybrid.files[0].leaf_kind, Some(DocumentKind::Drawing));
+
+        let plain = content_search(&state, "rawplainquixote");
+        assert_eq!(plain.files.len(), 1);
+        assert_eq!(
+            plain.files[0].leaf_kind,
+            Some(DocumentKind::Markdown),
+            "a marker-less note keeps the markdown kind even with a drawing suffix"
+        );
     }
 }
