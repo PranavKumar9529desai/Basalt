@@ -149,7 +149,7 @@ pub(crate) fn index_upsert_with_tags_on(
 ) {
     let mut guard = search.write();
     if let Some(search) = guard.as_mut() {
-        let _ = search.update_document(path, content, tags);
+        let _ = search.update(path, basalt_search::SearchUpdate::Raw { content, tags });
         let _ = search.flush_if_due();
     }
 }

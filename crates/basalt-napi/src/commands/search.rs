@@ -196,7 +196,7 @@ mod tests {
             basalt_search::SearchState::open_fast(&dir.path().join("index"), dir.path(), vec![])
                 .unwrap();
         search
-            .update_document("note.md", "alpha commandtoken", "")
+            .update("note.md", basalt_search::SearchUpdate::Raw { content: "alpha commandtoken", tags: "" })
             .unwrap();
         *session.search.write() = Some(search);
         *state.session.write() = Some(session);
@@ -223,7 +223,7 @@ mod tests {
             guard
                 .as_mut()
                 .unwrap()
-                .update_document("note.md", "alpha secondcommandtoken", "")
+                .update("note.md", basalt_search::SearchUpdate::Raw { content: "alpha secondcommandtoken", tags: "" })
                 .unwrap();
         }
         let found = runtime

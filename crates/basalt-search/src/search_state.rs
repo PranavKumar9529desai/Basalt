@@ -305,23 +305,6 @@ impl SearchState {
         Ok(state)
     }
 
-    /// Index or re-index a canonical vault-relative path in Tantivy and register it with
-    /// Nucleo. Used during background bulk indexing; the prepared body and `leaf_kind`
-    /// come from `prepare_note_batch`.
-    ///
-    /// Adapter over the [`SearchUpdate::Prepared`] seam for the bulk-index
-    /// caller, which already holds prepared bodies (plus an explicit title).
-    pub fn update_document_tantivy_only(
-        &mut self,
-        path: &str,
-        title: &str,
-        body: &str,
-        tags: &str,
-        leaf_kind: Option<DocumentKind>,
-    ) -> Result<()> {
-        self.upsert_prepared(path, title, body, tags, leaf_kind)
-    }
-
     /// Upsert an already-prepared (body, kind) pair verbatim — no projection.
     fn upsert_prepared(
         &mut self,
@@ -495,15 +478,6 @@ impl SearchState {
     /// Extracts inline #tags from content automatically. Does NOT commit — callers must
     /// call `commit()` after batching updates.
     ///
-    /// Raw-content adapter over [`SearchUpdate::Raw`] for app-save call
-    /// sites. Do NOT pass already-prepared bodies here (the watcher's
-    /// `prepare_note_batch` output): re-projecting them empties canvas /
-    /// drawing bodies and downgrades `.excalidraw.md` / `.kanban.md`
-    /// kinds — use [`SearchState::update`] with `SearchUpdate::Prepared`.
-    pub fn update_document(&mut self, path: &str, content: &str, tags: &str) -> Result<()> {
-        self.update(path, SearchUpdate::Raw { content, tags })
-    }
-
     /// Canonical vault-relative paths in Tantivy's path term dictionary (which can
     /// retain deleted IDs until segment merging). Used to reconcile boot indexes.
     /// Flushes pending updates first so uncommitted paths are never missed.
@@ -695,7 +669,7 @@ mod tests {
         let note_path = dir.path().join(note_id);
         let body = "Rust is a systems language with a borrow checker.";
         std::fs::write(&note_path, body).unwrap();
-        state.update_document(note_id, body, "rust").unwrap();
+        state.update(note_id, SearchUpdate::Raw { content: body, tags: "rust" }).unwrap();
         state.commit().unwrap();
         let results =
             state.search_content_with_options("borrow", 5, basalt_types::SearchOptions::default());
@@ -713,15 +687,9 @@ mod tests {
 
         let matching_path = "match.md";
         let other_path = "other.md";
-        state
-            .update_document(
-                matching_path,
-                "Here we mention Target in prose without brackets.",
-                "match",
-            )
+        state.update(matching_path, SearchUpdate::Raw { content: "Here we mention Target in prose without brackets.", tags: "match" })
             .unwrap();
-        state
-            .update_document(other_path, "Unrelated content about compilers.", "other")
+        state.update(other_path, SearchUpdate::Raw { content: "Unrelated content about compilers.", tags: "other" })
             .unwrap();
         state.commit().unwrap();
 
@@ -740,11 +708,9 @@ mod tests {
     fn test_indexed_paths_exposes_ghosts_for_reconciliation() {
         let dir = tempdir().unwrap();
         let mut state = SearchState::open_fast(dir.path(), dir.path(), vec![]).unwrap();
-        state
-            .update_document("gone.md", "Vanished while closed", "")
+        state.update("gone.md", SearchUpdate::Raw { content: "Vanished while closed", tags: "" })
             .unwrap();
-        state
-            .update_document("kept.md", "Still on disk", "")
+        state.update("kept.md", SearchUpdate::Raw { content: "Still on disk", tags: "" })
             .unwrap();
         state.commit().unwrap();
 
@@ -797,7 +763,7 @@ mod tests {
         let note_path = dir.path().join(note_id);
         std::fs::write(&note_path, content).unwrap();
 
-        state.update_document(note_id, content, "").unwrap();
+        state.update(note_id, SearchUpdate::Raw { content: content, tags: "" }).unwrap();
         state.commit().unwrap();
 
         let results =
@@ -829,7 +795,7 @@ mod tests {
         assert!(tags.contains("architecture"), "got {tags:?}");
         assert!(tags.contains("sketch"), "got {tags:?}");
 
-        state.update_document(note_id, content, &tags).unwrap();
+        state.update(note_id, SearchUpdate::Raw { content: content, tags: &tags }).unwrap();
         state.commit().unwrap();
         assert!(!state
             .search_content_with_options("architecture", 5, basalt_types::SearchOptions::default())
@@ -843,8 +809,7 @@ mod tests {
         let vault = Vault::new();
         let mut state =
             SearchState::open_or_create(dir.path(), dir.path(), &vault, &HashMap::new()).unwrap();
-        state
-            .update_document("borrow-checker.md", "Body text", "")
+        state.update("borrow-checker.md", SearchUpdate::Raw { content: "Body text", tags: "" })
             .unwrap();
         state.commit().unwrap();
         let results = state.search_files("borrow", 5);
@@ -864,7 +829,7 @@ mod tests {
         std::fs::write(&note_path, body).unwrap();
 
         // Update document and commit to disk
-        state.update_document(note_id, body, "draft").unwrap();
+        state.update(note_id, SearchUpdate::Raw { content: body, tags: "draft" }).unwrap();
         state.commit().unwrap();
 
         // search_content verifies document is retrievable via full-text search
@@ -882,11 +847,11 @@ mod tests {
         assert_eq!(file_results[0].path, note_id);
     }
 
-    /// Regression guard: update_document_tantivy_only must persist the passed
+    /// Regression guard: update(SearchUpdate::Prepared) must persist the passed
     /// leaf_kind directly, ensuring stripped drawing/canvas text elements don't
     /// cause an erroneous downgrade to Markdown.
     #[test]
-    fn test_update_document_tantivy_only_preserves_leaf_kind() {
+    fn test_update_prepared_preserves_leaf_kind() {
         let dir = tempdir().unwrap();
         let vault = Vault::new();
         let mut state =
@@ -894,12 +859,13 @@ mod tests {
 
         let drawing_path = "architecture.excalidraw.md";
         state
-            .update_document_tantivy_only(
+            .update(
                 drawing_path,
-                "architecture",
-                "first arrow\nsecond arrow\ncircle node",
-                "",
-                Some(DocumentKind::Drawing),
+                SearchUpdate::Prepared {
+                    body: "first arrow\nsecond arrow\ncircle node",
+                    kind: Some(DocumentKind::Drawing),
+                    tags: "",
+                },
             )
             .unwrap();
         state.commit().unwrap();
@@ -946,19 +912,9 @@ mod tests {
 
         let mut state =
             SearchState::open_or_create(dir.path(), dir.path(), &vault, &HashMap::new()).unwrap();
-        state
-            .update_document(
-                "concurrent-alpha.md",
-                "Alpha content with search token",
-                "alpha",
-            )
+        state.update("concurrent-alpha.md", SearchUpdate::Raw { content: "Alpha content with search token", tags: "alpha" })
             .unwrap();
-        state
-            .update_document(
-                "concurrent-beta.md",
-                "Beta content with search token",
-                "beta",
-            )
+        state.update("concurrent-beta.md", SearchUpdate::Raw { content: "Beta content with search token", tags: "beta" })
             .unwrap();
         state.commit().unwrap();
 
@@ -998,8 +954,7 @@ mod tests {
         let dir = tempdir().unwrap();
         let mut state = SearchState::open_fast(dir.path(), dir.path(), vec![]).unwrap();
 
-        state
-            .update_document("note.md", "alpha firsttoken", "")
+        state.update("note.md", SearchUpdate::Raw { content: "alpha firsttoken", tags: "" })
             .unwrap();
         assert!(
             state.pending.load(Ordering::Acquire),
@@ -1014,8 +969,7 @@ mod tests {
             "the query flush must clear pending"
         );
 
-        state
-            .update_document("note.md", "alpha secondtoken", "")
+        state.update("note.md", SearchUpdate::Raw { content: "alpha secondtoken", tags: "" })
             .unwrap();
         assert_eq!(content_search(&state, "secondtoken").total_hits, 1);
         assert_eq!(
@@ -1043,8 +997,7 @@ mod tests {
             "echorevision",
         ];
         for (revision, token) in tokens.iter().enumerate() {
-            state
-                .update_document("note.md", &format!("body {token}"), "")
+            state.update("note.md", SearchUpdate::Raw { content: &format!("body {token}"), tags: "" })
                 .unwrap();
             // The idle flusher is a no-op this soon after an edit…
             state.flush_if_due().unwrap();
@@ -1073,8 +1026,7 @@ mod tests {
     fn removal_flushes_on_query_without_commit() {
         let dir = tempdir().unwrap();
         let mut state = SearchState::open_fast(dir.path(), dir.path(), vec![]).unwrap();
-        state
-            .update_document("note.md", "alpha removetoken", "")
+        state.update("note.md", SearchUpdate::Raw { content: "alpha removetoken", tags: "" })
             .unwrap();
         assert_eq!(content_search(&state, "removetoken").total_hits, 1);
 
@@ -1090,8 +1042,7 @@ mod tests {
     fn unlinked_candidates_flush_on_query() {
         let dir = tempdir().unwrap();
         let mut state = SearchState::open_fast(dir.path(), dir.path(), vec![]).unwrap();
-        state
-            .update_document("note.md", "mentions candtoken here", "")
+        state.update("note.md", SearchUpdate::Raw { content: "mentions candtoken here", tags: "" })
             .unwrap();
         let candidates = state
             .unlinked_candidate_paths(&["candtoken".to_string()])

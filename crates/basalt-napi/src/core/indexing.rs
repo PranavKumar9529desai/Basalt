@@ -116,12 +116,13 @@ pub(crate) fn feed_tantivy<F>(
                 let mut search_guard = search_slot.write();
                 if let Some(search) = &mut *search_guard {
                     for note in &prepared_batch {
-                        let _ = search.update_document_tantivy_only(
+                        let _ = search.update(
                             &note.path,
-                            &note.title,
-                            &note.content,
-                            &note.tags,
-                            note.leaf_kind,
+                            basalt_search::SearchUpdate::Prepared {
+                                body: &note.content,
+                                kind: note.leaf_kind,
+                                tags: &note.tags,
+                            },
                         );
                     }
                     docs_since_commit += prepared_batch.len();
