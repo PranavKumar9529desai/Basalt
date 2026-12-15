@@ -12,6 +12,20 @@ import { PluginViewHost } from "../../features/plugins/components/PluginViewHost
 import { pluginEventBus } from "../../features/plugins/lib/pluginEventBus";
 // oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
 import { usePluginsStore } from "../../features/plugins/store";
+// oxlint-disable-next-line basalt/no-deep-feature-imports -- boot severance (spec 4.1): import the defining plugins module only; the barrel re-exports dialogs and hosts that must stay out of the boot graph
+import {
+  planPluginReconcile,
+  sameCommandRegistration,
+  sameEditorExtensionRegistration,
+  sameLeafRegistration,
+  sameRibbonRegistration,
+  sameStatusBarRegistration,
+  sameViewRegistration,
+  type ContributionDock,
+  type ContributionLeaf,
+  type DynamicContributions,
+  type PluginContributions,
+} from "../../features/plugins/lib/reconcile";
 import type {
   PluginCommandRegistration,
   PluginEditorExtensionRegistration,
@@ -32,6 +46,8 @@ import { getAppRuntime } from "../actions/appRuntimeRef";
 function openPluginDockView(viewId: string, title: string): void {
   const workspace = getAppRuntime()?.workspace;
   if (!workspace) return;
+  // Reuse the existing leaf for this viewId; only newly-appeared docks open.
+  if (workspace.getLeavesOfType(viewId).length > 0) return;
   const wasCollapsed = workspace.rightSplit.collapsed;
   const leaf = workspace.getLeaf({
     viewType: viewId,
@@ -47,12 +63,6 @@ import {
   contributionHost,
   pluginOwner,
 } from "../services/contributionHostInstance";
-
-interface DynamicContributions {
-  commands: PluginCommandRegistration[];
-  views: PluginViewRegistration[];
-  leaves: PluginLeafRegistration[];
-}
 
 function commandDeclarationFor(
   id: string,
@@ -70,8 +80,8 @@ function commandDeclarationFor(
   };
 }
 
-function dockView(registration: PluginViewRegistration): ViewDescriptor {
-  const { pluginId, viewId, title } = registration;
+function dockView(pluginId: string, dock: ContributionDock): ViewDescriptor {
+  const { viewId, title } = dock;
   return {
     type: viewId,
     name: title,
@@ -83,8 +93,8 @@ function dockView(registration: PluginViewRegistration): ViewDescriptor {
   };
 }
 
-function paneView(registration: PluginLeafRegistration): ViewDescriptor {
-  const { pluginId, leafType, name, extensions, uiDir } = registration;
+function paneView(pluginId: string, leaf: ContributionLeaf): ViewDescriptor {
+  const { leafType, name, extensions, uiDir } = leaf;
   return {
     type: leafType,
     name,
@@ -121,8 +131,8 @@ function asPluginList(value: unknown): PluginInfo[] {
   return Array.isArray(value) ? (value as PluginInfo[]) : EMPTY_PLUGINS;
 }
 
-function sameJson(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+function sameIdSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  return a.size === b.size && [...a].every((id) => b.has(id));
 }
 
 /** Structural `App` / `PluginHostClient` slice the bridge syncs through. */
@@ -142,12 +152,11 @@ function resolvePluginClient(
 
 /**
  * Bridges plugin-host events into hub and store state. `App.plugins` holds
- * the canonical registry snapshot (React readers use `usePlugins()` /
- * `pluginClientRef`); ribbon/status/extension pushes land there, and only
- * ephemeral notices/modals/prompts land in `usePluginsStore`. Contribution
- * reconciliation carries a signature over the plugin list plus dynamic
- * registrations, so a repeat registry event with unchanged contributions
- * skips the dispose/re-register pass and the dock reopen it drives.
+ * the canonical registry snapshot; ribbon/status/extension pushes land there,
+ * and only ephemeral notices/modals/prompts land in `usePluginsStore`.
+ * Reconciliation keys off the client revision counter (plus a dynamic epoch)
+ * and diffs per plugin: unchanged plugins keep their registration and dock
+ * leaf, only new/changed plugins re-apply, only new docks open.
  */
 export function startPluginBridge(source?: PluginBridgeSource | null): IDisposable {
   const client = resolvePluginClient(source);
@@ -157,18 +166,22 @@ export function startPluginBridge(source?: PluginBridgeSource | null): IDisposab
     views: [],
     leaves: [],
   };
-  let activeRegistrations: IDisposable[] = [];
+  const applied = new Map<string, PluginContributions>();
+  const registrations = new Map<string, IDisposable>();
   let tickTimer: number | null = null;
-  let lastSignature: string | null = null;
+  let lastRevision = -1;
+  let lastDynamicEpoch = -1;
+  let dynamicEpoch = 0;
+  let lastCleanupIds: Set<string> | null = null;
 
   const currentPlugins = (): PluginInfo[] =>
     client ? asPluginList(client.plugins) : [];
 
   const disposeRegistrations = () => {
-    for (const reg of activeRegistrations) {
+    for (const reg of registrations.values()) {
       reg.dispose();
     }
-    activeRegistrations = [];
+    registrations.clear();
   };
 
   const syncTickTimer = () => {
@@ -186,84 +199,64 @@ export function startPluginBridge(source?: PluginBridgeSource | null): IDisposab
   };
 
   const reconcileContributions = () => {
+    const revision = client?.revision ?? -1;
+    if (revision === lastRevision && dynamicEpoch === lastDynamicEpoch) return;
     const plugins = currentPlugins();
-    const signature = JSON.stringify({ plugins, dynamic });
-    if (signature === lastSignature) return;
-    lastSignature = signature;
-    disposeRegistrations();
+    const plan = planPluginReconcile(applied, plugins, dynamic);
 
-    activeRegistrations = plugins.map((plugin) => {
-      if (plugin.status.kind !== "loaded") return { dispose: () => {} };
-
-      const commands: CommandDeclaration[] = [
-        ...plugin.commands.map((command) =>
-          commandDeclarationFor(
-            command.command_id,
-            `${plugin.name}: ${command.title || (command.command_id.split(":").pop() ?? command.command_id)}`,
-            plugin.name,
-            command.icon,
-          ),
-        ),
-        ...dynamic.commands
-          .filter((command) => command.pluginId === plugin.id)
-          .map((command) =>
+    for (const pluginId of plan.dispose) {
+      registrations.get(pluginId)?.dispose();
+      registrations.delete(pluginId);
+      applied.delete(pluginId);
+    }
+    for (const entry of plan.apply) {
+      const { pluginId, contributions } = entry;
+      try {
+        const registration = contributionHost.apply(pluginOwner(pluginId), {
+          commands: contributions.commands.map((command) =>
             commandDeclarationFor(
-              command.commandId,
-              command.title,
-              command.pluginId || "Plugins",
+              command.id,
+              command.name,
+              command.category,
               command.icon,
             ),
           ),
-      ];
-      const dockRegistrations = [
-        ...plugin.views.map((view) => ({
-          pluginId: plugin.id,
-          viewId: view.view_id,
-          title: view.title,
-          icon: view.icon,
-        })),
-        ...dynamic.views.filter((view) => view.pluginId === plugin.id),
-      ];
-      const leafRegistrations = [
-        ...(plugin.leaves ?? []).map((leaf) => ({
-          pluginId: plugin.id,
-          leafType: leaf.leaf_type,
-          name: leaf.name,
-          extensions: leaf.extensions,
-          icon: leaf.icon,
-          uiDir: leaf.ui_dir,
-        })),
-        ...dynamic.leaves.filter((leaf) => leaf.pluginId === plugin.id),
-      ];
-
-      try {
-        const registration = contributionHost.apply(pluginOwner(plugin.id), {
-          commands,
           views: [
-            ...dockRegistrations.map(dockView),
-            ...leafRegistrations.map(paneView),
+            ...contributions.docks.map((dock) => dockView(pluginId, dock)),
+            ...contributions.leaves.map((leaf) => paneView(pluginId, leaf)),
           ],
         });
-        for (const dock of dockRegistrations) {
-          openPluginDockView(dock.viewId, dock.title);
-        }
-        return registration;
+        registrations.set(pluginId, registration);
+        applied.set(pluginId, contributions);
       } catch (error) {
+        // Keep the previous applied state so the next change retries.
         console.error(
-          `[plugins] contribution rejected for ${plugin.id}`,
+          `[plugins] contribution rejected for ${pluginId}`,
           error,
         );
-        return { dispose: () => {} };
       }
-    });
+    }
+    for (const dock of plan.newDocks) {
+      if (applied.has(dock.pluginId)) {
+        openPluginDockView(dock.viewId, dock.title);
+      }
+    }
 
     const loadedIds = new Set(
       plugins
         .filter((plugin) => plugin.status.kind === "loaded")
         .map((plugin) => plugin.id),
     );
-    client?.cleanupInactivePlugins(loadedIds);
+    if (
+      client &&
+      (lastCleanupIds === null || !sameIdSet(lastCleanupIds, loadedIds))
+    ) {
+      lastCleanupIds = loadedIds;
+      client.cleanupInactivePlugins(loadedIds);
+    }
     syncTickTimer();
+    lastRevision = client?.revision ?? -1;
+    lastDynamicEpoch = dynamicEpoch;
   };
 
   store.add({
@@ -288,6 +281,10 @@ export function startPluginBridge(source?: PluginBridgeSource | null): IDisposab
     listen<PluginCommandRegistration>(
       "plugin://registry/command",
       (payload) => {
+        const existing = dynamic.commands.find(
+          (command) => command.commandId === payload.commandId,
+        );
+        if (existing && sameCommandRegistration(existing, payload)) return;
         dynamic = {
           ...dynamic,
           commands: [
@@ -297,6 +294,7 @@ export function startPluginBridge(source?: PluginBridgeSource | null): IDisposab
             payload,
           ],
         };
+        dynamicEpoch += 1;
         reconcileContributions();
       },
     ),
@@ -304,6 +302,10 @@ export function startPluginBridge(source?: PluginBridgeSource | null): IDisposab
 
   store.add(
     listen<PluginViewRegistration>("plugin://registry/view", (payload) => {
+      const existing = dynamic.views.find(
+        (view) => view.viewId === payload.viewId,
+      );
+      if (existing && sameViewRegistration(existing, payload)) return;
       dynamic = {
         ...dynamic,
         views: [
@@ -311,12 +313,17 @@ export function startPluginBridge(source?: PluginBridgeSource | null): IDisposab
           payload,
         ],
       };
+      dynamicEpoch += 1;
       reconcileContributions();
     }),
   );
 
   store.add(
     listen<PluginLeafRegistration>("plugin://registry/leaf", (payload) => {
+      const existing = dynamic.leaves.find(
+        (leaf) => leaf.leafType === payload.leafType,
+      );
+      if (existing && sameLeafRegistration(existing, payload)) return;
       dynamic = {
         ...dynamic,
         leaves: [
@@ -326,6 +333,7 @@ export function startPluginBridge(source?: PluginBridgeSource | null): IDisposab
           payload,
         ],
       };
+      dynamicEpoch += 1;
       reconcileContributions();
     }),
   );
@@ -338,7 +346,7 @@ export function startPluginBridge(source?: PluginBridgeSource | null): IDisposab
           item.pluginId === payload.pluginId &&
           item.commandId === payload.commandId,
       );
-      if (existing && sameJson(existing, payload)) return;
+      if (existing && sameRibbonRegistration(existing, payload)) return;
       client.addRibbonItem(payload);
     }),
   );
@@ -349,7 +357,7 @@ export function startPluginBridge(source?: PluginBridgeSource | null): IDisposab
       (payload) => {
         if (!client) return;
         const existing = client.registry.statusBarItems[payload.pluginId];
-        if (existing && sameJson(existing, payload)) return;
+        if (existing && sameStatusBarRegistration(existing, payload)) return;
         client.setStatusBarItem(payload);
       },
     ),
@@ -397,7 +405,7 @@ export function startPluginBridge(source?: PluginBridgeSource | null): IDisposab
         if (!client) return;
         if (
           client.registry.editorExtensions.some((entry) =>
-            sameJson(entry, payload),
+            sameEditorExtensionRegistration(entry, payload),
           )
         ) {
           return;

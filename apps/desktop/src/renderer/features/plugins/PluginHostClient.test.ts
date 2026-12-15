@@ -16,6 +16,39 @@ interface RecordedCall {
 
 function createFakeTransport(results: Record<string, unknown>) {
   const calls: RecordedCall[] = [];
+  const send = async (endpoint: string, args?: Record<string, unknown>) => {
+    calls.push({ endpoint, args });
+    const result = results[endpoint];
+    if (result instanceof Error) {
+      return {
+        ok: false,
+        error: { code: "internal", endpoint, message: result.message },
+      };
+    }
+    if (
+      result !== null &&
+      typeof result === "object" &&
+      "ok" in result &&
+      typeof (result as { ok?: unknown }).ok === "boolean"
+    ) {
+      return result;
+    }
+    return {
+      ok: true,
+      value:
+        typeof result === "function"
+          ? (result as (a: Record<string, unknown> | undefined) => unknown)(
+              args,
+            )
+          : result,
+    };
+  };
+  const transport = { send };
+  return { calls, transport: transport as never };
+}
+
+function createLegacyTransport(results: Record<string, unknown>) {
+  const calls: RecordedCall[] = [];
   const query = async (endpoint: string, args?: Record<string, unknown>) => {
     calls.push({ endpoint, args });
     const result = results[endpoint];
@@ -73,6 +106,19 @@ async function createClient(
   return { client, calls: fakeTransport.calls, fakeEvents };
 }
 
+async function createLegacyClient(
+  results: Record<string, unknown>,
+): Promise<{
+  client: PluginHostClientInstance;
+  calls: RecordedCall[];
+}> {
+  const { PluginHostClient } =
+    await import("../../shared/app/PluginHostClient");
+  const fakeTransport = createLegacyTransport(results);
+  const client = new PluginHostClient(fakeTransport.transport);
+  return { client, calls: fakeTransport.calls };
+}
+
 describe("PluginHostClient", () => {
   it("caches the plugin list on load and emits plugins:changed", async () => {
     const loaded = [plugin("p1")];
@@ -109,6 +155,7 @@ describe("PluginHostClient", () => {
 
     await expect(client.loadPlugins()).resolves.toEqual([]);
     expect(client.error).toBe("Failed to load plugins.");
+    expect(client.errorCode).toBe("internal");
     expect(client.isLoading).toBe(false);
     errorSpy.mockRestore();
     client.dispose();
@@ -261,6 +308,82 @@ describe("PluginHostClient", () => {
     expect(client.statusBarItems).toEqual({
       p1: { pluginId: "p1", text: "ready", tooltip: "" },
     });
+  });
+
+  it("surfaces coded transport failures on load and toggle", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { client } = await createClient({
+      list_plugins: {
+        ok: false,
+        error: { code: "not_found", endpoint: "list_plugins", message: "nope" },
+      },
+      set_plugin_enabled: {
+        ok: false,
+        error: {
+          code: "conflict",
+          endpoint: "set_plugin_enabled",
+          message: "stale",
+        },
+      },
+    });
+
+    await client.loadPlugins();
+    expect(client.error).toBe("Failed to load plugins.");
+    expect(client.errorCode).toBe("not_found");
+
+    await client.setEnabled("p1", true);
+    expect(client.error).toBe("Failed to toggle plugin.");
+    expect(client.errorCode).toBe("conflict");
+
+    await expect(client.list()).rejects.toMatchObject({
+      name: "PluginTransportError",
+      code: "not_found",
+      endpoint: "list_plugins",
+    });
+    errorSpy.mockRestore();
+    client.dispose();
+  });
+
+  it("runs over a legacy query transport through the adapter", async () => {
+    const listed = [plugin("p1")];
+    const { client, calls } = await createLegacyClient({
+      list_plugins: listed,
+      set_plugin_enabled: new Error("down"),
+    });
+
+    await expect(client.loadPlugins()).resolves.toBe(listed);
+    expect(client.plugins).toBe(listed);
+    expect(client.errorCode).toBeNull();
+
+    await client.setEnabled("p1", false);
+    expect(client.error).toBe("Failed to toggle plugin.");
+    expect(client.errorCode).toBe("internal");
+    expect(calls.map((c) => c.endpoint)).toEqual([
+      "list_plugins",
+      "set_plugin_enabled",
+    ]);
+    client.dispose();
+  });
+
+  it("ignores an in-flight toggle that lands after dispose", async () => {
+    const { PluginHostClient } =
+      await import("../../shared/app/PluginHostClient");
+    let release!: (value: unknown) => void;
+    const pending = new Promise<unknown>((resolve) => {
+      release = resolve;
+    });
+    const transport = {
+      send: async () => ({ ok: true, value: await pending }),
+    } as never;
+    const client = new PluginHostClient(transport);
+
+    const toggling = client.setEnabled("p1", false);
+    client.dispose();
+    release([plugin("p1")]);
+
+    await expect(toggling).resolves.toEqual([]);
+    expect(client.plugins).toEqual([]);
+    expect(client.error).toBeNull();
   });
 
   it("works without attached events", async () => {
