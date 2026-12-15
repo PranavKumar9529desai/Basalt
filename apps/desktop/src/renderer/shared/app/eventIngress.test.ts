@@ -5,7 +5,7 @@ import { createApp, type App } from "./index";
 import { EventBus } from "./EventBus";
 import { createEventIngress, type EventIngress } from "./eventIngress";
 import { createFakeTransport, type FakeTransport } from "./testing";
-import type { VaultEventDroppedPayload } from "./types";
+import type { VaultEventDroppedPayload, VaultRevisionPayload } from "./types";
 
 function makeBatch(
   overrides: Partial<VaultChangeBatch> = {},
@@ -61,7 +61,12 @@ describe("createEventIngress typed classification", () => {
     events = new EventBus();
     store = new DisposableStore();
     ingress = createEventIngress({
-      transport,
+      getRevision: async () => {
+        const outcome = await transport.send("get_vault_revision");
+        if (!outcome.ok) throw new Error(outcome.error.message);
+        return outcome.value as VaultRevisionPayload;
+      },
+      listen: transport.listen,
       events,
       store,
       focusTarget: null,
@@ -224,7 +229,7 @@ describe("createApp dropped terminal indexing-complete", () => {
 
   beforeEach(() => {
     transport = createFakeTransport();
-    app = createApp({ transport, focusTarget: null, visibilityTarget: null });
+    app = createApp({ directTransport: transport, listen: transport.listen, focusTarget: null, visibilityTarget: null });
   });
 
   afterEach(() => {

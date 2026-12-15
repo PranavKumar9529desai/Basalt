@@ -56,8 +56,10 @@ let harness: Harness | null = null;
 async function makeHarness(snapshot?: WorkspaceSnapshotV4): Promise<Harness> {
   const { createApp } = await import("../../../shared/app");
   const { createFakeTransport } = await import("../../../shared/app/testing");
+  const transport = createFakeTransport();
   const app = createApp({
-    transport: createFakeTransport(),
+    directTransport: transport,
+    listen: transport.listen,
     focusTarget: null,
     visibilityTarget: null,
   });

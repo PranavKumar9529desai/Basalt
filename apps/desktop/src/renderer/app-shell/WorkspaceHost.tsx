@@ -224,8 +224,12 @@ export function WorkspaceHost({
     if (!runtime) return;
     if (bootWorkspace !== undefined || runtime.workspace.layoutReady) return;
     let cancelled = false;
-    void runtime.app.transport
-      .query("get_workspace_snapshot")
+    void runtime.app.directTransport
+      .send("get_workspace_snapshot")
+      .then((outcome) => {
+        if (!outcome.ok) throw new Error(outcome.error.message);
+        return outcome.value;
+      })
       .then((raw) => {
         if (!cancelled) runtime.hydrate(raw);
       })

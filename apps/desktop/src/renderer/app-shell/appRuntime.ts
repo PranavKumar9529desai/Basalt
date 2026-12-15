@@ -54,12 +54,9 @@ import {
 import "../features/workspace/styles/workspace.css";
 import "../features/workspace/dnd/dnd.css";
 // oxlint-enable basalt/no-deep-feature-imports
-import {
-  createApp,
-  createPlatformTransport,
-  type App,
-  type CoreTransport,
-} from "../shared/app";
+import { listen as platformListen } from "@workspace/platform";
+import { createApp, type App } from "../shared/app";
+import type { IngressListen } from "../shared/app/eventIngress";
 import {
   clearAppRuntime,
   getAppRuntime,
@@ -92,7 +89,8 @@ export interface AppRuntime extends AppRuntimeLike {
 
 export interface CreateAppRuntimeOptions {
   vaultPath?: string | null;
-  transport?: CoreTransport;
+  directTransport?: App["directTransport"];
+  listen?: IngressListen;
   initialSettings?: Record<string, unknown>;
   invalidateRoute?: () => Promise<void> | void;
 }
@@ -229,7 +227,6 @@ export function createAppRuntime(
   // bundle subscription, the request-close listener, and page-exit flushes.
   const disposables = new DisposableStore();
 
-  const transport = options.transport ?? createPlatformTransport();
   const editorControllers = new EditorControllerRegistry();
   installEditorControllerRegistry(editorControllers);
   disposables.add(() => {
@@ -237,7 +234,8 @@ export function createAppRuntime(
     editorControllers.clear();
   });
   const app = createApp({
-    transport,
+    directTransport: options.directTransport,
+    listen: options.listen,
     initialSettings: options.initialSettings,
     editorControllers,
   });
@@ -254,7 +252,7 @@ export function createAppRuntime(
     write: async (snapshot, { immediate }) => {
       if (!workspaceRef) return;
       await saveWorkspaceSnapshot({
-        transport,
+        transport: app.directTransport,
         workspace: workspaceRef,
         snapshot,
         immediate,
@@ -290,9 +288,13 @@ export function createAppRuntime(
   // history start and dispose with this runtime.
   disposables.add(bindSettingsClient(app.settings));
   disposables.add(
-    startPluginExtensionSync(app.views, (extensions) =>
-      transport.query("set_plugin_leaf_extensions", { extensions }),
-    ),
+    startPluginExtensionSync(app.views, async (extensions) => {
+      const outcome = await app.directTransport.send(
+        "set_plugin_leaf_extensions",
+        { extensions },
+      );
+      if (!outcome.ok) throw new Error(outcome.error.message);
+    }),
   );
   disposables.add(startPluginBridge(app));
   disposables.add(trackClosedLeaves(workspace));
@@ -380,7 +382,7 @@ export function createAppRuntime(
     disposables.add(off);
   }
   disposables.add(
-    transport.listen<void>("app://request-close", () => {
+    (options.listen ?? platformListen)<void>("app://request-close", () => {
       void flushBeforeQuit();
     }),
   );

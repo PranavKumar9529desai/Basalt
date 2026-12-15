@@ -8,18 +8,19 @@ import { MetadataClient } from "./MetadataClient";
 import { PluginHostClient } from "./PluginHostClient";
 import { SettingsClient } from "./SettingsClient";
 import { getDirectTransport, type DirectTransport } from "@workspace/platform";
-import type { CoreTransport } from "./transport";
+import type { IngressListen } from "./eventIngress";
 import type { FocusTargetLike } from "./types";
 import { VaultClient } from "./VaultClient";
 import { ViewRegistry } from "./ViewRegistry";
 
 export interface CreateAppOptions {
-  transport: CoreTransport;
   /**
-   * Direct-port transport for the hub clients (vault, metadata, plugins).
-   * Defaults to the process-wide hub singleton; tests inject a fake.
+   * Direct-port transport for every hub client.
+   * Defaults to the process-wide singleton; tests inject a fake.
    */
   directTransport?: DirectTransport;
+  /** Transport-event listener for ingress; defaults to the platform bridge. */
+  listen?: IngressListen;
   /** Defaults to the global `window` when present; pass `null` to disable. */
   focusTarget?: FocusTargetLike | null;
   /** Defaults to the global `document` when present; pass `null` to disable. */
@@ -66,8 +67,13 @@ export function createApp(options: CreateAppOptions): App {
   store.add(() => viewStates.clear());
   store.add(() => commands.dispose());
 
+  const directTransport = options.directTransport ?? getDirectTransport();
+  const vault = new VaultClient(directTransport, events);
+  store.add(() => vault.dispose());
+
   const ingress = createEventIngress({
-    transport: options.transport,
+    getRevision: () => vault.getRevision(),
+    listen: options.listen,
     events,
     store,
     focusTarget:
@@ -81,10 +87,6 @@ export function createApp(options: CreateAppOptions): App {
     schedule: options.schedule,
   });
 
-  const directTransport = options.directTransport ?? getDirectTransport();
-  const vault = new VaultClient(directTransport, events);
-  store.add(() => vault.dispose());
-
   const plugins = new PluginHostClient(directTransport, events);
   store.add(() => plugins.dispose());
 
@@ -92,7 +94,6 @@ export function createApp(options: CreateAppOptions): App {
 
   return {
     events,
-    transport: options.transport,
     directTransport,
     vault,
     workspace: options.workspace,
@@ -104,7 +105,7 @@ export function createApp(options: CreateAppOptions): App {
     viewStates,
     commands,
     settings: new SettingsClient(
-      options.transport,
+      directTransport,
       events,
       options.initialSettings,
     ),

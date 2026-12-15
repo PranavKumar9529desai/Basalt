@@ -1,23 +1,26 @@
-import type { CoreTransport } from "./transport";
-
-export type FakeTransportKind = "query" | "bulk" | "host";
+import type { DirectTransport } from "./transport";
 
 export interface FakeTransportCall {
-  kind: FakeTransportKind;
   endpoint: string;
   args: Record<string, unknown> | undefined;
 }
 
 type Listener = (payload: unknown) => void;
 type ResultFn = (args: Record<string, unknown> | undefined) => unknown;
+type ListenFn = <T>(
+  topic: string,
+  handler: (payload: T) => void,
+) => Promise<() => void>;
 
 /**
- * In-memory `CoreTransport` for tests: records every call as plain state,
- * answers from per-endpoint results, and delivers emitted events to the
- * listeners the hub registered. Not re-exported from the barrel.
+ * In-memory `DirectTransport` for tests: records every call as plain
+ * state, answers from per-endpoint results as coded outcomes, and
+ * delivers emitted events to the listeners the hub registered through
+ * `listen`. Not re-exported from the barrel.
  */
-export interface FakeTransport extends CoreTransport {
+export interface FakeTransport extends DirectTransport {
   readonly calls: FakeTransportCall[];
+  readonly listen: ListenFn;
   setResult(endpoint: string, result: unknown): void;
   emit(topic: string, payload: unknown): void;
   listenerCount(topic?: string): number;
@@ -38,17 +41,12 @@ export function createFakeTransport(): FakeTransport {
       : result;
   };
 
-  const dispatch =
-    (kind: FakeTransportKind) =>
-    async (endpoint: string, args?: Record<string, unknown>) => {
-      calls.push({ kind, endpoint, args });
-      return resolve(endpoint, args) as never;
-    };
+  const send = async (endpoint: string, args?: Record<string, unknown>) => {
+    calls.push({ endpoint, args });
+    return { ok: true as const, value: (await resolve(endpoint, args)) as never };
+  };
 
-  const listen = <T,>(
-    topic: string,
-    handler: (payload: T) => void,
-  ): Promise<() => void> => {
+  const listen: ListenFn = (topic, handler) => {
     let set = listeners.get(topic);
     if (!set) {
       set = new Set();
@@ -63,10 +61,14 @@ export function createFakeTransport(): FakeTransport {
 
   return {
     calls,
-    query: dispatch("query"),
-    bulk: dispatch("bulk"),
-    host: dispatch("host"),
     listen,
+    send,
+    sendBinary: send,
+    sendBytes: send,
+    attachPort: () => undefined,
+    shutdown: () => undefined,
+    pendingCount: 0,
+    droppedFrames: 0,
     setResult(endpoint, result) {
       results.set(endpoint, result);
     },

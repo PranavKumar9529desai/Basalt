@@ -74,7 +74,7 @@ describe("createApp", () => {
     transport = createFakeTransport();
     focusTarget = new FakeTarget();
     visibilityTarget = new FakeTarget();
-    app = createApp({ transport, focusTarget, visibilityTarget });
+    app = createApp({ directTransport: transport, listen: transport.listen, focusTarget, visibilityTarget });
   });
 
   afterEach(() => {
@@ -82,7 +82,7 @@ describe("createApp", () => {
   });
 
   it("constructs the full hub around the injected transport", () => {
-    expect(app.transport).toBe(transport);
+    expect(app.directTransport).toBe(transport);
     // One ingress focus listener, five vault client feeds, and one plugin host reset feed.
     expect(app.events.listenerCount()).toBe(7);
     expect(app.workspace).toBeUndefined();
@@ -102,7 +102,8 @@ describe("createApp", () => {
     const workspace = { kind: "workspace" };
     const keymap = { kind: "keymap" };
     const wired = createApp({
-      transport,
+      directTransport: transport,
+      listen: transport.listen,
       focusTarget: null,
       visibilityTarget: null,
       workspace,

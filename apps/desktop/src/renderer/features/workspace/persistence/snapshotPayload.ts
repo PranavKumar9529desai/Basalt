@@ -40,10 +40,10 @@ export interface ViewStateHarvester {
 
 /** Structural slice of the transport this module writes through. */
 export interface WorkspaceSaveTransport {
-  query(
+  send(
     endpoint: string,
     args?: Record<string, unknown>,
-  ): Promise<unknown>;
+  ): Promise<{ ok: boolean; value?: unknown; error?: { message: string } }>;
 }
 
 /**
@@ -154,9 +154,12 @@ export async function saveWorkspaceSnapshot(
     harvestedFileViewStates: harvested,
     extraFileViewStates: input.extraFileViewStates,
   });
-  await input.transport.query("save_workspace_state", {
+  const outcome = await input.transport.send("save_workspace_state", {
     snapshot,
     file_view_states,
     immediate: input.immediate,
   });
+  if (!outcome.ok) {
+    throw new Error(outcome.error?.message ?? "save_workspace_state failed");
+  }
 }

@@ -67,8 +67,10 @@ describe("<StatusBar />", () => {
 
   it("reads initial indexing state from the vault client snapshot", () => {
     openNote("test.md");
+    const transport = createFakeTransport();
     const app = createApp({
-      transport: createFakeTransport(),
+      directTransport: transport,
+      listen: transport.listen,
       focusTarget: null,
       visibilityTarget: null,
     });
@@ -89,8 +91,10 @@ describe("<StatusBar />", () => {
 
   it("follows the hub indexing snapshot through progress, completion, and reset", () => {
     openNote("test.md");
+    const transport = createFakeTransport();
     const app = createApp({
-      transport: createFakeTransport(),
+      directTransport: transport,
+      listen: transport.listen,
       focusTarget: null,
       visibilityTarget: null,
     });
@@ -137,8 +141,10 @@ describe("<StatusBar />", () => {
   });
 
   it("renders dynamic plugin status items", () => {
+    const transport = createFakeTransport();
     const app = createApp({
-      transport: createFakeTransport(),
+      directTransport: transport,
+      listen: transport.listen,
       focusTarget: null,
       visibilityTarget: null,
     });

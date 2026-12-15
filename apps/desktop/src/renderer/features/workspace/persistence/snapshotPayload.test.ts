@@ -218,9 +218,9 @@ describe("saveWorkspaceSnapshot", () => {
     const calls: Array<{ endpoint: string; args?: Record<string, unknown> }> =
       [];
     const transport: WorkspaceSaveTransport = {
-      query: async (endpoint, args) => {
+      send: async (endpoint, args) => {
         calls.push({ endpoint, args });
-        return {};
+        return { ok: true, value: {} };
       },
     };
     const workspace: WorkspaceLeaves = {

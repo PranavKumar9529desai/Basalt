@@ -151,17 +151,27 @@ const ASSET_ROWS = [
 async function makeHarness(): Promise<Harness> {
   const transport = createFakeTransport();
   const app = createApp({
-    transport,
+    directTransport: transport,
+    listen: transport.listen,
     focusTarget: null,
     visibilityTarget: null,
   });
-  transport.setResult("get_backlinks", [
+  transport.setResult("get_metadata_bundle", {
+    path: "a.md",
+    rev: "r",
+    generation: 0,
+    revision: 0,
+    outline: { headings: [], blocks: [] },
+    headings: [],
+    frontmatter: null,
+    backlinks: [
     {
       path: "src.md",
       name: "src.md",
       mentions: [{ line: 1, excerpt: "see a", matchText: "a" }],
     },
-  ]);
+      ],
+    });
   transport.setResult("get_outgoing_links", [
     {
       rawTarget: "b.md",
@@ -177,6 +187,11 @@ async function makeHarness(): Promise<Harness> {
   transport.setResult("get_tag_records", []);
   transport.setResult("get_tag_hygiene", { tags: 1, singletons: 0 });
   transport.setResult("get_assets", ASSET_ROWS);
+  transport.setResult("get_asset_audit", {
+    orphan_count: 0,
+    duplicate_count: 0,
+    assets: ASSET_ROWS,
+  });
 
   app.views.register({
     type: "markdown",
@@ -276,7 +291,7 @@ function emitVaultChanged(app: App): void {
 }
 
 const DERIVED_ENDPOINTS = [
-  "get_backlinks",
+  "get_metadata_bundle",
   "get_outgoing_links",
   "get_tag_counts",
   "get_assets",
@@ -288,7 +303,7 @@ describe("pull-on-visible-view (App + Workspace seam)", () => {
 
     // Mount: left dock expanded (backlinks visible), right collapsed
     // (tags/assets hidden), outgoing behind the markdown tab (hidden).
-    await waitForCalls(transport, "get_backlinks", 1);
+    await waitForCalls(transport, "get_metadata_bundle", 1);
     await flushPromises();
     expect(transport.callsTo("get_outgoing_links")).toHaveLength(0);
     expect(transport.callsTo("get_tag_counts")).toHaveLength(0);
@@ -315,11 +330,11 @@ describe("pull-on-visible-view (App + Workspace seam)", () => {
       workspace.rightSplit.expand();
       workspace.setActiveLeaf(workspace.getLeafById("out-1")!);
     });
-    await waitForCalls(transport, "get_backlinks", 1);
+    await waitForCalls(transport, "get_metadata_bundle", 1);
     await waitForCalls(transport, "get_outgoing_links", 1);
     await waitForCalls(transport, "get_tag_counts", 1);
     await flushPromises();
-    expect(transport.callsTo("get_backlinks")).toHaveLength(1);
+    expect(transport.callsTo("get_metadata_bundle")).toHaveLength(1);
     expect(transport.callsTo("get_outgoing_links")).toHaveLength(1);
     expect(transport.callsTo("get_tag_counts")).toHaveLength(1);
     // Assets still sits behind the tags tab: zero fetches.
@@ -337,7 +352,7 @@ describe("pull-on-visible-view (App + Workspace seam)", () => {
 
   it("tracks visibility after a leaf is reparented into another dock", async () => {
     const { app, transport, workspace } = await makeHarness();
-    await waitForCalls(transport, "get_backlinks", 1);
+    await waitForCalls(transport, "get_metadata_bundle", 1);
     await flushPromises();
 
     // Move Backlinks from the expanded left dock into the right dock pane
@@ -353,14 +368,14 @@ describe("pull-on-visible-view (App + Workspace seam)", () => {
     emitVaultChanged(app);
     await flushPromises();
     await flushPromises();
-    expect(transport.callsTo("get_backlinks")).toHaveLength(0);
+    expect(transport.callsTo("get_metadata_bundle")).toHaveLength(0);
 
     // Dock expand/collapse bumps reach the reparented leaf: activating it
     // in its new dock pulls exactly once.
     act(() => workspace.setActiveLeaf(workspace.getLeafById("bl-1")!));
-    await waitForCalls(transport, "get_backlinks", 1);
+    await waitForCalls(transport, "get_metadata_bundle", 1);
     await flushPromises();
-    expect(transport.callsTo("get_backlinks")).toHaveLength(1);
+    expect(transport.callsTo("get_metadata_bundle")).toHaveLength(1);
     expect(leafEl("bl-1").textContent).toContain("src.md");
   });
 });

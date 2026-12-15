@@ -11,7 +11,7 @@ export {
 export { MetadataClient } from "./MetadataClient";
 export { PluginHostClient } from "./PluginHostClient";
 export { SettingsClient } from "./SettingsClient";
-export { createPlatformTransport, type CoreTransport } from "./transport";
+export type { DirectTransport } from "./transport";
 export type {
   AppEventHandler,
   AppEventMap,

@@ -1,3 +1,7 @@
+import type {
+  AssetInfo as GeneratedAssetInfo,
+  DirectTransport,
+} from "@workspace/platform";
 /** Mirror of the Rust FileType enum — classification by extension. */
 type AssetType = "image" | "video" | "audio" | "document" | "other";
 
@@ -56,8 +60,9 @@ export interface AssetsChangeBatch {
 /** Structural slice of the `App` hub the Assets view pulls through. Rows
  *  come back in the `get_assets` wire shape and are mapped by the feature. */
 export interface AssetsAppLike {
+  directTransport?: DirectTransport;
   metadata: {
-    getAssets<T = unknown>(): Promise<T>;
+    getAssets(): Promise<GeneratedAssetInfo[]>;
   };
   events: {
     on(

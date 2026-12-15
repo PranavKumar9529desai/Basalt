@@ -1,7 +1,7 @@
+import { listen as platformListen } from "@workspace/platform";
 import type { VaultChangeBatch } from "@workspace/platform";
 import type { DisposableStore } from "@workspace/utils";
 import type { EventBus } from "./EventBus";
-import type { CoreTransport } from "./transport";
 import type {
   BootStagePayload,
   FocusTargetLike,
@@ -13,8 +13,14 @@ import type {
   VaultRevisionPayload,
 } from "./types";
 
+export type IngressListen = <T>(
+  topic: string,
+  handler: (payload: T) => void,
+) => Promise<() => void>;
+
 export interface EventIngressDeps {
-  transport: CoreTransport;
+  getRevision: () => Promise<VaultRevisionPayload>;
+  listen?: IngressListen;
   events: EventBus;
   store: DisposableStore;
   focusTarget?: FocusTargetLike | null;
@@ -44,7 +50,8 @@ export interface EventIngress {
  * and completion, theme bundles, and the coalesced focus revision pull.
  */
 export function createEventIngress(deps: EventIngressDeps): EventIngress {
-  const { transport, events, store } = deps;
+  const { events, store } = deps;
+  const listen: IngressListen = deps.listen ?? platformListen;
   const schedule = deps.schedule ?? queueMicrotask;
 
   let epoch = 0;
@@ -184,7 +191,7 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
     const callEpoch = epoch;
     focusInFlight = (async () => {
       try {
-        const host = await transport.query("get_vault_revision");
+        const host = await deps.getRevision();
         if (disposed || callEpoch !== epoch) return;
         reconcile({
           generation: Number(host.generation),
@@ -209,12 +216,12 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
   }
 
   store.add(
-    transport.listen<VaultChangeBatch>(
+    listen<VaultChangeBatch>(
       "vault://batch-file-changed",
       acceptBatch,
     ),
   );
-  store.add(transport.listen<BootStagePayload>("vault::stage", acceptStage));
+  store.add(listen<BootStagePayload>("vault::stage", acceptStage));
   // Indexing reports carry no generation on the current wire shape, so
   // the fence is epoch-based: after a reset with no generation adopted
   // yet, a late report belongs to the superseded vault. A numeric
@@ -231,7 +238,7 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
   }
 
   store.add(
-    transport.listen<IndexingCompletePayload>(
+    listen<IndexingCompletePayload>(
       "vault://indexing-complete",
       (payload) => {
         const reason = indexingDropReason(payload);
@@ -244,7 +251,7 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
     ),
   );
   store.add(
-    transport.listen<IndexingProgressPayload>(
+    listen<IndexingProgressPayload>(
       "vault://indexing-progress",
       (payload) => {
         const reason = indexingDropReason(payload);
@@ -257,7 +264,7 @@ export function createEventIngress(deps: EventIngressDeps): EventIngress {
     ),
   );
   store.add(
-    transport.listen<ThemeBundlePayload>("theme:bundle-updated", (payload) =>
+    listen<ThemeBundlePayload>("theme:bundle-updated", (payload) =>
       events.emit("theme:bundle-updated", payload),
     ),
   );

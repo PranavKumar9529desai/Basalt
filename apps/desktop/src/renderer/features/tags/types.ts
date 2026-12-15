@@ -1,4 +1,9 @@
-import type { TagCount, TagHygiene, TagRecord as GeneratedTagRecord } from "@workspace/platform";
+import type {
+  DirectTransport,
+  TagCount,
+  TagHygiene,
+  TagRecord as GeneratedTagRecord,
+} from "@workspace/platform";
 /** One row of `get_tag_counts` (mirrors the Rust `TagCount`). */
 export interface TagEntry {
   /** Canonical tag key (no leading `#`). */
@@ -39,6 +44,7 @@ export interface TagCountsChangeBatch {
 
 /** Structural slice of the `App` hub the Tags view pulls through. */
 export interface TagCountsAppLike {
+  directTransport?: DirectTransport;
   metadata: {
     getTagCounts(): Promise<TagCount[]>;
     getTagRecords(): Promise<GeneratedTagRecord[]>;

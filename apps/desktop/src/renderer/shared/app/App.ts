@@ -5,7 +5,6 @@ import type { MetadataClient } from "./MetadataClient";
 import type { PluginHostClient } from "./PluginHostClient";
 import type { SettingsClient } from "./SettingsClient";
 import type { DirectTransport } from "@workspace/platform";
-import type { CoreTransport } from "./transport";
 import type { VaultClient } from "./VaultClient";
 import type { ViewRegistry } from "./ViewRegistry";
 
@@ -19,8 +18,7 @@ import type { ViewRegistry } from "./ViewRegistry";
  */
 export interface App {
   readonly events: EventBus;
-  readonly transport: CoreTransport;
-  /** Direct-port transport the hub clients (vault/metadata/plugins) use. */
+  /** Direct-port transport every hub client sends through. */
   readonly directTransport: DirectTransport;
   readonly vault: VaultClient;
   readonly metadata: MetadataClient;

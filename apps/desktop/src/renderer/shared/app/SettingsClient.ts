@@ -1,5 +1,5 @@
 import type { EventBus } from "./EventBus";
-import type { CoreTransport } from "./transport";
+import type { DirectTransport } from "./transport";
 import type { SettingsChangedPayload } from "./types";
 
 /**
@@ -15,7 +15,7 @@ export class SettingsClient {
   private values: Record<string, unknown>;
 
   constructor(
-    private readonly transport: CoreTransport,
+    private readonly transport: DirectTransport,
     private readonly events: EventBus,
     initialValues: Record<string, unknown> = {},
     defaults: Record<string, unknown> = {},
@@ -60,7 +60,12 @@ export class SettingsClient {
     this.values[key] = value;
     this.events.emit("settings:changed", { key, value });
     try {
-      await this.transport.query("set_setting", { key, value });
+      const outcome = await this.transport.send("set_setting", { key, value });
+      if (!outcome.ok) {
+        throw new Error(
+          `set_setting failed (${outcome.error.code}): ${outcome.error.message}`,
+        );
+      }
     } catch (err) {
       console.error(
         `[SettingsClient] failed to persist setting "${key}":`,

@@ -56,7 +56,7 @@ export const TagsView: FC<TagsViewProps> = ({ app, leaf }) => {
     revision,
     visible,
     refresh,
-  } = useTagCounts(app, leaf);
+  } = useTagCounts(app, leaf, app?.directTransport);
   const load = refresh;
 
   const records = useTagRecords();

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getPickerServices, getViewServices } from "@workspace/views";
-import type { CoreTransport } from "../shared/app";
+import { createFakeTransport, type FakeTransport } from "../shared/app/testing";
 import { getAppRuntime } from "../shared/actions/appRuntimeRef";
 import { resolveActiveController } from "../shared/actions/activeEditor";
 import { useVaultTreeStore } from "../features/vault";
@@ -19,23 +19,9 @@ import { getEditorControllerRegistry } from "../features/editor";
 import { createAppRuntime, type AppRuntime } from "./appRuntime";
 import { registerLegacyView } from "./appViews";
 
-interface RecordedQuery {
-  endpoint: string;
-  args?: Record<string, unknown>;
-}
-
-function fakeTransport(): CoreTransport & { queries: RecordedQuery[] } {
-  const queries: RecordedQuery[] = [];
-  return {
-    queries,
-    query: vi.fn(async (endpoint: string, args?: Record<string, unknown>) => {
-      queries.push({ endpoint, args });
-      return {};
-    }),
-    bulk: vi.fn(async () => new Uint8Array()),
-    host: vi.fn(async () => ({})),
-    listen: vi.fn(async () => () => {}),
-  } as unknown as CoreTransport & { queries: RecordedQuery[] };
+function fakeTransport(): FakeTransport & { queries: FakeTransport["calls"] } {
+  const transport = createFakeTransport();
+  return Object.assign(transport, { queries: transport.calls });
 }
 
 const V3_FIXTURE = {
@@ -89,7 +75,7 @@ afterEach(() => {
 describe("createAppRuntime", () => {
   it("registers the runtime and hydrates a v3 vault through migration", () => {
     const transport = fakeTransport();
-    runtime = createAppRuntime({ vaultPath: "/vault", transport });
+    runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
     expect(getAppRuntime()).toBe(runtime);
 
     const source = runtime.hydrate(V3_FIXTURE);
@@ -119,7 +105,7 @@ describe("createAppRuntime", () => {
 
   it("holds persistence writes until hydration commits", async () => {
     const transport = fakeTransport();
-    runtime = createAppRuntime({ vaultPath: "/vault", transport });
+    runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
 
     runtime.persistence.schedule();
     await expect(runtime.flush()).resolves.toBe("clean");
@@ -144,7 +130,7 @@ describe("createAppRuntime", () => {
 
   it("registers built-in views on app.views with navigation flags", () => {
     const transport = fakeTransport();
-    runtime = createAppRuntime({ vaultPath: "/vault", transport });
+    runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
 
     for (const type of [
       "markdown",
@@ -174,7 +160,7 @@ describe("createAppRuntime", () => {
   it("adapts a leaf to legacy ViewProps through the registered wrapper", () => {
     const seen: Array<Record<string, unknown>> = [];
     const transport = fakeTransport();
-    runtime = createAppRuntime({ vaultPath: "/vault", transport });
+    runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
     registerLegacyView(runtime.app, {
       type: "test-view",
       name: "Test view",
@@ -219,7 +205,7 @@ describe("createAppRuntime", () => {
 
   it("keys editor controllers by leaf id so sibling tabs stay isolated", () => {
     const transport = fakeTransport();
-    runtime = createAppRuntime({ vaultPath: "/vault", transport });
+    runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
     runtime.hydrate(V3_FIXTURE);
 
     const first = {
@@ -253,7 +239,8 @@ describe("createAppRuntime", () => {
     const transport = fakeTransport();
     runtime = createAppRuntime({
       vaultPath: "/vaults/demo",
-      transport,
+      directTransport: transport,
+      listen: transport.listen,
       initialSettings: { theme: "dark", tabSize: "2" },
     });
     expect(runtime.app.workspace).toBe(runtime.workspace);
@@ -266,7 +253,7 @@ describe("createAppRuntime", () => {
 
   it("boots fresh vaults with the registry default docks", () => {
     const transport = fakeTransport();
-    runtime = createAppRuntime({ vaultPath: "/vault", transport });
+    runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
 
     expect(runtime.hydrate(null)).toBe("default");
 
@@ -291,7 +278,7 @@ describe("createAppRuntime", () => {
 
   it("saves live vault-tree folders over the hydrated snapshot slice", async () => {
     const transport = fakeTransport();
-    runtime = createAppRuntime({ vaultPath: "/vault", transport });
+    runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
     useVaultTreeStore.getState().setOpenFolders(["live-folder"]);
     try {
       runtime.hydrate({
@@ -333,7 +320,7 @@ describe("createAppRuntime", () => {
 
   it("applies theme bundle updates from the hub events", () => {
     const transport = fakeTransport();
-    runtime = createAppRuntime({ vaultPath: "/vault", transport });
+    runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
     try {
       runtime.app.events.emit("theme:bundle-updated", {
         compiledCss: ".from-bundle { color: red; }",
@@ -350,7 +337,7 @@ describe("createAppRuntime", () => {
 
   it("flush({ forceHarvest: true }) writes a clean layout, plain flush stays clean", async () => {
     const transport = fakeTransport();
-    runtime = createAppRuntime({ vaultPath: "/vault", transport });
+    runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
     runtime.hydrate(V3_FIXTURE);
 
     await expect(runtime.flush()).resolves.toBe("clean");
@@ -368,7 +355,7 @@ describe("createAppRuntime", () => {
 
   it("syncs plugin leaf extensions through the runtime transport on start", async () => {
     const transport = fakeTransport();
-    runtime = createAppRuntime({ vaultPath: "/vault", transport });
+    runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
 
     await vi.waitFor(() => {
       const syncs = transport.queries.filter(
@@ -383,7 +370,8 @@ describe("createAppRuntime", () => {
     const transport = fakeTransport();
     runtime = createAppRuntime({
       vaultPath: "/vault",
-      transport,
+      directTransport: transport,
+      listen: transport.listen,
       initialSettings: { theme: "auto" },
     });
 
@@ -402,7 +390,7 @@ describe("createAppRuntime", () => {
 
   it("clears vault-scoped stores on vault:reset with no dock mounted", () => {
     const transport = fakeTransport();
-    runtime = createAppRuntime({ vaultPath: "/vault", transport });
+    runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
     try {
       useSearchStore.setState({
         searchQuery: "needle",
@@ -461,7 +449,7 @@ describe("createAppRuntime", () => {
 
   it("prunes recents named by removed or renamed-away paths in a vault batch", () => {
     const transport = fakeTransport();
-    runtime = createAppRuntime({ vaultPath: "/vault", transport });
+    runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
     try {
       useRecentsStore.getState().setRecents(["a.md", "b.md", "c.md"]);
       const change = (kind: string, path: string, oldPath: string | null) => ({
@@ -498,7 +486,7 @@ describe("createAppRuntime", () => {
 
   it("dispose clears the view and picker service singletons", () => {
     const transport = fakeTransport();
-    runtime = createAppRuntime({ vaultPath: "/vault", transport });
+    runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
     expect(getViewServices()).toBe(runtime.viewServices);
     expect(getPickerServices()).not.toBeNull();
 
@@ -511,7 +499,7 @@ describe("createAppRuntime", () => {
 
   it("dispose unregisters views and removes page-exit listeners", () => {
     const transport = fakeTransport();
-    runtime = createAppRuntime({ vaultPath: "/vault", transport });
+    runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
     const app = runtime.app;
     expect(app.views.get("markdown")).toBeDefined();
     const removeSpy = vi.spyOn(window, "removeEventListener");
@@ -527,7 +515,7 @@ describe("createAppRuntime", () => {
 
   it("dispose clears the registered runtime", () => {
     const transport = fakeTransport();
-    runtime = createAppRuntime({ vaultPath: "/vault", transport });
+    runtime = createAppRuntime({ vaultPath: "/vault", directTransport: transport, listen: transport.listen });
     expect(getAppRuntime()).toBe(runtime);
 
     runtime.dispose();

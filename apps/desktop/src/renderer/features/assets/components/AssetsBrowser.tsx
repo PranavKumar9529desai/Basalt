@@ -54,7 +54,7 @@ export function AssetsBrowser({ onOpen, app, leaf }: AssetsBrowserProps) {
     auditReport,
     loading,
     refresh,
-  } = useAssetsData(app, leaf);
+  } = useAssetsData(app, leaf, app?.directTransport);
   const filteredAssets = useMemo(
     () =>
       filterAssets(
