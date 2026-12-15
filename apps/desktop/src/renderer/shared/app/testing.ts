@@ -1,4 +1,4 @@
-import type { DirectTransport } from "./transport";
+import type { DirectTransport } from "@workspace/platform";
 
 export interface FakeTransportCall {
   endpoint: string;

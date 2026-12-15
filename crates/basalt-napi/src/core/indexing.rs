@@ -663,7 +663,12 @@ pub fn start_background_mtime_sync(
                 let vault_guard = vault_arc.read();
                 assets_in_sync(&vault_guard, &disk_files)
             };
-            if stale_paths.is_empty() && !has_deletions && !needs_tantivy_reindex && assets_synced {
+            if stale_paths.is_empty()
+                && !has_deletions
+                && !needs_tantivy_reindex
+                && assets_synced
+                && use_exact
+            {
                 if dirs_changed
                     && !is_cancelled.load(Ordering::Relaxed)
                     && token.is_current()

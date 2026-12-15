@@ -56,7 +56,7 @@ apps/desktop/src/renderer/
 │   ├── vault/
 │   │   ├── hooks/                 # useVaultTree, useVaultSelection, useVaultMutations,
 │   │   │                          #   useVaultController, useVaultContextMenu, useVaultClipboard,
-│   │   │                          #   useIndexingProgress (+ testUtils)
+│   │   │                          #   useIndexingSnapshot (+ testUtils)
 │   │   ├── components/            # FileTree, BacklinksView, IndexingProgressToast,
 │   │   │                          #   VaultSplash
 │   │   ├── lib/                   # copyActions

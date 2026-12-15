@@ -1,4 +1,3 @@
-import { expectSuccess, queries } from "@workspace/platform";
 import type { IDisposable } from "@workspace/utils";
 import type { ViewRegistry } from "../app/ViewRegistry";
 import { getAppRuntime } from "../actions/appRuntimeRef";
@@ -13,10 +12,7 @@ import { getAppRuntime } from "../actions/appRuntimeRef";
  */
 export function startPluginExtensionSync(
   registry: ViewRegistry | undefined = getAppRuntime()?.app.views,
-  sync: (extensions: string[]) => Promise<unknown> = (extensions) =>
-    queries
-      .set_plugin_leaf_extensions({ extensions })
-      .then(expectSuccess),
+  sync: (extensions: string[]) => Promise<unknown>,
 ): IDisposable {
   if (!registry) return { dispose: () => {} };
   let lastSent: string[] | null = null;

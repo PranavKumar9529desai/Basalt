@@ -36,7 +36,7 @@ pub struct CodedError {
 
 impl CodedError {
     /// Map a typed `AppError` variant to its wire code. The conflict
-    /// message drops the legacy prefix because the code now carries it.
+    /// message is the human text; the code carries the classification.
     pub fn of(err: &AppError) -> Self {
         match err {
             AppError::Conflict(inner) => Self {
@@ -60,7 +60,7 @@ impl CodedError {
     /// recover the code without the TS side ever matching on prefixes.
     pub fn of_message(message: &str) -> Self {
         // napi error strings arrive prefixed (`GenericFailure, …`); the
-        // returned message is cleaned of both that and any legacy prefix.
+        // returned message is cleaned of that prefix.
         let message = message.strip_prefix("GenericFailure, ").unwrap_or(message);
         let code = if message.starts_with("Unknown command") {
             ErrorCode::UnknownCommand

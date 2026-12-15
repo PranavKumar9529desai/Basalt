@@ -32,7 +32,6 @@ filesystem operations; Tantivy and Nucleo keys never contain absolute paths.
 | `open_or_create(...)` | Open (or build) the on-disk index                            |
 | `search_content_with_options(q, limit, opts)` | BM25 full-text content search → `SearchContentResult`    |
 | `search_files(q, limit)` | Nucleo fuzzy file-name search → `Vec<FileResult>`           |
-| `update_document(path, content, tags)` | Upsert raw file content (app saves); marks the index dirty (lazy commit) |
 | `update(path, SearchUpdate)` | Typed seam (ADR-0140 §14): `Prepared { body, kind, tags }` stores an already-projected body verbatim (watcher), `Raw { content, tags }` projects raw content once (app saves) |
 | `remove_document(path)` | Remove a doc (lazy commit)                                  |
 | `commit()`          | Commit pending changes (+ fsync)                              |

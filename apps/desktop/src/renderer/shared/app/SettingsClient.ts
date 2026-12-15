@@ -1,5 +1,5 @@
 import type { EventBus } from "./EventBus";
-import type { DirectTransport } from "./transport";
+import type { DirectTransport } from "@workspace/platform";
 import type { SettingsChangedPayload } from "./types";
 
 /**

@@ -10,6 +10,7 @@ const fake = vi.hoisted(() => {
     slices: 0,
     nowMs: 0,
     alpha: 0.1,
+    alwaysZero: false,
     posted: [] as unknown[],
     scope: null as unknown as {
       onmessage: ((e: { data: unknown }) => Promise<void>) | null;
@@ -26,6 +27,7 @@ const fake = vi.hoisted(() => {
     graph_step_budgeted: () => {
       state.slices += 1;
       state.nowMs += 10;
+      if (state.alwaysZero) return 0;
       return state.slices % 2 === 0 ? 1 : 0;
     },
     graph_node_count: () => 2,
@@ -55,6 +57,7 @@ describe("graphWorker budgeted tick loop", () => {
     vi.resetModules();
     vi.useFakeTimers();
     fake.state.slices = 0;
+    fake.state.alwaysZero = false;
     fake.state.nowMs = 0;
     fake.state.posted.length = 0;
     fake.state.scope.onmessage = null;
@@ -96,5 +99,26 @@ describe("graphWorker budgeted tick loop", () => {
     };
     expect(frame.nodeCount).toBe(2);
     expect(frame.positions).toHaveLength(4);
+  });
+
+  it("always-zero delegate: one slice per tick, never posts a frame", async () => {
+    fake.state.alwaysZero = true;
+    await dispatch({
+      action: "build",
+      nodeCount: 2,
+      edges: new Uint32Array([0, 1]),
+    });
+    // The 8 ms tick budget breaks after the first 10 ms slice — without
+    // the break this build dispatch alone would spin forever.
+    expect(fake.state.slices).toBe(1);
+    expect(fake.state.posted).toHaveLength(0);
+
+    await vi.runOnlyPendingTimersAsync();
+    expect(fake.state.slices).toBe(2);
+    expect(fake.state.posted).toHaveLength(0);
+
+    await vi.runOnlyPendingTimersAsync();
+    expect(fake.state.slices).toBe(3);
+    expect(fake.state.posted).toHaveLength(0);
   });
 });

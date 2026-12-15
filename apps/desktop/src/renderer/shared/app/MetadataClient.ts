@@ -12,16 +12,6 @@ import type {
 import type { NoteOutline } from "./types";
 import { expectDirectValue } from "./VaultClient";
 
-export type {
-  AssetInfo,
-  BacklinkContext,
-  MetadataBundleResult,
-  OutgoingLink,
-  OutgoingUnlinkedMatch,
-  TagCount,
-  TagHygiene,
-  TagRecord,
-} from "@workspace/platform";
 
 /** Link-spelling → per-source counts, as generated for unresolved links. */
 export type UnresolvedLinks = { [key: string]: { [key: string]: number } | undefined };

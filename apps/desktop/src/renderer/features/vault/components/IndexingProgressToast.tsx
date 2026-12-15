@@ -19,13 +19,14 @@ export function IndexingProgressToast({
   const [hidden, setHidden] = useState(false);
   const [completeVisible, setCompleteVisible] = useState(false);
 
+  const progressMissing = snapshot.progress === null;
   useEffect(() => {
     setHidden(false);
-    if (snapshot.settleEpoch <= 0) return;
+    if (snapshot.settleEpoch <= 0 || progressMissing) return;
     setCompleteVisible(true);
     const timer = setTimeout(() => setCompleteVisible(false), COMPLETE_LINGER_MS);
     return () => clearTimeout(timer);
-  }, [snapshot.settleEpoch]);
+  }, [snapshot.settleEpoch, progressMissing]);
 
   useEffect(() => {
     if (snapshot.isIndexing) setHidden(false);
