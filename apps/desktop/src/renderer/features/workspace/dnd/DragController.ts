@@ -19,6 +19,14 @@ export interface DragControllerOptions {
 
 export const DEFAULT_DRAG_THRESHOLD = 5;
 
+/** Structural/class/style mutations under the workspace container. */
+const LAYOUT_MUTATION_OPTIONS: MutationObserverInit = {
+  subtree: true,
+  childList: true,
+  attributes: true,
+  attributeFilter: ["class", "style"],
+};
+
 interface PendingDrag {
   leaf: WorkspaceLeaf;
   pointerId: number;
@@ -41,8 +49,9 @@ interface ActiveDrag {
  *
  * Pointer moves are rAF-coalesced (latest coords win, one hit test per
  * frame) and hit testing runs over rects captured once at activation,
- * recaptured lazily after a scroll/resize invalidates them — moves run on
- * cached rects, with no layout reads or DOM queries.
+ * recaptured lazily after a scroll/resize or a mid-drag workspace layout
+ * change invalidates them — moves run on cached rects, with no layout
+ * reads or DOM queries.
  */
 export class DragController {
   readonly overlay: DropOverlay;
@@ -56,6 +65,9 @@ export class DragController {
   private target: DropTarget | null = null;
   private snapshot: HitTestSnapshot | null = null;
   private snapshotStale = false;
+  private layoutObserver: MutationObserver | null = null;
+  private resizeObserver: ResizeObserver | null = null;
+  private observedLayoutEls = new Set<Element>();
   private frame = 0;
   private framePending = false;
   private latestMove: { x: number; y: number } | null = null;
@@ -220,8 +232,62 @@ export class DragController {
     if (!this.snapshot || this.snapshotStale) {
       this.snapshot = captureHitTestSnapshot(this.workspace);
       this.snapshotStale = false;
+      this.observeLayoutForSnapshot();
     }
     return this.snapshot;
+  }
+
+  private invalidateSnapshot(): void {
+    this.snapshotStale = true;
+  }
+
+  /**
+   * Watch for mid-drag workspace layout/geometry changes and mark the
+   * snapshot stale (recapture stays lazy, on the next processed move).
+   * `workspace.subscribe` is the public seam and fires synchronously on
+   * version bumps (dock expand/collapse, mounted-set changes), but it
+   * misses geometry-only mutations — toggle-stacked, sash commits,
+   * dimension resets — so a MutationObserver over the workspace subtree
+   * covers the structural/class/style writes that drive those changes,
+   * and a ResizeObserver over the captured chrome covers geometry that
+   * keeps moving after the write (the sidedock flex-basis transition).
+   * Both observers are owned by the gesture store and disposed with it.
+   * Elements are only ever added to the ResizeObserver (re-observing an
+   * element would re-fire its initial-size callback and loop recaptures).
+   */
+  private observeLayoutForSnapshot(): void {
+    const containerEl = this.workspace.containerEl;
+    if (typeof MutationObserver === "function" && !this.layoutObserver) {
+      this.layoutObserver = new MutationObserver(() => this.invalidateSnapshot());
+      this.layoutObserver.observe(containerEl, LAYOUT_MUTATION_OPTIONS);
+      this.gestureStore?.add(() => {
+        this.layoutObserver?.disconnect();
+        this.layoutObserver = null;
+      });
+    }
+    if (typeof ResizeObserver === "function") {
+      if (!this.resizeObserver) {
+        this.resizeObserver = new ResizeObserver(() => this.invalidateSnapshot());
+        this.gestureStore?.add(() => {
+          this.resizeObserver?.disconnect();
+          this.resizeObserver = null;
+          this.observedLayoutEls.clear();
+        });
+      }
+      const elements: Element[] = [
+        containerEl,
+        this.workspace.leftSplit.containerEl,
+        this.workspace.rightSplit.containerEl,
+      ];
+      for (const pane of this.snapshot?.panes ?? []) {
+        elements.push(pane.tabs.containerEl, pane.tabs.headerEl, pane.tabs.bodyEl);
+      }
+      for (const el of elements) {
+        if (this.observedLayoutEls.has(el)) continue;
+        this.observedLayoutEls.add(el);
+        this.resizeObserver.observe(el);
+      }
+    }
   }
 
   private activate(pending: PendingDrag): void {
@@ -239,6 +305,12 @@ export class DragController {
     this.gestureStore?.addEventListener(window, "scroll", invalidate, {
       capture: true,
     });
+    // Mid-drag layout changes (dock toggle via CmdOrCtrl+B / Ctrl+Alt+R,
+    // pane split/close, plugin layout commands) move rects without a
+    // resize/scroll; subscribe + observers mark the snapshot stale and
+    // the next move recaptures instead of resolving detached panes.
+    this.gestureStore?.add(this.workspace.subscribe(invalidate));
+    this.observeLayoutForSnapshot();
     try {
       pending.sourceEl.setPointerCapture?.(pending.pointerId);
     } catch {
@@ -268,7 +340,21 @@ export class DragController {
       sourceLeaf: this.dragging.leaf,
       snapshot: this.currentSnapshot(),
     });
-    this.overlay.setTarget(this.target);
+    // Overlay writes (split fake-target opacity on the target pane) land
+    // inside the observed workspace subtree; pause the observer across
+    // the synchronous write so those writes stay out of the invalidation
+    // path. Records already queued from a real layout change are kept.
+    const queued = this.layoutObserver?.takeRecords() ?? [];
+    this.layoutObserver?.disconnect();
+    try {
+      this.overlay.setTarget(this.target);
+    } finally {
+      this.layoutObserver?.observe(
+        this.workspace.containerEl,
+        LAYOUT_MUTATION_OPTIONS,
+      );
+    }
+    if (queued.length > 0) this.invalidateSnapshot();
   }
 
   private cancelFrame(): void {

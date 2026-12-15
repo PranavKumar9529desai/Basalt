@@ -194,7 +194,10 @@
 /* Sash drags write geometry every frame (ADR-0140 decision 57): suspend
    the sidedock size transition and the sash-line transition while a sash
    is held, so panes track the pointer instead of lagging behind it. The
-   capture-holding handle keeps `:active` for the whole drag. */
+   sidedock's own sash drag takes no pointer capture
+   (`WorkspaceSidedock.beginOuterDrag` tracks window pointermove/up), so
+   its `:active` suspension lasts only while the pointer stays over the
+   handle; the drag itself continues regardless. */
 .workspace-split.mod-sidedock:has(> .workspace-leaf-resize-handle:active) {
   transition: none;
 }

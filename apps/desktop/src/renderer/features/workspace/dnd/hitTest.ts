@@ -142,7 +142,7 @@ export interface DockHitRects {
 /**
  * Every rect a drag needs, read exactly once. `hitTest` with a snapshot
  * performs no layout reads and no DOM queries per move; callers recapture
- * on scroll/resize invalidation.
+ * on scroll/resize/layout-change invalidation.
  */
 export interface HitTestSnapshot {
   panes: readonly PaneHitRects[];

@@ -164,7 +164,7 @@ afterEach(() => {
   current.persistence.dispose();
   current.host.remove();
   current.portalHostEl.remove();
-  document.querySelectorAll(".workspace-drag-shield, .workspace-drop-overlay, .workspace-fake-target-container, .workspace-fake-target-overlay").forEach((el) => el.remove());
+  document.querySelectorAll(".workspace-drag-shield, .workspace-drop-overlay, .workspace-fake-target-overlay").forEach((el) => el.remove());
 });
 
 function leaf(id: string): WorkspaceLeaf {
@@ -661,5 +661,118 @@ describe("DragController pointer behaviour", () => {
 
     upAt(500, 400);
     expect(document.querySelector(".workspace-fake-target-overlay")).toBeNull();
+  });
+
+  it("recaptures the snapshot after a mid-drag dock collapse", async () => {
+    const { workspace } = await makeHarness();
+    const paneB = tabsById("pane-main-b");
+
+    beginDrag("leaf-a", 350, 18);
+    moveTo(900, 400);
+    expect(overlayEl()?.dataset.dropKind).toBe("tab");
+
+    // CmdOrCtrl+B mid-drag: the dock collapses and the main row reflows.
+    act(() => {
+      workspace.leftSplit.collapse();
+    });
+    stubRect(paneB.containerEl, { x: 2000, y: 0, width: 450, height: 800 });
+    stubRect(paneB.headerEl, { x: 2000, y: 0, width: 450, height: 36 });
+    stubRect(paneB.bodyEl, { x: 2000, y: 36, width: 450, height: 764 });
+
+    // The old pane-b spot must no longer resolve against stale rects.
+    moveTo(900, 400);
+    expect(overlayEl()).toBeNull();
+    // The new pane-b spot resolves against recaptured geometry.
+    moveTo(2200, 400);
+    expect(overlayEl()?.dataset.dropKind).toBe("tab");
+    upAt(2200, 400);
+    expect(tabsById("pane-main-b").leaves.map((item) => item.id)).toEqual(["leaf-c", "leaf-a"]);
+  });
+
+  it("does not target a pane closed mid-drag", async () => {
+    const { workspace } = await makeHarness();
+
+    beginDrag("leaf-a", 350, 18);
+    moveTo(900, 400);
+    expect(overlayEl()).not.toBeNull();
+
+    act(() => {
+      workspace.closeLeaf(leaf("leaf-c"));
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    moveTo(900, 400);
+    expect(overlayEl()).toBeNull();
+    upAt(900, 400);
+    expect(leaf("leaf-a").parent?.id).toBe("pane-main-a");
+  });
+
+  it("recaptures after a mid-drag toggle-stacked with no version bump", async () => {
+    const { workspace } = await makeHarness();
+    const paneB = tabsById("pane-main-b");
+
+    beginDrag("leaf-a", 350, 18);
+    moveTo(900, 400);
+    // Unstacked pill rides the header track (header y=0, pill at +6).
+    expect(overlayEl()?.style.top).toBe("6px");
+
+    const versionBefore = workspace.getChangeVersion();
+    stubRect(leaf("leaf-c").tabHeaderEl, { x: 754, y: 40, width: 120, height: 28 });
+    act(() => {
+      paneB.setStacked(true);
+    });
+    // Geometry-only change: no bumpVersion, so `subscribe` stays silent;
+    // the mutation observer over the workspace subtree must invalidate.
+    expect(workspace.getChangeVersion()).toBe(versionBefore);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    moveTo(900, 400);
+    // Stacked pill rides the body track (body y=36, pill at +6).
+    expect(overlayEl()?.style.top).toBe("42px");
+    upAt(900, 400);
+    expect(tabsById("pane-main-b").leaves.map((item) => item.id)).toContain("leaf-a");
+  });
+
+  it("recaptures after a mid-drag scroll", async () => {
+    await makeHarness();
+    const paneB = tabsById("pane-main-b");
+
+    beginDrag("leaf-a", 350, 18);
+    moveTo(900, 400);
+    expect(overlayEl()).not.toBeNull();
+
+    stubRect(paneB.containerEl, { x: 2000, y: 0, width: 450, height: 800 });
+    stubRect(paneB.headerEl, { x: 2000, y: 0, width: 450, height: 36 });
+    stubRect(paneB.bodyEl, { x: 2000, y: 36, width: 450, height: 764 });
+    act(() => {
+      window.dispatchEvent(new Event("scroll"));
+    });
+
+    moveTo(900, 400);
+    expect(overlayEl()).toBeNull();
+    upAt(900, 400);
+    expect(leaf("leaf-a").parent?.id).toBe("pane-main-a");
+  });
+
+  it("commits pointerup coords while a move frame is still pending", async () => {
+    await makeHarness();
+    const queue: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+      queue.push(callback);
+      return queue.length;
+    });
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+
+    beginDrag("leaf-a", 350, 18);
+    moveTo(140, 24);
+    expect(queue).toHaveLength(1);
+    expect(overlayEl()).toBeNull();
+
+    upAt(900, 400);
+    expect(tabsById("pane-main-b").leaves.map((item) => item.id)).toContain("leaf-a");
+
+    // Flushing the cancelled frame afterwards is a no-op.
+    act(() => queue[0]!(0));
+    expect(overlayEl()).toBeNull();
   });
 });
