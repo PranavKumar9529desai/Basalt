@@ -39,7 +39,7 @@ export function useBacklinkMentions({
       revision,
       app: app ?? null,
       fetchMentions: (resolvedApp, path) =>
-        resolvedApp.metadata.getUnlinkedMentions<BacklinkEntry[]>(path),
+        resolvedApp.metadata.getUnlinkedMentions(path),
       onError: (error) => {
         console.error("[BacklinksView] get_unlinked_mentions failed:", error);
       },

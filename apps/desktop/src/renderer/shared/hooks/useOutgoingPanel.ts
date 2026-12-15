@@ -49,7 +49,7 @@ export function useOutgoingPanel(
     app,
     emptyRows: NO_LINKS,
     query: (resolvedApp, path) =>
-      resolvedApp.metadata.getOutgoingLinks<OutgoingLinkEntry[]>(path),
+      resolvedApp.metadata.getOutgoingLinks(path),
   });
   const targetPath = core.targetPath;
 
@@ -61,9 +61,7 @@ export function useOutgoingPanel(
       revision: core.revision,
       app: core.app,
       fetchMentions: (resolvedApp, path) =>
-        resolvedApp.metadata.getOutgoingUnlinkedMentions<
-          OutgoingUnlinkedMatch[]
-        >(path),
+        resolvedApp.metadata.getOutgoingUnlinkedMentions(path),
       onError: (error) => {
         console.error(
           "[OutgoingLinksView] get_outgoing_unlinked_mentions failed:",

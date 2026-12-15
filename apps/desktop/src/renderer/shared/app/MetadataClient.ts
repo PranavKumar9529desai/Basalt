@@ -1,111 +1,27 @@
-import type { DirectTransport } from "@workspace/platform";
+import type {
+  AssetInfo,
+  BacklinkContext,
+  DirectTransport,
+  MetadataBundleResult,
+  OutgoingLink,
+  OutgoingUnlinkedMatch,
+  TagCount,
+  TagHygiene,
+  TagRecord,
+} from "@workspace/platform";
 import type { NoteOutline } from "./types";
 import { expectDirectValue } from "./VaultClient";
 
-/** One line in a backlinking note containing a resolving link. */
-export interface BacklinkMention {
-  line: number;
-  startColumn: number;
-  endColumn: number;
-  excerpt: string;
-  /** Exact unlinked text for mention rows; null for link rows. */
-  matchText: string | null;
-}
-
-/** A backlinking note plus the concrete mentions of the active note. */
-export interface BacklinkContext {
-  path: string;
-  name: string;
-  mentions: BacklinkMention[];
-}
-
-/** Anchor kind of an outgoing link, mirroring the generated union. */
-export type OutgoingSubpathKind = "none" | "heading" | "block" | "missing";
-
-/** One row of the outgoing-links panel: a unique (target, subpath) link. */
-export interface OutgoingLink {
-  rawTarget: string;
-  subpath: string;
-  resolvedPath: string | null;
-  subpathKind: OutgoingSubpathKind;
-  display: string;
-  subtext: string | null;
-  targetLine: number | null;
-}
-
-/** One plain-text occurrence naming another note (unlinked mention). */
-export interface OutgoingUnlinkedMatch {
-  line: number;
-  startColumn: number;
-  endColumn: number;
-  excerpt: string;
-  matchText: string;
-  files: string[];
-}
-
-/** Tag frequency: exact-note count and recursive (with-descendants) count. */
-export interface TagCount {
-  tag: string;
-  count: number;
-  recursive: number;
-}
-
-/** Stored record for one tag: colour, display name, pin state. */
-export interface TagRecord {
-  key: string;
-  color: string | null;
-  display: string | null;
-  description: string | null;
-  pinned: boolean;
-}
-
-/** Taxonomy churn counts for the Tags footer. */
-export interface TagHygiene {
-  tags: number;
-  singletons: number;
-  /** Notes carrying no tag, counted without transferring the path list. */
-  untagged: number;
-}
-
-/** Non-markdown file classification by extension. */
-export type AssetFileType = "image" | "video" | "audio" | "document" | "other";
-
-/** Metadata for a single non-markdown file in the vault. */
-export interface AssetInfo {
-  path: string;
-  file_name: string;
-  file_type: AssetFileType;
-  mime_type: string;
-  size_bytes: number;
-  content_hash: string;
-  width: number | null;
-  height: number | null;
-  embeds_by: string[];
-  linked_by: string[];
-}
-
-/** One ATX/setext heading in a note, with its 1-based line. */
-export interface NoteHeading {
-  text: string;
-  level: number;
-  line: number;
-}
-
-/**
- * One rev-keyed metadata read for a note, mirroring the generated
- * `MetadataBundleResult`: outline, rich headings, decoded frontmatter
- * (a JSON value, or null) and backlinks in a single pull.
- */
-export interface MetadataBundle {
-  path: string;
-  rev: string;
-  generation: number;
-  revision: number;
-  outline: NoteOutline;
-  headings: NoteHeading[];
-  frontmatter: unknown;
-  backlinks: BacklinkContext[];
-}
+export type {
+  AssetInfo,
+  BacklinkContext,
+  MetadataBundleResult,
+  OutgoingLink,
+  OutgoingUnlinkedMatch,
+  TagCount,
+  TagHygiene,
+  TagRecord,
+} from "@workspace/platform";
 
 /** Link-spelling → per-source counts, as generated for unresolved links. */
 export type UnresolvedLinks = { [key: string]: { [key: string]: number } | undefined };
@@ -144,36 +60,36 @@ export class MetadataClient {
   }
 
   /** The rev-keyed bundle for one note: outline, headings, frontmatter, backlinks. */
-  getBundle(path: string): Promise<MetadataBundle> {
+  getBundle(path: string): Promise<MetadataBundleResult> {
     return this.flight(`get_metadata_bundle:${path}`, () =>
-      this.call<MetadataBundle>("get_metadata_bundle", { path }),
+      this.call<MetadataBundleResult>("get_metadata_bundle", { path }),
     );
   }
 
-  async getBacklinks<T = BacklinkContext[]>(path: string): Promise<T> {
-    return (await this.getBundle(path)).backlinks as T;
+  async getBacklinks(path: string): Promise<BacklinkContext[]> {
+    return (await this.getBundle(path)).backlinks;
   }
 
-  getOutgoingLinks<T = OutgoingLink[]>(path: string): Promise<T> {
+  getOutgoingLinks(path: string): Promise<OutgoingLink[]> {
     return this.flight(`get_outgoing_links:${path}`, () =>
       this.call<OutgoingLink[]>("get_outgoing_links", { path }),
-    ) as Promise<T>;
+    );
   }
 
-  getUnlinkedMentions<T = BacklinkContext[]>(path: string): Promise<T> {
+  getUnlinkedMentions(path: string): Promise<BacklinkContext[]> {
     return this.flight(`get_unlinked_mentions:${path}`, () =>
       this.call<BacklinkContext[]>("get_unlinked_mentions", { path }),
-    ) as Promise<T>;
+    );
   }
 
-  getOutgoingUnlinkedMentions<T = OutgoingUnlinkedMatch[]>(
+  getOutgoingUnlinkedMentions(
     path: string,
-  ): Promise<T> {
+  ): Promise<OutgoingUnlinkedMatch[]> {
     return this.flight(`get_outgoing_unlinked_mentions:${path}`, () =>
       this.call<OutgoingUnlinkedMatch[]>("get_outgoing_unlinked_mentions", {
         path,
       }),
-    ) as Promise<T>;
+    );
   }
 
   getUnresolvedLinks(): Promise<UnresolvedLinks> {
@@ -182,16 +98,16 @@ export class MetadataClient {
     );
   }
 
-  getTagCounts<T = TagCount[]>(): Promise<T> {
+  getTagCounts(): Promise<TagCount[]> {
     return this.flight("get_tag_counts", () =>
       this.call<TagCount[]>("get_tag_counts"),
-    ) as Promise<T>;
+    );
   }
 
-  getTagRecords<T = TagRecord[]>(): Promise<T> {
+  getTagRecords(): Promise<TagRecord[]> {
     return this.flight("get_tag_records", () =>
       this.call<TagRecord[]>("get_tag_records"),
-    ) as Promise<T>;
+    );
   }
 
   getTagNotes(
@@ -206,10 +122,10 @@ export class MetadataClient {
     );
   }
 
-  getTagHygiene<T = TagHygiene>(): Promise<T> {
+  getTagHygiene(): Promise<TagHygiene> {
     return this.flight("get_tag_hygiene", () =>
       this.call<TagHygiene>("get_tag_hygiene"),
-    ) as Promise<T>;
+    );
   }
 
   getAssets(): Promise<AssetInfo[]> {

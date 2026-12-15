@@ -42,7 +42,7 @@ export function useBacklinkPanel(
     app,
     emptyRows: NO_BACKLINKS,
     query: (resolvedApp, path) =>
-      resolvedApp.metadata.getBacklinks<BacklinkEntry[]>(path),
+      resolvedApp.metadata.getBacklinks(path),
   });
 
   // The backlinks unlinked accordion collapses on note switch (the outgoing

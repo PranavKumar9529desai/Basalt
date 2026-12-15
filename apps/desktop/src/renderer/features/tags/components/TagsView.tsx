@@ -124,11 +124,7 @@ export const TagsView: FC<TagsViewProps> = ({ app, leaf }) => {
     if (!visible) return;
     let cancelled = false;
     const hygienePull = app
-      ? app.metadata.getTagHygiene<{
-          tags: number;
-          singletons: number;
-          untagged?: number;
-        }>()
+      ? app.metadata.getTagHygiene()
       : queries.get_tag_hygiene().then(expectSuccess);
     void hygienePull
       .then((value) => {

@@ -47,6 +47,15 @@ export type { WorkspaceSnapshot } from "./generated/types/WorkspaceSnapshot";
 export type { BootResult } from "./generated/types/BootResult";
 export type { CalendarEvent } from "./generated/types/CalendarEvent";
 export type { CalendarModel } from "./generated/types/CalendarModel";
+export type { BacklinkContext } from "./generated/types/BacklinkContext";
+export type { BacklinkMention } from "./generated/types/BacklinkMention";
+export type { OutgoingLink } from "./generated/types/OutgoingLink";
+export type { OutgoingUnlinkedMatch } from "./generated/types/OutgoingUnlinkedMatch";
+export type { TagCount } from "./generated/types/TagCount";
+export type { TagRecord } from "./generated/types/TagRecord";
+export type { TagHygiene } from "./generated/types/TagHygiene";
+export type { AssetInfo } from "./generated/types/AssetInfo";
+export type { MetadataBundleResult } from "./generated/types/MetadataBundleResult";
 
 const bridge = getPlatformBridge();
 

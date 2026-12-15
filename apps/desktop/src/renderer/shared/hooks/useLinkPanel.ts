@@ -5,6 +5,11 @@
  * feeds the rows and which shape the mention rows carry, so both live here
  * behind one parameterized core instead of two drifting copies.
  */
+import type {
+  BacklinkContext,
+  OutgoingLink,
+  OutgoingUnlinkedMatch,
+} from "@workspace/platform";
 import {
   useDeferredValue,
   useEffect,
@@ -34,10 +39,10 @@ export interface PanelLeafLike {
 /** Structural slice of the `App` hub the link panels pull from. */
 export interface PanelAppLike {
   metadata: {
-    getBacklinks<T = unknown>(path: string): Promise<T>;
-    getUnlinkedMentions<T = unknown>(path: string): Promise<T>;
-    getOutgoingLinks<T = unknown>(path: string): Promise<T>;
-    getOutgoingUnlinkedMentions<T = unknown>(path: string): Promise<T>;
+    getBacklinks(path: string): Promise<BacklinkContext[]>;
+    getUnlinkedMentions(path: string): Promise<BacklinkContext[]>;
+    getOutgoingLinks(path: string): Promise<OutgoingLink[]>;
+    getOutgoingUnlinkedMentions(path: string): Promise<OutgoingUnlinkedMatch[]>;
   };
   events: VaultQueryEventsLike;
 }
