@@ -3,10 +3,13 @@ import type { CoreTransport } from "./transport";
 import type { SettingsChangedPayload } from "./types";
 
 /**
- * Owner of merged frontend settings, seeded from the boot payload at
- * construction. `set()` lands the value locally and emits
- * `settings:changed` before the `set_setting` round trip; a rejected
- * round trip restores the prior value, emits the rollback, and rethrows.
+ * Single owner of frontend settings values, seeded once from the boot
+ * payload at construction (ADR-0140 decision 46). `set()` lands the value
+ * locally and emits `settings:changed` before the `set_setting` round
+ * trip; a rejected round trip restores the prior value, emits the
+ * rollback, and rethrows. Bulk updates from already-persisted sources
+ * (boot, settings import) go through `applyAll`, which emits per changed
+ * key — there is no silent write path, so projections cannot diverge.
  */
 export class SettingsClient {
   private values: Record<string, unknown>;
@@ -37,9 +40,18 @@ export class SettingsClient {
     return this.events.on("settings:changed", listener);
   }
 
-  /** Replace local values in place (boot/import seed; no persist, no emit). */
-  replaceAll(values: Record<string, unknown>): void {
-    this.values = { ...values };
+  /**
+   * Merge externally produced values into the owner map (boot/import;
+   * already persisted by the caller, so no round trip). Emits
+   * `settings:changed` for every key whose value actually changes, so a
+   * bound projection follows the owner; no silent path remains.
+   */
+  applyAll(values: Record<string, unknown>): void {
+    for (const [key, value] of Object.entries(values)) {
+      if (Object.is(this.values[key], value)) continue;
+      this.values[key] = value;
+      this.events.emit("settings:changed", { key, value });
+    }
   }
 
   async set(key: string, value: unknown): Promise<void> {

@@ -2,7 +2,6 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
-  useReducer,
   useRef,
   useState,
 } from "react";
@@ -20,7 +19,11 @@ import {
 } from "../shared/actions/workspaceActions";
 import { usePreviewDeps } from "../shared/hooks/usePreviewDeps";
 import { getActiveNote } from "../shared/hooks/useActiveNote";
-import { markInitialMountComplete } from "../shared/actions/appRuntimeRef";
+import {
+  clearAppRuntime,
+  markInitialMountComplete,
+  setAppRuntime,
+} from "../shared/actions/appRuntimeRef";
 import { createAppRuntime, type AppRuntime } from "./appRuntime";
 import { Overlays } from "./Overlays";
 import { StatusBar } from "./StatusBar";
@@ -57,80 +60,22 @@ function LeftDockVaultProfile({ workspace }: { workspace: Workspace }) {
 }
 
 /**
- * Live shell host for the imperative workspace (ADR-0139 §2.2): builds the
- * headless `App` + `Workspace` runtime once per vault, hydrates the
- * persisted snapshot before first paint (v3 vaults migrate in
- * `hydrateWorkspaceSnapshot`), mounts the imperative tree into
- * `[data-basalt-workspace-frame]`, and renders every leaf through the one
- * React tree in `LeafPortalHost` — moves reparent DOM only.
- *
- * The runtime is created during render (leaf views need it on first paint)
- * and disposed from an effect cleanup. StrictMode's simulated unmount
- * disposes it and clears the ref; the remount setup recreates it and forces
- * a rerender, so dev double-mount neither leaks the first runtime nor
- * leaves a disposed one attached. Editor-context sync runs once inside
- * `createAppRuntime` — this host does not subscribe a second time.
+ * Runtime whose disposal was deferred past a possible StrictMode simulated
+ * remount (see the creation effect below). A following host (vault switch)
+ * disposes it synchronously before creating its own runtime, preserving
+ * the hand-over order of the singleton installs inside `createAppRuntime`.
  */
-export function WorkspaceHost({
+let pendingDisposeRuntime: AppRuntime | null = null;
+
+/** Leaf/overlay tree that needs the live runtime; mounted only once it exists. */
+function WorkspaceHostInner({
+  runtime,
   vaultPath,
-  bootWorkspace,
-  initialSettings,
-}: WorkspaceHostProps) {
-  const router = useRouter();
-  const [, forceRemount] = useReducer((n: number) => n + 1, 0);
-  const runtimeRef = useRef<AppRuntime | null>(null);
-  if (runtimeRef.current === null) {
-    const runtime = createAppRuntime({
-      vaultPath,
-      initialSettings,
-      invalidateRoute: () => router.invalidate(),
-    });
-    if (bootWorkspace !== undefined) runtime.hydrate(bootWorkspace);
-    runtimeRef.current = runtime;
-  }
-  const runtime = runtimeRef.current;
-
-  useGestures();
+}: {
+  runtime: AppRuntime;
+  vaultPath: string;
+}) {
   const previewDeps = usePreviewDeps(runtime.viewServices);
-  const hostRef = useRef<HTMLDivElement | null>(null);
-
-  // Runtime lifecycle: dispose on unmount, recreate on StrictMode remount.
-  useLayoutEffect(() => {
-    if (runtimeRef.current === null) {
-      const created = createAppRuntime({
-        vaultPath,
-        initialSettings,
-        invalidateRoute: () => router.invalidate(),
-      });
-      if (bootWorkspace !== undefined) created.hydrate(bootWorkspace);
-      runtimeRef.current = created;
-      forceRemount();
-    }
-    const active = runtimeRef.current;
-    return () => {
-      active.dispose();
-      if (runtimeRef.current === active) runtimeRef.current = null;
-    };
-    // Mount-only by design: vault switches remount this host via `key`, and
-    // the StrictMode remount path reads the ref rather than this closure.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- mount-only lifecycle; see above
-  }, []);
-
-  useLayoutEffect(() => {
-    ttiMark("shell_committed");
-    markInitialMountComplete();
-  }, []);
-
-  // Layout effect: attach before passive effects create views, so leaf
-  // content (CodeMirror measurement) mounts into a connected tree.
-  useLayoutEffect(() => {
-    const host = hostRef.current;
-    if (!host) return;
-    runtime.workspace.attachTo(host);
-    return () => {
-      runtime.workspace.containerEl.remove();
-    };
-  }, [runtime]);
 
   // Stable per runtime: a fresh callback per host render breaks the
   // memoized `LeafHeader` entries in `LeafPortalHost`.
@@ -153,7 +98,130 @@ export function WorkspaceHost({
     [runtime],
   );
 
+  return (
+    <>
+      <LeftDockVaultProfile workspace={runtime.workspace} />
+      <TagColorStyles app={runtime.app} />
+      <LeafPortalHost
+        workspace={runtime.workspace}
+        app={runtime.app}
+        renderLeafHeader={renderLeafHeader}
+      />
+      <Overlays
+        onSearchOpen={openNote}
+        onCreateNote={createNoteFromQuery}
+        previewDeps={previewDeps}
+        taskModal={{
+          getActivePath: () => getActiveNote()?.path ?? null,
+        }}
+        vaultPath={vaultPath}
+        app={runtime.app}
+      />
+      <StatusBar app={runtime.app} />
+    </>
+  );
+}
+
+/**
+ * Live shell host for the imperative workspace (ADR-0139 §2.2): builds the
+ * headless `App` + `Workspace` runtime once per vault, hydrates the
+ * persisted snapshot before first paint (v3 vaults migrate in
+ * `hydrateWorkspaceSnapshot`), mounts the imperative tree into
+ * `[data-basalt-workspace-frame]`, and renders every leaf through the one
+ * React tree in `LeafPortalHost` — moves reparent DOM only.
+ *
+ * The runtime is created in a layout effect declared before the attach
+ * effect, outside render, so creation has one site and lands
+ * connected, before paint. Boot stage state is pulled synchronously at
+ * creation from the loader's already-awaited boot result (this host only
+ * mounts for a loaded vault): `vault.bootReady` is true the moment the
+ * hub exists, with no reliance on the once-only `vault:stage` event
+ * reaching this late subscriber. Disposal defers to a microtask that a
+ * StrictMode remount cancels (token bump), so dev double-mount reuses the
+ * single runtime instead of initializing twice; a real unmount still
+ * deregisters synchronously and disposes in that microtask. Editor-context
+ * sync runs once inside `createAppRuntime` — this host does not subscribe
+ * a second time.
+ */
+export function WorkspaceHost({
+  vaultPath,
+  bootWorkspace,
+  initialSettings,
+}: WorkspaceHostProps) {
+  const router = useRouter();
+  const runtimeRef = useRef<AppRuntime | null>(null);
+  const disposeTokenRef = useRef(0);
+  const [runtime, setRuntime] = useState<AppRuntime | null>(null);
+  const hostRef = useRef<HTMLDivElement | null>(null);
+
+  useGestures();
+
+  // Runtime lifecycle (mount-only): create once in a layout effect, before
+  // the attach effect below runs. Vault switches remount this host via
+  // `key`, so props are read from the mount closure.
+  useLayoutEffect(() => {
+    // A setup (including a StrictMode remount) cancels any pending dispose.
+    disposeTokenRef.current += 1;
+    if (runtimeRef.current === null) {
+      if (pendingDisposeRuntime !== null) {
+        const stale = pendingDisposeRuntime;
+        pendingDisposeRuntime = null;
+        stale.dispose();
+      }
+      const created = createAppRuntime({
+        vaultPath,
+        initialSettings,
+        invalidateRoute: () => router.invalidate(),
+      });
+      if (bootWorkspace !== undefined) created.hydrate(bootWorkspace);
+      // Boot stage pulled synchronously (ADR-0140 decision 47): the loader
+      // awaited the Rust `boot` query, which only resolves at Ready, and
+      // this host mounts only for a loaded vault — so readiness is known
+      // now, not whenever (if ever) `vault:stage` reaches this subscriber.
+      created.app.vault.setSessionInfo({ vaultPath, bootReady: true });
+      runtimeRef.current = created;
+    } else {
+      if (pendingDisposeRuntime === runtimeRef.current) {
+        pendingDisposeRuntime = null;
+      }
+      setAppRuntime(runtimeRef.current);
+    }
+    setRuntime(runtimeRef.current);
+
+    const active = runtimeRef.current;
+    const token = disposeTokenRef.current;
+    return () => {
+      clearAppRuntime(active);
+      pendingDisposeRuntime = active;
+      queueMicrotask(() => {
+        if (disposeTokenRef.current !== token) return;
+        if (pendingDisposeRuntime === active) pendingDisposeRuntime = null;
+        if (runtimeRef.current === active) runtimeRef.current = null;
+        active.dispose();
+      });
+    };
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- mount-only lifecycle; see above
+  }, []);
+
+  useLayoutEffect(() => {
+    ttiMark("shell_committed");
+    markInitialMountComplete();
+  }, []);
+
+  // Layout effect: attach before passive effects create views, so leaf
+  // content (CodeMirror measurement) mounts into a connected tree.
+  useLayoutEffect(() => {
+    if (!runtime) return;
+    const host = hostRef.current;
+    if (!host) return;
+    runtime.workspace.attachTo(host);
+    return () => {
+      runtime.workspace.containerEl.remove();
+    };
+  }, [runtime]);
+
   useEffect(() => {
+    if (!runtime) return;
     if (bootWorkspace !== undefined || runtime.workspace.layoutReady) return;
     let cancelled = false;
     void runtime.app.transport
@@ -185,24 +253,9 @@ export function WorkspaceHost({
         </div>
       </div>
       <div ref={hostRef} className="horizontal-main-container flex min-h-0 min-w-0 flex-1" />
-      <LeftDockVaultProfile workspace={runtime.workspace} />
-      <TagColorStyles app={runtime.app} />
-      <LeafPortalHost
-        workspace={runtime.workspace}
-        app={runtime.app}
-        renderLeafHeader={renderLeafHeader}
-      />
-      <Overlays
-        onSearchOpen={openNote}
-        onCreateNote={createNoteFromQuery}
-        previewDeps={previewDeps}
-        taskModal={{
-          getActivePath: () => getActiveNote()?.path ?? null,
-        }}
-        vaultPath={vaultPath}
-        app={runtime.app}
-      />
-      <StatusBar app={runtime.app} />
+      {runtime ? (
+        <WorkspaceHostInner runtime={runtime} vaultPath={vaultPath} />
+      ) : null}
     </div>
   );
 }

@@ -7,10 +7,10 @@ import { create } from "zustand";
 import { subscribeWithSelector } from "zustand/middleware";
 
 /**
- * Typed settings store: a passive React projection of the merged settings
- * owned by `App.settings` once `bindSettingsClient` connects a client.
- * Reads go through `useSetting("yourKey")`; writes go through
- * `setSetting("yourKey", value)`. New keys join `DEFAULTS` below.
+ * Pure React projection of the settings owned by `SettingsClient`
+ * (ADR-0140 decision 46): once bound, the client is the only writer and
+ * the store follows `settings:changed`; pre-bind values stay out of the
+ * owner. New keys join `DEFAULTS` below.
  */
 
 import type { FileSortOrder } from "../../vault/types";
@@ -38,8 +38,7 @@ const DEFAULTS = {
   themeTransitionShape: "circle" as ThemeTransitionShape,
   /** −1…+1 text-tier scaling; "0" is the designed ladder. */
   themeContrast: "0",
-  /** `auto` leaves the choice to Chromium; `discrete` pins the NVIDIA render
-   *  node and forces ANGLE's GL backend (Vulkan is rejected on Wayland). */
+  /** `discrete` pins the NVIDIA render node (ANGLE Vulkan rejected on Wayland). */
   gpuPreference: "auto" as GpuPreference,
   /** Folder where pasted/dropped attachments are stored, vault-relative. */
   attachmentFolder: ATTACHMENT_FOLDER_DEFAULT,
@@ -186,13 +185,11 @@ const DEFAULTS = {
   newLinkFormat: "wikilink" as "wikilink" | "markdown",
   /** Update internal links when a note is renamed or moved (Files & links). */
   autoUpdateLinks: true as boolean,
-  /** Rich-paste insertion mode: Smart/Keep formatting convert pasted HTML to
-   *  Markdown; Plain text declines rich content and pastes raw text only. */
+  /** Rich-paste mode; Plain text declines rich content and pastes raw text. */
   defaultPasteMode: "smart" as "smart" | "keep-formatting" | "plain-text",
   /** When a pasted URL wraps the current selection into a link (Files & links). */
   pastedUrlMode: "smart" as "smart" | "always" | "never",
-  /** Save images referenced by a paste into the vault (Files & links). Off
-   *  keeps the remote URLs, which may expire. */
+  /** Save pasted images into the vault; Off keeps remote URLs. */
   pasteMediaFetch: "all" as PasteMediaFetchMode,
   /** Label the paste chooser with the source page's vendor (Files & links). */
   pasteShowProvenance: true as boolean,
@@ -210,8 +207,7 @@ const DEFAULTS = {
   tasksDoneDateAutoAdd: true as boolean,
   /** Auto-stamp ️✖️ (cancelled date) when a task is cancelled (Tasks). */
   tasksCancelledDateAutoAdd: true as boolean,
-  /** Checkbox sequence for status cycling; comma-separated status names
-   *  ("in_progress" = [/], "done" = [x]) consumed by task UI. */
+  /** Status-cycling sequence (`in_progress` = [/], `done` = [x]). */
   tasksStatusSequence: "in_progress,done" as string,
   /** Where a new task line is inserted relative to the cursor (Tasks). */
   tasksNewTaskPosition: "above" as "above" | "below",
@@ -225,12 +221,8 @@ type SettingsKey = keyof typeof DEFAULTS;
 type SettingsValues = typeof DEFAULTS;
 
 /**
- * Which persistence tier owns each setting (ADR-030 §6, ADR-083 §2.1).
- *
- * Mirrors `SettingScope::of_key` in `commands/settings.rs`; the parity test
- * asserts the two agree. `setSetting` checks here before invoking so a
- * vault-scoped key is written to the vault tier even though the store shape
- * is identical in both.
+ * Persistence tier per setting (ADR-030 §6): mirrors
+ * `SettingScope::of_key` in Rust; a parity test asserts they agree.
  */
 export type SettingScopeName = "app" | "vault";
 
@@ -282,7 +274,7 @@ export interface SettingsClientLike {
   getAll(): Record<string, unknown>;
   set(key: string, value: unknown): Promise<void>;
   onChanged?: (listener: ChangedListener) => () => void;
-  replaceAll?: (values: Record<string, unknown>) => void;
+  applyAll(values: Record<string, unknown>): void;
 }
 
 export type SettingsEventsLike = {
@@ -323,7 +315,12 @@ function applySettingsChanged(key: string, value: unknown): void {
   });
 }
 
-/** Connect the store to an authoritative client; returns the disposer. */
+/**
+ * Connect the projection to the owning client; returns the disposer.
+ * One-time owner completion (`DEFAULTS` under client values, applied in
+ * the client), then the projection snapshots the owner. Pre-bind store
+ * values stay out of the owner; the store is projection-only.
+ */
 export function bindSettingsClient(
   client: SettingsClientLike,
   events?: SettingsEventsLike,
@@ -331,14 +328,10 @@ export function bindSettingsClient(
   boundUnsubscribe?.();
   boundUnsubscribe = null;
   boundClient = client;
-  const merged: Record<string, unknown> = {
-    ...DEFAULTS,
-    ...useSettingsStore.getState().values,
-    ...client.getAll(),
-  };
-  merged.pasteMediaFetch = normalizePasteMediaFetch(merged.pasteMediaFetch);
-  client.replaceAll?.(merged);
-  useSettingsStore.setState({ values: merged });
+  const completed: Record<string, unknown> = { ...DEFAULTS, ...client.getAll() };
+  completed.pasteMediaFetch = normalizePasteMediaFetch(completed.pasteMediaFetch);
+  client.applyAll(completed);
+  useSettingsStore.setState({ values: client.getAll() });
   const handler: ChangedListener = ({ key, value }) =>
     applySettingsChanged(key, value);
   boundUnsubscribe = client.onChanged
@@ -365,10 +358,9 @@ export function getSetting<K extends SettingsKey>(key: K): SettingsValues[K] {
 }
 
 /**
- * Write a setting value. Bound: the client lands the value locally,
- * emits the change, then persists; a rejection emits the rollback
- * (the client logs it). Unbound: local store write plus a direct
- * `set_setting` persist (pre-bind boot/tests).
+ * Write a setting value. Bound: through the client (optimistic emit,
+ * rollback on rejection). Unbound: store write plus direct persist
+ * (pre-bind boot/tests).
  */
 export function setSetting<K extends SettingsKey>(
   key: K,
@@ -399,8 +391,10 @@ export type StringSettingKey = {
 }[SettingsKey];
 
 /**
- * Initialize from the Rust boot result: `DEFAULTS ⊕ app ⊕ vault`, with
- * the vault tier winning per key. A bound client receives the merged map.
+ * Initialize from the Rust boot result (`DEFAULTS ⊕ app ⊕ vault`, vault
+ * wins). Bound: applied to the owner only; the projection follows its
+ * events. Unbound: seeds the pre-bind projection for first paint; bind
+ * later replaces it with the owner's snapshot from the same payload.
  */
 export function initSettings(
   global: Record<string, unknown> | undefined,
@@ -408,8 +402,11 @@ export function initSettings(
 ) {
   const merged = { ...DEFAULTS, ...global, ...vault };
   merged.pasteMediaFetch = normalizePasteMediaFetch(merged.pasteMediaFetch);
-  boundClient?.replaceAll?.(merged);
-  useSettingsStore.setState({ values: merged });
+  if (boundClient) {
+    boundClient.applyAll(merged);
+  } else {
+    useSettingsStore.setState({ values: merged });
+  }
   const platform = spellcheck.platform();
   if (platform === "win32" || platform === "linux") {
     const langs = Array.isArray(merged.spellcheckLanguages)
@@ -420,7 +417,10 @@ export function initSettings(
     void spellcheck.setLanguages(langs);
   }
 }
-/** Merge settings committed by a backend import into the client and store. */
+/**
+ * Merge settings committed by a backend import: bound, to the owner only
+ * (no persist — already committed); unbound, into the pre-bind projection.
+ */
 export function mergeSettings(values: Record<string, unknown>) {
   const normalized =
     "pasteMediaFetch" in values
@@ -430,11 +430,12 @@ export function mergeSettings(values: Record<string, unknown>) {
         }
       : values;
   if (boundClient) {
-    boundClient.replaceAll?.({ ...boundClient.getAll(), ...normalized });
+    boundClient.applyAll(normalized);
+  } else {
+    useSettingsStore.setState((state) => ({
+      values: { ...state.values, ...normalized },
+    }));
   }
-  useSettingsStore.setState((state) => ({
-    values: { ...state.values, ...normalized },
-  }));
 }
 
 /** Restore removed settings to defaults after backend import rollback. */

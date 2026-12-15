@@ -266,13 +266,48 @@ describe("authoritative SettingsClient projection", () => {
     expect(useSettingsStore.getState().values.accentColor).toBe("#336699");
   });
 
-  it("initSettings and mergeSettings reach the bound client without a persist call", async () => {
+  it("bind ignores pre-bind mirror values; the client is the sole source", async () => {
+    const { client } = await makeClient({ theme: "dracula" });
+    useSettingsStore.setState({
+      values: { ...originalValues, theme: "solarized", accentColor: "#123456" },
+    });
+
+    unbind = bindSettingsClient(client);
+
+    expect(client.get("theme")).toBe("dracula");
+    expect(useSettingsStore.getState().values.theme).toBe("dracula");
+    // A store-only pre-bind value stays out of the owner.
+    expect(client.get("accentColor")).toBe("");
+    expect(useSettingsStore.getState().values.accentColor).toBe("");
+  });
+
+  it("applyAll emits only changed keys, projects them, and skips persist", async () => {
+    const { client, events, transport } = await makeClient({
+      theme: "dark",
+      fontSize: 20,
+    });
+    unbind = bindSettingsClient(client);
+    const seen: unknown[] = [];
+    events.on("settings:changed", (payload) => seen.push(payload));
+
+    client.applyAll({ theme: "dark", language: "fr" });
+
+    expect(seen).toEqual([{ key: "language", value: "fr" }]);
+    expect(client.get("language")).toBe("fr");
+    expect(useSettingsStore.getState().values.language).toBe("fr");
+    expect(useSettingsStore.getState().values.theme).toBe("dark");
+    expect(transport.callsTo("set_setting")).toHaveLength(0);
+  });
+
+  it("initSettings and mergeSettings write only through the bound client without a persist call", async () => {
     const { client, transport } = await makeClient({});
     unbind = bindSettingsClient(client);
 
     initSettings({ theme: "nord" }, { templateFolder: "T" });
     expect(client.get("theme")).toBe("nord");
     expect(client.get("templateFolder")).toBe("T");
+    expect(useSettingsStore.getState().values.theme).toBe("nord");
+    expect(useSettingsStore.getState().values.templateFolder).toBe("T");
 
     mergeSettings({ language: "fr" });
     expect(client.get("language")).toBe("fr");
