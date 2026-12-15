@@ -12,6 +12,14 @@ import type { ViewServices, ViewTabInfo } from "@workspace/views";
 import { describe, expect, it, vi } from "vitest";
 import { EditorController } from "./controller";
 import { NoteCasTracker } from "./saveCas";
+import { NoteIoError } from "../noteIO";
+
+const conflictError = () =>
+  new NoteIoError({
+    code: "conflict",
+    endpoint: "save_note_with_rev",
+    message: "note changed on disk before save: /v/a.md",
+  });
 import { openLinkedNote } from "./linkFetch";
 import {
   EditorControllerRegistry,
@@ -1373,11 +1381,11 @@ describe("EditorController per-note CAS and conflict actions", () => {
     }
   });
 
-  it("surfaces conflict on CONFLICT: without losing unsaved edits or CM6 undo history, then resolves via Keep mine", async () => {
+  it("surfaces conflict on coded conflict without losing unsaved edits or CM6 undo history, then resolves via Keep mine", async () => {
     editorControllerRegistry.clear();
     const saveFileWithRev = vi
       .fn()
-      .mockRejectedValueOnce(new Error("CONFLICT: note changed on disk before save: /v/a.md"))
+      .mockRejectedValueOnce(conflictError())
       .mockResolvedValueOnce({ content: "disk v1 mine", rev: "rev-forced" })
       .mockResolvedValueOnce({ content: "disk v1", rev: "rev-after-undo" });
     const { controller, io, view, parent, onConflictChange } = makeCasPane("pane-cas-3", tabA, {
@@ -1427,7 +1435,7 @@ describe("EditorController per-note CAS and conflict actions", () => {
       .mockResolvedValueOnce({ content: "external v2", rev: "rev-ext-2" });
     const saveFileWithRev = vi
       .fn()
-      .mockRejectedValueOnce(new Error("CONFLICT: note changed on disk before save: /v/a.md"))
+      .mockRejectedValueOnce(conflictError())
       .mockResolvedValueOnce({ content: "external v2 + new", rev: "rev-3" });
     const { controller, io, view, parent, onConflictChange } = makeCasPane("pane-cas-4", tabA, {
       readFileWithRev,
@@ -1465,7 +1473,7 @@ describe("EditorController per-note CAS and conflict actions", () => {
     editorControllerRegistry.clear();
     const saveFileWithRev = vi
       .fn()
-      .mockRejectedValueOnce(new Error("CONFLICT: note changed on disk before save: /v/a.md"));
+      .mockRejectedValueOnce(conflictError());
     const saveConflictCopy = vi.fn().mockResolvedValue({
       path: "/v/a conflict.md",
       name: "a conflict.md",
@@ -1509,7 +1517,7 @@ describe("EditorController per-note CAS and conflict actions", () => {
     editorControllerRegistry.clear();
     const saveFileWithRev = vi
       .fn()
-      .mockRejectedValueOnce(new Error("CONFLICT: note changed on disk before save: /v/a.md"))
+      .mockRejectedValueOnce(conflictError())
       .mockResolvedValueOnce({ content: "disk v1 p1", rev: "rev-p1-forced" });
     const pane1 = makeCasPane("pane-cas-sync-1", tabA, { saveFileWithRev });
     let pane2: ReturnType<typeof makeCasPane> | null = null;

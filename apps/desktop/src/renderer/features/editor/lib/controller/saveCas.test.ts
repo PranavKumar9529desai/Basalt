@@ -1,5 +1,6 @@
 import { EditorState } from "@codemirror/state";
 import { describe, expect, it, vi } from "vitest";
+import { NoteIoError } from "../noteIO";
 import {
   EditorControllerRegistry,
   setEditorControllerRegistryForTest,
@@ -102,9 +103,27 @@ function makeCasCtx(doc: string, io: NoteIO): {
   };
 }
 
+const conflictError = () =>
+  new NoteIoError({ code: "conflict", endpoint: "save_note_with_rev", message: "note changed on disk" });
+
 describe("isConflictError", () => {
-  it("detects CONFLICT: errors across Error, SendError-shaped objects, and strings", () => {
-    expect(isConflictError(new Error("CONFLICT: note changed"))).toBe(true);
+  it("detects conflicts by code across transport error shapes, never by message text", () => {
+    expect(isConflictError(conflictError())).toBe(true);
+    expect(
+      isConflictError({ code: "conflict", endpoint: "save_note_with_rev", message: "note changed" }),
+    ).toBe(true);
+    expect(
+      isConflictError({
+        failure: { code: "conflict", endpoint: "save_note_with_rev", message: "note changed on disk" },
+      }),
+    ).toBe(true);
+    expect(
+      isConflictError({
+        error: { code: "conflict", endpoint: "save_note_with_rev", message: "note changed on disk" },
+      }),
+    ).toBe(true);
+    // Message text carries no contract: the legacy prefix alone is not a conflict.
+    expect(isConflictError(new Error("CONFLICT: note changed"))).toBe(false);
     expect(
       isConflictError({
         failure: {
@@ -113,10 +132,11 @@ describe("isConflictError", () => {
           message: "Error: CONFLICT: note changed on disk",
         },
       }),
-    ).toBe(true);
-    expect(isConflictError("CONFLICT: deleted on disk")).toBe(true);
+    ).toBe(false);
+    expect(isConflictError("CONFLICT: deleted on disk")).toBe(false);
     expect(isConflictError(new Error("EACCES: permission denied"))).toBe(false);
     expect(isConflictError(new Error("conflict in prose"))).toBe(false);
+    expect(isConflictError(null)).toBe(false);
   });
 });
 
@@ -343,12 +363,12 @@ describe("saveCas helpers", () => {
     expect(dirty.has("a.md")).toBe(true);
   });
 
-  it("marks conflict without clearing dirty on CONFLICT: and leaves conflict untouched on other errors", async () => {
+  it("marks conflict without clearing dirty on coded conflict and leaves conflict untouched on other errors", async () => {
     editorControllerRegistry.clear();
     const io = makeStubIO({
       saveFileWithRev: vi
         .fn()
-        .mockRejectedValueOnce(new Error("CONFLICT: changed on disk"))
+        .mockRejectedValueOnce(conflictError())
         .mockRejectedValueOnce(new Error("EACCES: disk full")),
     });
     const { ctx, cas, dirty, cancelScheduledSave, onConflictChange } = makeCasCtx("mine", io);

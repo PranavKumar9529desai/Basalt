@@ -23,8 +23,14 @@ vi.mock("@workspace/platform", async (importOriginal) => {
   };
 });
 
+import { createDirectTransport } from "@workspace/platform";
+import { answerDirectRequest, type DirectCoreSurface } from "@workspace/platform/direct-wire";
+import { encodeCommandRequest } from "@workspace/platform/wire";
+import { CorePortShim } from "../hooks/useNoteIO";
+import { isConflictError } from "./controller/saveCas";
 import type { AssetEmbedChange } from "./noteIO";
 import {
+  NoteIoError,
   assetEmbedChanges,
   createNoteIO,
   invalidateNoteCache,
@@ -270,4 +276,181 @@ describe("noteIO pasteMediaFetch policy gating (#294)", () => {
       expect(materializePasteAssetsMock).toHaveBeenCalledTimes(expectedCalls);
     },
   );
+});
+
+/** In-memory core surface behind the real direct-frame codec: the coded
+ * route answers query envelopes, CAS mismatch answers code `conflict`. */
+class FakeNoteSurface implements DirectCoreSurface {
+  readonly coded: string[] = [];
+  receivedBytes: Uint8Array | null = null;
+  private content = "v1";
+  private rev = "rev-1";
+  private revCounter = 1;
+
+  async invokeCoded(command: string, args: Record<string, unknown>): Promise<unknown> {
+    this.coded.push(command);
+    if (command === "open_note_bundle") {
+      return { ok: true, value: { content: this.content, rev: this.rev, viewState: null } };
+    }
+    if (command === "open_note") return { ok: true, value: this.content };
+    if (command === "save_note_with_rev") {
+      if (args.expected_rev !== this.rev && args.force !== true) {
+        return { ok: false, error: { code: "conflict", message: "note changed on disk" } };
+      }
+      this.content = String(args.content);
+      this.rev = `rev-${++this.revCounter}`;
+      return { ok: true, value: { content: this.content, rev: this.rev } };
+    }
+    return { ok: false, error: { code: "unknown_command", message: command } };
+  }
+
+  async invokeBinary(): Promise<Uint8Array> {
+    return new Uint8Array();
+  }
+
+  async invokeBytesCoded(command: string, _args: Record<string, unknown>, bytes: Uint8Array): Promise<unknown> {
+    this.coded.push(command);
+    this.receivedBytes = new Uint8Array(bytes);
+    return { ok: true, value: { path: "assets/pic.png", name: "pic.png" } };
+  }
+}
+
+/** Port that answers through the real core-side direct frame handler. */
+class LoopbackPort {
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  onclose: ((event: unknown) => void) | null = null;
+  constructor(private readonly surface: FakeNoteSurface) {}
+  postMessage(data: Uint8Array): void {
+    void answerDirectRequest(data, this.surface).then((reply) => this.onmessage?.({ data: reply }));
+  }
+  start(): void {}
+}
+
+/** The transferred core port as corePort sees it: one onmessage slot, frames
+ * in both directions. Without a surface it records without replying. */
+class FakeRealPort {
+  onmessage: ((event: { data: unknown }) => void) | null = null;
+  onclose: ((event: unknown) => void) | null = null;
+  readonly posted: Uint8Array[] = [];
+  constructor(private readonly surface?: FakeNoteSurface) {}
+  postMessage(data: Uint8Array): void {
+    this.posted.push(new Uint8Array(data));
+    if (this.surface) {
+      void answerDirectRequest(data, this.surface).then((reply) => this.onmessage?.({ data: reply }));
+    }
+  }
+  start(): void {}
+}
+
+describe("noteIO over the direct port", () => {
+  beforeEach(() => {
+    invalidateNoteCache();
+    vi.clearAllMocks();
+  });
+
+  it("round-trips open/save over direct frames and surfaces CAS conflict by code", async () => {
+    const surface = new FakeNoteSurface();
+    const transport = createDirectTransport({ port: new LoopbackPort(surface) });
+    const io = createNoteIO({ setStatus: vi.fn(), setSaveStatus: vi.fn(), transport });
+
+    await expect(io.readFileWithRev!("notes/a.md")).resolves.toEqual({ content: "v1", rev: "rev-1" });
+    const saved = await io.saveFileWithRev!("notes/a.md", "v2", { expectedRev: "rev-1" });
+    expect(saved).toEqual({ content: "v2", rev: "rev-2" });
+    await expect(io.readFileWithRev!("notes/a.md")).resolves.toEqual({ content: "v2", rev: "rev-2" });
+
+    const err: unknown = await io
+      .saveFileWithRev!("notes/a.md", "v3-stale", { expectedRev: "rev-1" })
+      .then(() => null, (cause: unknown) => cause);
+    expect(err).toBeInstanceOf(NoteIoError);
+    expect((err as NoteIoError).code).toBe("conflict");
+    expect((err as NoteIoError).message).not.toContain("CONFLICT:");
+    expect(isConflictError(err)).toBe(true);
+    expect(surface.coded).toEqual([
+      "open_note_bundle",
+      "save_note_with_rev",
+      "open_note_bundle",
+      "save_note_with_rev",
+    ]);
+  });
+
+  it("moves paste image bytes over the direct byte route, not a JSON number array", async () => {
+    const surface = new FakeNoteSurface();
+    const transport = createDirectTransport({ port: new LoopbackPort(surface) });
+    const io = createNoteIO({
+      setStatus: vi.fn(),
+      setSaveStatus: vi.fn(),
+      transport,
+      getActiveNote: () => ({ path: "notes/a.md", name: "a.md" }),
+    });
+
+    await expect(io.onPasteImage!(new Uint8Array([0, 1, 255]), "pic.png")).resolves.toBe("assets/pic.png");
+    expect(surface.receivedBytes).toEqual(new Uint8Array([0, 1, 255]));
+    expect(surface.coded).toEqual(["save_attachment_bytes"]);
+  });
+});
+
+describe("CorePortShim", () => {
+  beforeEach(() => {
+    invalidateNoteCache();
+    vi.clearAllMocks();
+  });
+
+  it("queues direct frames until the real port attaches", async () => {
+    const shim = new CorePortShim();
+    const transport = createDirectTransport({ port: shim });
+    shim.bindTransport(transport);
+
+    const pending = transport.send("open_note", { path: "notes/a.md" });
+    shim.attachRealPort(new FakeRealPort(new FakeNoteSurface()));
+
+    await expect(pending).resolves.toEqual({ ok: true, value: "v1" });
+  });
+
+  it("multiplexes direct frames beside the legacy handler in either attach order", async () => {
+    const real = new FakeRealPort(new FakeNoteSurface());
+    const legacyFrames: unknown[] = [];
+    const legacyHandler = (event: { data: unknown }): void => {
+      legacyFrames.push(event.data);
+    };
+    // corePort attaches first: its handler already owns the port slot.
+    real.onmessage = legacyHandler;
+
+    const shim = new CorePortShim();
+    const transport = createDirectTransport({ port: shim });
+    shim.bindTransport(transport);
+    shim.attachRealPort(real);
+    const io = createNoteIO({ setStatus: vi.fn(), setSaveStatus: vi.fn(), transport });
+
+    await expect(io.readFileWithRev!("notes/a.md")).resolves.toEqual({ content: "v1", rev: "rev-1" });
+    expect(legacyFrames).toEqual([]);
+
+    // corePort overwrites the dispatcher slot; the next direct post recaptures it.
+    real.onmessage = legacyHandler;
+    await expect(
+      io.saveFileWithRev!("notes/a.md", "v2", { expectedRev: "rev-1" }),
+    ).resolves.toEqual({ content: "v2", rev: "rev-2" });
+    expect(legacyFrames).toEqual([]);
+
+    // A legacy v3 frame routes to the legacy handler only.
+    real.onmessage?.({ data: encodeCommandRequest(9, "get_graph", 0) });
+    expect(legacyFrames).toHaveLength(1);
+  });
+
+  it("settles in-flight direct requests when the core port is replaced", async () => {
+    const shim = new CorePortShim();
+    const transport = createDirectTransport({ port: shim });
+    shim.bindTransport(transport);
+    shim.attachRealPort(new FakeRealPort());
+
+    const pending = transport.send("open_note", { path: "notes/a.md" }, { timeoutMs: 0 });
+    shim.attachRealPort(new FakeRealPort(new FakeNoteSurface()));
+
+    await expect(pending).resolves.toMatchObject({
+      ok: false,
+      error: { code: "core_restarted", endpoint: "open_note" },
+    });
+
+    const io = createNoteIO({ setStatus: vi.fn(), setSaveStatus: vi.fn(), transport });
+    await expect(io.readFileWithRev!("notes/a.md")).resolves.toEqual({ content: "v1", rev: "rev-1" });
+  });
 });

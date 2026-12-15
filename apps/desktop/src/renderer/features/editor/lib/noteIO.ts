@@ -1,11 +1,14 @@
 import { SingleFlight } from "@workspace/ui";
 import {
-  expectSuccess,
   materializePasteArtifact,
   materializePasteAssets,
   queries,
   suggestFiles,
+  type DirectTransport,
   type MaterializedPasteAsset,
+  type SendOutcome,
+  type TransportErrorCode,
+  type TransportOutcome,
 } from "@workspace/platform";
 import type { QueryResult, TaskQuery } from "@workspace/editor";
 import { normalizePasteMediaFetch, type PastePolicy } from "@workspace/views";
@@ -17,25 +20,70 @@ import { GenerationFlight } from "./generationFlight";
 import { parseFrontmatter } from "./frontmatter";
 import { beginPaste, recordPasteOutcome } from "./pasteAsPicker";
 import { getEditorControllerRegistry } from "./registry";
-import type { NoteIO, NoteReadResult, SaveNoteOptions } from "./controller/types";
+import type { NoteIO, NoteReadResult, SaveConflictCopyResult, SaveNoteOptions, SaveNoteWithRevResult } from "./controller/types";
 
 /**
- * Stateless note I/O service — the typed query wrappers behind `useNoteIO`,
- * React-free so the controller and tests can build a real `NoteIO` without
- * a component tree (the controller already treats `NoteIO` as its interface).
- *
- * Owns NO document state: the document lives in CodeMirror (per-tab
- * EditorStates owned by EditorView). This module only wraps IPC and the
- * single-flight policy; the two UI setters (status line, save status) are
- * injected so the service stays pure.
+ * Stateless note I/O service behind `useNoteIO`, React-free so the controller
+ * and tests can build a real `NoteIO` without a component tree. Owns NO
+ * document state (that lives in CodeMirror); it wraps the transport and the
+ * single-flight policy, with the two UI setters injected to stay pure.
  */
 
-/**
- * Single-flight dedup for task queries — if multiple widgets fire the same
- * query simultaneously (e.g. multiple ```tasks blocks in one note), only one
- * IPC round-trip is made. The entry is removed once the promise settles so
- * stale results never stick around.
- */
+/** Transport note IO rides: the direct port transport in the app
+ * (`useNoteIO`), the legacy query adapter when none is wired. */
+export type NoteIoTransport = Pick<DirectTransport, "send" | "sendBytes">;
+
+/** A coded note-IO failure. `code` is the contract saveCas conflict
+ * detection branches on (ADR-0140 decision 10); message text carries none. */
+export class NoteIoError extends Error {
+  readonly code: TransportErrorCode;
+  readonly endpoint: string;
+  constructor(error: { code: TransportErrorCode; endpoint: string; message: string }) {
+    super(`${error.code} (${error.endpoint}): ${error.message}`);
+    this.name = "NoteIoError";
+    this.code = error.code;
+    this.endpoint = error.endpoint;
+  }
+}
+
+function expectTransport<T>(outcome: TransportOutcome<T>): T {
+  if (!outcome.ok) throw new NoteIoError(outcome.error);
+  return outcome.value;
+}
+
+function sendCmd<T>(transport: NoteIoTransport, command: string, args?: Record<string, unknown>): Promise<T> {
+  return transport.send<T>(command, args).then(expectTransport);
+}
+
+type QueryFn = (args?: Record<string, unknown>) => Promise<SendOutcome<unknown>>;
+
+/** Legacy query-table transport for callers with no direct port (tests, web
+ * preview). A CAS conflict carries no code on this path and reads `internal`
+ * until the platform singleton wires every caller to the direct transport. */
+export function createLegacyNoteIoTransport(): NoteIoTransport {
+  const send = async <T>(command: string, args?: Record<string, unknown>): Promise<TransportOutcome<T>> => {
+    const fn = (queries as unknown as Record<string, QueryFn | undefined>)[command];
+    if (!fn) return { ok: false, error: { code: "unknown_command", endpoint: command, message: `unknown command: ${command}` } };
+    const outcome = await fn(args);
+    if (outcome.ok) return outcome as TransportOutcome<T>;
+    const { code } = outcome.error;
+    const mapped = code === "stale_generation" || code === "core_restarted" || code === "transport_unavailable" ? code : "internal";
+    return { ok: false, error: { code: mapped, endpoint: command, message: outcome.error.message } };
+  };
+  return {
+    send,
+    sendBytes: (command, args, bytes) =>
+      send(command === "save_attachment_bytes" ? "save_attachment" : command, command === "save_attachment_bytes" ? { ...args, data: Array.from(bytes) } : args),
+  };
+}
+
+let legacyTransport: NoteIoTransport | null = null;
+function defaultTransport(): NoteIoTransport {
+  return (legacyTransport ??= createLegacyNoteIoTransport());
+}
+
+/** Single-flight dedup for task queries: one IPC round-trip per in-flight
+ * query; the entry drops on settle so stale results never stick around. */
 let taskQueryFlight: SingleFlight<QueryResult> | null = null;
 
 // Constructed on first use: SingleFlight comes from a shared chunk that can
@@ -44,28 +92,28 @@ function tasksFlight(): SingleFlight<QueryResult> {
   return (taskQueryFlight ??= new SingleFlight<QueryResult>());
 }
 
-function runTasksQueryOnce(query: TaskQuery): Promise<QueryResult> {
+function runTasksQueryOnce(query: TaskQuery, transport: NoteIoTransport): Promise<QueryResult> {
   return tasksFlight().do(JSON.stringify(query), () =>
-    queries.get_tasks().then(expectSuccess),
+    sendCmd<QueryResult>(transport, "get_tasks"),
   );
 }
 
 let readFlight: GenerationFlight<string> | null = null;
 let readRevFlight: GenerationFlight<NoteReadResult> | null = null;
 
-export function prefetchNote(path: string): Promise<string> {
+export function prefetchNote(path: string, transport: NoteIoTransport = defaultTransport()): Promise<string> {
   if (!path || path.startsWith("view://")) return Promise.resolve("");
   return (readFlight ??= new GenerationFlight<string>()).do(path, () =>
-    queries.open_note({ path }).then(expectSuccess),
+    sendCmd<string>(transport, "open_note", { path }),
   );
 }
 
-export function readNoteWithRev(path: string): Promise<NoteReadResult> {
+export function readNoteWithRev(path: string, transport: NoteIoTransport = defaultTransport()): Promise<NoteReadResult> {
   if (!path || path.startsWith("view://")) {
     return Promise.resolve({ content: "", rev: "" });
   }
   return (readRevFlight ??= new GenerationFlight<NoteReadResult>()).do(path, async () => {
-    const bundle = await queries.open_note_bundle({ path }).then(expectSuccess);
+    const bundle = await sendCmd<{ content: string; rev: string; viewState: string | null }>(transport, "open_note_bundle", { path });
     if (!bundle.viewState) return { content: bundle.content, rev: bundle.rev };
     try {
       return { content: bundle.content, rev: bundle.rev, viewState: JSON.parse(bundle.viewState) };
@@ -107,11 +155,8 @@ const IMAGE_TARGET = /!\[([^\]]*)\]\(\s*([^)\s]+)\s*\)/g;
  *  `U+E000`, so the two cannot collide). */
 const ISLAND_SENTINEL = /\u{E001}(\d+)\u{E001}/gu;
 
-/**
- * Swap each island sentinel for the embed of the file that was written for it.
- * A failed write drops its sentinel: the island is gone, the text around it is
- * not. Exported because the mapping is pure and worth a direct test.
- */
+/** Swap each island sentinel for its written file's embed; a failed write
+ * drops the sentinel and keeps the prose. Pure, so exported for direct test. */
 export function replaceIslandSentinels(
   markdown: string,
   paths: ReadonlyArray<string | null>,
@@ -128,11 +173,8 @@ export function replaceIslandSentinels(
   return { text, failed };
 }
 
-/**
- * Every image target in `doc` whose URL now has a vault path, as CodeMirror
- * change specs. Pure so the rewrite is testable without an editor: the caller
- * dispatches the result once materialization finishes.
- */
+/** Every image target in `doc` whose URL now has a vault path, as CodeMirror
+ * change specs. Pure for testability; the caller dispatches the result. */
 export interface AssetEmbedChange {
   from: number;
   to: number;
@@ -153,8 +195,7 @@ export function assetEmbedChanges(
     const url = match[2];
     const path = url ? urlToPath.get(url) : undefined;
     if (!path || match.index === undefined) continue;
-    if (scope && (match.index < scope.from || match.index >= scope.to))
-      continue;
+    if (scope && (match.index < scope.from || match.index >= scope.to)) continue;
     changes.push({
       from: match.index,
       to: match.index + match[0].length,
@@ -177,19 +218,14 @@ function landedScope(doc: string): { from: number; to: number } | undefined {
   return { from: at, to: at + lastLanded.text.length };
 }
 
-/**
- * Rewrite the image embeds of the live document(s) after materialization.
- *
- * Runs after the Markdown upgrade landed, so the paste itself never waits on a
- * fetch: only the exact `![alt](url)` targets whose URL produced a file are
- * replaced, all in one undo step per pane.
- */
+/** Rewrite the image embeds of the live document(s) after materialization:
+ * only targets whose URL produced a file, all in one undo step per pane. */
 function applyAssetEmbeds(
   notePath: string | null,
   urlToPath: ReadonlyMap<string, string>,
   at: number,
 ): void {
-  // No note path means we cannot tell which pane the paste landed in; rewriting
+  // No note path: cannot tell which pane the paste landed in, so rewriting
   // every mounted editor would touch documents this paste never touched.
   if (!notePath) return;
   getEditorControllerRegistry()?.forEach((controller) => {
@@ -208,6 +244,8 @@ function applyAssetEmbeds(
 }
 
 interface NoteIOUi {
+  /** Direct port transport; absent = legacy query adapter. */
+  transport?: NoteIoTransport;
   /** Status line under the editor (I/O feedback: save/open errors). */
   setStatus: (status: string | null) => void;
   /** Re-scan the vault tree after an app-initiated attachment write: those
@@ -224,12 +262,14 @@ interface NoteIOUi {
 
 /** Build the full `NoteIO` contract with the UI setters wired in. */
 export function createNoteIO({
+  transport,
   setStatus,
   setSaveStatus,
   getPastePolicy,
   refreshTree,
   getActiveNote,
 }: NoteIOUi): NoteIO {
+  const tp = transport ?? defaultTransport();
   /**
    * Turn a paste's images into vault files, detached from the paste: the text
    * is already in the document, so the rewrite lands in a later dispatch.
@@ -268,23 +308,23 @@ export function createNoteIO({
     setStatus,
     setSaveStatus,
 
-    readFile: (path: string) => prefetchNote(path),
-    readFileWithRev: (path: string) => readNoteWithRev(path),
+    readFile: (path: string) => prefetchNote(path, tp),
+    readFileWithRev: (path: string) => readNoteWithRev(path, tp),
     // Invalidation runs after the write resolves (see GenerationFlight).
     saveFile: async (path: string, content: string) => {
-      const written = await queries.save_note({ path, content }).then(expectSuccess);
+      const written = await sendCmd<string>(tp, "save_note", { path, content });
       invalidateNoteCache(path);
       return written;
     },
     saveFileWithRev: async (path: string, content: string, options?: SaveNoteOptions) => {
-      const saved = await queries.save_note_with_rev({
+      const saved = await sendCmd<SaveNoteWithRevResult>(tp, "save_note_with_rev", {
         path, content, expected_rev: options?.expectedRev ?? null, force: options?.force ?? false,
-      }).then(expectSuccess);
+      });
       invalidateNoteCache(path);
       return saved;
     },
     saveConflictCopy: async (path: string, content: string) => {
-      const saved = await queries.save_conflict_copy({ path, content }).then(expectSuccess);
+      const saved = await sendCmd<SaveConflictCopyResult>(tp, "save_conflict_copy", { path, content });
       void refreshTree?.();
       return saved;
     },
@@ -313,17 +353,15 @@ export function createNoteIO({
 
     async onFetchTags(query: string): Promise<string[]> {
       try {
-        return await queries
-          .autocomplete_tags({ prefix: query })
-          .then(expectSuccess);
+        return await sendCmd<string[]>(tp, "autocomplete_tags", { prefix: query });
       } catch {
         return [];
       }
     },
 
-    runQuery: (dql: string) => queries.run_query({ dql }).then(expectSuccess),
+    runQuery: (dql: string) => sendCmd<QueryResult>(tp, "run_query", { dql }),
 
-    runTasksQuery: (query: TaskQuery) => runTasksQueryOnce(query),
+    runTasksQuery: (query: TaskQuery) => runTasksQueryOnce(query, tp),
 
     async onPasteImage(
       data: Uint8Array,
@@ -334,17 +372,16 @@ export function createNoteIO({
       beginPaste(null);
       try {
         const notePath = getActiveNote?.()?.path ?? null;
-        const result = await queries
-          .save_attachment({
+        const result = await expectTransport(
+          await tp.sendBytes<{ path: string }>("save_attachment_bytes", {
             name: filename,
-            data: Array.from(data),
             note_path: notePath,
-          })
-          .then(expectSuccess);
+          }, data),
+        );
         void refreshTree?.();
         return result.path;
       } catch (err) {
-        console.error("[noteIO] save_attachment failed:", err);
+        console.error("[noteIO] save_attachment_bytes failed:", err);
         return null;
       }
     },
@@ -367,13 +404,11 @@ export function createNoteIO({
       const token = beginPaste(sourceUrl ?? null);
       lastLanded = null;
       try {
-        const result = await queries
-          .normalize_paste({
-            html,
-            plain: plain ?? "",
-            source_url: sourceUrl ?? null,
-          })
-          .then(expectSuccess);
+        const result = await sendCmd<NormalizePasteResult>(tp, "normalize_paste", {
+          html,
+          plain: plain ?? "",
+          source_url: sourceUrl ?? null,
+        });
         const warning = result.warnings[0];
         if (warning) setStatus(warning);
 
@@ -393,26 +428,11 @@ export function createNoteIO({
             }
           }
           void refreshTree?.();
-          const { text, failed } = replaceIslandSentinels(
-            result.markdown,
-            paths,
-          );
-          if (failed > 0) {
-            setStatus(
-              "Some widget islands could not be saved — the text around them was kept.",
-            );
-          }
-          recordPasteOutcome(token, {
-            lane: "markdown",
-            widgetUnsupported: false,
-          });
+          const { text, failed } = replaceIslandSentinels(result.markdown, paths);
+          if (failed > 0) setStatus("Some widget islands could not be saved — the text around them was kept.");
+          recordPasteOutcome(token, { lane: "markdown", widgetUnsupported: false });
           if (normalizePasteMediaFetch(getPastePolicy?.()?.pasteMediaFetch) !== "off") {
-            void materializePastedAssets(
-              token,
-              result,
-              notePath,
-              at ?? Date.now(),
-            );
+            void materializePastedAssets(token, result, notePath, at ?? Date.now());
           }
           return text || null;
         }
@@ -426,10 +446,7 @@ export function createNoteIO({
               result.artifact,
             );
             void refreshTree?.();
-            recordPasteOutcome(token, {
-              lane: result.lane,
-              widgetUnsupported: false,
-            });
+            recordPasteOutcome(token, { lane: result.lane, widgetUnsupported: false });
             return `![[${saved.path}]]`;
           } catch (err) {
             console.error("[noteIO] materialize_paste_artifact failed:", err);
@@ -442,15 +459,10 @@ export function createNoteIO({
           // the honest fallback, said once at the paste point.
           widgetUnsupported: result.lane === "widgetAsset",
         });
-        // Images are materialized after the Markdown upgrade lands: a slow
-        // fetch must never delay the text the user pasted.
+        // Images materialize after the Markdown lands: a slow fetch stays
+        // off the paste path.
         if (normalizePasteMediaFetch(getPastePolicy?.()?.pasteMediaFetch) !== "off") {
-          void materializePastedAssets(
-            token,
-            result,
-            getActiveNote?.()?.path ?? null,
-            at ?? Date.now(),
-          );
+          void materializePastedAssets(token, result, getActiveNote?.()?.path ?? null, at ?? Date.now());
         }
         return result.markdown ? result.markdown : null;
       } catch (err) {
@@ -465,12 +477,7 @@ export function createNoteIO({
       beginPaste(null);
       try {
         const notePath = getActiveNote?.()?.path ?? null;
-        const result = await queries
-          .copy_attachment_from_path({
-            source_path: uri,
-            note_path: notePath,
-          })
-          .then(expectSuccess);
+        const result = await sendCmd<{ path: string }>(tp, "copy_attachment_from_path", { source_path: uri, note_path: notePath });
         void refreshTree?.();
         // The paste pipeline inserts this string verbatim — emit the embed.
         return `![[${result.path}]]`;

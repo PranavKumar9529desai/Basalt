@@ -15,23 +15,23 @@ import type {
   SaveNoteOptions,
 } from "./types";
 
-export const CONFLICT_ERROR_PREFIX = "CONFLICT:";
+function codedFailureCode(err: unknown): string | undefined {
+  if (typeof err !== "object" || err === null) return undefined;
+  const shaped = err as {
+    code?: unknown;
+    failure?: { code?: unknown };
+    error?: { code?: unknown };
+  };
+  if (typeof shaped.code === "string") return shaped.code;
+  if (typeof shaped.failure?.code === "string") return shaped.failure.code;
+  if (typeof shaped.error?.code === "string") return shaped.error.code;
+  return undefined;
+}
 
+/** CAS conflicts are identified by wire code (ADR-0140 decision 10);
+ * error message text carries no contract. */
 export function isConflictError(err: unknown): boolean {
-  if (typeof err === "object" && err !== null && "failure" in err) {
-    const { failure } = err;
-    if (
-      typeof failure === "object" &&
-      failure !== null &&
-      "message" in failure &&
-      typeof failure.message === "string" &&
-      failure.message.includes(CONFLICT_ERROR_PREFIX)
-    ) {
-      return true;
-    }
-  }
-  const message = err instanceof Error ? err.message : String(err);
-  return message.includes(CONFLICT_ERROR_PREFIX);
+  return codedFailureCode(err) === "conflict";
 }
 
 export async function readNotePayload(io: NoteIO, path: string): Promise<{ content: string; rev?: string; viewState?: unknown }> {
