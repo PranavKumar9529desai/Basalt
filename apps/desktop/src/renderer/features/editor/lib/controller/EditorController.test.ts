@@ -1047,6 +1047,43 @@ describe("EditorController", () => {
     parent.remove();
   });
 
+  it("undoing back to the exact saved bytes clears dirty and skips the write", async () => {
+    vi.useFakeTimers();
+    try {
+      const { controller, io, services } = makeController(tabA, {
+        readFile: vi.fn().mockResolvedValue("hello world"),
+        saveFile: vi.fn().mockResolvedValue("hello world"),
+      });
+      const parent = document.createElement("div");
+      document.body.appendChild(parent);
+      const view = new EditorView({ parent });
+      controller.setView(view);
+      await vi.runAllTimersAsync();
+
+      expect(controller.getDirtyDocPaths()).toEqual([]);
+
+      view.dispatch({ changes: { from: 0, insert: "x" } });
+      expect(controller.getDirtyDocPaths()).toEqual([tabA.path]);
+      expect(services.markTabDirty).toHaveBeenCalledWith(tabA.id, true);
+
+      // Undo reproduces the loaded (saved) bytes exactly: dirty clears,
+      // the tab chrome follows, and the pending autosave is cancelled.
+      expect(undo(view)).toBe(true);
+      expect(view.state.doc.toString()).toBe("hello world");
+      expect(controller.getDirtyDocPaths()).toEqual([]);
+      expect(services.markTabDirty).toHaveBeenCalledWith(tabA.id, false);
+      expect(io.setSaveStatus).toHaveBeenLastCalledWith("saved");
+
+      await vi.advanceTimersByTimeAsync(AUTOSAVE_DEBOUNCE_MS + 100);
+      expect(io.saveFile).not.toHaveBeenCalled();
+
+      controller.destroy();
+      parent.remove();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("publishes selection stats to the focused editor status store", async () => {
     vi.useFakeTimers();
     try {

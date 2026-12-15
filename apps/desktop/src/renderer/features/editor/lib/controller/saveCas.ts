@@ -89,9 +89,25 @@ export async function saveNotePayload(
   };
 }
 
+/**
+ * Fingerprint of the exact text last committed to disk for a note: length
+ * plus a 32-bit FNV-1a hash. Undoing (or otherwise editing) back to these
+ * bytes means the document matches disk again — dirty clears and the
+ * redundant write is skipped (ADR-0140 decision 28).
+ */
+export function savedTextFingerprint(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `${text.length}:${(hash >>> 0).toString(16)}`;
+}
+
 /** Tracks per-note CAS baseline revisions and active conflict markers. */
 export class NoteCasTracker {
   private baselineRevs = new Map<string, string>();
+  private savedFingerprints = new Map<string, string>();
   private conflictedPaths = new Set<string>();
 
   getRev(path: string): string | undefined {
@@ -104,6 +120,25 @@ export class NoteCasTracker {
 
   clearRev(path: string): void {
     this.baselineRevs.delete(path);
+  }
+
+  getSavedFingerprint(path: string): string | undefined {
+    return this.savedFingerprints.get(path);
+  }
+
+  setSavedFingerprint(path: string, fingerprint: string): void {
+    this.savedFingerprints.set(path, fingerprint);
+  }
+
+  /** Record `text` as the bytes now on disk for `path`. */
+  setSavedText(path: string, text: string): void {
+    this.savedFingerprints.set(path, savedTextFingerprint(text));
+  }
+
+  /** True when `text` is byte-identical to the last text committed to disk. */
+  matchesSavedText(path: string, text: string): boolean {
+    const saved = this.savedFingerprints.get(path);
+    return saved !== undefined && saved === savedTextFingerprint(text);
   }
 
   hasConflict(path: string): boolean {
@@ -124,6 +159,11 @@ export class NoteCasTracker {
       this.baselineRevs.delete(from);
       this.baselineRevs.set(to, rev);
     }
+    const fingerprint = this.savedFingerprints.get(from);
+    if (fingerprint !== undefined) {
+      this.savedFingerprints.delete(from);
+      this.savedFingerprints.set(to, fingerprint);
+    }
     if (this.conflictedPaths.delete(from)) {
       this.conflictedPaths.add(to);
     }
@@ -131,6 +171,7 @@ export class NoteCasTracker {
 
   delete(path: string): void {
     this.baselineRevs.delete(path);
+    this.savedFingerprints.delete(path);
     this.conflictedPaths.delete(path);
   }
 }
@@ -167,6 +208,29 @@ export function broadcastBaselineRev(
   getEditorControllerRegistry()?.forEach((controller, paneId) => {
     if (paneId === excludePaneId) return;
     controller.syncBaselineRev?.(path, rev);
+  });
+}
+
+export function findSiblingSavedFingerprint(
+  path: string,
+  excludePaneId?: string,
+): string | undefined {
+  let found: string | undefined;
+  getEditorControllerRegistry()?.forEach((controller, paneId) => {
+    if (found !== undefined || paneId === excludePaneId) return;
+    found = controller.getSavedFingerprint?.(path);
+  });
+  return found;
+}
+
+export function broadcastSavedFingerprint(
+  path: string,
+  fingerprint: string,
+  excludePaneId?: string,
+): void {
+  getEditorControllerRegistry()?.forEach((controller, paneId) => {
+    if (paneId === excludePaneId) return;
+    controller.syncSavedFingerprint?.(path, fingerprint);
   });
 }
 
@@ -246,6 +310,14 @@ export async function runCasSave(
     }
 
     const written = result.content;
+    // Disk now holds the written (or sent) text: seed the saved fingerprint
+    // BEFORE the written-text dispatch below, so that dispatch's edit
+    // listener already reconciles against the new baseline.
+    ctx.cas.setSavedText(path, typeof written === "string" ? written : sent);
+    const savedFingerprint = ctx.cas.getSavedFingerprint(path);
+    if (savedFingerprint !== undefined) {
+      broadcastSavedFingerprint(path, savedFingerprint, ctx.paneId);
+    }
     if (typeof written === "string" && written !== sent) {
       if (isActive && view && !docChangedDuringSave) {
         view.dispatch({
@@ -358,6 +430,11 @@ export async function runReloadActiveFromDisk(
       ctx.cas.setRev(tab.path, rev);
       broadcastBaselineRev(tab.path, rev, ctx.paneId);
     }
+    ctx.cas.setSavedText(tab.path, text);
+    const reloadedFingerprint = ctx.cas.getSavedFingerprint(tab.path);
+    if (reloadedFingerprint !== undefined) {
+      broadcastSavedFingerprint(tab.path, reloadedFingerprint, ctx.paneId);
+    }
     ctx.cas.clearConflict(tab.path);
     broadcastConflictState(tab.path, false, ctx.paneId);
     applyPendingMentionLinks(tab.path);
@@ -390,6 +467,11 @@ export function runReloadTabContent(
         if (rev !== undefined) {
           ctx.cas.setRev(path, rev);
           broadcastBaselineRev(path, rev, ctx.paneId);
+        }
+        ctx.cas.setSavedText(path, text);
+        const reloadedFingerprint = ctx.cas.getSavedFingerprint(path);
+        if (reloadedFingerprint !== undefined) {
+          broadcastSavedFingerprint(path, reloadedFingerprint, ctx.paneId);
         }
         setConflictState(path, false);
         if (liveView.state.doc.toString() !== text) {

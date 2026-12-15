@@ -11,9 +11,16 @@ vi.mock("@workspace/platform", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@workspace/platform")>()),
   hostCommands: { flush_and_close: mocks.flushAndClose },
 }));
-vi.mock("../../features/editor", () => ({
-  editorControllerRegistry: { flushAllDirty: mocks.flushAllDirty },
-}));
+vi.mock("../../features/editor", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../features/editor")>();
+  return {
+    ...actual,
+    getEditorControllerRegistry: () => ({
+      flushAllDirty: mocks.flushAllDirty,
+    }),
+  };
+});
 vi.mock("@workspace/views", () => ({
   workingCopyRegistry: { flushAllDirty: mocks.flushWorkingCopies },
 }));
@@ -27,12 +34,14 @@ describe("flushBeforeQuit", () => {
     mocks.flushAndClose
       .mockReset()
       .mockResolvedValue({ ok: true, value: undefined });
-    mocks.flushAllDirty.mockReset().mockResolvedValue(undefined);
-    mocks.flushWorkingCopies.mockReset().mockResolvedValue(undefined);
+    mocks.flushAllDirty.mockReset().mockResolvedValue([]);
+    mocks.flushWorkingCopies.mockReset().mockResolvedValue([]);
     mocks.flushRuntime.mockReset().mockResolvedValue("clean");
     resetTestWorkspace();
     setAppRuntime({
-      app: undefined as never,
+      app: {
+        workingCopies: { flushAllDirty: mocks.flushWorkingCopies },
+      } as never,
       workspace: getTestWorkspace(),
       vaultPath: "/vault",
       flush: mocks.flushRuntime,
@@ -61,6 +70,40 @@ describe("flushBeforeQuit", () => {
     await flushBeforeQuit();
 
     expect(mocks.flushAndClose).not.toHaveBeenCalled();
+  });
+
+  it("keeps the window open when editors report still-dirty paths", async () => {
+    // A failed save does not throw (runCasSave swallows it and leaves the
+    // document dirty); the registry verdict is the only failure signal.
+    mocks.flushAllDirty.mockResolvedValueOnce(["notes/a.md"]);
+
+    await flushBeforeQuit();
+
+    expect(mocks.flushAndClose).not.toHaveBeenCalled();
+  });
+
+  it("keeps the window open when working copies report still-dirty paths", async () => {
+    mocks.flushWorkingCopies.mockResolvedValueOnce(["canvas.canvas"]);
+
+    await flushBeforeQuit();
+
+    expect(mocks.flushAndClose).not.toHaveBeenCalled();
+  });
+
+  it("keeps the window open when the flush times out", async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.flushAllDirty.mockReturnValueOnce(new Promise(() => {}));
+      mocks.flushWorkingCopies.mockResolvedValue([]);
+
+      const quitting = flushBeforeQuit();
+      await vi.advanceTimersByTimeAsync(1500);
+      await quitting;
+
+      expect(mocks.flushAndClose).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps the window open when the workspace verdict is failed", async () => {

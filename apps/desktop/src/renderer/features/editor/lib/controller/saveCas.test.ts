@@ -14,6 +14,7 @@ import {
   runCasSave,
   runSaveConflictCopy,
   saveNotePayload,
+  savedTextFingerprint,
   type CasSaveContext,
 } from "./saveCas";
 import type { NoteIO } from "./types";
@@ -137,6 +138,26 @@ describe("NoteCasTracker", () => {
     expect(tracker.getRev("b.md")).toBeUndefined();
     expect(tracker.hasConflict("b.md")).toBe(false);
   });
+
+  it("tracks saved-text fingerprints across set, match, rekey, and deletion", () => {
+    const tracker = new NoteCasTracker();
+    expect(tracker.matchesSavedText("a.md", "hello")).toBe(false);
+
+    tracker.setSavedText("a.md", "hello");
+    expect(tracker.matchesSavedText("a.md", "hello")).toBe(true);
+    expect(tracker.matchesSavedText("a.md", "hellx")).toBe(false);
+    expect(tracker.matchesSavedText("a.md", "hello ")).toBe(false);
+    expect(tracker.getSavedFingerprint("a.md")).toBe(
+      savedTextFingerprint("hello"),
+    );
+
+    tracker.rekey("a.md", "b.md");
+    expect(tracker.matchesSavedText("a.md", "hello")).toBe(false);
+    expect(tracker.matchesSavedText("b.md", "hello")).toBe(true);
+
+    tracker.delete("b.md");
+    expect(tracker.matchesSavedText("b.md", "hello")).toBe(false);
+  });
 });
 
 describe("saveCas helpers", () => {
@@ -174,6 +195,39 @@ describe("saveCas helpers", () => {
     expect(cas.getRev("a.md")).toBe("rev-linted");
     expect(stateRef.current.doc.toString()).toBe("linted");
     expect(clearDirtyAfterResolution).toHaveBeenCalledWith("a.md", true, true);
+  });
+
+  it("seeds the saved fingerprint from the written bytes on a successful save", async () => {
+    editorControllerRegistry.clear();
+    const io = makeStubIO({
+      saveFileWithRev: vi.fn().mockResolvedValue({
+        content: "linted",
+        rev: "rev-linted",
+      }),
+    });
+    const { ctx, cas } = makeCasCtx("unlinted  ", io);
+
+    await runCasSave(ctx, "a.md");
+
+    // The baseline an undo reconciles against is what disk holds now —
+    // the lint-corrected text, not the bytes that were sent.
+    expect(cas.matchesSavedText("a.md", "linted")).toBe(true);
+    expect(cas.matchesSavedText("a.md", "unlinted  ")).toBe(false);
+  });
+
+  it("leaves the saved fingerprint untouched when the save fails", async () => {
+    editorControllerRegistry.clear();
+    const io = makeStubIO({
+      saveFileWithRev: vi.fn().mockRejectedValue(new Error("disk full")),
+    });
+    const { ctx, cas, dirty } = makeCasCtx("mine", io);
+    cas.setSavedText("a.md", "previously saved");
+
+    await runCasSave(ctx, "a.md");
+
+    expect(cas.matchesSavedText("a.md", "previously saved")).toBe(true);
+    expect(cas.matchesSavedText("a.md", "mine")).toBe(false);
+    expect(dirty.has("a.md")).toBe(true);
   });
 
   it("marks conflict without clearing dirty on CONFLICT: and leaves conflict untouched on other errors", async () => {

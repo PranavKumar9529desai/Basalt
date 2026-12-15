@@ -136,6 +136,63 @@ describe("noteIO CAS wrappers", () => {
     expect(queryMocks.open_note_bundle).toHaveBeenCalledWith({ path: "notes/a.md" });
   });
 
+  it("invalidates reads only after the write resolves, never pairing stale content with the fresh rev", async () => {
+    const io = createNoteIO({ setStatus: vi.fn(), setSaveStatus: vi.fn() });
+
+    // First read flight: stays pending across the write.
+    const stale = Promise.withResolvers<{
+      ok: true;
+      value: { content: string; rev: string; viewState: null };
+    }>();
+    queryMocks.open_note_bundle
+      .mockReturnValueOnce(stale.promise)
+      .mockResolvedValue({
+        ok: true,
+        value: { content: "v2", rev: "rev-2", viewState: null },
+      });
+
+    const saveDone = Promise.withResolvers<{
+      ok: true;
+      value: { content: string; rev: string };
+    }>();
+    queryMocks.save_note_with_rev.mockReturnValue(saveDone.promise);
+
+    const earlyRead = readNoteWithRev("notes/a.md");
+    const saving = io.saveFileWithRev!("notes/a.md", "v2", {
+      expectedRev: "rev-1",
+    });
+
+    // While the write is still in flight there has been no invalidation
+    // yet: a second read joins the same single flight (one bundle call).
+    const midWriteRead = readNoteWithRev("notes/a.md");
+    expect(queryMocks.open_note_bundle).toHaveBeenCalledTimes(1);
+
+    // The write resolves (committing rev-2) and only THEN invalidates.
+    saveDone.resolve({ ok: true, value: { content: "v2", rev: "rev-2" } });
+    await saving;
+
+    // A reconcile read now does not join the pre-write flight: it issues a
+    // fresh bundle read and pairs v2 content with rev-2.
+    await expect(readNoteWithRev("notes/a.md")).resolves.toEqual({
+      content: "v2",
+      rev: "rev-2",
+    });
+    expect(queryMocks.open_note_bundle).toHaveBeenCalledTimes(2);
+
+    // When the stale flight finally settles with v1/rev-1, neither of its
+    // original callers may ever see that pairing: both loop onto fresh
+    // post-write content instead.
+    stale.resolve({
+      ok: true,
+      value: { content: "v1", rev: "rev-1", viewState: null },
+    });
+    await expect(earlyRead).resolves.toEqual({ content: "v2", rev: "rev-2" });
+    await expect(midWriteRead).resolves.toEqual({
+      content: "v2",
+      rev: "rev-2",
+    });
+  });
+
   it("passes expected_rev and force to save_note_with_rev and refreshes tree on saveConflictCopy", async () => {
     const refreshTree = vi.fn().mockResolvedValue(undefined);
     const io = createNoteIO({

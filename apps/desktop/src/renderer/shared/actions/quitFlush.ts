@@ -3,45 +3,58 @@ import { getEditorControllerRegistry } from "../../features/editor";
 import { getAppRuntime } from "./appRuntimeRef";
 
 /**
- * How long the quit handshake may take before the window closes anyway.
+ * How long the quit handshake may take before it counts as failed.
  *
  * The webview is the only owner of unsaved edits (up to the 2s autosave
- * debounce) and of the workspace snapshot (1000ms debounce), so the first close
- * request is intercepted by Rust and re-broadcast as `app://request-close`.
+ * debounce) and of the workspace snapshot (1000ms debounce), so the first
+ * close request is intercepted by Rust and re-broadcast as `app://request-close`.
  * The ceiling is the caller's explicit acknowledgement of a hung save: a
- * failed verdict from a completed save keeps the window open.
+ * timeout is a failure verdict like any other — the window stays open and
+ * the user can retry instead of losing edits the write did not reach disk.
  */
 const QUIT_FLUSH_TIMEOUT_MS = 1500;
+
+type FlushOutcome =
+  | { kind: "timeout" }
+  | { kind: "done"; stillDirty: string[]; snapshotFailed: boolean };
 
 /**
  * Persist everything the webview owns, then let Rust close the window.
  *
  * Order matters: documents first (losing a document is worse than losing a
  * layout), then the workspace snapshot, whose verdict decides whether close
- * is safe.
+ * is safe. Both flush registries return the paths still dirty after their
+ * writes (a failed save leaves its document dirty without throwing); those
+ * verdicts block the close exactly like a thrown error or a failed
+ * snapshot — quit does not silently discard unsaved writing.
  */
 export async function flushBeforeQuit(): Promise<void> {
-  let failed = false;
   const runtime = getAppRuntime();
 
+  const work = (async (): Promise<Omit<Extract<FlushOutcome, { kind: "done" }>, "kind">> => {
+    const editors = getEditorControllerRegistry();
+    const [editorDirty, workingCopiesDirty] = await Promise.all([
+      editors?.flushAllDirty() ?? Promise.resolve([]),
+      runtime?.app?.workingCopies?.flushAllDirty() ?? Promise.resolve([]),
+    ]);
+    const stillDirty = [...(editorDirty ?? []), ...(workingCopiesDirty ?? [])];
+    // The imperative runtime owns the snapshot write. The quit barrier
+    // passes `forceHarvest` so live view states persist even when the
+    // layout geometry is clean.
+    let snapshotFailed = false;
+    if (runtime) {
+      const outcome = await runtime.flush({ forceHarvest: true });
+      snapshotFailed = outcome === "failed";
+    }
+    return { stillDirty, snapshotFailed };
+  })();
+
+  let outcome: FlushOutcome;
   try {
-    await Promise.race([
-      (async () => {
-        const editors = getEditorControllerRegistry();
-        await Promise.all([
-          editors?.flushAllDirty() ?? Promise.resolve([]),
-          runtime?.app.workingCopies.flushAllDirty() ?? Promise.resolve([]),
-        ]);
-        // The imperative runtime owns the snapshot write. The quit barrier
-        // passes `forceHarvest` so live view states persist even when the
-        // layout geometry is clean.
-        if (runtime) {
-          const outcome = await runtime.flush({ forceHarvest: true });
-          failed = outcome === "failed";
-        }
-      })(),
-      new Promise<void>((resolve) =>
-        setTimeout(() => resolve(), QUIT_FLUSH_TIMEOUT_MS),
+    outcome = await Promise.race([
+      work.then((done): FlushOutcome => ({ kind: "done", ...done })),
+      new Promise<FlushOutcome>((resolve) =>
+        setTimeout(() => resolve({ kind: "timeout" }), QUIT_FLUSH_TIMEOUT_MS),
       ),
     ]);
   } catch (error) {
@@ -51,7 +64,22 @@ export async function flushBeforeQuit(): Promise<void> {
     return;
   }
 
-  if (failed) {
+  if (outcome.kind === "timeout") {
+    console.error(
+      "[quit] flush timed out after 1500ms; keeping the window open",
+    );
+    return;
+  }
+
+  if (outcome.stillDirty.length > 0) {
+    console.error(
+      "[quit] documents still dirty after flush; keeping the window open:",
+      outcome.stillDirty.join(", "),
+    );
+    return;
+  }
+
+  if (outcome.snapshotFailed) {
     console.error(
       "[quit] workspace snapshot was not persisted; keeping the window open",
     );

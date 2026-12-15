@@ -90,16 +90,29 @@ export async function switchVaultOrchestrated(
     store.setStatus("Saving workspace…");
     const runtime = getAppRuntime();
     const editors = getEditorControllerRegistry();
-    await Promise.all([
+    const [editorDirty, workingCopiesDirty] = await Promise.all([
       editors?.flushAllDirty() ?? Promise.resolve([]),
-      runtime?.app.workingCopies.flushAllDirty() ?? Promise.resolve([]),
+      runtime?.app?.workingCopies?.flushAllDirty() ?? Promise.resolve([]),
     ]);
+    // Both registries return what is STILL dirty after their writes (a
+    // failed save leaves its document dirty without throwing). Switching
+    // anyway would silently discard that writing in the old vault, so a
+    // non-empty verdict aborts the switch before the session swaps.
+    const stillDirty = [...(editorDirty ?? []), ...(workingCopiesDirty ?? [])];
+    if (stillDirty.length > 0) {
+      throw new Error(
+        `documents still dirty after flush: ${stillDirty.join(", ")}`,
+      );
+    }
     // The imperative runtime owns the snapshot write (immediate v4 commit);
     // its flush cancels the debounce so nothing trails into the old vault.
     // `forceHarvest` carries live view states (scroll, cursor, camera) into
     // the write even when layout geometry stayed clean.
     if (runtime) {
-      await runtime.flush({ forceHarvest: true });
+      const outcome = await runtime.flush({ forceHarvest: true });
+      if (outcome === "failed") {
+        throw new Error("workspace snapshot was not persisted");
+      }
       runtime.app.resetIngressEpoch?.("vault-switch");
     }
 

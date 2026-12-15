@@ -72,6 +72,7 @@ import type {
 } from "./types";
 import {
   NoteCasTracker,
+  findSiblingSavedFingerprint,
   resolveOpenState,
   runCasSave,
   runReloadActiveFromDisk,
@@ -353,7 +354,8 @@ export class EditorController {
           this.docRev.set(docKey, (this.docRev.get(docKey) ?? 0) + 1);
         }
         const wasDirty = docKey ? this.dirtyDocs.has(docKey) : false;
-        if (!wasDirty) {
+        const backToSaved = docKey ? this.reconcileDirtyWithSaved(docKey, state.doc.toString()) : false;
+        if (!wasDirty && !backToSaved) {
           if (docKey) this.dirtyDocs.add(docKey);
           this.services.markTabDirty(tabId, true);
           this.io.setSaveStatus("unsaved");
@@ -369,13 +371,15 @@ export class EditorController {
             changes,
             this.paneId,
           );
-          if (!wasDirty) {
+          if (!wasDirty && !backToSaved) {
             getEditorControllerRegistry()?.notifyDirty(docKey, this.paneId);
           }
-          if (this.paneId && getEditorControllerRegistry()?.has(this.paneId)) {
-            getEditorControllerRegistry()?.scheduleSave(docKey, this.paneId);
-          } else {
-            this.scheduleSave();
+          if (!backToSaved) {
+            if (this.paneId && getEditorControllerRegistry()?.has(this.paneId)) {
+              getEditorControllerRegistry()?.scheduleSave(docKey, this.paneId);
+            } else {
+              this.scheduleSave();
+            }
           }
         }
 
@@ -871,6 +875,20 @@ export class EditorController {
     return ids;
   }
 
+  // Undo/edit reconciliation (ADR-0140/28): reproducing the exact saved
+  // bytes clears dirty + pending autosave; conflicted docs stay dirty.
+  private reconcileDirtyWithSaved(docKey: string, text: string): boolean {
+    if (this.saveCas.hasConflict(docKey) || !this.saveCas.matchesSavedText(docKey, text)) return false;
+    if (this.dirtyDocs.delete(docKey)) {
+      this.projectDirty(docKey);
+      if (this.pendingSave?.docKey === docKey) this.cancelScheduledSave(docKey);
+      const registry = getEditorControllerRegistry();
+      registry?.cancelScheduledSave(docKey);
+      registry?.notifySaved(docKey);
+    }
+    return true;
+  }
+
   /** Reflect a document's dirty state onto every tab showing it. */
   private projectDirty(docKey: string): void {
     const dirty = this.dirtyDocs.has(docKey);
@@ -1171,8 +1189,11 @@ export class EditorController {
       }
       if (liveText === undefined) {
         this.saveCas.clearConflict(docKey);
-      } else if (inheritedConflict) {
-        this.saveCas.markConflict(docKey);
+        this.saveCas.setSavedText(docKey, diskPayload.content);
+      } else {
+        if (inheritedConflict) this.saveCas.markConflict(docKey);
+        const inherited = findSiblingSavedFingerprint(docKey, this.paneId);
+        if (inherited !== undefined) this.saveCas.setSavedFingerprint(docKey, inherited);
       }
       const effectiveViewState = t.viewState ?? diskPayload.viewState;
       const doc = Text.of(text.split(/\r\n?|\n/));
@@ -1430,6 +1451,10 @@ export class EditorController {
 
   getBaselineRev = (path: string): string | undefined => this.saveCas.getRev(path);
   syncBaselineRev = (path: string, rev: string): void => this.saveCas.setRev(path, rev);
+  getSavedFingerprint = (path: string): string | undefined =>
+    this.saveCas.getSavedFingerprint(path);
+  syncSavedFingerprint = (path: string, fingerprint: string): void =>
+    this.saveCas.setSavedFingerprint(path, fingerprint);
   hasConflict = (path: string): boolean => this.saveCas.hasConflict(path);
 
   setConflictState(path: string, conflicted: boolean, statusMessage?: string): void {
@@ -1496,8 +1521,11 @@ export class EditorController {
         }
       }
     }
-    this.dirtyDocs.add(path);
-    this.projectDirty(path);
+    const currentText = this.appliedDoc?.docKey === path && this.view ? this.view.state.doc.toString() : this.docs.get(path)?.doc.toString();
+    if (currentText === undefined || !this.reconcileDirtyWithSaved(path, currentText)) {
+      this.dirtyDocs.add(path);
+      this.projectDirty(path);
+    }
   }
 
   markPathSaved(path: string): void {

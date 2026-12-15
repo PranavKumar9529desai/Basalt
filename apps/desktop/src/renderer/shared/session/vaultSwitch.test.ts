@@ -154,6 +154,44 @@ describe("switchVaultOrchestrated", () => {
     expect(useVaultSwitchStore.getState().isSwitching).toBe(false);
   });
 
+  it("never swaps the session when editors still report dirty paths", async () => {
+    // A failed save does not throw; the still-dirty verdict is the failure
+    // signal and aborts the switch instead of being discarded.
+    vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue([
+      "notes/a.md",
+    ]);
+    vi.spyOn(workingCopyRegistry, "flushAllDirty").mockResolvedValue([]);
+
+    const ok = await switchVaultOrchestrated("/new/vault", vi.fn());
+
+    expect(ok).toBe(false);
+    expect(vi.mocked(hostCall)).not.toHaveBeenCalled();
+    expect(useVaultSwitchStore.getState().isSwitching).toBe(false);
+  });
+
+  it("never swaps the session when a working copy still reports dirty", async () => {
+    vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue([]);
+    vi.spyOn(workingCopyRegistry, "flushAllDirty").mockResolvedValue([
+      "canvas.canvas",
+    ]);
+
+    const ok = await switchVaultOrchestrated("/new/vault", vi.fn());
+
+    expect(ok).toBe(false);
+    expect(vi.mocked(hostCall)).not.toHaveBeenCalled();
+  });
+
+  it("never swaps the session when the workspace flush verdict is failed", async () => {
+    vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue([]);
+    vi.spyOn(workingCopyRegistry, "flushAllDirty").mockResolvedValue([]);
+    flushMock.mockResolvedValue("failed");
+
+    const ok = await switchVaultOrchestrated("/new/vault", vi.fn());
+
+    expect(ok).toBe(false);
+    expect(vi.mocked(hostCall)).not.toHaveBeenCalled();
+  });
+
   it("advances the generation before the session swap", async () => {
     const order: string[] = [];
     vi.mocked(advanceGeneration).mockImplementation(() => {

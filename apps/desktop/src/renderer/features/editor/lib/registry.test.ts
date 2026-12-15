@@ -276,6 +276,30 @@ describe("editorControllerRegistry", () => {
     expect(saveA).toHaveBeenCalledWith("a.md");
     expect(saveB).toHaveBeenCalledWith("b.md");
   });
+  it("flushAllDirty reports rejected saves and still flushes the rest", async () => {
+    const saveOk = vi.fn().mockResolvedValue(undefined);
+    const a = {
+      activeTab: () => ({ path: "bad.md" }),
+      getDirtyDocPaths: () => ["bad.md"],
+      executeSave: vi.fn().mockRejectedValue(new Error("disk full")),
+    } as unknown as EditorController;
+    const b = {
+      activeTab: () => ({ path: "good.md" }),
+      getDirtyDocPaths: () => ["good.md"],
+      executeSave: saveOk,
+    } as unknown as EditorController;
+    editorControllerRegistry.register("pane-a", a);
+    editorControllerRegistry.register("pane-b", b);
+
+    const failed = await editorControllerRegistry.flushAllDirty();
+
+    expect(saveOk).toHaveBeenCalledWith("good.md");
+    expect(failed).toContain("bad.md");
+    // good.md's stub keeps reporting itself dirty, so it is a
+    // still-dirty verdict too — the quit guard blocks either way.
+    expect(failed).toContain("good.md");
+  });
+
   it("reports documents still dirty after flush so quit can stay open", async () => {
     const saveA = vi.fn().mockResolvedValue(undefined);
     const a = {

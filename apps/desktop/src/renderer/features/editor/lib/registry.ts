@@ -264,14 +264,31 @@ export class EditorControllerRegistry {
     }
     // Save directly: the panes just TOLD us these are dirty, so the
     // "is it dirty?" pre-check inside flushPathIfDirty is redundant here.
-    await Promise.all([...paths].map((path) => this.savePath(path)));
-    const stillDirty = new Set<string>();
+    // allSettled, mirroring WorkingCopyRegistry: one failed write does not
+    // abandon the others, and the verdict (still-dirty + rejected paths)
+    // is returned for the caller to honour — quit/vault-switch block on it.
+    const pathList = [...paths];
+    const results = await Promise.allSettled(
+      pathList.map((path) => this.savePath(path)),
+    );
+    const failed = new Set<string>();
+    results.forEach((result, index) => {
+      if (result.status === "rejected") {
+        const path = pathList[index];
+        if (path) failed.add(path);
+        console.error(
+          "[EditorControllerRegistry] Failed to flush document:",
+          path,
+          result.reason,
+        );
+      }
+    });
     for (const controller of controllers) {
       for (const path of controller.getDirtyDocPaths?.() ?? []) {
-        stillDirty.add(path);
+        failed.add(path);
       }
     }
-    return [...stillDirty];
+    return [...failed];
   }
 
   /**

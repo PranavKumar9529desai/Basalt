@@ -13,6 +13,7 @@ import { Transaction } from "@codemirror/state";
 import { isPasteCurrent } from "./pasteAsPicker";
 import type { LinkSuggestion, SaveStatus } from "../types";
 
+import { GenerationFlight } from "./generationFlight";
 import { parseFrontmatter } from "./frontmatter";
 import { beginPaste, recordPasteOutcome } from "./pasteAsPicker";
 import { getEditorControllerRegistry } from "./registry";
@@ -49,17 +50,12 @@ function runTasksQueryOnce(query: TaskQuery): Promise<QueryResult> {
   );
 }
 
-/**
- * In-flight single-flight map for active open_note requests.
- * Deduplicates concurrent and speculative pre-reads on the way to the core
- * process without introducing a secondary in-memory cache above Rust Moka.
- */
-let readFlight: SingleFlight<string> | null = null;
-let readRevFlight: SingleFlight<NoteReadResult> | null = null;
+let readFlight: GenerationFlight<string> | null = null;
+let readRevFlight: GenerationFlight<NoteReadResult> | null = null;
 
 export function prefetchNote(path: string): Promise<string> {
   if (!path || path.startsWith("view://")) return Promise.resolve("");
-  return (readFlight ??= new SingleFlight<string>()).do(path, () =>
+  return (readFlight ??= new GenerationFlight<string>()).do(path, () =>
     queries.open_note({ path }).then(expectSuccess),
   );
 }
@@ -68,7 +64,7 @@ export function readNoteWithRev(path: string): Promise<NoteReadResult> {
   if (!path || path.startsWith("view://")) {
     return Promise.resolve({ content: "", rev: "" });
   }
-  return (readRevFlight ??= new SingleFlight<NoteReadResult>()).do(path, async () => {
+  return (readRevFlight ??= new GenerationFlight<NoteReadResult>()).do(path, async () => {
     const bundle = await queries.open_note_bundle({ path }).then(expectSuccess);
     if (!bundle.viewState) return { content: bundle.content, rev: bundle.rev };
     try {
@@ -80,13 +76,8 @@ export function readNoteWithRev(path: string): Promise<NoteReadResult> {
 }
 
 export function invalidateNoteCache(path?: string): void {
-  if (path) {
-    readFlight?.forget(path);
-    readRevFlight?.forget(path);
-  } else {
-    readFlight?.clear();
-    readRevFlight?.clear();
-  }
+  readFlight?.invalidate(path);
+  readRevFlight?.invalidate(path);
 }
 
 /** One paste through `basalt-paste::normalize`. */
@@ -279,20 +270,18 @@ export function createNoteIO({
 
     readFile: (path: string) => prefetchNote(path),
     readFileWithRev: (path: string) => readNoteWithRev(path),
-    saveFile: (path: string, content: string) => {
+    // Invalidation runs after the write resolves (see GenerationFlight).
+    saveFile: async (path: string, content: string) => {
+      const written = await queries.save_note({ path, content }).then(expectSuccess);
       invalidateNoteCache(path);
-      return queries.save_note({ path, content }).then(expectSuccess);
+      return written;
     },
-    saveFileWithRev: (path: string, content: string, options?: SaveNoteOptions) => {
+    saveFileWithRev: async (path: string, content: string, options?: SaveNoteOptions) => {
+      const saved = await queries.save_note_with_rev({
+        path, content, expected_rev: options?.expectedRev ?? null, force: options?.force ?? false,
+      }).then(expectSuccess);
       invalidateNoteCache(path);
-      return queries
-        .save_note_with_rev({
-          path,
-          content,
-          expected_rev: options?.expectedRev ?? null,
-          force: options?.force ?? false,
-        })
-        .then(expectSuccess);
+      return saved;
     },
     saveConflictCopy: async (path: string, content: string) => {
       const saved = await queries.save_conflict_copy({ path, content }).then(expectSuccess);
