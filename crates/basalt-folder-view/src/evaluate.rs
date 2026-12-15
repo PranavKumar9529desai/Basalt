@@ -67,9 +67,7 @@ fn timestamps_ms(vault: &Vault, path: &str) -> (Option<f64>, Option<f64>) {
 }
 
 fn display_name(path: &str, kind: FolderViewEntryKind) -> String {
-    if kind == FolderViewEntryKind::Note
-        && extension_of(path).as_deref() == Some("md")
-    {
+    if kind == FolderViewEntryKind::Note && extension_of(path).as_deref() == Some("md") {
         if let Some(stem) = basalt_types::stem_of(path) {
             return stem.to_string();
         }
@@ -156,7 +154,11 @@ fn compare_optional_ms(a: Option<f64>, b: Option<f64>, asc: bool) -> Ordering {
         (Some(_), None) => Ordering::Less,
         (Some(x), Some(y)) => {
             let cmp = x.partial_cmp(&y).unwrap_or(Ordering::Equal);
-            if asc { cmp } else { cmp.reverse() }
+            if asc {
+                cmp
+            } else {
+                cmp.reverse()
+            }
         }
     }
 }
@@ -188,14 +190,14 @@ fn sort_entries(entries: &mut [FolderViewEntry], state: &FolderViewState) {
         let primary = match state.sort.field {
             FolderViewSortField::Name => {
                 let cmp = natural_name_cmp(a, b);
-                if asc { cmp } else { cmp.reverse() }
+                if asc {
+                    cmp
+                } else {
+                    cmp.reverse()
+                }
             }
-            FolderViewSortField::Modified => {
-                compare_optional_ms(a.modified_ms, b.modified_ms, asc)
-            }
-            FolderViewSortField::Created => {
-                compare_optional_ms(a.created_ms, b.created_ms, asc)
-            }
+            FolderViewSortField::Modified => compare_optional_ms(a.modified_ms, b.modified_ms, asc),
+            FolderViewSortField::Created => compare_optional_ms(a.created_ms, b.created_ms, asc),
             FolderViewSortField::Kind => {
                 let rank = kind_rank(a.kind).cmp(&kind_rank(b.kind));
                 let ext = natural_cmp(
@@ -203,7 +205,11 @@ fn sort_entries(entries: &mut [FolderViewEntry], state: &FolderViewState) {
                     b.extension.as_deref().unwrap_or(""),
                 );
                 let cmp = rank.then(ext);
-                if asc { cmp } else { cmp.reverse() }
+                if asc {
+                    cmp
+                } else {
+                    cmp.reverse()
+                }
             }
             FolderViewSortField::Manual => unreachable!("manual handled above"),
         };
@@ -222,11 +228,16 @@ fn sort_manual(entries: &mut [FolderViewEntry], state: &FolderViewState) {
     for (index, key) in state.manual_order.iter().enumerate() {
         positions.entry(key.as_str()).or_insert(index);
     }
-    entries.sort_by(|a, b| match (positions.get(a.path.as_str()), positions.get(b.path.as_str())) {
-        (Some(l), Some(r)) => l.cmp(r),
-        (Some(_), None) => Ordering::Less,
-        (None, Some(_)) => Ordering::Greater,
-        (None, None) => natural_name_cmp(a, b),
+    entries.sort_by(|a, b| {
+        match (
+            positions.get(a.path.as_str()),
+            positions.get(b.path.as_str()),
+        ) {
+            (Some(l), Some(r)) => l.cmp(r),
+            (Some(_), None) => Ordering::Less,
+            (None, Some(_)) => Ordering::Greater,
+            (None, None) => natural_name_cmp(a, b),
+        }
     });
 }
 
@@ -352,9 +363,8 @@ pub fn evaluate_folder_view(
     }
 
     let default_state = FolderViewState::default();
-    let mut entries: Vec<FolderViewEntry> = Vec::with_capacity(
-        immediate_files.len() + subdirs.len(),
-    );
+    let mut entries: Vec<FolderViewEntry> =
+        Vec::with_capacity(immediate_files.len() + subdirs.len());
     for (subdir_path, mut contents) in subdirs {
         let child_count = (contents.files.len() + contents.subdirs.len()) as u32;
         let sub_state = subfolder_states.get(&subdir_path).unwrap_or(&default_state);
@@ -401,16 +411,8 @@ pub fn evaluate_folder_view(
 
     sort_entries(&mut entries, state);
 
-    let total_count = entries.len();
-    let start = offset.min(total_count);
-    let end = offset
-        .saturating_add(count)
-        .min(total_count)
-        .max(start);
-    let has_more = end < total_count;
-    let items: Vec<FolderViewEntry> = entries.into_iter().skip(start).take(end - start).collect();
-
-    FolderViewResult {
+    let total_count = entries.len() as u32;
+    let full = FolderViewResult {
         display_name: if normalized.is_empty() {
             "Vault".to_string()
         } else {
@@ -423,9 +425,34 @@ pub fn evaluate_folder_view(
         },
         folder_path: normalized,
         state: state.clone(),
-        items,
+        items: entries,
+        total_count,
+        offset: 0,
+        has_more: false,
+    };
+    slice_folder_view_window(&full, offset, count)
+}
+
+/// Slice the `[offset, offset + count)` window out of a fully evaluated
+/// folder result (ADR-0140 §54): paging callers evaluate once and then
+/// slice the cached list per page instead of re-evaluating the folder
+/// (an O(vault) scan) for every page.
+#[must_use]
+pub fn slice_folder_view_window(
+    full: &FolderViewResult,
+    offset: usize,
+    count: usize,
+) -> FolderViewResult {
+    let total_count = full.items.len();
+    let start = offset.min(total_count);
+    let end = offset.saturating_add(count).min(total_count).max(start);
+    FolderViewResult {
+        display_name: full.display_name.clone(),
+        folder_path: full.folder_path.clone(),
+        state: full.state.clone(),
+        items: full.items[start..end].to_vec(),
         total_count: total_count as u32,
         offset: u32::try_from(offset).unwrap_or(u32::MAX),
-        has_more,
+        has_more: end < total_count,
     }
 }

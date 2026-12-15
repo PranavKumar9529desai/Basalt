@@ -163,7 +163,7 @@ pub fn run_base(
 struct CollectedRow {
     row: PageRow,
     row_id: String,
-    fingerprint: u64,
+    revision: u64,
     leaf_kind: Option<basalt_types::DocumentKind>,
 }
 
@@ -179,17 +179,6 @@ fn task_row_id(row: &PageRow) -> String {
         },
         None => row.path.clone(),
     }
-}
-
-fn task_row_fingerprint(row: &PageRow) -> u64 {
-    use std::hash::{Hash, Hasher};
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    row.path.hash(&mut hasher);
-    for property in &row.frontmatter {
-        property.key.hash(&mut hasher);
-        format!("{:?}", property.value).hash(&mut hasher);
-    }
-    hasher.finish()
 }
 
 fn collect_task_rows(
@@ -215,7 +204,10 @@ fn collect_task_rows(
         let leaf_kind = vault.metadata(&row.path).and_then(|meta| meta.leaf_kind);
         collected.push(CollectedRow {
             row_id: task_row_id(&row),
-            fingerprint: task_row_fingerprint(&row),
+            // Per-note revision (ADR-0140 §15): every task row of a note
+            // shares the note's revision, so any edit to the note marks
+            // exactly its rows dirty.
+            revision: vault.note_revision(&row.path).unwrap_or(0),
             row,
             leaf_kind,
         });
@@ -266,7 +258,7 @@ fn collect_vault_rows(
     let mut note_paths = HashSet::new();
     for (_id, path, meta) in vault.notes() {
         note_paths.insert(path.to_string());
-        let fp = note_fingerprint(vault, path, meta);
+        let fp = vault.note_revision(path).unwrap_or(0);
         match build_page_row_full(vault, path, Some(meta)) {
             Ok(mut row) => {
                 insert_task_aggregates(&mut row, &meta.tasks);
@@ -278,7 +270,7 @@ fn collect_vault_rows(
                 collected.push(CollectedRow {
                     row_id: path.to_string(),
                     row,
-                    fingerprint: fp,
+                    revision: fp,
                     leaf_kind: meta.leaf_kind,
                 });
             }
@@ -292,7 +284,7 @@ fn collect_vault_rows(
         if note_paths.contains(&asset.path) {
             continue;
         }
-        let fp = asset_fingerprint(vault, asset);
+        let fp = asset_revision_key(vault, asset);
         match build_page_row_full(vault, &asset.path, None) {
             Ok(mut row) => {
                 if let Some(bl) = backlinks {
@@ -305,7 +297,7 @@ fn collect_vault_rows(
                 collected.push(CollectedRow {
                     row_id: asset.path.clone(),
                     row,
-                    fingerprint: fp,
+                    revision: fp,
                     leaf_kind,
                 });
             }
@@ -593,16 +585,18 @@ fn evaluate_base_slice(
         });
     }
 
-    matched.sort_by(|(left_keys, left_row, _, _), (right_keys, right_row, _, _)| {
-        for (index, (_, _, asc)) in sort.iter().enumerate() {
-            let ordering = compare_values(&left_keys[index], &right_keys[index], *asc);
-            if ordering != Ordering::Equal {
-                return ordering;
+    matched.sort_by(
+        |(left_keys, left_row, _, _), (right_keys, right_row, _, _)| {
+            for (index, (_, _, asc)) in sort.iter().enumerate() {
+                let ordering = compare_values(&left_keys[index], &right_keys[index], *asc);
+                if ordering != Ordering::Equal {
+                    return ordering;
+                }
             }
-        }
-        // Deterministic tie-break when two files share a name/value.
-        left_row.path.cmp(&right_row.path)
-    });
+            // Deterministic tie-break when two files share a name/value.
+            left_row.path.cmp(&right_row.path)
+        },
+    );
 
     build_evaluated_result(EvaluatedResultInput {
         config: &config,
@@ -1046,32 +1040,11 @@ fn hash_str(text: &str) -> u64 {
     hasher.finish()
 }
 
-fn note_fingerprint(vault: &Vault, path: &str, meta: &basalt_types::FileMetadata) -> u64 {
-    use std::hash::{Hash, Hasher};
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    0u8.hash(&mut hasher);
-    if let Some((mtime, ctime)) = vault.get_timestamps(path) {
-        mtime.hash(&mut hasher);
-        ctime.hash(&mut hasher);
-    }
-    if let Some(blob) = &meta.frontmatter {
-        blob.as_slice().hash(&mut hasher);
-    }
-    meta.tags.len().hash(&mut hasher);
-    meta.links.len().hash(&mut hasher);
-    meta.embeds.len().hash(&mut hasher);
-    meta.inline_fields.len().hash(&mut hasher);
-    meta.tasks.len().hash(&mut hasher);
-    for task in &meta.tasks {
-        task.line.hash(&mut hasher);
-        task.status.name().hash(&mut hasher);
-        task.description.hash(&mut hasher);
-    }
-    meta.leaf_kind.hash(&mut hasher);
-    hasher.finish()
-}
-
-fn asset_fingerprint(vault: &Vault, asset: &basalt_types::asset::AssetInfo) -> u64 {
+/// Change key for an asset candidate. Assets have no per-asset revision in
+/// the vault (notes key on [`Vault::note_revision`] instead — the old
+/// count-hashing fingerprint is deleted, ADR-0140 §15), so the asset key
+/// hashes its row inputs: timestamps, size, and content hash.
+fn asset_revision_key(vault: &Vault, asset: &basalt_types::asset::AssetInfo) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     1u8.hash(&mut hasher);
@@ -1087,7 +1060,7 @@ fn asset_fingerprint(vault: &Vault, asset: &basalt_types::asset::AssetInfo) -> u
 struct SessionCandidate {
     row: PageRow,
     row_id: String,
-    fingerprint: u64,
+    revision: u64,
     leaf_kind: Option<basalt_types::DocumentKind>,
     passes_filter: bool,
     formula_values: Vec<(String, TypedValue)>,
@@ -1190,7 +1163,6 @@ impl BaseQuerySession {
             || self.requested_view.as_deref() != view_name
             || self.base_path.as_deref() != base_path;
         let rev = vault.graph_revision();
-        let vault_changed = rev != self.vault_revision;
 
         if config_changed {
             let prev_backlinks = self.stage1.needs_backlinks;
@@ -1210,14 +1182,15 @@ impl BaseQuerySession {
                     }
                 }
             }
-            if !vault_changed {
-                self.reevaluate_all_stage1();
-            }
         }
 
-        if vault_changed {
-            self.sync_changed_candidates(vault, rev, config_changed);
-        }
+        // Always delta-sync by per-note revision (ADR-0140 §15): the global
+        // graph revision does not move for task-text or frontmatter-only
+        // edits, so gating on it missed those changes entirely. The scan
+        // is revision compares only — unchanged notes are never decoded —
+        // and a config change re-evaluates survivors in place inside the
+        // same pass.
+        self.sync_changed_candidates(vault, rev, config_changed);
 
         if self.search.as_deref() != search {
             self.search = search.map(str::to_string);
@@ -1230,12 +1203,13 @@ impl BaseQuerySession {
     pub fn apply_file_delta(&mut self, vault: &Vault, path: &str) -> Result<(), BaseError> {
         self.last_rebuilt_count = 0;
         if self.stage1.config.base_source() == BaseSource::Tasks {
-            self.rebuild_all_candidates(vault);
+            self.apply_task_file_delta(vault, path);
             self.vault_revision = vault.graph_revision();
+            self.stage3_dirty = true;
             return Ok(());
         }
         if let Some(meta) = vault.metadata(path) {
-            let fp = note_fingerprint(vault, path, meta);
+            let fp = vault.note_revision(path).unwrap_or(0);
             let mut row = build_page_row_full(vault, path, Some(meta))
                 .map_err(|e| BaseError::ViewNotFound(format!("row error for {path}: {e}")))?;
             insert_task_aggregates(&mut row, &meta.tasks);
@@ -1254,7 +1228,7 @@ impl BaseQuerySession {
             self.upsert_candidate(candidate);
             self.last_rebuilt_count = 1;
         } else if let Some(asset) = vault.asset_index.get(path) {
-            let fp = asset_fingerprint(vault, asset);
+            let fp = asset_revision_key(vault, asset);
             let mut row = build_page_row_full(vault, path, None)
                 .map_err(|e| BaseError::ViewNotFound(format!("row error for {path}: {e}")))?;
             if self.stage1.needs_backlinks {
@@ -1283,6 +1257,56 @@ impl BaseQuerySession {
         self.vault_revision = vault.graph_revision();
         self.stage3_dirty = true;
         Ok(())
+    }
+
+    /// Tasks-source 1-file delta: rebuild only `path`'s task rows in the
+    /// session (ADR-0140 §51). Materialization goes through the tables
+    /// collector, which has no per-path entry point; only rows for `path`
+    /// are evaluated and upserted here, and stale rows for `path` are
+    /// removed.
+    fn apply_task_file_delta(&mut self, vault: &Vault, path: &str) {
+        let backlinks = if self.stage1.needs_backlinks {
+            let sources = vault.backlink_sources(path);
+            let mut map = HashMap::new();
+            if !sources.is_empty() {
+                map.insert(path.to_string(), sources);
+            }
+            Some(map)
+        } else {
+            None
+        };
+        let (collected, errors) = collect_vault_rows(vault, BaseSource::Tasks, backlinks.as_ref());
+        self.errors.retain(|existing| existing.path != path);
+        self.errors
+            .extend(errors.into_iter().filter(|e| e.path == path));
+
+        let mut new_ids: Vec<String> = Vec::new();
+        let mut rebuilt = 0usize;
+        for c in collected {
+            if c.row.path != path {
+                continue;
+            }
+            new_ids.push(c.row_id.clone());
+            let cand = evaluate_candidate(
+                &self.stage1,
+                &self.this,
+                c.row,
+                c.revision,
+                c.leaf_kind,
+                c.row_id,
+            );
+            self.record_props(&cand.row);
+            self.upsert_candidate(cand);
+            rebuilt += 1;
+        }
+        let stale: Vec<String> = self
+            .candidates
+            .iter()
+            .filter(|c| c.row.path == path && !new_ids.contains(&c.row_id))
+            .map(|c| c.row_id.clone())
+            .collect();
+        rebuilt += self.remove_candidate_row_ids(&stale);
+        self.last_rebuilt_count = rebuilt;
     }
 
     /// Serve a continuous `(offset, count)` viewport window over the evaluated result.
@@ -1403,7 +1427,7 @@ impl BaseQuerySession {
                 &self.stage1,
                 &self.this,
                 c.row,
-                c.fingerprint,
+                c.revision,
                 c.leaf_kind,
                 c.row_id,
             );
@@ -1414,6 +1438,11 @@ impl BaseQuerySession {
         self.stage3_dirty = true;
     }
 
+    /// Delta-sync against `vault` keyed on per-note revisions (ADR-0140
+    /// §15): a candidate whose note revision is unchanged is never
+    /// re-decoded. Link-only changes refresh just the candidates whose
+    /// backlink set actually changed, in place, without re-decoding any
+    /// row — the old rebuild-all-rows-on-links-changed branch is deleted.
     fn sync_changed_candidates(
         &mut self,
         vault: &Vault,
@@ -1421,8 +1450,7 @@ impl BaseQuerySession {
         reevaluate_existing: bool,
     ) {
         if self.stage1.config.base_source() == BaseSource::Tasks {
-            self.rebuild_all_candidates(vault);
-            self.vault_revision = new_rev;
+            self.sync_task_candidates(vault, new_rev, reevaluate_existing);
             return;
         }
         let links_changed = self.stage1.needs_backlinks
@@ -1442,22 +1470,23 @@ impl BaseQuerySession {
 
         for (_id, path, meta) in vault.notes() {
             live_paths.insert(path.to_string());
-            let fp = note_fingerprint(vault, path, meta);
-            let existing_fp = self
-                .row_index
-                .get(path)
-                .map(|&idx| self.candidates[idx].fingerprint);
-            if existing_fp == Some(fp) && !links_changed && !reevaluate_existing {
-                continue;
-            }
-            if existing_fp == Some(fp) && !links_changed && reevaluate_existing {
-                let idx = self.row_index[path];
-                let row = std::mem::take(&mut self.candidates[idx].row);
-                let row_id = std::mem::take(&mut self.candidates[idx].row_id);
-                let leaf_kind = self.candidates[idx].leaf_kind;
-                self.candidates[idx] =
-                    evaluate_candidate(&self.stage1, &self.this, row, fp, leaf_kind, row_id);
-                continue;
+            let rev = vault.note_revision(path).unwrap_or(0);
+            if let Some(&idx) = self.row_index.get(path) {
+                if self.candidates[idx].revision == rev {
+                    if reevaluate_existing {
+                        if let Some(bl) = &backlinks {
+                            self.candidates[idx].row.backlinks =
+                                bl.get(path).cloned().unwrap_or_default();
+                        }
+                        self.reevaluate_candidate_at(idx);
+                    } else if let Some(bl) = &backlinks {
+                        let fresh = bl.get(path).cloned().unwrap_or_default();
+                        if self.refresh_candidate_backlinks(idx, &fresh) {
+                            rebuilt += 1;
+                        }
+                    }
+                    continue;
+                }
             }
             match build_page_row_full(vault, path, Some(meta)) {
                 Ok(mut row) => {
@@ -1473,7 +1502,7 @@ impl BaseQuerySession {
                         &self.stage1,
                         &self.this,
                         row,
-                        fp,
+                        rev,
                         meta.leaf_kind,
                         path.to_string(),
                     );
@@ -1497,13 +1526,23 @@ impl BaseQuerySession {
                 continue;
             }
             live_paths.insert(asset.path.clone());
-            let fp = asset_fingerprint(vault, asset);
-            let existing_fp = self
-                .row_index
-                .get(&asset.path)
-                .map(|&idx| self.candidates[idx].fingerprint);
-            if existing_fp == Some(fp) && !links_changed && !reevaluate_existing {
-                continue;
+            let rev = asset_revision_key(vault, asset);
+            if let Some(&idx) = self.row_index.get(&asset.path) {
+                if self.candidates[idx].revision == rev {
+                    if reevaluate_existing {
+                        if let Some(bl) = &backlinks {
+                            self.candidates[idx].row.backlinks =
+                                bl.get(&asset.path).cloned().unwrap_or_default();
+                        }
+                        self.reevaluate_candidate_at(idx);
+                    } else if let Some(bl) = &backlinks {
+                        let fresh = bl.get(&asset.path).cloned().unwrap_or_default();
+                        if self.refresh_candidate_backlinks(idx, &fresh) {
+                            rebuilt += 1;
+                        }
+                    }
+                    continue;
+                }
             }
             match build_page_row_full(vault, &asset.path, None) {
                 Ok(mut row) => {
@@ -1518,7 +1557,7 @@ impl BaseQuerySession {
                         &self.stage1,
                         &self.this,
                         row,
-                        fp,
+                        rev,
                         leaf_kind,
                         asset.path.clone(),
                     );
@@ -1543,16 +1582,7 @@ impl BaseQuerySession {
             .filter(|p| !live_paths.contains(*p))
             .cloned()
             .collect();
-        for path in removed {
-            if let Some(idx) = self.row_index.remove(&path) {
-                self.candidates.swap_remove(idx);
-                if idx < self.candidates.len() {
-                    let moved = self.candidates[idx].row_id.clone();
-                    self.row_index.insert(moved, idx);
-                }
-                rebuilt += 1;
-            }
-        }
+        rebuilt += self.remove_candidate_row_ids(&removed);
 
         self.vault_revision = new_rev;
         self.last_rebuilt_count = rebuilt;
@@ -1561,15 +1591,169 @@ impl BaseQuerySession {
         }
     }
 
-    fn reevaluate_all_stage1(&mut self) {
-        for cand in &mut self.candidates {
-            let row = std::mem::take(&mut cand.row);
-            let row_id = std::mem::take(&mut cand.row_id);
-            let fp = cand.fingerprint;
-            let leaf_kind = cand.leaf_kind;
-            *cand = evaluate_candidate(&self.stage1, &self.this, row, fp, leaf_kind, row_id);
+    /// Tasks-source delta sync (ADR-0140 §51): only notes whose per-note
+    /// revision moved (or that newly carry tasks) have their task rows
+    /// rebuilt; unchanged notes keep their candidates, and link-only
+    /// changes refresh backlinks in place. Row materialization goes
+    /// through the tables collector (there is no per-path entry point),
+    /// but only dirty paths' rows enter the session.
+    fn sync_task_candidates(
+        &mut self,
+        vault: &Vault,
+        new_rev: basalt_vault::VaultGraphRevision,
+        reevaluate_existing: bool,
+    ) {
+        let links_changed = self.stage1.needs_backlinks
+            && new_rev.link_revision != self.vault_revision.link_revision;
+        let backlinks = if links_changed {
+            Some(vault.all_backlinks())
+        } else {
+            None
+        };
+        if !self.this.path.is_empty() && new_rev.link_revision != self.vault_revision.link_revision
+        {
+            self.this.backlinks = vault.backlink_sources(&self.this.path);
         }
-        self.stage3_dirty = true;
+
+        let mut by_path: HashMap<String, Vec<usize>> = HashMap::new();
+        for (idx, candidate) in self.candidates.iter().enumerate() {
+            by_path
+                .entry(candidate.row.path.clone())
+                .or_default()
+                .push(idx);
+        }
+        let mut live_paths: HashSet<String> = HashSet::new();
+        let mut dirty_paths: HashSet<String> = HashSet::new();
+        let mut unchanged_paths: Vec<String> = Vec::new();
+        for (_id, path, meta) in vault.notes() {
+            live_paths.insert(path.to_string());
+            let rev = vault.note_revision(path).unwrap_or(0);
+            match by_path.get(path) {
+                Some(indices)
+                    if indices
+                        .iter()
+                        .all(|&idx| self.candidates[idx].revision == rev) =>
+                {
+                    unchanged_paths.push(path.to_string());
+                }
+                Some(_) => {
+                    dirty_paths.insert(path.to_string());
+                }
+                None => {
+                    if !meta.tasks.is_empty() {
+                        dirty_paths.insert(path.to_string());
+                    }
+                }
+            }
+        }
+
+        let mut rebuilt = 0usize;
+        for path in &unchanged_paths {
+            let Some(indices) = by_path.get(path) else {
+                continue;
+            };
+            for &idx in indices {
+                if reevaluate_existing {
+                    if let Some(bl) = &backlinks {
+                        self.candidates[idx].row.backlinks =
+                            bl.get(path).cloned().unwrap_or_default();
+                    }
+                    self.reevaluate_candidate_at(idx);
+                } else if let Some(bl) = &backlinks {
+                    let fresh = bl.get(path).cloned().unwrap_or_default();
+                    if self.refresh_candidate_backlinks(idx, &fresh) {
+                        rebuilt += 1;
+                    }
+                }
+            }
+        }
+
+        if !dirty_paths.is_empty() {
+            let (collected, errors) =
+                collect_vault_rows(vault, BaseSource::Tasks, backlinks.as_ref());
+            self.errors
+                .retain(|existing| !dirty_paths.contains(&existing.path));
+            self.errors
+                .extend(errors.into_iter().filter(|e| dirty_paths.contains(&e.path)));
+            let new_ids: HashSet<String> = collected
+                .iter()
+                .filter(|c| dirty_paths.contains(&c.row.path))
+                .map(|c| c.row_id.clone())
+                .collect();
+            for c in collected {
+                if !dirty_paths.contains(&c.row.path) {
+                    continue;
+                }
+                let cand = evaluate_candidate(
+                    &self.stage1,
+                    &self.this,
+                    c.row,
+                    c.revision,
+                    c.leaf_kind,
+                    c.row_id,
+                );
+                self.record_props(&cand.row);
+                self.upsert_candidate(cand);
+                rebuilt += 1;
+            }
+            let stale: Vec<String> = self
+                .candidates
+                .iter()
+                .filter(|c| dirty_paths.contains(&c.row.path) && !new_ids.contains(&c.row_id))
+                .map(|c| c.row_id.clone())
+                .collect();
+            rebuilt += self.remove_candidate_row_ids(&stale);
+        }
+
+        let stale: Vec<String> = self
+            .candidates
+            .iter()
+            .filter(|c| !live_paths.contains(&c.row.path))
+            .map(|c| c.row_id.clone())
+            .collect();
+        rebuilt += self.remove_candidate_row_ids(&stale);
+
+        self.vault_revision = new_rev;
+        self.last_rebuilt_count = rebuilt;
+        if rebuilt > 0 || reevaluate_existing {
+            self.stage3_dirty = true;
+        }
+    }
+
+    /// Re-evaluate one cached candidate from its existing row (no decode).
+    fn reevaluate_candidate_at(&mut self, idx: usize) {
+        let row = std::mem::take(&mut self.candidates[idx].row);
+        let row_id = std::mem::take(&mut self.candidates[idx].row_id);
+        let revision = self.candidates[idx].revision;
+        let leaf_kind = self.candidates[idx].leaf_kind;
+        self.candidates[idx] =
+            evaluate_candidate(&self.stage1, &self.this, row, revision, leaf_kind, row_id);
+    }
+
+    /// Replace a candidate's backlinks and re-evaluate it in place when
+    /// the fresh set differs. Returns whether anything changed.
+    fn refresh_candidate_backlinks(&mut self, idx: usize, fresh: &[String]) -> bool {
+        if self.candidates[idx].row.backlinks.as_slice() == fresh {
+            return false;
+        }
+        self.candidates[idx].row.backlinks = fresh.to_vec();
+        self.reevaluate_candidate_at(idx);
+        true
+    }
+
+    fn remove_candidate_row_ids(&mut self, row_ids: &[String]) -> usize {
+        let mut removed = 0;
+        for row_id in row_ids {
+            if let Some(idx) = self.row_index.remove(row_id) {
+                self.candidates.swap_remove(idx);
+                if idx < self.candidates.len() {
+                    let moved = self.candidates[idx].row_id.clone();
+                    self.row_index.insert(moved, idx);
+                }
+                removed += 1;
+            }
+        }
+        removed
     }
 
     fn upsert_candidate(&mut self, cand: SessionCandidate) {
@@ -1758,7 +1942,7 @@ fn evaluate_candidate(
     stage1: &CompiledStage1,
     this: &PageRow,
     row: PageRow,
-    fingerprint: u64,
+    revision: u64,
     leaf_kind: Option<basalt_types::DocumentKind>,
     row_id: String,
 ) -> SessionCandidate {
@@ -1799,7 +1983,7 @@ fn evaluate_candidate(
     SessionCandidate {
         row,
         row_id,
-        fingerprint,
+        revision,
         leaf_kind,
         passes_filter,
         formula_values,
@@ -2771,5 +2955,104 @@ mod tests {
         let searched = session.window(0, 50).unwrap();
         assert_eq!(searched.total, 1);
         assert_eq!(searched.rows[0].path, "notes/alpha.md");
+    }
+
+    #[test]
+    fn same_count_tag_edit_refreshes_session_row() {
+        // Regression (ADR-0140 §15): the old count fingerprint hashed only
+        // tag/link *counts*, so swapping #work for #play (same count, no
+        // frontmatter blob change) left the session row stale forever.
+        let mut vault = Vault::new();
+        vault.add_note("a.md", "#work\nbody");
+        vault.add_note("b.md", "#other\nbody");
+        let source =
+            "views:\n  - name: Table\n    type: table\n    filters: 'tags.contains(\"work\")'\n";
+        let mut session = BaseQuerySession::new(&vault, source, None, None, None).unwrap();
+        assert_eq!(session.window(0, 50).unwrap().total, 1);
+
+        vault.add_note("a.md", "#play\nbody");
+        session
+            .sync_with_vault(&vault, source, None, None, None)
+            .unwrap();
+        assert_eq!(
+            session.last_rebuilt_count(),
+            1,
+            "exactly the edited note rebuilds"
+        );
+        assert_eq!(
+            session.window(0, 50).unwrap().total,
+            0,
+            "a.md no longer carries #work after the same-count swap"
+        );
+    }
+
+    #[test]
+    fn link_only_edit_delta_syncs_without_full_rebuild() {
+        // Regression (ADR-0140 §15): any link_revision change used to
+        // rebuild every row. Now the edited note rebuilds and only the
+        // target whose backlink set changed refreshes in place.
+        let mut vault = Vault::new();
+        vault.add_note("target.md", "target body");
+        vault.add_note("linker.md", "see [[target]]");
+        vault.add_note("other.md", "prose");
+        vault.add_note("third.md", "more prose");
+        let source = "views:\n  - name: T\n    type: table\n    filters: 'file.backlinks'\n";
+        let mut session = BaseQuerySession::new(&vault, source, None, None, None).unwrap();
+        let before = session.window(0, 50).unwrap();
+        assert_eq!(before.total, 1, "only target.md has a backlink");
+        assert_eq!(before.rows[0].path, "target.md");
+
+        vault.add_note("linker.md", "no links anymore");
+        session
+            .sync_with_vault(&vault, source, None, None, None)
+            .unwrap();
+        assert_eq!(
+            session.last_rebuilt_count(),
+            2,
+            "linker rebuild + target backlink refresh; other/third untouched"
+        );
+        assert_eq!(
+            session.window(0, 50).unwrap().total,
+            0,
+            "target.md lost its only backlink"
+        );
+    }
+
+    #[test]
+    fn tasks_source_syncs_per_note_delta() {
+        // Regression (ADR-0140 §51): the tasks source rebuilt every row on
+        // any vault change. A one-note task edit now rebuilds one row.
+        let mut vault = Vault::new();
+        vault.add_note("a.md", "- [ ] One\n- [ ] Uno\n");
+        vault.add_note("b.md", "- [ ] Two\n");
+        vault.add_note("c.md", "prose without tasks\n");
+        let source = "source: tasks\nviews:\n  - name: T\n    type: table\n";
+        let mut session = BaseQuerySession::new(&vault, source, None, None, None).unwrap();
+        assert_eq!(session.window(0, 50).unwrap().total, 3);
+
+        vault.add_note("b.md", "- [ ] Two changed\n");
+        session
+            .sync_with_vault(&vault, source, None, None, None)
+            .unwrap();
+        assert_eq!(
+            session.last_rebuilt_count(),
+            1,
+            "only b.md's task row rebuilds"
+        );
+        let after = session.window(0, 50).unwrap();
+        assert_eq!(after.total, 3);
+        assert!(
+            after
+                .rows
+                .iter()
+                .any(|r| r.line_description.as_deref() == Some("Two changed")),
+            "edited task text must show in the window"
+        );
+
+        // Explicit 1-file delta on the tasks source is per-note too.
+        vault.add_note("a.md", "- [x] One\n- [ ] Uno\n");
+        session.apply_file_delta(&vault, "a.md").unwrap();
+        assert_eq!(session.last_rebuilt_count(), 2, "a.md's two task rows");
+        assert_eq!(session.window(0, 50).unwrap().total, 3);
     }
 }

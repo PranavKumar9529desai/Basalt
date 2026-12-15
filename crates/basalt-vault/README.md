@@ -56,9 +56,11 @@ crate.
   Graph edges and tags are hydrated directly into in-memory `Vault`.
   Incompatible cache versions are discarded and rebuilt from vault files; note content is untouched.
   Batch updates and index syncing use `Durability::Eventual` to eliminate blocking `fsync` stalls on the caller thread.
-- **`VaultWatcher::watch(path, Arc<RwLock<Vault>>, on_change)`** — recursive
-  watch; note-path create/modify/remove events are batched and applied after
-  100ms of silence, then `on_change` fires with the changed path.
+- **`VaultWatcher::watch(path, Arc<RwLock<Vault>>, on_change, on_resync)`** —
+  recursive watch; note-path create/modify/remove events are batched and
+  applied after 100ms of silence, then `on_change` fires with the changed
+  path. Notify backend errors fire `on_resync` (ADR-0140 §18) so the
+  caller reconciles against disk instead of silently desyncing.
 - **`build_flat_tree(vault, vault_root)` / `fast_scan_flat_tree(vault_root)`** —
   pre-order DFS flat tree (name/path/rel_path/kind/depth/child_count/leaf_kind)
   the frontend renders directly; the fast scan is a content-free `getdents64`

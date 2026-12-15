@@ -120,7 +120,10 @@ fn normalize_folder_path_strips_prefix_backslashes_and_slashes() {
     assert_eq!(normalize_folder_path(""), "");
     assert_eq!(normalize_folder_path("folder://"), "");
     assert_eq!(normalize_folder_path("/"), "");
-    assert_eq!(normalize_folder_path("folder://projects/sub/"), "projects/sub");
+    assert_eq!(
+        normalize_folder_path("folder://projects/sub/"),
+        "projects/sub"
+    );
     assert_eq!(normalize_folder_path("projects\\sub"), "projects/sub");
     assert_eq!(normalize_folder_path("/projects/"), "projects");
 }
@@ -163,7 +166,12 @@ fn immediate_children_only_with_folder_metadata() {
     assert_eq!(sub.child_count, Some(2));
     assert_eq!(
         sub.preview_children.as_deref(),
-        Some(&["proj/sub/inner.md".to_string(), "proj/sub/deep/deeper.md".to_string()][..])
+        Some(
+            &[
+                "proj/sub/inner.md".to_string(),
+                "proj/sub/deep/deeper.md".to_string()
+            ][..]
+        )
     );
 
     let empty_ish = &result.items[0];
@@ -235,7 +243,12 @@ fn name_sort_respects_direction_and_natural_order() {
         .collect();
     assert_eq!(
         file_paths,
-        vec!["proj/Alpha.md", "proj/note2.md", "proj/note10.md", "proj/pic.png"]
+        vec![
+            "proj/Alpha.md",
+            "proj/note2.md",
+            "proj/note10.md",
+            "proj/pic.png"
+        ]
     );
 
     let desc = eval(
@@ -255,7 +268,12 @@ fn name_sort_respects_direction_and_natural_order() {
         .collect();
     assert_eq!(
         desc_files,
-        vec!["proj/pic.png", "proj/note10.md", "proj/note2.md", "proj/Alpha.md"]
+        vec![
+            "proj/pic.png",
+            "proj/note10.md",
+            "proj/note2.md",
+            "proj/Alpha.md"
+        ]
     );
 }
 
@@ -501,7 +519,11 @@ fn preview_children_respect_subfolder_saved_state() {
         0,
         50,
     );
-    let docs = sorted.items.iter().find(|e| e.path == "root/docs").expect("docs");
+    let docs = sorted
+        .items
+        .iter()
+        .find(|e| e.path == "root/docs")
+        .expect("docs");
     assert_eq!(
         docs.preview_children.as_deref(),
         Some(
@@ -515,7 +537,10 @@ fn preview_children_respect_subfolder_saved_state() {
 
     // Saved manual order in the subfolder state applies to the preview too.
     let mut manual = state_with(FolderViewSortField::Manual, SortDirection::Asc);
-    manual.manual_order = vec!["root/docs/beta.md".to_string(), "root/docs/zeta.md".to_string()];
+    manual.manual_order = vec![
+        "root/docs/beta.md".to_string(),
+        "root/docs/zeta.md".to_string(),
+    ];
     sub_states.insert("root/docs".to_string(), manual);
     let manual_result = eval(
         &vault,
@@ -795,4 +820,40 @@ fn folder_with_empty_on_disk_subfolder_counts_immediate_subdir() {
         .find(|e| e.path == "parent/only-hidden")
         .expect("only-hidden");
     assert_eq!(only_hidden.child_count, Some(0));
+}
+
+#[test]
+fn slicing_a_full_evaluation_matches_per_page_evaluation() {
+    // ADR-0140 §54: paging slices the cached full evaluation; every window
+    // must equal evaluating that window directly.
+    let mut vault = Vault::new();
+    for name in ["a.md", "b.md", "c.md", "d.md", "e.md"] {
+        vault.add_note(name, "# note");
+    }
+    let full = evaluate_folder_view(
+        &vault,
+        None,
+        "",
+        &FolderViewState::default(),
+        &HashMap::new(),
+        None,
+        0,
+        usize::MAX,
+    );
+    assert_eq!(full.total_count, 5);
+
+    for (offset, count) in [(0, 2), (2, 2), (4, 2), (5, 2), (99, 2)] {
+        let sliced = slice_folder_view_window(&full, offset, count);
+        let direct = evaluate_folder_view(
+            &vault,
+            None,
+            "",
+            &FolderViewState::default(),
+            &HashMap::new(),
+            None,
+            offset,
+            count,
+        );
+        assert_eq!(sliced, direct, "window ({offset}, {count})");
+    }
 }

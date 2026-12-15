@@ -12,16 +12,14 @@ use serde::{Deserialize, Serialize};
 
 mod evaluate;
 
-pub use evaluate::evaluate_folder_view;
+pub use evaluate::{evaluate_folder_view, slice_folder_view_window};
 
 #[cfg(test)]
 #[path = "tests.rs"]
 mod tests;
 
 /// Card or list presentation for a folder view.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS, Default,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum FolderViewLayout {
     #[default]
@@ -30,9 +28,7 @@ pub enum FolderViewLayout {
 }
 
 /// Field a folder view sorts by.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS, Default,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum FolderViewSortField {
     #[default]
@@ -44,9 +40,7 @@ pub enum FolderViewSortField {
 }
 
 /// Sort direction for [`FolderViewSort`].
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS, Default,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ts_rs::TS, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum SortDirection {
     #[default]
@@ -55,9 +49,7 @@ pub enum SortDirection {
 }
 
 /// Active sort for a folder view.
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ts_rs::TS,
-)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ts_rs::TS)]
 pub struct FolderViewSort {
     #[serde(default)]
     pub field: FolderViewSortField,

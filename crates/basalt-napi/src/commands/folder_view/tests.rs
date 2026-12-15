@@ -87,11 +87,14 @@ fn run_args(path: &str, offset: u32, count: u32) -> RunFolderViewWindowArgs {
 fn run_folder_view_window_lists_immediate_entries_and_windows() {
     let (_root, state) = temp_vault();
 
-    let all = run_folder_view_window(run_args("folder://projects", 0, 200), &state)
-        .expect("run window");
+    let all =
+        run_folder_view_window(run_args("folder://projects", 0, 200), &state).expect("run window");
     assert_eq!(all.folder_path, "projects");
     assert_eq!(all.display_name, "projects");
-    assert_eq!(all.total_count, 5, "sub folder + one + two + pic + projects.base (ordinary asset)");
+    assert_eq!(
+        all.total_count, 5,
+        "sub folder + one + two + pic + projects.base (ordinary asset)"
+    );
     assert_eq!(all.state, FolderViewState::default());
     let paths: Vec<&str> = all.items.iter().map(|e| e.path.as_str()).collect();
     assert_eq!(
@@ -109,7 +112,12 @@ fn run_folder_view_window_lists_immediate_entries_and_windows() {
     assert_eq!(sub.child_count, Some(2));
     assert_eq!(
         sub.preview_children.as_deref(),
-        Some(&["projects/sub/a.md".to_string(), "projects/sub/z.md".to_string()][..])
+        Some(
+            &[
+                "projects/sub/a.md".to_string(),
+                "projects/sub/z.md".to_string()
+            ][..]
+        )
     );
 
     let window = run_folder_view_window(run_args("projects", 1, 2), &state).expect("window");
@@ -144,7 +152,9 @@ fn patch_and_reset_folder_view_persist_without_touching_base_files() {
     let bases_before = scan_base_files(&root);
     assert_eq!(bases_before.len(), 1, "only the pre-existing projects.base");
     assert_eq!(
-        bases_before.get(&root.join("projects/projects.base")).map(String::as_str),
+        bases_before
+            .get(&root.join("projects/projects.base"))
+            .map(String::as_str),
         Some(EXISTING_BASE)
     );
 
@@ -182,7 +192,10 @@ fn patch_and_reset_folder_view_persist_without_touching_base_files() {
                 direction: basalt_folder_view::SortDirection::Asc,
             }),
             folders_first: None,
-            manual_order: Some(vec!["projects/two.md".to_string(), "projects/sub".to_string()]),
+            manual_order: Some(vec![
+                "projects/two.md".to_string(),
+                "projects/sub".to_string(),
+            ]),
             offset: Some(0),
             count: Some(200),
             search: None,
@@ -208,7 +221,12 @@ fn patch_and_reset_folder_view_persist_without_touching_base_files() {
         .expect("sub row");
     assert_eq!(
         sub_row.preview_children.as_deref(),
-        Some(&["projects/sub/z.md".to_string(), "projects/sub/a.md".to_string()][..])
+        Some(
+            &[
+                "projects/sub/z.md".to_string(),
+                "projects/sub/a.md".to_string()
+            ][..]
+        )
     );
 
     // The patch survived in WorkspaceDb and a plain run re-reads it.
@@ -246,7 +264,11 @@ fn patch_and_reset_folder_view_persist_without_touching_base_files() {
         ]
     );
     assert_eq!(
-        state.current_workspace_db().unwrap().get_folder_view_state("projects").unwrap(),
+        state
+            .current_workspace_db()
+            .unwrap()
+            .get_folder_view_state("projects")
+            .unwrap(),
         None,
         "reset clears the WorkspaceDb row"
     );
@@ -257,12 +279,59 @@ fn patch_and_reset_folder_view_persist_without_touching_base_files() {
 
 #[test]
 fn folder_view_endpoints_are_registered_in_the_manifest() {
-    for name in ["run_folder_view_window", "patch_folder_view", "reset_folder_view"] {
+    for name in [
+        "run_folder_view_window",
+        "patch_folder_view",
+        "reset_folder_view",
+    ] {
         assert!(
             crate::ipc::manifest::find(name).is_some(),
             "endpoint {name} must be registered"
         );
     }
+}
+
+#[test]
+fn folder_paging_slices_cached_evaluation_and_refreshes_on_vault_change() {
+    // ADR-0140 §54: pages after the first slice the cached full evaluation
+    // (identical windows), and a vault revision change re-evaluates.
+    let (_root, state) = temp_vault();
+
+    let page1 = run_folder_view_window(run_args("projects", 0, 2), &state).expect("page 1");
+    let paths1: Vec<&str> = page1.items.iter().map(|e| e.path.as_str()).collect();
+    assert_eq!(paths1, vec!["projects/sub", "projects/one.md"]);
+    assert_eq!(page1.total_count, 5);
+    assert!(page1.has_more);
+
+    let page2 = run_folder_view_window(run_args("projects", 2, 2), &state).expect("page 2");
+    let paths2: Vec<&str> = page2.items.iter().map(|e| e.path.as_str()).collect();
+    assert_eq!(paths2, vec!["projects/pic.png", "projects/projects.base"]);
+    assert_eq!(page2.total_count, 5);
+    assert!(page2.has_more);
+
+    let page3 = run_folder_view_window(run_args("projects", 4, 2), &state).expect("page 3");
+    let paths3: Vec<&str> = page3.items.iter().map(|e| e.path.as_str()).collect();
+    assert_eq!(paths3, vec!["projects/two.md"]);
+    assert!(!page3.has_more);
+
+    // A vault change bumps the revision key, so the next window re-evaluates.
+    {
+        let session = state.session().expect("session");
+        session
+            .vault
+            .write()
+            .add_note("projects/three.md", "# Three");
+    }
+    let refreshed =
+        run_folder_view_window(run_args("projects", 0, 200), &state).expect("refreshed");
+    assert_eq!(refreshed.total_count, 6);
+    assert!(
+        refreshed
+            .items
+            .iter()
+            .any(|e| e.path == "projects/three.md"),
+        "the new note appears after the revision-keyed cache refresh"
+    );
 }
 
 #[test]
