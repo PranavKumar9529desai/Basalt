@@ -8,10 +8,11 @@ use std::time::{Duration, Instant};
 
 use crate::cache::search_index_dir;
 use crate::core::session::VaultSession;
-use basalt_types::{is_searchable_path, mtime_secs, VaultPath};
+use basalt_types::{is_searchable_path, VaultPath};
+use basalt_vault::indexer::FileStamp;
 use basalt_vault::{
-    assets_in_sync, prepare_note_batch, reconcile_assets, sync_incremental_updates_to_db,
-    PreparedNote,
+    apply_incremental_updates_exact, assets_in_sync, prepare_note_batch, reconcile_assets,
+    sync_incremental_updates_to_db, sync_incremental_updates_to_db_exact, PreparedNote,
 };
 use ignore::{ParallelVisitor, ParallelVisitorBuilder, WalkBuilder, WalkState};
 use serde::Serialize;
@@ -457,9 +458,9 @@ pub fn start_background_mtime_sync(
             // Parallel mtime check (build_parallel): this walk is the dominant
             // cost of the warm background lane and used to be serial.
             struct MtimeCollector {
-                local: Vec<(String, u64)>,
+                local: Vec<(String, u64, FileStamp)>,
                 local_dirs: Vec<String>,
-                shared: Arc<std::sync::Mutex<Vec<(String, u64)>>>,
+                shared: Arc<std::sync::Mutex<Vec<(String, u64, FileStamp)>>>,
                 shared_dirs: Arc<std::sync::Mutex<Vec<String>>>,
                 cancelled: Arc<std::sync::atomic::AtomicBool>,
                 is_cancelled: Arc<std::sync::atomic::AtomicBool>,
@@ -500,8 +501,10 @@ pub fn start_background_mtime_sync(
                                 .or_else(|_| VaultPath::from_fs_path(&self.vault_root, path))
                                 .ok();
                             if let Some(vp) = vault_path {
-                                let current_mtime = mtime_secs(path).unwrap_or(0);
-                                self.local.push((vp.into_inner(), current_mtime));
+                                let stamp = basalt_vault::indexer::file_stamp(path)
+                                    .unwrap_or(FileStamp { mtime_ns: 0, size: 0 });
+                                let current_mtime = stamp.mtime_ns / 1_000_000_000;
+                                self.local.push((vp.into_inner(), current_mtime, stamp));
                             }
                         } else if entry.depth() > 0 && entry.file_type().is_some_and(|ft| ft.is_dir()) {
                             let path = entry.path();
@@ -517,7 +520,7 @@ pub fn start_background_mtime_sync(
                 }
             }
             struct MtimeBuilder {
-                shared: Arc<std::sync::Mutex<Vec<(String, u64)>>>,
+                shared: Arc<std::sync::Mutex<Vec<(String, u64, FileStamp)>>>,
                 shared_dirs: Arc<std::sync::Mutex<Vec<String>>>,
                 cancelled: Arc<std::sync::atomic::AtomicBool>,
                 is_cancelled: Arc<std::sync::atomic::AtomicBool>,
@@ -571,19 +574,37 @@ pub fn start_background_mtime_sync(
                 return;
             }
 
+            let cached_stamps: HashMap<String, FileStamp> =
+                crate::core::cache::open_vault_db_if_missing(
+                    &vault_db_arc,
+                    Path::new(&vault_path),
+                )
+                .and_then(|db| db.get_all_stamps().ok())
+                .unwrap_or_default();
+            let use_exact = !cached_stamps.is_empty();
+
             let mut disk_mtimes: HashMap<String, u64> = HashMap::new();
+            let mut disk_stamps: HashMap<String, FileStamp> = HashMap::new();
             let mut disk_files: std::collections::HashSet<String> =
                 std::collections::HashSet::new();
             let mut stale_paths: Vec<String> = Vec::new();
             {
                 let collected = shared.lock().unwrap_or_else(|e| e.into_inner());
-                for (path_str, current_mtime) in collected.iter() {
+                for (path_str, current_mtime, stamp) in collected.iter() {
                     let cached_mtime = cached_mtimes.get(path_str).copied().unwrap_or(0);
                     let is_note = is_searchable_path(Path::new(path_str));
-                    if *current_mtime > cached_mtime || (cached_mtime == 0 && !is_note) {
+                    // Exact-stamp compare when a cached stamp exists
+                    // (ADR-0140/16); otherwise seconds inequality — an
+                    // edit moving mtime backwards is still a change.
+                    let stale = match cached_stamps.get(path_str) {
+                        Some(cached) => cached != stamp,
+                        None => *current_mtime != cached_mtime,
+                    };
+                    if stale || (cached_mtime == 0 && !is_note) {
                         stale_paths.push(path_str.clone());
                     }
                     disk_mtimes.insert(path_str.clone(), *current_mtime);
+                    disk_stamps.insert(path_str.clone(), *stamp);
                     disk_files.insert(path_str.clone());
                 }
             }
@@ -694,12 +715,20 @@ pub fn start_background_mtime_sync(
 
                 // Acquire write lock only for the instantaneous in-memory graph mutation (<1ms)
                 let mut vault_guard = vault_arc.write();
-                basalt_vault::apply_incremental_updates(
-                    &mut vault_guard,
-                    &mut prepared,
-                    &disk_mtimes,
-                    &cached_mtimes,
-                );
+                if use_exact {
+                    apply_incremental_updates_exact(
+                        &mut vault_guard,
+                        &mut prepared,
+                        &disk_stamps,
+                    );
+                } else {
+                    basalt_vault::apply_incremental_updates(
+                        &mut vault_guard,
+                        &mut prepared,
+                        &disk_mtimes,
+                        &cached_mtimes,
+                    );
+                }
                 let (added, removed) =
                     reconcile_assets(&mut vault_guard, Path::new(&vault_path), &disk_files);
                 assets_changed = !added.is_empty() || !removed.is_empty();
@@ -747,8 +776,9 @@ pub fn start_background_mtime_sync(
                 );
             }
 
-            // Sync updates to VaultDb (ADR-052)
-            if (!stale_paths.is_empty() || has_deletions)
+            // Sync updates to VaultDb (ADR-052). Runs also on the first
+            // exact-stamp boot (empty stamps table) to seed the stamps.
+            if (!stale_paths.is_empty() || has_deletions || !use_exact)
                 && !is_cancelled.load(Ordering::Relaxed)
                 && token.is_current()
                 && session_token.is_current()
@@ -758,15 +788,30 @@ pub fn start_background_mtime_sync(
                     Path::new(&vault_path),
                 );
                 if let Some(db) = db_opt {
-                    let vault_guard = vault_arc.read();
-                    if let Err(e) = sync_incremental_updates_to_db(
-                        &db,
-                        &vault_guard,
-                        &prepared_for_sync,
-                        &disk_mtimes,
-                        &cached_mtimes,
-                    ) {
+                    let sync_result = {
+                        let vault_guard = vault_arc.read();
+                        if use_exact {
+                            sync_incremental_updates_to_db_exact(
+                                &db,
+                                &vault_guard,
+                                &prepared_for_sync,
+                                &disk_stamps,
+                                &cached_stamps,
+                            )
+                        } else {
+                            sync_incremental_updates_to_db(
+                                &db,
+                                &vault_guard,
+                                &prepared_for_sync,
+                                &disk_mtimes,
+                                &cached_mtimes,
+                            )
+                        }
+                    };
+                    if let Err(e) = sync_result {
                         eprintln!("[vault-db] mtime-sync failed: {e}");
+                    } else if let Err(e) = db.replace_stamps(&disk_stamps) {
+                        eprintln!("[vault-db] stamp persist failed: {e}");
                     }
                 }
             }

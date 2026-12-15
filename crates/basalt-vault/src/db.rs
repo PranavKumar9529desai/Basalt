@@ -53,6 +53,8 @@ pub struct LocalGraph {
 const META_VERSION_TABLE: TableDefinition<&str, u32> = TableDefinition::new("meta_version");
 const MTIMES_TABLE: TableDefinition<&str, u64> = TableDefinition::new("mtimes");
 const CTIMES_TABLE: TableDefinition<&str, u64> = TableDefinition::new("ctimes");
+const FILE_STAMPS_TABLE: TableDefinition<&str, (u64, u64)> =
+    TableDefinition::new("file_stamps");
 const FRONTMATTER_POOL_TABLE: TableDefinition<u32, &str> = TableDefinition::new("frontmatter_pool");
 const NOTES_METADATA_TABLE: TableDefinition<&str, &[u8]> = TableDefinition::new("notes_metadata");
 #[derive(Debug, Error)]
@@ -270,6 +272,49 @@ impl VaultDb {
             map.insert(k.value().to_string(), v.value());
         }
         Ok(map)
+    }
+
+    /// Read all persisted exact file stamps `(mtime_ns, size)` per path.
+    pub fn get_all_stamps(
+        &self,
+    ) -> Result<HashMap<String, crate::indexer::FileStamp>, VaultDbError> {
+        let read_txn = self.db.begin_read()?;
+        let table = read_txn.open_table(FILE_STAMPS_TABLE)?;
+        let mut map = HashMap::new();
+        for item in table.iter()? {
+            let (k, v) = item?;
+            let (mtime_ns, size) = v.value();
+            map.insert(
+                k.value().to_string(),
+                crate::indexer::FileStamp { mtime_ns, size },
+            );
+        }
+        Ok(map)
+    }
+
+    /// Replace the persisted exact stamps with `stamps` (one transaction).
+    pub fn replace_stamps(
+        &self,
+        stamps: &HashMap<String, crate::indexer::FileStamp>,
+    ) -> Result<(), VaultDbError> {
+        let write_txn = self.db.begin_write()?;
+        {
+            let mut table = write_txn.open_table(FILE_STAMPS_TABLE)?;
+            let existing: Vec<String> = table
+                .iter()?
+                .map(|item| item.map(|(k, _)| k.value().to_string()))
+                .collect::<Result<Vec<_>, _>>()?;
+            for path in existing {
+                if !stamps.contains_key(&path) {
+                    table.remove(path.as_str())?;
+                }
+            }
+            for (path, stamp) in stamps {
+                table.insert(path.as_str(), (stamp.mtime_ns, stamp.size))?;
+            }
+        }
+        write_txn.commit()?;
+        Ok(())
     }
 
     /// Read creation timestamp (seconds since Unix epoch) for a note, if recorded.
