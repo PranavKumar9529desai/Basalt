@@ -92,6 +92,7 @@ export class WorkspacePersistenceController {
   flush(options: PersistenceFlushOptions = {}): Promise<PersistenceFlushOutcome> {
     this.scheduler.cancel();
     this.retryScheduler.cancel();
+    this.retryAttempt = 0;
     return this.drain(true, options.forceHarvest ?? false);
   }
 

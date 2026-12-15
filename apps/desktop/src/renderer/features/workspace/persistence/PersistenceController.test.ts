@@ -230,6 +230,35 @@ describe("WorkspacePersistenceController", () => {
     controller.dispose();
   });
 
+  it("re-arms retries after exhaustion when flushed manually", async () => {
+    let failuresLeft = Number.POSITIVE_INFINITY;
+    const write = vi.fn(async () => {
+      if (failuresLeft > 0) {
+        failuresLeft -= 1;
+        throw new Error("disk full");
+      }
+    });
+    const controller = new WorkspacePersistenceController({
+      capture: () => createDefaultWorkspaceSnapshot(),
+      write,
+    });
+    controller.markLayoutReady();
+    controller.schedule();
+    await vi.advanceTimersByTimeAsync(32_000);
+    expect(write).toHaveBeenCalledTimes(6);
+    expect(controller.isDirty).toBe(true);
+
+    // One more failure on a manual flush, then the re-armed retry succeeds
+    // on its own (without the reset, no retry would be scheduled).
+    failuresLeft = 1;
+    expect(await controller.flush()).toBe("failed");
+    expect(write).toHaveBeenCalledTimes(7);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(write).toHaveBeenCalledTimes(8);
+    expect(controller.isDirty).toBe(false);
+    controller.dispose();
+  });
+
   it("never writes twice for concurrent flushes", async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {

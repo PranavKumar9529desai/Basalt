@@ -351,6 +351,42 @@ describe("build-once hydration", () => {
     }
   });
 
+  it("does not expand a collapsed dock holding the restored active leaf", () => {
+    const snapshot = v4Snapshot();
+    snapshot.right.children = [
+      {
+        id: "right-pane",
+        type: "tabs",
+        currentTab: 0,
+        children: [
+          {
+            id: "right-leaf",
+            type: "leaf",
+            state: { type: "graph", state: {} },
+          },
+        ],
+      },
+    ];
+    snapshot.active = "right-leaf";
+
+    const workspace = makeWorkspace(snapshot);
+    try {
+      expect(workspace.rightSplit.collapsed).toBe(true);
+      expect(workspace.activeLeaf?.id).toBe("right-leaf");
+      expect(workspace.serialize()).toEqual(snapshot);
+
+      // Interactive activation still expands the dock.
+      const tabA = workspace.getLeafById("tab-a");
+      const rightLeaf = workspace.getLeafById("right-leaf");
+      if (!tabA || !rightLeaf) throw new Error("fixture leaves missing");
+      workspace.setActiveLeaf(tabA);
+      workspace.setActiveLeaf(rightLeaf);
+      expect(workspace.rightSplit.collapsed).toBe(false);
+    } finally {
+      workspace.dispose();
+    }
+  });
+
   it("caps restored leaf history to the persisted window", () => {
     const snapshot = v4Snapshot();
     const entries = Array.from({ length: 25 }, (_, i) => ({ path: `n${i}.md` }));
@@ -375,6 +411,30 @@ describe("build-once hydration", () => {
       const persisted = serialized.state.state.history;
       expect(persisted).toHaveLength(20);
       expect(serialized.state.state.historyIndex).toBe(19);
+    } finally {
+      workspace.dispose();
+    }
+  });
+
+  it("treats a corrupt negative historyIndex as the latest entry", () => {
+    const snapshot = v4Snapshot();
+    const entries = Array.from({ length: 25 }, (_, i) => ({ path: `n${i}.md` }));
+    const main = snapshot.main as {
+      children: Array<{ children: Array<{ state: { state: Record<string, unknown> } }> }>;
+    };
+    main.children[0]!.children[0]!.state.state = {
+      path: "n24.md",
+      history: entries,
+      historyIndex: -1,
+    };
+
+    const workspace = makeWorkspace(snapshot);
+    try {
+      const leaf = workspace.getLeafById("tab-a");
+      if (!leaf) throw new Error("tab-a missing");
+      expect(leaf.history.length).toBe(20);
+      expect(leaf.history.index).toBe(19);
+      expect(leaf.history.current?.path).toBe("n24.md");
     } finally {
       workspace.dispose();
     }

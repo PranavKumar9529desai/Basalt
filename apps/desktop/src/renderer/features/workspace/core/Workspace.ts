@@ -203,7 +203,7 @@ export class Workspace {
   }
   getMountedLeavesVersion(): number { return this.mountedLeavesVersion; }
   getLeaf(options: GetLeafOptions = {}): WorkspaceLeaf { return getLeafImpl(this, options); }
-  setActiveLeaf(leaf: WorkspaceLeaf | null, options: { focus?: boolean } = {}): void {
+  setActiveLeaf(leaf: WorkspaceLeaf | null, options: { focus?: boolean; expandDock?: boolean } = {}): void {
     const changed = this.activeLeaf !== leaf;
     this.activeLeaf = leaf;
     if (leaf) {
@@ -214,7 +214,7 @@ export class Workspace {
         const index = tabs.leaves.indexOf(leaf);
         if (index !== -1 && tabs.currentTab !== index) tabs.setCurrentTab(index, { notify: false });
       }
-      sidedockOfLeaf(leaf)?.expand();
+      if (options.expandDock !== false) sidedockOfLeaf(leaf)?.expand();
       if (this.isNavigationView(leaf.viewType)) this.mostRecentNavigationLeaf = leaf;
       if (options.focus !== false) leaf.focus();
     }
@@ -303,7 +303,7 @@ export class Workspace {
         firstTabsIn(this.rootSplit)?.getActiveLeaf() ??
         leaves[0] ??
         null;
-      if (initial) this.withSuppressedLayoutChange(() => this.setActiveLeaf(initial, { focus: false }));
+      if (initial) this.withSuppressedLayoutChange(() => this.setActiveLeaf(initial, { focus: false, expandDock: false }));
       this.syncLeafSubscriptions(leaves);
       // Suppressed region: unchanged hydration schedules zero snapshot writes.
       this.handleLayoutChange();

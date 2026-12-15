@@ -474,7 +474,7 @@ export function syncActiveLeafValidityImpl(ws: Workspace): void {
   if (recent && ws.getLeafById(recent.id) !== recent) ws.mostRecentNavigationLeaf = null;
   if (!ws.activeLeaf) {
     const fallback = ws.mostRecentNavigationLeaf ?? firstTabsIn(ws.rootSplit)?.getActiveLeaf() ?? ws.getAllLeaves()[0] ?? null;
-    if (fallback) ws.setActiveLeaf(fallback, { focus: false });
+    if (fallback) ws.setActiveLeaf(fallback, { focus: false, expandDock: false });
   } else if (!ws.mostRecentNavigationLeaf && ws.isNavigationView(ws.activeLeaf.viewType)) {
     ws.mostRecentNavigationLeaf = ws.activeLeaf;
   }

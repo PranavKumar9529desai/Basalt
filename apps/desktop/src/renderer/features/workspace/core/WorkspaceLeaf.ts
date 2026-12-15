@@ -29,8 +29,9 @@ export function leafHistoryWindow<T>(
   index: number,
 ): { entries: T[]; index: number } {
   const list = [...entries];
-  if (list.length <= LEAF_HISTORY_LIMIT) return { entries: list, index: Math.min(Math.max(index, -1), list.length - 1) };
-  const current = Math.min(Math.max(index, 0), list.length - 1);
+  const safeIndex = Number.isFinite(index) && index >= 0 ? Math.min(Math.floor(index), list.length - 1) : list.length - 1;
+  if (list.length <= LEAF_HISTORY_LIMIT) return { entries: list, index: safeIndex };
+  const current = safeIndex;
   const start = Math.min(
     Math.max(current - Math.floor(LEAF_HISTORY_LIMIT / 2), 0),
     list.length - LEAF_HISTORY_LIMIT,
