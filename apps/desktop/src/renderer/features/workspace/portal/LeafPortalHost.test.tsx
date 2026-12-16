@@ -214,6 +214,21 @@ describe("imperative workspace + LeafPortalHost", () => {
     expect(outer.dataset.stateKey).toContain("markdown|");
   });
 
+  it("re-renders the view content when an existing leaf is repointed", async () => {
+    await makeHarness(roundTripSnapshot());
+    const leafA = leaf("leaf-a");
+    const probeTitle = () =>
+      leafA.contentEl.querySelector(".probe-view p")?.textContent;
+    expect(probeTitle()).toBe("a");
+
+    // A quick-switcher/search open reuses the active leaf: setViewState
+    // mutates the same leaf object, so the portal must not serve a cached
+    // content element keyed on leaf identity.
+    act(() => leafA.setViewState({ state: { path: "renamed.md" } }));
+
+    expect(probeTitle()).toBe("renamed");
+  });
+
   it("renders a fragment-rooted view inside the pane-body div", async () => {
     function FragmentView({ leaf: fragmentLeaf }: { leaf: WorkspaceLeaf }) {
       return <>{fragmentLeaf.getTitle()}</>;

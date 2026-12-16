@@ -124,6 +124,11 @@ const LeafPortalContent = memo(
     renderLeaf,
     contentKey,
   }: LeafPortalContentProps) {
+    // `leaf` is a stable object whose state mutates in place, so compiler
+    // memoization would cache the content element on leaf identity and skip
+    // the subtree when a tab is repointed. The outer memo comparator already
+    // keys on `contentKey`.
+    "use no memo";
     const content = renderLeaf ? (
       renderLeaf(leaf)
     ) : (
