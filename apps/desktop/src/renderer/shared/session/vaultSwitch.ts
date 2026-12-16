@@ -84,7 +84,11 @@ export async function switchVaultOrchestrated(
   // Re-entrancy guard: two concurrent switches race two generation bumps and
   // the loser's `finishSwitch` would drop the curtain on the winner.
   if (store.isSwitching) return false;
-  advanceGeneration();
+  // NOTE: the generation bump deliberately does NOT happen here. It moves to
+  // just before `set_vault` below, after the drain: bumping first made every
+  // in-flight save settle `stale_generation` (its reply echoes the old
+  // generation), so the drain reported still-dirty and aborted the switch
+  // even though the write had landed.
   // Drop a payload stashed by an earlier switch whose loader run did not happen.
   takePendingBoot();
   store.startSwitch(targetPath);
@@ -107,7 +111,17 @@ export async function switchVaultOrchestrated(
     // failed save leaves its document dirty without throwing). Switching
     // anyway would silently discard that writing in the old vault, so a
     // non-empty verdict aborts the switch before the session swaps.
-    const stillDirty = [...(editorDirty ?? []), ...(workingCopiesDirty ?? [])];
+    let stillDirty = [...(editorDirty ?? []), ...(workingCopiesDirty ?? [])];
+    if (stillDirty.length > 0) {
+      // One re-check drain: a save that was in flight when the switch began
+      // (or its follow-up retry) can settle between the first verdict and
+      // here. Only paths a second drain still cannot land block the switch.
+      const [editorAgain, workingCopiesAgain] = await Promise.all([
+        editors?.flushAllDirty() ?? Promise.resolve([]),
+        runtime?.app?.workingCopies?.flushAllDirty() ?? Promise.resolve([]),
+      ]);
+      stillDirty = [...editorAgain, ...workingCopiesAgain];
+    }
     if (stillDirty.length > 0) {
       throw new Error(
         `documents still dirty after flush: ${stillDirty.join(", ")}`,
@@ -125,6 +139,10 @@ export async function switchVaultOrchestrated(
       runtime.app.resetIngressEpoch?.("vault-switch");
     }
 
+    // Drain complete and no old-vault writes outstanding: now advance the
+    // generation so late old-generation replies/replies to the swap itself
+    // are fenced, then swap the session.
+    advanceGeneration();
     store.setStatus("Loading vault cache…");
     const boot = await queries
       .set_vault({ path: targetPath })

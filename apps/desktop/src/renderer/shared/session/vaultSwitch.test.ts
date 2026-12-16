@@ -251,6 +251,62 @@ describe("switchVaultOrchestrated", () => {
     expect(order).toEqual(["advance", "set_vault"]);
   });
 
+  it("drains dirty documents before advancing the generation (no spurious stale_generation abort)", async () => {
+    const order: string[] = [];
+    vi.mocked(advanceGeneration).mockImplementation(() => {
+      order.push("advance");
+      return 2;
+    });
+    vi.spyOn(editorControllerRegistry, "flushAllDirty").mockImplementation(
+      async () => {
+        order.push("flushEditors");
+        return [];
+      },
+    );
+    vi.spyOn(workingCopyRegistry, "flushAllDirty").mockImplementation(
+      async () => {
+        order.push("flushWorkingCopies");
+        return [];
+      },
+    );
+    flushMock.mockImplementation(async () => {
+      order.push("flushWorkspace");
+      return "clean";
+    });
+    vi.mocked(hostCall).mockImplementation(async (cmd: string) => {
+      if (cmd === "set_vault") order.push("set_vault");
+      return { vault_path: "/new/vault" } as never;
+    });
+
+    const ok = await switchVaultOrchestrated("/new/vault", async () => {});
+
+    expect(ok).toBe(true);
+    expect(order.indexOf("flushEditors")).toBeLessThan(order.indexOf("advance"));
+    expect(order.indexOf("flushWorkingCopies")).toBeLessThan(
+      order.indexOf("advance"),
+    );
+    expect(order.indexOf("flushWorkspace")).toBeLessThan(order.indexOf("advance"));
+    expect(order.indexOf("advance")).toBeLessThan(order.indexOf("set_vault"));
+  });
+
+  it("re-checks still-dirty paths with a second drain before aborting", async () => {
+    vi.spyOn(editorControllerRegistry, "flushAllDirty")
+      .mockResolvedValueOnce(["notes/a.md"])
+      .mockResolvedValue([]);
+    vi.spyOn(workingCopyRegistry, "flushAllDirty").mockResolvedValue([]);
+    flushMock.mockResolvedValue("clean");
+    vi.mocked(hostCall).mockResolvedValue({
+      vault_path: "/new/vault",
+    } as never);
+
+    const ok = await switchVaultOrchestrated("/new/vault", async () => {});
+
+    expect(ok).toBe(true);
+    expect(vi.mocked(hostCall)).toHaveBeenCalledWith("set_vault", {
+      path: "/new/vault",
+    });
+  });
+
   it("ignores a second switch while one is in flight", async () => {
     vi.spyOn(editorControllerRegistry, "flushAllDirty").mockResolvedValue([]);
     vi.spyOn(workingCopyRegistry, "flushAllDirty").mockResolvedValue([]);
