@@ -1,5 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { installViewServices, type ViewServices } from "@workspace/views";
 import { KanbanPreview } from "./KanbanPreview";
 import type { KanbanBoard } from "../types";
 const { hostCall, mockQueries } = vi.hoisted(() => {
@@ -21,13 +22,6 @@ const { hostCall, mockQueries } = vi.hoisted(() => {
           },
         },
       ),
-  };
-});
-
-vi.mock("@workspace/platform", async (importOriginal) => {
-  return {
-    ...(await importOriginal<typeof import("@workspace/platform")>()),
-    queries: mockQueries(),
   };
 });
 
@@ -70,9 +64,16 @@ const BOARD: KanbanBoard = {
 };
 
 describe("KanbanPreview", () => {
+  beforeEach(() => {
+    installViewServices({
+      endpoints: { queries: mockQueries() },
+    } as unknown as ViewServices);
+  });
+
   afterEach(() => {
     cleanup();
     hostCall.mockReset();
+    installViewServices(null);
   });
 
   it("renders every lane as a column and every card through CardPreview", async () => {
