@@ -56,6 +56,8 @@ export type { TagRecord } from "./generated/types/TagRecord";
 export type { TagHygiene } from "./generated/types/TagHygiene";
 export type { AssetInfo } from "./generated/types/AssetInfo";
 export type { MetadataBundleResult } from "./generated/types/MetadataBundleResult";
+export type { CreateNoteResult } from "./generated/types/CreateNoteResult";
+export type { SuccessResult } from "./generated/types/SuccessResult";
 
 const bridge = getPlatformBridge();
 
@@ -160,7 +162,7 @@ export {
   expectSuccess,
   TransportCallError,
 } from "./directTransport";
-export type { ClipboardPayload } from "./hostEndpoints";
+export type { ClipboardPayload, HostEndpoints } from "./hostEndpoints";
 export {
   createDirectTransport,
   DEFAULT_TIMEOUT_MS,

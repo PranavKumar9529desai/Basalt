@@ -44,6 +44,17 @@ const { sendMock } = vi.hoisted(() => ({ sendMock: vi.fn() }));
 vi.mock("@workspace/platform", () => ({
   sendDirectCommand: (command: string, args?: Record<string, unknown>) =>
     sendMock(command, args),
+  queries: {
+    create_untitled_note: (args: Record<string, unknown>) =>
+      sendMock("create_untitled_note", args).then((value: unknown) => ({
+        ok: true,
+        value,
+      })),
+  },
+  expectSuccess: (outcome: { ok: boolean; value?: unknown; error?: unknown }) => {
+    if (!outcome.ok) throw outcome.error;
+    return outcome.value;
+  },
 }));
 
 type ActionsModule = typeof import("./useFolderViewActions");

@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { leafModeForEvent, type LeafMode } from "@workspace/utils";
-import { sendDirectCommand } from "@workspace/platform";
+import { expectSuccess, queries } from "@workspace/platform";
 import { useViewServices } from "@workspace/views";
 import { lineFromRowId } from "../lib/rowIdentity";
 import type { BaseRow } from "../types";
@@ -74,11 +74,11 @@ export function useNoteActions() {
   );
 
   const readNote = useCallback((path: string) => {
-    return sendDirectCommand<string>("open_note", { path });
+    return queries.open_note({ path }).then(expectSuccess);
   }, []);
 
   const saveNote = useCallback((path: string, content: string) => {
-    return sendDirectCommand<string>("save_note", { path, content });
+    return queries.save_note({ path, content }).then(expectSuccess);
   }, []);
 
   return { openNote, openRow, readNote, saveNote };

@@ -1,8 +1,11 @@
 import type {
   CodedTransportError,
+  CreateNoteResult,
   DirectTransport,
+  HostEndpoints,
   RenameNoteResult,
   RenamePathResult,
+  SuccessResult,
   Suggestion,
   TransportErrorCode,
   TransportOutcome,
@@ -360,16 +363,21 @@ export class VaultClient {
    * Delete via OS trash (host command owns the plan). The direct transport
    * routes host commands to its host adapter.
    */
-  trashPaths(paths: string[]): Promise<{ success: boolean }> {
-    return this.call<{ success: boolean }>("host_trash_paths", { paths });
+  trashPaths(
+    paths: string[],
+  ): Promise<HostEndpoints["host_trash_paths"]["result"]> {
+    return this.call<HostEndpoints["host_trash_paths"]["result"]>(
+      "host_trash_paths",
+      { paths },
+    );
   }
 
   /** Create a note from its display name and parent folder (`CreateEntryArgs`). */
   createNote(
     name: string,
     parent: string | null = null,
-  ): Promise<{ path: string; name: string }> {
-    return this.call<{ path: string; name: string }>("create_note", {
+  ): Promise<CreateNoteResult> {
+    return this.call<CreateNoteResult>("create_note", {
       name,
       parent,
     });
@@ -379,8 +387,8 @@ export class VaultClient {
   createFolder(
     name: string,
     parent: string | null = null,
-  ): Promise<{ success: boolean }> {
-    return this.call<{ success: boolean }>("create_folder", {
+  ): Promise<SuccessResult> {
+    return this.call<SuccessResult>("create_folder", {
       name,
       parent,
     });

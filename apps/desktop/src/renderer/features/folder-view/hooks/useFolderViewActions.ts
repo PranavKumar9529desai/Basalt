@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
 import { folderPathFromUri, folderUriFor, isFolderUri, leafModeForEvent, type LeafMode } from "@workspace/utils";
-import { sendDirectCommand } from "@workspace/platform";
+import { expectSuccess, queries, sendDirectCommand } from "@workspace/platform";
 import { useViewServices, type ViewServices } from "@workspace/views";
 import { moveEntriesToFolder } from "../lib/folderMove";
 import type { FolderViewEntry } from "../types";
@@ -11,10 +11,9 @@ export async function createUntitledNoteInFolder(
   services: Pick<ViewServices, "refreshVaultTree" | "openNote">,
   refresh: () => Promise<void>,
 ) {
-  const created = await sendDirectCommand<{ path: string }>(
-    "create_untitled_note",
-    { parent: targetFolder || null },
-  );
+  const created = await queries
+    .create_untitled_note({ parent: targetFolder || null })
+    .then(expectSuccess);
   await services.refreshVaultTree?.();
   await refresh();
   void services.openNote(created.path, { mode: "current" });
@@ -79,10 +78,9 @@ export function useFolderViewActions(
 
   const createNoteInFolder = useCallback(
     async (targetFolder = parentFolder) => {
-      const created = await sendDirectCommand<{ path: string }>(
-        "create_untitled_note",
-        { parent: targetFolder || null },
-      );
+      const created = await queries
+        .create_untitled_note({ parent: targetFolder || null })
+        .then(expectSuccess);
       await services.refreshVaultTree?.();
       await refresh();
       void services.openNote(created.path, { mode: "current" });
